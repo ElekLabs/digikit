@@ -80,7 +80,7 @@ const hex8 = (v: number) => (v >>> 0).toString(16).padStart(8, '0');
 cardRigs(
   'project service',
   {
-    dsp: 'sharc',
+    dsp: 'link',
     roots: RT,
     symbols: CARD_SYMBOLS,
     initial: () => ({}),

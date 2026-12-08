@@ -5,6 +5,22 @@
    "owner": "python:tests/emulator",
    "purpose": "1 turns the refusal of a generated SHARC core older than sharc_core into a warning (flag)"
   },
+  "DIGI_BENCH_HOLDER": {
+   "owner": "python:tools/devtools",
+   "purpose": "Pid of the benchlock holder that exported DIGI_BENCH_SLOT"
+  },
+  "DIGI_BENCH_LOCK": {
+   "owner": "python:tools/devtools",
+   "purpose": "Resolved path of the lock whose slot the holder in DIGI_BENCH_HOLDER holds"
+  },
+  "DIGI_BENCH_SLOT": {
+   "owner": "python:tools/devtools",
+   "purpose": "Set to held by a benchlock holder for its children: a nested shared acquire takes no second slot"
+  },
+  "DIGI_BENCH_SLOTS": {
+   "owner": "python:tools/devtools",
+   "purpose": "Number of shared benchlock slots, the cap on concurrent heavy jobs machine-wide (default 4)"
+  },
   "DIGI_BIND_CLOSE_CF_CALL": {
    "owner": "python:tests/patchkit",
    "purpose": "Path to a prebuilt cf_call runner for the DSP sample binding close test (default pk_cfcall.EXAMPLE)"
@@ -192,6 +208,14 @@
   "DIGI_EMUD_STORE": {
    "owner": "python:tools/devtools",
    "purpose": "Directory of the daemon store instead of <git common dir>/emud-cache (tests only)"
+  },
+  "DIGI_LINK_SHADOW": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Directory: a coupled session compares the SHARC+ replies with the DSP link responder on every frame and writes shadow-PID-N.json and a .dkls stream for the link_replay example"
+  },
+  "DIGI_LINK_SHADOW_PROBE": {
+   "owner": "rust:packages/emulator",
+   "purpose": "With DIGI_LINK_SHADOW: after the runtime's code channel has been idle, inject refusal cases (writes past a window, a window without a registry, a bad check word) into the tail so the SHARC+ and the responder both answer them"
   },
   "DIGI_EMU_CF_SNAPSHOT": {
    "owner": "python:tools/devtools",

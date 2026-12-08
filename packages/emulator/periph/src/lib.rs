@@ -16,12 +16,16 @@
 
 pub mod clock;
 pub mod dsp;
+pub mod dsp_frame;
 pub mod dspi;
 pub mod dtim;
 pub mod edma;
 pub mod esdhc;
 pub mod gpio;
 pub mod intc;
+pub mod link_chunk;
+pub mod link_peer;
+pub mod link_receiver;
 pub mod machine;
 pub mod peer;
 pub mod pit;

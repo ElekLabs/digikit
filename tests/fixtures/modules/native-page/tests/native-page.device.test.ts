@@ -139,5 +139,5 @@ runtimeTests(
     expect((await observed()).draws).toBeGreaterThan(stock.draws);
     await session.expectNoFault('native callback page');
   },
-  { dsp: 'sharc' },
+  { dsp: 'link', patchSet: 'device' },
 );

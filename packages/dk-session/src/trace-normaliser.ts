@@ -3,7 +3,7 @@
 // the emulated stamp `ms` and the action counter `a`, wall times and temp paths in strings, the bytes of a memory read beyond the requested ones, and the
 // replies of polled commands (they are marked `polled`; their values are kept apart in `polled`, in order, for a replay). The random ticket of a module query (MODULE_UI call and poll requests) is masked. Consecutive equal lines collapse:
 // how many times a test polled is timing, not meaning.
-import { CMD, RANGES, SERVICE_CMD } from './gen_proto.ts';
+import { CAP, CMD, RANGES, SERVICE_CMD } from './gen_proto.ts';
 
 export interface TraceRecord {
   kind: string;
@@ -26,6 +26,27 @@ export const POLLED_COMMANDS: ReadonlySet<number> = new Set([
   PROBE_CMD_STATUS,
   PROBE_CMD_READ,
 ]);
+
+// INFO (admin_cmds.rs cmd_info): the optional boot report `DKB1 seq counter reason core_cause stable selected loaded results...` follows the card guard words.
+// Its `stable` word turns 1 once the session ran STABLE_BLOCKS DSP blocks, so at the start of a test it only tells how old the restored snapshot was (a property
+// of the snapshot store, not of the code under test). It is masked; every other INFO word stays compared. The report is looked for only where the layout puts it.
+const INFO_CAPS_OFFSET = 29; // reply byte of the capability word (u32)
+const INFO_FW_ID_OFFSET = 45; // the firmware id (8 bytes) follows here when CAP.FW_ID is set, else the card words
+const INFO_FW_ID_BYTES = 8;
+const INFO_CARD_BYTES = 8 + 24; // card sectors and state, then the six card guard words
+const BOOT_MAGIC_HEX = '444b4231'; // DKB1
+const BOOT_STABLE_OFFSET = 20; // bytes from the report start: magic, seq, counter, reason, core_cause, then stable
+const STABLE_MASK = 'xxxxxxxx';
+function maskBootStable(cmd: number, reply: string): string {
+  if (cmd !== CMD.INFO) return reply;
+  const capsAt = 2 * INFO_CAPS_OFFSET;
+  if (reply.length < capsAt + 8) return reply;
+  const hasFwId = ((parseInt(reply.slice(capsAt, capsAt + 8), 16) >>> CAP.FW_ID) & 1) === 1;
+  const start = 2 * (INFO_FW_ID_OFFSET + (hasFwId ? INFO_FW_ID_BYTES : 0) + INFO_CARD_BYTES);
+  const at = start + 2 * BOOT_STABLE_OFFSET;
+  if (reply.slice(start, start + 8) !== BOOT_MAGIC_HEX || reply.length < at + 8) return reply;
+  return `${reply.slice(0, at)}${STABLE_MASK}${reply.slice(at + 8)}`;
+}
 
 export interface NormalisedTest {
   test: string;
@@ -71,7 +92,7 @@ function line(r: TraceRecord, polled: NormalisedTest['polled']): string | undefi
         polled.push({ cmd, reply: String(r.reply) });
         return `${head} polled (was read)`;
       }
-      let reply = String(r.reply);
+      let reply = maskBootStable(cmd, String(r.reply));
       if (cmd === SERVICE_CMD.PEEK && !reply.startsWith('len')) {
         // addr(4) len(2) data(len): keep exactly the requested bytes
         const n = parseInt(reply.slice(8, 12), 16);

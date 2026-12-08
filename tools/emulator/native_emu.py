@@ -284,6 +284,10 @@ def target_dir_for(gen: pathlib.Path | None = None, variant: str = "") -> str:
 # emulator crates, so these builds keep their own target dirs (variant suffix) and leave the plain ones as they are.
 CF_PROFILE = "cf-profile"
 CF_PROFILE_VARIANT = "cfprof"
+# `--daemon --sharc-profile`: the daemon also counts DSP instructions (`sharc.profile`, `mise run module:cost`). Own target dir, like any other
+# feature set.
+SHARC_PROFILE = "sharc-profile"
+SHARC_PROFILE_VARIANT = "sharcprof"
 
 
 def has_peer_audio(data: device_data.Device) -> bool:
@@ -534,10 +538,11 @@ def verify_pgo(
         note_pgo("mismatch", "profile does not match this build")
 
 
-def daemon_command(args: list[str]) -> list[str]:
+def daemon_command(args: list[str], sharc_profile: bool = False) -> list[str]:
     """`cargo run` for the windowless daemon `digi-emud` (packages/emulator/control).
 
-    Same target dir as the desktop app. No PGO: the profile is trained on the desktop binary.
+    Same target dir as the desktop app. No PGO: the profile is trained on the desktop binary. `sharc_profile` adds the
+    `sharc-profile` feature (needs the coupled DSP) in a target dir of its own.
     """
     command = [
         "cargo",
@@ -549,7 +554,20 @@ def daemon_command(args: list[str]) -> list[str]:
         "--bin",
         "digi-emud",
     ]
-    if "--coupled" in args or "--auto-coupled" in args:
+    if sharc_profile:
+        if "--coupled" not in args and "--auto-coupled" not in args:
+            raise SystemExit(
+                "--sharc-profile needs a device with a DSP (coupled audio)"
+            )
+        command.extend(
+            [
+                "--features",
+                f"{COUPLED_FEATURES},{CF_PROFILE},{SHARC_PROFILE}",
+                "--target-dir",
+                target_dir_for(variant=SHARC_PROFILE_VARIANT),
+            ]
+        )
+    elif "--coupled" in args or "--auto-coupled" in args:
         command.extend(
             [
                 "--features",
@@ -800,10 +818,14 @@ def main(args: list[str] | None = None) -> None:
     build_only = "--build-only" in args
     daemon = "--daemon" in args
     no_sync = "--no-sync" in args
+    sharc_profile = "--sharc-profile" in args
+    if sharc_profile and not daemon:
+        raise SystemExit("--sharc-profile is for the daemon: add --daemon")
     args = [
         arg
         for arg in args
-        if arg not in ("--cf-only", "--build-only", "--daemon", "--no-sync")
+        if arg
+        not in ("--cf-only", "--build-only", "--daemon", "--no-sync", "--sharc-profile")
     ]
     plus_drive, args = take_option(args, "--plus-drive")
     samples, args = take_option(args, "--samples")
@@ -910,7 +932,11 @@ def main(args: list[str] | None = None) -> None:
     # The daemon has no window: no PGO.
     plan = None if daemon else pgo_plan(args)
     env = digi_env.rust_env({**os.environ, **(plan.env if plan is not None else {})})  # type: ignore[attr-defined]
-    command = daemon_command(args) if daemon else cargo_command(args, data, plan)
+    command = (
+        daemon_command(args, sharc_profile)
+        if daemon
+        else cargo_command(args, data, plan)
+    )
     binary = app_binary(command, plan)
     before = binary.stat().st_mtime_ns if binary.exists() else None
     if plan is not None:

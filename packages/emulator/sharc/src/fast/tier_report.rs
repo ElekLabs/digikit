@@ -56,6 +56,8 @@ pub struct RootReport {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TierReport {
+    /// Whether the decline and exit counters are being kept (the coverage switch); without it they stay empty.
+    pub cov: bool,
     /// One entry per root the engine knows, in root order.
     pub roots: Vec<RootReport>,
 }
@@ -138,7 +140,18 @@ impl FastEngine {
                     .collect(),
             })
             .collect();
-        TierReport { roots }
+        TierReport {
+            cov: self.cov,
+            roots,
+        }
+    }
+
+    /// Clear the decline and exit counters. `calls`, `insns` and the state are kept: the tier's own backoff and
+    /// profitability decisions read them.
+    pub fn reset_cov(&mut self) {
+        for s in &mut self.slots {
+            s.cov = Default::default();
+        }
     }
 
     /// Keep the decline and exit counters (what `SHARC_FAST_COV` turns on at construction, plus its log lines at exit).

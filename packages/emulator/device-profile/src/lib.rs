@@ -41,6 +41,9 @@ pub struct DeviceProfile {
     /// RAM the emulator keeps across a soft reset (`[digikit] keep_base`, `keep_bytes`): the digikit runtime's crash record. The real
     /// device may or may not keep it **[O]** (docs/findings/46-digikit-debug.md); this is the model.
     pub keep_ram: Option<(u32, u32)>,
+    /// `[digikit] dsp_area_bytes`, `dsp_tail_off`, `dsp_tail_words`: the geometry of the DSP code channel, which the link
+    /// responder (`dsp: 'link'`) needs to answer it. Absent when the file has none.
+    pub dsp_link: Option<DspLinkProfile>,
     /// `[capabilities]`: what the device can do. Checked against the tables by `patchkit` (`devdata.rs`), not here.
     pub capabilities: Option<Capabilities>,
     /// `[container]`: the section roles of the firmware container.
@@ -64,6 +67,14 @@ pub struct DeviceProfile {
     /// `[emulator] instructions_per_second`: the device's default instruction rate of the emulated ColdFire core (core clock over the
     /// busy CPI of its MAIN). `None`: the emulator's base rate (one instruction per bus tick). `DIGI_CF_IPS` overrides it.
     pub instructions_per_second: Option<u64>,
+}
+
+/// The DSP code channel of a device: the reserved L2 area and the frame tail the chunks ride in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DspLinkProfile {
+    pub area_bytes: u32,
+    pub tail_off: u32,
+    pub tail_words: u32,
 }
 
 /// What the emulated NOR holds at the calibration record offset. `Synthetic` is a record built from the format alone: valid, tables zero.
@@ -315,6 +326,9 @@ struct SourceEmulator {
 struct SourceDigikit {
     keep_base: Option<u32>,
     keep_bytes: Option<u32>,
+    dsp_area_bytes: Option<u32>,
+    dsp_tail_off: Option<u32>,
+    dsp_tail_words: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -499,7 +513,15 @@ impl Registry {
                 card: parsed.card,
                 keep_ram: parsed
                     .digikit
+                    .as_ref()
                     .and_then(|k| Some((k.keep_base?, k.keep_bytes?))),
+                dsp_link: parsed.digikit.as_ref().and_then(|k| {
+                    Some(DspLinkProfile {
+                        area_bytes: k.dsp_area_bytes?,
+                        tail_off: k.dsp_tail_off?,
+                        tail_words: k.dsp_tail_words?,
+                    })
+                }),
                 capabilities: parsed.capabilities,
                 container: parsed.container,
                 acceptance: parsed.acceptance,
@@ -590,6 +612,14 @@ impl Registry {
             .iter()
             .find(|d| d.short == device)
             .and_then(|d| d.keep_ram)
+    }
+
+    /// The DSP code channel geometry of a device named by its short id.
+    pub fn dsp_link(&self, device: &str) -> Option<DspLinkProfile> {
+        self.devices
+            .iter()
+            .find(|d| d.short == device)
+            .and_then(|d| d.dsp_link)
     }
 
     /// The DSP profile of a firmware named by device short id and version.

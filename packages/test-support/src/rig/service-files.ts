@@ -3,6 +3,7 @@ import path from 'node:path';
 import { repoRoot, type Device } from '../index.ts';
 import { requireDeclared } from './declared-artifacts.ts';
 import { FIRMWARE } from '../emulator/devices.ts';
+import { DSP_MODE_FACTS, isEmulatorDsp } from '../emulator/dsp-mode.ts';
 
 /** A service the card needs: its name (`services/<name>.dks`) and the module that provides it. */
 export type CardService = { service: string; moduleId: string };
@@ -66,14 +67,14 @@ export const hasDspPart = (file: string): boolean => fs.readFileSync(file).readU
 
 /**
  * The one rule for service files on a card: the loader acknowledges a DSP part only from the DSP, and the zero peer and the cold boot never answer, so a service with a DSP part
- * (all-or-nothing: it then fails as a whole) needs `dsp: 'sharc'`. Throws, naming the file, instead of letting the test see a refused service.
+ * (all-or-nothing: it then fails as a whole) needs a mode that acknowledges the code channel (`DSP_MODE_FACTS`: `sharc`, and `link`, which acknowledges the code channel and runs no DSP code). Throws, naming the file, instead of letting the test see a refused service.
  */
 export function requireCoupledForServices(files: { name: string; file: string }[], dsp: string | undefined): void {
-  if (dsp === 'sharc') return;
+  if (isEmulatorDsp(dsp) && DSP_MODE_FACTS[dsp].acksCodeChannel) return;
   const bad = files.filter((f) => f.name.startsWith('services/') && hasDspPart(f.file)).map((f) => f.name);
   if (bad.length)
     throw new Error(
-      `${bad.join(', ')} ha${bad.length > 1 ? 've' : 's'} a DSP part, but ${dsp === undefined ? 'the DSP mode is not known here (pass the session)' : `this card runs with dsp:'${dsp}'`}: the test needs dsp:'sharc'`,
+      `${bad.join(', ')} ha${bad.length > 1 ? 've' : 's'} a DSP part, but ${dsp === undefined ? 'the DSP mode is not known here (pass the session)' : `this card runs with dsp:'${dsp}'`}: the test needs dsp:'sharc' (or dsp:'link' if it asserts no audio or DSP state)`,
     );
 }
 

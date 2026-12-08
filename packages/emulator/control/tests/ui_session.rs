@@ -106,7 +106,7 @@ fn patched_zero_keeps_the_block_clock_through_cache_fallback_and_restart() {
     let dir = std::env::temp_dir().join(format!("digi-patched-zero-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut config = Config::new(Some(digi_coupled::AudioOptions {
-        zero: true,
+        dsp: digi_coupled::DspMode::Zero,
         snapshot,
         ..Default::default()
     }));

@@ -3,6 +3,7 @@ import type { CardSpec } from '../card/card-spec.ts';
 import type { FxCardPreset } from './fx-card-preset.ts';
 import type { PatchExec, PreparedRuntimePlan } from './runtime-plan.ts';
 import type { SafetyPolicy, runtimeSafety } from '../safety/write-safety.ts';
+import type { DspMode } from '../session.ts';
 
 /** The image a rig boots. `listed`: the image made ahead for static module roots; `patchExec`: built at test time; `plain`: a patched-in module without a runtime (the roots and the runner as `listed` and `patchExec` take them); `daemon`: the daemon patches stock itself. */
 export type RigImageRequest =
@@ -67,7 +68,7 @@ export interface RigEvidence {
 export interface RigOptions {
   image?: RigImageRequest;
   /** Default: from the device data (a device without a DSP runs cold). */
-  dsp?: 'zero' | 'sharc' | 'cold';
+  dsp?: DspMode;
   cards?: RigCards;
   safety?: RigSafety;
   /** `reusable`: one daemon, a claimed run dir, every case reloads; `fresh`: one case on its own daemon in the cached run dir. */

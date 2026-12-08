@@ -25,8 +25,8 @@ impl Engine {
             .build_runtime(&bytes, card.clone(), synced)
             .map_err(EngineError::rejected)?;
         report["audio"] = runtime.has_audio().into();
-        report["snapshot_ok"] = (runtime.has_audio() || runtime.is_zero()).into();
-        report["start_used"] = if runtime.has_audio() || runtime.is_zero() {
+        report["snapshot_ok"] = (runtime.has_audio() || runtime.without_engine()).into();
+        report["start_used"] = if runtime.has_audio() || runtime.without_engine() {
             "snapshot"
         } else {
             "cold"
@@ -74,8 +74,8 @@ impl Engine {
             .build_runtime(&base_bytes, card.clone(), synced)
             .map_err(EngineError::rejected)?;
         report["audio"] = runtime.has_audio().into();
-        report["snapshot_ok"] = (runtime.has_audio() || runtime.is_zero()).into();
-        report["start_used"] = if runtime.has_audio() || runtime.is_zero() {
+        report["snapshot_ok"] = (runtime.has_audio() || runtime.without_engine()).into();
+        report["start_used"] = if runtime.has_audio() || runtime.without_engine() {
             "snapshot"
         } else {
             "cold"

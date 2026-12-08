@@ -3,6 +3,7 @@ import { deviceProfile } from '../emulator/device-data.ts';
 import { rigPlan, type RigPlan } from '../emulator/devices.ts';
 import { resolveImage, type ResolvedImage } from './image.ts';
 import type { RigCards, RigEvidence, RigOptions, RigSafety } from './rig-options.ts';
+import type { DspMode } from '../session.ts';
 
 /** The device facts the defaults read (`[capabilities]` and `[limits]` of the device file, never a device name). */
 export interface RigFacts {
@@ -27,7 +28,7 @@ export type RunDirPolicy = 'claimed' | 'cached' | 'temporary';
 export interface ResolvedRigOptions {
   device: Device;
   image: ResolvedImage;
-  dsp: 'zero' | 'sharc' | 'cold';
+  dsp: DspMode;
   cards: RigCards;
   safety: Required<Pick<RigSafety, 'policy' | 'storeExtra' | 'uploads' | 'faults'>> & Pick<RigSafety, 'onClose'>;
   lifecycle: 'fresh' | 'reusable';
@@ -57,6 +58,10 @@ export function resolveRigOptions(device: Device, o: RigOptions = {}, facts: Rig
   if (lifecycle === 'fresh' && o.cards && (o.cards.presets || (o.cards.initial && o.cards.initial !== 'daemon')))
     throw new Error("a fresh rig starts on the live card or leaves it to the daemon (cards.initial: 'daemon')");
   const own = o.mirror === true || o.fresh === true;
+  if (o.dsp === 'link' && o.cards?.initial === 'small')
+    throw new Error(
+      "dsp: 'link' cannot start on a blank `small` first card (that start boots cold, without the link responder): use another first card or another mode",
+    );
   const asked = o.cards?.initial === 'small' ? 'cold' : (o.dsp ?? 'zero');
   const plan = facts.plan(device, {
     dsp: asked,

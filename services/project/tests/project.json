@@ -7,7 +7,8 @@
     "runtimeAcceptance": [
       {
         "files": ["project.device.test.ts"],
-        "dsp": "sharc",
+        "dsp": "link",
+        "firmwareOnly": "the project service against the stock project menus, the card and the settings record; modules with DSP parts are loaded, unloaded and reloaded, but the test reads only ColdFire state (the store, service events, DKRT_BOOT) and no DSP state, so the link responder's acknowledgements suffice",
         "plusdrive": true,
         "modules": ["digikit/debug", "test/project-user", "test/sine", "core/services/project", "core/services/machines"],
         "sources": [
@@ -27,7 +28,8 @@
       },
       {
         "files": ["project-reload.device.test.ts"],
-        "dsp": "sharc",
+        "dsp": "link",
+        "firmwareOnly": "the firmware's project reload (the stock project screens, the card and the settings) with DSP-part modules on the card; the DSP part is loaded and acknowledged by the link responder, and nothing asserts audio or DSP state",
         "plusdrive": true,
         "modules": ["digikit/debug", "test/project-user", "test/sine", "core/services/project", "core/services/machines"],
         "sources": [
