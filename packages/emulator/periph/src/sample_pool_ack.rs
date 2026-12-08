@@ -5,7 +5,7 @@
 //! the byte order of the stock word helper (least significant byte first). The DSP checks each tag, copies the page into DDR and
 //! publishes what it did in the extension of every reply record. Only the extension is observable to the ColdFire, so this models
 //! the receiver's counters and nothing of the copy. The rules are `spw_dsp_rule` of `runtime/platform/sample-pool/src/cf/pool_wire.h`
-//! and the receive callback and `_sp_reply` of `src/dsp/dn2/sample-pool.s`, which this follows line by line.
+//! and the receive callback and `_sp_reply` of the DSP source (`sample-pool.s` under `src/dsp/`), which this follows line by line.
 //!
 //! Not modelled: the dead status (3) the DSP enters when its driver is in a state the callback does not expect; the host never makes
 //! one, and a healthy DSP never reports it.
