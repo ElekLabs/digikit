@@ -23,6 +23,7 @@ import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { DEVICES, FAN_OUT_LIMIT, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
+import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
@@ -282,6 +283,29 @@ export const skipText = (skipped) => {
 export const halvesOfDevices = (halves, devices) =>
   devices ? halves.filter((id) => devices.some((d) => id.endsWith(`--${d}`))) : halves;
 
+// The patch sets each device half's record declares (`patchSets`, default emulator): half id -> names. A half several records list gets their union.
+export const setsOfHalves = (projects) => {
+  const sets = new Map();
+  for (const { name, targets, metadata } of projects)
+    for (const rec of metadata?.runtimeAcceptance ?? [])
+      for (const file of rec.files ?? [])
+        for (const leaf of leavesOf(file, targets)) {
+          const id = `${name}:${leaf}`;
+          sets.set(id, [...new Set([...(sets.get(id) ?? []), ...patchSetsOf(rec)])]);
+        }
+  return sets;
+};
+
+// The halves among `halves` that an edit of device patch sets selects: `changed` is `{ <device>: [set names] }`; a half joins when it is of
+// a device in it and its record declares one of that device's changed sets. A half no record names joins (it cannot be told apart).
+export const halvesOfSets = (halves, changed, projects) => {
+  const declared = setsOfHalves(projects);
+  return halves.filter((id) => {
+    const sets = changed[DEVICES.find((d) => id.endsWith(`--${d}`))];
+    return sets?.length && (!declared.has(id) || meetsSets(declared.get(id), sets));
+  });
+};
+
 // Files changed since `base`, as `nx affected --base` sees them: the tracked diff of the working tree against the merge base of `base` and
 // HEAD (commits upstream of the merge base, such as a stale local main, do not count), plus the untracked files unless `untracked` is
 // false (the gate and `test:plan`: an untracked build dir or scratch file must not select device tests). `git`: runs git in `root`.
@@ -339,13 +363,24 @@ export const selectedPairs = (projects, selection, { base, gate = false, affecte
   // The device smoke set runs whenever `affected` selects a device half.
   // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set whatever `affected` says.
   const hubSmoke = (selection.hubs ?? []).length > 0 && !selection.confined;
-  const smoke = base && (hubSmoke || smokeSelected(selection.changed, affected)) ? [DEVICE_SMOKE] : [];
+  // An edit of device patch sets alone (every other changed file is a selection file or documentation) selects the smoke halves by the same
+  // sets rule as other halves; with any other change `affected` decides.
+  const setFiles = selection.deviceSetFiles ?? [];
+  const others = selection.changed.filter((f) => !setFiles.includes(f));
+  const bySets = setFiles.length > 0 && (!others.length || confinedToSelection(others));
+  const smokeBySets = bySets && halvesOfSets(smokeHalves(projects), selection.deviceSets ?? {}, projects).length > 0;
+  const smoke =
+    base && (hubSmoke || (bySets ? smokeBySets : smokeSelected(selection.changed, affected))) ? [DEVICE_SMOKE] : [];
   // Why the smoke set joined, for selection.json: the hub files, or `affected` selecting a device half.
   const smokeWhy = hubSmoke
     ? selection.hubs.map((h) => ({ rule: 'smoke', file: h.file, detail: 'hub' }))
-    : [{ rule: 'smoke', detail: 'affected' }];
+    : [{ rule: 'smoke', detail: bySets ? 'patch sets' : 'affected' }];
   // A changed device file runs every device half `affected` selects of that device; the conformance tasks are those of ownedConformance.
-  const deviceHalvesOf = deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : [];
+  // A changed device file runs every device half `affected` selects of that device; an edit of patch sets alone runs the halves whose record declares one.
+  const deviceHalvesOf = [
+    ...(deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : []),
+    ...halvesOfSets(deviceHalves(affected), selection.deviceSets ?? {}, projects),
+  ].filter((id, i, all) => all.indexOf(id) === i);
   const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
   const idPair = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
   const pairs = [
@@ -401,6 +436,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     portUsers: ctx.portUsers,
     portEntries: ctx.portEntries,
     deviceOf: ctx.deviceOf,
+    deviceSets: ctx.deviceSets,
     projectJsonOf: (file) => ({
       before: gitShow(root, base, file),
       after: head ? gitShow(root, head, file) : readIfExists(resolve(root, file)),
@@ -562,6 +598,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     for (const x of added) console.log(`    rotation ${x}`);
   }
   if (deviceFiles.length) console.log(`  device files: every affected half of ${deviceFiles.join(' ')}`);
+  for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
+    console.log(
+      `  device patch sets: ${dev} ${sets.join(' ') || '(none changed)'}: the halves whose record declares them`,
+    );
   if (base)
     console.log(
       `  conformance: ${conformance.length ? conformance.map((id) => id.split(':')[0]).join(' ') : 'none selected'}`,

@@ -17,7 +17,9 @@ const profileOf = (tables) => Object.fromEntries(Object.entries(tables).filter((
 
 /** sha256 (hex) of the canonical JSON of every table except `patch_sets`: a comment, whitespace or key order edit leaves it alone. */
 export const profileDigest = (text) =>
-  createHash('sha256').update(canonical(profileOf(tablesOf(text)))).digest('hex');
+  createHash('sha256')
+    .update(canonical(profileOf(tablesOf(text))))
+    .digest('hex');
 
 /**
  * What an edit of a device file changes: `{ sets: [names] }` when every differing table is `patch_sets` (the names of the sets added,
@@ -51,7 +53,12 @@ export const meetsSets = (declared, changed) => declared.some((set) => changed.i
 export const checkPatchSets = (rec, known, owner) => {
   if (rec.patchSets === undefined) return;
   const list = rec.patchSets;
-  if (!Array.isArray(list) || !list.length || list.some((s) => typeof s !== 'string') || new Set(list).size !== list.length)
+  if (
+    !Array.isArray(list) ||
+    !list.length ||
+    list.some((s) => typeof s !== 'string') ||
+    new Set(list).size !== list.length
+  )
     throw new Error(`${owner}: patchSets must be a non-empty list of unique patch set names`);
   const unknown = list.filter((set) => !known.includes(set));
   if (unknown.length)

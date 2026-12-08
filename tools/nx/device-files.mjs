@@ -26,6 +26,11 @@ const devices = (workspaceRoot) =>
     });
 const globsOf = ({ stem, short }) => [`devices/${stem}.toml`, `devices/**/${stem}-*.toml`, `ports/${short}-*.toml`];
 
+/** The names of the patch sets of all device files (`[patch_sets]`), sorted. */
+export const patchSetNames = (workspaceRoot = root) =>
+  [...new Set(devices(workspaceRoot).flatMap((d) => Object.keys(d.data.patch_sets ?? {})))].sort();
+/** The file stems of the device files (`devices/<stem>.toml`), sorted: the one name of a device file that its profile digest carries. */
+export const deviceStems = (workspaceRoot = root) => devices(workspaceRoot).map((d) => d.stem);
 /** The short ids of the device files. */
 export const deviceShorts = (workspaceRoot = root) => devices(workspaceRoot).map((d) => d.short);
 /**

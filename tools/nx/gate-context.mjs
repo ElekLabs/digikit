@@ -7,6 +7,7 @@ import { fileAtRef as gitShow } from './file-at-ref.mjs';
 import { deviceShorts, filesOf } from './device-files.mjs';
 import { withoutProvenance } from './object-hash.mjs';
 import { canonical, declaredUsers, portEntryUsers } from './port-entries.mjs';
+import { changedSets } from './device-tables.mjs';
 
 const readIfThere = (path) => {
   try {
@@ -84,6 +85,13 @@ export const gateContext = (root, base, io = {}) => {
       }
     },
     deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
+    // What an edit of a device's own file changes: `{ sets: [names] }` when only `[patch_sets]` lists differ (none for a comment-only edit),
+    // `{ wide: true }` for any other table, a parse error or a new file (device-tables.mjs); undefined for a companion or any other file.
+    deviceSets: (file) => {
+      if (!globs.some(({ globs: g }) => g[0] === file)) return undefined;
+      const head = read(file);
+      return head === undefined ? { wide: true } : changedSets(base === undefined ? undefined : show(file), head);
+    },
   };
 };
 
