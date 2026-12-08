@@ -14,12 +14,14 @@ doc = "MIDI-track trig builder with the arguments of `build_trig` (`Event *f(tra
 [[fn]]
 name = "cf.sequencer.fn.build_trig"
 cpu = "cf"
-devices = ["dt2"]
+devices = ["dt2", "dn2", "st"]
 sig = "void *(i32 track, void *pattern, void *ctx, i32 step, void *event, void *out_time, void *out_swing)"
-rule = { kind = "cf_func", hash = "114c61100e1562d564a4b7cf7e9fe662", offset = 0x0, len = 4 }
+rule.dt2 = { kind = "cf_func", hash = "114c61100e1562d564a4b7cf7e9fe662", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "d4f1ed44d7483133227121ea47da5b42", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "352ba9162b0cc5303f6bd4f8bf99920e", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "Audio-track trig builder, cdecl `Event *f(track, pattern, ctx, step, event_or_0, Time *out_time, Swing *out_swing)`: returns the event for the step, or 0. DT2 1.17 0x400d6982. Finding 187."
+doc = "Audio-track trig builder, cdecl `Event *f(track, pattern, ctx, step, event_or_0, Time *out_time, Swing *out_swing)`: returns the event for the step, or 0. DT2 1.17 0x400d6982, DN2 1.12 0x400d87b8, Syntakt 1.42 0x4008b8fa (six arguments, no swing). Findings 187, 189 §13."
 
 [[fn]]
 name = "cf.sequencer.fn.condition_reset"
@@ -117,12 +119,14 @@ doc = "DT2 1.17 0x400d8970: the return address of the call to `condition_reset` 
 [[site]]
 name = "cf.sequencer.site.isr_build_trig_call"
 cpu = "cf"
-devices = ["dt2"]
-rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x66e, len = 6 }
+devices = ["dt2", "dn2", "st"]
+rule.dt2 = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x66e, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x6ba, len = 6 }
+rule.st = { kind = "cf_func", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x5ea, len = 6 }
 users = ["core/services/sequencer"]
 mark = "D"
 codegen = false
-doc = "DT2 1.17 0x400d8200: the call of the audio-track trig builder (`build_trig`) in the per-track loop of `tick_isr`: `jsr (d16,pc)` (4 bytes) and the `bra.b` (2 bytes) to the cleanup at 0x400d821e. The six bytes are the displaced instructions. Finding 188 §3."
+doc = "DT2 1.17 0x400d8200: the call of the audio-track trig builder (`build_trig`) in the per-track loop of `tick_isr`: `jsr (d16,pc)` (4 bytes) and the `bra.b` (2 bytes) to the cleanup at 0x400d821e. The six bytes are the displaced instructions. DN2 1.12 0x400da098 (bra.b to 0x400da0b8), Syntakt 1.42 0x4008cf86 (bra.b to 0x4008cf9e), the same shape. Findings 188 §3, 189 §13."
 
 [[hook]]
 name = "cf.sequencer.hook.isr_build_trig_call"
@@ -133,10 +137,10 @@ mode = "replace"   # a relay hook is a raw hook with a tail: the tail rules requ
 regs = { in = [], clobbers = [] }   # the relay stub saves every register
 relay = true
 consumes = true
-devices = ["dt2"]
+devices = ["dt2", "dn2", "st"]
 mark = "D"
 context = "interrupt"
-doc = "The call of the audio-track trig builder in the vector 121 handler, once per audio track (finding 189 §3). Relay site that consumes the call: a service may answer `Consumed(d0)` to skip the builder, and d0 = 0 drops the trig (the stock code treats a builder result of 0 that way). At the site the handler has pushed the builder's seven arguments and no return address is on the stack (`SiteFrame::stack_word`). Only the interrupt reaches this call; the other callers of the builder are not relayed."
+doc = "The call of the audio-track trig builder in the vector 121 handler, once per audio track (finding 189 §3). Relay site that consumes the call: a service may answer `Consumed(d0)` to skip the builder, and d0 = 0 drops the trig (the stock code treats a builder result of 0 that way). At the site the handler has pushed the builder's arguments (seven; six on Syntakt) and no return address is on the stack (`SiteFrame::stack_word`). Only the interrupt reaches this call; the other callers of the builder are not relayed."
 
 [[value]]
 name = "cf.sequencer.value.pattern_ptr"
