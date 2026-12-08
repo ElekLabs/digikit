@@ -14,7 +14,7 @@
 //! | 5 | `move.l d6,-(sp)` | out_time |
 //! | 6 | `pea (0x64,sp)` | out_swing |
 //!
-//! Syntakt passes six words (no swing); `from_frame` reads only word 0.
+//! Where the firmware passes six words (no swing); `from_frame` reads only word 0.
 //!
 //! The builder's result is in `d0` after the call: the event for the step, or 0 when the trig is suppressed. A `Consumed` action stands for the call and its result.
 use dkrt_abi::site_frame::SiteFrame;

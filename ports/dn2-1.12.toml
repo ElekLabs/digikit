@@ -3003,6 +3003,26 @@ mark = "D"
 rule = "fw/samples:cf_func"
 
 [[anchor]]
+name = "cf.sequencer.fn.build_trig"
+cpu = "cf"
+kind = "code"
+addr = 0x400d87b8
+len = 4
+sha256 = "973121a4fe3dbd6081311878cfeb75e8910f3636d387e24c46ba40eca085bf9e"
+mark = "D"
+rule = "fw/sequencer:cf_func"
+
+[[anchor]]
+name = "cf.sequencer.site.isr_build_trig_call"
+cpu = "cf"
+kind = "code"
+addr = 0x400da098
+len = 6
+sha256 = "8e8d2bb9cf91e7a78508e715a075b566946d7eb98c5bc441454797433e615baf"
+mark = "D"
+rule = "fw/sequencer:cf_func"
+
+[[anchor]]
 name = "cf.storage.fn.block.erase"
 cpu = "cf"
 kind = "code"
@@ -4864,6 +4884,16 @@ name = "cf.rtos.hook.main_os_task"
 site = "cf.rtos.site.main_os_task"
 mode = "before"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.sequencer.hook.isr_build_trig_call"
+site = "cf.sequencer.site.isr_build_trig_call"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "8e8d2bb9cf91e7a7"
+tail = ["jsr 0x400d87b8", "jmp 0x400da0b8"]
+resume = 6
 
 [[hook]]
 name = "cf.storage.hook.block_erase.entry"

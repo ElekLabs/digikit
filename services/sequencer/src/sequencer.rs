@@ -25,6 +25,12 @@ pub struct Sequencer {
     claims: MuteClaims,
 }
 
+impl Default for Sequencer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Sequencer {
     pub const fn new() -> Sequencer {
         Sequencer {

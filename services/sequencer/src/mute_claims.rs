@@ -25,6 +25,12 @@ pub struct MuteClaims {
     rows: [Claim; HOLDERS],
 }
 
+impl Default for MuteClaims {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MuteClaims {
     pub const fn new() -> MuteClaims {
         MuteClaims {

@@ -18276,17 +18276,29 @@
     },
     {
       "at": {
+        "dn2-1.12": [
+          {
+            "addr": "0x400da098"
+          }
+        ],
         "dt2-1.17": [
           {
             "addr": "0x400d8200"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4008cf86"
           }
         ]
       },
       "cpu": "cf",
       "devices": [
-        "dt2"
+        "dt2",
+        "dn2",
+        "st"
       ],
-      "doc": "The call of the audio-track trig builder in the vector 121 handler, once per audio track (finding 189 §3). Relay site that consumes the call: a service may answer `Consumed(d0)` to skip the builder, and d0 = 0 drops the trig (the stock code treats a builder result of 0 that way). At the site the handler has pushed the builder's seven arguments and no return address is on the stack (`SiteFrame::stack_word`). Only the interrupt reaches this call; the other callers of the builder are not relayed.",
+      "doc": "The call of the audio-track trig builder in the vector 121 handler, once per audio track (finding 191 §3). Relay site that consumes the call: a service may answer `Consumed(d0)` to skip the builder, and d0 = 0 drops the trig (the stock code treats a builder result of 0 that way). At the site the handler has pushed the builder's arguments (seven; six on Syntakt) and no return address is on the stack (`SiteFrame::stack_word`). Only the interrupt reaches this call; the other callers of the builder are not relayed.",
       "file": "devices/fw/sequencer.toml",
       "kind": "hook",
       "mark": "D",

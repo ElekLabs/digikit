@@ -9,7 +9,7 @@ sig = "void *(i32 track, void *pattern, void *ctx, i32 step, void *event, void *
 rule = { kind = "cf_func", hash = "a12cbf6763cfdac3b86be4e9c9a7223c", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "MIDI-track trig builder with the arguments of `build_trig` (`Event *f(track, pattern, ctx, step, event_or_0, out_time*, out_swing*)`, event or 0). DT2 1.17 0x400d6e88. Finding 187."
+doc = "MIDI-track trig builder with the arguments of `build_trig` (`Event *f(track, pattern, ctx, step, event_or_0, out_time*, out_swing*)`, event or 0). DT2 1.17 0x400d6e88. Finding 191."
 
 [[fn]]
 name = "cf.sequencer.fn.build_trig"
@@ -21,7 +21,7 @@ rule.dn2 = { kind = "cf_func", hash = "d4f1ed44d7483133227121ea47da5b42", offset
 rule.st = { kind = "cf_func", hash = "352ba9162b0cc5303f6bd4f8bf99920e", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "Audio-track trig builder, cdecl `Event *f(track, pattern, ctx, step, event_or_0, Time *out_time, Swing *out_swing)`: returns the event for the step, or 0. DT2 1.17 0x400d6982, DN2 1.12 0x400d87b8, Syntakt 1.42 0x4008b8fa (six arguments, no swing). Findings 187, 189 §13."
+doc = "Audio-track trig builder, cdecl `Event *f(track, pattern, ctx, step, event_or_0, Time *out_time, Swing *out_swing)`: returns the event for the step, or 0. DT2 1.17 0x400d6982, DN2 1.12 0x400d87b8, Syntakt 1.42 0x4008b8fa (six arguments, no swing). Finding 191 §13."
 
 [[fn]]
 name = "cf.sequencer.fn.condition_reset"
@@ -31,7 +31,7 @@ sig = "void (i32 mode)"
 rule = { kind = "cf_func", hash = "82ba0e59b3db1919c813c3e383832962", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "`void f(int)`: clears the trig condition counters. DT2 1.17 0x401388b6. Finding 187."
+doc = "`void f(int)`: clears the trig condition counters. DT2 1.17 0x401388b6. Finding 191."
 
 [[fn]]
 name = "cf.sequencer.fn.event_alloc"
@@ -40,7 +40,7 @@ devices = ["dt2"]
 rule = { kind = "cf_func", hash = "7adfe410f7a93e46d4720aa8a5a223a1", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "Allocates a sequencer event. DT2 1.17 0x4013a806. Finding 187."
+doc = "Allocates a sequencer event. DT2 1.17 0x4013a806. Finding 191."
 
 [[fn]]
 name = "cf.sequencer.fn.event_schedule"
@@ -50,7 +50,7 @@ sig = "void (void *event, u32 time)"
 rule = { kind = "cf_func", hash = "63e1eddeeaadf29f54470fd391789592", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "`void f(Event *ev, Time absolute_time)`: queues an event at an absolute time; masks interrupts at IPL 7 while it does. DT2 1.17 0x4013a98c. Finding 187."
+doc = "`void f(Event *ev, Time absolute_time)`: queues an event at an absolute time; masks interrupts at IPL 7 while it does. DT2 1.17 0x4013a98c. Finding 191."
 
 [[fn]]
 name = "cf.sequencer.fn.pass_wrap"
@@ -60,7 +60,7 @@ sig = "void (i32 track)"
 rule = { kind = "cf_func", hash = "52b8969c1589aebd0f4c6dcdb856a463", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "`void f(int track)`: bumps the per-track pass counter when the track wraps. DT2 1.17 0x40138888. Finding 187."
+doc = "`void f(int track)`: bumps the per-track pass counter when the track wraps. DT2 1.17 0x40138888. Finding 191."
 
 [[fn]]
 name = "cf.sequencer.fn.pattern_activate"
@@ -69,7 +69,7 @@ devices = ["dt2"]
 rule = { kind = "cf_func", hash = "992e0ebdc8cb1792542851174ce4b0f1", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "User pattern activation (pattern, kit, ...). DT2 1.17 0x400d756e. Finding 187."
+doc = "User pattern activation (pattern, kit, ...). DT2 1.17 0x400d756e. Finding 191."
 
 [[fn]]
 name = "cf.sequencer.fn.play_start"
@@ -78,7 +78,7 @@ devices = ["dt2"]
 rule = { kind = "cf_func", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "Transport start and continue. DT2 1.17 0x400d624a. Finding 187."
+doc = "Transport start and continue. DT2 1.17 0x400d624a. Finding 191."
 
 [[fn]]
 name = "cf.sequencer.fn.play_stop"
@@ -87,7 +87,7 @@ devices = ["dt2"]
 rule = { kind = "cf_func", hash = "77c37d9280ec15e9f81f1161938542e2", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "Transport stop. DT2 1.17 0x400d7988. Finding 187."
+doc = "Transport stop. DT2 1.17 0x400d7988. Finding 191."
 
 [[fn]]
 name = "cf.sequencer.fn.tick_isr"
@@ -96,7 +96,7 @@ devices = ["dt2"]
 rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x0, len = 4 }
 mark = "D"
 codegen = false
-doc = "Per-tick handler of interrupt vector 121 (no direct callers). DT2 1.17 0x400d7b92. Finding 187."
+doc = "Per-tick handler of interrupt vector 121 (no direct callers). DT2 1.17 0x400d7b92. Finding 191."
 
 [[site]]
 name = "cf.sequencer.site.schedule_after_build"
@@ -105,7 +105,7 @@ devices = ["dt2"]
 rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x76c, len = 4 }
 mark = "D"
 codegen = false
-doc = "DT2 1.17 0x400d82fe: the return address of the per-tick handler's call to `event_schedule` after a trig builder (inside `tick_isr`, +0x76c). Finding 187."
+doc = "DT2 1.17 0x400d82fe: the return address of the per-tick handler's call to `event_schedule` after a trig builder (inside `tick_isr`, +0x76c). Finding 191."
 
 [[site]]
 name = "cf.sequencer.site.queued_pattern_change"
@@ -114,7 +114,7 @@ devices = ["dt2"]
 rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xdde, len = 4 }
 mark = "D"
 codegen = false
-doc = "DT2 1.17 0x400d8970: the return address of the call to `condition_reset` in the per-tick handler on a queued pattern change (inside `tick_isr`, +0xdde). Finding 187."
+doc = "DT2 1.17 0x400d8970: the return address of the call to `condition_reset` in the per-tick handler on a queued pattern change (inside `tick_isr`, +0xdde). Finding 191."
 
 [[site]]
 name = "cf.sequencer.site.isr_build_trig_call"
@@ -126,7 +126,7 @@ rule.st = { kind = "cf_func", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset 
 users = ["core/services/sequencer"]
 mark = "D"
 codegen = false
-doc = "DT2 1.17 0x400d8200: the call of the audio-track trig builder (`build_trig`) in the per-track loop of `tick_isr`: `jsr (d16,pc)` (4 bytes) and the `bra.b` (2 bytes) to the cleanup at 0x400d821e. The six bytes are the displaced instructions. DN2 1.12 0x400da098 (bra.b to 0x400da0b8), Syntakt 1.42 0x4008cf86 (bra.b to 0x4008cf9e), the same shape. Findings 188 §3, 189 §13."
+doc = "DT2 1.17 0x400d8200: the call of the audio-track trig builder (`build_trig`) in the per-track loop of `tick_isr`: `jsr (d16,pc)` (4 bytes) and the `bra.b` (2 bytes) to the cleanup at 0x400d821e. The six bytes are the displaced instructions. DN2 1.12 0x400da098 (bra.b to 0x400da0b8), Syntakt 1.42 0x4008cf86 (bra.b to 0x4008cf9e), the same shape. Finding 191 §3 and §13."
 
 [[hook]]
 name = "cf.sequencer.hook.isr_build_trig_call"
@@ -149,7 +149,7 @@ devices = ["dt2"]
 codegen = false
 rule = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x4a, len = 4 }
 mark = "D"
-doc = "Pointer to the live pattern. DT2 1.17 0x4316501c: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 187."
+doc = "Pointer to the live pattern. DT2 1.17 0x4316501c: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 191."
 
 [[value]]
 name = "cf.sequencer.value.kit_ptr"
@@ -158,7 +158,7 @@ devices = ["dt2"]
 codegen = false
 rule = { kind = "cf_literal", hash = "992e0ebdc8cb1792542851174ce4b0f1", offset = 0x42, len = 4 }
 mark = "D"
-doc = "Pointer to the live kit. DT2 1.17 0x43165028: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 187."
+doc = "Pointer to the live kit. DT2 1.17 0x43165028: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 191."
 
 [[value]]
 name = "cf.sequencer.value.current_step"
@@ -167,7 +167,7 @@ devices = ["dt2"]
 codegen = false
 rule = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x1c0, len = 4 }
 mark = "D"
-doc = "Current step per track (`u8[16]`). DT2 1.17 0x43164fe0: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 187."
+doc = "Current step per track (`u8[16]`). DT2 1.17 0x43164fe0: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 191."
 
 [[value]]
 name = "cf.sequencer.value.pass_counter"
@@ -176,4 +176,4 @@ devices = ["dt2"]
 codegen = false
 rule = { kind = "cf_literal", hash = "52b8969c1589aebd0f4c6dcdb856a463", offset = 0xa, len = 4 }
 mark = "D"
-doc = "Per-track pass counter, bumped by `pass_wrap`. DT2 1.17 0x44e6669c: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 187."
+doc = "Per-track pass counter, bumped by `pass_wrap`. DT2 1.17 0x44e6669c: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 191."
