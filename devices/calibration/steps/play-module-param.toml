@@ -21,6 +21,23 @@ machine = "{machine}"
 action = "key"
 key = "SRC"
 
+# The stock encoder filter of an idle control swallows its first counts (finding 03, the lead-in): three bursts wake it, so that
+# set-param's few turns move the word (the first set-param after a machine change otherwise stops on four stationary turns).
+[[step]]
+action = "turn"
+encoder = "{encoder}"
+by = 4
+
+[[step]]
+action = "turn"
+encoder = "{encoder}"
+by = 4
+
+[[step]]
+action = "turn"
+encoder = "{encoder}"
+by = 4
+
 [[step]]
 action = "set-param"
 track = "{track}"
