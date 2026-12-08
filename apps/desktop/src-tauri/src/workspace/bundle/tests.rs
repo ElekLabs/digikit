@@ -4,12 +4,13 @@ use crate::workspace::resume::{Deadline, QUIT_PATIENCE, SAVE_PATIENCE};
 use digi_control::controller::card_identity;
 use std::time::Duration;
 
+type CheckpointHook = Box<dyn Fn(&Path) -> Result<ResumePoint, Declined>>;
+
 pub(super) struct Card {
     image: String,
     bytes: Vec<u8>,
     /// What a checkpoint does here (none: the default, declining as a runtime with no pair does), and how often it was asked.
-    pub(super) checkpoint:
-        std::cell::RefCell<Option<Box<dyn Fn(&Path) -> Result<ResumePoint, Declined>>>>,
+    pub(super) checkpoint: std::cell::RefCell<Option<CheckpointHook>>,
     asked: std::cell::Cell<usize>,
 }
 

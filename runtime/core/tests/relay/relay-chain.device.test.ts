@@ -13,7 +13,7 @@ import { relayCalls } from './relay-calls.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
- * The relay's chain policy and callback order on the device, at a UI-task site (docs/plans/site-relay.md 3.12, finding 189 "Relay test sites"): the entry of `panel_show`
+ * The relay's chain policy and callback order on the device, at a UI-task site (docs/plans/site-relay.md 3.12, finding 191 "Relay test sites"): the entry of `panel_show`
  * (`cf.menu.site.panel_show.entry`), which the firmware's UI task calls when focus moves between the list and the command panel of a popout list (MANAGE PROJECTS, RIGHT and LEFT). No shipped
  * module hooks it. Two fixture services have a row there: `relay-chain-first` (callback order 100) and `relay-chain-second` (200), both logging their call count (`MOD_LOG`). The first
  * ends the chain from its third call on. Only what the firmware shows is asserted: the order of the rows in the log, that the second does not run once the first ends the chain, that a reload

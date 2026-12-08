@@ -12,7 +12,7 @@ import { playBars } from './song.ts';
 
 /**
  * The `sequencer` service on the device, on the devices whose port declares the builder's relay site (`devicesOf(portHasAnchor ...)`; the record leaves `devices` to the `ports` of the service module, which `patchkit port check` holds to the same
- * declaration) (docs/plans/site-relay.md, finding 189). The service loads because a selected module needs it:
+ * declaration) (docs/plans/site-relay.md, finding 191). The service loads because a selected module needs it:
  * the fixture `test/sequencer-mute` calls `dk_sequencer_track_mute` in `init`. The service binds the relay hook `cf.sequencer.hook.isr_build_trig_call`, the call of the audio-track trig
  * builder in the per-tick interrupt handler. Only what the firmware shows is asserted: the relay installs the site (the stock `jsr` of the builder and the `bra.b` after it become a `jmp.l` to a pool entry), the
  * transport plays for bars with no fault (the relayed call runs through the tail the entry built from the port's recipe), the entry's descriptor row (the callback word the stub reads) is non-zero

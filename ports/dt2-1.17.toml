@@ -5076,7 +5076,7 @@ mode = "replace"
 name = "dsp.frame.hook.frame_rx.copy_block"
 site = "dsp.frame.site.frame_rx.copy_block"
 mode = "before"
-clobbers = ["astat"]
+clobbers = ["r4", "r8", "r12", "astat"]
 
 [[hook]]
 name = "dsp.frame.hook.frame_rx.copy_cond"

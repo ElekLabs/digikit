@@ -3771,6 +3771,17 @@ mark = "D"
 rule = "fw/dsp/filter:sharc_literal"
 
 [[anchor]]
+name = "dsp.frame.site.frame_rx.copy_block"
+cpu = "sharc"
+kind = "code"
+addr = 0x28386070
+pm = 0x1c3038
+len = 6
+sha256 = "11bb05f672536e9a3f4509424da666f2c4707a704017088faf7923e7177bd64b"
+mark = "D"
+rule = "fw/dsp/frame:sharc_func"
+
+[[anchor]]
 name = "dsp.fx.fn.entry"
 cpu = "sharc"
 kind = "code"
@@ -4930,6 +4941,12 @@ clobbers = ["r8", "r10", "astat"]
 name = "dsp.filter.hook.proc_range"
 site = "dsp.filter.site.proc_range"
 mode = "replace"
+
+[[hook]]
+name = "dsp.frame.hook.frame_rx.copy_block"
+site = "dsp.frame.site.frame_rx.copy_block"
+mode = "before"
+clobbers = ["r4", "r8", "r12", "astat"]
 
 [[hook]]
 name = "dsp.fx.hook.entry"

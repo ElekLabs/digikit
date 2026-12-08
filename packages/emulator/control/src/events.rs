@@ -47,7 +47,7 @@ impl Events {
             if sub
                 .kinds
                 .as_ref()
-                .is_some_and(|kinds| !kinds.iter().any(|k| *k == kind))
+                .is_some_and(|kinds| !kinds.contains(&kind))
             {
                 return true;
             }

@@ -38,7 +38,9 @@ mod imp {
         }
     }
 
-    pub fn symbol(lib: *mut c_void, name: &CStr) -> *mut c_void {
+    /// # Safety
+    /// `lib` is a live handle returned by `open` and not yet closed.
+    pub unsafe fn symbol(lib: *mut c_void, name: &CStr) -> *mut c_void {
         // SAFETY: LIB is a live dlopen handle, NAME NUL-terminated.
         unsafe { dlsym(lib, name.as_ptr()) }
     }
@@ -76,7 +78,9 @@ mod imp {
         }
     }
 
-    pub fn symbol(lib: *mut c_void, name: &CStr) -> *mut c_void {
+    /// # Safety
+    /// `lib` is a live handle returned by `open` and not yet closed.
+    pub unsafe fn symbol(lib: *mut c_void, name: &CStr) -> *mut c_void {
         // SAFETY: LIB is a live module handle, NAME NUL-terminated.
         unsafe { GetProcAddress(lib, name.as_ptr()) }
     }

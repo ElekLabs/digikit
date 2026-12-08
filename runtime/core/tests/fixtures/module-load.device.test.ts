@@ -17,6 +17,6 @@ for (const fixture of fixtures) {
   runtimeTests(
     `loads and registers ${fixture.id} through USB without runtime faults`,
     (runtime) => expectModuleLoad(runtime, fixture, moduleArtifact(runtime.session.options.device, fixture.id)),
-    { dsp: 'sharc', devices: fixture.runOn },
+    { dsp: 'link', patchSet: 'device', devices: fixture.runOn },
   );
 }

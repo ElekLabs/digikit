@@ -97,7 +97,7 @@ export async function expectModuleLoad(
     // DSP registrations need time to run on the coupled DSP before checking guard counters.
     // CF-only registration is already complete; UI and fault acceptance below still apply.
     if (module.dsp) {
-      expect((await session.status()).dsp, 'DSP conformance remains coupled').toBe('sharc');
+      expect(['sharc', 'link'], 'DSP conformance remains coupled').toContain((await session.status()).dsp);
       await waitClock(emulatorClock(session), 2000); // DSP registrations run on the coupled DSP: no observable end
     } else {
       const status = await session.status();

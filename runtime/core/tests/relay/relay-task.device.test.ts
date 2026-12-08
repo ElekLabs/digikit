@@ -13,7 +13,7 @@ import { relayCalls } from './relay-calls.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
- * The relay at a task-context site (docs/plans/site-relay.md 3.12 "Contexts", finding 189 "Relay test sites"): `cf.project.site.update_mirror.entry`, the entry of the BgWorker job body that
+ * The relay at a task-context site (docs/plans/site-relay.md 3.12 "Contexts", finding 191 "Relay test sites"): `cf.project.site.update_mirror.entry`, the entry of the BgWorker job body that
  * `Project::updateMirror` (DT2 `FUN_40041b1c`) enqueues. A panel project save runs the job; the fixture service `relay-task` counts and logs each call and answers Continue. Asserted, because only the
  * firmware shows it: the job reaches the row (the count advances after a save), the save still completes (the job runs through the tail; no fault), and the site works again after a reload of the service (the loader parks the BgWorker for it). A service has no device path that stops it alone (UNLOAD refuses a service path with E_FORMAT and a content module's unload leaves its services), so "no count while the site is empty" is the vacate unit test. The cells, the gate and the walk are unit and assembly tests. Waits are on emulated time.
  */

@@ -1,13 +1,13 @@
 # Handover 2026-12-08: sequencer service and shortcuts
 
-State of the sequencer and shortcuts work on lane `seq-phase0` (branch `feat/sequencer-phase0`, draft PR #995). Designs: [sequencer](../plans/sequencer.md), [shortcuts](../plans/shortcuts.md), [site relay](../plans/site-relay.md). Evidence: finding 189.
+State of the sequencer and shortcuts work on lane `seq-phase0` (branch `feat/sequencer-phase0`, draft PR #995). Designs: [sequencer](../plans/sequencer.md), [shortcuts](../plans/shortcuts.md), [site relay](../plans/site-relay.md). Evidence: finding 191.
 
 ## What it is now
 
 - **Site relay** (built, proven on the DT2 emulator before the merge of main): policies single, chain and all; actions Continue, Return, Consumed, Retarget; UI and task sites (task sites only on park-gate tasks); relay rows ordered by `callback_order`; the level-7 table checked by patchkit. Device tests `relay-chain`, `relay-task`, `sequencer`, `sequencer-audio` (DT2).
 - **Sequencer prototype**: one relay row at the trig builder call in the vector 121 interrupt (DT2 0x400d8200); a mute export (`dk_sequencer_track_mute`) and `MuteClaims`, to be replaced by the pipeline below.
 - **Ports**: the builder site has per-device rules for DT2 1.17, DN2 1.12 and Syntakt 1.42 (`ports/fw/sequencer.toml`); DN2 and Syntakt are static only [D].
-- **Finding 189**: second check done; claims checked against the DT2 image are [V], the save-job caller structure and the EDMA slot reasoning are corrected [C], the DN2 and Syntakt sites are added [D].
+- **Finding 191**: second check done; claims checked against the DT2 image are [V], the save-job caller structure and the EDMA slot reasoning are corrected [C], the DN2 and Syntakt sites are added [D].
 
 ## Agreed design
 
@@ -23,7 +23,7 @@ State of the sequencer and shortcuts work on lane `seq-phase0` (branch `feat/seq
 
 ## Committed, not pushed
 
-- `09d8fa1b4` docs: sequencer plan and finding 189 second check.
+- `09d8fa1b4` docs: sequencer plan and finding 191 second check.
 - `4b71962e0` feat(sequencer): the builder site on DN2 and Syntakt.
 
 ## Waiting on the machine pause (train 4's gate)
