@@ -20,6 +20,10 @@ const lib: StepLibrary = {
     `schema = "dk.steps/1"\nname = "off"\n[[step]]\naction = "midi.note_off"\ntrack = "all"\nkey = 60\n`,
     'off',
   ),
+  param: parseStepFile(
+    `schema = "dk.steps/1"\nname = "param"\n[[step]]\naction = "set-param"\ntrack = 1\nencoder = "ENC B"\nword = 26\nvalue = 6\n`,
+    'param',
+  ),
   mach: parseStepFile(
     `schema = "dk.steps/1"\nname = "mach"\n[[step]]\naction = "setup"\ntrack = 1\nmachine = "a/b"\n`,
     'mach',
@@ -239,6 +243,46 @@ test('the stock case is refused when it counted module rows', async () => {
     run({ ...g.rig, stats: counting }, base + `[[case]]\nid = "stock"\nsteps = "hold"\n`),
     /counted module rows/,
   );
+});
+
+test('an abort during a step that is not set-param stops the run before the next step and case, after the teardown', async () => {
+  const f = fake();
+  const stop = new AbortController();
+  f.rig.midi = new MidiOut({
+    async send(b) {
+      f.log.push(`midi ${Array.from(b).join(',')}`);
+      if (b[0] === 0x90) stop.abort(new Error('stopped by SIGINT'));
+    },
+  });
+  await assert.rejects(
+    run(
+      f.rig,
+      base +
+        `teardown = { steps = "off" }\n[[case]]\nid = "stock"\nsteps = "hold"\nargs = { tracks = "1,2" }\n[[case]]\nid = "b"\nsteps = "hold"\n`,
+      { signal: stop.signal },
+    ),
+    /stopped by SIGINT/,
+  );
+  assert.deepEqual(
+    f.log.filter((l) => l.startsWith('midi 144')),
+    ['midi 144,60,100'],
+    'no step after the abort',
+  );
+  assert.ok(!f.log.includes('stats.start'), 'no capture after the abort');
+  assert.ok(f.log.includes('midi 128,60,0'), 'the teardown still ran');
+});
+
+test('a set-param case is skipped without a parameter setter and plays it with one', async () => {
+  const f = fake();
+  const text =
+    base.replace('repeats = 2', 'repeats = 1') +
+    `[[case]]\nid = "stock"\nsteps = "hold"\n[[case]]\nid = "p"\nsteps = "param"\n`;
+  assert.match((await run(f.rig, text))[1]!.skipped!, /parameter observer/);
+  const calls: unknown[] = [];
+  f.rig.param = async (o) => (calls.push(o), o.value);
+  const res = await run(f.rig, text);
+  assert.equal(res[1]!.skipped, undefined);
+  assert.deepEqual(calls, [{ op: 'set-param', track: 1, encoder: 'ENC B', word: 26, shift: 8, value: 6 }]);
 });
 
 test('a case the target cannot play is skipped with its reason, the others run', async () => {
