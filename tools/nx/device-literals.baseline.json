@@ -745,6 +745,7 @@
   "tests/fixtures/modules/file-write/module.toml": 2,
   "tests/fixtures/modules/files-proof/README.md": 12,
   "tests/fixtures/modules/files-proof/module.toml": 2,
+  "tests/fixtures/modules/glyph-params/build/gen/gallery.json": 4,
   "tests/fixtures/modules/glyph-params/module.toml": 3,
   "tests/fixtures/modules/glyph-set/build/gen/gallery.json": 12,
   "tests/fixtures/modules/glyph-set/module.toml": 2,
