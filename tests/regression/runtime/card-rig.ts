@@ -431,7 +431,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         stepInstructions: 400_000,
       });
       const clock = steppedClock(
-        () => runtime.session.status(),
+        () => runtime.session.watchStatus(),
         (instructions, limit) => runtime.session.client.call('step', { instructions, ...limit }),
         { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(runtime.session.client) },
       );

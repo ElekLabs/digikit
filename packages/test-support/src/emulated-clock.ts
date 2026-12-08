@@ -18,6 +18,10 @@ export const stuckMs = (): number => Number(process.env.DIGI_CLOCK_STUCK_MS ?? D
 
 const readStatus = (session: Pick<Session, 'status'>) => () => session.status() as unknown as Promise<EmuStatus>;
 
+/** `status` over the watch connection: a stepped clock reads it while its own `step` is in flight. */
+const readWatch = (session: Pick<Session, 'watchStatus'>) => () =>
+  session.watchStatus() as unknown as Promise<EmuStatus>;
+
 /** Free run (a running daemon): dk-session's `emulatedClock` over `session.status()`. */
 export function freeClock(session: Pick<Session, 'status'>): Clock {
   return emulatedClock(readStatus(session));
@@ -55,9 +59,9 @@ export function elapsedStep(session: Pick<Session, 'status' | 'client'>) {
  * The emulator clock for both run modes: each `pause` reads `status.mode` and steps a paused daemon (dk-session's `steppedClock`) or waits on a
  * running one (`freeClock`). A fixture may switch modes inside a case (free while the device boots, paused for protocol reads).
  */
-export function emulatorClock(session: Pick<Session, 'status' | 'client'>): Clock {
+export function emulatorClock(session: Pick<Session, 'status' | 'watchStatus' | 'client'>): Clock {
   const free = freeClock(session);
-  const stepped = steppedClock(readStatus(session), elapsedStep(session), {
+  const stepped = steppedClock(readWatch(session), elapsedStep(session), {
     hangMs: PROGRESS_HANG_S * 1000,
     cancel: cancelJob(session.client),
   });

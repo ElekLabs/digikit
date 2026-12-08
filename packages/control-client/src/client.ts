@@ -38,11 +38,18 @@ interface Pending {
 export interface ConnectOptions {
   /** Abort socket connection and the hello handshake. */
   signal?: AbortSignal;
+  /** The control socket path; `connect` sets it. */
+  path?: string;
   /** Most events kept for `events()`; the oldest are dropped past this. Default 10000. */
   maxBufferedEvents?: number;
 }
 
-/** One connection to an emulator. Requests may overlap; replies are matched by id. */
+/**
+ * One connection to an emulator. Requests may overlap on the client side and replies are matched by id, but the daemon serves a connection's
+ * requests one at a time: it reads the next line only after it has answered the previous one. A `status` sent behind a running `step` is
+ * answered when the step ends (measured: 46 s behind a 15 emulated s step at host load 20, 15 ms on a second connection). `watch` is that
+ * second connection, for what must be answered while a job runs: progress reads and `job.cancel`.
+ */
 export class Client {
   #socket: net.Socket;
   #nextId = 1;
@@ -52,12 +59,15 @@ export class Client {
   #waiter: (() => void) | null = null;
   #closed: Error | null = null;
   #max: number;
+  #path: string | undefined;
+  #watch: Promise<Client> | undefined;
   /** Events dropped because the buffer was full. */
   dropped = 0;
 
   constructor(socket: net.Socket, options: ConnectOptions = {}) {
     this.#socket = socket;
     this.#max = options.maxBufferedEvents ?? 10000;
+    this.#path = options.path;
     socket.setEncoding('utf8');
     socket.on('data', (chunk: string) => this.#onData(chunk));
     socket.on('close', () => this.#onClose(new Error('emulator closed the connection')));
@@ -235,8 +245,37 @@ export class Client {
     return this.call('quit');
   }
 
-  /** Close the socket (does not stop the daemon). */
+  /** The connection for requests that must be answered while a job runs on this one; opened on first use, closed with this client. */
+  #side(): Promise<Client> {
+    const path = this.#path;
+    if (!path) return Promise.reject(new Error('this client has no socket path for a watch connection'));
+    return (this.#watch ??= connect(path).catch((error: unknown) => {
+      this.#watch = undefined;
+      throw error;
+    }));
+  }
+
+  /** `status` over the watch connection: answered during a `step` or `run_until` on this one. */
+  async watchStatus(): Promise<StatusResult> {
+    try {
+      return await (await this.#side()).status();
+    } catch (error) {
+      // A closed or failed watch connection is opened again by the next call.
+      const stale = this.#watch;
+      this.#watch = undefined;
+      void stale?.then((client) => client.close()).catch(() => {});
+      throw error;
+    }
+  }
+
+  /** `job.cancel` over the watch connection: it ends a job whose reply this connection is still waiting for. */
+  async cancelJob(): Promise<unknown> {
+    return (await this.#side()).call('job.cancel');
+  }
+
+  /** Close the socket and the watch connection (does not stop the daemon). */
   close(): void {
+    void this.#watch?.then((client) => client.close()).catch(() => {});
     this.#socket.destroy();
   }
 }
@@ -252,7 +291,7 @@ export function connect(socketPath: string, options: ConnectOptions = {}): Promi
     socket.once('error', reject);
     socket.once('connect', () => {
       socket.off('error', reject);
-      const client = new Client(socket, options);
+      const client = new Client(socket, { ...options, path: socketPath });
       client.hello().then(
         () => resolve(client),
         (err) => {

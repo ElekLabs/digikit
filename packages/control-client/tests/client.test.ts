@@ -195,3 +195,23 @@ test('spawnDaemon ties the daemon to its parent unless told not to', async () =>
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('watchStatus and cancelJob are answered on their own connection while a step is pending', async () => {
+  // The daemon serves one request of a connection at a time, so a step holds every request behind it on that connection.
+  const held: Array<(msg: object) => void> = [];
+  const srv = await fakeServer((method, _params, reply) => {
+    if (method === 'step') held.push(reply);
+    else if (method === 'job.cancel') {
+      for (const release of held) release({ error: { code: 7, message: 'cancelled' } });
+      reply({ result: {} });
+    } else reply({ result: { epoch: 1, elapsed: 5 } });
+  });
+  const c = await connect(srv.sock);
+  const step = c.step(1_000_000);
+  const stepped = assert.rejects(step, (e: unknown) => e instanceof RpcError && e.code === 7);
+  assert.deepEqual(await c.watchStatus(), { epoch: 1, elapsed: 5 });
+  await c.cancelJob();
+  await stepped;
+  c.close();
+  srv.close();
+});

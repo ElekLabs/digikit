@@ -229,17 +229,17 @@ export async function withinRuntimeDeadline<T>(deadline: number, operation: () =
  */
 export const PROGRESS_HANG_S = Number(process.env.DIGI_PROGRESS_HANG_S ?? 30);
 
-type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'status' | 'call'>;
+type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'watchStatus' | 'cancelJob'>;
 
 const guarded = <T>(client: StepClient, run: () => Promise<T>, measure?: (status: EmuStatus) => string) =>
-  guardProgress(() => client.status() as unknown as Promise<EmuStatus>, run, {
+  guardProgress(() => client.watchStatus() as unknown as Promise<EmuStatus>, run, {
     hangMs: PROGRESS_HANG_S * 1000,
     measure,
-    cancel: () => client.call('job.cancel'),
+    cancel: () => client.cancelJob(),
   });
 
 /** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
-export const cancelJob = (client: Pick<StepClient, 'call'>) => () => client.call('job.cancel');
+export const cancelJob = (client: Pick<StepClient, 'cancelJob'>) => () => client.cancelJob();
 
 /** Step `instructions` and return the daemon's reply; fails only when the emulator makes no progress for PROGRESS_HANG_S. */
 export function stepWithProgress(client: StepClient, instructions: number): Promise<Record<string, unknown>> {
@@ -274,7 +274,6 @@ export class Session {
   #closing: Promise<void> | undefined;
   #reloading = false;
   #preserveDiagnostics = false;
-  #watch: Promise<Client> | undefined;
 
   private constructor(options: SessionOptions, daemon: Pick<Daemon, 'client' | 'close'>, ownedDir: string | null) {
     this.options = options;
@@ -490,7 +489,6 @@ export class Session {
   /** Let go of the daemon and leave it running (a kept one); the connection of the watchdog goes too. Idempotent; a later `close` does nothing. */
   detach(): Promise<void> {
     return (this.#closing ??= (async () => {
-      void this.#watch?.then((client) => client.close()).catch(() => {});
       this.#daemon.client.close();
     })());
   }
@@ -770,21 +768,9 @@ export class Session {
     return this.client.status();
   }
 
-  /** `status` over a second connection, for a watchdog: it answers while a `firmware.load` runs on the main connection. */
-  async watchStatus(): Promise<StatusResult> {
-    this.#watch ??= (async () => {
-      const socket = readSocket(this.runDir);
-      if (!socket) throw new Error('the daemon has no control socket');
-      return connect(socket);
-    })();
-    try {
-      return await (await this.#watch).status();
-    } catch (error) {
-      // A failed connect or a closed connection is opened again by the next call.
-      void this.#watch?.then((client) => client.close()).catch(() => {});
-      this.#watch = undefined;
-      throw error;
-    }
+  /** `status` over the client's watch connection: it answers while a `firmware.load`, `step` or `run_until` runs on the main connection. */
+  watchStatus(): Promise<StatusResult> {
+    return this.client.watchStatus();
   }
 
   #collect(): void {
@@ -822,7 +808,6 @@ export class Session {
     if (options.preserveDiagnostics) this.#preserveDiagnostics = true;
     return (this.#closing ??= (async () => {
       try {
-        void this.#watch?.then((client) => client.close()).catch(() => {});
         await this.#daemon.close();
       } finally {
         // The one rule for a run dir that Session.start made itself: a clean close removes it, a failed one keeps it.
