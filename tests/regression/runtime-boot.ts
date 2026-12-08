@@ -1,4 +1,5 @@
 import { expect } from 'vitest';
+import { patchSetOf } from '@digi/test-support/rig/declared-patch-sets';
 import { pollEmulated } from './runtime/waits.ts';
 import type { PatchedSession } from './test-runtime.ts';
 import { timingContext, timePhase } from './timing.ts';
@@ -16,7 +17,7 @@ export async function expectRuntimeBoot({ session, dk }: PatchedSession): Promis
       } else {
         expect(identity?.patched).toBe(true);
         if (!identity?.patched) throw new Error('stock input did not produce a runtime patch identity');
-        expect(identity.set).toBe(session.options.runtime?.patchSet ?? 'emulator');
+        expect(identity.set).toBe(patchSetOf(session.options.runtime?.patchSet));
         expect(identity.base_sha256).toMatch(/^[a-f0-9]{64}$/);
         expect(identity.modules.length).toBeGreaterThan(0);
         expect(identity.cache_file).toBeTruthy();

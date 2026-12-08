@@ -209,5 +209,5 @@ runtimeTests(
       }
     }
   },
-  { dsp: 'sharc', devices: ['dt2'], patchSet: 'sample-tracks' },
+  { dsp: 'sharc', devices: ['dt2'] },
 );

@@ -54,7 +54,7 @@ for (const device of selectDevices(devicesOf(hasUsbBulk))) {
       dsp: 'zero',
       roots: [...RT, 'core/usb-bulk'],
       patchExec: patchkit,
-      patchSet: 'device', // core/usb-bulk is in the device set only
+      // boots the device set (the record's `patchSets`): core/usb-bulk is in the device set only
       symbols: ['DKRT_MAILBOX', 'usb_bulk_connect', 'usb_bulk_disconnect', 'usb_bulk_last_area', 'usb_bulk_last_bytes', 'usb_bulk_last_slots', 'usb_bulk_ring_off', 'usb_bulk_tier_cap', 'usb_bulk_free_why', 'usb_bulk_restarts'],
       initial: () => ({ selection: [] }),
       project: true,

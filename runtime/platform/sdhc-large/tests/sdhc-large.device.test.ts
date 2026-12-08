@@ -28,7 +28,7 @@ const withTail = (b: Buffer) => Buffer.concat([b, Buffer.alloc(16)]);
 const hashU32 = (b: Buffer, dt2: boolean) => Buffer.from(fileHash(dt2 ? withTail(b) : b)).readUInt32BE(0);
 
 /** The devices whose device set holds core/sdhc-large: the selector of this file's record. */
-const hasSdhcLarge = (device: Device) => patchSetHas(device, 'device', 'core/sdhc-large');
+const hasSdhcLarge = (device: Device) => patchSetHas(device, 'core/sdhc-large');
 
 for (const device of selectDevices(devicesOf(hasSdhcLarge))) {
   const dt2 = device === 'dt2';
