@@ -60,13 +60,12 @@ export function createEmulatorFlash(
 
   function problem(s: FlashStatus): string | undefined {
     if (ui.paused()) return PAUSED;
-    if (s.mode === 'paused')
-      return 'The emulator controller is paused. Resume it through emulator control or reopen the emulator in normal mode.';
+    if (s.mode === 'paused') return 'The emulator is paused. Press Run, then try again.';
     if (s.job) return 'The emulator is busy. Wait for its current job to finish.';
     if (!s.firmware || !s.cf) return 'Load stock firmware on the Emulator page, then try again.';
     if (!s.cf.ready) return 'Wait for the emulator to finish booting, then try again.';
-    if (s.mode !== 'free') return 'Resume the emulator in free-running mode, then try again.';
-    if (s.flash_boot === undefined) return 'The emulator controller does not report flash verification.';
+    if (s.mode !== 'free') return 'Run the emulator in free-running mode, then try again.';
+    if (s.flash_boot === undefined) return 'The emulator does not report flash verification.';
     return undefined;
   }
 
@@ -180,7 +179,7 @@ export function createEmulatorFlash(
               phase: 'done' as const,
               message: p.restore
                 ? 'The emulator rebooted into stock firmware.'
-                : 'The emulator booted the flashed firmware.',
+                : 'The emulator booted the new firmware.',
               lines: [],
             };
           },
@@ -189,9 +188,8 @@ export function createEmulatorFlash(
             commit: () => rebooting('leaving'),
             failure: (code, message) => {
               if (code === 'timeout' && message.includes('Check the cable'))
-                return 'The emulator did not answer the firmware request. Check that it is running and try again.';
-              if (code === 'crc')
-                return 'The emulator could not verify the firmware data. Try again. Nothing was written.';
+                return 'The emulator did not answer. Check that it runs, then try again.';
+              if (code === 'crc') return 'Firmware verification failed. Nothing was written. Try again.';
               return message;
             },
           },

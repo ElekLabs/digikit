@@ -678,3 +678,32 @@ def test_training_and_lookup_compute_the_same_dt2_key(monkeypatch, tmp_path):
     native_pgo.pgo_state({"SHARC_GEN_DIR": str(tmp_path / "dn2-core")}, "dt2")
     native_pgo.current_profile("dt2", native_pgo.device_generated("dt2"))
     assert seen == [dt2_core, dt2_core]
+
+
+class _VanishingHasher:
+    """Hashes by name; `vanish` files raise FileNotFoundError for the first `times` calls each pass."""
+
+    def __init__(self, vanish, times):
+        self.vanish, self.times, self.calls = vanish, times, 0
+
+    def digest(self, path):
+        if path.name == self.vanish and self.calls < self.times:
+            self.calls += 1
+            raise FileNotFoundError(2, "gone", str(path))
+        return path.name
+
+
+def test_tree_digest_retries_after_a_file_vanishes(tmp_path):
+    (tmp_path / "a.rs").write_text("a")
+    (tmp_path / "b.rs").write_text("b")
+    steady = native_pgo.tree_digest(_VanishingHasher("", 0), tmp_path, tmp_path, set())
+    got = native_pgo.tree_digest(_VanishingHasher("b.rs", 1), tmp_path, tmp_path, set())
+    assert got == steady == (got[0], 2)
+
+
+def test_tree_digest_raises_when_the_tree_keeps_changing(tmp_path):
+    (tmp_path / "a.rs").write_text("a")
+    hasher = _VanishingHasher("a.rs", 99)
+    with pytest.raises(RuntimeError, match="changing under a concurrent writer"):
+        native_pgo.tree_digest(hasher, tmp_path, tmp_path, set())
+    assert hasher.calls == native_pgo.DIGEST_ATTEMPTS

@@ -84,9 +84,9 @@ pub(crate) unsafe fn boot_safe() {
     call!(boot.safe(), ())
 }
 
-/// Read the file of each module of `rec` and keep its header table. Default: no tables.
-pub(crate) unsafe fn boot_read_tables(rec: &Record) {
-    call!(boot.read_tables(rec as *const Record as *const u8), ())
+/// Read the file of each module of the selection (the head `rec` and the paths `selection` holds past it) and keep its header table. Default: no tables.
+pub(crate) unsafe fn boot_read_tables(rec: &Record, selection: &dkrt_abi::boot_paths::BootPaths) {
+    call!(boot.read_tables(rec as *const Record as *const u8, selection.tail(), selection.count() as u32), ())
 }
 
 /// Search the card for the providers the selection `count` modules long needs. Default: none.
@@ -95,8 +95,8 @@ pub(crate) unsafe fn boot_find_providers(count: usize) {
 }
 
 /// The package manager's load of the selection. Default: nothing is loaded, every module stays as `boot::run` left it.
-pub(crate) unsafe fn boot_load(rec: &Record) {
-    call!(boot.load(rec as *const Record as *const u8), ())
+pub(crate) unsafe fn boot_load(rec: &Record, selection: &dkrt_abi::boot_paths::BootPaths) {
+    call!(boot.load(rec as *const Record as *const u8, selection.tail(), selection.count() as u32), ())
 }
 
 // ---- tick ----------------------------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ use dkrt_abi::dsp::{
     VOICE_VOICES,
 };
 use dkrt_abi::provider::{Describe, DspPart};
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::TableFault;
 use dkrt_sdk::fault::{DIAG_WORDS, SITE_FX_MASTER, SITE_VOICE};
 use dkrt_sdk::logk;
@@ -17,6 +18,15 @@ use std::sync::MutexGuard;
 
 /// The module record (index) that owns voice row 1 in these tests.
 const REC: usize = 3;
+
+/// The set of used module records.
+fn records(recs: &[usize]) -> RecordMask {
+    let mut m = RecordMask::EMPTY;
+    for &r in recs {
+        m.insert(r);
+    }
+    m
+}
 
 /// A core, the service's statics at the start (rows and guard memory), and voice row 1 owned by module record `REC` with machine type 17.
 fn core() -> (MutexGuard<'static, ()>, FakeCore) {
@@ -144,7 +154,7 @@ fn the_voice_site_names_the_module_of_the_machine_type_and_no_other_site_is_the_
     assert_eq!(at(SITE_VOICE, 18), None);
 }
 
-fn check(core: &FakeCore, used: u32) -> (u32, TableFault) {
+fn check(core: &FakeCore, used: &RecordMask) -> (u32, TableFault) {
     let mut f = TableFault::default();
     let r = Describe::<FakeCore>::table_check(&Machines::new(), core, used, &mut f);
     (r, f)
@@ -153,14 +163,14 @@ fn check(core: &FakeCore, used: u32) -> (u32, TableFault) {
 #[test]
 fn the_table_check_accepts_a_consistent_table_and_a_placeholder_and_names_each_kind_of_mismatch() {
     let (_g, core) = core();
-    let used = 1 << REC;
-    assert_eq!(check(&core, used).0, 0);
+    let used = records(&[REC]);
+    assert_eq!(check(&core, &used).0, 0);
     // a placeholder has no record and no bit
     vrows().row_owner[2] = PLACEHOLDER_OWNER;
     vrows().row_type[2] = 18;
-    assert_eq!(check(&core, used).0, 0);
+    assert_eq!(check(&core, &used).0, 0);
     // an owned row of a record that is not used
-    let (r, f) = check(&core, 0);
+    let (r, f) = check(&core, &RecordMask::EMPTY);
     assert_ne!(r, 0);
     assert_eq!(
         f,
@@ -172,7 +182,7 @@ fn the_table_check_accepts_a_consistent_table_and_a_placeholder_and_names_each_k
     );
     // an owned row whose record has no bit for it
     vrows().mod_rows[REC] = 0;
-    let (r, f) = check(&core, used);
+    let (r, f) = check(&core, &used);
     assert_ne!(r, 0);
     assert_eq!(
         f,
@@ -184,7 +194,7 @@ fn the_table_check_accepts_a_consistent_table_and_a_placeholder_and_names_each_k
     );
     // a bit for a row that nobody owns
     vrows().mod_rows[REC] = 1 << 1 | 1 << 3;
-    let (r, f) = check(&core, used);
+    let (r, f) = check(&core, &used);
     assert_ne!(r, 0);
     assert_eq!(
         f,
@@ -196,7 +206,7 @@ fn the_table_check_accepts_a_consistent_table_and_a_placeholder_and_names_each_k
     );
     // a bit past the table
     vrows().mod_rows[REC] = 1 << 1 | 1 << 20;
-    let (r, f) = check(&core, used);
+    let (r, f) = check(&core, &used);
     assert_ne!(r, 0);
     assert_eq!(
         f,
@@ -209,11 +219,11 @@ fn the_table_check_accepts_a_consistent_table_and_a_placeholder_and_names_each_k
     // a record that is not used holds rows
     vrows().mod_rows[REC] = 1 << 1;
     vrows().mod_rows[5] = 1 << 3;
-    assert_ne!(check(&core, used).0, 0);
+    assert_ne!(check(&core, &used).0, 0);
     // an owner past the records
     vrows().mod_rows[5] = 0;
     vrows().row_owner[3] = 200;
-    let (r, f) = check(&core, used);
+    let (r, f) = check(&core, &used);
     assert_ne!(r, 0);
     assert_eq!(
         f,
@@ -330,7 +340,7 @@ fn without_the_table_of_the_dsp_the_service_has_no_voice_rows_and_the_table_stil
         assert!(dkrt_svc_machines::dsp::dyndsp(&core).is_null());
         assert_eq!(dkrt_svc_machines::dsp::rows_counts(&core), (0, 0));
     }
-    assert_eq!(check(&core, 0).0, 0);
+    assert_eq!(check(&core, &RecordMask::EMPTY).0, 0);
     // a table of another kind of image (no magic) is no table
     let mut other = FakeCore::new();
     other

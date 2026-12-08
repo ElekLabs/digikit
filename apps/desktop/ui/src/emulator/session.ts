@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from 'solid-js';
+import { createSignal, onCleanup } from 'solid-js';
 import type { EmuLaunch, Host } from '@digi/workbench-core/host/host.ts';
 import type { EmulatorRuntime, RuntimeUpdate } from '@digi/workbench-core/runtime/runtime.ts';
 import { createNativeRuntime } from '../native-runtime';
@@ -7,11 +7,15 @@ import type { BuildInfo } from '../pgo-warning';
 type SessionOptions = {
   host: Pick<Host, 'emu' | 'rpc'>;
   update: (update: RuntimeUpdate) => void;
-  applyLaunch: (launch: EmuLaunch) => Promise<void>;
-  pollSource: () => Promise<void>;
   pollAudio: () => Promise<void>;
   pollHealth: () => Promise<void>;
 };
+
+/** What the session calls once it runs: the app's start and the source watcher's tick. They belong to the workspace, made after the session. */
+export interface SessionHandlers {
+  applyLaunch: (launch: EmuLaunch) => Promise<void>;
+  pollSource: () => Promise<void>;
+}
 
 export type SessionRuntime = Omit<EmulatorRuntime, 'stop' | 'dispose'>;
 
@@ -27,15 +31,15 @@ export function createEmulatorSession(options: SessionOptions) {
   const update = (event: RuntimeUpdate) => {
     if (!signal.aborted) options.update(event);
   };
-  const applyLaunch = async () => {
+  const applyLaunch = async (handlers: SessionHandlers) => {
     try {
       const launch = await options.host.emu.launch();
-      if (!signal.aborted) await options.applyLaunch(launch);
+      if (!signal.aborted) await handlers.applyLaunch(launch);
     } catch (error) {
       update({ type: 'error', error: error instanceof Error ? error.message : String(error) });
     }
   };
-  const start = async () => {
+  const start = async (handlers: SessionHandlers) => {
     const r = await createNativeRuntime(options.host, update, signal);
     if (signal.aborted) {
       r?.dispose();
@@ -55,8 +59,8 @@ export function createEmulatorSession(options: SessionOptions) {
         if (!signal.aborted) setBuildInfo(undefined);
       },
     );
-    void applyLaunch();
-    timers.push(globalThis.setInterval(() => void options.pollSource(), 1000));
+    void applyLaunch(handlers);
+    timers.push(globalThis.setInterval(() => void handlers.pollSource(), 1000));
     timers.push(globalThis.setInterval(() => void options.pollAudio(), 1000));
     timers.push(globalThis.setInterval(() => void options.pollHealth(), 1000));
   };
@@ -68,9 +72,10 @@ export function createEmulatorSession(options: SessionOptions) {
     setRuntime(undefined);
     r?.dispose();
   });
-  onMount(() => void start());
 
   return {
+    /** Start the native runtime and the polls, once the handlers exist (under the window's `onMount`). */
+    start,
     runtime: (): SessionRuntime | undefined => runtime(),
     stopSession: async () => runtime()?.stop(),
     outsideApp,

@@ -8,6 +8,7 @@ use dkrt_abi::dsp::*;
 use dkrt_abi::link::{Owner, Sequence, Slot};
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Status;
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{Claim, RowWrite, TableFault};
 use dkrt_sdk::fault::{DIAG_WORDS, SITE_VOICE};
 use dkrt_sdk::*;
@@ -464,14 +465,14 @@ const ROW_BYTES: u32 = FX_ROW_WORDS * 4;
 
 /// The effect table against the module records (`Describe::table_check`): an owned row belongs to a used record whose `mod_fx` has its bit, and every bit of `mod_fx` is
 /// a row the record owns and the record is used. The mismatch is in `out` as (record, `0x400 | row`, the row's owner).
-pub(crate) unsafe fn table_check(used: u32, out: &mut TableFault) -> u32 {
+pub(crate) unsafe fn table_check(used: &RecordMask, out: &mut TableFault) -> u32 {
     let r = frows();
     let mut k = 0;
     while k < MAX_FX {
         let o = r.fx_owner[k];
         if o != 0
             && (o as usize > dkrt_abi::REC_CEIL
-                || used & (1 << (o - 1)) == 0
+                || !used.contains(o as usize - 1)
                 || r.mod_fx[o as usize - 1] & (1 << k) == 0)
         {
             let m = if (o as usize) <= dkrt_abi::REC_CEIL {
@@ -493,7 +494,7 @@ pub(crate) unsafe fn table_check(used: u32, out: &mut TableFault) -> u32 {
         k = 0;
         while k < 32 {
             if r.mod_fx[i] & (1 << k) != 0
-                && (k >= MAX_FX || used & (1 << i) == 0 || r.fx_owner[k] != i as u8 + 1)
+                && (k >= MAX_FX || !used.contains(i) || r.fx_owner[k] != i as u8 + 1)
             {
                 let o = if k < MAX_FX {
                     r.fx_owner[k] as u32
@@ -572,3 +573,6 @@ unsafe fn fx_event<C: CoreApi>(core: &C, kind: u16, row: u32, faults: u32) {
     };
     core.log(kind, logk::F_ERROR | src, [row, faults, 0, 0, 0]);
 }
+
+#[cfg(test)]
+mod table_check_tests;

@@ -4,7 +4,18 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { MODE_CORES, NARROW_RUN, budget, idleCores, nextestThreads, reserve, workCores } from './resources.mjs';
+import {
+  MODE_CORES,
+  NARROW_RUN,
+  benchHolders,
+  budget,
+  idleCores,
+  jobShare,
+  nextestThreads,
+  reserve,
+  workCores,
+} from './resources.mjs';
+import { currentQosPrefix } from './qos.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
 
@@ -122,7 +133,10 @@ async function main() {
   env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || String(b.nxTasks);
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
-  env.CARGO_BUILD_JOBS ??= String(b.budget);
+  // One heavy run's share of the cores, from the holders of the shared benchlock now (resources.mjs jobShare).
+  const lockPath = process.env.BENCHLOCK_PATH || `${cwd}/out/.benchlock`;
+  const share = jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
+  env.CARGO_BUILD_JOBS ??= String(share);
   try {
     if (env.NEXTEST_TEST_THREADS === undefined) {
       // A narrow run decides to take the machine only when its idle cores say so (nextestThreads); a wide run needs no sample.
@@ -134,7 +148,7 @@ async function main() {
         targetsOf(args).some((target) => target.startsWith('rust-tests'));
       const idle = sampled ? await idleCores() : undefined;
       env.NEXTEST_TEST_THREADS = String(
-        nextestThreads(b.budget, size, process.env.DIGI_NEXTEST_THREADS, { idle, keep: sampled ? reserve() : 0 }),
+        nextestThreads(share, size, process.env.DIGI_NEXTEST_THREADS, { idle, keep: sampled ? reserve() : 0 }),
       );
     }
   } catch (error) {
@@ -150,6 +164,7 @@ async function main() {
       ...(needsLock(args) ? lock : []),
       ...command,
     ];
+    command = [...currentQosPrefix(cwd, process.env), ...command];
     const remote = usesRemote(args, env);
     if (remote)
       command = [
@@ -163,7 +178,7 @@ async function main() {
         ...command,
       ];
     console.error(
-      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${b.budget} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
+      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );
   }
   const compact = compactArgs(args, process.env);

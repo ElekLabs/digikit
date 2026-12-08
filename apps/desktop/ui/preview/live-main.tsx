@@ -111,7 +111,7 @@ function Shell() {
               </div>
             </main>
             <Show when={!idle}>
-              <SidePanels host={host} visible={shown()} source={apps.app.target.bindSession()} />
+              <SidePanels dock={apps.dock} host={host} visible={shown()} source={apps.app.target.bindSession()} />
             </Show>
           </div>
           <Show when={page() === 'transfer'}>

@@ -1,12 +1,15 @@
 //! `BootSelection`: the selection this boot loads, as the record and its tail give it. The head's paths are the record's; a tail the record names is read into a block of the arena
 //! for the length of the load and checked against the head. A tail that cannot be used does not stop the boot: it loads what the head holds and the boot logs why.
 
+use dkrt_abi::boot_paths::BootPaths;
 use super::path_list::PathList;
 use crate::dlog;
 use dkrt_sdk::sel::Record;
 use dkrt_sdk::{logk, OK};
 
 pub(crate) struct BootSelection {
+    /// The record the boot started from: the first `SEL_V1_PATHS` paths are its.
+    head: Record,
     list: PathList,
     /// The paths the record names: the head's, and the tail's when it was read.
     count: usize,
@@ -18,11 +21,16 @@ impl BootSelection {
     /// Read the tail `head` names, if any. Takes the arena block only for a head with a tail.
     pub(crate) unsafe fn load(head: &Record) -> BootSelection {
         if head.tail_ref().is_none() {
-            return BootSelection { list: PathList::empty(), count: head.count as usize, tail_status: OK };
+            return BootSelection { head: *head, list: PathList::empty(), count: head.count as usize, tail_status: OK };
         }
         let (list, status) = PathList::of_record(head);
         let count = list.count();
-        BootSelection { list, count, tail_status: status.err().unwrap_or(OK) }
+        BootSelection { head: *head, list, count, tail_status: status.err().unwrap_or(OK) }
+    }
+
+    /// The paths this boot loads, for the package: the head's and the tail's, up to the rows the boot has. The view lives as long as the selection.
+    pub(crate) fn paths(&self) -> BootPaths {
+        BootPaths::new(&self.head.paths, self.list.tail_base(), self.count)
     }
 
     /// The paths the selection names, whether or not this boot loads them all.

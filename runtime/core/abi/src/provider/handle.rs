@@ -7,6 +7,7 @@ use super::{
 };
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
+use crate::record_mask::RecordMask;
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
 use core::ffi::c_void;
 use core::mem::{align_of, size_of};
@@ -388,7 +389,12 @@ impl ProviderHandle {
 
     // ---- the describe part
 
-    pub unsafe fn table_check(&self, core: *const c_void, used: u32, out: &mut TableFault) -> u32 {
+    pub unsafe fn table_check(
+        &self,
+        core: *const c_void,
+        used: &RecordMask,
+        out: &mut TableFault,
+    ) -> u32 {
         match self.describe.as_ref() {
             Some(d) => (d.table_check)(self.instance, core, used, out),
             None => 0,

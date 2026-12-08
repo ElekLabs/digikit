@@ -1,6 +1,7 @@
 // Machine resources for the Nx launcher (tools/nx/nx.mjs) and the emulator slots (tools/devtools/emu-slot.mjs).
 // This file is the one home of the policy: how many emulators may run at most, and how many cores stay free.
 import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, cpus, totalmem } from 'node:os';
 
 // Cores of one emulator by DSP mode (the records' `dsp`, device-tests.mjs `taskMode`): the p90 of the measured CPU of one running
@@ -75,6 +76,12 @@ export async function idleCores(ms = SAMPLE_MS) {
   return idle;
 }
 
+// Device halves (Nx tasks of one emulator each) the gate's device selection starts at once, as one `nx run-many --parallel`
+// (test-subset.mjs). emu-slot.mjs still admits each emulator by slots, cores and idle CPU, so this is the ceiling, not a promise.
+// Start of the serial-gate fix (docs/TESTING.md "Gate device parallelism"): raise it once a proving gate shows no extra failures.
+export const DEVICE_HALVES_AT_ONCE = 4;
+export const deviceParallel = (b) => Math.max(1, Math.min(DEVICE_HALVES_AT_ONCE, b.tasks));
+
 export function budget(work, override) {
   let b;
   if (override !== undefined && override !== '') {
@@ -122,4 +129,43 @@ export function startAtOnce({ sharc = 0, zero = 0 }, cores, slots) {
   const coupled = Math.min(sharc, Math.floor(cores / MODE_CORES.sharc), slots);
   const lean = Math.min(zero, cores - coupled * MODE_CORES.sharc, slots - coupled);
   return { sharc: coupled, zero: lean };
+}
+
+// Heavy runs of other sessions hold benchlock slots (tools/devtools/benchlock.py: sidecars `<lock>.d/<pid>.<n>.json`). Counts the
+// holders whose process lives; `alive` is a test seam. Read once at a launcher's start, never reserved: a count that is a
+// moment old only makes the share a little large or small.
+export function benchHolders(
+  dir,
+  alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      return error.code === 'EPERM';
+    }
+  },
+) {
+  let names;
+  try {
+    names = readdirSync(dir).filter((name) => name.endsWith('.json'));
+  } catch {
+    return 0;
+  }
+  return names.filter((name) => {
+    try {
+      return alive(JSON.parse(readFileSync(`${dir}/${name}`, 'utf8')).pid);
+    } catch {
+      return false;
+    }
+  }).length;
+}
+
+// Cargo jobs and nextest threads (the per-run core cap) of one heavy run: the work cores divided among the holders and this run,
+// at least JOB_FLOOR. With no other holder the run takes the whole budget; four holders at B=12 get 3 each (the 48 rustc jobs
+// that starved the merge gate were four runs of 12). A run already inside a holder (`nested`) is one of the holders counted.
+// This is the one owner of the share: nx.mjs exports it, and a value already in the environment wins there.
+export const JOB_FLOOR = 2;
+export function jobShare(work, holders, nested = false) {
+  const runs = Math.max(1, holders + (nested ? 0 : 1));
+  return clamp(Math.floor(work / runs), Math.min(JOB_FLOOR, work), work);
 }

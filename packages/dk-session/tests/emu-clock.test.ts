@@ -218,16 +218,20 @@ test('steppedClock: a step that never resolves fails the pause at the hang bound
   }
 });
 
-test('bootProgress is true only while a job runs and the clock or the job count moved since the last look', async () => {
+test('bootProgress is true while a job runs and the clock or the job count moved, and for the look where the job ended', async () => {
   let status: EmuStatus = { elapsed: 0 };
   const look = bootProgress(async () => status);
   assert.equal(await look(), false); // the baseline
-  status = { elapsed: INSNS_PER_MS, job: { kind: 'boot', icount: 10 } };
+  status = { elapsed: 0, job: { kind: 'boot', icount: 10 } }; // a cold boot holds the main clock at 0 and moves the job count
   assert.equal(await look(), true);
-  status = { elapsed: INSNS_PER_MS, job: { kind: 'boot', icount: 20 } }; // a cold boot may hold the clock still: the job count moves
+  status = { elapsed: 0, job: { kind: 'boot', icount: 20 } };
   assert.equal(await look(), true);
-  status = { elapsed: INSNS_PER_MS, job: { kind: 'boot', icount: 20 } }; // nothing moved
+  status = { elapsed: 0, job: { kind: 'boot', icount: 20 } }; // nothing moved
   assert.equal(await look(), false);
-  status = { elapsed: 5 * INSNS_PER_MS }; // the job ended (main screen): the clock runs on but nothing boots
+  status = { elapsed: 0, job: { kind: 'boot', icount: 30 } };
+  assert.equal(await look(), true);
+  status = { elapsed: 5 * INSNS_PER_MS }; // the job ended: the clock jumped by the boot, a finished boot
+  assert.equal(await look(), true);
+  status = { elapsed: 6 * INSNS_PER_MS }; // the clock runs on but nothing boots
   assert.equal(await look(), false);
 });

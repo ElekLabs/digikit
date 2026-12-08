@@ -1,0 +1,17 @@
+/* The layer of the shortcut hints: over the dock and the inspector, under the popovers and the dialogs (the top layer). */
+.key-hints {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+.key-hint {
+  position: absolute;
+}
+/* only the caps: each sits on one small shadow, so it reads over any content */
+.key-hint .keycaps {
+  gap: 2px;
+}
+.key-hint .keycap {
+  box-shadow: 0 1px 4px color-mix(in srgb, black 55%, transparent);
+}

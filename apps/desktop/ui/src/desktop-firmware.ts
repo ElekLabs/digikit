@@ -8,7 +8,7 @@ import { senderKit } from '@digi/workbench-core/patch/sender-kit.ts';
 import { createDesktopDefaultModules } from './default-modules';
 import { hostWasmSource } from './desktop-wasm';
 import { flashEntry } from './log-core';
-import type { LogWriter } from './log-state';
+import type { LogWriter } from './log';
 import { readSystemPackage } from './system-package';
 import { createEmulatorFlash } from './emulator-flash';
 import type { Edition } from '@digi/workbench-core/edition/edition.ts';

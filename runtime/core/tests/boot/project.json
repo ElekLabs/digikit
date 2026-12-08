@@ -89,16 +89,25 @@
           "select-long.device.test.ts"
         ],
         "dsp": "zero",
-        "firmwareOnly": "a selection of more than 8 paths on the real firmware's card: the head record keeps the first 8, the tail file is in the store, the next boot reads it (SEL_LONG) and a short SELECT writes the record without the tail bit; the copy choice and the write order are unit tests of the selection",
+        "firmwareOnly": "a selection of more than 8 paths on the real firmware's card: the head record keeps the first 8, the tail file is in the store, the next boot reads it and has a row for every path (LOADS) and a short SELECT writes the record without the tail bit; the copy choice and the write order are unit tests of the selection",
         "modules": [
           "digikit/debug"
         ],
         "incidental": [
           {
             "module": "digikit/debug",
-            "reason": "loaded for its log: the SEL_LONG event is what shows the boot read the tail; its own behaviour is not asserted here"
+            "reason": "the card's one loaded module (the others are paths of the selection whose files are not on the card); its own behaviour is not asserted here"
           }
         ],
+        "plusdrive": true
+      },
+      {
+        "files": [
+          "select-many.device.test.ts"
+        ],
+        "dsp": "zero",
+        "firmwareOnly": "twenty selected modules on the real firmware's card: the boot reads the tail file and loads all of them, LOADS (version 3) and MODULES (the kinds form) page through every one, and a live load past memory is refused for want of memory with the loaded modules and the arena unchanged; the paging, masks and ledger at this size are unit and assembly tests of the runtime",
+        "modules": [],
         "plusdrive": true
       },
       {

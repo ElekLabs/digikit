@@ -17,6 +17,7 @@ use crate::package::resident::state::st;
 use crate::package::resident::{arena, dlog};
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_abi::mem::cstr_eq;
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::REC_CEIL;
 use dkrt_sdk::ARENA_BYTES;
 use dkrt_sdk::*;
@@ -116,16 +117,16 @@ pub unsafe fn check() -> u32 {
         i += 1;
     }
     // the tables of the services (voice rows, effect rows) against the used records
-    let mut used = 0u32;
+    let mut used = RecordMask::EMPTY;
     i = 0;
     while i < REC_CEIL {
         if crate::package::records::module(i).used != 0 {
-            used |= 1 << i;
+            used.insert(i);
         }
         i += 1;
     }
     let mut fault = dkrt_abi::service::TableFault::default();
-    if crate::package::handlers::services().table_check(used, &mut fault) != 0 {
+    if crate::package::handlers::services().table_check(&used, &mut fault) != 0 {
         return fail(3, fault.module as usize, fault.a, fault.b);
     }
     // 4. names are unique

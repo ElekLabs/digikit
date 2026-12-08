@@ -2,6 +2,7 @@ extern crate std;
 
 use super::*;
 use crate::provider::{PartRef, ProviderRow};
+use crate::record_mask::RecordMask;
 use core::sync::atomic::{AtomicU32, Ordering};
 use std::boxed::Box;
 use std::vec::Vec;
@@ -174,7 +175,10 @@ fn a_part_that_was_not_adopted_answers_with_the_old_default() {
             OK
         );
         assert!(h.dsp_clear(core, 0));
-        assert_eq!(h.table_check(core, 0, &mut TableFault::default()), 0);
+        assert_eq!(
+            h.table_check(core, &RecordMask::EMPTY, &mut TableFault::default()),
+            0
+        );
         assert_eq!(h.attribute(core, 1, 2), None);
         assert_eq!(h.query(core, 1, &[], &mut []), dkrt_sdk::E_MISSING);
         let mut want = 0;

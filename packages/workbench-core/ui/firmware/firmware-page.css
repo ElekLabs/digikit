@@ -14,7 +14,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 20px 24px;
+  /* one content column: the sides grow so that the page is never wider than --page-col (the desktop app narrows it; the site keeps 920px) */
+  padding: var(--sp-5, 24px) max(var(--sp-5, 24px), calc((100% - var(--page-col, 920px)) / 2)) 40px;
   overflow: auto;
   background: var(--fp-bg);
   color: var(--ink);
@@ -25,17 +26,17 @@
   align-items: baseline;
   gap: 4px 14px;
   flex-wrap: wrap;
-  max-width: 920px;
   width: 100%;
-  margin-inline: auto;
 }
 .firmware-page h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--t-page, 20px);
+  font-weight: 600;
+  line-height: 1.2;
 }
 .firmware-page h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 .firmware-page .sp {
@@ -64,9 +65,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 920px;
   width: 100%;
-  margin-inline: auto;
 }
 .firmware-page .step {
   border: 1px solid var(--fp-border);
@@ -161,10 +160,10 @@
   align-items: center;
   gap: 8px 12px;
   flex-wrap: wrap;
-  padding: 8px 10px;
-  border: 1px dashed var(--fp-border);
-  border-radius: 8px;
-  background: var(--fp-inset);
+  /* no box of its own inside the step: the dashed frame shows only while a file is dragged over it */
+  padding: 4px 0;
+  border: 1px dashed transparent;
+  border-radius: var(--nav-radius, 6px);
 }
 .firmware-page .filerow.dragging {
   border-color: var(--action);
@@ -301,19 +300,19 @@
   flex: 1 1 260px;
 }
 .firmware-page .act {
-  border: 1px solid var(--fp-border);
+  border: 1px solid var(--line-2);
   background: var(--panel-2);
   color: var(--ink);
-  border-radius: 7px;
+  border-radius: var(--nav-radius, 6px);
   font: inherit;
+  font-size: 12px;
   font-weight: 500;
-  height: 30px;
+  height: 28px;
   padding-inline: 12px;
   cursor: pointer;
 }
 .firmware-page .act.small {
-  height: 26px;
-  font-size: 12px;
+  height: 28px;
 }
 .firmware-page .act.primary {
   background: var(--action);
@@ -335,7 +334,7 @@
 }
 @media (max-width: 760px) {
   .firmware-page {
-    padding-inline: 12px;
+    padding-inline: var(--sp-4, 16px);
   }
   .firmware-page .stepb {
     padding-left: 0;

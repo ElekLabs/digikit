@@ -234,11 +234,13 @@ export class FakeDevice implements DkTransport {
         this.loaded = this.selection.map((p) => `mod:${p}`);
         return ok();
       case CMD.MODULES: {
+        // the second body byte: bit 1 asks for the kinds form (a kind byte after the index; the record number is the index), as a device with PAGED_LISTS answers it
+        const kinds = ((body[1] ?? 0) & 2) !== 0;
         const entry = (name: string, i: number) => {
           const nm = new Uint8Array(32);
           nm.set(Buffer.from(name));
           return concat(
-            [i],
+            kinds ? [i, 0] : [i],
             nm,
             be32(0x10000),
             be32(0x204), // needs: the runtime version
@@ -258,39 +260,44 @@ export class FakeDevice implements DkTransport {
             be32(0),
           );
         };
+        const from = body[0] ?? 0;
+        const page = this.loaded.map((name, i) => [name, i] as const).filter(([, i]) => i >= from);
         return ok(
           concat(
             be32(100),
             be32(90),
             be32(80),
             be32(70),
-            [this.loaded.length, this.loaded.length],
-            ...this.loaded.map(entry),
+            [this.loaded.length, page.length],
+            ...page.map(([name, i]) => entry(name, i)),
           ),
         );
       }
       case CMD.LOADS: {
         const fixed = (str: string, n: number) => Uint8Array.from({ length: n }, (_, i) => str.charCodeAt(i) || 0);
-        return ok(
-          concat(
-            [2, this.loadFailures.length],
-            ...this.loadFailures.flatMap((f) => [
-              be32(f.result >>> 0),
-              [f.state ?? 6, 0, 0, 0],
-              be32(f.detail?.[0] ?? 0),
-              be32(f.detail?.[1] ?? 0),
-              fixed(f.needs ?? '', 12),
-              fixed(f.name, 28),
-            ]),
-          ),
-        );
+        const entry = (f: (typeof this.loadFailures)[number]) => [
+          be32(f.result >>> 0),
+          [f.state ?? 6, 0, 0, 0],
+          be32(f.detail?.[0] ?? 0),
+          be32(f.detail?.[1] ?? 0),
+          fixed(f.needs ?? '', 12),
+          fixed(f.name, 28),
+        ];
+        // a request body is the start byte of the paged reply (version 3: `total, start, n`, then the entries from `start`); none is version 2, the first eight
+        if (body.length >= 1) {
+          const start = Math.min(body[0]!, this.loadFailures.length);
+          const rows = this.loadFailures.slice(start);
+          return ok(concat([3, this.loadFailures.length, start, rows.length], ...rows.flatMap(entry)));
+        }
+        const first = this.loadFailures.slice(0, 8);
+        return ok(concat([2, first.length], ...first.flatMap(entry)));
       }
       case CMD.CAPACITY: {
         // the v2 reply: every pool in one page (the page request is not read)
         const pool = (id: string, limit: number, used: number, largest: number, kind: number) =>
           concat(be32(poolHash('core')), be32(poolHash(id)), be32(limit), be32(used), be32(largest), [kind, 0, 0, 0]);
         const pools = [
-          pool('modules', 8, this.loaded.length, 0, LIMIT_KIND.FORMAT),
+          pool('modules', 64, this.loaded.length, 0, LIMIT_KIND.INTERNAL),
           pool('arena', this.arenaLimit, 0, this.arenaLargest, LIMIT_KIND.BUDGET),
           pool('dsp_area', this.dspLimit, 0, this.dspLargest, LIMIT_KIND.BUDGET),
           ...(this.storeKib === null ? [] : [pool('store', this.storeKib, 1024, 0, LIMIT_KIND.BUDGET)]),

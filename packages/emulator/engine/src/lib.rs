@@ -31,4 +31,6 @@ pub use overlay::{apply_saved_overlay, merge_overlay, overlay_path, set_aside_ov
 pub use pair_dir::{discard_pair, pair_staging_name, publish_pair};
 #[cfg(feature = "sharc")]
 pub use pair_key::{patched_pair_key, sharc_core_identity};
-pub use resume::{MARKER, ResumeLoad, marker_bytes, plan_resume, resume_token};
+pub use resume::{
+    ImportPair, MARKER, ResumeLoad, marker_bytes, pair_token, plan_resume, resume_token,
+};

@@ -2,14 +2,15 @@
 import { For, Show, createEffect, createSignal, on, onCleanup, type JSX } from 'solid-js';
 import ModuleFilePreview, { previewError } from '../components/ModuleFilePreview';
 import { errorLine, formatBytes } from '../../src/modules/backend';
-import { ListRow, LocalPane, DevicePane, createConfirm, DeleteButton, writing, type PageCtx } from './TransferParts';
+import { Button, SettingsGroup, SettingsList, StatusChip } from '@digi/module-ui/ui';
+import { createConfirm, writing, type PageCtx } from './TransferParts';
 import type { ModuleFilesSpec } from '../../src/transfer/env';
 import { createPaneSelect } from '../../src/transfer/pane-select';
-import SplitPane from './SplitPane';
-import { countLabel } from '../../src/transfer/transfer-core';
+import { countLabel, deleteLabel } from '../../src/transfer/transfer-core';
+import './module-files.css';
 import type { ModuleFileClient } from '@digi/module-ui';
 
-const SENT_NOTE = "Choose it in the device's module settings; it applies on next restart.";
+const SENT_NOTE = "Select it in the device's MODULES menu. It loads at the next restart.";
 
 interface Local {
   name: string;
@@ -131,120 +132,162 @@ export default function ModuleFilesArea(props: {
     disabled: () => writing(busy()),
   });
 
+  const [over, setOver] = createSignal(false);
+  const sizeText = (bytes: number) => formatBytes(bytes);
+  const row = (r: {
+    key: string;
+    selected: boolean;
+    label: string;
+    checked: boolean;
+    disabled: boolean;
+    onSelect: () => void;
+    onCheck: () => void;
+    name: string;
+    title?: string;
+    size: string;
+    invalid?: string;
+  }) => (
+    <li class="mf-row" classList={{ sel: r.selected }} data-key={r.key} onClick={r.onSelect}>
+      <input
+        type="checkbox"
+        aria-label={r.label}
+        checked={r.checked}
+        disabled={r.disabled}
+        onClick={(e) => e.stopPropagation()}
+        onChange={r.onCheck}
+      />
+      <span class="mf-name" title={r.title}>
+        {r.name}
+      </span>
+      <Show when={r.invalid}>
+        <span title={r.invalid}>
+          <StatusChip tone="warn">invalid</StatusChip>
+        </span>
+      </Show>
+      <span class="mf-size">{r.size}</span>
+    </li>
+  );
+
   return (
-    <div class="group">
+    <div class="mf-area">
       {props.settings?.(device)}
-      <h4>{props.spec.label}</h4>
-      <SplitPane id="transfer-files">
-        <LocalPane
-          onDrop={(f) => void addFiles(f)}
-          select={lpane}
-          selectAll={<span class="tick" />}
-          actions={
-            <>
-              <input
-                ref={input}
-                type="file"
-                accept={accept}
-                multiple
-                hidden
-                onChange={(e) => {
-                  const files = Array.from(e.currentTarget.files ?? []);
-                  e.currentTarget.value = '';
-                  void addFiles(files);
-                }}
-              />
-              <button type="button" class="act small" disabled={!!busy()} onClick={() => input?.click()}>
-                Choose…
-              </button>
-              <span class="drop">or drop files</span>
-              <button
-                type="button"
-                class="act primary"
-                disabled={!!busy() || !canSend()}
-                title={canSend() ? 'Send the ticked files to the device' : 'Tick a valid file to send'}
-                onClick={() => void send()}
-              >
-                {busy() === 'Sending' ? 'Sending…' : countLabel('Send', ticked().length)}
-              </button>
-            </>
-          }
+      <h3 class="mf-heading">{props.spec.label}</h3>
+      <div class="mf-cols">
+        <div
+          class="mf-col"
+          classList={{ over: over() }}
+          onDragOver={(e) => {
+            if (!e.dataTransfer?.types.includes('Files')) return;
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            if (!e.dataTransfer?.types.includes('Files')) return;
+            e.preventDefault();
+            setOver(false);
+            void addFiles(Array.from(e.dataTransfer.files));
+          }}
         >
-          <Show when={local().length} fallback={<p class="empty">No files chosen.</p>}>
-            <ul class="rows">
-              <For each={local()}>
-                {(l) => (
-                  <ListRow
-                    rowKey={l.name}
-                    selected={lsel().has(l.name)}
-                    onSelect={(e) => {
-                      lpane.click(l.name, e);
+          <SettingsGroup
+            title="On your computer"
+            footer={
+              <>
+                <input
+                  ref={input}
+                  type="file"
+                  accept={accept}
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const files = Array.from(e.currentTarget.files ?? []);
+                    e.currentTarget.value = '';
+                    void addFiles(files);
+                  }}
+                />
+                <span class="mf-drop">or drop files</span>
+                <Button disabled={!!busy()} onClick={() => input?.click()}>
+                  Choose…
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={!!busy() || !canSend()}
+                  title={canSend() ? 'Send the selected files to the device' : 'Select a valid file to send'}
+                  onClick={() => void send()}
+                >
+                  {busy() === 'Sending' ? 'Sending…' : countLabel('Send', ticked().length)}
+                </Button>
+              </>
+            }
+          >
+            <SettingsList class="mf-rows">
+              <For each={local()} fallback={<li class="mf-empty">No files chosen.</li>}>
+                {(l) =>
+                  row({
+                    key: l.name,
+                    selected: lsel().has(l.name),
+                    label: `Send ${l.name}`,
+                    checked: lsel().has(l.name),
+                    disabled: writing(busy()),
+                    onSelect: () => {
+                      lpane.tick(l.name);
                       setShown({ name: l.name, bytes: l.bytes });
-                    }}
-                    check={{
-                      label: `Send ${l.name}`,
-                      checked: lsel().has(l.name),
-                      disabled: writing(busy()),
-                      onChange: () => lpane.tick(l.name),
-                    }}
-                    name={l.name}
-                    tags={l.error ? [{ text: 'invalid', tone: 'warn', title: l.error }] : []}
-                    size={formatBytes(l.bytes.length)}
-                  />
-                )}
+                    },
+                    onCheck: () => lpane.tick(l.name),
+                    name: l.name,
+                    size: sizeText(l.bytes.length),
+                    invalid: l.error,
+                  })
+                }
               </For>
-            </ul>
-          </Show>
-        </LocalPane>
-        <DevicePane
-          ctx={props.ctx}
-          hideTarget
-          select={dpane}
-          selectAll={<span class="tick" />}
-          actions={
-            <DeleteButton
-              n={dsel().size}
-              busy={busy()}
-              confirming={confirm.confirming()}
-              title="Delete the ticked files from the device"
-              onClick={() => confirm.click(() => void removeSelected())}
-            />
-          }
-        >
-          <Show when={device().length} fallback={<p class="empty">The device holds no files of this module.</p>}>
-            <ul class="rows">
-              <For each={device()}>
-                {(d) => (
-                  <ListRow
-                    rowKey={d.name}
-                    selected={dsel().has(d.name)}
-                    onSelect={(e) => {
-                      dpane.click(d.name, e);
+            </SettingsList>
+          </SettingsGroup>
+        </div>
+        <div class="mf-col">
+          <SettingsGroup
+            title="On device"
+            footer={
+              <Button
+                variant={confirm.confirming() ? 'danger' : 'default'}
+                disabled={!!busy() || dsel().size === 0}
+                title={dsel().size ? 'Delete the selected files from the device' : 'Select the rows to delete.'}
+                onClick={() => confirm.click(() => void removeSelected())}
+              >
+                {busy() === 'Deleting' ? 'Deleting…' : deleteLabel(dsel().size, confirm.confirming())}
+              </Button>
+            }
+          >
+            <SettingsList class="mf-rows">
+              <For each={device()} fallback={<li class="mf-empty">The device holds no files of this module.</li>}>
+                {(d) =>
+                  row({
+                    key: d.name,
+                    selected: dsel().has(d.name),
+                    label: `Delete ${d.name}`,
+                    checked: dsel().has(d.name),
+                    disabled: writing(busy()),
+                    onSelect: () => {
+                      dpane.tick(d.name);
                       showDevice(d.name);
-                    }}
-                    check={{
-                      label: `Delete ${d.name}`,
-                      checked: dsel().has(d.name),
-                      disabled: writing(busy()),
-                      onChange: () => dpane.tick(d.name),
-                    }}
-                    name={d.name}
-                    title={`data/${props.id}/${d.name}`}
-                    size={formatBytes(d.size)}
-                  />
-                )}
+                    },
+                    onCheck: () => dpane.tick(d.name),
+                    name: d.name,
+                    title: `data/${props.id}/${d.name}`,
+                    size: sizeText(d.size),
+                  })
+                }
               </For>
-            </ul>
-          </Show>
-        </DevicePane>
-      </SplitPane>
+            </SettingsList>
+          </SettingsGroup>
+        </div>
+      </div>
       <Show when={note()}>
-        <p class="meta">{note()}</p>
+        <p class="mf-note">{note()}</p>
       </Show>
       <Show when={shown()}>
         {(f) => (
           <>
-            <p class="meta">{f().name}</p>
+            <p class="mf-note">{f().name}</p>
             <ModuleFilePreview preview={props.spec.preview} bytes={f().bytes} />
           </>
         )}

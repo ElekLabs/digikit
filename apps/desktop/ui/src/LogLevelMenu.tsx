@@ -1,7 +1,8 @@
 // The Level button of the Log drawer and its menu: the default log level and one row for each loaded module, set on the origin chosen in Source.
 // The rules (reading LOGCFG, the 10-byte set request, the texts) are in log-level-core.ts. The levels live in the runtime's RAM and start again at
 // its next boot. The debug module's state has its own indicator in LogPanel.tsx; the levels exist only while the module is loaded.
-import { For, Show, createEffect, createSignal, onCleanup, on } from 'solid-js';
+import { For, Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
+import Popover from '@digi/workbench-core/ui/menu/Popover.tsx';
 import type { Origin } from './log-core';
 import type { LogFollow } from './log-follow';
 import { levelChoices, levelLabel, type LevelChange, type LevelView } from './log-level-core';
@@ -19,7 +20,8 @@ export default function LogLevelMenu(props: LogLevelMenuProps) {
   const [view, setView] = createSignal<LevelView>();
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal('');
-  let root: HTMLSpanElement | undefined;
+  const popoverId = `level-${createUniqueId()}`;
+  let button: HTMLButtonElement | undefined;
 
   const cfg = () => {
     const o = props.origin();
@@ -70,18 +72,6 @@ export default function LogLevelMenu(props: LogLevelMenuProps) {
   createEffect(() => {
     if (!open()) return;
     void load();
-    const away = (e: Event) => {
-      if (root && !root.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', key);
-    onCleanup(() => {
-      document.removeEventListener('pointerdown', away);
-      document.removeEventListener('keydown', key);
-    });
   });
 
   const Row = (p: {
@@ -114,21 +104,32 @@ export default function LogLevelMenu(props: LogLevelMenuProps) {
   );
 
   return (
-    <span class="level-wrap" ref={root}>
+    <span class="level-wrap">
       <button
         type="button"
+        ref={(el) => {
+          button = el;
+          el.setAttribute('popovertarget', popoverId);
+          el.setAttribute('popovertargetaction', 'toggle');
+        }}
         class="tb small"
         classList={{ on: open() }}
         aria-haspopup="true"
         aria-expanded={open()}
         disabled={!!props.off()}
-        title={props.off() || `Set the log levels of the ${props.origin()}; they start again at its next boot`}
-        onClick={() => setOpen(!open())}
+        title={props.off() || `Set the log levels of the ${props.origin()}. They reset at its next boot.`}
       >
         {label()} <span aria-hidden="true">▾</span>
       </button>
-      <Show when={open()}>
-        <div class="level-pop" role="dialog" aria-label={`Log levels of the ${props.origin()}`}>
+      <Popover
+        id={popoverId}
+        open={open()}
+        anchor={button}
+        class="level-pop"
+        label={`Log levels of the ${props.origin()}`}
+        onOpenChange={setOpen}
+      >
+        <Show when={open()}>
           <Show when={view()} fallback={<p class="level-note">{problem() || 'Reading the levels…'}</p>}>
             {(v) => (
               <>
@@ -153,8 +154,8 @@ export default function LogLevelMenu(props: LogLevelMenuProps) {
               </>
             )}
           </Show>
-        </div>
-      </Show>
+        </Show>
+      </Popover>
     </span>
   );
 }

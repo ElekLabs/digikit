@@ -50,16 +50,17 @@ impl<F: Fn(u32) -> Option<u32>> TableCapacity for F {
 
 /// The most pools the services of a boot add together (a budget value: the services of the repository declare about a third of it).
 const OWN_MAX: usize = 16;
+const _: () = assert!(OWN_MAX < 256 && MAX_CLAIMS <= u16::MAX as usize);
 
-/// Where the items of one package are in the arrays of the sheet (every bound is below 256: `OWN_MAX` and `MAX_CLAIMS`).
+/// Where the items of one package are in the arrays of the sheet (`OWN_MAX` is below 256; the claims are counted in `u16`, as `MAX_CLAIMS` may reach past a byte).
 #[derive(Clone, Copy, Default)]
 struct Span {
     own_at: u8,
     own: u8,
-    wants_at: u8,
+    wants_at: u16,
     /// How many of its wants are claims on platform pools: the first ones.
-    platform: u8,
-    wants: u8,
+    platform: u16,
+    wants: u16,
     /// The package has more pools or claims than the sheet holds.
     full: bool,
 }
@@ -176,7 +177,7 @@ impl PoolSheet {
     ) {
         let mut span = Span {
             own_at: self.n_decls as u8,
-            wants_at: self.n_wants as u8,
+            wants_at: self.n_wants as u16,
             ..Span::default()
         };
         let me = Owner::Package(OwnerId(id.0));

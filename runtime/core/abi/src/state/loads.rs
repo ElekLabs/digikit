@@ -1,6 +1,6 @@
-//! `LoadsView` and `loads_v2`: the rows `LOADS` reports. A module with a record has its row in it; an index without one has the row the rules below give it, so every index of the
+//! `LoadsView`, `loads_v2` and `loads_v3`: the rows `LOADS` reports. A module with a record has its row in it; an index without one has the row the rules below give it, so every index of the
 //! selection shows something.
-use super::{BootRow, LOADS_ENTRY, LOADS_VERSION, NAME_LEN};
+use super::{BootRow, LOADS_ENTRY, LOADS_PAGED_HEAD, LOADS_PAGED_VERSION, LOADS_VERSION, NAME_LEN};
 use dkrt_sdk::*;
 
 /// What `loads_v2` reads: the boot's count, what kind of boot it was and the rows of the modules that have records.
@@ -13,8 +13,9 @@ pub struct LoadsView<'a> {
     pub settled: bool,
     /// The row of each index's record, `None` where it has none.
     pub rows: [Option<&'a BootRow>; BOOT_ROWS],
-    /// The file name of each index's path in the selection record: the name of a row without a record.
-    pub heads: &'a [[u8; NAME_LEN]; BOOT_ROWS],
+    /// The file name of each path of the selection's head record (the first `SEL_V1_PATHS`; the boot's longer list is gone after the boot): the name of a row without a record.
+    /// A row past them has no name.
+    pub heads: &'a [[u8; NAME_LEN]; SEL_V1_PATHS],
 }
 
 impl LoadsView<'_> {
@@ -31,15 +32,13 @@ impl LoadsView<'_> {
             return *row;
         }
         let mut row = BootRow::SELECTED;
-        let Some(head) = self.heads.get(k) else {
-            return row;
-        };
+        let head = self.heads.get(k).map_or(&[][..], trimmed);
         if self.safe {
-            row.set_name(trimmed(head));
+            row.set_name(head);
             row.set_result(E_SAFE_MODE);
             row.skipped();
         } else if self.settled {
-            row.set_name(trimmed(head));
+            row.set_name(head);
             row.set_result(E_NOMEM);
             row.planned(crate::plan::Verdict::Accepted);
             row.init();
@@ -55,19 +54,36 @@ fn trimmed(name: &[u8; NAME_LEN]) -> &[u8] {
     &name[..n]
 }
 
-/// Write the version 2 `LOADS` reply body into `out` (at least `loads_len(BOOT_ROWS)` bytes): `u8 version`, `u8 n`, then per module in selection order the
-/// `LOADS_ENTRY` bytes, every number big endian. Returns the bytes written.
+/// Write the version 2 `LOADS` reply body into `out` (at least `loads_len(SEL_V1_PATHS)` bytes): `u8 version`, `u8 n`, then per module in selection order the
+/// `LOADS_ENTRY` bytes, every number big endian. It holds the first `SEL_V1_PATHS` modules of the selection, what a v2 host was built for; `loads_v3` pages through the rest.
+/// Returns the bytes written.
 pub fn loads_v2(v: &LoadsView, out: &mut [u8]) -> usize {
-    let n = if v.count > BOOT_ROWS {
-        BOOT_ROWS
-    } else {
-        v.count
-    };
+    let n = v.count.min(SEL_V1_PATHS);
     out[0] = LOADS_VERSION;
     out[1] = n as u8;
-    let mut at = 2;
-    let mut k = 0;
-    while k < n {
+    put_entries(v, 0, n, &mut out[2..]) + 2
+}
+
+/// Write the version 3 `LOADS` reply body into `out`, the page that starts at module `start`: `u8 version` (3), `u8 total` (the modules of the selection), `u8 start`, `u8 n`, then
+/// `n` modules as in version 2. The page holds as many modules as `out` has room for, none when `start` is at or past `total`. A host asks again from `start + n` until it has `total`.
+/// Returns the bytes written.
+pub fn loads_v3(v: &LoadsView, start: usize, out: &mut [u8]) -> usize {
+    let total = v.count.min(BOOT_ROWS);
+    let first = start.min(total);
+    let room = (out.len().saturating_sub(LOADS_PAGED_HEAD)) / LOADS_ENTRY;
+    let n = (total - first).min(room);
+    out[0] = LOADS_PAGED_VERSION;
+    out[1] = total as u8;
+    out[2] = first as u8;
+    out[3] = n as u8;
+    put_entries(v, first, n, &mut out[LOADS_PAGED_HEAD..]) + LOADS_PAGED_HEAD
+}
+
+/// The entries of modules `first` to `first + n` into `out`: the bytes written.
+fn put_entries(v: &LoadsView, first: usize, n: usize, out: &mut [u8]) -> usize {
+    let mut at = 0;
+    let mut k = first;
+    while k < first + n {
         let row = v.row(k);
         out[at..at + 4].copy_from_slice(&(row.result() as u32).to_be_bytes());
         out[at + 4] = row.state();

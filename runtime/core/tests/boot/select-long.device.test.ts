@@ -6,11 +6,10 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { pollUntil } from '@digi/test-support';
-import { RuntimeEvents } from '@digi/dk-session';
 
 /**
  * A selection of more than 8 paths: what only the firmware and its card show. The head record keeps the first 8 paths and names the rest in a tail file of the store; the next boot
- * reads the tail and says what it could not load (`SEL_LONG`: the paths the record names, the rows this boot has, the tail's status); a SELECT of a short selection writes the record
+ * reads the tail and has a row for every path (LOADS version 3 pages through them; the paths whose files are not on the card are failed rows); a SELECT of a short selection writes the record
  * a runtime without tails writes. The write order, the choice between copies and the cut cases are unit tests of the runtime (`selection/draft`); here, the one cut that the mailbox
  * can make (`SELECT_ONE`: the tail and one head) is read by a real boot.
  * The card holds the debug module (its log is what shows the boot) and selects it alone. The other paths are not on the card: only the record is under test.
@@ -34,7 +33,7 @@ function tailPaths(bytes: Uint8Array): string[] {
 
 // uploads: the tail file is a store write (the rig's card-write check then allows the store range)
 cardRigs('selection of more than 8 paths', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], uploads: true }, (h) => {
-  test('SELECT of 10 paths writes a head of 8 and a tail of 2, the next boot says it loaded 8 of 10, and SELECT of 2 writes the v1 record', async () => {
+  test('SELECT of 10 paths writes a head of 8 and a tail of 2, the next boot has a row for all 10, and SELECT of 2 writes the v1 record', async () => {
     const debug = h.mod(DEBUG_MODULE);
     const paths = [debug.name, ...names(9)];
     const rt = await h.load('select-long', { modules: [debug], selection: [debug.name], stableBlocks: STABLE_BLOCKS });
@@ -56,10 +55,12 @@ cardRigs('selection of more than 8 paths', { dsp: 'zero', roots: RT, symbols: [.
 
     const next = await h.restart(rt);
     await h.usb(next, async (dk) => {
-      const events = new RuntimeEvents(dk, dk.clock);
-      await events.listen({ fromBoot: true });
-      const long = await events.until('SEL_LONG', undefined, { withinMs: 120_000 });
-      expect([Number(long.fields.selected), Number(long.fields.loaded), Number(long.fields.tail_status)], 'the boot read the tail and loads what it has rows for').toEqual([10, 8, 0]);
+      const rows = await dk.loadStates();
+      expect(rows.map((m) => m.index), 'the boot read the tail and has a row for every path: 10, past the head record\'s 8').toEqual(
+        Array.from({ length: 10 }, (_, i) => i),
+      );
+      expect(rows[0]!.state, 'the debug module on the card loaded').toBe('ACTIVE');
+      expect(rows.slice(1).every((m) => m.state !== 'ACTIVE'), 'the nine paths whose files are not on the card did not').toBe(true);
     });
 
     await pollUntil(next.clock, () => bootInfo(next.session, h.plan), (info) => info.stable === 1, {
@@ -90,10 +91,7 @@ cardRigs('selection of more than 8 paths', { dsp: 'zero', roots: RT, symbols: [.
 
     const next = await h.restart(rt);
     await h.usb(next, async (dk) => {
-      const events = new RuntimeEvents(dk, dk.clock);
-      await events.listen({ fromBoot: true });
-      const long = await events.until('SEL_LONG', undefined, { withinMs: 120_000 });
-      expect([Number(long.fields.selected), Number(long.fields.tail_status)], 'the boot chose the new copy and read its tail').toEqual([9, 0]);
+      expect((await dk.loadStates()).length, 'the boot chose the new copy and read its tail: a row for each of the 9 paths').toBe(9);
     });
   });
 });

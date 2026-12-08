@@ -99,7 +99,7 @@ test('every bar says why its limit is what it is', () => {
   const bars = buildBars(sampleCaps, loaded, library);
   assert.equal(by(bars, 'core.arena').limitKind, 'budget');
   assert.match(by(bars, 'core.arena').hint, /^Why this limit: memory this device reserves for it \(budget\)\./);
-  assert.match(by(bars, 'core.modules').hint, /a number saved in projects.*\(format\)/);
+  assert.match(by(bars, 'core.modules').hint, /a table of the runtime's own.*\(internal\)/);
 });
 
 test('a pool the device does not have is hidden: the Digitakt II has no page rows', () => {

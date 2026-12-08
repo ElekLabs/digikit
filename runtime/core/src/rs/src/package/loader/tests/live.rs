@@ -369,8 +369,8 @@ fn a_reloads_settle_gets_the_keys_of_the_live_modules_and_the_new_file_in_its_sl
         );
         // a selection index with no live module hands over nothing, and the count stops at the last live one
         assert_eq!(
-            l.live_at(BOOT_ROWS),
-            [false, true, false, false, false, false, false, false],
+            set_of(l.live_at(BOOT_ROWS)),
+            vec![1],
             "the unloaded record is not live"
         );
         let mut only_b = [false; BOOT_ROWS];
@@ -517,10 +517,7 @@ fn a_live_load_takes_the_record_of_the_given_index_and_the_check_changes_nothing
             ),
             (1, 0, true)
         );
-        assert_eq!(
-            l.live_at(BOOT_ROWS),
-            [true, false, false, false, true, false, false, false]
-        );
+        assert_eq!(set_of(l.live_at(BOOT_ROWS)), vec![0, 4]);
         assert!(
             cstr_eq(records::path(4).as_ptr(), PATH_B.as_ptr()),
             "the record keeps the path it was loaded from"

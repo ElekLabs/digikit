@@ -74,8 +74,9 @@ RUNTIME_VERSION = (
     RUNTIME_PACKED  # packed major << 16 | minor << 8 | patch (sdk/sdk.toml, generated)
 )
 SEL_MAGIC, SEL_VERSION = 0x444B534C, 1
+# the head record's paths (`[limits.format] sel_v1_paths`), the rows of the boot info (`[limits.max] modules`) and a path's bytes
 SEL_V1_PATHS, BOOT_ROWS, SEL_PATH = (
-    pk_device.contract_max()["modules"],
+    pk_device.format_limits()["sel_v1_paths"],
     pk_device.contract_max()["modules"],
     56,
 )

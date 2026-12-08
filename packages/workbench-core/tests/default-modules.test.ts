@@ -1,6 +1,7 @@
 // Default modules (packages/workbench-core/src/firmware/default-modules-core.ts): the unticked choices and the install run over a fake device.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { SEL_CEIL } from '@digi/dk-session';
 import {
   DefaultModuleError,
   installDefaults,
@@ -172,11 +173,11 @@ test('a module that does not load after the restart is reported', async () => {
   await assert.rejects(installDefaults(d, ['digikit/remote']), /digikit\/remote: it is not loaded after the restart/);
 });
 
-test('a selection over 8 paths is refused without a change on the device', async () => {
+test('a selection over the saved selection ceiling is refused without a change on the device', async () => {
   const d = new Fake();
-  d.now = Array.from({ length: 8 }, (_, i) => `x/${i}`);
+  d.now = Array.from({ length: SEL_CEIL }, (_, i) => `x/${i}`);
   for (const id of d.now) d.paths.set(id, `modules/${id.slice(2)}.dkm`);
-  await assert.rejects(installDefaults(d, ['digikit/remote']), /the limit is 8/);
+  await assert.rejects(installDefaults(d, ['digikit/remote']), new RegExp(`the limit is ${SEL_CEIL}`));
   assert.ok(!d.calls.includes('select'));
 });
 

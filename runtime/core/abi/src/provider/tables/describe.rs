@@ -1,6 +1,7 @@
 use crate::core_api::CoreApi;
 use crate::provider::{ConsumerId, Describe, Provider, WordSink};
 use crate::provider::{Enter, Plain};
+use crate::record_mask::RecordMask;
 use crate::service::TableFault;
 use core::ffi::c_void;
 
@@ -10,7 +11,8 @@ pub const DESCRIBE_NEWEST: u16 = 1;
 /// The describe part, version 1 (tag `PART_DESCRIBE`): the check of the service's tables and the words of a consumer for diagnostics.
 #[repr(C)]
 pub struct DescribeV1 {
-    pub table_check: unsafe extern "C" fn(*mut c_void, *const c_void, u32, *mut TableFault) -> u32,
+    pub table_check:
+        unsafe extern "C" fn(*mut c_void, *const c_void, *const RecordMask, *mut TableFault) -> u32,
     /// The core, the consumer's owner id, then `cap` words at `out`: the count of words written. It never enters the owner (`Describe::describe` has no object): it runs in any task.
     pub describe: unsafe extern "C" fn(*const c_void, u8, *mut u32, u32) -> u32,
 }
@@ -37,11 +39,11 @@ impl DescribeV1 {
 unsafe extern "C" fn table_check<C: CoreApi, P: Provider<C> + Describe<C>, G: Enter<P>>(
     inst: *mut c_void,
     core: *const c_void,
-    used: u32,
+    used: *const RecordMask,
     out: *mut TableFault,
 ) -> u32 {
     G::enter(inst, 0, |p: &mut P| {
-        p.table_check(&*(core as *const C), used, &mut *out)
+        p.table_check(&*(core as *const C), &*used, &mut *out)
     })
 }
 
