@@ -923,11 +923,11 @@ Missing for later: the DSP-thread host instruction counter in the daemon status 
 ```bash
 # the rig, per shape (a second each; the word is the value times 256, so probe 6 is 1536)
 node tools/devtools/rig_profile.ts test/sharc-shapes --device dn2 --param probe=1536 --out out/runs/shapes/dn2-simd
-# the same module on the emulator or a device: install it, put it on a track, set the PROBE knob (the first knob of its page)
-mise run transfer -- install test/sharc-shapes --emu --run-dir DIR       # an emulator; a device: --port NAME
+# the same module on the emulator or a device, one case per probe (the profile of the fixture; set-param sets PROBE exactly):
+node tools/devtools/wb.mjs --emu profile calibrate run --profile tests/fixtures/modules/sharc-shapes/calibration.profile.toml   # a device: --port NAME instead of --emu
 ```
 
-`rig_profile.ts --param ID=WORD` (machines, repeatable) sets a parameter word after the case's own words in every block: any machine whose parameter picks what it runs is profiled once per value. On the emulator or a device the value is set by turning the PROBE knob (or `dk:dev -- test/sharc-shapes --keys ...`); a calibration case that sets a machine knob is not there yet.
+`rig_profile.ts --param ID=WORD` (machines, repeatable) sets a parameter word after the case's own words in every block: any machine whose parameter picks what it runs is profiled once per value. On the emulator or a device the profile `tests/fixtures/modules/sharc-shapes/calibration.profile.toml` has one case per value: `devices/calibration/steps/play-module-param.toml` puts the machine on a track, opens the SRC page and sets PROBE (Sound word 26, value `raw >> 8`) with `set-param`, then holds a note. The numbers per probe are in [191](findings/192-sharc-probe-shapes.md).
 
 ## Render and compare audio from the CLI
 

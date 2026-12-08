@@ -94,6 +94,14 @@ function moduleCases(root, fail, device) {
   return found;
 }
 
+/** A module of this repository: a content module under modules/, or a fixture (tests/fixtures/modules/NAME) whose module.toml names the id. */
+function isRepoModule(root, id) {
+  if (globSync(`modules/*/${id}/module.toml`, { cwd: root }).length) return true;
+  return globSync('tests/fixtures/modules/*/module.toml', { cwd: root }).some(
+    (f) => parseToml(readFileSync(path.join(root, f), 'utf8')).module?.id === id,
+  );
+}
+
 export async function calibrateRun({ opts, link, host, root, fail, devices, emit }) {
   const file = profileFile(root, opts.profile, fail);
   let profile;
@@ -160,7 +168,7 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
       const dir = path.join(out, 'library');
       // the repository's modules only (a firmware, platform or remote module has no source here), once per run
       for (const id of new Set([...ids, ...keep])) {
-        if (packedIds.has(id) || globSync(`modules/*/${id}/module.toml`, { cwd: root }).length === 0) continue;
+        if (packedIds.has(id) || !isRepoModule(root, id)) continue;
         mkdirSync(path.join(dir, device), { recursive: true });
         patchkit(['pack', id, '--device', device, '-o', path.join(dir, device, `${id.replace('/', '--')}.dkm`)]);
         packedIds.add(id);
