@@ -3,6 +3,7 @@
 // reply without `elapsed` falls back to the DSP frame counter (1500 frames a second). The ColdFire runs whenever the daemon runs, so the clock
 // still rises after a deliberate DSP stop and a wait ends by emulated time instead of hanging.
 import type { EmulatedProbe } from './dkupload-core.ts';
+import { guardProgress } from './progress-guard.ts';
 import { DEFAULT_HANG_MS, EMULATED_POLL_MS, type Clock } from './waits.ts';
 
 /** Base-rate instructions per emulated ms (132 M a second): the unit of the daemon's `elapsed` on every device. */
@@ -158,7 +159,7 @@ export function emulatedClock(status: () => Promise<EmuStatus>): Clock {
 /** Emulated ms one `step` rpc of a stepped clock covers: a long window stays several short rpcs, none near the control client's timeout. */
 const STEP_CHUNK_MS = 250;
 
-/** What a `step` call is told. Empty: the daemon gets no wall limit, because `timeout_wall_s` bounds a whole job and so fails a slow but working daemon. */
+/** What a `step` call is told. Empty: the daemon gets no wall limit (see `guardProgress`). */
 export interface StepLimit {
   timeout_wall_s?: number;
 }
@@ -166,63 +167,6 @@ export interface StepLimit {
 /** `hangMs`: wall ms the emulator may show no progress (emulated ms, instruction count, epoch all unchanged) before a step fails. */
 export interface SteppedClockOptions {
   hangMs?: number;
-}
-
-/** Wall ms between status readings while a step runs (a reading only observes progress). */
-const STEP_WATCH_MS = 2000;
-
-function countOf(status: EmuStatus): string {
-  const cf = status.cf as { icount?: unknown } | null | undefined;
-  return `${status.epoch}|${emulatedMsOf(status)}|${cf?.icount}`;
-}
-
-/**
- * Rejects when the status shows no progress for `hangMs` of wall time; never resolves otherwise. A status call that does not answer counts as no
- * progress. `stop` ends it. The step rpc may take any wall time while the count moves.
- */
-function watchProgress(
-  status: () => Promise<EmuStatus>,
-  hangMs: number,
-  stop: { done: boolean; timer?: ReturnType<typeof setTimeout> },
-) {
-  return new Promise<never>((_resolve, reject) => {
-    let token: string | undefined;
-    let ms = 0;
-    let moved = Date.now();
-    const fail = () =>
-      reject(
-        new Error(
-          `stepped clock: no progress for ${hangMs} ms of wall time (a wedged daemon?): last count ${token ?? 'unread'}, emulated ${ms.toFixed(1)} ms`,
-        ),
-      );
-    const look = () => {
-      if (stop.done) return;
-      const left = hangMs - (Date.now() - moved);
-      if (left <= 0) return fail();
-      let answered = false;
-      const give = setTimeout(() => {
-        if (!answered) fail();
-      }, left);
-      status().then(
-        (reply) => {
-          answered = true;
-          clearTimeout(give);
-          if (stop.done) return;
-          const now = countOf(reply);
-          if (now !== token) moved = Date.now();
-          token = now;
-          ms = emulatedMsOf(reply);
-          stop.timer = setTimeout(look, STEP_WATCH_MS);
-        },
-        () => {
-          answered = true;
-          clearTimeout(give);
-          if (!stop.done) stop.timer = setTimeout(look, STEP_WATCH_MS);
-        },
-      );
-    };
-    stop.timer = setTimeout(look, STEP_WATCH_MS);
-  });
 }
 
 async function stepEmulated(
@@ -233,13 +177,7 @@ async function stepEmulated(
 ): Promise<void> {
   for (let left = ms; left > 0; left -= STEP_CHUNK_MS) {
     const instructions = Math.ceil(Math.min(left, STEP_CHUNK_MS) * INSNS_PER_MS);
-    const stop: { done: boolean; timer?: ReturnType<typeof setTimeout> } = { done: false };
-    try {
-      await Promise.race([step(instructions, {}), watchProgress(status, hangMs, stop)]);
-    } finally {
-      stop.done = true;
-      clearTimeout(stop.timer);
-    }
+    await guardProgress(status, () => step(instructions, {}), hangMs);
   }
 }
 

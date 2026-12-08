@@ -4,6 +4,7 @@ import {
   bootProgress,
   emulatedClock,
   emulatedProbe,
+  guardProgress,
   poll,
   steppedClock,
   INSNS_PER_MS,
@@ -247,4 +248,31 @@ test('bootProgress is true only while a job runs and the clock or the job count 
   assert.equal(await look(), false);
   status = { elapsed: 5 * INSNS_PER_MS }; // the job ended (main screen): the clock runs on but nothing boots
   assert.equal(await look(), false);
+});
+
+test('guardProgress: a run that resolves returns its value and leaves no timer', async () => {
+  vi.useFakeTimers();
+  try {
+    const value = await guardProgress(
+      async () => ({ elapsed: 0 }),
+      async () => 42,
+      5000,
+    );
+    assert.equal(value, 42);
+    assert.equal(vi.getTimerCount(), 0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('guardProgress: a run that fails with its own error keeps that error', async () => {
+  await assert.rejects(
+    guardProgress(
+      async () => ({ elapsed: 0 }),
+      async () => {
+        throw new Error('rpc refused');
+      },
+    ),
+    /rpc refused/,
+  );
 });

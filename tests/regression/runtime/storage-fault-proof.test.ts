@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot, resolveInputs, type Session } from '@digi/test-support';
+import { repoRoot, resolveInputs, stepWithProgress, type Session } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 import { validateStorageWatch, type StorageWatchEvent as Event } from './storage-fault-watch.ts';
@@ -193,7 +193,7 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
           await rpc('mem.cf.poke', { addr: latch, value: mask });
           expect(await readLatch()).toBe(mask);
           const before = await session.status();
-          const stepped = await rpc('step', { instructions: 1_000_000, timeout_wall_s: 20 }, 25000);
+          const stepped = await stepWithProgress(session.client, 1_000_000);
           const after = await session.status();
           if (typeof before.elapsed !== 'number' || typeof after.elapsed !== 'number')
             throw new Error('CF progress requires numeric status.elapsed');

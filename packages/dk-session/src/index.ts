@@ -55,6 +55,7 @@ export {
 export * from './setup.ts';
 export * from './waits.ts';
 export * from './emu-clock.ts';
+export * from './progress-guard.ts';
 export * from './bulk.ts';
 export {
   EmuBulkLink,
