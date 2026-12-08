@@ -1,19 +1,19 @@
 # DT2 sequencer step path: builders, step indirection, p-locks and reset points (DT2 1.17)
 
 Marks: **[V]** verified against image bytes by a second agent on that device, **[D]** read once, **[O]** open or not
-checked, **[C]** corrects an earlier claim. Nothing here is **[V]**. Method: static reading with the firmware-query tools,
+checked, **[C]** corrects an earlier claim. The items marked **[V]** were checked against the DT2 1.17 image bytes by a second agent; the rest is **[D]** or **[O]**. Method: static reading with the firmware-query tools,
 then emulator checks on DT2 1.17 with the control daemon (memory read/write and code patches at function entries used as
 stand-in hooks), zero-DSP mode, so nothing was heard; "emitted" means seen in the event queue. Purpose: groundwork for a
 card-loaded sequencer service (OP-XY-style step components as its first use). Earlier notes: [finding 19](19-sequencer-and-leds.md)
 (DT2 1.16 addresses), finding 147 (transport state), [finding 155](155-key-event-path-module-views-and-naming-screen.md) (key path).
-DN2 and Syntakt are covered only in section 9.
+DN2 and Syntakt are covered in sections 9 and 13.
 
 ## 1. Tick and handler
 
 | Item | DT2 1.17 | Mark |
 | --- | --- | --- |
-| Vector 121 ISR (per-tick sequencer work, INTC level 2) | 0x400d7b92 (installer 0x400d77ce) | **[D]** |
-| Vector 108 handler (level 5), forces the vector 121 ISR | 0x400d5bb4 | **[D]** |
+| Vector 121 ISR (per-tick sequencer work, INTC level 2) | 0x400d7b92 (installer FUN_400d77ce writes 0x400d7b92 at slot 0x400001e4, ICR 2) | **[V]** |
+| Vector 108 handler (level 5), forces the vector 121 ISR | 0x400d5bb4 (installed by FUN_400d77ce at slot 0x400001b0, ICR 5) | **[V]** |
 | Direct callers of the ISR | none (interrupt entry) | **[D]** |
 | One tick | 900000 event-time units | **[D]** |
 | Exact PPQN | not derived | **[O]** |
@@ -57,7 +57,7 @@ DN2 and Syntakt are covered only in section 9.
 
 ### Task-context callers of the builder (execution contexts)
 
-FUN_400d7244 (callers: 11 sites in 8 functions) calls FUN_400d6982 at 0x400d73b4. It has no `move to SR` or IPL change of its own, and neither does FUN_400d756e, its caller **[D]**. Callers by task:
+FUN_400d7244 (callers: 11 sites in 8 functions) calls FUN_400d6982 at 0x400d73b4 and FUN_400d6e88 at 0x400d73fc **[V]**. It changes no SR **[V]**, and neither does FUN_400d756e, its caller **[D]**. The ISR calls the same builders at 0x400d8200 (FUN_400d6982) and 0x400d821a (FUN_400d6e88) **[V]**. Callers by task:
 
 | Caller chain | Task (priority) | Mark |
 | --- | --- | --- |
@@ -74,9 +74,9 @@ The vector 121 ISR (0x400d7b92) calls the audio builder once per audio track in 
 
 | Item | DT2 1.17 | Mark |
 | --- | --- | --- |
-| The call (`cf.sequencer.site.isr_build_trig_call`, 6 bytes displaced) | 0x400d8200 `jsr (d16,pc)` FUN_400d6982, then 0x400d8204 `bra.b` 0x400d821e | **[D]** |
-| MIDI tracks take the other call | 0x400d821a `jsr` FUN_400d6e88, not relayed | **[D]** |
-| Pushes before the call, last first: track (the loop counter, d7), pattern (d0), kit (a1), step byte (d1), 0, d6, `pea (0x64,sp)` | words 0 to 6 at the site's sp, no return address on the stack | **[D]** |
+| The call (`cf.sequencer.site.isr_build_trig_call`, 6 bytes displaced) | 0x400d8200 `jsr (d16,pc)` FUN_400d6982, then 0x400d8204 `bra.b` 0x400d821e | **[V]** |
+| MIDI tracks take the other call | 0x400d821a `jsr` FUN_400d6e88, not relayed | **[V]** |
+| Pushes before the call, last first: track (the loop counter, d7), pattern (d0), kit (a1), step byte (d1), 0, d6, `pea (0x64,sp)` | words 0 to 6 at the site's sp, no return address on the stack (7 pushes) | **[V]** |
 | After the call | 0x400d821e `lea (0x1c,sp),sp` drops the seven arguments, 0x400d8222 `tst.l d0; beq 0x400d8246`, 0x400d8296 `tst.l d0; beq 0x400d8300` skip the velocity scaling and the schedule for d0 = 0 | **[D]** |
 | Tail recipe | `jsr 0x400d6982`, `jmp 0x400d821e`, resume 6 (builds `4EB9 400D6982 4EF9 400D821E`, 12 bytes; the `jmp` is the relocated `bra`) | **[D]** from the `patchkit` output on the image |
 
@@ -215,19 +215,40 @@ Code shape only, no hash match (cfmatch not run). All **[D]** at best.
 
 The full-surface relay (docs/plans/site-relay.md 3.12) is proved on the device at sites that no shipped module hooks.
 
-**UI-task chain site, `cf.menu.site.panel_show.entry` [D].** The entry of `panel_show` (`FUN_40110760`, anchor `cf.menu.fn.panel_show`, 0x40110760): `7201 202f 0004` (`moveq #1,d1; move.l 4(sp),d0`, 6 bytes, no PC dependence, so the tail is `copy 0 6`). `fw.py callers` lists two call sites, `popout_set_active` (`FUN_40115f30`, at 0x40115f5c) and `MenuWithPopoutSideBarsView::vfunc_32` (the key handler, at 0x401161d4). A scan of the image for the function's address as a 32-bit word finds only the two `jsr` operands (0x40115f5e, 0x401161d6): no vtable or table holds it. `popout_set_active` has 11 call sites, all in view code (the popout list views and the constructor), so the site runs in the UI task [D, from the view stack; finding 71 section 8]. The trigger is focus moving between the list and its command panel (MANAGE PROJECTS: RIGHT and LEFT). No shipped module hooks the site: the two fixture services `test/relay-chain-first` and `test/relay-chain-second` do, as a `chain` site in `ports/fw/menu.toml` (`cf.menu.hook.panel_show.relay`).
+**UI-task chain site, `cf.menu.site.panel_show.entry` [D].** The entry of `panel_show` (`FUN_40110760`, anchor `cf.menu.fn.panel_show`, 0x40110760): `7201 202f 0004` (`moveq #1,d1; move.l 4(sp),d0`, 6 bytes, no PC dependence, so the tail is `copy 0 6`) **[V]**. `fw.py callers` lists two call sites, `popout_set_active` (`FUN_40115f30`, at 0x40115f5c) and `MenuWithPopoutSideBarsView::vfunc_32` (the key handler, at 0x401161d4) **[V]**. A scan of the image for the function's address as a 32-bit word finds only the two `jsr` operands (0x40115f5e, 0x401161d6): no vtable or table holds it. `popout_set_active` has 11 call sites, all in view code (the popout list views and the constructor), so the site runs in the UI task [D, from the view stack; finding 71 section 8]. The trigger is focus moving between the list and its command panel (MANAGE PROJECTS: RIGHT and LEFT). No shipped module hooks the site: the two fixture services `test/relay-chain-first` and `test/relay-chain-second` do, as a `chain` site in `ports/fw/menu.toml` (`cf.menu.hook.panel_show.relay`).
 
 **The MIDI input task's control-change handler is not a task-context site [C].** `FUN_4011f5c4` (finding 184) has no caller; its only reference is entry 11 (status nibble 0xB) of the table at 0x4021e67c, and the table is read only in the MIDI task `FUN_4011f08e` (`lea` at 0x4011f0f4, uses at 0x4011f178 and 0x4011f1e2). A scan of the image for the handler address as a word finds one hit, the table entry at 0x4021e6a8 (the runner-up `FUN_4011ecd0` is entry 15, 0x4021e6b8), so the MIDI task is the only caller. But the task has priority 7, above the UI task (6), and the installer's park gate (`loader/park.rs`, `TASKS`) lists the BgWorker and the console task only: a `task` site is written while those two wait. The handler reaches `mutex_lock` (`fw.py path`: seven hops through `FUN_40121964`), so it can block inside a call while the UI task, which writes, runs. The MIDI handler is therefore neither covered by the park gate nor a pure `above_ui` site, and a test site in the `task` context needs a BgWorker or console site instead [O].
 
-**BgWorker task site, `cf.project.site.update_mirror.entry` [D].** `FUN_40041b1c` (84 bytes, 0x40041b1c, anchor rule hash `d14c0273...`, unique): the body of the job that `Project::updateMirror` (vtable `Project` slot 17, `FUN_400435a0`, 0x401f4934) enqueues. Entry `4fef ffe4 48d7 040c` (`lea (-0x1c,SP),SP; movem.l {D2 D3 A2},(SP)`, 8 bytes, a function entry, no PC dependence, so the Relocator's `Copy` covers it and `patchkit gen` accepts it). Evidence: `fw.py xref` and `refscan.py` (96.81% byte coverage) find one reference to the body, the `move.l #0x40041b1c,D0` at 0x40043638 in `FUN_400435a0`, and a scan of the image for the 4-byte value finds only that immediate; the body has no caller and no table holds it. `FUN_400435a0` is reached only through slot 17 (the one data word, 0x401f4934, no direct call), and it enqueues the body through the same getter and queue as the save job, `ctor_dtor` 0x40198cf2 (singleton cell `cf.rtos.value.bgworker.cell`, the cell the park gate reads) and `FUN_400f0c1c` (`bgworker_queue`), so the job runs in the ordinary BgWorker, no other task calls the body, and the park gate covers its reader. Trigger: a panel project save (probes: 1 run after a save, 3 after a load, 0 after a TRIG tap), which the device test drives.
+**BgWorker task site, `cf.project.site.update_mirror.entry` [D]; the body 0x40041b1c, its only reference (the immediate at 0x40043638) and vtable slot 17 (0x401f4934, table at 0x401f48f0) are [V].** `FUN_40041b1c` (84 bytes, 0x40041b1c, anchor rule hash `d14c0273...`, unique): the body of the job that `Project::updateMirror` (vtable `Project` slot 17, `FUN_400435a0`, 0x401f4934) enqueues. Entry `4fef ffe4 48d7 040c` (`lea (-0x1c,SP),SP; movem.l {D2 D3 A2},(SP)`, 8 bytes, a function entry, no PC dependence, so the Relocator's `Copy` covers it and `patchkit gen` accepts it). Evidence: `fw.py xref` and `refscan.py` (96.81% byte coverage) find one reference to the body, the `move.l #0x40041b1c,D0` at 0x40043638 in `FUN_400435a0`, and a scan of the image for the 4-byte value finds only that immediate; the body has no caller and no table holds it. `FUN_400435a0` is reached only through slot 17 (the one data word, 0x401f4934, no direct call), and it enqueues the body through the same getter and queue as the save job, `ctor_dtor` 0x40198cf2 (singleton cell `cf.rtos.value.bgworker.cell`, the cell the park gate reads) and `FUN_400f0c1c` (`bgworker_queue`), so the job runs in the ordinary BgWorker, no other task calls the body, and the park gate covers its reader. Trigger: a panel project save (probes: 1 run after a save, 3 after a load, 0 after a TRIG tap), which the device test drives.
 
-**Why the save-job site was dropped [C].** The earlier test site, `cf.project.site.save_job.entry` (0x40043b3c, the `saveProjectToMmc(tempProject)` body), has no deterministic trigger: its enqueuer `FUN_4004368e` is reached only from `FUN_40043f74`, which only the console command PLAY_PATTERN and the SysEx full-project receive call. Panel save and panel load never reach it (probes: 0 hits), so the earlier claim that LOAD PROJECT through SETTINGS reaches it is wrong. The anchor and its hook are removed from `ports/fw/project.toml`.
+**Why the save-job site was dropped [C].** The earlier test site, `cf.project.site.save_job.entry` (0x40043b3c, the `saveProjectToMmc(tempProject)` body), has no deterministic trigger: its enqueuer `FUN_4004368e` has two callers **[C]**, not one: `FUN_40043f74` and `Brain::ctor_dtor` 0x400312a0 (call at 0x4003166e, reached from `main_os_task` via 0x40198c24) **[V]**. The attribution of `FUN_40043f74` to the console command PLAY_PATTERN and the SysEx full-project receive is unverified **[O]**: its callers are 0x400ce2ae (`console_task_entry`) and 0x400d45c4 (callers 0x400336f4, 0x40033734). That no panel action triggers the job rests on the emulator probes, not on the caller structure: panel save and panel load never reach it (probes: 0 hits), so the earlier claim that LOAD PROJECT through SETTINGS reaches it is wrong. The anchor and its hook are removed from `ports/fw/project.toml`.
 
 ## 12. Level-7 handlers (DT2 1.17, DN2 1.12, Syntakt)
 
 Level 7 cannot be masked, so a runtime patch of a site that a level-7 handler can run is refused (docs/plans/site-relay.md 3.12 "Level 7"; `cf.rtos.level7.*` in `ports/fw/rtos.toml`, checked by patchkit's `check_level7`).
 
-- **EPF2, vector 0x108, DT2 `FUN_40001a10` [D].** The handler is a leaf with no callees, so it reaches no function but its own code. Closed.
-- **EDMA_INTR, slot 0x2a0, DT2 [D].** The slot keeps the default exception handler 0x40001252. The only installer of a handler into it, `FUN_400d34a2` (DN2 `FUN_400d597a`), has no callers, so nothing writes the slot. Nothing runs at level 7 from it. [O]: the emulator read of the slot after boot (the static reading is that it stays default).
-- **Syntakt [D].** The EPF2 handler `FUN_40001d88` is a leaf. ICR44 is set to 7 (slot 0x2b0), and that slot also keeps the default handler: its installer at 0x40001124 is unreferenced.
+- **EPF2, vector 0x108, DT2 `FUN_40001a10` [V].** The handler is a leaf with no callees, so it reaches no function but its own code. Closed.
+- **EDMA_INTR, slot 0x2a0, DT2 [V].** The slot keeps the default exception handler 0x40001252. Two functions touch it **[C]**: `FUN_400d34a2` (DN2 `FUN_400d597a`) has no callers and either writes the slot at 0x400d34be or parks a handler at RAM 0x43153a2c, and `vector_170_handler` 0x400d30fc copies RAM 0x43153a2c into 0x400002a0 (at 0x400d31ee). `vector_170_handler` is the only other writer of 0x43153a2c (it clears it). So nothing writes a handler into the slot. Nothing runs at level 7 from it. The conclusion is unchanged. [O]: the emulator read of the slot after boot (the static reading is that it stays default).
+- **Syntakt [V for the leaf, D for the rest].** The EPF2 handler `FUN_40001d88` is a leaf **[V]**. ICR44 is set to 7 (slot 0x2b0), and that slot also keeps the default handler: its installer at 0x40001124 is unreferenced.
 - **[O]** The emulator read of those slots; the source of Syntakt's ICR44; the Syntakt peer CPU is not examined.
+
+## 13. DN2 1.12 and Syntakt 1.42 sites
+
+All **[D]**, read once; the analysis addresses are on DN2 1.12 and Syntakt 1.42.
+
+**DN2 1.12.**
+
+- The vector 121 handler is `FUN_400d99de`; its installer `0x400d9610` writes slot 0x400001e4 at 0x400d9728.
+- The audio builder `FUN_400d87b8` is called from the ISR at 0x400da098 (`jsr (d16,pc)`, then `bra.b` to 0x400da0b8; recipe `jsr 0x400d87b8`, `jmp 0x400da0b8`, resume 6) and from the task function 0x400d907a.
+- Argument words 0 to 4 are as on DT2 (track, pattern, kit, step byte, 0); words 5 and 6 are stack locals.
+- The MIDI builder `FUN_400d8cbe` is called at 0x400da0b4.
+- **[O]** Difference: when the kit bit is clear, the DN2 ISR allocates and schedules a type-9 event (0x400da048 to 0x400da080, through `FUN_40138e3c`) before the builder call. A `Consumed` still lets that event out.
+
+**Syntakt 1.42.**
+
+- The handler is `FUN_4008c99c`; its installer `FUN_4008c5d8` writes the slot at 0x4008c6f0.
+- The builder `FUN_4008b8fa` is called from the ISR at 0x4008cf86 (`jsr`, then `bra.b` to 0x4008cf9e; recipe `jsr 0x4008b8fa`, `jmp 0x4008cf9e`, resume 6) and from `FUN_4008c128`.
+- Six argument words: track, pattern, kit, step byte, 0, and a pointer to a stack local. There is no swing argument.
+- The MIDI builder `FUN_4008bd64` is called at 0x4008cf9a.
+- **[O]** Track 12 takes the audio call even with the kit bit set (0x4008cf72 to 0x4008cf78).
+- **[O]** What the sixth word carries.
