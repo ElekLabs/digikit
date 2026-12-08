@@ -55,7 +55,7 @@ runtimeTests('every parameter glyph of the set is drawn in its cell, on every ma
   const png = async (tag: string) => fs.writeFileSync(path.join(proof, `${tag}.png`), await session.framePng());
   const set = glyphSet();
   const owners = declared(set);
-  const source = device === 'dt2' ? 'SRC' : 'SYN';
+  const source = 'SRC'; // the logical key of the source page, the same on both devices
   const events = await runtime.listen({ fromBoot: true });
   const setup = trackSetup(dk, events, {
     ready: { clock: runtime.clock, withinMs: 30_000 },

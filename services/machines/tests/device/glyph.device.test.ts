@@ -38,7 +38,7 @@ runtimeTests('a parameter glyph is drawn in its cell in place of the stock knob'
   fs.mkdirSync(proof, { recursive: true });
   const png = async (tag: string) => fs.writeFileSync(path.join(proof, `${tag}.png`), await session.framePng());
   const glyph = glyphById(glyphSet(), 'filter/cutoff');
-  const source = device === 'dt2' ? 'SRC' : 'SYN';
+  const source = 'SRC'; // the logical key of the source page, the same on both devices
   // The module's machine goes on track 1 by its type (MACHINE_TYPE_ASSIGNED, then the track setup waits on the sound's machine word), and the source page is opened with a wait on the frame: no list position, no time.
   const events = await runtime.listen({ fromBoot: true });
   const assigned = await events.until(
