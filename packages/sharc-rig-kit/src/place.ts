@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { SLOTS, STOCK_BP, TABLE, TYPE_CACHE, FRAME, PARAM_REC, RELEASE, UNPACK_BP } from './context.ts';
+import { BLOCK_BP, SLOTS, STOCK_BP, TABLE, TYPE_CACHE, FRAME, PARAM_REC, RELEASE, UNPACK_BP } from './context.ts';
 import { ROOT } from './rig.ts';
 import { ConformError, type MachineSpec } from './spec.ts';
 import { assembleSource, link, sharcIncludeDirs, stripSpans, type Linked, type SharcObject } from './toolchain.ts';
@@ -179,6 +179,7 @@ function externsFixed(device: string): Record<string, number> {
     _fw_param_rec: PARAM_REC,
     _fw_release_latch: RELEASE,
     _fw_unpack: UNPACK_BP,
+    _dv_blk_back: BLOCK_BP,
     _dv_table: TABLE,
   };
   fixed._dl_slots = SLOTS; // the slot block of core/dsp-link, which the stubs of core/dsp-voice read

@@ -20,6 +20,7 @@ import {
   PROTO_VERSION,
   READ_MAX,
   PEEK_MAX,
+  SEL_CEIL,
   SERVICE_CMD,
   STATUS as GSTATUS,
 } from './gen_proto.ts';
@@ -1573,9 +1574,10 @@ export class DkSession {
     }
     return true;
   }
-  /** SELECT (runtime 0.0.4): replace the selection record (what the next boot loads). */
+  /** SELECT (runtime 0.0.4): replace the selection record (what the next boot loads). More than 8 paths also write a tail file (docs/design/digikit-store.md). */
   async select(paths: string[]): Promise<void> {
-    if (paths.length > 8) throw new DkError({ error: 'a selection holds at most 8 paths', kind: 'request' });
+    if (paths.length > SEL_CEIL)
+      throw new DkError({ error: `a selection holds at most ${SEL_CEIL} paths`, kind: 'request' });
     await this.ok(
       GCMD.SELECT,
       'select',

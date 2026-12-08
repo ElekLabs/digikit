@@ -198,7 +198,7 @@ mod tests {
         let ship = &maps.ships[0];
         assert_eq!(ship.image_id.len(), 16);
         assert!(
-            ship.symbols.contains_key("DKRT_STATE"),
+            ship.symbols.contains_key("DKRT_INDEX"),
             "{:?}",
             ship.symbols
         );

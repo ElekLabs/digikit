@@ -30,13 +30,14 @@ const specs = fxSpecs().filter((s) => !wanted.size || wanted.has(s.module));
 const negatives = fxSpecs(true).filter((s) => !wanted.size || wanted.has(s.module));
 const reports = new Map<string, FxReport>();
 
+// The pool run is the whole-run limit: hookTimeout of vitest.host/sharc-rig-conformance.json (a hang guard, about 10x the 80 s run).
 beforeAll(async () => {
   const done = await runPool(specs, jobsFromEnv(), (s) => conformFx(s));
   specs.forEach((s, i) => {
     reports.set(fxLabel(s), done[i]!);
     writeReport(done[i]!);
   });
-}, 7_200_000);
+});
 
 if (specs.length > 0) {
   describe.each(GROUPS)('effect conformance, group %s', (group) => {

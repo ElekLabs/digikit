@@ -17,6 +17,9 @@ unsafe extern "C" fn fake_stats(out: *mut u32) {
     *out = 11;
     *out.add(1) = 22;
 }
+unsafe extern "C" fn fake_alloc_tail(n: u32) -> u32 {
+    0x2000 + n
+}
 extern "C" fn fake_size() -> u32 {
     333
 }
@@ -25,7 +28,7 @@ extern "C" fn fake_base() -> u32 {
 }
 
 static FAKE_CARD: Group<CardFns> = Group::new(CardFns { writable: fake_writable });
-static FAKE_ARENA: Group<ArenaFns> = Group::new(ArenaFns { alloc: fake_alloc, free: fake_free, stats: fake_stats, size: fake_size, base: fake_base });
+static FAKE_ARENA: Group<ArenaFns> = Group::new(ArenaFns { alloc: fake_alloc, free: fake_free, stats: fake_stats, size: fake_size, base: fake_base, alloc_tail: fake_alloc_tail });
 
 #[test]
 fn the_facade_calls_the_entry_of_its_group() {
@@ -42,6 +45,7 @@ fn the_facade_calls_the_entry_of_its_group() {
         assert!(facade::arena::free(dkrt_abi::dev_addr::DevAddr::new(0x1010)));
         assert!(!facade::arena::free(dkrt_abi::dev_addr::DevAddr::new(0x1020)));
         assert_eq!(facade::arena::stats(), (11, 22));
+        assert_eq!(facade::arena::alloc_tail(16).get(), 0x2010);
         assert_eq!(facade::arena::size(), 333);
         assert_eq!(facade::arena::base(), 0x4000);
 

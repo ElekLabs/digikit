@@ -137,7 +137,6 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     }
     let start = *body as usize;
     let with_services = blen >= 2 && *body.add(1) & FLAG_SERVICES != 0;
-    let s = crate::package::resident::state::st();
     let rb = rbody().add(1);
     let (af, al) = crate::package::resident::arena::stats();
     let (df, dl) = crate::package::dsp::area_stats();
@@ -148,7 +147,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     let mut total = 0u8;
     let mut i = 0;
     while i < dkrt_abi::REC_CEIL {
-        if s.modules[i].used != 0 {
+        if crate::package::records::module(i).used != 0 {
             total += 1;
         }
         i += 1;
@@ -167,10 +166,10 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     let table = crate::package::handlers::services();
     let mut at = 18usize;
     let mut n = 0u8;
-    let d = crate::package::dsp::ds();
+    let col = crate::package::dsp::col();
     i = start;
     while i < dkrt_abi::REC_CEIL {
-        let m = &s.modules[i];
+        let m = crate::package::records::module(i);
         if m.used == 0 {
             i += 1;
             continue;
@@ -179,12 +178,12 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
             index: i as u8,
             name: m.name,
             version: m.version,
-            needs: (*crate::package::resident::state::module_runtime())[i],
+            needs: crate::package::records::runtime(i),
             token: crate::package::module_ui::instance(i),
             cf_base: m.base,
             cf_size: m.size,
-            dsp_off: d.mod_off[i],
-            dsp_len: d.mod_len[i],
+            dsp_off: col.mod_off[i],
+            dsp_len: col.mod_len[i],
         };
         // a record whose sections do not fit ends the page
         let Some(len) = put_record(
@@ -248,7 +247,7 @@ pub(crate) unsafe fn cmd_loads(seq: u32) -> i32 {
         rbody().add(1),
         dkrt_abi::state::loads_len(dkrt_sdk::BOOT_ROWS),
     );
-    let at = dkrt_abi::state::loads_v2(&boot::loads_view(), rb);
+    let at = boot::loads(rb);
     reply(CMD_LOADS, seq, OK, at)
 }
 
@@ -286,9 +285,9 @@ pub(crate) fn svc() -> &'static mut [Svc; SVC_MAX] {
 /// Commands of each module record (owner - 1) whose handler runs now, on the MIDI task. A reload waits until the count is 0 before it frees the module's code
 /// (`reload`); the one writer is the MIDI task, which counts the command before the handler can be released.
 static mut IN_FLIGHT: [u8; dkrt_abi::REC_CEIL] = [0; dkrt_abi::REC_CEIL];
-/// Bit `owner - 1`: the module is being reloaded; its commands are refused with `E_BUSY` while the ones in flight finish.
-static mut DRAINING: u16 = 0;
-const _: () = assert!(dkrt_abi::REC_CEIL <= 16);
+/// Slot `owner - 1`: the module is being reloaded; its commands are refused with `E_BUSY` while the ones in flight finish. A byte store is one instruction, so a read of
+/// another slot never sees it half done and the set needs no read-modify-write of a shared word; the mask in `set_draining` orders it against the command lookup.
+static mut DRAINING: [bool; dkrt_abi::REC_CEIL] = [false; dkrt_abi::REC_CEIL];
 
 /// Refuse (`on`) or accept again the commands of the module whose source index is `owner`.
 pub(crate) unsafe fn set_draining(owner: u8, on: bool) {
@@ -296,14 +295,12 @@ pub(crate) unsafe fn set_draining(owner: u8, on: bool) {
         return;
     }
     let sr = crate::package::resident::platform::irq_mask();
-    let bit = 1u16 << (owner - 1);
-    let d = &mut *addr_of_mut!(DRAINING);
-    *d = if on { *d | bit } else { *d & !bit };
+    core::ptr::write_volatile(&mut (*addr_of_mut!(DRAINING))[owner as usize - 1], on);
     crate::package::resident::platform::irq_restore(sr);
 }
 
 pub(crate) unsafe fn is_draining(rec: usize) -> bool {
-    core::ptr::read_volatile(addr_of!(DRAINING)) & (1u16 << rec) != 0
+    rec < dkrt_abi::REC_CEIL && core::ptr::read_volatile(&(*addr_of!(DRAINING))[rec])
 }
 
 /// The handler of command `cmd` and its owner, with the command counted as in flight for that owner: the lookup and the count are one step under the interrupt mask,
@@ -315,7 +312,7 @@ pub(crate) unsafe fn begin_cmd(cmd: u8) -> Result<Option<(dkrt_sdk::HostCmdFn, u
     let mut r = Ok(found);
     if let Some((_, owner)) = found {
         if owner != 255 && owner > 0 {
-            if *addr_of!(DRAINING) & (1u16 << (owner - 1)) != 0 {
+            if is_draining(owner as usize - 1) {
                 r = Err(());
             } else {
                 let c = &mut (*addr_of_mut!(IN_FLIGHT))[owner as usize - 1];
@@ -790,10 +787,10 @@ mod tests {
         unsafe {
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
             let used: Vec<u32> = (0..dkrt_abi::REC_CEIL)
-                .map(|i| crate::package::resident::state::st().modules[i].used)
+                .map(|i| crate::package::records::module(i).used)
                 .collect();
             for i in 0..dkrt_abi::REC_CEIL {
-                crate::package::resident::state::st().modules[i].used = u32::from(i < 3);
+                crate::package::records::test_module(i).used = u32::from(i < 3);
             }
             let page = |start: u8| {
                 let mut msg = [
@@ -829,7 +826,7 @@ mod tests {
                 "past the end: no record, the total stays"
             );
             for (i, u) in used.into_iter().enumerate() {
-                crate::package::resident::state::st().modules[i].used = u;
+                crate::package::records::test_module(i).used = u;
             }
         }
     }
@@ -845,13 +842,13 @@ mod tests {
             records::reset();
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
             let used: Vec<u32> = (0..dkrt_abi::REC_CEIL)
-                .map(|i| crate::package::resident::state::st().modules[i].used)
+                .map(|i| crate::package::records::module(i).used)
                 .collect();
             for i in 0..dkrt_abi::REC_CEIL {
-                crate::package::resident::state::st().modules[i].used = u32::from(i < 1);
+                crate::package::records::test_module(i).used = u32::from(i < 1);
             }
             let first = dkrt_abi::PROVIDER_BASE;
-            let svc = records::module(first + 2);
+            let svc = records::test_module(first + 2);
             svc.used = 1;
             svc.name = [0; 32];
             svc.name[..3].copy_from_slice(b"lfo");
@@ -915,9 +912,9 @@ mod tests {
                 (2, 1),
                 "paging from the services' range"
             );
-            *records::module(first + 2) = core::mem::zeroed();
+            *records::test_module(first + 2) = core::mem::zeroed();
             for (i, u) in used.into_iter().enumerate() {
-                crate::package::resident::state::st().modules[i].used = u;
+                crate::package::records::test_module(i).used = u;
             }
         }
     }

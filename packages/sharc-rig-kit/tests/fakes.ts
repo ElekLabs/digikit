@@ -33,12 +33,14 @@ export function spec(device: 'dt2' | 'dn2', params: Param[] = [param('a', 1), pa
 }
 
 /** Code and symbols as the build would place them, without a toolchain. The module's code is short words 0x1000 to 0x1100. */
+export const BLOCK_HOOK_PC = 0xb90008; // `_dv_block` of `built()`: a call to it is the block hook, which the replies of a test do not count
+
 export function built(): MachineBuilt {
   return {
     linked: [{ baseSw: 0xb90000, codeBoot: '0000', symbols: {} }],
-    data: { _dv_mask: 0x200a0000 },
+    data: { _dv_mask: 0x200a0000, _dv_active: 0x200a0004 },
     inits: [{ address: 0x200a0010, bytes: new Uint8Array(8), bss: true }],
-    symbols: { _dv_entry: 0xb90000, _f_render: 0x1000 },
+    symbols: { _dv_entry: 0xb90000, _dv_block: BLOCK_HOOK_PC, _f_render: 0x1000 },
     state: 0,
     stride: 0,
     clear: 0,
@@ -87,7 +89,8 @@ export function fakeRig(device: 'dt2' | 'dn2', reply: Reply = () => ({})): FakeR
               regs,
               reads: c.reads.map(([, n]) => Array<number | null>(n).fill(0)),
               stores: [],
-              ...reply(calls++, ops),
+              stacks: { in: [1, 0, 0, 0], out: [1, 0, 0, 0] },
+              ...(c.pc === BLOCK_HOOK_PC ? {} : reply(calls++, ops)),
             });
           }
           return out;

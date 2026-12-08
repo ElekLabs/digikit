@@ -1,7 +1,7 @@
 //! The ledger's verdict on a module's reload or load before anything is taken down (docs/plans/extensibility.md section 7).
 use super::codes::{after_restore, code_of, detail_of};
 use super::rt::Rt;
-use crate::package::loader::{Images, Registry};
+use crate::package::loader::{Images, Loader, Registry};
 use crate::package::refusal_detail::*;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
@@ -54,7 +54,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         };
         // the load's scratch for the services' builder calls is arena the load holds with its blocks: the verdict counts it, so a load cannot pass the fit and then fail for it
         let scratch = l.scratch_need(table);
-        m.manifest_mut().lend_scratch(id, scratch);
+        m.manifest_mut()
+            .lend_scratch(id, &[Loader::<P, M, R>::settle_bytes(), scratch]);
         m.manifest_mut().reread(BOOT_ROWS);
         let out = if let Err(e) = m.refresh_graph() {
             Err(e)

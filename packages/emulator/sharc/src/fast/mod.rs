@@ -352,6 +352,8 @@ pub trait FastTier: Send {
     }
     /// Keep (or stop keeping) the decline and exit counters.
     fn set_cov(&mut self, _on: bool) {}
+    /// Clear the decline and exit counters (not the state, `calls` or `insns`: those drive the tier's own decisions).
+    fn reset_cov(&mut self) {}
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1925,6 +1927,10 @@ impl FastTier for FastEngine {
 
     fn tier_report(&self) -> Option<tier_report::TierReport> {
         Some(FastEngine::tier_report(self))
+    }
+
+    fn reset_cov(&mut self) {
+        FastEngine::reset_cov(self);
     }
 
     fn set_cov(&mut self, on: bool) {

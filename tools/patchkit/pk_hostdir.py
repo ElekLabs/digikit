@@ -1,6 +1,6 @@
 """The host directory of the runtime (`DKRT_HOST_DIR`) for the Python rigs: where a rig finds a static of the system package.
 
-The system package is a card file placed at a different address each boot, so its statics (`DKRT_DSP`, `DKRT_PROVIDERS`, `DKRT_TICKS`, `DKRT_TABLE_BAD`) have no symbol in
+The system package is a card file placed at a different address each boot, so its statics (`DKRT_DSP`, `DKRT_DSP_RANGES`, `DKRT_PROVIDERS`, `DKRT_TICKS`, `DKRT_TABLE_BAD`) have no symbol in
 the image or in a patch plan. The resident core keeps one table of their addresses; this module is the one Python reader of it. The ids and the layout come from
 `runtime/core/abi.toml` (`[[host_dir]]`, the `HOST_DIR_*` consts), never from a copy here; the TypeScript and Rust readers use the same file through `patchkit gen`.
 

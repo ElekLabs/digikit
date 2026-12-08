@@ -49,6 +49,8 @@ pub struct Session<P: PackagePlatform, M: Images, R: Registry> {
     pub(super) entries_of: Option<PackageId>,
     /// The store path of the module at each selection index (NUL terminated, valid while the seams live; null: none).
     pub(super) modules: [*const u8; dkrt_abi::REC_CEIL],
+    /// The paths a closure reload keeps for the consumers it takes down (`keep_path`): a module's own path is in its record, which goes with its block.
+    own_paths: [[u8; 64]; dkrt_abi::REC_CEIL],
     /// Where the attach walk of each package stands (the payloads of an attach that answered `Pending`).
     pub(super) payloads: PayloadWalk,
     /// The packages whose `stop` answered `E_BUSY`: `free` asks again.
@@ -133,6 +135,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         addr_of_mut!((*out).entries).write(ENTRIES);
         addr_of_mut!((*out).entries_of).write(None);
         addr_of_mut!((*out).modules).write([core::ptr::null(); dkrt_abi::REC_CEIL]);
+        addr_of_mut!((*out).own_paths).write([[0; 64]; dkrt_abi::REC_CEIL]);
         addr_of_mut!((*out).payloads).write(PayloadWalk::new());
         addr_of_mut!((*out).stop_busy).write([false; REC_MAX]);
         addr_of_mut!((*out).retained).write([false; REC_MAX]);
@@ -215,14 +218,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         }
     }
 
-    /// Hand over what module `rec`'s refusal left and forget it here: the boot's pass gives it to the module's image-less record.
-    pub(super) fn take_refusal(&mut self, rec: usize) -> Refusal {
-        match self.refusals.get_mut(rec) {
-            Some(r) => core::mem::replace(r, Refusal::NONE),
-            None => Refusal::NONE,
-        }
-    }
-
     /// The start of a boot of `count` modules: the admission starts with nothing admitted, and no service has been told which modules stay.
     pub(crate) fn begin_boot(&mut self, count: usize) {
         self.admission = Admission::new();
@@ -302,6 +297,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
     /// Whether the memory of `package` is still held after its `free`.
     pub fn retained(&self, package: PackageId) -> bool {
         self.retained[package.0 as usize]
+    }
+
+    /// Keep a copy of the store path `path` for module `rec` (it lies in the module's record, which is gone once the module is taken down) and make it the module's path.
+    pub(super) fn keep_path(&mut self, rec: usize, path: &[u8; 64]) {
+        self.own_paths[rec] = *path;
+        self.modules[rec] = self.own_paths[rec].as_ptr();
     }
 
     /// The path of `package` into `buf` (NUL terminated) and a pointer to it: the module's selection path, or the provider the search found.

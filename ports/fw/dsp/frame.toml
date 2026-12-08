@@ -15,11 +15,12 @@ doc = "The instruction after the frame consumer's conditional copy of the ColdFi
 [[site]]
 name = "dsp.frame.site.frame_rx.copy_block"
 cpu = "sharc"
-devices = ["dt2"]
-rule = { kind = "sharc_func", reloc_hash = "55a5d8458350a1b67249f5aca8d49a4692d9ab5886fd12d95c259479f83ce780", offset = 0x556, len = 6 }
+devices = ["dt2", "dn2"]
+rule.dt2 = { kind = "sharc_func", reloc_hash = "55a5d8458350a1b67249f5aca8d49a4692d9ab5886fd12d95c259479f83ce780", offset = 0x556, len = 6 }
+rule.dn2 = { kind = "sharc_func", reloc_hash = "4cc8a46bca990a7bd883d1784307a9cd72aa828a1ae846977e337fbc5c54c010", offset = 0x926, len = 6 }
 mark = "D"
-users = ["core/overdrive"]
-doc = "The instruction after the copy of the ColdFire frame that the frame consumer makes near the end of every block."
+users = ["core/dsp-voice", "core/overdrive"]
+doc = "The instruction after the last copy of the ColdFire frame that the frame consumer makes in every block (DT2 `R12 = 0x252d3c` at 0x1c307a in FUN_1c2b24, DN2 `R12 = 0x257e6c` at 0x1c3038 in FUN_1c2712): the type words are final for the block and the call of the voice loop follows, so the three argument registers R4, R8 and R12 are dead here."
 
 [[hook]]
 name = "dsp.frame.hook.frame_rx.copy_cond"
@@ -37,11 +38,11 @@ name = "dsp.frame.hook.frame_rx.copy_block"
 site = "dsp.frame.site.frame_rx.copy_block"
 cpu = "sharc"
 mode = "before"
-regs = { in = [], clobbers = ["astat"] }   # the flags are dead here
-devices = ["dt2"]
+regs = { in = [], clobbers = ["r4", "r8", "r12", "astat"], modes = { simd = false } }   # R4, R8, R12 are loaded by the next three instructions; the flags are dead
+devices = ["dt2", "dn2"]
 mark = "D"
-users = ["core/overdrive"]
-doc = "After the frame copy of every block; the hook point for rewriting track parameters in the frame copy before the stock code reads them."
+users = ["core/dsp-voice", "core/overdrive"]
+doc = "After the last frame copy of every block, before the voice loop is called; the hook point for per-block work on the frame copy (core/dsp-voice builds the active-voice bitmap here; one module claims it, another chains onto its tail)."
 
 [[site]]
 name = "dsp.frame.site.frame_rx.unpack_call_a"

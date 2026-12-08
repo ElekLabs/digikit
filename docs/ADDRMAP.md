@@ -60,19 +60,22 @@ Hosts do not decode the table. They read raw memory and `dkaddrmap::snapshot` (o
 
 - A ship map has `key.loader`: `{"modules": slots, "l2_byte_base": ..., "l2_sw_base": ..., "dsp": true}`. `patchkit apply --addrmap` writes it from the device
   file (`[limits] modules`) and the L2 constants of `packages/patchkit/src/dsp.rs`; `dsp` says the image has the run-time DSP loader (`dyndsp_info`).
-- `patchkit addr --map SHIP --format reads` lists what to read, in order: the plan symbols `DKRT_STATE`, `DKRT_HOST_DIR` and `dyndsp_info` with their byte counts, and `DKRT_DSP` and
+- `patchkit addr --map SHIP --format reads` lists what to read first, in order: the plan symbols `DKRT_INDEX`, `DKRT_HOST_DIR` and `dyndsp_info` with their byte counts, and `DKRT_DSP_RANGES` and
   `DKRT_PROVIDERS`, which belong to the system package (a card file placed at a different address each boot, so they have no symbol in the image). A read with a `host_id` is such a
   static: its address is the entry of that id in the host directory `DKRT_HOST_DIR` (read first; ids in `runtime/core/abi.toml` `[[host_dir]]`, generated to
   `packages/dk-session/src/gen_host_dir.ts` and `packages/dkaddrmap/src/gen_host_dir.rs`). The directory is a magic, the count of ids the core knows, a ready word and one 32-bit address per id;
   the core clears it before it starts the package, fills the ids it owns (the package's block), the package fills its own at its entry, and the core sets the ready word last. A directory that is not ready, or an empty entry, means no package is loaded (a core-only boot, no `digikit/system.dksp`, or the package still starting).
   `dkaddrmap::host_dir::HostDir` reads it and `Loader::collect` is the whole procedure; `packages/dk-session/src/host-directory.ts` is the TypeScript reader and `tools/patchkit/pk_hostdir.py` the Python one (its ids come from abi.toml).
+- The modules' entries are in the arena, at the addresses `DKRT_INDEX` holds (a null slot has none), so the read has a second step: `patchkit addr --map SHIP --snapshot DKRT_INDEX=HEX
+  --format reads` lists the head of each entry (`DKRT_ENTRY<k>`, with its address in `at`), and `Loader::collect` does both steps (`dkprof` answers the second with `{next: true}`).
 - `patchkit addr --map SHIP --snapshot SYMBOL=HEX ... [--format loads]` takes the bytes (hex, one flag per symbol) and decodes them; `--format loads` prints
   the table, any other format names addresses with it.
 
-Layout: `DKRT_STATE` (`State` in `runtime/core/src/rs/src/lib.rs`) has ten header words, then one record of 13 words per slot: used, name[32], version,
-base, size, fini. `DKRT_DSP` (`DspState` in `.../dsp.rs`) has 13 words, then `mod_off[slots]` and `mod_len[slots]`. The record index of `DKRT_STATE` is the index in
-`DKRT_DSP`. A module with `mod_len[i] != 0` starts at the L2 byte address `area + mod_off[i]` (`area` is word 3 of `dyndsp_info`); `dsp_base` is
-`l2_sw_base + (that address - l2_byte_base) / 2`. The slot count is read from the length of the `DKRT_STATE` bytes. No firmware or runtime change.
+Layout: `DKRT_INDEX` has one word per module record: the address of that module's `ModuleEntry` (`runtime/core/abi/src/module/entry.rs`; 0: none). An entry starts with the magic
+"MREC", then the module record of 13 words: used, name[32], version, base, size, fini (an unloaded or failed module keeps an entry with `used` 0). `DKRT_DSP_RANGES`
+(`DspColumn` in `runtime/core/src/rs/src/package/dsp/column.rs`) has `mod_off[REC_MAX]` and then `mod_len[REC_MAX]`. The record number of the entry is the index in the ranges. A module
+with `mod_len[i] != 0` starts at the L2 byte address `area + mod_off[i]` (`area` is word 3 of `dyndsp_info`); `dsp_base` is
+`l2_sw_base + (that address - l2_byte_base) / 2`. The slot count is read from the length of the `DKRT_INDEX` bytes.
 
 Callers: `tools.devtools.addrnames.AddrNames.for_image(..., peek=)` (Python tools: `dklog`) and `readLoadTable` in `tests/regression/runtime/addrmap.ts`
 only peek the symbols and pass the bytes on.
@@ -133,8 +136,8 @@ read; patchkit decodes the bytes:
 ```sh
 dist/patchkit/patchkit --root . apply --firmware firmware/Digitakt_II_OS1.17.syx --set emulator -o out/try/rt.syx --plan out/try/rt.plan.json --addrmap out/try/rt.addrmap.json
 dist/patchkit/patchkit addr --map out/try/rt.addrmap.json --format reads
-# [{"len":456,"symbol":"DKRT_STATE"},{"len":24,"symbol":"DKRT_HOST_DIR"},{"host_id":0,"len":116,"symbol":"DKRT_DSP"},{"len":16,"symbol":"dyndsp_info"},...]
-dist/patchkit/patchkit addr --map out/try/rt.addrmap.json --snapshot DKRT_STATE=$(printf '00%.0s' $(seq 456)) --format loads
+# [{"len":32,"symbol":"DKRT_INDEX"},{"len":24,"symbol":"DKRT_HOST_DIR"},{"host_id":30,"len":...,"symbol":"DKRT_DSP_RANGES"},{"len":16,"symbol":"dyndsp_info"},...]
+dist/patchkit/patchkit addr --map out/try/rt.addrmap.json --snapshot DKRT_INDEX=$(printf '00%.0s' $(seq 32)) --format loads
 # {"modules":[]}
 ```
 
@@ -151,7 +154,7 @@ Only the source of the ship map differs. **Hardware proof is a later, explicit s
 (`runtime/core/tests/log-names.device.test.ts`, registered, run in the batched gate), and the host tests use a fake session for both origins.
 
 - Emulator: the controller call `runtime.maps` ([CONTROL.md](CONTROL.md)) returns the ship map of the running image, made from its patch record where `dev.reload` makes its plan, and
-  the addresses of `DKRT_STATE`, `DKRT_HOST_DIR` and `dyndsp_info`; it follows a module swap.
+  the addresses of `DKRT_INDEX`, `DKRT_HOST_DIR` and `dyndsp_info`; it follows a module swap.
 - Device: `firmware_prepare` keeps the ship map and the same symbol addresses of the image it prepares in `out/addrmap/<device>/<image id>.ship.json` (`library::store_ship`).
   The follower picks the record whose image id equals the id INFO reports. A device whose image was not prepared by this workbench has no names: the Log says why once.
 - Modules: `M.addrmap.json` beside each `M.dkm` in `out/modules/<device>/` (the app compiles modules on install and writes no map there now; the maps of a native `patchkit pack --addrmap` are not read by the app yet). The Host command `library.readMaps(device)` returns these and the kept ship

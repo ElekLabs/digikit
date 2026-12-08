@@ -223,11 +223,13 @@ impl System for Real {
         crate::package::reload::dkrt_live(LIVE_RELOAD, crate::package::records::path(rec).as_ptr())
     }
     fn rec_of(&self, id: &[u8]) -> Option<usize> {
-        (0..dkrt_abi::REC_CEIL).find(|&rec| unsafe { crate::package::resident::state::st().modules[rec].used != 0 } && self.named(rec, id))
+        (0..dkrt_abi::REC_CEIL).find(
+            |&rec| unsafe { crate::package::records::module(rec).used != 0 } && self.named(rec, id),
+        )
     }
     fn named(&self, rec: usize, id: &[u8]) -> bool {
         unsafe {
-            let m = &crate::package::resident::state::st().modules[rec];
+            let m = crate::package::records::module(rec);
             core::slice::from_raw_parts(
                 m.name.as_ptr(),
                 dkrt_abi::mem::cstr_len(m.name.as_ptr(), 31),

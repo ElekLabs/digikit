@@ -1989,6 +1989,13 @@ id = 69
 name = "MODULE_FX_ROWS"
 args = ["index", "param_rows", "send_rows", "-", "-"]
 
+# The boot met a selection longer than it loads, or a tail file it could not use (info level for the first, error level for the second): `selected` the paths the record names (the head's and
+# the tail's), `loaded` how many of them this boot's rows take (`REC_CEIL`), `tail_status` OK or the code of the tail file's read (E_NOT_FOUND, E_FORMAT: the tail is not the one the head names).
+[[log.kind]]
+id = 70
+name = "SEL_LONG"
+args = ["selected", "loaded", "tail_status", "-", "-"]
+
 [spans]             # the owners of the runtime's profiling spans that are not modules (the debug module's span table, docs/plans/profiling.md section 7.2)
 phases = ["early", "late", "last"]   # the service tick phases, owner 0x100 | p, in the order of `tick_phase` (runtime/core/abi/src/service.rs)
 polls = 4                            # the poll slots, owner 0x200 | i: POLLS of runtime/core/src/rs/src/state.rs. A slot holds whichever function registered with `dkrt_poll_add`, so the host names a poll by the function at that slot (address map), not from this file
@@ -2377,6 +2384,7 @@ DSP_COST_FX = { id = 6, owner = "fx", pool = "cost" }   # DSP instructions per b
 [limits.max]        # contract maxima (capacity plan, docs/plans/capacity-isolation.md): a device's `[limits]` value in devices/*.toml may not exceed them
                     # (`patchkit gen` refuses it). Names are the keys of `[limits]` and, for dsp_area_bytes, of `[digikit]`.
 modules = 8         # module records: one value, four names: SEL_V1_PATHS (paths of the card's selection record, v1 format), BOOT_ROWS (rows of the boot info), REC_CEIL (the module record index ceiling) and SERVICE_RECORD_BASE (the wire index of the first service record in MODULES)
+selection_paths = 64  # paths of a saved selection in all: SEL_CEIL. The first SEL_V1_PATHS are in the head record, the rest in a tail file (docs/design/digikit-store.md)
 map_entries = 8     # sticky machine-type map entries: MAP_N = 8 (record format: bytes 28-31 and 480-507)
 fx_slots = 4        # effects in the chain: DK_FX_MAX of [fx] (kept equal by packages/patchkit/tests/sdkgen.rs)
 send_slots = 2      # effects on a send bus: the Sound array's free indices a send page can use, [fx] send_indices (at most SEND_MAX = 2 in the fx service)
@@ -2424,10 +2432,9 @@ service_patches_max = 8  # `[[patch]]` entries of one service file (patchkit ref
 slots_max = 16      # `[[slot]]` entries of one module (patchkit refuses more)
 info_max = 64       # entries of the image's one table `dkrt_info_table`: every `[[info]]` and `[[slot]]` of all adapters (patchkit refuses more; the core reads at most this many)
 collect_bytes = 1650  # `size_of::<Collect>()` of the runtime's collect.rs on the ColdFire: the generic records and the declarations of one `init`, held in an arena block until the commit (the runtime checks it at compile time; the host's struct has more padding)
-record_bytes = 24   # `size_of::<ModuleRecord>()` of the runtime's package/records/module_record.rs on the ColdFire: the record at the tail of a module's arena block (the runtime checks it at compile time; the host's pointers are wider)
+record_bytes = 212  # `size_of::<ModuleRecord>()` of the runtime's package/records/module_record.rs on the ColdFire: the record at the tail of a module's arena block, the 192 bytes of the resident core's `ModuleEntry` first (the runtime checks it at compile time; the host's pointers are wider)
 record_ui_bytes = 2074  # `size_of::<Enrollment>()` of the runtime's package/module_ui/enrollment.rs on the ColdFire: the Workbench settings part behind the record, reserved only for a module that imports `dk_workbench_register` (checked at compile time)
 record_align = 2    # the ColdFire alignment of both: where the record and the part start behind the image and bss
-record_refusal_bytes = 26  # `size_of::<Refusal>()` of the runtime's package/records/refusal.rs on the ColdFire: what the image-less record of a module refused at boot keeps behind its `ModuleRecord` (checked at compile time); the block is `record_bytes` + this
 
 # The layout of the `.dkm` file and of its DSP section: byte offsets (big endian words), entry sizes and magics that the packer (packages/patchkit
 # dkm.rs, dkmdsp.rs), the reader of the DSP container (packages/dksharc dkds.rs), dkheader and the runtime (loader.rs, dsp, services) share. `patchkit gen`

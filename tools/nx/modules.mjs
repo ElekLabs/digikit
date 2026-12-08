@@ -159,8 +159,14 @@ export const createNodesV2 = [
           !testOwners.some(([pf]) => join(root, t).startsWith(dirname(pf) + '/')),
       );
       const hostTests = tests.filter(
-        (t) => !t.endsWith('.device.test.ts') && !t.endsWith('.rig.test.ts') && !t.endsWith('.pack.test.ts'),
+        (t) =>
+          !t.endsWith('.device.test.ts') &&
+          !t.endsWith('.rig.test.ts') &&
+          !t.endsWith('.pack.test.ts') &&
+          !t.endsWith('.hostc.test.ts'),
       );
+      // host tests that compile the module's C with `cc` (vitest.host/module-host-c.json): level integration, a 300 s hang guard
+      const hostCTests = tests.filter((t) => t.endsWith('.hostc.test.ts'));
       const rigTests = tests.filter((t) => t.endsWith('.rig.test.ts'));
       const deviceTests = tests.filter((t) => t.endsWith('.device.test.ts')).sort();
       const shipped = !isFixture(m);
@@ -223,6 +229,17 @@ export const createNodesV2 = [
           outputs: [],
           options: {
             command: `pnpm exec vitest run --config vitest.host.config.ts --project module-tests --project module-pages ${root}/`,
+            cwd: '.',
+          },
+        };
+      if (shipped && hostCTests.length)
+        targets['test-host-c'] = {
+          executor: 'nx:run-commands',
+          cache: false,
+          inputs: ['hostCIntegration', '{workspaceRoot}/vitest.host/module-host-c.json'],
+          outputs: [],
+          options: {
+            command: `pnpm exec vitest run --config vitest.host.config.ts --project module-host-c ${root}/`,
             cwd: '.',
           },
         };

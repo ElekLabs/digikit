@@ -14,12 +14,13 @@ use dkrt_abi::dev_addr::SpaceGuard;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::provider::Provider;
-use dkrt_abi::service::{RecordSink, SettleCtx};
+use dkrt_abi::service::RecordSink;
 use dkrt_sdk::proto::*;
 use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, LEN_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::*;
 use dkrt_svc_lfo_dks::{dk_svc_row, dk_svc_start, dk_svc_stop, Owner, DK_SVC_OWNER};
 use dkrt_tables::{Readers, Row, TableDesc};
+use dkrt_test_support::SettleBacking;
 use std::vec;
 use std::vec::Vec;
 
@@ -178,7 +179,8 @@ impl Drop for Loaded {
 /// The boot's settle over one module (selection index 0) that provides these shape keys, and that module loading.
 fn settle(keys: &[u32]) {
     crate::package::loader::test_accept(0, &table(&[(KIND_LFO_SHAPE, keys)]));
-    let mut sel = SettleCtx::new();
+    let mut backing = SettleBacking::new();
+    let mut sel = backing.ctx();
     sel.count = 1;
     unsafe {
         DK_SVC_OWNER

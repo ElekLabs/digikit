@@ -1,17 +1,28 @@
-// What one module costs, from one voice: `mise run module:cost -- MODULE [--device ID] [--run-dir DIR] [--out DIR] [--json]`
+// What one module costs, from one voice: `mise run module:cost -- MODULE [--device ID] [--emu | --run-dir DIR] [--out DIR] [--json]`
 // (docs/INSTRUMENTATION.md "Module cost"). The producers are the existing tools; this file runs them and joins their numbers:
 //   1. the SHARC-only rig (`rig_profile.ts`, no emulator): exact instructions per block and per sample, the hottest functions and DO loops;
 //   2. the calibration step of the module (`wb profile calibrate run --emu --emu-window`, the module's `calibration.toml`) on the emulator of --run-dir: the
 //      runtime's DSP rows of the module's slot, its share of the block budget (`patchkit budget`), the instruction counts per pc credited to the module
 //      by dkprof (load table and address map), the tiers of the DSP, and the host cost (not measured here).
-// Without --run-dir only step 1 runs (the emulator is the caller's: nothing here starts one or touches the default run directory).
-// The rig binary and patchkit come from DIGI_SHARC_RIG and DIGI_PATCHKIT, else dist/; the daemon needs the `sharc-profile` feature.
+//   3. the report of the SHARC fast tier over the capture window (`sharc.tier_report`): which roots were built or refused and why, the
+//      calls handed back to the interpreter and where the kernels exited, through the adapter of packages/sharc-rig-kit (series `emu.sharc.tier*`).
+// Without --emu or --run-dir only step 1 runs. `--emu` builds the daemon with the `sharc-profile` feature (`verify_build profile-daemon`),
+// starts it on a card with the debug module and the module (`dk:dev`), runs step 2 on it and stops it; `--run-dir DIR` uses the caller's
+// running daemon instead (it needs that feature and the debug module on its card). The default run directory `out/native/run` is never used.
+// The rig binary and patchkit come from DIGI_SHARC_RIG and DIGI_PATCHKIT, else dist/.
 import { spawnSync } from 'node:child_process';
 import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DkProf, type AddrMapJson, type LoadTableJson } from '../../packages/dk-session/src/dkprof.ts';
-import { budget, patchkit, type Device } from '../../packages/sharc-rig-kit/src/index.ts';
+import {
+  budget,
+  patchkit,
+  tierReportFromDaemon,
+  tierSeries,
+  type Device,
+  type TierReportData,
+} from '../../packages/sharc-rig-kit/src/index.ts';
 import { loadWorkbenchDevices } from '../../packages/workbench-core/src/node/workbench-devices.ts';
 import { parseCalCase } from '../../packages/workbench-core/src/calibration/calprofile.ts';
 import type { CalProfileDoc } from '../../packages/workbench-core/src/profile/calibration-view.ts';
@@ -37,7 +48,7 @@ const FRAMES_PER_BLOCK = 32;
 const VOICES = 1;
 const TOP = 8;
 
-const USAGE = 'usage: mise run module:cost -- MODULE [--device ID] [--run-dir DIR] [--out DIR] [--json]';
+const USAGE = 'usage: mise run module:cost -- MODULE [--device ID] [--emu | --run-dir DIR] [--out DIR] [--json]';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -53,6 +64,11 @@ if (!moduleId || moduleId.startsWith('--') || !devices.runtimeIds.includes(devic
   process.exit(2);
 }
 const runDir = arg('--run-dir');
+const ownDaemon = process.argv.includes('--emu');
+if (ownDaemon && runDir) {
+  console.error(`--emu starts its own daemon, --run-dir uses yours: give one\n${USAGE}`);
+  process.exit(2);
+}
 const asJson = process.argv.includes('--json');
 const out = path.resolve(arg('--out') ?? path.join(repo, 'out/runs/module-cost', moduleId, device));
 // runs are idempotent: the output folder holds this run only
@@ -69,6 +85,61 @@ function run(label: string, args: string[]): void {
     throw new Error(
       `${label} failed (exit ${r.status}):\n${(r.stderr || r.stdout).trim().split('\n').slice(-12).join('\n')}`,
     );
+}
+
+/** Which core library a run paired with: numbers of a plain core are not those of a profile-guided one. */
+interface CoreUsed {
+  kind: 'pgo' | 'plain';
+  key: string;
+}
+
+/** The profiling daemon this run started: its run directory, and how to stop it. */
+interface OwnDaemon {
+  runDir: string;
+  /** The core library the daemon runs with: `pgo` when the store gave the profile-guided one (it names a `..._PLAIN` twin), else `plain`. */
+  core: CoreUsed;
+  stop(): void;
+}
+
+/**
+ * Builds the `sharc-profile` daemon of the device (no fallback to another daemon) and starts it with `dk:dev` on a card with the debug
+ * module and the module. The daemon and its core library are given to the `dk:dev` child only (`DIGI_EMUD_<DEV>`, `DIGI_SHARC_CORE_LIB_<DEV>`).
+ */
+function startOwnDaemon(): OwnDaemon {
+  const envFile = path.join(out, 'profile-daemon.env.json');
+  note(`building the sharc-profile daemon of ${device} (verify_build profile-daemon)`);
+  const built = spawnSync(
+    'uv',
+    ['run', 'python', '-m', 'tools.devtools.verify_build', 'profile-daemon', '--device', device, '--env-out', envFile],
+    { cwd: repo, encoding: 'utf8', maxBuffer: 64 << 20 },
+  );
+  if (built.status !== 0)
+    throw new Error(
+      `cannot build the sharc-profile daemon of ${device} (exit ${built.status}); module:cost will not use a daemon without it:\n${(built.stderr || built.stdout).trim().split('\n').slice(-12).join('\n')}`,
+    );
+  // DIGI_EMUD_<DEV> and DIGI_SHARC_CORE_LIB_<DEV>: the daemon and the core library that matches this checkout
+  const provided = readJson<Record<string, string>>(envFile);
+  const key = `DIGI_EMUD_${device.toUpperCase()}`;
+  const binary = provided[key];
+  if (!binary) throw new Error(`verify_build profile-daemon named no ${key}`);
+  const env = { ...process.env, ...provided };
+  const devArgs = [path.join(here, 'dk-dev.mjs'), `digikit/debug,${moduleId}`, '--device', device];
+  note(`starting ${binary} with dk:dev (${moduleId} and the debug module on its card)`);
+  const started = spawnSync('node', [...devArgs, '--json'], { cwd: repo, env, encoding: 'utf8', maxBuffer: 64 << 20 });
+  if (started.status !== 0)
+    throw new Error(
+      `dk:dev could not start the profiling daemon (exit ${started.status}):\n${(started.stderr || started.stdout).trim().split('\n').slice(-12).join('\n')}`,
+    );
+  const report = JSON.parse(started.stdout.trim().split('\n').at(-1)!) as { runDir: string };
+  const lib = `DIGI_SHARC_CORE_LIB_${device.toUpperCase()}`;
+  if (!provided[lib]) throw new Error(`verify_build profile-daemon named no ${lib}`);
+  return {
+    runDir: report.runDir,
+    core: { kind: `${lib}_PLAIN` in provided ? 'pgo' : 'plain', key: path.basename(path.dirname(provided[lib])) },
+    stop() {
+      spawnSync('node', [...devArgs, '--stop'], { cwd: repo, env, encoding: 'utf8' });
+    },
+  };
 }
 
 const prof = await DkProf.create(Uint8Array.from(readFileSync(path.join(repo, 'apps/web/public/dkprof.wasm'))));
@@ -101,8 +172,14 @@ interface Emu {
   rows_per_block: number;
   credit: { per_block: number; blocks: number; functions: ModuleCredit['functions']; loops: ModuleCredit['loops'] };
   tiers: ReturnType<typeof tierSplit>;
+  /** The fast tier's report of the first capture window; the series are the profile annotations (`emu.sharc.tier*`), or why there are none. */
+  tier: ReturnType<typeof tierSeries>;
   notes: string[];
 }
+
+/** The fast-tier report of the window as plain data (`tier` in the window file is the daemon's answer, absent from older files). */
+const tierOf = (window: { tier?: unknown }): TierReportData | undefined =>
+  tierReportFromDaemon(window.tier as Parameters<typeof tierReportFromDaemon>[0]);
 
 function emulator(dir: string): Emu {
   const caseFile = globSync('modules/*/*/*/calibration.toml', { cwd: repo }).find(
@@ -150,6 +227,7 @@ function emulator(dir: string): Emu {
     const doc = buildProfile({
       run: { id: `emu-${caseId}`, target: device, loads: window.loads },
       sharc: sharcPart(window.sharc),
+      extras: tierSeries(tierOf(window)),
     });
     const report = prof.profileReport({
       profile: doc,
@@ -176,11 +254,21 @@ function emulator(dir: string): Emu {
     rows_per_block: rowsPerBlock,
     credit: { per_block, blocks: first.credit.blocks, functions: first.credit.functions, loops: first.credit.loops },
     tiers: tierSplit(first.window.sharc, first.credit.insn),
+    tier: tierSeries(tierOf(first.window)),
     notes,
   };
 }
 
-const emu = runDir ? emulator(runDir) : undefined;
+const own = ownDaemon ? startOwnDaemon() : undefined;
+let emu: Emu | undefined;
+let core: CoreUsed | undefined; // unknown for the daemon of a --run-dir
+try {
+  const dir = own?.runDir ?? runDir;
+  emu = dir ? emulator(dir) : undefined;
+  core = own?.core;
+} finally {
+  own?.stop();
+}
 
 const cost = {
   schema: 'dk.modulecost/1',
@@ -204,6 +292,7 @@ const cost = {
     ? {
         emulator: {
           ...emu,
+          core: core ?? null,
           budget: budgetShare(emu.rows_per_block, { voice_block: bud.voiceBlock, headroom: bud.headroom }),
         },
       }
@@ -214,6 +303,58 @@ writeFileSync(path.join(out, 'module-cost.json'), `${JSON.stringify(cost, null, 
 // ---- print ----
 const f = (n: number, d = 1) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = (n: number | null) => (n === null ? 'n/a' : `${f(n)} %`);
+type Row = { addr: number; fields: Record<string, unknown> };
+
+/** The fast-tier series of the window as lines: the roots by state, the refused ones with their reasons, the busiest roots with their declines and exits. */
+function tierLines(t: ReturnType<typeof tierSeries>): string[] {
+  const l: string[] = [];
+  if (t.metrics.length) {
+    for (const m of t.metrics) l.push(`  fast tier: not available (${m.na_reason})`);
+    return l;
+  }
+  const rows = (series: string): Row[] => t.annotations.filter((a) => a.series === series) as unknown as Row[];
+  const roots = rows('emu.sharc.tier');
+  const declines = rows('emu.sharc.tier.decline');
+  const exits = rows('emu.sharc.tier.exit');
+  const hex = (n: number) => `0x${n.toString(16).padStart(6, '0')}`;
+  const count = (s: string) => roots.filter((r) => r.fields.tier === s).length;
+  l.push(
+    `  fast tier of the whole DSP: ${roots.length} roots, ${count('built')} built, ${count('refused')} refused, ${count('untried')} untried (declines and exits count this window; calls and insns since start)`,
+  );
+  // the refusals by reason, the commonest first, each with a few roots to look at
+  const byReason = new Map<string, number[]>();
+  for (const r of roots.filter((x) => x.fields.tier === 'refused'))
+    byReason.set(String(r.fields.reason), [...(byReason.get(String(r.fields.reason)) ?? []), r.addr]);
+  for (const [reason, pcs] of [...byReason].sort((a, b) => b[1].length - a[1].length).slice(0, TOP))
+    l.push(
+      `    ${pcs.length} refused: ${reason} (${pcs.slice(0, 3).map(hex).join(', ')}${pcs.length > 3 ? ', ...' : ''})`,
+    );
+  const busy = roots
+    .filter((r) => r.fields.tier === 'built' && Number(r.fields.calls) > 0)
+    .sort((a, b) => Number(b.fields.insns) - Number(a.fields.insns))
+    .slice(0, TOP);
+  for (const r of busy) {
+    const declined = Object.entries(r.fields)
+      .filter(([k]) => k.startsWith('declined_'))
+      .map(([k, v]) => `${k.slice('declined_'.length)} ${v}`);
+    l.push(
+      `    root ${hex(r.addr)} built: ${f(Number(r.fields.calls), 0)} calls, ${f(Number(r.fields.insns), 0)} insns` +
+        (declined.length ? `, handed back: ${declined.join(', ')}` : ''),
+    );
+    for (const d of declines.filter((x) => x.addr === r.addr))
+      l.push(`      declined (${f(Number(d.fields.count), 0)}x): ${d.fields.reason}`);
+    const mine = exits
+      .filter((x) => x.fields.root === r.addr)
+      .sort((a, b) => Number(b.fields.count) - Number(a.fields.count))
+      .slice(0, 3);
+    for (const x of mine)
+      l.push(
+        `      exit at ${hex(x.addr)} ${x.fields.kind}: ${f(Number(x.fields.count), 0)}x, ${f(Number(x.fields.insns), 0)} insns before it`,
+      );
+  }
+  return l;
+}
+
 function lines(): string[] {
   const l: string[] = [];
   const r = cost.rig;
@@ -223,7 +364,9 @@ function lines(): string[] {
   l.push(
     `  ${f(r.insn_per_block)} instructions per block, ${f(r.insn_per_sample_per_voice, 2)} per sample per voice, ${f(r.insn_per_audio_s, 0)} per audio second`,
   );
-  l.push(`  runtime adapter around it: ${f(r.runtime_adapter_insn_per_block)} per block (not the module's)`);
+  l.push(
+    `  runtime adapter around it: ${f(r.runtime_adapter_insn_per_block)} per block, the block hook included (not the module's)`,
+  );
   l.push(
     `  budget: ${pct(r.budget.pct_of_voice_block)} of one voice's ${f(r.budget.voice_block, 0)}, ${pct(r.budget.pct_of_headroom)} of the headroom ${f(r.budget.headroom, 0)}`,
   );
@@ -234,10 +377,15 @@ function lines(): string[] {
   for (const x of r.loops) l.push(`    ${f(x.per_block).padStart(9)}/block  ${f(x.share).padStart(5)} %  ${x.name}`);
   const e = cost.emulator;
   if (!e) {
-    l.push('', 'Emulator: not run (--run-dir DIR runs the calibration case on the emulator of DIR)');
+    l.push('', 'Emulator: not run (--emu starts a profiling daemon; --run-dir DIR uses the daemon of DIR)');
     return l;
   }
   l.push('', `Emulator, calibration case ${e.case}, ${e.captures} captures`);
+  l.push(
+    e.core
+      ? `  SHARC core library: ${e.core.kind === 'pgo' ? 'PGO' : 'plain (no fresh PGO profile)'}, key ${e.core.key}`
+      : '  SHARC core library: unknown (the daemon of --run-dir)',
+  );
   for (const x of e.rows)
     l.push(
       `  DSP row ${x.row} (${x.kind}): ${f(x.per_block)} instructions per block, ${f(x.calls, 0)} calls, max ${f(x.max_call, 0)} per call, ${f(x.max_block, 0)} per block`,
@@ -258,6 +406,7 @@ function lines(): string[] {
   l.push(
     `  the module is ${f(t.module_share_of_counted, 2)} % of the counted instructions; its own tier split is not available`,
   );
+  l.push(...tierLines(e.tier));
   l.push(
     '  host cost: not measured (needs the DSP-thread host instruction counter in the daemon status; see INSTRUMENTATION)',
   );

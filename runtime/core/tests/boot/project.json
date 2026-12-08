@@ -86,6 +86,23 @@
       },
       {
         "files": [
+          "select-long.device.test.ts"
+        ],
+        "dsp": "zero",
+        "firmwareOnly": "a selection of more than 8 paths on the real firmware's card: the head record keeps the first 8, the tail file is in the store, the next boot reads it (SEL_LONG) and a short SELECT writes the record without the tail bit; the copy choice and the write order are unit tests of the selection",
+        "modules": [
+          "digikit/debug"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its log: the SEL_LONG event is what shows the boot read the tail; its own behaviour is not asserted here"
+          }
+        ],
+        "plusdrive": true
+      },
+      {
+        "files": [
           "heap-claim.device.test.ts"
         ],
         "devices": {

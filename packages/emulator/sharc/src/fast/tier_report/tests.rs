@@ -87,3 +87,26 @@ fn cov_run_line_matches_the_slot_counters() {
     assert!(line.contains("declwhy=2x req: R3"));
     assert!(line.contains("calls=3 insns=90"));
 }
+
+/// A reset clears what a window counted (declines, reasons, exits) and keeps what the tier decides on (`calls`, `insns`, the
+/// state); the report says whether the counters are being kept.
+#[test]
+fn reset_clears_the_window_not_the_decision_inputs() {
+    let mut f = engine();
+    f.slots[0].refused = Some("no loop".into());
+    f.slots[1].calls = 3;
+    f.slots[1].insns = 90;
+    f.slots[1].cov.declined = [0, 2, 0, 0, 1];
+    f.slots[1].cov.decl_why.insert("req: R3".into(), 2);
+    f.slots[1].cov.exits.insert((0x120, "guard"), [2, 20, 8]);
+    assert!(!f.tier_report().cov);
+    f.set_cov(true);
+    assert!(f.tier_report().cov);
+
+    f.reset_cov();
+    let r = f.tier_report();
+    assert_eq!(r.roots[0].state, RootState::Refused("no loop".into()));
+    let b = &r.roots[1];
+    assert_eq!((b.calls, b.insns), (3, 90));
+    assert!(b.declined.is_empty() && b.decline_reasons.is_empty() && b.exits.is_empty());
+}

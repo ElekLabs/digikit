@@ -1035,6 +1035,7 @@ fn selection_copies() -> [Option<dkrt_sdk::sel::Record>; 2] {
 fn a_selection_write_keeps_the_boot_counter_takes_the_next_sequence_number_and_writes_both_copies()
 {
     let _f = Fixture::new();
+    let _arena = crate::fake_platform::test_arena::ScriptedArena::up();
     unsafe { card_gate::check() };
     let mut r = dkrt_sdk::sel::Record::empty();
     r.boot_counter = 1;

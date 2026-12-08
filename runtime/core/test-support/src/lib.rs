@@ -12,6 +12,7 @@ mod pool;
 mod provider_driver;
 pub mod routes;
 mod service_tables;
+mod settle_backing;
 mod storage;
 mod subject;
 use core::cell::{Cell, RefCell};
@@ -34,6 +35,7 @@ pub use provider_driver::{
     RowBuilder, Started,
 };
 pub use service_tables::{starting, SERVICE_PACKAGE};
+pub use settle_backing::SettleBacking;
 use std::boxed::Box;
 use std::string::String;
 use std::vec::Vec;

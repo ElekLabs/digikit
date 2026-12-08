@@ -7,7 +7,11 @@ fn a_reload_check_accepts_a_file_that_keeps_the_keys_and_changes_nothing() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = live_a();
-        let (live, allocs, base) = (l.m.live.len(), l.m.allocs, st().modules[0].base);
+        let (live, allocs, base) = (
+            l.m.live.len(),
+            l.m.held(),
+            crate::package::records::module(0).base,
+        );
         // the same keys and a new one
         l.m.files.insert(
             PATH[..PATH.len() - 1].to_vec(),
@@ -17,9 +21,9 @@ fn a_reload_check_accepts_a_file_that_keeps_the_keys_and_changes_nothing() {
         assert_eq!(
             (
                 l.m.live.len(),
-                l.m.allocs,
-                st().modules[0].used,
-                st().modules[0].base
+                l.m.held(),
+                crate::package::records::module(0).used,
+                crate::package::records::module(0).base
             ),
             (live, allocs, 1, base)
         );
@@ -70,7 +74,10 @@ fn a_reload_check_refuses_a_missing_record_a_dropped_key_another_name_and_a_dama
             "the new file is not in the store"
         );
         // the old module is still there, whole
-        assert_eq!((st().modules[0].used, l.m.live.len()), (1, 1));
+        assert_eq!(
+            (crate::package::records::module(0).used, l.m.live.len()),
+            (1, 1)
+        );
     }
 }
 
@@ -105,7 +112,7 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
     unsafe {
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
-        let base = st().modules[0].base;
+        let base = crate::package::records::module(0).base;
         assert_eq!(crate::package::entry::tick_of(0), base + 8);
         let unloads = crate::boot::info().unloads;
         // the job's quiesce stops the tick; the DSP stays retained: the unload is busy and takes nothing down
@@ -118,7 +125,11 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
             "a teardown that stopped is not counted"
         );
         assert_eq!(crate::package::entry::tick_of(0), 0);
-        assert_eq!(st().modules[0].used, 1, "the old module is not released");
+        assert_eq!(
+            crate::package::records::module(0).used,
+            1,
+            "the old module is not released"
+        );
         assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))));
         // a reload that gives up before `fini` gives the tick back
         assert!(l.reload_abort(0));
@@ -173,14 +184,22 @@ fn a_reload_loads_the_new_file_into_the_old_record_and_can_be_repeated() {
                 .insert(PATH[..PATH.len() - 1].to_vec(), keyed_file(b'a', keys));
             assert_eq!(l.reload_check(0, PATH.as_ptr()), OK);
             assert_eq!(rt.unload(0), OK);
-            assert_eq!(st().modules[0].used, 0);
+            assert_eq!(crate::package::records::module(0).used, 0);
             assert_eq!(rt.reload_load(0, PATH.as_ptr()), OK, "round {round}");
+            row_loaded(0);
             // the same record, owner and selection index; the table is the new one; the phase is closed again
             assert_eq!(
-                (st().modules[0].used, l.sel_of(0), l.phase == Phase::Closed),
+                (
+                    crate::package::records::module(0).used,
+                    l.sel_of(0),
+                    l.phase == Phase::Closed
+                ),
                 (1, 0, true)
             );
-            assert_eq!(crate::package::entry::tick_of(0), st().modules[0].base + 8);
+            assert_eq!(
+                crate::package::entry::tick_of(0),
+                crate::package::records::module(0).base + 8
+            );
             let mut out = [0u32; 8];
             assert_eq!(
                 l.keys_of(
@@ -192,7 +211,11 @@ fn a_reload_loads_the_new_file_into_the_old_record_and_can_be_repeated() {
                 keys.len()
             );
             assert_eq!(out[..keys.len()], *keys);
-            assert_eq!(st().modules[1].used, 1, "the other module is untouched");
+            assert_eq!(
+                crate::package::records::module(1).used,
+                1,
+                "the other module is untouched"
+            );
         }
         assert_eq!(
             l.m.live.len(),
@@ -215,7 +238,7 @@ fn a_reload_waits_for_commands_in_flight_and_two_blocks_after_it_closed_the_entr
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = live_a();
-        let base = st().modules[0].base;
+        let base = crate::package::records::module(0).base;
         l.p.clock.set(Some(100));
         crate::package::module_cmds::test_set_in_flight(1, 1);
         // the first call closes the entries: the tick stops, the commands of the module are refused, and it waits
@@ -231,7 +254,10 @@ fn a_reload_waits_for_commands_in_flight_and_two_blocks_after_it_closed_the_entr
         l.p.clock.set(Some(102));
         assert_eq!(l.reload_quiesce(0), OK);
         // nothing was freed and no row touched: the old module is whole
-        assert_eq!((st().modules[0].used, l.m.live.len()), (1, 1));
+        assert_eq!(
+            (crate::package::records::module(0).used, l.m.live.len()),
+            (1, 1)
+        );
         assert!(!l
             .m
             .log
@@ -268,7 +294,7 @@ fn an_aborted_reload_gives_back_the_tick_and_the_commands_and_the_sinks_stay_rel
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = live_a();
-        let base = st().modules[0].base;
+        let base = crate::package::records::module(0).base;
         // module `a` (source 1) owns the span sink
         crate::dlog::test_reset_sinks();
         let prev = crate::dlog::enter_module(0, crate::dlog::PHASE_CALLBACK);
@@ -330,7 +356,8 @@ fn a_reloads_settle_gets_the_keys_of_the_live_modules_and_the_new_file_in_its_sl
             0,
             core::slice::from_raw_parts(staged.ptr, staged.size as usize),
         );
-        let sel = l.tables.live_settle_ctx(&l.live_at(0));
+        let mut backing = dkrt_test_support::SettleBacking::new();
+        let sel = l.tables.live_settle_ctx(&l.live_at(0), backing.lists_ptr());
         assert_eq!(sel.count, 2);
         assert_eq!(
             sel.keys_of(0, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),
@@ -348,7 +375,7 @@ fn a_reloads_settle_gets_the_keys_of_the_live_modules_and_the_new_file_in_its_sl
         );
         let mut only_b = [false; BOOT_ROWS];
         only_b[1] = true;
-        let sel = l.tables.live_settle_ctx(&only_b);
+        let sel = l.tables.live_settle_ctx(&only_b, backing.lists_ptr());
         assert_eq!(sel.count, 2);
         assert!(sel
             .keys_of(0, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
@@ -381,7 +408,11 @@ fn a_reload_load_checks_the_name_and_the_keys_of_the_bytes_it_loads() {
         ] {
             l.m.files.insert(PATH[..PATH.len() - 1].to_vec(), f);
             assert_eq!(rt.reload_load(0, PATH.as_ptr()), want, "{what}");
-            assert_eq!(st().modules[0].used, 0, "{what}: nothing loaded");
+            assert_eq!(
+                crate::package::records::module(0).used,
+                0,
+                "{what}: nothing loaded"
+            );
             assert_eq!(
                 l.tables.table(0).to_vec(),
                 table_before,
@@ -435,14 +466,14 @@ fn a_live_load_takes_the_record_of_the_given_index_and_the_check_changes_nothing
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = live_a_with_b();
-        let (live, allocs) = (l.m.live.len(), l.m.allocs);
+        let (live, allocs) = (l.m.live.len(), l.m.held());
         // the check: no record, no table, no acceptance of the index, the selection index as it was
         assert_eq!(l.live_check_load(1, PATH_B.as_ptr()), OK);
         assert_eq!(
             (
                 l.m.live.len(),
-                l.m.allocs,
-                st().modules[1].used,
+                l.m.held(),
+                crate::package::records::module(1).used,
                 l.tables.table(1).len(),
                 l.tables.is_accepted(1)
             ),
@@ -454,14 +485,17 @@ fn a_live_load_takes_the_record_of_the_given_index_and_the_check_changes_nothing
         assert_eq!(rt.live_load(4, PATH_B.as_ptr()), OK);
         assert_eq!(
             (
-                st().modules[4].used,
+                crate::package::records::module(4).used,
                 l.sel_of(4),
                 l.tables.is_accepted(4),
                 l.phase == Phase::Closed
             ),
             (1, 4, true, true)
         );
-        assert_eq!(crate::package::entry::tick_of(4), st().modules[4].base + 8);
+        assert_eq!(
+            crate::package::entry::tick_of(4),
+            crate::package::records::module(4).base + 8
+        );
         let mut out = [0u32; 8];
         assert_eq!(
             l.keys_of(
@@ -476,7 +510,11 @@ fn a_live_load_takes_the_record_of_the_given_index_and_the_check_changes_nothing
         assert_eq!(crate::package::boot_idx::get(), u32::MAX);
         // the module that was live is untouched, and both are live at their indices
         assert_eq!(
-            (st().modules[0].used, l.sel_of(0), l.tables.is_accepted(0)),
+            (
+                crate::package::records::module(0).used,
+                l.sel_of(0),
+                l.tables.is_accepted(0)
+            ),
             (1, 0, true)
         );
         assert_eq!(
@@ -525,7 +563,7 @@ fn a_live_check_refuses_a_loaded_name_a_key_clash_a_damaged_file_and_an_index_pa
         // nothing was loaded, and no refused file left a table or an acceptance behind
         assert_eq!(
             (
-                st().modules[1].used,
+                crate::package::records::module(1).used,
                 l.m.live.len(),
                 l.tables.table(1).len(),
                 l.tables.is_accepted(1)
@@ -545,7 +583,7 @@ fn a_live_load_that_fails_leaves_the_index_free_and_the_next_load_works() {
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), E_INIT);
         assert_eq!(
             (
-                st().modules[1].used,
+                crate::package::records::module(1).used,
                 l.tables.is_accepted(1),
                 l.sel_of(1),
                 l.phase == Phase::Closed
@@ -576,19 +614,35 @@ fn a_live_load_that_fails_leaves_the_index_free_and_the_next_load_works() {
         l.m.files
             .insert(PATH_B[..PATH_B.len() - 1].to_vec(), hollow);
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), E_FORMAT);
-        assert_eq!((st().modules[1].used, l.tables.is_accepted(1)), (0, false));
+        assert_eq!(
+            (
+                crate::package::records::module(1).used,
+                l.tables.is_accepted(1)
+            ),
+            (0, false)
+        );
         l.m.files
             .insert(PATH_B[..PATH_B.len() - 1].to_vec(), keyed_file(b'b', &[9]));
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
         assert_eq!(
-            (st().modules[1].used, l.sel_of(1), l.tables.is_accepted(1)),
+            (
+                crate::package::records::module(1).used,
+                l.sel_of(1),
+                l.tables.is_accepted(1)
+            ),
             (1, 1, true)
         );
         // a loaded name is refused by the loader itself, with the index free again
         l.m.files
             .insert(PATH_C[..PATH_C.len() - 1].to_vec(), keyed_file(b'b', &[11]));
         assert_eq!(rt.live_load(2, PATH_C.as_ptr()), E_LOADED);
-        assert_eq!((l.tables.is_accepted(2), st().modules[2].used), (false, 0));
+        assert_eq!(
+            (
+                l.tables.is_accepted(2),
+                crate::package::records::module(2).used
+            ),
+            (false, 0)
+        );
     }
 }
 
@@ -686,7 +740,7 @@ fn a_live_check_answers_e_missing_for_a_service_nobody_provides_before_it_looks_
         assert_eq!(l.live_check_load(1, PATH_C.as_ptr()), OK);
         assert_eq!(
             (
-                st().modules[1].used,
+                crate::package::records::module(1).used,
                 l.tables.table(1).len(),
                 l.tables.is_accepted(1)
             ),
@@ -843,6 +897,46 @@ fn a_damaged_runtime_memory_refuses_a_live_job_from_the_boot_info_word_with_no_c
         assert!(
             p.reads.borrow().is_empty(),
             "the refusal read no card sector"
+        );
+    }
+}
+
+#[test]
+fn a_live_check_or_load_with_no_room_for_the_settle_block_is_refused_and_leaves_the_arena_as_it_was(
+) {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a_with_b();
+        let (live, held, allocs) = (l.m.live.len(), l.m.held(), l.m.allocs);
+        let state = |l: &Fake| {
+            (
+                l.m.live.len(),
+                l.m.held(),
+                crate::package::records::module(1).used,
+                l.tables.table(1).len(),
+                l.tables.is_accepted(1),
+            )
+        };
+        // the check: the services cannot number the file's keys
+        l.m.fail_alloc = Some(l.m.allocs + 1);
+        assert_eq!(l.live_check_load(1, PATH_B.as_ptr()), E_NOMEM);
+        assert_eq!(state(&l), (live, held.clone(), 0, 0, false));
+        // a reload's check likewise: nothing is taken down
+        l.m.fail_alloc = Some(l.m.allocs + 1);
+        assert_eq!(l.reload_check(0, PATH.as_ptr()), E_NOMEM);
+        assert_eq!((state(&l).0, state(&l).1), (live, held.clone()));
+        // the prepare step of a load that raced past its check: refused before the file loads, no acceptance kept
+        l.m.fail_alloc = Some(l.m.allocs + 1);
+        assert_eq!(l.live_prepare(1, PATH_B.as_ptr()), E_NOMEM);
+        l.retire_index(1);
+        assert_eq!((l.m.live.len(), l.m.held()), (live, held));
+        assert!(!l.tables.is_accepted(1));
+        assert!(l.m.allocs > allocs);
+        l.m.fail_alloc = None;
+        assert_eq!(
+            l.live_check_load(1, PATH_B.as_ptr()),
+            OK,
+            "with room it is accepted"
         );
     }
 }

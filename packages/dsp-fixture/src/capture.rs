@@ -86,7 +86,11 @@ impl EmulatorCapture {
             .and_then(|file| file.take(max_bytes + 1).read_to_end(&mut bytes))
             .map_err(|e| format!("Read emulator PCM: {e}"))?;
         let length = bytes.len() as u64;
-        if length == 0 || length % 8 != 0 || length / 4 < sample_count || length > max_bytes {
+        if length == 0
+            || !length.is_multiple_of(8)
+            || length / 4 < sample_count
+            || length > max_bytes
+        {
             return Err("The emulator returned incomplete or oversized stereo PCM.".into());
         }
         Ok(bytes)

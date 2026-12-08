@@ -7,6 +7,7 @@ import { record } from './artifacts.ts';
 import { dspBytes, FREE_PC, rows } from './dsp-state.ts';
 import { claimedUnits, type FxExpectations } from './dkm-parse.ts';
 import { drainInputs } from './fx-session.ts';
+import { bootInfo } from './guest-mailbox.ts';
 import { bounded, rpc } from './guest-access.ts';
 import { word } from '@digi/test-support';
 import { GAIN, SINE } from './fixtures.ts';
@@ -53,8 +54,7 @@ export async function inspect(
       session,
       async () => {
         modules = await bounded(() => dk.modules());
-        const boot = planSymbol(plan, 'DKRT_BOOT');
-        results = await Promise.all(names.map((_, i) => word(session, boot + 40 + i * 4)));
+        results = (await bootInfo(session, plan)).allResults.slice(0, names.length);
         return { names: modules.map((module) => module.name), results };
       },
       (state) => JSON.stringify(state) === JSON.stringify({ names, results: names.map(() => 0) }),
@@ -81,12 +81,11 @@ export async function inspect(
   expect(settings === null ? null : settingsValue(settings, 'dk/fault')).toBeNull();
   await drainInputs(session);
   await rpc(session, 'run.mode', { mode: 'paused' });
-  const boot = planSymbol(plan, 'DKRT_BOOT');
-  const fields = await Promise.all(Array.from({ length: 10 + names.length }, (_, i) => word(session, boot + i * 4)));
-  // runtime/core/abi.toml DkrtBootInfo: magic/version/safe/reason, count/loaded/UI, results.
-  expect(fields.slice(0, 4)).toEqual([0x444b4254, 1, 0, 0]);
-  expect(fields.slice(7, 10)).toEqual([names.length, names.length, 1]);
-  expect(fields.slice(10)).toEqual(names.map(() => 0));
+  const info = await bootInfo(session, plan);
+  // runtime/core/abi/src/resident/boot_summary.rs BootSummary: magic/version/safe/reason, count/loaded/UI; the results are the rows of the modules' entries.
+  expect([info.magic, info.version, info.safe, info.reason]).toEqual([0x444b4254, 2, 0, 0]);
+  expect([info.count, info.loaded, info.uiReached]).toEqual([names.length, names.length, 1]);
+  expect(info.results).toEqual(names.map(() => 0));
   const assigned = await serviceSymbol({ session }, plan, 'machines', 'DKRT_ASSIGN');
   expect(await word(session, assigned)).toBe(0x444b4153);
   expect(await word(session, assigned + 4)).toBe(1);
@@ -110,6 +109,8 @@ export async function inspect(
     if (session.dsp === 'sharc') expectGainRow(chain[0]!, oracle);
     else expectGainFields(chain[0]!, oracle);
   }
+  const boot = planSymbol(plan, 'DKRT_BOOT');
+  const fields = await Promise.all(Array.from({ length: 10 }, (_, i) => word(session, boot + i * 4)));
   const status = await bounded(() => session.status());
   expect(status.cf.main_ui_reached).toBe(true);
   expect(status.cf.input_pending).toBe(0);

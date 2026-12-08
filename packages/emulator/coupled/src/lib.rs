@@ -720,6 +720,16 @@ impl CoupledRuntime {
     pub fn execution_profile(&self) -> Option<ExecutionProfile> {
         self.sharc()?.handle.execution_profile()
     }
+    /// The SHARC fast tier's report per root (`sharc.tier_report`). The outer `None` is no DSP session, the inner one no fast tier.
+    /// `cov` sets the decline and exit counting first, `reset` clears those counters after the read. The call waits for the frames
+    /// in flight.
+    pub fn sharc_tier_report(
+        &self,
+        cov: Option<bool>,
+        reset: bool,
+    ) -> Option<Option<sharc_peer::TierReport>> {
+        Some(self.sharc()?.handle.tier_report(cov, reset))
+    }
     /// Overlay a DSP patch onto the running DSP between two frames and drop
     /// every cached decode and generated block that touched the patched code
     /// (the engine re-verifies code identity on its own). Returns the frame

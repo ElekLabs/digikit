@@ -31,6 +31,7 @@ _fw_frame = "dsp.voice.value.frame_base"
 _fw_param_rec = "dsp.voice.value.param_record_base"
 _fw_release_latch = "dsp.voice.value.release_latch"
 _fw_unpack = "dsp.voice.fn.track_unpack"
+_dv_blk_back = "hook.dsp.frame.site.frame_rx.copy_block.tail"
 
 # Digitone II: the render hook of the FM engine's host (docs/findings/06, "Per-voice hook on DN2"); another object, the
 # same registration table and claim.
@@ -43,6 +44,8 @@ devices = ["dn2"]
 [object.externs]
 _fw_frame = "dsp.voice.value.frame_base"
 _fw_render_next = "dsp.voice.site.render_entry.next"
+_dv_table = "voices.rows"
+_dv_blk_back = "hook.dsp.frame.site.frame_rx.copy_block.tail"
 # The stereo hooks (dsp-voice-dn2-stereo.s, docs/design/dn2-stereo.md): the stock stages the wrappers call or jump to, the engine's base and two sites of the pan loop.
 _gs_fo_stock = "dsp.voice.fn.first_order_process"
 _gs_fo_reset_stock = "dsp.voice.fn.first_order_reset"
@@ -90,6 +93,18 @@ op = "hook"
 hook = "dsp.voice.hook.render_entry"
 to = "_dv_entry"
 devices = ["dt2", "dn2"]
+
+# The block hook (docs/findings/189): after the frame consumer's last copy of the type words and before the voice loop, `_dv_block` builds the registered-type mask and the active-slot
+# bitmap that the voice hooks read. It ends in the tail patchkit generates (the displaced instruction, then the rest of the frame consumer). The claim is the site: a second module that
+# needs it chains onto `_dv_block` (an optional extern called like dsp-link's `_dl_tail_chain`) instead of hooking it too.
+[[op]]
+op = "hook"
+hook = "dsp.frame.hook.frame_rx.copy_block"
+to = "_dv_block"
+devices = ["dt2", "dn2"]
+
+[[claim]]
+resource = "dsp.frame.site.frame_rx.copy_block"
 
 # Digitakt II: the frame consumer's two calls of the per-track unpack go to _dv_unpack, which fixes the level of a track whose machine
 # has a parameter on knob 7.

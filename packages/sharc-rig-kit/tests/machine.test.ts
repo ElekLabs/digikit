@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FRAME, OUT, RECORDS, STACK, STOCK_BP, TABLE, UNPACK_BP, f2w, nw } from '../src/context.ts';
+import { BLOCK_BP, FRAME, OUT, RECORDS, STACK, STOCK_BP, TABLE, UNPACK_BP, f2w, nw } from '../src/context.ts';
 import { MachineRig } from '../src/machine.ts';
 import type { CallSpec, Op } from '../src/rig.ts';
 import { SW_ALIAS_BASE } from '../src/toolchain.ts';
@@ -18,7 +18,7 @@ describe('MachineRig setup', () => {
     });
     const setup = fake.setups[0]!;
     expect(setup.code).toEqual([{ address: SW_ALIAS_BASE + 2 * 0xb90000, hex: '0000' }]);
-    expect(setup.breaks).toEqual([STOCK_BP, UNPACK_BP]);
+    expect(setup.breaks).toEqual([STOCK_BP, UNPACK_BP, BLOCK_BP]);
     expect(setup.watch).toBeUndefined();
     const init = pokes(setup.ops ?? []);
     const word = (a: number) => init.findLast(([addr]) => addr === a)?.[1]; // the last write wins
@@ -44,7 +44,7 @@ describe('MachineRig profile', () => {
     const plain = fakeRig('dt2');
     const r0 = await MachineRig.open(spec('dt2'), { built: built(), open: plain.open });
     expect((await r0.block()).profile).toEqual([]);
-    expect(calls(plain.batches[0]!)[0]).not.toHaveProperty('profile');
+    expect(calls(plain.batches[0]!).at(-1)).not.toHaveProperty('profile');
     const fake = fakeRig('dt2', () => ({
       profile: [
         [0x1000, 3],
@@ -53,7 +53,7 @@ describe('MachineRig profile', () => {
     }));
     const rig = await MachineRig.open(spec('dt2'), { built: built(), open: fake.open, profile: true });
     const b = await rig.block();
-    expect(calls(fake.batches[0]!)[0]!.profile).toBe(true);
+    expect(calls(fake.batches[0]!).at(-1)!.profile).toBe(true);
     expect(b.profile).toEqual([
       [0x1000, 3],
       [0x1002, 1],
@@ -73,7 +73,7 @@ describe('MachineRig block', () => {
     const out = OUT; // voice 0
     expect(pokes(ops)).toContainEqual([nw(out) + 31, 0xffffffff]);
     expect(pokes(ops)).toContainEqual([nw(out + 0x80) + 31, 0xffffffff]); // a DT2 stereo machine's R block
-    const call = calls(ops)[0]!;
+    const call = calls(ops).at(-1)!;
     expect(call.pc).toBe(0xb90000);
     expect(call.regs.R8).toBe(out);
     expect(call.regs.I6).toBe(STACK);
@@ -115,7 +115,7 @@ describe('MachineRig block', () => {
 
   it('names the context registers that did not come back, only for a call that returned', async () => {
     const wrong = fakeRig('dt2', (_, ops) => {
-      const c = calls(ops)[0]!;
+      const c = calls(ops).at(-1)!;
       return { regs: Object.fromEntries(c.read_regs.map((n) => [n, n === 'M5' ? c.regs.M5! ^ 1 : c.regs[n]!])) };
     });
     const rig = await MachineRig.open(spec('dt2'), { built: built(), open: wrong.open });
@@ -133,7 +133,7 @@ describe('MachineRig block', () => {
     await rig.block();
     const first = { ...rig.lastCtx };
     await rig.block();
-    const [c1, c2] = [calls(fake.batches[0]!)[0]!, calls(fake.batches[1]!)[0]!];
+    const [c1, c2] = [calls(fake.batches[0]!).at(-1)!, calls(fake.batches[1]!).at(-1)!];
     expect(c1.regs.MODE1).toBe(first.MODE1);
     expect(Object.entries(c1.regs).filter(([k]) => k.startsWith('L'))).not.toEqual([]);
     expect(JSON.stringify(c1.regs)).not.toBe(JSON.stringify(c2.regs));

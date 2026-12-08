@@ -253,7 +253,7 @@ fn words(w: &[u32]) -> Vec<u8> {
     w.iter().flat_map(|x| x.to_be_bytes()).collect()
 }
 
-/// The loader of `synthetic` with `n` provider slots, and its `DKRT_DSP` as runtime 0.17 lays it out: `mod_off[3 + n]` then `mod_len[3 + n]`, the module
+/// The loader of `synthetic` with `n` provider slots, and its `DKRT_DSP_RANGES` as runtime 0.18 lays it out: `mod_off[3 + n]` then `mod_len[3 + n]`, the module
 /// slot 0 at 0x400 and 0x300 long, every provider slot 0x100 long at 0x800 on (the lengths of the module slots come after the offsets of the providers).
 fn with_providers(n: u64, snap: &mut snapshot::Snapshot) -> snapshot::Loader {
     let (mut loader, _) = synthetic();
@@ -265,14 +265,17 @@ fn with_providers(n: u64, snap: &mut snapshot::Snapshot) -> snapshot::Loader {
         off.push(0x800 + 0x100 * i);
         len.push(0x100);
     }
-    let mut dsp = words(&[0; 13]);
-    dsp.extend(words(&off));
+    let mut dsp = words(&off);
     dsp.extend(words(&len));
-    snap.insert("DKRT_DSP".into(), dsp);
+    snap.insert("DKRT_DSP_RANGES".into(), dsp);
     loader
 }
 
-/// A State of 3 slots: slot 0 a module with a DSP part, slot 1 free, slot 2 a module without one.
+/// The addresses the modules' entries have in `synthetic` (slot 0 and slot 2; slot 1 has none).
+const ENTRY_AT: [u32; 2] = [0x4000_3000, 0x4000_3100];
+
+/// Three module records: slot 0 a module with a DSP part, slot 1 free (no entry), slot 2 a module without one; the index holds the addresses of the two entries, and
+/// the snapshot has their heads as the second step of the read gives them.
 fn synthetic() -> (snapshot::Loader, snapshot::Snapshot) {
     let loader = snapshot::Loader {
         modules: 3,
@@ -282,26 +285,31 @@ fn synthetic() -> (snapshot::Loader, snapshot::Snapshot) {
         providers: 0,
         rec_ceil: 0,
     };
-    let record = |used: u32, name: &str, base: u32, size: u32, fini: u32| {
+    // an entry's head: the magic "MREC", then the module (used, name[32], version, base, size, fini)
+    let entry = |used: u32, name: &str, base: u32, size: u32, fini: u32| {
         let mut n = name.as_bytes().to_vec();
         n.resize(32, 0);
-        let mut r = words(&[used]);
+        let mut r = words(&[0x4d52_4543, used]);
         r.extend(n);
         r.extend(words(&[0x0001_0000, base, size, fini]));
         r
     };
-    let mut state = words(&[0; 10]);
-    state.extend(record(1, "test/dsp-demo", 0x4750_0000, 0x900, 0x4750_0040));
-    state.extend(record(0, "", 0, 0, 0));
-    state.extend(record(1, "test/dyn-demo", 0x4751_0000, 0x200, 0));
-    // DKRT_DSP: 13 header words, mod_off[3], mod_len[3]; slot 0 sits 0x400 bytes into the area and is 0x300 bytes long
-    let mut dsp = words(&[0; 13]);
-    dsp.extend(words(&[0x400, 0, 0, 0x300, 0, 0]));
+    let index = words(&[ENTRY_AT[0], 0, ENTRY_AT[1]]);
+    // DKRT_DSP_RANGES: mod_off[3], mod_len[3]; slot 0 sits 0x400 bytes into the area and is 0x300 bytes long
+    let dsp = words(&[0x400, 0, 0, 0x300, 0, 0]);
     // dyndsp_info: magic, version, device, area
     let info = words(&[0x1234, 1, 2, 0x2001_0000]);
     let snap = [
-        ("DKRT_STATE", state),
-        ("DKRT_DSP", dsp),
+        ("DKRT_INDEX", index),
+        (
+            "DKRT_ENTRY0",
+            entry(1, "test/dsp-demo", 0x4750_0000, 0x900, 0x4750_0040),
+        ),
+        (
+            "DKRT_ENTRY2",
+            entry(1, "test/dyn-demo", 0x4751_0000, 0x200, 0),
+        ),
+        ("DKRT_DSP_RANGES", dsp),
         ("dyndsp_info", info),
     ]
     .into_iter()
@@ -310,19 +318,38 @@ fn synthetic() -> (snapshot::Loader, snapshot::Snapshot) {
     (loader, snap)
 }
 
+/// The names and lengths of `reads`.
+fn named(reads: &[snapshot::Read]) -> Vec<(&str, u64)> {
+    reads.iter().map(|r| (&*r.symbol, r.len)).collect()
+}
+
 #[test]
 fn a_snapshot_decodes_to_loads_with_and_without_dsp_code() {
     let (loader, snap) = synthetic();
-    let lens: Vec<_> = loader.reads().iter().map(|r| (r.symbol, r.len)).collect();
+    let reads = loader.reads();
+    let lens = named(&reads);
     assert_eq!(
         lens,
         [
-            ("DKRT_STATE", 40 + 3 * 52),
+            ("DKRT_INDEX", 3 * 4),
             ("DKRT_HOST_DIR", host_dir::BYTES),
-            ("DKRT_DSP", 52 + 24),
+            ("DKRT_DSP_RANGES", 8 * 3),
             ("dyndsp_info", 16)
         ],
-        "the reads match what the decoder needs"
+        "the first reads match what the decoder needs"
+    );
+    // the second step: the head of each entry that the index holds an address of
+    let entry_reads = loader.entry_reads(&snap).unwrap();
+    let entries: Vec<_> = entry_reads
+        .iter()
+        .map(|r| (&*r.symbol, r.len, r.at))
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("DKRT_ENTRY0", 56, Some(ENTRY_AT[0] as u64)),
+            ("DKRT_ENTRY2", 56, Some(ENTRY_AT[1] as u64))
+        ]
     );
     let t = snapshot::decode_loads(&loader, &snap).unwrap();
     assert_eq!(t.modules.len(), 2, "the free slot is skipped");
@@ -341,13 +368,14 @@ fn a_snapshot_decodes_to_loads_with_and_without_dsp_code() {
     );
 }
 
-/// Runtime 0.17: `DKRT_DSP` has a range per module slot and per provider slot, so the lengths sit after the offsets of the providers too.
+/// Runtime 0.18: `DKRT_DSP_RANGES` has a range per module slot and per provider slot, so the lengths sit after the offsets of the providers too.
 #[test]
 fn the_dsp_lengths_sit_after_the_offsets_of_the_providers_too() {
     let (_, mut snap) = synthetic();
     let loader = with_providers(2, &mut snap);
-    let lens: Vec<_> = loader.reads().iter().map(|r| (r.symbol, r.len)).collect();
-    assert_eq!(lens[2], ("DKRT_DSP", 52 + 8 * 5));
+    let reads = loader.reads();
+    let lens = named(&reads);
+    assert_eq!(lens[2], ("DKRT_DSP_RANGES", 8 * 5));
     snap.insert("DKRT_PROVIDERS".into(), vec![0; 2 * 52]);
     let t = snapshot::decode_loads(&loader, &snap).unwrap();
     assert_eq!(t.modules[0].dsp_base, Some(0xb8_0000 + 0x8200));
@@ -365,13 +393,18 @@ fn the_dsp_stride_is_the_record_ceiling_not_the_module_limit() {
     let mut len = vec![0u32; recs];
     off[0] = 0x400;
     len[0] = 0x300;
-    let mut dsp = words(&[0; 13]);
-    dsp.extend(words(&off));
+    let mut dsp = words(&off);
     dsp.extend(words(&len));
-    snap.insert("DKRT_DSP".into(), dsp);
+    snap.insert("DKRT_DSP_RANGES".into(), dsp);
     snap.insert("DKRT_PROVIDERS".into(), vec![0; 2 * 52]);
-    let lens: Vec<_> = loader.reads().iter().map(|r| (r.symbol, r.len)).collect();
-    assert_eq!(lens[2], ("DKRT_DSP", 52 + 8 * recs as u64));
+    let reads = loader.reads();
+    let lens = named(&reads);
+    assert_eq!(
+        lens[0],
+        ("DKRT_INDEX", 4 * 8),
+        "the index has a slot per record of the runtime"
+    );
+    assert_eq!(lens[2], ("DKRT_DSP_RANGES", 8 * recs as u64));
     let t = snapshot::decode_loads(&loader, &snap).unwrap();
     assert_eq!(t.modules[0].dsp_base, Some(0xb8_0000 + 0x8200));
     let old: snapshot::Loader =
@@ -382,14 +415,19 @@ fn the_dsp_stride_is_the_record_ceiling_not_the_module_limit() {
 #[test]
 fn a_snapshot_without_the_dsp_loader_gives_no_dsp_bases() {
     let (mut loader, mut snap) = synthetic();
-    snap.remove("DKRT_DSP");
+    snap.remove("DKRT_DSP_RANGES");
     snap.remove("dyndsp_info");
     loader.dsp = false;
     assert_eq!(loader.reads().len(), 1);
     let t = snapshot::decode_loads(&loader, &snap).unwrap();
     assert!(t.modules.iter().all(|m| m.dsp_base.is_none()));
-    snap.insert("DKRT_STATE".into(), vec![0; 41]);
-    assert!(snapshot::decode_loads(&loader, &snap).is_err());
+    snap.insert("DKRT_INDEX".into(), vec![0; 5]);
+    assert!(
+        snapshot::decode_loads(&loader, &snap).is_err(),
+        "an index of a part of a word"
+    );
+    snap.remove("DKRT_INDEX");
+    assert!(snapshot::decode_loads(&loader, &snap).is_err(), "no index");
     assert!(
         snapshot::parse_hex("0aff").unwrap() == [10, 255] && snapshot::parse_hex("0a f").is_err()
     );
@@ -406,7 +444,8 @@ fn a_provider_record_decodes_to_a_load_and_an_old_loader_header_still_parses() {
     recs.extend(words(&[0x0001_0000, 0x4760_0000, 0x1200, 0]));
     recs.extend(words(&[0; 13]));
     snap.insert("DKRT_PROVIDERS".into(), recs);
-    let reads: Vec<_> = loader.reads().iter().map(|r| (r.symbol, r.len)).collect();
+    let all = loader.reads();
+    let reads = named(&all);
     assert_eq!(reads.last(), Some(&("DKRT_PROVIDERS", 2 * 52)));
     assert!(
         loader
@@ -471,11 +510,13 @@ fn memory_with_ready(
     let loader = with_providers(1, &mut snap);
     let mut mem = FakeMemory {
         base: 0x4000_0000,
-        bytes: vec![0; 0x2000],
+        bytes: vec![0; 0x4000],
     };
-    let (state, dir_at, info) = (0x4000_0000u64, 0x4000_0400u64, 0x4000_0500u64);
+    let (index, dir_at, info) = (0x4000_0000u64, 0x4000_0400u64, 0x4000_0500u64);
     let (dsp_at, prov_at) = (0x4000_1000u64, 0x4000_1400u64);
-    mem.put(state, &snap["DKRT_STATE"]);
+    mem.put(index, &snap["DKRT_INDEX"]);
+    mem.put(ENTRY_AT[0] as u64, &snap["DKRT_ENTRY0"]);
+    mem.put(ENTRY_AT[1] as u64, &snap["DKRT_ENTRY2"]);
     mem.put(info, &snap["dyndsp_info"]);
     let mut directory = words(&[
         gen_host_dir::HOST_DIR_MAGIC,
@@ -488,17 +529,17 @@ fn memory_with_ready(
     ]);
     directory.extend(words(&[0; gen_host_dir::HOST_COUNT]));
     if package_loaded {
-        mem.put(dsp_at, &snap["DKRT_DSP"]);
+        mem.put(dsp_at, &snap["DKRT_DSP_RANGES"]);
         let mut at = |id: u32, addr: u64| {
             let o = 12 + 4 * id as usize;
             directory[o..o + 4].copy_from_slice(&(addr as u32).to_be_bytes());
         };
-        at(gen_host_dir::HOST_DSP, dsp_at);
+        at(gen_host_dir::HOST_DSP_RANGES, dsp_at);
         at(gen_host_dir::HOST_PROVIDERS, prov_at);
     }
     mem.put(dir_at, &directory);
     let symbols = [
-        ("DKRT_STATE", state),
+        ("DKRT_INDEX", index),
         ("DKRT_HOST_DIR", dir_at),
         ("dyndsp_info", info),
     ]
@@ -517,8 +558,8 @@ fn a_package_static_is_read_where_the_directory_says_it_is() {
     let mut want = synthetic().1;
     with_providers(1, &mut want);
     assert_eq!(
-        snap["DKRT_DSP"], want["DKRT_DSP"],
-        "the DSP table comes from the address of its id, not from a symbol"
+        snap["DKRT_DSP_RANGES"], want["DKRT_DSP_RANGES"],
+        "the DSP ranges come from the address of their id, not from a symbol"
     );
     let t = snapshot::decode_loads(&loader, &snap).unwrap();
     assert_eq!(t.modules[0].dsp_base, Some(0xb8_0000 + 0x8200));
@@ -531,7 +572,7 @@ fn an_empty_entry_says_no_package_is_loaded() {
         .collect(&symbols, |at, len| mem.peek(at, len))
         .unwrap_err();
     assert!(
-        err.contains("no package loaded") && err.contains("DKRT_DSP"),
+        err.contains("no package loaded") && err.contains("DKRT_DSP_RANGES"),
         "{err}"
     );
 }
@@ -585,4 +626,32 @@ fn the_directory_reader_tells_empty_old_and_foreign_bytes_apart() {
         host_dir::HostDir::parse(&[0; 4]),
         Err(host_dir::Error::NotADirectory)
     ));
+}
+
+#[test]
+fn entries_past_the_first_sixteen_records_are_read_and_decoded() {
+    let loader = snapshot::Loader {
+        modules: 64,
+        l2_byte_base: 0,
+        l2_sw_base: 0,
+        dsp: false,
+        providers: 0,
+        rec_ceil: 64,
+    };
+    let mut index = vec![0u32; 64];
+    index[40] = 0x4000_5000;
+    let mut snap = snapshot::Snapshot::new();
+    snap.insert("DKRT_INDEX".into(), words(&index));
+    let reads = loader.entry_reads(&snap).unwrap();
+    assert_eq!(reads.len(), 1);
+    assert_eq!(&*reads[0].symbol, "DKRT_ENTRY40");
+    let mut head = words(&[0x4d52_4543, 1]);
+    let mut name = b"test/far".to_vec();
+    name.resize(32, 0);
+    head.extend(name);
+    head.extend(words(&[0x0001_0000, 0x4750_0000, 0x100, 0]));
+    snap.insert("DKRT_ENTRY40".into(), head);
+    let t = snapshot::decode_loads(&loader, &snap).unwrap();
+    assert_eq!(t.modules.len(), 1);
+    assert_eq!(t.modules[0].id, "test/far");
 }

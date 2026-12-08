@@ -565,7 +565,7 @@ mod tests {
         let ship = ShipRecord {
             image_id: "0123456789abcdef".into(),
             ship: "{\"kind\":\"ship\"}".into(),
-            symbols: [("DKRT_STATE".to_string(), 0x4010_0000)].into(),
+            symbols: [("DKRT_INDEX".to_string(), 0x4010_0000)].into(),
         };
         store_ship(&addrmap, &full, &ship).unwrap();
         store_ship(&addrmap, &full, &ship).unwrap(); // unchanged: not written again
