@@ -198,24 +198,41 @@ test('steppedClock: a long pause is several bounded steps that sum to the exact 
   assert.equal(Math.max(...steps) < 2_000 * INSNS_PER_MS, true);
 });
 
-test('steppedClock: a step that never resolves fails the pause at the hang bound', async () => {
+/** Pause 100 ms on a stepped clock whose step rpc never returns; `statusAt(wall ms)` is what status shows then. */
+async function frozenStep(statusAt: (wall: number) => Promise<EmuStatus>, wallMs: number, hangMs: number) {
   vi.useFakeTimers();
   try {
+    const start = Date.now();
     const clock = steppedClock(
-      async () => ({ elapsed: 0 }),
+      () => statusAt(Date.now() - start),
       () => new Promise<never>(() => {}),
-      { hangMs: 5000 },
+      { hangMs },
     );
     const out = clock.pause(100).then(
       () => 'ok',
       (e: Error) => e,
     );
-    await vi.advanceTimersByTimeAsync(5000);
-    const error = await out;
-    assert.ok(error instanceof Error && /took over 5000 ms/.test(error.message), String(error));
+    await vi.advanceTimersByTimeAsync(wallMs);
+    return await Promise.race([out, Promise.resolve('pending')]);
   } finally {
     vi.useRealTimers();
   }
+}
+
+test('steppedClock: a step whose count stays frozen fails after the hang window with the last count', async () => {
+  const error = await frozenStep(async () => ({ elapsed: 7 * INSNS_PER_MS, cf: { icount: 99 } }), 8000, 5000);
+  assert.ok(error instanceof Error && /no progress for 5000 ms/.test(error.message), String(error));
+  assert.match((error as Error).message, /99/);
+});
+
+test('steppedClock: a status that never answers while the count is frozen fails the step', async () => {
+  const error = await frozenStep(() => new Promise<never>(() => {}), 8000, 5000);
+  assert.ok(error instanceof Error && /no progress for 5000 ms/.test(error.message), String(error));
+});
+
+test('steppedClock: a slow step that keeps advancing never fails, however long it takes', async () => {
+  const error = await frozenStep(async (wall) => ({ elapsed: wall * 10, cf: { icount: wall } }), 600_000, 5000);
+  assert.equal(error, 'pending');
 });
 
 test('bootProgress is true only while a job runs and the clock or the job count moved since the last look', async () => {

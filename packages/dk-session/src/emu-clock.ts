@@ -158,48 +158,96 @@ export function emulatedClock(status: () => Promise<EmuStatus>): Clock {
 /** Emulated ms one `step` rpc of a stepped clock covers: a long window stays several short rpcs, none near the control client's timeout. */
 const STEP_CHUNK_MS = 250;
 
-/** What a `step` call is told: the wall seconds the daemon may spend on this one chunk. */
+/** What a `step` call is told. Empty: the daemon gets no wall limit, because `timeout_wall_s` bounds a whole job and so fails a slow but working daemon. */
 export interface StepLimit {
-  timeout_wall_s: number;
+  timeout_wall_s?: number;
 }
 
-/** Wall ms one step chunk may take before the clock fails (a wedged daemon), and the `timeout_wall_s` the daemon is given for it. */
+/** `hangMs`: wall ms the emulator may show no progress (emulated ms, instruction count, epoch all unchanged) before a step fails. */
 export interface SteppedClockOptions {
   hangMs?: number;
 }
 
+/** Wall ms between status readings while a step runs (a reading only observes progress). */
+const STEP_WATCH_MS = 2000;
+
+function countOf(status: EmuStatus): string {
+  const cf = status.cf as { icount?: unknown } | null | undefined;
+  return `${status.epoch}|${emulatedMsOf(status)}|${cf?.icount}`;
+}
+
+/**
+ * Rejects when the status shows no progress for `hangMs` of wall time; never resolves otherwise. A status call that does not answer counts as no
+ * progress. `stop` ends it. The step rpc may take any wall time while the count moves.
+ */
+function watchProgress(
+  status: () => Promise<EmuStatus>,
+  hangMs: number,
+  stop: { done: boolean; timer?: ReturnType<typeof setTimeout> },
+) {
+  return new Promise<never>((_resolve, reject) => {
+    let token: string | undefined;
+    let ms = 0;
+    let moved = Date.now();
+    const fail = () =>
+      reject(
+        new Error(
+          `stepped clock: no progress for ${hangMs} ms of wall time (a wedged daemon?): last count ${token ?? 'unread'}, emulated ${ms.toFixed(1)} ms`,
+        ),
+      );
+    const look = () => {
+      if (stop.done) return;
+      const left = hangMs - (Date.now() - moved);
+      if (left <= 0) return fail();
+      let answered = false;
+      const give = setTimeout(() => {
+        if (!answered) fail();
+      }, left);
+      status().then(
+        (reply) => {
+          answered = true;
+          clearTimeout(give);
+          if (stop.done) return;
+          const now = countOf(reply);
+          if (now !== token) moved = Date.now();
+          token = now;
+          ms = emulatedMsOf(reply);
+          stop.timer = setTimeout(look, STEP_WATCH_MS);
+        },
+        () => {
+          answered = true;
+          clearTimeout(give);
+          if (!stop.done) stop.timer = setTimeout(look, STEP_WATCH_MS);
+        },
+      );
+    };
+    stop.timer = setTimeout(look, STEP_WATCH_MS);
+  });
+}
+
 async function stepEmulated(
+  status: () => Promise<EmuStatus>,
   step: (instructions: number, limit: StepLimit) => Promise<unknown>,
   ms: number,
   hangMs: number,
 ): Promise<void> {
   for (let left = ms; left > 0; left -= STEP_CHUNK_MS) {
     const instructions = Math.ceil(Math.min(left, STEP_CHUNK_MS) * INSNS_PER_MS);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop: { done: boolean; timer?: ReturnType<typeof setTimeout> } = { done: false };
     try {
-      await Promise.race([
-        step(instructions, { timeout_wall_s: hangMs / 1000 }),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(
-            () =>
-              reject(
-                new Error(`stepped clock: a step of ${instructions} instructions took over ${hangMs} ms of wall time`),
-              ),
-            hangMs,
-          );
-        }),
-      ]);
+      await Promise.race([step(instructions, {}), watchProgress(status, hangMs, stop)]);
     } finally {
-      clearTimeout(timer);
+      stop.done = true;
+      clearTimeout(stop.timer);
     }
   }
 }
 
 /**
  * A paused daemon: time passes only when stepped. `now` is the emulated ms of `status()`; `pause(ms)` steps the daemon by `ms` emulated ms
- * (`step(instructions, { timeout_wall_s })`, the daemon's `step`) instead of waiting wall time, so a wait bounded by N ms of emulated time ends when the
- * emulated clock has moved N ms, on any host speed and however many reads that takes. A chunk that takes over `hangMs` of wall time
- * (default `DEFAULT_HANG_MS`) fails the pause.
+ * (`step(instructions, {})`, the daemon's `step`, no wall limit) instead of waiting wall time, so a wait bounded by N ms of emulated time ends when the
+ * emulated clock has moved N ms, on any host speed and however many reads that takes. A chunk fails the pause only when the emulator shows no progress (emulated ms,
+ * instruction count) for `hangMs` of wall time (default `DEFAULT_HANG_MS`), however long the step takes while it advances.
  */
 export function steppedClock(
   status: () => Promise<EmuStatus>,
@@ -209,8 +257,8 @@ export function steppedClock(
   const base = emulatedClock(status);
   return {
     ...base,
-    pause: (ms) => stepEmulated(step, ms, hangMs),
-    pauseEmulated: (ms) => stepEmulated(step, ms, hangMs),
+    pause: (ms) => stepEmulated(status, step, ms, hangMs),
+    pauseEmulated: (ms) => stepEmulated(status, step, ms, hangMs),
   };
 }
 
