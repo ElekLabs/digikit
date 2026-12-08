@@ -30,9 +30,8 @@ test("the peer plays voices from the stock frame, guards them, and acknowledges 
         "-o",
         binary,
       ],
-      { timeout: 20_000 },
     );
-    execFileSync(binary, { timeout: 20_000 });
+    execFileSync(binary, { timeout: 120_000 });
   } finally {
     rmSync(build, { recursive: true, force: true });
   }

@@ -115,6 +115,13 @@ jobs:
           DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
           NX_SKIP_NX_CACHE: ${{ steps.base.outputs.skip_cache }}
         run: mise run test
+      - name: Host C tests
+        # Integration level (they compile C, so a unit limit doesn't fit), but they need only cc,
+        # which CI has: run the affected ones here so CI keeps covering them.
+        env:
+          DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
+          NX_SKIP_NX_CACHE: ${{ steps.base.outputs.skip_cache }}
+        run: pnpm exec nx affected -t test-host-c --base="$DIGI_GATE_BASE" --head=HEAD
       - name: Save Rust builds
         if: always() && steps.rust-cache.outputs.cache-matched-key != steps.rust-cache.outputs.cache-primary-key
         uses: actions/cache/save@v6.1.0
