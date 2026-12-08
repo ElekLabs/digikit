@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { cellShorts } from '../device-files.mjs';
 import { deviceTargets } from '../device-tests.mjs';
-import { builtGlob, forDevice, PATCHKIT_IF_NO_IMAGES } from '../device-test-keys.mjs';
+import { forDevice, PATCHKIT_IF_NO_IMAGES } from '../device-test-keys.mjs';
 import { fullTierFlags, TIERS } from '../gate.mjs';
 import { invocations } from '../test-subset.mjs';
 
@@ -40,7 +40,7 @@ describe('uncached runs', () => {
 
 describe('patchkit key of a device without prebuilt images', () => {
   const holdsKey = (inputs, device) =>
-    forDevice(inputs, device).some((i) => builtGlob(i) === `dist/bytes/patchkit-test-${device}.key`);
+    forDevice(inputs, device).some((i) => i?.dependentTasksOutputFiles === `dist/bytes/patchkit-test-${device}.key`);
   it('is added for a device without an acceptance cell and not for one with it', () => {
     const inputs = [PATCHKIT_IF_NO_IMAGES];
     // `nocell`: a short id with no device file, so no acceptance cell
@@ -67,7 +67,8 @@ describe('patchkit key of a device without prebuilt images', () => {
         projectDevices: ['dn2', 'st'],
       },
     );
-    const has = (half, device) => t[half].inputs.some((i) => builtGlob(i) === `dist/bytes/patchkit-test-${device}.key`);
+    const has = (half, device) =>
+      t[half].inputs.some((i) => i?.dependentTasksOutputFiles === `dist/bytes/patchkit-test-${device}.key`);
     expect(has('test-device--st', 'st')).toBe(false);
     expect(has('test-device--dn2', 'dn2')).toBe(false);
   });

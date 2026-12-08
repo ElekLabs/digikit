@@ -104,17 +104,6 @@ export const VITEST_SETUP = 'tests/regression/setup-temp.ts';
 // Inputs of both sets.
 // The firmware images, ready dirs and sample card: the bare command hashes every device's; `forDevice` narrows a half's to its own
 // (`--device <short>`). Loading the registry (node.ts) reads the device files, never a device's firmware or ready dir.
-// A built file (dist/, apps/web/public/*.wasm) is a runtime input that hashes the files on disk (tools/nx/built-files.mjs), not
-// `dependentTasksOutputFiles`: the gate runs the device chain with the dependency tasks excluded from the graph
-// (`--excludeTaskDependencies`), where dependency outputs resolve to nothing and the key would lose every built file. The built files
-// are gitignored, so a plain `{workspaceRoot}` file input does not see them. Nx hashes such a task before its dependency tasks run, so a
-// run that builds and tests in one invocation keys the bytes of the previous build; the gate builds first (its prebuild), and a plain
-// run of a half follows a build.
-const BUILT_COMMAND = 'node tools/nx/built-files.mjs';
-export const built = (glob) => ({ runtime: `${BUILT_COMMAND} '${glob}'` });
-export const builtGlob = (input) =>
-  input?.runtime?.startsWith(`${BUILT_COMMAND} '`) ? input.runtime.slice(BUILT_COMMAND.length + 2, -1) : undefined;
-export const outputFiles = (globs) => globs.map(built);
 const FIRMWARE_COMMAND = 'node tools/nx/device-inputs.mjs';
 const DEVICE_FIRMWARE = Symbol('device-firmware');
 export const DEVICE_COMMON = [
@@ -138,6 +127,7 @@ export const DEVICE_COMMON = [
 ];
 // Full set: what the run consumes is the built bytes (the image hashes, the packs, the tool binaries), not the sources
 // they are made from. A source edit that leaves these bytes alone changes no key.
+export const outputFiles = (globs) => globs.map((glob) => ({ dependentTasksOutputFiles: glob, transitive: true }));
 const SHARED_BUILT = [
   'dist/bytes/core-objects.sha256',
   'dist/modules/*/*.dkm',
@@ -222,14 +212,15 @@ export const forDevice = (inputs, device) => {
     if (input === DEVICE_FIRMWARE)
       return [{ runtime: device ? `${FIRMWARE_COMMAND} --device ${device}` : FIRMWARE_COMMAND }];
     if (input === OTHER_DEVICE_FILES) return device ? otherFiles(device).map((glob) => `!{workspaceRoot}/${glob}`) : [];
-    const glob = builtGlob(input);
+    const pattern = input?.dependentTasksOutputFiles;
     // the full key holds dist/daemons.json, which has no entry for a device without a DSP: its half holds the no-DSP daemon hash
-    if (glob === DAEMONS_FILE && device && noDsp.has(device)) return [built(DAEMON_NODSP_HASH)];
-    if (glob?.includes('{device}')) {
+    if (pattern === DAEMONS_FILE && device && noDsp.has(device))
+      return [{ ...input, dependentTasksOutputFiles: DAEMON_NODSP_HASH }];
+    if (typeof pattern === 'string' && pattern.includes('{device}')) {
       // a device without a SHARC DSP has no daemon-test-<device>.key (`verify_build daemons` builds the DSP devices): its daemon is the
       // build of `digi-control:daemon-nodsp`, and the half follows the hash of that binary
-      const file = device && noDsp.has(device) && glob === DAEMON_TEST_KEY ? DAEMON_NODSP_HASH : glob;
-      return [built(file.replaceAll('{device}', device ?? '*'))];
+      const file = device && noDsp.has(device) && pattern === DAEMON_TEST_KEY ? DAEMON_NODSP_HASH : pattern;
+      return [{ ...input, dependentTasksOutputFiles: file.replaceAll('{device}', device ?? '*') }];
     }
     return [input];
   });
@@ -240,9 +231,10 @@ export const COMPILE_INPUTS = [...SHARED_SDK_INPUTS, '{workspaceRoot}/tools/patc
 // The pack outputs of module ids (`.dks` for a service leaf, else `.dkm`; `services`: the set of `serviceLeaves`).
 export const packOutputs = (ids, services) =>
   [...new Set(ids.map((id) => id.split('/').at(-1)))].flatMap((leaf) =>
-    [services?.has(leaf) ? 'dks' : 'dkm', 'services.json', 'addrmap.json'].map((ext) =>
-      built(`dist/modules/*/${leaf}.${ext}`),
-    ),
+    [services?.has(leaf) ? 'dks' : 'dkm', 'services.json', 'addrmap.json'].map((ext) => ({
+      dependentTasksOutputFiles: `dist/modules/*/${leaf}.${ext}`,
+      transitive: true,
+    })),
   );
 // The module ids whose packs a narrow key holds: the project's own module (when uploadable), the records' modules and their alias packs.
 export const declaredPackIds = (recs, uploadable, opts = {}) => [
@@ -450,7 +442,7 @@ export const deviceInputs = (
     ...(needsPlusdrive ? outputFiles([PLUSDRIVE_FILE]) : []),
     // the protocol and log layout files a driverless key keeps whether or not the closure reaches them by name (a barrel loads them all)
     ...(driverless ? DRIVER_SUBJECT_FILES.map(workspaceFile) : []),
-    ...(patchkitWasm ? [built('apps/web/public/patchkit.wasm')] : []),
+    ...(patchkitWasm ? [{ dependentTasksOutputFiles: 'apps/web/public/patchkit.wasm', transitive: true }] : []),
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
     ...(imports.includes(PACK_NEEDS) ? outputFiles(['dist/bytes/pack-verdicts.json']) : []),
     ...(imports.includes(SYSTEM_PACKAGE_USER) ? outputFiles([SYSTEM_PACKAGE_FILE]) : []),
@@ -470,12 +462,21 @@ export const deviceInputs = (
           ...outputFiles(MERGE_BYTES),
           // the port files that go on the card with a service (the fixture service takes the port file of the test image)
           ...(declaresPorts(recs, opts)
-            ? [built('dist/ports/{device}-*.dkport'), built('dist/ports-test/{device}-*.dkport')]
+            ? [
+                { dependentTasksOutputFiles: 'dist/ports/{device}-*.dkport', transitive: true },
+                { dependentTasksOutputFiles: 'dist/ports-test/{device}-*.dkport', transitive: true },
+              ]
             : []),
           // tools the test runs directly
-          ...(recs.some((r) => r.plusdrive) ? [built('dist/plusdrive/plusdrive')] : []),
-          ...(recs.some((r) => r.dksampleWasm) ? [built('apps/web/public/dksample.wasm')] : []),
-          ...(recs.some((r) => r.dkprofWasm) ? [built('apps/web/public/dkprof.wasm')] : []),
+          ...(recs.some((r) => r.plusdrive)
+            ? [{ dependentTasksOutputFiles: 'dist/plusdrive/plusdrive', transitive: true }]
+            : []),
+          ...(recs.some((r) => r.dksampleWasm)
+            ? [{ dependentTasksOutputFiles: 'apps/web/public/dksample.wasm', transitive: true }]
+            : []),
+          ...(recs.some((r) => r.dkprofWasm)
+            ? [{ dependentTasksOutputFiles: 'apps/web/public/dkprof.wasm', transitive: true }]
+            : []),
           // the subject module of a test-only project: its files that are not built, and the bytes it builds to (the image
           // hashes above, or its pack)
           ...(opts.subjects ?? []).map((id) => {

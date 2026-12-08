@@ -987,8 +987,6 @@ Inputs computed from code:
 
 A test whose import closure holds `packages/test-support/src/card/card-cache.ts` also holds the files it hashes into every card key (`BUILDER_SOURCES`, read from that file by `cardBuilderSources`) and, in a narrow key, `dist/plusdrive/plusdrive` (the target then depends on `plusdrive-format:cli`). `DRIVER_SUBJECT_FILES` are in every merge and narrow key, reached by an import or not. A full key holds `dist/bytes/images.sha256` (all devices).
 
-Built files in a key (packs, image hashes, daemon keys, binaries, wasm) are runtime inputs, not `dependentTasksOutputFiles`: `built` in `tools/nx/device-test-keys.mjs` makes `node tools/nx/built-files.mjs '<glob>'`, which hashes the files on disk. The gate runs its device chain with `--excludeTaskDependencies`, where dependency outputs resolve to nothing: the key then lost every built file, and differed from the key of a plain `nx run-many` of the same task. The built files are gitignored, so a plain `{workspaceRoot}` file input cannot see them. Both graph shapes now give one hash. Nx hashes such a task before its dependency tasks run: the gate builds first (prebuild), and a plain run of a half follows a build. To compare, hash one half with and without `excludeTaskDependencies` (`createTaskGraph` and `hashTasks` of `nx/src/hasher/hash-task`).
-
 Inputs listed by hand are files that a test reads by path. No import walk sees them. They are in `READ_BY_TESTS` and `TEST_READS` in `tools/nx/device-test-keys.mjs`. Add an entry when a test reads a new file by path.
 
 To inspect a key, use `pnpm nx:pilot show target inputs PROJECT:TARGET --json`, or `--check PATH` for one file. Inspection executes no target. It shows the declared hash plan, not every file a subprocess reads.
