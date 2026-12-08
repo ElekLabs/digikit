@@ -1,5 +1,5 @@
 import type { DkSession } from '@digi/dk-session';
-import type { Device, Session } from '@digi/test-support';
+import type { Device, DspMode, Session } from '@digi/test-support';
 import type { bootInfo } from './guest-mailbox.ts';
 import type { cardView, storeList } from './card-store.ts';
 import type { SelRecord } from './card-record.ts';
@@ -28,8 +28,8 @@ export interface CardRigOptions {
   symbols?: string[];
   /** Daemon environment besides the write watch; it overrides the watch's variables. A function gets the prepared runtime plan when the daemon starts. */
   env?: Record<string, string> | ((prepared: PreparedRuntimePlan) => Record<string, string>);
-  /** ColdFire-only daemon ('zero', the default via `resolveDsp`; 'cold': also without a snapshot) or with the SHARC ('sharc'). */
-  dsp?: 'zero' | 'sharc' | 'cold';
+  /** ColdFire-only daemon ('zero', the default via `resolveDsp`; 'cold': also without a snapshot), with the DSP link responder ('link') or with the SHARC ('sharc'). */
+  dsp?: DspMode;
   /** Configure coupled audio without loading stock firmware before the first explicit baseline. */
   startEmpty?: boolean;
   /** The first card: a function that gives its spec (default a blank store card) or `small`, a blank 1 MiB file (a test sets `DIGI_CARD_IDENTITY=small`). */

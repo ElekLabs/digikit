@@ -17,6 +17,7 @@ const projects: {
   conditions?: string[];
   alias?: Record<string, string>;
   testTimeout?: number;
+  hookTimeout?: number;
   readAudit?: boolean;
 }[] = readdirSync(join(root, 'vitest.host'))
   .filter((f) => f.endsWith('.json'))
@@ -38,6 +39,7 @@ export default defineConfig({
         solid?: boolean;
         alias?: Record<string, string>;
         testTimeout?: number;
+        hookTimeout?: number;
         readAudit?: boolean;
       }) => ({
         // desktop-host compiles the .tsx files its tests render (a page, a view) with Solid.
@@ -74,9 +76,9 @@ export default defineConfig({
           include: [p.include],
           exclude: [...configDefaults.exclude, '**/*.device.test.ts', ...(p.exclude ?? [])],
           // Unit projects keep the 5 s default. An integration project (real packing, simulations, wasm) names a hang guard
-          // in its JSON: real work under machine load, a hang guard, not a speed assertion. Its hooks get the same limit.
+          // in its JSON: real work under machine load, a hang guard, not a speed assertion. Its hooks get the same limit unless it names a hookTimeout.
           testTimeout: p.testTimeout ?? 5000,
-          ...(p.testTimeout ? { hookTimeout: p.testTimeout } : {}),
+          ...((p.hookTimeout ?? p.testTimeout) ? { hookTimeout: p.hookTimeout ?? p.testTimeout } : {}),
         },
       }),
     ),

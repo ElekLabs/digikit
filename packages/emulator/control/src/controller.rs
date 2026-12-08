@@ -293,6 +293,7 @@ impl Controller {
             "pcm.tap" => self.rpc_pcm_tap(&p).map(Some),
             "cf.profile" => self.rpc_cf_profile(&p).map(Some),
             "sharc.profile" => self.rpc_sharc_profile(&p).map(Some),
+            "sharc.tier_report" => self.rpc_sharc_tier_report(&p).map(Some),
             "dsp.peek" => self.rpc_dsp_peek(&p).map(Some),
             "dsp.peek_word" => self.rpc_dsp_peek_word(&p).map(Some),
             "dsp.patch" => self.rpc_dsp_patch(&p).map(Some),

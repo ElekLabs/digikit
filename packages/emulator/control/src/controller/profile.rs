@@ -95,6 +95,25 @@ impl Controller {
         Ok(v)
     }
 
+    /// `sharc.tier_report {cov?, reset?}`: what the SHARC fast tier did per root, as plain data (docs/CONTROL.md; the profile adapter is
+    /// `tierAnnotations` in packages/sharc-rig-kit). `cov: true|false` sets the decline and exit counting first (a daemon started with
+    /// `SHARC_FAST_COV` has it on); `reset: true` clears those counters after the read, so the next read is the window since this
+    /// one (`calls` and `insns` stay cumulative). Without a fast tier the answer is `{fast: false, roots: []}`.
+    pub(super) fn rpc_sharc_tier_report(&mut self, p: &Params) -> RpcResult {
+        #[cfg(feature = "sharc")]
+        {
+            let cov = p.opt_bool("cov")?;
+            let reset = p.opt_bool("reset")?.unwrap_or(false);
+            let report = self.engine.sharc_tier_report(cov, reset)?;
+            Ok(crate::sharc_tier_report::tier_report_json(report.as_ref()))
+        }
+        #[cfg(not(feature = "sharc"))]
+        {
+            let _ = p;
+            Err(RpcError::new(code::METHOD_NOT_FOUND, "built without sharc"))
+        }
+    }
+
     /// `sharc.profile {enable?}`: DSP instruction counts as raw `dk.profile/1` counters (docs/CONTROL.md). `enable: true` starts (and clears) the
     /// counting, `enable: false` stops and clears it; no `enable` reads the cumulative counts. Only with the `sharc-profile` feature.
     pub(super) fn rpc_sharc_profile(&mut self, p: &Params) -> RpcResult {

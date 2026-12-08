@@ -14,8 +14,8 @@
         "files": [
           "memory-page.device.test.ts"
         ],
-        "dsp": "sharc",
-        "firmwareOnly": "the MEMORY page of the real menu shows the CAPACITY figures the runtime holds and the machine a boot loaded",
+        "dsp": "link",
+        "firmwareOnly": "the MEMORY page of the real menu shows the CAPACITY figures the runtime holds and the machine a boot loaded; the DSP percent is the runtime's own accounting of its DSP area (`dsp::area_stats`, read through CAPACITY), not DSP memory, so the link responder suffices",
         "modules": [
           "test/sine",
           "core/services/machines"

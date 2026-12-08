@@ -109,15 +109,15 @@ export function scheduledTurns(session: Pick<Session, 'client'>, clock: Clock) {
   }
   /** `count` turns of `detents` each, `gapMs` apart. Returns after the last event plus 30 ms. */
   async function burst(name: string, count: number, detents = 4, gapMs = 7.5): Promise<void> {
-    const start = (await clock.now()) + 5;
     const code = encoder(name);
+    // offsets from the daemon's count at placement: a count read here is passed by the time the call arrives
     const events = Array.from({ length: count }, (_, i) => ({
-      at_instr: Math.round((start + i * gapMs) * MS),
+      at_instr: Math.round((5 + i * gapMs) * MS),
       turn: code,
       detents,
     }));
-    await client.inputSchedule(events);
-    await untilMs(events.at(-1)!.at_instr / MS + 30);
+    const { base } = await client.inputSchedule(events, true);
+    await untilMs((base + events.at(-1)!.at_instr) / MS + 30);
   }
   /** Burst until `read()` is within `tolerance` of `target`, turning back when it overshoots. Returns the value reached and the bursts used. */
   async function turnTo(

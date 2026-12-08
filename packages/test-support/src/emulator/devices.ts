@@ -4,6 +4,7 @@ import { describe, test } from 'vitest';
 import { cardCacheRoot, hasDsp, hasPrebuiltImages, noDspDaemon, repoRoot, type Device } from '../index.ts';
 import { snapshotKey, guestKeyOf, snapshotFormat } from './snapshot-key.ts';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
+import type { DspMode } from '../session.ts';
 
 /** What a file without `devices` runs on: the devices with a ready snapshot. A device with a cold boot only (`st`) is named by the file. */
 const ALL_DEVICES: readonly Device[] = ['dt2', 'dn2'];
@@ -159,7 +160,7 @@ export { hasPrebuiltImages };
 /** How a rig gets its image and DSP on a device. `image`: `listed` is a prebuilt image copied from dist/bytes; `patchExec` is the emulator patch set image built at test time with the test's patchkit runner (a live test). */
 export interface RigPlan {
   image: 'listed' | 'patchExec';
-  dsp: 'zero' | 'sharc' | 'cold' | undefined;
+  dsp: DspMode | undefined;
   /** The patch set a `patchExec` image is built from. */
   patchSet: PatchSet;
 }
@@ -168,11 +169,15 @@ export interface RigPlan {
 export type PatchSet = 'emulator' | 'device' | (string & {});
 
 /** The image source, patch set and DSP mode of a rig on `device`, from device data alone: no `[acceptance]` ready dir builds its own image, and no SHARC DSP (so no ready snapshot) cold-boots whatever `dsp` was asked. */
-export const rigPlan = (device: Device, requested: { dsp?: RigPlan['dsp']; patchSet?: PatchSet } = {}): RigPlan => ({
-  image: hasPrebuiltImages(device) ? 'listed' : 'patchExec',
-  dsp: hasDsp(device) ? requested.dsp : 'cold',
-  patchSet: requested.patchSet ?? 'emulator',
-});
+export const rigPlan = (device: Device, requested: { dsp?: RigPlan['dsp']; patchSet?: PatchSet } = {}): RigPlan => {
+  if (requested.dsp === 'link' && !hasDsp(device))
+    throw new Error(`dsp: 'link' needs a device with a DSP code channel; ${device} has no DSP and runs cold`);
+  return {
+    image: hasPrebuiltImages(device) ? 'listed' : 'patchExec',
+    dsp: hasDsp(device) ? requested.dsp : 'cold',
+    patchSet: requested.patchSet ?? 'emulator',
+  };
+};
 
 /** The emulator options of a device: its firmware image and daemon binary. */
 export function options(device: Device) {

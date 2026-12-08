@@ -278,6 +278,45 @@ pub fn image_maps(root: &Path, stock: &[u8], current: &[u8]) -> Result<ImageMaps
     })
 }
 
+/// The row counts of the code channel's windows 1 and 2 of `current` (a patched image), as the DSP's hook bounds a write: the DSP
+/// links them into its code, so they are read from the plan the image's own modules make from `stock`. Refuses an image that is not
+/// what those modules build now (an object changed on disk), whose counts could differ, and one without a code channel hook.
+pub fn dsp_window_rows(root: &Path, stock: &[u8], current: &[u8]) -> Result<DspLinkImage, String> {
+    let e = |x: patchkit::Error| x.to_string();
+    let record = verify::patch_record(current)
+        .map_err(e)?
+        .ok_or("the image has no patch record")?;
+    let ids: Vec<String> = record
+        .modules
+        .iter()
+        .map(|t| patchkit::live::owner_id(t).to_string())
+        .collect();
+    let re = reapply(root, stock, &ids, &[])?;
+    if re.applied.syx != current {
+        return Err(
+            "the image is not what its modules build now (an object changed since it was made): \
+             rebuild it"
+                .into(),
+        );
+    }
+    let plan = &re.applied.plan;
+    Ok(DspLinkImage {
+        window_rows: plan
+            .dsp_window_rows()
+            .ok_or("the image has no DSP code channel (core/dsp-link)")?,
+        wire_widened: plan.dsp_wire_widened(),
+    })
+}
+
+/// What the link responder and its shadow take from an image's plan.
+#[derive(Clone, Copy, Debug)]
+pub struct DspLinkImage {
+    /// The row counts of the code channel's windows 1 and 2.
+    pub window_rows: [u32; 2],
+    /// The image lengthens the DSPI2 wire (the sample pool's 16-byte reply extension): the extension is the DSP's own answer.
+    pub wire_widened: bool,
+}
+
 /// One module the build wrote objects for.
 #[derive(Debug)]
 pub struct BuiltModule {

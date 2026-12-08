@@ -83,6 +83,16 @@ pub trait Peer {
     /// `0x8C000002`, wire order) since the previous frame; called before the
     /// frame's `exchange`. The default drops them.
     fn link_bytes(&mut self, _bytes: &[u8]) {}
+    /// The peer's own state for a ColdFire snapshot, when the peer is a model that holds some (the link responder: the frame count
+    /// the ColdFire's watch has seen and the transfer it acknowledges). `None`: the peer keeps its state elsewhere (a DSP engine) or has
+    /// none. A snapshot is restored into a runtime with the same peer installed.
+    fn snap_state(&self) -> Option<Vec<u8>> {
+        None
+    }
+    /// The state `snap_state` returned.
+    fn snap_restore(&mut self, _state: &[u8]) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// What the unmodeled hardware already implies: an untouched, zero-

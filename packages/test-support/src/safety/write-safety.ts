@@ -334,7 +334,9 @@ export function runtimeSafety(
     logs.size !== summaries.size ||
     [...logs.keys()].some((k) => !summaries.has(k))
   )
-    throw new Error('missing or incomplete sequenced emulator summaries');
+    throw new Error(
+      `missing or incomplete sequenced emulator summaries: ${logs.size} logs [${[...logs.keys()]}], ${summaries.size} summaries, ${minEmulators} emulators expected`,
+    );
   let events = 0;
   let flush = 0;
   let cpushl = 0;

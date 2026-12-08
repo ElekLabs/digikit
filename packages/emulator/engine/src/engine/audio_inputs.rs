@@ -31,7 +31,7 @@ pub fn first_coupled_stock_base(
     audio: Option<&AudioOptions>,
     base_sha: &str,
 ) -> Result<Option<Vec<u8>>, String> {
-    let Some(audio) = audio.filter(|a| a.automatic && !a.zero) else {
+    let Some(audio) = audio.filter(|a| a.automatic && !a.without_engine()) else {
         return Ok(None);
     };
     let path = audio

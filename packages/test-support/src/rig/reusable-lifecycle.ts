@@ -13,12 +13,13 @@ import { recordPhase, setTimingContext, timePhase } from '../emulator/timing.ts'
 import { startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
 import { withWaitApi } from './wait-api.ts';
 import { isSetupOnlyStop, SETUP_ONLY_NOTE, setupOnly, SetupOnlyStop } from './setup-only.ts';
+import type { DspMode } from '../session.ts';
 
 /** The reusable lifecycle of a rig (`lifecycle: 'reusable'`): independent cases reload pristine firmware/card state in one owned daemon. */
 export function reusableLifecycle(
   opts: Omit<SessionOptions, 'runtime' | 'dsp'> & {
     patchSet?: string;
-    dsp?: 'zero' | 'sharc' | 'cold';
+    dsp?: DspMode;
     /** Called when the daemon starts: a persistent run dir for it (see `claimRunDir`), or undefined for a fresh temporary one. */
     runDirClaim?: () => RunDirClaim | undefined;
     /** Wraps the rpc of each case's protocol session (a card rig refuses calls its paused daemon cannot answer). */

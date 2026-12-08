@@ -7,7 +7,8 @@
     "runtimeAcceptance": [
       {
         "files": ["native-page.device.test.ts"],
-        "dsp": "sharc",
+        "dsp": "link",
+        "firmwareOnly": "the native callback page of the real menus: draw, turn and click callbacks run on the ColdFire and the test reads the machines service's counters and the firmware's font operand; it reads no DSP state and the machine's DSP part is only acknowledged by the link responder",
         "modules": ["test/native-page", "core/services/machines"],
         "plusdrive": true
       }

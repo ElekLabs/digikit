@@ -1185,7 +1185,11 @@ fn run_scenario(
         link_timing: args.link_timing,
         audio_mode: args.audio_mode,
         dsp_patch: args.dsp_patch.clone(),
-        zero: args.zero,
+        dsp: if args.zero {
+            digi_coupled::DspMode::Zero
+        } else {
+            digi_coupled::DspMode::Sharc
+        },
     };
     let card = args
         .card

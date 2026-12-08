@@ -33,6 +33,7 @@ const specs = machineSpecs().filter((s) => (!wanted.size || wanted.has(s.module)
 const negatives = machineSpecs(true).filter((s) => !wanted.size || wanted.has(s.module));
 const reports = new Map<string, MachineReport>();
 
+// The pool run is the whole-run limit: hookTimeout of vitest.host/sharc-rig-conformance.json (a hang guard, about 10x the 80 s run).
 beforeAll(async () => {
   // modules built from the same sources and parameters run once
   const first = new Map<string, MachineSpec>();
@@ -45,7 +46,7 @@ beforeAll(async () => {
     reports.set(report.label, report);
     writeReport(report);
   }
-}, 7_200_000);
+});
 
 if (specs.length > 0) {
   describe.each(GROUPS)('machine conformance, group %s', (group) => {

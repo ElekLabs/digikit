@@ -540,6 +540,11 @@ pub struct Emulator {
     /// The peer CPU (`[emulator] peer = "coldfire"`) and the MAIN tick it has run up to. It starts at the first doorbell edge after its
     /// program arrived.
     peer_cpu: Option<Box<machine::peer_cpu::PeerCpu>>,
+    /// The device's DSP code channel geometry (`[digikit]` of the device file): what the link responder needs.
+    dsp_link: Option<device_profile::DspLinkProfile>,
+    /// The row counts of the DSP code channel's windows 1 and 2 the image linked, set by the host that knows the image's
+    /// modules (`set_dsp_window_rows`); `None` until then.
+    dsp_window_rows: Option<[u32; 2]>,
     peer_started: bool,
     peer_clock: u64,
     peer_pin_edges: u64,
@@ -580,6 +585,53 @@ impl Emulator {
     /// `sharc_peer::SharcPeer`). Replaces any recorder.
     pub fn set_dspi2_peer(&mut self, peer: Box<dyn periph::dspi::Peer>) {
         self.bus.board.dma.peer = peer;
+    }
+
+    /// Answer the DSPI2 link as a healthy DSP that runs no code (`periph::link_peer`): the code channel is acknowledged, the
+    /// heartbeat runs. `dsp: 'link'`.
+    pub fn use_link_peer(&mut self) -> Result<(), String> {
+        let peer = periph::link_peer::LinkPeer::new(self.link_geometry()?);
+        self.set_dspi2_peer(Box::new(peer));
+        Ok(())
+    }
+
+    /// The row counts of the code channel's windows 1 and 2 of the image (`patchkit::apply::Plan::dsp_window_rows`).
+    pub fn set_dsp_window_rows(&mut self, rows: [u32; 2]) {
+        self.dsp_window_rows = Some(rows);
+    }
+
+    /// The device's DSP code channel geometry, as the link responder takes it.
+    fn link_geometry(&self) -> Result<periph::link_peer::LinkGeometry, String> {
+        let link = self
+            .dsp_link
+            .ok_or("the device file has no DSP code channel geometry ([digikit] dsp_tail_off)")?;
+        Ok(periph::link_peer::LinkGeometry {
+            tail: periph::link_chunk::Tail {
+                off: link.tail_off as usize,
+                words: link.tail_words as usize,
+            },
+            area_bytes: link.area_bytes,
+            window_rows: self.dsp_window_rows.ok_or(
+                "the link responder needs the row counts of the code channel's windows (`set_dsp_window_rows`)",
+            )?,
+        })
+    }
+
+    /// Compare the installed (real DSP) peer with the link responder on every frame and record the session under `dir`
+    /// (`DIGI_LINK_SHADOW`). Install the DSP peer first: this wraps it.
+    pub fn shadow_link_peer(&mut self, dir: &std::path::Path) -> Result<(), String> {
+        let geometry = self.link_geometry()?;
+        let real = std::mem::replace(
+            &mut self.bus.board.dma.peer,
+            Box::new(periph::dspi::ZeroPeer),
+        );
+        self.bus.board.dma.peer = crate::link_shadow::wrap(
+            real,
+            periph::link_peer::LinkPeer::new(geometry),
+            geometry,
+            dir,
+        )?;
+        Ok(())
     }
 
     pub fn dspi2_capture_bytes(&self) -> Option<Vec<u8>> {
@@ -994,6 +1046,8 @@ impl Emulator {
             ram_clear_fast_forwarded_instructions: 0,
             flash_hle_calls: 0,
             dspi2_capture: None,
+            dsp_link: device.dsp_link,
+            dsp_window_rows: None,
             peer_cpu: (device.peer == Some(device_profile::PeerModel::Coldfire))
                 .then(|| Box::new(machine::peer_cpu::PeerCpu::new())),
             peer_started: false,
@@ -5085,6 +5139,11 @@ impl Emulator {
             w.u64(self.pcm_loss.skipped);
             w.u64(self.pcm_loss.failed);
         }
+        if let Some(state) = self.bus.board.dma.peer.snap_state() {
+            // a modelled DSP side: where its heartbeat and its code channel acknowledgement stand
+            w.tag("PEER");
+            w.bytes(&state);
+        }
         w.tag("END_");
         Ok(w.buf)
     }
@@ -5314,6 +5373,10 @@ impl Emulator {
             self.pcm_last_frame = r.u64()?;
             self.pcm_loss.skipped = r.u64()?;
             self.pcm_loss.failed = r.u64()?;
+        }
+        if self.bus.board.dma.peer.snap_state().is_some() {
+            r.tag("PEER")?;
+            self.bus.board.dma.peer.snap_restore(r.bytes()?)?;
         }
         r.tag("END_")?;
         if !r.is_empty() {

@@ -34,7 +34,7 @@ pub fn options() -> AudioOptions {
         link_timing: false,
         audio_mode: crate::AudioMode::default(),
         dsp_patch: None,
-        zero: false,
+        dsp: crate::DspMode::Sharc,
     }
 }
 pub fn syx() -> Vec<u8> {

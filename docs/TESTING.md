@@ -237,6 +237,27 @@ Every gate run that selects device tests by ownership writes `selection.json` in
 
 `node tools/nx/gate-history.mjs --selection [--days N] [--top N]` prints, over every worktree and the date range, the headline numbers of the test-selection plan (device task-minutes and their share of all executed task-minutes, the device-half cache-hit rate, the most repeated failed halves with their last recorded error text) and the minutes of device halves by rule: halves, task-minutes, emulator slot wait and run minutes, the last two joined at read time from each run dir's `slots-trace.json` and `nx-profile.json` (the one parser is `gate-history/trace-rows.mjs`). A run dir without `selection.json` counts as `unrecorded`; a half the record does not list as `unlisted`. Reports only.
 
+### Benchlock slots
+
+`tools/devtools/benchlock.py` caps heavy work machine-wide (all lanes share `out/.benchlock`). Shared holders (the Nx launcher's `nx` runs, cargo builds, `pk_modcheck`, the scenario runner) take one of N slots: N is 4, or `DIGI_BENCH_SLOTS`. Exclusive holders (`coupled_ab`, PGO, `sharc_regionbench`) wait until no slot is held, and new shared holders queue behind them. Waiters queue first in, first out across processes.
+
+```bash
+uv run python -m tools.devtools.benchlock status                        # slots held, holders (lane, label, pid, age), the queue
+uv run python -m tools.devtools.benchlock run --shared --label build -- cargo build
+DIGI_BENCH_SLOTS=2 uv run python -m tools.devtools.benchlock run --shared --label nx -- sleep 20
+```
+
+A waiter prints once, to stderr, whom it waits behind and its place, then a line when admitted:
+
+```text
+benchlock: waiting for shared (2 of 2 held, place 1 in queue; holders: shared 'nx' pid 4121 lane digitakt2 3s, shared 'nx' pid 4130 lane test-ledger 2s)
+benchlock: acquired shared 'nx' after 17.9s
+```
+
+A holder exports `DIGI_BENCH_SLOT=held` and `DIGI_BENCH_HOLDER=PID:START` to its children: a nested shared acquire (the scenario runner under the launcher) takes no second slot, so wrapping a launcher again is harmless but gains nothing. An exclusive acquire inside a held slot (for example `sharc_matrix` timing under the launcher) can never be granted, because it would wait for its own caller: it fails at once with `NestedExclusive`, naming the outer holder; run it outside that holder. `tools/nx/gate.mjs` holds no slot itself: a gate's host chain and its device command each take a slot through `nx.mjs`, so one gate can hold two slots. That is safe because no slot holder waits on a sibling launch, so every holder finishes. A holder or waiter whose process died (or whose pid now belongs to a process with another start time) is dropped by the next acquirer or by `status`: a killed run never leaks a slot. `BENCHLOCK=0` disables the lock.
+
+Compatibility with sessions still running the earlier readers-writer code: a shared holder also holds a shared flock on `out/.benchlock`, an exclusive holder an exclusive one, so old and new holders exclude each other as before. The gate file is polled without blocking: an older exclusive waiter keeps it for its whole wait, and a new acquirer then prints whom it waits for and honours its timeout.
+
 ### Service contract suite
 
 `dkrt_test_support::provider_contract::<Recipe>(&Fixture)` (`runtime/core/test-support/src/contract.rs`) proves for a service (an owner object behind the part tables of its row) that a module can be loaded, unloaded and loaded again (docs/plans/extension-model.md 3.5). Each service crate runs it in `tests/contract.rs` for the DT2 and the DN2 profile; it is part of the crate's `rust-tests` (about a second): `pnpm nx:pilot run dkrt-svc-lfo:rust-tests` (and `-fx`, `-machines`, `-samples`).
@@ -519,7 +540,7 @@ A module keeps its tests in its own `tests/` folder. Content modules use `module
   `pnpm nx:pilot run <module-id>:test-device` runs one module's files; `pnpm nx:pilot run <module-id>:test-conformance`
   loads the module through the shared conformance suite. Uploadable modules without a DSP image run
   with the zero SSI peer and no SHARC audio session; modules and services with a DSP part (a `.dks` with a DSP section, such as the DT2 `machines.dks`) retain coupled execution
-  (`dsp: 'sharc'`) and the DSP registration wait; the zero peer never acknowledges a DSP transfer, so the card rig and `installModules` refuse a service with a DSP part in a session that is not coupled (`requireCoupledForServices`). Both paths retain upload/restart, persisted bytes/hash, SDK contract,
+  (`dsp: 'sharc'`) and the DSP registration wait; the zero peer never acknowledges a DSP transfer, so the card rig and `installModules` refuse a service with a DSP part in a session that is not coupled (`requireCoupledForServices`). A test that loads DSP parts but asserts no audio, PCM or DSP state runs with `dsp: 'link'`: the link responder acknowledges the transfers and runs no DSP code ([CONTROL.md](CONTROL.md)); its cycle word and diagnostic block are fixed idle patterns (a test asserts no DSP load, health or fault from them, and `mem.read` of a DSP record reads constants), and a module's DSP code never runs, so a crash or hang in it passes. The mode is asked for or refused: a blank `small` first card or a device without a DSP throws instead of running another mode; its record says so (`"dsp": "link"`, with the reason in `firmwareOnly`), and a `pcm.*`, `dsp.*`, `audio.*` or `sharc.*` call fails naming the mode. Both paths retain upload/restart, persisted bytes/hash, SDK contract,
   registration, UI and fault acceptance, including the same forbidden runtime log kinds. Task and
   cache ownership remain per module.
 - `scenarios/*.toml`: digikit scenarios. `pk_digikit_scen list|run NAME` and the tiers find them in `tests/digikit/scenarios/` and `modules/*/*/tests/scenarios/`.
