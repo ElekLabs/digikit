@@ -386,6 +386,37 @@ describe('provenance-only built objects', () => {
   });
 });
 
+describe('area byte gate', () => {
+  const SRC = 'runtime/core/sdk/src/gen_sdk.rs';
+  const OBJ = 'runtime/core/build/runtime.dko.json';
+  const fixture = {
+    scope: ['runtime/core/**'],
+    exclude: [],
+    testSources: [],
+    hostProven: [],
+    areas: { resident: { bytes: [OBJ], globs: [SRC, OBJ], tests: ['core/ui:ui.device.test.ts'] } },
+  };
+  const feeds = { [SRC]: { objects: [OBJ, 'services/fx/dks/build/fx.dko.json'], artifact: true } };
+  const run = (changed, differs, f = feeds) =>
+    areaSelection(projects, changed, fixture, { feeds: (x) => f[x], differs: new Set(differs) });
+
+  it('selects no test for a source whose area object is unchanged, though it feeds artifacts and other objects', () => {
+    const got = run([SRC], ['services/fx/dks/build/fx.dko.json']);
+    expect(got.tests).toEqual([]);
+    expect(got.governed.has(SRC)).toBe(true);
+  });
+
+  it('selects the area when its object changed beyond provenance', () => {
+    expect(run([SRC, OBJ], [OBJ]).tests.map((t) => t.project)).toEqual(['core/ui']);
+  });
+
+  it('keeps the glob rule for a file that feeds none of the area objects', () => {
+    expect(run([SRC], [], { [SRC]: { objects: [], artifact: false } }).tests.map((t) => t.project)).toEqual([
+      'core/ui',
+    ]);
+  });
+});
+
 describe('object-gated selection', () => {
   const SRC = 'runtime/core/src/rs/src/a.rs';
   const OBJ = 'runtime/core/build/runtime.dko.json';
