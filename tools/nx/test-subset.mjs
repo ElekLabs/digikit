@@ -634,7 +634,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let calls = invocations(pairs, projects);
   if (prebuild) {
     // The dependency closure of the selection, built in one go (`--run`) so the overlapped host chain and device chain share finished
-    // outputs instead of both building them (the gate passes --exclude-deps to the device run).
+    // outputs instead of both building them (the device run keeps them in its graph and restores them from cache).
     const ids = [];
     calls.forEach((c, i) => {
       const file = resolve(

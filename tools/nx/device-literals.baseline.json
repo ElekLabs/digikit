@@ -433,7 +433,7 @@
   "runtime/core/include/dkrt.h": 2,
   "runtime/core/include/dkrt_pdw.h": 2,
   "runtime/core/module.toml": 10,
-  "runtime/core/project.json": 3,
+  "runtime/core/project.json": 7,
   "runtime/core/sdk/src/fault.rs": 2,
   "runtime/core/sdk/src/gen_abi.rs": 1,
   "runtime/core/sdk/src/gen_sdk.rs": 3,
