@@ -1,5 +1,6 @@
 //! The page dots against the stock routine's result (finding 188).
 use super::*;
+use std::vec::Vec;
 
 fn drawn(current: u32, count: u32) -> Vec<[i32; 5]> {
     let mut out = Vec::new();
