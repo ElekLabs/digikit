@@ -404,7 +404,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
       `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
     );
   const importInputs = testImportInputs(root);
-  const ctx = gateContext(root, base, head ? { head } : {});
+  const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
   // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
   const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
@@ -434,6 +434,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     changed: changed.filter((f) => !area.governed.has(f)),
     closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
     portUsers: ctx.portUsers,
+    portWide: ctx.portWide,
     portEntries: ctx.portEntries,
     deviceOf: ctx.deviceOf,
     deviceSets: ctx.deviceSets,
