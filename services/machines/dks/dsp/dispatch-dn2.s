@@ -54,6 +54,7 @@
 #include "dk_machine.inc"
 #include "dk_stub.inc"
 #include "dk_trace.inc"
+#include "dk_dispatch.inc"
 
 .SECTION/PM seg_pmco;
 .GLOBAL _dv_run;
@@ -70,10 +71,8 @@
 .EXTERN _dv_s_i4;
 .EXTERN _dv_s_l4;
 .EXTERN _dv_mask;
+.EXTERN _dv_active;
 .EXTERN _dv_q1;
-.EXTERN _dv_q2;
-.EXTERN _dv_q4;
-.EXTERN _dv_ql4;
 .EXTERN _dv_ctx;
 .EXTERN _dv_diag;
 .EXTERN _dv_rec;
@@ -93,52 +92,20 @@ _dv_run:
     M13 = DM(_dv_sv_m13);                 // what the stub saved: from here on the registers are as the firmware left them (R0 is in _dv_s_r0, R1 as found)
     I12 = DM(_dv_sv_i12);
     // The cheap path for a slot that no module renders (every slot of a patched image with no registered type): `_dv_mask` has bit t set when a
-    // row of type t is registered (bit 31: a type of 31 or more), and slot 0 rebuilds it from the table once per block below. Slot 0 always
-    // takes the full path (the mask). With a registered type, a slot looks its own type up in the mask and takes the full path only on a hit.
-    // A row written by the runtime is seen from the next block; a row freed after the mask was built still ends in the scan, which finds no match.
-    R0 = 16;
-    COMP(R0, R15);
-    IF EQ JUMP _dv_full;                  // slot 0
+    // row of type t is registered (bit 31: a type of 31 or more); the block hook of dsp-voice-dn2.s builds it, and `_dv_active`, from the table and the type
+    // halfwords once per block before the first slot. A row freed after the mask was built still ends in the scan, which finds no match.
     R0 = DM(_dv_mask);
     R0 = PASS R0;
     IF EQ JUMP _dv_idle;                  // no registered type
+    // A registered row exists: the bit of the slot in `_dv_active` (built for this block by the block hook: bit 16 + v, shifted by R15 - 1 = 15 - v) decides. R1 is the engine's:
+    // kept in `_dv_q1` (the loads leave the flags of the PASS)
     DM(_dv_q1) = R1;
-    DM(_dv_q2) = R2;
-    R0 = I4;
-    DM(_dv_q4) = R0;
-    R0 = L4;
-    DM(_dv_ql4) = R0;
-    L4 = 0;
-    R0 = 90;                              // 74 + 16: the slot's type halfword is 74 + v = 90 - R15 (as in the full path; the full path checks the caller)
-    R0 = R0 - R15;
-    R1 = 0xffe;
-    R1 = R0 AND R1;
-    R1 = LSHIFT R1 BY 1;
-    R2 = _fw_frame;
-    R1 = R2 + R1;
-    I4 = R1;
-    R1 = DM(0, I4);
-    R2 = FEXT R0 BY 0:1;
-    R2 = LSHIFT R2 BY 4;
-    R0 = 0x400;
-    R2 = R2 OR R0;
-    R1 = FEXT R1 BY R2;                   // the type
-    R2 = 31;
-    COMP(R1, R2);
-    IF GT R1 = PASS R2;
-    R2 = 0;
-    R1 = R2 - R1;
-    R2 = DM(_dv_mask);
-    R2 = LSHIFT R2 BY R1;                 // a shift by a negative count moves bit t down to bit 0
-    R1 = 1;
-    R2 = R2 AND R1;
-    R0 = DM(_dv_ql4);
-    L4 = R0;
-    R0 = DM(_dv_q4);
-    I4 = R0;
+    R1 = R15 - 1;
+    R0 = DM(_dv_active);
+    R0 = LSHIFT R0 BY R1;                 // bit 16 + v to the sign
+    R0 = PASS R0;
     R1 = DM(_dv_q1);
-    R2 = DM(_dv_q2);                      // (the loads leave the flags of the AND above)
-    IF NE JUMP _dv_full;
+    IF LT JUMP _dv_full;
 _dv_out:
     JUMP _dv_idle;                        // R0, the displaced first instruction and the stock helper
 _dv_full:
@@ -199,28 +166,6 @@ _dv_full:
     IF GT JUMP _dv_done;
     DM(_dv_t) = R1;
     DM(_dv_buf) = R12;
-    R1 = PASS R1;
-    IF NE JUMP _dv_nodiag;
-    // once per block (slot 0): the mask below (the heartbeat, the context words and `_gs_block` are the stub's)
-    // the mask of the registered types: R0-R3 are saved above and free (a free row holds 0xffffffff, the zero row ends the table)
-    I4 = _dv_table;
-    R3 = 0;
-_dv_mkl:
-    R0 = DM(0, I4);
-    MODIFY(I4, 24) (NW);
-    R0 = PASS R0;
-    IF EQ JUMP _dv_mke;
-    IF LT JUMP _dv_mkl;
-    R2 = 31;
-    COMP(R0, R2);
-    IF GT R0 = PASS R2;
-    R1 = 1;
-    R1 = LSHIFT R1 BY R0;
-    R3 = R3 OR R1;
-    JUMP _dv_mkl;
-_dv_mke:
-    DM(_dv_mask) = R3;
-    R1 = DM(_dv_t);
 _dv_nodiag:
     R0 = 74;
     R0 = R1 + R0;                         // halfword 74 + v of the frame copy: the slot's machine type
@@ -626,10 +571,8 @@ _dv_rback:
     I0 = R8;
     R13 = 0;
     R9 = 0x7fffffff;
-    LCNTR = 32, DO _dv_gchk UNTIL LCE;
-        R0 = DM(I0, M6);
-        R0 = R0 AND R9;
-_dv_gchk: R13 = MAX(R13, R0);
+    R5 = 32;
+    DV_GUARD_SCAN(_dv_gchk, I0, R5, R0, R1, R9, R13)
     R0 = 0x41000000;
     COMP(R13, R0);
     IF GT JUMP _dv_gfault;

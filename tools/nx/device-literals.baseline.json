@@ -513,6 +513,7 @@
   "runtime/platform/dsp-voice/README.md": 14,
   "runtime/platform/dsp-voice/module.toml": 13,
   "runtime/platform/dsp-voice/src/dsp/dsp-voice.s": 5,
+  "runtime/platform/dsp-voice/tests/dsp-active.rig.test.ts": 9,
   "runtime/platform/dsp-voice/tests/dsp-stats.rig.test.ts": 4,
   "runtime/platform/dsp-voice/tests/dsp-stereo-cost.rig.test.ts": 6,
   "runtime/platform/dsp-voice/tests/dsp-stereo-gain-slot.rig.test.ts": 6,

@@ -11,7 +11,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { GUARD_CASES } from './guard-cases.ts';
 import {
+  ADAPTER,
   DIAG,
   FRAME,
   GUARD,
@@ -33,6 +35,8 @@ const TYPE = VOICE_TYPE;
 const FIX = path.resolve(import.meta.dirname, '../../../../tests/fixtures/modules/dyn-guard-nan/src/dsp');
 const BASE = 0xb93800;
 const CL_SEEN = VOICE_STATE; // the clean fixture's copy of the knob words it saw
+const SPOT_N = 0x2009b400; // the spot fixture's block length and words
+const SPOT_IN = 0x2009b410;
 const RAMP = Array.from({ length: 32 }, (_, k) => k * 0.125);
 // words of _dv_diag (dl_diag words 17, 18, 19 to 22, 23)
 const [D_FAULTS, D_TYPEVOICE, D_PARAMS, D_DISABLED] = [15, 16, 17, 21];
@@ -45,7 +49,14 @@ class GuardRig extends VoiceRig {
       routine: {
         text: readFileSync(path.join(FIX, `${fixture}.s`), 'utf8'),
         base: BASE,
-        externs: (core) => ({ _dv_frame_hw: core._dv_frame_hw!, _dv_exp2: core._dv_exp2!, _cl_seen: CL_SEEN }),
+        externs: (core) => ({
+          _dv_frame_hw: core._dv_frame_hw!,
+          _dv_exp2: core._dv_exp2!,
+          _cl_seen: CL_SEEN,
+          _dv_st: ADAPTER._dv_st!,
+          _sp_n: SPOT_N,
+          _sp_in: SPOT_IN,
+        }),
         symbol,
       },
     });
@@ -229,3 +240,20 @@ describe('core/dsp-voice runtime guard on the rig', () => {
     expect(any(odd.reads.out!.map((w) => w ?? 0))).toBe(false);
   });
 });
+
+describe('the output guard flags exactly the words over the bound', () => {
+  it.each(GUARD_CASES)('%s', async (_name, words, kind) => {
+    const rig = new GuardRig('spot', '_sp_render');
+    rig.setType(0, TYPE);
+    rig.arm();
+    rig.dm.set(nw(SPOT_N), words.length);
+    words.forEach((w, k) => rig.dm.set(nw(SPOT_IN) + k, w >>> 0));
+    const [y, out] = await rig.step();
+    const d = out.reads.diag!;
+    expect((d[D_FAULTS]! >>> 16) & 0xff, 'fault kind').toBe(kind);
+    expect(d[D_FAULTS]! & 0xffff, 'fault count').toBe(kind === 0 ? 0 : 1);
+    if (kind === 0) expect(y.map((x) => Math.fround(x))).toEqual(words.slice(0, 32).map((w) => Math.fround(w2f(w))));
+    else expect(any(y), 'a faulting block is zeroed').toBe(false);
+  });
+});
+
