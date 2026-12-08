@@ -148,12 +148,58 @@ Param metadata: units and enum labels, paired with states glyphs.
 | 3 | Canvas blit; components (stock and digikit); `widgets.h` generated and split; migrations of track-manager and menu. |
 | 4 | One hook on the stock knob-drawing call (finding 189) draws a parameter's digikit glyph when it has one and the stock knob otherwise, for machine and FX pages alike. The machines service owns the glyph table, keyed by the parameter's firmware code, unique per loaded parameter (the knob call carries the code, not the page or the cell, and the geometry differs per caller; machines take codes from their claimed row range and FX from `fx_param_rows` and `send_param_rows`, disjoint ranges of the image, proven by an assembly test of the loader), the frame choice, the blit and the hook. It already owns the page hooks on DT2/DN2, the only Bitmap/blit code and the machine-type reader, and loads from the card (nothing flashed). The FX service passes its entries to machines through one small named export ("register a glyph for a page cell") on load and removes them on unload; FX depends on machines, not the reverse. A cell with no glyph draws the stock knob unchanged; label, value text and highlight stay stock. If a dedicated page service is needed later, the table and drawing move behind the same builder calls. Why not `runtime/platform/ui`: it is C flashed into the image with no Bitmap/blit code, and a single `dk_param_set_glyph` across services would need a shared handle registry. Order: SDK versioning V3 (per-service loader checks, `docs/plans/sdk-versioning-by-service.md`) lands first; then the row-template call `dk_machine_param_set_glyph(prm, u32)` is renamed `dk_machine_param_set_row` (machines 0.9.0), freeing the name; then the glyph build (DT2/DN2), then the 8 modules' mapping, then Syntakt after its missing hooks. **Status (2026-12-07):** built for DT2/DN2 (machines and fx 0.10.0; fixture `glyph-params`). The glyph device test `services/machines/tests/device/glyph.device.test.ts` proves on DN2 that the glyph is drawn in its cell in place of the stock knob (the stock bitmap is bottom-origin, so the blit gets the rows reversed); the step "the frame follows the value" is open (turning the encoder changed nothing in the cell on DN2), and DT2 has not run. The 8 content modules' mapping and Syntakt remain (section 10). |
 
+### Parameter glyph mapping
+
+Agreed 2026-12-07. Value source: the shown 0..127 (FX: the shown range) as v = x/127 (unipolar) or -1..1 (bipolar). Glyph names are `family/name` in `sdk/design/sets/digikit`; frames in brackets. "W" is a generic widget. Entries without a value glyph or with W stay on the stock knob unless marked mapped.
+
+The set fixture `test/glyph-set` proves every parameter glyph draws (`services/machines/tests/device/glyph-set.device.test.ts`); each content module's `set_glyph` line is reviewed against this table.
+
+| Module | Param | Glyph | Frames |
+| --- | --- | --- | --- |
+| fx ascend | RATE | fx/rate | 9 |
+| | DIR | fx/sweep-dir (bipolar, 0 = node) | 11 |
+| | DENS | fx/notch-density | 5 |
+| | DEPTH | filter/notch-depth | 7 |
+| fx freqshift | SHIFT | fx/freqshift (bipolar) | 7 |
+| | SPREAD | fx/spread | 6 |
+| | DRIFT | W widget/knob (fx/drift stays an icon): stock | 25 |
+| | RATE | fx/rate | 9 |
+| | FDBK | fx/feedback | 11 |
+| machine pluck | DECAY | env/decay | 9 |
+| | PICK | voice/pick (0 end, middle at 0.5, mirrored beyond) | 13 |
+| | BRIGHT | tone/bright | 12 |
+| | COLOR | tone/softness | 6 |
+| machine shot | SMP | play/slot icon + slot number text (no value glyph): stock | - |
+| | START | play/start-knob | 15 |
+| | END | play/end-knob | 15 |
+| | PLAY | play/mode (states) | 4 states |
+| | TUNE | widget/tune (bipolar, detent ticks) | 25 |
+| | ZOOM | play/zoom icon + xN text (no value glyph): stock | - |
+| machine analog | DET | pitch/detune | 11 |
+| | WAVE | wave/saw-pulse | 13 |
+| | SUB | tone/sub-fold | 7 |
+| | FOLD | tone/fold | 12 |
+| machine bd | BEND | pitch/bend-amount (unipolar) | 12 |
+| | INDEX | tone/fm | 11 |
+| | RATIO | tone/ratio (exponential 0.25x..4x) | 12 |
+| | NOISE | W widget/knob: stock | 25 |
+| machine pd | PD | tone/pd | 12 |
+| | CURVE | tone/pd-curve | 13 |
+| | DET | pitch/detune | 11 |
+| | FOLD | tone/fold | 12 |
+| machine tb303 | WAVE | wave/saw-square (states saw, square) | 2 states |
+| | ACC | W widget/knob: stock | 25 |
+| | CUT | filter/cutoff | 10 |
+| | RES | filter/resonance | 7 |
+| | ENV | W widget/knob (a plain amount): stock | 25 |
+| | DEC | env/decay | 9 |
+
 ## 10. Open items
 
 - `native_page/dots.rs` draws page dots unlike any stock caller (finding 188). Separate fix.
 - ST on/off and play rows are unconfirmed.
 - Row-to-glyph painters on all devices.
-- Parameter-glyph mapping (2026-12-07): apply it to the 8 content modules.
+- Parameter-glyph mapping (2026-12-07): applied to the 8 content modules except the stock-knob entries above; SMP and ZOOM need icon + text drawing.
 - Syntakt: source draw and code hooks, type reader, main-OS machines object.
 - Browser build of the glyph C files (worker wiring of `pk_glyph_files`).
 - patchkit hashes only `.rs` for Rust services; hash `.s` too (PR #993).

@@ -7,6 +7,7 @@
    files are loaded into pool slots by the picker (the SMP click list) through the runtime. */
 #include <dk/sample/picker.h>
 #include "shot.h"
+#include <dk_glyphs.h>
 #include "module_ids.h"
 
 sample_view shot_samples;
@@ -54,11 +55,15 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_latched(smp);
     dk_machine_param_on_click(smp, shot_smp_click, 0);
     dk_param *start = dk_machine_page_add_param(knobs, "Start", "START", SHOT_D_START);
+    dk_machine_param_set_glyph(start, &dk_glyph_play_start_knob);
     dk_param *end = dk_machine_page_add_param(knobs, "End", "END", SHOT_D_END);
+    dk_machine_param_set_glyph(end, &dk_glyph_play_end_knob);
     dk_param *play = dk_machine_page_add_param(knobs, "Play", "PLAY", SHOT_D_PLAY);
+    dk_machine_param_set_glyph(play, &dk_glyph_play_mode);
     dk_machine_param_set_range(play, 0, 3);
     dk_machine_param_set_row(play, DK_ROW_PLAY);
     dk_param *pitch = dk_machine_page_add_param(knobs, "Pitch", "TUNE", SHOT_D_PITCH);
+    dk_machine_param_set_glyph(pitch, &dk_glyph_widget_tune);
 
     dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");
     dk_machine_page_set_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);
