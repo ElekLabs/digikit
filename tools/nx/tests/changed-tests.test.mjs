@@ -1,7 +1,7 @@
 // The test:changed plan on a synthetic graph: the gate's pairs become one command, the other-device halves a second, and the rig
 // preflight line counts both and lists a problem.
 import { describe, expect, it } from 'vitest';
-import { devicePlan, gateReport, planLines } from '../changed-tests.mjs';
+import { commitReport, devicePlan, gateReport, planLines } from '../changed-tests.mjs';
 
 const half = (device, declared = '') => ({
   executor: 'nx:run-commands',
@@ -68,6 +68,18 @@ describe('test:changed gate report', () => {
       '  | Error: boom',
       'nx: 1 ok, 1 failed, 3 s',
       'test:changed: unit and static tasks FAILED (1 passed)',
+    ]);
+  });
+});
+
+describe('commitReport', () => {
+  it('checks nothing without commits ahead', () => {
+    expect(commitReport(0, 1, '')).toEqual([]);
+  });
+  it('names the rejected subjects on one line', () => {
+    const output = '⧗   input: style(tools): tidy\n✖   type must be one of [feat, fix]\n⧗   input: fix(tools): ok x';
+    expect(commitReport(2, 1, output)).toEqual([
+      'test:changed: commit messages FAILED commitlint: style(tools): tidy | fix(tools): ok x',
     ]);
   });
 });
