@@ -65,6 +65,14 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
   const app = useTransferApp();
   const { target } = app.target;
   const store = props.store ?? sessionStoreOps(() => app.target.session());
+  // a failure that only drops detail from the page: said in the Log, as a warning
+  const note = (what: string, e: unknown) =>
+    app.env.logJob({
+      group: 'target',
+      level: 'warn',
+      text: `Files: ${what}`,
+      detail: e instanceof Error ? e.message : String(e),
+    });
   const library = props.library ?? ((device: string) => app.loadLibraryFiles(device));
 
   const [snap, setSnap] = createSignal<StoreSnapshot>();
@@ -144,7 +152,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       }
       setOrphans(orphanPaths(s.entries, names));
     } catch (e) {
-      console.info('Files: the header scan stopped:', e);
+      note('the header scan stopped', e);
     }
   }
 
@@ -153,7 +161,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       const lib = await library(s.facts.device);
       if (my === gen) setMarks(libraryMarks(s.entries, lib));
     } catch (e) {
-      console.info('Files: no library marks:', e);
+      note('no library marks', e);
       if (my === gen) setMarks(new Map());
     }
   }
@@ -257,7 +265,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       setSaveText('');
       const n = p === null ? undefined : index().get(p);
       if (n && !n.dir && n.hash !== null && isDkFile(n.path) && !headers().has(n.path)) {
-        void ensureHeader(n.path, n.hash, gen).catch((e) => console.info('Files: header not read:', e));
+        void ensureHeader(n.path, n.hash, gen).catch((e) => note('header not read', e));
       }
     }),
   );
@@ -323,7 +331,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
     const mark = marks().get(n.path);
     if (mark) out.push({ text: mark, tone: mark === 'other version' ? 'warn' : 'dim' });
     if (orphans().has(n.path))
-      out.push({ text: 'orphan', tone: 'warn', title: 'No module on the card owns this file' });
+      out.push({ text: 'orphan', tone: 'warn', title: 'No module on the card owns this file.' });
     return out;
   };
 
@@ -425,7 +433,14 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
           <dl>
             <Field k="Path" v={n.path} />
             <Field k="Size" v={`${formatBytes(n.size)} (${n.size} bytes)`} />
-            <Field k="Hash" v={<span class="hash">{n.hash}</span>} />
+            <Field
+              k="Hash"
+              v={
+                <span class="hash" title={n.hash ?? undefined}>
+                  {n.hash}
+                </span>
+              }
+            />
             <Field k="Category" v={cat} plain />
             <Show when={mark()}>
               <Field
@@ -513,7 +528,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
               class="act small"
               onClick={() => void navigator.clipboard?.writeText(n.path).catch(() => {})}
             >
-              Copy path
+              Copy Path
             </button>
           </div>
           <Show when={verifyText()}>
@@ -533,7 +548,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
               class="act small"
               onClick={() => void navigator.clipboard?.writeText(n.path).catch(() => {})}
             >
-              Copy path
+              Copy Path
             </button>
           </div>
         </Show>
@@ -574,11 +589,8 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       </Show>
       <Show when={snap()?.coreOnly}>
         <p class="note">
-          Workbench cannot read module support on this target.
-          <Show when={app.env.extras?.systemPackage}>
-            {' '}
-            Choose Transfer → Modules → Install system package to restore module support.
-          </Show>
+          Module support not found.
+          <Show when={app.env.extras?.systemPackage}> Install the system package on the Transfer page.</Show>
         </p>
       </Show>
       <Show when={props.halted?.()}>{(why) => <p class="note">{why()}</p>}</Show>
@@ -588,7 +600,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
             <span class="msg">{message()}</span>
             <CopyErrorButton text={message()} />
             <button type="button" class="act small" disabled={busy()} onClick={() => void load()}>
-              Try again
+              Try Again
             </button>
           </p>
         )}

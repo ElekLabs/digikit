@@ -183,17 +183,26 @@ export async function activateSystemPackage(
         break;
       case 'confirm_support':
         progress?.(undefined, 'Confirming module support');
-        await pollBoot(
-          async () => {
-            const current = await info();
-            confirm(current);
-            return moduleSupport(current, { requireCurrentLayout: true });
-          },
-          (active) => active,
-          'Module support after system package restart',
-          // RESTART can acknowledge before the old package stops answering.
-          { retryLegacyModules: true },
-        );
+        try {
+          await pollBoot(
+            async () => {
+              const current = await info();
+              confirm(current);
+              return moduleSupport(current, { requireCurrentLayout: true });
+            },
+            (active) => active,
+            'Module support after system package restart',
+            // RESTART can acknowledge before the old package stops answering.
+            { retryLegacyModules: true },
+          );
+        } catch (error) {
+          // with a progress look the budget ran out because the CPU stopped, not because the boot is slow
+          if (stillBooting && error instanceof PollTimeout)
+            throw new Error('The emulator stopped while confirming module support. Reload to try again.', {
+              cause: error,
+            });
+          throw error;
+        }
         break;
     }
   }

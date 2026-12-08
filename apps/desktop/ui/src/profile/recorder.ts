@@ -133,7 +133,12 @@ export interface SessionCaptureContext {
   id: string;
   saved_checkpoint: string | null;
   working_card: boolean;
+  /** The target the capture came from. On hardware there is no checkpoint and no working card. */
+  target?: 'emulator' | 'hardware';
 }
+
+/** The workspace of the app asks for the context of the target a panel captures from. */
+export type SessionCaptureContextOf = (target: 'emulator' | 'hardware') => SessionCaptureContext | undefined;
 
 export interface ProfileDeps {
   session: () => Promise<ProfileSession>;

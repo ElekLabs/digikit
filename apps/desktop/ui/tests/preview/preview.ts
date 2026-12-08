@@ -1,0 +1,219 @@
+// Drives the desktop UI preview (the fake host, ui/preview) in headless Chromium for the interaction tests: one Vite server and one
+// Chromium per test file, one tab per test. The waits poll the page for a condition (a DOM state or a recorded host call), never a fixed time.
+import { createServer as listenOn } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { createServer, type ViteDevServer } from 'vite';
+import { closeTab, connect, evaluate, launchChrome, sleep, type Tab } from '../../../../../tools/devtools/cdp.mjs';
+
+const previewConfig = fileURLToPath(new URL('../../preview/vite.config.ts', import.meta.url));
+const MAC = 4;
+const CTRL = 2;
+const SHIFT = 8;
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = listenOn();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as { port: number };
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+export interface HostCall {
+  cmd: string;
+  args: any;
+}
+
+export class PreviewPage {
+  /** The shortcut modifier of this platform as the CDP bit: Command on macOS, Control elsewhere. */
+  mod = CTRL;
+  private query = '';
+  constructor(
+    private readonly tab: Tab,
+    private readonly base: string,
+  ) {}
+
+  eval<T = any>(js: string): Promise<T> {
+    return evaluate(this.tab.cdp, js);
+  }
+
+  /** Open the preview at `query`, with the page's storage as it is (a reload keeps it). */
+  async open(query: string) {
+    this.query = query;
+    await this.tab.cdp.send('Page.navigate', { url: `${this.base}?${query}` });
+    await this.until("document.readyState === 'complete' && !!document.querySelector('.workspace-trigger')");
+    this.mod = (await this.eval<boolean>('/Mac/i.test(navigator.platform + navigator.userAgent)')) ? MAC : CTRL;
+  }
+
+  /** Open the preview with empty storage: the defaults of a first start. */
+  async openClean(query: string) {
+    await this.tab.cdp.send('Page.navigate', { url: this.base });
+    await this.until("document.readyState === 'complete'");
+    await this.eval('localStorage.clear()');
+    await this.open(query);
+  }
+
+  /** Wait until the app's start has opened its first workspace (the Workspace trigger carries its name): commands before that wait for it. */
+  workspaceOpen() {
+    return this.until(
+      `document.querySelector('.workspace-trigger')?.title.trim() !== 'Workspace'`,
+      'the first workspace to open',
+    );
+  }
+
+  /** Open the same address again: the page starts over with the storage it kept. */
+  reload() {
+    return this.open(this.query);
+  }
+
+  /** Poll until `condition` (JavaScript run in the page) is true. */
+  async until(condition: string, what = condition) {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      if (await this.eval<boolean>(`!!(${condition})`)) return;
+      await sleep(50);
+    }
+    throw new Error(`timed out waiting for: ${what}`);
+  }
+
+  async rect(selector: string): Promise<{ x: number; y: number }> {
+    await this.until(`document.querySelector(${JSON.stringify(selector)})`, `${selector} to exist`);
+    const box = await this.eval<{ x: number; y: number } | null>(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      el.scrollIntoView({ block: 'nearest' });
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    if (!box) throw new Error(`no ${selector}`);
+    return box;
+  }
+
+  private mouse(type: string, x: number, y: number, buttons: number) {
+    return this.tab.cdp.send('Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      button: type === 'mouseMoved' ? 'none' : 'left',
+      buttons,
+      clickCount: type === 'mouseMoved' ? 0 : 1,
+    });
+  }
+
+  /** A real pointer click on the centre of the element. */
+  async click(selector: string) {
+    const { x, y } = await this.rect(selector);
+    await this.mouse('mouseMoved', x, y, 0);
+    await this.mouse('mousePressed', x, y, 1);
+    await this.mouse('mouseReleased', x, y, 0);
+  }
+
+  /** A key press. `shortcut` adds the platform's shortcut modifier (Command or Control), `shift` Shift. */
+  async key(key: string, options: { shortcut?: boolean; shift?: boolean } = {}) {
+    const letter = /^[a-z]$/i.test(key);
+    const code = letter ? `Key${key.toUpperCase()}` : key;
+    const modifiers = (options.shortcut ? this.mod : 0) | (options.shift ? SHIFT : 0);
+    const base = {
+      key,
+      code,
+      modifiers,
+      windowsVirtualKeyCode: letter ? key.toUpperCase().charCodeAt(0) : keyCode(key),
+    };
+    await this.tab.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+    await this.tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  }
+
+  /** Press and keep the platform's shortcut modifier alone (Command or Control), as a person holding it. */
+  async holdModifier() {
+    await this.modifierEvent('rawKeyDown', this.mod);
+  }
+
+  /** Let go of the modifier. */
+  async releaseModifier() {
+    await this.modifierEvent('keyUp', 0);
+  }
+
+  private modifierEvent(type: string, modifiers: number) {
+    const mac = this.mod === MAC;
+    return this.tab.cdp.send('Input.dispatchKeyEvent', {
+      type,
+      key: mac ? 'Meta' : 'Control',
+      code: mac ? 'MetaLeft' : 'ControlLeft',
+      modifiers,
+      windowsVirtualKeyCode: mac ? 91 : 17,
+    });
+  }
+
+  /** The calls the page made of the fake host, in order (ui/preview/workspace-mock.ts). */
+  calls(cmd?: string): Promise<HostCall[]> {
+    return this.eval<HostCall[]>(
+      `window.__hostCalls.filter((c) => ${cmd ? `c.cmd === ${JSON.stringify(cmd)}` : 'true'})`,
+    );
+  }
+
+  /** The window asks to close (the native event of the fake host). */
+  closeRequest() {
+    return this.eval("window.__emit('workbench-quit-requested')");
+  }
+
+  close() {
+    return closeTab(this.chromePort, this.tab);
+  }
+  chromePort = 0;
+}
+
+function keyCode(key: string): number {
+  const codes: Record<string, number> = {
+    Enter: 13,
+    Escape: 27,
+    ArrowLeft: 37,
+    ArrowUp: 38,
+    ArrowRight: 39,
+    ArrowDown: 40,
+    End: 35,
+    Home: 36,
+    Tab: 9,
+  };
+  return codes[key] ?? 0;
+}
+
+export interface Preview {
+  newPage(size?: [number, number]): Promise<PreviewPage>;
+  stop(): Promise<void>;
+}
+
+/** Start the preview's Vite server and a headless Chromium. */
+export async function startPreview(): Promise<Preview> {
+  const server: ViteDevServer = await createServer({
+    configFile: previewConfig,
+    logLevel: 'error',
+    server: { host: '127.0.0.1', port: await freePort(), strictPort: false },
+  });
+  await server.listen();
+  const base = server.resolvedUrls?.local[0];
+  if (!base) throw new Error('the preview server has no address');
+  const port = await freePort();
+  const chrome = launchChrome(port);
+  const pages: PreviewPage[] = [];
+  return {
+    async newPage(size = [1440, 900]) {
+      const tab = await connect(port);
+      await tab.cdp.send('Page.enable');
+      await tab.cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: size[0],
+        height: size[1],
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const page = new PreviewPage(tab, base);
+      page.chromePort = port;
+      pages.push(page);
+      return page;
+    },
+    async stop() {
+      await Promise.all(pages.map((p) => p.close().catch(() => {})));
+      await chrome.stop();
+      await server.close();
+    },
+  };
+}

@@ -1,0 +1,42 @@
+.notice {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.25rem 0.8rem;
+  background: var(--panel-2);
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--line-2);
+  font-size: 12px;
+  /* an error can carry the compiler output: keep its lines, scroll when long */
+  white-space: pre-wrap;
+  max-height: 30vh;
+  overflow: auto;
+}
+.notice .text {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+.notice.warn {
+  color: var(--alert-text);
+  border-color: var(--alert-outline);
+}
+.notice.error {
+  background: var(--bad-bg);
+  color: var(--alert-text);
+  border-color: var(--alert-outline);
+}
+.notice .dismiss {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  line-height: 1;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.notice .dismiss:hover {
+  opacity: 1;
+}

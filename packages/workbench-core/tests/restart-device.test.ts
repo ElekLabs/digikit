@@ -25,7 +25,7 @@ test('restartDevice: RESTART, then one waitForRestart on the session clock, no t
     loadedTimeoutMs: 456,
     stillBooting,
   });
-  expect(out).toEqual({ loaded: ['a', 'b'], missing: [] });
+  expect(out).toEqual({ loaded: ['a', 'b'], modules: [{ name: 'a' }, { name: 'b' }] });
   expect(calls).toEqual(['info', 'restart', 'waitForRestart']);
   expect(events.map((e) => e.event)).toEqual(['restart', 'wait', 'done']);
   expect(seen).toEqual([{ timeoutMs: 123, loadedTimeoutMs: 456, stillBooting }]);

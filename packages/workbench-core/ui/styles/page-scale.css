@@ -1,0 +1,15 @@
+/* The spacing and type scale of the workbench pages (Settings, Transfer, Files, Firmware, a module's generic page). The app's own; the module-ui
+   components keep theirs private. */
+:root {
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  --t-page: 20px;
+  --t-section: 15px;
+  --t-label: 13px;
+  --t-desc: 12px;
+}

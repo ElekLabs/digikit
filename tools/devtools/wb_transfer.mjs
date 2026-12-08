@@ -147,7 +147,14 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
     bootTimeoutMs,
     loadedTimeoutMs: bootTimeoutMs ? 120_000 : undefined,
   });
-  const missing = toBoot.filter((id) => !sel.loaded.includes(id));
-  emit({ event: 'loaded', loaded: sel.loaded, missing, selection: sel.selection, failed: sel.failed });
+  // `missing` is the runtime's own verdict (LOADS, with the reason of each); its replies come along for a diagnosis
+  const missing = sel.failed;
+  emit({
+    event: 'loaded',
+    loaded: sel.loaded,
+    missing,
+    selection: sel.selection,
+    ...(missing.length ? { loads: sel.loads, modules: sel.modules } : {}),
+  });
   return missing.length ? 1 : 0;
 }

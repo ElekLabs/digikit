@@ -1,0 +1,47 @@
+.dku-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dku-sp-4);
+  min-height: 48px;
+  padding: var(--dku-sp-3) var(--dku-sp-4);
+}
+.dku-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.dku-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dku-sp-2);
+  font-size: var(--dku-t-label);
+  font-weight: 500;
+  color: var(--ink);
+}
+.dku-desc {
+  min-width: 0;
+  font-size: var(--dku-t-desc);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.dku-control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--dku-sp-2);
+}
+/* a read-only value in the control slot */
+.dku-value {
+  font-family: var(--font-mono);
+  font-size: var(--dku-t-label);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.dku-value.empty {
+  font-family: inherit;
+  color: var(--ink-3);
+}

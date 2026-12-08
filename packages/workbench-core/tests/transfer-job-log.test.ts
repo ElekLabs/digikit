@@ -9,7 +9,7 @@ import type { TransferEnv } from '../src/transfer/env.ts';
 
 const lines = (): { got: JobLogLine[]; env: Partial<TransferEnv> } => {
   const got: JobLogLine[] = [];
-  return { got, env: { logJob: (l) => void got.push(l) } };
+  return { got, env: { logJob: (l) => void got.push({ ...l, text: l.text.replace(/\d+\.\d s$/, '0.0 s') }) } };
 };
 
 test('a library job logs its start, the library notes as they happen and its result lines', async () => {
@@ -32,9 +32,10 @@ test('a library job logs its start, the library notes as they happen and its res
   assert.deepEqual(
     got.map((l) => [l.group, l.level, l.text]),
     [
-      ['library', 'info', 'Importing hello.dkmod'],
+      ['library', 'info', 'Importing hello.dkmod…'],
       ['library', 'info', 'Compiling hello.dkmod for the device'],
       ['library', 'info', 'Added hello.dkmod'],
+      ['library', 'info', 'Importing hello.dkmod: done in 0.0 s'],
     ],
   );
 });
@@ -45,7 +46,7 @@ test('a failed library job logs an error line and keeps the page error', async (
   await runLibrary(app, 'Importing x.dkmod', async () => {
     throw new Error('no compiler');
   });
-  assert.deepEqual(got.at(-1), { group: 'library', level: 'error', text: 'Importing x.dkmod failed: no compiler' });
+  assert.deepEqual(got.at(-1), { group: 'library', level: 'error', text: 'Importing x.dkmod: failed: no compiler' });
   assert.equal(app.state.libraryError(), 'no compiler');
 });
 
@@ -63,6 +64,33 @@ test('a target job logs its start and a failure at error level, and the page err
   assert.match(app.state.error(), /refused/);
 });
 
+test.each([
+  ['done', async () => {}, undefined, 'info', 'Saving: done in 0.0 s'],
+  [
+    'failed',
+    async () => Promise.reject(new Error('disk full\nat write')),
+    undefined,
+    'error',
+    'Saving: failed: disk full',
+  ],
+  ['cancelled', async () => Promise.reject(new Error('stopped')), 'cancel', 'info', 'Saving: cancelled'],
+] as const)('a job ends with one line: %s', async (_name, work, act, level, text) => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  const run = app.jobs.runJob('Saving', { group: 'library', cancel: () => {} }, async () => {
+    if (act) app.jobs.jobs().list[0]!.cancel?.();
+    await work();
+  });
+  await run.catch(() => {});
+  assert.deepEqual(
+    got.map((l) => [l.level, l.text]),
+    [
+      ['info', 'Saving…'],
+      [level, text],
+    ],
+  );
+});
+
 test('a job handle writes its progress detail once per change', async () => {
   const { got, env } = lines();
   const app = createFakeTransferApp({ env });
@@ -73,7 +101,7 @@ test('a job handle writes its progress detail once per change', async () => {
   });
   assert.deepEqual(
     got.map((l) => l.text),
-    ['Flashing', 'Erasing', 'Writing'],
+    ['Flashing…', 'Erasing', 'Writing', 'Flashing: done in 0.0 s'],
   );
 });
 
@@ -94,6 +122,6 @@ test('a note the library repeats (it restores the one before a nested step) is l
   });
   assert.deepEqual(
     got.map((l) => l.text),
-    ['Adding', 'Compiling x.dkmod for a device…', 'Building library…'],
+    ['Adding…', 'Compiling x.dkmod for a device…', 'Building library…', 'Adding: done in 0.0 s'],
   );
 });

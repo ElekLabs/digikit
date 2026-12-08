@@ -45,6 +45,8 @@ const SKELETON_ROWS = [
 export default function MemoryPanel(props: {
   visible: boolean;
   source: TargetBinding;
+  /** The emulator's boot is under way: it answers nothing yet. */
+  starting?: boolean;
   /** Set when the panel is a tab of the column (SidePanels.tsx): the tabpanel's id and the id of its tab. */
   tabpanel?: { id: string; labelledBy: string };
 }): JSX.Element {
@@ -57,6 +59,8 @@ export default function MemoryPanel(props: {
   const [noRuntime, setNoRuntime] = createSignal(false);
 
   const emulatorRead = () => props.source.target.kind === 'emulator';
+  // the emulator's firmware is booting: it answers nothing yet, so nothing is read and no error shows; the end of the boot reads again
+  const starting = () => emulatorRead() && !!props.starting;
   const gate = createReadGate({
     run: async (current) => {
       setBusy(true);
@@ -73,7 +77,7 @@ export default function MemoryPanel(props: {
         }
         return true;
       } catch (e) {
-        if (!current()) return true;
+        if (!current() || starting()) return true;
         // the Cancel button ended it: nothing is wrong, and nothing tries again by itself
         if (isCancelled(e)) return true;
         // nothing changes until the emulator boots again: no retry
@@ -97,7 +101,7 @@ export default function MemoryPanel(props: {
     cardRefresh();
 
     if (props.source.target.kind === 'emulator') emulatorRuntime();
-    if (active()) untrack(() => gate.request());
+    if (active() && !starting()) untrack(() => gate.request());
     else untrack(() => gate.stop());
   });
   let lastFocusRead: number | undefined;
@@ -225,7 +229,10 @@ export default function MemoryPanel(props: {
             </>
           )}
         </Show>
-        <Show when={error()}>
+        <Show when={starting()}>
+          <p class="mem-note">Waiting for the emulator to start.</p>
+        </Show>
+        <Show when={error() && !starting()}>
           <p class="err" role="alert">
             {error()}
           </p>
@@ -250,7 +257,7 @@ export default function MemoryPanel(props: {
         <Show when={noRuntime() && emulatorRead()}>
           <div class="acts">
             <button type="button" class="act small" onClick={() => app.env.extras?.reloadWithRuntime?.()}>
-              Reload with runtime
+              Reload with Runtime
             </button>
           </div>
         </Show>

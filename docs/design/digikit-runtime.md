@@ -205,6 +205,8 @@ that did not stay up that long (a fault halts the CPU and the device needs a pow
 honours it). The key `SAFE_KEY_CODE` (RECORD, button 19) held at power-on is looked for in the UI queue's waiting key events: **[O]**
 untested on a device, and the emulator delivers no key before the main OS runs.
 
+The workbench's own stops of the emulator (reload, cold boot, firmware change, close, quit) would count as such boots, so before one of a healthy boot (FW_READY seen, no fault on record) the workbench clears the counter with RETRY (`GCMD` 0x0b). A hung or faulted boot is not cleared.
+
 **Crash capture and card safety** (finding 46). The firmware's default exception handler calls a function pointer in a RAM word and its own function halts
 the core; the runtime points the word at its hook, which records the frame, the registers, 32 stack words, the module and the last events in the keep area
 (`[digikit] keep_base`; RAM that the firmware does not touch and, **[O]** on the device, a soft reset may keep) and soft-resets as `dkrt_restart` does. The next

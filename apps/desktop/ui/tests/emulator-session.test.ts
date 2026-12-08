@@ -18,13 +18,14 @@ function deferred<T>() {
 function mountSession(host: ReturnType<typeof createFakeHost>) {
   const actions = {
     update: vi.fn(),
-    applyLaunch: vi.fn(),
-    pollSource: vi.fn(),
     pollAudio: vi.fn(),
     pollHealth: vi.fn(),
   };
+  const handlers = { applyLaunch: vi.fn(async () => {}), pollSource: vi.fn(async () => {}) };
   const owner = createRoot((dispose) => ({ dispose, ...createEmulatorSession({ host, ...actions }) }));
-  return { ...owner, ...actions };
+  // the app starts it once the workspace exists, from the shell's onMount
+  void owner.start(handlers);
+  return { ...owner, ...actions, ...handlers };
 }
 
 beforeEach(() => vi.useFakeTimers());

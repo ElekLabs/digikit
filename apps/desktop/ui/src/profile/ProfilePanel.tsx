@@ -57,7 +57,7 @@ export default function ProfilePanel(props: {
   savedCapture?: PerformanceCapture;
   showCaptureControls?(view?: PerformanceView): void;
   openCapture?(): void;
-  captureContext?(): import('./recorder').SessionCaptureContext | undefined;
+  captureContext?: import('./recorder').SessionCaptureContextOf;
   onSpanRecording?(recording?: SpanRecording): void;
   openCatalog?(path: string, sha256: string, entry: number): void;
   source: TargetBinding;
@@ -76,7 +76,7 @@ export default function ProfilePanel(props: {
   const recorder = createRecorder({
     session: () => source.session(),
     rpc: onEmulator ? host?.rpc : undefined,
-    sessionContext: onEmulator ? props.captureContext : undefined,
+    sessionContext: () => props.captureContext?.(onEmulator ? 'emulator' : 'hardware'),
     loadLibrary: app.loadLibrary,
     prof,
     names: host && prof ? (onEmulator ? createEmulatorNames : createDeviceNames)(host, prof) : undefined,
@@ -159,13 +159,13 @@ export default function ProfilePanel(props: {
               <Show when={props.openCapture}>
                 {(open) => (
                   <button type="button" class="act quiet" onClick={() => open()()}>
-                    Open capture…
+                    Open Capture…
                   </button>
                 )}
               </Show>
               <Show when={props.savedCapture?.spans}>
                 <button type="button" class="act quiet" onClick={() => show()('Spans')}>
-                  View spans
+                  View Spans
                 </button>
               </Show>
               <Show when={props.savedCapture?.dsp}>
@@ -175,7 +175,7 @@ export default function ProfilePanel(props: {
               </Show>
               <Show when={props.savedCapture?.trace}>
                 <button type="button" class="act quiet" onClick={() => show()('Timeline')}>
-                  View timeline
+                  View Timeline
                 </button>
               </Show>
             </div>
