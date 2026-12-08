@@ -1,10 +1,10 @@
 # The stock knob cell paint and its single knob-drawing call
 
-Marks: **[V]** verified (a second agent checked against image bytes, 2026-12-04), **[D]** read once, not checked by the verifier, **[O]** open, **[C]** corrects the spike. DT2 1.17, DN2 1.12, ST 1.42, static only, nothing run on the emulator. Extends [finding 188](188-stock-ui-components.md) (knob grid, parameter templates).
+Marks: **[V]** verified (a second agent checked against image bytes, 2026-12-04 and 2026-12-08, and the applier re-read the cited sites), **[D]** measured or read once, not checked by the verifier, **[O]** open, **[C]** corrects the spike. DT2 1.17, DN2 1.12, ST 1.42, static only, nothing run on the emulator. Extends [finding 188](188-stock-ui-components.md) (knob grid, parameter templates).
 
 ## Summary
 
-- One cell paint routine serves the machine, FX, Amp, Filter, LFO and Master parameter pages. It calls `ParameterSet` virtual slot 24 (+0x60) once, and that call draws only the knob graphic. The value text, the text box and the XOR highlight follow it; the off and empty paths skip it. **[V]**
+- One cell paint routine serves the machine, FX, Amp, Filter, LFO and Master parameter pages. It calls `ParameterSet` virtual slot 24 (+0x60) once, and that call draws only the knob graphic. The value text, the text box and the XOR highlight follow it. The stock paint skips it for an empty cell and an off-able cell that is off; the Digitone II's own paint skips it only by one flag argument (see "Call order"). **[C]** **[V]**
 - The cell paint does not blit the sprite itself. `vfunc_24` reads the per-code record and tail-jumps (`lea 0x14,rec; jmp (0x20,rec)`) to a per-code painter functor, which picks the sprite frame and calls the common blit `(bitmap, sprite, x, y, 0)`. **[V]**
 - One seam per device therefore draws a glyph in place of the knob and leaves everything else stock.
 
@@ -25,12 +25,13 @@ Slot-24 arguments in stack order: `this, code, v1, fd, v2, bitmap, x, y+7`, on a
 
 ## Call order inside the cell paint
 
-1. Off-able rows: blit of the off bitmap or the off box, then skip the knob. **[D]**
-2. Slot 24, the knob graphic, only when the `fc` flag is zero and step 1 did not skip it. **[V]**
-3. Value text (slot 23), then the text box. **[V]**
-4. XOR highlight rectangle (colour -1), only when selected, after the knob and the text (DT2 `0x40069da6` and `0x40069dc4`). So a glyph drawn by the hook is inverted correctly. **[V]**
+1. Cell skipped as a whole (value text and highlight still follow) when the last stack argument is set, or when argument 8 and the `ParameterSet`'s flag (D6, from the code's type flags) are both set. **[V]**
+2. Off-able row (code type flag bit 1, `FUN_4003b548` on the record from `FUN_400c892e`): `FUN_4005ab0e(view+0x6c)` (DT2; DN2 `FUN_40055bba`) is a byte read at `+0x268`. False: the off bitmap is blitted (`0x40069c68`), no knob. True with argument 8 zero: the off box (`0x40069c3e`), no knob. True with argument 8 non-zero: the knob with `fd = 0` (`clr.l`, DT2 `0x40069c3c`, DN2 `0x40064538`), which **branches into the same `jsr` at `0x40069ca4` / `0x400645a0`** (the `move.l A4,-(SP)` at `0x40069c9e` is on the shared tail). **[C]** **[V]** ST has no such path.
+3. Any other row: slot 24, the knob graphic, `fd` the byte at `view+0x190`. **[V]**
+4. Value text (slot 23), then the text box. **[V]**
+5. XOR highlight rectangle (colour -1), only when selected, after the knob and the text (DT2 `0x40069da6` and `0x40069dc4`). So a glyph drawn by the hook is inverted correctly. **[V]**
 
-DN2's own paint skips the knob for codes `0xc9 0xca 0xcb 0xd0 0xd3 0xeb..0xed` and shows `RATIO` text for `0x111` and `0x115`. **[D]** On ST the "unavailable" bar and the page badge are drawn by the grid and the machine page view, not the cell paint. **[D]**
+**[C]** DN2's own paint (`0x400169de`) does not skip the knob for codes `0xc9 0xcb 0xd0 0xd3 0xeb..0xed`: they set `D6 = 1`, which skips the value text and draws a box at `0x40016ba8`. The knob `jsr` (`0x40016b9e`) is guarded only by the byte local tested at `0x40016b7a` (stack argument 10). Codes `0xca 0x111 0x115` write `RATIO` and still draw the knob. **[V]** On ST the "unavailable" bar and the page badge are drawn by the grid and the machine page view, not the cell paint. **[D]**
 
 ## All slot-24 callers
 
@@ -42,9 +43,13 @@ Byte scan of the main OS for `jsr (0x60,An)`, filtered to 8-argument `ParameterS
 | DN2 | `0x400645a0`, own paint `0x40016b9e` | `0x40070590`, `0x40070826`; `MidiParameterPageView::vfunc_4` `0x400629ea` | `ProjectManager` `0x4009b6e4`, `0x4009bbd4`; `ArrayValueWithMirror` `0x40191de6` |
 | ST | `0x400384b2` | `0x40043a28`, `0x40043dc4` | `ProjectManager` `0x4005aa3c`; `ArrayValueWithMirror` `0x40172462` |
 
-All rows **[V]** except the ST and DN2 class names, which follow the DT2 scan. Slot 24 of the DT2 vtables belongs to five `ParameterSet` classes: Fx, Midi, Sound, Trig and base. **[V]** The FX, Amp, Filter, LFO and Master pages inherit the same cell paint through slot 45. **[V]** `callers` on `vfunc_24` shows 0 direct sites: every call is indirect through slot 0x60. **[V]**
+All rows **[V]**; the ST and DN2 callers were read with `fw.py`. The ST `0x40043a28` and `0x40043dc4` lie in `FUN_4004394c` and `FUN_40043b56`, both called only from `MasterPageView::vfunc_4`. Slot 24 of the DT2 vtables belongs to five `ParameterSet` classes: Fx, Midi, Sound, Trig and base. **[V]** The FX, Amp, Filter, LFO and Master pages inherit the same cell paint through slot 45. **[V]** `callers` on `vfunc_24` shows 0 direct sites: every call is indirect through slot 0x60. **[V]**
 
 **[C]** The painters `0x400c1902` (DT2) and `0x400701b4` (ST) ignore `fd`; the spike's "fd picks lock/trig variants" is not seen. The DT2 sheet constructor call at `0x40160878` passes count 0x35 (53) and element constructor arguments 0x13 and 0x11 **[V]**; the frame size is still **[O]**.
+
+## The second knob call and the other slot-24 callers: no new hook
+
+Static, 2026-12-08 **[V]**. The "second slot-24 call" at DT2 `0x40069c3c` (DN2 `0x40064538`) is a `bra` into the shared `move.l A4,-(SP); movea.l (0x60,A0),A0; jsr (A0)` tail, not a second `jsr`. The hook at `cf.page.site.knob_draw` (displacing the `move.l A4,-(SP)` at `0x40069c9e`) therefore sees that path too, with `fd = 0`; the hook body does not read `fd`. A machine or FX page row reaches it only on an off-able code with the view flag (`+0x268` through `FUN_4005ab0e`) set and argument 8 non-zero, which is the same cell, same arguments, and the glyph is drawn as for any knob. The ST callers `0x40043a28` and `0x40043dc4` belong to `MasterPageView::vfunc_4` (cells of the Master page, codes of the master parameters), so a module parameter (a row 505 or higher on a machine or FX page) cannot reach them. DT2 and DN2 master-page callers (`0x40075e7c`, `0x40076112`, `0x40070590`, `0x40070826`) are the same. **[V]**
 
 ## What a hook needs
 
@@ -63,11 +68,11 @@ All rows **[V]** except the ST and DN2 class names, which follow the DT2 scan. S
 - The ST machines service object in `services/machines/dks/module.toml` is `build/machines-peer.dko.json`, a click-only peer variant (feature `peer-audio`), not a main-OS machines object. **[V]**
 - Missing: `source_draw`, `source_code`, `list.getter` hooks and any `cf.machine.fn.type_reader` anchor (no type reader). `cf.page.fn.native_track_sound` on ST is mark O. **[V]**
 
-## The Syntakt knob call (ST 1.42) [D]
+## The Syntakt knob call (ST 1.42) [V]
 
-Static, 2026-12-08. Same mechanism as DT2 and DN2, so the Syntakt needs no new draw hook design: **[C]** the "Syntakt state" list above names `source_draw` and `source_code` as missing; they are the native-page hooks, which a glyph does not use.
+Static, 2026-12-08, byte-checked by a second agent. Same mechanism as DT2 and DN2, so the Syntakt needs no new draw hook design: **[C]** the "Syntakt state" list above names `source_draw` and `source_code` as missing; they are the native-page hooks, which a glyph does not use.
 
-- The cell paint `0x4003842c` (strict hash `46960419999034acc2020831eea0d6f2`, unique in the image) is vtable slot 45 of `ParameterPageView`, `MachineParameterPageView` (so `SourcePageView`), `MidiParameterPageView`, `ParametersSeqNoteView`, `AmpPageView`, `FilterPageView`, `FxPageView` and `MasterPageView`. It is the only cell paint: every page that draws knob cells, machine and FX alike, goes through the one call.
+- The cell paint `0x4003842c` (strict hash `46960419999034acc2020831eea0d6f2`, unique in the image) is vtable slot 45 of `ParameterPageView`, `MachineParameterPageView` (so `SourcePageView`), `MidiParameterPageView`, `ParametersSeqNoteView`, `AmpPageView`, `FilterPageView`, `FxPageView` and `MasterPageView`. **[C]** It is the cell paint of every page that draws knob cells, machine and FX alike (and of the Midi, `ParametersSeqNote`, `Source` and `ParameterPageView` views); slot 24 has other callers (`0x40043a28`, `0x40043dc4`, the Master page's own cells), none on a machine or FX page.
 - The call is the same 8 bytes as DT2: `move.l A4,-(SP); movea.l (0x60,A0),A0; jsr (A0)` at `0x400384ac`, offset `0x80` of the paint; `A0` is the vtable loaded at `0x40038494` and `A4` is `this`, the `ParameterSet` that view slot 49 (`+0xc4`, called with the code and track -1) returned. The branch from the off-able path (`0x40038492`, to `0x400384ba`) skips the call and lands outside the site.
 - The seven pushed arguments are the DT2 order: `y+7` (A3+7), `x` (A2), `bitmap`, `v2`, `fd` (the byte at `view+0x190`), `v1`, `code`. So the DT2 hook body fits unchanged.
 - The code is the parameter's row: the paint reads it (`param_5`) for the value class (`FUN_40012b46`, the `cf.param.fn.value_class` readers that core/rows hooks) and for the getter. A card machine's parameters are rows 505 and up (`first + k` in `apply.rs`, the same as on DT2), so the code is unique per loaded parameter and the table of the machines service keys it. **[O]** Confirmed on the device only after the hook runs.
@@ -80,7 +85,7 @@ Static, 2026-12-08. Same mechanism as DT2 and DN2, so the Syntakt needs no new d
 - **[O]** The ST sprite sheet and blit were read from the spike only.
 - **[O]** Whether a patchkit hook can read the view register at the call site.
 
-## The knob value arguments (DN2 1.12, DT2 1.17) [D]
+## The knob value arguments (DN2 1.12, DT2 1.17) [V]
 
 - `v1` (the argument after `code`) is the parameter's current value, s16 in the knob's raw scale: knob unit times 256 (a plain 0..127 parameter runs 0..0x7f00; the displayed number is `v1 >> 8`, DT2 text painter `0x400c253a`). The cell paint takes it from view slot 21 (DN2 `FUN_4006408a`: the p-lock short at `+0x14+2*index` when the track has one, else `ParameterSet` slot 10, `+0x28`), called with the track `-1`; the same `v1` goes to the value text (slot 23: `this, code, v1, buffer`). When the callback at `0x40063c56` sets the flag byte (`FUN_4006538e`, DN2), `v1` is `-1`. **[D]**
 - The tune/pan painter (DT2 `0x400c1902`) picks frame `((v1 - 0x2500) * 0x34 + 0x1a00) / 0x3400`: one frame per 256 (one knob unit), centre at `0x3f00`; it ignores `fd`. **[D]**
