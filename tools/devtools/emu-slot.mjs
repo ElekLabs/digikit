@@ -632,8 +632,8 @@ const releaseOwn = (dir) => {
 // The kind of an admission refusal, for the trace: why a task waits while the machine looks idle (a serial-looking gate).
 export const refusalKind = (reason = '') => {
   if (/^all \d+ slots in use/.test(reason)) return 'slots-full';
-  if (/^cores /.test(reason)) return 'core-budget';
-  if (/^idle /.test(reason)) return 'idle-reserve';
+  if (reason.startsWith('cores ')) return 'core-budget';
+  if (reason.startsWith('idle ')) return 'idle-reserve';
   if (/admit lock held/.test(reason)) return 'ramp-lock';
   if (/higher-priority/.test(reason)) return 'behind-waiter';
   return 'other';
