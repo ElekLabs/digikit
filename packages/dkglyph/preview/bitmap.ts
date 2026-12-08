@@ -1,4 +1,4 @@
-import type { GlyphJson } from '../src/export.ts';
+import type { GlyphJson } from '../src/json.ts';
 import { OFF, ON } from './palette.ts';
 
 /** Decode one hex frame (row-major, MSB first) into a 0/1 array. */

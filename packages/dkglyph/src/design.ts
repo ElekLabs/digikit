@@ -1,7 +1,6 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import path from 'node:path';
 import { parse } from 'smol-toml';
 import type { SizeClasses } from './frames.ts';
+import { baseName, type FileSource, join } from './source.ts';
 
 export interface CatalogueEntry {
   id: string;
@@ -13,6 +12,8 @@ export interface CatalogueEntry {
 /** The design root: what every set shares. */
 export interface DesignRoot {
   dir: string;
+  /** where the root's files, and those of the sets and a module folder, are read from */
+  source: FileSource;
   defaultSet: string;
   /** folder names under sets/ */
   sets: string[];
@@ -24,39 +25,30 @@ export interface DesignRoot {
 }
 
 /** The parsed file, or undefined when it does not exist. */
-export function readToml(file: string): Record<string, unknown> | undefined {
+export function readToml(source: FileSource, file: string): Record<string, unknown> | undefined {
+  const text = source.text(file);
+  if (text === undefined) return undefined;
   try {
-    return parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    return parse(text) as Record<string, unknown>;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw new Error(`${path.basename(file)}: ${(e as Error).message}`);
-  }
-}
-
-export function isDirectory(dir: string): boolean {
-  try {
-    return statSync(dir).isDirectory();
-  } catch {
-    return false;
+    throw new Error(`${baseName(file)}: ${(e as Error).message}`);
   }
 }
 
 /** Read the design root: the default set, the shared sizes, margins and catalogue, and the set folders. */
-export function loadDesign(dir: string): DesignRoot {
-  const abs = path.resolve(dir);
+export function loadDesign(dir: string, source: FileSource): DesignRoot {
+  const abs = dir;
   const errors: string[] = [];
-  const sets = isDirectory(path.join(abs, 'sets'))
-    ? readdirSync(path.join(abs, 'sets'), { withFileTypes: true })
-        .filter((e) => e.isDirectory())
-        .map((e) => e.name)
-        .sort()
-    : [];
-  const designFile = readToml(path.join(abs, 'design.toml'));
-  if (!designFile) throw new Error(`${path.join(abs, 'design.toml')} is missing`);
+  const sets = (source.entries(join(abs, 'sets')) ?? [])
+    .filter((e) => e.isDirectory)
+    .map((e) => e.name)
+    .sort();
+  const designFile = readToml(source, join(abs, 'design.toml'));
+  if (!designFile) throw new Error(`${join(abs, 'design.toml')} is missing`);
   const defaultSet = designFile.default_set;
   if (typeof defaultSet !== 'string' || !sets.includes(defaultSet))
     throw new Error(`design.toml: default_set ${String(defaultSet)} is not a folder under sets/`);
-  const metaFile = readToml(path.join(abs, 'tokens.toml'));
+  const metaFile = readToml(source, join(abs, 'tokens.toml'));
   if (!metaFile) errors.push('tokens.toml is missing');
   const meta = metaFile ?? {};
   const posInt = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1;
@@ -68,7 +60,7 @@ export function loadDesign(dir: string): DesignRoot {
   for (const [k, v] of Object.entries((meta.margins as Record<string, unknown>) ?? {}))
     if (typeof v === 'number' && Number.isInteger(v) && v >= 0) margins[k] = v;
     else errors.push(`tokens.toml: [margins] ${k} must be a non-negative integer`);
-  const cat = readToml(path.join(abs, 'catalogue.toml')) ?? {};
+  const cat = readToml(source, join(abs, 'catalogue.toml')) ?? {};
   const catalogue: CatalogueEntry[] = [];
   ((cat.glyph as Array<Record<string, unknown>>) ?? []).forEach((g, i) => {
     if (typeof g.id !== 'string') {
@@ -82,5 +74,5 @@ export function loadDesign(dir: string): DesignRoot {
       note: String(g.note ?? ''),
     });
   });
-  return { dir: abs, defaultSet, sets, sizes, margins, catalogue, errors };
+  return { dir: abs, source, defaultSet, sets, sizes, margins, catalogue, errors };
 }

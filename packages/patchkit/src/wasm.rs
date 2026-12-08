@@ -547,6 +547,29 @@ pub unsafe extern "C" fn pk_workbench_files(dkmod: *const u8, dkmod_len: usize) 
     set(workbench_files(dkmod).map(|t| (vec![], t)))
 }
 
+/// What a module's sources take from the glyph data (`build::glyphs::uses_of_files`) as JSON `{includes: bool, names: [text]}`, from the JSON
+/// `{path below the module folder: text}` of its C and assembly files.
+pub fn glyph_uses(files: &str) -> Result<String> {
+    let files: BTreeMap<String, String> =
+        serde_json::from_str(files).map_err(|e| Error(format!("glyph uses: {e}")))?;
+    let files: Vec<(String, String)> = files.into_iter().collect();
+    let u = crate::build::glyphs::uses_of_files(&files);
+    Ok(serde_json::json!({ "includes": u.includes, "names": u.names }).to_string())
+}
+
+/// The glyph uses of the files in the range (`glyph_uses`): the JSON is in `pk_plan_*`.
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_glyph_uses(files: *const u8, files_len: usize) -> i32 {
+    let files = unsafe { slice(files, files_len) };
+    set(std::str::from_utf8(files)
+        .map_err(|e| Error(format!("glyph uses: not UTF-8: {e}")))
+        .and_then(glyph_uses)
+        .map(|t| (vec![], t)))
+}
+
 /// The glyph data of a build as JSON `{files: {name: text}, digest: hex}`, from the glyph JSON `glyphs.mjs json --module DIR` prints
 /// (`build::glyphs`). The page writes the files into the module's include folder (`dk_glyphs.h`) and compiles `dk_glyphs.c` with the module's
 /// first C object. Without this call a module that includes `dk_glyphs.h` fails to compile with "no such file".

@@ -12,4 +12,4 @@ mod uses;
 
 pub use dkglyph::read_json;
 pub use generated::{Generated, HEADER, SOURCE, generate};
-pub use uses::{Uses, uses_of};
+pub use uses::{Uses, uses_of, uses_of_files};

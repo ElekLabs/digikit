@@ -19,3 +19,26 @@ fn only_a_real_include_directive_names_the_header() {
         assert!(!includes_header(no), "{no}");
     }
 }
+
+#[test]
+fn files_of_build_output_and_the_modules_own_tests_are_not_sources() {
+    let file = |p: &str| {
+        (
+            p.to_string(),
+            "#include <dk_glyphs.h>\ndk_glyph_a_b;".to_string(),
+        )
+    };
+    for skipped in [
+        "build/gen/x.c",
+        "tests/t.c",
+        ".hidden/x.c",
+        "src/readme.txt",
+    ] {
+        let u = uses_of_files(&[file(skipped)]);
+        assert!(!u.includes && u.names.is_empty(), "{skipped}");
+    }
+    // `tests` is only the module's own top folder
+    let u = uses_of_files(&[file("src/tests/t.c")]);
+    assert!(u.includes);
+    assert_eq!(u.names, ["dk_glyph_a_b"]);
+}

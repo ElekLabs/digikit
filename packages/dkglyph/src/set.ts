@@ -1,10 +1,8 @@
-import { readdirSync, statSync } from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { type CatalogueEntry, type DesignRoot, isDirectory, readToml } from './design.ts';
+import { type CatalogueEntry, type DesignRoot, readToml } from './design.ts';
 import { renderGlyph, type RenderedGlyph, type SizeClasses } from './frames.ts';
 import { type GlyphDef, glyph } from './glyph.ts';
 import type { Overlay } from './overlay.ts';
+import { baseName, type FileSource, isDirectory, join } from './source.ts';
 
 export interface GlyphError {
   message: string;
@@ -26,6 +24,8 @@ export interface LoadedGlyph {
 export interface LoadedSet {
   /** the set folder */
   dir: string;
+  /** where the set's files, and those of a module folder laid over it, are read from */
+  source: FileSource;
   name: string;
   title: string;
   description: string;
@@ -44,13 +44,13 @@ export interface LoadedSet {
 
 const SUFFIX = '.glyph.mjs';
 
-export function glyphFiles(dir: string, rel = ''): string[] {
+export function glyphFiles(source: FileSource, dir: string, rel = ''): string[] {
   const out: string[] = [];
-  for (const e of readdirSync(path.join(dir, rel), { withFileTypes: true }).sort((a, b) =>
+  for (const e of (source.entries(join(dir, rel)) ?? []).sort((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
   )) {
     const r = rel ? `${rel}/${e.name}` : e.name;
-    if (e.isDirectory()) out.push(...glyphFiles(dir, r));
+    if (e.isDirectory) out.push(...glyphFiles(source, dir, r));
     else if (e.name.endsWith(SUFFIX)) out.push(r);
   }
   return out;
@@ -60,17 +60,22 @@ function errorOf(e: unknown, file: string): GlyphError {
   const err = e instanceof Error ? e : new Error(String(e));
   const line = (err.stack ?? '').split('\n').find((l) => l.includes(SUFFIX));
   const m = line?.match(/([^/\\\s(]+\.glyph\.mjs)(?:\?[^:\s)]*)?:(\d+(?::\d+)?)/);
-  const where = m ? `${m[1]}:${m[2]}` : (line?.trim() ?? path.basename(file));
+  const where = m ? `${m[1]}:${m[2]}` : (line?.trim() ?? baseName(file));
   return { message: err.message, where };
 }
 
-export async function loadGlyph(dir: string, rel: string, prefix: string, sizes: SizeClasses): Promise<LoadedGlyph> {
+export async function loadGlyph(
+  source: FileSource,
+  dir: string,
+  rel: string,
+  prefix: string,
+  sizes: SizeClasses,
+): Promise<LoadedGlyph> {
   const id = prefix + rel.slice(0, -SUFFIX.length);
-  const file = path.join(dir, rel);
+  const file = join(dir, rel);
   const out: LoadedGlyph = { id, group: id.split('/')[0]!, file };
   try {
-    // The query only refreshes this file; helpers it imports stay cached, so they are fresh only in a new process.
-    const mod = await import(`${pathToFileURL(file).href}?v=${statSync(file).mtimeMs}`);
+    const mod = await source.load(file);
     if (!mod.default) throw new Error('the file must export a glyph definition as default');
     out.def = glyph(mod.default as GlyphDef);
     out.rendered = renderGlyph(out.def, sizes);
@@ -82,25 +87,27 @@ export async function loadGlyph(dir: string, rel: string, prefix: string, sizes:
 
 /** Load one set of a design root. A broken glyph file becomes an error entry; the rest of the set loads. */
 export async function loadSet(design: DesignRoot, name: string): Promise<LoadedSet> {
-  if (!design.sets.includes(name)) throw new Error(`no set ${name} under ${path.join(design.dir, 'sets')}`);
-  const dir = path.join(design.dir, 'sets', name);
+  if (!design.sets.includes(name)) throw new Error(`no set ${name} under ${join(design.dir, 'sets')}`);
+  const dir = join(design.dir, 'sets', name);
   const errors = [...design.errors];
-  const meta = readToml(path.join(dir, 'set.toml'));
-  if (!meta) throw new Error(`${path.join(dir, 'set.toml')} is missing`);
+  const meta = readToml(design.source, join(dir, 'set.toml'));
+  if (!meta) throw new Error(`${join(dir, 'set.toml')} is missing`);
   const glyphs: LoadedGlyph[] = [];
   for (const [base, prefix] of [
     ['glyphs', ''],
     ['fonts', 'fonts/'],
   ] as const) {
-    const baseDir = path.join(dir, base);
-    if (!isDirectory(baseDir)) {
+    const baseDir = join(dir, base);
+    if (!isDirectory(design.source, baseDir)) {
       if (base === 'glyphs') errors.push('glyphs/ is missing');
       continue;
     }
-    for (const rel of glyphFiles(baseDir)) glyphs.push(await loadGlyph(baseDir, rel, prefix, design.sizes));
+    for (const rel of glyphFiles(design.source, baseDir))
+      glyphs.push(await loadGlyph(design.source, baseDir, rel, prefix, design.sizes));
   }
   return {
     dir,
+    source: design.source,
     name: String(meta.name ?? name),
     title: String(meta.title ?? meta.name ?? name),
     description: String(meta.description ?? ''),

@@ -1,13 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   checkSet,
+  glyphJsonOf,
   type LoadedGlyph,
   loadDesign,
   loadOverlay,
   loadSet,
+  memorySource,
+  nodeSource,
   Raster,
   renderGlyph,
   setJson,
@@ -160,7 +163,7 @@ describe('set loading and check', () => {
     return dir;
   }
 
-  const load = (dir: string, name = 't') => loadSet(loadDesign(dir), name);
+  const load = (dir: string, name = 't') => loadSet(loadDesign(dir, nodeSource), name);
 
   it('isolates a broken glyph and still loads the others', async () => {
     const dir = makeSet({
@@ -294,5 +297,45 @@ describe('set loading and check', () => {
       });
       expect(errorsOf(r, 'a/m').some((e) => /states/.test(e.text))).toBe(true);
     });
+  });
+});
+
+describe('glyph JSON from a file tree', () => {
+  const root = path.resolve(import.meta.dirname, '../../../sdk/design');
+  /** The design root and a module folder with one glyph that imports a helper, as the paths of a browser build. */
+  function tree() {
+    const files = new Map<string, Uint8Array>();
+    const walk = (dir: string, at: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true }))
+        if (e.isDirectory()) walk(path.join(dir, e.name), `${at}/${e.name}`);
+        else files.set(`${at}/${e.name}`, readFileSync(path.join(dir, e.name)));
+    };
+    walk(root, '/digikit/sdk/design');
+    const text = (t: string) => new TextEncoder().encode(t);
+    files.set(
+      '/mod/glyphs/own/dot.glyph.mjs',
+      text(
+        "import { x } from './pos.mjs'; export default { title: 'Dot', size: 'knob', draw(p) { p.rect(x, 3, 2, 2); } };",
+      ),
+    );
+    files.set('/mod/glyphs/own/pos.mjs', text('export const x = 4;'));
+    return {
+      get(p: string) {
+        const f = files.get(p);
+        if (!f) throw new Error(`no file ${p}`);
+        return f;
+      },
+      list: (dir: string) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)).sort(),
+    };
+  }
+
+  it('is what the file system gives, with the module overlay and the helper files its glyphs import', async () => {
+    const fromTree = await glyphJsonOf(memorySource(tree()), '/digikit/sdk/design', { module: '/mod' });
+    const fromDisk = await glyphJsonOf(nodeSource, root, { module: undefined });
+    expect(fromTree.errors).toEqual([]);
+    const own = fromTree.glyphs.find((g) => g.id === 'own/dot');
+    expect(own?.origin).toBe('module');
+    // every glyph of the set, including those that import ../wave/shape.mjs, comes out the same
+    expect(fromTree.glyphs.filter((g) => g.id !== 'own/dot')).toEqual(fromDisk.glyphs);
   });
 });

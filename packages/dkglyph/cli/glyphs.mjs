@@ -12,7 +12,7 @@ import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, watch, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkSet, loadDesign, loadOverlay, loadSet, setJson, sheetPng } from '../src/index.ts';
+import { checkSet, glyphJsonOf, loadDesign, loadOverlay, loadSet, nodeSource, sheetPng } from '../src/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const usage =
@@ -58,7 +58,7 @@ function parseArgs(argv) {
 
 /** The design root and the chosen set name (the default set when none is given). */
 function open(dir, name) {
-  const design = loadDesign(dir);
+  const design = loadDesign(dir, nodeSource);
   return { design, name: name ?? design.defaultSet };
 }
 
@@ -85,7 +85,7 @@ function printReport(set, report) {
 }
 
 async function check(dir, name, module) {
-  const design = loadDesign(dir);
+  const design = loadDesign(dir, nodeSource);
   let failed = false;
   for (const n of name ? [name] : design.sets) {
     const set = await load(design, n, module);
@@ -106,11 +106,7 @@ async function sheet(dir, name, out) {
 }
 
 async function json(dir, name, module) {
-  const { design, name: n } = open(dir, name);
-  const set = await load(design, n, module);
-  const report = checkSet(set);
-  const errors = set.glyphs.filter((g) => g.error).map((g) => ({ id: g.id, ...g.error }));
-  process.stdout.write(JSON.stringify({ ...setJson(set), report, errors, catalogue: set.catalogue }));
+  process.stdout.write(JSON.stringify(await glyphJsonOf(nodeSource, dir, { set: name, module })));
 }
 
 function openBrowser(url) {

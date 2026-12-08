@@ -83,7 +83,7 @@ Order: the param's declared glyph id, then the module overlay, then the default 
 ### Generated glyph data (phase 1, done)
 
 - patchkit writes `dk_glyphs.h` and `dk_glyphs.c` into the temporary include folder of a module build, beside the workbench headers (`build/workbench/header.rs`), and their digest joins the object-cache key. Nothing is written for a module whose sources do not include `dk_glyphs.h`, so its bytes and cache keys are unchanged.
-- The native build gets the pixels from `node packages/dkglyph/cli/glyphs.mjs json --module DIR` (default set plus the module's overlay), once per patchkit call that needs the header. The browser passes the same JSON to `patchkit.wasm` (`pk_glyph_files`); wiring the worker is a later step.
+- The native build gets the pixels from `node packages/dkglyph/cli/glyphs.mjs json --module DIR` (default set plus the module's overlay), once per patchkit call that needs the header. The browser build (`buildDkm` in `packages/workbench-core/src/library/wasm/module-build.ts`, also the desktop app's compile worker) makes the same JSON with the same library: `glyphJsonOf(memorySource(tree), '/digikit/sdk/design', { module })` from `@digi/dkglyph/build` reads the design root from the build tree (`sdk/design` is in the inputs bundle, `patchkit:gcc-wasm-inputs`) and the module's `glyphs/` folder, and runs each `.glyph.mjs` as a `data:` module with its helper imports rewritten. `pk_glyph_uses` (the same `uses_of` as native) says whether a source includes `dk_glyphs.h` and which `dk_glyph_*` names it spells; only then are `pk_glyph_files` called, `dk_glyphs.h` and `.c` written to `build/gen`, and the glyph source compiled and linked with the module's first C object like the native build. A module that includes the header nowhere takes none of this.
 - Layout: `build/glyphs/bitmap.rs` is the one packing function (one `u32` per column, bit 31 is row 0, as `services/lfo/src/graph.rs`); `c_files.rs` writes the C text; ids become `dk_glyph_<family>_<name>`. Fonts (`fonts/<name>`) use the same shape.
 - The generated source is compiled apart and linked like the SDK library (`ld -r --gc-sections` from the symbols the module leaves undefined), so a glyph no source names costs nothing.
 
@@ -201,6 +201,6 @@ The set fixture `test/glyph-set` proves every parameter glyph draws (`services/m
 - Row-to-glyph painters on all devices.
 - Parameter-glyph mapping (2026-12-07): applied to the 8 content modules except the stock-knob entries above; SMP and ZOOM need icon + text drawing.
 - Syntakt: done for machine parameters (the knob call hook in the peer-audio machines file; no source draw, code hooks, type reader or main-OS object are needed for glyphs). Open: FX pages on the Syntakt (no fx service there), the stock label under a card machine's cell reads its code number ("103" for LEVEL) on the ST page, and `glyph-set` is too big for the Syntakt's parameter-row reservation.
-- Browser build of the glyph C files (worker wiring of `pk_glyph_files`).
+- Browser build of the glyph C files: done (worker wiring above); its byte-identity against the native pack is the `glyph-params` case of `@digi/web:test-compile`, not yet run (needs the gcc-wasm toolchain).
 - patchkit hashes only `.rs` for Rust services; hash `.s` too (PR #993).
 - Verify that unloading a provider with loaded dependents is refused on every path.

@@ -22,37 +22,65 @@ pub struct Uses {
     pub names: Vec<String>,
 }
 
+/// The glyph data the files of a module folder use, from the folder on disk.
 pub fn uses_of(dir: &Path) -> Uses {
+    let mut files = vec![];
+    collect(dir, "", &mut files);
+    uses_of_files(&files)
+}
+
+/// The glyph data the sources use: `(path below the module folder, text)` of each file. Files of the folders a build does not read (output,
+/// the module's own tests) and files that are not C or assembly are left out, whatever the caller passes.
+pub fn uses_of_files(files: &[(String, String)]) -> Uses {
     let mut names = BTreeSet::new();
-    let includes = walk(dir, true, &mut names);
+    let mut includes = false;
+    for (path, text) in files {
+        let parts: Vec<&str> = path.split('/').collect();
+        let (name, dirs) = parts.split_last().unwrap_or((&"", &[]));
+        let skipped = dirs.iter().enumerate().any(|(i, d)| skips_dir(d, i == 0));
+        if skipped || !is_source(name) {
+            continue;
+        }
+        includes |= text.lines().any(includes_header);
+        glyph_names(text, &mut names);
+    }
     Uses {
         includes,
         names: names.into_iter().collect(),
     }
 }
 
-fn walk(dir: &Path, top: bool, names: &mut BTreeSet<String>) -> bool {
+fn skips_dir(name: &str, top: bool) -> bool {
+    name.starts_with('.') || SKIP.contains(&name) || (top && name == TESTS)
+}
+
+fn is_source(name: &str) -> bool {
+    [".c", ".h", ".s", ".S"].iter().any(|x| name.ends_with(x))
+}
+
+fn collect(dir: &Path, rel: &str, files: &mut Vec<(String, String)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return false;
+        return;
     };
-    let mut includes = false;
     for e in entries.flatten() {
         let path = e.path();
         let name = e.file_name();
         let name = name.to_string_lossy();
+        let rel = if rel.is_empty() {
+            name.to_string()
+        } else {
+            format!("{rel}/{name}")
+        };
         if path.is_dir() {
-            let skip = name.starts_with('.') || SKIP.contains(&&*name) || (top && name == TESTS);
-            if !skip {
-                includes |= walk(&path, false, names);
+            if !skips_dir(&name, rel == *name) {
+                collect(&path, &rel, files);
             }
-        } else if [".c", ".h", ".s", ".S"].iter().any(|x| name.ends_with(x))
+        } else if is_source(&name)
             && let Ok(text) = std::fs::read_to_string(&path)
         {
-            includes |= text.lines().any(includes_header);
-            glyph_names(&text, names);
+            files.push((rel, text));
         }
     }
-    includes
 }
 
 /// `#include <dk_glyphs.h>` or `#include "dk_glyphs.h"`, with optional blanks around the `#`.

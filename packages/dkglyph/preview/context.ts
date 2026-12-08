@@ -1,4 +1,4 @@
-import type { GlyphJson } from '../src/export.ts';
+import type { GlyphJson } from '../src/json.ts';
 import { canvasOf, decode, drawBits, frameFor } from './bitmap.ts';
 import { el } from './element.ts';
 import { MENU, PAGE, PAGE_VALUES, SCREEN } from './layout.ts';

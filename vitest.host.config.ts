@@ -49,6 +49,7 @@ export default defineConfig({
           alias: {
             '@digi/dkbs': fileURLToPath(new URL('packages/dkbs/src/index.ts', import.meta.url)),
             '@digi/signal': fileURLToPath(new URL('packages/signal/src/index.ts', import.meta.url)),
+            '@digi/dkglyph/build': fileURLToPath(new URL('packages/dkglyph/src/build.ts', import.meta.url)),
             '@digi/dkglyph': fileURLToPath(new URL('packages/dkglyph/src/index.ts', import.meta.url)),
             '@digi/test-support/c-harness': fileURLToPath(
               new URL('packages/test-support/src/c-harness.ts', import.meta.url),
