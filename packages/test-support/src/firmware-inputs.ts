@@ -10,6 +10,7 @@ import {
 import { registry } from '@digi/devices/node';
 import { parse as parseToml } from 'smol-toml';
 import { resolveTiers } from './emulator-config.ts';
+import { patchSetOf, requirePatchSet } from './rig/declared-patch-sets.ts';
 
 export type Device = 'dt2' | 'dn2' | 'st';
 
@@ -81,14 +82,19 @@ export function hasDsp(device: Device): boolean {
   return registry().get(device).capabilities.dsp === 'sharc';
 }
 
-/** Whether the module `id` is in the device's `emulator` patch set (`[patch_sets] emulator` of its device file), the image the emulator patches in itself. */
+/** Whether the module `id` is in the device's `emulator` patch set (`[patch_sets] emulator` of its device file), the image the emulator patches in itself. The record names `emulator` in `patchSets` (the default). */
 export function emulatorSetHas(device: Device, id: string): boolean {
+  requirePatchSet('emulator');
   return registry().get(device).patchSets.emulator?.includes(id) ?? false;
 }
 
-/** Whether the module `id` is in the device's patch set `set` (`[patch_sets] <set>` of its device file): the predicate a record's `patch_sets.<set>` `contains` selector applies. */
-export function patchSetHas(device: Device, set: string, id: string): boolean {
-  return registry().get(device).patchSets[set]?.includes(id) ?? false;
+/**
+ * Whether the module `id` is in the device's patch set `set` (`[patch_sets] <set>` of its device file): the predicate a record's `patch_sets.<set>` `contains` selector applies.
+ * `set` defaults to the set the record declares when it declares exactly one (`patchSets`); a record of several names it.
+ */
+export function patchSetHas(device: Device, id: string, set?: string): boolean {
+  const name = patchSetOf(set);
+  return registry().get(device).patchSets[name]?.includes(id) ?? false;
 }
 
 /**

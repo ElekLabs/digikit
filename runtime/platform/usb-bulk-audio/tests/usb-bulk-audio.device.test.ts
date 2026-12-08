@@ -32,7 +32,7 @@ for (const device of selectDevices(devicesOf(hasUsbAudio))) {
       dsp: 'zero',
       roots: [...RT, 'core/usb-bulk', 'core/usb-bulk-audio'],
       patchExec: patchkit,
-      patchSet: 'device', // core/usb-bulk-audio is in the device set only
+      // boots the device set (the record's `patchSets`): core/usb-bulk-audio is in the device set only
       symbols: ['DKRT_MAILBOX', 'usb_bulk_audio_state', 'ua_connect'],
       initial: () => ({ selection: [] }),
       project: true,

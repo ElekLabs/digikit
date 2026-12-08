@@ -291,7 +291,7 @@ export type Harness = ReturnType<typeof build>;
 
 /** A suite of the module's tests on each device: `register` adds the tests of one file. `full`: only in the full tier (`DIGIKIT_TIER=full`). */
 export function ufSuite(name: string, register: (h: Harness) => void, options: { full?: boolean } = {}): void {
-  for (const device of selectDevices(devicesOf((d) => patchSetHas(d, 'device', 'core/usb-bulk-audio')))) {
+  for (const device of selectDevices(devicesOf((d) => patchSetHas(d, 'core/usb-bulk-audio', 'device')))) {
     describe.skipIf(options.full === true && !FULL_TIER)(
       `${device.toUpperCase()} ${FIRMWARE[device]} digikit/usb-fast ${name}`,
       () => register(build(device)),
