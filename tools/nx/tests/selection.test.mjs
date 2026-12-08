@@ -401,9 +401,13 @@ describe('area byte gate', () => {
     areaSelection(projects, changed, fixture, { feeds: (x) => f[x], differs: new Set(differs) });
 
   it('selects no test for a source whose area object is unchanged, though it feeds artifacts and other objects', () => {
-    const got = run([SRC], ['services/fx/dks/build/fx.dko.json']);
+    const got = run([SRC], []);
     expect(got.tests).toEqual([]);
     expect(got.governed.has(SRC)).toBe(true);
+  });
+
+  it('keeps the area when only another object the file feeds changed', () => {
+    expect(run([SRC], ['services/fx/dks/build/fx.dko.json']).tests.map((t) => t.project)).toEqual(['core/ui']);
   });
 
   it('selects the area when its object changed beyond provenance', () => {

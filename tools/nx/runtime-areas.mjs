@@ -65,7 +65,7 @@ export const danglingEntries = (areas, projects) =>
 
 /** The byte gate of an area (`bytes` in runtime-areas.json: the committed objects its tests load). `gate` = `{ feeds, differs }`
  * (object-feeds.mjs `feedsOf`; the committed objects that differ from the base beyond provenance). A file that feeds one of the
- * area's objects selects the area only when one of them differs: returns the objects' names when the area stays unselected, else
+ * area's objects selects the area when any object the file feeds differs (kept unless all are unchanged): returns the objects' names when the area stays unselected, else
  * undefined. A file that feeds none of them, or an area without `bytes`, keeps the glob rule. Sound by `objects-check`
  * (docs/TESTING.md "Object-gated selection"). */
 const byteGated = (file, area, areas, gate) => {
@@ -73,7 +73,7 @@ const byteGated = (file, area, areas, gate) => {
   if (!bytes?.length || !gate) return undefined;
   const feeds = gate.feeds(file)?.objects ?? [];
   if (!feeds.some((o) => bytes.includes(o))) return undefined;
-  return bytes.some((o) => gate.differs.has(o)) ? undefined : bytes.map((o) => o.split('/').pop()).join(', ');
+  return feeds.some((o) => gate.differs.has(o)) ? undefined : bytes.map((o) => o.split('/').pop()).join(', ');
 };
 
 /** Changed files -> { tests, governed: Set of files the areas decided, notes: lines the gate prints }.
