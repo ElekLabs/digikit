@@ -31,6 +31,13 @@ export interface ParamSetterOptions {
 export const PARAM_SETTER_MAX_TURNS = 64;
 /** Stationary turns, accepted by the firmware but with no change published, before the encoder is declared dead. */
 const STATIONARY_LIMIT = 4;
+/**
+ * Stationary turns allowed before the first change of a `set`: the firmware's encoder filter swallows the first counts after an idle
+ * time or a page change (finding 03, the lead-in) and shows the value instead of changing it, so these turns are not yet a dead encoder.
+ */
+const WAKE_LIMIT = 12;
+/** The step grows by a power of two per stationary turn up to this exponent (4, 4, 4, then 8). */
+const MAX_BACKOFF = 3;
 
 export class ParamSetter {
   readonly #port: ParamSetterPort;
@@ -66,6 +73,7 @@ export class ParamSetter {
     let raw = await this.#port.read();
     let observed = (this.#observed = this.#options.value(raw));
     let stationary = 0;
+    let moved = false;
     for (let turn = 0; turn < maxTurns && observed !== value; turn++) {
       check?.();
       signal.throwIfAborted();
@@ -73,14 +81,15 @@ export class ParamSetter {
       const direction = Math.sign(delta);
       // Some firmware accumulates small encoder events before publishing a change.
       const maximum = turn === 0 ? 8 : 24;
-      const step = Math.max(2 ** stationary, Math.min(maximum, Math.abs(delta) * 4));
+      const step = Math.max(2 ** Math.min(stationary, MAX_BACKOFF), Math.min(maximum, Math.abs(delta) * 4));
       const accepted = await this.#port.turn(encoder, direction * step, signal);
       if (accepted !== 0) await this.#port.changed(raw, direction);
       await this.#port.settle();
       check?.();
       const next = await this.#port.read();
       stationary = next === raw && accepted !== 0 ? stationary + 1 : 0;
-      if (stationary === STATIONARY_LIMIT)
+      if (next !== raw) moved = true;
+      if (stationary === (moved ? STATIONARY_LIMIT : WAKE_LIMIT))
         throw new Error(`The encoder did not change the observed ${name}.${hint ? ` ${hint}` : ''}`);
       raw = next;
       observed = this.#observed = this.#options.value(raw);
