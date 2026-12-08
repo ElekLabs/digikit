@@ -2,6 +2,8 @@ use super::*;
 use crate::package::loader::Block;
 use crate::package::records::record_block::RecordBlock;
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::module::ModuleEntry;
+use dkrt_abi::state::BootRow;
 
 /// A record for module `rec` in a host block that the test keeps in `mem`.
 fn record(mem: &mut Vec<u64>, rec: usize) -> *mut ModuleRecord {
@@ -12,7 +14,7 @@ fn record(mem: &mut Vec<u64>, rec: usize) -> *mut ModuleRecord {
             ptr: mem.as_mut_ptr() as *mut u8,
             addr: DevAddr::NULL,
         });
-        ModuleRecord::init_at(laid.record, rec, 0x2000, layout);
+        ModuleRecord::init_at(laid.record, rec, 0x2000, layout, None);
         laid.record
     }
 }
@@ -22,7 +24,8 @@ fn an_enrolled_record_is_found_by_number_and_a_free_slot_is_not() {
     let _g = crate::test_lock::LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let (mut index, mut mem) = (ModuleIndex::EMPTY, Vec::new());
+    let mut slots = [core::ptr::null_mut(); REC_CEIL];
+    let (mut index, mut mem) = (ModuleIndex::over(&mut slots), Vec::new());
     unsafe {
         let r = record(&mut mem, 2);
         assert!(index.get(2).is_none());
@@ -38,7 +41,8 @@ fn a_released_record_is_gone_and_its_magic_is_cleared() {
     let _g = crate::test_lock::LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let (mut index, mut mem) = (ModuleIndex::EMPTY, Vec::new());
+    let mut slots = [core::ptr::null_mut(); REC_CEIL];
+    let (mut index, mut mem) = (ModuleIndex::over(&mut slots), Vec::new());
     unsafe {
         let r = record(&mut mem, 0);
         index.enroll(0, r);
@@ -54,12 +58,13 @@ fn enrolling_over_a_slot_replaces_the_record() {
     let _g = crate::test_lock::LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let (mut index, mut a, mut b) = (ModuleIndex::EMPTY, Vec::new(), Vec::new());
+    let mut slots = [core::ptr::null_mut(); REC_CEIL];
+    let (mut index, mut a, mut b) = (ModuleIndex::over(&mut slots), Vec::new(), Vec::new());
     unsafe {
         let (old, new) = (record(&mut a, 1), record(&mut b, 1));
         index.enroll(1, old);
         index.enroll(1, new);
-        assert_eq!(index.slot(1), new);
+        assert_eq!(index.raw(1), new);
     }
 }
 
@@ -68,7 +73,8 @@ fn each_visits_the_enrolled_records_in_order() {
     let _g = crate::test_lock::LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let (mut index, mut a, mut b) = (ModuleIndex::EMPTY, Vec::new(), Vec::new());
+    let mut slots = [core::ptr::null_mut(); REC_CEIL];
+    let (mut index, mut a, mut b) = (ModuleIndex::over(&mut slots), Vec::new(), Vec::new());
     unsafe {
         let (r5, r2) = (record(&mut a, 5), record(&mut b, 2));
         index.enroll(5, r5);
@@ -84,13 +90,14 @@ fn a_record_that_lost_its_magic_is_not_given_out() {
     let _g = crate::test_lock::LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let (mut index, mut mem) = (ModuleIndex::EMPTY, Vec::new());
+    let mut slots = [core::ptr::null_mut(); REC_CEIL];
+    let (mut index, mut mem) = (ModuleIndex::over(&mut slots), Vec::new());
     unsafe {
         let r = record(&mut mem, 3);
         index.enroll(3, r);
         (*r).clear_magic();
         assert!(index.get(3).is_none());
-        assert_eq!(index.slot(3), r, "the table check still sees it");
+        assert_eq!(index.raw(3), r, "the table check still sees it");
     }
 }
 
@@ -108,7 +115,7 @@ fn imageless(mem: &mut Vec<u64>, rec: usize) -> *mut ModuleRecord {
             rec,
             0x4000,
             layout,
-            super::super::refusal::Refusal::NONE,
+            ModuleEntry::of_row(&BootRow::SELECTED),
         );
         laid.record
     }
@@ -119,14 +126,15 @@ fn enrolling_over_an_image_less_record_gives_its_block_back_and_ends_it() {
     let _g = crate::test_lock::LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    let (mut index, mut a, mut b) = (ModuleIndex::EMPTY, Vec::new(), Vec::new());
+    let mut slots = [core::ptr::null_mut(); REC_CEIL];
+    let (mut index, mut a, mut b) = (ModuleIndex::over(&mut slots), Vec::new(), Vec::new());
     unsafe {
         let (old, new) = (imageless(&mut a, 1), record(&mut b, 1));
         assert_eq!(index.enroll(1, old), None, "an empty slot frees nothing");
         assert!(index.get(1).unwrap().is_imageless());
         assert_eq!(index.enroll(1, new), Some(0x4000));
         assert!(!(*old).is_live(), "the replaced record is ended");
-        assert_eq!(index.slot(1), new);
+        assert_eq!(index.raw(1), new);
         let mut c = Vec::new();
         assert_eq!(
             index.enroll(1, imageless(&mut c, 1)),

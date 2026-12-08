@@ -916,6 +916,7 @@ pub(super) fn clean() -> Clean {
         *st() = core::mem::zeroed();
         records::reset();
         *dsp::ds() = core::mem::zeroed();
+        *dsp::col() = core::mem::zeroed();
         dsp::init_once();
         CALLED_NEED = [0; NEEDS_LEN];
         // the host image has the lfo table of added waves (a case of an image without it uninstalls it)
@@ -1194,9 +1195,8 @@ pub(super) unsafe fn boot_record(leaves: &[&str]) -> dkrt_sdk::sel::Record {
         let path = std::format!("modules/{leaf}.dkm");
         rec.paths[k][..path.len()].copy_from_slice(path.as_bytes());
     }
-    *crate::boot::info() = core::mem::zeroed();
+    *crate::boot::info() = dkrt_abi::resident::BootSummary::zero();
     crate::boot::info().count = leaves.len() as u32;
-    crate::boot::states().begin();
     rec
 }
 
@@ -1998,7 +1998,7 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
             rt.boot(&rec);
-            assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
+            assert_eq!(crate::boot::rows().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
             // a service file is no module: refused, and the module is as it was
@@ -2023,6 +2023,7 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
                     "{} round {round}",
                     dev.name
                 );
+                row_loaded(0);
                 assert_eq!((records::module(0).used, l.sel_of(0)), (1, 0));
             }
         }
@@ -2047,7 +2048,7 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
             let rec = boot_record(&["dyn-fx-gain"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
             rt.boot(&rec);
-            assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
+            assert_eq!(crate::boot::rows().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
             for round in 0..2 {
@@ -2064,6 +2065,7 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
                     "{} round {round}",
                     dev.name
                 );
+                row_loaded(0);
                 assert_eq!(
                     (records::module(0).used, l.sel_of(0)),
                     (1, 0),
@@ -2102,7 +2104,10 @@ fn a_refused_boot_module_has_an_image_less_record_that_a_live_load_into_its_slot
             rt.boot(&rec);
             let b = crate::boot::info();
             assert_eq!(
-                (b.results[0], b.results[1]),
+                (
+                    crate::boot::rows().results[0],
+                    crate::boot::rows().results[1]
+                ),
                 (OK, E_NOT_FOUND),
                 "{}",
                 dev.name
@@ -2112,9 +2117,15 @@ fn a_refused_boot_module_has_an_image_less_record_that_a_live_load_into_its_slot
                 .expect("the refused module has a record");
             assert!(kept.is_imageless(), "{}", dev.name);
             assert_eq!(
-                kept.refusal().map(|r| r.code()),
-                Some(E_NOT_FOUND),
+                kept.entry().row().result(),
+                E_NOT_FOUND,
                 "{}: the record keeps the status",
+                dev.name
+            );
+            assert_eq!(
+                (kept.entry().row().state(), &kept.entry().row().name()[..10]),
+                (STATE_FAILED, &b"ghost.dkm\0"[..]),
+                "{}: and the state and the name of the file",
                 dev.name
             );
             assert!(!records::index().get(0).unwrap().is_imageless());
@@ -2138,8 +2149,8 @@ fn a_refused_boot_module_has_an_image_less_record_that_a_live_load_into_its_slot
             );
             assert_eq!(
                 l.m.live.len(),
-                blocks - 1,
-                "{}: one module's block left for another, the image-less one gone",
+                blocks,
+                "{}: the unloaded module's block is an image-less record now, and the new module's block took the refused one's record's place",
                 dev.name
             );
         }
@@ -2171,7 +2182,7 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
             rt.boot(&rec);
-            assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
+            assert_eq!(crate::boot::rows().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
             // the module of that name is loaded: its copy is refused by name, before anything changes
@@ -3563,6 +3574,7 @@ pub(super) fn clean_state() {
         *st() = core::mem::zeroed();
         records::reset();
         *dsp::ds() = core::mem::zeroed();
+        *dsp::col() = core::mem::zeroed();
         dsp::init_once();
         CALLED_NEED = [0; NEEDS_LEN];
     }
@@ -3599,16 +3611,21 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
             rt.boot(&rec);
 
             let b = crate::boot::info();
-            assert_eq!(b.results[..2], [OK, E_PLAN_FIT], "{}", dev.name);
+            assert_eq!(
+                crate::boot::rows().results[..2],
+                [OK, E_PLAN_FIT],
+                "{}",
+                dev.name
+            );
             assert_eq!(b.loaded, 1, "{}", dev.name);
             assert_eq!(
-                (b.states[0], b.states[1]),
+                (crate::boot::rows().states[0], crate::boot::rows().states[1]),
                 (STATE_ACTIVE, STATE_REFUSED),
                 "{}",
                 dev.name
             );
             assert_eq!(
-                b.detail[1],
+                crate::boot::rows().detail[1],
                 [name_hash("machines"), name_hash("param_rows")],
                 "{}",
                 dev.name
@@ -3622,7 +3639,11 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
             );
             // the accepted module is live in the first record; the refused file was never read from the store
             assert_eq!(
-                (st().modules[0].used, st().modules[1].used, st().loads),
+                (
+                    crate::package::records::module(0).used,
+                    crate::package::records::module(1).used,
+                    st().loads
+                ),
                 (1, 0, 1),
                 "{}",
                 dev.name
@@ -3634,10 +3655,7 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
                 dev.name
             );
             // each result names its file's leaf
-            let leaf = |k: usize| {
-                core::slice::from_raw_parts(crate::boot::boot_name(k), dkrt_abi::state::NAME_LEN)
-                    .to_vec()
-            };
+            let leaf = |k: usize| crate::boot::boot_name(k).to_vec();
             assert_eq!(&leaf(0)[..17], b"svc-test-user.dkm");
             assert_eq!(&leaf(1)[..8], b"sine.dkm");
             // the boot leaves the loader closed
@@ -3912,7 +3930,7 @@ pub(super) fn without_dsp(dev: Dev, m: &Fixture) -> Vec<u8> {
 unsafe fn nothing_left(l: &Boot, what: &str) {
     assert!(l.m.live.is_empty(), "{what}: arena blocks are live");
     assert_eq!(
-        (st().modules[0].used, st().loads),
+        (crate::package::records::module(0).used, st().loads),
         (0, 0),
         "{what}: a module record is used"
     );
@@ -4156,7 +4174,11 @@ unsafe fn boot_record_of_edited_lfo(
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
     rt.boot(&rec);
     let b = crate::boot::info();
-    (b.results[0], b.states[0], b.detail[0])
+    (
+        crate::boot::rows().results[0],
+        crate::boot::rows().states[0],
+        crate::boot::rows().detail[0],
+    )
 }
 
 /// The detail words of `DKRT_BOOT` after a real boot (what the module states and the LOADS command show): E_PLAN_KIND names the kind that has no owner, E_PLAN_FIT the
@@ -4233,9 +4255,14 @@ fn a_boot_records_a_file_with_a_wrong_hash_as_failed_with_e_sha() {
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
             rt.boot(&rec);
             let b = crate::boot::info();
-            assert_eq!(b.results[..2], [OK, E_SHA], "{}", dev.name);
             assert_eq!(
-                (b.states[0], b.states[1]),
+                crate::boot::rows().results[..2],
+                [OK, E_SHA],
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                (crate::boot::rows().states[0], crate::boot::rows().states[1]),
                 (STATE_ACTIVE, STATE_FAILED),
                 "{}",
                 dev.name
@@ -4314,7 +4341,7 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
             );
             assert_ne!(port_hash, name_hash("svc-test"));
             assert_eq!(
-                *crate::boot::info().results.first().unwrap(),
+                *crate::boot::rows().results.first().unwrap(),
                 E_MISSING,
                 "{}: the user is refused too",
                 dev.name

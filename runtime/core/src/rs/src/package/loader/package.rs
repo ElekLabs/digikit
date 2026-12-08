@@ -738,8 +738,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if self.retire_processor(rec) != OK {
             return false;
         }
-        let m: &mut Module = records::module(rec);
-        if m.used == 0 {
+        if records::module(rec).used == 0 {
             return true;
         }
         if self.cannot_retire(rec) {

@@ -23,9 +23,11 @@ from tools.firmware import config
 from tools.patchkit import pk_dkrt
 from tools.patchkit.pk_dkrt import (
     DEVICE_SYX,
+    ENT_RESULT,
+    ENT_USED,
+    ENTRY_BYTES,
     OK,
     ST_LOG,
-    ST_MODULES,
     ProofError,
     be32,
     sbe32,
@@ -101,13 +103,14 @@ def proof(image: str, keep: Path | None = None) -> dict:
     out_ptr = st + ST_LOG + 24  # value of log entry 0: the address of c_demo_out
     script = [
         {"op": "run", "insns": 30_000_000, "tag": "settle"},
+        # the module's entry (record 0), through the index: its row holds the load status
         {
             "op": "peek",
-            "addr": hex(rt["sym"]["DKRT_BOOT"] + 4 * pk_dkrt.BOOT_FIELDS),
-            "len": 4,
-            "tag": "load:result",
+            "addr": hex(rt["sym"]["DKRT_INDEX"]),
+            "len": ENTRY_BYTES,
+            "tag": "entry",
+            "ptr": True,
         },
-        {"op": "peek", "addr": hex(st), "len": pk_dkrt.STATE_BYTES, "tag": "state"},
         {"op": "peek", "addr": hex(out_ptr), "len": 80, "tag": "out", "ptr": True},
     ]
     res = pk_dkrt.run_script(
@@ -116,10 +119,10 @@ def proof(image: str, keep: Path | None = None) -> dict:
     by = {r["tag"]: r for r in res if r.get("tag")}
     raw = lambda tag: bytes.fromhex(by[tag]["hex"])  # noqa: E731
     checks: list[tuple[str, bool, str]] = []
-    got_load = sbe32(raw("load:result"), 0)
+    got_load = sbe32(raw("entry"), ENT_RESULT)
     checks.append(("load ok", got_load == OK, f"result {got_load}"))
-    state, out = raw("state"), raw("out")
-    checks.append(("module record", be32(state, ST_MODULES) == 1, ""))
+    out = raw("out")
+    checks.append(("module record", be32(raw("entry"), ENT_USED) == 1, ""))
     checks.append(
         ("init ran (magic)", be32(out, 0) == 0x43444D4F, f"{be32(out, 0):#x}")
     )

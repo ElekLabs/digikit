@@ -197,6 +197,25 @@ boot (`docs/findings/37-boot-load.md`, "Safe mode after the first UI pass"). `st
 module; nothing in the menu writes it, the builder writes 0, and the runtime carries it over when it writes the record. The boot counter changes write one
 copy only: the one that is not the current record, with `seq + 1`.
 
+**A selection of more than 8 paths** (up to `SEL_CEIL` = 64): the head sector stays a valid version 1 record of the first 8 paths (`count` 8), and `flags` names the rest: bit 2 `TAIL`,
+bit 3 which of the two tail files, bits 8 to 31 the low 24 bits of the tail file's CRC32. A selection of 8 or fewer has none of these bits: it is the record above, byte for byte. An older runtime
+therefore loads the first 8, writes the record back with its boot counter changes and leaves the flags alone (the tail survives); its own `selection_set` writes flags of bit 0 only and so drops the tail.
+The tail is the store file `digikit/selection.0` or `digikit/selection.1`, big endian (`dkrt_sdk::sel_tail`, the one implementation):
+
+```text
+  0   4   magic "DKST" (0x444b5354)
+  4   4   u32 version = 1
+  8   4   u32 count    paths in the tail (the selection's paths 8 and on), 1 to 56
+  12  4   0
+  16  56n n paths of 56 bytes, NUL padded
+  end 4   u32 crc32 of every byte before it
+```
+
+A write of more than 8 paths goes in this order, so a cut at any point leaves the old selection whole or the new one: the paths are checked; the saved record is read (`E_READ` stops the write); the tail
+goes to the slot the saved head does not name, through the store's own commit (`E_BUSY` while an upload holds the store); then the head copies, as above. The old slot stays on the card until the next
+long selection. A boot that cannot use the tail (the file is missing, or is not the one the head names) loads the first 8 and logs `SEL_LONG` with the status. While the runtime has `REC_CEIL` = 8 module records,
+a long selection loads its first 8 paths and logs the number it did not load.
+
 **+Drive round trip.** The exporter reads both copies and writes the winner back as `plus_drive/<device>/digikit/selection.txt`
 (one store path per line, load order); the builder turns that file into both copies (`seq` 1, counter 0); lines may be blank or start with `#`, the exporter keeps the user's file when it holds the same list, and the counter and flags are not exported (finding 40).
 

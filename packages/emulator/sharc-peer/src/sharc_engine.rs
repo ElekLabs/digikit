@@ -112,6 +112,9 @@ impl DspEngine for NativeDsp {
     fn set_pc_hist(&mut self, enabled: bool) {
         self.0.set_pc_hist(enabled);
     }
+    fn tier_report(&mut self, cov: Option<bool>, reset: bool) -> Option<TierReport> {
+        self.0.fast_tier_report(cov, reset)
+    }
     fn pc_hist(&self) -> Option<Vec<(u32, u64)>> {
         self.0.pc_hist()
     }
@@ -219,6 +222,9 @@ impl DspEngine for SharedDsp {
     }
     fn set_pc_hist(&mut self, enabled: bool) {
         self.0.borrow_mut().set_pc_hist(enabled);
+    }
+    fn tier_report(&mut self, cov: Option<bool>, reset: bool) -> Option<TierReport> {
+        self.0.borrow_mut().fast_tier_report(cov, reset)
     }
     fn pc_hist(&self) -> Option<Vec<(u32, u64)>> {
         self.0.borrow().pc_hist()

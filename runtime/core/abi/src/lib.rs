@@ -53,6 +53,8 @@ pub mod resident;
 pub mod runtime_state;
 pub mod service;
 mod service_table;
+#[cfg(test)]
+mod settle_tests;
 pub mod table_info;
 pub mod table_place;
 pub use service_table::{DESCRIBE_WORDS, SCRATCH_ALIGN};

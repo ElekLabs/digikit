@@ -357,11 +357,9 @@ unsafe fn write_hang(w: &mut Watch) {
 
 /// The loaded modules, one event each (`logk::MOD_LIST`, an error event when the DSP stopped): index, whether it has a tick, 12 bytes of name.
 unsafe fn list_modules() {
-    let s = st();
     let mut i = 0;
     while i < dkrt_abi::REC_CEIL {
-        let m = &s.modules[i];
-        if m.used != 0 {
+        if let Some(m) = crate::module_entries::ModuleEntries::loaded(i) {
             ev(
                 logk::MOD_LIST,
                 logk::F_ERROR,

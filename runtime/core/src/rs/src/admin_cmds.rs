@@ -92,9 +92,10 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
         wr32(rb.add(n + 24), selected as u32);
         wr32(rb.add(n + 28), b.loaded);
         n += 32;
+        let results = boot::results();
         let mut k = 0;
         while k < selected {
-            wr32(rb.add(n + 4 * k), b.results[k] as u32);
+            wr32(rb.add(n + 4 * k), results[k] as u32);
             k += 1;
         }
         n += 4 * selected;

@@ -51,7 +51,8 @@ impl Engine {
             synced,
         } = load;
         let options = self.load_options();
-        let zero = options.zero();
+        let dsp = options.dsp_mode();
+        let link_rows = self.link_window_rows(dsp, &bytes, base_bytes.as_deref(), &base_sha)?;
         // A soft reset's private card/RAM state must neither restore nor replace the
         // initial-load cache for this MAIN. Keep it until installation succeeds.
         let resetting = self.reset_overlay.is_some() || self.reset_ram.is_some();
@@ -65,9 +66,8 @@ impl Engine {
         let playback = options.patched_playback();
         let mut runtime = Runtime::new_patched(&bytes, card_obj, &base_sha, playback)
             .map_err(EngineError::rejected)?;
-        if zero {
-            runtime
-                .enable_zero_dsp_timing()
+        if dsp.without_engine() {
+            self.enable_dsp_stand_in(&mut runtime, dsp, link_rows)
                 .map_err(EngineError::rejected)?;
         }
         if resetting || used_card || relax_env {
@@ -131,9 +131,8 @@ impl Engine {
                         crate::card_for(card.clone()).map_err(EngineError::rejected)?;
                     runtime = Runtime::new_patched(&bytes, card_obj, &base_sha, playback)
                         .map_err(EngineError::rejected)?;
-                    if zero {
-                        runtime
-                            .enable_zero_dsp_timing()
+                    if dsp.without_engine() {
+                        self.enable_dsp_stand_in(&mut runtime, dsp, link_rows)
                             .map_err(EngineError::rejected)?;
                     }
                     report["cache_note"] = format!("cached snapshot unusable: {e}").into();

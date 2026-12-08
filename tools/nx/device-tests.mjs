@@ -3,6 +3,7 @@
 import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { deviceShortsWhere, noDspShorts } from './device-files.mjs';
+import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import { declaredArtifacts, serviceIds, deviceInputs, forDevice, serviceLeaves } from './device-test-keys.mjs';
@@ -29,12 +30,15 @@ const NO_DSP = noDspShorts();
 // no input: it cannot change a result, and Nx does not cache failures.
 export const EMU_SLOT = 'node tools/devtools/emu-slot.mjs --';
 
-// The DSP mode of a run target: coupled when a record that lists one of its files says `"dsp": "sharc"`; no field is zero. emu-slot.mjs takes the cores of the
-// task from it (DIGI_EMU_DSP). A test that needs the DSP and runs in a zero record fails in `resolveDsp` (packages/test-support/src/session.ts).
+// The DSP mode of a run target: coupled when a record that lists one of its files says `"dsp": "sharc"`; no field is zero, and so is `"link"` (the DSP link
+// responder runs no DSP, so the task takes the cores of a zero one). emu-slot.mjs takes the cores of the task from it (DIGI_EMU_DSP). A test that needs the DSP
+// and runs in a zero or link record fails in `resolveDsp` (packages/test-support/src/session.ts).
 export const taskMode = (tests, recs) => {
   for (const rec of recs)
-    if (rec.dsp !== undefined && !['zero', 'sharc'].includes(rec.dsp))
-      throw new Error(`metadata.runtimeAcceptance: dsp ${JSON.stringify(rec.dsp)} is not zero or sharc`);
+    if (rec.dsp !== undefined && !isEmulatorDsp(rec.dsp))
+      throw new Error(
+        `metadata.runtimeAcceptance: dsp ${JSON.stringify(rec.dsp)} is not ${EMULATOR_DSP_MODES.join(', ')}`,
+      );
   return recs.some((rec) => rec.dsp === 'sharc' && (rec.files ?? []).some((f) => tests.includes(f))) ? 'sharc' : 'zero';
 };
 

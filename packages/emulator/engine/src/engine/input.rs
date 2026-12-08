@@ -34,13 +34,23 @@ impl Engine {
         Ok((down, up))
     }
 
-    /// Place scenario events given at instruction counts; how many were placed.
-    pub fn place_events(&mut self, events: Vec<scenario::Event>) -> EngineResult<usize> {
+    /// Place scenario events given at instruction counts, and how many were placed with the base they count from. `from_now`
+    /// counts each from the elapsed count at placement, so the caller's own round trip (the engine runs on between a clock read
+    /// and this call) cannot make an event late; the base is then that count, else 0.
+    pub fn place_events(
+        &mut self,
+        events: Vec<scenario::Event>,
+        from_now: bool,
+    ) -> EngineResult<(usize, u64)> {
+        let base = match (&self.runtime, from_now) {
+            (Some(runtime), true) => runtime.elapsed_emulated(),
+            _ => 0,
+        };
         let mut placed = 0;
         for event in events {
             match event.when {
                 scenario::When::Instr(at) => {
-                    self.place_input(Some(at), event.action)?;
+                    self.place_input(Some(base + at), event.action)?;
                     placed += 1;
                 }
                 scenario::When::Frames(_) => {
@@ -50,7 +60,7 @@ impl Engine {
                 }
             }
         }
-        Ok(placed)
+        Ok((placed, base))
     }
 
     /// The inputs the runtime recorded, as a scenario.

@@ -112,12 +112,12 @@ fn a_runtime_without_dsp_reports_no_audio() {
     };
     let mut runtime = CoupledRuntime::with_emulator(emulator);
     assert_eq!(runtime.companion_kind(), Kind::None);
-    assert!(!runtime.has_audio() && !runtime.is_zero());
+    assert!(!runtime.has_audio() && !runtime.without_engine());
     assert!(runtime.audio_report().is_none() && runtime.audio_status().is_none());
     assert!(runtime.dsp_export().is_none() && runtime.dsp_halted().is_none());
     assert!(runtime.capture_pcm(std::path::Path::new("unused")).is_err());
     runtime.enable_zero_dsp_timing().unwrap();
-    assert!(runtime.is_zero() && !runtime.has_audio());
+    assert!(runtime.without_engine() && !runtime.has_audio());
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn a_companion_that_makes_no_audio_has_no_tap_and_no_report() {
     };
     runtime.observe_pcm(true);
     assert!(runtime.pcm_tap().is_none() && runtime.audio_report().is_none());
-    assert!(runtime.is_zero());
+    assert!(runtime.without_engine());
 }
 
 #[test]

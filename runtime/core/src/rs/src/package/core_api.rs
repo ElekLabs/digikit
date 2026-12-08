@@ -156,7 +156,7 @@ impl CoreApi for RealCore {
         PLATFORM.device_id()
     }
     unsafe fn module_name(&self, owner: u8) -> *const u8 {
-        crate::package::resident::state::st().modules[owner as usize - 1]
+        crate::package::records::module(owner as usize - 1)
             .name
             .as_ptr()
     }

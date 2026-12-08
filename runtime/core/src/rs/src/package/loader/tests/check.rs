@@ -19,7 +19,7 @@ fn no_load_starts_once_the_tables_were_marked_bad() {
         *core::ptr::addr_of_mut!(crate::package::invariants::DKRT_TABLE_BAD) = 1;
         assert_eq!(l.load(PATH.as_ptr()), E_TABLE);
         assert!(l.m.log.is_empty(), "the file is not even read");
-        assert_eq!(st().modules[0].used, 0);
+        assert_eq!(crate::package::records::module(0).used, 0);
     }
 }
 
@@ -87,7 +87,11 @@ fn a_provider_record_in_use_and_a_second_module_of_the_same_name_are_refused_as_
         assert_eq!(l.load(PATH.as_ptr()), E_LOADED);
         assert_eq!((l.m.allocs, l.m.live.len()), (allocs, 1));
         assert_eq!(
-            (st().modules[0].used, st().modules[1].used, st().loads),
+            (
+                crate::package::records::module(0).used,
+                crate::package::records::module(1).used,
+                st().loads
+            ),
             (1, 0, 1)
         );
     }

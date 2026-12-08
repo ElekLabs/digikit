@@ -6,7 +6,8 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 import { ROOT } from './rig.ts';
@@ -24,21 +25,65 @@ export function patchkitBinary(): string {
 }
 
 /**
- * `patchkit ARGS` (stdout); a failure is a ToolchainError with the binary's message. No wall limit: asm and link are host build steps whose duration follows
- * machine load (a 120 s limit tripped on a busy host); a real hang is caught by the task's own limit.
+ * `patchkit ARGS` (stdout); a failure is a ToolchainError with the command, the elapsed time and the end of stderr. The call is synchronous: it blocks the
+ * event loop, so no test or hook timer can fire while it runs, and only its own `timeout` can end a hang. That limit is a hang guard well above any load-slowed
+ * run (a 120 s limit tripped on a busy host), not a speed check. Without `stdin` the child gets no stdin (ignored), so it never waits for an EOF; `inc` and
+ * `cond` read their text from `stdin`.
  */
+/** The hang guard of one synchronous patchkit call (see `patchkit`). */
+const HANG_GUARD_MS = 600_000;
+
 export function patchkit(args: string[], stdin?: string): string {
+  const binary = patchkitBinary();
+  const full = ['--root', ROOT, ...args];
+  const started = Date.now();
   try {
-    return execFileSync(patchkitBinary(), ['--root', ROOT, ...args], {
+    return execFileSync(binary, full, {
       cwd: ROOT,
-      input: stdin ?? '',
+      ...(stdin === undefined ? {} : { input: stdin }),
       encoding: 'utf8',
       maxBuffer: 256 << 20,
-      stdio: ['pipe', 'pipe', 'pipe'],
+      stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      timeout: HANG_GUARD_MS,
+      killSignal: 'SIGKILL',
     });
   } catch (error) {
-    const e = error as { stderr?: string; stdout?: string; message: string };
-    throw new ToolchainError((e.stderr || e.stdout || e.message).trim().replace(/^patchkit: /, ''));
+    throw new ToolchainError(describeFailure(binary, full, Date.now() - started, error as ExecError));
+  }
+}
+
+interface ExecError {
+  status?: number | null;
+  signal?: string | null;
+  stderr?: string;
+  stdout?: string;
+  message: string;
+}
+
+/** What ran, how long, how it ended and the end of stderr (the pattern of describeToolFailure in packages/test-support). */
+function describeFailure(binary: string, args: string[], elapsedMs: number, e: ExecError): string {
+  const seconds = (elapsedMs / 1000).toFixed(1);
+  const how = e.signal
+    ? `killed by ${e.signal} after ${seconds} s${elapsedMs >= HANG_GUARD_MS ? ' (hang guard)' : ''}`
+    : e.status == null
+      ? `did not start or ended abnormally after ${seconds} s: ${e.message}`
+      : `exited ${String(e.status)} after ${seconds} s`;
+  const tail = String(e.stderr || e.stdout || e.message || '')
+    .trim()
+    .replace(/^patchkit: /, '')
+    .slice(-800);
+  return `${path.basename(binary)} ${args.join(' ')}: ${how}${tail ? `: ${tail}` : ''}`;
+}
+
+/** Run `fn` with `text` in a temp file of its own (unique per call: parallel workers never share one), removed afterwards. */
+function withTextFile<T>(text: string, fn: (file: string) => T): T {
+  const dir = mkdtempSync(path.join(tmpdir(), 'rig-kit-'));
+  try {
+    const file = path.join(dir, 'source.s');
+    writeFileSync(file, text);
+    return fn(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -101,7 +146,7 @@ export function assemble(text: string): SharcObject {
   const key = createHash('sha256').update(text).digest('hex');
   const known = objects.get(key);
   if (known) return known;
-  const j = JSON.parse(patchkit(['sharc', 'asm', '--text', '-'], text)) as {
+  const j = JSON.parse(withTextFile(text, (file) => patchkit(['sharc', 'asm', '--text', file]))) as {
     section: string;
     symbols: Record<string, [number, boolean]>;
     data: Record<string, [string, number, boolean]>;
@@ -127,10 +172,10 @@ export function assemble(text: string): SharcObject {
 
 /** Place `object` at the short-word address `baseSw`, resolve its relocations against its own symbols and `externs`, and verify it. */
 export function link(object: SharcObject, baseSw: number, externs: Record<string, number> = {}): Linked {
-  const args = ['sharc', 'link', '--text', '-', '--base', `0x${baseSw.toString(16)}`];
-  for (const [name, value] of Object.entries(externs)) args.push('--extern', `${name}=0x${value.toString(16)}`);
+  const rest = ['--base', `0x${baseSw.toString(16)}`];
+  for (const [name, value] of Object.entries(externs)) rest.push('--extern', `${name}=0x${value.toString(16)}`);
   requireText('link', object.text);
-  const j = JSON.parse(patchkit(args, object.text)) as {
+  const j = JSON.parse(withTextFile(object.text, (file) => patchkit(['sharc', 'link', '--text', file, ...rest]))) as {
     base_sw: number;
     code_boot: string;
     symbols: Record<string, number>;

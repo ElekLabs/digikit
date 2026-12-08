@@ -218,6 +218,12 @@ value = 56
 doc = "Bytes of one path of the selection, with the NUL: a store path has at most SEL_PATH - 1 characters."
 
 [[const]]
+name = "SEL_MORE"
+type = "u32"
+value = 4
+doc = "DkrtSelection.flags bit 2: the saved selection has more paths than DkrtSelection holds (SEL_V1_PATHS); dkrt_selection_get fills the first ones. dkrt_selection_set refuses a selection with this bit (E_SEL_COUNT): it would drop the rest."
+
+[[const]]
 name = "NEEDS_LEN"
 type = "usize"
 value = 12
@@ -634,7 +640,7 @@ name = "DkrtSelection"
 doc = "The selection (what the next boot loads), the layout the menu passes to dkrt_selection_set and gets from dkrt_selection_get. Paths are store paths (modules/dyn-pluck.dkm), NUL terminated, at most SEL_PATH - 1 characters."
 fields = [
     "u32 count // number of paths in use, 0 to SEL_V1_PATHS",
-    "u32 flags // bit 0: start in safe mode once (the boot that honours it clears the bit)",
+    "u32 flags // bit 0: start in safe mode once (the boot that honours it clears the bit); bit 2: SEL_MORE (dkrt_selection_get only: more paths are saved than count)",
     "u8 paths[SEL_V1_PATHS][SEL_PATH]",
 ]
 
@@ -756,7 +762,7 @@ fields = [
 [[host_dir]]
 name = "DSP"
 owner = "package"
-doc = "DKRT_DSP: the DSP loader's placement table (module ranges in the DSP area)."
+doc = "DKRT_DSP: the DSP loader's state (`DspState`); the module ranges in the DSP area are DSP_RANGES."
 
 [[host_dir]]
 name = "PROVIDERS"
@@ -952,6 +958,36 @@ at = "api"
 name = "dkrt_selection_set"
 sig = "i32 dkrt_selection_set(const DkrtSelection *sel)"
 doc = "Save a selection (two copies in the card's store range); OK, an E_SEL_* code, or E_READ without writes when no copy is valid and a copy had a read error. No effect until the next boot."
+at = "api"
+
+[[fn]]
+name = "dkrt_selection_count"
+sig = "i32 dkrt_selection_count()"
+doc = "The number of paths of the saved selection (0 to SEL_CEIL), including the ones past DkrtSelection's SEL_V1_PATHS; E_READ when no copy is valid and a copy had a read error, or the tail file cannot be read."
+at = "api"
+
+[[fn]]
+name = "dkrt_selection_path"
+sig = "i32 dkrt_selection_path(u32 index, u8 *out)"
+doc = "Path `index` of the saved selection into out (SEL_PATH bytes, NUL terminated): OK, E_NOT_FOUND at or past the count, or the error of dkrt_selection_count."
+at = "api"
+
+[[fn]]
+name = "dkrt_selection_begin"
+sig = "i32 dkrt_selection_begin(u32 flags)"
+doc = "Start a new selection: the paths of dkrt_selection_add replace the saved one at dkrt_selection_commit. `flags` bit 0 is the safe-once bit of DkrtSelection. A draft that was begun and not committed is dropped. E_NOMEM when the runtime has no room for the draft."
+at = "api"
+
+[[fn]]
+name = "dkrt_selection_add"
+sig = "i32 dkrt_selection_add(const u8 *path)"
+doc = "Add a store path (NUL terminated) to the draft: OK, E_SEL_PATH for a path that is empty, too long or bad, E_SEL_COUNT past SEL_CEIL, E_CONTEXT with no draft."
+at = "api"
+
+[[fn]]
+name = "dkrt_selection_commit"
+sig = "i32 dkrt_selection_commit()"
+doc = "Save the draft as the selection (the head copies, and a tail file for a draft longer than SEL_V1_PATHS); OK, an E_SEL_* code, E_READ without writes, E_BUSY while the store is busy, or E_CONTEXT with no draft. The draft is gone afterwards. No effect until the next boot."
 at = "api"
 
 [[fn]]
@@ -1162,6 +1198,11 @@ doc = "DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read."
 name = "MENU_HEALTH_MENU"
 owner = "package"
 doc = "DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4)."
+
+[[host_dir]]
+name = "DSP_RANGES"
+owner = "package"
+doc = "DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them)."
 
 [[fn]]
 name = "dkrt_record_name"

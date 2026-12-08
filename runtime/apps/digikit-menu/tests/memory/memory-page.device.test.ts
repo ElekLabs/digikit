@@ -13,7 +13,7 @@ import { memoryRows } from './memory-rows.ts';
  * The formatting of one row is the menu's own C code; the firmware shows the CAPACITY figures the runtime holds and the loaded machine's rows.
  */
 
-cardRigs('MEMORY page', { dsp: 'sharc', roots: [...RT, 'core/ui'] }, (rig) => {
+cardRigs('MEMORY page', { dsp: 'link', roots: [...RT, 'core/ui'] }, (rig) => {
   test('the rows equal the CAPACITY reply of the same boot, and MACH and PARM show the loaded machine', async () => {
     await rig.first();
     const sine = rig.mod('test/sine');

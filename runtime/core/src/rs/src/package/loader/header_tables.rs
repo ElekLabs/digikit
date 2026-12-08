@@ -3,7 +3,7 @@
 //! lives, so a row is never part of a module's record.
 
 use super::TABLE_MAX;
-use dkrt_abi::service::SettleCtx;
+use dkrt_abi::service::{SettleCtx, SettleList};
 use dkrt_sdk::BOOT_ROWS;
 
 /// What a row held, taken by `HeaderTables::snapshot` or `replace`: given back by `restore`.
@@ -93,8 +93,15 @@ impl HeaderTables {
 
     /// What `number_keys` hands to the services: the tables of the accepted rows among the first `n`. A module that was refused gives none.
     #[inline(never)]
-    pub(crate) fn settle_ctx(&self, n: usize) -> SettleCtx {
-        let mut sel = SettleCtx::new();
+    ///
+    /// # Safety
+    /// `lists` holds `SettleCtx::backing_bytes(BOOT_ROWS)` bytes for as long as the context is used.
+    pub(crate) unsafe fn settle_ctx(
+        &self,
+        n: usize,
+        lists: *mut [SettleList; SettleCtx::LISTS_MAX],
+    ) -> SettleCtx {
+        let mut sel = SettleCtx::over(lists, BOOT_ROWS);
         sel.count = n;
         let mut i = 0;
         while i < n {
@@ -108,8 +115,15 @@ impl HeaderTables {
 
     /// What a reload's `settle` hands to the services: the tables of the rows in `live`, in selection order. The count reaches the last live one.
     #[inline(never)]
-    pub(crate) fn live_settle_ctx(&self, live: &[bool; BOOT_ROWS]) -> SettleCtx {
-        let mut sel = SettleCtx::new();
+    ///
+    /// # Safety
+    /// As for `settle_ctx`.
+    pub(crate) unsafe fn live_settle_ctx(
+        &self,
+        live: &[bool; BOOT_ROWS],
+        lists: *mut [SettleList; SettleCtx::LISTS_MAX],
+    ) -> SettleCtx {
+        let mut sel = SettleCtx::over(lists, BOOT_ROWS);
         let mut i = 0;
         while i < BOOT_ROWS {
             if live[i] {

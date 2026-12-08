@@ -11,7 +11,7 @@
         "files": [
           "live-service-start.device.test.ts"
         ],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "digikit/debug",
           "test/sine",
@@ -24,7 +24,7 @@
           }
         ],
         "plusdrive": true,
-        "firmwareOnly": "a live load with a DSP section starts a service that was not selected at boot: the DSP part reaches the SHARC and the service rows reach the firmware's tables; the check, the service bring-up order and the refusal detail are host and assembly tests (live.rs, live_dsp_owner.rs)"
+        "firmwareOnly": "a live load with a DSP section starts a service that was not selected at boot: the DSP part is sent and acknowledged on the code channel (the link responder answers, no DSP code runs) and the service rows reach the firmware's tables; the check, the service bring-up order and the refusal detail are host and assembly tests (live.rs, live_dsp_owner.rs)"
       }
     ]
   }

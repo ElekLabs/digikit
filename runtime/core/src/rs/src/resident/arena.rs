@@ -14,6 +14,9 @@ unsafe extern "C" fn stats(out: *mut u32) {
     *out = free;
     *out.add(1) = largest;
 }
+unsafe extern "C" fn alloc_tail(n: u32) -> u32 {
+    arena::alloc_tail(n).get()
+}
 extern "C" fn size() -> u32 {
     crate::arena::size()
 }
@@ -21,4 +24,4 @@ extern "C" fn base() -> u32 {
     crate::arena::bounds().0
 }
 
-pub(super) static FNS: Group<ArenaFns> = Group::new(ArenaFns { alloc, free, stats, size, base });
+pub(super) static FNS: Group<ArenaFns> = Group::new(ArenaFns { alloc, free, stats, size, base, alloc_tail });

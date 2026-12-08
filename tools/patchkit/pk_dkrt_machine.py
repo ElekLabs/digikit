@@ -40,8 +40,8 @@ TRACK_OBJ_WORD = 0x4265338C  # the type byte is the third byte of this word (fin
 MODULES_STATIC = "core/runtime,core/rows,core/dyndsp"
 MODULE = "test/sine"
 MACHINE = "sine"  # its machine
-# DspState (runtime/core/abi/src/dsp.rs), byte offsets of the fields the proof reads
-D_MOD_OFF, D_MOD_LEN, D_ROW_TYPE, D_ROW_PC, D_ROW_OWNER = 52, 84, 148, 180, 212
+# DKRT_DSP_RANGES (the host directory id `DSP_RANGES`; runtime/core/src/rs/src/package/dsp/column.rs): `mod_off[REC_MAX]` from byte 0, then `mod_len[REC_MAX]`
+D_MOD_OFF = 0
 # State: last_result at 12; Mailbox: cmd 0, seq 4, result 8, arg 12
 ST_LAST = 12
 MB_CMD, MB_SEQ, MB_RESULT, MB_ARG = 0, 4, 8, 12
@@ -330,7 +330,7 @@ class Rig:
         return r - (1 << 32) if r >= 1 << 31 else r
 
     def package_symbol(self, name: str) -> int:
-        """The address of a static of the system package (`DSP` is `DKRT_DSP`), through the host directory; raises `pk_hostdir.NoPackage` when none is loaded."""
+        """The address of a static of the system package (`DSP` is `DKRT_DSP`, `DSP_RANGES` is `DKRT_DSP_RANGES`), through the host directory; raises `pk_hostdir.NoPackage` when none is loaded."""
         return pk_hostdir.read_package_address(self.w, self.host_dir, name)
 
     def dsp_bytes(self, addr: int, n: int) -> bytes:

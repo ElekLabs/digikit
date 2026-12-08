@@ -75,7 +75,7 @@ def test_select_and_restart_bodies_and_frames():
     body = D.select_body(["modules/a.dkm", "modules/b.dkm"])
     assert body == b"\x02modules/a.dkm\0modules/b.dkm\0"
     with pytest.raises(ValueError):
-        D.select_body(["x"] * 9)
+        D.select_body(["x"] * (D.dkproto.SEL_CEIL + 1))
     msg = D.frame(D.CMD_SELECT, 3, body)
     assert msg[:7] == bytes.fromhex("f07d646b01 30 03".replace(" ", ""))
     from tools.device.midisniff import unpack_8in7

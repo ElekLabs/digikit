@@ -34,10 +34,12 @@ pub(crate) const WRITE_PIECE: usize = store::MAX_WRITE_SECTORS as usize * 512;
 pub(crate) const NONE: u8 = 0;
 pub const SYSEX: u8 = 1;
 pub const SDK: u8 = 2;
+/// The runtime's own write: the tail file of a long selection (`selection::TailFile`), opened, written and closed under one store lock.
+pub const CORE: u8 = 3;
 
 #[repr(C)]
 pub(crate) struct Up {
-    /// `NONE`, `SYSEX` or `SDK`: who holds the one write session.
+    /// `NONE`, `SYSEX`, `SDK` or `CORE`: who holds the one write session.
     pub(crate) kind: u8,
     pub(crate) have_last: bool,
     /// The SDK session's owner (source index of the module whose I/O step created it) and handle.

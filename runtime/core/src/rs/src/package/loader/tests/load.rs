@@ -1,5 +1,6 @@
 //! The load of one file: records, relocation, `init`, the undo of a failed load, providers and slot fills.
 use super::*;
+use crate::package::records::RecordBlock;
 
 #[test]
 fn a_module_loads_and_unloads_and_gives_back_every_block() {
@@ -10,10 +11,14 @@ fn a_module_loads_and_unloads_and_gives_back_every_block() {
         let base = FIRST_ADDR;
         let s = st();
         assert_eq!(
-            (s.modules[0].used, s.modules[0].base, s.loads),
+            (
+                crate::package::records::module(0).used,
+                crate::package::records::module(0).base,
+                s.loads
+            ),
             (1, base, 1)
         );
-        assert_eq!(s.modules[0].fini, base + 4);
+        assert_eq!(crate::package::records::module(0).fini, base + 4);
         // the module block stays; the record block of init was given back after the commit
         assert_eq!(l.m.live.iter().map(|b| b.0).collect::<Vec<_>>(), vec![base]);
         assert_eq!(l.m.log[0], Ev::Stage);
@@ -22,8 +27,18 @@ fn a_module_loads_and_unloads_and_gives_back_every_block() {
 
         let mut rt = adopt(&mut l, &[0]);
         assert_eq!(rt.unload(0), OK);
-        assert!(l.m.live.is_empty());
-        assert_eq!(st().modules[0].used, 0);
+        // the module's block is back; what is left is the small image-less record that keeps its row (UNLOADED)
+        assert_eq!(l.m.live.len(), 1);
+        assert_eq!(
+            l.m.live[0].1.len() * 16,
+            (RecordBlock::imageless().bytes() as usize).div_ceil(16) * 16
+        );
+        assert!(records::index().get(0).unwrap().is_imageless());
+        assert_eq!(
+            records::index().get(0).unwrap().entry().row().state(),
+            STATE_UNLOADED
+        );
+        assert_eq!(crate::package::records::module(0).used, 0);
         let fini =
             l.m.log
                 .iter()
@@ -49,7 +64,7 @@ fn a_failed_init_undoes_the_load() {
             l.m.live.is_empty(),
             "the module block and the record block are free"
         );
-        assert_eq!(st().modules[0].used, 0);
+        assert_eq!(crate::package::records::module(0).used, 0);
         assert_eq!(st().loads, 0);
         assert_eq!(
             l.r.log,
@@ -71,14 +86,14 @@ fn a_failed_commit_undoes_the_load() {
         l.r.add_result = E_NO_REGISTRY;
         assert_eq!(l.load(PATH.as_ptr()), E_NO_REGISTRY);
         assert!(l.m.live.is_empty());
-        assert_eq!(st().modules[0].used, 0);
+        assert_eq!(crate::package::records::module(0).used, 0);
         assert_eq!(l.r.log, vec![Ev::Add(0), Ev::Remove(0)]);
         // the record can be used again
         l.r.add_result = OK;
         l.m.log.clear();
         l.r.log.clear();
         assert_eq!(l.load(PATH.as_ptr()), OK);
-        assert_eq!(st().modules[0].used, 1);
+        assert_eq!(crate::package::records::module(0).used, 1);
     }
 }
 
@@ -104,14 +119,14 @@ fn an_arena_that_is_full_gives_no_memory_error_and_keeps_nothing() {
         assert_eq!(l.load(PATH.as_ptr()), E_NOMEM);
         assert!(l.m.live.is_empty());
         assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Init(..))));
-        assert_eq!(st().modules[0].used, 0);
+        assert_eq!(crate::package::records::module(0).used, 0);
         // the record block of init: the module block goes again
         let mut l = loader(Init::Ok);
         l.m.fail_alloc = Some(2);
         assert_eq!(l.load(PATH.as_ptr()), E_NOMEM);
         assert!(l.m.live.is_empty());
         assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Init(..))));
-        assert_eq!(st().modules[0].used, 0);
+        assert_eq!(crate::package::records::module(0).used, 0);
     }
 }
 
@@ -209,7 +224,11 @@ fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_h
             (1, 1, 0),
             "a provider is no module of the count"
         );
-        assert_eq!(st().modules[0].used, 0, "no module record is taken");
+        assert_eq!(
+            crate::package::records::module(0).used,
+            0,
+            "no module record is taken"
+        );
         // the record is the host-visible DKRT_PROVIDERS slot 1: used, named, with the load base
         let published = &*core::ptr::addr_of!(records::DKRT_PROVIDERS);
         let name = &published[1].name;

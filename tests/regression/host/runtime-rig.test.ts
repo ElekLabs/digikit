@@ -79,6 +79,8 @@ test('rig options default from the device data and the lifecycle', () => {
   expect(resolveRigOptions(prebuilt!, { dsp: 'sharc' }, facts).dsp).toBe('sharc');
   expect(resolveRigOptions(building!, { dsp: 'sharc' }, facts)).toMatchObject({ dsp: 'cold', fxSlots: 2 });
   expect(resolveRigOptions(prebuilt!, { cards: { initial: 'small' }, dsp: 'sharc' }, facts).dsp).toBe('cold');
+  // a mode that cannot be given is refused, never swapped for another
+  expect(() => resolveRigOptions(prebuilt!, { cards: { initial: 'small' }, dsp: 'link' }, facts)).toThrow(/link/);
   for (const o of [{ mirror: true }, { fresh: true }, { lifecycle: 'fresh' as const, mirror: true }])
     expect(resolveRigOptions(prebuilt!, o, facts).runDir).toBe('temporary');
   expect(resolveRigOptions(prebuilt!, { lifecycle: 'fresh' }, facts).runDir).toBe('cached');

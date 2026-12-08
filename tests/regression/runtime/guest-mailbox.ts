@@ -75,47 +75,83 @@ async function words<const F extends readonly string[]>(
   return Object.fromEntries(fields.map((k, i) => [k, values[i]!])) as Record<F[number], number>;
 }
 
+/** `DKRT_BOOT` is `BootSummary` (version 2, `runtime/core/abi/src/resident/boot_summary.rs`): the fields after `uiReached`, in words from its start. */
+const BS_CORE_CAUSE = 10 * 4;
+const BS_STABLE = 11 * 4;
+const BS_RELOADS = 13 * 4;
+const BS_SETTLED = 20 * 4;
+/** A module's `ModuleEntry` (`runtime/core/abi/src/module/entry.rs`): the magic ("MREC") first, the row at 120: `result`, `detail[2]`, the path hash, `needs`, the name, the state byte at 176. */
+const ENTRY_MAGIC = 0x4d524543;
+const ENTRY_ROW = { result: 120, detail: 124, state: 176 };
+const E_SAFE_MODE = -44;
+const E_NOMEM = -8;
+const STATE_SELECTED = 0;
+const STATE_FAILED = 6;
+const STATE_SKIPPED = 7;
+
+/** One module's row of the boot report, as `LOADS` shows it. */
+interface BootRow {
+  result: number;
+  state: number;
+  detail: [number, number];
+}
+
+/** The rows of `LoadsView` (`runtime/core/abi/src/state/loads.rs`) read from guest memory: the entry of each index through `DKRT_INDEX`, else SKIPPED in a safe boot, FAILED with `E_NOMEM` once the boot loop is over, else SELECTED. */
+async function bootRows(
+  session: Session,
+  plan: RuntimePlan,
+  count: number,
+  safe: boolean,
+  settled: boolean,
+): Promise<BootRow[]> {
+  const index = planSymbol(plan, 'DKRT_INDEX');
+  const rows: BootRow[] = [];
+  for (let k = 0; k < BOOT_ROWS; k++) {
+    const at = await word(session, index + 4 * k);
+    const live = at !== 0 && (await word(session, at)) === ENTRY_MAGIC;
+    if (k >= count) rows.push({ result: 0, state: STATE_SELECTED, detail: [0, 0] });
+    else if (live) {
+      rows.push({
+        result: (await word(session, at + ENTRY_ROW.result)) | 0,
+        state: (await word(session, at + ENTRY_ROW.state)) >>> 24,
+        detail: [await word(session, at + ENTRY_ROW.detail), await word(session, at + ENTRY_ROW.detail + 4)],
+      });
+    } else if (safe) rows.push({ result: E_SAFE_MODE, state: STATE_SKIPPED, detail: [0, 0] });
+    else if (settled) rows.push({ result: E_NOMEM, state: STATE_FAILED, detail: [0, 0] });
+    else rows.push({ result: 0, state: STATE_SELECTED, detail: [0, 0] });
+  }
+  return rows;
+}
+
 /** `DKRT_BOOT`: the boot's fields, per-module results (signed, `results` has `count` of them), `coreCause` (CORE_*, 0 when the boot is not core-only; the word that was `dsp_wait`) and `stable`. */
 export async function bootInfo(session: Session, plan: RuntimePlan) {
   const d = await words(session, plan, 'DKRT_BOOT', BI_FIELDS);
-  const base = planSymbol(plan, 'DKRT_BOOT') + 4 * BI_FIELDS.length;
-  const tail = await Promise.all(Array.from({ length: BOOT_ROWS + 2 }, (_, i) => word(session, base + 4 * i)));
-  const allResults = tail.slice(0, BOOT_ROWS).map((v) => v | 0);
-  // after `needs` (BOOT_ROWS * NEEDS_LEN bytes at offset 80 of DkrtBootInfo, runtime/core/abi.toml): `states[BOOT_ROWS]` (bytes), `detail[BOOT_ROWS][2]`
-  const statesAt = planSymbol(plan, 'DKRT_BOOT') + BI_STATES_AT;
-  const stateWords = await Promise.all([0, 1].map((i) => word(session, statesAt + 4 * i)));
-  const states = Array.from({ length: BOOT_ROWS }, (_, i) => (stateWords[i >> 2]! >>> (24 - 8 * (i & 3))) & 255);
-  const detailWords = await Promise.all(
-    Array.from({ length: BOOT_ROWS * 2 }, (_, i) => word(session, statesAt + 8 + 4 * i)),
+  const boot = planSymbol(plan, 'DKRT_BOOT');
+  const [coreCause, stable, settled] = await Promise.all(
+    [BS_CORE_CAUSE, BS_STABLE, BS_SETTLED].map((at) => word(session, boot + at)),
   );
-  const detail = Array.from(
-    { length: BOOT_ROWS },
-    (_, i) => [detailWords[2 * i]!, detailWords[2 * i + 1]!] as [number, number],
-  );
+  const rows = await bootRows(session, plan, d.count, d.safe !== 0, settled !== 0);
   return {
     ...d,
-    results: allResults.slice(0, d.count),
-    allResults,
+    results: rows.map((r) => r.result).slice(0, d.count),
+    allResults: rows.map((r) => r.result),
     /** The state of each selected module (`[load.state]`: `STATE_NAME[n]`). */
-    states: states.slice(0, d.count),
-    /** What the plan refused each module on (`DkrtBootInfo.detail`). */
-    detail: detail.slice(0, d.count),
-    coreCause: tail[BOOT_ROWS]!,
-    stable: tail[BOOT_ROWS + 1]!,
+    states: rows.map((r) => r.state).slice(0, d.count),
+    /** What the plan refused each module on (the row's `detail`). */
+    detail: rows.map((r) => r.detail).slice(0, d.count),
+    coreCause: coreCause!,
+    stable: stable!,
     reasonName: SAFE_NAMES[d.reason] ?? '?',
   };
 }
 
-/** The offset of `DkrtBootInfo.reloads` (asserted by `dkrt.h`): the count of live jobs that finished since the boot. */
-const BI_RELOADS_AT = 252;
+/** The offset of `BootSummary.reloads` in `DKRT_BOOT`: the count of live jobs that finished since the boot. */
+export const BOOT_RELOADS_AT = BS_RELOADS;
 
-/** `DkrtBootInfo.reloads`: moves when a live job finished. */
+/** `BootSummary.reloads`: moves when a live job finished. */
 export async function bootReloads(session: Session, plan: RuntimePlan): Promise<number> {
-  return word(session, planSymbol(plan, 'DKRT_BOOT') + BI_RELOADS_AT);
+  return word(session, planSymbol(plan, 'DKRT_BOOT') + BOOT_RELOADS_AT);
 }
-
-/** The offset of `DkrtBootInfo.states` (after the 10 words before `results`, the results, core_cause, stable and `needs`; asserted by `abi.toml`'s layout check). */
-const BI_STATES_AT = 176;
 
 /** The states of a module that has not finished its load: not planned, planned, `init` running, or the DSP part still going (`[load.state]`). */
 const UNSETTLED_STATES = new Set(['SELECTED', 'PLANNED', 'INIT', 'DSP_LOADING']);

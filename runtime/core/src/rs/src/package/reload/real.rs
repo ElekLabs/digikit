@@ -173,7 +173,7 @@ impl Ops for RealOps {
             Target::Service(rec) => {
                 crate::package::lifecycle::get().is_some_and(|rt| rt.closure_menu_built(rec))
             }
-            Target::Module(rec) => crate::package::resident::state::menus_held(rec),
+            Target::Module(rec) => crate::package::records::menus_held(rec),
         }
     }
     unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> i32 {
@@ -199,11 +199,20 @@ impl Ops for RealOps {
         crate::package::resident::boot::begin_live(k);
     }
     unsafe fn load(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32 {
+        // the row the index has now (`begin_load` made it INIT): a load that fails after it replaced its record leaves none, and the failure is the row's end state
+        let prior = crate::package::records::index()
+            .get(k)
+            .map(|r| *r.entry().row());
         let r = match crate::package::lifecycle::get() {
             Some(rt) if op == LIVE_LOAD => rt.live_load(k, path),
             Some(rt) => rt.reload_load(rec, path),
             None => dkrt_sdk::E_NOT_FOUND,
         };
+        if r != dkrt_sdk::OK && r != dkrt_sdk::LOADING {
+            if let (Some(row), None) = (prior, crate::package::records::index().get(k)) {
+                let _ = crate::package::loader::keep_row(k, &row);
+            }
+        }
         crate::package::resident::boot::account_load(
             k,
             path,
@@ -214,18 +223,21 @@ impl Ops for RealOps {
         r
     }
     unsafe fn unloaded(&mut self, k: usize) {
+        // the row went UNLOADED when the module's block was freed (`Loader::keep_unloaded`)
         crate::package::loader::retire_index(k);
-        crate::package::resident::boot::unloaded(k);
     }
     unsafe fn retire(&mut self, k: usize) {
         crate::package::loader::retire_index(k);
-        crate::package::resident::boot::restore_live(k);
     }
     unsafe fn dsp_result(&mut self, k: usize) -> Option<i32> {
-        let b = crate::package::resident::boot::info();
-        let s = b.states[k];
+        let Some(record) = crate::package::records::index().get(k) else {
+            // the module is gone and left no record: nothing can say how its DSP part ended
+            return Some(dkrt_sdk::E_NOMEM);
+        };
+        let row = record.entry().row();
+        let s = row.state();
         if s == dkrt_sdk::STATE_ACTIVE || s == dkrt_sdk::STATE_FAILED {
-            Some(b.results[k])
+            Some(row.result())
         } else {
             None
         }

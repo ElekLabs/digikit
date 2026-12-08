@@ -141,7 +141,7 @@ test('session: info with caps, list in pages, modules, capacity, read, verify, s
   await s.select(['modules/a.dkm', 'modules/c.dkm']);
   assert.deepEqual(dev.selection, ['modules/a.dkm', 'modules/c.dkm']);
   await assert.rejects(s.verify('modules/none.dkm'), (e) => e instanceof DkError && e.status === 'E_NOFILE');
-  await assert.rejects(s.select(Array(9).fill('modules/x.dkm')), /at most 8/);
+  await assert.rejects(s.select(Array(65).fill('modules/x.dkm')), /at most 64/);
 });
 
 test('session: a timeout sends the request again; upload in chunks with progress, a repeated DATA, E_HASH', async () => {

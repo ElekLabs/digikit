@@ -2,12 +2,11 @@
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Query, Records};
-use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::{E_NOT_FOUND, OK};
 use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::records::SAMPLES;
-use dkrt_test_support::FakeCore;
+use dkrt_test_support::{FakeCore, SettleBacking};
 
 mod support;
 
@@ -52,7 +51,8 @@ fn list(lfo: &Lfo, core: &FakeCore, kind: u16) -> Vec<(u32, u16, u8, [u8; 4])> {
 fn the_list_has_each_kept_shape_by_wave_number_with_the_module_that_keeps_it() {
     let core = support::core_with_waves(8);
     let mut lfo = *dkrt_test_support::start_boxed::<Lfo>(&core).unwrap();
-    let mut sel = SettleCtx::new();
+    let mut backing = SettleBacking::new();
+    let mut sel = backing.ctx();
     sel.count = 2;
     core.set_keys(0, SERVICE_LFO_SHAPE, KIND_LFO_SHAPE, &[KEY_A]);
     core.set_keys(1, SERVICE_LFO_SHAPE, KIND_LFO_SHAPE, &[KEY_B]);

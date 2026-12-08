@@ -200,7 +200,7 @@ impl Engine {
             if !self
                 .audio_for_base(base)
                 .or_else(|| self.audio().cloned())
-                .is_some_and(|a| !a.zero)
+                .is_some_and(|a| !a.without_engine())
             {
                 return Err(EngineError::bad_params(
                     "initial_buttons requires configured coupled audio",

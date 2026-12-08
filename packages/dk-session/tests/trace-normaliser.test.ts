@@ -153,3 +153,23 @@ test('directory mode names the file after the test file and the device', () => {
   );
   assert.equal(traceFileName(undefined, root, undefined), 'trace--nodev.ndjson');
 });
+
+// INFO reply: 29 bytes of header, caps word (no FW_ID), up to byte 45, 32 card bytes, then the boot report DKB1 seq counter reason core_cause stable ...
+const infoReply = (boot: { reason?: number; stable?: number } | null): string => {
+  const w = (n: number): string => n.toString(16).padStart(8, '0');
+  const head = '00'.repeat(29) + w(0) + '00'.repeat(45 - 33) + '00'.repeat(32);
+  if (!boot) return head;
+  return head + ['444b4231', w(1), w(2), w(boot.reason ?? 0), w(0), w(boot.stable ?? 0), w(0), w(0)].join('');
+};
+const info = (reply: string): TraceRecord[] => [
+  rec('mark', { test: 't' }),
+  rec('req', { cmd: CMD.INFO, status: 0, body: '', reply }),
+];
+
+test('INFO boot report: the stable flag is ignored, the other words and a reply without a report are compared', () => {
+  assert.equal(compareTraces(info(infoReply({ stable: 0 })), info(infoReply({ stable: 1 }))), null);
+  assert.notEqual(compareTraces(info(infoReply({ reason: 1 })), info(infoReply({ reason: 2 }))), null);
+  assert.deepEqual(normaliseTrace(info(infoReply(null)))[0]!.lines, [
+    `req 0x1 status 0 body  reply ${infoReply(null)}`,
+  ]);
+});
