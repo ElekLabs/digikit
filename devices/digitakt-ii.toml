@@ -201,7 +201,7 @@ span_clock_hz = 132000000
 
 # The runtime's per-type limits (docs/design/module-sdk.md 11.5 D8); generated into the runtime constants by `patchkit gen`.
 [limits]
-modules = 8
+modules = 64
 machine_rows = 8
 arena_bytes = 524288
 stage_bytes = 131072

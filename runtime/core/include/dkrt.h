@@ -31,8 +31,8 @@
 #define DKRT_LIVE_RELOAD 3
 /* Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX). */
 #define DKRT_POOL_MAX 64
-/* Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value. */
-#define DKRT_CLAIM_MAX 128
+/* Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin. */
+#define DKRT_CLAIM_MAX 256
 /* The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
 #define DKRT_ARENA_BYTES 524288
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). */
@@ -157,12 +157,12 @@
 #define DKRT_FIT_BRIEF 32
 /* Bytes of DkrtFitRow.mem, with the NUL. */
 #define DKRT_FIT_MEM 8
-/* Paths of the saved selection in the v1 card format ([limits.max] modules of sdk/sdk.toml). */
+/* Paths of the saved selection in the v1 card format ([limits.format] sel_v1_paths of sdk/sdk.toml). */
 #define DKRT_SEL_V1_PATHS 8
 /* Paths a saved selection holds in all: the first DKRT_SEL_V1_PATHS in the head record, the rest in a tail file ([limits.max] selection_paths of sdk/sdk.toml). */
 #define DKRT_SEL_CEIL 64
 /* Rows of the boot info: one per selected module, by selection index. */
-#define DKRT_BOOT_ROWS 8
+#define DKRT_BOOT_ROWS 64
 
 /* Ids of the host directory (`DKRT_HOST_DIR`): the package statics that host tools read, by id. */
 /* DKRT_DSP: the DSP loader's state (`DspState`); the module ranges in the DSP area are DSP_RANGES. */
@@ -299,6 +299,7 @@
 #define DKRT_LIMIT_PHYSICAL 1
 #define DKRT_LIMIT_BUDGET 2
 #define DKRT_LIMIT_SLOTS 3
+#define DKRT_LIMIT_INTERNAL 4
 
 /* The owner hash of the core pools (DkrtPool.owner, DkrtClaim.owner). */
 #define DKRT_OWNER_CORE 0xdd5e607eu
@@ -702,7 +703,7 @@ _Static_assert(sizeof(DkrtSelection) == 456, "DkrtSelection size");
 _Static_assert(offsetof(DkrtSelection, count) == 0, "DkrtSelection.count");
 _Static_assert(offsetof(DkrtSelection, flags) == 4, "DkrtSelection.flags");
 _Static_assert(offsetof(DkrtSelection, paths) == 8, "DkrtSelection.paths");
-_Static_assert(sizeof(DkrtBootInfo) == 280, "DkrtBootInfo size");
+_Static_assert(sizeof(DkrtBootInfo) == 1680, "DkrtBootInfo size");
 _Static_assert(offsetof(DkrtBootInfo, magic) == 0, "DkrtBootInfo.magic");
 _Static_assert(offsetof(DkrtBootInfo, version) == 4, "DkrtBootInfo.version");
 _Static_assert(offsetof(DkrtBootInfo, safe) == 8, "DkrtBootInfo.safe");
@@ -714,19 +715,19 @@ _Static_assert(offsetof(DkrtBootInfo, count) == 28, "DkrtBootInfo.count");
 _Static_assert(offsetof(DkrtBootInfo, loaded) == 32, "DkrtBootInfo.loaded");
 _Static_assert(offsetof(DkrtBootInfo, ui_reached) == 36, "DkrtBootInfo.ui_reached");
 _Static_assert(offsetof(DkrtBootInfo, results) == 40, "DkrtBootInfo.results");
-_Static_assert(offsetof(DkrtBootInfo, core_cause) == 72, "DkrtBootInfo.core_cause");
-_Static_assert(offsetof(DkrtBootInfo, stable) == 76, "DkrtBootInfo.stable");
-_Static_assert(offsetof(DkrtBootInfo, needs) == 80, "DkrtBootInfo.needs");
-_Static_assert(offsetof(DkrtBootInfo, states) == 176, "DkrtBootInfo.states");
-_Static_assert(offsetof(DkrtBootInfo, detail) == 184, "DkrtBootInfo.detail");
-_Static_assert(offsetof(DkrtBootInfo, unloads) == 248, "DkrtBootInfo.unloads");
-_Static_assert(offsetof(DkrtBootInfo, reloads) == 252, "DkrtBootInfo.reloads");
-_Static_assert(offsetof(DkrtBootInfo, memory_damaged) == 256, "DkrtBootInfo.memory_damaged");
-_Static_assert(offsetof(DkrtBootInfo, package_block_bytes) == 260, "DkrtBootInfo.package_block_bytes");
-_Static_assert(offsetof(DkrtBootInfo, memory_on_heap) == 264, "DkrtBootInfo.memory_on_heap");
-_Static_assert(offsetof(DkrtBootInfo, heap_total) == 268, "DkrtBootInfo.heap_total");
-_Static_assert(offsetof(DkrtBootInfo, heap_free) == 272, "DkrtBootInfo.heap_free");
-_Static_assert(offsetof(DkrtBootInfo, heap_largest) == 276, "DkrtBootInfo.heap_largest");
+_Static_assert(offsetof(DkrtBootInfo, core_cause) == 296, "DkrtBootInfo.core_cause");
+_Static_assert(offsetof(DkrtBootInfo, stable) == 300, "DkrtBootInfo.stable");
+_Static_assert(offsetof(DkrtBootInfo, needs) == 304, "DkrtBootInfo.needs");
+_Static_assert(offsetof(DkrtBootInfo, states) == 1072, "DkrtBootInfo.states");
+_Static_assert(offsetof(DkrtBootInfo, detail) == 1136, "DkrtBootInfo.detail");
+_Static_assert(offsetof(DkrtBootInfo, unloads) == 1648, "DkrtBootInfo.unloads");
+_Static_assert(offsetof(DkrtBootInfo, reloads) == 1652, "DkrtBootInfo.reloads");
+_Static_assert(offsetof(DkrtBootInfo, memory_damaged) == 1656, "DkrtBootInfo.memory_damaged");
+_Static_assert(offsetof(DkrtBootInfo, package_block_bytes) == 1660, "DkrtBootInfo.package_block_bytes");
+_Static_assert(offsetof(DkrtBootInfo, memory_on_heap) == 1664, "DkrtBootInfo.memory_on_heap");
+_Static_assert(offsetof(DkrtBootInfo, heap_total) == 1668, "DkrtBootInfo.heap_total");
+_Static_assert(offsetof(DkrtBootInfo, heap_free) == 1672, "DkrtBootInfo.heap_free");
+_Static_assert(offsetof(DkrtBootInfo, heap_largest) == 1676, "DkrtBootInfo.heap_largest");
 _Static_assert(sizeof(DkrtDiag) == 172, "DkrtDiag size");
 _Static_assert(offsetof(DkrtDiag, magic) == 0, "DkrtDiag.magic");
 _Static_assert(offsetof(DkrtDiag, version) == 4, "DkrtDiag.version");

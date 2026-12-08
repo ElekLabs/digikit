@@ -8,27 +8,49 @@ import { connect, RpcError, spawnDaemon, type EmuEvent } from '../src/index.ts';
 
 type Handler = (method: string, params: any, reply: (msg: object) => void) => void;
 
-async function fakeServer(handler: Handler) {
+/**
+ * `serial` models the daemon: a connection's next request line is read only after the previous one was answered. `connections`
+ * lists the methods each connection received, in order.
+ */
+async function fakeServer(handler: Handler, { serial = false }: { serial?: boolean } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-ts-'));
   const sock = path.join(dir, 't.sock');
+  const connections: string[][] = [];
   const server = net.createServer((conn) => {
+    const seen: string[] = [];
+    connections.push(seen);
+    const lines: string[] = [];
     let buf = '';
+    let busy = false;
+    const next = () => {
+      while (!busy && lines.length > 0) {
+        const req = JSON.parse(lines.shift() as string);
+        seen.push(req.method);
+        busy = serial;
+        const reply = (msg: object) => {
+          conn.write(`${JSON.stringify({ jsonrpc: '2.0', id: req.id, ...msg })}\n`);
+          busy = false;
+          next();
+        };
+        if (req.method === 'hello') reply({ result: { schema_version: 1 } });
+        else handler(req.method, req.params, reply);
+      }
+    };
     conn.setEncoding('utf8');
     conn.on('data', (chunk: string) => {
       buf += chunk;
       let nl: number;
       while ((nl = buf.indexOf('\n')) >= 0) {
-        const req = JSON.parse(buf.slice(0, nl));
+        lines.push(buf.slice(0, nl));
         buf = buf.slice(nl + 1);
-        const reply = (msg: object) => conn.write(`${JSON.stringify(msg)}\n`);
-        if (req.method === 'hello') reply({ jsonrpc: '2.0', id: req.id, result: { schema_version: 1 } });
-        else handler(req.method, req.params, (m) => reply({ jsonrpc: '2.0', id: req.id, ...m }));
       }
+      next();
     });
   });
   await new Promise<void>((r) => server.listen(sock, r));
   return {
     sock,
+    connections,
     close: () => {
       server.close();
       fs.rmSync(dir, { recursive: true, force: true });
@@ -194,4 +216,40 @@ test('spawnDaemon ties the daemon to its parent unless told not to', async () =>
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('watchStatus and cancelJob are answered on a second connection while a step is pending', async () => {
+  // A step holds every request behind it on its own connection, as in the daemon.
+  const held: Array<(msg: object) => void> = [];
+  const srv = await fakeServer(
+    (method, _params, reply) => {
+      if (method === 'step') held.push(reply);
+      else if (method === 'job.cancel') {
+        for (const release of held) release({ error: { code: 7, message: 'cancelled' } });
+        reply({ result: {} });
+      } else reply({ result: { epoch: 1, elapsed: 5 } });
+    },
+    { serial: true },
+  );
+  const c = await connect(srv.sock);
+  const stepped = assert.rejects(c.step(1_000_000), (e: unknown) => e instanceof RpcError && e.code === 7);
+  assert.deepEqual(await c.watchStatus(), { epoch: 1, elapsed: 5 });
+  await c.cancelJob();
+  await stepped;
+  assert.deepEqual(srv.connections, [
+    ['hello', 'step'],
+    ['hello', 'status', 'job.cancel'],
+  ]);
+  c.close();
+  srv.close();
+});
+
+test('after close, watchStatus and cancelJob reject without opening a connection', async () => {
+  const srv = await fakeServer((_m, _p, reply) => reply({ result: { epoch: 1 } }));
+  const c = await connect(srv.sock);
+  c.close();
+  await assert.rejects(c.watchStatus());
+  await assert.rejects(c.cancelJob());
+  assert.equal(srv.connections.length, 1);
+  srv.close();
 });

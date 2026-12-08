@@ -27,6 +27,31 @@ pub(crate) unsafe fn selection_set(sel: *const DkrtSelection) -> i32 {
 }
 
 #[inline(always)]
+pub(crate) unsafe fn selection_count() -> i32 {
+    (table().exports.selection_count)()
+}
+
+#[inline(always)]
+pub(crate) unsafe fn selection_path(index: u32, out: *mut u8) -> i32 {
+    (table().exports.selection_path)(index, out)
+}
+
+#[inline(always)]
+pub(crate) unsafe fn selection_begin(flags: u32) -> i32 {
+    (table().exports.selection_begin)(flags)
+}
+
+#[inline(always)]
+pub(crate) unsafe fn selection_add(path: *const u8) -> i32 {
+    (table().exports.selection_add)(path)
+}
+
+#[inline(always)]
+pub(crate) unsafe fn selection_commit() -> i32 {
+    (table().exports.selection_commit)()
+}
+
+#[inline(always)]
 pub(crate) unsafe fn restart() -> i32 {
     (table().exports.restart)()
 }

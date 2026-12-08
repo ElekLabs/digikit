@@ -11,6 +11,7 @@ use crate::package::loader::{Images, Loader, PhaseKind, ProcessorEvent, Registry
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::boot_path::path_hash;
+use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
@@ -52,6 +53,10 @@ pub struct Rt<P: PackagePlatform, M: Images, R: Registry> {
     /// What the log last said about the pending take-down that `dsp_step` retries every pass.
     watch: PendingWatch,
 }
+
+/// The boot report's rows (`report_boot`): 60 bytes each, 3.8 KB at the ceiling, which the boot task's stack does not carry. The one boot fills it once; `keep_rows` hands the
+/// rows to the modules' entries.
+static mut REPORT_ROWS: BootRows = BootRows::new();
 
 /// A DSP part's take-down that waits for a busy restore (`Rt::take_down_dsp`): the record, its boot index, the failure code, the passes spent, and whether the load in flight
 /// (`in_flight`) or a queued one (`!in_flight`) is the one taken down.
@@ -225,11 +230,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// # Safety
     /// As for `init`; the boot hook's task, once per boot, after `read_tables` and `loader::find_providers`.
     #[inline(never)]
-    pub unsafe fn boot(&mut self, rec: &Record) {
-        let count = (rec.count as usize).min(BOOT_ROWS);
+    pub unsafe fn boot(&mut self, selection: &BootPaths) {
+        let count = selection.count().min(BOOT_ROWS);
         let mut paths = [None; REC_CEIL];
         for k in 0..count.min(REC_CEIL) {
-            paths[k] = Some(rec.paths[k].as_ptr());
+            paths[k] = selection.path(k);
         }
         let op = self.next_op();
         self.enter_op(op);
@@ -271,8 +276,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 }
             }
         }
-        let rows = self.report_boot(rec, report);
-        self.keep_rows(rec, &rows);
+        let rows = self.report_boot(selection, report);
+        self.keep_rows(selection, rows);
         crate::package::boot_idx::set(u32::MAX);
         self.leave_op();
     }
@@ -319,11 +324,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     #[inline(never)]
     unsafe fn report_boot(
         &mut self,
-        rec: &Record,
+        selection: &BootPaths,
         report: Result<OperationReport, LifecycleError>,
-    ) -> BootRows {
-        let mut rows = BootRows::new();
-        let count = (rec.count as usize).min(BOOT_ROWS);
+    ) -> &'static mut BootRows {
+        let rows = &mut *addr_of_mut!(REPORT_ROWS);
+        rows.reset();
+        let count = selection.count().min(BOOT_ROWS);
         let empty = OperationReport::default();
         let (report, failed) = match &report {
             Ok(r) => (r, None),
@@ -393,7 +399,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 verdicts[k] = self.verdict_of(PackageId(k as u8), &why);
             }
             if let Some(row) = rows.row_mut(k) {
-                row.set_boot_path(path_hash(rec.paths[k].as_ptr()));
+                row.set_boot_path(path_hash(selection.path(k).unwrap_or(core::ptr::null())));
             }
             rows.planned(k, verdicts[k]);
         }
@@ -429,11 +435,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 if res == E_IMPORT && missing[0] != 0 {
                     row.set_needs(&missing);
                 }
-                row.set_name(path_leaf(rec.paths[k].as_ptr()));
+                row.set_name(path_leaf(selection.path(k).unwrap_or(core::ptr::null())));
             }
             crate::package::resident::boot::report_module(
                 k,
-                rec.paths[k].as_ptr(),
+                selection.path(k).unwrap_or(core::ptr::null()),
                 res,
                 &missing,
                 &l.captured_name(k),
@@ -445,8 +451,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// The pass after the boot's report: each module of the selection gets its row in its record (`Loader::keep_row`): a loaded module's own, the image-less record of one that
     /// did not load. Done once the loop is over, so the small blocks do not sit between the modules' own in the arena. A module the arena has no room for here shows FAILED with
     /// `E_NOMEM` (`LoadsView`) and keeps its own load status in the log only, with a lifecycle event of its place step.
-    unsafe fn keep_rows(&mut self, rec: &Record, rows: &BootRows) {
-        let count = (rec.count as usize).min(BOOT_ROWS).min(REC_CEIL);
+    unsafe fn keep_rows(&mut self, selection: &BootPaths, rows: &BootRows) {
+        let count = selection.count().min(BOOT_ROWS).min(REC_CEIL);
         for k in 0..count {
             let Some(row) = rows.row(k) else {
                 continue;
@@ -458,7 +464,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                     dkrt_lifecycle::Phase::End,
                     dkrt_lifecycle::Step::Place,
                     PackageId(k as u8),
-                    super::trace::stem_hash(rec.paths[k].as_ptr()),
+                    super::trace::stem_hash(selection.path(k).unwrap_or(core::ptr::null())),
                     E_NOMEM,
                     0,
                 );
@@ -958,12 +964,12 @@ mod device {
     }
 
     /// Start the lifecycle in its place and run the boot's load (once per boot).
-    pub unsafe fn boot(rec: &Record) {
+    pub unsafe fn boot(selection: &BootPaths) {
         // the platform tables of the image (its descriptors) are bound before the first service starts; an image without them, or a descriptor that is refused, leaves every table verb at `E_MISSING`
         let _ = crate::package::tables::boot();
         start(crate::package::loader::real());
         if let Some(rt) = get() {
-            rt.boot(rec);
+            rt.boot(selection);
         }
     }
 }

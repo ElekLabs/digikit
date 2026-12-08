@@ -10,7 +10,7 @@ import { parseBootReport, type DkBootReport } from './boot-report.ts';
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
 import { decodePoolPage, poolOf, type PoolEntry } from './pools.ts';
-import { decodeModulesPage, OLD_MODULES } from './modules-reply.ts';
+import { decodeModulesPage, MODULES_FLAG, OLD_MODULES } from './modules-reply.ts';
 import {
   CAP as GCAP,
   CMD as GCMD,
@@ -24,7 +24,7 @@ import {
   SERVICE_CMD,
   STATUS as GSTATUS,
 } from './gen_proto.ts';
-import { parseLoads, type ModuleState } from './loads.ts';
+import { parseLoads, parseLoadsPage, type ModuleState } from './loads.ts';
 import type { LoadFailure } from './runtime-log.ts';
 import { LogCursor } from './runtime-events.ts';
 import { BOOT_WAIT_MS, DEFAULT_HANG_MS, WALL_POLL_MS, poll, stuckGuard, wallClock, type Clock } from './waits.ts';
@@ -1462,11 +1462,14 @@ export class DkSession {
     const caps = this.lastCaps !== undefined ? this.lastCaps : (await this.info(quick)).caps;
     if (caps === null || ((caps >>> GCAP.MODULE_SECTIONS) & 1) === 0)
       throw new DkError({ error: OLD_MODULES, kind: 'request' });
+    // a device with PAGED_LISTS has more than eight module records: ask for the kinds form, which lists all of them (the old form stops at eight)
+    const kinds = ((caps >>> GCAP.PAGED_LISTS) & 1) !== 0;
+    const flags = kinds ? MODULES_FLAG.KINDS : 0;
     const out: DkModule[] = [];
     let start = 0;
     for (;;) {
-      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start), quick);
-      const { total, modules } = decodeModulesPage(b, caps);
+      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, flags), quick);
+      const { total, modules } = decodeModulesPage(b, caps, kinds);
       for (const m of modules) {
         out.push(m);
         start = m.index + 1;
@@ -1484,12 +1487,14 @@ export class DkSession {
     const caps = this.lastCaps !== undefined ? this.lastCaps : (await this.info(quick)).caps;
     if (caps === null || ((caps >>> GCAP.SERVICE_LIST) & 1) === 0)
       return { modules: await this.modules(quick), services: null };
+    const kinds = ((caps >>> GCAP.PAGED_LISTS) & 1) !== 0;
+    const flags = MODULES_FLAG.SERVICES | (kinds ? MODULES_FLAG.KINDS : 0);
     const modules: DkModule[] = [];
     const services: DkService[] = [];
     let start = 0;
     for (;;) {
-      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, 1), quick);
-      const page = decodeModulesPage(b, caps);
+      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, flags), quick);
+      const page = decodeModulesPage(b, caps, kinds);
       modules.push(...page.modules);
       services.push(...page.services);
       const last = [...page.modules, ...page.services].at(-1);
@@ -1521,10 +1526,19 @@ export class DkSession {
 
   /**
    * LOADS (runtime 0.5.11; version 2 with the module states): every module of the last boot's selection with its state, load code and, for a refusal, the
-   * plan's detail words, from the runtime's own record (no debug module needed). `parseLoads` reads version 1 and 2.
+   * plan's detail words, from the runtime's own record (no debug module needed). With PAGED_LISTS every page of version 3 is read, so a selection of any length
+   * is complete; without it `parseLoads` reads version 1 and 2 (at most eight modules).
    */
   async loadStates(): Promise<ModuleState[]> {
-    return parseLoads(await this.ok(GCMD.LOADS, 'loads'));
+    const caps = this.lastCaps !== undefined ? this.lastCaps : (await this.info()).caps;
+    // without PAGED_LISTS the reply is version 2 (the first eight modules) or older and has no paging
+    if (caps === null || ((caps >>> GCAP.PAGED_LISTS) & 1) === 0) return parseLoads(await this.ok(GCMD.LOADS, 'loads'));
+    const out: ModuleState[] = [];
+    for (;;) {
+      const page = parseLoadsPage(await this.ok(GCMD.LOADS, 'loads', Uint8Array.of(out.length)));
+      out.push(...page.states);
+      if (page.states.length === 0 || out.length >= page.total) return out;
+    }
   }
 
   /**

@@ -465,12 +465,17 @@ class Uploader:
             raise UploadError(0, modules_reply.OLD_MODULES)
         if services and not has_cap(info, "SERVICE_LIST"):
             raise UploadError(0, "the runtime does not list its services")
+        # a device with PAGED_LISTS has more than eight module records: the kinds form lists all of them (the old form stops at eight)
+        kinds = has_cap(info, "PAGED_LISTS")
+        flags = (modules_reply.FLAG_SERVICES if services else 0) | (
+            modules_reply.FLAG_KINDS if kinds else 0
+        )
         out: dict[str, Any] = {"modules": [], "services": []}
         start = 0
         while True:
-            body = bytes((start, 1)) if services else bytes((start,))
+            body = bytes((start, flags)) if flags else bytes((start,))
             page = modules_reply.decode_page(
-                self._ok(CMD_MODULES, "modules", body), info["caps"]
+                self._ok(CMD_MODULES, "modules", body), info["caps"], kinds
             )
             out.update(
                 {k: v for k, v in page.items() if k not in ("modules", "services")}

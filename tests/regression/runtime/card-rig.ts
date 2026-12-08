@@ -4,7 +4,14 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DkSession, EmuUsbTransport, frame, parseReply, steppedClock } from '@digi/dk-session';
 import { RpcError } from '@digi/control-client';
-import { PROGRESS_HANG_S, resolveInputs, type Device, type Session } from '@digi/test-support';
+import {
+  cancelJob,
+  PROGRESS_HANG_S,
+  resolveInputs,
+  stepWithProgress,
+  type Device,
+  type Session,
+} from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
 import { runtimeRig } from './rig/runtime-rig.ts';
@@ -376,7 +383,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
           });
         } else {
           if (steps >= maxSteps) throw new Error(`no reset within ${maxSteps * WAIT_RESET_STEP_INSNS} instructions`);
-          await client.step(WAIT_RESET_STEP_INSNS, { timeout_wall_s: 30 }).then(
+          await stepWithProgress(client, WAIT_RESET_STEP_INSNS).then(
             () => void steps++,
             (error) => {
               // The daemon refuses steps during a cold boot; a lost connection is not refused, it is the end.
@@ -393,8 +400,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
           if (ev.kind === 'firmware.loaded') {
             if (!ev.ok) throw new Error(`reset: the cold boot failed ${JSON.stringify(ev)}`);
             await client.watchdogConfig(session.options.stallMs ?? 1000);
-            for (let i = 0; i < 200 && !(await session.status()).cf.ready; i++)
-              await client.step(400_000, { timeout_wall_s: 30 });
+            for (let i = 0; i < 200 && !(await session.status()).cf.ready; i++) await stepWithProgress(client, 400_000);
             return;
           }
         }
@@ -425,9 +431,9 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         stepInstructions: 400_000,
       });
       const clock = steppedClock(
-        () => runtime.session.status(),
-        (instructions, limit) => runtime.session.client.call('step', { instructions, ...limit }),
-        { hangMs: PROGRESS_HANG_S * 1000 },
+        () => runtime.session.watchStatus(),
+        (instructions) => runtime.session.client.call('step', { instructions }),
+        { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(runtime.session.client) },
       );
       stepping = { dk: new DkSession(transport, { timeoutMs: 60_000, clock }), transport };
       return stepping.dk;

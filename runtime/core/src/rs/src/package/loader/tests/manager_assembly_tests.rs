@@ -465,7 +465,7 @@ fn the_boot_continues_with_the_rest_when_a_service_does_not_come_up_and_reports_
             file.1[0] ^= 0xff;
             let rec = boot_record(&[LOCAL_PING_USER.leaf, SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let info = crate::boot::info();
             assert_eq!(
                 crate::boot::rows().results[0],
@@ -526,7 +526,7 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
             );
             let rec = boot_record(&[LOCAL_PING_USER.leaf, LOCAL_PING_USER_B.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let service = id(REC_CEIL);
             assert_eq!(crate::boot::info().loaded, 2, "{}", dev.name);
             // the DSP part of the service waits in the DSP loader's queue and is given up (the path of a failed transfer, which takes the same closure down)
@@ -596,7 +596,7 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
             let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             assert!(
                 rt.manager().unwrap().live().contains(service),
@@ -668,7 +668,7 @@ fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_
             let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             dsp::ds().phase = dsp::PH_ROWS;
             dsp::ds().pending.rec = service.0 as u32;
@@ -726,7 +726,7 @@ fn a_dsp_part_that_fails_while_a_queued_take_down_is_pending_waits_and_does_not_
             let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             // the queued DSP load of the service is given up while a restore is busy: nothing is in flight, the take-down stays pending
             dsp::ds().nwait = 1;
@@ -793,7 +793,7 @@ fn the_live_jobs_steps_unload_a_module_and_load_it_again_and_another_with_the_se
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let service = id(REC_CEIL);
             assert!(
                 rt.manager().unwrap().live().contains(service)
@@ -910,7 +910,7 @@ fn a_service_reload_runs_the_new_file_and_the_consumer_binds_to_its_export() {
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             let hash = dkheader::name_hash("local_ping_value");
             assert!(
@@ -1038,7 +1038,7 @@ fn a_service_reload_that_is_refused_before_the_take_down_leaves_both_up_and_a_me
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             let table = l.found.table(0).to_vec();
             // the new file is not on the card: refused with nothing changed
@@ -1083,7 +1083,7 @@ fn a_service_reload_is_refused_while_a_member_of_the_closure_holds_a_processor()
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(rt.closure_refusal(PROVIDER_BASE), None, "{}", dev.name);
             l.hold_processor_for_test(0);
             assert_eq!(
@@ -1115,7 +1115,7 @@ fn a_consumer_taken_down_with_its_service_keeps_its_processor_job_until_acknowle
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             l.hold_processor_for_test(0);
             crate::package::dsp::ds().nwait = 1;
             crate::package::dsp::col().waiting[0].rec = PROVIDER_BASE as u32;
@@ -1145,7 +1145,7 @@ fn a_service_reload_that_leaves_the_consumer_down_says_so_in_the_boot_record() {
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(
                 crate::boot::rows().states[0],
                 dkrt_sdk::STATE_ACTIVE,
@@ -1206,7 +1206,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let hash = dkheader::name_hash("local_ping_value");
             let v1 = l.exports.owned(hash).unwrap().0;
             let path = std::format!("services/{}.dks\0", LOCAL_PING.leaf).into_bytes();
@@ -1287,7 +1287,7 @@ fn the_live_job_reloads_a_service_file_with_its_consumer_and_refuses_a_closure_w
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let hash = dkheader::name_hash("local_ping_value");
             let path = std::format!("services/{}.dks\0", LOCAL_PING.leaf).into_bytes();
             l.m.files
@@ -1355,7 +1355,7 @@ fn a_busy_module_keeps_its_tick_and_stays_loaded_when_the_live_job_asks_the_mana
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             let tick = crate::package::entry::tick_of(0);
             // (a fixture without a tick still shows the record and the manager checks below)
@@ -1416,7 +1416,7 @@ fn the_live_plan_counts_a_service_the_boot_took_down_when_its_consumer_was_refus
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_ne!(
                 crate::boot::rows().results[0],
                 dkrt_sdk::OK,
@@ -1452,7 +1452,7 @@ fn a_refused_live_load_leaves_no_module_in_the_live_plan_and_frees_its_index() {
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             // the second module's file is damaged after the plan: its load is refused, as the old live load refused it, and index 1 is free again
             let path_b = std::format!("modules/{}.dkm\0", LOCAL_PING_USER_B.leaf).into_bytes();
             let file =
@@ -1495,7 +1495,7 @@ fn a_module_the_boot_refused_for_a_missing_service_loads_live_once_the_service_i
             file.1[0] ^= 0xff;
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(
                 crate::boot::rows().results[0],
                 dkrt_sdk::E_MISSING,
@@ -1535,7 +1535,7 @@ fn a_live_load_refused_before_anything_is_placed_logs_its_own_detail_and_not_tha
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             // what an earlier refusal of another package left in the loader
             l.missing = [7; dkrt_sdk::NEEDS_LEN];
             l.decl_diff = (1, 2);
@@ -1579,7 +1579,7 @@ fn a_live_load_finds_a_packed_service_on_the_card_that_the_boot_selection_did_no
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
             assert_eq!(
                 l.live_check_load(1, path.as_ptr()),
@@ -1626,7 +1626,7 @@ fn a_selected_file_that_is_not_on_the_card_is_reported_and_the_rest_of_the_selec
                 }
                 let rec = boot_record(&leaves);
                 let mut rt = Box::new(Rt::new(&mut l as *mut _));
-                rt.boot(&rec);
+                rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
                 let b = crate::boot::info();
                 assert_eq!(
                     crate::boot::rows().results[gone_k],
@@ -1670,7 +1670,7 @@ fn the_debug_module_loads_from_a_card_with_no_service_and_no_port_file() {
             l.find_providers(1);
             let rec = boot_record(&[DEBUG.leaf]);
             let mut rt = Box::new(Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(
                 crate::boot::rows().results[0],
                 dkrt_sdk::OK,
@@ -1694,7 +1694,7 @@ fn of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_t
             let (mut l, _plan) = planned(dev, &image, &[&LFO_SHAPE, &LFO_SHAPE], &SERVICES);
             let rec = boot_record(&[LFO_SHAPE.leaf, LFO_SHAPE.leaf]);
             let mut rt = Box::new(Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let b = crate::boot::info();
             assert_eq!(
                 [

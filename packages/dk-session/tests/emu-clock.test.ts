@@ -4,6 +4,8 @@ import {
   bootProgress,
   emulatedClock,
   emulatedProbe,
+  framesOf,
+  guardProgress,
   poll,
   steppedClock,
   INSNS_PER_MS,
@@ -198,24 +200,41 @@ test('steppedClock: a long pause is several bounded steps that sum to the exact 
   assert.equal(Math.max(...steps) < 2_000 * INSNS_PER_MS, true);
 });
 
-test('steppedClock: a step that never resolves fails the pause at the hang bound', async () => {
+/** Pause 100 ms on a stepped clock whose step rpc never returns; `statusAt(wall ms)` is what status shows then. */
+async function frozenStep(statusAt: (wall: number) => Promise<EmuStatus>, wallMs: number, hangMs: number) {
   vi.useFakeTimers();
   try {
+    const start = Date.now();
     const clock = steppedClock(
-      async () => ({ elapsed: 0 }),
+      () => statusAt(Date.now() - start),
       () => new Promise<never>(() => {}),
-      { hangMs: 5000 },
+      { hangMs },
     );
     const out = clock.pause(100).then(
       () => 'ok',
       (e: Error) => e,
     );
-    await vi.advanceTimersByTimeAsync(5000);
-    const error = await out;
-    assert.ok(error instanceof Error && /took over 5000 ms/.test(error.message), String(error));
+    await vi.advanceTimersByTimeAsync(wallMs);
+    return await Promise.race([out, Promise.resolve('pending')]);
   } finally {
     vi.useRealTimers();
   }
+}
+
+test('steppedClock: a step whose count stays frozen fails after the hang window with the last count', async () => {
+  const error = await frozenStep(async () => ({ elapsed: 7 * INSNS_PER_MS, cf: { icount: 99 } }), 8000, 5000);
+  assert.ok(error instanceof Error && /no progress for 5000 ms/.test(error.message), String(error));
+  assert.match((error as Error).message, /99/);
+});
+
+test('steppedClock: a status that never answers while the count is frozen fails the step', async () => {
+  const error = await frozenStep(() => new Promise<never>(() => {}), 8000, 5000);
+  assert.ok(error instanceof Error && /no progress for 5000 ms/.test(error.message), String(error));
+});
+
+test('steppedClock: a slow step that keeps advancing never fails, however long it takes', async () => {
+  const error = await frozenStep(async (wall) => ({ elapsed: wall * 10, cf: { icount: wall } }), 600_000, 5000);
+  assert.equal(error, 'pending');
 });
 
 test('bootProgress is true while a job runs and the clock or the job count moved, and for the look where the job ended', async () => {
@@ -234,4 +253,69 @@ test('bootProgress is true while a job runs and the clock or the job count moved
   assert.equal(await look(), true);
   status = { elapsed: 6 * INSNS_PER_MS }; // the clock runs on but nothing boots
   assert.equal(await look(), false);
+});
+
+test('guardProgress: a run that resolves returns its value and leaves no timer', async () => {
+  vi.useFakeTimers();
+  try {
+    const value = await guardProgress(
+      async () => ({ elapsed: 0 }),
+      async () => 42,
+      { hangMs: 5000 },
+    );
+    assert.equal(value, 42);
+    assert.equal(vi.getTimerCount(), 0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('guardProgress: a run that fails with its own error keeps that error', async () => {
+  await assert.rejects(
+    guardProgress(
+      async () => ({ elapsed: 0 }),
+      async () => {
+        throw new Error('rpc refused');
+      },
+    ),
+    /rpc refused/,
+  );
+});
+
+test('guardProgress: a status that never answers while the run resolves leaves no timer', async () => {
+  vi.useFakeTimers();
+  try {
+    let resolve!: (v: number) => void;
+    const run = new Promise<number>((r) => (resolve = r));
+    const guarded = guardProgress(
+      () => new Promise<never>(() => {}),
+      () => run,
+      { hangMs: 5000 },
+    );
+    await vi.advanceTimersByTimeAsync(2500); // the watch has asked for a status that never comes
+    resolve(7);
+    assert.equal(await guarded, 7);
+    assert.equal(vi.getTimerCount(), 0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('guardProgress: a stall cancels the job; the DSP frame measure sees a halted DSP behind a running ColdFire', async () => {
+  vi.useFakeTimers();
+  try {
+    let icount = 0;
+    let cancelled = 0;
+    const guarded = guardProgress(
+      async () => ({ cf: { icount: (icount += 1000) }, dsp_frames: 5 }),
+      () => new Promise<never>(() => {}),
+      { hangMs: 5000, measure: framesOf, cancel: async () => void (cancelled += 1) },
+    );
+    const failed = assert.rejects(guarded, /no progress/);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await failed;
+    assert.equal(cancelled, 1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

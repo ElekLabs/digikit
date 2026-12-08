@@ -3,6 +3,7 @@
 use crate::FakeCore;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::keys::KeysCopy;
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{
     ApplyCtx, CheckCtx, Claim, Declare, ModuleCommitCtx, Problem, RowWrite, SettleCtx, TableFault,
 };
@@ -35,7 +36,7 @@ pub trait Driver: Sized {
     unsafe fn remove(&self, core: &FakeCore, owner: u8);
     unsafe fn attribute(&self, core: &FakeCore, site: u32, id: u32) -> Option<usize>;
     unsafe fn diag(&self, core: &FakeCore, words: &[u32; DIAG_WORDS]);
-    unsafe fn table_check(&self, core: &FakeCore, used: u32, out: &mut TableFault) -> u32;
+    unsafe fn table_check(&self, core: &FakeCore, used: &RecordMask, out: &mut TableFault) -> u32;
     unsafe fn on_loaded(&self, core: &FakeCore, rec: usize);
     unsafe fn tick(&self, core: &FakeCore, phase: u32);
     unsafe fn scratch_bytes(&self, core: &FakeCore, keys: &KeysCopy) -> usize;

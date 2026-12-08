@@ -55,9 +55,9 @@ OK, E_NOT_FOUND, E_BAD_STORE, E_READ, E_SHA, E_FORMAT, E_RUNTIME, E_IMPORT = (
 E_NOMEM, E_INIT, E_LOADED = -8, -9, -10
 E_FORMAT_CMD, E_BOOT_ONLY, E_CONTRACT = -5, -45, -48
 SEL_MAGIC, SEL_VERSION, SEL_PATH = 0x444B534C, 1, 56
-# the card selection record's v1 paths and the rows of the boot info: both `modules` of sdk/sdk.toml [limits.max]
-SEL_V1_PATHS = pk_device.contract_max()["modules"]
-BOOT_ROWS = pk_device.contract_max()["modules"]
+# the card selection record's v1 paths (`[limits.format] sel_v1_paths`) and the rows of the boot info (`[limits.max] modules` of sdk/sdk.toml)
+SEL_V1_PATHS = pk_device.format_limits()["sel_v1_paths"]  # [limits.format]
+BOOT_ROWS = pk_device.contract_max()["modules"]  # [limits.max]
 BOOT_FIELDS = 10  # BootSummary words before `core_cause`
 BOOT_SUMMARY_WORDS = (
     21  # BootSummary, version 2 (runtime/core/abi/src/resident/boot_summary.rs)

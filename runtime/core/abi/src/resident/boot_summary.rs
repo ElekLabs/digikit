@@ -1,4 +1,4 @@
-//! `BootSummary`: the boot record the resident core keeps (`DKRT_BOOT`, version 2): what the boot found and decided, and the counters of the live jobs. It holds no per-module
+//! `BootSummary`: the boot record the resident core keeps (`DKRT_BOOT`, version 3): what the boot found and decided, and the counters of the live jobs. It holds no per-module
 //! row: a module's row is in its `ModuleEntry`, and `DkrtBootInfo` (the C view `dkrt_boot_info` fills, with the rows) is built from the entries. The fields before `loaded` and after
 //! `ui_reached` keep the order of `DkrtBootInfo` so that a reader of the scalars finds them in the same order.
 
@@ -61,7 +61,7 @@ impl BootSummary {
     pub const fn zero() -> BootSummary {
         BootSummary {
             magic: 0,
-            version: 2,
+            version: 3,
             safe: 0,
             reason: 0,
             counter: 0,

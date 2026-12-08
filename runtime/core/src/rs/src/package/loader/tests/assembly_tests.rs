@@ -1707,7 +1707,7 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
             let _dsp = dsp_env(*dev, &l, &plan);
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let lfo = lfo_package(&l, &plan).0 as usize;
             let path = "services/lfo.dks\0";
             assert_eq!(rt.refusal(lfo), None, "{}", dev.name);
@@ -1977,7 +1977,7 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
             let path = "modules/lfo-shape.dkm\0";
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(crate::boot::rows().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
@@ -2027,7 +2027,7 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
             let path = "modules/dyn-fx-gain.dkm\0";
             let rec = boot_record(&["dyn-fx-gain"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(crate::boot::rows().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
@@ -2081,7 +2081,7 @@ fn a_refused_boot_module_has_an_image_less_record_that_a_live_load_into_its_slot
             // the second module of the selection has no file on the card
             let rec = boot_record(&["lfo-shape", "ghost"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let b = crate::boot::info();
             assert_eq!(
                 (
@@ -2161,7 +2161,7 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 .push((b"modules/lfo-shape-copy.dkm".to_vec(), bytes));
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(crate::boot::rows().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
@@ -3588,7 +3588,7 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
             }
             let rec = boot_record(&[SVC_USER.leaf, SINE.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
 
             let b = crate::boot::info();
             assert_eq!(
@@ -3669,7 +3669,7 @@ fn the_modules_reply_carries_the_version_and_the_needed_runtime_of_each_loaded_f
             let _dsp = dsp_env(*dev, &l, &plan);
             let rec = boot_record(&[LFO_SHAPE.leaf, LOCAL_PING_USER.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(
                 crate::boot::info().loaded,
                 2,
@@ -4152,7 +4152,7 @@ unsafe fn boot_record_of_edited_lfo(
     swap_module(&mut l, 0, LFO_SHAPE.leaf, f);
     let rec = boot_record(&[LFO_SHAPE.leaf]);
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-    rt.boot(&rec);
+    rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
     let b = crate::boot::info();
     (
         crate::boot::rows().results[0],
@@ -4233,7 +4233,7 @@ fn a_boot_records_a_file_with_a_wrong_hash_as_failed_with_e_sha() {
             l.m.files[at].1[image_off + 2] ^= 1;
             let rec = boot_record(&[LFO_SHAPE.leaf, LFO_SHAPE_B.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let b = crate::boot::info();
             assert_eq!(
                 crate::boot::rows().results[..2],
@@ -4287,7 +4287,7 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
             *core::ptr::addr_of_mut!(crate::dlog::DKRT_LOG) = core::mem::zeroed();
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
 
             // the provider lines of the log: (first characters of the file name, result, service hash, base), in order
             let mut lines: Vec<(u32, u32, i32, u32, u32)> =
