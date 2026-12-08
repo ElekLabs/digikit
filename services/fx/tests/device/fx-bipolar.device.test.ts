@@ -145,11 +145,21 @@ for (const device of DEVICES)
       await mainPage(runtime);
       if (audio) {
         await sound('c');
-        // the DSP's own fault word (row word 17): only the SHARC answers it
-        await noFault();
         // One end-to-end PCM compare is the boundary proof: the dry PCM of the first card, scaled by the gain of the float word that the row holds. The gain
         // law itself, the zero bias, MIX 0, 0.5 and 1, and other biases are proven on the SHARC rig (tests/fixtures/modules/dyn-fx-gain-bipolar/tests/rig).
         await compare(pcm.dry!, pcm.c!, gainOf(bias.up!), artifacts, 'bias-up');
+        // the DSP's own fault word (row word 17): only the SHARC answers it; checked after the up turn, the down turn and the kit reload
+        await noFault();
+        await turn(0x1800, 'down');
+        await mainPage(runtime);
+        await noFault();
+        await ui.saveKit(2, 'gbp');
+        await ui.fxPage(3);
+        await kit.setRaw('ENC A', 0, 0x6800);
+        await mainPage(runtime);
+        await ui.loadKit(2, 'gbp');
+        await mainPage(runtime);
+        await noFault();
         return;
       }
       // MIX bypass after a nonzero bias: a MIX that fails to bypass shows as gain.
