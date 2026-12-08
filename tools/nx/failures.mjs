@@ -92,8 +92,10 @@ const detectsFailure = (text) => {
   return DETECTORS.some((detect) => detect(lines));
 };
 
-// The line the compactor prints for a failed task.
+// The line the compactor prints for a failed task, and the pattern that reads it back (the gate cancels its device part on it): both
+// live here so the text cannot change without the test that drives the compactor noticing.
 export const failedTaskLine = (id, at) => `✖ ${id}  at ${at} s`;
+export const FAILED_TASK_LINE = /^(?:\[\w+\]\s+)?✖ \S+:\S+  at \d+ s$/;
 
 const TICK = /^(✔|✖|✘|✗|×)\s+nx run (\S+)(?:\s+(\[.*\]))?\s*$/;
 const taskId = (id) => id.replace(/^([^:]+:[^:]+):[^:]+$/, '$1');

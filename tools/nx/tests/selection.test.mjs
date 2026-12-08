@@ -9,7 +9,16 @@ import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { declaredUsers, portEntryUsers } from '../port-entries.mjs';
 import { areaSelection, checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from '../selection-files.mjs';
-import { changedFiles, FAN_OUT_LIMIT, invocations, taskListProblems, smokeSelected } from '../test-subset.mjs';
+import {
+  changedFiles,
+  excludingDependencies,
+  FAN_OUT_LIMIT,
+  invocations,
+  taskListProblems,
+  prebuildPairs,
+  withSmokeHalves,
+  smokeSelected,
+} from '../test-subset.mjs';
 
 const areas = loadAreas();
 const [DEV] = deviceShorts();
@@ -485,6 +494,55 @@ describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', ()
       const got = ownershipSelection(support, { changed: [file], closureOf: () => [file] });
       expect(got.hubs.map((h) => h.file)).toEqual([file]);
     }
+  });
+});
+
+describe('prebuildPairs', () => {
+  const projects = [
+    { name: 'plusdrive-format', targets: ['cli', 'test'] },
+    { name: 'daemons', targets: ['build'] },
+    { name: 'app', targets: ['test-device', 'cli'] },
+  ];
+  const pairs = [{ project: 'app', target: 'test-device' }];
+  it('is the task graph minus the selected tasks, as project and target pairs', () => {
+    const ids = ['app:test-device', 'plusdrive-format:cli', 'daemons:build', 'daemons:build', 'app:cli'];
+    expect(prebuildPairs(ids, pairs, projects)).toEqual([
+      { project: 'plusdrive-format', target: 'cli' },
+      { project: 'daemons', target: 'build' },
+      { project: 'app', target: 'cli' },
+    ]);
+  });
+  it('leaves out ids of a target the project does not define', () => {
+    expect(prebuildPairs(['daemons:nope', 'daemons:build:production'], [], projects)).toEqual([]);
+  });
+  it('builds exact Nx calls; the device run repeats the selection with dependencies excluded', () => {
+    const deps = prebuildPairs(['plusdrive-format:cli', 'daemons:build'], [], projects);
+    expect(invocations(deps, projects)).toEqual([['run-many', '-t', 'cli,build', '-p', 'plusdrive-format,daemons']]);
+    expect(excludingDependencies(invocations(pairs, projects))).toEqual([
+      ['run-many', '-t', 'test-device', '-p', 'app', '--excludeTaskDependencies'],
+    ]);
+  });
+});
+
+describe('withSmokeHalves', () => {
+  const projects = [
+    {
+      name: 'gate-device-smoke',
+      targets: ['device'],
+      targetDeps: { device: [{ projects: ['a', 'b'], target: 'test-device--x--d1' }] },
+    },
+    { name: 'a', targets: ['test-device--x--d1'] },
+    { name: 'b', targets: ['test-device--x--d1'] },
+  ];
+  it('replaces the smoke aggregate by its halves, once each', () => {
+    const pairs = [
+      { project: 'a', target: 'test-device--x--d1' },
+      { project: 'gate-device-smoke', target: 'device' },
+    ];
+    expect(withSmokeHalves(pairs, projects)).toEqual([
+      { project: 'a', target: 'test-device--x--d1' },
+      { project: 'b', target: 'test-device--x--d1' },
+    ]);
   });
 });
 
