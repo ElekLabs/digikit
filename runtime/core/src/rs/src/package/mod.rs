@@ -43,6 +43,7 @@ pub(crate) mod live_cmds;
 mod menu_link;
 pub(crate) mod module_cmds;
 mod module_ui;
+mod modules_request;
 pub(crate) mod provider_rows;
 pub(crate) mod records;
 pub mod refusal_detail;

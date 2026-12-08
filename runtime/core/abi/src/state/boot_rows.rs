@@ -17,6 +17,13 @@ impl BootRows {
         }
     }
 
+    /// Every module SELECTED again, row by row (no copy of the whole table on the stack: it is `60 * BOOT_ROWS` bytes, 3.8 KB at the ceiling).
+    pub fn reset(&mut self) {
+        for row in self.rows.iter_mut() {
+            *row = BootRow::SELECTED;
+        }
+    }
+
     /// The row of selection index `k`; `None` past the table.
     pub fn row(&self, k: usize) -> Option<&BootRow> {
         self.rows.get(k)

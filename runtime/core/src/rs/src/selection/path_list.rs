@@ -67,6 +67,15 @@ impl PathList {
         Some(&*(self.block.ptr::<u8>().add(at) as *const [u8; SEL_PATH]))
     }
 
+    /// Where the first path past the head's is (the paths of the tail follow each other, `SEL_PATH` bytes apart); null for a list with no block.
+    pub(crate) fn tail_base(&self) -> *const u8 {
+        if self.block.is_null() {
+            core::ptr::null()
+        } else {
+            unsafe { self.block.ptr::<u8>().add(Self::at(SEL_V1_PATHS)) as *const u8 }
+        }
+    }
+
     /// Whether `path` (without its NUL) is in the list.
     pub(crate) unsafe fn contains(&self, path: &[u8]) -> bool {
         (0..self.count).any(|k| {

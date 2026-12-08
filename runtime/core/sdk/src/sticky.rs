@@ -28,8 +28,13 @@ impl Range {
     }
 }
 
-/// Machine keys the assignment tables hold: 8 modules with 8 machines each (a table size of its own, not tied to the module limit).
+/// Keys the assignment tables hold. The pools bound the keys that settle (machine types, LFO waves), not the module limit: a module past them is refused by the plan
+/// before its keys reach a table.
 pub const STICKY_KEYS: usize = 64;
+const _: () = assert!(
+    STICKY_KEYS >= crate::limits::MACHINE_TYPES && STICKY_KEYS >= crate::limits::LFO_WAVES,
+    "the key tables hold every key a pool admits"
+);
 const NONE: u32 = 0xffff_ffff;
 
 /// A log event of the assignment; the runtime writes it to its debug log (`error`: an error event, else info level).

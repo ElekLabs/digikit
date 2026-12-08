@@ -55,3 +55,16 @@ def test_a_reply_asked_with_the_services_flag_lists_the_running_services_apart()
     assert page["total"] == fixture["total"]
     assert [m["name"] for m in page["modules"]] == fixture["modules"]
     assert page["services"] == [{"kind": "service", **s} for s in fixture["services"]]
+
+
+def test_the_kinds_form_lists_a_module_past_the_eighth_and_tells_services_by_kind():
+    fixture = json.loads((FIXTURE.parent / "modules-reply-kinds.json").read_text())
+    page = modules_reply.decode_page(
+        bytes.fromhex(fixture["hex"]),
+        1 << modules_reply.CAP_MODULE_SECTIONS,
+        kinds=True,
+    )
+    assert page["total"] == fixture["total"]
+    assert [m["name"] for m in page["modules"]] == fixture["modules"]
+    assert [m["index"] for m in page["modules"]] == [0, 12], "the record number"
+    assert page["services"] == [{"kind": "service", **s} for s in fixture["services"]]

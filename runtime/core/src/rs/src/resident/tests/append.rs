@@ -134,8 +134,10 @@ fn a_package_reading_the_package_block_length_is_refused_by_a_2_6_resident() {
 #[test]
 fn a_package_reading_the_heap_row_words_is_refused_by_a_2_6_resident() {
     assert!(RESIDENT_MINOR >= 7);
-    assert_eq!(core::mem::offset_of!(dkrt_sdk::DkrtBootInfo, memory_on_heap), 264);
-    assert_eq!(core::mem::size_of::<dkrt_sdk::DkrtBootInfo>(), 264 + 4 * 4);
+    // 64 bytes of scalars and 25 per row (result 4, needs 12, state 1, detail 8): 264 with 8 rows
+    let before_heap_words = 64 + 25 * dkrt_sdk::BOOT_ROWS;
+    assert_eq!(core::mem::offset_of!(dkrt_sdk::DkrtBootInfo, memory_on_heap), before_heap_words);
+    assert_eq!(core::mem::size_of::<dkrt_sdk::DkrtBootInfo>(), before_heap_words + 4 * 4);
     let mut resident_2_6 = copy();
     resident_2_6.header.minor = 6;
     assert_eq!(open(&resident_2_6, 7).err().map(|r| r.reason), Some(Reason::Minor));

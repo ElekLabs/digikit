@@ -2,15 +2,15 @@ use super::*;
 use crate::plan::Verdict;
 use crate::state::loads_len;
 
-fn heads() -> [[u8; NAME_LEN]; BOOT_ROWS] {
-    let mut h = [[0u8; NAME_LEN]; BOOT_ROWS];
+fn heads() -> [[u8; NAME_LEN]; SEL_V1_PATHS] {
+    let mut h = [[0u8; NAME_LEN]; SEL_V1_PATHS];
     h[0][..5].copy_from_slice(b"a.dkm");
     h[1][..5].copy_from_slice(b"b.dkm");
     h
 }
 
 fn view<'a>(
-    heads: &'a [[u8; NAME_LEN]; BOOT_ROWS],
+    heads: &'a [[u8; NAME_LEN]; SEL_V1_PATHS],
     rows: [Option<&'a BootRow>; BOOT_ROWS],
     safe: bool,
     settled: bool,
@@ -98,9 +98,10 @@ fn the_loads_reply_has_the_version_2_layout() {
     c.finished(E_IMPORT);
     c.set_result(E_IMPORT);
     c.set_needs(b"usb-bulk\0\0\0\0");
-    let rows = [Some(&a), Some(&b), Some(&c), None, None, None, None, None];
+    let mut rows = [None; BOOT_ROWS];
+    rows[..3].copy_from_slice(&[Some(&a), Some(&b), Some(&c)]);
     let v = view(&heads, rows, false, false);
-    let mut out = [0xeeu8; loads_len(BOOT_ROWS)];
+    let mut out = [0xeeu8; loads_len(SEL_V1_PATHS)];
     let n = loads_v2(&v, &mut out);
     assert_eq!(n, loads_len(3));
     assert_eq!(LOADS_ENTRY, 56);
@@ -116,13 +117,13 @@ fn the_loads_reply_has_the_version_2_layout() {
     assert_eq!(e2[4], STATE_FAILED);
     assert_eq!(&e2[16..24], b"usb-bulk");
     assert_eq!(&out[2..6], &[0; 4], "OK is zero");
-    // a count above the table is cut to the table
+    // a v2 reply holds the first eight modules whatever the selection is
     let big = LoadsView {
-        count: BOOT_ROWS + 3,
+        count: BOOT_ROWS,
         ..v
     };
-    assert_eq!(loads_v2(&big, &mut out), loads_len(BOOT_ROWS));
-    assert_eq!(out[1] as usize, BOOT_ROWS);
+    assert_eq!(loads_v2(&big, &mut out), loads_len(SEL_V1_PATHS));
+    assert_eq!(out[1] as usize, SEL_V1_PATHS);
 }
 
 #[test]
@@ -132,12 +133,113 @@ fn the_reply_shows_a_row_without_a_record_by_the_rules() {
     a.planned(Verdict::Accepted);
     a.init();
     a.finished(OK);
-    let rows = [Some(&a), None, None, None, None, None, None, None];
+    let mut rows = [None; BOOT_ROWS];
+    rows[0] = Some(&a);
     let v = view(&heads, rows, false, true);
-    let mut out = [0u8; loads_len(BOOT_ROWS)];
+    let mut out = [0u8; loads_len(SEL_V1_PATHS)];
     loads_v2(&v, &mut out);
     let e1 = &out[2 + LOADS_ENTRY..2 + 2 * LOADS_ENTRY];
     assert_eq!(e1[..4], (E_NOMEM as u32).to_be_bytes());
     assert_eq!(e1[4], STATE_FAILED);
     assert_eq!(&e1[28..34], b"b.dkm\0");
+}
+
+/// A selection of `n` modules, every one with a record whose name is `m<k>`.
+fn rows_of(n: usize, store: &mut [BootRow]) -> [Option<&BootRow>; BOOT_ROWS] {
+    let mut rows = [None; BOOT_ROWS];
+    for (k, slot) in store.iter_mut().enumerate().take(n) {
+        let mut r = BootRow::SELECTED;
+        r.planned(Verdict::Accepted);
+        r.init();
+        r.finished(OK);
+        r.set_name(std::format!("m{k}").as_bytes());
+        *slot = r;
+    }
+    for (k, row) in store.iter().enumerate().take(n) {
+        rows[k] = Some(row);
+    }
+    rows
+}
+
+#[test]
+fn the_paged_reply_walks_a_selection_longer_than_eight_in_pages() {
+    let heads = heads();
+    let mut store = [BootRow::SELECTED; BOOT_ROWS];
+    let rows = rows_of(BOOT_ROWS, &mut store);
+    let v = LoadsView {
+        count: 40,
+        ..view(&heads, rows, false, false)
+    };
+    // room for 5 entries a page
+    let mut out = [0u8; LOADS_PAGED_HEAD + 5 * LOADS_ENTRY];
+    let mut seen = std::vec::Vec::new();
+    let mut start = 0;
+    loop {
+        let n = loads_v3(&v, start, &mut out);
+        assert_eq!(out[..2], [LOADS_PAGED_VERSION, 40]);
+        assert_eq!(
+            out[2] as usize,
+            start.min(40),
+            "the page names its first module"
+        );
+        let got = out[3] as usize;
+        assert_eq!(n, LOADS_PAGED_HEAD + got * LOADS_ENTRY);
+        if got == 0 {
+            break;
+        }
+        for i in 0..got {
+            let e = &out[LOADS_PAGED_HEAD + i * LOADS_ENTRY..][..LOADS_ENTRY];
+            assert_eq!(e[4], STATE_ACTIVE);
+            seen.push(std::string::String::from(
+                std::string::String::from_utf8_lossy(&e[28..32]).trim_end_matches('\0'),
+            ));
+        }
+        start += got;
+    }
+    let want: std::vec::Vec<_> = (0..40).map(|k| std::format!("m{k}")).collect();
+    assert_eq!(
+        seen, want,
+        "every module once, in selection order, past the eighth"
+    );
+}
+
+#[test]
+fn the_paged_reply_holds_up_to_the_ceiling_and_nothing_past_the_end() {
+    let heads = heads();
+    let mut store = [BootRow::SELECTED; BOOT_ROWS];
+    let rows = rows_of(BOOT_ROWS, &mut store);
+    let v = LoadsView {
+        count: BOOT_ROWS + 5,
+        ..view(&heads, rows, false, false)
+    };
+    let mut out = [0u8; LOADS_PAGED_HEAD + 15 * LOADS_ENTRY];
+    loads_v3(&v, 0, &mut out);
+    assert_eq!(
+        out[1] as usize, BOOT_ROWS,
+        "a count above the rows is cut to them"
+    );
+    assert_eq!(out[3], 15, "the page is as long as the room");
+    let n = loads_v3(&v, BOOT_ROWS + 9, &mut out);
+    assert_eq!(
+        (n, out[2] as usize, out[3]),
+        (LOADS_PAGED_HEAD, BOOT_ROWS, 0)
+    );
+}
+
+#[test]
+fn a_row_past_the_head_record_has_no_name_but_the_rule_still_applies() {
+    let heads = heads();
+    let v = LoadsView {
+        count: BOOT_ROWS,
+        ..view(&heads, [None; BOOT_ROWS], false, true)
+    };
+    let row = v.row(SEL_V1_PATHS + 2);
+    assert_eq!((row.state(), row.result()), (STATE_FAILED, E_NOMEM));
+    assert_eq!(row.name(), &[0; NAME_LEN]);
+    let safe = LoadsView {
+        safe: true,
+        settled: false,
+        ..v
+    };
+    assert_eq!(safe.row(SEL_V1_PATHS + 2).state(), STATE_SKIPPED);
 }

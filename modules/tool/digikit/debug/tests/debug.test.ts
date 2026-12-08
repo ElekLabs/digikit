@@ -1,6 +1,7 @@
 // digikit/debug: the module's logic on the host. The C file is compiled with fakes of the runtime imports (sink, clock, peek ranges, track
 // types, `dk_log_event`) and driven through the sink and the three commands. It checks the level filter (default and per module, errors always
 // kept), the ring and its paging, PEEK's range rules, LOGCFG, the track watch and what fini clears. No firmware, no emulator.
+import fs from 'node:fs';
 import { buildCHarness } from '@digi/test-support/c-harness';
 import { describe, expect, test } from 'vitest';
 import { DEBUG, ERR, INFO, TRACE, ev, log, logKind, replyBytes, unpack } from './debug-reply.ts';
@@ -99,7 +100,10 @@ describe('commands', () => {
 });
 
 describe('profile', () => {
-  const ROWS = 8 + 3 + 4; // module records (limits.max modules), service phases, polls
+  // the module records of the generated header the module is built with (`DK_REC_CEIL`, `[limits.max] modules`), the service phases and the polls
+  const REC_CEIL = Number(/#define DK_REC_CEIL (\d+)/.exec(fs.readFileSync('sdk/include/dk/gen/limits.h', 'utf8'))![1]);
+  const ROWS = REC_CEIL + 3 + 4;
+  const PER_PAGE = 54; // rows in one reply: (REPLY_MAX - 3) / 16 of debug.c
   const PHASE = 0x100;
   const POLL = 0x200;
 
@@ -171,18 +175,21 @@ describe('profile', () => {
       `span ${POLL + 2} 5 1`,
       `span ${POLL + 4} 99 1`, // no such poll
       `span ${PHASE + 3} 99 1`, // no such phase
-      'span 8 99 1', // between the modules and the phases
+      `span ${REC_CEIL} 99 1`, // between the modules and the phases
       'span 4096 99 1',
       'cmd 31 0000',
+      `cmd 31 ${PER_PAGE.toString(16).padStart(4, '0')}`, // the rest: a page holds fewer rows than the table has
     ]);
-    const { first, rows } = profileRows(out[3]!);
+    const { first, rows: head } = profileRows(out[3]!);
     expect(first).toBe(0);
+    expect(head).toHaveLength(PER_PAGE);
+    const rows = [...head, ...profileRows(out[4]!).rows];
     expect(rows).toHaveLength(ROWS);
     expect(rows[3]).toEqual([4, 280, 100]);
-    expect(rows[8 + 1]).toEqual([3, 27, 9]);
-    expect(rows[8 + 3 + 2]).toEqual([1, 5, 5]);
+    expect(rows[REC_CEIL + 1]).toEqual([3, 27, 9]);
+    expect(rows[REC_CEIL + 3 + 2]).toEqual([1, 5, 5]);
     rows.forEach((r, i) => {
-      if (![3, 9, 13].includes(i)) expect(r).toEqual(ZERO);
+      if (![3, REC_CEIL + 1, REC_CEIL + 5].includes(i)) expect(r).toEqual(ZERO);
     });
   }, T);
 
@@ -215,13 +222,13 @@ describe('profile', () => {
       'span 5 11 1',
       'span 9999 1 1',
       'cmd 31 0004',
-      'cmd 31 000e',
+      `cmd 31 ${(ROWS - 1).toString(16).padStart(4, '0')}`,
       `cmd 31 ${ROWS.toString(16).padStart(4, '0')}`,
       `cmd 31 ${(ROWS + 1).toString(16).padStart(4, '0')}`,
     ]);
     let page = profileRows(out[3]!);
     expect(page.first).toBe(4);
-    expect(page.rows).toHaveLength(ROWS - 4);
+    expect(page.rows).toHaveLength(Math.min(ROWS - 4, PER_PAGE));
     expect(page.rows[1]).toEqual([1, 11, 11]);
     page = profileRows(out[4]!);
     expect(page.first).toBe(ROWS - 1);

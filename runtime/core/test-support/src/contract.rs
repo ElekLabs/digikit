@@ -25,6 +25,7 @@ use dkrt_abi::dsp::{
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::link::{Owner, Sequence};
 use dkrt_abi::package::PackageId;
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::regcheck::check_layout;
 use dkrt_abi::registry::each_record;
 use dkrt_abi::service::{
@@ -569,8 +570,8 @@ pub struct Lifecycle<'f, S: Subject> {
     f: &'f Fixture,
     /// How many records of the last load were applied (and written) before the walk ended.
     applied: core::cell::Cell<u32>,
-    /// The module records that are loaded now (bit `rec`): what the core's record table says is used when it checks the services' tables.
-    used: core::cell::Cell<u32>,
+    /// The module records that are loaded now: what the core's record table says is used when it checks the services' tables.
+    used: core::cell::Cell<RecordMask>,
     /// The step of the last load that refused the module (for the failure messages).
     at: core::cell::Cell<&'static str>,
     /// The last run of the registry check inside a load: the state before and after it, the core calls it made and its answer.
@@ -614,7 +615,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             core,
             f,
             applied: core::cell::Cell::new(0),
-            used: core::cell::Cell::new(0),
+            used: core::cell::Cell::new(RecordMask::EMPTY),
             at: core::cell::Cell::new(""),
             check_run: core::cell::RefCell::new(None),
             driver,
@@ -743,7 +744,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         let mut fault = TableFault::default();
         let r = unsafe {
             self.driver
-                .table_check(&self.core, self.used.get(), &mut fault)
+                .table_check(&self.core, &self.used.get(), &mut fault)
         };
         assert_eq!(
             r,
@@ -1007,7 +1008,11 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         let r = self.load_inner(rec, m);
         core.boot_index.set(u32::MAX);
         if r.is_ok() {
-            self.used.set(self.used.get() | 1 << rec);
+            self.used.set({
+                let mut m = self.used.get();
+                m.insert(rec);
+                m
+            });
         }
         self.tables_agree(if r.is_ok() {
             "a load"
@@ -1116,7 +1121,11 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             core.tables().vacate(PackageId(rec as u8), false);
             self.driver.dsp_release(core, rec);
         }
-        self.used.set(self.used.get() & !(1 << rec));
+        self.used.set({
+            let mut m = self.used.get();
+            m.remove(rec);
+            m
+        });
         self.tables_agree("an unload");
     }
 

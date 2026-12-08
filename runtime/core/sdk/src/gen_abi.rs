@@ -26,8 +26,8 @@ pub const LIVE_UNLOAD: u32 = 2;
 pub const LIVE_RELOAD: u32 = 3;
 /// Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX).
 pub const POOL_MAX: usize = 64;
-/// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value.
-pub const CLAIM_MAX: usize = 128;
+/// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin.
+pub const CLAIM_MAX: usize = 256;
 /// The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
 pub const ARENA_BYTES: usize = 524288;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml).
@@ -152,14 +152,14 @@ pub const FIT_REASON: usize = 40;
 pub const FIT_BRIEF: usize = 32;
 /// Bytes of DkrtFitRow.mem, with the NUL.
 pub const FIT_MEM: usize = 8;
-/// Paths of the saved selection in the v1 card format (`[limits.max] modules` of sdk/sdk.toml).
+/// Paths of the saved selection in the v1 card format (`[limits.format] sel_v1_paths` of sdk/sdk.toml).
 pub const SEL_V1_PATHS: usize = 8;
 /// Paths a saved selection holds in all (`[limits.max] selection_paths` of sdk/sdk.toml): the first `SEL_V1_PATHS` in the head record, the rest in a tail file.
 pub const SEL_CEIL: usize = 64;
 /// Rows of the boot info: one per selected module, by selection index.
-pub const BOOT_ROWS: usize = 8;
+pub const BOOT_ROWS: usize = 64;
 /// The module record index ceiling: records below it are modules, the provider records follow.
-pub const REC_CEIL: usize = 8;
+pub const REC_CEIL: usize = 64;
 /// DKRT_DSP: the DSP loader's state (`DspState`); the module ranges in the DSP area are DSP_RANGES.
 pub const HOST_DSP: u32 = 0;
 /// DKRT_PROVIDERS: the records of the loaded service files (the layout of the module records of DKRT_STATE, without its header).
@@ -646,7 +646,7 @@ pub struct DkrtBootInfo {
     /// the largest free block of the firmware heap at the latest walk; 0 until the first walk
     pub heap_largest: u32,
 }
-const _: () = assert!(size_of::<DkrtBootInfo>() == 280, "DkrtBootInfo size");
+const _: () = assert!(size_of::<DkrtBootInfo>() == 1680, "DkrtBootInfo size");
 const _: () = assert!(offset_of!(DkrtBootInfo, magic) == 0, "DkrtBootInfo.magic");
 const _: () = assert!(offset_of!(DkrtBootInfo, version) == 4, "DkrtBootInfo.version");
 const _: () = assert!(offset_of!(DkrtBootInfo, safe) == 8, "DkrtBootInfo.safe");
@@ -658,19 +658,19 @@ const _: () = assert!(offset_of!(DkrtBootInfo, count) == 28, "DkrtBootInfo.count
 const _: () = assert!(offset_of!(DkrtBootInfo, loaded) == 32, "DkrtBootInfo.loaded");
 const _: () = assert!(offset_of!(DkrtBootInfo, ui_reached) == 36, "DkrtBootInfo.ui_reached");
 const _: () = assert!(offset_of!(DkrtBootInfo, results) == 40, "DkrtBootInfo.results");
-const _: () = assert!(offset_of!(DkrtBootInfo, core_cause) == 72, "DkrtBootInfo.core_cause");
-const _: () = assert!(offset_of!(DkrtBootInfo, stable) == 76, "DkrtBootInfo.stable");
-const _: () = assert!(offset_of!(DkrtBootInfo, needs) == 80, "DkrtBootInfo.needs");
-const _: () = assert!(offset_of!(DkrtBootInfo, states) == 176, "DkrtBootInfo.states");
-const _: () = assert!(offset_of!(DkrtBootInfo, detail) == 184, "DkrtBootInfo.detail");
-const _: () = assert!(offset_of!(DkrtBootInfo, unloads) == 248, "DkrtBootInfo.unloads");
-const _: () = assert!(offset_of!(DkrtBootInfo, reloads) == 252, "DkrtBootInfo.reloads");
-const _: () = assert!(offset_of!(DkrtBootInfo, memory_damaged) == 256, "DkrtBootInfo.memory_damaged");
-const _: () = assert!(offset_of!(DkrtBootInfo, package_block_bytes) == 260, "DkrtBootInfo.package_block_bytes");
-const _: () = assert!(offset_of!(DkrtBootInfo, memory_on_heap) == 264, "DkrtBootInfo.memory_on_heap");
-const _: () = assert!(offset_of!(DkrtBootInfo, heap_total) == 268, "DkrtBootInfo.heap_total");
-const _: () = assert!(offset_of!(DkrtBootInfo, heap_free) == 272, "DkrtBootInfo.heap_free");
-const _: () = assert!(offset_of!(DkrtBootInfo, heap_largest) == 276, "DkrtBootInfo.heap_largest");
+const _: () = assert!(offset_of!(DkrtBootInfo, core_cause) == 296, "DkrtBootInfo.core_cause");
+const _: () = assert!(offset_of!(DkrtBootInfo, stable) == 300, "DkrtBootInfo.stable");
+const _: () = assert!(offset_of!(DkrtBootInfo, needs) == 304, "DkrtBootInfo.needs");
+const _: () = assert!(offset_of!(DkrtBootInfo, states) == 1072, "DkrtBootInfo.states");
+const _: () = assert!(offset_of!(DkrtBootInfo, detail) == 1136, "DkrtBootInfo.detail");
+const _: () = assert!(offset_of!(DkrtBootInfo, unloads) == 1648, "DkrtBootInfo.unloads");
+const _: () = assert!(offset_of!(DkrtBootInfo, reloads) == 1652, "DkrtBootInfo.reloads");
+const _: () = assert!(offset_of!(DkrtBootInfo, memory_damaged) == 1656, "DkrtBootInfo.memory_damaged");
+const _: () = assert!(offset_of!(DkrtBootInfo, package_block_bytes) == 1660, "DkrtBootInfo.package_block_bytes");
+const _: () = assert!(offset_of!(DkrtBootInfo, memory_on_heap) == 1664, "DkrtBootInfo.memory_on_heap");
+const _: () = assert!(offset_of!(DkrtBootInfo, heap_total) == 1668, "DkrtBootInfo.heap_total");
+const _: () = assert!(offset_of!(DkrtBootInfo, heap_free) == 1672, "DkrtBootInfo.heap_free");
+const _: () = assert!(offset_of!(DkrtBootInfo, heap_largest) == 1676, "DkrtBootInfo.heap_largest");
 
 /// dkrt_diag result (finding 46): what the debug log and the card check found. The caller owns the memory; the layout only grows at the end.
 #[repr(C)]

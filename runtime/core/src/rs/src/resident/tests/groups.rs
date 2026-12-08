@@ -81,6 +81,10 @@ unsafe extern "C" fn f_loads(out: *mut u8) -> u32 {
     saw("loads", [out as u64, 0, 0, 0, 0]);
     9
 }
+unsafe extern "C" fn f_loads_page(start: u32, out: *mut u8, room: u32) -> u32 {
+    saw("loads_page", [start as u64, out as u64, room as u64, 0, 0]);
+    11
+}
 
 static FAKE_API: Group<ApiFns> = Group::new(ApiFns { card_busy: f_card_busy, notify_unload: f_notify_unload, poll_drop_range: f_poll_drop_range });
 static FAKE_TRANSPORT: Group<TransportFns> = Group::new(TransportFns { reply: f_reply, reply_body: f_reply_body });
@@ -95,6 +99,7 @@ static FAKE_BOOT: Group<BootFns> = Group::new(BootFns {
     live_index: f_live_index,
     account_load: f_account_load,
     loads: f_loads,
+    loads_page: f_loads_page,
 });
 
 /// Reinstalls the real table when dropped, also when an assert unwinds.
@@ -142,8 +147,10 @@ fn the_facade_calls_the_entry_of_the_api_transport_intro_writer_and_boot_groups(
         facade::boot::begin_live(8);
         assert_eq!(facade::boot::live_index(path.as_ptr(), &live), Ok(5));
         facade::boot::account_load(11, path.as_ptr(), -5, missing, &name);
-        let mut reply = [0u8; dkrt_abi::state::loads_len(BOOT_ROWS)];
+        let mut reply = [0u8; dkrt_abi::state::loads_len(dkrt_sdk::SEL_V1_PATHS)];
         assert_eq!(facade::boot::loads(&mut reply), 9);
+        let mut page = [0u8; 100];
+        assert_eq!(facade::boot::loads_page(20, &mut page), 11);
         let p = path.as_ptr() as u64;
         let seen = (*addr_of!(SEEN)).clone();
         let at = |i: usize| seen[i];
@@ -169,7 +176,8 @@ fn the_facade_calls_the_entry_of_the_api_transport_intro_writer_and_boot_groups(
         assert_eq!(at(16).1[..3], [11, p, (-5i32) as u32 as u64]);
         assert_eq!(at(16).1[4], name.as_ptr() as u64);
         assert_eq!(at(17).0, "loads");
-        assert_eq!(seen.len(), 18);
+        assert_eq!(at(18), ("loads_page", [20, page.as_ptr() as u64, 100, 0, 0]));
+        assert_eq!(seen.len(), 19);
     }
 }
 

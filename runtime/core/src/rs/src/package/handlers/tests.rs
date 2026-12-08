@@ -55,7 +55,7 @@ pub(crate) enum Call {
     },
     TableCheck {
         svc: u8,
-        used: u32,
+        used: dkrt_abi::record_mask::RecordMask,
     },
 }
 
@@ -214,13 +214,21 @@ impl<const N: u8, C: CoreApi> Describe<C> for Fake<N> {
         }
     }
 
-    fn table_check(&self, _: &C, used: u32, out: &mut dkrt_abi::service::TableFault) -> u32 {
-        log().push(Call::TableCheck { svc: N, used });
+    fn table_check(
+        &self,
+        _: &C,
+        used: &dkrt_abi::record_mask::RecordMask,
+        out: &mut dkrt_abi::service::TableFault,
+    ) -> u32 {
+        log().push(Call::TableCheck {
+            svc: N,
+            used: *used,
+        });
         if unsafe { BAD_TABLE } == N {
             *out = dkrt_abi::service::TableFault {
                 module: N as u32,
                 a: 7,
-                b: used,
+                b: used.first().map_or(0, |r| r as u32),
             };
             return 1;
         }
@@ -480,29 +488,33 @@ fn the_table_check_stops_at_the_first_service_that_reports_and_gives_its_numbers
     unsafe {
         reset();
         let mut out = TableFault::default();
-        assert_eq!(two().table_check(0b101, &mut out), 0, "tables that agree");
+        // records past the eighth are in the set the services check against
+        let mut used = dkrt_abi::record_mask::RecordMask::EMPTY;
+        used.insert(3);
+        used.insert(40);
+        assert_eq!(two().table_check(&used, &mut out), 0, "tables that agree");
         assert_eq!(out, TableFault::default());
         assert_eq!(
             *log(),
             vec![
-                Call::TableCheck { svc: 1, used: 5 },
-                Call::TableCheck { svc: 2, used: 5 }
+                Call::TableCheck { svc: 1, used },
+                Call::TableCheck { svc: 2, used }
             ]
         );
         log().clear();
         BAD_TABLE = 1;
-        assert_eq!(two().table_check(0b101, &mut out), 1);
+        assert_eq!(two().table_check(&used, &mut out), 1);
         assert_eq!(
             out,
             TableFault {
                 module: 1,
                 a: 7,
-                b: 5
+                b: 3
             }
         );
         assert_eq!(
             *log(),
-            vec![Call::TableCheck { svc: 1, used: 5 }],
+            vec![Call::TableCheck { svc: 1, used }],
             "the walk ends at the first report"
         );
     }

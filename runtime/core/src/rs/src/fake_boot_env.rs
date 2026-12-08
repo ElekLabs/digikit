@@ -6,6 +6,7 @@ use crate::boot_env::BootEnv;
 use crate::fake_platform::FakePlatform;
 use crate::level::PackageStatus;
 use crate::memory::MemoryRefusal;
+use dkrt_abi::boot_paths::BootPaths;
 use dkrt_sdk::sel::Record;
 use std::cell::{Cell, RefCell};
 use std::vec::Vec;
@@ -121,13 +122,13 @@ impl BootEnv for FakeBootEnv<'_> {
     unsafe fn set_safe(&self) {
         self.note("safe");
     }
-    unsafe fn read_tables(&self, _rec: &Record) {
+    unsafe fn read_tables(&self, _rec: &Record, _selection: &BootPaths) {
         self.note("tables");
     }
     unsafe fn find_providers(&self, _count: usize) {
         self.note("providers");
     }
-    unsafe fn load(&self, _rec: &Record) {
+    unsafe fn load(&self, _rec: &Record, _selection: &BootPaths) {
         self.note("load");
     }
 }

@@ -4,6 +4,7 @@ use super::{Consumer, ConsumerId, Status, Step, WordSink};
 use crate::core_api::CoreApi;
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
+use crate::record_mask::RecordMask;
 use crate::service::{CheckCtx, Claim, ModuleCommitCtx, Problem, RowWrite, TableFault};
 use dkrt_sdk::fault::DIAG_WORDS;
 
@@ -150,9 +151,9 @@ pub trait Query<C: CoreApi> {
 
 /// What the service tells the core about itself: the check of its tables and the words a consumer contributes to diagnostics.
 pub trait Describe<C: CoreApi>: Sized {
-    /// The service's tables against the module records: bit `i` of `used` is set when module record `i` is used. 0 when the tables agree; else a number (not 0) and the
+    /// The service's tables against the module records: `used` holds module record `i` when it is used. 0 when the tables agree; else a number (not 0) and the
     /// first mismatch in `out`.
-    fn table_check(&self, _core: &C, _used: u32, _out: &mut TableFault) -> u32 {
+    fn table_check(&self, _core: &C, _used: &RecordMask, _out: &mut TableFault) -> u32 {
         0
     }
     /// The words this service holds for consumer `who` (a module record + 1): read-only, opaque to the core, which copies them into a section of the MODULES reply. It has no
