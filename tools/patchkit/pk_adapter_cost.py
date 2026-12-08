@@ -6,7 +6,7 @@
 The counts are deterministic (the rig runs the concrete SHARC+ core on a friendly context): per device the block of an idle voice
 (registered type, no note), the note-on block (DN2: the edge block, then the block that excites), a steady block (the median of blocks
 5 to 20 of a note at the defaults) and the stock fall-through (a type the engine renders itself). docs/design/module-sdk.md 5.4 gives
-the targets; docs/findings/ has the table of the migration that introduced the adapter."""
+the targets, plus the block hook (once per block, the runtime's overhead beyond any voice's count); docs/findings/ has the table of the migration that introduced the adapter."""
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ def measure(module: str, device: str) -> dict[str, int]:
         blocks = blocks[1:]
     out["steady"] = int(statistics.median(blocks[4:20]))
     out["steady max"] = max(blocks)
+    out["block hook (per block, no voice's)"] = rig.block_instructions
     rig = MachineRig(module, device)
     if device == "dt2":
         rig._set_type_dt2(rig.track, 3)

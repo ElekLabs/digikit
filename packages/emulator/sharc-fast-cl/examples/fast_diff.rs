@@ -352,9 +352,7 @@ fn write_code(s: &mut St, raw: u64, nwords: u32) {
     // fixed bits 1100 and an all-zero short compute "R0 = R0 + R0").
     let words = [(raw >> 32) as u16, (raw >> 16) as u16, raw as u16];
     let mut all: Vec<u16> = words[..nwords as usize].to_vec();
-    for _ in 0..24 {
-        all.push(0xc000);
-    }
+    all.extend([0xc000; 24]);
     for (k, w) in all.iter().enumerate() {
         let a = 0x2800_0000 + (CODE_PC + k as u32) * 2;
         s.mem.write_byte(a, *w as u8);
@@ -412,8 +410,10 @@ struct Unit {
     name: String,
     check: Check,
     /// Build one instance (raw frame) with random fields.
-    make: Box<dyn Fn(&mut Rng) -> (u64, Check)>,
+    make: MakeInstance,
 }
+
+type MakeInstance = Box<dyn Fn(&mut Rng) -> (u64, Check)>;
 
 fn compute_check(cu: u32, opcode: u32, rn: u32, rx: u32, ry: u32) -> Check {
     let _ = rn;
@@ -3358,7 +3358,7 @@ fn cfgprog(args: &[String]) {
                 [rng.below(4) as usize]
                 | ((args.iter().any(|a| a == "--truncate") as u32) << 15);
             let before = fe.borrow().stats.clone();
-            let (msgs, _) = pair(&mut ei, &mut ef, st_seed, mode1, n as u32);
+            let (msgs, _) = pair(&mut ei, &mut ef, st_seed, mode1, n);
             let after = fe.borrow().stats.clone();
             runs_total += 1;
             tier_runs += after.runs - before.runs;
@@ -3375,7 +3375,7 @@ fn cfgprog(args: &[String]) {
                 }
                 // The smallest budget at which they differ: the instruction
                 // retired last is where they part.
-                let (mut lo, mut hi) = (0u32, n as u32);
+                let (mut lo, mut hi) = (0u32, n);
                 while hi - lo > 1 {
                     let mid = (lo + hi) / 2;
                     if pair(&mut ei, &mut ef, st_seed, mode1, mid).0.is_empty() {

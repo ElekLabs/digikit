@@ -20,7 +20,7 @@ pub(super) fn bytes_param(p: &Params) -> Result<Vec<u8>, RpcError> {
     let data = match (p.get("bytes"), p.opt_str("file")?) {
         (Some(Value::String(hex)), None) => {
             let digits: Vec<u8> = hex.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-            if digits.len() % 2 != 0 || !digits.iter().all(u8::is_ascii_hexdigit) {
+            if !digits.len().is_multiple_of(2) || !digits.iter().all(u8::is_ascii_hexdigit) {
                 return Err(RpcError::bad_params(
                     "bytes is an even number of hex digits",
                 ));

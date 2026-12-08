@@ -15,6 +15,18 @@
         "files": [
           "safe-mode.device.test.ts"
         ],
+        "dsp": "link",
+        "modules": [
+          "test/c-demo",
+          "test/entry-demo",
+          "test/dyn-crash"
+        ],
+        "plusdrive": true
+      },
+      {
+        "files": [
+          "safe-mode-key.device.test.ts"
+        ],
         "dsp": "sharc",
         "modules": [
           "test/c-demo",
@@ -40,7 +52,7 @@
         "files": [
           "boot-restart.device.test.ts"
         ],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "test/dyn-dn2",
           "test/sine",

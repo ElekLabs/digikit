@@ -465,6 +465,10 @@ export const TEST_FEATURES = {
 };
 const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATURES[name]}` : '');
 
+// Crates that link the generated SHARC core (`sharc-gen`): their cargo commands run with `--gen` (tools/nx/rust-env.mjs).
+const EMBEDS_UI = new Set(['digiemu-desktop']);
+export const LINKS_GEN = new Set(['sharc-native', 'sharc-rig']);
+
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
 const COMPILE_SOURCE = {
   patchkit: [
@@ -626,7 +630,7 @@ export const createNodesV2 = [
                   ...(FIXTURE_SOURCE[name] ?? []),
                 ],
                 options: {
-                  command: `node tools/nx/rust-env.mjs${name === 'sharc-native' || name === 'sharc-rig' ? ' --gen' : ''} -- cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline`,
+                  command: `node tools/nx/rust-env.mjs${LINKS_GEN.has(name) ? ' --gen' : ''} -- cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline`,
                   cwd: '.',
                 },
               };
@@ -660,6 +664,19 @@ export const createNodesV2 = [
           cwd: '.',
         },
       });
+      // `rust-clippy`: the clippy ratchet on one crate (tools/nx/clippy.mjs; counts against tools/nx/clippy-baseline.json), over every target of
+      // the crate: library, binaries, tests, examples and benches. It is so also the compile proof of every crate a change reaches through the
+      // Nx graph: an edit of `periph` selects it for `digi-coupled`, `digi-control` and `digiemu-desktop` too. Uncached: cargo keeps its own
+      // check cache in the target dir, and a hit here would have to name every file a crate reads by `include_str!` and `build.rs`
+      // (`cargo-depfiles.mjs` checks that for the cached test targets only). The crates that link the generated core and the desktop
+      // (system GUI libraries) carry the tag `rust-local`: CI has neither (gate.mjs).
+      const rustClippy = (name) => ({
+        executor: 'nx:run-commands',
+        cache: false,
+        parallelism: true,
+        inputs: [...inputs, '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
+        options: { command: `node tools/nx/clippy.mjs ${name}`, cwd: '.' },
+      });
       const projects = {};
       for (const root of workspaceMembers(ctx.workspaceRoot)) {
         const { name } = read(ctx.workspaceRoot, join(root, 'Cargo.toml')).package;
@@ -667,8 +684,13 @@ export const createNodesV2 = [
           name,
           root,
           ...buildSourcesInput,
-          tags: ['rust', ...(name in HERMETIC || name in LIB_TESTS ? ['rust-cached'] : [])],
+          tags: [
+            'rust',
+            ...(LINKS_GEN.has(name) || EMBEDS_UI.has(name) ? ['rust-local'] : []),
+            ...(name in HERMETIC || name in LIB_TESTS ? ['rust-cached'] : []),
+          ],
           targets: {
+            'rust-clippy': rustClippy(name),
             ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
             ...(name in LIB_TESTS && { 'rust-tests-integration': rustTestsIntegration(name) }),
             ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),

@@ -1,0 +1,21 @@
+{
+  "dkrt-abi": 175,
+  "dkrt-fit": 5,
+  "dkrt-lifecycle": 1,
+  "dkrt-link": 6,
+  "dkrt-sdk": 64,
+  "dkrt-svc-fx": 63,
+  "dkrt-svc-lfo": 18,
+  "dkrt-svc-machines": 54,
+  "dkrt-svc-project": 22,
+  "dkrt-svc-rows": 15,
+  "dkrt-svc-rt": 9,
+  "dkrt-svc-samples": 41,
+  "dkrt-svc-shortcuts": 7,
+  "dkrt-test-support": 10,
+  "dsp-quality": 27,
+  "elektron-native-boot": 22,
+  "patchkit": 89,
+  "sharc-native": 28,
+  "sharc-rt": 30
+}
