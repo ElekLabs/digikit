@@ -139,7 +139,7 @@ impl PcmWriter {
             self.ring.session.store(session, SeqCst);
         }
         let skip = frames.saturating_sub(FRAMES);
-        for (offset, pair) in pcm[skip * 2..].chunks_exact(2).enumerate() {
+        for (offset, pair) in pcm[skip * 2..].as_chunks::<2>().0.iter().enumerate() {
             let left = normalized(pair[0]).to_bits();
             let right = normalized(pair[1]).to_bits();
             let index = (self.end as usize + skip + offset) % FRAMES;

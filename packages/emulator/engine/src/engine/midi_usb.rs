@@ -5,6 +5,9 @@ use super::*;
 /// What `usb_ctrl` sent on the data endpoint: each entry's length and bytes.
 pub type UsbSends = Vec<(u32, Vec<u8>)>;
 
+/// What `usb_phy` reports: the PHY state changes (name, old, new) and the bytes the PHY queued.
+pub type UsbPhyState = (Vec<(&'static str, u8, u8)>, Vec<u8>);
+
 impl Engine {
     /// Whether `epoch` is not the runtime's (the request was made for one that has been replaced).
     pub fn is_stale_epoch(&self, epoch: u64) -> bool {
@@ -87,11 +90,7 @@ impl Engine {
     }
 
     /// Set VBUS and the run bit as asked, then take the PHY events since the last call and the PHY register file.
-    pub fn usb_phy(
-        &mut self,
-        run: Option<bool>,
-        vbus: Option<bool>,
-    ) -> EngineResult<(Vec<(&'static str, u8, u8)>, Vec<u8>)> {
+    pub fn usb_phy(&mut self, run: Option<bool>, vbus: Option<bool>) -> EngineResult<UsbPhyState> {
         if let Some(on) = run {
             self.with_runtime(|r| {
                 r.set_usb_run(on);
