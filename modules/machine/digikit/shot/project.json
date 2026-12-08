@@ -20,6 +20,7 @@
     "runtimeAcceptance": [
       {
         "files": ["tests/shot-dt2.device.test.ts"],
+        "patchSets": ["sample-tracks"],
         "devices": ["dt2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
@@ -49,6 +50,7 @@
       },
       {
         "files": ["tests/shot-dn2-pool.device.test.ts"],
+        "patchSets": ["sample-tracks"],
         "devices": ["dn2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
@@ -63,6 +65,7 @@
       },
       {
         "files": ["tests/shot-dn2-link.device.test.ts"],
+        "patchSets": ["sample-tracks"],
         "devices": ["dn2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "test/track-select", "test/dyn-fx-gain", "core/services/fx", "core/services/machines", "core/services/samples"],
@@ -77,6 +80,7 @@
       },
       {
         "files": ["tests/shot-dn2-audio.device.test.ts"],
+        "patchSets": ["sample-tracks"],
         "devices": ["dn2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
@@ -91,6 +95,7 @@
       },
       {
         "files": ["tests/shot-dn2-supersede.device.test.ts"],
+        "patchSets": ["sample-tracks"],
         "devices": ["dn2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "digikit/remote", "test/track-select", "core/services/machines", "core/services/samples"],
@@ -105,6 +110,7 @@
       },
       {
         "files": ["tests/shot-picker.device.test.ts"],
+        "patchSets": ["sample-tracks"],
         "devices": ["dt2"],
         "dsp": "sharc",
         "modules": ["digikit/shot", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],

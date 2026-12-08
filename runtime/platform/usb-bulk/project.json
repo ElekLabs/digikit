@@ -5,6 +5,7 @@
     "runtimeAcceptance": [
       {
         "files": ["tests/usb-bulk.device.test.ts"],
+        "patchSets": ["device"],
         "dsp": "zero",
         "devices": { "where": "patch_sets.device", "contains": "core/usb-bulk" },
         "modules": ["test/usb-echo", "digikit/debug"],

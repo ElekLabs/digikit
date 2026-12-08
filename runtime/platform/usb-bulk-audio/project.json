@@ -6,6 +6,7 @@
     "runtimeAcceptance": [
       {
         "files": ["tests/usb-bulk-audio.device.test.ts"],
+        "patchSets": ["device"],
         "dsp": "zero",
         "devices": { "where": "patch_sets.device", "contains": "core/usb-bulk-audio" },
         "modules": ["test/usb-echo"],
