@@ -48,7 +48,8 @@ const FRAMES_PER_BLOCK = 32;
 const VOICES = 1;
 const TOP = 8;
 
-const USAGE = 'usage: mise run module:cost -- MODULE [--device ID] [--emu | --run-dir DIR] [--out DIR] [--json]';
+const USAGE =
+  'usage: mise run module:cost -- MODULE [--device ID] [--emu | --run-dir DIR] [--profile FILE] [--out DIR] [--json]';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -69,6 +70,8 @@ if (ownDaemon && runDir) {
   console.error(`--emu starts its own daemon, --run-dir uses yours: give one\n${USAGE}`);
   process.exit(2);
 }
+// --profile FILE: the emulator part runs every case of that calibration profile (a fixture's probes) instead of the module's own case
+const profileFile = arg('--profile');
 const asJson = process.argv.includes('--json');
 const out = path.resolve(arg('--out') ?? path.join(repo, 'out/runs/module-cost', moduleId, device));
 // runs are idempotent: the output folder holds this run only
@@ -123,7 +126,12 @@ function startOwnDaemon(): OwnDaemon {
   const binary = provided[key];
   if (!binary) throw new Error(`verify_build profile-daemon named no ${key}`);
   const env = { ...process.env, ...provided };
-  const devArgs = [path.join(here, 'dk-dev.mjs'), `digikit/debug,${moduleId}`, '--device', device];
+  const devArgs = [
+    path.join(here, 'dk-dev.mjs'), // a profile's cases press keys: the remote module is on the card
+    profileFile ? `digikit/debug,digikit/remote,${moduleId}` : `digikit/debug,${moduleId}`,
+    '--device',
+    device,
+  ];
   note(`starting ${binary} with dk:dev (${moduleId} and the debug module on its card)`);
   const started = spawnSync('node', [...devArgs, '--json'], { cwd: repo, env, encoding: 'utf8', maxBuffer: 64 << 20 });
   if (started.status !== 0)
@@ -181,14 +189,12 @@ interface Emu {
 const tierOf = (window: { tier?: unknown }): TierReportData | undefined =>
   tierReportFromDaemon(window.tier as Parameters<typeof tierReportFromDaemon>[0]);
 
-function emulator(dir: string): Emu {
-  const caseFile = globSync('modules/*/*/*/calibration.toml', { cwd: repo }).find(
-    (f) => parseCalCase(readFileSync(path.join(repo, f), 'utf8'), f).module === moduleId,
-  );
-  if (!caseFile) throw new Error(`${moduleId} ships no calibration.toml with module = "${moduleId}"`);
-  const caseId = parseCalCase(readFileSync(path.join(repo, caseFile), 'utf8'), caseFile).id;
+let calibrated: string | undefined;
+/** Runs the calibration once per run: the module's own case, or every case of --profile. */
+function calibrate(dir: string, caseId?: string): string {
+  if (calibrated) return calibrated;
   const cal = path.join(out, 'calibration');
-  run(`calibration case ${caseId} on ${path.resolve(dir)}`, [
+  run(`calibration ${caseId ? `case ${caseId}` : `profile ${profileFile}`} on ${path.resolve(dir)}`, [
     path.join(here, 'wb.mjs'),
     '--emu',
     '--run-dir',
@@ -197,13 +203,31 @@ function emulator(dir: string): Emu {
     'calibrate',
     'run',
     '--profile',
-    'modules',
-    '--case',
-    caseId,
+    profileFile ? path.resolve(profileFile) : 'modules',
+    ...(caseId ? ['--case', caseId] : []),
     '--emu-window',
     '--out',
     cal,
   ]);
+  return (calibrated = cal);
+}
+
+/** The case ids of the calibration run, in run order. */
+function caseIds(cal: string): string[] {
+  const index = readJson<{ captures: { case: string; file?: string }[] }>(path.join(cal, 'run.json')).captures;
+  return [...new Set(index.filter((c) => c.file).map((c) => c.case))];
+}
+
+function emulator(dir: string, wanted?: string): Emu {
+  let caseId = wanted;
+  if (!caseId) {
+    const caseFile = globSync('modules/*/*/*/calibration.toml', { cwd: repo }).find(
+      (f) => parseCalCase(readFileSync(path.join(repo, f), 'utf8'), f).module === moduleId,
+    );
+    if (!caseFile) throw new Error(`${moduleId} ships no calibration.toml with module = "${moduleId}"`);
+    caseId = parseCalCase(readFileSync(path.join(repo, caseFile), 'utf8'), caseFile).id;
+  }
+  const cal = calibrate(dir, profileFile ? undefined : caseId);
   const index = readJson<{ captures: { case: string; file?: string }[] }>(path.join(cal, 'run.json')).captures;
   const of = (id: string) =>
     index
@@ -261,10 +285,14 @@ function emulator(dir: string): Emu {
 
 const own = ownDaemon ? startOwnDaemon() : undefined;
 let emu: Emu | undefined;
+let more: Emu[] = []; // --profile: the other cases of the profile
 let core: CoreUsed | undefined; // unknown for the daemon of a --run-dir
 try {
   const dir = own?.runDir ?? runDir;
-  emu = dir ? emulator(dir) : undefined;
+  if (dir && profileFile) {
+    // every case of the profile, the stock case first
+    [emu, ...more] = caseIds(calibrate(dir)).map((id) => emulator(dir, id));
+  } else emu = dir ? emulator(dir) : undefined;
   core = own?.core;
 } finally {
   own?.stop();
@@ -293,6 +321,7 @@ const cost = {
         emulator: {
           ...emu,
           core: core ?? null,
+          ...(more.length ? { cases: [emu, ...more] } : {}),
           budget: budgetShare(emu.rows_per_block, { voice_block: bud.voiceBlock, headroom: bud.headroom }),
         },
       }
@@ -355,6 +384,43 @@ function tierLines(t: ReturnType<typeof tierSeries>): string[] {
   return l;
 }
 
+function emuLines(e: Emu, coreUsed: CoreUsed | null): string[] {
+  const l: string[] = [];
+  const share = budgetShare(e.rows_per_block, { voice_block: bud.voiceBlock, headroom: bud.headroom });
+  l.push('', `Emulator, calibration case ${e.case}, ${e.captures} captures`);
+  l.push(
+    coreUsed
+      ? `  SHARC core library: ${coreUsed.kind === 'pgo' ? 'PGO' : 'plain (no fresh PGO profile)'}, key ${coreUsed.key}`
+      : '  SHARC core library: unknown (the daemon of --run-dir)',
+  );
+  for (const x of e.rows)
+    l.push(
+      `  DSP row ${x.row} (${x.kind}): ${f(x.per_block)} instructions per block, ${f(x.calls, 0)} calls, max ${f(x.max_call, 0)} per call, ${f(x.max_block, 0)} per block`,
+    );
+  l.push(
+    `  budget: ${pct(share.pct_of_voice_block)} of one voice's ${f(share.voice_block, 0)}, ${pct(share.pct_of_headroom)} of the headroom ${f(share.headroom, 0)}`,
+  );
+  l.push(
+    `  credited by address (load table and map): ${f(e.credit.per_block)} per block over ${e.credit.blocks} blocks`,
+  );
+  const t = e.tiers;
+  l.push(
+    `  tiers of the whole DSP over the window: fast ${f(t.counted.fast, 0)}, block ${f(t.counted.block, 0)}, interpreted ${f(t.counted.interpreted, 0)}` +
+      (t.engine_tiers
+        ? `; engine since start: fast ${f(t.engine_tiers.fast, 0)}, block ${f(t.engine_tiers.block, 0)}, interpreted ${f(t.engine_tiers.interpreted, 0)}, traps ${t.engine_tiers.traps}`
+        : ''),
+  );
+  l.push(
+    `  the module is ${f(t.module_share_of_counted, 2)} % of the counted instructions; its own tier split is not available`,
+  );
+  l.push(...tierLines(e.tier));
+  l.push(
+    '  host cost: not measured (needs the DSP-thread host instruction counter in the daemon status; see INSTRUMENTATION)',
+  );
+  for (const n of e.notes) l.push(`  note: ${n}`);
+  return l;
+}
+
 function lines(): string[] {
   const l: string[] = [];
   const r = cost.rig;
@@ -380,37 +446,7 @@ function lines(): string[] {
     l.push('', 'Emulator: not run (--emu starts a profiling daemon; --run-dir DIR uses the daemon of DIR)');
     return l;
   }
-  l.push('', `Emulator, calibration case ${e.case}, ${e.captures} captures`);
-  l.push(
-    e.core
-      ? `  SHARC core library: ${e.core.kind === 'pgo' ? 'PGO' : 'plain (no fresh PGO profile)'}, key ${e.core.key}`
-      : '  SHARC core library: unknown (the daemon of --run-dir)',
-  );
-  for (const x of e.rows)
-    l.push(
-      `  DSP row ${x.row} (${x.kind}): ${f(x.per_block)} instructions per block, ${f(x.calls, 0)} calls, max ${f(x.max_call, 0)} per call, ${f(x.max_block, 0)} per block`,
-    );
-  l.push(
-    `  budget: ${pct(e.budget.pct_of_voice_block)} of one voice's ${f(e.budget.voice_block, 0)}, ${pct(e.budget.pct_of_headroom)} of the headroom ${f(e.budget.headroom, 0)}`,
-  );
-  l.push(
-    `  credited by address (load table and map): ${f(e.credit.per_block)} per block over ${e.credit.blocks} blocks`,
-  );
-  const t = e.tiers;
-  l.push(
-    `  tiers of the whole DSP over the window: fast ${f(t.counted.fast, 0)}, block ${f(t.counted.block, 0)}, interpreted ${f(t.counted.interpreted, 0)}` +
-      (t.engine_tiers
-        ? `; engine since start: fast ${f(t.engine_tiers.fast, 0)}, block ${f(t.engine_tiers.block, 0)}, interpreted ${f(t.engine_tiers.interpreted, 0)}, traps ${t.engine_tiers.traps}`
-        : ''),
-  );
-  l.push(
-    `  the module is ${f(t.module_share_of_counted, 2)} % of the counted instructions; its own tier split is not available`,
-  );
-  l.push(...tierLines(e.tier));
-  l.push(
-    '  host cost: not measured (needs the DSP-thread host instruction counter in the daemon status; see INSTRUMENTATION)',
-  );
-  for (const n of e.notes) l.push(`  note: ${n}`);
+  for (const x of e.cases ?? [e]) l.push(...emuLines(x, e.core));
   return l;
 }
 console.log(asJson ? JSON.stringify(cost, null, 2) : lines().join('\n'));
