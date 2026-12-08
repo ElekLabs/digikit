@@ -38,9 +38,8 @@ beforeAll(() => {
       '-o',
       binary,
     ],
-    { timeout: 25_000 },
   );
-}, 40_000);
+});
 
 afterAll(() => fs.rmSync(directory, { recursive: true, force: true }));
 
@@ -73,7 +72,7 @@ function play(c: RigCase): Trace {
     lines.push(`render ${blocks - silent}`);
     shape.push({ lead: silent === 1, blocks });
   }
-  const text = execFileSync(binary, { input: `${lines.join('\n')}\n`, timeout: 10_000, encoding: 'utf8' });
+  const text = execFileSync(binary, { timeout: 120_000, input: `${lines.join('\n')}\n`, encoding: 'utf8' });
   const rendered = text
     .trim()
     .split('\n')

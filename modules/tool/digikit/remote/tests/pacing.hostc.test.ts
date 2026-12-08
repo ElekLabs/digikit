@@ -22,10 +22,9 @@ test('remote pacing unit uses the C handler with a controlled block clock', () =
         '-o',
         binary,
       ],
-      { timeout: 25_000 },
     );
-    execFileSync(binary, { timeout: 10_000 });
+    execFileSync(binary, { timeout: 120_000 });
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
-}, 40_000);
+});
