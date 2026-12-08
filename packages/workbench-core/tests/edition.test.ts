@@ -1,8 +1,8 @@
 // The edition's module lists: per kind, cut to the modules that support the device.
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import { createEdition } from '../src/edition/edition.ts';
-import { resolveEdition } from '../src/edition/host-edition.ts';
+import { HOST_EDITION_TIMEOUT_MS, resolveEdition } from '../src/edition/host-edition.ts';
 
 const supports = (id: string, device: string): boolean => !(id === 'digikit/remote' && device === 'st');
 
@@ -34,8 +34,20 @@ test('resolveEdition waits for the host: a boot started at startup sees the deve
   assert.equal(edition.kind, 'developer');
 });
 
-test('a host that cannot say its edition gets the user edition', async () => {
-  const e = await resolveEdition({ edition: () => Promise.reject(new Error('no')) }, () => true);
-  assert.equal(e.kind, 'user');
-  assert.deepEqual(e.defaultModules('dt2'), []);
+test('a host that fails or stays silent is an error, never a guessed edition', async () => {
+  await assert.rejects(
+    resolveEdition({ edition: () => Promise.reject(new Error('no')) }, () => true),
+    /no/,
+  );
+  vi.useFakeTimers();
+  try {
+    const silent = assert.rejects(
+      resolveEdition({ edition: () => new Promise(() => {}) }, () => true),
+      /within 10 s/,
+    );
+    await vi.advanceTimersByTimeAsync(HOST_EDITION_TIMEOUT_MS);
+    await silent;
+  } finally {
+    vi.useRealTimers();
+  }
 });

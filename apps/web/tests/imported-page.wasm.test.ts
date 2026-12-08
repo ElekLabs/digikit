@@ -59,7 +59,7 @@ test('the page bundle of a real .dkmod loads through the loader and renders the 
   expect(await settings.put('boot', 'intro.dkbs')).toMatchObject({ ok: true });
   const host = document.createElement('div');
   const dispose = page.definition.mount(host, channel);
-  await vi.waitFor(() => expect(host.textContent).toContain('Boot value now: intro.dkbs'));
+  await vi.waitFor(() => expect(host.querySelector('.dku-card')?.textContent).toContain('Boot value nowintro.dkbs'));
   dispose();
   expect(host.textContent).toBe('');
 });

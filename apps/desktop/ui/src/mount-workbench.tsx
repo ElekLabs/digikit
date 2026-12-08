@@ -50,7 +50,7 @@ import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 
 /**
  * Mounts at once and resolves the environment (the edition is asked of the host first, so nothing boots before the lists are known)
- * behind a loading screen. A failed start shows its error in the window.
+ * behind a loading screen. A failed or silent edition call shows its error in the window with Reload (resolveEdition bounds the wait).
  */
 export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnvironment>) {
   const container = document.getElementById('app')!;
@@ -69,6 +69,8 @@ export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnviron
       </ErrorBoundary>
     );
   }, container);
+  // the page's early catcher (index.html) stands down: from here a failure shows in the error boundary, then in the app's Log
+  (window as { dkBootDone?: () => void }).dkBootDone?.();
 }
 
 /** The loading screen when the page brought none of its own. */
@@ -83,9 +85,19 @@ function loadingScreen(): Element {
 function StartupError(props: { error: unknown }) {
   const text = () => (props.error instanceof Error ? (props.error.stack ?? props.error.message) : String(props.error));
   return (
-    <pre role="alert" class="boot-error">
-      {`Workbench could not start.\n\n${text()}`}
-    </pre>
+    <div class="boot">
+      <pre role="alert" class="boot-error">
+        {`Workbench could not start.\n\n${text()}`}
+      </pre>
+      <div class="boot-actions">
+        <button type="button" onClick={() => void navigator.clipboard?.writeText(text())}>
+          Copy
+        </button>
+        <button type="button" onClick={() => location.reload()}>
+          Reload
+        </button>
+      </div>
+    </div>
   );
 }
 

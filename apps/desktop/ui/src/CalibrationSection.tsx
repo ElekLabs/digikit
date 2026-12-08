@@ -199,7 +199,7 @@ export default function CalibrationSection(props: {
       </Show>
       <div class="acts cal-acts">
         <button type="button" class="act quiet" disabled={running()} onClick={() => loadInput?.click()}>
-          Load file…
+          Load File…
         </button>
         <button
           type="button"
@@ -216,7 +216,7 @@ export default function CalibrationSection(props: {
           disabled={running() || !props.host || !(props.emulator ? sets().emu : sets().dev)}
           onClick={saveRun}
         >
-          Save run…
+          Save Run…
         </button>
         <button
           type="button"
@@ -224,7 +224,7 @@ export default function CalibrationSection(props: {
           disabled={running() || !props.host || !view()?.hasFit}
           onClick={saveCalibration}
         >
-          Save calibration…
+          Save Calibration…
         </button>
         <input
           ref={loadInput}

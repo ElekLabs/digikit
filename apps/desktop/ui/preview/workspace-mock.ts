@@ -1,0 +1,99 @@
+// The workspace commands of the browser preview: one saved hardware workspace on disk that Open… finds, and the quit handshake of the
+// window. Every call is recorded in `window.__hostCalls` ({ cmd, args }), so a script reads what the page asked of the host.
+import { deviceNameOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
+
+const ROOT = '/preview/workspaces/demo';
+const DEFAULT_DEVICE = runtimeDeviceIds[0]!;
+/** The device a firmware file's name says (the first word of a device's registry name), else the default device. */
+const deviceOfFirmware = (firmware: string) =>
+  runtimeDeviceIds.find((id) => firmware.toLowerCase().includes(deviceNameOf(id).split(' ')[0]!.toLowerCase())) ??
+  DEFAULT_DEVICE;
+const saved = () => ({
+  root: ROOT,
+  document: {
+    schema: 'dk.workspace/3',
+    id: 'preview-demo',
+    name: 'Demo',
+    device: DEFAULT_DEVICE,
+    target: 'hardware',
+    hardware: { port: `Elektron ${deviceNameOf(DEFAULT_DEVICE)}` },
+  },
+});
+
+const SLOT = '/preview/unsaved';
+/** The unsaved workspace the app opens for a firmware file: an emulator workspace on the device the file's name says. */
+const unsaved = (input: { firmware: string; runtime: boolean; dsp: boolean }) => ({
+  root: SLOT,
+  document: {
+    schema: 'dk.workspace/3',
+    id: 'preview-unsaved',
+    name: 'Untitled Workspace',
+    device: deviceOfFirmware(input.firmware),
+    target: 'emulator',
+    emulator: {
+      firmware: {
+        path: input.firmware,
+        sha256: 'a'.repeat(64),
+        runtime: input.runtime,
+        dsp: input.dsp,
+        imageSha256: null,
+      },
+      restoreCheckpoint: true,
+      card: { origin: 'built', checkpoint: null },
+    },
+  },
+});
+
+/** The unsaved workspace of a fresh start: no device, no target, no sections. */
+const emptySlot = () => ({
+  root: SLOT,
+  document: { schema: 'dk.workspace/3', id: 'preview-slot', name: 'Untitled Workspace' },
+});
+
+type Calls = { cmd: string; args: unknown }[];
+const calls = ((window as unknown as { __hostCalls?: Calls }).__hostCalls ??= []);
+
+/** The answer to a workspace command, or `undefined` when the command is not one of the workspace's. */
+export function workspaceCommand(cmd: string, args: any): { value: unknown } | undefined {
+  if (!cmd.startsWith('workspace_')) return undefined;
+  calls.push({ cmd, args });
+  switch (cmd) {
+    case 'workspace_slot_root':
+      return { value: SLOT };
+    case 'workspace_open_slot':
+    case 'workspace_reset_slot':
+      return { value: emptySlot() };
+    case 'workspace_create_unsaved':
+      return { value: unsaved(args.input) };
+    case 'workspace_mount':
+      return {
+        value: { card: '/preview/card', firmwarePath: args.document.emulator?.firmware.path },
+      };
+    case 'workspace_refollow':
+      return { value: { sha256: 'a'.repeat(64), device: DEFAULT_DEVICE } };
+    case 'workspace_resume_pair':
+      return { value: null };
+    case 'workspace_card_digest':
+      return { value: 'preview-digest' };
+    case 'workspace_pick':
+      return { value: ROOT };
+    case 'workspace_open':
+      // the unsaved slot is a folder of its own: opening it is how the app finds it again
+      return { value: args.file === SLOT ? emptySlot() : saved() };
+    case 'workspace_persist':
+      return { value: { root: args.input.root } };
+    case 'workspace_quit_listen':
+    case 'workspace_quit_ack':
+    case 'workspace_quit':
+    case 'workspace_quit_fallback':
+    case 'workspace_track':
+    case 'workspace_release':
+    case 'workspace_preserve':
+    case 'workspace_discard_working':
+    case 'workspace_set_action_states':
+    case 'workspace_set_view_checks':
+      return { value: undefined };
+    default:
+      return undefined;
+  }
+}

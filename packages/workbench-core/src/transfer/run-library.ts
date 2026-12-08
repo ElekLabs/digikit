@@ -1,10 +1,11 @@
+import { jobReported } from '../jobs/jobs';
 import { errorLine } from '../modules/backend';
 import type { TransferApp } from './app';
 import { readLibrary } from './read-library';
 
 /**
  * Run a local library operation (import, compile, remove) as a job of the `library` group: it never waits on or is refused by the target's job or a
- * device read, and it does not touch the target's slot or session. Its lines and its error go to the Log (the error also stays on the page, as its banner), and the library is read again
+ * device read, and it does not touch the target's slot or session. Its lines and its end go to the Log (a failure also stays on the page, as its banner), and the library is read again
  * at its end. A library job asked for while another one runs waits, in sight, and starts after it.
  */
 export async function runLibrary(app: TransferApp, what: string, f: () => Promise<string[] | void>): Promise<void> {
@@ -29,14 +30,16 @@ export async function runLibrary(app: TransferApp, what: string, f: () => Promis
         const lines = await f();
         for (const text of lines ?? []) app.env.logJob({ group: 'library', level: 'info', text });
       } catch (e) {
-        const text = errorLine(e);
-        setLibraryError(text);
-        app.env.logJob({ group: 'library', level: 'error', text: `${what} failed: ${text}` });
+        setLibraryError(errorLine(e));
+        throw e;
       } finally {
         unsubscribe?.();
+        await readLibrary(app);
       }
-      await readLibrary(app);
     });
+  } catch (e) {
+    // the job wrote its failed line and the page its banner
+    if (!jobReported(e)) throw e;
   } finally {
     takeWaiting('library')?.start();
   }

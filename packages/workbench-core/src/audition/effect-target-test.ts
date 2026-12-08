@@ -4,12 +4,9 @@ import {
   RuntimeEvents,
   parseSoftwareVersion,
   RPC_SOFTWARE_VERSION,
-  matchesParameterChange,
-  waitClock,
   wallClock,
   withParameterObserver,
   type Clock,
-  type DkSession,
   type MidiSink,
   type ParameterKey,
 } from '@digi/dk-session';
@@ -18,6 +15,8 @@ import type { CheckTakes } from '../host/target-fixture.ts';
 import { sessionEffects } from '../calibration/effects.ts';
 import type { TargetBinding } from '../transfer/target';
 import { captureEffectTake, type CaptureHost, type CaptureSource } from './capture.ts';
+import { ParamSetter } from './param-setter.ts';
+import { sessionParamPort } from './session-param-port.ts';
 import { stimulusPlayer } from './stimulus.ts';
 import type { TargetScenario } from './target-scenario';
 import { projectPanelFor } from './project-panel.ts';
@@ -127,10 +126,23 @@ export async function runEffectTargetTest(
     const stimulus = scenario.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, midi) : undefined;
     const clock = playbackClock ?? session.clock;
     const measure = () =>
-      withParameterObserver(session, events, key, async (raw, generation) => {
+      withParameterObserver(session, events, key, async (raw, generation, watchWord) => {
         const initial = sendValue(raw);
         const restoration: EffectTargetTestResult['restoration'] = { initial };
-        const watch = watchSend(session, events, key, generation, panel.sendEncoder, clock);
+        // One observer at a time: `watchWord` moves the lease to a `set-param` word and back, and the send setters read the generation in force.
+        let sendGeneration = generation;
+        const sendSetter = (guard: () => void, pace: Clock) =>
+          new ParamSetter(
+            sessionParamPort(session, events, key, 'FX send', () => sendGeneration, pace, guard),
+            {
+              encoder: panel.sendEncoder,
+              value: sendValue,
+              name: 'FX send',
+              hint: 'Check Track 1 and the FX send page.',
+              check: guard,
+            },
+          );
+        const watch = sendSetter(check, clock);
         let requested = initial;
         let started = false;
         let result: TargetTestResult;
@@ -143,9 +155,49 @@ export async function runEffectTargetTest(
               setSend: async (_track, value) => {
                 await checkRoute();
                 started = true;
-                const observed = await watch.set(value, check, runSignal);
+                const observed = await watch.set(value, runSignal);
                 requested = value;
                 return { observed, evidence: { track: 1, row: effect.row } };
+              },
+              setParam: async (step) => {
+                await checkRoute();
+                const paramKey: ParameterKey = { kind: 'param', scope: 'track', track: step.track, word: step.word };
+                started = true;
+                let failure: unknown;
+                let observed = 0;
+                try {
+                  const armed = await watchWord(paramKey);
+                  sendGeneration = 0;
+                  observed = await new ParamSetter(
+                    sessionParamPort(
+                      session,
+                      events,
+                      paramKey,
+                      `Sound word ${step.word}`,
+                      () => armed.generation,
+                      clock,
+                      check,
+                    ),
+                    {
+                      encoder: step.encoder,
+                      value: (raw) => raw >> step.shift,
+                      name: `Sound word ${step.word}`,
+                      hint: 'Check the page the encoder belongs to.',
+                      check,
+                    },
+                  ).set(step.value, runSignal);
+                } catch (cause) {
+                  failure = cause;
+                }
+                // The send word is watched again whatever happened; the first error stays the error.
+                try {
+                  sendGeneration = (await watchWord(key)).generation;
+                } catch (restoreCause) {
+                  if (failure === undefined) throw restoreCause;
+                  if (failure instanceof Error && failure.cause === undefined) failure.cause = restoreCause;
+                }
+                if (failure !== undefined) throw failure;
+                return { observed, evidence: { track: step.track, key: paramKey } };
               },
               capture: async (module) => {
                 await checkRoute();
@@ -179,8 +231,8 @@ export async function runEffectTargetTest(
               await checkRoute(binding.check);
               const current = await watch.read();
               if (current !== initial) {
-                const restore = watchSend(session, events, key, generation, panel.sendEncoder, session.clock);
-                restoration.observed = await restore.set(initial, binding.check, leaving.signal);
+                const restore = sendSetter(binding.check, session.clock);
+                restoration.observed = await restore.set(initial, leaving.signal);
               } else {
                 restoration.observed = current;
               }
@@ -281,64 +333,4 @@ function sendValue(raw: number): number {
   const amount = raw >> 8;
   if (amount < 0 || amount > 127) throw new Error('The observed Sound word is outside the FX send range.');
   return amount;
-}
-
-function watchSend(
-  session: Pick<DkSession, 'parameterObserver' | 'remoteTurnOnce'>,
-  events: Pick<RuntimeEvents, 'tryUntil'>,
-  key: ParameterKey,
-  generation: number,
-  encoder: number,
-  clock: Clock,
-) {
-  const readRaw = async () => {
-    const current = await session.parameterObserver();
-    if (current.generation !== generation || current.value === undefined)
-      throw new Error('FX send observation stopped. Recheck the selected target.');
-    return current.value;
-  };
-
-  return {
-    read: async () => sendValue(await readRaw()),
-    async set(value: number, check: () => void, signal: AbortSignal): Promise<number> {
-      let raw = await readRaw();
-      let observed = sendValue(raw);
-      let stationary = 0;
-      for (let turn = 0; turn < 64 && observed !== value; turn++) {
-        check();
-        const delta = value - observed;
-        const direction = Math.sign(delta);
-        // Some firmware accumulates small encoder events before publishing a change.
-        const maximum = turn === 0 ? 8 : 24;
-        const step = Math.max(2 ** stationary, Math.min(maximum, Math.abs(delta) * 4));
-        const detents = direction * step;
-        const accepted = await session.remoteTurnOnce(encoder, detents, { signal, ms: 2000 });
-        if (accepted !== 0) {
-          await events.tryUntil(
-            'VALUE_CHANGED',
-            (event) => {
-              check();
-              return matchesParameterChange(
-                event,
-                key,
-                generation,
-                (next, old) => old === raw && Math.sign(next - old) === direction,
-              );
-            },
-            { withinMs: 500 },
-          );
-        }
-        await waitClock(clock, 75, { hangMs: 4_000 });
-        check();
-        const next = await readRaw();
-        stationary = next === raw && accepted !== 0 ? stationary + 1 : 0;
-        if (stationary === 4)
-          throw new Error('Encoder A did not change the observed send. Check Track 1 and the FX send page.');
-        raw = next;
-        observed = sendValue(raw);
-      }
-      if (observed !== value) throw new Error(`FX send reached ${observed}, expected ${value}.`);
-      return observed;
-    },
-  };
 }

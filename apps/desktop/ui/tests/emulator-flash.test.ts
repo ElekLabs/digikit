@@ -253,12 +253,12 @@ test('a failed receive before commit still sends End 0 before releasing the USB 
   expect(f.refreshed).not.toHaveBeenCalled();
 });
 
-test('probe blocks while Workbench is paused and finds the stock base after Resume', async () => {
+test('probe blocks while Workbench is paused and finds the stock base after Run', async () => {
   const f = await fixture();
   f.paused.mockReturnValue(true);
   const result = await f.adapter.probe(f.binding);
-  expect(result).toMatchObject({ kind: 'none', why: expect.stringMatching(/Resume/) });
-  await expect(f.flash()).rejects.toThrow(/Resume/);
+  expect(result).toMatchObject({ kind: 'none', why: expect.stringMatching(/Press Run/) });
+  await expect(f.flash()).rejects.toThrow(/Press Run/);
   expect(f.send).not.toHaveBeenCalled();
   f.paused.mockReturnValue(false);
   expect(await f.adapter.probe(f.binding)).toMatchObject({ kind: 'connected', d: { model: device, baseSha256: base } });

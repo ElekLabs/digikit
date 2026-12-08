@@ -1,6 +1,7 @@
-// The pure logic of the workbench Log drawer (no DOM, no Tauri): the entries and their cap, the filter, the badge, the copy text, the
+// The pure logic of the workbench Log drawer (no DOM, no Tauri): the entries and their cap, the filters, the badge, the copy text, the
 // rule that opens the drawer by itself, and the one-line texts of the events the app logs. Host tests: apps/desktop/ui/tests/log.test.ts.
 import { firmwarePatchSetLabel, hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
+import { LOG_LEVELS, type LogLevel } from '@digi/workbench-core/log-level.ts';
 import type { RuntimePatch } from '@digi/workbench-core/runtime/runtime.ts';
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
 import type { FirmwareRun } from '@digi/workbench-core/firmware/env.ts';
@@ -11,14 +12,26 @@ import { shortFolder } from './card-core.ts';
 import { E_CONTRACT, type RuntimeEvent } from '@digi/dk-session';
 
 /** What the app logs about itself. */
-export const APP_SOURCES = ['reload', 'build', 'firmware', 'card', 'transfer', 'library', 'reset'] as const;
+export const APP_SOURCES = [
+  'reload',
+  'build',
+  'firmware',
+  'card',
+  'transfer',
+  'library',
+  'reset',
+  'workspace',
+  'app',
+] as const;
 /** The origins of a runtime log: the emulator's and the real device's. */
 export const ORIGINS = ['emulator', 'device'] as const;
 export type Origin = (typeof ORIGINS)[number];
 /** `emulator` is also the app's own entries about the emulator (health, faults, stalls, pause). */
 export const LOG_SOURCES = [...APP_SOURCES, 'emulator', 'device'] as const;
 export type LogSource = (typeof LOG_SOURCES)[number];
-export type LogLevel = 'info' | 'error';
+export type { LogLevel };
+/** `error` and `warn` mark an entry; `debug` entries show only when the panel's Show filter is Debug. */
+export const levelMark = (level: LogLevel): string => (level === 'error' ? ' ✕' : level === 'warn' ? ' !' : '');
 
 /** What an entry has when it comes from the runtime log of an origin (and not from the app). */
 export interface RuntimeMeta {
@@ -86,14 +99,28 @@ export const addEntry = (state: LogState, input: LogInput, at: number): LogState
 export const clearEntries = (state: LogState): LogState => ({ entries: [], nextId: state.nextId });
 
 /**
- * What the Source menu selects: `all`; an app source (`reload`, `build`, `firmware`, `card`, `transfer`, `library`, `reset`) or `emulator` (the app's
+ * What the Source menu selects: `all`; an app source (`reload`, `build`, `firmware`, `card`, `transfer`, `library`, `reset`, `workspace`, `app`) or `emulator` (the app's
  * entries about the emulator: health, faults, stalls); or an origin's runtime log, `emulator:all`, `emulator:runtime`, `emulator:mod:NAME`
  * and the same for `device`.
  */
 export interface LogFilter {
   source: string;
-  errorsOnly: boolean;
+  /** The least serious level shown: `error` shows errors only, `debug` shows everything. */
+  level: LogLevel;
 }
+
+/** The choices of the panel's Show filter, most serious first, and what the app starts with. */
+export const SHOW_LEVELS: readonly { level: LogLevel; label: string }[] = [
+  { level: 'error', label: 'Errors' },
+  { level: 'warn', label: 'Warnings' },
+  { level: 'info', label: 'Info' },
+  { level: 'debug', label: 'Debug' },
+];
+export const DEFAULT_SHOW: LogLevel = 'info';
+export const isLogLevel = (value: string | null): value is LogLevel => LOG_LEVELS.some((l) => l === value);
+/** An entry is shown when it is at least as serious as the filter's level. */
+export const showsLevel = (entry: LogLevel, shown: LogLevel): boolean =>
+  LOG_LEVELS.indexOf(entry) <= LOG_LEVELS.indexOf(shown);
 
 export const originKey = (origin: Origin, part: 'all' | 'runtime' | { module: string }): string =>
   typeof part === 'string' ? `${origin}:${part}` : `${origin}:mod:${part.module}`;
@@ -109,7 +136,7 @@ export function matchesSource(e: LogEntry, source: string): boolean {
 }
 
 export const filterEntries = (entries: LogEntry[], filter: LogFilter): LogEntry[] =>
-  entries.filter((e) => matchesSource(e, filter.source) && (!filter.errorsOnly || e.level === 'error'));
+  entries.filter((e) => matchesSource(e, filter.source) && showsLevel(e.level, filter.level));
 
 export interface SourceOption {
   value: string;
@@ -181,8 +208,7 @@ const TIME_WIDTH = 8;
 const SOURCE_WIDTH = 8;
 /** One entry as text; a detail follows on indented lines. */
 export function entryText(e: LogEntry): string {
-  const mark = e.level === 'error' ? ' ✕' : '';
-  const head = `${formatTime(e.at)}  ${(e.source + mark).padEnd(SOURCE_WIDTH + 2)}${e.text}`;
+  const head = `${formatTime(e.at)}  ${(e.source + levelMark(e.level)).padEnd(SOURCE_WIDTH + 2)}${e.text}`;
   if (!e.detail) return head;
   const indent = ' '.repeat(TIME_WIDTH + 2);
   return `${head}\n${e.detail
@@ -223,8 +249,7 @@ export function saveText(entries: LogEntry[], now: number): string {
       lines.push(`# ${e.rt.line ?? e.text}`, JSON.stringify({ ...e.rt.event, host_time: isoLocal(e.at, true) }));
       continue;
     }
-    const mark = e.level === 'error' ? ' ✕' : '';
-    lines.push(`# ${formatTime(e.at)}  ${e.source}${mark}  ${e.text}`);
+    lines.push(`# ${formatTime(e.at)}  ${e.source}${levelMark(e.level)}  ${e.text}`);
     for (const l of (e.detail ?? '').trimEnd().split('\n')) if (l) lines.push(`#   ${l}`);
   }
   return `${lines.join('\n')}\n`;

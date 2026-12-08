@@ -36,6 +36,8 @@ function stepLabel(step: TargetStep): string {
       return 'Verify active send effect';
     case 'set-send':
       return `Set Track 1 send to ${step.value}`;
+    case 'set-param':
+      return `Set Track ${step.track} word ${step.word} to ${step.value}`;
     case 'capture':
       return `Capture ${step.take}`;
     case 'check':
@@ -65,7 +67,7 @@ export default function TargetTest(props: {
     try {
       return { scripts: (await props.target.listScenarios?.(props.module)) ?? [] };
     } catch (cause) {
-      return { scripts: [], error: `Could not list target scripts. ${message(cause)}` };
+      return { scripts: [], error: `Target scripts failed to list. ${message(cause)}` };
     }
   });
   const [selected, setSelected] = createSignal('0');
@@ -96,7 +98,7 @@ export default function TargetTest(props: {
         const plan = planProvision(rows, [...flow.ids, props.module]);
         return plan.ok ? { ...plan, ids: flow.ids, carrier: flow.carrier } : plan;
       } catch (cause) {
-        return { ok: false as const, error: `Could not read the device's modules. ${message(cause)}` };
+        return { ok: false as const, error: `Device modules failed to read. ${message(cause)}` };
       }
     },
   );
@@ -183,13 +185,13 @@ export default function TargetTest(props: {
     if (!parsed || !canRun()) return;
     const checkTakes = props.target.checkTakes;
     if (!checkTakes) {
-      setError('This host cannot evaluate the checks of a target test.');
+      setError('This host cannot run target test checks.');
       return;
     }
     const flow = setup();
     const projectCarrier = flow?.ok ? flow.carrier : undefined;
     if (!projectCarrier) {
-      setError('The module that brings in the project service is unknown: the library is not readable here.');
+      setError('Project service module not found. The library is not readable here.');
       return;
     }
     const release = props.beginOperation();
@@ -257,7 +259,7 @@ export default function TargetTest(props: {
     try {
       await provision(port, [...plan.ids, props.module], plan.needed);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Could not set up the device. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Device setup failed. ${message(cause)}`);
     } finally {
       batch(() => {
         setProvisioning(false);
@@ -281,7 +283,7 @@ export default function TargetTest(props: {
         onNotice: setNotice,
       });
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Could not restore the original project. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Restoring the original project failed. ${message(cause)}`);
     } finally {
       batch(() => {
         setRestoring(false);
@@ -304,7 +306,7 @@ export default function TargetTest(props: {
         `${stem}-target-test.json`,
       );
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Could not save target report. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Saving the target report failed. ${message(cause)}`);
     }
   }
 
@@ -356,7 +358,7 @@ export default function TargetTest(props: {
           }}
         />
         <button type="button" class="btn sm" disabled={props.busy || reading()} onClick={() => input.click()}>
-          Open script…
+          Open Script…
         </button>
       </div>
       <Show when={scenario()?.parsed && selected() !== 'file' && !scripts().length}>
@@ -432,7 +434,7 @@ export default function TargetTest(props: {
           <div class="dsp-actions dsp-run">
             <p role="status">{text()}</p>
             <button type="button" class="btn sm" onClick={() => cancelWait?.abort()}>
-              Stop waiting
+              Stop Waiting
             </button>
           </div>
         )}
@@ -490,11 +492,11 @@ export default function TargetTest(props: {
             onChange={(event) => setSaved(event.currentTarget.checked)}
           />
           {saveable()
-            ? `Save project ${original()!.slot + 1} (${original()!.name ?? ''}) now, then run the test`
-            : 'Save the current project now'}
+            ? `Save project ${original()!.slot + 1} ${original()!.name ?? ''} first, then run the test`
+            : 'Save the current project first'}
         </label>
         <button type="button" class="btn sm" disabled={!canRun()} onClick={() => void run()}>
-          Run target test
+          Run Target Test
         </button>
       </div>
       <Show when={scenario()?.parsed}>
@@ -553,7 +555,7 @@ export default function TargetTest(props: {
                           void open()(folder().split(/[\\/]/).pop() ?? '').catch((cause) => setError(message(cause)))
                         }
                       >
-                        Open report folder
+                        Open Report Folder
                       </button>
                     )}
                   </Show>
@@ -578,7 +580,7 @@ export default function TargetTest(props: {
                 {current.name} · <strong class={`dsp-${current.outcome}`}>{current.outcome.toUpperCase()}</strong>
               </p>
               <button type="button" class="btn sm" onClick={() => void save(current)}>
-                Save target report
+                Save Target Report
               </button>
             </div>
             <Show when={current.project}>

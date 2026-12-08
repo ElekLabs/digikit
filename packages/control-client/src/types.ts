@@ -61,6 +61,17 @@ export interface FirmwareLoadParams {
   dsp?: boolean;
   /** At most 32 transitions; requires a patched coupled boot. The buttons are part of the ready-pair key: a cached pair of the same buttons restores (start auto), another press never hits. Empty preserves the existing key. */
   initial_buttons?: readonly InitialButton[];
+  /** A snapshot pair kept outside the controller's store (a desktop workspace's own folder): plain files, offered to this load (docs/design/emulator-control.md). */
+  resume_pair?: ResumePair;
+}
+
+/** The snapshot pair of `firmware.load {resume_pair}`: `snap` and `dsp` are paths of plain files, `main` and `core` the boot the pair was saved on. */
+export interface ResumePair {
+  token: string;
+  main: string;
+  core: string;
+  snap: string;
+  dsp: string;
 }
 
 export type RuntimeIdentity =

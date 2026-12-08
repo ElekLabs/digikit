@@ -1,4 +1,4 @@
-/* The frame of the Memory, Profile and Metrics panels: panels in a narrow column beside the faceplate (SidePanels.tsx); tokens from
+/* The frame of the Memory, Profile and Calibration panels: panels in a narrow column beside the faceplate (SidePanels.tsx); tokens from
    the site (packages/workbench-core/ui/styles/site.css). */
 .card-panel {
   flex-shrink: 0;
@@ -186,6 +186,7 @@
 
 /* The column (SidePanels.tsx): tabs over one panel at a time; folded, it is a rail with the fold button only. */
 .side-col {
+  position: relative;
   flex-shrink: 0;
   width: 280px;
   min-height: 0;
@@ -198,6 +199,30 @@
 }
 .side-col[hidden] {
   display: none;
+}
+/* the left edge: a thin grab area; the width is saved with the layout */
+.side-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+.side-resize:hover,
+.side-col.resizing .side-resize {
+  background: var(--dock-handle-active);
+  width: 3px;
+}
+.side-resize:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+.side-col.resizing {
+  transition: none;
+  user-select: none;
 }
 .side-col.rail {
   width: 40px;

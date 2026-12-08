@@ -79,6 +79,7 @@ impl Controller {
             report,
             start,
             initial_buttons,
+            None,
         )?;
         if let Some(ticket) = ticket {
             self.replies.insert(ticket, reply.clone());

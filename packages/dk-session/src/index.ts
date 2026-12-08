@@ -36,6 +36,7 @@ export {
   ParameterObserverUnsupported,
   resolveParameterWatch,
   withParameterObserver,
+  type ParameterWatch,
   type ParameterKey,
   type ParameterScope,
   type ParameterObserverState,

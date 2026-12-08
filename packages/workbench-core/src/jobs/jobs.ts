@@ -1,10 +1,12 @@
 // The running jobs of the app: one signal with the state of jobs-core.ts. One `JobsApp` per app (built by createTransferApp).
 import { createSignal } from 'solid-js';
+import type { LogLevel } from '../log-level';
 import {
   addJob,
   emptyJobs,
   groupBusy,
   removeJob,
+  startingPhase,
   syncController,
   updateJob,
   type ControllerJob,
@@ -13,22 +15,32 @@ import {
 } from './jobs-core';
 
 export class JobBusyError extends Error {}
-/** One line a job writes to the app's Log: its start, a note as it runs, its result. */
+/** One line a job writes to the app's Log: its start (`<label>…`), a note as it runs, its end (`<label>: done in 0.1 s`, `: failed: <reason>`, `: cancelled`). */
 export interface JobLogLine {
   group: JobGroup;
-  level: 'info' | 'error';
+  level: LogLevel;
   text: string;
   detail?: string;
 }
 export type JobLogger = (line: JobLogLine) => void;
+const reported = new WeakSet<object>();
+/** The error was written to the Log (its job's failed line, the session executor's line, a notice's): whoever catches it does not log it again. */
+export const jobReported = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && reported.has(error);
+/** The error is in the Log now: the one place that wrote its line says so. */
+export const markReported = (error: unknown): void => {
+  if (typeof error === 'object' && error !== null) reported.add(error);
+};
 export interface JobHandle {
+  /** The job's id in `jobs()`: its owner can tell it from the others. */
+  id: number;
   progress(fraction?: number, detail?: string): void;
   /** A line in the Log while the job runs (the progress detail is written too, when it changes). */
   note(text: string): void;
   disableCancel?(): void;
 }
 
-/** `log`: where the jobs write their start and notes (the app's Log); none in a test that does not look. */
+/** `log`: where the jobs write their start, notes and end (the app's Log); none in a test that does not look. Every job's lifecycle lines are written here and nowhere else. */
 export function createJobs(log: JobLogger = () => {}) {
   const [jobs, setJobs] = createSignal(emptyJobs());
   const busy = (group: JobGroup): boolean => groupBusy(jobs(), group);
@@ -40,10 +52,21 @@ export function createJobs(log: JobLogger = () => {}) {
   /** Run `work` as a job of `group`; throws JobBusyError when the group has a job. The job ends when `work` settles. */
   async function runJob<T>(
     label: string,
-    opts: { group: JobGroup; cancel?: () => void },
+    opts: { group: JobGroup; cancel?: () => void; owner?: string },
     work: (job: JobHandle) => Promise<T>,
   ): Promise<T> {
-    const added = addJob(jobs(), { group: opts.group, label, cancel: opts.cancel }, Date.now());
+    let cancelled = false;
+    const began = Date.now();
+    const added = addJob(
+      jobs(),
+      {
+        group: opts.group,
+        label,
+        cancel: opts.cancel && (() => ((cancelled = true), opts.cancel?.())),
+        ...(opts.owner && { owner: opts.owner }),
+      },
+      began,
+    );
     if (!added) {
       const running = jobs().list.find((j) => j.group === opts.group);
       throw new JobBusyError(`${opts.group} is busy: ${running?.label ?? ''}`);
@@ -51,10 +74,12 @@ export function createJobs(log: JobLogger = () => {}) {
     const id = added.id;
     setJobs(added.state);
     const group = opts.group;
-    log({ group, level: 'info', text: label });
-    let last: string | undefined;
+    log({ group, level: 'info', text: `${label}…` });
+    // a phase that repeats the label is not a second start line
+    let last: string | undefined = `${label}…`;
     try {
-      return await work({
+      const result = await work({
+        id,
         progress: (fraction, detail) => {
           setJobs((s) => updateJob(s, id, { progress: fraction, detail }));
           if (detail && detail !== last) log({ group, level: 'info', text: detail });
@@ -63,13 +88,30 @@ export function createJobs(log: JobLogger = () => {}) {
         note: (text) => log({ group, level: 'info', text }),
         disableCancel: () => setJobs((s) => updateJob(s, id, { cancel: undefined })),
       });
+      log({
+        group,
+        level: 'info',
+        text: cancelled ? `${label}: cancelled` : `${label}: done in ${((Date.now() - began) / 1000).toFixed(1)} s`,
+      });
+      return result;
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      const [first = ''] = reason.split('\n');
+      if (cancelled) log({ group, level: 'info', text: `${label}: cancelled` });
+      else
+        log({ group, level: 'error', text: `${label}: failed: ${first}`, ...(reason !== first && { detail: reason }) });
+      markReported(e);
+      throw e;
     } finally {
       setJobs((s) => removeJob(s, id));
     }
   }
+  // the emulator is starting (a firmware boot job runs): its phase line, '' without one, undefined otherwise. Status bar, Log and Memory read this.
+  const [starting, setStarting] = createSignal<string | undefined>();
   const syncControllerJob = (job: ControllerJob | null | undefined, cancel: () => void): void => {
+    setStarting(startingPhase(job));
     setJobs((s) => syncController(s, job, Date.now(), cancel));
   };
-  return { jobs, setJobs, busy, currentJob, runJob, syncControllerJob };
+  return { jobs, setJobs, busy, currentJob, runJob, syncControllerJob, starting };
 }
 export type JobsApp = ReturnType<typeof createJobs>;

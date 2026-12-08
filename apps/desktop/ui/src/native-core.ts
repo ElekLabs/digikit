@@ -10,7 +10,7 @@ export const SELECTABLE = [
   '.selectable',
   'pre',
   '.err',
-  '.alert',
+  '.notice',
   '.log',
   '.path',
   '.folder',

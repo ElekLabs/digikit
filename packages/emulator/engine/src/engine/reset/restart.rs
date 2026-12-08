@@ -38,6 +38,7 @@ impl Engine {
             &mut report,
             Start::Cold,
             None,
+            None,
         ) {
             Ok(Some(ticket)) => {
                 self.reset_boot_started(reset.flash_boot);

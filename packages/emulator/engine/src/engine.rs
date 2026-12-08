@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 use crate::{
     LoadOffers, cards,
     firmware::{self, Analysis},
+    resume::ImportPair,
     runtime_patch,
 };
 #[cfg(feature = "sharc")]

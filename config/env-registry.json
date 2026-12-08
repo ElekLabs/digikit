@@ -17,6 +17,10 @@
    "owner": "python:tools/devtools",
    "purpose": "Set to held by a benchlock holder for its children: a nested shared acquire takes no second slot"
   },
+  "DIGI_QOS": {
+   "owner": "node:tools/nx/qos.mjs",
+   "purpose": "Background QoS of heavy non-gate runs on macOS: unset decides (the merge-slot lane stays at full speed), full never demotes, background is the marker the demoted children carry"
+  },
   "DIGI_BENCH_SLOTS": {
    "owner": "python:tools/devtools",
    "purpose": "Number of shared benchlock slots, the cap on concurrent heavy jobs machine-wide (default 4)"
@@ -432,6 +436,10 @@
   "DIGI_PEER_PROFILE": {
    "owner": "rust:packages/emulator",
    "purpose": "Set to 1 to add a profile of the peer CPU's frame handler to the panel_drive peer report."
+  },
+  "DIGI_OWN_CRATES": {
+   "owner": "rust:apps/desktop/src-tauri",
+   "purpose": "compile-time (cargo:rustc-env from build.rs): the names of this repository's crates, read from Cargo.lock; the log sink sends their records to the Log (log_sink::source_of)"
   },
   "DIGI_PGO_BUILD": {
    "owner": "rust:apps/desktop/src-tauri",

@@ -1,7 +1,7 @@
 // The boot selection: what the device loads at its next boot. `addToBootSelection` adds modules to it (the current selection stays), restarts the device and says
 // what loaded. Transfer's "Add to boot selection and restart" and `wb transfer install --restart` both call it; a module that needs a service starts at boot only
 // (a live LOAD ends -73 or -45).
-import { SEL_CEIL, type DkSession } from '@digi/dk-session';
+import { SEL_CEIL, type DkModule, type DkSession, type ModuleState } from '@digi/dk-session';
 import { MODULES_FOLDER, restartDevice, type Emit } from '../modules/dktransfer.ts';
 import { liveReason } from './live-ops.ts';
 
@@ -14,6 +14,9 @@ export interface BootSelectionResult {
   loaded: string[];
   /** The added modules that did not load, with the runtime's reason. */
   failed: { path: string; reason: string }[];
+  /** The replies `failed` was decided from: LOADS (the load state of each selected module) and MODULES (what the boot listed), for a diagnosis. */
+  loads: ModuleState[];
+  modules: DkModule[];
 }
 
 /** LOADS keeps 27 characters of the file name at most. */
@@ -58,7 +61,7 @@ export async function addToBootSelection(
 ): Promise<BootSelectionResult> {
   const selection = opts.replace ? mergeSelection([], paths) : mergeSelection(await currentSelection(s), paths);
   await s.select(selection);
-  const { loaded } = await restartDevice(s as DkSession, opts.emit, {
+  const { loaded, modules } = await restartDevice(s as DkSession, opts.emit, {
     bootTimeoutMs: opts.bootTimeoutMs,
     loadedTimeoutMs: opts.loadedTimeoutMs,
   });
@@ -78,7 +81,7 @@ export async function addToBootSelection(
       },
     ];
   });
-  return { selection, loaded, failed };
+  return { selection, loaded, failed, loads: states, modules };
 }
 
 /** One line for the Transfer log and `wb`: what loaded and what did not. */

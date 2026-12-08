@@ -38,9 +38,12 @@ function harness(
     const channel = createMemoryModuleChannel(sample, { current }).channel;
     return { ...channel, describeSettings: async () => (await options.gate, channel.describeSettings()) };
   };
-  const registry = createModulePageRegistry({
-    '/test/workbench/index.tsx': async () => ({ default: options.definition }),
-  });
+  const registry = createModulePageRegistry(
+    {
+      '/test/workbench/index.tsx': async () => ({ default: options.definition }),
+    },
+    () => {},
+  );
   const built: {
     id: string;
     definition: ModulePageDefinition | undefined;
@@ -150,7 +153,7 @@ describe('the pages of the modules loaded on the selected target', () => {
             throw new Error('chunk missing');
           },
         }),
-        createModulePageRegistry({}),
+        createModulePageRegistry({}, () => {}),
         () => {
           throw new Error('not reached');
         },

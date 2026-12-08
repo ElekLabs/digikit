@@ -16,7 +16,7 @@
           }
         ],
         "plusdrive": true,
-        "firmwareOnly": "what the firmware keeps across a checkpoint: the guest's card write and RAM word come back from the restored pair, and the pair runs and renders the same PCM"
+        "firmwareOnly": "what the firmware keeps across a checkpoint: the guest's card write and RAM word come back from the restored pair, and the pair runs and renders the same PCM; a pair the host offers (`resume_pair`) is taken in without the store and resumes, and one saved on another MAIN boots cold"
       }
     ]
   }

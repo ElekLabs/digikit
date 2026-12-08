@@ -1,0 +1,46 @@
+.dku-path-text {
+  display: flex;
+  align-items: center;
+  gap: var(--dku-sp-2);
+  min-width: 0;
+}
+.dku-path-name {
+  flex: 0 1 auto;
+  display: flex;
+  min-width: 0;
+  font: 12px/1.5 var(--font-mono);
+  color: var(--ink-2);
+  white-space: pre;
+  user-select: text;
+}
+.dku-path-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dku-path-tail {
+  flex: none;
+}
+.dku-path-actions {
+  flex: none;
+  display: flex;
+  gap: var(--dku-sp-1);
+}
+.dku-path-act {
+  padding: 0 var(--dku-sp-2);
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.dku-path-act:hover {
+  background: var(--control-selected);
+  color: var(--ink);
+}
+.dku-path-act:focus-visible {
+  outline: 2px solid var(--action);
+}

@@ -1,0 +1,95 @@
+// The dock owner: the layout of the workbench's instruments. The bottom dock (open or closed, its height, one or two panes, each showing Scope,
+// Spectrum, Performance or Log, and the split between them) and the inspector (open or folded, its tab and width). It is one value,
+// `layout()`, that a workspace saves in its own file (workspace-layout.ts) and `apply` takes back. The current layout is kept in the profile's
+// storage, and so is the app default (`digikit.layoutDefault`). Pure steps: dock-layout.ts. Host tests: tests/dock-owner.test.ts.
+import { createSignal } from 'solid-js';
+import type { KeyValue } from '@digi/workbench-core/storage.ts';
+import {
+  builtInLayout,
+  clampHeight,
+  clampInspector,
+  clampSplit,
+  closePane,
+  parseLayout,
+  setPane,
+  show,
+  split,
+  type Instrument,
+  type Layout,
+} from './dock-layout';
+import type { InspectorTab } from './inspector-core';
+
+const LAYOUT_KEY = 'digikit.layout';
+const DEFAULT_KEY = 'digikit.layoutDefault';
+
+export function createDock(storage: KeyValue, options: { wide?: boolean } = {}) {
+  const builtIn = builtInLayout(options.wide ?? true);
+  const stored = (key: string) => {
+    const text = storage.get(key);
+    if (text === null) return undefined;
+    try {
+      return parseLayout(JSON.parse(text));
+    } catch {
+      return undefined;
+    }
+  };
+  const [state, setState] = createSignal<Layout>(stored(LAYOUT_KEY) ?? stored(DEFAULT_KEY) ?? builtIn);
+  const change = (layout: Layout) => {
+    // through the check: an unset field is gone, not undefined
+    const next = parseLayout(layout) ?? layout;
+    setState(next);
+    storage.set(LAYOUT_KEY, JSON.stringify(next));
+  };
+  const edit = (step: (layout: Layout) => Layout) => change(step(state()));
+  const dock = (patch: Partial<Layout['dock']>) => edit((l) => ({ ...l, dock: { ...l.dock, ...patch } }));
+  const inspector = (patch: Partial<Layout['inspector']>) =>
+    edit((l) => ({ ...l, inspector: { ...l.inspector, ...patch } }));
+  /** The layout a new or reset workspace starts with: the app default, else the built-in one. */
+  const defaultLayout = () => stored(DEFAULT_KEY) ?? builtIn;
+
+  return {
+    open: () => state().dock.open,
+    height: () => state().dock.height,
+    panes: () => state().dock.panes,
+    splitRatio: () => state().dock.split,
+    /** The dock is open and a pane shows `instrument`. */
+    shows: (instrument: Instrument) => state().dock.open && state().dock.panes.includes(instrument),
+    toggle: () => dock({ open: !state().dock.open }),
+    setOpen: (open: boolean) => dock({ open }),
+    /** Show `instrument`: the dock opens, and a pane takes it when none has it. */
+    show: (instrument: Instrument) => edit((l) => show(l, instrument)),
+    /** Stop showing `instrument`: its pane goes, and the dock closes when it was the only one. */
+    hide: (instrument: Instrument) => edit((l) => closePane(l, l.dock.panes.indexOf(instrument))),
+    split: () => edit(split),
+    closePane: (index: number) => edit((l) => closePane(l, index)),
+    setPane: (index: number, instrument: Instrument) => edit((l) => setPane(l, index, instrument)),
+    /** The height in px (at least the dock's minimum; the window's own limit is the view's); none: the default. */
+    setHeight: (px: number | undefined) => dock({ height: px === undefined ? undefined : clampHeight(px) }),
+    setSplit: (ratio: number) => dock({ split: clampSplit(ratio) }),
+    inspectorOpen: () => state().inspector.open,
+    inspectorTab: (): InspectorTab => state().inspector.tab,
+    /** The saved width (the view keeps it within its window: `clampInspectorIn`). */
+    inspectorWidth: () => state().inspector.width,
+    setInspectorOpen: (open: boolean) => inspector({ open }),
+    toggleInspector: () => inspector({ open: !state().inspector.open }),
+    setInspectorTab: (tab: InspectorTab) => inspector({ tab }),
+    setInspectorWidth: (px: number | undefined) =>
+      inspector({ width: px === undefined ? undefined : clampInspector(px) }),
+    /** The whole layout, as a plain value that survives JSON. */
+    layout: (): Layout => state(),
+    /** Take a layout from outside; one that is not a layout is refused and nothing changes. */
+    apply(raw: unknown): boolean {
+      const layout = parseLayout(raw);
+      if (!layout) return false;
+      change(layout);
+      return true;
+    },
+    defaultLayout,
+    /** What the app starts a workspace with from now on: the layout as it is. */
+    saveDefault: () => storage.set(DEFAULT_KEY, JSON.stringify(state())),
+    /** The layout goes back to the default. */
+    reset: () => change(defaultLayout()),
+  };
+}
+
+export type Dock = ReturnType<typeof createDock>;

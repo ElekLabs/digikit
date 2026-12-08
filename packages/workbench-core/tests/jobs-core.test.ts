@@ -3,6 +3,7 @@ import {
   addJob,
   emptyJobs,
   groupBusy,
+  startingPhase,
   removeJob,
   syncController,
   controllerLabel,
@@ -51,5 +52,11 @@ describe('syncController', () => {
     expect(syncController(ext, null, 2, cancel).list).toHaveLength(0);
     const own = addJob(emptyJobs(), { group: 'emulator', label: 'Load' }, 1)!;
     expect(syncController(own.state, null, 2, cancel).list).toHaveLength(1);
+  });
+  it('the emulator is starting while a firmware boot job runs, with its phase', () => {
+    expect(startingPhase({ kind: 'boot', wall_seconds: 3, phase: 'starting the DSP' })).toBe('starting the DSP');
+    expect(startingPhase({ kind: 'boot', wall_seconds: 3 })).toBe('');
+    expect(startingPhase({ kind: 'card', wall_seconds: 3 })).toBeUndefined();
+    expect(startingPhase(null)).toBeUndefined();
   });
 });
