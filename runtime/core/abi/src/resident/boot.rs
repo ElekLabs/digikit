@@ -32,6 +32,8 @@ pub struct BootFns {
         missing: *const u8,
         name: *const u8,
     ),
-    /// The `LOADS` reply body (version 2) into `out` (`loads_len(BOOT_ROWS)` bytes): the bytes written.
+    /// The `LOADS` reply body (version 2) into `out` (`loads_len(SEL_V1_PATHS)` bytes): the first `SEL_V1_PATHS` modules; the bytes written.
     pub loads: unsafe extern "C" fn(out: *mut u8) -> u32,
+    /// The `LOADS` reply body (version 3) from module `start` into `out` (`room` bytes): the page of as many modules as fit; the bytes written.
+    pub loads_page: unsafe extern "C" fn(start: u32, out: *mut u8, room: u32) -> u32,
 }

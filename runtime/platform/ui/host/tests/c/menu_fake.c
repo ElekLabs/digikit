@@ -64,21 +64,64 @@ void dk_ui_stock_row(uint8_t *stock_menu, const char *text, dk_ui_action_fn *fn,
     stock_fn = fn;
 }
 
-int32_t dkrt_selection_get(DkrtSelection *out)
+/* The saved selection as the paged API answers it (the menu uses no other): the fake's `fk.sel` holds at most the head record's eight paths, which is what the tests save. */
+int32_t dkrt_selection_count(void)
 {
     if (fk.get_result != DKRT_OK)
         return fk.get_result;
-    memcpy(out, &fk.sel, sizeof *out);
+    return (int32_t)fk.sel.count;
+}
+
+int32_t dkrt_selection_path(uint32_t index, uint8_t *out)
+{
+    if (fk.get_result != DKRT_OK)
+        return fk.get_result;
+    if (index >= fk.sel.count)
+        return DKRT_E_NOT_FOUND;
+    memcpy(out, fk.sel.paths[index], DKRT_SEL_PATH);
     return DKRT_OK;
 }
 
-int32_t dkrt_selection_set(const DkrtSelection *sel)
+/* The draft of a new selection: every path the menu adds, kept in the fake up to the ceiling. */
+static struct {
+    uint32_t n;
+    uint8_t paths[DKRT_SEL_CEIL][DKRT_SEL_PATH];
+    int open;
+} draft;
+
+int32_t dkrt_selection_begin(uint32_t flags)
 {
+    (void)flags;
+    draft.n = 0;
+    draft.open = 1;
+    return DKRT_OK;
+}
+
+int32_t dkrt_selection_add(const uint8_t *path)
+{
+    if (!draft.open)
+        return DKRT_E_CONTEXT;
+    if (draft.n >= DKRT_SEL_CEIL)
+        return DKRT_E_SEL_COUNT;
+    memset(draft.paths[draft.n], 0, DKRT_SEL_PATH);
+    for (uint32_t c = 0; c < DKRT_SEL_PATH - 1 && path[c]; c++)
+        draft.paths[draft.n][c] = path[c];
+    draft.n++;
+    return DKRT_OK;
+}
+
+int32_t dkrt_selection_commit(void)
+{
+    if (!draft.open)
+        return DKRT_E_CONTEXT;
+    draft.open = 0;
     fk.selection_sets++;
-    memcpy(&fk.set_sel, sel, sizeof *sel);
+    memset(&fk.set_sel, 0, sizeof fk.set_sel);
+    fk.set_sel.count = draft.n > DKRT_SEL_V1_PATHS ? DKRT_SEL_V1_PATHS : draft.n;
+    for (uint32_t i = 0; i < fk.set_sel.count; i++)
+        memcpy(fk.set_sel.paths[i], draft.paths[i], DKRT_SEL_PATH);
     if (fk.set_result == DKRT_OK)
-        memcpy(&fk.sel, sel,
-               sizeof *sel); /* the saved selection is what dkrt_selection_get answers next */
+        memcpy(&fk.sel, &fk.set_sel, sizeof fk.sel); /* what the saved selection answers next */
     return fk.set_result;
 }
 

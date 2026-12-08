@@ -224,7 +224,7 @@ span_clock_hz = 132000000
 
 # The runtime's static arrays have the sizes of core/runtime/abi.toml (`arena_bytes`, `stage_bytes`); the run-time machine type count is 0 without a DSP.
 [limits]
-modules = 8
+modules = 64
 machine_rows = 0
 arena_bytes = 524288
 stage_bytes = 131072

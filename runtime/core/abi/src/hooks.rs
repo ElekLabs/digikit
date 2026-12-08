@@ -54,12 +54,13 @@ pub struct DspArea {
 pub struct BootHooks {
     /// A safe boot: the package loads nothing and the installer writes nothing.
     pub safe: Option<unsafe extern "C" fn()>,
-    /// Read the file of each module of the selection record (a `sel::Record`) and keep its header table.
-    pub read_tables: Option<unsafe extern "C" fn(rec: *const u8)>,
+    /// Read the file of each module of the selection and keep its header table. The head record (a `sel::Record`), the first path of the tail (the tail's paths follow each other
+    /// `SEL_PATH` bytes apart; null: none) and the number of paths the boot loads, which may be more than the record holds.
+    pub read_tables: Option<unsafe extern "C" fn(rec: *const u8, tail: *const u8, count: u32)>,
     /// Search the card for the providers the selection `count` modules long needs.
     pub find_providers: Option<unsafe extern "C" fn(count: u32)>,
-    /// The package manager's load of the selection (a `sel::Record`).
-    pub load: Option<unsafe extern "C" fn(rec: *const u8)>,
+    /// The package manager's load of the selection: the arguments of `read_tables`.
+    pub load: Option<unsafe extern "C" fn(rec: *const u8, tail: *const u8, count: u32)>,
 }
 
 /// The UI-loop pass.

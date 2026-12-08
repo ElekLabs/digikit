@@ -4,6 +4,7 @@ use crate::rows::vrows;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
 use dkrt_abi::mem::{iw, rd32};
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::TableFault;
 use dkrt_sdk::*;
 
@@ -140,7 +141,7 @@ pub(crate) unsafe fn check_types<C: CoreApi>(core: &C, sec: &DspSec) -> i32 {
 /// The voice table against the module records (`Describe::table_check`): an owned row belongs to a used record whose `mod_rows` has its bit (a MISSING placeholder,
 /// `PLACEHOLDER_OWNER`, belongs to none), and every bit of `mod_rows` is a row the record owns and the record is used. The mismatch is in `out` as (record, row, the
 /// row's owner).
-pub(crate) unsafe fn table_check(used: u32, out: &mut TableFault) -> u32 {
+pub(crate) unsafe fn table_check(used: &RecordMask, out: &mut TableFault) -> u32 {
     let r = vrows();
     let mut k = 0;
     while k < MAX_ROWS {
@@ -148,7 +149,7 @@ pub(crate) unsafe fn table_check(used: u32, out: &mut TableFault) -> u32 {
         if o != 0
             && o != PLACEHOLDER_OWNER
             && (o as usize > dkrt_abi::REC_CEIL
-                || used & (1 << (o - 1)) == 0
+                || !used.contains(o as usize - 1)
                 || r.mod_rows[o as usize - 1] & (1 << k) == 0)
         {
             let m = if (o as usize) <= dkrt_abi::REC_CEIL {
@@ -170,7 +171,7 @@ pub(crate) unsafe fn table_check(used: u32, out: &mut TableFault) -> u32 {
         k = 0;
         while k < 32 {
             if r.mod_rows[i] & (1 << k) != 0
-                && (k >= MAX_ROWS || used & (1 << i) == 0 || r.row_owner[k] != i as u8 + 1)
+                && (k >= MAX_ROWS || !used.contains(i) || r.row_owner[k] != i as u8 + 1)
             {
                 let o = if k < MAX_ROWS {
                     r.row_owner[k] as u32
@@ -190,3 +191,6 @@ pub(crate) unsafe fn table_check(used: u32, out: &mut TableFault) -> u32 {
     }
     0
 }
+
+#[cfg(test)]
+mod tests;

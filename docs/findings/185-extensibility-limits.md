@@ -33,7 +33,7 @@ Limits found in code and device files on lane `package-from-need` at `bfdbfbb68`
 | DN2 type-page RAM table (`{count, ptr}`, bound `< 5`) | `hook-map.md` 1b (`0x400c2636`, `0x400c2656`) | 5 | slots | bypassed by the machines hooks `type_page.count` and `type_page.desc`; pages come from `page_rows` and the service | none (today) | [D] |
 | fx page descriptor bound (`page > 0x20`) | `hook-map.md` 4 (DT2 `0x400c898a`, DN2 `0x400c25d8`) | 33 | slots | bypassed by the fx hook `page_desc` over the service's rows; a platform page table waits for a second consumer | none (today) | [D] |
 | fx view and key page lists (count `moveq 3`, `moveq 1`) | `hook-map.md` 4 | 3, 1 | slots | bypassed by the fx hooks `fx_view_list.load`, `fx_key_list.load` | none (today) | [D] |
-| Selection paths (`modules`, `SEL_MAX`) | `sdk/sdk.toml:2200` | 8 | format | the selection record; pool `core.modules` | later | [D] |
+| Selection paths (`modules`, `SEL_MAX`) | `sdk/sdk.toml:2200` | 8 | format | the selection record; pool `core.modules` | later | [D] **[C]** now `[limits.max] modules` = 64 (`REC_CEIL`, `BOOT_ROWS`) with the card's v1 head still 8 (`sel_v1_paths`) and the rest in a tail file; both pools report as `internal` limits and `core.arena` is the bound: [finding 191](191-module-limit-64.md) |
 | Project module list (`DK_PROJECT_MODULES_MAX`) | `sdk/include/dk/platform/project.h:46` | 8 | format | the project's module list | later | [D] |
 | Sticky map entries (`map_entries`, `MAP_N`) | `sdk/sdk.toml:2201` | 8 | format | settings record bytes 28-31 and 480-507; pool `core.map_entries` | later | [D] |
 | Settings key and value size | `sdk/sdk.toml:2347` [D] | 47, 1024 | format | the settings format | later | [D] |

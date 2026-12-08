@@ -15,7 +15,7 @@
 //! the module's load status (`BootRow::result`); REFUSED also keeps the planner's detail words (`Reason::detail`). "DSP ready" as a call to the module is not part of this (R12).
 //!
 //! The boot loop keeps its rows in `BootRows` while the modules' records do not exist yet; once they do, a row is part of the module's `ModuleEntry`, and an index with no
-//! entry has the row `LoadsView` gives it. `loads_v2` writes the `LOADS` reply (`[protocol.commands]`); the layout is pure so a host test pins it.
+//! entry has the row `LoadsView` gives it. `loads_v2` and `loads_v3` write the `LOADS` reply (`[protocol.commands]`); the layout is pure so a host test pins it.
 use dkrt_sdk::*;
 
 mod boot_row;
@@ -24,7 +24,7 @@ mod loads;
 
 pub use boot_row::{leaf_of, name_of, path_leaf, BootRow};
 pub use boot_rows::BootRows;
-pub use loads::{loads_v2, LoadsView};
+pub use loads::{loads_v2, loads_v3, LoadsView};
 
 /// Bytes of a module's file name in `LOADS` (the part of its path after the last `/`, NUL padded; at most `NAME_LEN - 1` characters).
 pub const NAME_LEN: usize = 28;
@@ -36,6 +36,12 @@ pub const LOADS_ENTRY: usize = 4 + 4 + 8 + NEEDS_LEN + NAME_LEN;
 pub const fn loads_len(n: usize) -> usize {
     2 + LOADS_ENTRY * n
 }
+/// Version byte of the paged `LOADS` reply (capability `PAGED_LISTS`): `u8 version`, `u8 total`, `u8 start`, `u8 n`, then the entries of version 2.
+pub const LOADS_PAGED_VERSION: u8 = 3;
+/// Bytes before the entries of the paged reply.
+pub const LOADS_PAGED_HEAD: usize = 4;
+// the counts of the paged reply are bytes
+const _: () = assert!(BOOT_ROWS <= u8::MAX as usize);
 
 /// The state a finished load attempt leaves a module in, from its load status alone: `OK` is ACTIVE, `LOADING` is DSP_LOADING, `E_SAFE_MODE` is SKIPPED, any
 /// other code is FAILED. REFUSED is not here: it is the planner's verdict (a code such as `E_CONTRACT` or `E_MISSING` is a refusal when the planner says it
