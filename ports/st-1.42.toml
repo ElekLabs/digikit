@@ -974,6 +974,16 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.site.knob_draw"
+cpu = "cf"
+kind = "code"
+addr = 0x400384ac
+len = 8
+sha256 = "9aa2f95babf9183a8a9d45832c0cb19c8e986cbb7d0c07adf8b50ea756ca8ac2"
+mark = "D"
+rule = "fw/page:cf_func"
+
+[[anchor]]
 name = "cf.param.data.descriptor_table"
 cpu = "cf"
 kind = "data"
@@ -3130,6 +3140,15 @@ name = "cf.midi.hook.rx"
 site = "cf.midi.site.rx"
 mode = "before"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.page.hook.knob_draw"
+site = "cf.page.site.knob_draw"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "raw"
+check = "9dc44b229de8f961"
 
 [[hook]]
 name = "cf.page.hook.source_key"

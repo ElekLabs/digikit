@@ -400,13 +400,15 @@ doc = "Encoder code entry: opt-in page returns its declarative code (zero for LO
 
 # The knob call of the stock cell paint (finding 189): one routine paints the knob cell of the machine, FX, Amp, Filter, LFO and Master pages and calls `ParameterSet` slot 24 once
 # for the knob graphic. The call is `move.l <this>,-(SP); movea.l (0x60,A0),A0; jsr (A0)` (8 bytes): `this` is in a4 in the stock paint. The hook displaces the first six bytes (the push and the load: the length of the runtime's jump); its exit is the `jsr (A0)` after them, which calls what the hook left in A0.
-# The paint is the same function on both devices (one strict hash); the site is its offset 0x110 (DT2 1.17 0x40069c9e, DN2 1.12 0x4006459a). Instruction boundaries checked on both
+# The paint is the same function on DT2 and DN2 (one strict hash); the site is its offset 0x110 (DT2 1.17 0x40069c9e, DN2 1.12 0x4006459a). The Syntakt's paint (ST 1.42 0x4003842c) has the same call at offset 0x80 (0x400384ac), `this` also in a4. Instruction boundaries checked on both
 # images; the branch into the call (`bra 0x40069c98`) lands before the site.
 [[site]]
 name = "cf.page.site.knob_draw"
 cpu = "cf"
-devices = ["dt2", "dn2"]
-rule = { kind = "cf_func", hash = "eadeca25f9f3ca032eafe550d6496167", offset = 0x110, len = 8 }
+devices = ["dt2", "dn2", "st"]
+rule.dt2 = { kind = "cf_func", hash = "eadeca25f9f3ca032eafe550d6496167", offset = 0x110, len = 8 }
+rule.dn2 = { kind = "cf_func", hash = "eadeca25f9f3ca032eafe550d6496167", offset = 0x110, len = 8 }
+rule.st = { kind = "cf_func", hash = "46960419999034acc2020831eea0d6f2", offset = 0x80, len = 8 }
 mark = "D"
 users = ["core/services/machines"]
 doc = "The slot-24 knob call of the stock parameter cell paint: `move.l A4,-(SP); movea.l (0x60,A0),A0; jsr (A0)`, with the arguments (code, value, fd, value2, bitmap, x, y+7) already pushed."
@@ -427,7 +429,7 @@ site = "cf.page.site.knob_draw"
 cpu = "cf"
 mode = "replace"
 regs = { in = ["a0", "a4"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # the hook pushes this itself and leaves at the `jsr (a0)`, with the stock knob routine or a routine that returns at once in a0
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 mark = "D"
 context = "ui"
 users = ["core/services/machines"]

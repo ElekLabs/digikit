@@ -63,6 +63,17 @@ All rows **[V]** except the ST and DN2 class names, which follow the DT2 scan. S
 - The ST machines service object in `services/machines/dks/module.toml` is `build/machines-peer.dko.json`, a click-only peer variant (feature `peer-audio`), not a main-OS machines object. **[V]**
 - Missing: `source_draw`, `source_code`, `list.getter` hooks and any `cf.machine.fn.type_reader` anchor (no type reader). `cf.page.fn.native_track_sound` on ST is mark O. **[V]**
 
+## The Syntakt knob call (ST 1.42) [D]
+
+Static, 2026-12-08. Same mechanism as DT2 and DN2, so the Syntakt needs no new draw hook design: **[C]** the "Syntakt state" list above names `source_draw` and `source_code` as missing; they are the native-page hooks, which a glyph does not use.
+
+- The cell paint `0x4003842c` (strict hash `46960419999034acc2020831eea0d6f2`, unique in the image) is vtable slot 45 of `ParameterPageView`, `MachineParameterPageView` (so `SourcePageView`), `MidiParameterPageView`, `ParametersSeqNoteView`, `AmpPageView`, `FilterPageView`, `FxPageView` and `MasterPageView`. It is the only cell paint: every page that draws knob cells, machine and FX alike, goes through the one call.
+- The call is the same 8 bytes as DT2: `move.l A4,-(SP); movea.l (0x60,A0),A0; jsr (A0)` at `0x400384ac`, offset `0x80` of the paint; `A0` is the vtable loaded at `0x40038494` and `A4` is `this`, the `ParameterSet` that view slot 49 (`+0xc4`, called with the code and track -1) returned. The branch from the off-able path (`0x40038492`, to `0x400384ba`) skips the call and lands outside the site.
+- The seven pushed arguments are the DT2 order: `y+7` (A3+7), `x` (A2), `bitmap`, `v2`, `fd` (the byte at `view+0x190`), `v1`, `code`. So the DT2 hook body fits unchanged.
+- The code is the parameter's row: the paint reads it (`param_5`) for the value class (`FUN_40012b46`, the `cf.param.fn.value_class` readers that core/rows hooks) and for the getter. A card machine's parameters are rows 505 and up (`first + k` in `apply.rs`, the same as on DT2), so the code is unique per loaded parameter and the table of the machines service keys it. **[O]** Confirmed on the device only after the hook runs.
+- The value scale is the knob unit times 256: the stock plain painter `0x400701b4` picks frame `(v * 0x48 + 0x3f80) / 0x7f00 + 0xc` (full scale `0x7f00`, 73 frames from sprite frame 12), as the DT2 painters do. The blit is `0x400f8f70`, anchored as `cf.draw.fn.blit`.
+- The machines object of the Syntakt is the peer-audio variant (finding 177). It already runs the `Records` part, whose `apply` enters each parameter's glyph in the table (`glyphs.set(first + k, ...)`), and it exports `dk_machine_glyph_set`. It lacked only the knob hook and its assembler.
+
 ## Open items
 
 - **[O]** Sprite frame size (constructor arguments 0x13 and 0x11 are not decoded); the cell geometry is 26x27 px.

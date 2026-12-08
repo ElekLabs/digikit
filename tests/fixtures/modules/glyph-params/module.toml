@@ -6,22 +6,20 @@ category = "test"
 type = "machine"
 author = "digikit"
 status = "experimental"
-summary = "Test module: a machine with two params and an effect with one, where one machine param and the effect param draw a digikit glyph in their cell and the other machine param keeps the stock knob."
+summary = "Test module: a machine with two params, where one param draws a digikit glyph in its cell and the other keeps the stock knob."
 dynamic = true
-ports = ["dt2-1.17", "dn2-1.12"]
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
 conflicts = []
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
-# The ids stay what the keys hash: `test/glyph-params:gmach` and `test/glyph-params:gfx`. `patchkit gen` writes build/gen/module_ids.h from them.
+# The id stays what the key hashes: `test/glyph-params:gmach`. `patchkit gen` writes build/gen/module_ids.h from them.
 [[machine]]
 id = "gmach"
-
-[[fx]]
-id = "gfx"
 
 [uses.dt2]
 "machines.param_rows" = 2
@@ -40,5 +38,17 @@ place = "cf.expansion"
 
 [[object]]
 path = "build/glyph-params-dsp.dko.json"
-sources = ["src/dsp/machine.s", "src/dsp/effect.s"]
+sources = ["src/dsp/machine.s"]
 place = "dsp.l2"
+requires = { dsp = "sharc" }
+
+[[object]]
+path = "build/glyph-params-peer.dko.json"
+sources = ["src/voice/peer.c"]
+place = "peer.voice"
+requires = { dsp = "peer" }
+
+[uses.st]
+"machines.param_rows" = 2
+"machines.page_rows" = 0
+"core.arena" = 800

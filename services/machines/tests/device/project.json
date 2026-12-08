@@ -8,7 +8,8 @@
     "core/services/machines",
     "dkrt-svc-machines",
     "core/services/fx",
-    "dkrt-svc-fx"
+    "dkrt-svc-fx",
+    "core/peer-audio"
   ],
   "metadata": {
     "runtimeAcceptance": [
@@ -21,8 +22,7 @@
         "modules": [
           "digikit/debug",
           "test/glyph-params",
-          "core/services/machines",
-          "core/services/fx"
+          "core/services/machines"
         ],
         "incidental": [
           {
@@ -30,7 +30,35 @@
             "reason": "loaded for its debug service (the log the test waits on); its own behaviour is not asserted here"
           }
         ],
-        "dspReason": "machines.dks and fx.dks have a DSP part; the loader takes it only from a DSP and the zero peer never answers (packages/test-support/src/rig/service-files.ts requireCoupledForServices)"
+        "dspReason": "machines.dks has a DSP part; the loader takes it only from a DSP and the zero peer never answers (packages/test-support/src/rig/service-files.ts requireCoupledForServices)"
+      },
+      {
+        "files": [
+          "glyph-peer.device.test.ts"
+        ],
+        "devices": {
+          "where": "capabilities.dsp",
+          "is": "peer"
+        },
+        "firmwareOnly": "the stock cell paint's knob call on the peer-CPU device: a glyph in the cell on the real screen, the stock knob where a parameter has none, and the frame that follows the parameter's value",
+        "modules": [
+          "digikit/debug",
+          "test/glyph-params",
+          "core/services/machines"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (the log the test waits on); its own behaviour is not asserted here"
+          }
+        ],
+        "patchModules": [
+          "core/peer-audio",
+          "core/health",
+          "core/input",
+          "core/card-guard",
+          "core/rows"
+        ]
       },
       {
         "files": [

@@ -10396,12 +10396,18 @@
           {
             "addr": "0x40069c9e"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400384ac"
+          }
         ]
       },
       "cpu": "cf",
       "devices": [
         "dt2",
-        "dn2"
+        "dn2",
+        "st"
       ],
       "doc": "A parameter with a digikit glyph draws it in place of the stock knob; every other cell makes the stock slot-24 call. Text, value and highlight stay stock.",
       "file": "devices/fw/page.toml",
@@ -11150,12 +11156,19 @@
             "addr": "0x40069c9e",
             "len": 8
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400384ac",
+            "len": 8
+          }
         ]
       },
       "cpu": "cf",
       "devices": [
         "dt2",
-        "dn2"
+        "dn2",
+        "st"
       ],
       "doc": "The slot-24 knob call of the stock parameter cell paint: `move.l A4,-(SP); movea.l (0x60,A0),A0; jsr (A0)`, with the arguments (code, value, fd, value2, bitmap, x, y+7) already pushed.",
       "file": "devices/fw/page.toml",
@@ -11172,6 +11185,11 @@
           "kind": "cf_func",
           "len": 8,
           "offset": 272
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 128
         }
       },
       "subsystem": "page",

@@ -35,4 +35,3 @@ mf_glyph_nop:
     rts
 
     MFG_HOOK mf_glyph_a4, %a4, mf_x_gl_a4
-    MFG_HOOK mf_glyph_a5, %a5, mf_x_gl_a5

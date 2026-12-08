@@ -131,12 +131,12 @@ name = "cf.page.hook.source_code"
 entry = "mf_code_hook"
 devices = ["dt2", "dn2"]
 
-# The knob call of the stock cell paint (finding 189): a parameter with a glyph draws it in place of the stock knob. The stock paint on both devices; the Digitone II's
+# The knob call of the stock cell paint (finding 189): a parameter with a glyph draws it in place of the stock knob. The stock paint on all three devices; the Digitone II's
 # multi-source page has a paint of its own with the same call.
 [[hook]]
 name = "cf.page.hook.knob_draw"
 entry = "mf_glyph_a4"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[hook]]
 name = "cf.page.hook.knob_draw_multi"
@@ -276,6 +276,7 @@ place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
 
-# The peer file takes only the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
+# The peer file takes the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook, and the knob call of the cell paint (hooks-glyph.s): this object has its own aliases.
 [object.externs]
 mf_ret_turn = "hook.cf.page.hook.source_turn.ret"
+mf_x_gl_a4 = "hook.cf.page.hook.knob_draw.exit"
