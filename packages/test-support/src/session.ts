@@ -33,7 +33,7 @@ import { refuseLiveStartUnderReplay } from './replay-guard.ts';
 import { refuseUncoveredStart } from './rig/setup-only.ts';
 import { button, encoder } from './keys.ts';
 import { noteDeclared, noteDspUse } from './test-events/dsp-usage.ts';
-import { DSP_MODE_FACTS, type EmulatorDsp } from './emulator/dsp-mode.ts';
+import { DEFAULT_DSP, DSP_MODE_FACTS, type EmulatorDsp } from './emulator/dsp-mode.ts';
 
 /** Does a runtime session settle the boot window itself? Only a device with boot window facts, when `autoNo` is not false, and never a paused baseline (it keeps the daemon's press of NO). */
 function settlesBootWindow(options: Pick<SessionOptions, 'device' | 'runtime' | 'autoNo'>, paused = false): boolean {
@@ -81,14 +81,14 @@ export const spawnsWithoutFirmware = (dsp: DspMode): boolean =>
   dsp === 'cold' || DSP_MODE_FACTS[dsp].spawnsWithoutFirmware;
 
 /**
- * The one place that decides the DSP mode. An explicit `dsp` wins. Otherwise a test runs without the DSP: the entry point
- * knows neither the modules a test will load nor what it reads, and the DSP is most of the boot time. A test that needs
- * DSP audio, DSP memory or a machine/FX module's DSP path passes `dsp: 'sharc'`. The session refuses audio and DSP RPCs
- * without a DSP (`DSP_ONLY_RPC`), so a wrongly classified test fails loudly. `dspModeOf`
+ * The one place that decides the DSP mode. An explicit `dsp` wins; otherwise `DEFAULT_DSP` (`link`): the DSP-part services load and the heartbeat runs,
+ * with no DSP code, so the cost is that of a ColdFire-only run. A test that needs DSP audio, a word the DSP wrote or a machine/FX module's DSP path
+ * passes `dsp: 'sharc'`, and a test of the absence of a DSP passes `dsp: 'zero'`, each with its reason beside it. The session refuses audio and DSP RPCs
+ * without the SHARC (`DSP_ONLY_RPC`; `dsp.peek` and `dsp.peek_word` also on `link`), so a wrongly classified test fails loudly. `dspModeOf`
  * (emulator/dsp-mode.ts) is the module-list policy for the dev loop; module lists are not known here.
  */
 export function resolveDsp(options: { dsp?: DspMode }): DspMode {
-  return forcedDsp() ?? options.dsp ?? 'zero';
+  return forcedDsp() ?? options.dsp ?? DEFAULT_DSP;
 }
 
 /**
