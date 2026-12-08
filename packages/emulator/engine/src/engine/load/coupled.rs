@@ -34,6 +34,7 @@ impl Engine {
         report: &mut Value,
         start: Start,
         initial_buttons: Option<&[(u8, bool)]>,
+        import: Option<&ImportPair>,
     ) -> EngineResult<CoupledLoad> {
         let rejected = |m: String| EngineError::rejected(m);
         let Some(mut audio) = self
@@ -120,6 +121,7 @@ impl Engine {
             start.as_str(),
             report.get("cache_note").is_some(),
             (main_sha, &core),
+            import,
             || {
                 patched_pair_key(
                     main_sha,
@@ -194,6 +196,7 @@ impl Engine {
                         report,
                         Start::Cold,
                         initial_buttons,
+                        import,
                     );
                 }
                 Err(e) => return Err(e),
@@ -245,6 +248,7 @@ impl Engine {
         _report: &mut Value,
         _start: Start,
         _initial_buttons: Option<&[(u8, bool)]>,
+        _import: Option<&ImportPair>,
     ) -> EngineResult<CoupledLoad> {
         Ok(CoupledLoad::Unavailable(
             "this build has no coupled audio".into(),

@@ -24,7 +24,7 @@ export interface InstallOptions {
   where?: 'device' | 'emulator';
   progress?: (p: DefaultProgress) => void;
   signal?: AbortSignal;
-  stillBooting?: () => boolean;
+  stillBooting?: () => boolean | Promise<boolean>;
   /** Show the run on the Firmware page (`postRun`); false for a boot that is not a flash (its wording says the flash is done). */
   page?: boolean;
 }

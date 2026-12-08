@@ -36,7 +36,7 @@ export default function CaptureToolbar(props: {
             disabled={!props.activeTarget || !props.recording?.canSave()}
             onClick={() => void props.recording?.save()}
           >
-            Save capture…
+            Save Capture…
           </button>
           <button
             type="button"
@@ -61,7 +61,7 @@ export default function CaptureToolbar(props: {
             }}
           />
           <button type="button" disabled={running()} onClick={() => input.click()}>
-            Open capture…
+            Open Capture…
           </button>
           <Show when={props.saved.file()}>
             {(captures) => (
@@ -84,11 +84,11 @@ export default function CaptureToolbar(props: {
                 </Show>
                 <Show when={current()?.hasHotspots}>
                   <button type="button" onClick={props.showProfile}>
-                    View hotspots
+                    View Hotspots
                   </button>
                 </Show>
                 <button type="button" onClick={props.saved.returnToLive}>
-                  Show current target
+                  Show Current Target
                 </button>
               </>
             )}

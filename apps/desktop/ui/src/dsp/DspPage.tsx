@@ -1,4 +1,5 @@
 import { For, Show, batch, createEffect, createMemo, createResource, createSignal, on, onCleanup } from 'solid-js';
+import { settled } from '@digi/workbench-core/ui/settled.ts';
 import { deviceNameOf, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FsHost, Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetFixtureOutcome } from '@digi/workbench-core/host/target-fixture.ts';
@@ -29,11 +30,11 @@ const status = {
   save: 'Saving DSP to workspace…',
 };
 const failure = {
-  open: 'Could not open the DSP report.',
-  history: 'Could not open the DSP report.',
-  run: 'Could not run the rig report.',
-  restore: 'Could not open the saved DSP report.',
-  save: 'Could not save DSP to the workspace.',
+  open: 'DSP report failed to open.',
+  history: 'DSP report failed to open.',
+  run: 'Rig report failed to run.',
+  restore: 'Saved DSP report failed to open.',
+  save: 'DSP save to the workspace failed.',
 };
 
 export default function DspPage(props: {
@@ -70,11 +71,13 @@ export default function DspPage(props: {
       try {
         return { modules: await rig.listModules() };
       } catch (cause) {
-        return { error: `Could not load modules. ${cause instanceof Error ? cause.message : String(cause)}` };
+        return { error: `Modules failed to load. ${cause instanceof Error ? cause.message : String(cause)}` };
       }
     },
   );
-  const choices = () => catalog()?.modules ?? [];
+  // a resource read while it loads suspends the root and brings back the boot screen: read it only once it has a value
+  const settledCatalog = () => settled(catalog);
+  const choices = () => settledCatalog()?.modules ?? [];
   const moduleChoice = () => choices().find((choice) => choice.id === moduleId());
   const canRun = () => !!props.rig && !catalog.loading && !!moduleChoice() && moduleChoice()?.hasRigCases !== false;
   const otherChoices = createMemo(() => {
@@ -97,7 +100,7 @@ export default function DspPage(props: {
       try {
         return { reports: await rig.listReports(module) };
       } catch (cause) {
-        return { error: `Could not find DSP reports. ${cause instanceof Error ? cause.message : String(cause)}` };
+        return { error: `DSP reports not found. ${cause instanceof Error ? cause.message : String(cause)}` };
       }
     },
   );
@@ -292,7 +295,7 @@ export default function DspPage(props: {
     return perform('open', async (current) => {
       const root = await props.fs.pickFolder({
         start: visible ? reportFolder(visible) : null,
-        title: 'Choose a DSP quality report folder',
+        title: 'Choose a DSP report folder',
       });
       if (root) await load(root, current);
     });
@@ -341,7 +344,7 @@ export default function DspPage(props: {
       if (current()) {
         savedDsp = { module, reportFolder: source ? `dsp/${source.sha256}` : existingFolder };
         if (moduleId() === module)
-          setSavedNote(report ? 'DSP report saved to workspace.' : 'DSP selection saved to workspace.');
+          setSavedNote(report ? 'DSP report saved to the workspace.' : 'DSP selection saved to the workspace.');
       }
     });
   }
@@ -353,7 +356,7 @@ export default function DspPage(props: {
           <h2>DSP quality</h2>
           <div class="dsp-actions">
             <button type="button" class="btn primary sm" disabled={!!operation()} onClick={() => void openReport()}>
-              Open report folder
+              Open Report Folder
             </button>
             <button type="button" class="btn sm" onClick={() => props.openTransfer()}>
               Install .dkm in Transfer
@@ -404,10 +407,10 @@ export default function DspPage(props: {
             </label>
             <Show when={props.rig}>
               <button type="submit" class="btn sm" disabled={!!operation() || !canRun()}>
-                Run rig report
+                Run Rig Report
               </button>
               <button type="button" class="btn sm" disabled={catalog.loading} onClick={() => void refreshCatalog()}>
-                Refresh modules
+                Refresh Modules
               </button>
             </Show>
             <Show when={props.workspace && props.saveDsp}>
@@ -417,7 +420,7 @@ export default function DspPage(props: {
                 disabled={!!operation() || !!props.workspaceBusy || !moduleId()}
                 onClick={() => void saveToWorkspace()}
               >
-                Save to workspace
+                Save to Workspace
               </button>
             </Show>
           </form>
@@ -536,7 +539,7 @@ export default function DspPage(props: {
                 disabled={!moduleChoice() || !fixtureDevice() || !!fixtureRun()}
                 onClick={() => void runFixture()}
               >
-                Run target test
+                Run Target Test
               </button>
             </div>
             <Show when={fixtureRun()}>

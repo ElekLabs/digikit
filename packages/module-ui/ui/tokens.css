@@ -1,0 +1,12 @@
+/* Private to the module-ui components: the spacing and type scale their stylesheets share. Prefixed `--dku-`; a page never reads them. */
+:root {
+  --dku-sp-1: 4px;
+  --dku-sp-2: 8px;
+  --dku-sp-3: 12px;
+  --dku-sp-4: 16px;
+  --dku-t-section: 15px;
+  --dku-t-label: 13px;
+  --dku-t-desc: 12px;
+  --dku-card-bg: var(--content-inset, var(--panel));
+  --dku-card-edge: var(--content-border, var(--shell-divider));
+}

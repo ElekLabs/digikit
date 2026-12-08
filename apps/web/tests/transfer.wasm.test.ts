@@ -287,8 +287,9 @@ test('the tags: only what says something; the usual state has none', () => {
   assert.deepEqual(texts(deviceTags(machine)), ['loaded'], 'the same as the library is not said');
   assert.deepEqual(texts(deviceTags({ ...sine, on_card: 'yes' })), []);
   assert.deepEqual(texts(deviceTags({ ...sine, on_card: 'other version' })), ['differs']);
-  assert.deepEqual(texts(deviceTags(view.card_only[1])), ['not in library']);
-  assert.deepEqual(texts(deviceTags(view.card_only[0])), ['loaded', 'not in library']);
+  // a file the library does not have sits in the "Not in library" group, whose heading says so: no tag of its own
+  assert.deepEqual(texts(deviceTags(view.card_only[1])), []);
+  assert.deepEqual(texts(deviceTags(view.card_only[0])), ['loaded']);
   assert.deepEqual(texts(deviceTags(sine)), [], 'a file that is still going there has no tag yet');
   assert.deepEqual(texts(deviceTags({ ...sine, on_card: 'yes', not_loaded: 'sine not loaded: arena full' })), [
     'not loaded',

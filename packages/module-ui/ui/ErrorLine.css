@@ -1,0 +1,35 @@
+.dku-error-line {
+  min-width: 0;
+  font-size: var(--dku-t-desc);
+  line-height: 1.5;
+  color: var(--bad);
+}
+.dku-error-line.muted {
+  color: var(--ink-3);
+}
+.dku-error-line summary {
+  display: inline;
+  cursor: pointer;
+}
+.dku-error-line summary::marker {
+  content: '';
+}
+.dku-error-line .dku-error-more {
+  margin-left: var(--dku-sp-2);
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.dku-error-line details[open] .dku-error-more {
+  color: var(--ink-2);
+}
+.dku-error-line pre {
+  margin: var(--dku-sp-1) 0 0;
+  padding: var(--dku-sp-2) var(--dku-sp-3);
+  border-radius: var(--nav-radius, 6px);
+  background: var(--panel);
+  color: var(--ink-2);
+  font: 11px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

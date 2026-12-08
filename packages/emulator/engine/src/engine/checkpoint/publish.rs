@@ -13,7 +13,7 @@ use crate::{
     overlay::{merge_overlay, overlay_path},
     pair_dir::{pair_staging_name, publish_pair},
     pair_key::{patched_pair_key, sharc_core_identity},
-    resume::{MARKER, marker_bytes},
+    resume::{MARKER, marker_bytes, pair_token},
 };
 
 impl Engine {
@@ -70,21 +70,15 @@ impl Engine {
             if marker.is_file() {
                 write_whole(&marker, b"used").map_err(|e| io(&marker, e))?;
             }
-            let token = format!(
-                "{:x}",
-                Sha256::new()
-                    .chain_update(&cf)
-                    .chain_update(&dsp)
-                    .finalize()
-            );
+            let token = pair_token(&cf, &dsp);
             let path = image.with_file_name(RESUME_KEY);
-            write_whole(&path, token[..32].as_bytes()).map_err(|e| io(&path, e))?;
+            write_whole(&path, token.as_bytes()).map_err(|e| io(&path, e))?;
             // what a later load reads to tell this entry from a ready pair, and to say why it missed
             let main = &pair.main_sha;
             let core = sharc_core_identity(&loaded_base);
             let at = tmp.join(MARKER);
-            std::fs::write(&at, marker_bytes(&token[..32], main, &core)).map_err(|e| io(&at, e))?;
-            Ok::<_, EngineError>(token[..32].to_string())
+            std::fs::write(&at, marker_bytes(&token, main, &core)).map_err(|e| io(&at, e))?;
+            Ok::<_, EngineError>(token)
         })();
         let token = match identity_files {
             Ok(token) => token,

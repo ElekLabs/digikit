@@ -1,6 +1,13 @@
+// A build script talks to cargo by printing `cargo:` lines to stdout: the one place the crate prints.
+#![allow(
+    clippy::disallowed_macros,
+    reason = "cargo reads a build script's stdout"
+)]
+
 fn main() {
     tauri_build::build();
     symbol_port_fingerprints();
+    own_crates();
     pgo_build();
 
     // Tauri embeds this in dev mode and merges it into .app bundles. The
@@ -63,4 +70,21 @@ fn symbol_port_fingerprints() {
     source.push_str("];\n");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     std::fs::write(out.join("symbol_ports.rs"), source).expect("write port fingerprints");
+}
+
+/// The crates of this repository, from `Cargo.lock` (a package without a registry or git source), as `DIGI_OWN_CRATES`: the log sink sends
+/// their records to the Log (`log_sink::source_of`).
+fn own_crates() {
+    let lock = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../Cargo.lock");
+    println!("cargo:rerun-if-changed={}", lock.display());
+    let text = std::fs::read_to_string(&lock).expect("read Cargo.lock");
+    let doc: toml::Table = text.parse().expect("parse Cargo.lock");
+    let names: Vec<String> = doc["package"]
+        .as_array()
+        .expect("Cargo.lock packages")
+        .iter()
+        .filter(|p| p.get("source").is_none())
+        .map(|p| p["name"].as_str().expect("package name").replace('-', "_"))
+        .collect();
+    println!("cargo:rustc-env=DIGI_OWN_CRATES={}", names.join(","));
 }

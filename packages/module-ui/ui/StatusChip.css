@@ -1,0 +1,32 @@
+.dku-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--dku-sp-2);
+  border-radius: 9px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.dku-chip.ok {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.dku-chip.bad {
+  color: var(--bad);
+  background: var(--bad-bg, color-mix(in srgb, var(--bad) 14%, transparent));
+}
+.dku-chip.warn {
+  color: var(--warn);
+  background: var(--warn-bg, color-mix(in srgb, var(--warn) 14%, transparent));
+}
+.dku-chip.neutral {
+  color: var(--ink-2);
+  background: var(--control-selected);
+}
+.dku-chip.muted {
+  color: var(--ink-3);
+  border-color: var(--shell-divider);
+}

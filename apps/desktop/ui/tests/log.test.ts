@@ -12,6 +12,7 @@ import {
   emptyLog,
   flashEntry,
   filterEntries,
+  DEFAULT_SHOW,
   formatTime,
   healthChanges,
   healthStart,
@@ -93,13 +94,25 @@ test('ids keep growing after a clear', () => {
   assert.equal(addEntry(s, info('c'), 0).entries[0].id, 3);
 });
 
-test('the filter takes one source and errors only', () => {
+test('the filter takes one source and the least serious level', () => {
   const s = fill([info('a'), bad('b', 'build'), info('c', 'card'), bad('d', 'card')]);
   const text = (f: Parameters<typeof filterEntries>[1]) => filterEntries(s.entries, f).map((e) => e.text);
-  assert.deepEqual(text({ source: 'all', errorsOnly: false }), ['a', 'b', 'c', 'd']);
-  assert.deepEqual(text({ source: 'card', errorsOnly: false }), ['c', 'd']);
-  assert.deepEqual(text({ source: 'all', errorsOnly: true }), ['b', 'd']);
-  assert.deepEqual(text({ source: 'card', errorsOnly: true }), ['d']);
+  assert.deepEqual(text({ source: 'all', level: 'info' }), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(text({ source: 'card', level: 'info' }), ['c', 'd']);
+  assert.deepEqual(text({ source: 'all', level: 'error' }), ['b', 'd']);
+  assert.deepEqual(text({ source: 'card', level: 'error' }), ['d']);
+});
+
+test('the Show level hides what is less serious, and warnings do not count as errors', () => {
+  const entry = (text: string, level: LogInput['level']): LogInput => ({ source: 'workspace', level, text });
+  const s = fill([entry('e', 'error'), entry('w', 'warn'), entry('i', 'info'), entry('d', 'debug')]);
+  const text = (level: LogInput['level']) => filterEntries(s.entries, { source: 'all', level }).map((e) => e.text);
+  assert.deepEqual(text('error'), ['e']);
+  assert.deepEqual(text('warn'), ['e', 'w']);
+  assert.deepEqual(text(DEFAULT_SHOW), ['e', 'w', 'i']);
+  assert.deepEqual(text('debug'), ['e', 'w', 'i', 'd']);
+  assert.equal(unseenErrors(s.entries, 0), 1);
+  assert.equal(autoOpens(entry('w', 'warn')), false);
 });
 
 test('the Source menu picks an app source, an origin, its runtime or one of its modules', () => {
@@ -112,8 +125,8 @@ test('the Source menu picks an app source, an origin, its runtime or one of its 
     rtEntry('device', 'freqshift', 'dev mod'),
     rtEntry('device', 'other', 'dev other', 'error'),
   ]);
-  const text = (source: string, errorsOnly = false) =>
-    filterEntries(s.entries, { source, errorsOnly }).map((e) => e.text);
+  const text = (source: string, level: LogInput['level'] = 'info') =>
+    filterEntries(s.entries, { source, level }).map((e) => e.text);
   assert.deepEqual(text('reload'), ['a']);
   assert.deepEqual(text('emulator'), ['health']); // the app's entries about the emulator
   assert.deepEqual(text('emulator:all'), ['health', 'boot', 'emu mod']);
@@ -121,7 +134,7 @@ test('the Source menu picks an app source, an origin, its runtime or one of its 
   assert.deepEqual(text('device:all'), ['dev boot', 'dev mod', 'dev other']);
   assert.deepEqual(text('device:runtime'), ['dev boot']);
   assert.deepEqual(text('device:mod:freqshift'), ['dev mod']);
-  assert.deepEqual(text('device:all', true), ['dev other']);
+  assert.deepEqual(text('device:all', 'error'), ['dev other']);
 });
 
 test('the menu groups App, Emulator and the device; a group with nothing to follow has one disabled option', () => {
@@ -129,7 +142,7 @@ test('the menu groups App, Emulator and the device; a group with nothing to foll
   const [app, emu, dev] = sourceMenu({ emulator: none, device: { ...none } });
   assert.deepEqual(
     app!.options.map((o) => o.label),
-    ['reload', 'build', 'firmware', 'card', 'transfer', 'library', 'reset'],
+    ['reload', 'build', 'firmware', 'card', 'transfer', 'library', 'reset', 'workspace', 'app'],
   );
   assert.deepEqual(emu!.options, [{ value: '', label: 'no runtime running', disabled: true }]);
   assert.deepEqual([dev!.label, dev!.options.map((o) => o.label)], ['Device', ['no MIDI port']]);

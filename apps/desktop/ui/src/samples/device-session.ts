@@ -27,7 +27,7 @@ import { usageOf, type StoreUsage } from '@digi/workbench-core/target-ops/store.
 import type { TransferBulk } from '@digi/workbench-core/transfer/env.ts';
 import type { LinkState } from '@digi/workbench-core/transfer/link-core.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import type { LogWriter } from '../log-state';
+import type { LogWriter } from '../log';
 
 export interface SampleDevice {
   name: string;
@@ -303,7 +303,6 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
       const useBulk = cache.runtime !== null && samplesUseBulk(kind);
       const note = (why: string) => {
         if (!current()) return;
-        console.info(`[samples] ${why}`);
         if (cache.logged === why) return;
         cache.logged = why;
         writer.logEvent('transfer', 'info', `samples: ${why}`);

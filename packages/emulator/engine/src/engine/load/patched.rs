@@ -88,6 +88,7 @@ impl Engine {
         report: &mut Value,
         start: Start,
         initial_buttons: Option<&[(u8, bool)]>,
+        import: Option<&ImportPair>,
     ) -> EngineResult<Option<Ticket>> {
         self.begin_patched_load();
         let main_sha = new
@@ -119,6 +120,7 @@ impl Engine {
             report,
             start,
             initial_buttons,
+            import,
         )? {
             #[cfg(feature = "sharc")]
             CoupledLoad::Done => return Ok(None),

@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import { createWorkspaces } from '../src/workspaces';
 
 const saved = (root: string, name = root): SavedWorkspace =>
-  ({ root, document: { name } }) as unknown as SavedWorkspace;
+  ({ root, document: { name, firmware: { device: 'x' } } }) as unknown as SavedWorkspace;
 
 function setup() {
   const storage = memoryKeyValue();
