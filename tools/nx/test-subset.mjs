@@ -449,7 +449,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const levelAt = args.indexOf('--level');
   const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
   if (levelAt >= 0) args.splice(levelAt, 2);
-  const run = args.includes('--run');
+  const checkTasks = args.includes('--check-tasks');
+  const run = args.includes('--run') || checkTasks;
   const why = args.includes('--why');
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
@@ -463,6 +464,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     '--prebuild',
     '--exclude-deps',
     '--run',
+    '--check-tasks',
     '--why',
     '--gate',
     '--wide',
@@ -684,6 +686,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         );
         process.exit(1);
       }
+      if (checkTasks) {
+        console.log(`test:subset: the Nx task list matches the selection: ${ids.length} tasks, ${ran.length} selected`);
+        process.exit(0);
+      }
     }
     calls = withParallel(
       excludeDeps ? excludingDependencies(own) : own,
@@ -692,6 +698,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
+  // Every call runs; the first failure's status is the exit, so one failure does not hide the others.
+  let failed = 0;
   for (const c of calls) {
     const done = spawnSync(
       'node',
@@ -708,6 +716,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       ],
       { cwd: root, stdio: 'inherit', env: process.env },
     );
-    if (done.status !== 0) process.exit(done.status ?? 1);
+    if (done.status !== 0) failed ||= done.status ?? 1;
   }
+  process.exit(failed);
 }

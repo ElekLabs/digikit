@@ -115,11 +115,15 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   for (const line of gateReport(gate.stdout ?? '', gate.stderr ?? '', gate.status)) console.log(line);
   const count = spawnSync('git', ['rev-list', '--count', `${base}..HEAD`], { cwd: root, encoding: 'utf8' });
   const ahead = count.status === 0 ? Number(count.stdout) : 0;
+  if (count.status !== 0)
+    console.log(
+      `test:changed: commit check skipped: cannot count commits ${base}..HEAD (${(count.stderr || 'git failed').trim().split('\n')[0]})`,
+    );
   const lint =
     ahead > 0
       ? spawnSync('pnpm', ['exec', 'commitlint', '--from', base, '--to', 'HEAD'], { cwd: root, encoding: 'utf8' })
       : { status: 0, stdout: '', stderr: '' };
-  for (const line of commitReport(ahead, lint.status, `${lint.stdout}\n${lint.stderr}`)) console.log(line);
+  for (const line of commitReport(ahead, lint.status ?? 1, `${lint.stdout}\n${lint.stderr}`)) console.log(line);
   const projects = loadProjects(root);
   const plans = quiet(() => {
     const affected = affectedTasks(base);
@@ -133,5 +137,5 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     facts: workspaceFacts(root, projects),
   });
   for (const line of planLines(plan)) console.log(line);
-  process.exit(gate.status || lint.status || (plan.problems.length ? 1 : 0));
+  process.exit(gate.status || (lint.status ?? 1) || (plan.problems.length ? 1 : 0));
 }

@@ -611,3 +611,20 @@ describe('taskListProblems', () => {
     });
   });
 });
+
+// Task ids as `nx run-many ... --excludeTaskDependencies --graph=FILE` writes them (`tasks.tasks` keys, captured from a real call).
+describe('taskListProblems on the real graph shape', () => {
+  const ids = [
+    'emulator-checkpoint-tests:test-device--ev',
+    'emulator-reply-tests:test-device--ev',
+    'core/digikit-menu-memory-tests:test-device--ev',
+  ];
+  const pairs = ids.map((id) => ({ project: id.split(':')[0], target: id.split(':')[1] }));
+  it('passes for the selection itself', () => {
+    expect(taskListProblems(ids, pairs)).toEqual({ extra: [], missing: [] });
+  });
+  it('names a dropped target as missing and an added one as extra', () => {
+    expect(taskListProblems(ids, pairs.slice(1))).toEqual({ extra: [ids[0]], missing: [] });
+    expect(taskListProblems(ids.slice(1), pairs)).toEqual({ extra: [], missing: [ids[0]] });
+  });
+});
