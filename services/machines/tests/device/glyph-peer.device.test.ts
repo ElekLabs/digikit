@@ -21,9 +21,9 @@ import { afterAll, expect, test } from 'vitest';
 const CELL = 26;
 const FIXTURE = 'test/glyph-params';
 
-// The Syntakt's half of glyph.device.test.ts: the machines service of the Syntakt is the peer-audio file (a peer voice, no DSP part), loaded from the card with the fixture. Only the
-// firmware's own knob draw call and its frames show the hook working on this device's cell paint (finding 189, "The Syntakt knob call"); the table and blit have unit tests.
-describeOn('st', 'a parameter glyph is drawn in its cell on the Syntakt', () => {
+// The peer-audio half of glyph.device.test.ts: the machines service of this device is the peer-audio file (a peer voice, no DSP part), loaded from the card with the fixture. Only the
+// firmware's own knob draw call and its frames show the hook working on this device's cell paint (finding 189); the table and blit have unit tests.
+describeOn('st', 'a parameter glyph is drawn in its cell on a peer-audio device', () => {
   const device = 'st' as const;
   let dir: string | undefined;
   afterAll(() => {
@@ -31,7 +31,7 @@ describeOn('st', 'a parameter glyph is drawn in its cell on the Syntakt', () => 
     handle.runtime.session.keepDiagnostics();
   });
   const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
-  const handle = runtimeRig(device, 'glyph on the Syntakt', {
+  const handle = runtimeRig(device, 'glyph on a peer-audio device', {
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
@@ -107,6 +107,6 @@ describeOn('st', 'a parameter glyph is drawn in its cell on the Syntakt', () => 
     await png('c-plain-turned');
     expect(area(last, next, y, glyph.w, glyph.h), 'the stock knob follows its value').not.toBe(plainBefore);
     expect(noGlyphNext(last), 'still no glyph frame there').toEqual([]);
-    await session.expectNoFault('glyph proof on the Syntakt');
+    await session.expectNoFault('glyph proof on a peer-audio device');
   });
 });

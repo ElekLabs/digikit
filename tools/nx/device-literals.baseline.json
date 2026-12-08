@@ -633,6 +633,7 @@
   "services/machines/tests/assign.rs": 13,
   "services/machines/tests/build.rs": 45,
   "services/machines/tests/contract.rs": 40,
+  "services/machines/tests/device/glyph-peer.device.test.ts": 2,
   "services/machines/tests/guard.rs": 1,
   "services/machines/tests/records.rs": 2,
   "services/project/dks/module.toml": 3,

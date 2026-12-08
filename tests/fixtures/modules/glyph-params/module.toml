@@ -24,12 +24,12 @@ id = "gmach"
 [uses.dt2]
 "machines.param_rows" = 2
 "machines.page_rows" = 0
-"core.arena" = 800
+"core.arena" = 284
 
 [uses.dn2]
 "machines.param_rows" = 2
 "machines.page_rows" = 1
-"core.arena" = 896
+"core.arena" = 380
 
 [[object]]
 path = "build/glyph-params-cf.dko.json"
