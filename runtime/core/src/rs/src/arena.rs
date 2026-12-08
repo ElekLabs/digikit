@@ -98,6 +98,57 @@ unsafe fn alloc_walk(n: u32) -> *mut u8 {
     null_mut()
 }
 
+/// A block of at least `n` bytes carved from the end of the highest free block that fits; `NULL` when none fits. Short-lived blocks (a load's scratch, a selection
+/// draft, the boot list) come from the top, so the long-lived module blocks that `alloc` places at the bottom keep their free space in one piece.
+pub unsafe fn alloc_tail(n: u32) -> DevAddr {
+    let sr = crate::platform::irq_mask();
+    let a = alloc_tail_walk(n);
+    crate::platform::irq_restore(sr);
+    DevAddr::of_ptr(a)
+}
+
+unsafe fn alloc_tail_walk(n: u32) -> *mut u8 {
+    let s = st();
+    if n == 0 || n > ARENA_BYTES as u32 {
+        return null_mut();
+    }
+    let need = ((n + 15) & !15) + HDR;
+    // the highest block that fits, and the block before it in the list
+    let mut best: *mut u32 = null_mut();
+    let mut best_prev: *mut u32 = null_mut();
+    let mut prev: *mut u32 = null_mut();
+    let mut cur = block(s.arena.free_head);
+    while !cur.is_null() {
+        if *cur >= need {
+            best = cur;
+            best_prev = prev;
+        }
+        prev = cur;
+        cur = block(*cur.add(1));
+    }
+    if best.is_null() {
+        return null_mut();
+    }
+    let sz = *best;
+    if sz - need >= 2 * HDR {
+        // shrink the free block in place; the new block is its last `need` bytes
+        *best = sz - need;
+        let nb = block(addr(best) + sz - need);
+        *nb = need;
+        *nb.add(1) = USED;
+        return (nb as *mut u8).add(HDR as usize);
+    }
+    // the whole block, as `alloc` takes it
+    let next = *best.add(1);
+    if best_prev.is_null() {
+        s.arena.free_head = next;
+    } else {
+        *best_prev.add(1) = next;
+    }
+    *best.add(1) = USED;
+    (best as *mut u8).add(HDR as usize)
+}
+
 /// Return a block. An address that is not a live block of this arena is ignored; returns whether it was freed.
 pub unsafe fn free(p: DevAddr) -> bool {
     let sr = crate::platform::irq_mask();
@@ -165,3 +216,6 @@ pub unsafe fn stats() -> (u32, u32) {
     }
     (total, if largest > HDR { largest - HDR } else { 0 })
 }
+
+#[cfg(test)]
+mod tests;

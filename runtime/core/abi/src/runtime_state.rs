@@ -1,7 +1,5 @@
 //! `State`: all runtime state in one object a host can peek (`DKRT_STATE` in plan.json symbols), and the rules about it that the resident core and the system package both
 //! use. The runtime owns the static; the package reaches it through a pointer of the resident table.
-use crate::module::Module;
-use crate::REC_CEIL;
 use dkrt_sdk::RUNTIME_VERSION;
 
 pub const LOG_ENTRIES: usize = 16;
@@ -15,7 +13,8 @@ pub struct LogEntry {
     pub value: u32,
 }
 
-/// All runtime state, one object a host can peek (`DKRT_STATE` in plan.json symbols). The layout is part of what host tools read (symbol offsets) and, for the part the
+/// All runtime state, one object a host can peek (`DKRT_STATE` in plan.json symbols). The module records are not in it: each module's `ModuleEntry` is in its own block, found through
+/// `DKRT_INDEX`. The layout is part of what host tools read (symbol offsets) and, for the part the
 /// package sees (`PackageState`), of the major version of the resident table (`resident.rs`). `A` is what sits where the arena keeps its own words: the resident core
 /// has them (`ArenaBook`), the package gets them as opaque words (`ArenaWords`) and uses the arena through the table's `ArenaFns`.
 #[repr(C)]
@@ -28,7 +27,6 @@ pub struct StateOf<A> {
     pub tick_calls: u32,
     pub arena: A,
     pub log_next: u32,
-    pub modules: [Module; REC_CEIL],
     pub log: [LogEntry; LOG_ENTRIES],
     /// The bytes the system package takes in its block (`BodyHeader::placed_bytes`): stage 1 sets it when it places the package and clears it when the block is given back, so it is 0
     /// with no package. The capacity report (`CAPK_PACKAGE`) reads it. Appended at the end: the offsets before it do not move.
@@ -128,10 +126,6 @@ mod tests {
         assert_eq!(
             offset_of!(State, log_next),
             offset_of!(PackageState, log_next)
-        );
-        assert_eq!(
-            offset_of!(State, modules),
-            offset_of!(PackageState, modules)
         );
         assert_eq!(offset_of!(State, log), offset_of!(PackageState, log));
         assert_eq!(

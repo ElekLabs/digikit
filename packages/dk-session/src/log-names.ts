@@ -49,7 +49,8 @@ export type Peek = (addr: number, len: number) => Promise<Uint8Array>;
 
 /**
  * The load table of a running image: dkprof says which symbols to read and how many bytes (`reads`, from the loader header of the ship
- * map), the bytes come from `peek` at the symbol addresses of the image, and dkprof decodes them.
+ * map), the bytes come from `peek` at the symbol addresses of the image, and dkprof decodes them. The modules' entries are in the arena: dkprof lists
+ * them from the index it was given (`next`), each at the address the index holds, and they are read as the second step.
  */
 export async function readLoadTable(
   prof: NameProf,
@@ -57,8 +58,10 @@ export async function readLoadTable(
   symbols: Record<string, number>,
   peek: Peek,
 ): Promise<LoadTableJson> {
-  const { reads } = prof.loadTable({ maps: [ship] }) as { reads: { symbol: string; len: number; host_id?: number }[] };
+  type Read = { symbol: string; len: number; host_id?: number; at?: number };
+  const { reads } = prof.loadTable({ maps: [ship] }) as { reads: Read[] };
   const snapshot: Record<string, Uint8Array> = {};
+  const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   for (const { symbol, len, host_id } of reads) {
     // a resident symbol is in the image; a static of the system package is found through the host directory, which is read before it (`DKRT_HOST_DIR`)
     let base: number | undefined;
@@ -67,13 +70,10 @@ export async function readLoadTable(
     if (base === undefined) throw new Error(`the image has no symbol ${symbol}`);
     snapshot[symbol] = await peek(base, len);
   }
-  const hex = Object.fromEntries(
-    Object.entries(snapshot).map(([symbol, bytes]) => [
-      symbol,
-      Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''),
-    ]),
-  );
-  return prof.loadTable({ maps: [ship], snapshot: hex }) as LoadTableJson;
+  const hexOf = () => Object.fromEntries(Object.entries(snapshot).map(([symbol, bytes]) => [symbol, toHex(bytes)]));
+  const entries = prof.loadTable({ maps: [ship], snapshot: hexOf(), next: true }) as { reads: Read[] };
+  for (const { symbol, len, at } of entries.reads) snapshot[symbol] = await peek(at!, len);
+  return prof.loadTable({ maps: [ship], snapshot: hexOf() }) as LoadTableJson;
 }
 
 /** The ship map of the image a session talks to, with the addresses of its load-table symbols. */

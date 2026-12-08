@@ -40,7 +40,7 @@ fn a_service_that_refuses_the_commit_undoes_the_load_for_every_service() {
         l.r.service.refuse = Some((PREPARE, E_TYPE_USED));
         assert_eq!(l.load(PATH.as_ptr()), E_TYPE_USED);
         assert!(l.m.live.is_empty());
-        assert_eq!(st().modules[0].used, 0);
+        assert_eq!(crate::package::records::module(0).used, 0);
         assert_eq!(
             l.r.log,
             vec![Ev::Add(0), Ev::Remove(0)],
@@ -72,7 +72,7 @@ fn a_service_that_refuses_the_commit_undoes_the_load_for_every_service() {
             refuse: None,
         };
         assert_eq!(l.load(PATH.as_ptr()), OK);
-        assert_eq!(st().modules[0].used, 1);
+        assert_eq!(crate::package::records::module(0).used, 1);
     }
 }
 

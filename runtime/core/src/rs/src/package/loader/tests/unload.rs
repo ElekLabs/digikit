@@ -14,7 +14,11 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
         assert_eq!(rt.unload(0), OK);
         l.retire_index(0);
         assert_eq!(
-            (st().modules[0].used, l.tables.is_accepted(0), l.sel_of(0)),
+            (
+                crate::package::records::module(0).used,
+                l.tables.is_accepted(0),
+                l.sel_of(0)
+            ),
             (0, false, u8::MAX)
         );
         assert_eq!(
@@ -34,11 +38,19 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
             0,
             "an unloaded module has no keys for a service"
         );
-        assert_eq!(l.m.live.len(), 1, "its image block is freed");
+        assert_eq!(
+            l.m.live.len(),
+            2,
+            "its image block is freed: b's block and the record that keeps a's row are left"
+        );
         // another module's retire leaves b alone
         l.retire_index(3);
         assert_eq!(
-            (st().modules[1].used, l.sel_of(1), l.tables.is_accepted(1)),
+            (
+                crate::package::records::module(1).used,
+                l.sel_of(1),
+                l.tables.is_accepted(1)
+            ),
             (1, 1, true)
         );
         // the same file loads again into the free record, at the same index, and again after another unload
@@ -46,7 +58,11 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
             assert_eq!(l.live_check_load(0, PATH.as_ptr()), OK, "round {round}");
             assert_eq!(rt.live_load(0, PATH.as_ptr()), OK, "round {round}");
             assert_eq!(
-                (st().modules[0].used, l.sel_of(0), l.tables.is_accepted(0)),
+                (
+                    crate::package::records::module(0).used,
+                    l.sel_of(0),
+                    l.tables.is_accepted(0)
+                ),
                 (1, 0, true),
                 "round {round}"
             );
@@ -59,9 +75,14 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
                 ),
                 2
             );
+            row_loaded(0);
             assert_eq!(rt.unload(0), OK);
             l.retire_index(0);
         }
-        assert_eq!(l.m.live.len(), 1);
+        assert_eq!(
+            l.m.live.len(),
+            2,
+            "b's block and the record that keeps a's row"
+        );
     }
 }

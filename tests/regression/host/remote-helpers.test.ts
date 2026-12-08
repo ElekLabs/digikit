@@ -121,7 +121,7 @@ function readyDaemon() {
   };
   const words: Record<number, number | null> = {
     0: 0x444b4254,
-    4: 1,
+    4: 2,
     8: 0,
     12: 0,
     16: 0,
@@ -429,7 +429,7 @@ test('UI readiness requires a valid normal boot and both daemon and actual runti
   const { daemon, status, words } = readyDaemon();
   for (const [offset, invalid] of [
     [0, 0],
-    [4, 2],
+    [4, 1],
     [8, 1],
     [12, 1],
     [36, 0],

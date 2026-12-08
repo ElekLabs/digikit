@@ -18,7 +18,7 @@ pub struct LookupReq {
     pub maps: Vec<AddrMap>,
     #[serde(default)]
     pub loads: LoadTable,
-    /// Raw bytes of runtime symbols as hex (`DKRT_STATE`, `DKRT_DSP`, `dyndsp_info`); decoded with the loader header of the maps.
+    /// Raw bytes of runtime symbols as hex (`DKRT_INDEX`, `DKRT_DSP_RANGES`, `dyndsp_info`); decoded with the loader header of the maps.
     #[serde(default)]
     pub snapshot: BTreeMap<String, String>,
     /// Module id to the software PC where its DSP image starts.
@@ -106,10 +106,26 @@ pub struct LoadTableReq {
     /// Raw bytes of runtime symbols as hex. Without them the answer lists what to read.
     #[serde(default)]
     pub snapshot: BTreeMap<String, String>,
+    /// With a snapshot of the first reads: the answer lists the second step, the head of each module's entry at the address the index (`DKRT_INDEX`) holds.
+    #[serde(default)]
+    pub next: bool,
 }
 
-/// `load_table`: the load table of a snapshot, or (no snapshot) the symbols and byte counts to read.
+/// `load_table`: the load table of a snapshot, or (no snapshot) the symbols and byte counts to read, or (`next`, with the snapshot of the first reads) the entries to read.
 pub fn load_table(req: &LoadTableReq) -> Result<Value, String> {
+    if req.next {
+        let l = dkaddrmap::loader_of(&req.maps).ok_or(
+            "no map describes the load table (a ship map from `patchkit apply --addrmap` does)",
+        )?;
+        let mut snap = Snapshot::new();
+        for (sym, hex) in &req.snapshot {
+            snap.insert(
+                sym.clone(),
+                snapshot::parse_hex(hex).map_err(|e| format!("snapshot {sym}: {e}"))?,
+            );
+        }
+        return Ok(json!({"reads": l.entry_reads(&snap)?}));
+    }
     if req.snapshot.is_empty() {
         let l = dkaddrmap::loader_of(&req.maps).ok_or(
             "no map describes the load table (a ship map from `patchkit apply --addrmap` does)",
@@ -179,20 +195,35 @@ mod tests {
         let reads = load_table(&LoadTableReq {
             maps: vec![ship()],
             snapshot: BTreeMap::new(),
+            next: false,
         })
         .unwrap();
-        assert_eq!(reads["reads"][0]["symbol"], "DKRT_STATE");
-        assert_eq!(reads["reads"][0]["len"], 40 + 52 * 2);
-        let zero = "00".repeat(40 + 52 * 2);
+        assert_eq!(reads["reads"][0]["symbol"], "DKRT_INDEX");
+        assert_eq!(reads["reads"][0]["len"], 4 * 2);
+        // the second step: the entry that the index holds an address of, and none for an empty slot
+        let index = "00000000".to_string() + "40003000";
+        let next = load_table(&LoadTableReq {
+            maps: vec![ship()],
+            snapshot: BTreeMap::from([("DKRT_INDEX".to_string(), index.clone())]),
+            next: true,
+        })
+        .unwrap();
+        assert_eq!(
+            next,
+            json!({"reads": [{"symbol": "DKRT_ENTRY1", "len": 56, "at": 0x4000_3000u64}]})
+        );
+        // a snapshot with an index and no entry has no module in it
         let t = load_table(&LoadTableReq {
             maps: vec![ship()],
-            snapshot: BTreeMap::from([("DKRT_STATE".to_string(), zero)]),
+            snapshot: BTreeMap::from([("DKRT_INDEX".to_string(), index)]),
+            next: false,
         })
         .unwrap();
         assert_eq!(t, json!({"modules": []}));
         let none = load_table(&LoadTableReq {
             maps: vec![],
             snapshot: BTreeMap::new(),
+            next: false,
         });
         assert!(none.is_err());
     }

@@ -28,13 +28,12 @@ export class HostDirectoryError extends Error {
 const word = (b: Uint8Array, at: number): number =>
   ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
 
-const NAMES = Object.entries(HOST_ID)
-  .sort(([, a], [, b]) => a - b)
-  .map(([name]) => name as HostName);
+/** The name of each id: a removed id (a tombstone of abi.toml) has none, so the ids are not a dense list. */
+const NAME_OF = new Map(Object.entries(HOST_ID).map(([name, id]) => [id as number, name as HostName]));
 
 /** The address of package static `which` (its name, or its id as `patchkit addr --format reads` gives it as `host_id`) from the bytes of the directory (a read of `HOST_DIR_SYMBOL`, `HOST_DIR_BYTES` long). */
 export function hostAddress(directory: Uint8Array, which: HostName | number): number {
-  const name = typeof which === 'number' ? NAMES[which] : which;
+  const name = typeof which === 'number' ? NAME_OF.get(which) : which;
   if (name === undefined)
     throw new HostDirectoryError(
       'unknown-id',

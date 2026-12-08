@@ -3,6 +3,7 @@
 use super::{index, reset_providers, ModuleRecord, RecordBlock};
 use crate::package::loader::Block;
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::module::Module;
 
 /// Every record unused: the providers' and the module index's.
 pub(crate) unsafe fn reset() {
@@ -25,7 +26,19 @@ pub(crate) unsafe fn enroll_host_block(
         addr: DevAddr::NULL,
     };
     let laid = layout.lay(blk);
-    ModuleRecord::init_at(laid.record, rec, blk.ptr as usize as u32, layout);
+    ModuleRecord::init_at(laid.record, rec, blk.ptr as usize as u32, layout, None);
     index().enroll(rec, laid.record);
     blk
+}
+
+/// The `Module` of record `rec` to set up by hand: a service file's cell, or the record's entry, which a host block enrolls first when the module has none. A test that used to write the resident's table
+/// writes this.
+pub(crate) unsafe fn test_module(rec: usize) -> &'static mut Module {
+    if rec >= dkrt_abi::PROVIDER_BASE {
+        return super::provider_cells(rec).0;
+    }
+    if index().get(rec).is_none() {
+        enroll_host_block(rec, 16, None);
+    }
+    super::module_mut(rec).expect("the record was just enrolled")
 }

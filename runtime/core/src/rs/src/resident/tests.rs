@@ -8,7 +8,7 @@ mod groups;
 mod parity;
 
 use super::TABLE;
-use core::ptr::{addr_of, addr_of_mut};
+use core::ptr::addr_of_mut;
 use dkrt_abi::resident::{check as check_table, Resident, ResidentTable, RESIDENT_MAGIC, RESIDENT_MAJOR, RESIDENT_MINOR};
 
 /// The groups of the real table, as the package gets them.
@@ -35,9 +35,5 @@ fn the_views_name_the_statics_that_host_tools_peek() {
     let v = real().views;
     assert!(core::ptr::eq(v.state as *const (), addr_of_mut!(crate::state::DKRT_STATE) as *const ()));
     assert!(core::ptr::eq(v.boot_info, addr_of_mut!(crate::boot::DKRT_BOOT)));
-    assert!(core::ptr::eq(v.boot_names, addr_of!(crate::boot::BOOT_NAME)));
-    assert!(core::ptr::eq(v.paths, addr_of_mut!(crate::state::DKRT_PATHS)));
-    assert!(core::ptr::eq(v.menus, addr_of_mut!(crate::state::DKRT_MENUS)));
-    assert!(core::ptr::eq(v.menu_objs, addr_of_mut!(crate::state::DKRT_MENU_OBJS)));
-    assert!(core::ptr::eq(v.module_runtime, addr_of_mut!(crate::state::DKRT_MODULE_RUNTIME)));
+    assert!(core::ptr::eq(v.index, addr_of_mut!(crate::state::DKRT_INDEX)));
 }

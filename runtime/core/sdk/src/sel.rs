@@ -11,6 +11,21 @@ pub const VERSION: u32 = 1;
 /// `Record::flags` bit 0: start in safe mode once. Bit 1 is reserved (it was the debug-off flag; the runtime ignores it and does not write it).
 pub const FLAG_SAFE_ONCE: u32 = 1;
 
+/// `Record::flags` bit 2: the selection has more than `SEL_V1_PATHS` paths and the rest are in a tail file (`sel_tail`). The head stays a valid v1 record: an old runtime
+/// loads its first `SEL_V1_PATHS` paths, keeps these bits when it writes the record back (the boot counter) and drops them in its own `selection_set`.
+pub const FLAG_TAIL: u32 = 4;
+/// `Record::flags` bit 3: which of the two tail files holds the tail (0 or 1). Meaningful with `FLAG_TAIL`.
+pub const FLAG_TAIL_SLOT: u32 = 8;
+/// `Record::flags` bits 8 to 31: the low 24 bits of the tail file's CRC32, which bind the head to the one tail it was written with. Meaningful with `FLAG_TAIL`.
+pub const TAIL_TAG_SHIFT: u32 = 8;
+
+/// The tail a head names: its file slot and the tag of its bytes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TailRef {
+    pub slot: u32,
+    pub tag: u32,
+}
+
 #[derive(Clone, Copy)]
 pub struct Record {
     pub seq: u32,
@@ -82,16 +97,29 @@ pub fn check_one(count: u32, copy: u32) -> i32 {
     }
 }
 
-/// The mailbox list of paths takes path number `n` (0-based): `E_SEL_COUNT` when `SEL_V1_PATHS` paths are already there.
-pub fn check_slot(n: usize) -> i32 {
-    if n >= SEL_V1_PATHS {
-        E_SEL_COUNT
-    } else {
-        OK
-    }
-}
-
 impl Record {
+    /// The tail the flags name, when they name one.
+    pub fn tail_ref(&self) -> Option<TailRef> {
+        if self.flags & FLAG_TAIL == 0 {
+            return None;
+        }
+        Some(TailRef {
+            slot: (self.flags & FLAG_TAIL_SLOT != 0) as u32,
+            tag: self.flags >> TAIL_TAG_SHIFT,
+        })
+    }
+
+    /// The record with its tail reference set to `tail`, or cleared for `None`; the other flags stay.
+    pub fn with_tail(mut self, tail: Option<TailRef>) -> Record {
+        self.flags &= FLAG_SAFE_ONCE;
+        if let Some(t) = tail {
+            self.flags |= FLAG_TAIL
+                | if t.slot != 0 { FLAG_TAIL_SLOT } else { 0 }
+                | (t.tag << TAIL_TAG_SHIFT);
+        }
+        self
+    }
+
     pub const fn empty() -> Record {
         Record {
             seq: 0,

@@ -1,29 +1,36 @@
-//! The load table from raw memory: the bytes of the runtime's module table (`DKRT_STATE`), its DSP placement table (`DKRT_DSP`) and the
+//! The load table from raw memory: the runtime's module entries (found through `DKRT_INDEX`), the DSP loader's ranges (`DKRT_DSP_RANGES`) and the
 //! `dyndsp_info` table of the DSP loader, as a host reads them from an emulator or a device. One decoder for every host (the workbench uses it
-//! through wasm). The layout of the records is that of `State` (runtime/core/src/rs/src/lib.rs) and `DspState` (.../dsp.rs).
+//! through wasm). The layout of an entry is that of `ModuleEntry` (runtime/core/abi/src/module/entry.rs), the ranges' that of `DspColumn`
+//! (runtime/core/src/rs/src/package/dsp/column.rs).
+//!
+//! The entries are in the arena, so the read has two steps: [`Loader::reads`] lists the first (the index, the host directory, the ranges, the info table, the
+//! providers), and [`Loader::entry_reads`] lists the second from the index it got: one read of each entry's head at the address the index holds.
 //!
 //! The constants of the DSP placement come from the map header ([`Loader`], written by `patchkit apply`), not from the caller.
 
-use crate::gen_host_dir::{HOST_DSP, HOST_PROVIDERS};
+use crate::gen_host_dir::{HOST_DSP_RANGES, HOST_PROVIDERS};
 use crate::host_dir::{self, SYM_HOST_DIR};
 use crate::{Load, LoadTable};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-/// `State`: ten header words, then one record per module slot.
-const STATE_HEADER: usize = 40;
-/// One module record: used, name[32], version, base, size, fini (13 words).
+/// One module record: used, name[32], version, base, size, fini (13 words); the provider records are these, one after the other.
 const STATE_RECORD: usize = 52;
-/// `DspState`: 13 words, then `mod_off[REC_MAX]` and `mod_len[REC_MAX]` with `REC_MAX = REC_CEIL + PROVIDER_MAX` (the runtime's record ceiling, not the
-/// device's module limit; the byte offset of a record's range in the area; length 0: no DSP part).
-const DSP_HEADER: usize = 52;
+/// A module entry: the magic ("MREC"), then the module record.
+const ENTRY_MAGIC: u64 = 0x4d52_4543;
+/// The bytes of an entry that the load table reads: the magic and the module record.
+const ENTRY_HEAD: usize = 4 + STATE_RECORD;
+/// `DspColumn`: `mod_off[REC_MAX]` and `mod_len[REC_MAX]` with `REC_MAX = REC_CEIL + PROVIDER_MAX` (the runtime's record ceiling, not the device's module limit; the
+/// byte offset of a record's range in the area; length 0: no DSP part).
 /// `dyndsp_info`: word 3 is the area, an L2 byte address.
 const INFO_AREA: usize = 12;
 const INFO_BYTES: usize = 16;
 
 /// The symbols read for the load table, as in the patch plan.
-pub const SYM_STATE: &str = "DKRT_STATE";
-pub const SYM_DSP: &str = "DKRT_DSP";
+pub const SYM_INDEX: &str = "DKRT_INDEX";
+/// The ranges of the DSP loader, a static of the system package (`HOST_DSP_RANGES`).
+pub const SYM_DSP: &str = "DKRT_DSP_RANGES";
 pub const SYM_INFO: &str = "dyndsp_info";
 /// The provider records (the files under `services/`): `Module` records like those of `DKRT_STATE`, without a header.
 pub const SYM_PROVIDERS: &str = "DKRT_PROVIDERS";
@@ -54,46 +61,52 @@ impl Loader {
     }
 }
 
-/// One range of memory to read: a symbol and the bytes from its address. A resident symbol is a symbol of the patch plan (`host_id` is `None`). A static of the system package
+/// One range of memory to read: a symbol and the bytes from its address. A resident symbol is a symbol of the patch plan (`host_id` and `at` are `None`). A static of the system package
 /// has none: `host_id` is its id in the host directory (`SYM_HOST_DIR`, read before it), and the address comes from [`crate::host_dir::HostDir::address`]; `symbol` then only names
-/// the bytes in the snapshot.
+/// the bytes in the snapshot. A module's entry has neither: `at` is its address, which the index gave ([`Loader::entry_reads`]).
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct Read {
-    pub symbol: &'static str,
+    pub symbol: Cow<'static, str>,
     pub len: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host_id: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+
+/// The name an entry has in a snapshot, by record number: the index decides how many there are, so no list of names caps the records.
+fn entry_symbol(k: usize) -> String {
+    format!("DKRT_ENTRY{k}")
 }
 
 /// Raw bytes by symbol name.
 pub type Snapshot = BTreeMap<String, Vec<u8>>;
 
 impl Loader {
-    /// The ranges to read, in the order [`decode_loads`] needs them. The directory comes before the package statics whose addresses it gives.
+    /// The ranges to read first, in the order [`decode_loads`] needs them. The directory comes before the package statics whose addresses it gives. The entries of
+    /// the modules are the second step: [`Loader::entry_reads`], over the index this step reads.
     pub fn reads(&self) -> Vec<Read> {
-        let n = self.modules;
-        let resident = |symbol, len| Read {
-            symbol,
+        let resident = |symbol: &'static str, len| Read {
+            symbol: Cow::Borrowed(symbol),
             len,
             host_id: None,
+            at: None,
         };
-        let package = |symbol, len, id| Read {
-            symbol,
+        let package = |symbol: &'static str, len, id| Read {
+            symbol: Cow::Borrowed(symbol),
             len,
             host_id: Some(id),
+            at: None,
         };
-        let mut r = vec![resident(
-            SYM_STATE,
-            STATE_HEADER as u64 + STATE_RECORD as u64 * n,
-        )];
+        let mut r = vec![resident(SYM_INDEX, 4 * self.ceil())];
         if self.dsp || self.providers > 0 {
             r.push(resident(SYM_HOST_DIR, host_dir::BYTES));
         }
         if self.dsp {
             r.push(package(
                 SYM_DSP,
-                DSP_HEADER as u64 + 8 * (self.ceil() + self.providers),
-                HOST_DSP,
+                8 * (self.ceil() + self.providers),
+                HOST_DSP_RANGES,
             ));
             r.push(resident(SYM_INFO, INFO_BYTES as u64));
         }
@@ -105,6 +118,27 @@ impl Loader {
             ));
         }
         r
+    }
+
+    /// The second step of the read: the head of each entry that `snap` holds an address of in its index (`DKRT_INDEX`, big endian words, 0: no entry).
+    pub fn entry_reads(&self, snap: &Snapshot) -> Result<Vec<Read>, String> {
+        let index = snap
+            .get(SYM_INDEX)
+            .ok_or_else(|| format!("snapshot has no {SYM_INDEX}"))?;
+        let mut out = vec![];
+        for (k, w) in index.as_chunks::<4>().0.iter().enumerate() {
+            let at = u64::from(u32::from_be_bytes(*w));
+            if at == 0 {
+                continue;
+            }
+            out.push(Read {
+                symbol: Cow::Owned(entry_symbol(k)),
+                len: ENTRY_HEAD as u64,
+                host_id: None,
+                at: Some(at),
+            });
+        }
+        Ok(out)
     }
 
     /// Read the memory the load table is decoded from: `symbols` gives the address of each resident symbol (`patchkit addr` / the controller's `runtime.maps`), `peek` reads `len`
@@ -121,7 +155,7 @@ impl Loader {
         for read in self.reads() {
             let at = match read.host_id {
                 None => *symbols
-                    .get(read.symbol)
+                    .get(&*read.symbol)
                     .ok_or_else(|| format!("the image has no symbol {}", read.symbol))?,
                 Some(id) => {
                     let dir = snap
@@ -132,6 +166,10 @@ impl Loader {
                         .map_err(|e| e.to_string())? as u64
                 }
             };
+            snap.insert(read.symbol.to_string(), peek(at, read.len)?);
+        }
+        for read in self.entry_reads(&snap)? {
+            let at = read.at.expect("an entry read has its address");
             snap.insert(read.symbol.to_string(), peek(at, read.len)?);
         }
         Ok(snap)
@@ -168,25 +206,25 @@ pub fn parse_hex(s: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
-/// The load table of a snapshot. A module record in use becomes a [`Load`], and so does a used record of `DKRT_PROVIDERS` when the snapshot has it
-/// (a provider has no DSP part); with the DSP loader in the snapshot, a module whose range has a
-/// length also gets `dsp_base`, the software PC where its DSP image starts (the slot index is the index in `DKRT_DSP`).
+/// The load table of a snapshot. A module whose entry is in the snapshot (the head of the entry the index points to, [`Loader::entry_reads`]) and in use becomes a
+/// [`Load`], and so does a used record of `DKRT_PROVIDERS` when the snapshot has it (a provider has no DSP part); with the DSP loader's ranges in the snapshot, a module
+/// whose range has a length also gets `dsp_base`, the software PC where its DSP image starts (the record number is the index in the ranges).
 pub fn decode_loads(loader: &Loader, snap: &Snapshot) -> Result<LoadTable, String> {
-    let state = snap
-        .get(SYM_STATE)
-        .ok_or_else(|| format!("snapshot has no {SYM_STATE}"))?;
-    if state.len() < STATE_HEADER || !(state.len() - STATE_HEADER).is_multiple_of(STATE_RECORD) {
+    let index = snap
+        .get(SYM_INDEX)
+        .ok_or_else(|| format!("snapshot has no {SYM_INDEX}"))?;
+    if !index.len().is_multiple_of(4) {
         return Err(format!(
-            "{SYM_STATE}: {} bytes are not a header and whole records",
-            state.len()
+            "{SYM_INDEX}: {} bytes are not whole words",
+            index.len()
         ));
     }
-    let slots = (state.len() - STATE_HEADER) / STATE_RECORD;
-    // `DKRT_DSP` holds a range per record of the runtime: `REC_CEIL` module records, then the provider slots (`mod_off[REC_MAX]`, `mod_len[REC_MAX]`)
+    let slots = index.len() / 4;
+    // the ranges hold one pair per record of the runtime: `REC_CEIL` module records, then the provider slots (`mod_off[REC_MAX]`, `mod_len[REC_MAX]`)
     let recs = loader.ceil() as usize + loader.providers as usize;
     let dsp = match (snap.get(SYM_DSP), snap.get(SYM_INFO)) {
         (Some(d), Some(i)) => {
-            if d.len() < DSP_HEADER + 8 * recs || i.len() < INFO_BYTES {
+            if d.len() < 8 * recs || i.len() < INFO_BYTES {
                 return Err(format!(
                     "{SYM_DSP} or {SYM_INFO} too short for {recs} records"
                 ));
@@ -197,14 +235,16 @@ pub fn decode_loads(loader: &Loader, snap: &Snapshot) -> Result<LoadTable, Strin
     };
     let mut modules = vec![];
     for slot in 0..slots {
-        let at = STATE_HEADER + slot * STATE_RECORD;
-        if word(state, at) == 0 {
+        let Some(entry) = snap.get(&entry_symbol(slot)) else {
+            continue;
+        };
+        if entry.len() < ENTRY_HEAD || word(entry, 0) != ENTRY_MAGIC || word(entry, 4) == 0 {
             continue;
         }
-        let mut load = record_load(state, at);
+        let mut load = record_load(entry, 4);
         if let Some((d, area)) = dsp {
-            let off = word(d, DSP_HEADER + 4 * slot);
-            let len = word(d, DSP_HEADER + 4 * (recs + slot));
+            let off = word(d, 4 * slot);
+            let len = word(d, 4 * (recs + slot));
             let byte = area + off;
             if len != 0 && area != 0 && byte >= loader.l2_byte_base {
                 load.dsp_base = Some(loader.l2_sw_base + (byte - loader.l2_byte_base) / 2);

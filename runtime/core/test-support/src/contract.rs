@@ -15,7 +15,7 @@
 //! The call lists that stand for the shared fixtures (`tests/fixtures/modules`) are in each service's `tests/contract.rs`: they name the service's own `build::*`, and this
 //! crate cannot depend on a service.
 use crate::driver::{Driver, Subject};
-use crate::FakeCore;
+use crate::{FakeCore, SettleBacking};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{
     DspState, Job, FX_DESC, FX_PARAMS, FX_PROCESS, FX_REC, FX_STATE, L2_BYTE_BASE,
@@ -29,7 +29,7 @@ use dkrt_abi::regcheck::check_layout;
 use dkrt_abi::registry::each_record;
 use dkrt_abi::service::{
     check_step, commit_phase, ApplyCtx, CheckCtx, Claim, Declare, ModuleCommitCtx, RecordSink,
-    SettleCtx, TableFault,
+    TableFault,
 };
 use dkrt_abi::REC_CEIL;
 use dkrt_sdk::*;
@@ -627,7 +627,8 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             unsafe { l.driver.dsp_release(&l.core, rec) };
         }
         // the boot: the services settle once over the keys of the selection, before the first module loads
-        let mut sel = SettleCtx::new();
+        let mut backing = SettleBacking::new();
+        let mut sel = backing.ctx();
         let mut mods = std::vec![&f.a, &f.b, &f.bad];
         mods.extend(f.bad_late.as_ref().map(|l| &l.bad));
         for (i, m) in mods.iter().enumerate() {
@@ -648,7 +649,8 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
 
     /// Run `Provider::settle` again over the keys of `mods`, the modules that are loaded now, in selection order: what a reload does before it loads the new file.
     pub fn settle_over(&self, mods: &[&Module]) {
-        let mut sel = SettleCtx::new();
+        let mut backing = SettleBacking::new();
+        let mut sel = backing.ctx();
         for (i, m) in mods.iter().enumerate() {
             let k = (m.keys)();
             sel.count = i + 1;

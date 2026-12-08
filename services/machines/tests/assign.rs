@@ -8,7 +8,7 @@ use dkrt_sdk::sel::MAP_N;
 use dkrt_sdk::{E_BUSY, OK};
 use dkrt_svc_machines::assign::{map_used, resolve, SETTING};
 use dkrt_svc_machines::machines::Machines;
-use dkrt_test_support::{FakeCore, ServiceCall};
+use dkrt_test_support::{FakeCore, ServiceCall, SettleBacking};
 use std::sync::Mutex;
 use std::vec::Vec;
 
@@ -26,9 +26,9 @@ fn dt2_core() -> FakeCore {
     c
 }
 
-/// A selection of modules, each with its machine keys.
-fn selection(modules: &[&[u32]]) -> SettleCtx {
-    let mut s = SettleCtx::new();
+/// A selection of modules, each with its machine keys, as the boot's `settle` hands them over.
+fn selection<'a>(backing: &'a mut SettleBacking, modules: &[&[u32]]) -> SettleCtx {
+    let mut s = backing.ctx();
     s.count = modules.len();
     for (k, keys) in modules.iter().enumerate() {
         for key in keys.iter() {
@@ -68,15 +68,20 @@ fn saved(core: &FakeCore) -> Vec<[u32; MAP_N]> {
         .collect()
 }
 
-fn settle(core: &FakeCore, sel: &SettleCtx) {
-    Provider::<FakeCore>::settle(&mut Machines::new(), core, sel)
+fn settle(core: &FakeCore, modules: &[&[u32]]) {
+    let mut backing = SettleBacking::new();
+    Provider::<FakeCore>::settle(
+        &mut Machines::new(),
+        core,
+        &selection(&mut backing, modules),
+    )
 }
 
 #[test]
 fn a_boot_without_a_map_gives_the_lowest_numbers_in_load_order_and_saves_the_map() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = dt2_core();
-    settle(&core, &selection(&[&[A, B]]));
+    settle(&core, &[&[A, B]]);
     core.boot_index.set(0);
     unsafe {
         assert_eq!((resolve(&core, A), resolve(&core, B)), (FIRST, FIRST + 1));
@@ -99,7 +104,7 @@ fn a_stored_map_keeps_a_machine_on_its_number_and_a_boot_that_changes_nothing_sa
     let mut old = [0u32; MAP_N];
     old[0] = A | (FIRST + 2);
     set_legacy(&core, old);
-    settle(&core, &selection(&[&[B]]));
+    settle(&core, &[&[B]]);
     core.boot_index.set(0);
     unsafe {
         assert_eq!(resolve(&core, B), FIRST + 5, "sticky");
@@ -111,7 +116,7 @@ fn a_stored_map_keeps_a_machine_on_its_number_and_a_boot_that_changes_nothing_sa
     // a new machine takes the lowest number no entry references
     let core = dt2_core();
     stored(&core, map);
-    settle(&core, &selection(&[&[B, A]]));
+    settle(&core, &[&[B, A]]);
     core.boot_index.set(0);
     unsafe {
         assert_eq!((resolve(&core, B), resolve(&core, A)), (FIRST + 5, FIRST));
@@ -127,7 +132,7 @@ fn the_map_of_the_selection_record_is_read_once_and_moved_to_the_settings_key() 
     old[0] = A | (FIRST + 2);
     set_legacy(&core, old);
     core.boot_index.set(0);
-    settle(&core, &selection(&[&[A]]));
+    settle(&core, &[&[A]]);
     unsafe {
         assert_eq!(resolve(&core, A), FIRST + 2, "the number of the old map");
     }
@@ -138,7 +143,7 @@ fn the_map_of_the_selection_record_is_read_once_and_moved_to_the_settings_key() 
     );
     // nothing to migrate: nothing is saved for a boot without machines
     let core = dt2_core();
-    settle(&core, &selection(&[&[]]));
+    settle(&core, &[&[]]);
     assert!(saved(&core).is_empty());
 }
 
@@ -147,7 +152,7 @@ fn a_key_is_resolved_for_the_module_being_loaded_only_and_a_pinned_number_is_its
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = dt2_core();
     // the keys of the boot are unique (the planner refuses a repeat): each module resolves its own
-    settle(&core, &selection(&[&[A], &[B]]));
+    settle(&core, &[&[A], &[B]]);
     unsafe {
         core.boot_index.set(0);
         assert_eq!(resolve(&core, A), FIRST);
@@ -173,7 +178,7 @@ fn a_refused_write_is_tried_again_at_the_next_boot_with_the_same_numbers_and_the
     set_legacy(&core, old);
     core.put_result.set(E_BUSY);
     core.boot_index.set(0);
-    settle(&core, &selection(&[&[A, B]]));
+    settle(&core, &[&[A, B]]);
     let first = unsafe { (resolve(&core, A), resolve(&core, B)) };
     assert_eq!(
         first,
@@ -189,7 +194,7 @@ fn a_refused_write_is_tried_again_at_the_next_boot_with_the_same_numbers_and_the
     assert!(core.settings.borrow().is_empty());
     // the next boot: the same numbers, and the write is tried again
     core.put_result.set(OK);
-    settle(&core, &selection(&[&[A, B]]));
+    settle(&core, &[&[A, B]]);
     assert_eq!(unsafe { (resolve(&core, A), resolve(&core, B)) }, first);
     assert_eq!(saved(&core).len(), 2);
     assert_eq!(
@@ -207,21 +212,21 @@ fn after_the_migration_an_erased_key_does_not_bring_back_the_old_map() {
     old[0] = A | (FIRST + 2);
     set_legacy(&core, old);
     core.boot_index.set(0);
-    settle(&core, &selection(&[&[A]]));
+    settle(&core, &[&[A]]);
     assert_eq!(unsafe { resolve(&core, A) }, FIRST + 2);
     assert_eq!(core.legacy.get(), [0u8; 32]);
     // the key is erased: the machine takes the lowest number, not the old one
     core.settings.borrow_mut().clear();
-    settle(&core, &selection(&[&[A]]));
+    settle(&core, &[&[A]]);
     assert_eq!(unsafe { resolve(&core, A) }, FIRST);
     // a refused zeroing is tried again while the key holds the map
     let again = FakeCore::new();
     set_legacy(&again, old);
     again.legacy_clear_result.set(E_BUSY);
-    settle(&again, &selection(&[&[A]]));
+    settle(&again, &[&[A]]);
     assert_ne!(again.legacy.get(), [0u8; 32]);
     again.legacy_clear_result.set(OK);
-    settle(&again, &selection(&[&[A]]));
+    settle(&again, &[&[A]]);
     assert_eq!(again.legacy.get(), [0u8; 32]);
 }
 
@@ -230,17 +235,17 @@ fn a_second_settle_over_the_live_set_keeps_every_number_and_gives_a_key_a_reload
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     const C: u32 = 0x00cc_00;
     let core = dt2_core();
-    settle(&core, &selection(&[&[A, B]]));
+    settle(&core, &[&[A, B]]);
     core.boot_index.set(0);
     let first = unsafe { (resolve(&core, A), resolve(&core, B)) };
     assert_eq!(first, (FIRST, FIRST + 1));
     assert_eq!(saved(&core).len(), 1);
     // the same live set again (idempotent): the numbers stay, nothing more is written
-    settle(&core, &selection(&[&[A, B]]));
+    settle(&core, &[&[A, B]]);
     assert_eq!(unsafe { (resolve(&core, A), resolve(&core, B)) }, first);
     assert_eq!(saved(&core).len(), 1, "nothing changed, nothing is saved");
     // a reload of module 0 whose new file adds key C: A and B keep their numbers, C takes the next free one
-    settle(&core, &selection(&[&[A, B, C]]));
+    settle(&core, &[&[A, B, C]]);
     assert_eq!(
         unsafe { (resolve(&core, A), resolve(&core, B), resolve(&core, C)) },
         (FIRST, FIRST + 1, FIRST + 2)

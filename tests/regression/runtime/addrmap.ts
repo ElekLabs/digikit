@@ -16,24 +16,33 @@ export interface ModuleLoad {
 
 /**
  * The load table of the running emulator. `patchkit addr --format reads` names the symbols to read (the ship map knows the slot count and the
- * layout); the raw bytes go back to patchkit, which decodes the records (`dkaddrmap::snapshot`).
+ * layout); the modules' entries are in the arena, so a second `--format reads` over the index it got names them, each with its address; the raw bytes go
+ * back to patchkit, which decodes the records (`dkaddrmap::snapshot`).
  */
 export async function readLoadTable(session: Session, plan: RuntimePlan, shipMap: string): Promise<ModuleLoad[]> {
-  const reads = JSON.parse((await patchkit(['addr', '--map', shipMap, '--format', 'reads'])).stdout) as {
+  type Read = {
     symbol: string;
     len: number;
     /** A static of the system package: its address is this id's entry in the host directory, which an earlier read gave. */
     host_id?: number;
-  }[];
+    /** An entry of a module: the address the index held. */
+    at?: number;
+  };
   const snapshot: string[] = [];
   let directory = new Uint8Array();
-  for (const { symbol, len, host_id } of reads) {
-    const at = host_id === undefined ? planSymbol(plan, symbol) : hostAddress(directory, host_id);
-    const bytes = Buffer.alloc(Math.ceil(len / 4) * 4);
-    for (let i = 0; i < bytes.length; i += 4) bytes.writeUInt32BE(await word(session, at + i), i);
-    if (symbol === HOST_DIR_SYMBOL) directory = bytes;
-    snapshot.push('--snapshot', `${symbol}=${bytes.subarray(0, len).toString('hex')}`);
-  }
+  const readAll = async (reads: Read[]) => {
+    for (const { symbol, len, host_id, at: held } of reads) {
+      const at = held ?? (host_id === undefined ? planSymbol(plan, symbol) : hostAddress(directory, host_id));
+      const bytes = Buffer.alloc(Math.ceil(len / 4) * 4);
+      for (let i = 0; i < bytes.length; i += 4) bytes.writeUInt32BE(await word(session, at + i), i);
+      if (symbol === HOST_DIR_SYMBOL) directory = bytes;
+      snapshot.push('--snapshot', `${symbol}=${bytes.subarray(0, len).toString('hex')}`);
+    }
+  };
+  await readAll(JSON.parse((await patchkit(['addr', '--map', shipMap, '--format', 'reads'])).stdout) as Read[]);
+  await readAll(
+    JSON.parse((await patchkit(['addr', '--map', shipMap, ...snapshot, '--format', 'reads'])).stdout) as Read[],
+  );
   const { stdout } = await patchkit(['addr', '--map', shipMap, ...snapshot, '--format', 'loads']);
   const table = JSON.parse(stdout) as {
     modules: { id: string; base: number; size: number; fini?: number; dsp_base?: number }[];

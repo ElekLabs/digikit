@@ -73,6 +73,7 @@ unsafe fn boot_with_dsp_provider(ack: bool) -> (Fake, link_script::LinkScript) {
     l.p.info_dsp.borrow_mut().push((name_hash(SLOT_NAME), 1));
     // the DSP of the test: the link is idle and answers as scripted
     *dsp::ds() = core::mem::zeroed();
+    *dsp::col() = core::mem::zeroed();
     dsp::init_once();
     let script = link_script::LinkScript::new(ack);
     l.find_providers(1);
@@ -139,8 +140,8 @@ fn a_services_dsp_failure_takes_the_service_and_its_dependents_down_through_the_
         let rec = PROVIDER_BASE;
         // the dependent loaded against the provider's export, and its own DSP load is queued behind the provider's
         let b = crate::boot::info();
-        assert_eq!((b.states[0], b.loaded), (STATE_ACTIVE, 1));
-        dsp::ds().waiting[0].rec = 0;
+        assert_eq!((crate::boot::rows().states[0], b.loaded), (STATE_ACTIVE, 1));
+        crate::package::dsp::col().waiting[0].rec = 0;
         dsp::ds().nwait = 1;
         run_passes(&mut rt);
         // nothing of the provider is left: hooks stock, slot claim gone, no export, record free; the DSP range is back
@@ -155,7 +156,7 @@ fn a_services_dsp_failure_takes_the_service_and_its_dependents_down_through_the_
             (0, false)
         );
         assert_eq!(l.exports.resolve(name_hash("dk_svctest_ping")), None);
-        assert_eq!(dsp::ds().mod_len[rec], 0);
+        assert_eq!(crate::package::dsp::col().mod_len[rec], 0);
         assert!(
             !rt.manager().unwrap().live().contains(PackageId(rec as u8)),
             "the service is down"
@@ -164,8 +165,8 @@ fn a_services_dsp_failure_takes_the_service_and_its_dependents_down_through_the_
         assert_eq!(records::module(0).used, 0);
         assert_eq!(
             (
-                crate::boot::info().states[0],
-                crate::boot::info().results[0],
+                crate::boot::rows().states[0],
+                crate::boot::rows().results[0],
                 crate::boot::info().loaded
             ),
             (STATE_FAILED, E_MISSING, 0)
@@ -254,9 +255,9 @@ fn slots_that_were_sent_are_cleared_before_the_code_goes_and_a_clear_that_fails_
             "the record and its memory are kept"
         );
         assert!(
-            !l.m.log.iter().any(
-                |e| matches!(e, Ev::Fini(..)) && *e != Ev::Fini(0, records::module(0).base + 4)
-            ),
+            !l.m.log
+                .iter()
+                .any(|e| matches!(e, Ev::Fini(r, _) if *r != 0)),
             "no fini of the service before the slots are known to be zero"
         );
         script.set(true);

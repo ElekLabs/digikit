@@ -217,8 +217,8 @@ def frame(cmd: int, seq: int, body: bytes = b"", version: int = VERSION) -> byte
 
 def select_body(paths: list[str]) -> bytes:
     """The body of SELECT: `u8 n`, then each store path and a NUL."""
-    if len(paths) > 8:
-        raise ValueError("a selection holds at most 8 paths")
+    if len(paths) > dkproto.SEL_CEIL:
+        raise ValueError(f"a selection holds at most {dkproto.SEL_CEIL} paths")
     return bytes((len(paths),)) + b"".join(p.encode() + b"\0" for p in paths)
 
 

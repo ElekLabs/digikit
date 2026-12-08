@@ -35,10 +35,10 @@ runtimeTests('the workbench names addresses of the runtime and of a module throu
   const wasm = path.join(path.dirname(new URL(import.meta.url).pathname), '../../../../apps/web/public/dkprof.wasm');
   expect(fs.existsSync(wasm), `${wasm}: run nx run dkprof:wasm`).toBe(true);
   const prof = await DkProf.create(new Uint8Array(fs.readFileSync(wasm)));
-  // the resident symbols the load table reads, as the ship map names them (a read with a host_id is a package static: the names find it through the host directory), and DKRT_STATE for the module record below
+  // the resident symbols the load table reads, as the ship map names them (a read with a host_id is a package static: the names find it through the host directory), and the index, which the module's entry below is read through
   const { reads } = prof.loadTable({ maps: [JSON.parse(fs.readFileSync(shipMap, 'utf8'))] }) as { reads: { symbol: string; host_id?: number }[] };
   const symbols = Object.fromEntries(
-    [...new Set(['DKRT_STATE', ...reads.filter((r) => r.host_id === undefined).map((r) => r.symbol)])].map((name) => [name, planSymbol(plan, name)]),
+    [...new Set(reads.filter((r) => r.host_id === undefined).map((r) => r.symbol))].map((name) => [name, planSymbol(plan, name)]),
   );
   const names = createLogNames({
     prof: async () => prof,
@@ -52,8 +52,10 @@ runtimeTests('the workbench names addresses of the runtime and of a module throu
   const modules = await dk.modules();
   const slot = modules.find((m) => m.name === ID)!;
   expect(slot, 'the module is loaded').toBeDefined();
-  // the module's fini: the loaded record keeps it; the same table the workbench decoded names it
-  const fini = Number((await dk.peek(symbols.DKRT_STATE! + 40 + 52 * slot.index + 48, 4)).reduce((a, b) => a * 256 + b, 0));
+  // the module's fini: its entry keeps it (the index holds the entry's address; the module's `fini` is at +52 of the entry); the same table the workbench decoded names it
+  const be32 = (b: Uint8Array) => Number(b.reduce((a, x) => a * 256 + x, 0));
+  const entry = be32(await dk.peek(symbols.DKRT_INDEX! + 4 * slot.index, 4));
+  const fini = be32(await dk.peek(entry + 52, 4));
   expect(fini).toBeGreaterThan(0);
   expect(resolve('cf', fini)).toBe(`${ID}: dyn_demo::fini`);
   expect(resolve('cf', fini + 4)).toBe(`${ID}: dyn_demo::fini+0x4`);

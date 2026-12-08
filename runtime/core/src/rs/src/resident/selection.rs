@@ -4,7 +4,7 @@ use core::ptr::addr_of;
 use dkrt_abi::resident::{Group, SelectionFns};
 
 unsafe extern "C" fn add(path: *const u8, len: u32) -> i32 {
-    selection::selection_add(core::slice::from_raw_parts(path, len as usize))
+    selection::SavedSelection::add(core::slice::from_raw_parts(path, len as usize))
 }
 unsafe extern "C" fn legacy_state(out: *mut u32) {
     let map = (*addr_of!(REC)).map;

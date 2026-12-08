@@ -12,4 +12,6 @@ pub struct ArenaFns {
     pub size: extern "C" fn() -> u32,
     /// The device address of the arena.
     pub base: extern "C" fn() -> u32,
+    /// A block of `n` bytes from the top of the arena, for short-lived use: its device address, 0 when none is free.
+    pub alloc_tail: unsafe extern "C" fn(n: u32) -> u32,
 }

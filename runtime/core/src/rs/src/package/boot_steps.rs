@@ -9,6 +9,7 @@ use dkrt_sdk::OK;
 /// Read the file of each selected module and keep its header table for the boot's graph. A file that is missing, torn or not a `.dkm` has no table (its load reports the error).
 pub(crate) unsafe fn read_tables(rec: &Record) {
     loader::reset_plan();
+    loader::reserve_boot_settle();
     let mut k = 0;
     while k < rec.count as usize {
         if let Ok(found) = store::find(rec.paths[k].as_ptr()) {

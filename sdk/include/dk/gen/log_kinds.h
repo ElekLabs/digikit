@@ -73,5 +73,6 @@
 #define DK_LOG_STATE_CARRIED 67
 #define DK_LOG_HEAP_CHANGED 68
 #define DK_LOG_MODULE_FX_ROWS 69
+#define DK_LOG_SEL_LONG 70
 
 #endif /* DK_GEN_LOG_KINDS_H */

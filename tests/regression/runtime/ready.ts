@@ -16,7 +16,7 @@ export async function expectRuntimeReady(session: Session, patchExec?: PatchExec
   await timePhase('ready', () => expectRuntimeUi(session, plan, artifacts), timingContext(session));
 }
 
-/** DkrtBootInfo word offsets, owned by runtime/core/abi.toml (checked in runtime/core/sdk/src/gen_abi.rs). */
+/** BootSummary word offsets (runtime/core/abi/src/resident/boot_summary.rs, version 2: the rows of the modules are in their entries). */
 export const BOOT_FIELDS = {
   magic: 0,
   version: 4,
@@ -64,7 +64,7 @@ export async function expectRuntimeUi(
             typeof status.epoch === 'number' &&
             (options.afterEpoch === undefined || status.epoch > options.afterEpoch) &&
             boot?.magic === 0x444b4254 &&
-            boot.version === 1 &&
+            boot.version === 2 &&
             boot.safe === 0 &&
             boot.reason === 0 &&
             boot.ui_reached === 1

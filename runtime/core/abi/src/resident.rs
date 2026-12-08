@@ -19,8 +19,8 @@
 //!
 //! # Shared views
 //!
-//! `Views` hands the package pointers to resident statics. The layout of what they point at (`PackageState` and the `Module` and `LogEntry` rows in it,
-//! `DkrtBootInfo`, the `REC_CEIL` arrays) is part of the major version: a change there is a major bump. The arena's own words are not in the package's view.
+//! `Views` hands the package pointers to resident statics. The layout of what they point at (`PackageState` and the `LogEntry` rows in it, `BootSummary`, the index of
+//! `ModuleEntry` pointers and the entry itself) is part of the major version: a change there is a major bump. The arena's own words are not in the package's view.
 //!
 //! # Compatibility
 //!
@@ -33,6 +33,7 @@
 mod api;
 mod arena;
 mod boot;
+mod boot_summary;
 mod card;
 mod check;
 mod dlog;
@@ -60,6 +61,7 @@ mod worker;
 pub use api::ApiFns;
 pub use arena::ArenaFns;
 pub use boot::BootFns;
+pub use boot_summary::{BootSummary, SUMMARY_BYTES};
 pub use card::CardFns;
 pub use check::check;
 pub use dlog::DlogFns;

@@ -95,6 +95,9 @@ CMD_LOAD, CMD_SELECT, CMD_RESTART, CMD_SELECT_ONE = (
     5,
 )  # command 2 was CMD_UNLOAD (archived)
 SAFE_NAMES = {0: "none", 1: "counter", 2: "key", 3: "flag"}
+# a module's ModuleEntry (runtime/core/abi/src/module/entry.rs): the magic first, the boot row's load status at 120
+ENTRY_MAGIC, ENT_RESULT = 0x4D524543, 120
+E_SAFE_MODE, E_NOMEM = -44, -8
 BI_FIELDS = [
     "magic",
     "version",
@@ -355,6 +358,9 @@ class BootRig(M.Rig):
         self.boot_sym = (
             M.sym(img.plan, "core/runtime", "DKRT_BOOT") if M.has_rt(img.plan) else 0
         )
+        self.index_sym = (
+            M.sym(img.plan, "core/runtime", "DKRT_INDEX") if M.has_rt(img.plan) else 0
+        )
 
     def __enter__(self) -> BootRig:
         # two rigs on one run directory (one firmware on one card) would share a socket and a boot cache: the second waits
@@ -412,14 +418,28 @@ class BootRig(M.Rig):
 
     def boot_info(self) -> dict[str, Any]:
         d = {k: self.w(self.boot_sym + 4 * i) for i, k in enumerate(BI_FIELDS)}
+        # `BootSummary` (runtime/core/abi/src/resident/boot_summary.rs): the words after `ui_reached` are core_cause, stable, ..., settled (word 20)
+        d["core_cause"] = self.w(self.boot_sym + 4 * len(BI_FIELDS))
+        d["stable"] = self.w(self.boot_sym + 4 * (len(BI_FIELDS) + 1))
+        settled = self.w(self.boot_sym + 4 * 20) != 0
+        # the rows of the modules are in their entries (`LoadsView`): the entry of each index through DKRT_INDEX, else SKIPPED in a safe boot, FAILED/E_NOMEM once the
+        # boot loop is over, else SELECTED
         res = []
         for i in range(BOOT_ROWS):
-            v = self.w(self.boot_sym + 4 * (len(BI_FIELDS) + i))
-            res.append(v - (1 << 32) if v >= 1 << 31 else v)
+            entry = self.w(self.index_sym + 4 * i)
+            if i >= d["count"]:
+                res.append(0)
+            elif entry and self.w(entry) == ENTRY_MAGIC:
+                v = self.w(entry + ENT_RESULT)
+                res.append(v - (1 << 32) if v >= 1 << 31 else v)
+            elif d["safe"]:
+                res.append(E_SAFE_MODE)
+            elif settled:
+                res.append(E_NOMEM)
+            else:
+                res.append(0)
         d["results"] = res[: d["count"]] if d["count"] else res[:0]
         d["all_results"] = res
-        d["core_cause"] = self.w(self.boot_sym + 4 * (len(BI_FIELDS) + BOOT_ROWS))
-        d["stable"] = self.w(self.boot_sym + 4 * (len(BI_FIELDS) + BOOT_ROWS + 1))
         d["reason_name"] = SAFE_NAMES.get(d["reason"], "?")
         return d
 
@@ -853,7 +873,7 @@ class Proof:
             )
             assert self.run_img is not None
             base = run.info_word(3) + run.w(
-                run.package_symbol("DSP") + M.D_MOD_OFF + 4 * idx
+                run.package_symbol("DSP_RANGES") + M.D_MOD_OFF + 4 * idx
             )
             want = M.relocate(sec, base, M.run_imports(run, self.run_img.plan))
             got = run.dsp_bytes(base, len(want))

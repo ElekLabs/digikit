@@ -7,6 +7,7 @@ import { bounded } from './guest-access.ts';
 import { drainInputs } from './input-drain.ts';
 import { moduleArtifact } from './module-artifact.ts';
 import { expectRuntimeUi } from './ready.ts';
+import { bootInfo } from './guest-mailbox.ts';
 import { moduleResultsNote } from './runtime-menu.ts';
 import { planSymbol, type RuntimePlan, validateRuntimePlan } from './runtime-plan.ts';
 import { neededServices } from './service-files.ts';
@@ -36,7 +37,7 @@ export async function inspectFxBoot(
       session,
       async () => {
         modules = await bounded(() => dk.modules());
-        results = await Promise.all(expectedResults.map(async (_, i) => (await word(session, boot + 40 + i * 4)) | 0));
+        results = (await bootInfo(session, plan)).allResults.slice(0, expectedResults.length);
         return { names: modules.map((module) => module.name), results };
       },
       (state) => JSON.stringify(state) === JSON.stringify({ names: expectedNames, results: expectedResults }),
@@ -55,7 +56,7 @@ export async function inspectFxBoot(
     (s) => s.service === 'fx',
   );
   await bindServiceSymbols(runtime, plan, 'fx', { expected: !dropsService(readiness.noServices, 'fx') && needsFx });
-  expect(fields.slice(0, 4)).toEqual([0x444b4254, 1, 0, 0]);
+  expect(fields.slice(0, 4)).toEqual([0x444b4254, 2, 0, 0]);
   expect(fields.slice(7, 10)).toEqual([expectedResults.length, expectedNames.length, 1]);
   const status = await bounded(() => session.status());
   expect(status.mode).toBe('paused');
