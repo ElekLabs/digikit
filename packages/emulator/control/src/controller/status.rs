@@ -42,7 +42,7 @@ impl Controller {
                 _ => ("booting", Value::Null),
             };
             Some(json!({
-                "kind": "boot", "phase": phase,
+                "kind": "boot", "phase": phase, "card": j.card,
                 "icount": j.icount,
                 "progress": progress,
                 "wall_seconds": j.elapsed,

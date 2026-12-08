@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { resumable, resumeFacts, resumeLine, resumeOutcome, type ResumeFacts } from '../src/emulator/resume';
+import { coldNotice, resumeFacts, resumeLine, resumeOutcome, type ResumeFacts } from '../src/emulator/resume';
 import type { WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import type { LoadedResume } from '@digi/workbench-core/runtime/runtime.ts';
 
@@ -95,10 +95,22 @@ test('the document record is stale exactly when the card named a checkpoint the 
   );
 });
 
-test('the saved running state counts only while the card is the overlay it was saved with', () => {
-  const document = { checkpoint: 'c1', resume: saved } as unknown as WorkspaceDocument;
-  expect(resumable(document)).toBe(saved);
-  expect(resumable({ ...document, checkpoint: 'c2' })).toBeUndefined();
-  expect(resumable({ ...document, resume: undefined })).toBeUndefined();
-  expect(resumeFacts({ ...document, resume: undefined })).toEqual({ resume: null });
+test('the facts of a document are its saved running state, or none', () => {
+  const emulator = { card: { checkpoint: 'c1' }, resume: saved };
+  const with_ = (change: object) => ({ emulator: { ...emulator, ...change } }) as unknown as WorkspaceDocument;
+  expect(resumeFacts(with_({}))).toEqual({ resume: saved });
+  expect(resumeFacts(with_({ resume: undefined }))).toEqual({ resume: null });
+  expect(resumeFacts({} as WorkspaceDocument)).toEqual({ resume: null });
+});
+
+test('the notice strip says why a workspace that saved its running state started cold, and nothing else', () => {
+  const cold = (loaded: LoadedResume) => resumeOutcome({ on: true, facts, loaded });
+  expect(coldNotice(cold(report({ reason: 'firmware' })), true)).toBe(
+    'Started cold: firmware changed since the checkpoint.',
+  );
+  expect(coldNotice(cold(report({ reason: 'core' })), true)).toContain('DSP core');
+  expect(coldNotice(cold(report({ reason: 'firmware' })), false), 'no checkpoint was saved').toBeUndefined();
+  expect(coldNotice(cold(report({ reason: 'no-token' })), true)).toBeUndefined();
+  expect(coldNotice(resumeOutcome({ on: false, facts }), true), 'the user asked for a cold boot').toBeUndefined();
+  expect(coldNotice({ kind: 'resumed' }, true)).toBeUndefined();
 });

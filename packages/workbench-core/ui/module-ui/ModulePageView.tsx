@@ -1,5 +1,7 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { ErrorLine, SettingsGroup } from '@digi/module-ui/ui';
+import Segmented from '../components/Segmented';
 import { formFields, modulePageTabs, type ModulePageTab } from '../../src/module-ui/module-page-tabs';
 import type { ModulePage } from '../../src/module-ui/module-page';
 import SettingField from './SettingField';
@@ -16,41 +18,31 @@ export default function ModulePageView(props: { page: ModulePage; current: () =>
   const tabs = modulePageTabs(props.page.descriptor);
   const [tab, setTab] = createSignal<ModulePageTab | undefined>(tabs[0]);
   const fields = () => formFields(props.page.descriptor.schema);
+  // a page with file lists or a page of its own uses the wide column of Transfer and Files; a form alone keeps the column of Settings
+  const wide = () => !!client.Panel || tabs.includes('page');
   return (
-    <main class="module-page">
-      <h2>{props.page.descriptor.name}</h2>
-      <Show when={client.error}>
-        {(error) => (
-          <p class="err" role="alert">
-            {error()}
-          </p>
-        )}
-      </Show>
+    <main class="module-page" classList={{ wide: wide() }}>
+      <header class="module-head">
+        <h2>{props.page.descriptor.name}</h2>
+        <Show when={tabs.length > 1}>
+          <Segmented
+            label="Module"
+            options={tabs.map((id) => ({ id, label: TAB_LABEL[id] }))}
+            value={tab() ?? tabs[0]!}
+            onChange={setTab}
+          />
+        </Show>
+      </header>
+      <Show when={client.error}>{(error) => <ErrorLine message={error()} />}</Show>
       <Show when={client.Panel}>{(panel) => <Dynamic component={panel()} />}</Show>
-      <Show when={tabs.length > 1}>
-        <div class="module-tabs" role="tablist" aria-label="Module">
-          <For each={tabs}>
-            {(t) => (
-              <button
-                type="button"
-                role="tab"
-                class="module-tab"
-                classList={{ on: tab() === t }}
-                aria-selected={tab() === t}
-                onClick={() => setTab(t)}
-              >
-                {TAB_LABEL[t]}
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
       <Show when={tab() === 'page' && client.Page}>{(page) => <Dynamic component={page()} />}</Show>
       <Show when={tab() === 'settings' && client.settings}>
         {(settings) => (
-          <section class="module-settings" aria-label="Settings">
-            <For each={fields()}>{(field) => <SettingField field={field} settings={settings()} />}</For>
-          </section>
+          <div class="module-settings">
+            <SettingsGroup title="Settings">
+              <For each={fields()}>{(field) => <SettingField field={field} settings={settings()} />}</For>
+            </SettingsGroup>
+          </div>
         )}
       </Show>
     </main>

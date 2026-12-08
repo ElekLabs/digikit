@@ -1,0 +1,111 @@
+/* The file panel of a module (ModuleFilesArea): its own classes on the shared parts (@digi/module-ui/ui components).
+   It holds no Transfer class, so it looks the same on a module page and in Transfer. */
+.mf-area {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  font-size: var(--t-label);
+}
+.mf-area .mf-heading {
+  margin: 0;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: var(--t-section);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+/* two columns when the panel is wide, one when it is narrow */
+.mf-area {
+  container: mf / inline-size;
+}
+.mf-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+@container mf (max-width: 620px) {
+  .mf-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.mf-col {
+  min-width: 0;
+  border-radius: var(--r-s, 8px);
+  outline: 2px dashed transparent;
+  outline-offset: 4px;
+}
+.mf-col.over {
+  outline-color: var(--action);
+}
+.mf-area .mf-rows {
+  margin: 0;
+  padding: 0;
+}
+.mf-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 36px;
+  padding: var(--sp-1) var(--sp-4);
+  cursor: pointer;
+}
+.mf-row.sel {
+  background: color-mix(in srgb, var(--action) 12%, transparent);
+}
+.mf-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.mf-size {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.mf-empty {
+  padding: var(--sp-4);
+  font-size: var(--t-desc);
+  color: var(--ink-3);
+}
+.mf-drop {
+  margin-right: auto;
+  font-size: var(--t-desc);
+  color: var(--ink-3);
+}
+.mf-note {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--t-desc);
+  color: var(--ink-3);
+}
+.mf-preview {
+  display: grid;
+  gap: var(--sp-2);
+  justify-items: start;
+}
+.mf-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: var(--t-desc);
+}
+.mf-preview-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.mf-preview canvas {
+  max-width: 100%;
+  height: auto !important;
+  aspect-ratio: 2 / 1;
+  background: var(--screen-inset);
+}

@@ -51,7 +51,7 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
     rpc,
     library: fixture.library,
     analyzer: createPreviewAnalyzer(),
-    symbols: createPreviewSymbols(),
+    symbols: createPreviewSymbols(query.has('symbolReleases')),
   };
   const storage = localStorageKeyValue();
   if (sim.folder === 'none') storage.remove(SAMPLE_FOLDER_KEY);
@@ -75,7 +75,7 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
   }
   if (query.has('mode')) apps.app.state.setMode(sim.mode);
   (window as unknown as { __sim: typeof control }).__sim = control;
-  if (page === 'log') apps.drawer.select('Log');
+  if (page === 'log') apps.dock.show('Log');
 
   return {
     host,

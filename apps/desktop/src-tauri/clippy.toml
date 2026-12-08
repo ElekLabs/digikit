@@ -1,0 +1,8 @@
+# Every message goes through the `log` facade with a target (`log::warn!(target: "workspace", ...)`): `log_sink.rs` prints it to stderr and
+# sends it to the Log panel. Command-line output has one function, `stdout_line` in main.rs.
+disallowed-macros = [
+  { path = "std::println", reason = "log through `log::info!(target: ..., ...)`; command-line output goes through `stdout_line`" },
+  { path = "std::print", reason = "log through `log::info!(target: ..., ...)`" },
+  { path = "std::eprintln", reason = "log through `log::warn!(target: ..., ...)` so the message reaches the Log panel" },
+  { path = "std::eprint", reason = "log through `log::warn!(target: ..., ...)` so the message reaches the Log panel" },
+]

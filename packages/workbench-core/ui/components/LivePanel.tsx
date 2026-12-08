@@ -1,8 +1,11 @@
-import { createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import { createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import type { Panel } from '../../src/data/faceplates';
-import { drawFrame, type EmulatorRuntime, type RuntimeSnapshot } from '../../src/runtime/runtime';
+import type { EmulatorRuntime, RuntimeSnapshot } from '../../src/runtime/runtime';
 import { LED_COUNT, defaultLedColor, ledLight, parseLeds, WARM_WHITE } from '../../src/runtime/leds';
 import PanelArt from './PanelArt';
+import DeviceScreen from '../screen/DeviceScreen';
+import { createScreenFrame, type ScreenFrame } from '../screen/screen-frame';
+import '../screen/device-screen.css';
 
 export interface LivePanelApi {
   /** Draw a snapshot's OLED frame and LEDs. */
@@ -23,6 +26,10 @@ export interface LivePanelProps {
   runtime: () => Pick<EmulatorRuntime, 'press' | 'release' | 'turn'> | undefined;
   /** Where key and knob failures go. */
   onError: (message: string) => void;
+  /** Where the OLED frame is kept, to draw it elsewhere too (the enlarged screen). Default: private to the panel. */
+  screen?: ScreenFrame;
+  /** Makes the screen a button that calls this (enlarge). Unset: the screen is a plain display. */
+  onEnlarge?: () => void;
   /** Called once, on creation. */
   ref?: (api: LivePanelApi) => void;
 }
@@ -31,7 +38,8 @@ export interface LivePanelProps {
 export default function LivePanel(props: LivePanelProps): JSX.Element {
   const [pressed, setPressed] = createSignal(new Set<number>());
   const [leds, setLeds] = createSignal(new Uint8Array(LED_COUNT));
-  let canvas: HTMLCanvasElement | undefined;
+  // oxlint-disable-next-line solid/reactivity -- the frame source is fixed at creation
+  const screen = props.screen ?? createScreenFrame();
   const pointers = new Map<
     number,
     { code?: number; encoder?: number; y: number; pushed?: number; moved: boolean; target?: SVGGElement }
@@ -73,6 +81,12 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
         }
       : undefined;
   };
+  const glass = () => ({
+    left: `${(props.panel.glass[0] / 215) * 100}%`,
+    top: `${(props.panel.glass[1] / 176) * 100}%`,
+    width: `${((props.panel.glass[2] - props.panel.glass[0]) / 215) * 100}%`,
+    height: `${((props.panel.glass[3] - props.panel.glass[1]) / 176) * 100}%`,
+  });
   const emit = (code: number, down: boolean) => {
     const count = owners.get(code) ?? 0;
     const nextCount = down ? count + 1 : Math.max(0, count - 1);
@@ -151,14 +165,14 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- the API is handed over once, at creation
   props.ref?.({
     show: (snapshot) => {
-      if (snapshot.frame && canvas) drawFrame(canvas, snapshot.frame);
+      if (snapshot.frame) screen.show(snapshot.frame);
       if (snapshot.leds !== undefined) setLeds(parseLeds(snapshot.leds));
     },
     showFrame: (frame) => {
-      if (canvas) drawFrame(canvas, frame);
+      screen.show(frame);
     },
     clear: () => {
-      if (canvas) canvas.getContext('2d')?.clearRect(0, 0, 128, 64);
+      screen.clear();
       setLeds(new Uint8Array(LED_COUNT));
     },
     releaseAll,
@@ -222,19 +236,22 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
         emit(key.code, true);
       }}
     >
-      <canvas
-        ref={canvas}
-        class="oled"
-        width="128"
-        height="64"
-        aria-label="128 by 64 OLED display"
-        style={{
-          left: `${(props.panel.glass[0] / 215) * 100}%`,
-          top: `${(props.panel.glass[1] / 176) * 100}%`,
-          width: `${((props.panel.glass[2] - props.panel.glass[0]) / 215) * 100}%`,
-          height: `${((props.panel.glass[3] - props.panel.glass[1]) / 176) * 100}%`,
-        }}
-      />
+      <Show when={props.onEnlarge} fallback={<DeviceScreen source={screen} class="oled" style={glass()} />}>
+        <button
+          type="button"
+          class="screen-enlarge"
+          aria-label="Enlarge screen"
+          style={glass()}
+          onClick={() => props.onEnlarge?.()}
+        >
+          <DeviceScreen source={screen} />
+          <span class="screen-enlarge-chip" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M14 3h7v7M21 3l-7.5 7.5M10 21H3v-7M3 21l7.5-7.5" />
+            </svg>
+          </span>
+        </button>
+      </Show>
     </PanelArt>
   );
 }

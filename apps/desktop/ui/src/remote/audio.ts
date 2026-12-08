@@ -85,7 +85,7 @@ export function createRemoteAudio(host: RemoteAudioHost, midiPorts: () => Promis
           choice === 'auto' ? matchedInput(next, inputs, await midiPorts()) : inputs.find((item) => item.id === choice);
         if (token !== revision) return;
         if (!input) {
-          if (choice !== 'auto') setState({ inputs, choice, error: 'Selected audio input is unavailable.' });
+          if (choice !== 'auto') setState({ inputs, choice, error: 'The audio input is not available.' });
           return;
         }
         const output = await host.start(input.id);

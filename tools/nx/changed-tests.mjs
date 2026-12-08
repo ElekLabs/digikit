@@ -79,6 +79,20 @@ export const gateReport = (stdout, stderr, status) => {
   return [...block, `test:changed: unit and static tasks FAILED (${ok} passed)`];
 };
 
+// The commit check's output reduced to one line: the subjects commitlint rejected (CI's commits job runs the same check; agent commits
+// skip the commit-msg hook). `ahead`: commits between the base and HEAD, none means no check.
+export const commitReport = (ahead, status, output) => {
+  if (ahead === 0) return [];
+  if (status === 0) return [`test:changed: ${ahead} commit message(s) pass commitlint`];
+  const subjects = output
+    .split('\n')
+    .map((l) => /^⧗\s+input:\s*(.*)$/.exec(l)?.[1])
+    .filter(Boolean);
+  return [
+    `test:changed: commit messages FAILED commitlint: ${subjects.length ? subjects.join(' | ') : output.trim().split('\n').slice(-3).join(' ')}`,
+  ];
+};
+
 // The selection runs quietly: test-subset.mjs narrates it for people who ask (`mise run test:plan`).
 const quiet = (fn) => {
   const log = console.log;
@@ -99,6 +113,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     maxBuffer: 1 << 28,
   });
   for (const line of gateReport(gate.stdout ?? '', gate.stderr ?? '', gate.status)) console.log(line);
+  const count = spawnSync('git', ['rev-list', '--count', `${base}..HEAD`], { cwd: root, encoding: 'utf8' });
+  const ahead = count.status === 0 ? Number(count.stdout) : 0;
+  if (count.status !== 0)
+    console.log(
+      `test:changed: commit check skipped: cannot count commits ${base}..HEAD (${(count.stderr || 'git failed').trim().split('\n')[0]})`,
+    );
+  const lint =
+    ahead > 0
+      ? spawnSync('pnpm', ['exec', 'commitlint', '--from', base, '--to', 'HEAD'], { cwd: root, encoding: 'utf8' })
+      : { status: 0, stdout: '', stderr: '' };
+  for (const line of commitReport(ahead, lint.status ?? 1, `${lint.stdout}\n${lint.stderr}`)) console.log(line);
   const projects = loadProjects(root);
   const plans = quiet(() => {
     const affected = affectedTasks(base);
@@ -112,5 +137,5 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     facts: workspaceFacts(root, projects),
   });
   for (const line of planLines(plan)) console.log(line);
-  process.exit(gate.status || (plan.problems.length ? 1 : 0));
+  process.exit(gate.status || (lint.status ?? 1) || (plan.problems.length ? 1 : 0));
 }

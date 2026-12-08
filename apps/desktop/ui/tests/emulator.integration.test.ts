@@ -5,8 +5,9 @@ import { createFakeTransferApp } from '@digi/workbench-core/transfer/fake-app.ts
 import { createRoot } from 'solid-js';
 import { expect, test, vi } from 'vitest';
 import { createEmulatorActions } from '../src/emulator-actions';
+import { createEmulatorControls, type ControlsWorkspace } from '../src/emulator/controls';
 import { createWorkbenchEmulator } from '../src/emulator/emulator';
-import { createLogDrawer } from '../src/log-state';
+import { createLog } from '../src/log';
 
 test('Reload with runtime patches the running stock firmware and makes Transfer available', async () => {
   const file = { name: 'stock.syx', path: '/tmp/stock.syx', modified_ms: 1, bytes: 1024 };
@@ -33,11 +34,11 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
   const storage = memoryKeyValue({ 'digikit.bootRuntime': 'off' });
   const actions = createEmulatorActions();
   const app = createFakeTransferApp({ storage, env: { extras: { reloadWithRuntime: actions.reloadWithRuntime } } });
-  const { log, logWriter } = createLogDrawer(storage);
   const noop = () => {};
+  const { log, logWriter } = createLog(storage, { visible: () => true, shown: () => false, show: noop });
 
   vi.useFakeTimers();
-  const { dispose, firmware } = createRoot((dispose) => ({
+  const { dispose, firmware, start } = createRoot((dispose) => ({
     dispose,
     ...createWorkbenchEmulator({
       host,
@@ -58,12 +59,48 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
       setReloadNote: noop,
       watchSnapshotError: noop,
       resetHealth: noop,
-      controllerBusy: () => false,
       setBrowseDevice: app.state.setBrowseDevice,
       clearInventory: app.inventory.clear,
       bumpCardRefresh: noop,
     }),
   }));
+  // the session's reload of an emulator no workspace owns: a load of its file with the app's choices, in a job of the emulator
+  const workspace = {
+    choices: () => undefined,
+    restoreCheckpoint: () => undefined,
+    startup: async () => {},
+    reload: async (why: string) => {
+      await app.jobs.runJob('Loading stock.syx', { group: 'emulator' }, (job) =>
+        firmware.load(
+          {
+            path: file.path,
+            card: undefined,
+            runtime: firmware.defaultRuntime(),
+            dsp: false,
+            cold: false,
+            workspace: {
+              needsSetUp: false,
+              setUpDone: () => {},
+              dropResume: async () => {},
+              resume: () => undefined,
+              coldNotice: () => {},
+            },
+          },
+          why,
+          { job, signal: new AbortController().signal },
+        ),
+      );
+    },
+  } as unknown as ControlsWorkspace;
+  const controls = createEmulatorControls({
+    firmware,
+    workspace,
+    signal: new AbortController().signal,
+    busy: app.jobs.busy,
+    report: noop,
+  });
+  actions.registerReloadWithRuntime(controls.reloadWithRuntime);
+  void start({ applyLaunch: controls.applyLaunch, pollSource: controls.pollSource });
   try {
     await vi.advanceTimersByTimeAsync(0);
     expect(firmware.source()?.path).toBe(file.path);

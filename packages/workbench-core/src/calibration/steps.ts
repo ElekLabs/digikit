@@ -38,6 +38,16 @@ export type Op =
   | { op: 'midi.stop' }
   | { op: 'key'; key: string | number; hold_ms?: number }
   | { op: 'turn'; encoder: string | number; by: number }
+  /** Sets the track's parameter (Sound word `word`, or the device's named watch `watch`) to `value` where `raw >> shift` is the value: turns `encoder` and reads the word back until it is exact. The panel is already on the encoder's page (a `key` step). */
+  | {
+      op: 'set-param';
+      track: number;
+      encoder: string | number;
+      word?: number;
+      watch?: string;
+      shift: number;
+      value: number;
+    }
   | { op: 'setup'; what: 'machine' | 'filter'; track: number; type: number | string }
   | { op: 'setup'; what: 'effect'; track: 0; type: string; route: ExpectedEffectRoute }
   | {
@@ -60,6 +70,7 @@ const ACTIONS = new Set([
   'midi.stop',
   'key',
   'turn',
+  'set-param',
   'setup',
   'wait',
   'shot',
@@ -190,6 +201,7 @@ const FIELDS: Record<string, string[]> = {
   'midi.stop': [],
   key: ['key', 'hold_ms'],
   turn: ['encoder', 'by'],
+  'set-param': ['track', 'encoder', 'word', 'watch', 'shift', 'value'],
   setup: ['machine', 'filter', 'effect', 'track', 'route'],
   wait: ['ms', 'event', 'match', 'within_ms', 'drained'],
   shot: ['name'],
@@ -296,6 +308,25 @@ function resolveOne(s: Record<string, unknown> & { action: string }, ctx: Resolv
       if (typeof s.encoder !== 'string' && typeof s.encoder !== 'number')
         throw new Error(`${where}: encoder is missing`);
       return [{ op: 'turn', encoder: s.encoder, by: int(s.by ?? 1, 'by', -127, 127, where) }];
+    }
+    case 'set-param': {
+      if (typeof s.encoder !== 'string' && typeof s.encoder !== 'number')
+        throw new Error(`${where}: encoder is missing`);
+      if ((s.word === undefined) === (s.watch === undefined))
+        throw new Error(`${where}: set-param takes one of word, watch`);
+      if (s.watch !== undefined && (typeof s.watch !== 'string' || s.watch === ''))
+        throw new Error(`${where}: watch must be the name of a parameter watch`);
+      if (s.track === undefined) throw new Error(`${where}: track is missing`);
+      const shift = int(s.shift ?? 8, 'shift', 0, 15, where);
+      const value = int(s.value, 'value', -32768, 32767, where);
+      return parseTracks(s.track, where).map((track) => ({
+        op: 'set-param' as const,
+        track,
+        encoder: s.encoder as string | number,
+        ...(s.watch === undefined ? { word: int(s.word, 'word', 0, 255, where) } : { watch: s.watch as string }),
+        shift,
+        value,
+      }));
     }
     case 'setup': {
       const given = (['machine', 'filter', 'effect'] as const).filter((k) => s[k] !== undefined);

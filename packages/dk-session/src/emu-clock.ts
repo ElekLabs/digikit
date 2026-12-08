@@ -61,21 +61,25 @@ export function describeRestart(status: ProgressStatus | undefined): string {
 }
 
 /**
- * Is the emulator booting and moving? A reader of the daemon's `status`: each call is a look and answers true when a job (a cold boot, a card load) runs
- * and the emulated clock or the job's counts advanced since the previous look (the job's count restarts at 0 when a soft reset reboots it, so any change
- * counts). The job ends when the main screen is reached, so true means "no main screen yet, and progressing". The first look only sets the baseline.
+ * Is the emulator booting and moving? A reader of the daemon's `status`: each call is a look. The emulated CPU advances when the main clock
+ * rises or the running job's counts change (a cold boot holds the main clock at 0 and moves only the job's count; the count restarts at 0 when a soft
+ * reset reboots it, so any change counts). That counts as boot progress while a job runs and for the one look where it ended: the main clock then
+ * jumps by the whole boot, which is a finished boot, not a stall. After that only a new job counts. The first look only sets the baseline.
  */
 export function bootProgress(read: () => Promise<EmuStatus>): () => Promise<boolean> {
   let lastMs: number | undefined;
   let lastToken: string | undefined;
+  let wasLoading = false;
   return async () => {
     const status = await read();
     const ms = emulatedMsOf(status);
     const token = restartProgress(status);
-    const moved = lastMs !== undefined && (ms > lastMs || token !== lastToken);
+    const advanced = lastMs !== undefined && (ms > lastMs || token !== lastToken);
+    const booting = isLoading(status) || wasLoading;
     lastMs = ms;
     lastToken = token;
-    return moved && isLoading(status);
+    wasLoading = isLoading(status);
+    return advanced && booting;
   };
 }
 

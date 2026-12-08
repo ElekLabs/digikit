@@ -32,6 +32,16 @@ import { createFirmwareOps } from './firmware-ops';
 
 const MAX_BYTES = 16 * 1024 * 1024;
 
+/** A flash that stopped or failed: the job around it ends with `message`, and the page shows `state`. */
+class FlashEnded extends Error {
+  constructor(
+    readonly state: Extract<FlashState, { phase: 'failed' | 'stopped' }>,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export function createFirmwareState({
   env,
   transfer,
@@ -219,7 +229,7 @@ export function createFirmwareState({
     const destination = t.kind === 'midi' ? t.port : 'Emulator';
     let final: FlashState = IDLE;
     try {
-      const work = async (job: JobHandle, targetJob?: JobHandle): Promise<FlashState> => {
+      const flash = async (job: JobHandle, targetJob?: JobHandle): Promise<FlashState> => {
         controller = new AbortController();
         const { signal } = controller;
         const initialBinding = transfer.target.bindSession();
@@ -368,6 +378,17 @@ export function createFirmwareState({
           controller = undefined;
         }
       };
+      // a flash that did not finish ends its job as failed (or cancelled): `runJob` writes that line; the state rides on the error to the page
+      const work = async (job: JobHandle, targetJob?: JobHandle): Promise<FlashState> => {
+        const state = await flash(job, targetJob);
+        if (state.phase === 'failed') throw new FlashEnded(state, state.message);
+        if (state.phase === 'stopped')
+          throw new FlashEnded(
+            state,
+            `stopped after ${state.sent} of ${state.total} ${state.unit ?? 'messages'}: ${state.message}`,
+          );
+        return state;
+      };
       const label = emulator && p.restore ? 'Restoring stock firmware' : 'Flashing firmware';
       const lockedTarget = (emulatorJob?: JobHandle) =>
         transfer.jobs.runJob(label, { group: 'target', cancel: cancelFlash }, (job) =>
@@ -377,22 +398,19 @@ export function createFirmwareState({
         ? await transfer.jobs.runJob(label, { group: 'emulator', cancel: cancelFlash }, lockedTarget)
         : await lockedTarget();
     } catch (e) {
-      if (!(e instanceof JobBusyError)) throw e;
-      final = { phase: 'failed', code: 'send', message: 'a transfer is running; wait for it' };
-      setRun(final);
+      if (e instanceof FlashEnded) final = e.state;
+      else if (e instanceof JobBusyError) {
+        final = { phase: 'failed', code: 'send', message: 'a transfer is running; wait for it' };
+        setRun(final);
+        // refused before it began: `runJob` wrote no line for it
+        log({ level: 'error', text: `${what} failed: ${final.message}` });
+      } else throw e;
     }
     setAck(false);
     // the device is another device now (or the same one, restarted): read it again
     void probeDevice();
     if (final.phase === 'done')
       log({ level: 'info', text: `${what} done: ${final.message}`, detail: final.lines.join('\n') });
-    else if (final.phase === 'stopped')
-      log({
-        level: final.reason === 'error' ? 'error' : 'info',
-        text: `${what} stopped after ${final.sent} of ${final.total} ${final.unit ?? 'messages'}`,
-        detail: final.message,
-      });
-    else if (final.phase === 'failed') log({ level: 'error', text: `${what} failed: ${final.message}` });
     if (!emulator && final.phase === 'done' && leavesRuntime(p) && !env.systemPackage)
       await provision(
         provisionTarget(p.device, 'device', {

@@ -76,7 +76,7 @@ export interface DefaultOps {
   /** Save the selection (what the next boot loads). */
   select(paths: string[]): Promise<void>;
   /** Restart and wait for the boot; the ids loaded after it. */
-  restart(opts?: { signal?: AbortSignal; stillBooting?: () => boolean }): Promise<string[]>;
+  restart(opts?: { signal?: AbortSignal; stillBooting?: () => boolean | Promise<boolean> }): Promise<string[]>;
 }
 
 export interface DefaultProgress {
@@ -96,7 +96,7 @@ export async function installDefaults(
   ops: DefaultOps,
   ids: string[],
   progress: (p: DefaultProgress) => void = () => {},
-  opts: { signal?: AbortSignal; stillBooting?: () => boolean } = {},
+  opts: { signal?: AbortSignal; stillBooting?: () => boolean | Promise<boolean> } = {},
 ): Promise<string[]> {
   if (ids.length === 0) return [];
   const lines: string[] = [];

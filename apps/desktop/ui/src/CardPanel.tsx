@@ -11,8 +11,9 @@ import { canUseDefault, folderNotice, shortFolder, statusText, type CardFolder }
 import { cardApi } from './card-api';
 import { cardRefresh } from './card-state';
 import { cardEntry, failureEntry, overlayResetEntry } from './log-core';
-import type { LogWriter } from './log-state';
+import type { LogWriter } from './log';
 import type { Host } from '@digi/workbench-core/host/host.ts';
+import { detectPlatform, fileManagerName } from '@digi/workbench-core/platform.ts';
 import './card-panel.css';
 
 const POLL_MS = 2000;
@@ -136,35 +137,31 @@ export default function CardPanel(props: {
           {card()?.folder ? shortFolder(card()!.folder) : 'No folder'}
         </span>
       </div>
-      <p class="hint">The emulator copies its card store to this folder about 2 s after each write.</p>
+      <p class="hint">Card changes copy to this folder 2 s after each write.</p>
       <div class="body">
         <div class="acts">
           <button type="button" class="act small" disabled={!card()?.device || busy()} onClick={() => void choose()}>
-            Choose folder…
+            Choose Folder…
           </button>
           <Show when={card() && canUseDefault(card()!)}>
             <button type="button" class="act small" disabled={busy()} onClick={() => void useDefault()}>
-              Use default
+              Use Default
             </button>
           </Show>
           <button type="button" class="act small" disabled={!card()?.folder} onClick={() => void openFolder()}>
-            Show in Finder
+            Show in {fileManagerName(detectPlatform())}
           </button>
           <button type="button" class="act small" disabled={!card()?.continuous || busy()} onClick={() => void sync()}>
-            {busy() ? 'Working…' : 'Sync now'}
+            {busy() ? 'Working…' : 'Sync Now'}
           </button>
           <button
             type="button"
             class="act small"
             disabled={!card()?.overlay || busy()}
-            title={
-              card()?.overlay
-                ? 'Set the saved card changes aside and reload the firmware without them'
-                : 'The card has no saved changes'
-            }
+            title={card()?.overlay ? 'Discard card changes and reload.' : 'The card has no changes.'}
             onClick={() => void resetOverlay()}
           >
-            Reset card changes
+            Discard Card Changes
           </button>
         </div>
         <Show when={card() && folderNotice(card()!)}>
@@ -172,7 +169,7 @@ export default function CardPanel(props: {
             <p>{folderNotice(card()!)}</p>
             <Show when={card()?.reload_needed && props.reload}>
               <button type="button" class="act small" disabled={busy()} onClick={() => void reloadNow()}>
-                Reload now
+                Reload Now
               </button>
             </Show>
           </div>

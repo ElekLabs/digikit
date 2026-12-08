@@ -1,0 +1,39 @@
+.dku-button {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--dku-sp-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--nav-radius, 6px);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--dku-t-desc);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dku-button:hover:not(:disabled) {
+  background: var(--control-selected);
+}
+.dku-button:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 1px;
+}
+.dku-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.dku-button.dku-primary {
+  background: var(--action);
+  border-color: var(--action);
+  color: #fff;
+}
+.dku-button.dku-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--action) 85%, #fff);
+}
+.dku-button.dku-danger,
+.dku-button.dku-danger:hover:not(:disabled) {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #fff;
+}

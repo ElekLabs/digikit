@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from 'solid-js';
 import type { ModuleClient } from '@digi/module-ui';
+import { Button, StatusChip } from '@digi/module-ui/ui';
 import { ProjectManager, type GetReply, type Module } from './gen/project_manager_pb.js';
 import ProjectRaw from './ProjectRaw';
 import ProjectSettings from './ProjectSettings';
@@ -108,7 +109,7 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
           )}
         </Match>
         <Match when={shown().state === 'missing'}>
-          <p class="empty">The device has no data for project {slotNumber(props.slot)}.</p>
+          <p class="pm-empty">The device has no data for project {slotNumber(props.slot)}.</p>
         </Match>
         <Match when={found()}>
           {(reply) => (
@@ -126,36 +127,34 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
                 <dd>{hex32(reply().stamp)}</dd>
               </dl>
               <div class="pm-tabs" role="tablist">
-                <button type="button" role="tab" class="mini" aria-selected={tab() === 'details'} onClick={() => setTab('details')}>
+                <Button role="tab"  aria-selected={tab() === 'details'} onClick={() => setTab('details')}>
                   Details
-                </button>
-                <button type="button" role="tab" class="mini" aria-selected={tab() === 'raw'} onClick={() => setTab('raw')}>
+                </Button>
+                <Button role="tab"  aria-selected={tab() === 'raw'} onClick={() => setTab('raw')}>
                   Raw
-                </button>
+                </Button>
               </div>
               <Show when={tab() === 'raw'}>
                 <ProjectRaw client={props.client} slot={reply().slot} />
               </Show>
               <Show when={tab() === 'details'}>
               <h4>Modules</h4>
-              <Show when={reply().modules.length + more().length} fallback={<p class="empty">No modules.</p>}>
-                <ul class="rows">
+              <Show when={reply().modules.length + more().length} fallback={<p class="pm-empty">No modules.</p>}>
+                <ul class="pm-rows">
                   <For each={[...reply().modules, ...more()]}>
                     {(module) => (
                       <>
                       <li class="pm-module" classList={{ sel: open() === module.id }} onClick={() => setOpen((now) => (now === module.id ? undefined : module.id))}>
-                        <span class="twisty" aria-hidden="true">
+                        <span class="pm-twisty" aria-hidden="true">
                           {open() === module.id ? '▾' : '▸'}
                         </span>
-                        <span class="name">
-                          <button type="button" class="nm pm-project" aria-expanded={open() === module.id}>
+                        <span class="pm-name">
+                          <button type="button" class="pm-nm pm-project" aria-expanded={open() === module.id}>
                             {module.id}
                           </button>
-                          <span class="rtag" classList={{ ok: module.loaded }}>
-                            {module.loaded ? 'loaded' : 'not loaded'}
-                          </span>
+                          <StatusChip tone={module.loaded ? 'ok' : 'muted'}>{module.loaded ? 'loaded' : 'not loaded'}</StatusChip>
                         </span>
-                        <span class="size">
+                        <span class="pm-size">
                           {module.settings} {module.settings === 1 ? 'setting' : 'settings'}
                         </span>
                       </li>
@@ -164,7 +163,7 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
                           when={module.settings > 0}
                           fallback={
                             <li class="pm-setting">
-                              <span class="empty">No settings saved.</span>
+                              <span class="pm-empty">No settings saved.</span>
                             </li>
                           }
                         >

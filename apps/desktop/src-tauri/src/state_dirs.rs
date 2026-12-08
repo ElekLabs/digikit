@@ -63,8 +63,8 @@ impl StateDirs {
                 let _ = std::fs::create_dir_all(parent);
             }
             if let Err(error) = std::fs::rename(&old, &new) {
-                eprintln!(
-                    "state: could not move {} to {}: {error}",
+                log::warn!(target: "workspace",
+                    "could not move {} to {}: {error}",
                     old.display(),
                     new.display()
                 );

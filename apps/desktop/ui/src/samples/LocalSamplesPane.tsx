@@ -61,6 +61,8 @@ export default function LocalSamplesPane(props: Props): JSX.Element {
 
   return (
     <LocalPane
+      title="On your computer"
+      note="Samples ready to upload"
       onDrop={addFiles}
       select={lsel}
       selectAll={
@@ -89,7 +91,7 @@ export default function LocalSamplesPane(props: Props): JSX.Element {
             type="button"
             class="act small"
             disabled={writing(busy())}
-            title="Choose the folder on this computer that holds your samples"
+            title="Choose the folder with your samples."
             onClick={() => void choose()}
           >
             Choose folder…
@@ -98,7 +100,7 @@ export default function LocalSamplesPane(props: Props): JSX.Element {
             type="button"
             class="act small"
             disabled={writing(busy())}
-            title="Add files to the list, from any folder"
+            title="Add files from any folder."
             onClick={() => input?.click()}
           >
             Add files…
@@ -109,9 +111,7 @@ export default function LocalSamplesPane(props: Props): JSX.Element {
             class="act primary"
             disabled={!!busy() || picked().length === 0 || !props.canUpload()}
             title={
-              picked().length
-                ? 'Convert, upload and verify the selected files and folders into the open folder of the device'
-                : 'Select a file or a folder to upload'
+              picked().length ? 'Convert, upload and verify the selected items.' : 'Select a file or folder to upload.'
             }
             onClick={() => void props.upload()}
           >
@@ -140,7 +140,7 @@ export default function LocalSamplesPane(props: Props): JSX.Element {
         when={lrows().length}
         fallback={
           <p class="empty">
-            {localFolder() ? 'Nothing here.' : 'Choose a folder, or add files. A WAV is converted when it is uploaded.'}
+            {localFolder() ? 'Nothing here.' : 'Choose a folder or add files. WAV files convert on upload.'}
           </p>
         }
       >

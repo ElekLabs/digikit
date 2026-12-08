@@ -90,7 +90,7 @@ test('an unavailable manual selection never falls back to another input', async 
   host.inputs.mockResolvedValue([input]);
   await audio.refresh();
   expect(host.start).toHaveBeenCalledTimes(1);
-  expect(audio.state().error).toMatch(/unavailable/);
+  expect(audio.state().error).toMatch(/not available/);
 });
 
 test('a failed close is reported to the target switch and a later release can succeed', async () => {
