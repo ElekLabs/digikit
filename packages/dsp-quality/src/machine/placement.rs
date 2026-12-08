@@ -13,6 +13,7 @@ pub(crate) const DIAG: u32 = 0x2009_d000;
 pub(crate) const RELEASE: u32 = DIAG + 0x800;
 pub(crate) const PARAM_REC: u32 = 0x2506ec;
 pub(crate) const UNPACK_BP: u32 = 0xb9_f010;
+pub(crate) const BLOCK_BP: u32 = 0xb9_f0c0;
 
 // The slot adapter's stereo hooks name these stock symbols. Their synthetic PCs
 // follow the order of the source rig so relocations and linked byte hashes match.
@@ -85,6 +86,7 @@ impl MachineBuild {
             ("_fw_param_rec", PARAM_REC),
             ("_fw_release_latch", RELEASE),
             ("_fw_unpack", UNPACK_BP),
+            ("_dv_blk_back", BLOCK_BP),
             ("_dv_table", TABLE),
             ("_dl_slots", SLOTS),
         ];

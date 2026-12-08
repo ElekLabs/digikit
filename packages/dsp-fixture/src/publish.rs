@@ -112,7 +112,7 @@ impl Fixtures {
         if rate != "48000" {
             return Err("A take must be 48000 Hz.".into());
         }
-        if pcm.is_empty() || pcm.len() % 8 != 0 || pcm.len() > TAKE_LIMIT {
+        if pcm.is_empty() || !pcm.len().is_multiple_of(8) || pcm.len() > TAKE_LIMIT {
             return Err("A take is whole stereo f32 frames of at most 256 MiB.".into());
         }
         let reserved = self.reservation(run)?;

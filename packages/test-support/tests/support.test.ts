@@ -15,7 +15,17 @@ import {
   validateRuntimeInputs,
   coupledEnv,
   Session,
+  acksCodeChannel,
+  emptyBaselineCoupled,
 } from '../src/index.ts';
+
+test('link counts as coupled for an empty start; its baseline has no audio, sharc has', () => {
+  assert.deepEqual((['cold', 'zero', 'link', 'sharc'] as const).map(acksCodeChannel), [false, false, true, true]);
+  assert.ok(emptyBaselineCoupled('link', { dsp: 'link', audio: null }));
+  assert.ok(!emptyBaselineCoupled('link', { dsp: 'zero', audio: null }));
+  assert.ok(emptyBaselineCoupled('sharc', { dsp: 'sharc', audio: {} }));
+  assert.ok(!emptyBaselineCoupled('sharc', { dsp: 'sharc', audio: null }));
+});
 
 test('empty startup rejects sessions that cannot defer a reusable coupled baseline', async () => {
   for (const options of [
@@ -23,6 +33,7 @@ test('empty startup rejects sessions that cannot defer a reusable coupled baseli
     { dsp: 'zero' as const, runtime: { reuse: true } },
     { dsp: 'sharc' as const },
     { dsp: 'sharc' as const, runtime: {} },
+    { dsp: 'link' as const, runtime: {} },
   ]) {
     await assert.rejects(
       Session.start({ device: 'dn2', firmware: '1.12', ...options, startEmpty: true }),

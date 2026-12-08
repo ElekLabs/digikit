@@ -23,7 +23,7 @@
         "devices": [
           "dn2"
         ],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "test/dyn-dn2",
           "core/services/machines"
@@ -51,7 +51,7 @@
         "devices": [
           "dt2"
         ],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "test/sine",
           "core/services/machines"
@@ -63,7 +63,7 @@
         "files": [
           "roundtrip.device.test.ts"
         ],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "test/dyn-dn2",
           "test/sine",

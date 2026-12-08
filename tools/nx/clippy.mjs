@@ -1,0 +1,159 @@
+// The clippy ratchet: `rust-clippy` of every workspace crate runs `node tools/nx/clippy.mjs CRATE` (tools/nx/cargo.mjs makes the targets).
+// clippy lints every target of the crate (`--all-targets`, dependencies compile but are not linted) and the diagnostics are counted
+// (a lint seen from the library and from its test build counts once). The committed baseline `clippy-baseline.json` holds the
+// count of each crate that still has diagnostics; a crate that is not in it must be clean. A crate fails when its count is above its
+// baseline, and the run prints each diagnostic (`file:line: lint: message`) so the new lines can be found. A lower count passes and
+// prints a note: commit it with `--write`.
+//
+//   node tools/nx/clippy.mjs CRATE                           check one crate (what the Nx target runs)
+//   node tools/nx/clippy.mjs --write [--allow-increase CRATE]... [CRATE...]
+//                                                            rewrite the baseline from a run of the named crates (all of them without names);
+//                                                            refuses to raise a count unless the crate is named by --allow-increase
+//                                                            (`--allow-increase '*'` names all: only to seed the baseline)
+//
+// The baseline may only go down: the dirty crates are firmware runtime and DSP code whose lint fixes need image or PCM proof.
+import { spawnSync } from 'node:child_process';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { workspaceMembers } from './cargo-members.mjs';
+import { read } from './toml.mjs';
+import { LINKS_GEN } from './cargo.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const BASELINE = join(root, 'tools/nx/clippy-baseline.json');
+
+export const baseline = () => JSON.parse(readFileSync(BASELINE, 'utf8'));
+
+/** The distinct diagnostics (warnings and errors with a source span under `dir`) of a `--message-format=json` stream. */
+export const diagnostics = (stream, dir = '') => {
+  const seen = new Map();
+  for (const line of stream.split('\n')) {
+    if (!line.startsWith('{')) continue;
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (message.reason !== 'compiler-message') continue;
+    const d = message.message;
+    if (!['warning', 'error'].includes(d.level)) continue;
+    const span = d.spans.find((s) => s.is_primary) ?? d.spans[0];
+    // "aborting due to N previous errors", "N warnings emitted": no span, no finding of their own
+    // cargo replays the diagnostics of the workspace crates the crate depends on: each belongs to its own crate's count
+    if (!span || !span.file_name.startsWith(dir)) continue;
+    const text = `${span.file_name}:${span.line_start}: ${d.code?.code ?? d.level}: ${d.message}`;
+    seen.set(`${text}:${span.column_start}`, text);
+  }
+  return [...seen.values()].sort();
+};
+
+const runCrate = (name, dir) => {
+  const gen = LINKS_GEN.has(name) ? ['--gen'] : [];
+  const env = { ...process.env };
+  // the desktop crate embeds the UI at compile time (tauri reads `frontendDist`): an empty directory stands in, so no UI build runs first
+  if (name === 'digiemu-desktop') {
+    spawnSync('mkdir', ['-p', join(root, 'dist/clippy-ui')]);
+    env.TAURI_CONFIG = JSON.stringify({ build: { frontendDist: '../../../dist/clippy-ui' } });
+  }
+  const done = spawnSync(
+    'node',
+    [
+      'tools/nx/rust-env.mjs',
+      ...gen,
+      '--',
+      'cargo',
+      'clippy',
+      '--no-deps',
+      '--all-targets',
+      '-p',
+      name,
+      '--locked',
+      '--offline',
+      '--message-format=json',
+    ],
+    { cwd: root, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 },
+  );
+  const found = diagnostics(done.stdout ?? '', `${dir}/`);
+  // a build that failed without a diagnostic (a missing tool, a lockfile) is a failure, not a clean crate
+  const broken = done.status !== 0 && found.length === 0;
+  return { found, broken, stderr: done.stderr ?? '' };
+};
+
+const main = (argv) => {
+  const write = argv.includes('--write');
+  const allowed = new Set();
+  const names = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--allow-increase') allowed.add(argv[++i]);
+    else if (!argv[i].startsWith('--')) names.push(argv[i]);
+  }
+  const dirs = Object.fromEntries(
+    workspaceMembers(root).map((m) => [read(root, join(m, 'Cargo.toml')).package.name, m]),
+  );
+  const all = Object.keys(dirs);
+  const base = baseline();
+  if (!write) {
+    const [name] = names;
+    if (!name) {
+      console.error('usage: node tools/nx/clippy.mjs CRATE | --write [--allow-increase CRATE]... [CRATE...]');
+      process.exit(2);
+    }
+    const { found, broken, stderr } = runCrate(name, dirs[name]);
+    if (broken) {
+      console.error(
+        stderr
+          .split('\n')
+          .filter((l) => l.startsWith('error'))
+          .join('\n') || stderr.slice(-2000),
+      );
+      console.error(`clippy: ${name}: cargo failed without a diagnostic`);
+      process.exit(1);
+    }
+    const limit = base[name] ?? 0;
+    if (found.length > limit) {
+      for (const line of found) console.error(line);
+      console.error(
+        `clippy: ${name}: ${found.length} diagnostics, baseline ${limit}. Fix the new ones: the baseline only goes down.`,
+      );
+      process.exit(1);
+    }
+    console.log(`clippy: ${name}: ${found.length} diagnostics, baseline ${limit}`);
+    if (found.length < limit)
+      console.log(
+        `clippy: ${name}: below its baseline: commit the lower count with \`node tools/nx/clippy.mjs --write ${name}\``,
+      );
+    return;
+  }
+  const next = { ...base };
+  const failures = [];
+  for (const name of names.length ? names : all) {
+    const { found, broken } = runCrate(name, dirs[name]);
+    if (broken) {
+      failures.push(`${name}: cargo failed without a diagnostic`);
+      continue;
+    }
+    if (found.length > (base[name] ?? 0) && !allowed.has(name) && !allowed.has('*')) {
+      failures.push(
+        `${name}: ${found.length} diagnostics above the baseline ${base[name] ?? 0}; --allow-increase ${name} to raise it`,
+      );
+      continue;
+    }
+    if (found.length) next[name] = found.length;
+    else delete next[name];
+  }
+  for (const name of Object.keys(next)) if (!all.includes(name)) delete next[name];
+  if (failures.length) {
+    for (const f of failures) console.error(`clippy: ${f}`);
+    console.error('clippy: baseline not written');
+    process.exit(1);
+  }
+  const sorted = Object.fromEntries(Object.entries(next).sort(([a], [b]) => (a < b ? -1 : 1)));
+  writeFileSync(BASELINE, `${JSON.stringify(sorted, null, 2)}\n`);
+  console.log(
+    `clippy: baseline written: ${Object.keys(sorted).length} crates, ${Object.values(sorted).reduce((a, b) => a + b, 0)} diagnostics`,
+  );
+};
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

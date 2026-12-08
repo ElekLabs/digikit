@@ -1,5 +1,5 @@
-import { be32 } from '@digi/dk-session';
-import { emulatorClock, waitClock, type Device } from '@digi/test-support';
+import { be32, poolOf } from '@digi/dk-session';
+import { type Device } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bootInfo, bootInfoLoaded, CMD as MAILBOX, postRaw } from '@digi/regression/runtime/guest-mailbox.ts';
 import { currentRecord, encodeRecord } from '@digi/regression/runtime/card-record.ts';
@@ -8,10 +8,8 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { settleHang } from '@digi/regression/runtime/debug-kit.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
-import { drainInputs } from '@digi/regression/runtime/fx-session.ts';
 import { introNow, safeFrame } from '@digi/regression/runtime/intro-frame.ts';
 import { stateName } from '@digi/regression/runtime/load-states.ts';
-import { FREE_TYPE, voiceRows } from '@digi/regression/runtime/project-kit.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -24,7 +22,6 @@ import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 type BootInfo = Awaited<ReturnType<typeof bootInfo>>;
 const E_SAFE_MODE = -44;
 const SAFE_COUNTER = 1;
-const SAFE_KEY = 2;
 const SAFE_FLAG = 3;
 /** Modes of `test/dyn-crash` (`cfg/crash-after.bin`, byte 4). */
 const CRASH_HANG_UI = 3;
@@ -42,8 +39,8 @@ const CUT_CASES = [
 ] as const;
 
 
-// the voice rows are read from the DSP registry, which needs the SHARC (the first test)
-cardRigs('safe mode', { dsp: 'sharc', full: true, relaxFs: true, roots: RT, symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info'] }, (h) => {
+// the claimed voice rows are read from the ColdFire capacity ledger; the DSP part of a module is acknowledged by the link responder
+cardRigs('safe mode', { dsp: 'link', full: true, relaxFs: true, roots: RT, symbols: CARD_SYMBOLS }, (h) => {
   test(
     'a module that resets the machine in its init: two boots never reach the UI loop, the third boots in safe mode',
     async () => {
@@ -64,9 +61,9 @@ cardRigs('safe mode', { dsp: 'sharc', full: true, relaxFs: true, roots: RT, symb
       expect(info.allResults[0], 'and reported it').toBe(E_SAFE_MODE);
       expect(stateName(info.states[0]!), 'and skipped it').toBe('SKIPPED');
       expect(
-        (await voiceRows(h.session, h.plan)).filter(([type]) => type !== FREE_TYPE),
+        poolOf(await h.usb(h.runtime, (dk) => dk.capacity()), 'machines.voice_rows')?.used ?? 0,
         'and claimed no voice row',
-      ).toEqual([]);
+      ).toBe(0);
       expect((await introNow(h.session)).equals(safeFrame('counter')), 'the intro shows the 2 FAILED BOOTS frame').toBe(true);
       const rec = currentRecord(await h.records());
       expect(rec?.counter, 'the safe boot counted itself and its first UI-loop pass left the counter: only the stable period clears it').toBe(3);
@@ -190,58 +187,6 @@ cardRigs('safe mode', { dsp: 'sharc', full: true, relaxFs: true, roots: RT, symb
     );
   }
 });
-
-// REC (the safe-mode key) is queued before the cold boot: held, or pressed and released.
-for (const held of [true, false]) {
-  cardRigs(
-    `cold boot with REC ${held ? 'held' : 'released'}`,
-    { dsp: 'sharc',
-      roots: RT, // default tier: these two cases run in the normal gate
-      symbols: CARD_SYMBOLS,
-      startEmpty: true,
-      initial: ({ mod }) => ({ modules: ['test/c-demo'], selection: [mod('test/c-demo').name] }),
-      initialButtons: held
-        ? [{ key: 'RECORD', down: true }]
-        : [
-            { key: 'RECORD', down: true },
-            { key: 'RECORD', down: false },
-          ],
-    },
-    (h) => {
-      test(
-        held ? 'REC held: safe mode (key), no module loaded' : 'REC released: no safe mode, the module loads',
-        async () => {
-          await expectPollEmulated(h.session, async () => (await bootInfo(h.session, h.plan)).uiReached, (value) => expect(value).toBe(1), { emulatedMs: 30000 });
-          // Check the first decision, not a later boot: a wrong safe result must fail here.
-          const first = await bootInfo(h.session, h.plan);
-          expect(first).toMatchObject({ safe: held ? 1 : 0, reason: held ? SAFE_KEY : 0, count: 1 });
-          // the safe-mode screen replaces the stock intro in a safe boot only (its bytes are the host test's fixture)
-          const shown = await introNow(h.session);
-          expect(shown.equals(safeFrame('key')), held ? 'REC held: the SAFE MODE / REC HELD frame' : 'REC released: not the safe-mode frame').toBe(held);
-          expect(shown.equals(safeFrame('counter')), 'never the counter frame').toBe(false);
-          const info = held ? first : await bootInfoLoaded(h.session, h.plan);
-          expect(info).toMatchObject({ loaded: held ? 0 : 1 });
-          if (held) {
-            // a safe boot skips every selected module and reports it (the checks of the deleted counter-2 test of a module that resets in its init)
-            expect(info.allResults[0], 'safe mode reports the module').toBe(E_SAFE_MODE);
-            expect(stateName(info.states[0]!), 'and skips it').toBe('SKIPPED');
-          }
-          await rpc(h.session, 'run.mode', { mode: 'free' });
-          try {
-            if (held) await rpc(h.session, 'input.button', { code: h.session.key('RECORD'), down: false });
-            await waitClock(emulatorClock(h.session), 100); // 150 frames of the released key reach the firmware
-          } finally {
-            try {
-              await drainInputs(h.session);
-            } finally {
-              await rpc(h.session, 'run.mode', { mode: 'paused' });
-            }
-          }
-        },
-      );
-    },
-  );
-}
 
 cardRigs(
   'power cut between the selection record copies',

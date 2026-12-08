@@ -48,6 +48,8 @@ export interface CallResult {
   halt: string;
   final_pc: number;
   regs: Record<string, number | null>;
+  /** the depths of the PC, loop, status and call stacks before the first instruction and after the last: `[pc, loop, status, call]` */
+  stacks?: { in: number[]; out: number[] };
   /** one row per read of the call; `null` for a word that nothing wrote */
   reads: (number | null)[][];
   /** runs `[pc, address, width]` stored by instructions at `watch` pcs */

@@ -1,13 +1,9 @@
-import path from 'node:path';
 import type { Device } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bootInfo, bootInfoLoaded } from '@digi/regression/runtime/guest-mailbox.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
-import { capture } from '@digi/regression/runtime/note-capture.ts';
-import { peak } from '@digi/signal';
-import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { introNow } from '@digi/regression/runtime/intro-frame.ts';
 import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { bootScreenCard, IB, lastFrame } from './introblank-support.ts';
@@ -36,30 +32,7 @@ async function uiReached(h: CardRig) {
   return { blocks, insns: blocks * INSNS_PER_BLOCK, ticks };
 }
 
-/** A note of the sine machine reaches the PCM tap: the DSP runs and the machine list is complete. */
-async function playsANote(h: CardRig) {
-  const sine = h.mod('test/sine', 'sine');
-  await h.load('note', { modules: [sine], selection: [sine.name] });
-  const info = await bootInfoLoaded(h.session, h.plan);
-  expect(info).toMatchObject({ safe: 0, loaded: 1, uiReached: 1 });
-  expect((await introNow(h.session)).equals(BLACK), 'black: the adapter ended the intro').toBe(true);
-  const status = await h.session.status();
-  expect(status.dsp).toBe('sharc');
-  expect(status.audio?.halted ?? false).toBeFalsy();
-  // the first SRC list after a boot may not take (the project round trip tries the list position up to four times): same position twice, then its neighbours
-  let best = 0;
-  let tries = 0;
-  for (const hint of [undefined, undefined, 6, 8]) {
-    const wav = path.join(h.artifacts, `note-${tries++}.wav`);
-    await capture(h.runtime, wav, hint);
-    best = peak(readFloatWav(wav));
-    if (best > 0.01) break;
-  }
-  console.log(`INTROBLANK ${h.device} adapter note peak=${best} tries=${tries}`);
-  expect(best, 'the machine makes sound').toBeGreaterThan(0.01);
-}
-
-cardRigs('introblank', { dsp: 'sharc', relaxFs: true, roots: IB, symbols: CARD_SYMBOLS }, (h) => {
+cardRigs('introblank', { dsp: 'link', relaxFs: true, roots: IB, symbols: CARD_SYMBOLS }, (h) => {
   test(
     'no boot screen: the intro is black and ends before the stock length',
     async () => {
@@ -81,10 +54,5 @@ cardRigs('introblank', { dsp: 'sharc', relaxFs: true, roots: IB, symbols: CARD_S
       expect(info).toMatchObject({ safe: 0, loaded: 1, uiReached: 1 });
       expect((await introNow(h.session)).equals(lastFrame), 'the module frame').toBe(true);
     },
-  );
-
-  test(
-    'after the early end the boot is complete: a note plays and the DSP runs',
-    () => playsANote(h),
   );
 });

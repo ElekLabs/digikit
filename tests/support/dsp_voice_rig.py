@@ -17,6 +17,7 @@ CORE_BASE, SINE_BASE = 0xB90000, 0xB92000
 STOCK_BP = 0xB9F000  # stands in for the stock renderer's second instruction
 RETURN_SW = 0xB9F100  # the caller's return point
 UNPACK_BP = 0xB9F010  # stands in for the stock per-track unpack (dsp.voice.fn.track_unpack), where _dv_unpack continues
+BLOCK_BP = 0xB9F0C0  # stands in for the tail of the block hook (the displaced instruction and the rest of the frame consumer)
 # byte addresses of the stand-ins (L2), one 4 KiB page each
 TYPE_CACHE, FRAME, RECORDS, OUT, TABLE, STATE, STACK, DIAG = (
     0x20091000,
@@ -36,7 +37,11 @@ STEP_WORD = (
 )  # a stand-in for the module step word `_dk_step` (core/dsp-link's); its address is `_dv_rec[2]`
 MASK = (
     DIAG + 0x11C
-)  # `_dv_mask`: the registered types, rebuilt by voice 0 from the table
+)  # `_dv_mask`: the registered types, built by the block hook (`_dv_block`) from the table
+ACTIVE = (
+    DIAG + 0x13C
+)  # `_dv_active`: the voices that take the full path, built by the block hook with the mask
+BLOCK_SAVE = DIAG + 0x150  # `_dv_bs`: the block hook's saved I4, L4, R3, R5
 SV_M13, SV_M13U, SV_I12U = (
     DIAG + 0x130,
     DIAG + 0x134,
@@ -83,6 +88,8 @@ def core_externs() -> dict[str, int]:
         "_fw_param_rec": PARAM_REC,
         "_fw_release_latch": RELEASE,
         "_fw_unpack": UNPACK_BP,
+        "_dv_blk_back": BLOCK_BP,
+        "_dv_bs": BLOCK_SAVE,
         "_dv_table": TABLE,
         "_dv_diag": DIAG,
         "_dv_sv_l4": SV_L4,
@@ -95,9 +102,49 @@ def core_externs() -> dict[str, int]:
         "_dl_slots": SLOTS,
         "_dv_rec": REC_PTRS,
         "_dv_mask": MASK,
+        "_dv_active": ACTIVE,
         "_dv_g": GUARD,
         **ADAPTER,
     }
+
+
+# What the frame consumer holds at the block hook: R4, R8, R12 are dead there (the three loads after the site), the rest is the firmware's, here hostile values.
+BLOCK_REGS = {
+    **{f"R{n}": 0x7000 + n for n in (0, 1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15)},
+    "I0": 0x20000010,
+    "I1": 0x20000020,
+    "I2": 0x20000030,
+    "I3": 0x20000040,
+    "I4": 0x20000050,
+    "I5": 0x20000060,
+    "L4": 0x30,
+    "M1": 11,
+    "M2": 12,
+    "M3": 13,
+    "M5": 0,
+    "M6": 1,
+    "M7": -1,
+    "M8": 5,
+    "MODE1": 0x1011800,  # the startup MODE1 (SIMD off, as at the site)
+    "ASTATX": 0x5A5A5A5A,
+}
+
+# The flags the block hook may change: it compares and shifts, and the flags are dead at the site (the arithmetic, multiplier and shifter conditions,
+# bits 0-13, and the compare accumulator, bits 24-31). The rest of ASTAT (the bit test flag and the flag pins) is kept, as is MODE1.
+ASTAT_DEAD = 0xFF003FFF
+
+
+def check_block_hook_state(given: dict, res: dict) -> None:
+    """The block hook leaves ASTAT (but its dead flags), MODE1 and the depths of the call, PC, loop and status stacks as it found them."""
+    got = res["regs"]
+    for name, mask in (("ASTATX", ~ASTAT_DEAD & 0xFFFFFFFF), ("MODE1", 0xFFFFFFFF)):
+        assert (got[name] ^ given[name]) & mask == 0, (
+            f"block hook changed {name}: {given[name]:#x} -> {got[name]:#x} (checked bits {mask:#x})"
+        )
+    stacks = res["stacks"]
+    assert stacks["in"] == stacks["out"], (
+        f"block hook changed the stack depths [call, pc, loop, status]: {stacks['in']} -> {stacks['out']}"
+    )
 
 
 # The context registers. The firmware restores M5, M6, M13, M15, the L registers and MODE1 per DSP context (finding 45), so
@@ -289,6 +336,24 @@ class Rig:
     def rec_word(self, v: int, off: int, value: int) -> None:
         self.dm[nw(RECORDS + v * REC + off)] = value
 
+    def block_start(self, regs: dict | None = None) -> dict:
+        """The block hook `_dv_block` as the frame consumer runs it before the voice loop (R4, R8, R12 are dead there, every other register
+        is hostile); `out["mask"][0]` and `out["active"][0]` are the words it built, `out["regs"]` the registers it left."""
+        out = pk_sharc.run_call(
+            self.core_linked,
+            "_dv_block",
+            regs={**BLOCK_REGS, **(regs or {})},
+            dm_words=dict(self.dm),
+            reads={"mask": (nw(MASK), 1), "active": (nw(ACTIVE), 1)},
+            return_sw=RETURN_SW,
+            others=(self.dispatch_linked, self.sine_linked),
+            read_regs=tuple(BLOCK_REGS),
+            extra_breaks=(BLOCK_BP,),
+        )
+        out["in"] = {**BLOCK_REGS, **(regs or {})}
+        check_block_hook_state(out["in"], out)
+        return out
+
     def call(
         self,
         v: int,
@@ -298,10 +363,12 @@ class Rig:
         ctx: dict | str | None = None,
         breaks: tuple[int, ...] = (),
         mask: int | None = None,
+        active: int | None = None,
     ) -> dict:
-        """One call the way the engine makes it. `ctx` is the context registers: None draws a new hostile context from the
-        rig's seed, "friendly" the constants the old rig assumed, a dict is taken as given (missing names friendly). `mask` is
-        `_dv_mask` as an earlier call of voice 0 left it (None: what voice 0 would build from the table now)."""
+        """One call the way the engine makes it, after the block hook (`_dv_block`) has run on the table and the type words as the
+        frame consumer's hook does before the voice loop. `ctx` is the context registers: None draws a new hostile context from
+        the rig's seed, "friendly" the constants the old rig assumed, a dict is taken as given (missing names friendly). `mask` and
+        `active` overwrite `_dv_mask` and `_dv_active` after the block hook's build (None: the real words)."""
         if ctx is None:
             ctx = draw_context(self.ctx_rng)
         elif ctx == "friendly":
@@ -309,7 +376,9 @@ class Rig:
         else:
             ctx = {**FRIENDLY, **ctx}
         self.last_ctx = dict(ctx)
-        self.dm[nw(MASK)] = self.table_mask() if mask is None else mask
+        built = self.block_start()
+        self.dm[nw(MASK)] = built["mask"][0] if mask is None else mask
+        self.dm[nw(ACTIVE)] = built["active"][0] if active is None else active
         r4 = RECORDS + v * REC
         r8 = OUT + v * 0x80
         saved = {f"R{n}": 0x7000 + n for n in (3, 5, 6, 7, 9, 10, 11, 13, 15)}

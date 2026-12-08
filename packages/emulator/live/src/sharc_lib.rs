@@ -58,7 +58,8 @@ impl Api {
         let lib = dl::open(path)?;
         let sym = |name: &str| -> Result<*mut c_void, String> {
             let n = CString::new(name).expect("symbol name");
-            let p = dl::symbol(lib, &n);
+            // SAFETY: `lib` is the handle `dl::open` returned above and stays open for the process.
+            let p = unsafe { dl::symbol(lib, &n) };
             if p.is_null() {
                 Err(format!("{}: missing symbol {name}", path.display()))
             } else {
