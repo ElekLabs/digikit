@@ -4,7 +4,14 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DkSession, EmuUsbTransport, frame, parseReply, steppedClock } from '@digi/dk-session';
 import { RpcError } from '@digi/control-client';
-import { cancelJob, PROGRESS_HANG_S, resolveInputs, stepWithProgress, type Device, type Session } from '@digi/test-support';
+import {
+  cancelJob,
+  PROGRESS_HANG_S,
+  resolveInputs,
+  stepWithProgress,
+  type Device,
+  type Session,
+} from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
 import { runtimeRig } from './rig/runtime-rig.ts';
