@@ -17,6 +17,10 @@
    "owner": "python:tools/devtools",
    "purpose": "Set to held by a benchlock holder for its children: a nested shared acquire takes no second slot"
   },
+  "DIGI_QOS": {
+   "owner": "node:tools/nx/qos.mjs",
+   "purpose": "Background QoS of heavy non-gate runs on macOS: unset decides (the merge-slot lane stays at full speed), full never demotes, background is the marker the demoted children carry"
+  },
   "DIGI_BENCH_SLOTS": {
    "owner": "python:tools/devtools",
    "purpose": "Number of shared benchlock slots, the cap on concurrent heavy jobs machine-wide (default 4)"
