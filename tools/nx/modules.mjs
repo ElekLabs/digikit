@@ -236,7 +236,7 @@ export const createNodesV2 = [
         targets['test-host-integration'] = {
           executor: 'nx:run-commands',
           cache: false,
-          inputs: ['hostCIntegration'],
+          inputs: ['hostCIntegration', '{workspaceRoot}/vitest.host/module-host-c.json'],
           outputs: [],
           options: {
             command: `pnpm exec vitest run --config vitest.host.config.ts --project module-host-c ${root}/`,

@@ -79,7 +79,6 @@
     ],
     "hostCIntegration": [
       "hostTests",
-      "{workspaceRoot}/vitest.host/module-host-c.json",
       "{workspaceRoot}/packages/test-support/src/c-harness.ts",
       "{workspaceRoot}/sdk/include/**/*",
       "{workspaceRoot}/sdk/src/**/*",
