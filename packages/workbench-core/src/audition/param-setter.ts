@@ -89,6 +89,7 @@ export class ParamSetter {
       const next = await this.#port.read();
       stationary = next === raw && accepted !== 0 ? stationary + 1 : 0;
       if (next !== raw) moved = true;
+      // the wake allowance covers only the lead-in before the first observed change; after it the limit is STATIONARY_LIMIT, also after a mid-set page change
       if (stationary === (moved ? STATIONARY_LIMIT : WAKE_LIMIT))
         throw new Error(`The encoder did not change the observed ${name}.${hint ? ` ${hint}` : ''}`);
       raw = next;

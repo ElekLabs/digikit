@@ -929,7 +929,7 @@ node tools/devtools/rig_profile.ts test/sharc-shapes --device dn2 --param probe=
 node tools/devtools/wb.mjs --emu profile calibrate run --profile tests/fixtures/modules/sharc-shapes/calibration.profile.toml   # a device: --port NAME instead of --emu
 ```
 
-`rig_profile.ts --param ID=WORD` (machines, repeatable) sets a parameter word after the case's own words in every block: any machine whose parameter picks what it runs is profiled once per value. On the emulator or a device the profile `tests/fixtures/modules/sharc-shapes/calibration.profile.toml` has one case per value: `devices/calibration/steps/play-module-param.toml` puts the machine on a track, opens the SRC page and sets PROBE (Sound word 26, value `raw >> 8`) with `set-param`, then holds a note. The numbers per probe are in [191](findings/192-sharc-probe-shapes.md).
+`rig_profile.ts --param ID=WORD` (machines, repeatable) sets a parameter word after the case's own words in every block: any machine whose parameter picks what it runs is profiled once per value. On the emulator or a device the profile `tests/fixtures/modules/sharc-shapes/calibration.profile.toml` has one case per value: `devices/calibration/steps/play-module-param.toml` puts the machine on a track, opens the SRC page and sets PROBE (Sound word 26, value `raw >> 8`) with `set-param`, then holds a note. The numbers per probe are in [192](findings/192-sharc-probe-shapes.md).
 
 ## Render and compare audio from the CLI
 

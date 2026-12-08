@@ -33,7 +33,7 @@ Marks: **[D]** measured or read once. Nothing here is [V]. No device run is part
   (`ind`: 1,001 fast on DT2, 1,002 on DN2). The code is the same and so is the engine's handling of it; the two devices differ in
   what else the DSP runs (see "The whole DSP per window").
 - **The voice ends [D]**: the machine returns `DK_DONE` after 10 s (state word 0 counts the samples, cleared at note-on), as the SDK
-  template does; a case holds one voice for its 7 s of warm-up and window and the voice is gone before the next case. An earlier run
+  template does; a case holds one voice for its 7 s of warm-up and window and the voice is gone before the next case. A probe case's warm-up plus capture window must stay under 10 s: the voice is gone after that. An earlier run
   of this finding left the voice running (the machine returned `DK_OK`) and DN2 stacked N voices in case N: see [C] below.
 - The stock firmware's DSP dominates the window: the module is under 1 % of the counted instructions on DT2 and 0.5 % in `cond`.
 
@@ -128,8 +128,8 @@ the fast tier; delayed and non-delayed branch loops and SIMD cost nothing extra.
   and a voice count per case on DN2. They came from the estimate of that version (the difference of the cumulative root counters
   between two cases over the render calls, divided by the voices of the case) and from a machine whose voice never ended, so DN2
   stacked N voices in case N and the difference carried the earlier cases' roots. With one voice and the window's own exit counts the
-  two devices give the same row, credited count and exits, and `mac` is 98 % and `den` 15 % on both. Nothing in the engine differs
-  between the devices for these shapes.
+  two devices give the same row, credited count and exits, and `mac` is 98 % and `den` 15 % on both. In these runs nothing in the engine differed
+  between the devices for these shapes **[D]**.
 
 ## Open
 

@@ -72,8 +72,8 @@ describe('ParamSetter', () => {
   it('gives up after four stationary turns once the encoder has moved', async () => {
     const { state, port } = firmware(0, { max: 3 });
     await expect(setter(port).set(10, signal())).rejects.toThrow('The encoder did not change');
-    // moved to the end of its range, then four stationary turns
-    expect(state.turns.length).toBeLessThan(12);
+    // one turn moves it to the end of its range (3), a second turn finds no change, then four stationary turns
+    expect(state.turns).toEqual([8, 24, 24, 24, 24, 24]);
   });
 
   it('stops after the turn limit with the value it reached', async () => {
