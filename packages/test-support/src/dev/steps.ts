@@ -5,7 +5,7 @@ import type { Clock } from '../emulated-clock.ts';
 import { pollUntil } from '../emulated-clock.ts';
 import { oledPng } from '../oled-png.ts';
 import type { StackView } from '../boot-window.ts';
-import type { Key } from '../input-path.ts';
+import type { Key } from '../scheduled-turns.ts';
 import type { Until } from '../rig/ui.ts';
 
 /** A key script: the steps of `--keys`, from a JSON list or the inline syntax (`tap:KEY`, `wait:MS`, `turn:ENC:BY`, `shot:NAME`, `*N`, `#` comments). */

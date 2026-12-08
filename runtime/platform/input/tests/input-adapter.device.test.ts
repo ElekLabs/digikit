@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { probeInput, type Device } from '@digi/test-support';
+import { deviceKeys, Input, type Clock, type Device } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { timePhase, timingContext } from '@digi/regression/timing.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
@@ -12,6 +12,27 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+
+/** The runtime's input probe (request 0x38 [code, down]) as a remote-shaped path: the reply status must be 0, and it cannot turn. */
+function probeInput(
+  dk: { request(cmd: number, body: Uint8Array | Buffer): Promise<{ status: number }> },
+  clock: Clock,
+  device: Device,
+): Input {
+  return Input.remote(
+    {
+      async remoteKey(code, down) {
+        const { status } = await dk.request(0x38, Uint8Array.of(code, down ? 1 : 0));
+        if (status !== 0) throw new Error(`input probe ${code} ${down ? 'down' : 'up'}: status ${status}`);
+      },
+      async remoteTurnOnce() {
+        throw new Error('the input probe does not support turn');
+      },
+    },
+    clock,
+    deviceKeys(device),
+  );
+}
 
 /** Two fresh daemons with identical probe installation and exactly one protocol restart. */
 async function expectInputAdapter(device: Device): Promise<void> {

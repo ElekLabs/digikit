@@ -375,7 +375,7 @@ export const DRIVER_SUBJECT_FILES = [
   'packages/test-support/src/session.ts',
   'packages/test-support/src/emulator-config.ts',
   'packages/test-support/src/keys.ts',
-  'packages/test-support/src/input-path.ts',
+  'packages/test-support/src/scheduled-turns.ts',
 ];
 // The folders of packages/test-support that hold what the harness builds the run with (the rig, the card builders, the daemon start, the
 // write safety, the guest readers). They were tests/regression/runtime, which stays an input of every key, so they stay one.

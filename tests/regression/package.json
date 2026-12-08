@@ -19,7 +19,8 @@
     "@digi/dk-session": "workspace:*",
     "@digi/module-ui": "workspace:*",
     "@digi/sharc-rig-kit": "workspace:*",
-    "@digi/signal": "workspace:*"
+    "@digi/signal": "workspace:*",
+    "@digi/workbench-core": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "22.15.0",

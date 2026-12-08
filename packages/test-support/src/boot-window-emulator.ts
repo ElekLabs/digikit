@@ -2,8 +2,9 @@ import { trace, traceEnabled } from '@digi/dk-session';
 import { settleBootWindow, type BootWindowFacts, type BootWindowTarget, type SettleOptions } from './boot-window.ts';
 import { peekedWord, type ReadMemory } from './guest-memory.ts';
 import { emulatorClock } from './emulated-clock.ts';
-import { panelInput } from './input-path.ts';
-import type { Session } from './session.ts';
+import { Input } from '@digi/target';
+import { deviceKeys } from './keys.ts';
+import { MS, type Session } from './session.ts';
 
 /** Guest memory through the daemon's `mem.cf.peek`, which reads one longword: `length` bytes from `addr` (any alignment). */
 export function emulatorRead(session: Pick<Session, 'client'>): ReadMemory {
@@ -23,7 +24,7 @@ export function emulatorRead(session: Pick<Session, 'client'>): ReadMemory {
 /** The target of a daemon session: the panel for NO, the emulated clock (it steps a paused daemon and waits on a running one). */
 export function emulatorBootTarget(session: Pick<Session, 'client' | 'status' | 'options'>): BootWindowTarget {
   const clock = emulatorClock(session);
-  const panel = panelInput(session, clock);
+  const panel = Input.panel(session.client, clock, deviceKeys(session.options.device), { instrPerMs: MS });
   return { read: emulatorRead(session), clock, ui: { tap: (key) => panel.tap(key, 50) } };
 }
 

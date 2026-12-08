@@ -24,3 +24,11 @@ export function encoder(name: string | number): number {
   if (code === undefined) throw new Error(`unknown encoder ${JSON.stringify(name)}`);
   return code;
 }
+
+/** The key names of `device` for `@digi/target` inputs. */
+export function deviceKeys(device: string): {
+  button(key: string | number): number;
+  encoder(key: string | number): number;
+} {
+  return { button: (key) => button(key, device), encoder };
+}

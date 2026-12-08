@@ -620,6 +620,9 @@ importers:
       '@digi/test-support':
         specifier: workspace:*
         version: link:../../packages/test-support
+      '@digi/workbench-core':
+        specifier: workspace:*
+        version: link:../../packages/workbench-core
     devDependencies:
       '@types/node':
         specifier: 22.15.0
