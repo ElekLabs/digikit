@@ -1,0 +1,613 @@
+# Syntakt: stock key combinations of OS 1.42, for the shortcuts service's stock-clash checks (docs/plans/shortcuts.md).
+# Sources: the firmware's view key handlers (key_down at <addr>, polled per view; no central combination table) and the public user manual's key combinations section, in our own words.
+# Marks: D read once; O unsure. Nothing is V yet.
+# SOUND is panel code 35, the key that opens the SONG MODE popup (finding 70); its printed name is open, so every row with it is O.
+
+[[group]]
+name = "trig"
+keys = ["TRIG 1", "TRIG 2", "TRIG 3", "TRIG 4", "TRIG 5", "TRIG 6", "TRIG 7", "TRIG 8", "TRIG 9", "TRIG 10", "TRIG 11", "TRIG 12", "TRIG 13", "TRIG 14", "TRIG 15", "TRIG 16"]
+
+[[group]]
+name = "track_trig"   # the trig keys that select a track: there are 12 tracks
+keys = ["TRIG 1", "TRIG 2", "TRIG 3", "TRIG 4", "TRIG 5", "TRIG 6", "TRIG 7", "TRIG 8", "TRIG 9", "TRIG 10", "TRIG 11", "TRIG 12"]
+
+[[group]]
+name = "trig_bank"   # the trig keys that select a bank with BANK
+keys = ["TRIG 9", "TRIG 10", "TRIG 11", "TRIG 12", "TRIG 13", "TRIG 14", "TRIG 15", "TRIG 16"]
+
+[[group]]
+name = "page"
+keys = ["TRIG", "SYN", "FLTR", "AMP", "LFO"]
+
+[[group]]
+name = "encoder_push"
+keys = ["ENCODER A push", "ENCODER B push", "ENCODER C push", "ENCODER D push", "ENCODER E push", "ENCODER F push", "ENCODER G push", "ENCODER H push"]
+
+[[group]]
+name = "encoder"
+keys = ["ENCODER A", "ENCODER B", "ENCODER C", "ENCODER D", "ENCODER E", "ENCODER F", "ENCODER G", "ENCODER H"]
+
+# global
+
+[[combo]]
+hold = ["BANK"]
+press = "group:trig_bank"
+action = "select a bank"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "AMP"
+action = "open the REVERB menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "BANK"
+action = "enter GLOBAL MUTE mode"
+context = "global"
+source = "fw"
+evidence = "MuteMenuView::vfunc_17 at 0x400375dc and PermanentMuteMenuView::vfunc_2 at 0x4003cdbc (key_down(2))"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "BANK"
+count = 2
+action = "enter PATTERN MUTE mode"
+context = "global"
+source = "fw"
+evidence = "MuteMenuView::vfunc_17 at 0x400375dc and PermanentMuteMenuView::vfunc_2 at 0x4003cdbc (key_down(2))"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "DOWN"
+action = "open the MODIFIER SETUP menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "FLTR"
+action = "open the DELAY menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "FX"
+action = "open the ANALOG FX BLOCK ROUTING menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "LFO"
+action = "open the MIXER menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "NO"
+action = "temporarily reload the active pattern"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PAGE"
+action = "open the pattern and track SCALE menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PLAY"
+action = "clear the active pattern"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PTN"
+action = "long press opens the METRONOME menu; short press toggles the metronome"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RECORD"
+action = "copy the active pattern"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "SETTINGS"
+action = "save the active project"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "SOUND"
+action = "open the SOUND SETTINGS menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; SOUND is the key of panel code 35 (finding 70)"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "STOP"
+action = "paste what was copied"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "SYN"
+action = "open the MACHINE menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "TEMPO"
+action = "tap tempo"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "TRIG"
+action = "open the QUANTIZE menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "TRK"
+action = "long press opens KEYBOARD SETUP; short press toggles KEYBOARD mode"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "UP"
+action = "open the MODIFIER SETUP menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "YES"
+action = "temporarily save the active pattern"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "group:trig"
+action = "mute or unmute one or several tracks"
+context = "global"
+source = "fw"
+evidence = "PermanentMuteMenuView::vfunc_2 at 0x4003cdbc and QuickMuteMenuView at 0x40040d62 test FUNC and TRK"
+mark = "D"
+
+[[combo]]
+hold = ["FX"]
+press = "YES"
+action = "trigger the FX track by hand"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["PTN"]
+press = "group:trig"
+action = "select a pattern"
+context = "global"
+source = "fw"
+evidence = "PatternSelectView::vfunc_2 at 0x400c57de calls key_down"
+mark = "D"
+
+[[combo]]
+hold = ["RECORD"]
+press = "PLAY"
+action = "start live recording"
+context = "global"
+source = "fw"
+evidence = "TransportView::vfunc_2 at 0x40046b68 reads key_down(9) RECORD and key_down(0xb) STOP when PLAY (10) arrives"
+mark = "D"
+
+[[combo]]
+hold = ["RECORD"]
+press = "PLAY"
+count = 2
+action = "toggle quantized live recording"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "O"
+
+[[combo]]
+hold = ["RECORD"]
+press = "STOP"
+action = "activate step recording"
+context = "global"
+source = "fw"
+evidence = "TransportView::vfunc_2 at 0x40046b68 (RECORD held, STOP id 11)"
+mark = "D"
+
+[[combo]]
+hold = ["SOUND"]
+press = "DOWN"
+action = "open the LOAD SONG screen"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; SOUND is the key of panel code 35 (finding 70)"
+mark = "O"
+
+[[combo]]
+hold = ["SOUND"]
+press = "UP"
+action = "open the SONG menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; SOUND is the key of panel code 35 (finding 70)"
+mark = "O"
+
+[[combo]]
+hold = ["SOUND"]
+press = "YES"
+action = "enter or leave SONG mode"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; SOUND is the key of panel code 35 (finding 70)"
+mark = "O"
+
+[[combo]]
+hold = ["TRK"]
+press = "group:track_trig"
+action = "select a track"
+context = "global"
+source = "fw"
+evidence = "TrackSelectionView::vfunc_2 at 0x4004638a tests key_down(2) and trig ids from 0x18"
+mark = "D"
+
+[[combo]]
+hold = ["TRK"]
+press = "turn:group:encoder"
+action = "apply the parameter change to that parameter on all audio tracks of the pattern"
+context = "global"
+source = "fw"
+evidence = "ParameterPageView::vfunc_17 at 0x4003b870 tests key_down(1) TRK with encoder turns"
+mark = "O"
+
+[[combo]]
+hold = ["TRK", "group:track_trig"]
+press = "NO"
+action = "reload the track's sound from the last saved state"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["YES"]
+press = "PAGE"
+action = "fill mode for one pattern cycle; release PAGE first to latch, PAGE again unlatches"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:encoder_push"]
+press = "NO"
+action = "reset that parameter to its default"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:page"]
+press = "NO"
+action = "reload all parameters of that page from the last saved state"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:page"]
+press = "PLAY"
+action = "reset all parameters of that page to defaults"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:page"]
+press = "YES"
+action = "randomize the parameters of that page"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "SOUND"
+action = "save the trig's sound as a Sound including p-locks"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; SOUND is the key of panel code 35 (finding 70)"
+mark = "O"
+
+# mode:GRID RECORDING
+
+[[combo]]
+hold = ["FUNC"]
+press = "LEFT"
+action = "shift all trigs one step left"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PLAY"
+action = "clear the track's sequence"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RIGHT"
+action = "shift all trigs one step right"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "DOWN"
+action = "open the RETRIG menu, switch retrig on and set its rate for the held trig"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "LEFT"
+action = "open the MICRO TIMING menu for the held trig"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "RIGHT"
+action = "open the MICRO TIMING menu for the held trig"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "UP"
+action = "open the RETRIG menu, switch retrig on and set its rate for the held trig"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "YES"
+action = "preview the trig"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# mode:SONG
+
+[[combo]]
+hold = ["SOUND"]
+press = "LEFT"
+action = "loop or stop looping the playing row"
+context = "mode:SONG"
+source = "manual"
+evidence = "manual, key combinations section; SOUND is the key of panel code 35 (finding 70)"
+mark = "O"
+
+[[combo]]
+hold = ["SOUND"]
+press = "RIGHT"
+action = "open the SONG EDIT screen"
+context = "mode:SONG"
+source = "manual"
+evidence = "manual, key combinations section; SOUND is the key of panel code 35 (finding 70)"
+mark = "O"
+
+# page:NAMING
+
+[[combo]]
+hold = ["FUNC"]
+press = "DOWN"
+action = "choose a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "LEFT"
+action = "choose a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "NO"
+action = "erase a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RIGHT"
+action = "choose a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "UP"
+action = "choose a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# page:SCALE
+
+[[combo]]
+hold = ["FUNC"]
+press = "DOWN"
+action = "set the track length in musical steps"
+context = "page:SCALE"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "UP"
+action = "set the track length in musical steps"
+context = "page:SCALE"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# page:SONG EDIT
+
+[[combo]]
+hold = ["FUNC"]
+press = "PLAY"
+action = "reset the selected row to the pattern's default tempo, length and mute state"
+context = "page:SONG EDIT"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RECORD"
+action = "copy the selected row"
+context = "page:SONG EDIT"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "STOP"
+action = "paste the copied row onto the selected row"
+context = "page:SONG EDIT"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "UP"
+action = "delete the selected row"
+context = "page:SONG EDIT"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# page:SOUND BROWSER
+
+[[combo]]
+hold = ["FUNC"]
+press = "YES"
+action = "preview the highlighted sound"
+context = "page:SOUND BROWSER"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# page:SOUND MANAGER
+
+[[combo]]
+hold = ["FUNC"]
+press = "YES"
+action = "preview the highlighted sound"
+context = "page:SOUND MANAGER"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
