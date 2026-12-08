@@ -131,7 +131,7 @@ test('session: info with caps, list in pages, modules, capacity, read, verify, s
     const p = poolOf(pools, id)!;
     return { limit: p.limit, used: p.used, largest: p.largest };
   };
-  assert.deepEqual(figures('core.modules'), { limit: 8, used: 1, largest: 0 });
+  assert.deepEqual(figures('core.modules'), { limit: 64, used: 1, largest: 0 });
   assert.deepEqual(figures('core.arena'), { limit: 1000, used: 0, largest: 300 });
   assert.deepEqual(figures('core.dsp_area'), { limit: 1000, used: 0, largest: 50 });
   const h = await s.header('modules/b.dkm');
@@ -1095,12 +1095,12 @@ test('restart: RESTART, wait for the new boot in the log, then report what MODUL
   dev.selection = ['modules/machine.dkm'];
   const events: any[] = [];
   const out = await restartDevice(session(dev, { timeoutMs: 5, retries: 0 }), (e) => events.push(e));
-  assert.deepEqual(out, { loaded: ['mod:modules/machine.dkm'], missing: [] });
+  assert.deepEqual(out.loaded, ['mod:modules/machine.dkm']);
   assert.deepEqual(
     events.map((e) => e.event),
     ['restart', 'wait', 'done'],
   );
-  assert.deepEqual(events.at(-1), { event: 'done', restarted: true, loaded: ['mod:modules/machine.dkm'], missing: [] });
+  assert.deepEqual(events.at(-1), { event: 'done', restarted: true, loaded: ['mod:modules/machine.dkm'] });
   // the old boot answered INFO first (the LOG capability: the log decides), then two requests got nothing, then the new boot's log
   assert.ok(dev.seen.filter((c) => c === 'INFO').length >= 2);
   assert.ok(dev.seen.includes('LOG'));

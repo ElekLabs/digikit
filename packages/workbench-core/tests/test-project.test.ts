@@ -261,7 +261,7 @@ describe('provisioning', () => {
         addToBootSelection: async (paths) => {
           calls.push(`boot ${paths.length}`);
           rows = ids.map((id) => row(id, 'yes', true));
-          return { selection: paths, loaded: [], failed: [] };
+          return { selection: paths, loaded: [], failed: [], loads: [], modules: [] };
         },
       },
       ids,

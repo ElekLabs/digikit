@@ -22,7 +22,8 @@ function migrateKeys(storage: KeyValue) {
   }
 }
 
-export type RecentWorkspace = { root: string; name: string };
+/** `device` is the firmware's device id, absent in an entry written before it was kept. */
+export type RecentWorkspace = { root: string; name: string; device?: string };
 
 function readRecent(storage: KeyValue): RecentWorkspace[] {
   try {
@@ -50,12 +51,17 @@ export function createWorkspaces(options: { storage: KeyValue; host: Pick<Worksp
     recent,
     ready,
     isSlot,
+    /** The folder of the unsaved slot, once known. */
+    slotRoot: () => slot,
     /** A workspace is the current one: it is the last workspace, and (unless it is the unsaved slot) the newest recent. */
     note(workspace: SavedWorkspace) {
       const { root, document } = workspace;
       storage.set(LAST, root);
       if (isSlot(root)) return;
-      const updated = [{ root, name: document.name }, ...recent().filter((r) => r.root !== root)].slice(0, MAX_RECENT);
+      const updated = [
+        { root, name: document.name, device: document.device },
+        ...recent().filter((r) => r.root !== root),
+      ].slice(0, MAX_RECENT);
       setRecent(updated);
       storage.set(RECENTS, JSON.stringify(updated));
     },

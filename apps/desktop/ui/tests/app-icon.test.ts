@@ -16,6 +16,7 @@ test('syncAppIcon re-renders when only the palette changes', async () => {
       root: document.documentElement,
       theme,
       palette,
+      log: { logEvent: () => {} },
       render: async () => {
         seen.push(palette());
         return new Uint8Array([seen.length]);

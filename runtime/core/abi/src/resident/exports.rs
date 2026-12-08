@@ -33,4 +33,10 @@ pub struct ExportFns {
         unsafe extern "C" fn(stock_menu: *mut u8, text: *const u8, run: *const (), arg: *mut u8),
     /// `dkrt_heap_refresh`: a display's heap walk, at most twice a second.
     pub heap_refresh: sig::dkrt_heap_refresh,
+    /// The paged selection calls: every path of the saved selection, past the head record's eight, and a draft of any length (`dkrt_selection_count`, `_path`, `_begin`, `_add`, `_commit`).
+    pub selection_count: sig::dkrt_selection_count,
+    pub selection_path: sig::dkrt_selection_path,
+    pub selection_begin: sig::dkrt_selection_begin,
+    pub selection_add: sig::dkrt_selection_add,
+    pub selection_commit: sig::dkrt_selection_commit,
 }

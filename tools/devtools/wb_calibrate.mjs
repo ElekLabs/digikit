@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { parse as parseToml } from 'smol-toml';
 import { existsSync, globSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { MidiOut, RuntimeEvents, wallClock } from '../../packages/dk-session/src/index.ts';
+import { MidiOut, RuntimeEvents, resolveParameterWatch, wallClock } from '../../packages/dk-session/src/index.ts';
 import { patchkit, patchkitBinary } from '../../packages/sharc-rig-kit/src/index.ts';
 import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
 import { SPAN_PHASES } from '../../packages/dk-session/src/gen_proto.ts';
@@ -30,6 +30,7 @@ import {
   sessionEffects,
 } from '../../packages/workbench-core/src/calibration/effects.ts';
 import { runCalibration } from '../../packages/workbench-core/src/calibration/runner.ts';
+import { sessionParam } from '../../packages/workbench-core/src/calibration/rigparam.ts';
 import { sessionSetup, untilBootStable } from '../../packages/workbench-core/src/calibration/rigsetup.ts';
 import { sessionStatsSource } from '../../packages/workbench-core/src/calibration/stats.ts';
 import { parseStepFile } from '../../packages/workbench-core/src/calibration/steps.ts';
@@ -239,6 +240,9 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
         },
       })
     : undefined;
+  const stop = new AbortController();
+  const onSignal = (name) => () => stop.abort(new Error(`stopped by ${name}`));
+  const handlers = ['SIGINT', 'SIGTERM'].map((name) => [name, onSignal(name)]);
   const rig = {
     midi: new MidiOut(link.midiSink),
     ...(drained ? { drained } : {}),
@@ -260,6 +264,22 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
             },
             turn: (enc, by) => session.remoteTurn(encoder(enc), by),
           },
+          // set-param: the encoder turns of the remote module until the observed Sound word is exact (the version is the firmware of the INFO port, `<id>-<version>`)
+          param: sessionParam(
+            session,
+            events,
+            clock,
+            (o) =>
+              o.watch === undefined
+                ? { kind: 'param', scope: 'track', track: o.track, word: o.word }
+                : resolveParameterWatch(record, info.port.slice(info.port.indexOf('-') + 1), o.watch, {
+                    scope: 'track',
+                    track: o.track,
+                  }),
+            encoder,
+            // the run ends on SIGINT/SIGTERM; the target is the one process-lifetime link, so the guard is the abort
+            { signal: stop.signal, check: () => stop.signal.throwIfAborted() },
+          ),
         }
       : {}),
   };
@@ -327,7 +347,9 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
     writeIndex();
   };
   try {
+    for (const [name, handler] of handlers) process.once(name, handler);
     await runCalibration({
+      signal: stop.signal,
       profile,
       steps,
       rig,
@@ -342,8 +364,14 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     writeIndex(message);
+    if (stop.signal.aborted) {
+      console.error(`wb: aborted (${message}); ${index.filter((x) => x.file).length} captures kept in ${out}`);
+      return 1;
+    }
     console.error(`wb: the run failed: ${message} (${index.filter((x) => x.file).length} captures kept in ${out})`);
     return 1;
+  } finally {
+    for (const [name, handler] of handlers) process.off(name, handler);
   }
   writeIndex();
   return skipped > 0 ? 1 : 0;

@@ -144,7 +144,9 @@ SKIP_DIRS = {
     ".git",
     "node_modules",
 }  # `out`: generated output that a test run leaves inside a crate (gitignored)
-SKIP_FILES = {".DS_Store"}
+SKIP_FILES = {
+    ".DS_Store"
+}  # a file that vanishes is retried in tree_digest, not skipped
 
 
 def native_target():
@@ -317,10 +319,32 @@ def tree_files(top: pathlib.Path) -> list[pathlib.Path]:
     return found
 
 
+DIGEST_ATTEMPTS = 3
+
+
 def tree_digest(
     hasher: FileHasher, top: pathlib.Path, base: pathlib.Path, skip_top: set[str]
 ) -> tuple[str, int]:
-    """Digest of (relative path, sha256) over a tree; skip_top names top-level dirs to leave out."""
+    """Digest of (relative path, sha256) over a tree; skip_top names top-level dirs to leave out.
+
+    Another lane may rewrite a shared tree (the generator empties and refills the gen dir in place), so
+    a listed file can vanish before it is hashed. The whole tree is then listed and hashed again; a tree
+    that still changes after DIGEST_ATTEMPTS passes is an error, never a partial digest.
+    """
+    for _ in range(DIGEST_ATTEMPTS):
+        try:
+            return _tree_digest_once(hasher, top, base, skip_top)
+        except FileNotFoundError as err:
+            gone = err.filename
+    raise RuntimeError(
+        f"tree changing under a concurrent writer: {top} (missing {gone}) "
+        f"after {DIGEST_ATTEMPTS} attempts; wait for the other writer and rerun"
+    )
+
+
+def _tree_digest_once(
+    hasher: FileHasher, top: pathlib.Path, base: pathlib.Path, skip_top: set[str]
+) -> tuple[str, int]:
     outer = hashlib.sha256()
     count = 0
     for path in tree_files(top):

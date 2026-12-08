@@ -78,7 +78,8 @@ fn a_module_keeps_its_boot_index_after_another_used_it_and_long_leaves_with_one_
 ) {
     // A at 0 and B at 1 at the boot. A is unloaded, C loads (a new index, 2, since 0 belongs to A), C is unloaded: A loads again at 0
     let boot = boot_of(&["modules/a.dkm", "modules/b.dkm"]);
-    let mut live = [false, true, false, false, false, false, false, false];
+    let mut live = [false; BOOT_ROWS];
+    live[1] = true;
     let c = pick_index(h("modules/c.dkm"), &boot, 2, &live).unwrap();
     assert_eq!(c, 2);
     live[c] = true;

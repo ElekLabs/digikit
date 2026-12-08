@@ -72,6 +72,7 @@ impl Engine {
             card: card_param,
             dsp_patch: patch,
             image_sha256,
+            resume_pair,
             report_extra,
         } = request;
         self.want_auto_no(auto_no);
@@ -268,6 +269,7 @@ impl Engine {
                         &mut report,
                         start,
                         initial_buttons.as_deref(),
+                        resume_pair.as_ref(),
                     )?
                 }
             }
@@ -310,6 +312,7 @@ impl Engine {
                         &mut report,
                         start,
                         initial_buttons.as_deref(),
+                        resume_pair.as_ref(),
                     )?,
                 }
             }

@@ -1,14 +1,15 @@
-// What the app does when it starts, as one pure decision. Every run is a workspace workspace: a firmware on the command line makes a new
-// unsaved one (a command-line card seeds it); otherwise "Auto-load firmware" reopens the last workspace, or only selects its device when the
-// workspace's target is one (no emulator starts); otherwise the app is idle.
+// What the app does when it starts, as one pure decision. Every run is a workspace: a firmware on the command line makes a new
+// unsaved one (a command-line card seeds it); otherwise the last workspace opens (only its device is selected when its target is one),
+// or the unsaved workspace (the slot) when there is none. Which workspace opens never depends on "Auto-load firmware"; whether its
+// emulator boots does. The app always has a workspace open.
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 
 export type StartupPlan =
-  | { kind: 'idle' }
+  | { kind: 'open-slot' }
   | { kind: 'new-unsaved'; firmware: string; card?: string; runtime?: boolean }
-  | { kind: 'open'; workspace: SavedWorkspace }
+  | { kind: 'open'; workspace: SavedWorkspace; boot: boolean }
   | { kind: 'select-device'; target: Target; workspace: SavedWorkspace };
 
 export function startupPlan(
@@ -24,9 +25,9 @@ export function startupPlan(
       ...(launch.runtime === null || launch.runtime === undefined ? {} : { runtime: launch.runtime }),
     };
   }
-  if (!prefs.loadOnStart || !last) return { kind: 'idle' };
-  const { target } = last.document;
-  if (target.kind === 'device')
-    return { kind: 'select-device', target: { kind: 'midi', port: target.port }, workspace: last };
-  return { kind: 'open', workspace: last };
+  if (!last) return { kind: 'open-slot' };
+  const { target, hardware } = last.document;
+  if (target === 'hardware' && hardware)
+    return { kind: 'select-device', target: { kind: 'midi', port: hardware.port }, workspace: last };
+  return { kind: 'open', workspace: last, boot: prefs.loadOnStart };
 }

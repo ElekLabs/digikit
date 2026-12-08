@@ -5,7 +5,7 @@
 #   runtime/core/src/rs/src/gen_abi_check.rs  the runtime's functions checked against those types: a changed signature fails the build
 #   packages/dk-session/src/gen_host_dir.ts, packages/dkaddrmap/src/gen_host_dir.rs  the host directory ids for the TypeScript and Rust tools
 # The result codes (`E_*`) are in sdk/sdk.toml ([load.status]) and the core pools in its `[[core_pool]]` and `SEL_V1_PATHS`, `BOOT_ROWS` and
-# `REC_CEIL` are [limits.max] modules there (one value, three meanings); the C header repeats the first two with the prefix DKRT_.
+# `REC_CEIL`: `SEL_V1_PATHS` is [limits.format] sel_v1_paths there, `BOOT_ROWS` and `REC_CEIL` are [limits.max] modules (one value, two names); the C header repeats the first two and `SEL_CEIL` with the prefix DKRT_.
 #
 # A struct field is "<type> <name>[N][M] // doc"; <type> is u8, u16, u32, i32 or an earlier struct, N is a number, a `usize` const of this file, SEL_V1_PATHS or BOOT_ROWS.
 # Every field lies at a multiple of its alignment and every struct has a size that is a multiple of 4 (no padding), so the layout is the
@@ -88,8 +88,8 @@ doc = "Most pools of the resource ledger: the core pools, the pools of the servi
 [[const]]
 name = "CLAIM_MAX"
 type = "usize"
-value = 128
-doc = "Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value."
+value = 256
+doc = "Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin."
 
 [[const]]
 name = "ARENA_BYTES"

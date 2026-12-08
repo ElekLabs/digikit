@@ -35,7 +35,7 @@ fn set(app: &tauri::AppHandle, png: Vec<u8>) -> Result<(), String> {
             Some(image) => unsafe {
                 NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image))
             },
-            None => eprintln!("app_set_icon: the PNG did not decode"),
+            None => log::warn!(target: "app", "app_set_icon: the PNG did not decode"),
         }
     })
     .map_err(|e| e.to_string())

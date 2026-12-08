@@ -67,7 +67,7 @@ export default function Panel(props: ModulePageProps) {
   }
 
   return (
-    <div class="transfer-page pm-page">
+    <div class="pm-page">
       <ProjectList
         client={client}
         selected={selected()}
@@ -78,7 +78,7 @@ export default function Panel(props: ModulePageProps) {
         saving={saving()}
         message={saveMessage()}
       />
-      <Show when={chosen()} fallback={<p class="empty pm-hint">Select a project to see its details.</p>}>
+      <Show when={chosen()} fallback={<div class="pm-details-empty">Select a project to see its details.</div>}>
         {(picked) => <ProjectDetails client={client} slot={picked().slot} />}
       </Show>
     </div>

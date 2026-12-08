@@ -81,6 +81,8 @@ pub(super) struct PatchBoot {
 /// How far the running coupled boot is.
 pub struct PatchStatus {
     pub phase: u8,
+    /// The card image the boot runs on.
+    pub card: Option<PathBuf>,
     pub fraction: f64,
     pub icount: u64,
     pub elapsed: f64,
@@ -115,6 +117,7 @@ impl Engine {
     pub fn patch_status(&self) -> Option<PatchStatus> {
         self.patch.as_ref().map(|boot| PatchStatus {
             phase: boot.phase.load(Ordering::Relaxed),
+            card: boot.install.card.clone(),
             fraction: f64::from_bits(boot.fraction.load(Ordering::Relaxed)),
             icount: boot.progress.load(Ordering::Relaxed),
             elapsed: boot.started.elapsed().as_secs_f64(),

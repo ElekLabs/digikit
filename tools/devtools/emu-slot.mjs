@@ -38,7 +38,7 @@ import { MODE_CORES, RAMP_MS, budget, idleCores, reserve, workCores } from '../n
 export const PROTOCOL_VERSION = 2;
 
 const UNREADABLE_LOCK_MS = 10 * 60_000;
-const POLL_MS = 500;
+const POLL_MS = 500; // the default; a task may set its own `pollMs`
 const MAX_TAIL = 2_000_000;
 
 const alive = (pid) => {
@@ -530,7 +530,7 @@ export const acquire = async (
       told = true;
       log(`waiting for an emulator slot (${used} of ${slots} in use)`);
     }
-    await sleep(POLL_MS);
+    await sleep(task.pollMs ?? POLL_MS);
   };
   for (;;) {
     if (!tryLock(admit, ADMIT_MAX_MS)) {

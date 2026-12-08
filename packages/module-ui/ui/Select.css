@@ -1,0 +1,13 @@
+.dku-select {
+  min-height: 28px;
+  padding: 0 var(--dku-sp-2);
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--nav-radius, 6px);
+  font: inherit;
+  font-size: var(--dku-t-label);
+}
+.dku-select:disabled {
+  opacity: 0.55;
+}

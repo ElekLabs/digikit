@@ -1,12 +1,13 @@
 import { Match, Show, Switch, onMount } from 'solid-js';
 import type { DynamicSettings, Setting } from '@digi/module-ui';
+import { Button, ErrorLine, SettingRow } from '@digi/module-ui/ui';
 import BooleanControl from './BooleanControl';
 import ChoiceControl from './ChoiceControl';
-import IntegerControl from './IntegerControl';
+import IntegerControl, { integerRange } from './IntegerControl';
 import TextControl from './TextControl';
 import { createSettingFieldModel } from './setting-field-model';
 
-/** One row of the generic form: the control of the setting's kind, Save and Reset, and what went wrong. File names have their own control. */
+/** One row of the generic form: label and limits on the left; the control, Save and Reset on the right; what went wrong under the row. File names have their own control. */
 export default function SettingField(props: {
   field: Exclude<Setting, { kind: 'file-name' }>;
   settings: DynamicSettings;
@@ -16,28 +17,44 @@ export default function SettingField(props: {
   onMount(() => void model.read());
   const as = <K extends Setting['kind']>(kind: K) =>
     props.field.kind === kind ? (props.field as Extract<Setting, { kind: K }>) : undefined;
+  const description = () => {
+    const text = as('text');
+    if (text) return `Up to ${text.maxBytes} bytes`;
+    const integer = as('integer');
+    return integer ? integerRange(integer) : undefined;
+  };
   return (
     <div class="module-field">
-      <Switch>
-        <Match when={as('text')}>{(field) => <TextControl field={field()} model={model} />}</Match>
-        <Match when={as('integer')}>{(field) => <IntegerControl field={field()} model={model} />}</Match>
-        <Match when={as('boolean')}>{(field) => <BooleanControl field={field()} model={model} />}</Match>
-        <Match when={as('choice')}>{(field) => <ChoiceControl field={field()} model={model} />}</Match>
-      </Switch>
-      <button class="btn primary" disabled={!model.canSave()} onClick={() => void model.save()}>
-        Save
-      </button>
-      <button class="btn" disabled={!model.canReset()} onClick={() => void model.reset()}>
-        Reset
-      </button>
+      <SettingRow label={props.field.label} description={description()} as="div">
+        <Switch>
+          <Match when={as('text')}>{(field) => <TextControl field={field()} model={model} />}</Match>
+          <Match when={as('integer')}>{(field) => <IntegerControl field={field()} model={model} />}</Match>
+          <Match when={as('boolean')}>{(field) => <BooleanControl field={field()} model={model} />}</Match>
+          <Match when={as('choice')}>{(field) => <ChoiceControl field={field()} model={model} />}</Match>
+        </Switch>
+        <Button variant="primary" disabled={!model.canSave()} onClick={() => void model.save()}>
+          Save
+        </Button>
+        <Button disabled={!model.canReset()} onClick={() => void model.reset()}>
+          Reset
+        </Button>
+        <Show when={model.error()}>
+          <Button disabled={model.busy()} onClick={() => void model.read()}>
+            Read Again
+          </Button>
+        </Show>
+      </SettingRow>
       <Show when={model.storedRefused()}>
-        <small role="status">Stored value is invalid; showing the default.</small>
+        <div class="module-error">
+          <ErrorLine tone="muted" message="Stored value is invalid; showing the default." />
+        </div>
       </Show>
       <Show when={model.error()}>
-        <span role="alert">{model.error()}</span>
-        <button class="btn" disabled={model.busy()} onClick={() => void model.read()}>
-          Read again
-        </button>
+        {(error) => (
+          <div class="module-error">
+            <ErrorLine message={error()} />
+          </div>
+        )}
       </Show>
     </div>
   );

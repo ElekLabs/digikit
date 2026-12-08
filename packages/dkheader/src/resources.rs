@@ -37,6 +37,9 @@ pub mod limit_kind {
     pub const BUDGET: u8 = 2;
     /// A firmware slot count that a shared table or a service hook replaces.
     pub const SLOTS: u8 = 3;
+    /// A table size of the runtime itself that memory reaches first (the module records, the selection paths): reported so a host shows it, never the reason a module is refused
+    /// while the arena has room. A file's `RESOURCES` item cannot declare it.
+    pub const INTERNAL: u8 = 4;
 }
 
 /// Bytes of one `RESOURCES` item.

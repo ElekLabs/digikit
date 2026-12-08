@@ -7,6 +7,7 @@ use crate::package::{
     commands, dsp, entry, files, handlers, lifecycle, link, loader, module_cmds, reload, scan,
     settings_overlay, settings_reload,
 };
+use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::hooks::*;
 use dkrt_abi::resident::{Refusal, ResidentTable};
 use dkrt_sdk::proto::E_PROTO;
@@ -84,18 +85,19 @@ unsafe extern "C" fn boot_safe() {
     loader::set_safe()
 }
 
-unsafe extern "C" fn boot_read_tables(rec: *const u8) {
+unsafe extern "C" fn boot_read_tables(rec: *const u8, tail: *const u8, count: u32) {
     let record = &*(rec as *const Record);
     super::module_ui::set_boot_sequence(record.seq);
-    crate::package::boot_steps::read_tables(record)
+    crate::package::boot_steps::read_tables(&BootPaths::new(&record.paths, tail, count as usize))
 }
 
 unsafe extern "C" fn boot_find_providers(count: u32) {
     crate::package::boot_steps::find_providers(count as usize)
 }
 
-unsafe extern "C" fn boot_load(rec: *const u8) {
-    crate::package::boot_steps::load(&*(rec as *const Record))
+unsafe extern "C" fn boot_load(rec: *const u8, tail: *const u8, count: u32) {
+    let record = &*(rec as *const Record);
+    crate::package::boot_steps::load(&BootPaths::new(&record.paths, tail, count as usize))
 }
 
 // ---- tick ----------------------------------------------------------------------------------------------------

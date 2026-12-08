@@ -417,13 +417,8 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
         'A port file of another firmware version: it stays on the card and serves no module while the device runs another firmware',
       tone: 'dim',
     });
-  else if (!r.id)
-    out.push({
-      text: 'not in library',
-      title: 'Only on the device: no built module of your library matches',
-      tone: 'dim',
-    });
-  else if (r.on_card === 'other version')
+  // a row without a library id sits in the "Not in library" group, whose heading says so: no tag of its own
+  else if (r.id && r.on_card === 'other version')
     out.push({ text: 'differs', title: 'Differs from the build in your library', tone: 'warn' });
   const capacity = capacityTag(r, cap);
   if (capacity) out.push(capacity);

@@ -68,6 +68,7 @@ function fakeOperations(dry = take(), wet = take({ offset: 1555, echo: true })) 
   return {
     verifyEffect: vi.fn(async () => ({ module: dry.module, route: dry.route, row: dry.row })),
     setSend: vi.fn(async (_track: number, value: number) => ({ observed: value })),
+    setParam: vi.fn(async (step: { value: number }) => ({ observed: step.value })),
     capture: vi.fn<() => Promise<EffectTake>>().mockResolvedValueOnce(dry).mockResolvedValueOnce(wet),
     // The native checks are `dsp-quality`'s (tested there): the stand-in answers each check from its spec.
     checkTakes: vi.fn(async (checks: readonly { kind: string }[], _takes: object): Promise<TakeCheckResult[]> =>
@@ -106,6 +107,41 @@ describe('target-test scenarios', () => {
     await expect(runTargetTest(invalid, ops)).rejects.toThrow('needs a name');
     expect(ops.verifyEffect).not.toHaveBeenCalled();
     expect(ops.setSend).not.toHaveBeenCalled();
+  });
+});
+
+describe('set-param steps', () => {
+  const param = '[[steps]]\naction = "set-param"\ntrack = 1\nencoder = 2\nword = 26\nvalue = 6\n';
+  const verify = '[[steps]]\naction = "verify-effect"\nroute = "send"\n';
+  const withParam = scenarioText.replace(verify, verify + param);
+
+  it('are read with their defaults and may stand between verify-effect and the checks', () => {
+    const { steps } = parseTargetScenario(withParam);
+    expect(steps[1]).toEqual({ action: 'set-param', track: 1, encoder: 2, word: 26, shift: 8, value: 6 });
+    expect(steps).toHaveLength(8);
+  });
+
+  it.each([
+    ['word must be an integer between 0 and 255', withParam.replace('word = 26\n', '')],
+    ['unknown field "watch"', withParam.replace('word = 26', 'word = 26\nwatch = "x"')],
+    ['encoder must be an integer between 0 and 7', withParam.replace('encoder = 2', 'encoder = 8')],
+    ['must come after verify-effect', scenarioText.replace(verify, param + verify)],
+    ['before the `check` steps', scenarioText.trimEnd() + '\n' + param],
+  ])('are refused: %s', (message, text) => {
+    expect(() => parseTargetScenario(text)).toThrow(message);
+  });
+
+  it('are played in order and a read-back that is not the value fails the step', async () => {
+    const ops = fakeOperations();
+    ops.setParam.mockResolvedValueOnce({ observed: 5 });
+    const result = await runTargetTest(parseTargetScenario(withParam), ops);
+    expect(ops.setParam).toHaveBeenCalledWith(expect.objectContaining({ track: 1, word: 26, value: 6 }));
+    expect(result.steps).toHaveLength(2);
+    expect(result.steps[1]).toMatchObject({
+      index: 2,
+      outcome: 'fail',
+      error: 'Parameter read-back is 5. Expected 6.',
+    });
   });
 });
 

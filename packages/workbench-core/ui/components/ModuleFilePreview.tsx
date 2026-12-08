@@ -3,6 +3,7 @@
 import { Show, createEffect, createSignal, onCleanup, type JSX } from 'solid-js';
 import { MAX_FILE_BYTES, TICKS_PER_SECOND, decode } from '@digi/dkbs';
 import { DkbsPlayer } from '@digi/dkbs/player';
+import { Button, ErrorLine } from '@digi/module-ui/ui';
 
 export interface PreviewProps {
   bytes: Uint8Array;
@@ -58,7 +59,7 @@ function Oled1Bit(props: PreviewProps): JSX.Element {
   };
 
   return (
-    <div class="module-preview">
+    <div class="module-preview mf-preview">
       <canvas
         ref={canvas}
         hidden={!!error()}
@@ -67,20 +68,18 @@ function Oled1Bit(props: PreviewProps): JSX.Element {
         style={{ width: '256px', height: '128px', 'image-rendering': 'pixelated' }}
       />
       <Show when={error()}>
-        <p class="err">{error()}</p>
+        <ErrorLine message={error()} />
       </Show>
       <Show when={!error()}>
-        <div class="acts">
-          <button type="button" class="act small" onClick={toggle}>
-            {playing() ? 'Pause' : 'Play'}
-          </button>
+        <div class="mf-preview-bar">
+          <Button onClick={toggle}>{playing() ? 'Pause' : 'Play'}</Button>
           <label>
             <input type="checkbox" checked={loop()} onChange={(e) => setLoop(e.currentTarget.checked)} /> Loop
           </label>
-          <span class="meta">
+          <span class="mf-note">
             tick {tick()} / {total()}
           </span>
-          <span class="meta">
+          <span class="mf-note">
             {(total() / TICKS_PER_SECOND).toFixed(2)} s · {props.bytes.length.toLocaleString('en-US')} bytes of{' '}
             {MAX_FILE_BYTES.toLocaleString('en-US')}
           </span>

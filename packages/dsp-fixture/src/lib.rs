@@ -19,7 +19,9 @@ mod spec;
 
 pub use capture::EmulatorCapture;
 pub use check_takes::check_takes_json;
-pub use checkout::{REPORT_LIMIT, require_directory, runs_directory, valid_module_id};
+pub use checkout::{
+    REPORT_LIMIT, canonical_directory, require_directory, runs_directory, valid_module_id,
+};
 pub use fixtures::Fixtures;
 pub use protocol::handle_request;
 pub use rpc::call_method;

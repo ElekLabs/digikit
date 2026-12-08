@@ -32,7 +32,7 @@ const STATE_MS = 2000;
 /** How long the window may stay hidden before the loops look again. */
 const HIDDEN_MS = 500;
 // Keys and knobs are LivePanel's (the knobs turn by drag and wheel), so the page has no extra buttons for them.
-const HINT = 'Click keys; drag or scroll knobs. Shift: ×10.';
+const HINT = 'Click keys. Drag or scroll knobs. Shift: ×10.';
 
 export default function RemotePage(props: { source: TargetBinding }): JSX.Element {
   const app = useTransferApp();
@@ -65,14 +65,11 @@ export default function RemotePage(props: { source: TargetBinding }): JSX.Elemen
     },
     () => {
       props.source.check();
-      if (!alive) throw new Error('Remote page closed.');
+      if (!alive) throw new Error('The page closed.');
     },
   );
   const notice = () => {
-    if (!device())
-      return stateError()
-        ? 'No supported device identified. Check the selected MIDI port. Retrying…'
-        : 'Waiting for device identification…';
+    if (!device()) return stateError() ? 'No device found. Check the MIDI port. Retrying…' : 'Identifying the device…';
     return remoteNotice(state(), stateError(), listed());
   };
 
@@ -134,7 +131,7 @@ export default function RemotePage(props: { source: TargetBinding }): JSX.Elemen
           stockOs = identity.os;
           if (stock) {
             noteConnection({ type: 'noruntime', reason: 'Stock firmware', os: identity.os });
-            setStateError('Remote key control requires the digikit runtime.');
+            setStateError('Remote keys need the digikit runtime.');
           }
         }
         if (stock) {

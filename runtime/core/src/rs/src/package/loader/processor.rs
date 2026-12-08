@@ -175,7 +175,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub(super) fn start_processor(&mut self, rec: usize) -> bool {
         if let Some(job) = self.job_mut(rec) {
             job.state = State::Activating(ACTIVATION_PASSES);
-            self.processor_work |= 1 << rec;
+            self.processor_work.insert(rec);
             true
         } else {
             false
@@ -188,12 +188,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     ) -> Option<ProcessorEvent> {
         let mut pending = self.processor_work;
         let mut retired = None;
-        while pending != 0 {
-            let rec = pending.trailing_zeros() as usize;
-            let bit = 1 << rec;
-            pending &= !bit;
+        while let Some(rec) = pending.first() {
+            pending.remove(rec);
             let Some(job) = self.job(rec) else {
-                self.processor_work &= !bit;
+                self.processor_work.remove(rec);
                 continue;
             };
             if let State::Activating(remaining) = job.state {
@@ -205,7 +203,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 let result = job.finish_activation_step(result, remaining);
                 self.processors[rec] = job;
                 if result == OK {
-                    self.processor_work &= !bit;
+                    self.processor_work.remove(rec);
                 }
                 if result != LOADING {
                     return Some(ProcessorEvent::Finished(rec, result));
@@ -215,7 +213,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 self.retire_processor(rec);
                 continue;
             } else if matches!(job.state, State::Retiring) && self.retire_processor(rec) == OK {
-                self.processor_work |= bit;
+                self.processor_work.insert(rec);
                 self.processors[rec] = Job {
                     state: State::Reclaiming,
                     ..job
@@ -236,7 +234,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         match self.job_mut(rec) {
             Some(job) if matches!(job.state, State::Activating(_)) => {
                 job.state = State::Retiring;
-                self.processor_work |= 1 << rec;
+                self.processor_work.insert(rec);
                 true
             }
             _ => false,
@@ -259,7 +257,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         match self.job_mut(rec) {
             Some(job) if matches!(job.state, State::Draining) => {
                 job.state = State::Retiring;
-                self.processor_work |= 1 << rec;
+                self.processor_work.insert(rec);
                 true
             }
             _ => false,
@@ -282,7 +280,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             if let Some(job) = self.job_mut(rec) {
                 job.state = State::Dropped;
             }
-            self.processor_work |= 1 << rec;
+            self.processor_work.insert(rec);
         }
     }
 
@@ -297,7 +295,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     pub(crate) fn processor_reclaimed(&mut self, rec: usize) {
         self.processors[rec] = Job::FREE;
-        self.processor_work &= !(1 << rec);
+        self.processor_work.remove(rec);
     }
 
     pub(super) unsafe fn retire_processor(&mut self, rec: usize) -> i32 {

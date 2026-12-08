@@ -35,7 +35,7 @@ pub fn prepare(
             },
         )
     {
-        eprintln!("firmware_prepare: the address map was not kept: {e}");
+        log::warn!(target: "firmware", "the address map was not kept: {e}");
     }
     let mut summary = p.summary_json();
     if p.ok() {
@@ -177,9 +177,10 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_prepared_image_keeps_its_ship_map_for_the_log_pane() {
+        crate::log_sink::install_for_tests();
         let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let Ok(stock) = std::fs::read(repo.join("firmware/Digitone_II_OS1.12.syx")) else {
-            eprintln!("skipped: firmware/Digitone_II_OS1.12.syx is absent");
+            log::warn!(target: "firmware", "skipped: firmware/Digitone_II_OS1.12.syx is absent");
             return;
         };
         // a scratch root with the repository's modules and devices linked in, so the maps land in a temp directory

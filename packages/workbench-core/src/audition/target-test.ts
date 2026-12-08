@@ -1,12 +1,20 @@
 import type { CaptureSource, EffectTake } from './capture.ts';
 import type { CheckTakes } from '../host/target-fixture.ts';
-import { validateTargetScenario, type TargetScenario, type TargetStep, type TargetTake } from './target-scenario.ts';
+import {
+  validateTargetScenario,
+  type SetParam,
+  type TargetScenario,
+  type TargetStep,
+  type TargetTake,
+} from './target-scenario.ts';
 
 type Evidence = Record<string, unknown>;
 
 export interface TargetTestOperations {
   verifyEffect(module: string): Promise<{ route?: string; row: number; module?: string }>;
   setSend(track: 1, value: number): Promise<{ observed: number; evidence?: Evidence }>;
+  /** Sets a track's parameter to `step.value` (the observed value after the turns), through `ParamSetter`. */
+  setParam(step: SetParam): Promise<{ observed: number; evidence?: Evidence }>;
   capture(module: string): Promise<EffectTake>;
   /** Evaluates a scenario's `check` steps on the captured takes (the native `dsp-quality`). */
   checkTakes: CheckTakes;
@@ -72,6 +80,13 @@ export async function runTargetTest(
           check();
           report.evidence = { ...evidence, observed };
           if (observed !== step.value) throw new Error(`Send read-back is ${observed}. Expected ${step.value}.`);
+          break;
+        }
+        case 'set-param': {
+          const { observed, evidence } = await operations.setParam(step);
+          check();
+          report.evidence = { ...evidence, observed };
+          if (observed !== step.value) throw new Error(`Parameter read-back is ${observed}. Expected ${step.value}.`);
           break;
         }
         case 'capture': {

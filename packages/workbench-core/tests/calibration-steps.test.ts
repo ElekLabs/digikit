@@ -150,3 +150,18 @@ test('a step file with a wrong schema, an unknown key or an unknown action is re
   assert.throws(() => parseStepFile(ok.replace('midi.start', 'midi.wiggle'), 'f'), /unknown action/);
   assert.throws(() => parseStepFile('schema = "dk.steps/1"\nname = "n"\n', 'f'), /no \[\[step\]\]/);
 });
+
+test('set-param resolves with its default shift, one operation per track, and takes one of word or watch', () => {
+  const def = { action: 'set-param', track: '1-2', encoder: 'ENC B', word: 26, value: 6 };
+  assert.deepEqual(resolveSteps([def], {}, {}, ctx()), [
+    { op: 'set-param', track: 1, encoder: 'ENC B', word: 26, shift: 8, value: 6 },
+    { op: 'set-param', track: 2, encoder: 'ENC B', word: 26, shift: 8, value: 6 },
+  ]);
+  const named = { action: 'set-param', track: 1, encoder: 1, watch: 'sampleSlot', shift: 0, value: '{n}' };
+  assert.deepEqual(resolveSteps([named], {}, { n: 3 }, ctx()), [
+    { op: 'set-param', track: 1, encoder: 1, watch: 'sampleSlot', shift: 0, value: 3 },
+  ]);
+  assert.throws(() => resolveSteps([{ ...def, watch: 'x' }], {}, {}, ctx()), /one of word, watch/);
+  assert.throws(() => resolveSteps([{ ...def, word: undefined }], {}, {}, ctx()), /one of word, watch/);
+  assert.throws(() => resolveSteps([{ ...def, word: 256 }], {}, {}, ctx()), /word must be an integer 0 to 255/);
+});

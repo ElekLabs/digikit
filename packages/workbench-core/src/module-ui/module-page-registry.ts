@@ -12,7 +12,10 @@ export interface ModulePageRegistry {
   find(id: string): Promise<ModulePageDefinition | undefined>;
 }
 
-export function createModulePageRegistry(loaders: ModulePageLoaders): ModulePageRegistry {
+/** Tells the user of a module page that failed to load: a short text and the error as the detail. */
+export type ModulePageWarn = (text: string, detail: string) => void;
+
+export function createModulePageRegistry(loaders: ModulePageLoaders, warn: ModulePageWarn): ModulePageRegistry {
   // A page's id is known only once its file has loaded, so the first lookup loads every file once.
   const pages = new Map<string, Promise<ModulePageDefinition | undefined>>();
   const logged = new Set<string>();
@@ -28,7 +31,7 @@ export function createModulePageRegistry(loaders: ModulePageLoaders): ModulePage
           pages.delete(path);
           if (!logged.has(path)) {
             logged.add(path);
-            console.warn(`Module page ${path} failed to load; its module shows the generic form.`, error);
+            warn(`module page ${path} failed to load; its module shows the generic form`, String(error));
           }
           return undefined;
         },
