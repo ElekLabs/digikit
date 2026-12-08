@@ -63,6 +63,8 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 1. runs `node tools/nx/gate.mjs --level test`: the affected lint, format, type, Python-check, host and cached Rust unit tasks;
 2. plans the device halves the merge gate's ownership selection picks (`test-subset.mjs`: primary device, rotation slice, the smoke set, owned conformance), runs the rig preflight on them and prints the primary-device halves as ONE `pnpm nx:pilot run-many -t ... -p ...` command (`device proof now`), without running it. What only the merge gate adds (rotation and device-specific halves of other devices, the smoke set) is one `at merge, the gate also runs:` line, information and not part of the iteration command.
 
+It also runs `pnpm exec commitlint --from BASE --to HEAD` over the branch's commits (skipped when none are ahead), the check of CI's commits job: agent commits skip the commit-msg hook, so a non-conventional type such as `style(...)` otherwise reaches the PR. A failure prints the rejected subjects on one line and fails the command.
+
 Run the printed command at a milestone. The unit and static tasks print one line on a pass and only the failure blocks on a failure (`mise run test` keeps the full run summary). The preflight line (`rig preflight: N halves, 0 problems`) must show 0 problems; a problem names the file, the half and the fix. `mise run test:plan` narrates the same selection. The exit status is the unit tasks' status, or 1 when the preflight finds a problem.
 
 ### Device window
