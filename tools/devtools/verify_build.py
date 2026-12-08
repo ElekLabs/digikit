@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -181,6 +182,24 @@ def core_env(devices: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     return env, keys
 
 
+def write_if_changed(path: Path, text: str) -> None:
+    """Write `text` to `path` only when it differs, whole: a reader never sees a truncated file."""
+    try:
+        if path.read_text() == text:
+            return
+    except OSError:
+        pass
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def stale_key_files(present: list[str], produced: set[str]) -> list[str]:
+    """Names of per-device key files in `present` whose device is not in `produced`."""
+    keep = {f"daemon-{kind}-{d}.key" for d in produced for kind in ("test", "guest")}
+    return [n for n in present if n not in keep]
+
+
 def build_daemons(
     devices: list[str],
 ) -> tuple[dict[str, str], dict[str, str]]:
@@ -323,21 +342,25 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
     if args.env_out:
-        args.env_out.write_text(json.dumps(env, indent=2) + "\n")
+        write_if_changed(args.env_out, json.dumps(env, indent=2) + "\n")
         # dist/bytes/daemon-test-<device>.key, the key only: the device tasks of a merge key hash the file of their own device instead
         # of the daemon path, which moves with every patchkit edit. daemon-guest-<device>.key holds the same key (read by the snapshot
         # store, tools/nx/device-inputs.mjs hashes the other). dist/bytes/daemon-test.key lists the keys of all devices, one `device key` line each.
         key_file = args.env_out.parent / "bytes" / "daemon-test.key"
         key_file.parent.mkdir(parents=True, exist_ok=True)
-        key_file.write_text(
-            "".join(f"{d} {k}\n" for d, k in sorted(guest_keys.items()))
+        write_if_changed(
+            key_file, "".join(f"{d} {k}\n" for d, k in sorted(guest_keys.items()))
         )
-        for pattern in ("daemon-test-*.key", "daemon-guest-*.key"):
-            for stale in key_file.parent.glob(pattern):
-                stale.unlink()
+        present = [
+            f.name
+            for pattern in ("daemon-test-*.key", "daemon-guest-*.key")
+            for f in key_file.parent.glob(pattern)
+        ]
+        for name in stale_key_files(present, set(guest_keys)):
+            (key_file.parent / name).unlink(missing_ok=True)
         for d, k in guest_keys.items():
-            (key_file.parent / f"daemon-test-{d}.key").write_text(f"{k}\n")
-            (key_file.parent / f"daemon-guest-{d}.key").write_text(f"{k}\n")
+            write_if_changed(key_file.parent / f"daemon-test-{d}.key", f"{k}\n")
+            write_if_changed(key_file.parent / f"daemon-guest-{d}.key", f"{k}\n")
     return 0
 
 
