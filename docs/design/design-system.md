@@ -196,7 +196,7 @@ The set fixture `test/glyph-set` proves every parameter glyph draws (`services/m
 
 ## 10. Open items
 
-- `native_page/dots.rs` draws page dots unlike any stock caller (finding 188). Separate fix.
+- ~~`native_page/dots.rs` draws page dots unlike any stock caller (finding 188).~~ Done (2026-12-08): the stock shape for any page count, count read from the view's page vector.
 - ST on/off and play rows are unconfirmed.
 - Row-to-glyph painters on all devices.
 - Parameter-glyph mapping (2026-12-07): applied to the 8 content modules except the stock-knob entries above; SMP and ZOOM need icon + text drawing.

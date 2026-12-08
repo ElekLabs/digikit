@@ -364,6 +364,10 @@ impl dkrt_svc_machines::native_page::View for ReentrantView {
         self.enter();
         0
     }
+    fn page_count(&self) -> u32 {
+        self.enter();
+        2
+    }
     fn native_type(&self) -> i32 {
         self.enter();
         self.ty

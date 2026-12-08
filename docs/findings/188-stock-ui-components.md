@@ -140,8 +140,11 @@ vslot 45 on a foreign view: it needs a live page view (`view+0x68` object and
   (color 1) page 0 = 3x3 at x125..127, y29..31 plus pixel (126, 23), page 1 =
   pixel (126, 30) plus 3x3 at y22..24, and it handles any count at pitch 7.
   Shape, size, color mode and rows all differ on DT2, DN2 and ST. All ten DT2
-  callers use `0x4006b02e`; no other stock dot routine was found. Why the Rust
-  shape differs (a hand-drawn stand-in, or another caller) is **[O]**.
+  callers use `0x4006b02e`; no other stock dot routine was found. **[C]** Resolved 2026-12-08: the Rust shape was a hand-drawn
+  stand-in, not another caller. `dots.rs` now reproduces the stock routine for any
+  count (color 1, pixel or 3x3 per page); the count is the view's page vector
+  length, `(+0x80 - +0x7c) / 4`, which the page-count hook already extends by the
+  native page.
 - **[C]** Slot 46 is not an empty stub on DN2 and not missing on DT2. DT2
   `0x40069400` and DN2 `0x40063cfc` are the same 106-byte function (bytes equal
   except two call operands) with no cfdb function record (Ghidra missed it; the

@@ -18,6 +18,8 @@ use dkrt_svc_rt::Outside;
 
 /// Offsets in the machine page's view (the same on both devices): the selected page, the browser's sounds, the track reference and the sounds of the kit.
 const VIEW_PAGE: usize = 0x90;
+const VIEW_PAGES_BEGIN: usize = 0x7c;
+const VIEW_PAGES_END: usize = 0x80;
 const VIEW_LIBRARY: usize = 0x68;
 const VIEW_TRACK_REF: usize = 0x74;
 const VIEW_SOUNDS: usize = 0x78;
@@ -127,6 +129,9 @@ struct FwView(*const u8, DkFw);
 impl View for FwView {
     fn page_index(&self) -> u32 {
         unsafe { word(self.0, VIEW_PAGE) }
+    }
+    fn page_count(&self) -> u32 {
+        unsafe { (word(self.0, VIEW_PAGES_END).wrapping_sub(word(self.0, VIEW_PAGES_BEGIN))) / 4 }
     }
     fn native_type(&self) -> i32 {
         unsafe { machine_type(self.0) }

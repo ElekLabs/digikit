@@ -49,7 +49,7 @@ fn draw_composites_the_clipped_bitmap_and_page_dots() {
     assert_eq!(plane1[1], u32::MAX << 11);
     assert_eq!(
         &fw.fills[1..],
-        &[[125, 32, 126, 33, -1], [124, 23, 127, 26, -1]]
+        &[[125, 29, 127, 31, 1], [126, 23, 126, 23, 1]]
     );
 }
 
