@@ -36,7 +36,7 @@ export interface LoadTableJson {
 export interface LookupRequest {
   maps: AddrMapJson[];
   loads?: LoadTableJson;
-  /** Raw bytes of the runtime symbols as hex (`DKRT_STATE`, `DKRT_DSP`, `dyndsp_info`). */
+  /** Raw bytes of the runtime symbols as hex (`DKRT_INDEX`, `DKRT_DSP_RANGES`, `dyndsp_info`). */
   snapshot?: Record<string, string>;
   /** Module id to the software PC where its DSP image starts. */
   dsp_base?: Record<string, number>;
@@ -128,11 +128,13 @@ export class DkProf {
     return (lookup) => resolver.json((p, n) => resolver.x.dp_addr_lookup_prepared(p, n), lookup) as LookupAnswer;
   }
 
-  /** The load table of a snapshot of the runtime's tables; without `snapshot` the symbols and byte counts to read (`{ reads }`). */
+  /** The load table of a snapshot of the runtime's tables; without `snapshot` the symbols and byte counts to read (`{ reads }`), with `next` the entries to read once the index is in it. */
   loadTable(req: {
     maps: AddrMapJson[];
     snapshot?: Record<string, string>;
-  }): LoadTableJson | { reads: { symbol: string; len: number }[] } {
+    /** With the snapshot of the first reads: the second step, the modules' entries (`reads` with their `at` address). */
+    next?: boolean;
+  }): LoadTableJson | { reads: { symbol: string; len: number; host_id?: number; at?: number }[] } {
     return this.json((p, n) => this.x.dp_load_table(p, n), req) as LoadTableJson;
   }
 

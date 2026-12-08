@@ -404,10 +404,9 @@ unsafe fn module_stored_key(client: u32, key: *const u8, out: &mut [u8; set::KEY
     if client == 0 || client as usize > dkrt_abi::REC_CEIL || key.is_null() {
         return Err(E_SET_KEY);
     }
-    let m = &crate::platform::st().modules[client as usize - 1];
-    if m.used == 0 {
+    let Some(m) = crate::module_entries::ModuleEntries::loaded(client as usize - 1) else {
         return Err(E_SET_KEY);
-    }
+    };
     let name = core::slice::from_raw_parts(m.name.as_ptr(), dkrt_abi::mem::cstr_len(m.name.as_ptr(), 31));
     match set::module_key(name, key_of(key), out) {
         Some(n) => Ok(n),
@@ -420,10 +419,7 @@ unsafe fn module_id<'a>(client: u32) -> Option<&'a [u8]> {
     if client == 0 || client as usize > dkrt_abi::REC_CEIL {
         return None;
     }
-    let m = &crate::platform::st().modules[client as usize - 1];
-    if m.used == 0 {
-        return None;
-    }
+    let m = crate::module_entries::ModuleEntries::loaded(client as usize - 1)?;
     Some(core::slice::from_raw_parts(m.name.as_ptr(), dkrt_abi::mem::cstr_len(m.name.as_ptr(), 31)))
 }
 
@@ -646,7 +642,7 @@ pub(crate) mod tests {
         ENTRIES.lock().unwrap().clear();
         *PUT_ANSWER.lock().unwrap() = None;
         *REMOVE_ANSWER.lock().unwrap() = None;
-        let m = &mut crate::platform::st().modules[0];
+        let m = crate::module_entries::tests::host_module(0);
         m.used = 1;
         m.name = [0; 32];
         m.name[..6].copy_from_slice(b"test/m");
@@ -658,7 +654,7 @@ pub(crate) mod tests {
     }
     pub(crate) unsafe fn teardown() {
         settings_overlay::withdraw(0);
-        crate::platform::st().modules[0].used = 0;
+        crate::module_entries::tests::host_module(0).used = 0;
     }
     pub(crate) fn overlay_value(key: &[u8]) -> Option<Vec<u8>> {
         ENTRIES.lock().unwrap().get(key).cloned()

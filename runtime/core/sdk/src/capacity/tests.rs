@@ -130,13 +130,6 @@ fn select_one_checks_the_count_and_the_copy_index() {
     assert_eq!(sel::check_one(1, 2), E_SEL_COUNT);
 }
 
-#[test]
-fn the_mailbox_list_takes_sel_max_paths_and_refuses_the_next() {
-    assert_eq!(sel::check_slot(0), OK);
-    assert_eq!(sel::check_slot(SEL_V1_PATHS - 1), OK);
-    assert_eq!(sel::check_slot(SEL_V1_PATHS), E_SEL_COUNT);
-}
-
 // ---- stage and module table ----
 
 #[test]

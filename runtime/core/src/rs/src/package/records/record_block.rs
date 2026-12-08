@@ -1,7 +1,7 @@
 //! The layout of one module's arena block: `[image | bss | pad | ModuleRecord | pad | settings part]`. The block starts at the image, so its address is the module's base and every
 //! `free(base)` and range check is the one of a block without the tail. Pure arithmetic over a [`Block`]; the rule itself is `dkheader::record_tail`, the one the host fit counts with.
 
-use super::module_record::{ImagelessRecord, ModuleRecord};
+use super::module_record::ModuleRecord;
 use crate::package::loader::Block;
 
 /// What a block holds behind the image and bss of a module: the record, and the Workbench settings part when the file imports `dk_workbench_register`.
@@ -42,10 +42,10 @@ impl RecordBlock {
         }
     }
 
-    /// The block of an image-less record (a module that did not load): the record and its `Refusal`, no image, no settings part.
+    /// The block of an image-less record (a module that is not loaded): the record alone, no image, no settings part.
     pub(crate) const fn imageless() -> RecordBlock {
         RecordBlock {
-            tail: dkheader::record_tail(0, ImagelessRecord::BYTES, 0, 2),
+            tail: dkheader::record_tail(0, ModuleRecord::IMAGELESS_BYTES, 0, 2),
             image: 0,
             ui: 0,
         }

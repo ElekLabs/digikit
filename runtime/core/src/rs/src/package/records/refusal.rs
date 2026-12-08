@@ -1,5 +1,5 @@
-//! What a refused module left for the boot's report: the load status of the refusal, the rule of the core that refused it (a refused admission) and the name of the module that was
-//! missing (a refused import). Kept by the image-less record of a module that did not load (`RecordBlock::imageless`), so the slot's story outlives the load that failed.
+//! What a refused module left while the boot's load loop runs: the load status of the refusal, the rule of the core that refused it (a refused admission) and the name of the module that
+//! was missing (a refused import). The session stages it; the boot loop's rows (`BootRows`) take what the module's entry keeps.
 
 use dkrt_abi::plan::Reason;
 use dkrt_sdk::NEEDS_LEN;
@@ -10,10 +10,6 @@ pub(crate) struct Refusal {
     reason: Option<Reason>,
     missing: [u8; NEEDS_LEN],
 }
-
-// The ColdFire size is the number the tests and host tools count the image-less block with (`RECORD_BYTES` + this); the host's types are wider.
-#[cfg(target_pointer_width = "32")]
-const _: () = assert!(core::mem::size_of::<Refusal>() == dkheader::RECORD_REFUSAL_BYTES as usize);
 
 impl Refusal {
     /// Nothing was left: no code, no rule, no missing module.

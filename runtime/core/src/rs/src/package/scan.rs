@@ -2,8 +2,9 @@
 //! (accepted by this runtime and device, the needs, loaded), `dkrt_fit` judges a ticked set against the device's limits. The rules are the menu's
 //! of before (docs/plans/what-fits.md); the fit rule and its texts are `dkrt-fit`, the needs are `dkheader`.
 
+use crate::package::records;
 use crate::package::resident::platform::{device, PLATFORM};
-use crate::package::resident::state::{init_once, paths, st};
+use crate::package::resident::state::init_once;
 use crate::package::resident::store;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
 use dkheader::{needs_of, Bytes};
@@ -204,17 +205,16 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
         count += 1;
     }
     // loaded: the runtime's modules, matched by the store path they came from
-    let s = st();
     let mut m = 0;
     while m < REC_CEIL {
-        if s.modules[m].used != 0 {
-            let path = &(*paths())[m];
+        if records::module(m).used != 0 {
+            let path = records::path(m);
             let mut i = 0;
             while i < count {
                 let o = &mut *out.add(i);
                 if same_path(&o.path, path) {
                     o.flags |= SCAN_LOADED;
-                    if s.modules[m].used == 2 {
+                    if records::module(m).used == 2 {
                         o.flags |= SCAN_LOADING;
                     }
                 }
@@ -229,10 +229,10 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
 /// `CoreApi::module_path`: the store path of the content module in record `owner - 1`, null for a record with no loaded module (`used` is 1 loaded, 2 loading).
 pub unsafe fn module_path(owner: u8) -> *const u8 {
     let rec = owner as usize;
-    if rec == 0 || rec > REC_CEIL || st().modules[rec - 1].used == 0 {
+    if rec == 0 || rec > REC_CEIL || records::module(rec - 1).used == 0 {
         return core::ptr::null();
     }
-    (*paths())[rec - 1].as_ptr()
+    records::path(rec - 1).as_ptr()
 }
 
 /// `CoreApi::store_find`: the first file under `dir` (at most 62 bytes, ending in `/`) whose last path part is `name`, in the table's order. The length of its path,
@@ -304,7 +304,6 @@ pub unsafe extern "C" fn dkrt_fit(
 #[cfg(test)]
 mod find_tests {
     use super::*;
-    use crate::state::DKRT_PATHS;
 
     #[test]
     fn only_a_module_record_that_is_in_use_has_a_path() {
@@ -312,15 +311,16 @@ mod find_tests {
             .lock_with_package()
             .unwrap_or_else(|e| e.into_inner());
         unsafe {
-            let saved = *addr_of!(DKRT_PATHS);
-            (&mut (*addr_of_mut!(DKRT_PATHS))[1])[..9].copy_from_slice(b"modules/a");
-            st().modules[1].used = 0;
+            records::test_module(1);
+            records::index().get(1).unwrap().entry_mut().path_mut()[..9]
+                .copy_from_slice(b"modules/a");
+            records::test_module(1).used = 0;
             assert!(module_path(2).is_null(), "a record that holds no module");
-            st().modules[1].used = 1;
+            records::test_module(1).used = 1;
             let p = module_path(2);
             assert!(!p.is_null());
             assert_eq!(core::slice::from_raw_parts(p, 9), b"modules/a");
-            st().modules[1].used = 2;
+            records::test_module(1).used = 2;
             assert!(
                 !module_path(2).is_null(),
                 "a module whose DSP part still loads is loaded"
@@ -330,8 +330,7 @@ mod find_tests {
                 module_path((REC_CEIL + 1) as u8).is_null(),
                 "a service file's record is no content module"
             );
-            st().modules[1].used = 0;
-            *addr_of_mut!(DKRT_PATHS) = saved;
+            records::test_module(1).used = 0;
         }
     }
 }

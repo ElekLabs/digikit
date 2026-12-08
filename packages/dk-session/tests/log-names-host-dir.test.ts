@@ -5,17 +5,19 @@ import { readLoadTable, type NameProf } from '../src/log-names.ts';
 
 /** A dkprof that asks for what a ship map with the DSP loader and providers asks for (`Loader::reads`), and answers a table whose modules are the snapshot's symbols. */
 const prof = {
-  loadTable: (req: { snapshot?: Record<string, string> }) =>
-    req.snapshot
-      ? { modules: Object.keys(req.snapshot).map((id) => ({ id, base: 0 })) }
-      : {
-          reads: [
-            { symbol: 'DKRT_STATE', len: 8 },
-            { symbol: 'DKRT_HOST_DIR', len: HOST_DIR_BYTES },
-            { symbol: 'DKRT_DSP', len: 4, host_id: HOST_ID.DSP },
-            { symbol: 'DKRT_PROVIDERS', len: 4, host_id: HOST_ID.PROVIDERS },
-          ],
-        },
+  loadTable: (req: { snapshot?: Record<string, string>; next?: boolean }) =>
+    req.next
+      ? { reads: [] }
+      : req.snapshot
+        ? { modules: Object.keys(req.snapshot).map((id) => ({ id, base: 0 })) }
+        : {
+            reads: [
+              { symbol: 'DKRT_INDEX', len: 8 },
+              { symbol: 'DKRT_HOST_DIR', len: HOST_DIR_BYTES },
+              { symbol: 'DKRT_DSP_RANGES', len: 4, host_id: HOST_ID.DSP_RANGES },
+              { symbol: 'DKRT_PROVIDERS', len: 4, host_id: HOST_ID.PROVIDERS },
+            ],
+          },
 } as unknown as NameProf;
 
 const DIR_AT = 0x4000_0400;
@@ -36,16 +38,16 @@ function memory(published: Partial<Record<keyof typeof HOST_ID, number>>) {
 
 describe('the load table of an image with a system package', () => {
   it('reads a package static at the address its id has in the host directory', async () => {
-    const { peek, peeks } = memory({ DSP: 0x4001_1000, PROVIDERS: 0x4001_2000 });
-    const table = await readLoadTable(prof, {}, { DKRT_STATE: 0x4000_0000, DKRT_HOST_DIR: DIR_AT }, peek);
+    const { peek, peeks } = memory({ DSP_RANGES: 0x4001_1000, PROVIDERS: 0x4001_2000 });
+    const table = await readLoadTable(prof, {}, { DKRT_INDEX: 0x4000_0000, DKRT_HOST_DIR: DIR_AT }, peek);
     expect(peeks).toEqual([0x4000_0000, DIR_AT, 0x4001_1000, 0x4001_2000]);
-    expect(table.modules.map((m) => m.id)).toContain('DKRT_DSP');
+    expect(table.modules.map((m) => m.id)).toContain('DKRT_DSP_RANGES');
   });
 
   it('says no package is loaded when the directory is empty, and does not read garbage', async () => {
     const { peek, peeks } = memory({});
-    await expect(readLoadTable(prof, {}, { DKRT_STATE: 0x4000_0000, DKRT_HOST_DIR: DIR_AT }, peek)).rejects.toThrow(
-      /no package loaded.*DKRT_DSP/,
+    await expect(readLoadTable(prof, {}, { DKRT_INDEX: 0x4000_0000, DKRT_HOST_DIR: DIR_AT }, peek)).rejects.toThrow(
+      /no package loaded.*DKRT_DSP_RANGES/,
     );
     expect(peeks).toEqual([0x4000_0000, DIR_AT]);
   });

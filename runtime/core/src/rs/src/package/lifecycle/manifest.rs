@@ -98,10 +98,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> RtManifest<P, M, R> {
 }
 
 impl<P: PackagePlatform, M: Images, R: Registry> RtManifest<P, M, R> {
-    /// Count `bytes` of load scratch as an arena claim of package `id` from the next `reread` on, until `return_scratch`.
-    pub fn lend_scratch(&mut self, id: PackageId, bytes: u32) {
+    /// Count the arena `blocks` (bytes of each: the settle block, the load scratch) as an arena claim of package `id` from the next `reread` on, until `return_scratch`.
+    pub fn lend_scratch(&mut self, id: PackageId, blocks: &[u32]) {
         // SAFETY: the session outlives the manifest (`RtManifest::of`)
-        unsafe { (*self.shared).sheet.lend_scratch(id, bytes) }
+        unsafe { (*self.shared).sheet.lend_scratch(id, blocks) }
     }
 
     /// Forget the load scratch `lend_scratch` named.

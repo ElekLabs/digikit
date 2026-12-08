@@ -4,7 +4,7 @@ import type { Host } from '@digi/workbench-core/host/host.ts';
 import { createDkProfLoader } from '../src/dkprof-env';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import { createEmulatorNames } from '../src/log-names-backend';
-import { PREVIEW_STATE } from './runtime-log-mock';
+import { PREVIEW_INDEX } from './runtime-log-mock';
 
 const entry = (addr: number, size: number, name: string, module?: string) => ({
   cpu: 'cf',
@@ -34,7 +34,7 @@ export function createPreviewNames(firmware: Host['firmware']) {
       image_sha256: 'preview',
       matches: true,
       ship: JSON.stringify(ship),
-      symbols: { DKRT_STATE: PREVIEW_STATE },
+      symbols: { DKRT_INDEX: PREVIEW_INDEX },
     }),
     'library.readMaps': { ships: [], modules: [{ id: 'test/dyn-demo', json: JSON.stringify(moduleMap) }] },
     'firmware.dkprofWasm': firmware.dkprofWasm,

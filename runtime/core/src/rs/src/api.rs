@@ -3,7 +3,8 @@
 use crate::platform::st;
 use crate::platform::PLATFORM;
 use dkrt_abi::platform::Platform;
-use crate::state::{init_once, DKRT_UNLOAD_OBSERVERS, OBSERVERS, DKRT_POLLS, DKRT_POLL_OWNER, REC_CEIL, POLLS, POLL_OWNER_RUNTIME, DKRT_MENUS, DKRT_MENU_OBJS, DKRT_PATHS};
+use crate::module_entries::ModuleEntries;
+use crate::state::{init_once, DKRT_UNLOAD_OBSERVERS, OBSERVERS, DKRT_POLLS, DKRT_POLL_OWNER, REC_CEIL, POLLS, POLL_OWNER_RUNTIME};
 use crate::{boot, dlog, selection, settings};
 use crate::hooks;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
@@ -129,8 +130,9 @@ pub(crate) unsafe fn notify_unload(owner: usize, base: u32, size: u32) {
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_menu_built(code: usize, data: usize) {
     if let Some(rec) = menu_owner(code, data) {
-        let n = &mut (*addr_of_mut!(DKRT_MENU_OBJS))[rec];
-        *n = n.saturating_add(1);
+        if let Some(e) = ModuleEntries::get(rec) {
+            e.hold_menu();
+        }
     }
 }
 
@@ -139,8 +141,9 @@ pub unsafe extern "C" fn dkrt_menu_built(code: usize, data: usize) {
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_menu_release(code: usize, data: usize) {
     if let Some(rec) = menu_owner(code, data) {
-        let n = &mut (*addr_of_mut!(DKRT_MENU_OBJS))[rec];
-        *n = n.saturating_sub(1);
+        if let Some(e) = ModuleEntries::get(rec) {
+            e.release_menu();
+        }
     }
 }
 
@@ -162,12 +165,12 @@ pub(crate) fn in_range(f: u32, base: u32, size: u32) -> bool {
 
 /// The module record whose loaded range holds `f`, or `POLL_OWNER_RUNTIME`.
 unsafe fn poll_owner(f: usize) -> u8 {
-    let s = st();
     let mut rec = 0;
     while rec < REC_CEIL {
-        let m = &s.modules[rec];
-        if m.used != 0 && in_range(f as u32, m.base, m.size) {
-            return rec as u8;
+        if let Some(m) = ModuleEntries::loaded(rec) {
+            if in_range(f as u32, m.base, m.size) {
+                return rec as u8;
+            }
         }
         rec += 1;
     }
@@ -225,23 +228,21 @@ pub unsafe extern "C" fn dkrt_module_header(first: u32, out: *mut DkrtModuleHead
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_module(index: u32, out: *mut DkrtModule) -> i32 {
     init_once();
-    let s = st();
     let mut seen = 0;
     let mut i = 0;
     while i < REC_CEIL {
-        let m = &s.modules[i];
-        if m.used != 0 {
+        if let (Some(e), Some(m)) = (ModuleEntries::get(i), ModuleEntries::loaded(i)) {
             if seen == index {
                 let o = &mut *out;
                 o.name = m.name;
                 o.version = m.version;
                 o.base = m.base;
                 o.size = m.size;
-                o.path = (*addr_of!(DKRT_PATHS))[i];
+                o.path = *e.path();
                 o.state = if m.used == 2 { MOD_LOADING } else { MOD_LOADED };
                 let extra = hooks::module_extra(i);
                 o.dsp_size = extra.dsp_size;
-                o.menu = (*addr_of!(DKRT_MENUS))[i];
+                o.menu = e.menu();
                 o.ctx = extra.ctx;
                 return OK;
             }
@@ -267,14 +268,49 @@ pub unsafe extern "C" fn dkrt_fx(_index: u32, _out: *mut DkrtFx) -> i32 {
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_selection_get(out: *mut DkrtSelection) -> i32 {
     init_once();
-    selection::selection_get(out)
+    selection::SavedSelection::get(out)
 }
 
 /// `dkrt_selection_set(sel)`: save the selection (two copies, sequence number, CRC); no effect until the next boot. 0 or `E_SEL_*`.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_selection_set(sel: *const DkrtSelection) -> i32 {
     init_once();
-    selection::selection_set(sel)
+    selection::SavedSelection::set(sel)
+}
+
+/// `dkrt_selection_count()`: the paths of the saved selection, the tail's too (0 to `SEL_CEIL`), or `E_READ`.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_count() -> i32 {
+    init_once();
+    selection::SavedSelection::count()
+}
+
+/// `dkrt_selection_path(index, out)`: path `index` of the saved selection (`SEL_PATH` bytes at `out`).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_path(index: u32, out: *mut u8) -> i32 {
+    init_once();
+    selection::SavedSelection::path(index, out)
+}
+
+/// `dkrt_selection_begin(flags)`: start a new selection (a draft that was open is dropped).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_begin(flags: u32) -> i32 {
+    init_once();
+    selection::OpenDraft::begin(flags)
+}
+
+/// `dkrt_selection_add(path)`: add a store path to the open draft.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_add(path: *const u8) -> i32 {
+    init_once();
+    selection::OpenDraft::add(path)
+}
+
+/// `dkrt_selection_commit()`: save the open draft; no effect until the next boot.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_commit() -> i32 {
+    init_once();
+    selection::OpenDraft::commit()
 }
 
 /// `dkrt_boot_info(out)`: safe mode and why, the boot counter, each selected module's result at this boot.

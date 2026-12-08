@@ -21,7 +21,11 @@ fn a_provider_whose_table_does_not_parse_is_still_tried_and_never_meets_a_need()
         let hash = dkheader::name_hash(SVC);
         let b = crate::boot::info();
         assert_eq!(
-            (b.states[0], b.results[0], b.detail[0]),
+            (
+                crate::boot::rows().states[0],
+                crate::boot::rows().results[0],
+                crate::boot::rows().detail[0]
+            ),
             (STATE_REFUSED, E_MISSING, [hash, 0])
         );
         assert_eq!(records::module(0).used, 0, "the module was not placed");
@@ -42,8 +46,8 @@ fn the_boot_finds_the_provider_for_a_hard_need_loads_it_first_and_the_consumer_r
         assert_eq!(records::module(rec).used, 1);
         assert_eq!(
             (
-                crate::boot::info().states[0],
-                crate::boot::info().results[0]
+                crate::boot::rows().states[0],
+                crate::boot::rows().results[0]
             ),
             (STATE_ACTIVE, OK)
         );
@@ -80,7 +84,11 @@ fn no_search_without_an_unmet_need_and_a_failed_provider_refuses_its_dependents_
         let hash = dkheader::name_hash(SVC);
         let b = crate::boot::info();
         assert_eq!(
-            (b.states[0], b.results[0], b.detail[0]),
+            (
+                crate::boot::rows().states[0],
+                crate::boot::rows().results[0],
+                crate::boot::rows().detail[0]
+            ),
             (STATE_REFUSED, E_MISSING, [hash, 0])
         );
         assert_eq!(records::module(0).used, 0, "the module was not placed");
@@ -156,23 +164,26 @@ fn a_provider_the_admission_refused_is_reported_and_never_staged_and_its_depende
         l.find_providers(1);
         assert_eq!(l.found.n, 1);
         l.m.log.clear();
-        let allocs = l.m.allocs;
         let _rt = boot_selection(&mut l, &[PATH]);
         assert!(
             !l.m.log.iter().any(|e| matches!(e, Ev::Stage)),
             "the refused file is not read, and nor is the module that needs it"
         );
-        // nothing of the refused files is placed: the one block is the image-less record of the refused module
+        // nothing of the refused files is placed: the one block that stays is the image-less record of the refused module
         assert_eq!(
-            (l.m.allocs, records::module(PROVIDER_BASE).used),
-            (allocs + 1, 0)
+            (l.m.live.len(), records::module(PROVIDER_BASE).used),
+            (1, 0)
         );
         assert!(records::index().get(0).is_some_and(|r| r.is_imageless()));
         assert!(l.phase == Phase::Closed);
         let hash = dkheader::name_hash(SVC);
         let b = crate::boot::info();
         assert_eq!(
-            (b.states[0], b.results[0], b.detail[0]),
+            (
+                crate::boot::rows().states[0],
+                crate::boot::rows().results[0],
+                crate::boot::rows().detail[0]
+            ),
             (STATE_REFUSED, E_MISSING, [hash, 0])
         );
         assert!(
@@ -238,7 +249,8 @@ fn the_services_are_handed_the_keys_of_admitted_modules_only() {
         a
     };
     tables.accept_admitted(&admitted, 2);
-    let sel = tables.settle_ctx(2);
+    let mut backing = dkrt_test_support::SettleBacking::new();
+    let sel = unsafe { tables.settle_ctx(2, backing.lists_ptr()) };
     assert_eq!(sel.count, 2);
     assert_eq!(
         sel.keys_of(0, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),

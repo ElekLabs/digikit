@@ -16,7 +16,7 @@ fn a_machine_whose_voice_owner_is_down_but_on_the_card_passes_the_live_check() {
             let rec = boot_record(&[LFO_SHAPE.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
             rt.boot(&rec);
-            assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
+            assert_eq!(crate::boot::rows().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
             assert_eq!(

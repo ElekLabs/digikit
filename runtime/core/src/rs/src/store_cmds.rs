@@ -458,12 +458,10 @@ pub(crate) unsafe fn cmd_select(seq: u32, body: *const u8, blen: usize) -> i32 {
         return reply(CMD_SELECT, seq, E_INUSE, 0);
     }
     let n = *body as usize;
-    if n > dkrt_sdk::SEL_V1_PATHS {
+    if n > dkrt_sdk::SEL_CEIL {
         return reply(CMD_SELECT, seq, dkrt_sdk::E_SEL_COUNT, 0);
     }
-    // static, not on the MIDI task's stack (the record is about 450 bytes)
-    let sel = &mut *addr_of_mut!(SELBUF);
-    *sel = core::mem::zeroed();
+    let mut draft = selection::SelectionDraft::begin(0);
     let mut at = 1usize;
     let mut k = 0usize;
     while k < n {
@@ -477,10 +475,8 @@ pub(crate) unsafe fn cmd_select(seq: u32, body: *const u8, blen: usize) -> i32 {
         if len >= dkrt_sdk::SEL_PATH {
             return reply(CMD_SELECT, seq, dkrt_sdk::E_SEL_PATH, 0);
         }
-        let mut i = 0;
-        while i < len {
-            sel.paths[k][i] = *body.add(at + i);
-            i += 1;
+        if let Err(e) = draft.add(core::slice::from_raw_parts(body.add(at), len)) {
+            return reply(CMD_SELECT, seq, e, 0);
         }
         at += len + 1;
         k += 1;
@@ -488,12 +484,8 @@ pub(crate) unsafe fn cmd_select(seq: u32, body: *const u8, blen: usize) -> i32 {
     if at != blen {
         return reply(CMD_SELECT, seq, E_MSG, 0);
     }
-    sel.count = n as u32;
-    let r = selection::selection_set(sel);
-    reply(CMD_SELECT, seq, r, 0)
+    reply(CMD_SELECT, seq, draft.commit(None), 0)
 }
-
-pub(crate) static mut SELBUF: dkrt_sdk::DkrtSelection = dkrt_sdk::DkrtSelection { count: 0, flags: 0, paths: [[0; dkrt_sdk::SEL_PATH]; dkrt_sdk::SEL_V1_PATHS] };
 
 pub(crate) unsafe fn h_select(seq: u32, _buf: *mut u8, body: *const u8, blen: usize) -> i32 {
     cmd_select(seq, body, blen)

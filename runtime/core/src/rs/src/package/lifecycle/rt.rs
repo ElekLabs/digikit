@@ -10,9 +10,11 @@ use crate::package::handlers::ServiceTable;
 use crate::package::loader::{Images, Loader, PhaseKind, ProcessorEvent, Registry};
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
+use dkrt_abi::boot_path::path_hash;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
+use dkrt_abi::state::{path_leaf, BootRows};
 use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_fit::ledger::Owner;
 use dkrt_lifecycle::{
@@ -233,9 +235,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         self.enter_op(op);
         let init = self.init(&paths, count);
         self.session.begin_boot(count);
-        for k in 0..count {
-            crate::package::resident::boot::note_boot_path(k, rec.paths[k].as_ptr());
-        }
         let mut roots = [PackageId(0); dkrt_abi::REC_MAX];
         let mut n = 0;
         for k in 0..count.min(REC_CEIL) {
@@ -272,8 +271,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 }
             }
         }
-        let codes = self.report_boot(rec, report);
-        self.keep_refusals(rec, &codes);
+        let rows = self.report_boot(rec, report);
+        self.keep_rows(rec, &rows);
         crate::package::boot_idx::set(u32::MAX);
         self.leave_op();
     }
@@ -315,14 +314,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         )
     }
 
-    /// The boot record and the log from what the manager did. The load status of each module of the selection, by selection index.
+    /// The log and the counters from what the manager did, and the boot report's rows: one per module of the selection, by selection index, which the modules' records take
+    /// afterwards (`keep_rows`). The modules have no records of their own to hold a row until they are loaded, so the loop keeps PLANNED and INIT in these.
     #[inline(never)]
     unsafe fn report_boot(
         &mut self,
         rec: &Record,
         report: Result<OperationReport, LifecycleError>,
-    ) -> [i32; BOOT_ROWS] {
-        let mut codes = [OK; BOOT_ROWS];
+    ) -> BootRows {
+        let mut rows = BootRows::new();
         let count = (rec.count as usize).min(BOOT_ROWS);
         let empty = OperationReport::default();
         let (report, failed) = match &report {
@@ -392,14 +392,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             if let Some(why) = refusal(PackageId(k as u8)) {
                 verdicts[k] = self.verdict_of(PackageId(k as u8), &why);
             }
-            crate::package::resident::boot::states().planned(k, verdicts[k]);
+            if let Some(row) = rows.row_mut(k) {
+                row.set_boot_path(path_hash(rec.paths[k].as_ptr()));
+            }
+            rows.planned(k, verdicts[k]);
         }
         for k in 0..count {
             let id = PackageId(k as u8);
             let res = if let Verdict::Refused(why) = verdicts[k] {
                 why.code()
             } else {
-                crate::package::resident::boot::states().init(k);
+                rows.init(k);
                 let res = if let Some(e) = failed {
                     code_of(&e)
                 } else if up(id) {
@@ -413,7 +416,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 } else {
                     E_NOT_FOUND
                 };
-                crate::package::resident::boot::states().finished(k, res);
+                rows.finished(k, res);
                 res
             };
             let missing = if res == E_IMPORT {
@@ -421,7 +424,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             } else {
                 [0u8; NEEDS_LEN]
             };
-            codes[k] = res;
+            if let Some(row) = rows.row_mut(k) {
+                row.set_result(res);
+                if res == E_IMPORT && missing[0] != 0 {
+                    row.set_needs(&missing);
+                }
+                row.set_name(path_leaf(rec.paths[k].as_ptr()));
+            }
             crate::package::resident::boot::report_module(
                 k,
                 rec.paths[k].as_ptr(),
@@ -430,20 +439,19 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 &l.captured_name(k),
             );
         }
-        codes
+        rows
     }
 
-    /// The pass after the boot's report: each selected module that did not load keeps what its refusal left in an image-less record (`Loader::keep_refusal`). Done once the loop is over,
-    /// so the small blocks do not sit between the modules' own in the arena. A module the arena has no room for here keeps its load status in the boot record and loses the
-    /// detail, with a lifecycle event of its place step.
-    unsafe fn keep_refusals(&mut self, rec: &Record, codes: &[i32; BOOT_ROWS]) {
+    /// The pass after the boot's report: each module of the selection gets its row in its record (`Loader::keep_row`): a loaded module's own, the image-less record of one that
+    /// did not load. Done once the loop is over, so the small blocks do not sit between the modules' own in the arena. A module the arena has no room for here shows FAILED with
+    /// `E_NOMEM` (`LoadsView`) and keeps its own load status in the log only, with a lifecycle event of its place step.
+    unsafe fn keep_rows(&mut self, rec: &Record, rows: &BootRows) {
         let count = (rec.count as usize).min(BOOT_ROWS).min(REC_CEIL);
         for k in 0..count {
-            let staged = self.session.take_refusal(k);
-            if codes[k] == OK || codes[k] == LOADING {
+            let Some(row) = rows.row(k) else {
                 continue;
-            }
-            if self.loader().keep_refusal(k, staged.with_code(codes[k])) != OK {
+            };
+            if self.loader().keep_row(k, row) != OK {
                 let op = self.loader().op();
                 super::trace::emit(
                     op,
@@ -851,7 +859,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 let quiesced = self.loader().reload_quiesce(rec);
                 // a take-down that waits for a task to park (`Down::Busy`) keeps the job in `Reclaiming`: the event comes again on a later pass
                 if matches!(quiesced, OK | E_NOT_FOUND)
-                    && !crate::package::resident::state::menus_held(rec)
+                    && !crate::package::records::menus_held(rec)
                     && self.loader().package_retire_ready(id)
                     && matches!(self.take_down_dsp(rec), Down::Done(true))
                 {

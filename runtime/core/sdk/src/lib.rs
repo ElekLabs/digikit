@@ -97,6 +97,8 @@ mod mailbox;
 mod result_text;
 /// The selection record.
 pub mod sel;
+/// The tail file of a selection longer than the record holds.
+pub mod sel_tail;
 #[cfg(test)]
 mod tests;
 
