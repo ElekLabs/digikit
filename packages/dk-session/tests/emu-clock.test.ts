@@ -4,6 +4,7 @@ import {
   bootProgress,
   emulatedClock,
   emulatedProbe,
+  framesOf,
   guardProgress,
   poll,
   steppedClock,
@@ -256,7 +257,7 @@ test('guardProgress: a run that resolves returns its value and leaves no timer',
     const value = await guardProgress(
       async () => ({ elapsed: 0 }),
       async () => 42,
-      5000,
+      { hangMs: 5000 },
     );
     assert.equal(value, 42);
     assert.equal(vi.getTimerCount(), 0);
@@ -275,4 +276,42 @@ test('guardProgress: a run that fails with its own error keeps that error', asyn
     ),
     /rpc refused/,
   );
+});
+
+test('guardProgress: a status that never answers while the run resolves leaves no timer', async () => {
+  vi.useFakeTimers();
+  try {
+    let resolve!: (v: number) => void;
+    const run = new Promise<number>((r) => (resolve = r));
+    const guarded = guardProgress(
+      () => new Promise<never>(() => {}),
+      () => run,
+      { hangMs: 5000 },
+    );
+    await vi.advanceTimersByTimeAsync(2500); // the watch has asked for a status that never comes
+    resolve(7);
+    assert.equal(await guarded, 7);
+    assert.equal(vi.getTimerCount(), 0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('guardProgress: a stall cancels the job; the DSP frame measure sees a halted DSP behind a running ColdFire', async () => {
+  vi.useFakeTimers();
+  try {
+    let icount = 0;
+    let cancelled = 0;
+    const guarded = guardProgress(
+      async () => ({ cf: { icount: (icount += 1000) }, dsp_frames: 5 }),
+      () => new Promise<never>(() => {}),
+      { hangMs: 5000, measure: framesOf, cancel: async () => void (cancelled += 1) },
+    );
+    const failed = assert.rejects(guarded, /no progress/);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await failed;
+    assert.equal(cancelled, 1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

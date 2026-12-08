@@ -3,7 +3,7 @@
 // reply without `elapsed` falls back to the DSP frame counter (1500 frames a second). The ColdFire runs whenever the daemon runs, so the clock
 // still rises after a deliberate DSP stop and a wait ends by emulated time instead of hanging.
 import type { EmulatedProbe } from './dkupload-core.ts';
-import { guardProgress } from './progress-guard.ts';
+import { guardProgress, type GuardOptions } from './progress-guard.ts';
 import { DEFAULT_HANG_MS, EMULATED_POLL_MS, type Clock } from './waits.ts';
 
 /** Base-rate instructions per emulated ms (132 M a second): the unit of the daemon's `elapsed` on every device. */
@@ -35,7 +35,7 @@ export interface ProgressStatus {
   cf?: object | null;
 }
 
-export type EmuStatus = ProgressStatus & { audio?: unknown; elapsed?: unknown; mode?: string };
+export type EmuStatus = ProgressStatus & { audio?: unknown; elapsed?: unknown; mode?: string; dsp_frames?: unknown };
 
 /** A job (cold boot, card load, stepping or `firmware.load`) is running: the emulated clock may stand still while it does. */
 export function isLoading(status: ProgressStatus | undefined): boolean {
@@ -167,17 +167,19 @@ export interface StepLimit {
 /** `hangMs`: wall ms the emulator may show no progress (emulated ms, instruction count, epoch all unchanged) before a step fails. */
 export interface SteppedClockOptions {
   hangMs?: number;
+  /** Ends the daemon job (`job.cancel`) when a step fails for no progress, so the caller sees the stall and no BUSY after it. */
+  cancel?: () => Promise<unknown>;
 }
 
 async function stepEmulated(
   status: () => Promise<EmuStatus>,
   step: (instructions: number, limit: StepLimit) => Promise<unknown>,
   ms: number,
-  hangMs: number,
+  guard: GuardOptions,
 ): Promise<void> {
   for (let left = ms; left > 0; left -= STEP_CHUNK_MS) {
     const instructions = Math.ceil(Math.min(left, STEP_CHUNK_MS) * INSNS_PER_MS);
-    await guardProgress(status, () => step(instructions, {}), hangMs);
+    await guardProgress(status, () => step(instructions, {}), guard);
   }
 }
 
@@ -190,13 +192,13 @@ async function stepEmulated(
 export function steppedClock(
   status: () => Promise<EmuStatus>,
   step: (instructions: number, limit: StepLimit) => Promise<unknown>,
-  { hangMs = DEFAULT_HANG_MS }: SteppedClockOptions = {},
+  { hangMs = DEFAULT_HANG_MS, cancel }: SteppedClockOptions = {},
 ): Clock {
   const base = emulatedClock(status);
   return {
     ...base,
-    pause: (ms) => stepEmulated(status, step, ms, hangMs),
-    pauseEmulated: (ms) => stepEmulated(status, step, ms, hangMs),
+    pause: (ms) => stepEmulated(status, step, ms, { hangMs, cancel }),
+    pauseEmulated: (ms) => stepEmulated(status, step, ms, { hangMs, cancel }),
   };
 }
 

@@ -17,7 +17,7 @@ import {
   type LedsResult,
   type StatusResult,
 } from '@digi/control-client';
-import { guardProgress, type EmuStatus } from '@digi/dk-session';
+import { framesOf, guardProgress, type EmuStatus } from '@digi/dk-session';
 import {
   coreLibEnv,
   coupledEnv,
@@ -229,23 +229,34 @@ export async function withinRuntimeDeadline<T>(deadline: number, operation: () =
  */
 export const PROGRESS_HANG_S = Number(process.env.DIGI_PROGRESS_HANG_S ?? 30);
 
-type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'status'>;
+type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'status' | 'call'>;
 
-const guarded = <T>(client: Pick<StepClient, 'status'>, run: () => Promise<T>) =>
-  guardProgress(() => client.status() as unknown as Promise<EmuStatus>, run, PROGRESS_HANG_S * 1000);
+const guarded = <T>(client: StepClient, run: () => Promise<T>, measure?: (status: EmuStatus) => string) =>
+  guardProgress(() => client.status() as unknown as Promise<EmuStatus>, run, {
+    hangMs: PROGRESS_HANG_S * 1000,
+    measure,
+    cancel: () => client.call('job.cancel'),
+  });
+
+/** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
+export const cancelJob = (client: Pick<StepClient, 'call'>) => () => client.call('job.cancel');
 
 /** Step `instructions` and return the daemon's reply; fails only when the emulator makes no progress for PROGRESS_HANG_S. */
 export function stepWithProgress(client: StepClient, instructions: number): Promise<Record<string, unknown>> {
   return guarded(client, () => client.step(Math.floor(instructions)));
 }
 
-/** Run to the absolute DSP frame `target`, failing only on no progress like `stepWithProgress`. `now` reads the current DSP frame. */
+/**
+ * Run to the absolute DSP frame `target`, failing only on no progress like `stepWithProgress`. `now` reads the current DSP frame. The daemon stops
+ * a `run_until` only at its target (one condition, no elapsed cap beside frames), so the guard's measure is the frame count (`status.dsp_frames`,
+ * the count the job compares): with a halted DSP the ColdFire still runs, and the wait fails after PROGRESS_HANG_S instead of hanging.
+ */
 export async function runUntilFramesWithProgress(
   client: StepClient,
   now: () => Promise<number>,
   target: number,
 ): Promise<void> {
-  if ((await now()) < target) await guarded(client, () => client.runUntil({ frames: target }));
+  if ((await now()) < target) await guarded(client, () => client.runUntil({ frames: target }), framesOf);
 }
 
 export class Session {

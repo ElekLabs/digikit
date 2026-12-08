@@ -4,7 +4,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DkSession, EmuUsbTransport, frame, parseReply, steppedClock } from '@digi/dk-session';
 import { RpcError } from '@digi/control-client';
-import { PROGRESS_HANG_S, resolveInputs, stepWithProgress, type Device, type Session } from '@digi/test-support';
+import { cancelJob, PROGRESS_HANG_S, resolveInputs, stepWithProgress, type Device, type Session } from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
 import { runtimeRig } from './rig/runtime-rig.ts';
@@ -426,7 +426,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       const clock = steppedClock(
         () => runtime.session.status(),
         (instructions, limit) => runtime.session.client.call('step', { instructions, ...limit }),
-        { hangMs: PROGRESS_HANG_S * 1000 },
+        { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(runtime.session.client) },
       );
       stepping = { dk: new DkSession(transport, { timeoutMs: 60_000, clock }), transport };
       return stepping.dk;

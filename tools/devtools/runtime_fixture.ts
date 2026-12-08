@@ -28,7 +28,7 @@ import {
 } from '../../packages/test-support/src/firmware-inputs.ts';
 import { DkSession, EmuUsbTransport, steppedClock } from '../../packages/dk-session/src/index.ts';
 import { cloneFile } from '../../packages/test-support/src/clone.ts';
-import { MS, PROGRESS_HANG_S, Session, stepWithProgress } from '../../packages/test-support/src/session.ts';
+import { cancelJob, MS, PROGRESS_HANG_S, Session, stepWithProgress } from '../../packages/test-support/src/session.ts';
 
 const FIRMWARE: Record<Device, string> = { dt2: '1.17', dn2: '1.12' };
 
@@ -137,7 +137,7 @@ try {
       clock: steppedClock(
         () => session!.status() as never,
         (instructions, limit) => session!.client.step(instructions, limit),
-        { hangMs: PROGRESS_HANG_S * 1000 },
+        { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(session!.client) },
       ),
     });
     await stepSeconds(15);

@@ -9,7 +9,7 @@ import {
   type EmuStatus,
   type PollOptions,
 } from '@digi/dk-session';
-import { PROGRESS_HANG_S, type Session } from './session.ts';
+import { cancelJob, PROGRESS_HANG_S, type Session } from './session.ts';
 
 export type { Clock };
 
@@ -57,7 +57,10 @@ export function elapsedStep(session: Pick<Session, 'status' | 'client'>) {
  */
 export function emulatorClock(session: Pick<Session, 'status' | 'client'>): Clock {
   const free = freeClock(session);
-  const stepped = steppedClock(readStatus(session), elapsedStep(session), { hangMs: PROGRESS_HANG_S * 1000 });
+  const stepped = steppedClock(readStatus(session), elapsedStep(session), {
+    hangMs: PROGRESS_HANG_S * 1000,
+    cancel: cancelJob(session.client),
+  });
   return {
     now: () => free.now(),
     pause: async (ms) => {

@@ -1,5 +1,5 @@
 import { DkSession, EmuUsbTransport, steppedClock } from '@digi/dk-session';
-import { PROGRESS_HANG_S, withinRuntimeDeadline } from '@digi/test-support';
+import { cancelJob, PROGRESS_HANG_S, withinRuntimeDeadline } from '@digi/test-support';
 import { type PatchedSession } from '../test-runtime.ts';
 
 /**
@@ -27,7 +27,7 @@ export async function withPausedFxProtocol<T>(
     clock: steppedClock(
       () => call(() => runtime.session.status()),
       (instructions, limit) => guarded('step', { instructions, ...limit }),
-      { hangMs: PROGRESS_HANG_S * 1000 },
+      { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(runtime.session.client) },
     ),
   });
   try {

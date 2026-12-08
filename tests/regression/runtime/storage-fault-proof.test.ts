@@ -57,6 +57,13 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
       if (stopped) throw new Error('storage observer proof has stopped');
       return reply;
     };
+    // The step the proof refuses once stopped; bounded by progress (`stepWithProgress`), not by wall time.
+    const step = async (instructions: number) => {
+      if (stopped || !session) throw new Error('storage observer proof has stopped/not started');
+      const reply = await stepWithProgress(session.client, instructions);
+      if (stopped) throw new Error('storage observer proof has stopped');
+      return reply;
+    };
     const readLatch = async () => {
       const { value } = await rpc<{ value: number | null }>('mem.cf.peek', { addr: latch });
       expect(value).not.toBeNull();
@@ -193,7 +200,7 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
           await rpc('mem.cf.poke', { addr: latch, value: mask });
           expect(await readLatch()).toBe(mask);
           const before = await session.status();
-          const stepped = await stepWithProgress(session.client, 1_000_000);
+          const stepped = await step(1_000_000);
           const after = await session.status();
           if (typeof before.elapsed !== 'number' || typeof after.elapsed !== 'number')
             throw new Error('CF progress requires numeric status.elapsed');
