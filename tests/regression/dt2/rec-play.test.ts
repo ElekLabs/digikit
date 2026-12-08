@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { golden } from '@digi/test-support';
+import { golden, stepWithProgress } from '@digi/test-support';
 import { armFreeRegionGuard, expectNoGuardHits } from '../free-region-guard.ts';
 import { withSession } from '../session-handle.ts';
 
@@ -32,7 +32,7 @@ describe('dt2 rec-play', () => {
     const advance = async (to: number) => {
       while (at < to) {
         const n = Math.min(to - at, MAX_STEP);
-        await c.step(n, { timeout_wall_s: 300 });
+        await stepWithProgress(c, n);
         at += n;
       }
     };

@@ -38,11 +38,18 @@ interface Pending {
 export interface ConnectOptions {
   /** Abort socket connection and the hello handshake. */
   signal?: AbortSignal;
+  /** The control socket path; `connect` sets it. */
+  path?: string;
   /** Most events kept for `events()`; the oldest are dropped past this. Default 10000. */
   maxBufferedEvents?: number;
 }
 
-/** One connection to an emulator. Requests may overlap; replies are matched by id. */
+/**
+ * One connection to an emulator. Requests may overlap on the client side and replies are matched by id, but the daemon serves a connection's
+ * requests one at a time: it reads the next line only after it has answered the previous one. A `status` sent behind a running `step` is
+ * answered when the step ends (measured: 46 s behind a 15 emulated s step at host load 20, 15 ms on a second connection). `watch` is that
+ * second connection, for what must be answered while a job runs: progress reads and `job.cancel`.
+ */
 export class Client {
   #socket: net.Socket;
   #nextId = 1;
@@ -52,12 +59,15 @@ export class Client {
   #waiter: (() => void) | null = null;
   #closed: Error | null = null;
   #max: number;
+  #path: string | undefined;
+  #watch: Promise<Client> | undefined;
   /** Events dropped because the buffer was full. */
   dropped = 0;
 
   constructor(socket: net.Socket, options: ConnectOptions = {}) {
     this.#socket = socket;
     this.#max = options.maxBufferedEvents ?? 10000;
+    this.#path = options.path;
     socket.setEncoding('utf8');
     socket.on('data', (chunk: string) => this.#onData(chunk));
     socket.on('close', () => this.#onClose(new Error('emulator closed the connection')));
@@ -101,6 +111,7 @@ export class Client {
   #onClose(err: Error): void {
     if (this.#closed) return;
     this.#closed = err;
+    this.#closeSide();
     for (const p of this.#pending.values()) p.reject(err);
     this.#pending.clear();
     this.#wake();
@@ -235,8 +246,48 @@ export class Client {
     return this.call('quit');
   }
 
-  /** Close the socket (does not stop the daemon). */
+  /** `status` over the watch connection: answered during a `step` or `run_until` on this one. */
+  watchStatus(): Promise<StatusResult> {
+    return this.#onSide((side) => side.status());
+  }
+
+  /** `job.cancel` over the watch connection: it ends a job whose reply this connection is still waiting for. */
+  cancelJob(): Promise<unknown> {
+    return this.#onSide((side) => side.call('job.cancel'));
+  }
+
+  /**
+   * The one place of the watch connection's lifecycle. It is opened on first use, dropped when a call on it fails (the next call opens
+   * it again), and closed with this client, whichever way this one closes. After that, no call opens a socket.
+   */
+  async #onSide<T>(use: (side: Client) => Promise<T>): Promise<T> {
+    if (this.#closed) throw this.#closed;
+    const path = this.#path;
+    if (!path) throw new Error('this client has no socket path for a watch connection');
+    const opening = (this.#watch ??= connect(path));
+    try {
+      const side = await opening;
+      if (this.#closed) {
+        side.close();
+        throw this.#closed;
+      }
+      return await use(side);
+    } catch (error) {
+      if (this.#watch === opening) this.#watch = undefined;
+      void opening.then((side) => side.close()).catch(() => {});
+      throw error;
+    }
+  }
+
+  #closeSide(): void {
+    const opening = this.#watch;
+    this.#watch = undefined;
+    void opening?.then((side) => side.close()).catch(() => {});
+  }
+
+  /** Close the socket and the watch connection (does not stop the daemon). */
   close(): void {
+    this.#onClose(new Error('client closed'));
     this.#socket.destroy();
   }
 }
@@ -252,7 +303,7 @@ export function connect(socketPath: string, options: ConnectOptions = {}): Promi
     socket.once('error', reject);
     socket.once('connect', () => {
       socket.off('error', reject);
-      const client = new Client(socket, options);
+      const client = new Client(socket, { ...options, path: socketPath });
       client.hello().then(
         () => resolve(client),
         (err) => {

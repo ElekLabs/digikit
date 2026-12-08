@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { encoder, repoRoot, resolveInputs } from '@digi/test-support';
+import { encoder, repoRoot, resolveInputs, stepWithProgress } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { withSession } from '../session-handle.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
@@ -156,6 +156,13 @@ describe.skipIf(!enabled).each([
       if (stopped) throw new Error('stereo proof has stopped');
       return bounded(session.client.call<T>(method, params), ms, method);
     };
+    // A step the proof refuses once stopped; the step itself is bounded by progress (`stepWithProgress`), the outer bound is the test's own limit.
+    const step = async (instructions: number) => {
+      if (stopped) throw new Error('stereo proof has stopped');
+      const reply = await stepWithProgress(session.client, instructions);
+      if (stopped) throw new Error('stereo proof has stopped');
+      return reply;
+    };
     const capture = async (name: string, observe?: () => Promise<Record<string, number>>) => {
       await rpc('run.mode', { mode: 'paused' });
       const before = await rpc<{ elapsed: number }>('status');
@@ -231,13 +238,13 @@ describe.skipIf(!enabled).each([
           events: relativeEvents.map((event) => ({ ...event, at_instr: before.elapsed + event.at_instr })),
         });
         if (routeSwitch) {
-          await rpc('step', { instructions: 13_200_000, timeout_wall_s: 120 }, 125000);
+          await step(13_200_000);
           await routeSnapshot('early-held', 0);
-          await rpc('step', { instructions: 38_280_000, timeout_wall_s: 120 }, 125000);
+          await step(38_280_000);
           await routeSnapshot('pre-ui', 0, '039f96545eccf5a476a4771d454015cbdc5fe797097b0d59871a3520f41696c6');
-          await rpc('step', { instructions: 14_520_000, timeout_wall_s: 120 }, 125000);
+          await step(14_520_000);
           await routeSnapshot('post-ui', 1, 'bd26a17708dd86afbc3a5e602a5ac5090454ae5edc4ac84d0ff5ab8f75fd5446');
-          await rpc('step', { instructions: 39_600_000, timeout_wall_s: 120 }, 125000);
+          await step(39_600_000);
           await routeSnapshot('end-held', 1);
           if (observe) {
             const pre = phases[1]!.diagnostic!;
@@ -252,7 +259,7 @@ describe.skipIf(!enabled).each([
             expect(end.uy_shadow_calls).toBeGreaterThan(post.uy_shadow_calls!);
           }
         } else {
-          await rpc('step', { instructions: total, timeout_wall_s: 120 }, 125000);
+          await step(total);
         }
         await rpc('run.mode', { mode: 'paused' });
       } finally {
