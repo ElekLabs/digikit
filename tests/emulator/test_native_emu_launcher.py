@@ -94,7 +94,9 @@ def test_fast_regions_follow_the_firmware_hash(monkeypatch, tmp_path):
 def _build_run_setup(monkeypatch):
     scope = launcher()
     monkeypatch.setenv("DIGI_EMU_PGO", "0")
-    monkeypatch.setenv("DIGI_QOS", "full")  # no taskpolicy prefix on the recorded commands
+    monkeypatch.setenv(
+        "DIGI_QOS", "full"
+    )  # no taskpolicy prefix on the recorded commands
     calls = []
 
     def run(command, **_kwargs):
