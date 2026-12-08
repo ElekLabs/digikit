@@ -378,7 +378,8 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   // A source file that feeds only committed objects, none of which differs from the base, selects none (object-feeds.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
   const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f));
-  const gated = objectGated(candidates, feedsOf(root, candidates), new Set(selectable));
+  const feeds = feedsOf(root, candidates);
+  const gated = objectGated(candidates, feeds, new Set(selectable));
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
   for (const { file, objects } of gated.unchanged)
@@ -387,7 +388,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const changed = selectable.filter((f) => !unchangedFeeds.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
-  const area = areaSelection(projects, changed);
+  const area = areaSelection(projects, changed, undefined, { feeds, differs: new Set(selectable) });
   if (area.unclassified.length) {
     console.error(
       `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
