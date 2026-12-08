@@ -11315,31 +11315,31 @@
    "type": "cf.32"
   },
   {
-   "addend": 80,
+   "addend": 48,
    "offset": 22,
    "section": ".text._RNvMs0_NtCs9bHEvZ9H2Gr_8dkrt_abi4linkNtB5_8Sequence3new",
-   "symbol": ".sec..rodata.global.1a",
+   "symbol": ".sec..rodata.global.1b",
    "type": "cf.32"
   },
   {
-   "addend": 84,
+   "addend": 52,
    "offset": 28,
    "section": ".text._RNvMs0_NtCs9bHEvZ9H2Gr_8dkrt_abi4linkNtB5_8Sequence3new",
-   "symbol": ".sec..rodata.global.1a",
+   "symbol": ".sec..rodata.global.1b",
    "type": "cf.32"
   },
   {
-   "addend": 92,
+   "addend": 60,
    "offset": 34,
    "section": ".text._RNvMs0_NtCs9bHEvZ9H2Gr_8dkrt_abi4linkNtB5_8Sequence3new",
-   "symbol": ".sec..rodata.global.1a",
+   "symbol": ".sec..rodata.global.1b",
    "type": "cf.32"
   },
   {
-   "addend": 88,
+   "addend": 56,
    "offset": 46,
    "section": ".text._RNvMs0_NtCs9bHEvZ9H2Gr_8dkrt_abi4linkNtB5_8Sequence3new",
-   "symbol": ".sec..rodata.global.1a",
+   "symbol": ".sec..rodata.global.1b",
    "type": "cf.32"
   },
   {
@@ -11358,14 +11358,14 @@
   },
   {
    "addend": 48,
-   "offset": 92,
+   "offset": 108,
    "section": ".text._RNvMs0_NtCs9bHEvZ9H2Gr_8dkrt_abi7serviceNtB5_9SettleCtx7keys_of",
    "symbol": ".sec..rodata.global.11",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 106,
+   "offset": 122,
    "section": ".text._RNvMs0_NtCs9bHEvZ9H2Gr_8dkrt_abi7serviceNtB5_9SettleCtx7keys_of",
    "symbol": "_RNvNtNtCs6uNbiqmv1Ak_4core5slice5index16slice_index_fail",
    "type": "cf.32"
@@ -12641,7 +12641,7 @@
   },
   {
    "align": 2,
-   "hex": "2f2f00044eb9000000002040588f4aa80004660e4aa803c857c044807201c0814e75420060f6",
+   "hex": "2f2f00044eb9000000002040588f4aa80004660e4aa8005857c044807201c0814e75420060f6",
    "kind": "text",
    "name": ".text._RINvNtNtCs13FY1hPkCaU_17dkrt_svc_machines3dsp11placeholder11loader_idleNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "size": 38
@@ -14215,18 +14215,18 @@
    "size": 56
   },
   {
-   "align": 1,
-   "hex": "6d616368696e655f766965776120706172616d6574657220686173206f6e6520616374696f6e206174206d6f7374",
+   "align": 16,
+   "hex": "6d616368696e655f766965776120706172616d6574657220686173206f6e6520616374696f6e206174206d6f737400000000000000000000000000000000",
    "kind": "data",
    "name": ".rodata.global.1b",
-   "size": 46
+   "size": 62
   },
   {
    "align": 16,
-   "hex": "00000000000000710000007500000001000000720000007600000002000000730000007773616d65206d616368696e65206b657920617320616e206561726c696572206d616368696e650000000000000000000000000000000000000000",
+   "hex": "00000000000000710000007500000001000000720000007600000002000000730000007773616d65206d616368696e65206b657920617320616e206561726c696572206d616368696e65",
    "kind": "data",
    "name": ".rodata.global.1a",
-   "size": 94
+   "size": 74
   },
   {
    "align": 8,
@@ -14265,7 +14265,7 @@
   },
   {
    "align": 2,
-   "hex": "2d166686",
+   "hex": "86c02de5",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -15630,10 +15630,10 @@
   },
   {
    "align": 2,
-   "hex": "2f032f02202f0010242f00147207b280655c263c000000844c030800206f000c41f008042008d083600441e8002cb088673c4a886742222800084a8167ecb49066e8262f0018b6a8000466de200806800000000c7408b4816418487900000000487800082f0142a74eb90000000042817002241f261f4e752208700260f4",
+   "hex": "2f032f02206f000c202f0010242f0014b0a80008641c223c000000844c01080020680004d1c07003762c4c030800d088600c4280307c000260ee41e8002cb1c0673c4a886742222800084a8167ecb49066e8262f0018b6a8000466de200806800000000c7408b4816418487900000000487800082f0142a74eb90000000042817002241f261f4e752208700260f4",
    "kind": "text",
    "name": ".text._RNvMs0_NtCs9bHEvZ9H2Gr_8dkrt_abi7serviceNtB5_9SettleCtx7keys_of",
-   "size": 126
+   "size": 142
   },
   {
    "align": 2,
@@ -16091,7 +16091,7 @@
    "size": 24
   }
  ],
- "source_sha256": "c82e21ea0f4b70e79d530bfb7e920ad8c1c181218a0d231dfa776239ec9fa056",
+ "source_sha256": "d011a788da7e7c6a9ab8f7d8d167b4efdca3dbf9ab9fb661c0787ebc3c6d8f5f",
  "symbols": [
   {
    "global": false,
@@ -20134,8 +20134,8 @@
  ],
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_machine_add dk_machine_add_page dk_machine_page_add_param dk_machine_page_bind dk_machine_page_bind_local dk_machine_page_set_canvas dk_machine_param_get dk_machine_param_on_click dk_machine_param_set dk_machine_param_set_glyph dk_machine_param_set_latched dk_machine_param_set_range dk_module dk_svc_abi dks_list_getter dks_native_code dks_native_descriptor dks_native_draw dks_native_overlay dks_native_page_count dks_page_key dks_page_turn mf_key_hook mf_turn_hook",
-  "instructions_redecoded": "21005",
-  "isa_check": "31b064a934fbbe161631fadbdd271b085a82415050f52b16c58b80bb9c5307cf",
+  "instructions_redecoded": "21010",
+  "isa_check": "1f754fd8c11fae277de67c3b9001eca8d5d6db2af37422a8a169710bfb9141c7",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",
