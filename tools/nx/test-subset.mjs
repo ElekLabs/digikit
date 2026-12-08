@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
-import { budget, startAtOnce, workCores } from './resources.mjs';
+import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
@@ -105,8 +105,11 @@ export const modeSummary = (tests, work = workCores()) => {
   return { count, cores: b.budget, slots: b.tasks, once: startAtOnce(count, b.budget, b.tasks) };
 };
 
-// The `run-many` calls for the selection. One call when the cross product of its projects and targets is exact (a project that does not
-// have a target is skipped by Nx); else one call per target.
+// The `run-many` calls for the selection, as few as the task set allows. A call runs the cross product of its projects and targets (a
+// project that does not have a target is skipped by Nx), so one call holds every target whose product with the call's projects is exact
+// (the product is then exact, however many targets share the call). A target that another, unselected project also defines
+// (a generic name such as `test-device--dn2`) gets its own call limited to its selected projects. Per-file device halves have unique
+// names, so a device selection is one call and Nx runs its halves in parallel.
 // The smoke set runs cached like every other selected task: the undeclared-artifact guard, the rig preflight, the read audit and the
 // weekly full CI run catch key gaps, so an uncached smoke run (about an hour per gate) buys too little. `test:full` still runs uncached.
 export const invocations = (all, projects) => cachedInvocations(all, projects);
@@ -114,13 +117,33 @@ const cachedInvocations = (pairs, projects) => {
   if (!pairs.length) return [];
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
   const wanted = new Set(pairs.map((p) => `${p.project}:${p.target}`));
-  const names = [...new Set(pairs.map((p) => p.project))];
   const targets = [...new Set(pairs.map((p) => p.target))];
-  const exact = names.every((n) => targets.every((t) => !have.get(n)?.has(t) || wanted.has(`${n}:${t}`)));
+  const selectedFor = (t) => [...new Set(pairs.filter((p) => p.target === t).map((p) => p.project))];
   const call = (ts, ns) => ['run-many', '-t', ts.join(','), '-p', ns.join(',')];
-  if (exact) return [call(targets, names)];
-  return targets.map((t) => call([t], [...new Set(pairs.filter((p) => p.target === t).map((p) => p.project))]));
+  // Drop targets from the shared call until its product is exact: a target that a project of the call defines without selecting it.
+  let together = targets;
+  const namesOf = (ts) => [...new Set(ts.flatMap(selectedFor))];
+  for (;;) {
+    const names = namesOf(together);
+    const bad = together.find((t) => names.some((n) => have.get(n)?.has(t) && !wanted.has(`${n}:${t}`)));
+    if (bad === undefined) break;
+    together = together.filter((t) => t !== bad);
+  }
+  const calls = [];
+  if (together.length) calls.push(call(together, namesOf(together)));
+  for (const t of targets.filter((x) => !together.includes(x))) calls.push(call([t], selectedFor(t)));
+  return calls;
 };
+
+// The task ids of a graph that are not the selection, and the selected ones the graph lacks: `invocations` must run exactly `pairs`.
+export const taskListProblems = (taskIds, pairs) => {
+  const got = new Set(taskIds);
+  const want = new Set(pairs.map((p) => `${p.project}:${p.target}`));
+  return { extra: [...got].filter((id) => !want.has(id)), missing: [...want].filter((id) => !got.has(id)) };
+};
+
+// `--parallel` for the calls of a run that starts emulators (resources.mjs deviceParallel).
+export const withParallel = (calls, n) => calls.map((c) => [...c, `--parallel=${n}`]);
 
 // The `{ project, target }` pairs of the dependency closure that a selection needs built first: `taskIds` (`project:target`, as the task graph
 // of the selection's calls names them) minus the selected pairs themselves. A task whose target its project does not define (a configuration
@@ -629,7 +652,44 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     calls = invocations(deps, projects);
     console.log(`test:subset: prebuild: ${deps.length} dependency tasks of the selection in ${calls.length} Nx runs`);
     if (!deps.length) process.exit(0);
-  } else if (excludeDeps) calls = excludingDependencies(invocations(withSmokeHalves(pairs, projects), projects));
+  } else {
+    // The selection `calls` must run, and nothing else: the task list of the calls (dependencies excluded) is compared with it before
+    // any device work starts (a shared target name matching an unselected project would run its tests too).
+    const ran = excludeDeps ? withSmokeHalves(pairs, projects) : pairs;
+    const own = invocations(ran, projects);
+    if (run) {
+      const ids = [];
+      own.forEach((c, i) => {
+        const file = resolve(
+          root,
+          process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset',
+          `tasks-${process.pid}-${i}.json`,
+        );
+        const done = spawnSync('node', ['tools/nx/nx.mjs', ...c, '--excludeTaskDependencies', `--graph=${file}`], {
+          cwd: root,
+          encoding: 'utf8',
+        });
+        if (done.status !== 0) {
+          console.error(`test:subset: nx graph of the selection failed:\n${done.stderr || done.stdout}`);
+          process.exit(1);
+        }
+        ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
+        rmSync(file, { force: true });
+      });
+      const problems = taskListProblems(ids, ran);
+      if (problems.extra.length || problems.missing.length) {
+        console.error(
+          `test:subset: the Nx task list differs from the selection: ${problems.extra.length} extra (${problems.extra.slice(0, 5).join(', ')}), ` +
+            `${problems.missing.length} missing (${problems.missing.slice(0, 5).join(', ')}); no device work started`,
+        );
+        process.exit(1);
+      }
+    }
+    calls = withParallel(
+      excludeDeps ? excludingDependencies(own) : own,
+      deviceParallel(budget(workCores(), process.env.DIGI_BUDGET)),
+    );
+  }
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
   for (const c of calls) {

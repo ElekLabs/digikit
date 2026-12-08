@@ -656,6 +656,20 @@ selection replays the samples into another directory and compares with `--diff`.
 
 ## The gate
 
+### Gate device parallelism
+
+`tools/nx/test-subset.mjs` (`invocations`) runs the device selection of the gate as one `nx run-many -t <all selected targets> -p <their projects>`,
+so Nx starts the per-file halves (`test-device--<file>--<dev>`) side by side; before 2026-12 it ran one `run-many` per distinct target, one
+after another, and per-file names are unique, so a gate ran one half at a time (introduced in 98d53f1a9). A target that a project of the
+call defines without the selection selecting it (a generic name such as `test-device--dn2` shared by several projects) goes in its own
+call, limited to its selected projects. Before any device work starts, the run asks Nx for the task list of its calls
+(`--graph`, dependencies excluded) and stops when it differs from the selection (`taskListProblems`): extra or missing tasks are printed.
+
+`--parallel` is `deviceParallel` in `tools/nx/resources.mjs`: `DEVICE_HALVES_AT_ONCE` (4, the one named setting) capped by the Nx task
+count of the budget. `emu-slot.mjs` still admits each emulator by slots, core budget, idle reserve and ramp, so 4 is a ceiling. Raise
+it only after a gate at the higher value shows the same failures and a shorter wall time. `mise run test:plan` prints the calls (the
+printed `device proof now` command has no `--parallel`: Nx then uses `NX_PARALLEL`).
+
 ### Gate selection
 
 Nx selects by project. `pnpm nx:pilot show projects --affected --base origin/main` prints the selection
@@ -782,7 +796,7 @@ passes on its exit status. A slot is taken only when the task fits the machine. 
 never starves), or the cores of the running tasks plus its own do not exceed B and at least its own cores plus the reserve are
 idle, from one 1 s CPU sample per round (taken outside the admit lock, shared through `emu-slots/idle.json`, and invalidated by an admission) (that guards against load that is no emulator of ours; the CPU times come from the OS, not the load average). The reserve is the efficiency-core count on Apple Silicon, else max(2, floor(cores/4)); `DIGI_EMU_RESERVE=N`
 sets it. After an admission the lock is kept for 3 s, so the next decision sees the new emulator's load. The log shows
-`emulator slot taken (M of ceiling, idle X.X cores), emulator slot waited N s`. With `DIGI_TRACE_DIR` set, it appends `wait` and `run` spans to `$DIGI_TRACE_DIR/slots-trace.json`. Overrides: `DIGI_BUDGET=N` sets B (cores and slots), `DIGI_EMU_SLOTS=N` is a fixed count with no core, idle or order check, for an A/B.
+`emulator slot taken (M of ceiling, idle X.X cores), emulator slot waited N s`. With `DIGI_TRACE_DIR` set, it appends `wait` and `run` spans to `$DIGI_TRACE_DIR/slots-trace.json`, and a `refuse` event (`args.kind`, `args.reason`) each time a waiter's refusal kind changes: `slots-full`, `core-budget`, `idle-reserve`, `ramp-lock` (another waiter decides or the 3 s ramp after an admission), `behind-waiter`. A gate that looks serial is read from these events. Overrides: `DIGI_BUDGET=N` sets B (cores and slots), `DIGI_EMU_SLOTS=N` is a fixed count with no core, idle or order check, for an A/B.
 The waiter whose lane branch (local or upstream name) equals the `branch` of the merge-slot holder goes first, ahead of every priority. A waiter whose Nx run (`DIGI_RUN_DIR`) has no emulator running ranks next, and is admitted without the idle check (not the core budget), so one run never has zero emulators while others run several.
 Charge by measured use: while a command runs, `emu-slot.mjs` samples the CPU of its process tree every 2 s from admission. On a passing exit it records the p90 cores (at least 3 samples) in `<git common dir>/emu-slots/cores/<target, DSP mode and DIGI_EMU_RUNS>`, but only when the run was admitted with idle headroom (the admission saw idle CPU for it: a run started into contention would record the contention). The record keeps the last 5 p90s. A target with a record is charged the largest of them rounded up, at least half its declared charge and at least 1, never more than the declared charge (`DIGI_EMU_RUNS` x the mode's cores); without a record the declared charge applies.
 One code version: the queue is shared by all worktrees, so every ticket and holder file carries `protocol` (`PROTOCOL_VERSION` in `emu-slot.mjs`), and a copy of `emu-slot.mjs` with a lower `PROTOCOL_VERSION` than the main worktree's re-executes the main worktree's copy once (a tie keeps the own copy; bump the constant with any admission rule change and any change another copy would misread). The main copy runs through `emu-slot-loader.mjs`, which imports it in-process and uses the own copy when it does not parse, import or export `main` (before any wrapped command runs); the child's exit status is passed through unchanged; the wrapped command never sees `DIGI_EMU_SLOT_SHIM`; SIGTERM, SIGINT and SIGHUP reach the child either way (`DIGI_EMU_SLOT_SHIM` guards the loop) and logs one line. A lane that predates this shim (or a checkout run on purpose from an old commit) cannot be redirected and speaks its own protocol.

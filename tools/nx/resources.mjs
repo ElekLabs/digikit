@@ -75,6 +75,12 @@ export async function idleCores(ms = SAMPLE_MS) {
   return idle;
 }
 
+// Device halves (Nx tasks of one emulator each) the gate's device selection starts at once, as one `nx run-many --parallel`
+// (test-subset.mjs). emu-slot.mjs still admits each emulator by slots, cores and idle CPU, so this is the ceiling, not a promise.
+// Start of the serial-gate fix (docs/TESTING.md "Gate device parallelism"): raise it once a proving gate shows no extra failures.
+export const DEVICE_HALVES_AT_ONCE = 4;
+export const deviceParallel = (b) => Math.max(1, Math.min(DEVICE_HALVES_AT_ONCE, b.tasks));
+
 export function budget(work, override) {
   let b;
   if (override !== undefined && override !== '') {

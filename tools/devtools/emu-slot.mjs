@@ -503,7 +503,16 @@ export const acquire = async (
     );
   // The last admission decision goes into the ticket, beside the fields other waiters rewrite (overtaken is kept).
   // `keep` leaves an earlier decision in place: a poll that never got the admit lock has no new fact to report.
+  // Each refusal kind is traced once per run of that kind (slots-trace.json event `refuse`, args.kind and args.reason).
+  let lastKind;
+  const traceRefusal = (decision) => {
+    const kind = refusalKind(decision?.reason);
+    if (kind === lastKind) return;
+    lastKind = kind;
+    traceEvent('refuse', Date.now(), Date.now(), { kind, reason: decision.reason });
+  };
   const decide = (decision, { keep = false } = {}) => {
+    traceRefusal(decision);
     if (!live) return;
     try {
       const now = JSON.parse(lockText(ticket));
@@ -620,14 +629,25 @@ const releaseOwn = (dir) => {
   }
 };
 
+// The kind of an admission refusal, for the trace: why a task waits while the machine looks idle (a serial-looking gate).
+export const refusalKind = (reason = '') => {
+  if (/^all \d+ slots in use/.test(reason)) return 'slots-full';
+  if (/^cores /.test(reason)) return 'core-budget';
+  if (/^idle /.test(reason)) return 'idle-reserve';
+  if (/admit lock held/.test(reason)) return 'ramp-lock';
+  if (/higher-priority/.test(reason)) return 'behind-waiter';
+  return 'other';
+};
+
 // One whole line per event in one append: safe with concurrent writers (JSON lines; tools/nx/gate-history.mjs converts).
-const traceEvent = (name, startMs, endMs) => {
+const traceEvent = (name, startMs, endMs, args) => {
   const dir = process.env.DIGI_TRACE_DIR;
   if (!dir) return;
   const tid = process.env.NX_TASK_TARGET_PROJECT
     ? `${process.env.NX_TASK_TARGET_PROJECT}:${process.env.NX_TASK_TARGET_TARGET}`
     : path.basename(process.argv.slice(process.argv.indexOf('--') + 1).join(' ')).slice(0, 80);
   const event = { name, ph: 'X', ts: startMs * 1000, dur: (endMs - startMs) * 1000, pid: 'emulator slots', tid };
+  if (args) event.args = args;
   try {
     fs.mkdirSync(dir, { recursive: true });
     fs.appendFileSync(path.join(dir, 'slots-trace.json'), `${JSON.stringify(event)}\n`);

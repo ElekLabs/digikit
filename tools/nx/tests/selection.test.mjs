@@ -14,6 +14,7 @@ import {
   excludingDependencies,
   FAN_OUT_LIMIT,
   invocations,
+  taskListProblems,
   prebuildPairs,
   withSmokeHalves,
   smokeSelected,
@@ -542,5 +543,71 @@ describe('withSmokeHalves', () => {
       { project: 'a', target: 'test-device--x--d1' },
       { project: 'b', target: 'test-device--x--d1' },
     ]);
+  });
+});
+
+describe('invocations of a device selection', () => {
+  const projects = [
+    {
+      name: 'core/runtime-machines-tests',
+      targets: ['test-device--equiv--dn2', 'test-device--equiv--dt2', 'test-device--dn2'],
+    },
+    { name: 'core/services/fx-tests', targets: ['test-device--fx-pages--dn2', 'test-device--fx-pages--dt2'] },
+    { name: 'core/runtime-tests', targets: ['test-device--dn2', 'test-device--reload--dn2'] },
+  ];
+  const pair = (project, target) => ({ project, target });
+
+  it('puts per-file halves of several projects in one call', () => {
+    const pairs = [
+      pair('core/runtime-machines-tests', 'test-device--equiv--dn2'),
+      pair('core/services/fx-tests', 'test-device--fx-pages--dn2'),
+      pair('core/services/fx-tests', 'test-device--fx-pages--dt2'),
+      pair('core/runtime-tests', 'test-device--reload--dn2'),
+    ];
+    const calls = invocations(pairs, projects);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].slice(0, 2)).toEqual(['run-many', '-t']);
+    expect(calls[0][2].split(',').sort()).toEqual(pairs.map((p) => p.target).sort());
+  });
+
+  it('keeps a generic name that a project of the call defines without selecting it in its own call', () => {
+    const pairs = [
+      pair('core/runtime-tests', 'test-device--dn2'),
+      pair('core/runtime-machines-tests', 'test-device--equiv--dn2'),
+    ];
+    expect(invocations(pairs, projects)).toEqual([
+      ['run-many', '-t', 'test-device--equiv--dn2', '-p', 'core/runtime-machines-tests'],
+      ['run-many', '-t', 'test-device--dn2', '-p', 'core/runtime-tests'],
+    ]);
+  });
+
+  it('runs the product of a call as exactly the selection', () => {
+    const pairs = [
+      pair('core/runtime-machines-tests', 'test-device--equiv--dn2'),
+      pair('core/runtime-tests', 'test-device--reload--dn2'),
+      pair('core/runtime-machines-tests', 'test-device--dn2'),
+      pair('core/runtime-tests', 'test-device--dn2'),
+    ];
+    const ran = new Set();
+    for (const [, , ts, , ps] of invocations(pairs, projects))
+      for (const n of ps.split(','))
+        for (const t of ts.split(',')) if (projects.find((x) => x.name === n).targets.includes(t)) ran.add(`${n}:${t}`);
+    expect([...ran].sort()).toEqual(pairs.map((p) => `${p.project}:${p.target}`).sort());
+  });
+});
+
+describe('taskListProblems', () => {
+  const pairs = [{ project: 'core/runtime-tests', target: 'test-device--reload--dn2' }];
+  it('is empty when the graph is the selection', () => {
+    expect(taskListProblems(['core/runtime-tests:test-device--reload--dn2'], pairs)).toEqual({
+      extra: [],
+      missing: [],
+    });
+  });
+  it('names an unselected task and a missing one', () => {
+    expect(taskListProblems(['core/runtime-machines-tests:test-device--dn2'], pairs)).toEqual({
+      extra: ['core/runtime-machines-tests:test-device--dn2'],
+      missing: ['core/runtime-tests:test-device--reload--dn2'],
+    });
   });
 });
