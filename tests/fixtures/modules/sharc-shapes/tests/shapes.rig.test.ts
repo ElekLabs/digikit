@@ -4,7 +4,7 @@
 // rig shows, not the real device: the flush-to-zero and saturation rules of the models are those of the SHARC+ manual, and a device run
 // is what confirms them (docs/INSTRUMENTATION.md "SHARC shapes").
 import { describe, expect, it } from 'vitest';
-import { DEVICES, MachineRig, machineSpec } from '@digi/sharc-rig-kit';
+import { DEVICES, MachineRig, machineSpec, moduleInstructions } from '@digi/sharc-rig-kit';
 
 const MODULE = 'test/sharc-shapes';
 const f = Math.fround;
@@ -146,7 +146,6 @@ describe.each(DEVICES)('%s', (device) => {
       expect(spec).not.toBeNull();
       const rig = await MachineRig.open(spec!, { profile: true });
       try {
-        const [lo, hi] = [rig.built.moduleCode[0]![0], rig.built.moduleCode.at(-1)![1]];
         const expected = f(f(MODELS[id]!()) * SCALE);
         const counts: number[] = [];
         for (const [note, vel] of [
@@ -163,7 +162,7 @@ describe.each(DEVICES)('%s', (device) => {
             // block 0 of a note on a device with staged notes runs no module code
             if (k < 2) continue;
             expect(b.samples, `block ${k}`).toEqual(b.samples.map(() => expected));
-            counts.push(b.profile.reduce((n, [pc, c]) => (pc >= lo && pc < hi ? n + c : n), 0));
+            counts.push(moduleInstructions(rig.built, b));
           }
         }
         expect(counts.length).toBe(6);
@@ -174,6 +173,23 @@ describe.each(DEVICES)('%s', (device) => {
       }
     }, 120_000);
   });
+
+  it('counts the samples it played in state word 0 from the note-on, so its voice can end', async () => {
+    const rig = await MachineRig.open(machineSpec(`${MODULE}#probe`, device)!);
+    try {
+      const word = rig.built.state + rig.built.stride * rig.track;
+      rig.setParam('probe', 1 << 8);
+      rig.setNote(60, 100);
+      rig.trigger();
+      const counts: number[] = [];
+      for (let k = 0; k < 6; k++) counts.push(((await rig.block('friendly', [[word, 1]])).extra[0]?.[0] ?? NaN) | 0);
+      // every block of the voice adds 32 samples (block 0 of a note on a device with staged notes runs no module code)
+      expect(counts.at(-1)).toBeGreaterThanOrEqual(32 * 4);
+      expect(counts.slice(-4).map((c, i, all) => c - (all[i - 1] ?? c - 32))).toEqual([32, 32, 32, 32]);
+    } finally {
+      await rig.close();
+    }
+  }, 120_000);
 
   it('runs the idle probe for a value past the last probe', async () => {
     const rig = await MachineRig.open(machineSpec(`${MODULE}#probe`, device)!, { profile: true });

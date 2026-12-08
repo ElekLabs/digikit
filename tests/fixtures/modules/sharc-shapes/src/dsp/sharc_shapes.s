@@ -30,14 +30,16 @@
 // the register file has no double-word compute in module code), and absolute DM addresses outside the module's own memory (an address
 // of the stock firmware's data differs per device and per image, and a store there would be a fault).
 //
-// Style: docs/sharc/style.md. Registers: sdk/dsp/REGISTERS.md. M5, M6 and M7 are never written. The dispatch uses R1-R3, I1, I2 and I5. I5 holds the output block pointer for the whole call; R4 (the state, 512 bytes) is read by the probes that use it before
-// anything else changes it. Fixed-point ALU forms use three distinct registers (selas: a two-register form whose destination is a
+// Style: docs/sharc/style.md. Registers: sdk/dsp/REGISTERS.md. M5, M6 and M7 are never written. The dispatch uses R0-R3, R5, R15, I1-I3 and I5. I5 holds the output block pointer and R15 the voice-ended flag for the whole call; R4 (the state: a 4-word head, then 512 bytes of scratch) is read by the probes
+// that use it before anything else changes it. Fixed-point ALU forms use three distinct registers (selas: a two-register form whose destination is a
 // source assembles to the 16-bit encoding).
 
 #include "dk_machine.inc"
 #include "tables.inc"
 
 #define ST_WORDS 128
+#define _SH_STATE_HEAD 4                  // words of state before the probes' scratch: word 0 the sample count
+#define _SH_LIFE 480000                   // 10 s: longer than a profile case holds a note (warm-up, capture window), shorter than a case
 
 .SECTION/PM seg_pmco;
 .GLOBAL _sh_render;
@@ -48,6 +50,18 @@ _sh_render:
     R0 = DM(DK_IN_W_OUT, I1);
     I2 = R12;
     I5 = R0;                              // the output block, kept to the end
+    I3 = R4;
+    R5 = DM(0, I3);                       // state word 0: the samples played, cleared at note-on
+    R0 = DK_BLOCK;
+    R5 = R0 + R5;
+    DM(0, I3) = R5;
+    R0 = _SH_LIFE;
+    COMP(R5, R0);
+    R15 = 0;                              // 1 once the voice is old enough: _sh_emit returns DK_DONE (as the SDK template's render does)
+    R3 = 1;
+    IF GE R15 = PASS R3;
+    R3 = _SH_STATE_HEAD;
+    R4 = R4 + R3;                         // the probes' scratch starts past the counter
     R1 = DM(0, I2);                       // the parameter word: value * 256
     R2 = LSHIFT R1 BY -8;                 // the value = the probe number
     R3 = 1;
@@ -105,6 +119,9 @@ _sh_emit:
         DM(I0, M6) = F2;
 _sh_emit_l: DM(I0, M6) = F2;
     R0 = DK_OK;
+    R2 = DK_DONE;
+    R15 = PASS R15;
+    IF NE R0 = PASS R2;
     JUMP (M13, I13);
 
 // 0 idle.
@@ -471,8 +488,8 @@ _sh_note_on:
 .VAR _sh_desc1 = DK_MACHINE_V1;
 .VAR _sh_desc2 = 1;
 .VAR _sh_desc3 = 1;
-.VAR _sh_desc4 = 512;
-.VAR _sh_desc5 = 0;
+.VAR _sh_desc4 = 528;                   // the probes' 512 bytes and the 4-word head
+.VAR _sh_desc5 = 16;                    // the head is cleared at note-on
 .VAR _sh_desc6 = 3;
 .VAR _sh_desc7 = 0;
 // .

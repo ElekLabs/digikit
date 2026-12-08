@@ -49,6 +49,13 @@ export interface RigRun {
  */
 export const moduleBaseOf = (built: Pick<MachineBuilt, 'moduleCode'>): number => built.moduleCode[0]![0];
 
+/** The instructions of one profiled block (`MachineRig` with `profile: true`) that ran inside the module's own code, not the adapter's. */
+export const moduleInstructions = (
+  built: Pick<MachineBuilt, 'moduleCode'>,
+  block: { profile: readonly [pc: number, count: number][] },
+): number =>
+  block.profile.reduce((n, [pc, c]) => (built.moduleCode.some(([lo, hi]) => pc >= lo && pc < hi) ? n + c : n), 0);
+
 /** `dk.profile/1`: raw SHARC counters at the pc of the instruction, the load of the module's DSP image and the run facts. */
 export function rigProfile(
   run: RigRun,
