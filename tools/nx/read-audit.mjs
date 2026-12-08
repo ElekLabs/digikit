@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from './device-inputs.mjs';
-import { DRIVER_ROOTS, DRIVER_SUBJECT_FILES, HARNESS_DIRS } from './device-test-keys.mjs';
+import { DRIVER_ROOTS, DRIVER_SUBJECT_FILES, HARNESS_DIRS, builtGlob } from './device-test-keys.mjs';
 
 // Paths the run itself produces or the toolchain owns: never inputs. Narrow prefixes only: the rest of out/ (ready dirs, gen dirs, core outputs, stale
 // run outputs) is a generated input the key must hold, so it is checked (a proxy below, or a gap).
@@ -299,7 +299,7 @@ const nx = async (...args) => {
   }
 };
 const projects = new Map();
-/** The inputs of a task: `files` and `depOutputs` as `nx show target inputs` resolves them now, and `patterns`, the `dependentTasksOutputFiles` globs the target declares. */
+/** The inputs of a task: `files` and `depOutputs` as `nx show target inputs` resolves them now, and `patterns`, the built-file globs the target declares (`built`, or `dependentTasksOutputFiles`). */
 const taskInputs = async (project, target) => {
   const inputs = await nx('show', 'target', 'inputs', `${project}:${target}`);
   if (!projects.has(project)) projects.set(project, nx('show', 'project', project));
@@ -307,7 +307,7 @@ const taskInputs = async (project, target) => {
   return {
     ...inputs,
     root: (await projects.get(project)).root,
-    patterns: declared.map((input) => input?.dependentTasksOutputFiles).filter(Boolean),
+    patterns: declared.map((input) => input?.dependentTasksOutputFiles ?? builtGlob(input)).filter(Boolean),
   };
 };
 
