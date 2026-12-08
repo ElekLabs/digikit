@@ -111,6 +111,7 @@ export class Client {
   #onClose(err: Error): void {
     if (this.#closed) return;
     this.#closed = err;
+    this.#closeSide();
     for (const p of this.#pending.values()) p.reject(err);
     this.#pending.clear();
     this.#wake();
@@ -245,37 +246,48 @@ export class Client {
     return this.call('quit');
   }
 
-  /** The connection for requests that must be answered while a job runs on this one; opened on first use, closed with this client. */
-  #side(): Promise<Client> {
-    const path = this.#path;
-    if (!path) return Promise.reject(new Error('this client has no socket path for a watch connection'));
-    return (this.#watch ??= connect(path).catch((error: unknown) => {
-      this.#watch = undefined;
-      throw error;
-    }));
+  /** `status` over the watch connection: answered during a `step` or `run_until` on this one. */
+  watchStatus(): Promise<StatusResult> {
+    return this.#onSide((side) => side.status());
   }
 
-  /** `status` over the watch connection: answered during a `step` or `run_until` on this one. */
-  async watchStatus(): Promise<StatusResult> {
+  /** `job.cancel` over the watch connection: it ends a job whose reply this connection is still waiting for. */
+  cancelJob(): Promise<unknown> {
+    return this.#onSide((side) => side.call('job.cancel'));
+  }
+
+  /**
+   * The one place of the watch connection's lifecycle. It is opened on first use, dropped when a call on it fails (the next call opens
+   * it again), and closed with this client, whichever way this one closes. After that, no call opens a socket.
+   */
+  async #onSide<T>(use: (side: Client) => Promise<T>): Promise<T> {
+    if (this.#closed) throw this.#closed;
+    const path = this.#path;
+    if (!path) throw new Error('this client has no socket path for a watch connection');
+    const opening = (this.#watch ??= connect(path));
     try {
-      return await (await this.#side()).status();
+      const side = await opening;
+      if (this.#closed) {
+        side.close();
+        throw this.#closed;
+      }
+      return await use(side);
     } catch (error) {
-      // A closed or failed watch connection is opened again by the next call.
-      const stale = this.#watch;
-      this.#watch = undefined;
-      void stale?.then((client) => client.close()).catch(() => {});
+      if (this.#watch === opening) this.#watch = undefined;
+      void opening.then((side) => side.close()).catch(() => {});
       throw error;
     }
   }
 
-  /** `job.cancel` over the watch connection: it ends a job whose reply this connection is still waiting for. */
-  async cancelJob(): Promise<unknown> {
-    return (await this.#side()).call('job.cancel');
+  #closeSide(): void {
+    const opening = this.#watch;
+    this.#watch = undefined;
+    void opening?.then((side) => side.close()).catch(() => {});
   }
 
   /** Close the socket and the watch connection (does not stop the daemon). */
   close(): void {
-    void this.#watch?.then((client) => client.close()).catch(() => {});
+    this.#onClose(new Error('client closed'));
     this.#socket.destroy();
   }
 }

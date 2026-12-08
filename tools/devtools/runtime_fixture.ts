@@ -136,7 +136,7 @@ try {
     const dk = new DkSession(new EmuUsbTransport(call, { stepInstructions: 20_000_000 }), {
       clock: steppedClock(
         () => session!.watchStatus() as never,
-        (instructions, limit) => session!.client.step(instructions, limit),
+        (instructions) => session!.client.step(instructions),
         { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(session!.client) },
       ),
     });

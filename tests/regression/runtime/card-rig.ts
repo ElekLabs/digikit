@@ -432,7 +432,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       });
       const clock = steppedClock(
         () => runtime.session.watchStatus(),
-        (instructions, limit) => runtime.session.client.call('step', { instructions, ...limit }),
+        (instructions) => runtime.session.client.call('step', { instructions }),
         { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(runtime.session.client) },
       );
       stepping = { dk: new DkSession(transport, { timeoutMs: 60_000, clock }), transport };

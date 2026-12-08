@@ -159,11 +159,6 @@ export function emulatedClock(status: () => Promise<EmuStatus>): Clock {
 /** Emulated ms one `step` rpc of a stepped clock covers: a long window stays several short rpcs, none near the control client's timeout. */
 const STEP_CHUNK_MS = 250;
 
-/** What a `step` call is told. Empty: the daemon gets no wall limit (see `guardProgress`). */
-export interface StepLimit {
-  timeout_wall_s?: number;
-}
-
 /** `hangMs`: wall ms the emulator may show no progress (emulated ms, instruction count, epoch all unchanged) before a step fails. */
 export interface SteppedClockOptions {
   hangMs?: number;
@@ -173,25 +168,25 @@ export interface SteppedClockOptions {
 
 async function stepEmulated(
   status: () => Promise<EmuStatus>,
-  step: (instructions: number, limit: StepLimit) => Promise<unknown>,
+  step: (instructions: number) => Promise<unknown>,
   ms: number,
   guard: GuardOptions,
 ): Promise<void> {
   for (let left = ms; left > 0; left -= STEP_CHUNK_MS) {
     const instructions = Math.ceil(Math.min(left, STEP_CHUNK_MS) * INSNS_PER_MS);
-    await guardProgress(status, () => step(instructions, {}), guard);
+    await guardProgress(status, () => step(instructions), guard);
   }
 }
 
 /**
  * A paused daemon: time passes only when stepped. `now` is the emulated ms of `status()`; `pause(ms)` steps the daemon by `ms` emulated ms
- * (`step(instructions, {})`, the daemon's `step`, no wall limit) instead of waiting wall time, so a wait bounded by N ms of emulated time ends when the
+ * (`step(instructions)`, the daemon's `step`, no wall limit) instead of waiting wall time, so a wait bounded by N ms of emulated time ends when the
  * emulated clock has moved N ms, on any host speed and however many reads that takes. A chunk fails the pause only when the emulator shows no progress (emulated ms,
  * instruction count) for `hangMs` of wall time (default `DEFAULT_HANG_MS`), however long the step takes while it advances.
  */
 export function steppedClock(
   status: () => Promise<EmuStatus>,
-  step: (instructions: number, limit: StepLimit) => Promise<unknown>,
+  step: (instructions: number) => Promise<unknown>,
   { hangMs = DEFAULT_HANG_MS, cancel }: SteppedClockOptions = {},
 ): Clock {
   const base = emulatedClock(status);

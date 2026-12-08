@@ -47,11 +47,11 @@ export function waitClock(clock: Clock, ms: number, { hangMs = stuckMs() }: { ha
  * not by raw `step` instructions of the main core.
  */
 export function elapsedStep(session: Pick<Session, 'status' | 'client'>) {
-  return async (instructions: number, limit: { timeout_wall_s?: number }): Promise<unknown> => {
+  return async (instructions: number): Promise<unknown> => {
     const reported = ((await session.status()) as { elapsed?: unknown }).elapsed;
     if (reported === undefined || reported === null)
       throw new Error('steppedClock.pause: the status reply has no `elapsed`');
-    return session.client.runUntil({ elapsed: Number(reported) + instructions, ...limit });
+    return session.client.runUntil({ elapsed: Number(reported) + instructions });
   };
 }
 

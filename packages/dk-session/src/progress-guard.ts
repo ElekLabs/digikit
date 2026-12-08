@@ -16,8 +16,8 @@ export function countOf(status: EmuStatus): string {
 }
 
 /**
- * The progress measure of a wait for DSP frames: the frame count alone. The ColdFire keeps running with a halted DSP, so `countOf` would show
- * progress while the frames never arrive.
+ * The progress measure of a wait for DSP frames: the frame count alone. The ColdFire keeps running
+ * with a halted DSP, so `countOf` would show progress while the frames never arrive.
  */
 export function framesOf(status: EmuStatus): string {
   return `${status.dsp_frames}`;
@@ -36,11 +36,16 @@ export interface GuardOptions {
 class Stalled extends Error {}
 
 /**
- * Run a `step` / `run_until` rpc and fail it only when the daemon shows no progress: while `run` is in flight, `status` is read every 2 s, and
- * the run fails when epoch, emulated ms and ColdFire instruction count stay unchanged for `hangMs` of wall time (default `DEFAULT_HANG_MS`), or a
- * `status` call stops answering for that long. `status` must not share the connection of `run`: the daemon serves a connection's requests one
- * at a time, so on that connection it is answered only when the run ends (control-client `Client.watchStatus` is the second connection). The message gives the last count; on that failure `cancel` ends the daemon job. A slow host never fails a run that advances. Callers send the
- * rpc without `timeout_wall_s` (the daemon's limit is on the whole job, so it would fail a slow run).
+ * Run a `step` / `run_until` rpc and fail it only when the daemon shows no progress. While `run` is
+ * in flight, `status` is read every 2 s. The run fails when epoch, emulated ms and ColdFire
+ * instruction count stay unchanged for `hangMs` of wall time (default `DEFAULT_HANG_MS`), or when a
+ * `status` call stops answering for that long. The message gives the last count; on that failure
+ * `cancel` ends the daemon job. A slow host never fails a run that advances.
+ *
+ * `status` must not share the connection of `run`: the daemon serves a connection's requests one at
+ * a time, so on that connection it is answered only when the run ends (control-client
+ * `Client.watchStatus` is the second connection). Callers send the rpc without `timeout_wall_s`:
+ * the daemon's limit covers the whole job, so it would fail a slow run.
  */
 export async function guardProgress<T>(
   status: () => Promise<EmuStatus>,

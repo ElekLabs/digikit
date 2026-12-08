@@ -26,7 +26,7 @@ export async function withPausedFxProtocol<T>(
   const dk = new DkSession(new EmuUsbTransport(guarded, { stepInstructions: 400_000 }), {
     clock: steppedClock(
       () => call(() => runtime.session.watchStatus()),
-      (instructions, limit) => guarded('step', { instructions, ...limit }),
+      (instructions) => guarded('step', { instructions }),
       { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(runtime.session.client) },
     ),
   });
