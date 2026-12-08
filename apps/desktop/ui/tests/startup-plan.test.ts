@@ -3,21 +3,24 @@ import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import { expect, test } from 'vitest';
 import { startupPlan } from '../src/startup-plan';
 
-const workspace = (target: SavedWorkspace['document']['target']): SavedWorkspace => ({
+const workspace = (target: 'emulator' | 'hardware'): SavedWorkspace => ({
   root: '/s',
   document: {
-    schema: 'dk.workspace/2',
+    schema: 'dk.workspace/3',
     id: 'x',
     name: 'S',
-    firmware: { path: '/f.syx', sha256: 'a'.repeat(64), device: 'd', runtime: true, dsp: false, imageSha256: null },
+    device: registry.runtimeIds[0]!,
     target,
-    origin: 'built',
-    checkpoint: null,
-    attachments: [],
+    emulator: {
+      firmware: { path: '/f.syx', sha256: 'a'.repeat(64), runtime: true, dsp: false, imageSha256: null },
+      restoreCheckpoint: true,
+      card: { origin: 'built', checkpoint: null },
+    },
+    hardware: { port: 'Port' },
   },
 });
-const emulator = workspace({ kind: 'emulator' });
-const device = workspace({ kind: 'device', device: registry.runtimeIds[0]!, port: 'Port' });
+const emulator = workspace('emulator');
+const device = workspace('hardware');
 const none = { syx: null, card: null, runtime: null };
 
 test.each([
@@ -35,7 +38,20 @@ test.each([
     undefined,
     { kind: 'new-unsaved', firmware: '/a.syx', card: '/c.img', runtime: false },
   ],
-  ['Auto-load with a last emulator workspace opens it', none, true, emulator, { kind: 'open', workspace: emulator }],
+  [
+    'Auto-load with a last emulator workspace opens and boots it',
+    none,
+    true,
+    emulator,
+    { kind: 'open', workspace: emulator, boot: true },
+  ],
+  [
+    'Auto-load off still opens the last workspace, not booted',
+    none,
+    false,
+    emulator,
+    { kind: 'open', workspace: emulator, boot: false },
+  ],
   [
     'Auto-load with a last device workspace selects the device and starts no emulator',
     none,
@@ -43,9 +59,15 @@ test.each([
     device,
     { kind: 'select-device', target: { kind: 'midi', port: 'Port' }, workspace: device },
   ],
-  ['Auto-load with no last workspace is idle', none, true, undefined, { kind: 'idle' }],
-  ['Auto-load off is idle', none, false, emulator, { kind: 'idle' }],
-  ['a command-line card alone is idle', { ...none, card: '/c.img' }, false, undefined, { kind: 'idle' }],
+  ['Auto-load with no last workspace opens the unsaved workspace', none, true, undefined, { kind: 'open-slot' }],
+  ['Auto-load off with no last workspace opens the unsaved workspace', none, false, undefined, { kind: 'open-slot' }],
+  [
+    'a command-line card alone opens the unsaved workspace',
+    { ...none, card: '/c.img' },
+    false,
+    undefined,
+    { kind: 'open-slot' },
+  ],
 ] as const)('%s', (_name, launch, loadOnStart, last, plan) => {
   expect(startupPlan(launch, { loadOnStart }, last)).toEqual(plan);
 });

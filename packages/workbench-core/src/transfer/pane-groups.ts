@@ -7,6 +7,8 @@ import type { TransferRow, TransferView } from '../modules/dktransfer.ts';
 export const GROUPS: Group[] = ['Machines', 'Effects', 'LFO shapes', 'Tools'];
 /** The extra group of the device pane: a card-only module that no library module matches. */
 export const NOT_IN_LIBRARY = 'Not in library';
+/** The line under that group's heading. */
+export const NOT_IN_LIBRARY_NOTE = 'digikit has no copy of these. You can remove them, but not reinstall them.';
 export type PaneGroup = Group | typeof NOT_IN_LIBRARY;
 
 export interface RowGroup<R extends TransferRow = TransferRow> {

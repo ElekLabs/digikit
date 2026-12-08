@@ -75,6 +75,7 @@ mod patch_job;
 mod probes;
 mod profile;
 mod profiling;
+mod resume_pair;
 mod run_loop;
 mod scenario_run;
 mod schedule;
@@ -98,6 +99,7 @@ pub use firmware_load::MAX_SYX;
 use folder_state::*;
 pub use handle::{Handle, spawn};
 use profiling::*;
+use resume_pair::*;
 pub use scenario_run::{ScenarioSetup, load_scenario};
 use status::*;
 

@@ -65,6 +65,7 @@ impl Engine {
                     &mut report,
                     Start::Cold,
                     initial_buttons.as_deref(),
+                    None,
                 ) {
                     #[cfg(feature = "sharc")]
                     Ok(CoupledLoad::Started(to)) => {
@@ -120,6 +121,7 @@ impl Engine {
                             &mut report,
                             Start::Cold,
                             buttons.as_deref(),
+                            None,
                         ) {
                             #[cfg(feature = "sharc")]
                             Ok(CoupledLoad::Started(to)) => {

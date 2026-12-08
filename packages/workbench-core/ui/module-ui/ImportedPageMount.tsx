@@ -14,9 +14,7 @@ export default function ImportedPageMount(props: { page: ImportedPage; channel: 
       // oxlint-disable-next-line solid/reactivity -- the page mounts once with the channel of this panel
       onCleanup(props.page.definition.mount(element, props.channel));
     } catch (e) {
-      setError(
-        `The page of ${props.page.definition.id} could not be shown: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      setError(`Page ${props.page.definition.id} failed to show. ${e instanceof Error ? e.message : String(e)}`);
     }
   });
   return (

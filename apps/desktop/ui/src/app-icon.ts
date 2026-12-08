@@ -1,5 +1,6 @@
 import { createEffect } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
+import type { LogWriter } from './log';
 import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 
 const tokenPattern = /var\((--mark-[a-z0-9-]+)\)/g;
@@ -50,6 +51,8 @@ export function syncAppIcon(deps: {
   root: HTMLElement;
   theme: () => string;
   palette: () => string;
+  /** Where a failed update is said (the Log panel). */
+  log: Pick<LogWriter, 'logEvent'>;
   render?: (svg: string) => Promise<Uint8Array>;
 }): void {
   const render = deps.render ?? renderMarkPng;
@@ -61,7 +64,7 @@ export function syncAppIcon(deps: {
         const png = await render(resolveMark(mark, markTokens(deps.root)));
         await deps.host.shell.setAppIcon(png);
       } catch (e) {
-        console.warn('app icon not updated', e);
+        deps.log.logEvent('app', 'warn', `app icon not updated: ${e instanceof Error ? e.message : String(e)}`);
       }
     })();
   });

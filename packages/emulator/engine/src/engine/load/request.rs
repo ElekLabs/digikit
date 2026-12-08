@@ -27,6 +27,8 @@ pub struct LoadRequest {
     /// The SHA-256 the patched image must have.
     pub image_sha256: Option<String>,
     /// Fields a caller that loads on behalf of another method (`dev.reload`) adds to the report, the cold boot's included.
+    /// A snapshot pair from outside the store the first coupled plan admits (a patched coupled load only).
+    pub resume_pair: Option<ImportPair>,
     pub report_extra: Option<serde_json::Map<String, Value>>,
 }
 
@@ -46,6 +48,7 @@ impl Default for LoadRequest {
             card: None,
             dsp_patch: None,
             image_sha256: None,
+            resume_pair: None,
             report_extra: None,
         }
     }

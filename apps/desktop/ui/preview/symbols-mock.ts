@@ -6,7 +6,20 @@ import { createFirmwareSymbols } from '../src/firmware-symbols';
 
 export const previewSymbolImage = { device: 'dt2', firmware: '1.17', sha256: 'a'.repeat(64) };
 
-export function createPreviewSymbols(): SymbolsHost {
+const releases = [
+  { ...previewSymbolImage, root: `${previewHome}/src/digikit/out/firmware/dt2-1.17` },
+  { device: 'dn2', firmware: '1.12', sha256: 'b'.repeat(64), root: `${previewHome}/src/digikit/out/firmware/dn2-1.12` },
+].map(({ root, ...image }) => ({
+  ...image,
+  defaults: {
+    cf: `${root}/main/firmware.sqlite`,
+    sharc: `${root}/dsp/firmware.sqlite`,
+    catalog: `${root}/dsp/review.html`,
+  },
+}));
+
+/** `withReleases`: the per-release lists of the desktop app (the ColdFire and SHARC databases found, the SHARC catalog's address map missing). */
+export function createPreviewSymbols(withReleases = false): SymbolsHost {
   const paths = {
     cf: `${previewHome}/symbols/coldfire.sqlite`,
     sharc: `${previewHome}/symbols/sharc.sqlite`,
@@ -14,6 +27,7 @@ export function createPreviewSymbols(): SymbolsHost {
   };
   let pickedMap = false;
   return createFirmwareSymbols(memoryKeyValue(), {
+    releases: withReleases ? async () => releases : undefined,
     async pick(kind) {
       if (kind === 'catalog') return null;
       if (kind === 'map') {
@@ -22,7 +36,24 @@ export function createPreviewSymbols(): SymbolsHost {
       }
       return paths[kind];
     },
-    async read(kind) {
+    async read(kind, path) {
+      if (withReleases && kind === 'catalog')
+        throw new Error(
+          `${path.replace('review.html', 'review.addrmap.json')}: No such file or directory (os error 2)`,
+        );
+      if (withReleases) {
+        const release = releases.find(({ defaults }) => Object.values(defaults).includes(path)) ?? releases[0];
+        const json = JSON.stringify({
+          format: 'dk-addrmap',
+          version: 1,
+          kind: 'dev',
+          key: { device: release.device, firmware: release.firmware, image_sha256: release.sha256 },
+          entries: [
+            { cpu: kind === 'sharc' ? 'sharc' : 'cf', addr: 4096, size: 32, name: 'preview_function', layer: 'fw' },
+          ],
+        });
+        return [{ device: release.device, firmware: release.firmware, sha256: release.sha256, json }];
+      }
       if (kind === 'sharc') throw new Error('The file is missing the SHARC symbols table.');
       const { device, firmware, sha256 } =
         kind === 'cf' ? previewSymbolImage : { device: 'dn2', firmware: '1.12', sha256: 'b'.repeat(64) };

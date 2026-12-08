@@ -242,6 +242,7 @@ export async function runCalibrationOnTarget(deps: RunDeps, opts: RunOptions): P
             (o.op === 'setup' && o.what !== 'effect' && !setup) ||
             o.op === 'key' ||
             o.op === 'turn' ||
+            o.op === 'set-param' ||
             o.op === 'shot' ||
             (o.op === 'wait' && !!o.event && !events) ||
             (o.op === 'wait' && !!o.drained && !drained),

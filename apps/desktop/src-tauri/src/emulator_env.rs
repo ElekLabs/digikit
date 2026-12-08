@@ -67,7 +67,7 @@ impl EmulatorEnv {
                 line.push_str(&format!(" then {name}={len} chars"));
             }
         }
-        eprintln!("{line}");
+        log::info!(target: "emulator", "{line}");
     }
 }
 

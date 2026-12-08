@@ -48,7 +48,7 @@ async function checkInspectorFold(p) {
   const inspector = '.side-col:not([hidden])';
   await p.until(`document.querySelector('${inspector} .side-fold')`, 'Inspector did not appear');
   await p.eval(`document.querySelector('${inspector} .side-fold[aria-expanded="false"]')?.click()`);
-  for (const tab of ['Memory', 'Metrics', 'Profile', 'Calibration']) {
+  for (const tab of ['Memory', 'Profile', 'Calibration']) {
     const waitForState = (expanded) =>
       p.until(
         `(() => {
@@ -114,17 +114,70 @@ const modulesReady = async (p) => {
   }
 };
 /** Page helpers: `p.eval(js)`, `p.click(text)`, `p.tick(labelRegexSource)`, `p.hover(selector)`, `p.wait(ms)`. */
+/** Show `name` (Scope, Spectrum, Performance or Log) in the first pane of the instrument dock: open the dock from the title bar's Instruments
+ * toggle when it is closed, then use the pane's picker. */
+const openInstrument = async (p, name) => {
+  await p.eval(
+    "(() => { if (!document.querySelector('.workbench-dock')) document.querySelector('button[aria-label=\"Instruments\"]')?.click(); })()",
+  );
+  await p.until("document.querySelector('.workbench-dock')", 'The instrument dock did not open');
+  await p.click(name, '.dock-pick');
+};
+/** Split the dock and show `name` in the second pane. */
+const splitDock = async (p, name) => {
+  await p.click('Split', '.dock-button');
+  await p.until("document.querySelectorAll('.dock-pane').length === 2", 'The dock did not split');
+  await p.eval(
+    `[...document.querySelectorAll('.dock-pane')][1].querySelectorAll('.dock-pick').forEach((b) => b.textContent === ${JSON.stringify(name)} && b.click())`,
+  );
+};
+/** The Metrics view of Performance in the dock (the inspector no longer has a Metrics tab). */
+const showMetrics = async (p) => {
+  await openInstrument(p, 'Performance');
+  await p.click(/^Metrics$/, '.performance-modes button');
+};
+/** Open the menu whose button matches `selector` and wait until its popover (named `label`) is in the top layer. */
+const openMenu = async (p, selector, label) => {
+  await p.until(`document.querySelector('${selector}')`, `No ${label} button`);
+  await p.eval(`document.querySelector('${selector}').click()`);
+  await p.until(
+    `[...document.querySelectorAll('.menu-popover')].some((m) => m.getAttribute('aria-label') === '${label}' && m.matches(':popover-open'))`,
+    `The ${label} menu did not open`,
+  );
+};
 const pickTarget = async (p, label) => {
+  // the title bar's Target menu: a device is a row of the menu. The preview's workspace has no emulator section, so the menu offers
+  // "Set Up Emulator" instead of an Emulator row: the emulator is switched to through the preview's own control (`window.__sim`).
+  const here = () =>
+    p.eval(`document.querySelector('.target-trigger')?.textContent.includes(${JSON.stringify(label)})`);
+  if (label === 'Emulator') {
+    await p.until("document.querySelector('.target-trigger')", 'The title bar has no Target menu');
+    if (!(await here())) await p.eval("window.__sim.selectTarget({ kind: 'emulator' })");
+    await p.until(
+      `document.querySelector('.target-trigger')?.textContent.includes('Emulator')`,
+      'Target did not become Emulator',
+    );
+    return;
+  }
   for (let n = 0; n < 40; n++) {
-    const found = await p.eval(`(() => {
-      const select = document.querySelector('select[aria-label="Target"]');
-      const option = select && [...select.options].find(o => o.text.includes(${JSON.stringify(label)}));
-      if (!option || select.disabled) return false;
-      select.value = option.value;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+    if (await here()) return;
+    const clicked = await p.eval(`(() => {
+      const trigger = document.querySelector('.target-trigger');
+      if (!trigger || trigger.disabled) return false;
+      const popover = document.querySelector('.menu-popover[aria-label="Target"]');
+      if (!popover?.matches(':popover-open')) { trigger.click(); return false; }
+      const row = [...popover.querySelectorAll('.menu-row')].find((r) => r.textContent.includes(${JSON.stringify(label)}));
+      if (!row) return false;
+      row.click();
       return true;
     })()`);
-    if (found) return;
+    if (clicked) {
+      await p.until(
+        `document.querySelector('.target-trigger')?.textContent.includes(${JSON.stringify(label)})`,
+        `Target did not become ${label}`,
+      );
+      return;
+    }
     await p.wait(100);
   }
   throw new Error(`Target unavailable: ${label}`);
@@ -147,7 +200,7 @@ const analyzerScenes = ['Scope', 'Spectrum'].map((mode) => ({
   size: mode === 'Scope' ? WIDE : MIN,
   steps: async (p) => {
     await pickTarget(p, 'Emulator');
-    await p.click(/^Analyzer$/);
+    await openInstrument(p, mode);
     await waitForAnalyzer(
       p,
       "document.querySelector('.analyzer-plot canvas')?.width > 0 && Math.abs(parseFloat(document.querySelector('.analyzer-meters tbody td:last-child')?.textContent) - 440) < 2",
@@ -168,7 +221,7 @@ const analyzerScenes = ['Scope', 'Spectrum'].map((mode) => ({
       }
     })()`);
     if (!stable) throw new Error('Live pitch changed the plot width');
-    const height = await p.eval("document.querySelector('.workbench-drawer').offsetHeight");
+    const height = await p.eval("document.querySelector('.workbench-dock').offsetHeight");
     await p.click(/^Freeze$/);
     if (mode === 'Spectrum') {
       await pickTarget(p, remoteModel);
@@ -177,13 +230,12 @@ const analyzerScenes = ['Scope', 'Spectrum'].map((mode) => ({
         "Math.abs(parseFloat(document.querySelector('.analyzer-meters tbody td:last-child')?.textContent) - 880) < 2 && document.querySelector('.analyzer-status')?.textContent === 'Live USB audio'",
         'Frozen emulator measurement survived target switch',
       );
-      await p.click(/^Spectrum$/);
       await p.click(/^Peak hold$/);
     } else {
-      await p.eval("document.querySelector('footer button[title*=Log i]').click()");
-      if ((await p.eval("document.querySelector('.workbench-drawer').offsetHeight")) !== height)
-        throw new Error('Switching drawers changed the saved height');
-      await p.click(/^Analyzer$/);
+      await openInstrument(p, 'Log');
+      if ((await p.eval("document.querySelector('.workbench-dock').offsetHeight")) !== height)
+        throw new Error('Switching instruments changed the dock height');
+      await openInstrument(p, 'Scope');
       await waitForAnalyzer(
         p,
         "!!document.querySelector('.analyzer-plot canvas') && !document.querySelector('.analyzer-cursor input')?.disabled",
@@ -211,19 +263,21 @@ const SCENES = [
     steps: async (p) => {
       await p.click(/^Transfer$/);
       await p.until(
-        "document.querySelector('button[title^=RESTART]')?.disabled === false",
+        "document.querySelector('button[title^=Restart]')?.disabled === false",
         'Emulator card unavailable',
       );
-      await p.click(/^Emulator$/, '.side');
-      await p.click(/^Performance$/);
+      await pickTarget(p, 'Emulator');
+      await p.click(/^Device$/, 'nav button');
+      await openInstrument(p, 'Performance');
       const cf = "document.querySelector('.performance-cf dd')?.textContent";
       const dsp = "document.querySelector('.performance-dsp dd')?.textContent";
       await p.until(`${cf}?.endsWith('%') && ${dsp}?.endsWith('%')`, 'Missing emulator load');
       const first = await p.eval(cf);
       await p.until(`${cf}?.endsWith('%') && ${cf} !== ${JSON.stringify(first)}`, 'Load did not advance');
+      await p.until("document.querySelector('button[aria-label=Pause]')", 'No Pause button');
       await p.eval("document.querySelector('button[aria-label=Pause]').click()");
       await p.until(`${cf} === '—' && ${dsp} === '—'`, 'Paused emulator still reporting load');
-      await p.eval("document.querySelector('button[aria-label=Resume]').click()");
+      await p.eval("document.querySelector('button[aria-label=Run]').click()");
       await p.until(`${cf}?.endsWith('%') && ${dsp}?.endsWith('%')`, 'Load did not resume');
       await p.click(/^DSP blocks$/);
       await p.until("document.querySelector('.span-actions input')?.disabled === false", 'DSP recording unavailable');
@@ -258,7 +312,7 @@ const SCENES = [
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
-      await p.click(/^Performance$/);
+      await openInstrument(p, 'Performance');
       await p.click(/^DSP blocks$/);
       await waitForAnalyzer(p, "!!document.querySelector('.span-actions input')", 'DSP recording option missing');
       if (await p.eval("document.querySelector('.span-actions input').checked"))
@@ -293,7 +347,7 @@ const SCENES = [
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
-      await p.click(/^Performance$/);
+      await openInstrument(p, 'Performance');
       await p.click(/^Timeline$/);
       await waitForAnalyzer(
         p,
@@ -308,7 +362,7 @@ const SCENES = [
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
-      await p.click(/^Performance$/);
+      await openInstrument(p, 'Performance');
       await p.click(/^Timeline$/);
       await p.click(/^Start recording$/, '.span-actions button');
       await waitForAnalyzer(
@@ -385,7 +439,7 @@ const SCENES = [
     q: 'page=remote&unidentified',
     size: WIDE,
     steps: async (p) => {
-      await p.click(/^Performance$/);
+      await openInstrument(p, 'Performance');
       await p.click(/^Spans$/);
       await p.eval(`(() => {
         const send = {
@@ -457,7 +511,7 @@ const SCENES = [
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
-      await p.click(/^Performance$/);
+      await openInstrument(p, 'Performance');
       await p.click(/^Spans$/);
       await waitForAnalyzer(
         p,
@@ -515,7 +569,7 @@ const SCENES = [
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
-      await p.click(/^Performance$/);
+      await openInstrument(p, 'Performance');
       const measured =
         "document.querySelector('.performance-panel canvas') && document.querySelector('.performance-cf dd')?.textContent.endsWith('%') && document.querySelector('.performance-dsp dd')?.textContent.endsWith('%')";
       await waitForAnalyzer(p, measured, 'Missing hardware utilization');
@@ -525,12 +579,12 @@ const SCENES = [
         "document.querySelector('.performance-source')?.textContent === 'Estimated utilization' && document.querySelector('.performance-cf dd')?.textContent === '—'",
         'Hardware reading survived target switch',
       );
-      await p.click(/^Analyzer$/);
+      await openInstrument(p, 'Scope');
       if (await p.eval("!!document.querySelector('.performance-panel')"))
-        throw new Error('Performance drawer stayed open');
+        throw new Error('Performance stayed in the pane');
       await pickTarget(p, remoteModel);
-      await p.click(/^Performance$/);
-      await waitForAnalyzer(p, measured, 'Performance drawer failed to reopen');
+      await openInstrument(p, 'Performance');
+      await waitForAnalyzer(p, measured, 'Performance failed to reopen');
       for (let i = 0; i < 2; i++) {
         const previous = await p.eval("document.querySelector('.performance-cf dd').textContent");
         await waitForAnalyzer(
@@ -583,7 +637,7 @@ const SCENES = [
       await p.click(/^Add SHARC database/);
       await p.click(/^Add Symbol map/);
       await p.click(/^Add Symbol map/); // Cancel the chooser.
-      await p.click(/^Refresh sources$/);
+      await p.click(/^Refresh Sources$/);
       const rows = () => p.eval(`[...document.querySelectorAll('.symbols-files > li')].map((row) => row.innerText)`);
       const [cf, sharc, map, extra] = await rows();
       if (!cf?.includes('coldfire.sqlite') || !cf.includes('OS 1.17') || !cf.includes('Matches target'))
@@ -601,8 +655,8 @@ const SCENES = [
       await p.key(' ', { code: 'Space', vk: 32 });
       if (!(await view()).includes('No matching symbols') || (await rows()).length !== 2)
         throw new Error('Removing the matching source changed the wrong entries or left a match');
-      await p.click(/^Emulator$/);
-      await p.click(/^Settings$/);
+      await p.click(/^Device$/, 'nav button');
+      await p.eval("document.querySelector('nav button[aria-label=Settings]').click()");
       if ((await rows()).some((row) => row.includes('coldfire.sqlite')) || (await rows()).length !== 2)
         throw new Error('The registered sources changed after reopening Settings');
       await p.click(/^Add ColdFire database/);
@@ -614,33 +668,25 @@ const SCENES = [
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
-      await p.click(/^Files$/);
-      await p.eval('document.querySelector("footer button[title*=Metrics]").click()');
+      // the status bar's readings open Performance in the dock
+      await p.eval('document.querySelector("footer button[title*=utilization]").click()');
       const check = () =>
         p.eval(`(() => {
         const footer = document.querySelector('footer').innerText;
         return document.querySelector('.remote-page .stage')?.getAttribute('aria-label')?.includes(${JSON.stringify(remoteModel)})
-          && document.querySelector('nav [aria-current="page"]')?.textContent.trim() === 'Remote'
-          && ![...document.querySelectorAll('nav button')].some(b => b.textContent.trim() === 'Emulator')
-          && document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'Metrics'
-          && footer.includes('Preview headphones') && /Emulator · Loading Digitakt/.test(footer) && /CF 21%/.test(footer) && /DSP 35%/.test(footer)
-          && !/underruns|× RT|DSP est/.test(footer);
+          && document.querySelector('nav [aria-current="page"]')?.textContent.trim() === 'Device'
+          && document.querySelector('.dock-pick[aria-pressed="true"]')?.textContent === 'Performance'
+          && footer.includes('Preview headphones') && /CF 21%/.test(footer) && /DSP 35%/.test(footer)
+          && !/underruns.min|× real time|DSP est/.test(footer);
       })()`);
       for (let n = 0; !(await check()); n++) {
         if (n === 40)
           throw new Error(
-            'Remote Run, Metrics or footer did not follow the selected device: ' +
+            'Remote Device page, Performance or footer did not follow the selected device: ' +
               (await p.eval('document.body.innerText')),
           );
         await p.wait(100);
       }
-      await pickTarget(p, 'Emulator');
-      if (
-        !(await p.eval(`document.querySelector('nav [aria-current="page"]')?.textContent.trim() === 'Emulator'
-          && !document.querySelector('select[aria-label="Remote audio input"]') && document.querySelector('footer').innerText.includes('Booting')`))
-      )
-        throw new Error('Emulator boot was lost');
-      await pickTarget(p, remoteModel);
     },
   },
   {
@@ -652,8 +698,7 @@ const SCENES = [
         if (
           await p.eval(`(() => {
           const remote = document.querySelector('.remote-page');
-          return remote?.textContent.includes('No supported device identified')
-            && !!remote.querySelector('[inert] svg.panel') && !remote.querySelector('canvas, .hints, .err');
+          return !!remote?.querySelector('[inert] svg.panel') && !remote.querySelector('canvas, .hints, .err');
         })()`)
         )
           return;
@@ -688,13 +733,13 @@ const SCENES = [
     size: WIDE,
     steps: async (p) => {
       await p.until(
-        "document.querySelector('button[aria-label=\"Open firmware file\"]')?.innerText.includes('Open firmware')",
+        "document.querySelector('footer')?.innerText.includes('no firmware')",
         'Expected an empty emulator on Run',
       );
       await pickTarget(p, remoteModel);
       await p.until("document.body.innerText.includes('Click keys')", 'Remote did not open for the selected device');
       await p.click('Transfer');
-      const ready = 'document.querySelector(\'button[title^="RESTART"]\')?.disabled === false';
+      const ready = 'document.querySelector(\'button[title^="Restart"]\')?.disabled === false';
       const installed = 'document.querySelector(\'input[aria-label="Delete analog"]\')';
       await p.until(ready, 'Transfer could not read the target');
       await p.tick('^Install analog$');
@@ -1278,7 +1323,7 @@ const SCENES = [
         `[...document.querySelectorAll('.span-details option')].some(o => o.value === ${JSON.stringify(first)}) && document.querySelector('.span-breakdown-table tbody th')?.textContent === 'test/saw'`,
         'Transfer refresh cleared the current recording',
       );
-      await p.click(/^Remote$/);
+      await p.click(/^Device$/, 'nav button');
       await p.eval(`(() => {
         const plot = document.querySelector('.performance-plot');
         const rect = plot.getBoundingClientRect();
@@ -1710,7 +1755,7 @@ const SCENES = [
       await p.wait(62000);
       await p.click(/^Capture controls$/);
       await p.click(/^Stop recording$/, '.span-actions button');
-      await p.click(/^Performance$/);
+      await openInstrument(p, 'Performance');
       await p.wait(1500);
     },
   },
@@ -1846,11 +1891,11 @@ const SCENES = [
   },
   {
     name: 'side-metrics',
-    q: 'page=files&card=dn2&mem=pluck',
+    q: 'page=emulator&card=dn2&mem=pluck',
     size: WIDE,
     steps: async (p) => {
       await p.wait(400);
-      await showTab(p, 'Metrics');
+      await showMetrics(p);
       await p.wait(400);
     },
   },
@@ -1860,7 +1905,7 @@ const SCENES = [
     q: 'page=emulator&boot=loading',
     size: WIDE,
     steps: async (p) => {
-      await showTab(p, 'Metrics');
+      await showMetrics(p);
       await p.wait(400);
     },
   },
@@ -2051,6 +2096,136 @@ const SCENES = [
   { name: 'emulator-faceplate-wide', q: 'page=emulator', size: WIDE },
   { name: 'emulator-faceplate-narrow', q: 'page=emulator', size: MIN },
   // README shots: the site's modules and its device screens
+  // ---- the workbench layout: the title bar's menus, the split dock, the enlarged screen, Settings › Layout and the New Workspace dialog ----
+  {
+    // the Workspace menu with its Firmware submenu opened from the keyboard
+    name: 'titlebar-workspace-menu',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: async (p) => {
+      await openMenu(p, '.workspace-trigger', 'Workspace');
+      await p.eval("document.querySelector('.workspace-trigger').focus()");
+      await p.key('ArrowDown', { code: 'ArrowDown', vk: 40 });
+      await p.key('f', { code: 'KeyF', vk: 70 });
+      await p.key('ArrowRight', { code: 'ArrowRight', vk: 39 });
+      await p.until(
+        "[...document.querySelectorAll('.menu-popover')].some((m) => m.getAttribute('aria-label') === 'Firmware' && m.matches(':popover-open'))",
+        'The Firmware submenu did not open',
+      );
+    },
+  },
+  {
+    name: 'titlebar-target-menu',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: (p) => openMenu(p, '.target-trigger', 'Target'),
+  },
+  {
+    name: 'titlebar-reload-menu',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: (p) => openMenu(p, '.split-caret[aria-label="Reload options"]', 'Reload options'),
+  },
+  {
+    name: 'titlebar-modules-menu',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: (p) => openMenu(p, '.split-caret[aria-label="Modules options"]', 'Modules options'),
+  },
+  {
+    name: 'dock-split',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: async (p) => {
+      await openInstrument(p, 'Scope');
+      await splitDock(p, 'Performance');
+      await p.until("document.querySelector('.analyzer-plot canvas')", 'The Scope did not draw');
+    },
+  },
+  {
+    name: 'screen-focus',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: async (p) => {
+      await p.until("document.querySelector('.screen-enlarge')", 'No enlarge button on the screen');
+      await p.eval("document.querySelector('.screen-enlarge').click()");
+      await p.until("document.querySelector('.screen-focus canvas')", 'The screen did not enlarge');
+    },
+  },
+  // Settings: the section index, one column and the Symbols section with a release whose catalog is optional and missing
+  ...[
+    ['settings', WIDE, null],
+    ['settings-workspaces', WIDE, '#settings-workspaces'],
+    ['settings-symbols', WIDE, '#settings-symbols'],
+    ['settings-narrow', [900, 700], null],
+    ['settings-narrow-symbols', [900, 700], '#settings-symbols'],
+  ].map(([name, size, section]) => ({
+    name,
+    q: 'page=emulator&symbolReleases',
+    size,
+    steps: async (p) => {
+      await p.eval("document.querySelector('nav button[aria-label=Settings]').click()");
+      await p.until("document.querySelector('.settings-page:not([hidden]) .dku-card')", 'Settings did not open');
+      if (!section) return;
+      await p.until(
+        "document.querySelector('.symbols-body, #settings-symbols ~ .dku-group, .firmware-symbols .dku-group')",
+        'No symbol groups',
+      );
+      await p.click(new RegExp('^' + section.slice(10, 11).toUpperCase() + section.slice(11) + '$'), '.settings-nav a');
+      await p.wait(900);
+    },
+  })),
+  {
+    // the sidebar and the inspector folded to their rails: the top bands line up
+    name: 'rails-folded',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: async (p) => {
+      await p.eval("document.querySelector('nav .side-fold[aria-expanded=true]')?.click()");
+      await p.until("document.querySelector('nav.sidebar.closed')", 'The sidebar did not fold');
+      await fold(p);
+      await p.wait(400);
+    },
+  },
+  {
+    name: 'settings-layout',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: async (p) => {
+      await p.eval("document.querySelector('nav button[aria-label=Settings]').click()");
+      await p.until("document.querySelector('#settings-layout')", 'Settings has no Layout section');
+      await p.eval("document.querySelector('#settings-layout').scrollIntoView({ block: 'center' })");
+    },
+  },
+  {
+    // the first step of New Workspace: the kind of target
+    name: 'workspace-new-dialog',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: async (p) => {
+      await openMenu(p, '.workspace-trigger', 'Workspace');
+      await p.click(/^New Workspace…/, '.menu-row');
+      await p.until("document.querySelector('.workspace-draft')", 'The New Workspace dialog did not open');
+    },
+  },
+  {
+    // an emulator workspace (Change Firmware opens the unsaved one) with the Card submenu of the Workspace menu open
+    name: 'workspace-card-menu',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: async (p) => {
+      await openMenu(p, '.workspace-trigger', 'Workspace');
+      await p.click(/^Firmware/, '.menu-row');
+      await p.click(/^Change Firmware…/, '.menu-row');
+      await p.wait(1500);
+      await openMenu(p, '.workspace-trigger', 'Workspace');
+      await p.click(/^Card/, '.menu-row');
+      await p.until(
+        "[...document.querySelectorAll('.menu-popover')].some((m) => m.getAttribute('aria-label') === 'Card' && m.matches(':popover-open'))",
+        'The Card submenu did not open',
+      );
+    },
+  },
   {
     name: 'readme-emulator',
     q: 'page=emulator&card=dn2&frame=device-modules',
@@ -2058,19 +2233,20 @@ const SCENES = [
     steps: async (p) => p.wait(700),
   },
   {
-    // the Analyzer drawer on the emulator's output (the preview's harmonic source) and the Metrics tab beside it
+    // the Scope on the emulator's output (the preview's harmonic source) with the Metrics of Performance beside it, in the split dock
     name: 'readme-analyzer',
     q: 'page=emulator&card=dn2&frame=device-modules&seed=1',
     size: WIDE,
     steps: async (p) => {
-      await p.click(/^Analyzer$/);
+      await openInstrument(p, 'Scope');
       await waitForAnalyzer(
         p,
         "document.querySelector('.analyzer-plot canvas')?.width > 0 && Math.abs(parseFloat(document.querySelector('.analyzer-meters tbody td:last-child')?.textContent) - 440) < 2",
         'Missing emulator trace or pitch',
       );
       await p.click(/^Freeze$/);
-      await showTab(p, 'Metrics');
+      await splitDock(p, 'Performance');
+      await p.click(/^Metrics$/, '.performance-modes button');
       await p.until(
         "[...document.querySelectorAll('.metrics dd')].length > 0 && [...document.querySelectorAll('.metrics dd')].every((d) => d.textContent !== '—') && /real time/.test(document.querySelector('.metrics')?.textContent)",
         'Metrics still have empty readings',
@@ -2084,7 +2260,7 @@ const SCENES = [
     q: 'page=emulator&card=dn2&frame=device-modules&perfHistory=60&seed=1',
     size: WIDE,
     steps: async (p) => {
-      await p.click(/^Performance$/);
+      await openInstrument(p, 'Performance');
       await p.until(
         "document.querySelector('.performance-cf dd')?.textContent?.endsWith('%') && document.querySelector('.performance-dsp dd')?.textContent?.endsWith('%')",
         'Missing emulator load',
@@ -2126,7 +2302,10 @@ if (args.includes('--list')) {
 }
 
 function pageApi(cdp) {
-  const evaluate = (js) => cdpEvaluate(cdp, js);
+  const evaluate = (js) =>
+    cdpEvaluate(cdp, js).catch((e) => {
+      throw new Error(`${e.message.split('\n')[0]} in ${js.trim().replace(/\s+/g, ' ').slice(0, 90)}`, { cause: e });
+    });
   const api = {
     eval: evaluate,
     say: (m) => console.log(`  ${m}`),

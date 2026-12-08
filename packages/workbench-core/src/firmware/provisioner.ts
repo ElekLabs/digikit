@@ -58,6 +58,8 @@ export async function provision(
   plan: ProvisionPlan,
 ): Promise<ProvisionResult> {
   const { check, progress, log } = target;
+  // the one reading of "the emulated CPU still advances": the package wait and the module install restart share it
+  const stillBooting = target.controllerStatus && bootProgress(target.controllerStatus);
   let packageChanged: boolean | undefined;
   if (plan.systemPackage) {
     const sp = plan.systemPackage;
@@ -72,7 +74,7 @@ export async function provision(
         check,
         signal: target.signal,
         beforeRestart: target.beforeRestart,
-        stillBooting: target.controllerStatus && bootProgress(target.controllerStatus),
+        stillBooting,
         progress: report,
       });
     });
@@ -97,6 +99,7 @@ export async function provision(
   if (!plan.defaults) return { packageChanged, defaults: { kind: 'skipped' } };
   const defaults = await installer.run(plan.device, {
     where: plan.where,
+    stillBooting,
     ...plan.install,
     progress: ({ done, total, text }) => progress(done / total, text),
   });

@@ -60,8 +60,13 @@ impl<C: Controller> WorkingCard for C {
         match self.call_within("checkpoint", asked, Some(deadline.remaining())) {
             Ok(saved) => {
                 let field = |name: &str| saved[name].as_str().map(str::to_string);
-                match (field("resume"), field("main"), field("core")) {
-                    (Some(token), Some(main), Some(core)) => Ok(ResumePoint { token, main, core }),
+                match (field("resume"), field("main"), field("core"), field("dir")) {
+                    (Some(token), Some(main), Some(core), Some(dir)) => Ok(ResumePoint {
+                        token,
+                        main,
+                        core,
+                        dir: dir.into(),
+                    }),
                     _ => Err(Declined::Failed(
                         "the checkpoint answer is incomplete".into(),
                     )),

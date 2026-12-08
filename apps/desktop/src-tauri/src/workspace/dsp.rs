@@ -1,8 +1,5 @@
-//! Copy the report and its portable listening evidence before publishing the workspace.
-use super::{
-    bundle::{OpenWorkspace, read},
-    document::{atomic, problem},
-};
+//! Copy the report and its portable listening evidence into the workspace folder. The folder name goes into the document as an edit.
+use super::{blob::atomic, document::problem};
 use crate::dsp_quality::parse_report;
 use digi_control::firmware::sha256_hex;
 use dsp_fixture::valid_module_id;
@@ -23,7 +20,7 @@ const MAX_MEDIA_FILES: usize = 1024;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Dsp {
+pub(crate) struct Dsp {
     pub(super) module: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) report_folder: Option<String>,
@@ -43,16 +40,9 @@ impl Dsp {
                 .as_ref()
                 .is_none_or(|folder| folder.strip_prefix("dsp/").is_some_and(hex_digest))
     }
-
-    pub(super) fn selection(&self) -> Self {
-        Self {
-            module: self.module.clone(),
-            report_folder: None,
-        }
-    }
 }
 
-fn hex_digest(value: &str) -> bool {
+pub(super) fn hex_digest(value: &str) -> bool {
     value.len() == 64
         && value
             .bytes()
@@ -235,28 +225,14 @@ fn copy_report(root: &Path, source: &ReportSource, module: &str) -> Result<Strin
     Ok(format!("dsp/{digest}"))
 }
 
-pub(super) fn save(
-    root: &Path,
-    module: String,
-    source: Option<ReportSource>,
-) -> Result<OpenWorkspace, String> {
-    if !valid_module_id(&module) {
+/// Copy the report folder `source` into the workspace in `root` and return its folder name in the workspace (`dsp/<digest>`). The document is
+/// the caller's: the name goes into it as an edit. A copy not saved stays in the folder, unused.
+pub(super) fn copy(root: &Path, module: &str, source: &ReportSource) -> Result<String, String> {
+    if !valid_module_id(module) {
         return Err("Choose a lowercase module ID in author/name form.".into());
     }
-    let mut workspace = read(root)?;
-    let report_folder = match source {
-        Some(source) => Some(copy_report(&workspace.root, &source, &module)?),
-        None => workspace
-            .document
-            .dsp
-            .take()
-            .filter(|dsp| dsp.module == module)
-            .and_then(|dsp| dsp.report_folder),
-    };
-    workspace.document.dsp = Some(Dsp {
-        module,
-        report_folder,
-    });
-    workspace.document.publish(&workspace.root)?;
-    Ok(workspace)
+    copy_report(&root.canonicalize().map_err(problem)?, source, module)
 }
+
+#[cfg(test)]
+mod tests;
