@@ -91,19 +91,51 @@ impl Plan {
         Some(["window1.count", "window2.count"].map(|n| find(n).unwrap_or(0)))
     }
 
-    /// True when the image lengthens the DSPI2 wire beyond the stock reply record (`cf.link.hook.boot_wire_size`, the sample pool's 16-byte
-    /// extension, 0xabc to 0xacc). The extra bytes are the DSP's own answer, so a stand-in that runs no DSP cannot give them.
-    pub fn dsp_wire_widened(&self) -> bool {
-        writes_widen_dsp_wire(&self.writes)
+    /// The widenings of the DSPI2 wire beyond the stock reply record that the plan makes, one per retargeted wire-size site (today the
+    /// boot-only size getter, `cf.link.hook.boot_wire_size`, which the sample pool uses for its 16-byte reply extension). The bytes
+    /// past the stock record are the DSP's own answer, so a stand-in that runs no DSP has to know the extension to give them.
+    pub fn dsp_wire_extensions(&self) -> Vec<WireExtension> {
+        wire_extensions(&self.writes)
     }
 }
 
-/// Whether the writes retarget the boot-only size getter of the DSPI2 transfer. A retarget hook is lowered to a `retarget` op that
-/// records only a write (`retarget <site>+<offset>`), never a `Plan::hooks` entry, so the hook's name is not in the plan: its site is.
-fn writes_widen_dsp_wire(writes: &[PlanWrite]) -> bool {
-    writes.iter().any(|w| {
-        w.cpu == CF && w.what.starts_with("retarget ") && w.what.contains(".site.boot_wire_size")
-    })
+/// One widening of the DSPI2 wire a plan makes: the ColdFire site whose retarget changes the length, and the length the DSP's own
+/// size literal is set to (`dsp.link.site.boot_wire_size`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WireExtension {
+    /// The retargeted ColdFire site, as the plan names it (`cf.link.site.boot_wire_size`).
+    pub site: String,
+    /// The wire length in bytes the DSP side is written to; `None` when the plan has no such write or it is not a 16-bit immediate.
+    pub wire_bytes: Option<u32>,
+}
+
+/// The widenings the writes make. A retarget hook is lowered to a `retarget` op that records only a write (`retarget <site>+<offset>`),
+/// never a `Plan::hooks` entry, so the hook's name is not in the plan: its site is. The DSP side of the boot-only size getter is a
+/// `sharc_func` write of four bytes whose last two are the little-endian immediate of `R4 = size`.
+fn wire_extensions(writes: &[PlanWrite]) -> Vec<WireExtension> {
+    const SIZE_SITE: &str = ".site.boot_wire_size";
+    let dsp_size = writes
+        .iter()
+        .find(|w| w.cpu == SHARC && w.what.contains(SIZE_SITE))
+        .and_then(|w| w.new_hex.as_deref())
+        .and_then(|hex| {
+            let b = (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+                .collect::<Option<Vec<u8>>>()?;
+            (b.len() == 4).then(|| u32::from(u16::from_le_bytes([b[2], b[3]])))
+        });
+    writes
+        .iter()
+        .filter(|w| w.cpu == CF && w.what.starts_with("retarget "))
+        .filter_map(|w| {
+            let site = w.what.strip_prefix("retarget ")?.rsplit_once('+')?.0;
+            site.ends_with(SIZE_SITE).then(|| WireExtension {
+                site: site.to_string(),
+                wire_bytes: dsp_size,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

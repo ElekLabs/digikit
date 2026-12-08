@@ -37,6 +37,7 @@ pub use flash_hle::FlashWrites;
 pub use guard::{GUARD_HIT_LIMIT, GuardHit, GuardRange, GuardReport, parse_guard_spec};
 pub use pcprobe::{DEFAULT_KEEP, PcProbeSpec, ProbeSpec, parse_spec as parse_pc_probe_spec};
 pub use periph::clock;
+pub use periph::sample_pool_ack;
 pub use telemetry::DiagnosticReport;
 pub use watch::{After, FlushHit, WatchConfig, Writer, parse_ranges};
 

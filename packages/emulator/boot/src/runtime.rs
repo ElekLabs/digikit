@@ -545,6 +545,8 @@ pub struct Emulator {
     /// The row counts of the DSP code channel's windows 1 and 2 the image linked, set by the host that knows the image's
     /// modules (`set_dsp_window_rows`); `None` until then.
     dsp_window_rows: Option<[u32; 2]>,
+    /// Bytes the image's plan adds to the stock DSPI2 reply record (`set_dsp_wire_extra`); 0 for the stock wire.
+    dsp_wire_extra: usize,
     peer_started: bool,
     peer_clock: u64,
     peer_pin_edges: u64,
@@ -600,6 +602,12 @@ impl Emulator {
         self.dsp_window_rows = Some(rows);
     }
 
+    /// The bytes the image's plan adds to the stock reply record, which the link responder must answer
+    /// (`periph::sample_pool_ack::plan_extra`).
+    pub fn set_dsp_wire_extra(&mut self, bytes: usize) {
+        self.dsp_wire_extra = bytes;
+    }
+
     /// The device's DSP code channel geometry, as the link responder takes it.
     fn link_geometry(&self) -> Result<periph::link_peer::LinkGeometry, String> {
         let link = self
@@ -611,6 +619,8 @@ impl Emulator {
                 words: link.tail_words as usize,
             },
             area_bytes: link.area_bytes,
+            wire_extra: self.dsp_wire_extra,
+            pool_pages: link.pool_pages,
             window_rows: self.dsp_window_rows.ok_or(
                 "the link responder needs the row counts of the code channel's windows (`set_dsp_window_rows`)",
             )?,
@@ -1048,6 +1058,7 @@ impl Emulator {
             dspi2_capture: None,
             dsp_link: device.dsp_link,
             dsp_window_rows: None,
+            dsp_wire_extra: 0,
             peer_cpu: (device.peer == Some(device_profile::PeerModel::Coldfire))
                 .then(|| Box::new(machine::peer_cpu::PeerCpu::new())),
             peer_started: false,

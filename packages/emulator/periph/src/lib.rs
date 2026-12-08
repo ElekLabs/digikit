@@ -30,6 +30,7 @@ pub mod machine;
 pub mod peer;
 pub mod pit;
 pub mod regfile;
+pub mod sample_pool_ack;
 pub mod snap;
 pub mod spilink;
 pub mod sr;

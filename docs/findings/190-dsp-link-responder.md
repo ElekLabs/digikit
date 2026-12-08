@@ -74,10 +74,13 @@ carries the real DSP's last transfer).
   DSP: no patch set builds one (all carry `core/dyndsp` and `core/dynfx`); it is the same bound with `rows` 0 and has a unit test, so it
   rests on the DSP source (`dsp-link.inc`, externs 0 when unbound) and not on a shadow run.
 
-**Refused at load, not answered differently.** An image that widens the wire (`core/sample-pool`, `cf.link.hook.boot_wire_size`: 16 bytes, 0xabc to
-0xacc) gets the extension from the DSP, which the responder cannot give. `Plan::dsp_wire_widened` says so; `--dsp link` refuses such an image at load
-with an error naming the mode, and `LinkPeer` panics on a longer frame instead of padding it. The DN2 `emulator` patch set has the sample pool, so a link
-test of a DN2 image that loads no explicit `roots` runs `patchSet: 'device'`. The shadow counts the frames it did not compare (`uncompared_frames`).
+**The sample pool's wire extension is answered; any other widening is refused at load.** An image that widens the wire (`core/sample-pool`,
+`cf.link.hook.boot_wire_size`: 16 bytes, 0xabc to 0xacc) gets the extension from its DSP: the receiver ack of the page protocol (magic, version,
+status, error and count, pages accepted, last tag, checksum). `LinkPeer` answers it from the page frames the ColdFire sends to link port 0
+(`Peer::link_bytes`, `periph::sample_pool_ack`), following `spw_dsp_rule` and `sample-pool.s` (`_sp_reply`); the pool's page range comes from
+`[adapter.sample_pool] ddr_bytes`. `Plan::dsp_wire_extensions` lists each widening (site and size from the DSP literal); `--dsp link` refuses an image
+with a widening `sample_pool_ack::plan_extra` does not answer, and `LinkPeer` panics on a frame of another length instead of padding it. The shadow
+counts the frames it did not compare (`uncompared_frames`). Not modelled: status 3 (dead), which a healthy DSP never reports.
 
 **[V]** `live-service-start` (DN2, shadow on the SHARC+ run of the same image): 0 ack-slot differences, the same 37 unmodelled offsets (diag words, cycle
 word). The E_BUSY seen on link was not a wire difference: the load ends `E_BUSY` at the lifecycle step `install` of the machines service, the installer's
