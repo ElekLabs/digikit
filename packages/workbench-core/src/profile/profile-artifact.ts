@@ -226,6 +226,8 @@ export interface BuildInput {
   dsp?: { header: DspHeader; rows: DspRowOut[] };
   /** Names the markers (`record.start` at 0 is always there when a part is given). */
   markers?: { name: string; at: number }[];
+  /** A producer's optional extras (series of its own, and the metrics that say why it has none): they ride along, nothing reads them. */
+  extras?: { annotations: readonly unknown[]; metrics: readonly Metric[] };
 }
 
 /**
@@ -254,10 +256,11 @@ export function buildProfile(i: BuildInput): Record<string, unknown> {
     run: i.run,
     clock,
     raw: parts.flatMap((p) => p.raw),
-    metrics: parts.flatMap((p) => p.metrics),
+    metrics: [...parts.flatMap((p) => p.metrics), ...(i.extras?.metrics ?? [])],
     markers: i.markers ?? (parts.length > 0 ? [{ name: 'record.start', at: 0 }] : []),
     loss: [...parts.flatMap((p) => p.loss), ...(i.traceError ? [{ series: 'trace', reason: i.traceError }] : [])],
     overhead: parts.flatMap((p) => p.overhead),
+    ...(i.extras?.annotations.length ? { annotations: i.extras.annotations } : {}),
     ...(spans ? spans : {}),
     ...(i.trace ? { trace: i.trace } : {}),
     ...(i.dsp ? { dsp: i.dsp.header, dsp_rows: i.dsp.rows } : {}),

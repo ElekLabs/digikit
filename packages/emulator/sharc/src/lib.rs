@@ -650,6 +650,24 @@ impl Engine {
             || self.cycmix.is_some();
     }
 
+    /// What the fast tier did per root, or `None` without a fast tier. `cov` turns the decline and exit counters on or off first
+    /// (`None` leaves the switch); `reset` clears them after the read, so the next read covers the window since this one.
+    pub fn fast_tier_report(
+        &mut self,
+        cov: Option<bool>,
+        reset: bool,
+    ) -> Option<fast::tier_report::TierReport> {
+        let f = self.fast.as_mut()?;
+        if let Some(on) = cov {
+            f.set_cov(on);
+        }
+        let report = f.tier_report();
+        if reset {
+            f.reset_cov();
+        }
+        report
+    }
+
     /// Instruction counts by tier since the engine was created.
     pub fn tier_counters(&self) -> TierCounters {
         let mut t = TierCounters {

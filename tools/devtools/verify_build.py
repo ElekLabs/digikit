@@ -2,6 +2,7 @@
 
     uv run python -m tools.devtools.verify_build daemons [--device dt2,dn2] [--env-out FILE]
     uv run python -m tools.devtools.verify_build cores [--device dt2,dn2]
+    uv run python -m tools.devtools.verify_build profile-daemon --device ID [--env-out FILE]
 
 Before this, every python-tests process that drove a daemon asked cargo for the binary itself
 (tools/patchkit/pk_harness.py `daemon_binary`): the first build of a new generated core ran inside a
@@ -29,12 +30,20 @@ import argparse
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
-from tools.devtools import core_store, emud_key, stablebin, store  # noqa: E402
+from tools import python_env  # noqa: E402
+from tools.devtools import (  # noqa: E402
+    benchlock,
+    core_store,
+    emud_key,
+    stablebin,
+    store,
+)
 from tools.patchkit import pk_emud_pgo, pk_harness  # noqa: E402
 
 
@@ -201,6 +210,39 @@ def build_daemons(
     return env, guest_keys
 
 
+def build_profile_daemon(device: str) -> Path:
+    """The daemon of DEVICE with the `sharc-profile` feature (`sharc.profile`, `sharc.tier_report` counting), built by the daemon
+    launcher (`native_emu --daemon --sharc-profile`) into its own cargo target dir. It is not in the store: it is for
+    `mise run module:cost`, not for tests. The core library comes with it in `--env-out` (`DIGI_SHARC_CORE_LIB_<DEV>`)."""
+    syx, _ready = pk_harness.firmware_inputs(
+        pk_harness.Cell(device, pk_emud_pgo.FIRMWARE[device])
+    )
+    # shared like every build (a nested shared hold, e.g. under the Nx launcher, passes through)
+    with benchlock.hold("shared", f"verify_build profile-daemon {device}"):
+        done = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "tools.emulator.native_emu",
+                "--daemon",
+                "--sharc-profile",
+                "--build-only",
+                str(syx),
+            ],
+            cwd=ROOT,
+            env=python_env(),
+            capture_output=True,
+            text=True,
+        )
+    lines = [ln for ln in done.stdout.splitlines() if ln.strip()]
+    if done.returncode or not lines or not Path(lines[-1]).is_file():
+        tail = "\n".join((done.stderr or done.stdout).strip().splitlines()[-12:])
+        raise pk_harness.HarnessError(
+            f"cannot build the sharc-profile daemon of {device}:\n{tail}"
+        )
+    return Path(lines[-1])
+
+
 def build_cores(
     devices: list[str], env_out: Path | None = None, pgo: bool = False
 ) -> int:
@@ -232,7 +274,7 @@ def build_cores(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    ap.add_argument("what", choices=["daemons", "cores"])
+    ap.add_argument("what", choices=["daemons", "cores", "profile-daemon"])
     ap.add_argument(
         "--device", default="dt2,dn2", help="comma-separated (default: dt2,dn2)"
     )
@@ -253,6 +295,21 @@ def main(argv: list[str] | None = None) -> int:
     unknown = sorted(set(devices) - set(pk_emud_pgo.FIRMWARE))
     if unknown:
         ap.error(f"unknown devices: {', '.join(unknown)}")
+    if args.what == "profile-daemon":
+        try:
+            built: dict[str, str] = {}
+            for d in devices:
+                built[f"DIGI_EMUD_{d.upper()}"] = str(build_profile_daemon(d))
+                # the daemon holds no core: the library of the store that matches this checkout (as `daemons` provides it)
+                built.update(core_env([d])[0])
+        except pk_harness.HarnessError as exc:
+            print(f"verify_build: {exc}", file=sys.stderr)
+            return 1
+        for name, path in built.items():
+            print(f"{name}={path}", flush=True)
+        if args.env_out:
+            args.env_out.write_text(json.dumps(built, indent=2) + "\n")
+        return 0
     try:
         env, guest_keys = build_daemons(devices)
     except pk_harness.HarnessError as exc:
