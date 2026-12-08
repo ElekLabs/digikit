@@ -2,6 +2,9 @@
 // A device test is a mechanism test on fixtures (owned by the mechanism's project) or a behaviour test (owned by its service or module).
 // A changed file selects tests by what owns it, with no tags and no list of ours:
 //   1. A device file (devices/<stem>.toml, its companions) names a device: the halves of that device only (`devices` of the result).
+//      An edit of the device's own file that changes only `[patch_sets]` lists (`deviceSets`, device-tables.mjs) does not select the device:
+//      it returns the changed set names per device (`deviceSets` of the result), and the halves of that device whose record declares one of
+//      them in `patchSets` join (test-subset.mjs `halvesOfSets`). A comment-only edit names no set and selects nothing.
 //      A generated port file (`ports/<dev>-<version>.toml`) is the exception: the entries that differ from the base select the users of
 //      their `ports/fw` declarations (rule 2), unless the change is outside the named entries (`wide`, port-entries.mjs).
 //   2. A firmware declaration `ports/fw/<point>.toml` touches the projects of its `users`.
@@ -136,10 +139,10 @@ const subjectNames = (project, rec, byName) =>
  * `opts.portDevices(file)`: devices named by the changed entries of a firmware declaration file (`devices = [...]`; none for an entry of every device).
  * `opts.portUsers(file)`: project names of a firmware declaration file. `opts.portEntries(file)`: { users, wide } of a generated port file, or undefined. `opts.deviceOf(file)`: the device a device file names.
  * Returns { tests: [{ project, file, named, changed, why: [{ rule, file, detail }], dsp, targets }], mapped: [{ file, project }], devices: string[], unowned:
- * [{ file, why }], quiet: [{ file, project }] (owned by a project no test names), metadataOnly: [{ file, project }], covered: Set }. */
+ * [{ file, why }], deviceSets: { <device>: [changed patch set names] }, quiet: [{ file, project }] (owned by a project no test names), metadataOnly: [{ file, project }], covered: Set }. */
 export const ownershipSelection = (
   projects,
-  { changed, closureOf, portUsers, portEntries, portDevices, deviceOf, projectJsonOf },
+  { changed, closureOf, portUsers, portEntries, portDevices, deviceOf, deviceSets, projectJsonOf },
 ) => {
   const byName = new Map(projects.map((p) => [p.name, p]));
   const touched = new Map(); // project name -> files
@@ -148,6 +151,8 @@ export const ownershipSelection = (
   const metadataOnly = [];
   const changedRecords = new Map(); // project name -> canonical changed records of its project.json
   const devices = new Set();
+  const setFiles = []; // the changed device files that selected by patch sets
+  const setChanges = new Map(); // device -> Set of the patch set names an edit of its own file changed
   const halfDevices = new Set(); // devices whose halves join the selected tests (a port entry of the device changed)
   // project name -> [{ file, rule }]: `rule` is why the file touches the project (`owner`, or `ports` for a firmware declaration)
   const touch = (name, file, rule = 'owner') => touched.set(name, [...(touched.get(name) ?? []), { file, rule }]);
@@ -169,6 +174,13 @@ export const ownershipSelection = (
     }
     const device = deviceOf?.(file);
     if (device) {
+      const change = deviceSets?.(file);
+      if (change && !change.wide) {
+        setFiles.push(file);
+        setChanges.set(device, new Set([...(setChanges.get(device) ?? []), ...change.sets]));
+        mapped.push({ file, project: `device ${device} patch sets ${change.sets.join(' ') || '(none)'}` });
+        continue;
+      }
       devices.add(device);
       mapped.push({ file, project: `device ${device}` });
       continue;
@@ -273,6 +285,8 @@ export const ownershipSelection = (
     tests,
     mapped,
     devices: [...devices],
+    deviceSetFiles: setFiles,
+    deviceSets: Object.fromEntries([...setChanges].map(([dev, sets]) => [dev, [...sets].sort()])),
     halfDevices: [...halfDevices],
     unowned,
     quiet,

@@ -19,7 +19,9 @@ describe('changedSets', () => {
   });
 
   it('names a set whose members changed', () => {
-    expect(changedSets(base, file({ emulator: ['a', 'b'], device: ['a', 'b', 'c', 'd'] }))).toEqual({ sets: ['device'] });
+    expect(changedSets(base, file({ emulator: ['a', 'b'], device: ['a', 'b', 'c', 'd'] }))).toEqual({
+      sets: ['device'],
+    });
   });
 
   it('counts a reorder as a change of that set', () => {
@@ -39,7 +41,9 @@ describe('changedSets', () => {
   });
 
   it('is wide when another table differs, with the sets alike or not', () => {
-    expect(changedSets(base, file({ emulator: ['a', 'b'], device: ['a', 'b', 'c'] }, 'name = "n"'))).toEqual({ wide: true });
+    expect(changedSets(base, file({ emulator: ['a', 'b'], device: ['a', 'b', 'c'] }, 'name = "n"'))).toEqual({
+      wide: true,
+    });
     expect(changedSets(base, file({ emulator: ['a'] }, 'name = "n"'))).toEqual({ wide: true });
   });
 
