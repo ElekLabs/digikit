@@ -40,14 +40,24 @@ fn the_frame_a_value_picks_is_blitted_with_its_columns_and_a_mask_of_its_rows() 
 }
 
 #[test]
-fn the_glyph_is_centred_in_the_cell_at_the_knob_position() {
+fn a_glyph_of_the_knob_height_sits_exactly_in_the_stock_knob_box() {
     let frames = [0u32; 17];
     let g = Shape::new(17, 17, KIND_STATIC, &frames, 1, &[], 0).unwrap();
     let mut s = FakeStock::default();
     draw(&g, 0, 1, 0, &mut s, 24, 7);
     let (_, mask, _, x, y) = &s.blits[0];
     assert_eq!(mask.len(), 17);
-    assert_eq!((*x, *y), (24 + (CELL_W - 17) / 2, 7 + (CELL_H - 17) / 2));
+    // the stock knob is 17 rows with its bottom row at the passed y: the glyph's box is that box (top and bottom)
+    assert_eq!((*x, *y), (24 + (CELL_W - 17) / 2, 7));
+}
+
+#[test]
+fn a_shorter_glyph_is_centred_in_the_knob_box() {
+    let frames = [0u32; 9];
+    let g = Shape::new(9, 9, KIND_STATIC, &frames, 1, &[], 0).unwrap();
+    let mut s = FakeStock::default();
+    draw(&g, 0, 1, 0, &mut s, 24, 7);
+    assert_eq!(s.blits[0].4, 7 + (KNOB_H - 9) / 2);
 }
 
 #[test]

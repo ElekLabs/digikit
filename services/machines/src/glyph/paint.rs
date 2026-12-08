@@ -1,9 +1,11 @@
 //! Drawing one parameter glyph: the frame the value picks, blitted into the cell where the stock knob would be.
 use super::shape::{Shape, MAX_WIDTH};
 
-/// The knob cell the stock sprite fills: a glyph is centred in it.
+/// The box the stock knob graphic lights, measured on the emulator screens (docs/findings/189): 17 rows, whose bottom row is at the `y` the cell paint passes (the bitmap is
+/// bottom-origin), centred on the cell's 26-column pitch. A glyph is centred in this box, not in the 27-row cell: a taller box would sit 5 rows too high, cover the label of the
+/// row above and, in the first row, run under the title bar.
 pub const CELL_W: i32 = 26;
-pub const CELL_H: i32 = 27;
+pub const KNOB_H: i32 = 17;
 
 /// One blit of a glyph frame in the stock bitmap's own order: the bitmap is bottom-origin (as `native_page/canvas.rs` draws into it), so `columns` hold the frame's rows
 /// upside down in the top `height` bits of each word (row `r` from the top of the glyph is bit `32 - height + r`), `mask` the words that say which pixels are written (the same
@@ -21,7 +23,7 @@ pub trait Stock {
     fn blit(&mut self, blit: &Blit<'_>);
 }
 
-/// Draw the glyph `shape` for the value `raw` of a parameter of the range `min..=max`, centred in the cell whose knob graphic would be at `(x, y)`.
+/// Draw the glyph `shape` for the value `raw` of a parameter of the range `min..=max`, centred in the box of the cell whose knob graphic would be at `(x, y)`.
 pub fn draw(
     shape: &Shape<'_>,
     min: i32,
@@ -45,7 +47,7 @@ pub fn draw(
         mask: &mask[..frame.len()],
         height: shape.height(),
         x: x + (CELL_W - shape.width() as i32) / 2,
-        y: y + (CELL_H - shape.height() as i32) / 2,
+        y: y + (KNOB_H - shape.height() as i32) / 2,
     });
 }
 
