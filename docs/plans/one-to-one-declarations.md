@@ -134,7 +134,16 @@ folder itself.
 
 ## 5. Steps
 
-Every step is one PR. The rules for all of them are in section 7.
+The steps land as three milestone PRs (Em, 2026-12-09), one branch and lane each, one or more commits per step, reviewed by Em once per
+milestone:
+
+| Milestone | Steps | Branch | Proof |
+| --- | --- | --- | --- |
+| A. Selection by artifact | 1, 2, 3 | `tools/runtime-byte-keys` (#1025) | plan replay, read audit, `test:all`; one full device tier on main after the merge |
+| B. Contract suites | 4 | its own | device runs |
+| C. One file per concept | 5a-5d | its own | static: byte-identical outputs, moved lines, ledger |
+
+The rules for all steps are in section 7.
 
 ### Step 1. Gate the runtime areas on their artifact (4c; 1-2 days; high confidence)
 
