@@ -3,7 +3,7 @@
 #ifndef DK_GEN_IMPORTS_RUNTIME_H
 #define DK_GEN_IMPORTS_RUNTIME_H
 
-#include <dk/gen/imports/types.h>
+#include <dk/gen/imports/handles.h>
 
 /* A 16-byte aligned block from the module arena (zero is not guaranteed); null when it is full. Context: any. Since runtime 0.7.0. */
 void *dk_alloc(uint32_t size);

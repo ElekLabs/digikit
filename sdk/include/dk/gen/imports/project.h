@@ -3,7 +3,7 @@
 #ifndef DK_GEN_IMPORTS_PROJECT_H
 #define DK_GEN_IMPORTS_PROJECT_H
 
-#include <dk/gen/imports/types.h>
+#include <dk/gen/imports/handles.h>
 
 /* The current project: its slot (0 to 127) in `*slot` and its name, as the firmware lists it (16 bytes, zero padded), in `name`. DK_E_NOT_FOUND when there is no current project (nothing is written then). A module that calls it needs the `project` service (a hard need, as every provided import); a module that only keeps settings calls nothing: its settings are per project while the service is loaded, and it does not need the service. Context: ui. Since project 0.13.6. */
 int32_t dk_project_current(uint32_t *slot, uint8_t *name);

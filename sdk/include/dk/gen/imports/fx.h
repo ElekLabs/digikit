@@ -3,7 +3,7 @@
 #ifndef DK_GEN_IMPORTS_FX_H
 #define DK_GEN_IMPORTS_FX_H
 
-#include <dk/gen/imports/types.h>
+#include <dk/gen/imports/handles.h>
 
 /* Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name, `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a placeholder on an error, reported at commit). Context: init. Since fx 0.10.0. */
 dk_fx *dk_fx_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);

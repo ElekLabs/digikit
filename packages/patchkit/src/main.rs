@@ -585,7 +585,7 @@ fn run(a: Args) -> Result<()> {
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
                 let emitted: Vec<String> = files
                     .iter()
-                    .map(|(rel, _)| rel.to_string_lossy().into_owned())
+                    .map(|(rel, _)| rel.clone())
                     .collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;

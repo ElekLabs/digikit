@@ -3,7 +3,7 @@
 #ifndef DK_GEN_IMPORTS_UI_H
 #define DK_GEN_IMPORTS_UI_H
 
-#include <dk/gen/imports/types.h>
+#include <dk/gen/imports/handles.h>
 
 /* A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory). Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
 int32_t dk_ui_confirm(dk_ui *ui, const char *title, const char *text, dk_ui_confirm_fn *done, void *arg);

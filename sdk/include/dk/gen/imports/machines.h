@@ -3,7 +3,7 @@
 #ifndef DK_GEN_IMPORTS_MACHINES_H
 #define DK_GEN_IMPORTS_MACHINES_H
 
-#include <dk/gen/imports/types.h>
+#include <dk/gen/imports/handles.h>
 
 /* Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>. Context: ui. Since machines 0.10.0. */
 int32_t dk_machine_param_get(uint32_t track, uint32_t word);

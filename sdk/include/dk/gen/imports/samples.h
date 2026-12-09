@@ -3,7 +3,7 @@
 #ifndef DK_GEN_IMPORTS_SAMPLES_H
 #define DK_GEN_IMPORTS_SAMPLES_H
 
-#include <dk/gen/imports/types.h>
+#include <dk/gen/imports/handles.h>
 
 /* Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then. Context: init. Since samples 0.8.3. */
 int32_t dk_sample_pool_open(dk_module_ctx *ctx, dk_sample_pool **out);

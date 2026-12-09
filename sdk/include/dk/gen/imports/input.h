@@ -3,7 +3,7 @@
 #ifndef DK_GEN_IMPORTS_INPUT_H
 #define DK_GEN_IMPORTS_INPUT_H
 
-#include <dk/gen/imports/types.h>
+#include <dk/gen/imports/handles.h>
 
 /* Open the panel input service: `*out` is the handle, the result 0. Without core/input the result is DK_E_MISSING and `*out` is untouched. Context: init. Since input 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_input_open(dk_module_ctx *ctx, dk_input **out);

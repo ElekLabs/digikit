@@ -3,7 +3,7 @@
 #ifndef DK_GEN_IMPORTS_USB_BULK_H
 #define DK_GEN_IMPORTS_USB_BULK_H
 
-#include <dk/gen/imports/types.h>
+#include <dk/gen/imports/handles.h>
 
 /* Open the USB bulk service: `*out` is the handle, the result 0. Without core/usb-bulk the result is DK_E_MISSING and `*out` is untouched. See <dk/platform/usb_bulk.h>. Context: init. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_usb_bulk_open(dk_module_ctx *ctx, dk_usb_bulk **out);

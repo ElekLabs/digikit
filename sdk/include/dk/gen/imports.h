@@ -4,7 +4,7 @@
 #ifndef DK_GEN_IMPORTS_H
 #define DK_GEN_IMPORTS_H
 
-#include <dk/gen/imports/types.h>
+#include <dk/gen/imports/handles.h>
 #include <dk/gen/imports/runtime.h>
 #include <dk/gen/imports/samples.h>
 #include <dk/gen/imports/machines.h>
