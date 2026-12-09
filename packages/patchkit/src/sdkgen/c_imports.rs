@@ -1,0 +1,114 @@
+//! `sdk/include/dk/gen/imports.h` and `sdk/include/dk/gen/imports/`: the prototypes of the service imports (`[[import]]` with `service`; the ones with
+//! `kind = "helper"` keep the prototype of their hand-written header). `imports/types.h` holds the handles and the callback types, `imports/<service>.h` the
+//! prototypes of one service, with the context and the runtime version in the comment; `imports.h` includes them all, so a module includes one header.
+
+use super::*;
+
+/// The folder of the service headers, relative to the repository root.
+const DIR: &str = "sdk/include/dk/gen/imports";
+
+/// The guard of the header of `name`.
+fn guard(name: &str) -> String {
+    format!("DK_GEN_IMPORTS_{}_H", name.to_uppercase())
+}
+
+/// A header: the banner, the guard and the body.
+fn header(file: &str, purpose: &str, guard: &str, body: &str) -> String {
+    format!(
+        "/* {HEADER} */\n/* sdk/include/dk/gen/{file} -- {purpose} */\n#ifndef {guard}\n#define {guard}\n\n{body}\n#endif /* {guard} */\n"
+    )
+}
+
+/// `imports/types.h`: the opaque handles and the callback types.
+fn types_h(sdk: &Sdk) -> Result<String> {
+    let mut s = String::from(
+        "#include <stdint.h>\n\n/* Opaque handles ([handle] types): the runtime or the provider module gives one out in `init`. */\n",
+    );
+    for h in &sdk.handle.types {
+        let _ = writeln!(s, "typedef struct {h} {h};");
+    }
+    s.push_str("\n/* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */\n");
+    for (n, sig) in callback_types(sdk)? {
+        let _ = writeln!(
+            s,
+            "typedef {};",
+            c_decl(&sig.ret, &format!("dk_{n}({})", c_args(&sig)))
+        );
+    }
+    Ok(header(
+        "imports/types.h",
+        "the handles and the callback types of the service imports.",
+        &guard("types"),
+        &s,
+    ))
+}
+
+/// `imports/<svc>.h`: the prototypes of the imports of one service, or none when it has no typed import.
+fn service_h(svc: &str, imps: &[(&Import, Option<Sig>)]) -> Option<String> {
+    let own: Vec<_> = imps
+        .iter()
+        .filter(|(im, sig)| {
+            im.service.as_deref() == Some(svc) && im.kind.is_none() && sig.is_some()
+        })
+        .collect();
+    if own.is_empty() {
+        return None;
+    }
+    let mut s = String::from("#include <dk/gen/imports/types.h>\n");
+    for (im, sig) in own {
+        let sig = sig.as_ref().expect("a service import has a sig");
+        let need = match (&im.requires, im.absent.as_deref()) {
+            (Some(r), Some(a)) => {
+                let what = match a {
+                    "void" => "does nothing".to_string(),
+                    "missing" => "returns DK_E_MISSING".to_string(),
+                    n => format!("returns {n}"),
+                };
+                format!(" Needs {r}: without it the import binds to a stub that {what}.")
+            }
+            (Some(r), None) => format!(" Needs {r}: the import is not found without it."),
+            _ => String::new(),
+        };
+        let _ = writeln!(
+            s,
+            "\n/* {} Context: {}. Since {svc} {}.{need} */",
+            im.doc,
+            im.context.as_deref().unwrap_or_default(),
+            im.since.as_deref().unwrap_or_default()
+        );
+        let _ = writeln!(
+            s,
+            "{};",
+            c_decl(&sig.ret, &format!("{}({})", im.name, c_args(sig)))
+        );
+    }
+    Some(header(
+        &format!("imports/{svc}.h"),
+        &format!("the prototypes of the imports of the service {svc} (docs/plans/sdk.md section 5.1): one per [[import]] with `service`."),
+        &guard(svc),
+        &s,
+    ))
+}
+
+/// `imports.h` and the headers below it: (path relative to the repository root, text).
+pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
+    let imps = imports(sdk)?;
+    let mut out = vec![(format!("{DIR}/types.h"), types_h(sdk)?)];
+    let mut includes = String::from("#include <dk/gen/imports/types.h>\n");
+    for svc in &sdk.handle.services {
+        if let Some(text) = service_h(svc, &imps) {
+            out.push((format!("{DIR}/{svc}.h"), text));
+            let _ = writeln!(includes, "#include <dk/gen/imports/{svc}.h>");
+        }
+    }
+    out.push((
+        C_IMPORTS_OUT.to_string(),
+        header(
+            "imports.h",
+            "the service imports of a module (docs/plans/sdk.md section 5.1): one prototype per [[import]] with `service`, in one header per service.\n   Each comment gives the context the call may run in and the runtime version that added it; `patchkit pack` takes the runtime version a module needs from the newest.",
+            "DK_GEN_IMPORTS_H",
+            &includes,
+        ),
+    ));
+    Ok(out)
+}

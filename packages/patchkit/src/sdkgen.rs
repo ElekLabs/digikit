@@ -7,9 +7,12 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+mod c_imports;
+mod gen_sdk;
+
 /// The contract file, relative to the repository root.
 pub const SOURCE: &str = "sdk/sdk.toml";
-/// The generated Rust file, relative to the repository root.
+/// The generated Rust barrel of the SDK crate (the files of its concepts are in `gen_sdk/`), relative to the repository root.
 pub const RUST_OUT: &str = "runtime/core/sdk/src/gen_sdk.rs";
 /// The generated Python file, relative to the repository root.
 pub const PY_OUT: &str = "tools/device/dklog_kinds.py";
@@ -25,7 +28,7 @@ pub const C_FX_OUT: &str = "sdk/include/dk/gen/fx_consts.h";
 pub const C_MACHINE_VIEW_OUT: &str = "sdk/include/dk/gen/machine.h";
 /// The generated C header of the FX contract's structs and entry point, relative to the repository root.
 pub const C_FX_VIEW_OUT: &str = "sdk/include/dk/gen/fx.h";
-/// The generated C header of the service imports (`[[import]]` with `service`), relative to the repository root.
+/// The generated C header of the service imports (`[[import]]` with `service`): it includes the header of each service (`imports/`), relative to the repository root.
 pub const C_IMPORTS_OUT: &str = "sdk/include/dk/gen/imports.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/gen/page_consts.h";
@@ -1468,90 +1471,6 @@ fn guards(sdk: &Sdk) -> Result<Vec<(u32, &str)>> {
     Ok(v)
 }
 
-fn rust(sdk: &Sdk) -> String {
-    let mut s = format!("// {HEADER}\n\n");
-    let rv = runtime_parts(sdk).expect("parse checked the runtime version");
-    let _ = writeln!(s, "// {}.{}.{}", rv.0, rv.1, rv.2);
-    let _ = writeln!(
-        s,
-        "pub const RUNTIME_VERSION: u32 = {:#08x};\n",
-        pack_runtime(rv)
-    );
-    s.push_str("pub mod logk {\n");
-    for k in &sdk.log.kind {
-        let _ = writeln!(s, "    pub const {}: u16 = {};", k.name, k.id);
-    }
-    let mut consts: Vec<(&String, &u32)> = sdk.log.consts.iter().collect();
-    consts.sort_by_key(|(n, v)| (**v, (*n).clone()));
-    for (n, v) in consts {
-        let _ = writeln!(s, "    pub const {n}: u32 = {v};");
-    }
-    let l = &sdk.log;
-    for (n, v) in [
-        ("F_ERROR", l.f_error),
-        ("F_KEEP", l.f_keep),
-        ("LEVEL_SHIFT", l.level_shift),
-        ("LEVEL_MASK", l.level_mask),
-        ("SOURCE_SHIFT", l.source_shift),
-        ("SOURCE_MASK", l.source_mask),
-    ] {
-        let _ = writeln!(s, "    pub const {n}: u16 = {v};");
-    }
-    for (i, n) in LEVELS.iter().enumerate() {
-        let _ = writeln!(s, "    pub const L_{}: u16 = {i};", n.to_uppercase());
-    }
-    s.push_str("}\n\n/// Format and table limits (`[limits.max]` and `DK_PAGE_KNOBS`): array sizes of the runtime.\npub mod limits {\n");
-    let m = &sdk.limits.max;
-    let _ = writeln!(s, "    pub const MAP_N: usize = {};", m.map_entries);
-    let _ = writeln!(
-        s,
-        "    pub const MACHINE_TYPES: usize = {};",
-        m.machine_types
-    );
-    let _ = writeln!(
-        s,
-        "    pub const MACHINE_PAGES: usize = {};",
-        m.machine_pages
-    );
-    let _ = writeln!(
-        s,
-        "    pub const SHORTCUT_BINDINGS: usize = {};",
-        m.shortcut_bindings
-    );
-    let _ = writeln!(s, "    pub const LFO_WAVES: usize = {};", m.lfo_waves);
-    let _ = writeln!(s, "    pub const MACHINE_ROWS: usize = {};", m.machine_rows);
-    let _ = writeln!(s, "    pub const PARAM_ROWS: usize = {};", m.param_rows);
-    let _ = writeln!(s, "    pub const PAGE_ROWS: usize = {};", m.page_rows);
-    let _ = writeln!(s, "    pub const STAGE_BYTES: usize = {};", m.stage_bytes);
-    let _ = writeln!(
-        s,
-        "    pub const PAGE_KNOBS: usize = {};",
-        page_knobs_of(sdk)
-    );
-    s.push_str("}\n\n");
-    s.push_str("/// The record kinds of the `register` section and the resources of `uses` (`[records]`).\npub mod records {\n");
-    s.push_str(&records_consts(sdk, "    "));
-    s.push_str("}\n\n");
-    s.push_str("/// The logical keys (`[keys] order`), numbered as `dk_key` of <dk/gen/keys.h> is: `NONE` is 0, the names follow from 1.\npub mod keys {\n    pub const NONE: u32 = 0;\n");
-    for (i, n) in sdk.keys.order.iter().enumerate() {
-        let _ = writeln!(s, "    pub const {n}: u32 = {};", i + 1);
-    }
-    s.push_str("}\n\n");
-    s.push_str(&rust_sample_pool(sdk));
-    s.push_str(&rust_settings(sdk));
-    s.push_str("\npub mod proto {\n");
-    s.push_str(&proto_consts(sdk, "    ", "i32"));
-    s.push_str("}\n\npub mod load {\n");
-    for (n, st) in by_code(&sdk.load.status) {
-        let _ = writeln!(s, "    pub const {n}: i32 = {};", st.code);
-    }
-    for (n, st) in by_value(&states_of(sdk)) {
-        let _ = writeln!(s, "    pub const STATE_{n}: u8 = {st};");
-    }
-    s.push_str("}\n");
-    s
-}
-
 /// The module states of `[load.state]`, name to code.
 fn states_of(sdk: &Sdk) -> BTreeMap<String, u8> {
     sdk.load
@@ -1559,52 +1478,6 @@ fn states_of(sdk: &Sdk) -> BTreeMap<String, u8> {
         .iter()
         .map(|(n, s)| (n.clone(), s.code))
         .collect()
-}
-
-/// The sample pool layout (`[sample]`), for `gen_sdk.rs`: word offsets of `dk_sample_pool_entry` and of one control set.
-fn rust_sample_pool(sdk: &Sdk) -> String {
-    let m = &sdk.sample;
-    let mut s = String::from(
-        "/// The sample pool layout (`[sample]`): entries, word offsets of an entry and of a control set.\npub mod sample_pool {\n",
-    );
-    let _ = writeln!(s, "    pub const ENTRIES: usize = {};", m.pool_entries);
-    let _ = writeln!(
-        s,
-        "    pub const ENTRY_WORDS: usize = {};",
-        m.pool_entry.len()
-    );
-    for (i, f) in m.pool_entry.iter().enumerate() {
-        let _ = writeln!(s, "    pub const W_{}: usize = {i};", f.to_uppercase());
-    }
-    for (i, f) in m.pool_ctl.iter().enumerate() {
-        let _ = writeln!(s, "    pub const CTL_{}: usize = {i};", f.to_uppercase());
-    }
-    let _ = writeln!(s, "    pub const CTL_WORDS: usize = {};", m.pool_ctl_words);
-    s.push_str("}\n\n");
-    s
-}
-
-/// The settings record's constants (`[settings]`), for `gen_sdk.rs`.
-fn rust_settings(sdk: &Sdk) -> String {
-    let st = &sdk.settings;
-    let mut s = String::from(
-        "/// The settings record (`[settings]`): the area of one copy, the key and value limits and the keys by owner.\npub mod settings {\n",
-    );
-    let _ = writeln!(s, "    pub const SECTORS: u32 = {};", st.sectors);
-    let _ = writeln!(s, "    pub const COPIES: u32 = {};", st.copies);
-    let _ = writeln!(s, "    pub const KEY_MAX: usize = {};", st.key_max);
-    let _ = writeln!(s, "    pub const VALUE_MAX: usize = {};", st.value_max);
-    s.push_str("    /// (prefix, how a host reader decodes the value)\n");
-    let _ = writeln!(
-        s,
-        "    pub const KEYS: [(&str, &str); {}] = [",
-        st.key.len()
-    );
-    for k in &st.key {
-        let _ = writeln!(s, "        ({:?}, {:?}),", k.prefix, k.value);
-    }
-    s.push_str("    ];\n}\n");
-    s
 }
 
 /// One `code: (name, text),` line of a Python status table (expanded when it is wider than `PY_WIDTH`).
@@ -2821,69 +2694,6 @@ fn check_views(sdk: &Sdk) -> Result<()> {
     Ok(())
 }
 
-/// The `pub mod api` of `gen_sdk.rs`: the callback types of the imports, the import names and their function types.
-fn rust_api(sdk: &Sdk) -> Result<String> {
-    let mut s = String::from(
-        "/// The imports of a module (`[[import]]`) and the callback types they take (`[handle.callbacks]`).\npub mod api {\n",
-    );
-    for (n, sig) in callback_types(sdk)? {
-        let _ = writeln!(
-            s,
-            "    /// The callback type `{n}` of `[handle.callbacks]`."
-        );
-        let _ = writeln!(s, "    pub type {} = {};\n", camel(n), rust_fn(&sig));
-    }
-    let imps = imports(sdk)?;
-    s.push_str("    /// The names a module may import, in the order of the runtime's table (`[[import]]`).\n");
-    let _ = writeln!(s, "    pub const IMPORT_NAMES: [&str; {}] = [", imps.len());
-    for (im, _) in &imps {
-        let _ = writeln!(s, "        {:?},", im.name);
-    }
-    s.push_str("    ];\n");
-    let own: Vec<_> = imps
-        .iter()
-        .filter(|(im, _)| im.requires.is_none() && !im.provided)
-        .collect();
-    s.push_str("\n    /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.\n");
-    let _ = writeln!(s, "    pub const BUILTIN_NAMES: [&str; {}] = [", own.len());
-    for (im, _) in &own {
-        let _ = writeln!(s, "        {:?},", im.name);
-    }
-    s.push_str("    ];\n");
-    let prov: Vec<_> = imps.iter().filter(|(im, _)| im.provided).collect();
-    s.push_str("\n    /// The imports a service file provides (`provided = true`): (service, import name), in order.\n");
-    let _ = writeln!(
-        s,
-        "    pub const PROVIDED: [(&str, &str); {}] = [",
-        prov.len()
-    );
-    for (im, _) in &prov {
-        let _ = writeln!(
-            s,
-            "        ({:?}, {:?}),",
-            im.service.as_deref().unwrap_or(""),
-            im.name
-        );
-    }
-    s.push_str("    ];\n");
-    for (im, sig) in &imps {
-        let (None, Some(sig)) = (&im.kind, sig) else {
-            continue;
-        };
-        let _ = writeln!(s, "\n    /// `{}`: {}", im.name, im.doc);
-        let _ = writeln!(s, "    pub type {}Fn = {};", camel(&im.name), rust_fn(sig));
-    }
-    s.push_str("}\n");
-    let missing = sdk
-        .load
-        .status
-        .get("E_MISSING")
-        .map(|m| m.code)
-        .ok_or_else(|| err!("{SOURCE}: [load.status] has no E_MISSING"))?;
-    s.push_str(&rust_optional(&imps, missing));
-    Ok(s)
-}
-
 /// The crate function a pure wrapper calls: the import name without `dk_` and a leading `module_ctx_`.
 fn build_fn(name: &str) -> &str {
     let n = name.strip_prefix("dk_").unwrap_or(name);
@@ -2975,185 +2785,6 @@ fn gen_exports(sdk: &Sdk, root: &std::path::Path) -> Result<Vec<(String, String)
         }
     }
     Ok(out)
-}
-
-/// The imports that another module provides (`requires`), for the runtime crate, as two macros and one constant. `optional_links!` is for the resident core: it
-/// declares each import as an external function (patchkit links an `[object] optional` symbol to 0 when its module is not in the image) and `ADDRESSES`, the address of each
-/// in the order of `optional_imports!`'s table (null in a host test, which links no other module). `optional_imports!` is for the system package, which links to nothing by
-/// symbol: the stub of each import that has `absent`, and `optional::table(addresses)`: per import its name, the address the module gave (0 when absent; the resident core's
-/// row of the resident table), the address of the stub (0 when it has none) and the module that provides it. Both are macros because the undefined symbols must belong to
-/// the resident object, not to this crate. `OPTIONAL_COUNT` is the length of the list.
-fn rust_optional(imps: &[(&Import, Option<Sig>)], missing: i32) -> String {
-    let opt: Vec<_> = imps
-        .iter()
-        .filter(|(im, _)| im.requires.is_some())
-        .collect();
-    let decl = |sig: &Sig, keep: bool| -> String {
-        sig.args
-            .iter()
-            .enumerate()
-            .map(|(i, (t, n))| {
-                if keep {
-                    format!("{}: {}", rust_name(n), rust_ty(t))
-                } else {
-                    format!("_a{i}: {}", rust_ty(t))
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let ret = |sig: &Sig| -> String {
-        if sig.ret.base == "void" && sig.ret.ptr == 0 {
-            String::new()
-        } else {
-            format!(" -> {}", rust_ty(&sig.ret))
-        }
-    };
-    let mut s = format!(
-        "\n/// How many imports another module provides (`[[import]] requires`): the length of the resident table's `optional` row.\npub const OPTIONAL_COUNT: usize = {};\n",
-        opt.len()
-    );
-    s.push_str(
-        "\n/// The resident core's side of the imports that another module provides: the external functions and the address of each (null in a host test). Expand it once in the\n/// runtime's object; its symbols must be in the `optional` list of the runtime's module.toml.\n#[macro_export]\nmacro_rules! optional_links {\n    () => {\n        #[allow(dead_code, trivial_numeric_casts)]\n        pub mod optional_link {\n            #[allow(unused_imports)]\n            use $crate::api::*;\n            extern \"C\" {\n",
-    );
-    for (im, sig) in &opt {
-        let sig = sig.as_ref().expect("a requires import has a sig");
-        let _ = writeln!(
-            s,
-            "                pub fn {}({}){};",
-            im.name,
-            decl(sig, true),
-            ret(sig)
-        );
-    }
-    let _ = writeln!(
-        s,
-        "            }}\n\n            /// The address of each import, in the order of the package's `optional::table`: 0 when the module is not in the image.\n            pub const ADDRESSES: [*const (); {}] = [",
-        opt.len()
-    );
-    for (im, _) in &opt {
-        let _ = writeln!(
-            s,
-            "                if cfg!(test) {{ core::ptr::null() }} else {{ {} as *const () }},",
-            im.name
-        );
-    }
-    s.push_str("            ];\n        }\n    };\n}\n");
-    s.push_str(
-        "\n/// The package's side: the stubs for an absent module and the table of the imports. The addresses come from the resident table (`optional_links!`).\n#[macro_export]\nmacro_rules! optional_imports {\n    () => {\n        #[allow(dead_code, trivial_numeric_casts)]\n        pub mod optional {\n            /// What an absent module's import calls: the failure value of the API.\n            pub mod absent {\n                #[allow(unused_imports)]\n                use $crate::api::*;\n",
-    );
-    for (im, sig) in &opt {
-        let (Some(a), Some(sig)) = (&im.absent, sig) else {
-            continue;
-        };
-        let body = if a == "void" {
-            String::new()
-        } else if a == "missing"
-            && im
-                .service
-                .as_ref()
-                .is_some_and(|service| im.name == format!("dk_{}_open", service))
-        {
-            format!(
-                " crate::loader::stub_missing({:?}); {missing} as _",
-                im.requires.as_deref().unwrap_or("")
-            )
-        } else if a == "missing" {
-            format!(" {missing} as _")
-        } else {
-            format!(" {a} as _")
-        };
-        let _ = writeln!(
-            s,
-            "                pub unsafe extern \"C\" fn {}({}){} {{{body} }}",
-            im.name,
-            decl(sig, false),
-            ret(sig)
-        );
-    }
-    s.push_str("            }\n\n");
-    let _ = writeln!(
-        s,
-        "            /// (name, address from the module or 0, address of the stub or 0, the module that provides it); `addresses` is the resident table's row.\n            pub fn table(addresses: &[*const (); {}]) -> [(&'static str, usize, usize, &'static str); {}] {{\n                [",
-        opt.len(),
-        opt.len()
-    );
-    for (i, (im, _)) in opt.iter().enumerate() {
-        let stub = if im.absent.is_some() {
-            format!("absent::{} as usize", im.name)
-        } else {
-            "0".to_string()
-        };
-        let _ = writeln!(
-            s,
-            "                    ({:?}, addresses[{i}] as usize, {stub}, {:?}),",
-            im.name,
-            im.requires.as_deref().unwrap_or("")
-        );
-    }
-    s.push_str("                ]\n            }\n        }\n    };\n}\n");
-    s
-}
-
-/// `sdk/include/dk/gen/imports.h`: the prototypes of the service imports (`[[import]]` with `service`; the ones with `kind = "helper"` keep
-/// the prototype of their hand-written header), grouped by service, with the context and the runtime version in the comment.
-fn imports_h(sdk: &Sdk) -> Result<String> {
-    let imps = imports(sdk)?;
-    let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/gen/imports.h -- the service imports of a module (docs/plans/sdk.md section 5.1): one prototype per [[import]] with `service`.\n   Each comment gives the context the call may run in and the runtime version that added it; `patchkit pack` takes the runtime version a module needs from the newest. */\n#ifndef DK_GEN_IMPORTS_H\n#define DK_GEN_IMPORTS_H\n\n#include <stdint.h>\n\n/* Opaque handles ([handle] types): the runtime or the provider module gives one out in `init`. */\n"
-    );
-    for h in &sdk.handle.types {
-        let _ = writeln!(s, "typedef struct {h} {h};");
-    }
-    s.push_str("\n/* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */\n");
-    for (n, sig) in callback_types(sdk)? {
-        let _ = writeln!(
-            s,
-            "typedef {};",
-            c_decl(&sig.ret, &format!("dk_{n}({})", c_args(&sig)))
-        );
-    }
-    for svc in &sdk.handle.services {
-        let own: Vec<_> = imps
-            .iter()
-            .filter(|(im, sig)| {
-                im.service.as_deref() == Some(svc.as_str()) && im.kind.is_none() && sig.is_some()
-            })
-            .collect();
-        if own.is_empty() {
-            continue;
-        }
-        let _ = writeln!(s, "\n/* ---- service {svc} ---- */");
-        for (im, sig) in own {
-            let sig = sig.as_ref().expect("a service import has a sig");
-            let need = match (&im.requires, im.absent.as_deref()) {
-                (Some(r), Some(a)) => {
-                    let what = match a {
-                        "void" => "does nothing".to_string(),
-                        "missing" => "returns DK_E_MISSING".to_string(),
-                        n => format!("returns {n}"),
-                    };
-                    format!(" Needs {r}: without it the import binds to a stub that {what}.")
-                }
-                (Some(r), None) => format!(" Needs {r}: the import is not found without it."),
-                _ => String::new(),
-            };
-            let _ = writeln!(
-                s,
-                "\n/* {} Context: {}. Since {svc} {}.{need} */",
-                im.doc,
-                im.context.as_deref().unwrap_or_default(),
-                im.since.as_deref().unwrap_or_default()
-            );
-            let _ = writeln!(
-                s,
-                "{};",
-                c_decl(&sig.ret, &format!("{}({})", im.name, c_args(sig)))
-            );
-        }
-    }
-    s.push_str("\n#endif /* DK_GEN_IMPORTS_H */\n");
-    Ok(s)
 }
 
 /// A struct of a typed view as C text.
@@ -3546,12 +3177,8 @@ pub fn render(
 ) -> Result<Vec<(String, String)>> {
     let text = &with_generated_service_rows(text, services)?;
     let sdk = with_services(parse(text)?, services)?;
-    let mut gen_sdk = rust(&sdk);
-    gen_sdk.push('\n');
-    gen_sdk.push_str(&rust_api(&sdk)?);
-    Ok(vec![
+    let mut out = vec![
         (SOURCE.to_string(), text.clone()),
-        (RUST_OUT.to_string(), gen_sdk),
         (PY_OUT.to_string(), python(&sdk)?),
         (INC_OUT.to_string(), machine_inc(&sdk)),
         (FX_INC_OUT.to_string(), fx_inc(&sdk)),
@@ -3571,13 +3198,15 @@ pub fn render(
         (SERVICES_RS_OUT.to_string(), rust_services(&sdk)),
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
-        (C_IMPORTS_OUT.to_string(), imports_h(&sdk)?),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),
         (C_LOG_KINDS_OUT.to_string(), log_kinds_h(&sdk)),
         (RULES_RS_OUT.to_string(), rules_rs(&sdk)?),
         (REGISTERS_MD_OUT.to_string(), registers_md(&sdk)),
-    ])
+    ];
+    out.extend(gen_sdk::files(&sdk)?);
+    out.extend(c_imports::files(&sdk)?);
+    Ok(out)
 }
 
 /// What the runtime's ABI spec (`abigen`) takes from `sdk/sdk.toml`: the load result codes, the CAPACITY kinds and the module limit (`modules`).

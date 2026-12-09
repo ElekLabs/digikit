@@ -231,6 +231,7 @@
         "runtime/core/build/runtime.dko.json",
         "runtime/core/include/dkrt.h",
         "runtime/core/sdk/src/{gen_abi,gen_sdk,lib,table_version}.rs",
+        "runtime/core/sdk/src/gen_sdk/**",
         "runtime/core/sdk/src/table_version/**"
       ],
       "tests": [
