@@ -13,7 +13,7 @@ import { objectHash } from './object-hash.mjs';
 import { trackedObjects } from './tracked-objects.mjs';
 
 const DEVICES = CELLS.map(({ dev }) => dev);
-const KINDS = ['image', 'plan', 'addrmap', 'dksp', 'pack', 'verdicts', 'generated', 'object', 'core-object-list'];
+const KINDS = ['image', 'plan', 'addrmap', 'roots', 'dksp', 'pack', 'verdicts', 'generated', 'object', 'core-object-list'];
 const RELOCATABLE = ['generated', 'object', 'core-object-list'];
 const SHA = /^[a-f0-9]{64}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -132,6 +132,15 @@ const collectImages = (root) => {
             if (sha(fileBytes(kept)) !== sha256) throw new Error(`${kept}: differs from ${file}`);
           }
           entries.push({ kind, path, sha256 });
+        }
+        if (job.keep && job.roots) {
+          // the roots the device gets, kept beside the image (device-images.mjs); the job names them, not the directory
+          const roots = `${job.keep}.roots.json`;
+          const bytes = fileBytes(roots);
+          if (decoder.decode(bytes) !== `${JSON.stringify(job.roots)}\n`)
+            throw new Error(`${roots}: differs from the roots of its job`);
+          expectedFiles.add(relative(dir, roots));
+          entries.push({ kind: 'roots', path, sha256: sha(bytes) });
         }
         if (!job.keep) {
           expectedFiles.add(`set-${job.label}.info`);
