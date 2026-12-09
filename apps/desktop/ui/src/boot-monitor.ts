@@ -1,5 +1,12 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
-import { describeSafeBoot, faultSummary, loadResultText, readFault, type DkBootReport, type DkInfoFull } from '@digi/dk-session';
+import {
+  describeSafeBoot,
+  faultSummary,
+  loadResultText,
+  readFault,
+  type DkBootReport,
+  type DkInfoFull,
+} from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { targetLabel, type TargetBinding } from '@digi/workbench-core/transfer/target.ts';
