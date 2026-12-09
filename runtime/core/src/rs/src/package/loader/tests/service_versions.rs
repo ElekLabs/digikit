@@ -48,21 +48,41 @@ fn comes_up(module: &[u8], service: &str, version: u32) -> Result<(), Refusal> {
         .map(|_| ())
 }
 
-/// The fixture calls the machine builders: it was packed against the machines service at the version its imports name (0.8.2, `since` of `dk_machine_add`). A provider of
-/// that MINOR with a patch at least 2 meets the need; another MINOR, or an older patch, does not.
+/// The version of `service` that the packed `module` table needs (the surface version it was packed against).
+fn need_of(module: &[u8], service: &str) -> u32 {
+    let header = dkheader::PackageHeader::parse(module).unwrap();
+    header
+        .needs()
+        .find(|n| n.service == name_hash(service))
+        .map(|n| n.min_version)
+        .unwrap_or_else(|| panic!("the fixture needs no {service}"))
+}
+
+/// The fixture calls the machine builders: it was packed against the machines service at the surface version of its pack, 0.MINOR.PATCH. A provider of
+/// that MINOR with a patch at least the need's meets it; an older patch, the MINOR before or after, or 1.0 does not.
 #[test]
-fn a_fixture_packed_against_machines_0_8_is_met_by_its_patches_and_refused_by_0_9() {
+fn a_fixture_packed_against_machines_is_met_by_its_patches_and_refused_by_another_minor() {
     let module = table_of(DYN_MACHINE);
-    for (provider, accepted) in [
-        (0x000802, true),
-        (0x000805, true),
-        (0x000900, false),
-        (0x000801, false),
-        (0x000700, false),
+    let need = need_of(&module, "machines");
+    let (minor, patch) = ((need >> 8) & 0xff, need & 0xff);
+    assert!(need >> 16 == 0 && minor > 0, "a 0.x need: {need:#08x}");
+    let mut cases = vec![
+        (need, true),
+        (need + 3, true),
+        ((minor + 1) << 8, false),
+        ((minor - 1) << 8 | 0x05, false),
         (0x010000, false),
-    ] {
+    ];
+    if patch > 0 {
+        cases.push((need - 1, false));
+    }
+    for (provider, accepted) in cases {
         let got = comes_up(&module, "machines", provider);
-        assert_eq!(got.is_ok(), accepted, "machines {provider:#08x}: {got:?}");
+        assert_eq!(
+            got.is_ok(),
+            accepted,
+            "machines {provider:#08x} for a need of {need:#08x}: {got:?}"
+        );
     }
 }
 
