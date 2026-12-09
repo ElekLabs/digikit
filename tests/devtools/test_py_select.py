@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tools.devtools import py_select
+from tools.devtools.test_outcomes import SLOW_SKIP_REASON
 
 
 def helper_with_tests() -> str:
@@ -53,3 +54,29 @@ def test_a_level_keeps_the_files_that_belong_to_it(tmp_path, monkeypatch):
         "t/test_all.py",
         "t/test_some.py",
     ]
+
+
+def selection_run(tmp_path, passed: int, skips: list[str]):
+    """An out dir as `test_outcomes run` writes it: PASSED passing tests and one skipped test per reason."""
+    (tmp_path / "summary.tsv").write_text(
+        f"file\tstatus\trc\tseconds\tpassed\tfailed\tskipped\terrors\nt.py\tOK\t0\t0.1\t{passed}\t0\t{len(skips)}\t0\n"
+    )
+    cases = "<testcase name='ok'/>" * passed + "".join(
+        f"<testcase name='s{i}'><skipped message='{why}'/></testcase>"
+        for i, why in enumerate(skips)
+    )
+    (tmp_path / "all.xml").write_text(
+        f"<testsuites><testsuite name='t.py'>{cases}</testsuite></testsuites>"
+    )
+    return tmp_path
+
+
+def test_a_selection_of_only_opted_out_tests_has_nothing_to_run(tmp_path):
+    out = selection_run(tmp_path, 0, [SLOW_SKIP_REASON] * 2)
+    assert py_select.python_tests_passed(out) is None
+
+
+def test_a_selection_that_passed_nothing_for_another_reason_fails(tmp_path):
+    out = selection_run(tmp_path, 0, [SLOW_SKIP_REASON, "needs out/ data"])
+    assert py_select.python_tests_passed(out) is not None
+    assert py_select.python_tests_passed(selection_run(tmp_path, 0, [])) is not None

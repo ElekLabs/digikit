@@ -50,6 +50,7 @@ function synth(shape: (phase: number) => number): Sample[] {
 
 const TRIALS = 8;
 
+// CPU-bound (about 14 s idle, 288 grid fits): runs in regression-host-integration, whose testTimeout is 300 s
 test('the true shape fits under OK and every other shape stays above the margin', () => {
   const worst: Record<string, number> = {};
   let closest = Infinity;
@@ -76,4 +77,4 @@ test('the true shape fits under OK and every other shape stays above the margin'
     closest,
     `closest wrong shape (excluding TRI against SINE); worst own errors ${JSON.stringify(worst)}`,
   ).toBeGreaterThan(BAD);
-}, 300_000);
+});

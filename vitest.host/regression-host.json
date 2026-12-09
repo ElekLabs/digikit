@@ -6,6 +6,7 @@
     "host/card-cache.test.ts",
     "host/card-disk.test.ts",
     "host/card-kit.test.ts",
-    "host/fx-route-live.test.ts"
+    "host/fx-route-live.test.ts",
+    "host/lfo-fit.test.ts"
   ]
 }
