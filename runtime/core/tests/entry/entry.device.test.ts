@@ -69,6 +69,5 @@ async function expectEntryPoint({ session, dk }: PatchedSession): Promise<void> 
 }
 
 runtimeTests('a module of the new entry point loads, ticks and finds an optional service absent', expectEntryPoint, {
-  dsp: 'zero',
-  patchSet: 'sample-tracks', // the one set without core/usb-bulk
+  dsp: 'zero', // boots the sample-tracks set (the record's `patchSets`): the one set without core/usb-bulk
 });

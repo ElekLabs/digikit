@@ -14,6 +14,14 @@ mark = "D"
 users = ["core/digikit-menu"]
 ```
 
+`users` is a hand-kept declaration: `patchkit gen` reads it to tell the service names (`core/services/*`) a port file lists and the image
+hooks from the rest, so editing it changes boot bytes. Test selection never reads it: it uses the use index (`tools/nx/port-uses.mjs`),
+derived from the committed objects, the `module.toml` files and every tracked file that holds the name as a literal (a test reading
+`anchorAddress(name)` counts). `node tools/nx/check-port-users.mjs --report` prints where the derived users and `users` differ and which
+entries would change service membership, without failing. An entry that no object, manifest or file names, or that only a file no project owns names, is listed in
+`tools/nx/port-uses.baseline.json` (`--write` regenerates it): use it or delete it; a new such entry fails the `port-users` lint check. A declaration file whose
+entries a project produces and no file names (the parameter rows of `param.toml`) is mapped to that project in `tools/nx/port-uses.generated.json`.
+
 `tools/patchkit/port_resolve.py` reads these files (`mise run patch:port`) and writes `ports/`. Names follow
 `<cpu>.<subsystem>.<kind>.<name>`: `cpu` is `cf` or `dsp`, `subsystem` is a word from [subsystems.toml](subsystems.toml)
 (each has one file: `<subsystem>.toml`, or `dsp/<subsystem>.toml` for the DSP), and `kind` is the table of the entry

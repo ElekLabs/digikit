@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { sha256File } from './digest.mjs';
 import { CELLS, syxPath } from './device-inputs.mjs';
 import { imageJobs } from './image-jobs.mjs';
+import { deviceStems } from './device-files.mjs';
+import { profileDigest } from './device-tables.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const pk = join(root, 'dist/patchkit/patchkit');
@@ -96,3 +98,28 @@ for (const dev of devices) {
   const own = lines.filter((_, index) => jobs[index].cell.dev === dev);
   writeFileSync(join(root, `dist/bytes/images-${dev}.sha256`), own.map((line) => `${line}\n`).join(''));
 }
+// What a narrow key holds instead of the whole device file and of every image of the device (docs/TESTING.md "Patch sets in keys and selection"):
+// - images-<device>-set-<set>.sha256: that set's line and its members (a test that boots or reads the set; `patchSets` of its record);
+// - images-<device>-roots.sha256: the `roots:<id>` lines (the static `--modules` sets);
+// - images-<stem>-profile.sha256: the digest of every table of devices/<stem>.toml but patch_sets (device-tables.mjs `profileDigest`).
+// They match the declared `images-*.sha256` outputs, so a cache replay restores them and a key that holds them hashes their content.
+for (const dev of devices) {
+  const own = jobs.map((job, index) => ({ job, line: lines[index] })).filter(({ job }) => job.cell.dev === dev);
+  for (const { job, line } of own.filter(({ job }) => !job.label.startsWith('roots:')))
+    writeFileSync(
+      join(root, `dist/bytes/images-${dev}-set-${job.label}.sha256`),
+      `${line}\nmembers ${(job.members ?? []).join(' ')}\n`,
+    );
+  writeFileSync(
+    join(root, `dist/bytes/images-${dev}-roots.sha256`),
+    own
+      .filter(({ job }) => job.label.startsWith('roots:'))
+      .map(({ line }) => `${line}\n`)
+      .join(''),
+  );
+}
+for (const stem of deviceStems(root))
+  writeFileSync(
+    join(root, `dist/bytes/images-${stem}-profile.sha256`),
+    `${profileDigest(readFileSync(join(root, `devices/${stem}.toml`), 'utf8'))}\n`,
+  );

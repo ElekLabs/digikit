@@ -31,6 +31,7 @@ export function realIo(): DevIo {
   });
   return {
     manifest: (id) => readManifest(id),
+    // dk:dev reads the sets directly: no Nx task declares them here, so the guard of rig/declared-patch-sets.ts does not apply
     patchSets: (device) => registry().get(device).patchSets,
     closure: (roots) => closureOf(roots),
     async patchkit(args) {

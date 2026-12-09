@@ -1,8 +1,8 @@
 // Which declarations a generated port file (`ports/<dev>-<version>.toml`, written by tools/patchkit/port_resolve.py) changed, and who uses them.
-// Every named entry of the file (`[[anchor]]`, `[[hook]]`, ...) comes from a declaration of the same name in `ports/fw/**.toml`, which lists its
-// `users`. A change in a few entries selects those users, not every half of the device. A change outside the named entries (`[port]`,
-// `[limits]`, `[[region]]`: a new image, other memory limits) or an entry no declaration names can reach anything: it is `wide`, and the caller
-// keeps the rule for a device file (every affected half of the device).
+// Every named entry of the file (`[[anchor]]`, `[[hook]]`, ...) comes from a declaration of the same name in `ports/fw/**.toml`. Who uses it is
+// read from the use index (port-uses.mjs: the objects, manifests and files that name it), never from the `users` of the declaration. A change in a
+// few entries selects their users, not every half of the device. A change outside the named entries (`[port]`, `[limits]`) or in an entry nothing
+// names (a `[[region]]` too) can reach anything: it is `wide`, and the caller keeps the rule for a device file (every affected half of the device).
 import { parse } from 'smol-toml';
 
 /** JSON text of `v` with the keys sorted at every depth: two entries are equal exactly when every nested value is. */
@@ -30,31 +30,31 @@ const entriesOf = (text) => {
   return { named, other };
 };
 
-/** The users of the entries that differ between the generated file `head` and `base` (texts; undefined when absent).
- * `declared`: Map(entry name -> users[]) read from ports/fw. Returns { users: string[], wide: boolean }. */
-export const portEntryUsers = ({ head, base, declared }) => {
+/** The names of the entries that differ between the generated file `head` and `base` (texts; undefined when absent), and whether
+ * something outside the named entries differs (`[port]`, `[limits]`: a new image, other memory limits). */
+export const entryDiff = ({ head, base }) => {
   const a = entriesOf(base);
   const b = entriesOf(head);
   const tables = new Set([...a.other.keys(), ...b.other.keys()]);
-  let wide = [...tables].some((t) => a.other.get(t) !== b.other.get(t));
+  const other = [...tables].some((t) => a.other.get(t) !== b.other.get(t));
   const changed = new Set();
   for (const id of new Set([...a.named.keys(), ...b.named.keys()]))
     if (a.named.get(id) !== b.named.get(id)) changed.add(id.slice(id.indexOf(':') + 1));
-  const users = new Set();
-  for (const name of changed) {
-    const who = declared.get(name);
-    if (!who?.length) wide = true;
-    else who.forEach((u) => users.add(u));
-  }
-  return { users: [...users], wide };
+  return { changed: [...changed], other };
 };
 
-/** Map(entry name -> users[]) of ports/fw declaration texts (every table's entries that have a `name`). */
-export const declaredUsers = (texts) => {
-  const out = new Map();
-  for (const text of texts)
-    for (const v of Object.values(parse(text)))
-      if (Array.isArray(v))
-        for (const e of v) if (typeof e?.name === 'string') out.set(e.name, Array.isArray(e.users) ? e.users : []);
-  return out;
+/** The users of the entries that differ between the generated file `head` and `base`.
+ * `lookup(name)`: { users: string[], wide: boolean } from the use index (port-uses.mjs), base and head united; wide when nobody can be said to be
+ * the only reader of the entry (nothing names it, or a file no project owns does).
+ * Returns { users: string[], wide: boolean }: wide when something outside the named entries differs or a changed entry (a `[[region]]` too) is wide. */
+export const portEntryUsers = ({ head, base, lookup }) => {
+  const { changed, other } = entryDiff({ head, base });
+  let wide = other;
+  const users = new Set();
+  for (const name of changed) {
+    const got = lookup(name);
+    if (!got || got.wide) wide = true;
+    else got.users.forEach((u) => users.add(u));
+  }
+  return { users: [...users], wide };
 };

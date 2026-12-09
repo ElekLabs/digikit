@@ -11,6 +11,7 @@
         "files": [
           "live-service-start.device.test.ts"
         ],
+        "patchSets": ["device"],
         "dsp": "link",
         "modules": [
           "digikit/debug",
