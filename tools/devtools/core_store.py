@@ -230,15 +230,26 @@ def cargo_metadata(plan: Plan, triple: str, root: Path) -> dict:
             "--filter-platform", triple, "--manifest-path", f"{CRATE}/Cargo.toml",
             *features,
         ],
-        cwd=root, env=plan.env, capture_output=True, text=True, check=True, timeout=10,
+        cwd=root, env=plan.env, capture_output=True, text=True, check=True,
     )  # fmt: skip
     return json.loads(done.stdout)
 
 
 def local_core_resolution(plan: Plan, triple: str, root: Path) -> str | None:
-    """Omit Cargo.lock only when every reachable crate is covered by the source key."""
+    """Omit Cargo.lock only when every reachable crate is covered by the source key.
+
+    A cargo that cannot run is an error: a silent fall back to the Cargo.lock key
+    would key identical sources differently from one resolve to the next.
+    """
     try:
         meta = cargo_metadata(plan, triple, root)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise CoreStoreError(
+            f"cargo metadata for {CRATE} failed ({type(error).__name__}: {error})"
+        ) from error
+    except ValueError:  # unparsable output (json errors are ValueErrors)
+        return None
+    try:
         packages = {p["id"]: p for p in meta["packages"]}
         graph = meta["resolve"]
         nodes = {n["id"]: n for n in graph["nodes"]}
@@ -260,7 +271,7 @@ def local_core_resolution(plan: Plan, triple: str, root: Path) -> str | None:
                 pending.extend(node["dependencies"])
         if CRATE not in resolved:
             return None
-    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):  # json errors are ValueErrors
         return None
     return json.dumps(resolved, sort_keys=True, separators=(",", ":"))
 
