@@ -120,10 +120,65 @@ export const hookDspFiles = (records, lastRuns = 3) => {
   return out;
 };
 
+// Emulator cost of the tests (the `emu` of a record: audio seconds and DSP instruction totals), ranked by total instructions with
+// the rate beside it. A test needs `minAudioS` of emulated audio to rank (a shorter one gives no usable rate). Costs of one test
+// are summed per run and the median over runs is shown; the core is part of the key, since a rate across two cores compares nothing.
+// Per module: the same totals over the tests whose DSP use names `load:<module>`, an upper bound for the module (the test's other
+// work is in it). [{ file, name, core, audioS, insns, rate, runs }] and [{ module, core, tests, insns, audioS, rate }].
+const sum = (values) => values.reduce((a, b) => a + b, 0);
+const costed = (records, minAudioS) =>
+  records.filter((r) => isTest(r) && r.state === 'passed' && r.emu && r.emu.audioS >= minAudioS);
+
+export const emuCostRanking = (records, { top = 10, minAudioS = 1 } = {}) =>
+  [...group(costed(records, minAudioS), (r) => `${keyOf(r)}\0${r.emu.core}`).values()]
+    .map((rs) => ({
+      file: rs[0].file,
+      name: rs[0].name,
+      core: rs[0].emu.core,
+      audioS: median(rs.map((r) => r.emu.audioS)),
+      insns: median(rs.map((r) => r.emu.dspInsns)),
+      rate: median(rs.map((r) => r.emu.dspInsns / r.emu.audioS)),
+      runs: new Set(rs.map((r) => r.run)).size,
+    }))
+    .sort((a, b) => b.insns - a.insns)
+    .slice(0, top);
+
+export const emuCostByModule = (records, { top = 10, minAudioS = 1 } = {}) => {
+  const rows = [];
+  for (const [key, rs] of group(
+    costed(records, minAudioS).flatMap((r) =>
+      (r.dsp?.calls ?? []).filter((c) => c.startsWith('load:')).map((c) => ({ ...r, module: c.slice(5) })),
+    ),
+    (r) => `${r.module}\0${r.emu.core}`,
+  )) {
+    const [module, core] = key.split('\0');
+    const insns = sum(rs.map((r) => r.emu.dspInsns));
+    const audioS = sum(rs.map((r) => r.emu.audioS));
+    rows.push({ module, core, tests: rs.length, insns, audioS, rate: insns / audioS });
+  }
+  return rows.sort((a, b) => b.insns - a.insns).slice(0, top);
+};
+
+const gi = (n) => `${(n / 1e9).toFixed(2)} G`;
+
 export const testsReport = (records, { top = 10, lastRuns = 3 } = {}) => {
   const lines = [`slowest tests by median over runs (${records.filter((r) => isTest(r)).length} records)`];
   for (const t of slowestTests(records, top))
     lines.push(`  ${(t.medianMs / 1000).toFixed(1).padStart(8)} s  x${t.runs}  ${t.file}  ${t.name}`);
+  const cost = emuCostRanking(records, { top });
+  lines.push(
+    'emulator cost: DSP instructions of tests with 1 s or more of emulated audio (median over runs, rate per audio s)',
+  );
+  for (const t of cost)
+    lines.push(
+      `  ${gi(t.insns).padStart(10)}  ${gi(t.rate).padStart(9)}/s  ${t.audioS.toFixed(1).padStart(6)} s  ${t.core}  ${t.file}  ${t.name}`,
+    );
+  const modules = emuCostByModule(records, { top });
+  lines.push('emulator cost per module (tests that loaded it; an upper bound)');
+  for (const m of modules)
+    lines.push(
+      `  ${gi(m.insns).padStart(10)}  ${gi(m.rate).padStart(9)}/s  ${String(m.tests).padStart(4)} tests  ${m.core}  ${m.module}`,
+    );
   const flaky = flakyTests(records);
   lines.push(`flaky: passed and failed on the same commit and tree (${flaky.length})`);
   for (const t of flaky.slice(0, top))

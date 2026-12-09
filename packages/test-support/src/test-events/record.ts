@@ -1,4 +1,5 @@
 import type { Declared, DspUsage } from './dsp-usage.ts';
+import type { EmuCost } from './emu-cost.ts';
 
 /** One line of tests.jsonl for a finished test (`type` 'test'); plan and start records are below. */
 export interface TestEventRecord {
@@ -24,6 +25,8 @@ export interface TestEventRecord {
   /** The DSP mode the file's session declared. */
   dspMode?: string;
   dsp: DspUsage;
+  /** Emulated audio and DSP instruction totals of the test; absent without a SHARC session (rates are derived by readers). */
+  emu?: EmuCost;
 }
 
 /** What the reporter knows about one finished test. */
@@ -67,6 +70,7 @@ export function taskOfEnv(env: Record<string, string | undefined>): string | und
 export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord {
   const declared = facts.meta.declared as Declared | undefined;
   const usage = facts.meta.dspUsage as DspUsage | undefined;
+  const emu = facts.meta.emuCost as EmuCost | undefined;
   const error = errorText(facts.errors);
   return {
     type: 'test',
@@ -84,6 +88,7 @@ export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord 
     ...(error ? { error } : {}),
     ...(declared ? { device: declared.device, dspMode: declared.dsp } : {}),
     dsp: { used: usage?.used ?? false, calls: usage?.calls ?? [] },
+    ...(emu ? { emu } : {}),
   };
 }
 

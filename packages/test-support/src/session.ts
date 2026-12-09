@@ -34,7 +34,11 @@ import { refuseLiveStartUnderReplay } from './replay-guard.ts';
 import { refuseUncoveredStart } from './rig/setup-only.ts';
 import { button, encoder } from './keys.ts';
 import { noteDeclared, noteDspUse } from './test-events/dsp-usage.ts';
+<<<<<<< HEAD
 import { patchSetOf } from './rig/declared-patch-sets.ts';
+=======
+import { noteEmulator } from './test-events/emu-cost.ts';
+>>>>>>> e4b989a0b (feat(test-support): record emulated audio and dsp instructions per device test)
 import { DEFAULT_DSP, DSP_MODE_FACTS, type EmulatorDsp } from './emulator/dsp-mode.ts';
 
 /** Does a runtime session settle the boot window itself? Only a device with boot window facts, when `autoNo` is not false, and never a paused baseline (it keeps the daemon's press of NO). */
@@ -310,6 +314,7 @@ export class Session {
   }
 
   get client(): Client {
+    if (this.dsp === 'sharc') noteEmulator(() => this.#daemon.client.status());
     return (this.#guarded ??= guardDspClient(this.#daemon.client, this.dsp, hasPeerAudio(this.options.device), () => {
       this.#pcmTapStarted = true;
     }));

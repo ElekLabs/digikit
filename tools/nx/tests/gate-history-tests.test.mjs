@@ -1,6 +1,8 @@
 // The per-test history views over fake records.
 import { describe, expect, it } from 'vitest';
 import {
+  emuCostByModule,
+  emuCostRanking,
   flakyTests,
   hookDspFiles,
   parseTestRecords,
@@ -124,5 +126,35 @@ describe('reading records', () => {
     expect(readTestFiles(['/wt/a', '/wt/b'], 0, fs)).toHaveLength(1);
     expect(reads).toEqual(['/main/out/runs/nx/s1/tests-7.jsonl']);
     expect(readTestFiles(['/wt/a'], 5000, fs)).toEqual([]);
+  });
+});
+
+describe('emulator cost', () => {
+  const emu = (audioS, dspInsns, core = 'core-a') => ({ audioS, dspInsns, core });
+
+  it('ranks by total instructions and leaves out tests with too little audio', () => {
+    const records = [
+      rec({ name: 'big', emu: emu(4, 8e9) }),
+      rec({ name: 'dense', emu: emu(1, 5e9) }),
+      rec({ name: 'short', emu: emu(0.2, 9e9) }),
+      rec({ name: 'none' }),
+    ];
+    const rows = emuCostRanking(records);
+    expect(rows.map((r) => r.name)).toEqual(['big', 'dense']);
+    expect(rows[0].rate).toBe(2e9);
+  });
+
+  it('keeps two cores of one test apart', () => {
+    const rows = emuCostRanking([rec({ emu: emu(2, 2e9) }), rec({ emu: emu(2, 6e9, 'core-b'), run: 'r2' })]);
+    expect(rows.map((r) => r.core).sort()).toEqual(['core-a', 'core-b']);
+  });
+
+  it('sums the tests that loaded a module', () => {
+    const calls = ['pcm.tap', 'load:acme/saw'];
+    const rows = emuCostByModule([
+      rec({ name: 'a', emu: emu(2, 2e9), dsp: { used: true, calls } }),
+      rec({ name: 'b', emu: emu(2, 4e9), dsp: { used: true, calls } }),
+    ]);
+    expect(rows).toEqual([{ module: 'acme/saw', core: 'core-a', tests: 2, insns: 6e9, audioS: 4, rate: 1.5e9 }]);
   });
 });
