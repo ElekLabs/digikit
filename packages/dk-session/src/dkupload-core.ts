@@ -1272,10 +1272,12 @@ export class DkSession {
       }
       if (linkError === undefined) {
         const deadline = Date.now() + timeoutMs;
-        for (let left = deadline - Date.now(); left > 0; left = deadline - Date.now()) {
+        // the transport is always asked once: a clock that is past the deadline already (a loaded host stalled the process) must not skip a reply that is there
+        let left = timeoutMs;
+        do {
           let raw: Uint8Array | null;
           try {
-            raw = await abortable(this.t.recv(left, signal), signal);
+            raw = await abortable(this.t.recv(Math.max(1, left), signal), signal);
           } catch (e) {
             if (e instanceof DkError && e.kind === 'cancelled') throw e;
             // a transport without `recover` cannot reopen its link: rethrow at once
@@ -1294,7 +1296,7 @@ export class DkSession {
             answered = true;
             break;
           }
-        }
+        } while ((left = deadline - Date.now()) > 0);
       }
       // No reply, or the transport failed: the link may be stale (a device that re-enumerated); the transport reopens it before the next try
       // and before the next request.
@@ -2140,12 +2142,13 @@ export class DkSession {
     // on the emulator the wait is in emulated time (the probe's signal ends it), `limit.ms` of wall time only guards a dead link
     const wait = async (wallMs: number, stop: AbortSignal) => {
       const deadline = Date.now() + wallMs;
-      for (let left = deadline - Date.now(); left > 0; left = deadline - Date.now()) {
-        const raw = await abortable(this.t.recv(left, stop), stop);
+      let left = wallMs;
+      do {
+        const raw = await abortable(this.t.recv(Math.max(1, left), stop), stop);
         if (!raw) break;
         const r = parseRpcReply(raw);
         if (r && r[0] === type) return r[1].slice();
-      }
+      } while ((left = deadline - Date.now()) > 0);
       throw lost();
     };
     if (!this.emulatedProbe) return wait(timeoutMs, signal);

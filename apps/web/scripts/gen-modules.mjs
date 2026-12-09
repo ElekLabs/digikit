@@ -186,28 +186,10 @@ function sourceFiles(dir) {
 
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
-/** Source-authored system package and matching runtime version (the desktop host's four-byte prefix). */
+/** The system package behind its runtime version: the envelope the desktop host reads (`patchkit syspkg envelope`). */
 function shipSystemPackage(out, root = repoRoot) {
-  const version = parse(readFileSync(join(root, 'sdk/sdk.toml'), 'utf8')).runtime.version;
-  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version))
-    throw new Error('sdk/sdk.toml: runtime version must be major.minor.patch');
-  const parts = version.split('.').map(Number);
-  if (parts.some((n) => n > 255)) throw new Error('sdk/sdk.toml: runtime version parts must fit in a byte');
-  const file = join(root, 'out/cache/site-pack/system.dksp');
-  patchkit(
-    [
-      'syspkg',
-      'build',
-      join(root, 'runtime/core/build/package.dko.json'),
-      '--part',
-      join(root, 'runtime/apps/digikit-menu/build/digikit-menu.dko.json'),
-      '--out',
-      file,
-    ],
-    { root },
-  );
   mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, 'system-package.bin'), Buffer.concat([Buffer.from([0, ...parts]), readFileSync(file)]));
+  patchkit(['syspkg', 'envelope', '--out', join(out, 'system-package.bin')], { root });
 }
 
 /** `patchkit pack-all` of the ids for one device: `{id: bytes}` of the packed ones; throws when any fails. */

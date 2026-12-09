@@ -242,6 +242,9 @@ def expand_paths(root: Path, paths: list[str]) -> list[str]:
     return sorted(found)
 
 
+SLOW_SKIP_REASON = "slow; run with --slow"  # the one skip a run chooses (conftest.py); no other skip is an opt-out
+
+
 def xml_counts(path: Path) -> tuple[int, int, int, int] | None:
     """(passed, failed, skipped, errors) of a JUnit XML file, None if unreadable."""
     try:

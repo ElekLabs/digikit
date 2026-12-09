@@ -31,14 +31,14 @@ function sdkSymbols(root) {
 }
 
 /**
- * `patchkit build --paths` (through tools/patchkit/patchkit.py, which builds and runs the binary): the cache entry of each object for the
+ * `patchkit build --paths` (the packed CLI dist/patchkit/patchkit, which Nx builds and caches as patchkit:cli; no release build here): the cache entry of each object for the
  * sources of this tree (nothing is built), by module directory. null when `root` is not this checkout (the tests' trees) or patchkit
  * cannot answer; then a note says the objects of content modules are not checked.
  */
 function storedObjects(root) {
   if (realPath(root) !== realPath(repo)) return null;
   try {
-    const done = spawnSync('uv', ['run', 'python', '-m', 'tools.patchkit.patchkit', 'build', '--paths'], {
+    const done = spawnSync(join(repo, 'dist/patchkit/patchkit'), ['--root', repo, 'build', '--paths'], {
       cwd: repo,
       encoding: 'utf8',
       maxBuffer: 1 << 28,
