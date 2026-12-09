@@ -7,6 +7,8 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FULL_TIER } from '@digi/regression/runtime/devices.ts';
 import { pollUntil } from '@digi/test-support';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { dynType } from '@digi/regression/runtime/machine-type.ts';
+import { voiceRows } from '@digi/regression/runtime/voice-rows.ts';
 import { needPool } from '@digi/dk-session';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 
@@ -102,6 +104,19 @@ cardRigs(
         expect(b1.results, 'every module result is 0').toEqual(Array(mods.length).fill(0));
         // the ColdFire capacity ledger counts the claimed rows: the DSP registry is not read
         expect(await voiceRowsUsed(), 'its voice rows are claimed').toBe(VOICES[h.device]);
+        // the type word of a row is a registry word the ColdFire writes, so the DSP memory shadow holds it (the DSP writes words 10 to 13 only)
+        const rows = await voiceRows(session, h.plan, VOICES[h.device]);
+        const assigned =
+          h.device === 'dt2'
+            ? [await dynType(session, h.plan, 'test/sine', 'sine')]
+            : [
+                await dynType(session, h.plan, 'test/dyn-dn2', 'dyn_pluck'),
+                await dynType(session, h.plan, 'test/sine', 'sine'),
+              ];
+        expect(
+          rows.map(([type]) => type).sort(),
+          `the voice rows have the assigned types: ${JSON.stringify(rows)}`,
+        ).toEqual([...assigned].sort());
         expect(currentRecord(await h.records())?.counter, 'the UI loop of the new boot cleared the counter').toBe(0);
 
         if (FULL_TIER) {

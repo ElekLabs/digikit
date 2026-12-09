@@ -98,6 +98,8 @@ export const TIERS = {
 const STATIC_CHECKS = TIERS.changed.targets.filter((t) => !levelNameOf('', t) && t !== 'test-host');
 const OF_LEVEL = (level) => [...MERGE_TARGETS, 'test-assembly'].filter((t) => levelNameOf('', t) === level);
 const E2E_TARGETS = OF_LEVEL('e2e');
+// The root project's lint, with the repo-wide checks it depends on (project.json `workspace:lint`).
+export const WORKSPACE_LINT = ['run', 'workspace:lint'];
 export const LEVELS = {
   all: TIERS.merge,
   // rust-tests (level test) runs as the cached second command: the crates marked hermetic in tools/nx/cargo.mjs.
@@ -371,6 +373,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);
   }
   console.log(`gate: ${commands[0][0]} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
+  // The repo-wide checks (device-literals, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
+  // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.
+  // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint` and test-plans.mjs reads it.
+  if (tier && !tier.runMany && tier.targets?.includes('lint'))
+    if (explain) console.log(`gate: nx ${WORKSPACE_LINT.join(' ')} (always, whatever is affected)`);
+    else commands.unshift(WORKSPACE_LINT); // first: it is the quickest and fails before the long tasks
   // The device tests the changed files select by ownership and the fixed smoke set: test-subset.mjs plans the run (it runs it itself, with the
   // remote cache and the compact output); the plan alone with --explain. Each command has its own trace dir and summary.
   const ownedCommand = deviceByOwnership(tier, allAffected)

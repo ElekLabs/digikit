@@ -169,6 +169,14 @@
    "owner": "rust:packages/emulator",
    "purpose": "Output file path: per-frame DSP tier counters as CSV"
   },
+  "DIGI_DSP_FORCE": {
+   "owner": "ts:packages/test-support",
+   "purpose": "sharc or link: run every test session of the process in that DSP mode (the link memory equivalence proof)"
+  },
+  "DIGI_DSP_PEEK_LOG": {
+   "owner": "ts:packages/test-support",
+   "purpose": "Output file path: every dsp.peek and dsp.peek_word answer of a test session as JSON lines (the link memory equivalence proof)"
+  },
   "DIGI_DSP_PEEK_EMUD": {
    "owner": "ts:tools/nx",
    "purpose": "Absolute path to the digi-emud daemon for the DSP cache registers device test"

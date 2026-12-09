@@ -388,7 +388,10 @@ const FIXTURE_SOURCE = {
 // Extra inputs are files compiled in (include_str!). Check with `node tools/nx/cargo-depfiles.mjs` after a run.
 export const HERMETIC = {
   coldfire: [],
-  periph: [],
+  periph: [
+    '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_wire.h', // sample_pool_ack tests: `include_str!`, the Rust constants against the C ones
+    '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_alloc.h',
+  ],
   'emmc-card': [],
   dkaddrmap: [],
   dkprof: [],
