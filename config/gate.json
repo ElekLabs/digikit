@@ -1,4 +1,5 @@
 {
   "primaryDevice": "dn2",
-  "rotation": 4
+  "rotation": 4,
+  "fanOutLimit": 25
 }
