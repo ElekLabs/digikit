@@ -2,7 +2,7 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
 import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
-import { REDRAW, SETTLE, viewChange } from '@digi/regression/runtime/panel-waits.ts';
+import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { stockPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
@@ -77,8 +77,8 @@ trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'sen
       await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
       // the send page the hook adds is not the stock one (the knob words, pages and settings are the link leg in fx-track-route-knobs.device.test.ts)
       expect(await shot(session, artifacts, 'send-page1')).not.toBe(base.hash);
-      // the send knob is on page 2: one FX press from page 1
-      await runtime.ui.tap('FX', { until: viewChange('FX page 2, the send page') });
+      // the send knob is on page 2: one FX press from page 1 (a page change inside one view: wait until the firmware has taken the press)
+      await runtime.ui.tap('FX', { until: { drained: true } });
       await setAmount(runtime, profile, 'ENC A', 0, 40);
       await runtime.ui.wait({ ms: 300, why: SETTLE });
       expect(await amounts(runtime)).toEqual([40, ...Array(15).fill(0)]);
