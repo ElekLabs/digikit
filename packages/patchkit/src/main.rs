@@ -583,8 +583,23 @@ fn run(a: Args) -> Result<()> {
             if scope.as_deref() != Some("modules") {
                 let mut files = patchkit::sdkgen::generate(&a.root)?;
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
+                let emitted: Vec<String> = files
+                    .iter()
+                    .map(|(rel, _)| rel.to_string_lossy().into_owned())
+                    .collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;
+                }
+                for rel in patchkit::sdkgen::orphans(&a.root, &emitted) {
+                    let path = a.root.join(&rel);
+                    if check {
+                        println!("orphan   {}", path.display());
+                        stale += 1;
+                    } else {
+                        std::fs::remove_file(&path)
+                            .map_err(|e| Error(format!("{}: {e}", path.display())))?;
+                        println!("removed  {}", path.display());
+                    }
                 }
             }
             if stale > 0 {

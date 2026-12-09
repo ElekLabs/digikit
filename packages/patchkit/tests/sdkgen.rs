@@ -364,3 +364,25 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
         .unwrap();
     assert!(ts.1.contains(&format!("REC_CEIL = {};", max.modules - 1)));
 }
+
+#[test]
+fn a_generated_file_that_is_no_longer_emitted_is_an_orphan() {
+    let dir = tempfile::tempdir().unwrap();
+    for f in [
+        "sdk/include/dk/gen/imports/ui.h",
+        "sdk/include/dk/gen/imports/old.h",
+        "runtime/core/sdk/src/gen_sdk/api/gone.rs",
+    ] {
+        let p = dir.path().join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "").unwrap();
+    }
+    let emitted = vec!["sdk/include/dk/gen/imports/ui.h".to_string()];
+    assert_eq!(
+        sdkgen::orphans(dir.path(), &emitted),
+        [
+            "runtime/core/sdk/src/gen_sdk/api/gone.rs",
+            "sdk/include/dk/gen/imports/old.h"
+        ]
+    );
+}

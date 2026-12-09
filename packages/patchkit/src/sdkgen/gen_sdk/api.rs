@@ -17,27 +17,29 @@ fn providers<'a>(imps: &[(&'a Import, Option<Sig>)]) -> Vec<&'a str> {
     v
 }
 
+/// The provider of the callback type `n`: the service of the first import that takes it; none when no import does, or only a helper (it has no service).
+fn owner<'a>(n: &str, imps: &[(&'a Import, Option<Sig>)]) -> Option<&'a str> {
+    imps.iter()
+        .find(|(_, sig)| {
+            sig.iter()
+                .flat_map(|s| s.args.iter())
+                .any(|(t, _)| t.td && t.base == n)
+        })
+        .and_then(|(im, _)| im.service.as_deref())
+}
+
 /// The text of the file of one provider: its callback types and the function types of its imports.
 /// A callback type belongs to the provider of the first import that takes it.
 fn provider_source(
     svc: &str,
     imps: &[(&Import, Option<Sig>)],
     callbacks: &[(&String, Sig)],
-) -> Result<String> {
+) -> String {
     let mut s = String::from("// ");
     s.push_str(HEADER);
     s.push_str("\n\n#[allow(unused_imports)]\nuse super::*;\n");
     for (n, sig) in callbacks {
-        let owner = imps
-            .iter()
-            .find(|(_, sig)| {
-                sig.iter()
-                    .flat_map(|s| s.args.iter())
-                    .any(|(t, _)| t.td && t.base == **n)
-            })
-            .and_then(|(im, _)| im.service.as_deref())
-            .ok_or_else(|| err!("{SOURCE}: [handle.callbacks] {n}: no import takes it"))?;
-        if owner == svc {
+        if owner(n, imps) == Some(svc) {
             let _ = writeln!(s, "\n/// The callback type `{n}` of `[handle.callbacks]`.");
             let _ = writeln!(s, "pub type {} = {};", camel(n), rust_fn(sig));
         }
@@ -48,7 +50,7 @@ fn provider_source(
             let _ = writeln!(s, "pub type {}Fn = {};", camel(&im.name), rust_fn(sig));
         }
     }
-    Ok(s)
+    s
 }
 
 /// The tables of the imports: the names in the order of the runtime's table, the names of its own table and the ones a service file provides.
@@ -95,14 +97,22 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     let mut names = providers(&imps);
     names.sort();
     for svc in names {
-        let text = provider_source(svc, &imps, &callbacks)?;
+        let text = provider_source(svc, &imps, &callbacks);
         if text.contains("pub type") {
             out.push((format!("{DIR}/api/{svc}.rs"), text));
             let _ = writeln!(mods, "mod {svc};");
             let _ = writeln!(uses, "pub use {svc}::*;");
         }
     }
-    let body = format!("{mods}\n{uses}\n{}", tables(&imps));
+    // a callback type no service import takes has no provider: it stays in `api.rs`
+    let mut loose = String::new();
+    for (n, sig) in &callbacks {
+        if owner(n, &imps).is_none() {
+            let _ = writeln!(loose, "\n/// The callback type `{n}` of `[handle.callbacks]`.");
+            let _ = writeln!(loose, "pub type {} = {};", camel(n), rust_fn(sig));
+        }
+    }
+    let body = format!("{mods}\n{uses}{loose}\n{}", tables(&imps));
     out.push(file(
         "api",
         "The imports of a module (`[[import]]`) and the callback types they take (`[handle.callbacks]`).",

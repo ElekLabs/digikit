@@ -10,6 +10,33 @@ use std::fmt::Write;
 mod c_imports;
 mod gen_sdk;
 
+/// The folders that hold only generated files of `render`: a file there that `render` no longer emits is an orphan.
+const OWNED_DIRS: [&str; 3] = [
+    "runtime/core/sdk/src/gen_sdk",
+    "runtime/core/sdk/src/gen_sdk/api",
+    "sdk/include/dk/gen/imports",
+];
+
+/// The files in the owned folders below `root` that are not in `emitted` (paths relative to `root`), sorted: a dropped provider or concept leaves one.
+pub fn orphans(root: &std::path::Path, emitted: &[String]) -> Vec<String> {
+    let mut v = vec![];
+    for dir in OWNED_DIRS {
+        let Ok(rd) = std::fs::read_dir(root.join(dir)) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            if e.path().is_file() {
+                let rel = format!("{dir}/{}", e.file_name().to_string_lossy());
+                if !emitted.contains(&rel) {
+                    v.push(rel);
+                }
+            }
+        }
+    }
+    v.sort();
+    v
+}
+
 /// The contract file, relative to the repository root.
 pub const SOURCE: &str = "sdk/sdk.toml";
 /// The generated Rust barrel of the SDK crate (the files of its concepts are in `gen_sdk/`), relative to the repository root.
