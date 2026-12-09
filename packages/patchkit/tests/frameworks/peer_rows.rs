@@ -289,7 +289,10 @@ fn the_packed_machines_service_carries_no_stock_hooks_and_no_dsp_section_on_the_
         dkheader::name_hash("cf.page.hook.knob_draw"),
     ];
     expected.sort_unstable();
-    assert_eq!(hooked, expected, "peer carries only the page click and knob paint hooks");
+    assert_eq!(
+        hooked, expected,
+        "peer carries only the page click and knob paint hooks"
+    );
     assert!(peer.dsp.is_empty());
     for device in ["dt2", "dn2"] {
         let stock = pack(device);
