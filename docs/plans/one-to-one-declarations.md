@@ -141,7 +141,7 @@ milestone:
 | --- | --- | --- | --- |
 | A. Selection by artifact | 1, 2, 3 | `tools/runtime-byte-keys` (#1025) | plan replay, read audit, `test:all`; one full device tier on main after the merge |
 | B. Contract suites | 4 | its own | device runs |
-| C. One file per concept | 5a-5d | its own | static: byte-identical outputs, moved lines, ledger |
+| C. One file per concept | 5a-5e | its own | static: byte-identical outputs, moved lines, ledger |
 
 The rules for all steps are in section 7.
 
@@ -220,6 +220,13 @@ Four PRs, each a generator or loader change with byte-identical outputs:
 3. **5c, generated Rust and headers:** `gen_sdk.rs` becomes `gen_sdk/` (section 4), and `imports.h` is split per provider with the
    combined header kept. These outputs change shape but not meaning; the built objects stay byte-identical.
 4. **5d, protocol:** `gen_proto.{ts,rs,py}` are split per message family, with the barrel kept.
+5. **5e, core interface** (proposed by the sequencer session, 2026-12-09): one declaration per runtime core function, owned by
+   runtime/core (for example `runtime/core/abi/core.toml`): name, signature, `since` (not in sdk.toml today), and independent
+   `core_api` and `facade = "<group>"` flags; facade entries keep append-only order, so the RESIDENT_MINOR bump is checked from it.
+   Generated from it: the CoreApi trait signatures, the `dkc_*` extern and export tables, the svc-rt ImportCore shim, the stub
+   defaults and the DlogFns facade fields. Hand-written stays: the runtime impl (guards), FakeCore (real state) and the resident
+   functions. Worked example: adding `call_module` and `load_generation` (faf01c2a4, with #995) touched 11 mirrors. Contract: the
+   existing SVC_ABI and RESIDENT checks. The runtime-contract session reviews the facade part. Proven after #995 merges.
 
 - **Proof per PR:**
   1. The built objects and packs are byte-identical: `byte-manifest.mjs`, the "byte manifests for repository moves" in
@@ -242,7 +249,7 @@ select broadly after steps 1 to 3.
 ```text
 step 1 ─┬─ step 2 ── step 3          (selection; after #1020's full-suite gate)
         └─ step 4                    (contract suites; independent of 2 and 3)
-step 5a ─ 5b ─ 5c ─ 5d               (structure; independent of 1-4, quiet windows)
+step 5a ─ 5b ─ 5c ─ 5d ─ 5e              (structure; independent of 1-4, quiet windows)
 ```
 
 | PR | Today | After steps 1-3 |
