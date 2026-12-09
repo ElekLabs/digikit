@@ -6,6 +6,7 @@ Tests marked ``slow`` (long firmware integration runs) are skipped unless
 
 import pytest
 
+from tools.devtools.test_outcomes import SLOW_SKIP_REASON
 from tools.sharc_dev.sharc_transpile_run import NativeLibraryUnusable
 
 
@@ -40,7 +41,7 @@ def pytest_runtest_call(item):
 def pytest_collection_modifyitems(config, items):
     if config.getoption("--slow"):
         return
-    skip = pytest.mark.skip(reason="slow; run with --slow")
+    skip = pytest.mark.skip(reason=SLOW_SKIP_REASON)
     for item in items:
         if "slow" in item.keywords:
             item.add_marker(skip)
