@@ -73,6 +73,7 @@
     "services/fx/tests/device/fx-pages.device.test.ts": 4,
     "services/fx/tests/device/fx-routes-persist.device.test.ts": 4,
     "services/fx/tests/device/fx-track-route-kit.device.test.ts": 24,
+    "services/fx/tests/device/fx-track-route-knobs.device.test.ts": 5,
     "services/fx/tests/device/fx-track-route-pcm.device.test.ts": 7,
     "services/fx/tests/device/fx-track-route-send2.device.test.ts": 3,
     "services/fx/tests/device/fx-track-route-support.ts": 5,

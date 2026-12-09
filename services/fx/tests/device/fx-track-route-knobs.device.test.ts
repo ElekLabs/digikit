@@ -1,4 +1,4 @@
-import { word } from '@digi/test-support';
+import { pollUntil, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
@@ -44,8 +44,9 @@ trackRouteSuite('route-knobs', { initial: 'send', presets: ['send'], base: false
       after.flatMap((value, index) => (value === before[index] ? [] : [index])),
       'no other Sound word changes, record slot included',
     ).toEqual([0x14 / 2 + profile.fx.send_indices[0]!]);
-    await runtime.ui.wait({ ms: 300, why: SETTLE });
-    expect(await amounts(runtime)).toEqual([40, ...Array(15).fill(0)]);
+    // the hook copies the knob into the registry row on a later tick: wait on the row words, not a fixed span
+    const first = await pollUntil(runtime.clock, () => amounts(runtime), (v) => v[0] === 40, { withinMs: 5000, message: 'the send amount of track 1 reaches the registry row' });
+    expect(first).toEqual([40, ...Array(15).fill(0)]);
     await pageTwo(runtime);
     const at40 = await shot(session, artifacts, 'send-page2-track1-40');
     await selectTrack(runtime, 2);
@@ -55,8 +56,8 @@ trackRouteSuite('route-knobs', { initial: 'send', presets: ['send'], base: false
     await shot(session, artifacts, 'send-page2-track2-0');
     await setAmount(runtime, profile, 'ENC A', 1, 100);
     await shot(session, artifacts, 'send-turning-track2');
-    await runtime.ui.wait({ ms: 300, why: SETTLE });
-    expect((await amounts(runtime)).slice(0, 2)).toEqual([40, 100]);
+    const both = await pollUntil(runtime.clock, () => amounts(runtime), (v) => v[1] === 100, { withinMs: 5000, message: 'the send amount of track 2 reaches the registry row' });
+    expect(both.slice(0, 2)).toEqual([40, 100]);
     await selectTrack(runtime, 1);
     await pageTwo(runtime);
     const back = await shot(session, artifacts, 'send-page2-track1-back');

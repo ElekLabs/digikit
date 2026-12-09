@@ -121,7 +121,6 @@
           "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
           "test/dyn-fx-gain-both-3": "test/dyn-fx-gain-both"
         },
-        "dsp": "sharc",
         "modules": ["test/dyn-fx-gain-both", "test/sine", "core/services/fx", "core/services/machines"],
         "sources": ["tools/patchkit/hook_ab.py"],
         "plusdrive": true,
@@ -156,7 +155,6 @@
           "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
           "test/dyn-fx-gain-both-3": "test/dyn-fx-gain-both"
         },
-        "dsp": "sharc",
         "modules": ["test/dyn-fx-gain-both", "test/sine", "core/services/fx", "core/services/machines"],
         "sources": ["tools/patchkit/hook_ab.py"],
         "plusdrive": true,
