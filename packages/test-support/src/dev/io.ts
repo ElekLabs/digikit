@@ -8,6 +8,7 @@ import { Session, type Device } from '../index.ts';
 import { patchkit } from '../rig/patchkit-exec.ts';
 import { buildDevCard } from './card.ts';
 import { emulatorDk } from '../rig/waits.ts';
+import { safeBootAction } from './safe-boot.ts';
 import { devEmuOf } from './emu.ts';
 import { answers, IDLE_EXIT_SECONDS, lockRunDir, quitDaemon } from './kept.ts';
 import { coreLibrary, daemonIdentity, devRunsRoot, runDirName } from './request.ts';
@@ -77,16 +78,11 @@ export function realIo(): DevIo {
         kept: { idleExitSeconds: IDLE_EXIT_SECONDS },
       });
       const emu = devEmuOf(session, dsp);
-      // A runtime that refuses the system package (resident major, SVC ABI) boots core-only in safe mode and answers E_PROTO to MODULES later.
-      // Stage 1 logs the refusal (resident/check.rs) but core-only has no debug module to read it, so the boot itself fails here, and the kept
-      // daemon ends so the next call boots again instead of reloading into it.
-      if ((await emulatorDk(session).info()).safe_mode) {
-        await emu.stop();
-        throw new Error(
-          `${request.device}: the runtime booted core-only (safe mode): its system package was missing or refused as stale ` +
-            '(resident major or SVC ABI differs from the runtime). Run `pnpm nx:pilot run core/runtime:package`, then repeat.',
-        );
-      }
+      // A runtime that refuses the system package boots core-only and answers E_PROTO to MODULES later; core-only has no debug module to read
+      // the refusal, so the boot itself fails here and the daemon ends. Any other safe level fails too, but the daemon stays to be inspected.
+      const verdict = safeBootAction(request.device, await emulatorDk(session).info());
+      if (verdict.action === 'fail-stop') await emu.stop();
+      if (verdict.action !== 'continue') throw new Error(verdict.message);
       return emu;
     },
     buildCard: (device, plan) => buildDevCard(device, plan),
