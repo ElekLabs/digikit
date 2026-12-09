@@ -1,12 +1,12 @@
 //! Host contract test of the module descriptors: the packed fixtures `test/dyn-fx-gain` (an effect, DSP section version 4) and `test/sine` (a machine,
-//! version 3) go through the runtime's own DSP section check (`dsp::check`, which runs the checks of the fx, machines and samples services), and what the runtime
+//! version 3) go through the runtime's own DSP section check (`dsp_host::check`, which runs the checks of the fx, machines and samples services), and what the runtime
 //! reads back is compared with what the module declares: the descriptor words of its assembler source, the `uses` of its module.toml, the symbols of its
 //! pack output (address map). The layout numbers are the generated ones (`[format]`, `[fx]` and `[machine]` of sdk/sdk.toml), the same that the packer wrote the
 //! file with. The fixtures are the Nx `pack` outputs `dist/modules/<device>/<leaf>.dkm` (this target depends on them).
 //!
 //! The DSP side is a table (`dyndsp_info`) that the test builds: the device, the area and the symbols the section imports.
 use crate::package::cleanup_tests as ct;
-use crate::package::dsp::{
+use crate::package::dsp_host::{
     self, Job, INFO_MAGIC, I_AREA, I_AREA_BYTES, I_DEVICE, I_IMPORTS, I_MAGIC, I_NIMPORT, I_VFREE,
     I_VROWS, L2_BYTE_BASE,
 };
@@ -165,7 +165,7 @@ fn check_with(f: &[u8], device: u32, fx: bool, machines: bool) -> (i32, Job) {
             &keys[..n],
             dkrt_abi::core_api::CoreApi::boot_index(&crate::package::core_api::REAL_CORE),
         );
-        let r = dsp::check(f.as_ptr(), off, size, f.len() as u32, &mut job);
+        let r = dsp_host::check(f.as_ptr(), off, size, f.len() as u32, &mut job);
         crate::package::handlers::test_seams::seed_for_test(&[], 0);
         (r, job)
     }

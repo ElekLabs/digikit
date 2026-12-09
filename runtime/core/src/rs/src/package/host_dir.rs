@@ -5,7 +5,7 @@
 
 use super::entry::DKRT_TICKS;
 use super::{
-    dsp::{DKRT_DSP, DKRT_DSP_RANGES},
+    dsp_host::{DKRT_DSP, DKRT_DSP_RANGES},
     invariants::DKRT_TABLE_BAD,
     records::DKRT_PROVIDERS,
     resident,

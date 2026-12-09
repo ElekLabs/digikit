@@ -38,7 +38,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let n = self.closure(rec, &mut members);
         members[..n]
             .iter()
-            .any(|&r| crate::package::dsp::col().mod_len[r] != 0)
+            .any(|&r| crate::package::dsp_host::col().mod_len[r] != 0)
     }
 
     /// Does a member of the closure of record `rec` hold a processor job? A closure reload has no step that retires it: the job refuses it.

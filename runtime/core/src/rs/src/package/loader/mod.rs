@@ -2,7 +2,7 @@
 
 use crate::package::admission::Admission;
 use crate::package::boot_idx;
-use crate::package::dsp;
+use crate::package::dsp_host;
 use crate::package::handlers::{services, ServiceTable};
 use crate::package::records;
 use crate::package::refusal_detail::RefusalDetail;
@@ -308,12 +308,12 @@ pub unsafe fn rec_of_path(path: *const u8) -> Option<(usize, usize)> {
 
 /// Does the DSP loader hold a module it could not release? Permanent until the next boot: every load and reload is refused.
 pub unsafe fn dsp_retained() -> bool {
-    dsp::retained()
+    dsp_host::retained()
 }
 
 /// How far the DSP loader has got with its loads: a counter that moves when an image or a row goes out or a load starts.
 pub unsafe fn dsp_progress() -> u32 {
-    let d = dsp::ds();
+    let d = dsp_host::ds();
     d.step.wrapping_add(d.transfers).wrapping_add(d.row_writes)
 }
 

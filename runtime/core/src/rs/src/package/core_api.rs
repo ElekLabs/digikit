@@ -234,7 +234,7 @@ impl CoreApi for RealCore {
         worker::cancel(owner, id)
     }
     fn dsp(&self) -> &'static mut DspState {
-        crate::package::dsp::ds()
+        crate::package::dsp_host::ds()
     }
     unsafe fn info(&self, name_hash: u32) -> *const u32 {
         PLATFORM.info(name_hash)

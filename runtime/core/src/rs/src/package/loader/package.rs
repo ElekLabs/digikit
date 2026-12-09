@@ -166,7 +166,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// Place package `id` from the file at `path`: stage it, run every check of a load but the imports, take the memory, copy the image, apply the relocations that name the
     /// image and make the record. The answer is the base of the image. A refusal leaves nothing taken. The DSP range and the relocated DSP image of a file with a DSP section are reserved
-    /// here (`dsp::reserve`); the DSP part itself starts after the package is active (`package_start_dsp`).
+    /// here (`dsp_host::reserve`); the DSP part itself starts after the package is active (`package_start_dsp`).
     pub(crate) unsafe fn package_place(
         &mut self,
         id: PackageId,
@@ -189,7 +189,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if crate::package::invariants::bad() {
             return Err(E_TABLE);
         }
-        dsp::init_once();
+        dsp_host::init_once();
         let slot = if rec < PROVIDER_BASE {
             Slot::Module(rec)
         } else {
@@ -222,14 +222,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         } = f.c.head;
         // the DSP range and image come first: nothing else is allocated yet if they fail
         if f.c.dsp_size != 0 {
-            let r = dsp::reserve(rec, &f.c.job);
+            let r = dsp_host::reserve(rec, &f.c.job);
             if r != OK {
                 return Err(r);
             }
         }
         let Some(blk) = self.m.alloc(enroll::block_bytes(rec, &f.c)) else {
             if f.c.dsp_size != 0 {
-                dsp::cancel(rec);
+                dsp_host::cancel(rec);
             }
             return Err(E_NOMEM);
         };
@@ -362,7 +362,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         } else {
             PROVIDER_IDX
         };
-        dsp::launch(dsp::Pending {
+        dsp_host::launch(dsp_host::Pending {
             rec: rec as u32,
             reg: 0,
             reg_size: 0,
@@ -729,7 +729,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return false;
         }
         // a reservation that was never started (the place or link failed after it)
-        dsp::cancel(rec);
+        dsp_host::cancel(rec);
         self.free_unstarted(rec);
         true
     }
@@ -763,10 +763,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The steps of a take-down that can answer busy, run while the package is whole: no listing or I/O job of the record is running (`release_record` runs them first, and they are
-    /// repeatable), and the DSP rows are cleared (`dsp::quiesce`, which `release_record` repeats). The live job asks before it takes a module down, so that a busy module still gets its tick back.
+    /// repeatable), and the DSP rows are cleared (`dsp_host::quiesce`, which `release_record` repeats). The live job asks before it takes a module down, so that a busy module still gets its tick back.
     pub(crate) unsafe fn package_retire_ready(&mut self, id: PackageId) -> bool {
         let rec = record_of(id);
-        retire_jobs(rec) && dsp::quiesce(rec) && self.drain_processor(rec)
+        retire_jobs(rec) && dsp_host::quiesce(rec) && self.drain_processor(rec)
     }
 
     /// Number a new operation (a boot or a live job); it runs once it enters.

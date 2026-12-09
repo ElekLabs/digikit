@@ -20,8 +20,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The DSP part of `uninstall`: the DSP slots zero. False when the DSP does not take the clear.
     pub(super) unsafe fn uninstall_dsp(&mut self, rec: usize) -> bool {
-        let area = if dsp::have_link() {
-            dsp::area_base()
+        let area = if dsp_host::have_link() {
+            dsp_host::area_base()
         } else {
             0
         };

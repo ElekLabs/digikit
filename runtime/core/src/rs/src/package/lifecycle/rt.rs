@@ -5,7 +5,7 @@ use super::session::Handle;
 use super::RtTrace;
 use super::{RtInstallers, RtLinker, RtManifest, RtPackageCode, RtPackageMemory, Session};
 use crate::package::admission::Admission;
-use crate::package::dsp;
+use crate::package::dsp_host;
 use crate::package::handlers::ServiceTable;
 use crate::package::loader::{Images, Loader, PhaseKind, ProcessorEvent, Registry};
 use core::mem::MaybeUninit;
@@ -600,7 +600,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let order = m.graph().reload_order(id, m.live());
         for &d in order.as_slice() {
             if d != id {
-                dsp::dequeue(d.0 as usize);
+                dsp_host::dequeue(d.0 as usize);
             }
         }
         match m.take_down_closure(id) {
@@ -736,9 +736,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     unsafe fn end_down(&mut self, d: DspWait, reclaimed: bool) {
         crate::package::resident::boot::report_dsp(d.idx, d.code);
         if d.in_flight {
-            dsp::fail_done(reclaimed, d.code);
+            dsp_host::fail_done(reclaimed, d.code);
         } else if !reclaimed {
-            dsp::ds().phase = dsp::PH_RETAINED;
+            dsp_host::ds().phase = dsp_host::PH_RETAINED;
         }
     }
 
@@ -752,18 +752,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             crate::package::resident::boot::report_dsp(idx as u32, code);
             return true;
         }
-        let d = dsp::ds();
-        if d.phase != dsp::PH_IDLE && d.pending.rec as usize == rec {
+        let d = dsp_host::ds();
+        if d.phase != dsp_host::PH_IDLE && d.pending.rec as usize == rec {
             let idx = d.pending.boot_idx;
             match self.take_down_dsp(rec) {
                 Down::Done(reclaimed) => {
                     crate::package::resident::boot::report_dsp(idx, code);
-                    dsp::fail_done(reclaimed, code);
+                    dsp_host::fail_done(reclaimed, code);
                 }
                 Down::Busy => self.wait_down(rec, idx, code, true),
             }
             true
-        } else if dsp::dequeue(rec) {
+        } else if dsp_host::dequeue(rec) {
             let idx = self
                 .session
                 .loader
@@ -833,7 +833,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 let done = r.as_ref().ok();
                 match self
                     .dsp_down
-                    .retried(done.is_some(), busy, dsp::GUARD_TICKS)
+                    .retried(done.is_some(), busy, dsp_host::GUARD_TICKS)
                 {
                     Retried::Ignore | Retried::Wait => {}
                     Retried::Settle { rec, end } => {
@@ -878,21 +878,21 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return;
         }
         match self.loader().dsp_advance(l) {
-            dsp::Advance::Pending => {}
-            dsp::Advance::Failed(code) => {
+            dsp_host::Advance::Pending => {}
+            dsp_host::Advance::Failed(code) => {
                 let (rec, idx) = {
-                    let p = &dsp::ds().pending;
+                    let p = &dsp_host::ds().pending;
                     (p.rec as usize, p.boot_idx)
                 };
                 match self.take_down_dsp(rec) {
                     Down::Done(reclaimed) => {
                         crate::package::resident::boot::report_dsp(idx, code);
-                        dsp::fail_done(reclaimed, code);
+                        dsp_host::fail_done(reclaimed, code);
                     }
                     Down::Busy => self.wait_down(rec, idx, code, true),
                 }
             }
-            dsp::Advance::Loaded => self.loader().dsp_loaded(l),
+            dsp_host::Advance::Loaded => self.loader().dsp_loaded(l),
         }
     }
 }

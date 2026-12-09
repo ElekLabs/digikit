@@ -145,7 +145,7 @@ fn put_fixed(fixed: &Fixed, out: &mut [u8]) {
 unsafe fn fixed_of(req: &ModulesRequest, rec: usize) -> Fixed {
     let m = crate::package::records::module(rec);
     let service = rec >= dkrt_abi::PROVIDER_BASE;
-    let col = crate::package::dsp::col();
+    let col = crate::package::dsp_host::col();
     Fixed {
         index: req.wire_index(rec) as u8,
         kind: req
@@ -190,7 +190,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     };
     let rb = rbody().add(1);
     let (af, al) = crate::package::resident::arena::stats();
-    let (df, dl) = crate::package::dsp::area_stats();
+    let (df, dl) = crate::package::dsp_host::area_stats();
     wr32(rb, af);
     wr32(rb.add(4), al);
     wr32(rb.add(8), df);

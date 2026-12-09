@@ -214,26 +214,26 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         Ok((b.addr.get(), size as u32, rows))
     }
 
-    /// One pass of the DSP state machine (`dsp::step_with`), with the DSP backend of the installer writing the slots of a service file once its code is acknowledged.
-    pub(crate) unsafe fn dsp_advance(&mut self, l: ServiceTable) -> dsp::Advance {
-        let area = if dsp::have_link() {
-            dsp::area_base()
+    /// One pass of the DSP state machine (`dsp_host::step_with`), with the DSP backend of the installer writing the slots of a service file once its code is acknowledged.
+    pub(crate) unsafe fn dsp_advance(&mut self, l: ServiceTable) -> dsp_host::Advance {
+        let area = if dsp_host::have_link() {
+            dsp_host::area_base()
         } else {
             0
         };
         let di = &mut self.dsp_install;
-        dsp::step_with(l, &mut |rec| di.sequence(rec as u8, area))
+        dsp_host::step_with(l, &mut |rec| di.sequence(rec as u8, area))
     }
 
     /// Every row of the load in flight is in: the services hear it, the boot record lists the module, the next load starts.
     pub(crate) unsafe fn dsp_loaded(&mut self, l: ServiceTable) {
         let (rec, idx) = {
-            let p = &dsp::ds().pending;
+            let p = &dsp_host::ds().pending;
             (p.rec as usize, p.boot_idx)
         };
         l.on_loaded(rec);
         crate::package::resident::boot::report_dsp(idx, OK);
-        dsp::loaded_done();
+        dsp_host::loaded_done();
     }
 
     /// The hash of the service that provider `j` provides (its PROVIDES item), 0 when unknown.

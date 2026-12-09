@@ -6,7 +6,7 @@ use crate::fake_platform::test_arena::{ScriptedArena, TestArena};
 use crate::package::core_api::{CoreApi, REAL_CORE};
 use crate::package::handlers::fx_fixture::{frows, reset_rows};
 use crate::package::handlers::machines_fixture::vrows;
-use crate::package::{dsp, entry};
+use crate::package::{dsp_host, entry};
 use crate::platform::st;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::link::{Owner, Sequence};
@@ -272,13 +272,13 @@ pub unsafe fn fini(rec: usize, addr: u32) {
     assert!(!entry::has_tick(0), "the tick stops before fini");
     assert_eq!(vrows().row_pub[0], 0);
     assert_eq!(frows().fx_pub[0], 0);
-    assert_eq!(crate::package::dsp::col().mod_len[0], 256); // invalidated but still owned at fini
+    assert_eq!(crate::package::dsp_host::col().mod_len[0], 256); // invalidated but still owned at fini
     LINK.events.push(Event::Fini);
 }
 pub unsafe fn registry_remove(owner: u8) {
     assert_eq!(owner, 1);
     assert!(LINK.events.contains(&Event::Fini));
-    assert_eq!(crate::package::dsp::col().mod_len[0], 256);
+    assert_eq!(crate::package::dsp_host::col().mod_len[0], 256);
     LINK.events.push(Event::Registry);
 }
 
@@ -293,7 +293,7 @@ unsafe fn idle_link() {
     *crate::package::link::lk() =
         crate::package::link::Link::new(crate::package::link::DspTransport);
     crate::package::link::lk().spin = 20_000;
-    dsp::ds().ticket = 0;
+    dsp_host::ds().ticket = 0;
 }
 
 unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) {
@@ -304,12 +304,12 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
         crate::arena::alloc(496).get(),
     );
     crate::package::fake_checked_images::watch(DevAddr::new(BLOCKS.0));
-    *dsp::ds() = core::mem::zeroed();
-    *dsp::col() = core::mem::zeroed();
+    *dsp_host::ds() = core::mem::zeroed();
+    *dsp_host::col() = core::mem::zeroed();
     reset_rows();
     *boot::info() = core::mem::zeroed();
     crate::package::loader::test_clear_torn();
-    dsp::init_once();
+    dsp_host::init_once();
     LINK = Link {
         completion,
         original_failure: true,
@@ -326,11 +326,11 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
     crate::package::records::test_module(0).fini = 1;
     dsp_loading();
     entry::publish_tick(0, 0x9000);
-    let d = dsp::ds();
+    let d = dsp_host::ds();
     d.phase = if published {
-        dsp::PH_ROWS
+        dsp_host::PH_ROWS
     } else {
-        dsp::PH_SEND
+        dsp_host::PH_SEND
     };
     // a transfer of the loader is on the wire: the link answers it with the seeded failure at the next pump
     *crate::package::link::lk() =
@@ -345,7 +345,7 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
         DevAddr::new(image())
     };
     d.row_steps = 0x11223344;
-    crate::package::dsp::col().mod_len[0] = 256;
+    crate::package::dsp_host::col().mod_len[0] = 256;
     d.transfers = 1;
     if fx {
         let r = frows();
@@ -365,11 +365,11 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
     }
     if queued {
         crate::package::records::test_module(1).used = 1;
-        crate::package::dsp::col().mod_off[1] = 256;
-        crate::package::dsp::col().mod_len[1] = 256;
+        crate::package::dsp_host::col().mod_off[1] = 256;
+        crate::package::dsp_host::col().mod_len[1] = 256;
         d.nwait = 1;
-        crate::package::dsp::col().waiting[0].rec = 1;
-        crate::package::dsp::col().waiting[0].send_buf = DevAddr::new(0xe000);
+        crate::package::dsp_host::col().waiting[0].rec = 1;
+        crate::package::dsp_host::col().waiting[0].send_buf = DevAddr::new(0xe000);
     }
     // the modules of the seed are up as the package manager would have left them: a failed DSP part takes them down through it
     crate::package::lifecycle::test_up(2, if queued { &[0, 1][..] } else { &[0][..] });
@@ -381,7 +381,7 @@ fn voice_latch_mask_is_published_before_the_type() {
     unsafe {
         seed(Completion::Ack, false, true, false);
         LINK.original_failure = false;
-        let d = dsp::ds();
+        let d = dsp_host::ds();
         idle_link();
         d.step = 13;
         vrows().row_pub[0] = 0;
@@ -405,13 +405,13 @@ fn voice_latch_mask_is_published_before_the_type() {
 }
 
 unsafe fn assert_retained(fx: bool, pending_buf: u32) {
-    let d = dsp::ds();
-    assert!(dsp::retained());
+    let d = dsp_host::ds();
+    assert!(dsp_host::retained());
     assert!(!entry::has_tick(0), "teardown stops the tick before fini");
     assert_eq!(d.pending.rec, 0);
     assert_eq!(d.pending.send_buf.get(), pending_buf);
-    assert_eq!(crate::package::dsp::col().mod_len[0], 256);
-    assert_eq!(crate::package::dsp::col().mod_len[1], 256);
+    assert_eq!(crate::package::dsp_host::col().mod_len[0], 256);
+    assert_eq!(crate::package::dsp_host::col().mod_len[1], 256);
     // Publication metadata is inline now, rather than an arena-allocated step list.
     assert_eq!(
         if fx {
@@ -422,14 +422,17 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
         PUB_PC
     );
     assert_eq!(d.nwait, 1);
-    assert_eq!(crate::package::dsp::col().waiting[0].send_buf.get(), 0xe000);
+    assert_eq!(
+        crate::package::dsp_host::col().waiting[0].send_buf.get(),
+        0xe000
+    );
     assert_eq!(d.transfers, 1);
     assert_eq!(d.failures, 1);
     assert_eq!(st().last_result, E_DSP_XFER);
     assert_eq!(crate::boot::rows().results[0], E_DSP_XFER);
     assert_eq!(crate::package::records::module(0).used, 1);
     assert_eq!(crate::package::records::module(0).base, cf());
-    assert_eq!(dsp::cleanup_test_first_fit(256, 64), Some(512));
+    assert_eq!(dsp_host::cleanup_test_first_fit(256, 64), Some(512));
     if fx {
         assert_eq!((frows().fx_owner[0], frows().fx_pub[0]), (1, 1));
     } else {
@@ -451,15 +454,15 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
         pass();
     }
     let mut one = Sequence::new();
-    one.push(dsp::WIN_FX, 0, 0xabcdef00);
+    one.push(dsp_host::WIN_FX, 0, 0xabcdef00);
     assert!(
         !REAL_CORE.link_run(Owner::Core, &one),
         "a retained link sends nothing"
     );
-    assert_eq!(dsp::reserve(2, &dsp::Job::empty()), E_BUSY);
-    dsp::cancel(0);
-    dsp::release_range(0);
-    dsp::launch(crate::package::dsp::col().waiting[0]);
+    assert_eq!(dsp_host::reserve(2, &dsp_host::Job::empty()), E_BUSY);
+    dsp_host::cancel(0);
+    dsp_host::release_range(0);
+    dsp_host::launch(crate::package::dsp_host::col().waiting[0]);
     assert_eq!(
         (
             d.row_steps,
@@ -481,7 +484,7 @@ unsafe fn failure_case(completion: Completion) {
     pass();
     assert_retained(false, 0);
     assert_eq!(
-        dsp::ds().last_dl_err,
+        dsp_host::ds().last_dl_err,
         if matches!(completion, Completion::ErrorAt(_)) {
             92
         } else {
@@ -494,9 +497,9 @@ fn dsp_step_reports_a_failure_without_acting_on_it() {
     let _g = Hold::new();
     unsafe {
         seed(Completion::Ack, false, true, true);
-        let d = dsp::ds();
+        let d = dsp_host::ds();
         crate::package::link::pump();
-        assert_eq!(dsp::step(), dsp::Advance::Failed(E_DSP_XFER));
+        assert_eq!(dsp_host::step(), dsp_host::Advance::Failed(E_DSP_XFER));
         // the module is still up and the DSP loader still counts nothing: the loader decides next
         assert!(entry::has_tick(0));
         assert_eq!(
@@ -507,8 +510,8 @@ fn dsp_step_reports_a_failure_without_acting_on_it() {
             ),
             (0, 1, 0)
         );
-        dsp::fail_done(false, E_DSP_XFER);
-        assert!(dsp::retained());
+        dsp_host::fail_done(false, E_DSP_XFER);
+        assert!(dsp_host::retained());
         assert_eq!((d.failures, st().last_result), (1, E_DSP_XFER));
     }
 }
@@ -563,12 +566,12 @@ fn missing_fx_info_retains_published_row() {
 unsafe fn successful_case(fx: bool, published: bool) {
     seed(Completion::Ack, fx, published, true);
     pass();
-    assert!(!dsp::retained());
+    assert!(!dsp_host::retained());
     assert!(!entry::has_tick(0));
     assert_eq!(crate::package::records::module(0).used, 0);
-    assert_eq!(crate::package::dsp::col().mod_len[0], 0);
+    assert_eq!(crate::package::dsp_host::col().mod_len[0], 0);
     assert_eq!((vrows().row_owner[0], frows().fx_owner[0]), (0, 0));
-    assert_eq!(dsp::cleanup_test_first_fit(256, 64), Some(0));
+    assert_eq!(dsp_host::cleanup_test_first_fit(256, 64), Some(0));
     assert!(LINK.events.contains(&Event::Fini));
     assert!(LINK.events.contains(&Event::Registry));
     assert!(!live(cf()));
@@ -581,11 +584,11 @@ unsafe fn successful_case(fx: bool, published: bool) {
         0
     );
     assert_eq!(live(image()), published);
-    assert_eq!(dsp::ds().phase, dsp::PH_SEND);
-    assert_eq!(dsp::ds().pending.rec, 1);
-    assert_eq!(dsp::ds().nwait, 0);
-    assert_eq!(dsp::ds().transfers, 2);
-    assert_eq!(dsp::ds().failures, 1);
+    assert_eq!(dsp_host::ds().phase, dsp_host::PH_SEND);
+    assert_eq!(dsp_host::ds().pending.rec, 1);
+    assert_eq!(dsp_host::ds().nwait, 0);
+    assert_eq!(dsp_host::ds().transfers, 2);
+    assert_eq!(dsp_host::ds().failures, 1);
 }
 #[test]
 fn acknowledged_voice_cleanup_reclaims_and_advances_queue() {
@@ -611,13 +614,13 @@ fn a_cancelled_dsp_part_ends_like_a_failed_one() {
             "the record is free"
         );
         assert!(!entry::has_tick(0));
-        assert_eq!(crate::package::dsp::col().mod_len[0], 0);
+        assert_eq!(crate::package::dsp_host::col().mod_len[0], 0);
         assert_eq!(
-            dsp::ds().pending.rec,
+            dsp_host::ds().pending.rec,
             1,
             "the queued load of the next module started"
         );
-        assert!(!dsp::retained());
+        assert!(!dsp_host::retained());
         assert_eq!(crate::boot::rows().results[0], E_DSP_XFER);
         // nothing is left to cancel: the DSP part of record 0 has ended
         assert!(!crate::package::lifecycle::get()
@@ -632,14 +635,14 @@ fn a_cancelled_queued_dsp_part_is_removed_and_the_load_in_flight_goes_on() {
     unsafe {
         seed(Completion::Ack, false, true, true);
         // the seed's module 0 is the one the test stubs know: let it be the queued one, and module 1 the load in flight
-        let d = dsp::ds();
-        crate::package::dsp::col().waiting[0].rec = 0;
+        let d = dsp_host::ds();
+        crate::package::dsp_host::col().waiting[0].rec = 0;
         d.pending.rec = 1;
         assert!(crate::package::lifecycle::get()
             .unwrap()
             .cancel_dsp(0, E_DSP_XFER));
         assert_eq!(
-            (dsp::ds().nwait, dsp::ds().pending.rec),
+            (dsp_host::ds().nwait, dsp_host::ds().pending.rec),
             (0, 1),
             "nothing waits, the load in flight goes on"
         );
@@ -648,7 +651,7 @@ fn a_cancelled_queued_dsp_part_is_removed_and_the_load_in_flight_goes_on() {
             0,
             "the queued module is taken down"
         );
-        assert!(crate::package::records::module(1).used == 1 && !dsp::retained());
+        assert!(crate::package::records::module(1).used == 1 && !dsp_host::retained());
         assert!(
             !crate::package::lifecycle::get()
                 .unwrap()
@@ -679,9 +682,9 @@ fn never_started_cancel_is_reclaimable() {
     let _g = Hold::new();
     unsafe {
         seed(Completion::Ack, false, false, false);
-        dsp::ds().send_buf = DevAddr::new(image());
-        dsp::cancel(0);
-        assert_eq!(crate::package::dsp::col().mod_len[0], 0);
+        dsp_host::ds().send_buf = DevAddr::new(image());
+        dsp_host::cancel(0);
+        assert_eq!(crate::package::dsp_host::col().mod_len[0], 0);
         assert!(!live(image()));
         assert!(live(cf()));
     }
@@ -695,8 +698,8 @@ fn on_loaded_runs_once_per_load_and_after_the_last_row() {
         seed(Completion::Ack, false, true, false);
         idle_link();
         log().clear();
-        let d = dsp::ds();
-        vrows().row_owner = [0; dsp::MAX_ROWS];
+        let d = dsp_host::ds();
+        vrows().row_owner = [0; dsp_host::MAX_ROWS];
         d.step = 0; // no row of module 0 in the fake's list: every row is in
         crate::package::lifecycle::get().unwrap().dsp_step(two());
         // each service hears it once, in list order, and the load is over
@@ -707,7 +710,7 @@ fn on_loaded_runs_once_per_load_and_after_the_last_row() {
                 Call::OnLoaded { svc: 2, rec: 0 }
             ]
         );
-        assert_eq!(dsp::ds().phase, dsp::PH_IDLE);
+        assert_eq!(dsp_host::ds().phase, dsp_host::PH_IDLE);
         assert_eq!(boot::info().loaded, 1);
         // an idle loader has nothing to list
         log().clear();
@@ -1004,8 +1007,8 @@ fn a_loaded_dsp_part_makes_its_module_active() {
     unsafe {
         seed(Completion::Ack, false, true, false);
         idle_link();
-        let d = dsp::ds();
-        vrows().row_owner = [0; dsp::MAX_ROWS];
+        let d = dsp_host::ds();
+        vrows().row_owner = [0; dsp_host::MAX_ROWS];
         d.step = 0;
         dsp_loading();
         crate::package::lifecycle::get().unwrap().dsp_step(two());

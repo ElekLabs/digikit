@@ -551,9 +551,9 @@ unsafe fn loader(init: Init) -> Fake {
 unsafe fn loader_of(init: Init, file: Vec<u8>) -> Fake {
     *st() = core::mem::zeroed();
     records::reset();
-    *dsp::ds() = core::mem::zeroed();
-    *dsp::col() = core::mem::zeroed();
-    dsp::init_once();
+    *dsp_host::ds() = core::mem::zeroed();
+    *dsp_host::col() = core::mem::zeroed();
+    dsp_host::init_once();
     CALLED_NEED = [0; NEEDS_LEN];
     crate::package::cleanup_tests::lenient_tick_drop();
     let mut files = BTreeMap::new();

@@ -12,7 +12,7 @@
 //!    record has no rows).
 //! 4. no two used records have the same name;
 //! 5. a used module record has its `ModuleRecord` at the tail of the module's block, and every enrolled record lies in the arena, holds its magic, names its own slot and its block.
-use crate::package::dsp;
+use crate::package::dsp_host;
 use crate::package::resident::state::st;
 use crate::package::resident::{arena, dlog};
 use core::ptr::{addr_of, addr_of_mut};
@@ -43,7 +43,7 @@ unsafe fn fail(inv: u32, module: usize, a: u32, b: u32) -> u32 {
 /// 0 when every invariant holds, else the number of the first one that does not (and one `TABLE_BAD` event).
 pub unsafe fn check() -> u32 {
     let arena_lo = arena::base();
-    let area = dsp::area_bytes();
+    let area = dsp_host::area_bytes();
     let mut i = 0;
     // 1. ranges inside the arena and the DSP area
     while i < REC_CEIL {
@@ -55,16 +55,16 @@ pub unsafe fn check() -> u32 {
             {
                 return fail(1, i, m.base, m.size);
             }
-            if crate::package::dsp::col().mod_len[i] != 0
-                && (crate::package::dsp::col().mod_off[i] > area
-                    || crate::package::dsp::col().mod_len[i]
-                        > area - crate::package::dsp::col().mod_off[i])
+            if crate::package::dsp_host::col().mod_len[i] != 0
+                && (crate::package::dsp_host::col().mod_off[i] > area
+                    || crate::package::dsp_host::col().mod_len[i]
+                        > area - crate::package::dsp_host::col().mod_off[i])
             {
                 return fail(
                     1,
                     i,
-                    crate::package::dsp::col().mod_off[i],
-                    crate::package::dsp::col().mod_len[i],
+                    crate::package::dsp_host::col().mod_off[i],
+                    crate::package::dsp_host::col().mod_len[i],
                 );
             }
         }
@@ -84,20 +84,20 @@ pub unsafe fn check() -> u32 {
                     if a.base < b.base + b.size && b.base < a.base + a.size {
                         return fail(2, i, a.base, b.base);
                     }
-                    if crate::package::dsp::col().mod_len[i] != 0
-                        && crate::package::dsp::col().mod_len[j] != 0
-                        && crate::package::dsp::col().mod_off[i]
-                            < crate::package::dsp::col().mod_off[j]
-                                + crate::package::dsp::col().mod_len[j]
-                        && crate::package::dsp::col().mod_off[j]
-                            < crate::package::dsp::col().mod_off[i]
-                                + crate::package::dsp::col().mod_len[i]
+                    if crate::package::dsp_host::col().mod_len[i] != 0
+                        && crate::package::dsp_host::col().mod_len[j] != 0
+                        && crate::package::dsp_host::col().mod_off[i]
+                            < crate::package::dsp_host::col().mod_off[j]
+                                + crate::package::dsp_host::col().mod_len[j]
+                        && crate::package::dsp_host::col().mod_off[j]
+                            < crate::package::dsp_host::col().mod_off[i]
+                                + crate::package::dsp_host::col().mod_len[i]
                     {
                         return fail(
                             2,
                             i,
-                            crate::package::dsp::col().mod_off[i],
-                            crate::package::dsp::col().mod_off[j],
+                            crate::package::dsp_host::col().mod_off[i],
+                            crate::package::dsp_host::col().mod_off[j],
                         );
                     }
                 }
@@ -110,9 +110,9 @@ pub unsafe fn check() -> u32 {
     i = 0;
     while i < REC_CEIL {
         if crate::package::records::module(i).used == 0
-            && crate::package::dsp::col().mod_len[i] != 0
+            && crate::package::dsp_host::col().mod_len[i] != 0
         {
-            return fail(3, i, crate::package::dsp::col().mod_len[i], 0);
+            return fail(3, i, crate::package::dsp_host::col().mod_len[i], 0);
         }
         i += 1;
     }
@@ -185,15 +185,15 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
             *st() = core::mem::zeroed();
-            *dsp::ds() = core::mem::zeroed();
-            *dsp::col() = core::mem::zeroed();
+            *dsp_host::ds() = core::mem::zeroed();
+            *dsp_host::col() = core::mem::zeroed();
             crate::package::handlers::fx_fixture::reset_rows();
             *addr_of_mut!(DKRT_TABLE_BAD) = 0;
             assert_eq!(check(), 0);
-            crate::package::dsp::col().mod_len[2] = 64;
+            crate::package::dsp_host::col().mod_len[2] = 64;
             assert_eq!(check(), 3);
             *addr_of_mut!(DKRT_TABLE_BAD) = 0; // a failed check latches the flag for every later test
-            crate::package::dsp::col().mod_len[2] = 0;
+            crate::package::dsp_host::col().mod_len[2] = 0;
         }
     }
 
@@ -203,8 +203,8 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
             *st() = core::mem::zeroed();
-            *dsp::ds() = core::mem::zeroed();
-            *dsp::col() = core::mem::zeroed();
+            *dsp_host::ds() = core::mem::zeroed();
+            *dsp_host::col() = core::mem::zeroed();
             crate::package::handlers::fx_fixture::reset_rows();
             let latch = || *addr_of_mut!(DKRT_TABLE_BAD) = 0;
             latch();
@@ -233,8 +233,8 @@ mod tests {
         unsafe {
             crate::package::provider_rows::test_machines();
             *st() = core::mem::zeroed();
-            *dsp::ds() = core::mem::zeroed();
-            *dsp::col() = core::mem::zeroed();
+            *dsp_host::ds() = core::mem::zeroed();
+            *dsp_host::col() = core::mem::zeroed();
             crate::package::handlers::fx_fixture::reset_rows();
             *addr_of_mut!(DKRT_TABLE_BAD) = 0;
             let v = crate::package::handlers::machines_fixture::vrows();
@@ -256,8 +256,8 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         let reset = || unsafe {
             *st() = core::mem::zeroed();
-            *dsp::ds() = core::mem::zeroed();
-            *dsp::col() = core::mem::zeroed();
+            *dsp_host::ds() = core::mem::zeroed();
+            *dsp_host::col() = core::mem::zeroed();
             crate::package::handlers::fx_fixture::reset_rows();
             *addr_of_mut!(DKRT_TABLE_BAD) = 0; // a failed check latches the flag for every later test
         };

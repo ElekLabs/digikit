@@ -2,7 +2,7 @@
 //! (`[[core_pool]]` of sdk/sdk.toml) from the runtime's own figures, then every other pool of the resource ledger, the platform pools and the pools of each loaded service, from the ledger.
 //! The core pools `core.arena` and `core.dsp_cost` are also ledger pools; the runtime's figures (the arena's free blocks, the load) answer for them.
 
-use crate::package::dsp;
+use crate::package::dsp_host;
 use crate::package::lifecycle::{pool_row_at, pool_shape_at};
 use crate::package::resident::platform::PLATFORM;
 use crate::package::resident::state::{init_once, st};
@@ -61,8 +61,8 @@ unsafe fn core_figures_from(start: usize) -> [Figures; CORE_POOLS.len()] {
 unsafe fn core_figures() -> [Figures; CORE_POOLS.len()] {
     let s = st();
     let (af, al) = arena::stats();
-    let (df, dl) = dsp::area_stats();
-    let area = dsp::area_bytes();
+    let (df, dl) = dsp_host::area_stats();
+    let area = dsp_host::area_bytes();
     let arena = arena::size();
     let mut mods = 0;
     let mut i = 0;

@@ -23,7 +23,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             self.stop_tick_once(rec);
         }
         // DSP rows must be invalidated before fini can mutate/release module state.
-        if !dsp::quiesce(rec) {
+        if !dsp_host::quiesce(rec) {
             return E_BUSY;
         }
         let processor = self.retire_processor(rec);
@@ -56,7 +56,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 self.m.free(DevAddr::new(committed));
             }
         }
-        dsp::release_range(rec);
+        dsp_host::release_range(rec);
         self.free_block(rec);
         crate::package::entry::unbind(rec);
         self.torn[rec] = 0;

@@ -895,9 +895,9 @@ pub(super) fn clean() -> Clean {
         }
         *st() = core::mem::zeroed();
         records::reset();
-        *dsp::ds() = core::mem::zeroed();
-        *dsp::col() = core::mem::zeroed();
-        dsp::init_once();
+        *dsp_host::ds() = core::mem::zeroed();
+        *dsp_host::col() = core::mem::zeroed();
+        dsp_host::init_once();
         CALLED_NEED = [0; NEEDS_LEN];
         // the host image has the lfo table of added waves (a case of an image without it uninstalls it)
         image = crate::package::handlers::lfo_tests::image_has_wave_table(true);
@@ -3553,9 +3553,9 @@ pub(super) fn clean_state() {
         }
         *st() = core::mem::zeroed();
         records::reset();
-        *dsp::ds() = core::mem::zeroed();
-        *dsp::col() = core::mem::zeroed();
-        dsp::init_once();
+        *dsp_host::ds() = core::mem::zeroed();
+        *dsp_host::col() = core::mem::zeroed();
+        dsp_host::init_once();
         CALLED_NEED = [0; NEEDS_LEN];
     }
 }

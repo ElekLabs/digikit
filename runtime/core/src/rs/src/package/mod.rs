@@ -12,7 +12,7 @@ pub(crate) mod capacity;
 pub mod collect;
 pub(crate) mod commands;
 pub mod core_api;
-pub mod dsp;
+pub mod dsp_host;
 pub mod dsp_stats;
 pub mod entry;
 pub(crate) mod files;

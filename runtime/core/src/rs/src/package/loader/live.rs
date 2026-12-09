@@ -516,7 +516,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
         }
         if r == E_MISSING && c.dsp_unowned {
-            // the voices or effects of the DSP section belong to a service: while it is not up nothing owns them (`dsp::check`). A load whose needs the plan accepted brings the service
+            // the voices or effects of the DSP section belong to a service: while it is not up nothing owns them (`dsp_host::check`). A load whose needs the plan accepted brings the service
             // up first, and its place step checks the section again with the service up; a section nothing on the card would own stays refused
             if self.hard_need_down(c.f, c.size) {
                 r = OK;

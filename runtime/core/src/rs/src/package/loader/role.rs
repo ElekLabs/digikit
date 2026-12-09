@@ -657,7 +657,7 @@ pub(super) unsafe fn service_items<P: PackagePlatform, M: Images, R: Registry>(
                 Some(i) => i,
                 None => return Err(E_FORMAT),
             };
-            it.dsp_slots[it.nd] = (idx, crate::package::dsp::placed_pc(rec, sl.entry));
+            it.dsp_slots[it.nd] = (idx, crate::package::dsp_host::placed_pc(rec, sl.entry));
             it.nd += 1;
             continue;
         }

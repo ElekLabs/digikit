@@ -19,7 +19,7 @@ fn a_placement_that_finds_no_memory_leaves_the_index_the_cells_and_the_arena_as_
         assert_eq!(
             (
                 crate::package::records::module(0).used,
-                crate::package::dsp::col().mod_len[0],
+                crate::package::dsp_host::col().mod_len[0],
                 l.m.live.len()
             ),
             (0, 0, 0),

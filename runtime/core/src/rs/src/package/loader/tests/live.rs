@@ -117,7 +117,7 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
         let unloads = crate::boot::info().unloads;
         // the job's quiesce stops the tick; the DSP stays retained: the unload is busy and takes nothing down
         assert_eq!(l.reload_quiesce(0), E_BUSY);
-        dsp::ds().phase = dsp::PH_RETAINED;
+        dsp_host::ds().phase = dsp_host::PH_RETAINED;
         assert_eq!(rt.unload(0), E_BUSY);
         assert_eq!(
             crate::boot::info().unloads,
@@ -135,7 +135,7 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
         assert!(l.reload_abort(0));
         assert_eq!(crate::package::entry::tick_of(0), base + 8);
         // and the teardown can be tried again: the DSP is free this time, `fini` and the undo run once
-        dsp::ds().phase = dsp::PH_IDLE;
+        dsp_host::ds().phase = dsp_host::PH_IDLE;
         assert_eq!(rt.unload(0), OK);
         assert_eq!(
             crate::boot::info().unloads,
