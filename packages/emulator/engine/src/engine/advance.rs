@@ -113,7 +113,7 @@ impl Engine {
         }
         let snapshot = runtime.step_chunk(budget.max(1) as u32);
         self.watch(&snapshot.status, patch_booting, observe);
-        self.observe_idle(snapshot.status.main_ui_reached);
+        self.observe_idle(&snapshot.status);
         self.held.keep(&snapshot);
         match snapshot.status.error {
             Some(error) => Stepped::Faulted(error),

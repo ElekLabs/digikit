@@ -2,7 +2,11 @@
 
 use super::*;
 
-/// The requests that only read: a poll, a peek, a report. They answer from the state the guest stands in, so they do not wake it.
+/// The requests that only read: a poll, a peek, a report. They answer from the state the guest stands in, so they do not wake it. A request
+/// that can change any state is not here, even when a call without parameters only reads (`cf.profile`, `sharc.profile`,
+/// `sharc.tier_report`, `watchdog.config`, `cpu.exceptions`): it wakes. `run.idle` is listed because its own handler wakes the guest
+/// when it changes the gate. The polls (`status`, `diagnostics`, `audio.report`) finish the audio blocks the guest already asked for and
+/// hand them to the sink; they start no work.
 const READS: &[&str] = &[
     "status",
     "profile.capabilities",
@@ -20,13 +24,8 @@ const READS: &[&str] = &[
     "diagnostics",
     "audio.report",
     "state.digest",
-    "cf.profile",
-    "sharc.profile",
-    "sharc.tier_report",
     "dsp.peek",
     "dsp.peek_word",
-    "watchdog.config",
-    "cpu.exceptions",
     "card.status",
     "card.folder",
     "card.device_folder",

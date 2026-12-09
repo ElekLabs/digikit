@@ -39,7 +39,15 @@ Callers: TransportView::vfunc_2 (0x400786ae; key 0x14 PLAY, key 0x15 STOP), the 
 
 `cf.project.fn.transport_state` is declared in `devices/fw/project.toml` (rule `cf_func`, hash `abf06de823684dac9b8ac6a8a12a81eb`, offset 0, len 4, mark D). `patch:port` resolves it on DT2 1.17 (0x400d688a), DN2 1.12 (0x400d86c0), DN2 1.11 (0x400d855c) and Syntakt 1.42 (0x4008b838); on the two supported images the address equals the one found by reading. **[V]** (resolution by `patch:port`). `cf.project.fn.live_rec` is not declared; the reload does not use it.
 
+The two words are declared as data of the same function, `cf.project.value.transport_word.first` and `.second` (rule `cf_literal`, hash as above, offsets 2 and 8: the operands of its `move.l` and `or.l`), so the lockfiles hold them per image: DT2 1.17 `0x43165010` and `0x43164f94` (sources 0x400d688c and 0x400d6892), DN2 1.12 `0x42c5b994` and `0x42c5b918` (0x400d86c2 and 0x400d86c8), DN2 1.11 `0x42c5a994` and `0x42c5a918`, Syntakt 1.42 `0x43bd8424` and `0x43bd83bc`. Resolution reads the operands from the image bytes, and the pairs equal the addresses under "Play state words" on both supported images. **[D]** The workbench's `project-flow.toml` keeps copies for the browser; `workspace:project-flow-ports` fails when they differ. [C] An earlier note said DN2 1.12 has no function hash match and that its getter was found by shape only: the hash `abf06de8...` is unique on DN2 1.12 and resolves to 0x400d86c0.
+
 Refusal for a reload: `transport_state() != 0` (refuse while playing or paused). This is a recommendation. `== 1` plus `live_rec(ui_states())` is the narrower alternative.
+
+## Use by the idle gate **[D]**
+
+The emulator's idle gate (docs/CONTROL.md "Idle gate") treats the sequencer as active when either word is non-zero, so state 2 (stopped once, MIDI continue follows) counts as active, like 1. `tests/regression/dt2/idle-pause.test.ts` checks it on the booted DT2 1.17 and DN2 1.12: the gate stays awake while PLAY runs and sleeps after STOP.
+
+Whether the firmware is busy shows in the ColdFire's idle-loop share: idle-skipped instructions over all instructions (`status.cf`), per 0.1 emulated seconds, DT2 1.17 with the gate off. At rest on the main screen 0.44 to 0.47 (3 s, 30 windows; the same 3 s after a save and after a load). During a project save (SETTINGS+FUNC, name editor, YES) the share is 0.14 in the first window and 0.00 for the next 0.8 s; during LOAD PROJECT it is 0.00 for 2.7 s, with 0.02 in the last window. Both are silent with the transport stopped, so the gate needs this signal and not the hold alone. It calls a 0.1 s window busy below 0.25. **[D]**
 
 ## Open
 

@@ -207,9 +207,6 @@ pub struct FirmwareProfile {
     /// firmware's MAIN OS. Off when absent: the emulator then runs the library
     /// code itself.
     pub softfloat_abi: bool,
-    /// The two ColdFire words that say the sequencer is running (the engine's idle gate reads them): both zero means stopped.
-    /// Absent when the firmware's words are not known.
-    pub transport_words: Option<[u32; 2]>,
 }
 
 /// The SHARC+ DSP behind the coupled audio of one firmware.
@@ -376,7 +373,6 @@ struct SourceFirmware {
     dsp: Option<DspProfile>,
     #[serde(default)]
     softfloat_abi: bool,
-    transport_words: Option<[u32; 2]>,
 }
 
 impl Registry {
@@ -466,7 +462,6 @@ impl Registry {
                     readiness_contract: firmware.readiness_contract,
                     dsp: firmware.dsp,
                     softfloat_abi: firmware.softfloat_abi,
-                    transport_words: firmware.transport_words,
                 });
             }
             let panel = parsed

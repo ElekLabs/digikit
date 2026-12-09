@@ -476,6 +476,10 @@ impl CoupledRuntime {
         }
         Some(report)
     }
+    /// Whether a panel button is down: pressed and not yet released (a held key times a long press or a hold-to-confirm).
+    pub fn button_held(&self) -> bool {
+        self.emulator.button_held()
+    }
     /// Press or release a panel button, recording it for replay.
     pub fn button(&mut self, code: u8, down: bool) -> Result<(), String> {
         self.emulator.button(code, down)?;

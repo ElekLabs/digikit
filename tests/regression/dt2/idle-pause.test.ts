@@ -14,14 +14,17 @@ type Idle = { enabled: boolean; idle: boolean; hold_s: number; supported: boolea
 const rpc = <T>(session: Session, method: string, params: object = {}) => session.client.call<T>(method, params);
 const idle = async (session: Session) => (await rpc<{ idle: Idle }>(session, 'status')).idle;
 
-/** The `idle` event with this value, or the state when it is already so. A host event, not wall time: the abort is only a hang guard. */
+/**
+ * The `idle` event with this value, or the state when it is already so. A host event, not wall time: the abort is only a hang guard. An event that was
+ * queued before a change of state is stale, so the state is read again when one arrives.
+ */
 async function becomes(session: Session, want: boolean): Promise<void> {
   const abort = new AbortController();
   const guard = setTimeout(() => abort.abort(), HANG_MS);
   try {
     if ((await idle(session)).idle === want) return;
     for await (const event of session.client.events(abort.signal)) {
-      if (event.kind === 'idle' && event.idle === want) return;
+      if (event.kind === 'idle' && event.idle === want && (await idle(session)).idle === want) return;
     }
     throw new Error(`no idle=${want} event`);
   } finally {
@@ -43,7 +46,7 @@ describe.each([
 ] as const)('idle gate on $device $firmware', ({ device, firmware }) => {
   const h = withSession({ device, firmware, dsp: 'sharc', restart: false });
 
-  // Firmware only: the two ColdFire words of `transport_words` (the `[[firmware]]` table of the device file) are what the firmware keeps for "the sequencer
+  // Firmware only: the two ColdFire words of the port (`cf.project.value.transport_word.first` and `.second`) are what the firmware keeps for "the sequencer
   // plays"; the gate sleeps on them and nothing else shows whether they are the right words.
   test('a playing sequencer keeps the gate awake and a stopped one lets it sleep', async () => {
     const { session } = h;
@@ -61,9 +64,34 @@ describe.each([
     await becomes(session, false);
     const clock = freeClock(session);
     await waitClock(clock, 10 * HOLD_S * 1000);
-    expect((await idle(session)).idle, 'five holds of quiet while PLAY runs').toBe(false);
+    expect((await idle(session)).idle, 'ten holds of quiet while PLAY runs').toBe(false);
 
     await session.client.inputTap(session.key('STOP'), 40_000_000);
+    await becomes(session, true);
+  }, 600_000);
+
+  // Firmware only: whether the firmware acts on a key it was sent while the guest stood, and whether a key it holds down keeps the guest running
+  // (a long-press timer counts firmware time), shows only on the booted image.
+  test('a key press wakes the guest and the clock then runs; a held key keeps it awake', async () => {
+    const { session } = h;
+    await session.restart();
+    await freeRunWithGate(session);
+    await becomes(session, true);
+    const slept = await icount(session);
+
+    await session.client.inputTap(session.key('NO'), 4_000_000);
+    await becomes(session, true);
+    expect(await icount(session), 'emulated time ran on after the key').toBeGreaterThan(slept);
+
+    const asleep = await icount(session);
+    await session.client.inputButton(session.key('FUNC'), true);
+    expect((await idle(session)).idle, 'the key woke it').toBe(false);
+    const clock = freeClock(session);
+    await waitClock(clock, 10 * HOLD_S * 1000);
+    expect((await idle(session)).idle, 'ten holds of quiet while the key is down').toBe(false);
+    expect(await icount(session), 'the guest ran on while the key was down').toBeGreaterThan(asleep);
+
+    await session.client.inputButton(session.key('FUNC'), false);
     await becomes(session, true);
   }, 600_000);
 
