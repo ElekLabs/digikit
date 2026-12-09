@@ -3,7 +3,7 @@
 // so core/dsp-voice around the call is not in it (the debug module's spans around the module's render, which the calibration profile
 // `kernels` reads, count the same range).
 import { describe, expect, it } from 'vitest';
-import { DEVICES, MachineRig, machineSpec } from '@digi/sharc-rig-kit';
+import { DEVICES, MachineRig, machineSpec, moduleInstructions } from '@digi/sharc-rig-kit';
 
 /** Instructions of one render call, from the first instruction to the JUMP back (see src/dsp/cal_kernels.s). */
 const COUNTS: Record<string, number> = {
@@ -23,7 +23,6 @@ describe.each(DEVICES)('%s', (device) => {
       expect(spec).not.toBeNull();
       const rig = await MachineRig.open(spec!, { profile: true });
       try {
-        const [lo, hi] = [rig.built.moduleCode[0]![0], rig.built.moduleCode.at(-1)![1]];
         const steady: number[] = [];
         // two notes (note-on block, then steady blocks), different velocities
         for (const [note, vel] of [
@@ -39,7 +38,7 @@ describe.each(DEVICES)('%s', (device) => {
             expect(b.samples.every(Number.isFinite), `${id} block ${k} finite`).toBe(true);
             expect(Math.max(...b.samples.map(Math.abs)), `${id} block ${k} level`).toBeLessThan(1e-3);
             // blocks 0 and 1 of a note include its note_on (and, on the Digitone II, block 0 runs no module code)
-            if (k >= 2) steady.push(b.profile.reduce((n, [pc, c]) => (pc >= lo && pc < hi ? n + c : n), 0));
+            if (k >= 2) steady.push(moduleInstructions(rig.built, b));
           }
         }
         expect(steady, id).toEqual(steady.map(() => expected));
