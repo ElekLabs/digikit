@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import { freeClock, waitClock, type Session } from '@digi/test-support';
+import {
+  emulatorRead,
+  freeClock,
+  pollUntil,
+  readViewStack,
+  viewStackFacts,
+  waitClock,
+  type Device,
+  type Session,
+} from '@digi/test-support';
 import { withSession } from '../session-handle.ts';
 
 // dsp 'sharc': the gate reads the peak of the audio the DSP renders; a zero or link responder produces none, so it would never sleep.
@@ -127,5 +136,53 @@ describe.each([
     await session.client.runUntil({ icount: target });
     expect(await icount(session), 'the job ends on the same instruction').toBe(reached);
     expect(await digest(), 'the guest state at the same emulated time').toBe(straight);
+  }, 600_000);
+
+  // Firmware only: that the ColdFire stays busy through a project save (so the gate, which reads the idle-loop share, does not sleep mid-write) shows only on the
+  // firmware; the end of the save is the firmware's own view change (its dialog closes), as no runtime is loaded to log PROJECT_SAVED.
+  test('the gate does not sleep while a project save runs, and sleeps after it', async () => {
+    const { session } = h;
+    const facts = viewStackFacts(device as Device);
+    const read = emulatorRead(session);
+    const stack = async () =>
+      (facts ? await readViewStack(read, facts) : []).map((v) => `${v.view}:${v.vptr}`).join(',');
+    await session.restart();
+    await freeRunWithGate(session);
+    await becomes(session, true);
+
+    // Every key wakes the gate; the menus may let it sleep between keys, as the firmware waits for the next one. Each key is done when the view stack changes.
+    const clock = freeClock(session);
+    const viewChanges = async (before: string) =>
+      pollUntil(clock, stack, (now) => now !== before, {
+        intervalMs: 20,
+        withinMs: 20_000,
+        message: 'the view stack changes',
+      });
+    const tap = async (key: string, held?: string) => {
+      const before = await stack();
+      if (held) await session.client.inputButton(session.key(held), true);
+      await session.client.inputTap(session.key(key), 4_000_000);
+      if (held) await session.client.inputButton(session.key(held), false);
+      await viewChanges(before);
+    };
+    await tap('SETTINGS', 'FUNC');
+    await tap('YES'); // the slot list: the name editor
+    await becomes(session, true); // quiet in the editor: asleep, as the firmware waits for a key
+
+    // The key that saves. The firmware has no save-done word without the runtime, so the proof is the gate's own timing: it sleeps after `HOLD_S` of idle, so
+    // its first sleep minus the hold is when the firmware went quiet. That must be well past the hold after the key, i.e. the write ran longer than the hold
+    // and the gate stayed awake through it (a gate that read the write as idle would sleep one hold after the key).
+    const depth = (await stack()).split(',').length;
+    const keyMs = await clock.now();
+    await session.client.eventsSubscribe(['idle']);
+    await session.client.inputTap(session.key('YES'), 4_000_000);
+    await becomes(session, true);
+    const sleptMs = await clock.now();
+    const busyMs = sleptMs - HOLD_S * 1000 - keyMs;
+    console.log(
+      `project save: the firmware worked ${busyMs.toFixed(0)} emulated ms after the key; the hold is ${HOLD_S * 1000} ms`,
+    );
+    expect((await stack()).split(',').length, 'the name editor closed: the save was taken').toBe(depth - 1);
+    expect(busyMs, 'the write ran longer than the hold, with the gate awake').toBeGreaterThan(HOLD_S * 1000);
   }, 600_000);
 });
