@@ -20,7 +20,12 @@ test('a normal boot continues', () => {
 });
 
 test('core-only from a missing or refused package fails and stops the daemon', () => {
-  for (const cause of [BOOT_LEVEL.CORE_MISSING, BOOT_LEVEL.CORE_INCOMPATIBLE, BOOT_LEVEL.CORE_DAMAGED]) {
+  for (const cause of [
+    BOOT_LEVEL.CORE_MISSING,
+    BOOT_LEVEL.CORE_INCOMPATIBLE,
+    BOOT_LEVEL.CORE_DAMAGED,
+    BOOT_LEVEL.CORE_UNREADABLE,
+  ]) {
     const verdict = safeBootAction('target', { safe_mode: true, boot: boot(BOOT_LEVEL.SAFE_CORE_ONLY, cause) });
     assert.equal(verdict.action, 'fail-stop');
   }
