@@ -432,7 +432,7 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
     assert_eq!(crate::boot::rows().results[0], E_DSP_XFER);
     assert_eq!(crate::package::records::module(0).used, 1);
     assert_eq!(crate::package::records::module(0).base, cf());
-    assert_eq!(dsp_host::cleanup_test_first_fit(256, 64), Some(512));
+    assert_eq!(dsp_host::DspArea::new().first_fit(256, 64), Some(512));
     if fx {
         assert_eq!((frows().fx_owner[0], frows().fx_pub[0]), (1, 1));
     } else {
@@ -459,10 +459,14 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
         !REAL_CORE.link_run(Owner::Core, &one),
         "a retained link sends nothing"
     );
-    assert_eq!(dsp_host::reserve(2, &dsp_host::Job::empty()), E_BUSY);
-    dsp_host::cancel(0);
-    dsp_host::release_range(0);
-    dsp_host::launch(crate::package::dsp_host::col().waiting[0]);
+    assert_eq!(
+        dsp_host::DspHost::new().place(2, &dsp_host::Job::empty()),
+        E_BUSY
+    );
+    let host = dsp_host::DspHost::new();
+    host.cancel(0);
+    host.free(0);
+    host.launch(crate::package::dsp_host::col().waiting[0]);
     assert_eq!(
         (
             d.row_steps,
@@ -499,7 +503,10 @@ fn dsp_step_reports_a_failure_without_acting_on_it() {
         seed(Completion::Ack, false, true, true);
         let d = dsp_host::ds();
         crate::package::link::pump();
-        assert_eq!(dsp_host::step(), dsp_host::Advance::Failed(E_DSP_XFER));
+        assert_eq!(
+            dsp_host::DspHost::new().step(crate::package::handlers::services()),
+            dsp_host::Advance::Failed(E_DSP_XFER)
+        );
         // the module is still up and the DSP loader still counts nothing: the loader decides next
         assert!(entry::has_tick(0));
         assert_eq!(
@@ -510,7 +517,7 @@ fn dsp_step_reports_a_failure_without_acting_on_it() {
             ),
             (0, 1, 0)
         );
-        dsp_host::fail_done(false, E_DSP_XFER);
+        dsp_host::DspHost::new().fail_done(false, E_DSP_XFER);
         assert!(dsp_host::retained());
         assert_eq!((d.failures, st().last_result), (1, E_DSP_XFER));
     }
@@ -571,7 +578,7 @@ unsafe fn successful_case(fx: bool, published: bool) {
     assert_eq!(crate::package::records::module(0).used, 0);
     assert_eq!(crate::package::dsp_host::col().mod_len[0], 0);
     assert_eq!((vrows().row_owner[0], frows().fx_owner[0]), (0, 0));
-    assert_eq!(dsp_host::cleanup_test_first_fit(256, 64), Some(0));
+    assert_eq!(dsp_host::DspArea::new().first_fit(256, 64), Some(0));
     assert!(LINK.events.contains(&Event::Fini));
     assert!(LINK.events.contains(&Event::Registry));
     assert!(!live(cf()));
@@ -683,7 +690,7 @@ fn never_started_cancel_is_reclaimable() {
     unsafe {
         seed(Completion::Ack, false, false, false);
         dsp_host::ds().send_buf = DevAddr::new(image());
-        dsp_host::cancel(0);
+        dsp_host::DspHost::new().cancel(0);
         assert_eq!(crate::package::dsp_host::col().mod_len[0], 0);
         assert!(!live(image()));
         assert!(live(cf()));

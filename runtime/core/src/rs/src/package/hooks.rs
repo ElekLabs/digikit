@@ -233,7 +233,7 @@ unsafe extern "C" fn watch_attribute(site: u32, off: u32) -> u32 {
 }
 
 unsafe extern "C" fn dsp_area(out: *mut DspArea) {
-    let (free, largest) = dsp_host::area_stats();
+    let (free, largest) = loader::dsp_area_stats();
     *out = DspArea {
         total: dsp_host::area_bytes(),
         free,

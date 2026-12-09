@@ -52,7 +52,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // ---- allocate, copy, relocate, zero bss ----
         // The DSP range, the relocated DSP image and the voice rows come first: nothing else is allocated yet if they fail.
         if dsp_size != 0 {
-            let r = dsp_host::reserve(rec, job);
+            let r = self.dsp.place(rec, job);
             if r != OK {
                 return r;
             }
@@ -61,7 +61,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Some(b) => b,
             None => {
                 if dsp_size != 0 {
-                    dsp_host::cancel(rec);
+                    self.dsp.cancel(rec);
                 }
                 return E_NOMEM;
             }
@@ -89,14 +89,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 if dsp_host::retained() {
                     return E_BUSY;
                 }
-                dsp_host::cancel(rec);
+                self.dsp.cancel(rec);
                 if self.cannot_retire(rec) {
                     return E_BUSY;
                 }
                 self.free_unstarted(rec);
                 return r;
             }
-            dsp_host::launch(dsp_host::Pending {
+            self.dsp.launch(dsp_host::Pending {
                 rec: rec as u32,
                 reg: 0,
                 reg_size: 0,
@@ -373,7 +373,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// `fail` for a record whose `init` returned `OK` and whose commit or entry derivation then refused: a provider file's `fini` runs first, so what `init` made (its owner
     /// object, `Owner::stop`) is given back, as the unload does. A content module's `fini` does not run (it never did on this path).
     ///
-    /// The other steps of `release_record` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`dsp_host::quiesce` is for a module's
+    /// The other steps of `release_record` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`DspHost::quiesce` is for a module's
     /// rows) and is not attached, so no tick, no intro, no unload observer and no resident entry point at it. The listing client, the SDK jobs, the commands and sinks, and the
     /// role's undo are `fail`'s own, the same ones `release_record` runs.
     pub(super) unsafe fn fail_started(&mut self, rec: usize, r: i32) -> i32 {
@@ -397,7 +397,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         drop_registrations(rec, m.base, m.size);
         (RoleSteps::<P, M, R>::of(self.roles[rec] as u32).undo)(self, rec);
         self.r.remove(rec);
-        if module && !dsp_host::release(rec) || held {
+        if module && !self.dsp.release(rec) || held {
             return E_BUSY;
         }
         r

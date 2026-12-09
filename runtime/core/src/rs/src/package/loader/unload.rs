@@ -20,17 +20,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The DSP part of `uninstall`: the DSP slots zero. False when the DSP does not take the clear.
     pub(super) unsafe fn uninstall_dsp(&mut self, rec: usize) -> bool {
-        let area = if dsp_host::have_link() {
-            dsp_host::area_base()
-        } else {
-            0
-        };
-        if let Some(seq) = self.dsp_install.clear_sequence(rec as u8, area) {
+        if let Some(seq) = self.dsp.clear_slots(rec as u8) {
             if !crate::package::link::lk().run(Owner::Loader, &seq) {
                 return false;
             }
         }
-        self.dsp_install.restore(&self.p, rec as u8);
+        self.dsp.release_slots(rec as u8);
         true
     }
 

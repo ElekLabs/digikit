@@ -61,7 +61,7 @@ unsafe fn core_figures_from(start: usize) -> [Figures; CORE_POOLS.len()] {
 unsafe fn core_figures() -> [Figures; CORE_POOLS.len()] {
     let s = st();
     let (af, al) = arena::stats();
-    let (df, dl) = dsp_host::area_stats();
+    let (df, dl) = crate::package::loader::dsp_area_stats();
     let area = dsp_host::area_bytes();
     let arena = arena::size();
     let mut mods = 0;

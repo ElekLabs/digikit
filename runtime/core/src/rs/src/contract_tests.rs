@@ -165,7 +165,7 @@ fn check_with(f: &[u8], device: u32, fx: bool, machines: bool) -> (i32, Job) {
             &keys[..n],
             dkrt_abi::core_api::CoreApi::boot_index(&crate::package::core_api::REAL_CORE),
         );
-        let r = dsp_host::check(f.as_ptr(), off, size, f.len() as u32, &mut job);
+        let r = dsp_host::DspHost::new().check(f.as_ptr(), off, size, f.len() as u32, &mut job);
         crate::package::handlers::test_seams::seed_for_test(&[], 0);
         (r, job)
     }

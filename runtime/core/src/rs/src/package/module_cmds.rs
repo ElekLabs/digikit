@@ -190,7 +190,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     };
     let rb = rbody().add(1);
     let (af, al) = crate::package::resident::arena::stats();
-    let (df, dl) = crate::package::dsp_host::area_stats();
+    let (df, dl) = crate::package::loader::dsp_area_stats();
     wr32(rb, af);
     wr32(rb.add(4), al);
     wr32(rb.add(8), df);

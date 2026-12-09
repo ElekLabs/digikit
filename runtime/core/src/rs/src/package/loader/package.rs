@@ -166,7 +166,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// Place package `id` from the file at `path`: stage it, run every check of a load but the imports, take the memory, copy the image, apply the relocations that name the
     /// image and make the record. The answer is the base of the image. A refusal leaves nothing taken. The DSP range and the relocated DSP image of a file with a DSP section are reserved
-    /// here (`dsp_host::reserve`); the DSP part itself starts after the package is active (`package_start_dsp`).
+    /// here (`DspHost::place`); the DSP part itself starts after the package is active (`package_start_dsp`).
     pub(crate) unsafe fn package_place(
         &mut self,
         id: PackageId,
@@ -222,14 +222,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         } = f.c.head;
         // the DSP range and image come first: nothing else is allocated yet if they fail
         if f.c.dsp_size != 0 {
-            let r = dsp_host::reserve(rec, &f.c.job);
+            let r = self.dsp.place(rec, &f.c.job);
             if r != OK {
                 return Err(r);
             }
         }
         let Some(blk) = self.m.alloc(enroll::block_bytes(rec, &f.c)) else {
             if f.c.dsp_size != 0 {
-                dsp_host::cancel(rec);
+                self.dsp.cancel(rec);
             }
             return Err(E_NOMEM);
         };
@@ -362,7 +362,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         } else {
             PROVIDER_IDX
         };
-        dsp_host::launch(dsp_host::Pending {
+        self.dsp.launch(dsp_host::Pending {
             rec: rec as u32,
             reg: 0,
             reg_size: 0,
@@ -635,7 +635,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             slots: &slots[..ns],
             gate,
         };
-        let r = Backend::install(&mut self.installer, &self.p, rec as u8, &cf);
+        let r = self.installer.install_items(&self.p, rec as u8, &cf);
         // a run-time task site with no task facts in the port file answers `E_IMPORT` as a missing import does: the load's log names the cause (`MOD_NEEDS`, "NEEDS port:no-task")
         let task_site = hooks[..nh].iter().any(|h| h.ctx == dkheader::CTX_TASK)
             || patches[..np].iter().any(|q| q.ctx == dkheader::CTX_TASK);
@@ -650,7 +650,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         r
     }
 
-    /// Claim the DSP slots of `entries` for package `id` (`DspInstaller`): the stubs stay stock until the DSP acknowledges the code (`dsp_step`).
+    /// Claim the DSP slots of `entries` for package `id` (`SlotClaims`): the stubs stay stock until the DSP acknowledges the code (`dsp_step`).
     pub(crate) unsafe fn package_install_dsp(
         &mut self,
         id: PackageId,
@@ -669,12 +669,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return Err(E_FORMAT);
             }
         }
-        Backend::install(
-            &mut self.dsp_install,
-            &self.p,
-            record_of(id) as u8,
-            &install::DspItems { slots: &slots[..n] },
-        )
+        self.dsp.claim_slots(record_of(id) as u8, &slots[..n])
     }
 
     /// Return the DSP slots of package `id` to zero (the clear sequence goes to the DSP): `false` when the DSP does not take it (the caller keeps everything, busy).
@@ -729,7 +724,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return false;
         }
         // a reservation that was never started (the place or link failed after it)
-        dsp_host::cancel(rec);
+        self.dsp.cancel(rec);
         self.free_unstarted(rec);
         true
     }
@@ -763,10 +758,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The steps of a take-down that can answer busy, run while the package is whole: no listing or I/O job of the record is running (`release_record` runs them first, and they are
-    /// repeatable), and the DSP rows are cleared (`dsp_host::quiesce`, which `release_record` repeats). The live job asks before it takes a module down, so that a busy module still gets its tick back.
+    /// repeatable), and the DSP rows are cleared (`DspHost::quiesce`, which `release_record` repeats). The live job asks before it takes a module down, so that a busy module still gets its tick back.
     pub(crate) unsafe fn package_retire_ready(&mut self, id: PackageId) -> bool {
         let rec = record_of(id);
-        retire_jobs(rec) && dsp_host::quiesce(rec) && self.drain_processor(rec)
+        retire_jobs(rec) && self.dsp.quiesce(rec) && self.drain_processor(rec)
     }
 
     /// Number a new operation (a boot or a live job); it runs once it enters.

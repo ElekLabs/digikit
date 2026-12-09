@@ -107,14 +107,14 @@ fn a_services_dsp_code_is_acknowledged_first_then_its_slots_are_written_in_one_s
         // the ColdFire half is live from the boot hook, the DSP half is under way: the file is `LOADING`, its hooks are in, its slot is claimed and not written
         assert_eq!(records::module(rec).used, 1);
         assert_ne!(site_bytes(&l, 2), STOCK[..2], "the ColdFire hook is live");
-        assert!(l.dsp_install.claimed(rec as u8));
+        assert!(l.dsp.slots_claimed(rec as u8));
         assert!(
             link_script::image_sends().is_empty(),
             "nothing is sent in the boot hook"
         );
         run_passes(&mut rt);
         let sends = link_script::image_sends();
-        let area = dsp_host::area_base();
+        let area = dsp_host::DspArea::new().base();
         assert_eq!(sends.len(), 2, "the code, then the slots: {sends:x?}");
         assert_eq!(
             sends[0].0, area,
@@ -152,7 +152,7 @@ fn a_services_dsp_failure_takes_the_service_and_its_dependents_down_through_the_
             "the ColdFire hooks are back to stock"
         );
         assert_eq!(
-            (l.installer.count(), l.dsp_install.claimed(rec as u8)),
+            (l.installer.count(), l.dsp.slots_claimed(rec as u8)),
             (0, false)
         );
         assert_eq!(l.exports.resolve(name_hash("dk_svctest_ping")), None);
@@ -208,7 +208,7 @@ fn slots_that_were_sent_are_cleared_before_the_code_goes_and_a_clear_that_fails_
         let mut rt = boot_selection(&mut l, &[PATH]);
         run_passes(&mut rt);
         let rec = PROVIDER_BASE;
-        let area = dsp_host::area_base();
+        let area = dsp_host::DspArea::new().base();
         assert_eq!(link_script::image_sends().len(), 2);
         // the service goes away (a reload from the menu, or a later failure): the slot is zeroed through the link before anything is freed
         let base = records::module(rec).base;
@@ -283,7 +283,7 @@ fn a_dsp_slot_fill_needs_a_dsp_slot_of_the_image_and_an_entry_inside_the_dsp_ima
         assert_eq!(
             (
                 l.installer.count(),
-                l.dsp_install.claimed(PROVIDER_BASE as u8)
+                l.dsp.slots_claimed(PROVIDER_BASE as u8)
             ),
             (0, false)
         );

@@ -324,7 +324,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         c.dsp_size = dsp_size;
         if dsp_size != 0 {
-            let r = dsp_host::check(f, dsp_off, dsp_size, size, &mut c.job);
+            let r = self.dsp.check(f, dsp_off, dsp_size, size, &mut c.job);
             if r != OK {
                 c.dsp_unowned = r == E_MISSING;
                 return r;

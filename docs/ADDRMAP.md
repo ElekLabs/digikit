@@ -73,7 +73,7 @@ Hosts do not decode the table. They read raw memory and `dkaddrmap::snapshot` (o
 
 Layout: `DKRT_INDEX` has one word per module record: the address of that module's `ModuleEntry` (`runtime/core/abi/src/module/entry.rs`; 0: none). An entry starts with the magic
 "MREC", then the module record of 13 words: used, name[32], version, base, size, fini (an unloaded or failed module keeps an entry with `used` 0). `DKRT_DSP_RANGES`
-(`DspColumn` in `runtime/core/src/rs/src/package/dsp/column.rs`) has `mod_off[REC_MAX]` and then `mod_len[REC_MAX]`. The record number of the entry is the index in the ranges. A module
+(`DspColumn` in `runtime/core/src/rs/src/package/dsp_host/area.rs`) has `mod_off[REC_MAX]` and then `mod_len[REC_MAX]`. The record number of the entry is the index in the ranges. A module
 with `mod_len[i] != 0` starts at the L2 byte address `area + mod_off[i]` (`area` is word 3 of `dyndsp_info`); `dsp_base` is
 `l2_sw_base + (that address - l2_byte_base) / 2`. The slot count is read from the length of the `DKRT_INDEX` bytes.
 

@@ -600,7 +600,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let order = m.graph().reload_order(id, m.live());
         for &d in order.as_slice() {
             if d != id {
-                dsp_host::dequeue(d.0 as usize);
+                self.loader().dsp_dequeue(d.0 as usize);
             }
         }
         match m.take_down_closure(id) {
@@ -736,7 +736,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     unsafe fn end_down(&mut self, d: DspWait, reclaimed: bool) {
         crate::package::resident::boot::report_dsp(d.idx, d.code);
         if d.in_flight {
-            dsp_host::fail_done(reclaimed, d.code);
+            self.loader().dsp_fail_done(reclaimed, d.code);
         } else if !reclaimed {
             dsp_host::ds().phase = dsp_host::PH_RETAINED;
         }
@@ -758,12 +758,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             match self.take_down_dsp(rec) {
                 Down::Done(reclaimed) => {
                     crate::package::resident::boot::report_dsp(idx, code);
-                    dsp_host::fail_done(reclaimed, code);
+                    self.loader().dsp_fail_done(reclaimed, code);
                 }
                 Down::Busy => self.wait_down(rec, idx, code, true),
             }
             true
-        } else if dsp_host::dequeue(rec) {
+        } else if self.loader().dsp_dequeue(rec) {
             let idx = self
                 .session
                 .loader
@@ -887,7 +887,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 match self.take_down_dsp(rec) {
                     Down::Done(reclaimed) => {
                         crate::package::resident::boot::report_dsp(idx, code);
-                        dsp_host::fail_done(reclaimed, code);
+                        self.loader().dsp_fail_done(reclaimed, code);
                     }
                     Down::Busy => self.wait_down(rec, idx, code, true),
                 }

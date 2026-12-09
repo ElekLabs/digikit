@@ -67,7 +67,7 @@
     },
     "dsp": {
       "globs": [
-        "runtime/core/src/rs/src/package/dsp/**",
+        "runtime/core/src/rs/src/package/dsp_host/**",
         "runtime/core/src/rs/src/package/dsp_stats.rs",
         "runtime/core/abi/src/dsp.rs",
         "runtime/core/abi/src/provider/tables/dsp.rs",

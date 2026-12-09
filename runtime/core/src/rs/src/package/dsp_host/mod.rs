@@ -24,9 +24,11 @@
 
 mod advance;
 mod area;
+mod host;
 mod sharc;
 
 pub use advance::Advance;
 pub use area::*;
 pub(crate) use dkrt_abi::dsp::*;
+pub(crate) use host::DspHost;
 pub(crate) use sharc::*;

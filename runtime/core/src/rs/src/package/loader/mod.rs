@@ -2,7 +2,7 @@
 
 use crate::package::admission::Admission;
 use crate::package::boot_idx;
-use crate::package::dsp_host;
+use crate::package::dsp_host::{self, DspHost};
 use crate::package::handlers::{services, ServiceTable};
 use crate::package::records;
 use crate::package::refusal_detail::RefusalDetail;
@@ -28,7 +28,7 @@ use dkrt_abi::version::version_satisfies;
 use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_sdk::*;
 use exports::Exports;
-use install::{Backend, CfItems, DspInstaller, Installer, Refusal, PATCHES_MAX, SITES_MAX};
+use install::{CfItems, Installer, Refusal, PATCHES_MAX, SITES_MAX};
 use role::{PlaceArgs, RoleSteps};
 
 /// The most bytes of a header table the loader keeps for the planning of a boot (a module with eight machines, three effects and nine needs has about 260; a larger table is not
@@ -238,7 +238,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// The hook sites and slot words of the loaded providers in the image (the ColdFire backend). Not armed in safe mode.
     installer: Installer,
     /// The slots of the providers' DSP code in core/dsp-link's slot block (the DSP backend).
-    dsp_install: DspInstaller,
+    dsp: DspHost,
     /// The selection index of each module record (`u8::MAX`: none): the late teardown of a service names the dependents' states by it.
     /// Stored as the index plus 1, so that 0 (none) is the zero fill of the static: a non-zero initial value would put the whole loader in `.data` (read it with `sel_of`).
     sel_of_rec: [u8; REC_CEIL],
@@ -309,6 +309,11 @@ pub unsafe fn rec_of_path(path: *const u8) -> Option<(usize, usize)> {
 /// Does the DSP loader hold a module it could not release? Permanent until the next boot: every load and reload is refused.
 pub unsafe fn dsp_retained() -> bool {
     dsp_host::retained()
+}
+
+/// Free bytes in the DSP area and the largest free range (`DspHost::area_stats`).
+pub unsafe fn dsp_area_stats() -> (u32, u32) {
+    loader().dsp.area_stats()
 }
 
 /// How far the DSP loader has got with its loads: a counter that moves when an image or a row goes out or a load starts.
@@ -390,7 +395,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             provs: [ProvRec::EMPTY; PROVIDER_MAX],
             exports: Exports::new(),
             installer: Installer::new(),
-            dsp_install: DspInstaller::new(),
+            dsp: DspHost::new(),
             sel_of_rec: [0; REC_CEIL],
             torn: [0; records::REC_MAX],
             ops: op_clock::OpClock::new(),

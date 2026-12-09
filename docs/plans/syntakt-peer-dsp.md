@@ -29,7 +29,7 @@ So a module hands everything about its machine (description, controls, voice cod
 ## Today's SHARC flow
 
 1. The module file carries a DSP section (`shot.s`, place `dsp.l2`) and machine records from its `init` builder calls.
-2. `runtime/core` (`package/dsp/`) owns a SHARC-specific load pipeline (`DspSec`, `Job`, `dsp::check`), places the code in SHARC memory, and owns `core.dsp_area` and `core.dsp_cost`.
+2. `runtime/core` (`package/dsp_host/`) owns a SHARC-specific load pipeline (`DspSec`, `Job`, `dsp::check`), places the code in SHARC memory, and owns `core.dsp_area` and `core.dsp_cost`.
 3. During that pipeline the loader calls the machines service's `DspPart` (`check_sections`, `check_rows`, `check_types`, `admit`, `claim`, `release`, `clear`, `row_step`). The service picks voice rows and returns `RowWrite`s; the loader writes them. The row layout is declared by `core/dsp-voice` (`[[registry]]`) but read and written by the service (`services/machines/src/dsp/`).
 4. `core/dsp-voice`, patched into the firmware render entry, reads the rows each block and calls the module's `note_on` and `render`.
 
