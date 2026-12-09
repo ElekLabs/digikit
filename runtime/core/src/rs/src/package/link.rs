@@ -13,7 +13,7 @@ impl Transport for DspTransport {
         // What the loader did before the queue: the area send (`dl_send`) answered -2 (retained or a bad destination) with a failure, and every other
         // refusal, a word write included, was tried again until the loader's guard ended it. A retained state therefore holds word writes; it fails area sends.
         if win == 0 {
-            let r = crate::package::dsp::call_send(dst, buf, len);
+            let r = crate::package::dsp_host::call_send(dst, buf, len);
             if r == 0 {
                 Sent::Accepted
             } else if r == -1 {
@@ -21,9 +21,9 @@ impl Transport for DspTransport {
             } else {
                 Sent::Hard
             }
-        } else if crate::package::dsp::retained() {
+        } else if crate::package::dsp_host::retained() {
             Sent::Refused
-        } else if crate::package::dsp::call_send_win(win, dst, buf as *const u32, len) == 0 {
+        } else if crate::package::dsp_host::call_send_win(win, dst, buf as *const u32, len) == 0 {
             Sent::Accepted
         } else {
             Sent::Refused
@@ -31,10 +31,10 @@ impl Transport for DspTransport {
     }
     unsafe fn poll(&mut self) -> Poll {
         // a retained DSP state is never polled again (nothing it owns may change until the reboot)
-        if crate::package::dsp::retained() {
+        if crate::package::dsp_host::retained() {
             return Poll::Busy;
         }
-        let mut s = crate::package::dsp::DlStatus {
+        let mut s = crate::package::dsp_host::DlStatus {
             state: 0,
             err: 0,
             nchunks: 0,
@@ -43,11 +43,11 @@ impl Transport for DspTransport {
             resent: 0,
             nerr: 0,
         };
-        crate::package::dsp::call_poll(&mut s);
-        if s.state == crate::package::dsp::DL_DONE {
+        crate::package::dsp_host::call_poll(&mut s);
+        if s.state == crate::package::dsp_host::DL_DONE {
             Poll::Done
-        } else if s.state == crate::package::dsp::DL_ERROR {
-            crate::package::dsp::ds().last_dl_err = s.err;
+        } else if s.state == crate::package::dsp_host::DL_ERROR {
+            crate::package::dsp_host::ds().last_dl_err = s.err;
             Poll::Error(s.err)
         } else {
             Poll::Busy

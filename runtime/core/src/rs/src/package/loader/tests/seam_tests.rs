@@ -836,31 +836,31 @@ fn start_dsp_hands_a_package_with_a_dsp_part_to_the_dsp_loader_once_and_a_packag
 ) {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        *crate::package::dsp::ds() = core::mem::zeroed();
-        *crate::package::dsp::col() = core::mem::zeroed();
-        crate::package::dsp::init_once();
+        *crate::package::dsp_host::ds() = core::mem::zeroed();
+        *crate::package::dsp_host::col() = core::mem::zeroed();
+        crate::package::dsp_host::init_once();
         let mut l = loader_of(Init::Ok, module_file());
         let mut s = shared(&mut l);
         s.dsp_wanted[0] = false;
         let (.., mut host) = s.seams();
         assert!(!host.start_dsp(id(0)), "no DSP part: nothing is queued");
-        assert_eq!(crate::package::dsp::ds().phase, 0);
+        assert_eq!(crate::package::dsp_host::ds().phase, 0);
         drop(host);
         s.dsp_wanted[0] = true;
         let (.., mut host) = s.seams();
         assert!(host.start_dsp(id(0)));
         assert_eq!(
             (
-                crate::package::dsp::ds().pending.rec,
-                crate::package::dsp::ds().pending.early
+                crate::package::dsp_host::ds().pending.rec,
+                crate::package::dsp_host::ds().pending.early
             ),
             (0, 1),
             "the load of record 0 started, early (the CF part is live)"
         );
-        assert_ne!(crate::package::dsp::ds().phase, 0);
+        assert_ne!(crate::package::dsp_host::ds().phase, 0);
         assert!(!host.start_dsp(id(0)), "the part is handed over once");
-        *crate::package::dsp::ds() = core::mem::zeroed();
-        *crate::package::dsp::col() = core::mem::zeroed();
+        *crate::package::dsp_host::ds() = core::mem::zeroed();
+        *crate::package::dsp_host::col() = core::mem::zeroed();
     }
 }
 

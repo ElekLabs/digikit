@@ -4,9 +4,7 @@
 //! The service search (`discover.rs`) uses `role_of` and `role_ok`; the loader runs the steps.
 use super::exports::EXPORTS_MAX;
 use super::image::Head;
-use super::install::{
-    Backend, CfItems, DspItems, HookItem, PatchItem, SERVICE_PATCHES_MAX, SITES_MAX,
-};
+use super::install::{CfItems, HookItem, PatchItem, SERVICE_PATCHES_MAX, SITES_MAX};
 use super::{Images, Loader, ProvRec, Registry};
 use dkheader::{tag, PackageHeader, FLAG_ABSENT};
 use dkrt_abi::package_platform::PackagePlatform;
@@ -657,7 +655,7 @@ pub(super) unsafe fn service_items<P: PackagePlatform, M: Images, R: Registry>(
                 Some(i) => i,
                 None => return Err(E_FORMAT),
             };
-            it.dsp_slots[it.nd] = (idx, crate::package::dsp::placed_pc(rec, sl.entry));
+            it.dsp_slots[it.nd] = (idx, l.dsp.placed_pc(rec, sl.entry));
             it.nd += 1;
             continue;
         }
@@ -693,14 +691,7 @@ unsafe fn service_activate<P: PackagePlatform, M: Images, R: Registry>(
     let image_size = l.provs[index_of(rec)].image_size;
     // the DSP slots are claimed (not written: the stubs stay stock until the DSP acknowledges the code), then the hooks go in last: nothing after this can fail, so a live
     // site is never taken down again. A failure of the hooks gives the claim back.
-    if let Err(e) = Backend::install(
-        &mut l.dsp_install,
-        &l.p,
-        rec as u8,
-        &DspItems {
-            slots: &it.dsp_slots[..it.nd],
-        },
-    ) {
+    if let Err(e) = l.dsp.claim_slots(rec as u8, &it.dsp_slots[..it.nd]) {
         return e;
     }
     let parks = l.task_parks();
@@ -712,13 +703,13 @@ unsafe fn service_activate<P: PackagePlatform, M: Images, R: Registry>(
         slots: &it.slots[..it.ns],
         gate: parks.gate(l.live()).in_op(l.logging_op()),
     };
-    match Backend::install(&mut l.installer, &l.p, rec as u8, &cf) {
+    match l.installer.install_items(&l.p, rec as u8, &cf) {
         Ok(()) => {
             l.provs[index_of(rec)].query_v1 = query_v1;
             OK
         }
         Err(e) => {
-            Backend::restore(&mut l.dsp_install, &l.p, rec as u8);
+            l.dsp.release_slots(rec as u8);
             e
         }
     }

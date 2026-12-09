@@ -4,7 +4,7 @@
 
 use crate::package::resident;
 use crate::package::{
-    commands, dsp, entry, files, handlers, lifecycle, link, loader, module_cmds, reload, scan,
+    commands, dsp_host, entry, files, handlers, lifecycle, link, loader, module_cmds, reload, scan,
     settings_overlay, settings_reload,
 };
 use dkrt_abi::boot_paths::BootPaths;
@@ -206,7 +206,7 @@ unsafe extern "C" fn load_file(path: *const u8) -> i32 {
 unsafe extern "C" fn module_extra(i: u32, out: *mut ModuleExtra) {
     let i = i as usize;
     *out = ModuleExtra {
-        dsp_size: crate::package::dsp::col().mod_len[i],
+        dsp_size: crate::package::dsp_host::col().mod_len[i],
         ctx: entry::ctx_addr(i).get(),
     };
 }
@@ -233,12 +233,12 @@ unsafe extern "C" fn watch_attribute(site: u32, off: u32) -> u32 {
 }
 
 unsafe extern "C" fn dsp_area(out: *mut DspArea) {
-    let (free, largest) = dsp::area_stats();
+    let (free, largest) = loader::dsp_area_stats();
     *out = DspArea {
-        total: dsp::area_bytes(),
+        total: dsp_host::area_bytes(),
         free,
         largest,
-        state: dsp::state(),
+        state: dsp_host::state(),
     };
 }
 

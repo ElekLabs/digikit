@@ -18,7 +18,7 @@ pub(super) struct Checked {
     /// The DSP section's entries were refused for want of an owner (`E_MISSING`: a service that owns voices or effects is not up). The place step checks again with the services up.
     pub(super) dsp_unowned: bool,
     pub(super) processor: Option<processor::Section>,
-    pub(super) job: dsp::Job,
+    pub(super) job: dsp_host::Job,
 }
 
 /// What `place_image` leaves for the steps that follow: the arguments of the role's place step and the addresses of `init` and `tick` (0: none).
@@ -56,7 +56,7 @@ impl Checked {
             dsp_size: 0,
             dsp_unowned: false,
             processor: None,
-            job: dsp::Job::empty(),
+            job: dsp_host::Job::empty(),
         }
     }
 }
@@ -324,7 +324,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         c.dsp_size = dsp_size;
         if dsp_size != 0 {
-            let r = dsp::check(f, dsp_off, dsp_size, size, &mut c.job);
+            let r = self.dsp.check(f, dsp_off, dsp_size, size, &mut c.job);
             if r != OK {
                 c.dsp_unowned = r == E_MISSING;
                 return r;

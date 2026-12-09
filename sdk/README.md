@@ -68,7 +68,7 @@ The headers of the services are `core/log.h`, `core/mem.h`, `core/time.h`, `plat
 
 ## DspHost v1
 
-`<dk/host/dsp_host.h>` (Rust: `dkrt_sdk::dsp_host`) is the one table a platform host publishes for the DSP it offers: `core/peer-audio` now, the SHARC host later. It is the `[[info]]` table `dsp_host`; a service finds it with `CoreApi::info(name_hash("dsp_host"))`, checks it with `DspHost::from_info` and takes the part it needs: the machines service `voices()` (VoiceHost v1), the samples service `samples()` (SampleStore v1). `effects` is reserved.
+`<dk/host/dsp_host.h>` (Rust: `dkrt_sdk::dsp_host`) is the one table a platform host publishes for the DSP it offers: `core/peer-audio` now, the SHARC host later. It is the `[[info]]` table `dsp_host`; a service finds it with `CoreApi::info(name_hash("dsp_host"))`, checks it with `DspHostTable::from_info` and takes the part it needs: the machines service `voices()` (VoiceHost v1), the samples service `samples()` (SampleStore v1). `effects` is reserved.
 
 - The table starts with magic `DKDH`, major and minor (1.0) and its size, then `kind` (`DK_DH_KIND_SHARC` or `DK_DH_KIND_PEER`) and one pointer for each part: `voices`, `samples`, `effects`. A part is NULL when the host does not offer it. Each part is its own table with its own magic, major, minor and size, and its reader checks it: a part that fails its reader is absent for that reader.
 - Services never branch on `kind`; it is for logs and HEALTH. Behaviour follows which parts are non-NULL and the device capability.
@@ -77,7 +77,7 @@ The headers of the services are `core/log.h`, `core/mem.h`, `core/time.h`, `plat
 
 ## VoiceHost v1
 
-`<dk/host/voice_host.h>` (Rust: `dkrt_sdk::voice_host`) is the table of a platform host that plays a digikit machine voice on a track: `core/peer-audio` now, `core/dsp-voice` later. The host offers it as the `voices` part of its `dsp_host` table (see "DspHost v1" above); the machines service takes it with `DspHost::voices()` and is its only consumer. A device has one host. Modules do not call it.
+`<dk/host/voice_host.h>` (Rust: `dkrt_sdk::voice_host`) is the table of a platform host that plays a digikit machine voice on a track: `core/peer-audio` now, `core/dsp-voice` later. The host offers it as the `voices` part of its `dsp_host` table (see "DspHost v1" above); the machines service takes it with `DspHostTable::voices()` and is its only consumer. A device has one host. Modules do not call it.
 
 - The table starts with magic `DKVH`, major and minor (1.0) and its size, then the host's limits (`tracks`, `types_max`, `payload_bytes_max`, `state_bytes_max`, `budget`, `flags`), a `ctx` and four calls: `install`, `bind`, `retire`, `stats`. New fields go at the end. A consumer needs the same major and at least the minor it knows.
 - Every call runs in the UI task and does not block. It returns `DK_OK`, `DK_VH_LOADING` (call again, see the continuation rule of `install`) or a negative `DK_E_*` code.
@@ -88,7 +88,7 @@ The headers of the services are `core/log.h`, `core/mem.h`, `core/time.h`, `plat
 
 ## SampleStore v1
 
-`<dk/host/sample_store.h>` (Rust: `dkrt_sdk::sample_store`) is the table of a platform host that keeps sample PCM for the voices it plays: `core/peer-audio` first. The host offers it as the `samples` part of its `dsp_host` table (see "DspHost v1"); the samples service takes it with `DspHost::samples()` and is its only consumer (policy stays there: which file goes into which pool index, card reads, conversion). Modules do not call it; they read their pool through `<dk/sample/pool.h>`.
+`<dk/host/sample_store.h>` (Rust: `dkrt_sdk::sample_store`) is the table of a platform host that keeps sample PCM for the voices it plays: `core/peer-audio` first. The host offers it as the `samples` part of its `dsp_host` table (see "DspHost v1"); the samples service takes it with `DspHostTable::samples()` and is its only consumer (policy stays there: which file goes into which pool index, card reads, conversion). Modules do not call it; they read their pool through `<dk/sample/pool.h>`.
 
 - The table starts with magic `DKSS`, major and minor (1.0) and its size, then `entries` (pool entries of each voice type), `flags` (`DK_SS_STEREO`), `heap_bytes`, `chunk_frames`, a `ctx` and four calls: `reserve`, `write`, `publish`, `clear`. New fields go at the end.
 - The host owns placement: one PCM heap shared by all voice types and one pool table of `entries` records for each voice type, as SHARC has one table per module. A voice reads its table from its own data (the host writes `dk_sample_pool_entry` records, `ready` last); the payload of the voice host names the table (`runtime/platform/peer-audio/src/peer/payload.h`, a voice exports `<prefix>_pool`, a `dk_voice_pool` of `<dk/host/sample_store.h>` next to its `<prefix>_desc`: the byte offset of the table in the state of each voice and its entry count; patchkit packs the two words and refuses a table that does not lie after the bytes `note_on` clears and inside the state).

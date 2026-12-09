@@ -530,8 +530,8 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
             let service = id(REC_CEIL);
             assert_eq!(crate::boot::info().loaded, 2, "{}", dev.name);
             // the DSP part of the service waits in the DSP loader's queue and is given up (the path of a failed transfer, which takes the same closure down)
-            crate::package::dsp::ds().nwait = 1;
-            crate::package::dsp::col().waiting[0].rec = service.0 as u32;
+            crate::package::dsp_host::ds().nwait = 1;
+            crate::package::dsp_host::col().waiting[0].rec = service.0 as u32;
             assert!(
                 rt.cancel_dsp(service.0 as usize, dkrt_sdk::E_DSP_XFER),
                 "{}",
@@ -570,7 +570,7 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
                 dev.name
             );
             assert_eq!(info.loaded, 0);
-            assert!(!crate::package::dsp::retained(), "{}", dev.name);
+            assert!(!crate::package::dsp_host::retained(), "{}", dev.name);
             assert!(
                 holds_only_rows(&l.m.live),
                 "{}: every block is back but the records that keep the rows",
@@ -587,7 +587,7 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
 #[test]
 fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_later_pass_ends_it()
 {
-    use crate::package::dsp;
+    use crate::package::dsp_host;
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
@@ -605,8 +605,8 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
             );
             assert!(l.installer.count() > 0, "{}: the hooks are in", dev.name);
             // the DSP part of the service is in flight and given up while a restore is busy once
-            dsp::ds().phase = dsp::PH_ROWS;
-            dsp::ds().pending.rec = service.0 as u32;
+            dsp_host::ds().phase = dsp_host::PH_ROWS;
+            dsp_host::ds().pending.rec = service.0 as u32;
             l.busy_restores = 1;
             assert!(
                 rt.cancel_dsp(service.0 as usize, dkrt_sdk::E_DSP_XFER),
@@ -614,13 +614,13 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
                 dev.name
             );
             assert!(
-                !dsp::retained(),
+                !dsp_host::retained(),
                 "{}: a busy restore does not retain the DSP state",
                 dev.name
             );
             assert_eq!(
-                dsp::ds().phase,
-                dsp::PH_ROWS,
+                dsp_host::ds().phase,
+                dsp_host::PH_ROWS,
                 "{}: the load stays pending",
                 dev.name
             );
@@ -631,10 +631,10 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
             );
             // the next pass: the tasks are parked, the restore completes and the failure is final
             rt.dsp_step(crate::package::handlers::tests::two());
-            assert!(!dsp::retained(), "{}", dev.name);
+            assert!(!dsp_host::retained(), "{}", dev.name);
             assert_eq!(
-                dsp::ds().phase,
-                dsp::PH_IDLE,
+                dsp_host::ds().phase,
+                dsp_host::PH_IDLE,
                 "{}: the loader is idle again",
                 dev.name
             );
@@ -660,7 +660,7 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
 /// modules that went down with the package are still marked taken down (`E_MISSING`), once.
 #[test]
 fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_with_it() {
-    use crate::package::dsp;
+    use crate::package::dsp_host;
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
@@ -670,18 +670,22 @@ fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
-            dsp::ds().phase = dsp::PH_ROWS;
-            dsp::ds().pending.rec = service.0 as u32;
+            dsp_host::ds().phase = dsp_host::PH_ROWS;
+            dsp_host::ds().pending.rec = service.0 as u32;
             l.busy_restores = u32::MAX;
             assert!(
                 rt.cancel_dsp(service.0 as usize, dkrt_sdk::E_DSP_XFER),
                 "{}",
                 dev.name
             );
-            for _ in 0..dsp::GUARD_TICKS + 2 {
+            for _ in 0..dsp_host::GUARD_TICKS + 2 {
                 rt.dsp_step(crate::package::handlers::tests::two());
             }
-            assert!(dsp::retained(), "{}: the guard gave up the wait", dev.name);
+            assert!(
+                dsp_host::retained(),
+                "{}: the guard gave up the wait",
+                dev.name
+            );
             assert!(
                 rt.manager().unwrap().restore_pending().is_some(),
                 "{}: the manager still holds the take-down",
@@ -718,7 +722,7 @@ fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_
 #[test]
 fn a_dsp_part_that_fails_while_a_queued_take_down_is_pending_waits_and_does_not_retain_the_dsp_state(
 ) {
-    use crate::package::dsp;
+    use crate::package::dsp_host;
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
@@ -729,8 +733,8 @@ fn a_dsp_part_that_fails_while_a_queued_take_down_is_pending_waits_and_does_not_
             rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             // the queued DSP load of the service is given up while a restore is busy: nothing is in flight, the take-down stays pending
-            dsp::ds().nwait = 1;
-            crate::package::dsp::col().waiting[0].rec = service.0 as u32;
+            dsp_host::ds().nwait = 1;
+            crate::package::dsp_host::col().waiting[0].rec = service.0 as u32;
             l.busy_restores = 1;
             assert!(
                 rt.cancel_dsp(service.0 as usize, dkrt_sdk::E_DSP_XFER),
@@ -743,28 +747,28 @@ fn a_dsp_part_that_fails_while_a_queued_take_down_is_pending_waits_and_does_not_
                 dev.name
             );
             // another DSP part fails in that window
-            dsp::ds().phase = dsp::PH_ROWS;
-            dsp::ds().pending.rec = user.0 as u32;
+            dsp_host::ds().phase = dsp_host::PH_ROWS;
+            dsp_host::ds().pending.rec = user.0 as u32;
             assert!(
                 rt.cancel_dsp(user.0 as usize, dkrt_sdk::E_DSP_XFER),
                 "{}",
                 dev.name
             );
             assert!(
-                !dsp::retained(),
+                !dsp_host::retained(),
                 "{}: the refusal while a take-down is pending is a wait",
                 dev.name
             );
             assert_eq!(
-                dsp::ds().phase,
-                dsp::PH_ROWS,
+                dsp_host::ds().phase,
+                dsp_host::PH_ROWS,
                 "{}: the load stays pending",
                 dev.name
             );
             // a later pass finishes the take-down and the failure
             rt.dsp_step(crate::package::handlers::tests::two());
-            assert!(!dsp::retained(), "{}", dev.name);
-            assert_eq!(dsp::ds().phase, dsp::PH_IDLE, "{}", dev.name);
+            assert!(!dsp_host::retained(), "{}", dev.name);
+            assert_eq!(dsp_host::ds().phase, dsp_host::PH_IDLE, "{}", dev.name);
             let m = rt.manager().unwrap();
             assert!(
                 !m.live().contains(user) && !m.live().contains(service),
@@ -1063,10 +1067,10 @@ fn a_service_reload_that_is_refused_before_the_take_down_leaves_both_up_and_a_me
             assert!(!rt.reload_torn(), "{}", dev.name);
             assert_eq!(l.found.table(0), &table[..], "{}", dev.name);
             // a member with a DSP part: the job refuses the closure (the DSP area range of the record is set)
-            let area = crate::package::dsp::col().mod_len[0];
-            crate::package::dsp::col().mod_len[0] = 64;
+            let area = crate::package::dsp_host::col().mod_len[0];
+            crate::package::dsp_host::col().mod_len[0] = 64;
             assert!(rt.closure_has_dsp(PROVIDER_BASE), "{}", dev.name);
-            crate::package::dsp::col().mod_len[0] = area;
+            crate::package::dsp_host::col().mod_len[0] = area;
             assert!(!rt.closure_has_dsp(PROVIDER_BASE), "{}", dev.name);
         }
         clean_state();
@@ -1117,8 +1121,8 @@ fn a_consumer_taken_down_with_its_service_keeps_its_processor_job_until_acknowle
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             l.hold_processor_for_test(0);
-            crate::package::dsp::ds().nwait = 1;
-            crate::package::dsp::col().waiting[0].rec = PROVIDER_BASE as u32;
+            crate::package::dsp_host::ds().nwait = 1;
+            crate::package::dsp_host::col().waiting[0].rec = PROVIDER_BASE as u32;
             assert!(
                 rt.cancel_dsp(PROVIDER_BASE, dkrt_sdk::E_DSP_XFER),
                 "{}",
@@ -1216,7 +1220,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
                 .unwrap()
                 .1 = local_ping_v2(dev);
             // the DSP loader holds rows it cannot clear: the member is not ready, as in a module unload
-            crate::package::dsp::ds().phase = crate::package::dsp::PH_RETAINED;
+            crate::package::dsp_host::ds().phase = crate::package::dsp_host::PH_RETAINED;
             assert_eq!(
                 rt.reload_closure(PROVIDER_BASE, path.as_ptr()),
                 dkrt_sdk::E_BUSY,
@@ -1236,7 +1240,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
                 "{}: nothing was taken down",
                 dev.name
             );
-            crate::package::dsp::ds().phase = crate::package::dsp::PH_IDLE;
+            crate::package::dsp_host::ds().phase = crate::package::dsp_host::PH_IDLE;
             assert_eq!(
                 rt.reload_closure(PROVIDER_BASE, path.as_ptr()),
                 dkrt_sdk::OK,
@@ -1296,8 +1300,8 @@ fn the_live_job_reloads_a_service_file_with_its_consumer_and_refuses_a_closure_w
                 .unwrap()
                 .1 = local_ping_v2(dev);
             // a DSP part in the closure: refused at the checks, nothing changed
-            let area = crate::package::dsp::col().mod_len[0];
-            crate::package::dsp::col().mod_len[0] = 64;
+            let area = crate::package::dsp_host::col().mod_len[0];
+            crate::package::dsp_host::col().mod_len[0] = 64;
             let v1 = l.exports.owned(hash).unwrap().0;
             let (job, result) = reload_job(&mut l, &mut rt, &path);
             assert_eq!(
@@ -1312,7 +1316,7 @@ fn the_live_job_reloads_a_service_file_with_its_consumer_and_refuses_a_closure_w
                 "{}: nothing was reloaded",
                 dev.name
             );
-            crate::package::dsp::col().mod_len[0] = area;
+            crate::package::dsp_host::col().mod_len[0] = area;
             // without it the job reloads the closure: the consumer reads the second version's export
             let (job, result) = reload_job(&mut l, &mut rt, &path);
             assert_eq!(
@@ -1367,7 +1371,7 @@ fn a_busy_module_keeps_its_tick_and_stays_loaded_when_the_live_job_asks_the_mana
                 "{}: the quiesce stopped the tick",
                 dev.name
             );
-            crate::package::dsp::ds().phase = crate::package::dsp::PH_RETAINED;
+            crate::package::dsp_host::ds().phase = crate::package::dsp_host::PH_RETAINED;
             assert_eq!(rt.unload(0), dkrt_sdk::E_BUSY, "{}", dev.name);
             // nothing of the module was taken down: the manager still holds it and its service, the record is whole, and the abort gives the tick back
             let m = rt.manager().unwrap();
@@ -1385,7 +1389,7 @@ fn a_busy_module_keeps_its_tick_and_stays_loaded_when_the_live_job_asks_the_mana
                 dev.name
             );
             // once the DSP is free the unload goes through
-            crate::package::dsp::ds().phase = crate::package::dsp::PH_IDLE;
+            crate::package::dsp_host::ds().phase = crate::package::dsp_host::PH_IDLE;
             assert_eq!(rt.unload(0), dkrt_sdk::OK, "{}", dev.name);
             assert!(!rt.manager().unwrap().live().contains(user), "{}", dev.name);
         }

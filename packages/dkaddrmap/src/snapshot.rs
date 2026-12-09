@@ -1,7 +1,7 @@
 //! The load table from raw memory: the runtime's module entries (found through `DKRT_INDEX`), the DSP loader's ranges (`DKRT_DSP_RANGES`) and the
 //! `dyndsp_info` table of the DSP loader, as a host reads them from an emulator or a device. One decoder for every host (the workbench uses it
 //! through wasm). The layout of an entry is that of `ModuleEntry` (runtime/core/abi/src/module/entry.rs), the ranges' that of `DspColumn`
-//! (runtime/core/src/rs/src/package/dsp/column.rs).
+//! (runtime/core/src/rs/src/package/dsp_host/area.rs).
 //!
 //! The entries are in the arena, so the read has two steps: [`Loader::reads`] lists the first (the index, the host directory, the ranges, the info table, the
 //! providers), and [`Loader::entry_reads`] lists the second from the index it got: one read of each entry's head at the address the index holds.

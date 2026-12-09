@@ -7,13 +7,13 @@ use core::ffi::c_void;
 
 /// A checked DspHost v1 table. Its parts are read on demand, each by its own checked reader.
 #[derive(Clone, Copy)]
-pub struct DspHost {
+pub struct DspHostTable {
     kind: Kind,
     voices: *const c_void,
     samples: *const c_void,
 }
 
-impl DspHost {
+impl DspHostTable {
     /// Checks the table the image info table gave for `dsp_host`.
     ///
     /// Errors: `E_MISSING` for a null pointer, `E_FORMAT` for a bad magic (a host that is not ready has magic 0) or a size that does

@@ -72,9 +72,9 @@ unsafe fn boot_with_dsp_provider(ack: bool) -> (Fake, link_script::LinkScript) {
     let mut l = staged_boot(dsp_provider_file(), consumer_file(&user_table()));
     l.p.info_dsp.borrow_mut().push((name_hash(SLOT_NAME), 1));
     // the DSP of the test: the link is idle and answers as scripted
-    *dsp::ds() = core::mem::zeroed();
-    *dsp::col() = core::mem::zeroed();
-    dsp::init_once();
+    *dsp_host::ds() = core::mem::zeroed();
+    *dsp_host::col() = core::mem::zeroed();
+    dsp_host::init_once();
     let script = link_script::LinkScript::new(ack);
     l.find_providers(1);
     assert_eq!(l.found.n, 1, "the search found the provider");
@@ -90,7 +90,7 @@ unsafe fn run_passes(
         crate::package::link::pump();
         rt.dsp_step(crate::package::handlers::services());
         n += 1;
-        if (dsp::state() == STATE_IDLE && dsp::ds().nwait == 0) || n > 200 {
+        if (dsp_host::state() == STATE_IDLE && dsp_host::ds().nwait == 0) || n > 200 {
             break;
         }
     }
@@ -107,14 +107,14 @@ fn a_services_dsp_code_is_acknowledged_first_then_its_slots_are_written_in_one_s
         // the ColdFire half is live from the boot hook, the DSP half is under way: the file is `LOADING`, its hooks are in, its slot is claimed and not written
         assert_eq!(records::module(rec).used, 1);
         assert_ne!(site_bytes(&l, 2), STOCK[..2], "the ColdFire hook is live");
-        assert!(l.dsp_install.claimed(rec as u8));
+        assert!(l.dsp.slots_claimed(rec as u8));
         assert!(
             link_script::image_sends().is_empty(),
             "nothing is sent in the boot hook"
         );
         run_passes(&mut rt);
         let sends = link_script::image_sends();
-        let area = dsp::area_base();
+        let area = dsp_host::DspArea::new().base();
         assert_eq!(sends.len(), 2, "the code, then the slots: {sends:x?}");
         assert_eq!(
             sends[0].0, area,
@@ -126,7 +126,7 @@ fn a_services_dsp_code_is_acknowledged_first_then_its_slots_are_written_in_one_s
             (area - 64 + 4, dkrt_abi::dsp::L2_SW_BASE),
             "slot 1 holds the pc of the DSP entry"
         );
-        assert_eq!(dsp::ds().failures, 0);
+        assert_eq!(dsp_host::ds().failures, 0);
         drop(script);
     }
 }
@@ -141,8 +141,8 @@ fn a_services_dsp_failure_takes_the_service_and_its_dependents_down_through_the_
         // the dependent loaded against the provider's export, and its own DSP load is queued behind the provider's
         let b = crate::boot::info();
         assert_eq!((crate::boot::rows().states[0], b.loaded), (STATE_ACTIVE, 1));
-        crate::package::dsp::col().waiting[0].rec = 0;
-        dsp::ds().nwait = 1;
+        crate::package::dsp_host::col().waiting[0].rec = 0;
+        dsp_host::ds().nwait = 1;
         run_passes(&mut rt);
         // nothing of the provider is left: hooks stock, slot claim gone, no export, record free; the DSP range is back
         assert_eq!(records::module(rec).used, 0);
@@ -152,11 +152,11 @@ fn a_services_dsp_failure_takes_the_service_and_its_dependents_down_through_the_
             "the ColdFire hooks are back to stock"
         );
         assert_eq!(
-            (l.installer.count(), l.dsp_install.claimed(rec as u8)),
+            (l.installer.count(), l.dsp.slots_claimed(rec as u8)),
             (0, false)
         );
         assert_eq!(l.exports.resolve(name_hash("dk_svctest_ping")), None);
-        assert_eq!(crate::package::dsp::col().mod_len[rec], 0);
+        assert_eq!(crate::package::dsp_host::col().mod_len[rec], 0);
         assert!(
             !rt.manager().unwrap().live().contains(PackageId(rec as u8)),
             "the service is down"
@@ -171,7 +171,7 @@ fn a_services_dsp_failure_takes_the_service_and_its_dependents_down_through_the_
             ),
             (STATE_FAILED, E_MISSING, 0)
         );
-        assert_eq!(dsp::ds().nwait, 0);
+        assert_eq!(dsp_host::ds().nwait, 0);
         // the one lifecycle: the registry is told in that order (dependent, then the service), fini likewise
         assert_eq!(
             l.r.log
@@ -194,7 +194,7 @@ fn a_services_dsp_failure_takes_the_service_and_its_dependents_down_through_the_
             "only the image was sent"
         );
         assert!(l.p.calls.borrow().contains(&PlatformCall::Mask));
-        assert!(!dsp::retained());
+        assert!(!dsp_host::retained());
         drop(script);
     }
 }
@@ -208,7 +208,7 @@ fn slots_that_were_sent_are_cleared_before_the_code_goes_and_a_clear_that_fails_
         let mut rt = boot_selection(&mut l, &[PATH]);
         run_passes(&mut rt);
         let rec = PROVIDER_BASE;
-        let area = dsp::area_base();
+        let area = dsp_host::DspArea::new().base();
         assert_eq!(link_script::image_sends().len(), 2);
         // the service goes away (a reload from the menu, or a later failure): the slot is zeroed through the link before anything is freed
         let base = records::module(rec).base;
@@ -283,7 +283,7 @@ fn a_dsp_slot_fill_needs_a_dsp_slot_of_the_image_and_an_entry_inside_the_dsp_ima
         assert_eq!(
             (
                 l.installer.count(),
-                l.dsp_install.claimed(PROVIDER_BASE as u8)
+                l.dsp.slots_claimed(PROVIDER_BASE as u8)
             ),
             (0, false)
         );

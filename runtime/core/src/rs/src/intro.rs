@@ -251,7 +251,7 @@ pub unsafe fn end_blank() {
 }
 
 /// The loader, when module `rec` is rolled back or unloaded: its request is dropped, and its `done` never runs (the module is gone). A
-/// committed intro of `rec` is ended too (count 0) and marked finished. The unload runs in `dsp::step`, after `ui_pass` of the same
+/// committed intro of `rec` is ended too (count 0) and marked finished. The unload runs in `dsp_host::step`, after `ui_pass` of the same
 /// tick, so this is not reached for a committed intro in practice.
 pub unsafe fn discard(rec: usize) {
     if owns_request(read_volatile(addr_of!(STATE)), read_volatile(addr_of!(OWNER)), rec) {

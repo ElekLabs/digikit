@@ -181,14 +181,14 @@
    "addend": 0,
    "offset": 48,
    "section": ".text._RINvMNtCs12U1Buyfln2_16dkrt_svc_samples10store_poolNtB3_9StorePool9from_infoNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECs2xTW8eeooVc_20dkrt_svc_samples_dks",
-   "symbol": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost9from_info",
+   "symbol": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable9from_info",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 162,
    "section": ".text._RINvMNtCs12U1Buyfln2_16dkrt_svc_samples10store_poolNtB3_9StorePool9from_infoNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECs2xTW8eeooVc_20dkrt_svc_samples_dks",
-   "symbol": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost7samples",
+   "symbol": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable7samples",
    "type": "cf.32"
   },
   {
@@ -6949,7 +6949,7 @@
   {
    "addend": 0,
    "offset": 22,
-   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost7samples",
+   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable7samples",
    "symbol": ".sec..text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk12sample_store5storeNtB2_11SampleStore9from_info",
    "type": "cf.32"
   },
@@ -9626,14 +9626,14 @@
    "align": 2,
    "hex": "4fefffe02f0e2c48206f00282f28000a41ef00084eb900000000588f4aaf0004672c224e22ef000422ef000822ef000c22ef001022ef001422ef001822ef001c22af0020200e2c5f4fef00204e75429660f2",
    "kind": "text",
-   "name": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost7samples",
+   "name": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable7samples",
    "size": 82
   },
   {
    "align": 2,
    "hex": "598f2f02226f000c4a89671c203c444b4448b091671e70fb2140000230bcffff2008241f588f4e7572b72141000230bcffff60ec3029000473c07401b481670c72d02141000230bcffff60d4741bb4a90008643c2229000c242900102f420004226900147401b481671c7402b481671c7002308021410002202f0004214000062149000a609a4281424060e6428160e272fb2141000230bcffff6084",
    "kind": "text",
-   "name": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost9from_info",
+   "name": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable9from_info",
    "size": 156
   },
   {
@@ -9966,7 +9966,7 @@
    "size": 24
   }
  ],
- "source_sha256": "08cfd227003efc8c252cb2ce3458ac93ddf07f76a243853ce95da5a2f904c44a",
+ "source_sha256": "137a1b31c3337a6963322845fe6430e1ae0b4fbd760de0c7769c6c5ae8a3f9e6",
  "symbols": [
   {
    "global": false,
@@ -11734,14 +11734,14 @@
   },
   {
    "global": false,
-   "name": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost7samples",
-   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost7samples",
+   "name": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable7samples",
+   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable7samples",
    "value": 0
   },
   {
    "global": false,
-   "name": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost9from_info",
-   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost9from_info",
+   "name": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable9from_info",
+   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable9from_info",
    "value": 0
   },
   {
@@ -12318,7 +12318,7 @@
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_sample_pool_add dk_sample_pool_clear dk_sample_pool_info dk_sample_pool_open dk_sample_pool_path dk_sample_pool_peaks dk_sample_pool_peaks_window dk_sample_pool_set dk_sample_pool_status dk_svc_abi pool_done_fill pool_lost_fill",
   "instructions_redecoded": "13357",
-  "isa_check": "37fcf49a40ecefbbb30db4a8921d37b2220c1985b733a62be7dcf4ad703cc1ef",
+  "isa_check": "157c3d094e9b0a220aba308f04df86277d1e2e5722e4a2c6114bc84e34f2664b",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

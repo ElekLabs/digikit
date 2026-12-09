@@ -52,7 +52,7 @@ const W_TAIL: usize = 65; // 8 events of 8 words
 pub const TAIL: usize = 8;
 // version 2: the kind and the DSP hang fields follow the last events
 const W_HKIND: usize = W_TAIL + TAIL * 8; // 1 CPU crash, 2 DSP stopped, 3 panic
-const W_HSITE: usize = W_HKIND + 1; // dsp::SITE_*
+const W_HSITE: usize = W_HKIND + 1; // dsp_host::SITE_*
 const W_HID: usize = W_HKIND + 2; // machine type (voice) or the effect table row's byte offset (effects)
 const W_HSTAGE: usize = W_HKIND + 3; // the core step: 4 CALL, 5 RET
 const W_HSTEP: usize = W_HKIND + 4; // the module step (DK_STEP), 0: none
