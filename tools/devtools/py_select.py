@@ -615,12 +615,13 @@ def python_tests_passed(out_dir: Path) -> str | None:
     if passed > 0:
         return None
     all_xml = out_dir / "all.xml"
-    cases = list(ET.parse(all_xml).getroot().iter("testcase")) if all_xml.exists() else []
+    cases = (
+        list(ET.parse(all_xml).getroot().iter("testcase")) if all_xml.exists() else []
+    )
     opted_out = [
         c
         for c in cases
-        if (s := c.find("skipped")) is not None
-        and s.get("message") == SLOW_SKIP_REASON
+        if (s := c.find("skipped")) is not None and s.get("message") == SLOW_SKIP_REASON
     ]
     if cases and len(opted_out) == len(cases):
         print(f"py_select: nothing to run ({len(opted_out)} opted-out tests skipped)")
