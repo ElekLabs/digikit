@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+GATE_ENV = "DIGI_IS_GATE"
 
 
 def prefix(cwd: str | os.PathLike[str] | None = None) -> list[str]:
@@ -47,7 +48,11 @@ def _merge_slot_busy(cwd: Path) -> bool:
         if dot.is_file():
             gitdir = (git / dot.read_text().split(":", 1)[1].strip()).resolve()
             commondir = gitdir / "commondir"
-            common = (gitdir / commondir.read_text().strip()).resolve() if commondir.exists() else gitdir
+            common = (
+                (gitdir / commondir.read_text().strip()).resolve()
+                if commondir.exists()
+                else gitdir
+            )
         else:
             common = dot
         slot = json.loads((common / "merge-slot.json").read_text())
@@ -74,5 +79,9 @@ def is_gate(cwd: str | os.PathLike[str] | None = None) -> bool:
     """Whether this lane holds the merge slot (benchlock queues it first); False without node.
 
     Decided once per process and lane: the node decision of qos.mjs, asked only while a holder exists.
+    DIGI_IS_GATE=0|1 overrides the decision (tests set it so they never read the real merge slot).
     """
+    forced = os.environ.get(GATE_ENV)
+    if forced in ("0", "1"):
+        return forced == "1"
     return _is_gate(str(cwd or os.getcwd()))

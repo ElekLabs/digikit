@@ -16,7 +16,7 @@ import time
 
 import pytest
 
-from tools.devtools import benchlock
+from tools.devtools import benchlock, qos
 
 HOLDER = """
 import sys, time
@@ -42,6 +42,8 @@ def env(tmp_path, monkeypatch):
     ):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(benchlock, "POLL_S", 0.01)
+    # Holders are subprocesses: the env gives them the same gate state, not the real merge slot.
+    monkeypatch.setenv(qos.GATE_ENV, "0")
 
 
 @pytest.fixture
@@ -376,7 +378,9 @@ def test_gate_takes_the_reserved_slot_when_the_cap_is_full():
     queue = [_t("1"), _t("2", gate=True)]
     assert benchlock._admissible("shared", held, queue, "2.json")
     assert not benchlock._admissible("shared", held, queue, "1.json")
-    assert not benchlock._admissible("shared", held + [{"mode": "shared"}], queue, "2.json")
+    assert not benchlock._admissible(
+        "shared", held + [{"mode": "shared"}], queue, "2.json"
+    )
 
 
 def test_ordinary_waiter_keeps_the_cap():
