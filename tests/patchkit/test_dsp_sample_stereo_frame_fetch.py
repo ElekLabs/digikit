@@ -657,6 +657,7 @@ def test_instruction_count_comparison_only(whole_block_dsp, traces):
     assert longest > traces["page", False][3]
 
 
+@pytest.mark.integration
 def test_raw_fetch_shared_index_at_last_ddr_word():
     # New macro domain edge: the two indices may be the SAME register. Frame2
     # is an odd terminal's low half in the final valid full NW32 DDR word.
