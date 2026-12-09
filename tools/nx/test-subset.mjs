@@ -339,10 +339,16 @@ const readIfExists = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : 
 export const loadProjects = (root) => {
   const dir = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
-  const file = resolve(dir, 'graph.json');
+  // One file per call: out/ is shared by the lanes, so a fixed name let a session read the graph another tree had just written.
+  const file = resolve(dir, `graph-${process.pid}.json`);
   const done = spawnSync('node', ['tools/nx/nx.mjs', 'graph', `--file=${file}`], { cwd: root, encoding: 'utf8' });
   if (done.status !== 0) throw new Error(`nx graph failed:\n${done.stderr || done.stdout}`);
-  const nodes = JSON.parse(readFileSync(file, 'utf8')).graph.nodes;
+  let nodes;
+  try {
+    nodes = JSON.parse(readFileSync(file, 'utf8')).graph.nodes;
+  } finally {
+    rmSync(file, { force: true });
+  }
   return Object.values(nodes).map((n) => ({
     name: n.name,
     root: n.data.root,
