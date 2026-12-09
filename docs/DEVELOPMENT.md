@@ -326,6 +326,7 @@ mise run test:subset -- core/runtime-lfo-tests  # the device tests of a project 
 mise run coverage -- --lang rust --project dkupload   # line coverage of the test level per project as lcov and out/coverage/summary.md; a report, no gate (docs/DEVELOPMENT.md "Coverage")
 uv run python -m tools.devtools.sharc_cells A=BIN B=BIN --state dn2-reset --seconds 3,6   # paired counter runs of two coupled-run binaries: DSP and ColdFire host instructions per audio second, B/A ratios, parity (docs/TESTING.md)
 DIGI_TRACE=out/traces/NAME.ndjson pnpm nx:pilot run <device test target>   # records a device test as a semantic trace; DIGI_REPLAY=... replays it offline, tools/devtools/trace_compare.mjs A B compares two (docs/TESTING.md "Semantic traces")
+node tools/devtools/link_memory_equiv.mjs -- pnpm nx:pilot run <device test target> --skip-nx-cache   # boots one test with dsp sharc and link and compares the DSP memory the link answers with the SHARC's (docs/TESTING.md "dsp: 'link'")
 mise run module:check ID      # one module: conformance and its own tests
 mise run lfo:report -- digikit/lfo_shapes_1   # output report of an LFO shape module on the emulator: fit error per shape against its table, swing, verdict, SVG plots (sdk/templates/lfo-shape/README.md "Output report")
 pnpm nx:pilot run-many -t test-dsp-conformance             # cached machine and effect conformance on the SHARC-only rig

@@ -256,6 +256,7 @@ pub fn replay(path: &Path) -> Result<Differences, String> {
         window_rows: [word(20), word(24)],
         wire_extra: 0,
         pool_pages: 0,
+        bases: Default::default(), // replies only: the words the ColdFire wrote are not compared here
     };
     let mut link = LinkPeer::new(geometry);
     let mut sync = Sync {

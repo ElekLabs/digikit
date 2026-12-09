@@ -1,4 +1,4 @@
-//! The link responder's inputs from an image: the row counts of the DSP code channel's windows.
+//! The link responder's inputs from an image: the row counts and places of the DSP code channel's windows and the wire extension.
 
 use super::*;
 
@@ -20,7 +20,8 @@ impl Engine {
     }
 
     /// The stand-in for the DSP a load enables on its runtime, before guest execution or a snapshot restore: the zero peer's
-    /// timing, or the link responder with what `link_image` read from the image.
+    /// timing, or the link responder with what `link_image` read from the image (the windows' row counts and
+    /// places, the wire extension).
     pub(super) fn enable_dsp_stand_in(
         &self,
         runtime: &mut Runtime,
@@ -29,7 +30,7 @@ impl Engine {
     ) -> Result<(), String> {
         match (mode, link) {
             (DspMode::Link, Some(image)) => {
-                runtime.enable_link_dsp(image.window_rows, image.wire_extra)
+                runtime.enable_link_dsp(image.window_rows, image.wire_extra, image.bases)
             }
             _ => runtime.enable_zero_dsp_timing(),
         }
@@ -65,6 +66,7 @@ impl Engine {
         Ok(Some(LinkImage {
             window_rows: image.window_rows,
             wire_extra,
+            bases: image.bases,
         }))
     }
 }
@@ -76,4 +78,6 @@ pub(super) struct LinkImage {
     pub(super) window_rows: [u32; 2],
     /// The bytes the image's plan adds to the stock reply record, all of which the responder answers.
     pub(super) wire_extra: usize,
+    /// Where those windows sit in the DSP's memory, for the words the ColdFire writes there.
+    pub(super) bases: elektron_native_boot::WindowBases,
 }

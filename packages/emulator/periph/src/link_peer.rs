@@ -13,6 +13,7 @@
 //! of the block) are zero. The cycle word is a fixed figure, so a load measurement means nothing in this mode.
 
 use crate::dsp_frame::{DIAG_HEARTBEAT, DIAG_MAGIC, DIAG_WORDS, Record};
+use crate::dsp_shadow::{DspShadow, WindowBases};
 use crate::dspi::Peer;
 use crate::link_chunk::{Chunk, Tail};
 use crate::link_receiver::{Ack, Receiver, Windows};
@@ -27,7 +28,8 @@ const ACK_LAG: usize = 2;
 const IDLE_CYCLES: [u32; 3] = [0x0005_160a, 0x0005_160a, 0x0005_1754];
 
 /// What the device file gives (`[digikit] dsp_area_bytes`, `dsp_tail_off`, `dsp_tail_words`, the pool's `[adapter.sample_pool]` size)
-/// and what the image linked (the row counts of windows 1 and 2, the bytes its plan adds to the wire).
+/// and what the image linked (the row counts of windows 1 and 2, the bytes its plan adds to the wire, and where the windows sit in
+/// the DSP's memory).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LinkGeometry {
     pub tail: Tail,
@@ -37,12 +39,15 @@ pub struct LinkGeometry {
     pub wire_extra: usize,
     /// Pages of the sample pool's DDR range (`[adapter.sample_pool] ddr_bytes / 4096`); bounds a page tag when the wire is extended.
     pub pool_pages: u32,
+    pub bases: WindowBases,
 }
 
 pub struct LinkPeer {
     tail: Tail,
     windows: Windows,
     receiver: Receiver,
+    /// The words the DSP would hold from the chunks it took.
+    shadow: DspShadow,
     /// What the DSP wrote into its records of the last `ACK_LAG` blocks, oldest first.
     pending: VecDeque<Option<Ack>>,
     /// The sample pool's receiver, when the image extends the wire for it.
@@ -59,6 +64,7 @@ impl LinkPeer {
                 rows: geometry.window_rows,
             },
             receiver: Receiver::default(),
+            shadow: DspShadow::new(geometry.bases),
             pending: VecDeque::from(vec![None; ACK_LAG]),
             pool: (geometry.wire_extra == sample_pool_ack::EXTENSION_BYTES)
                 .then(|| PoolAck::new(geometry.pool_pages)),
@@ -67,9 +73,14 @@ impl LinkPeer {
     }
 
     /// The frame `chunk` rode in is the one the DSP handled; its record goes out `ACK_LAG` frames later.
-    fn record(&mut self, chunk: Option<Chunk>) -> Record {
+    fn record(&mut self, chunk: Option<Chunk>, tx: &[u8]) -> Record {
         self.frames += 1;
-        self.receiver.take(chunk, self.tail, self.windows);
+        if self.receiver.take(chunk, self.tail, self.windows)
+            && let Some(c) = chunk
+        {
+            self.shadow
+                .write(c.window, c.off, &c.payload(tx, self.tail));
+        }
         self.pending.push_back(self.receiver.ack());
         let ack = self.pending.pop_front().flatten();
         let mut record = Record::new();
@@ -87,7 +98,7 @@ impl LinkPeer {
 impl Peer for LinkPeer {
     fn exchange(&mut self, tx: &[u8]) -> Vec<u8> {
         let chunk = Chunk::parse(tx, self.tail);
-        let mut reply = self.record(chunk).into_bytes();
+        let mut reply = self.record(chunk, tx).into_bytes();
         if let Some(pool) = &self.pool {
             pool.append_to(&mut reply);
         }
@@ -111,6 +122,10 @@ impl Peer for LinkPeer {
         }
     }
 
+    fn peek_dsp(&self, addr: u32, len: usize) -> Option<Vec<Option<u8>>> {
+        Some(self.shadow.read(addr, len))
+    }
+
     fn snap_state(&self) -> Option<Vec<u8>> {
         let mut w = Writer::new();
         w.u64(self.frames);
@@ -122,6 +137,7 @@ impl Peer for LinkPeer {
         if let Some(pool) = &self.pool {
             pool.save(&mut w);
         }
+        self.shadow.save(&mut w);
         Some(w.buf)
     }
 
@@ -137,6 +153,7 @@ impl Peer for LinkPeer {
         if let Some(pool) = &mut self.pool {
             pool.restore(&mut r)?;
         }
+        self.shadow.load(&mut r)?;
         if !r.is_empty() {
             return Err("link peer state has trailing bytes".into());
         }

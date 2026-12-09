@@ -10,6 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
+use elektron_native_boot::WindowBases;
 use patchkit::{apply, devdata, firmware::Firmware, module::Library, port::Registry, verify};
 use sha2::{Digest, Sha256};
 
@@ -305,6 +306,14 @@ pub fn dsp_window_rows(root: &Path, stock: &[u8], current: &[u8]) -> Result<DspL
             .dsp_window_rows()
             .ok_or("the image has no DSP code channel (core/dsp-link)")?,
         wire_extensions: plan.dsp_wire_extensions(),
+        bases: plan
+            .dsp_window_bases()
+            .map(|b| WindowBases {
+                slots: b.slots,
+                area: b.area,
+                rows: b.rows,
+            })
+            .ok_or("the image has no DSP code channel (core/dsp-link)")?,
     })
 }
 
@@ -315,6 +324,8 @@ pub struct DspLinkImage {
     pub window_rows: [u32; 2],
     /// The widenings of the DSPI2 wire the image makes (the sample pool's 16-byte reply extension): each is the DSP's own answer.
     pub wire_extensions: Vec<patchkit::apply::WireExtension>,
+    /// Where those windows sit in the DSP's memory.
+    pub bases: WindowBases,
 }
 
 /// One module the build wrote objects for.

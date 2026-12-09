@@ -466,7 +466,7 @@
   "runtime/core/src/rs/src/worker.rs": 1,
   "runtime/core/test-support/src/lib.rs": 2,
   "runtime/core/test-support/src/routes.rs": 24,
-  "runtime/core/tests/boot/boot-restart.device.test.ts": 7,
+  "runtime/core/tests/boot/boot-restart.device.test.ts": 9,
   "runtime/core/tests/boot/project.json": 1,
   "runtime/core/tests/boot/safe-mode.device.test.ts": 4,
   "runtime/core/tests/capacity/commit.device.test.ts": 2,

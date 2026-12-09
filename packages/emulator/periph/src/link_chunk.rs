@@ -48,6 +48,13 @@ impl Chunk {
         words
     }
 
+    /// The `n` payload words of this chunk, which `parse` took from `tx`. Call it only for a chunk whose `n` fits the tail.
+    pub fn payload(&self, tx: &[u8], tail: Tail) -> Vec<u32> {
+        (0..self.n as usize)
+            .map(|i| word_at(tx, tail.off + 4 * (2 + i)))
+            .collect()
+    }
+
     /// The chunk at the start of the tail of `tx`, if the magic is there. The DSP reads only the header words first and
     /// the check last, so a bad `n` is reported with `check_ok` false rather than read past the tail.
     pub fn parse(tx: &[u8], tail: Tail) -> Option<Chunk> {

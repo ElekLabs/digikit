@@ -6,7 +6,7 @@
 //! opt-in link timing. A host drives it with [`CoupledRuntime::step_chunk`] in
 //! [`STEP_CHUNK`]-instruction steps; the app does that from its webview pump and
 //! the runner as fast as it can, so both execute exactly the same loop.
-use elektron_native_boot::{Emulator, Snapshot};
+use elektron_native_boot::{Emulator, Snapshot, WindowBases};
 use emmc_card::Card;
 use serde_json::{Value, json};
 use std::{
@@ -308,28 +308,33 @@ impl CoupledRuntime {
 
     /// Zero-DSP timing with the link responder in the DSPI2 link (`dsp: 'link'`). Call before guest execution or snapshot restore.
     /// `window_rows` are the row counts of the image's code channel windows 1 and 2; `wire_extra` the bytes its plan adds to the
-    /// stock reply record (what the responder answers, `periph::sample_pool_ack::plan_extra`).
+    /// stock reply record (what the responder answers, `periph::sample_pool_ack::plan_extra`); `bases` are where those windows sit in
+    /// the DSP's memory, for the words the ColdFire writes there (`peek_dsp`).
     pub fn enable_link_dsp(
         &mut self,
         window_rows: [u32; 2],
         wire_extra: usize,
+        bases: WindowBases,
     ) -> Result<(), String> {
         self.enable_zero_dsp_timing()?;
         self.emulator.set_dsp_window_rows(window_rows);
         self.emulator.set_dsp_wire_extra(wire_extra);
+        self.emulator.set_dsp_window_bases(bases);
         self.emulator.use_link_peer()?;
         self.companion = Box::new(LinkCompanion);
         Ok(())
     }
 
     /// Compare the SHARC+ peer with the link responder on every frame and record the session under `dir` (`DIGI_LINK_SHADOW`);
-    /// `window_rows` as for `enable_link_dsp`. Call after the engine is attached.
+    /// `window_rows` and `bases` as for `enable_link_dsp`. Call after the engine is attached.
     pub fn shadow_link_peer(
         &mut self,
         window_rows: [u32; 2],
+        bases: WindowBases,
         dir: &std::path::Path,
     ) -> Result<(), String> {
         self.emulator.set_dsp_window_rows(window_rows);
+        self.emulator.set_dsp_window_bases(bases);
         self.emulator.shadow_link_peer(dir)
     }
 
@@ -748,9 +753,7 @@ impl CoupledRuntime {
         }
         Ok(json!({"ops": ops, "at_frame": frame, "dsp_icount": dsp_icount}))
     }
-    /// DSP memory bytes (`None` where the engine does not know the byte), read
-    /// between two frames.
-    pub fn peek_dsp(&mut self, addr: u32, len: usize) -> Result<Vec<Option<u8>>, String> {
+    fn peek_sharc(&mut self, addr: u32, len: usize) -> Result<Vec<Option<u8>>, String> {
         self.sharc_mut()?;
         self.sync_audio();
         self.sharc_mut()?.handle.peek_bytes(addr, len)
@@ -764,8 +767,7 @@ impl CoupledRuntime {
         self.sync_audio();
         self.sharc_mut()?.handle.ddr_monitor(command)
     }
-    /// Read one exact DSP word address, including unaligned compact MMRs.
-    pub fn peek_dsp_word(&mut self, addr: u32) -> Result<Option<u32>, String> {
+    fn peek_sharc_word(&mut self, addr: u32) -> Result<Option<u32>, String> {
         self.sharc_mut()?;
         self.sync_audio();
         self.sharc_mut()?.handle.peek_word(addr)
@@ -781,7 +783,7 @@ impl CoupledRuntime {
     ) -> Result<Value, String> {
         Err("no DSP audio session".into())
     }
-    pub fn peek_dsp(&mut self, _addr: u32, _len: usize) -> Result<Vec<Option<u8>>, String> {
+    fn peek_sharc(&mut self, _addr: u32, _len: usize) -> Result<Vec<Option<u8>>, String> {
         Err("no DSP audio session".into())
     }
     pub fn dsp_ddr_monitor(
@@ -790,8 +792,32 @@ impl CoupledRuntime {
     ) -> Result<sharc_peer::ddr_monitor::DdrMonitorStatus, String> {
         Err("no DSP audio session".into())
     }
-    pub fn peek_dsp_word(&mut self, _addr: u32) -> Result<Option<u32>, String> {
+    fn peek_sharc_word(&mut self, _addr: u32) -> Result<Option<u32>, String> {
         Err("no DSP audio session".into())
+    }
+}
+
+impl CoupledRuntime {
+    /// DSP memory bytes (`None` where the engine does not know the byte), read between two frames. With the link responder
+    /// (`dsp: 'link'`) the bytes are the words the ColdFire wrote through the code channel (`periph::dsp_shadow`); every other byte
+    /// is unknown, as is every word the DSP itself writes.
+    pub fn peek_dsp(&mut self, addr: u32, len: usize) -> Result<Vec<Option<u8>>, String> {
+        if self.companion.kind() == Kind::Link {
+            return self.emulator.peek_peer_dsp(addr, len).ok_or_else(|| {
+                "the link responder is not the DSPI2 peer (a wrapped peer keeps no DSP memory)"
+                    .to_string()
+            });
+        }
+        self.peek_sharc(addr, len)
+    }
+
+    /// Read one exact DSP word address, including unaligned compact MMRs; with the link responder, a word the ColdFire wrote.
+    pub fn peek_dsp_word(&mut self, addr: u32) -> Result<Option<u32>, String> {
+        if self.companion.kind() == Kind::Link {
+            let bytes: Option<Vec<u8>> = self.peek_dsp(addr, 4)?.into_iter().collect();
+            return Ok(bytes.map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])));
+        }
+        self.peek_sharc_word(addr)
     }
 }
 

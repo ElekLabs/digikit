@@ -25,9 +25,19 @@ const floatWord = (raw: number) => {
   return bytes.readFloatLE();
 };
 
-for (const device of DEVICES) {
-  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX contract, signed knob`, () => {
-    const context = withPreparedFxSession(device, 'FX contract bipolar', {
+// Two legs of one flow. `rows` asserts what the ColdFire wrote into the effect row (the SHIFT and MIX words, the kit round trip) and runs on the link responder;
+// `pcm` asserts the sound the DSP renders and runs on the SHARC. Each leg runs the steps it needs to reach its assertions and asserts nothing of the other's.
+const LEGS = [
+  { name: 'row words', dsp: 'link' },
+  { name: 'PCM', dsp: 'sharc' },
+] as const;
+
+for (const device of DEVICES)
+  for (const leg of LEGS) {
+  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX contract, signed knob, ${leg.name}`, () => {
+    const audio = leg.dsp === 'sharc';
+    const context = withPreparedFxSession(device, `FX contract bipolar ${leg.name}`, {
+      dsp: leg.dsp,
       image: {
         name: 'fx-bipolar',
         modules: ['core/runtime', 'core/rows', 'core/dyndsp', 'core/dynfx'],
@@ -46,7 +56,7 @@ for (const device of DEVICES) {
       requireAudible: false,
     });
 
-    test('a turn of the signed knob reaches the row, MIX ends at its limits, a kit round trip restores both, and the gain reaches the PCM', async () => {
+    test(audio ? 'the gain of a turn of the signed knob reaches the PCM' : 'a turn of the signed knob reaches the row, MIX ends at its limits, and a kit round trip restores both', async () => {
       const { fixture, plan, profile, artifacts, slots } = context;
       let runtime = fixture.runtime;
       const pcm: Record<string, string> = {};
@@ -84,7 +94,7 @@ for (const device of DEVICES) {
       await boot('dry', [SINE], false);
       await selectSine(runtime, profile);
       await mainPage(runtime);
-      await sound('dry', true);
+      if (audio) await sound('dry', true);
 
       // Master route: the signed values and the PCM.
       await boot('master', [SINE, BIPOLAR]);
@@ -96,8 +106,10 @@ for (const device of DEVICES) {
       const kit = pageKit(runtime, profile);
       const ui = createFxKitUi(runtime, plan, profile, artifacts);
       // the defaults the page seeds: BIAS 0 is raw 0x4000 in the middle of the range (host: the signed knob unit), and the row words follow
-      expect([await kit.raw(0), await kit.raw(7)]).toEqual([0x4000, 0x7f00]);
-      expect(await words()).toEqual([0, bits(1)]);
+      if (!audio) {
+        expect([await kit.raw(0), await kit.raw(7)]).toEqual([0x4000, 0x7f00]);
+        expect(await words()).toEqual([0, bits(1)]);
+      }
       await mainPage(runtime);
 
       // The MIX endpoints: approach, sixty fast events, settle.
@@ -126,12 +138,30 @@ for (const device of DEVICES) {
         const value = biasFloat(got);
         await rowIs('the SHIFT word follows the knob', (r) => r[4] === bits(value));
         await shot(runtime.session, artifacts, `gbp-page-bias-${tag}`);
-        expect(await words()).toEqual([bits(value), bits(1)]);
+        if (!audio) expect(await words()).toEqual([bits(value), bits(1)]);
         bias[tag] = value;
       };
       await turn(0x6800, 'up');
       await mainPage(runtime);
-      await sound('c');
+      if (audio) {
+        await sound('c');
+        // One end-to-end PCM compare is the boundary proof: the dry PCM of the first card, scaled by the gain of the float word that the row holds. The gain
+        // law itself, the zero bias, MIX 0, 0.5 and 1, and other biases are proven on the SHARC rig (tests/fixtures/modules/dyn-fx-gain-bipolar/tests/rig).
+        await compare(pcm.dry!, pcm.c!, gainOf(bias.up!), artifacts, 'bias-up');
+        // the DSP's own fault word (row word 17): only the SHARC answers it; checked after the up turn, the down turn and the kit reload
+        await noFault();
+        await turn(0x1800, 'down');
+        await mainPage(runtime);
+        await noFault();
+        await ui.saveKit(2, 'gbp');
+        await ui.fxPage(3);
+        await kit.setRaw('ENC A', 0, 0x6800);
+        await mainPage(runtime);
+        await ui.loadKit(2, 'gbp');
+        await mainPage(runtime);
+        await noFault();
+        return;
+      }
       // MIX bypass after a nonzero bias: a MIX that fails to bypass shows as gain.
       await endpoint(0x1000, -1, 0, 'gbp-page-mix-zero');
       await mainPage(runtime);
@@ -146,7 +176,6 @@ for (const device of DEVICES) {
       await mainPage(runtime);
       await turn(0x1800, 'down');
       await mainPage(runtime);
-      await noFault();
       const saved = [await kit.raw(0), await kit.raw(7)];
       await mainPage(runtime);
       await ui.saveKit(2, 'gbp');
@@ -163,11 +192,7 @@ for (const device of DEVICES) {
       await runtime.ui.wait({ ms: 300, why: NO_PAGE_STATE });
       await shot(runtime.session, artifacts, 'gbp-page-loaded');
       await mainPage(runtime);
-      await noFault();
 
-      // One end-to-end PCM compare is the boundary proof: the dry PCM of the first card, scaled by the gain of the float word that the row holds. The gain
-      // law itself, the zero bias, MIX 0, 0.5 and 1, and other biases are proven on the SHARC rig (tests/fixtures/modules/dyn-fx-gain-bipolar/tests/rig).
-      await compare(pcm.dry!, pcm.c!, gainOf(bias.up!), artifacts, 'bias-up');
     });
   });
 }

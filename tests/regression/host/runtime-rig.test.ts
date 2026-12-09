@@ -68,7 +68,7 @@ test('a device without prebuilt images builds its own image and ignores the root
 test('rig options default from the device data and the lifecycle', () => {
   const a = resolveRigOptions(prebuilt!, {}, facts);
   expect(a).toMatchObject({
-    dsp: 'zero',
+    dsp: 'link',
     lifecycle: 'reusable',
     runDir: 'claimed',
     answerBootWindow: true,

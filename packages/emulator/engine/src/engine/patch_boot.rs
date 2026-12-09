@@ -176,12 +176,11 @@ impl Engine {
             .map_err(EngineError::rejected)?;
         if let Some(dir) = std::env::var_os("DIGI_LINK_SHADOW") {
             // the link responder's fidelity proof: it answers the same frames as the SHARC+ peer and every reply is compared
-            let rows = self
+            let image = self
                 .dsp_link_image(&bytes, base_bytes.as_deref(), &base_sha)
-                .map_err(EngineError::rejected)?
-                .window_rows;
+                .map_err(EngineError::rejected)?;
             runtime
-                .shadow_link_peer(rows, Path::new(&dir))
+                .shadow_link_peer(image.window_rows, image.bases, Path::new(&dir))
                 .map_err(EngineError::rejected)?;
         }
         if used_card {
