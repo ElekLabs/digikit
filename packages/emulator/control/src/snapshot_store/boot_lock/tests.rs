@@ -116,6 +116,15 @@ fn a_lock_older_than_the_deadline_is_taken_over_even_with_a_live_pid() {
 }
 
 #[test]
+fn a_live_holder_that_booted_for_ten_minutes_keeps_its_lock() {
+    // A slow cold boot under host load: the holder is alive, so a waiter keeps waiting; a dead one is taken over at once.
+    let live = format!("{} {} {}", std::process::id(), host(), now_secs() - 700);
+    assert!(!is_stale_content(&live, Duration::from_secs(3600)));
+    let dead = format!("{} {} {}", dead_pid(), host(), now_secs() - 5);
+    assert!(is_stale_content(&dead, Duration::from_secs(3600)));
+}
+
+#[test]
 fn a_wait_past_the_deadline_boots_without_the_lock() {
     let dir = root("deadline");
     let entry = dir.join("k");

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { startNoProgressWatchdog, type WatchedSession } from '../watchdog.ts';
+import { inStep, startNoProgressWatchdog, type WatchedSession } from '../watchdog.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -140,4 +140,46 @@ test('the same rising instruction count is progress while a job runs', async () 
   await vi.advanceTimersByTimeAsync(300_000);
   dog.stop();
   expect(close).not.toHaveBeenCalled();
+});
+
+test('a step that fails after the watchdog closed the session names the step and the stall', async () => {
+  const { session } = fake(() => ({ mode: 'free', job: { icount: 1 }, cf: { mainloop_hits: 0, icount: 1 } }));
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(70_000);
+  const failure = await inStep(
+    'firmware.load',
+    () => dog,
+    async () => {
+      throw new Error('controller stopped');
+    },
+  ).catch((error: Error) => error);
+  expect((failure as Error).message).toMatch(/rig setup stalled in firmware\.load: no emulated progress/);
+  expect(((failure as Error).cause as Error).message).toBe('controller stopped');
+});
+
+test('a step that fails with the watchdog quiet keeps its own error, and a slow step that advances passes', async () => {
+  const { session } = fake((n) => ({
+    mode: 'free',
+    job: { icount: n * 10 },
+    cf: { mainloop_hits: 0, icount: n * 10 },
+  }));
+  const dog = startNoProgressWatchdog(session, options);
+  await expect(
+    inStep(
+      'baseline.reload',
+      () => dog,
+      async () => {
+        throw new Error('own error');
+      },
+    ),
+  ).rejects.toThrow('own error');
+  const slow = inStep(
+    'firmware.load',
+    () => dog,
+    () => new Promise<string>((resolve) => setTimeout(() => resolve('done'), 900_000)),
+  );
+  await vi.advanceTimersByTimeAsync(900_000);
+  expect(await slow).toBe('done');
+  expect(dog.tripped).toBeUndefined();
+  dog.stop();
 });

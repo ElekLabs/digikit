@@ -27,6 +27,7 @@ async function fixture(
     startDelay?: number;
     hangPreparation?: boolean;
     afterClose?: (session: unknown) => Promise<void>;
+    unverified?: string[];
     tempDirs?: () => string[];
   } = {},
 ) {
@@ -41,6 +42,7 @@ async function fixture(
     runDir: '/fixture/owned',
     options: { device: 'dn2' },
     dsp: 'sharc',
+    unverifiedSnapshots: options.unverified ?? [],
     client: { call },
     reloadRuntimeBaseline: vi.fn(async () => {
       calls.push('load');
@@ -200,4 +202,29 @@ test('a failed test is followed by a test on a fresh session', async () => {
   expect(f.handle.runtime.session).toBe(f.session);
   await f.afterEach();
   await f.afterAll();
+});
+
+test('a failed test removes the snapshot of an unverified boot and keeps the published one of a verified boot', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-snap-'));
+  const verified = path.join(root, 'verified');
+  const unverified = path.join(root, 'unverified');
+  fs.mkdirSync(verified);
+  fs.mkdirSync(unverified);
+  const f = await fixture({ unverified: [unverified] });
+  await f.afterEach('fail');
+  expect(fs.existsSync(unverified)).toBe(false);
+  expect(fs.existsSync(verified)).toBe(true);
+  await f.afterAll();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('a failed test after a completed boot leaves its snapshot in the store', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-snap-'));
+  const entry = path.join(root, 'entry');
+  fs.mkdirSync(entry);
+  const f = await fixture(); // the session reports no unverified boot: the load committed
+  await f.afterEach('fail');
+  await f.afterAll();
+  expect(fs.existsSync(entry)).toBe(true);
+  fs.rmSync(root, { recursive: true, force: true });
 });

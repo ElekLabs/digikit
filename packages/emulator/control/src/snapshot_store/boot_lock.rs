@@ -19,12 +19,15 @@ pub struct BootWait {
 }
 
 impl BootWait {
-    /// 250 ms polls; the deadline is `DIGI_SNAPSHOT_BOOT_WAIT_S` (default 600: cold boots took 85 to 117 s on a busy machine; a dead holder is found at once by its pid).
+    /// 250 ms polls; the deadline is `DIGI_SNAPSHOT_BOOT_WAIT_S`. Default 3600, a last-resort backstop, not the limit of a boot: a holder
+    /// whose pid is gone is taken over at once, and a live holder is a boot that moves, since the daemon's no-progress watchdog (the
+    /// test rig's, `DIGI_NO_PROGRESS_MS`) ends a stalled one. A cold boot took 85 to 117 s on a busy machine and 629 s at host load 30,
+    /// so a wall deadline of that size made waiters take over a boot that was still advancing.
     pub fn from_env() -> Self {
         let secs = std::env::var("DIGI_SNAPSHOT_BOOT_WAIT_S")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
-            .unwrap_or(600);
+            .unwrap_or(3600);
         Self {
             poll: Duration::from_millis(250),
             deadline: Duration::from_secs(secs),

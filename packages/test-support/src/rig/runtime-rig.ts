@@ -265,7 +265,7 @@ export async function startRig(
       watchdog: () => watchdog,
       cleanup: (failed) => {
         if (failed)
-          for (const entry of session?.writtenSnapshots ?? []) fs.rmSync(entry, { recursive: true, force: true });
+          for (const entry of session?.unverifiedSnapshots ?? []) fs.rmSync(entry, { recursive: true, force: true });
         claim?.release(failed);
         fileTemp(artifacts, failed);
       },

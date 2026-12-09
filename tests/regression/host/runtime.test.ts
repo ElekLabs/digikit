@@ -358,6 +358,42 @@ test('baseline reload replaces Session identity/card/events and reapplies actor 
   }
 });
 
+test('a cold boot that passed the post-boot checks is no longer unverified; one that failed them stays so', async () => {
+  const { session, baseline } = await reusableSession();
+  try {
+    const cold = {
+      runtime: { ...identity, cache_dir: '/store/entry-a' },
+      start_used: 'cold',
+      cache_hit: false,
+      cache_dir: '/store/entry-a',
+    };
+    fake.client.firmwareLoad.mockResolvedValueOnce(cold);
+    fake.client.status
+      .mockResolvedValueOnce({ epoch: 2, job: null })
+      .mockResolvedValueOnce({ epoch: 2, mode: 'free', cf: { ready: true } }); // no new epoch: the check fails
+    await expect(session.reloadRuntimeBaseline(baseline)).rejects.toThrow();
+    expect(session.unverifiedSnapshots).toEqual(['/store/entry-a']);
+  } finally {
+    await session.close();
+  }
+  const next = await reusableSession();
+  try {
+    fake.client.firmwareLoad.mockResolvedValueOnce({
+      runtime: identity,
+      start_used: 'cold',
+      cache_hit: false,
+      cache_dir: '/store/entry-b',
+    });
+    fake.client.status
+      .mockResolvedValueOnce({ epoch: 2, job: null })
+      .mockResolvedValueOnce({ epoch: 3, mode: 'free', cf: { ready: true } });
+    await next.session.reloadRuntimeBaseline(next.baseline);
+    expect(next.session.unverifiedSnapshots).toEqual([]);
+  } finally {
+    await next.session.close();
+  }
+});
+
 test('a baseline reload settles the boot window itself where the device has one; a paused one and a device without one keep the daemon press of NO', async () => {
   for (const [device, firmware, paused, settles] of [
     ['dt2', '1.17', false, true],
