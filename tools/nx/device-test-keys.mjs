@@ -396,6 +396,15 @@ export const DRIVER_ROOTS = ['packages/dk-session/', 'packages/test-support/', '
 // MidiRpc protocol, the emulator launch and its settings, the panel key codes. A change here changes what a device test sends or reads.
 export const DRIVER_SUBJECT_FILES = [
   'packages/dk-session/src/gen_proto.ts',
+  'packages/dk-session/src/gen_proto/limits.ts',
+  'packages/dk-session/src/gen_proto/services.ts',
+  'packages/dk-session/src/gen_proto/records.ts',
+  'packages/dk-session/src/gen_proto/commands.ts',
+  'packages/dk-session/src/gen_proto/status.ts',
+  'packages/dk-session/src/gen_proto/caps.ts',
+  'packages/dk-session/src/gen_proto/pools.ts',
+  'packages/dk-session/src/gen_proto/ranges.ts',
+  'packages/dk-session/src/gen_proto/log.ts',
   'packages/dk-session/src/gen_bulk.ts',
   'packages/dk-session/src/gen_host_dir.ts',
   'packages/dk-session/src/host-directory.ts',

@@ -12,7 +12,7 @@ import type { RuntimePlan } from '../rig/runtime-plan.ts';
 // data byte i), 512 data bytes.
 const SECTOR = 512;
 const RECORD = 8 + 64 + SECTOR;
-// Sectors of one settings copy (tools/device/dkproto.py SETTINGS_SECTORS).
+// Sectors of one settings copy (tools/device/dkproto SETTINGS_SECTORS).
 const SETTINGS_SECTORS = 16;
 export type SafetyPolicy = 'default' | 'fx-kit' | 'fx-routes';
 
