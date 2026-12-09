@@ -307,10 +307,16 @@ impl CoupledRuntime {
     }
 
     /// Zero-DSP timing with the link responder in the DSPI2 link (`dsp: 'link'`). Call before guest execution or snapshot restore.
-    /// `window_rows` are the row counts of the image's code channel windows 1 and 2.
-    pub fn enable_link_dsp(&mut self, window_rows: [u32; 2]) -> Result<(), String> {
+    /// `window_rows` are the row counts of the image's code channel windows 1 and 2; `wire_extra` the bytes its plan adds to the
+    /// stock reply record (what the responder answers, `periph::sample_pool_ack::plan_extra`).
+    pub fn enable_link_dsp(
+        &mut self,
+        window_rows: [u32; 2],
+        wire_extra: usize,
+    ) -> Result<(), String> {
         self.enable_zero_dsp_timing()?;
         self.emulator.set_dsp_window_rows(window_rows);
+        self.emulator.set_dsp_wire_extra(wire_extra);
         self.emulator.use_link_peer()?;
         self.companion = Box::new(LinkCompanion);
         Ok(())

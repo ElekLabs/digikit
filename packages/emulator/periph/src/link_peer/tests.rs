@@ -9,6 +9,8 @@ const GEOMETRY: LinkGeometry = LinkGeometry {
     },
     area_bytes: 4096,
     window_rows: [2, 0],
+    wire_extra: 0,
+    pool_pages: 0,
 };
 
 /// A frame whose tail carries a chunk of `payload` words.
@@ -105,4 +107,43 @@ fn a_widened_wire_frame_is_refused_loudly() {
     let mut tx = frame(0, 1, true, &[7]);
     tx.resize(FRAME_BYTES + 16, 0);
     peer.exchange(&tx);
+}
+
+const POOL: LinkGeometry = LinkGeometry {
+    wire_extra: 16,
+    pool_pages: 65_408,
+    ..GEOMETRY
+};
+
+fn page_frame(tag: u32) -> Vec<u8> {
+    let mut bytes = tag.to_le_bytes().to_vec();
+    bytes.resize(4100, 0);
+    bytes
+}
+
+#[test]
+fn a_pool_image_gets_the_extension_with_the_pages_the_link_port_took() {
+    let mut p = LinkPeer::new(POOL);
+    let mut tx = idle();
+    tx.resize(FRAME_BYTES + 16, 0);
+    let rx = p.exchange(&tx);
+    assert_eq!(rx.len(), FRAME_BYTES + 16);
+    // armed and idle, nothing accepted: word 1 is the status, word 2 the count
+    assert_eq!(word_at(&rx, FRAME_BYTES), 0x0002_5350);
+    assert_eq!(word_at(&rx, FRAME_BYTES + 4), 1);
+    p.link_bytes(&page_frame(0xd010_0005));
+    let rx = p.exchange(&tx);
+    assert_eq!(word_at(&rx, FRAME_BYTES + 8), 1);
+    assert_eq!(word_at(&rx, FRAME_BYTES + 12), 0x0e03_0105);
+}
+
+#[test]
+fn a_pool_receiver_survives_a_snapshot() {
+    let mut a = LinkPeer::new(POOL);
+    a.link_bytes(&page_frame(0xd010_0005));
+    let mut b = LinkPeer::new(POOL);
+    b.snap_restore(&a.snap_state().unwrap()).unwrap();
+    let mut tx = idle();
+    tx.resize(FRAME_BYTES + 16, 0);
+    assert_eq!(a.exchange(&tx), b.exchange(&tx));
 }

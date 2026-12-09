@@ -254,6 +254,8 @@ pub fn replay(path: &Path) -> Result<Differences, String> {
         },
         area_bytes: word(16),
         window_rows: [word(20), word(24)],
+        wire_extra: 0,
+        pool_pages: 0,
     };
     let mut link = LinkPeer::new(geometry);
     let mut sync = Sync {
