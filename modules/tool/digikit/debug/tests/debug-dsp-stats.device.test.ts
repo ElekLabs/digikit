@@ -42,7 +42,7 @@ async function expectNoSweepEvent(events: RuntimeEvents, ms: number, what: strin
 async function expectDspStats(rt: TestRuntime): Promise<void> {
   const { dk, session } = rt;
   const artifacts = liveArtifacts(session, 'debug-dsp-stats');
-  await cliInstall(session, 'test/sine', artifacts, 300_000, [DEBUG_MODULE, 'test/dyn-fx-gain']);
+  await cliInstall(session, 'test/sine', artifacts, [DEBUG_MODULE, 'test/dyn-fx-gain']);
   const device = session.options.device as 'dt2' | 'dn2';
   await pickSine(rt); // track 1 plays
   await selectTrack(rt, 2);

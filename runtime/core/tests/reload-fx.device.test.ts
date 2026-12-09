@@ -106,7 +106,7 @@ async function job(rt: TestRuntime, _plan: RuntimePlan, op: Op, fxId: string, fi
 
 async function prepare(rt: TestRuntime, name: string, fxId: string) {
   const artifacts = liveArtifacts(rt.session, name);
-  await cliInstall(rt.session, 'test/sine', artifacts, 300_000, [DEBUG_MODULE, fxId]);
+  await cliInstall(rt.session, 'test/sine', artifacts, [DEBUG_MODULE, fxId]);
   const plan = await prepareRuntimePlan(rt.session, artifacts, ['DKRT_BOOT']);
   const device = rt.session.options.device as 'dt2' | 'dn2';
   await pickSine(rt);
