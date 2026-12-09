@@ -14,7 +14,6 @@ import json
 import os
 import sqlite3
 import sys
-import tomllib
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import closing, suppress
@@ -27,6 +26,7 @@ from tools.firmware.artifacts import FirmwareArtifacts
 from tools.firmware.catalog import group_edges, parse_counts
 from tools.firmware.query_db import ATLAS_DIR, ROOT, FwError, _has, open_ro, short_image
 from tools.firmware.query_target import known_release, select_core, select_image
+from tools.patchkit.port_files import has_port, load_head
 
 Row = dict[str, str]
 
@@ -652,10 +652,10 @@ def sharc_review_map(
     if release is None:
         return None
     dev, firmware = release
-    port_file = Path(ROOT) / "ports" / f"{artifacts.directory.parent.name}.toml"
-    if not port_file.is_file():
+    port_name = artifacts.directory.parent.name
+    if not has_port(port_name, Path(ROOT)):
         return None
-    port = tomllib.loads(port_file.read_text(encoding="utf-8"))["port"]
+    port = load_head(port_name, Path(ROOT))["port"]
     with closing(open_ro(str(artifacts.database_path()))) as db:
         db.execute("BEGIN")
         if not (_has(db, "functions") and _has(db, "meta")):

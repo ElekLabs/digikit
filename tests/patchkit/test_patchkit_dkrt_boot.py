@@ -2,7 +2,6 @@
 packed test modules; and, slow, the emulator proof (tools/patchkit/pk_dkrt_boot.py)."""
 
 import hashlib
-import tomllib
 
 import pytest
 from support.paths import REPO_ROOT
@@ -13,6 +12,7 @@ from tools.firmware import config  # noqa: E402
 from tools.patchkit import (  # noqa: E402
     pk_dkrt_boot,
 )
+from tools.patchkit.port_files import load_port  # noqa: E402
 
 RUNTIME = ROOT / "runtime/core"
 IMAGES = {
@@ -61,10 +61,7 @@ def test_the_boot_anchors_sit_on_the_prologue_of_the_main_os_task_and_the_block_
     syx = config.stock(IMAGES[image])
     if not syx.exists():
         pytest.skip(f"{IMAGES[image]} missing")
-    anchors = {
-        a["name"]: a
-        for a in tomllib.loads((ROOT / "ports" / f"{image}.toml").read_text())["anchor"]
-    }
+    anchors = {a["name"]: a for a in load_port(image, ROOT)["anchor"]}
     main = port_resolve.sections_of(syx)[3]
     base = 0x40000400
     boot = anchors["cf.rtos.site.main_os_task"]
@@ -94,10 +91,7 @@ def test_the_upload_hook_sits_on_the_router_call_of_the_midi_task_and_the_send_f
     syx = config.stock(IMAGES[image])
     if not syx.exists():
         pytest.skip(f"{IMAGES[image]} missing")
-    anchors = {
-        a["name"]: a
-        for a in tomllib.loads((ROOT / "ports" / f"{image}.toml").read_text())["anchor"]
-    }
+    anchors = {a["name"]: a for a in load_port(image, ROOT)["anchor"]}
     main = port_resolve.sections_of(syx)[3]
     base = 0x40000400
     hook = anchors["cf.midi.site.rx"]
@@ -122,10 +116,7 @@ def test_the_clock_and_tx_literals_sit_in_the_instructions_that_read_the_words(i
     syx = config.stock(IMAGES[image])
     if not syx.exists():
         pytest.skip(f"{IMAGES[image]} missing")
-    anchors = {
-        a["name"]: a
-        for a in tomllib.loads((ROOT / "ports" / f"{image}.toml").read_text())["anchor"]
-    }
+    anchors = {a["name"]: a for a in load_port(image, ROOT)["anchor"]}
     main = port_resolve.sections_of(syx)[3]
     base = 0x40000400
 

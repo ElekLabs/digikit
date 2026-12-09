@@ -307,9 +307,9 @@ class HealthProof:
 
     def desc_addr(self) -> int:
         """The allocator descriptor the module reads: the literal at its anchor (ports) in the running image."""
-        import tomllib
+        from tools.patchkit.port_files import load_port
 
-        port = tomllib.loads((ROOT / "ports" / f"{self.image}.toml").read_text())
+        port = load_port(self.image, ROOT)
         for a in port["anchor"]:
             if a["name"] == "cf.mem.site.heap.desc_lit":
                 return self.w(a["addr"])
@@ -324,9 +324,9 @@ class HealthProof:
         self.card = self.env.card(None, tag="health")
 
     def anchor_addr(self, name: str) -> int:
-        import tomllib
+        from tools.patchkit.port_files import load_port
 
-        port = tomllib.loads((ROOT / "ports" / f"{self.image}.toml").read_text())
+        port = load_port(self.image, ROOT)
         return next(a["addr"] for a in port["anchor"] if a["name"] == name)
 
     def sites_check(self) -> None:
@@ -441,9 +441,9 @@ class HealthProof:
             f"avg {h['dsp_avg']} max {h['dsp_max']} = {h['dsp_avg_x10'] / 10:.1f}% / {h['dsp_max_x10'] / 10:.1f}%",
         )
         # the DSP's count read from the record copy by the module is the DSP's own record, word 0: read it from the record directly
-        import tomllib
+        from tools.patchkit.port_files import load_port
 
-        port = tomllib.loads((ROOT / "ports" / f"{self.image}.toml").read_text())
+        port = load_port(self.image, ROOT)
         rec_lit = next(
             a["addr"]
             for a in port["anchor"]

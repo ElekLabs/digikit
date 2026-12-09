@@ -28,7 +28,7 @@ describe('acceptance cells', () => {
 
   it('counts a device without ready_dir as a cell (prebuilt images) and a device without [acceptance] as none', () => {
     expect(cellShorts(dir)).toEqual(['aa', 'bb']);
-    expect(nonCellGlobs(dir)).toEqual(['devices/c.toml', 'devices/**/c-*.toml', 'ports/cc-*.toml']);
+    expect(nonCellGlobs(dir)).toEqual(['devices/c.toml', 'devices/**/c-*.toml', 'ports/cc-*/**/*.toml']);
   });
 
   it('refuses an acceptance version that has no firmware file', () => {

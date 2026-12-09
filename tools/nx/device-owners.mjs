@@ -5,7 +5,7 @@
 //      An edit of the device's own file that changes only `[patch_sets]` lists (`deviceSets`, device-tables.mjs) does not select the device:
 //      it returns the changed set names per device (`deviceSets` of the result), and the halves of that device whose record declares one of
 //      them in `patchSets` join (test-subset.mjs `halvesOfSets`). A comment-only edit names no set and selects nothing.
-//      A generated port file (`ports/<dev>-<version>.toml`) is the exception: the entries that differ from the base select the projects that use
+//      A generated port file (a file of `ports/<dev>-<version>/`) is the exception: the entries that differ from the base select the projects that use
 //      them (rule 2), unless the change is outside the named entries or in an entry nothing names (`wide`, port-entries.mjs).
 //   2. A firmware declaration `ports/fw/<point>.toml` touches the projects that use its changed entries (the use index of port-uses.mjs,
 //      from objects, manifests and files, never the `users` lines).

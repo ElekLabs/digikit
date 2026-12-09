@@ -34,7 +34,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import tomllib
 import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -43,6 +42,7 @@ from tools.device import dkupload  # noqa: E402
 from tools.emulator import digi_env, native_target  # noqa: E402
 from tools.firmware import config  # noqa: E402
 from tools.patchkit import pk_device  # noqa: E402
+from tools.patchkit.port_files import load_port  # noqa: E402
 
 MANY = 700
 
@@ -50,7 +50,7 @@ MANY = 700
 def block_read(syx: pathlib.Path) -> int:
     """The firmware's block read (sector, bytes, buffer): anchor cf.storage.fn.block.read of the image's port file."""
     image = config.image_key(syx)
-    port = tomllib.loads((ROOT / "ports" / f"{image}.toml").read_text())
+    port = load_port(image, ROOT)
     return next(
         a["addr"] for a in port["anchor"] if a["name"] == "cf.storage.fn.block.read"
     )

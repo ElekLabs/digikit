@@ -167,7 +167,7 @@ const CRATE_TARGETS = {
         '{workspaceRoot}/tests/regression/runtime/image-roots.json',
         // patchkit apply reads these at run time (the binary embeds only some of them): the device files, the ports and the manifests.
         '{workspaceRoot}/devices/**/*',
-        '{workspaceRoot}/ports/*.toml',
+        '{workspaceRoot}/ports/*-*/**/*.toml',
         '{workspaceRoot}/ports/fw/**/*',
         '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
         '{workspaceRoot}/tests/fixtures/modules/**/module.toml',
@@ -231,7 +231,7 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
   '{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}',
   '{workspaceRoot}/devices/**/*',
-  '{workspaceRoot}/ports/*.toml',
+  '{workspaceRoot}/ports/*-*/**/*.toml',
   '{workspaceRoot}/ports/fw/**/*',
   '{workspaceRoot}/tests/scenarios/*.json', // read by include_str! in the emulator crates
   '{workspaceRoot}/sdk/sdk.toml',
@@ -252,7 +252,7 @@ export const DAEMON_NODSP_EXTRA = [
   '{workspaceRoot}/tools/nx/toolchain-pins.mjs',
   '{workspaceRoot}/tools/nx/rust-env.mjs',
   '{workspaceRoot}/devices/**/*',
-  '{workspaceRoot}/ports/*.toml',
+  '{workspaceRoot}/ports/*-*/**/*.toml',
   '{workspaceRoot}/ports/fw/**/*',
   '{workspaceRoot}/sdk/sdk.toml',
   '{workspaceRoot}/sdk/proto/**/*', // patchkit's wasm.rs `include_str!` of dk/options.proto (digi-emud links patchkit)
@@ -505,7 +505,7 @@ export const LIB_TESTS = {
       '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
       '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*',
       '{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*',
-      '{workspaceRoot}/ports/*.toml',
+      '{workspaceRoot}/ports/*-*/**/*.toml',
       '{workspaceRoot}/ports/fw/**/*',
       '{workspaceRoot}/tools/patchkit/toolchain/**/*',
       '{workspaceRoot}/config/test-source-patterns.json',

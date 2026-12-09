@@ -23,11 +23,11 @@ import argparse
 import json
 import struct
 import sys
-import tomllib
 from pathlib import Path
 
 from tools.firmware import container as C
 from tools.patchkit import port_resolve as R
+from tools.patchkit.port_files import load_port
 
 ROOT = R.ROOT
 
@@ -115,7 +115,7 @@ def report(stock: Path, patched: Path, plan_path: Path) -> tuple[list[str], bool
     prof = next(
         p for p in R.load_profiles().values() if f"{p['device']}-{p['version']}" == name
     )
-    port = tomllib.loads((ROOT / "ports" / f"{name}.toml").read_text())
+    port = load_port(name, ROOT)
     cont = prof["container"]
     readonly = set(cont.get("readonly", []))
     # read-only sections that a module may store packed (`[container] repack`, roles): the decoded bytes must still be the stock bytes

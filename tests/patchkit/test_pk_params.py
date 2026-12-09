@@ -9,6 +9,7 @@ from support.paths import REPO_ROOT
 ROOT = str(REPO_ROOT)
 
 from tools.patchkit import port_resolve as pr  # noqa: E402
+from tools.patchkit.port_files import has_port, load_port  # noqa: E402
 
 
 def test_the_site_scan_finds_references_and_clamp_bounds_but_not_loop_ends():
@@ -70,11 +71,10 @@ def test_rules_are_declared_for_the_three_anchors():
 @pytest.mark.parametrize("version", ["1.17"])
 def test_the_scan_reproduces_the_recorded_port(version):
     syx = os.path.join(ROOT, f"Digitakt_II_OS{version}.syx")
-    port = os.path.join(ROOT, "ports", f"dt2-{version}.toml")
-    if not (os.path.exists(syx) and os.path.exists(port)):
+    port = f"dt2-{version}"
+    if not (os.path.exists(syx) and has_port(port, REPO_ROOT)):
         pytest.skip("needs the stock image and its port")
-    with open(port, "rb") as f:
-        anchors = {a["name"]: a for a in tomllib.load(f)["anchor"]}
+    anchors = {a["name"]: a for a in load_port(port, REPO_ROOT)["anchor"]}
     main = pr.sections_of(type(pr.ROOT)(syx))[3]
     t1 = anchors["cf.param.data.descriptor_table"]
     refs, bounds = pr.scan_param_sites(main, 0x40000400, t1["addr"], t1["len"] // 60)

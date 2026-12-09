@@ -119,7 +119,7 @@ pub(super) fn stock_sites(dev: Dev) -> std::collections::BTreeMap<u32, (u32, Vec
         .args(["--root", ".", "port", "stock", "--firmware"])
         .arg(repo().join(dev.firmware))
         .arg("--port")
-        .arg(repo().join(std::format!("ports/{}.toml", dev.port())))
+        .arg(repo().join(std::format!("ports/{}", dev.port())))
         .output()
         .unwrap_or_else(|e| {
             panic!("patchkit port stock: {e}; run `pnpm nx:pilot run patchkit:cli`")
@@ -2347,7 +2347,7 @@ fn the_project_service_binds_the_firmware_slot_byte_from_the_port_file() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let dev = *dev;
         // the address the committed port data of the firmware holds for the name
-        let toml = std::fs::read_to_string(repo().join(std::format!("ports/{}.toml", dev.port())))
+        let toml = std::fs::read_to_string(repo().join(std::format!("ports/{}/project.toml", dev.port())))
             .unwrap();
         let block = toml
             .split("name = \"cf.project.value.slot_byte\"")

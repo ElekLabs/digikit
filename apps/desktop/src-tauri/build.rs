@@ -43,7 +43,8 @@ fn symbol_port_fingerprints() {
     let mut paths: Vec<_> = std::fs::read_dir(&ports)
         .expect("open ports directory")
         .map(|entry| entry.expect("read ports directory").path())
-        .filter(|p| p.extension().is_some_and(|ext| ext == "toml"))
+        .map(|dir| dir.join("port.toml")) // `[port]` is in the head file of a port folder
+        .filter(|p| p.is_file())
         .collect();
     paths.sort();
     let mut source = String::from("const PORTS: &[PortFingerprint] = &[\n");

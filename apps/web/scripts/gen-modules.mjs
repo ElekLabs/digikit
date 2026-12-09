@@ -108,6 +108,29 @@ const objectText = (dir, d, o, stored) =>
 const moduleDevices = (d) => [...(d.module.ports ?? []), ...Object.keys(d.targets ?? {})].map((p) => p.split('-')[0]);
 
 /**
+ * The ports of `root` (the folders `ports/<device>-<version>/`, the ones of `offered` devices) as one text each: `port.toml` and then every concern file
+ * (`dsp/` too) joined, the document the wasm kit parses. The one reader of the folder format in the site build.
+ * @param {string} root
+ * @param {readonly string[]} [offered]
+ */
+export function readPortTexts(root, offered = undefined) {
+  const filesOf = (dir) =>
+    readdirSync(dir, { withFileTypes: true })
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+      .flatMap((e) => (e.isDirectory() ? filesOf(join(dir, e.name)) : e.name.endsWith('.toml') ? [join(dir, e.name)] : []));
+  return readdirSync(join(root, 'ports'), { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(root, 'ports', e.name, 'port.toml')))
+    .filter((e) => !offered || offered.includes(e.name.split('-')[0]))
+    .map((e) => e.name)
+    .sort()
+    .map((name) => {
+      const dir = join(root, 'ports', name);
+      const head = join(dir, 'port.toml');
+      return [head, ...filesOf(dir).filter((f) => f !== head)].map((f) => readFileSync(f, 'utf8')).join('\n');
+    });
+}
+
+/**
  * `{bundle}` from the committed tree under `root` plus the built objects of the content modules. `offered`: only the ports of these devices go in, and the modules
  * that are for other devices only (the site passes its list: the browser patches only what the site offers; the device files stay whole, they identify a user's firmware).
  * Omitted: everything.
@@ -117,10 +140,7 @@ const moduleDevices = (d) => [...(d.module.ports ?? []), ...Object.keys(d.target
  * @param {{ firmwareOnly?: boolean, extraRoots?: string[] }} [options]
  */
 export function buildModuleData(root = repoRoot, offered = undefined, { firmwareOnly = false, extraRoots = [] } = {}) {
-  const ports = readdirSync(join(root, 'ports'))
-    .filter((f) => f.endsWith('.toml') && (!offered || offered.includes(f.split('-')[0])))
-    .sort()
-    .map((f) => readFileSync(join(root, 'ports', f), 'utf8'));
+  const ports = readPortTexts(root, offered);
   // the module roots in the order of tools/patchkit/modroots.py REPO_ROOTS; the tests use the fixtures
   // The published site leaves out the test fixtures: only the site's tests use them, and some need the Rust toolchain for ColdFire.
   const roots = ['modules', 'runtime', 'services'];

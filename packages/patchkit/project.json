@@ -140,7 +140,7 @@
       "cache": true,
       "description": "The port file (role 2, docs/plans/port-file.md) of every committed port: dist/ports/<device>-<version>.dkport, from ports and ports/fw only (no firmware).",
       "inputs": [
-        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*.toml",
         {
           "dependentTasksOutputFiles": "**/*",
@@ -160,7 +160,7 @@
       "cache": true,
       "description": "The port file of the test image: dist/ports-test/<device>-<version>.dkport, as `ports` plus the hooks of the test fixture service (test/svc-test), whose site is a site that image modules patch. Only the test fixtures and the device tests of providers use it; a production port file lists none of them.",
       "inputs": [
-        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*.toml",
         {
           "dependentTasksOutputFiles": "**/*",

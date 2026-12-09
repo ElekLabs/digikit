@@ -330,7 +330,7 @@ fs_state_ptr = 0x46f4dcb4
 fs_state_check = 3
 fs_checked_ptr = 0x46f4dce4
 
-# What patchkit needs of this device: the container and section limits of a port (written into ports/*.toml by
+# What patchkit needs of this device: the container and section limits of a port (written into ports/<device>-<version>/port.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.
 [patch]
 # The container (the OS image) is staged in RAM by the OS-upgrade receiver: 0x200000 bytes, copied in 101-byte messages with no size check

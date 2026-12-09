@@ -9,7 +9,7 @@
     uv run python -m tools.coldfire.liveness PORT --preds FUNC ADDR
     uv run python -m tools.coldfire.liveness PORT --writes ADDR [--writes ADDR ...]
 
-PORT is a port file (ports/dt2-1.17.toml) or a tag (dt2-1.17); SITE is a resolved
+PORT is a port folder (ports/dt2-1.17) or a tag (dt2-1.17); SITE is a resolved
 site name of that port (cf.lfo.site.tick_call) or --addr. The image is
 out/sections/<tag>/section_3_MAIN_OS.bin at 0x40000400, checked against `main_sha256` of the
 port. Instructions are decoded by pypcode with the repo's ColdFireEMAC SLEIGH language
@@ -49,10 +49,11 @@ import argparse
 import hashlib
 import re
 import sys
-import tomllib
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from tools.patchkit.port_files import load_port as load_port_dir
 
 ROOT = Path(__file__).resolve().parents[2]
 LANG_DIR = (
@@ -172,10 +173,9 @@ class Image:
 
 def load_port(arg: str) -> tuple[Path, dict]:
     p = Path(arg)
-    if p.suffix != ".toml":
-        p = ROOT / "ports" / f"{arg}.toml"
-    with open(p, "rb") as f:
-        return p, tomllib.load(f)
+    if not p.is_dir():
+        p = ROOT / "ports" / arg
+    return p, load_port_dir(p.name, p.parent.parent)
 
 
 def load_image(port: dict, tag: str) -> Image:

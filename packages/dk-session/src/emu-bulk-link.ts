@@ -29,7 +29,7 @@ export interface UsbPortAddresses {
   stockConnect: number;
 }
 
-/** The anchors of a port file (`ports/<dev>-<version>.toml`) that name the USB port table pointer and the stock connect callback, as `UsbPortAddresses`. */
+/** The anchors of a port file (`ports/<dev>-<version>/usb.toml`) that name the USB port table pointer and the stock connect callback, as `UsbPortAddresses`. */
 export function usbPortAddresses(anchors: readonly { name: string; addr?: number; src?: number }[]): UsbPortAddresses {
   const one = (name: string, field: 'addr' | 'src') => {
     const found = anchors.filter((a) => a.name === name);

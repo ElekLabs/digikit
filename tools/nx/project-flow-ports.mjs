@@ -1,5 +1,5 @@
 // Check (the `project-flow-ports` target of the workspace project, which `lint` depends on): in every `[<device>."<version>"]` table of
-// packages/workbench-core/src/data/device-facts/project-flow.toml the current slot byte equals the value the port file ports/<device>-<version>.toml declares as
+// packages/workbench-core/src/data/device-facts/project-flow.toml the current slot byte equals the value the port ports/<device>-<version>/ declares as
 // `cf.project.value.slot_byte`, and the slot table offset equals its `cf.project.value.rec_base`, and its transport words are the two ports `cf.project.value.transport_word.first` and `.second` (in either order). The Workbench file keeps copies because its host code (the browser
 // bundle) reads no port file; the port is the source, so a copy that differs fails. The mmcfs pointer has no port value and stays a Workbench fact. Run by hand: `node tools/nx/project-flow-ports.mjs`.
 import { existsSync, readFileSync } from 'node:fs';
@@ -16,7 +16,8 @@ const flow = parse(readFileSync(join(root, 'packages/workbench-core/src/data/dev
 const failures = [];
 for (const [device, byVersion] of Object.entries(flow)) {
   for (const [version, facts] of Object.entries(byVersion)) {
-    const file = `ports/${device}-${version}.toml`;
+    // the anchors are `cf.project.*`: the project concern file of the port folder
+    const file = `ports/${device}-${version}/project.toml`;
     if (!existsSync(join(root, file))) {
       failures.push(`project-flow.toml [${device}."${version}"]: no ${file}`);
       continue;

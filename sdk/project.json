@@ -96,7 +96,7 @@
         "{workspaceRoot}/sdk/include/dk/gen/**/*",
         "{workspaceRoot}/sdk/include/dk/core/status.h",
         "{workspaceRoot}/devices/**/*",
-        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*",
         "{workspaceRoot}/runtime/core/abi.toml",
         "{workspaceRoot}/runtime/core/include/dkrt.h",
