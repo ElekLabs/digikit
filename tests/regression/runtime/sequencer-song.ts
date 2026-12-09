@@ -15,7 +15,11 @@ const STEP = 'cf.sequencer.value.current_step'; // u8[16], the current step of e
 const WITHIN = { withinMs: 30_000, intervalMs: 100 } as const;
 
 /** Wait on emulated time until the transport, already playing, has wrapped the step of track 1 `bars` times (a step smaller than the one before): `bars` bars played. */
-export async function playBars(rt: TestRuntime, bars: number, message = `the transport did not play ${bars} bars`): Promise<void> {
+export async function playBars(
+  rt: TestRuntime,
+  bars: number,
+  message = `the transport did not play ${bars} bars`,
+): Promise<void> {
   const device = rt.session.options.device as Device;
   const stepAt = portAnchorAddress(device, FIRMWARE[device], STEP);
   let last = -1;
@@ -34,7 +38,13 @@ export async function playBars(rt: TestRuntime, bars: number, message = `the tra
 }
 
 /** Track `track` (1 based) plays `test/sine` at MIDI `note` on `steps` (1 based): the machine from the SRC list, the trigs from the grid (RECORD, then the trig keys), the note from the track record the builder reads. */
-export async function programTrack(rt: TestRuntime, device: Device, track: number, steps: number[], note: number): Promise<void> {
+export async function programTrack(
+  rt: TestRuntime,
+  device: Device,
+  track: number,
+  steps: number[],
+  note: number,
+): Promise<void> {
   if (track > 1) await rt.ui.tap(`TRIG ${track}`, { until: DRAINED, held: 'TRK' });
   await pickSine(rt, SINE_HINT);
   await rt.ui.tap('RECORD', { until: DRAINED });
@@ -42,5 +52,8 @@ export async function programTrack(rt: TestRuntime, device: Device, track: numbe
   await rt.ui.tap('RECORD', { until: DRAINED });
   // the NOTE encoder of the TRIG page did not move the pitch of the machine: the byte is written
   const pattern = await word(rt.session, portAnchorAddress(device, FIRMWARE[device], PATTERN_PTR));
-  await rpc(rt.session, 'mem.cf.write', { addr: pattern + (track - 1) * TRACK_RECORD + TRACK_NOTE, hex: note.toString(16).padStart(2, '0') });
+  await rpc(rt.session, 'mem.cf.write', {
+    addr: pattern + (track - 1) * TRACK_RECORD + TRACK_NOTE,
+    hex: note.toString(16).padStart(2, '0'),
+  });
 }

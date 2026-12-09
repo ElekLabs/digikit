@@ -10,8 +10,8 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
-import { playBars, programTrack } from './song.ts';
-import { noteHz, toneLevel } from './tone.ts';
+import { playBars, programTrack } from '@digi/regression/runtime/sequencer-song.ts';
+import { noteHz, toneLevel } from '@digi/regression/runtime/tone-level.ts';
 
 /**
  * What only the audio shows: a track skipped through the sequencer service is silent, the others sound, and the unload of the module that skipped it gives the track back

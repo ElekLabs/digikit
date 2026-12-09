@@ -83,8 +83,10 @@ pub mod service_resource;
 pub mod service_use;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod services;
+pub mod shortcut_decl;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod size_cli;
+pub mod stock_keys;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod svccheck;
 pub mod syspkg;

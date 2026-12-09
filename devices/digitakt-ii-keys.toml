@@ -7,6 +7,10 @@ name = "trig"
 keys = ["TRIG 1", "TRIG 2", "TRIG 3", "TRIG 4", "TRIG 5", "TRIG 6", "TRIG 7", "TRIG 8", "TRIG 9", "TRIG 10", "TRIG 11", "TRIG 12", "TRIG 13", "TRIG 14", "TRIG 15", "TRIG 16"]
 
 [[group]]
+name = "track"   # the keys that select a track: the 16 trig keys
+keys = ["TRIG 1", "TRIG 2", "TRIG 3", "TRIG 4", "TRIG 5", "TRIG 6", "TRIG 7", "TRIG 8", "TRIG 9", "TRIG 10", "TRIG 11", "TRIG 12", "TRIG 13", "TRIG 14", "TRIG 15", "TRIG 16"]
+
+[[group]]
 name = "page"
 keys = ["TRIG", "SRC", "FLTR", "AMP", "FX", "MOD"]
 

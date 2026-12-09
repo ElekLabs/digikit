@@ -19,6 +19,7 @@
 //! A fault in `frame` reaches the stock exception handler: `fault::install` runs only from the UI loop, so no runtime handler is set yet.
 //! The boot counter stays armed until the stable period of the UI loop, so repeated failed boots end in safe mode (no module loads).
 use crate::dlog;
+use crate::module_call::ModuleCall;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 #[cfg(not(test))]
 use core::sync::atomic::{compiler_fence, Ordering};
@@ -287,9 +288,7 @@ pub unsafe fn ui_pass() {
     }
     write_volatile(addr_of_mut!(STATE), FINISHED);
     if let Some(done) = read_volatile(addr_of!(DONE)) {
-        let prev = dlog::enter_module(read_volatile(addr_of!(OWNER)), dlog::PHASE_CALLBACK);
-        done(read_volatile(addr_of!(CTX)));
-        dlog::leave_module(prev);
+        ModuleCall::run(read_volatile(addr_of!(OWNER)), dlog::PHASE_CALLBACK, || done(read_volatile(addr_of!(CTX))));
     }
 }
 

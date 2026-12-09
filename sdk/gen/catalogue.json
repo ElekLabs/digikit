@@ -570,12 +570,12 @@
           "dsp": null,
           "generic": false,
           "kind": 1,
-          "len": 68,
+          "len": 60,
           "name": "shortcut"
         }
       ],
       "service": "shortcuts",
-      "version": "0.10.5"
+      "version": "0.11.0"
     }
   ],
   "tables": [

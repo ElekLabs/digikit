@@ -141,6 +141,12 @@ Each layer owns one kind of thing. A piece of state belongs to a module when two
 
 Services that hold policy today are being moved toward this split as their code changes; the sequencer's mute is scaffolding for the relay proof (see `services/sequencer/src/lib.rs`).
 
+### Calling module code
+
+Services decide when and which module callback runs; only the runtime core enters module code. A service keeps a callback as a `ModuleCallback` (`runtime/core/abi/src/module_callback.rs`, in `dkrt-abi` so a neutral service crate can use it): `capture` takes the module that is running now as the owner (a builder call in `init`; outside module code it refuses), `ModuleCallback::of` names an owner the loader already knows (a record applied at load), and `call` goes through `CoreApi::call_module` and nothing else. The core (`ModuleCall` in `runtime/core/src/rs/src/module_call.rs`, one owner of enter, run and restore) sets the owner as the running source for the call and gives the earlier source back afterwards, so inside the callback `current_source()` is the module, a builder call that checks its handle against it is accepted, and a crash is blamed on the module. The core refuses an owner that is not loaded (`E_NOT_FOUND`, nothing runs). The runtime's own callback sites (jobs, io, intro, the log sink, init and fini) use the same `ModuleCall`.
+
+Callbacks run on a task, never from an interrupt hook: a hook only queues the call and the service's tick fires it (shortcuts: the key hook queues, the UI pass runs `on` and `off`). A service drops a module's queued calls and state in `detach`, before the module's image goes. A service never calls a module's function pointer itself.
+
 ### Choosing a site: relay, hook or table
 
 Record the execution context of each firmware site (task or interrupt) in `ports/fw` and in the finding that names it. Then:

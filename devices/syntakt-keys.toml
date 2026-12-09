@@ -8,7 +8,7 @@ name = "trig"
 keys = ["TRIG 1", "TRIG 2", "TRIG 3", "TRIG 4", "TRIG 5", "TRIG 6", "TRIG 7", "TRIG 8", "TRIG 9", "TRIG 10", "TRIG 11", "TRIG 12", "TRIG 13", "TRIG 14", "TRIG 15", "TRIG 16"]
 
 [[group]]
-name = "track_trig"   # the trig keys that select a track: there are 12 tracks
+name = "track"   # the trig keys that select a track: there are 12 tracks
 keys = ["TRIG 1", "TRIG 2", "TRIG 3", "TRIG 4", "TRIG 5", "TRIG 6", "TRIG 7", "TRIG 8", "TRIG 9", "TRIG 10", "TRIG 11", "TRIG 12"]
 
 [[group]]
@@ -312,7 +312,7 @@ mark = "O"
 
 [[combo]]
 hold = ["TRK"]
-press = "group:track_trig"
+press = "group:track"
 action = "select a track"
 context = "global"
 source = "fw"
@@ -329,7 +329,7 @@ evidence = "ParameterPageView::vfunc_17 at 0x4003b870 tests key_down(1) TRK with
 mark = "O"
 
 [[combo]]
-hold = ["TRK", "group:track_trig"]
+hold = ["TRK", "group:track"]
 press = "NO"
 action = "reload the track's sound from the last saved state"
 context = "global"

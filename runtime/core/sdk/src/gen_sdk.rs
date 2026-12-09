@@ -161,7 +161,7 @@ pub mod records {
     pub const KIND_SHORTCUT: u32 = 1;
     /// The `name_hash` of the service that owns `KIND_SHORTCUT`: a record head and a `KEYS` group name it with the kind.
     pub const SERVICE_SHORTCUT: u32 = 0xcc015000;
-    pub const LEN_SHORTCUT: u32 = 0x44;
+    pub const LEN_SHORTCUT: u32 = 0x3c;
     /// Every record kind, by service and number: (local kind, record length with its header, owning service).
     pub const KINDS: [(u32, u32, &str); 10] = [
         (KIND_EFFECT, LEN_EFFECT, "fx"),
@@ -645,6 +645,9 @@ pub mod api {
     /// The callback type `param_click_fn` of `[handle.callbacks]`.
     pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32);
 
+    /// The callback type `shortcuts_action_fn` of `[handle.callbacks]`.
+    pub type ShortcutsActionFn = unsafe extern "C" fn(arg: *mut u8, index: u32);
+
     /// The callback type `ui_action_fn` of `[handle.callbacks]`.
     pub type UiActionFn = unsafe extern "C" fn(arg: *mut u8, value: i32);
 
@@ -661,7 +664,7 @@ pub mod api {
     pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
     /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-    pub const IMPORT_NAMES: [&str; 145] = [
+    pub const IMPORT_NAMES: [&str; 146] = [
         "memcpy",
         "memset",
         "memcmp",
@@ -801,7 +804,8 @@ pub mod api {
         "dk_debug_heap",
         "dk_debug_setup",
         "dk_device_track_count",
-        "dk_shortcut_add",
+        "dk_shortcuts_open",
+        "dk_shortcuts_bind",
         "dk_sequencer_open",
         "dk_sequencer_skip_tracks",
         "dk_selected_track",
@@ -883,7 +887,7 @@ pub mod api {
     ];
 
     /// The imports a service file provides (`provided = true`): (service, import name), in order.
-    pub const PROVIDED: [(&str, &str); 36] = [
+    pub const PROVIDED: [(&str, &str); 37] = [
         ("project", "dk_project_current"),
         ("project", "dk_project_status"),
         ("project", "dk_project_list"),
@@ -917,7 +921,8 @@ pub mod api {
         ("samples", "dk_sample_pool_set"),
         ("samples", "dk_sample_pool_peaks"),
         ("samples", "dk_sample_pool_peaks_window"),
-        ("shortcuts", "dk_shortcut_add"),
+        ("shortcuts", "dk_shortcuts_open"),
+        ("shortcuts", "dk_shortcuts_bind"),
         ("sequencer", "dk_sequencer_open"),
         ("sequencer", "dk_sequencer_skip_tracks"),
     ];
@@ -1306,8 +1311,11 @@ pub mod api {
     /// `dk_device_track_count`: The tracks of the device (`[digikit] tracks` of its device file). 0 when the device file gives none. A module that draws or counts tracks takes the number from here and holds no literal.
     pub type DkDeviceTrackCountFn = unsafe extern "C" fn() -> u32;
 
-    /// `dk_shortcut_add`: Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>.
-    pub type DkShortcutAddFn = unsafe extern "C" fn(ctx: *mut u8, def: *const u8) -> i32;
+    /// `dk_shortcuts_open`: Open the shortcuts service for this module: `*out` is the module's handle (the same one every time), the result 0. Call it in `init`, then bind the module's actions with `dk_shortcuts_bind`. Returns DK_E_CONTEXT (`ctx` is not the context of the module whose `init` is running, or `init` is not running), DK_E_CONTRACT (null `out`) or DK_E_BUSY (the service is not running or is busy: call again); `*out` is untouched on an error. A module that opens the service needs it. See <dk/platform/shortcuts.h>.
+    pub type DkShortcutsOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;
+
+    /// `dk_shortcuts_bind`: Bind the callbacks of one action the module declares as `[[shortcut]]` in module.toml. `def` is the constant `patchkit gen` writes for the action in `build/gen/module_ids.h` (`DK_SHORTCUT_<ACTION>`: the action's id hash, its label, the hold key, the first key of the press range and its count). While the hold key is down, pressing a key of the range calls `on(arg, index)` (`index` 0 for a single key, 0 to n-1 within a group) and the press is not passed to the stock views; each further press of a key of the range while the hold key stays down calls `on` again after the `off` of the earlier press; releasing the pressed key or the hold key calls `off(arg, index)`. The hold key is never taken. `off` may be NULL. The binding's keys are the module's default; a later layer of the service may give the action other keys. A key the device lacks makes the binding inactive. A module has at most 4 bindings, all modules together as many as the device's `shortcut_bindings`. Returns 0, DK_E_FORMAT (null `def` or label, an action id hash 0, a label that is empty or has a character outside space to tilde, a key outside the key table, a hold key inside the press range, an empty range, no `on`, an action bound twice, or a second binding of the module whose hold key and press range overlap) or DK_E_DECL_FULL (more than 4 bindings in the module); the commit refuses the module for the first of these errors. DK_E_CONTRACT (`sc` is not a handle `dk_shortcuts_open` gave out in this `init`), DK_E_CONTEXT (the module that runs now is not the one `sc` belongs to, or `init` is not running) or DK_E_BUSY (the service is not running or is busy: call again) refuse the call without a record. A second module whose binding clashes (the same hold key, a shared press key) is loaded with its binding disabled and a SHORTCUT_CLASH log. See <dk/platform/shortcuts.h>.
+    pub type DkShortcutsBindFn = unsafe extern "C" fn(sc: *mut u8, def: *const u8, on: Option<ShortcutsActionFn>, off: Option<ShortcutsActionFn>, arg: *mut u8) -> i32;
 
     /// `dk_sequencer_open`: Open the sequencer service for this module: `*out` is the handle (the same one every time, also when every row is taken), the result 0. Returns DK_E_CONTEXT (`ctx` is not the context of the module that runs now), DK_E_CONTRACT (null `out`), DK_E_DECL_FULL (too many modules hold a handle) or DK_E_BUSY (the service is not running or is busy: call again); `*out` is untouched on an error. The handle belongs to the module: the service releases its claims when the module unloads. `since` is provisional until release.
     pub type DkSequencerOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;

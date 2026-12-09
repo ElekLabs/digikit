@@ -32,7 +32,7 @@
 #define DK_RECORD_LEN_NATIVE_PAGE_V2 152 /* with the 8-byte record header */
 #define DK_RECORD_SERVICE_SHORTCUT 0xcc015000u /* the service that owns the kind */
 #define DK_RECORD_KIND_SHORTCUT 1 /* not generic: a builder writes it */ /* local to the service */
-#define DK_RECORD_LEN_SHORTCUT 68 /* with the 8-byte record header */
+#define DK_RECORD_LEN_SHORTCUT 60 /* with the 8-byte record header */
 
 /* Declare one `lfo_shape` record: 80 bytes less its 8-byte header (dk_record_add with the service and the kind of the record). */
 static inline int32_t dk_lfo_shape_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)

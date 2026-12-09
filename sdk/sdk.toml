@@ -38,7 +38,7 @@ order = [
 ]
 
 [handle]
-types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_frame", "dk_page_event", "dk_shortcut_def"]
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_shortcuts", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_frame", "dk_page_event", "dk_shortcut_def"]
 services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large", "shortcuts"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 
@@ -64,6 +64,8 @@ io_step_fn = "i32 (void *arg)"
 io_done_fn = "void (void *arg, i32 status)"
 # One function for the runtime's helper task (`dk_helper_run`): it computes on its own memory, calls no import and does not wait.
 helper_fn = "void (void *arg)"
+# A shortcut action (`dk_shortcuts_bind`), in the UI task: `arg` is the pointer given to the bind call, `index` the place of the pressed key in the binding's press range (0 for a single key).
+shortcuts_action_fn = "void (void *arg, u32 index)"
 # A menu row action or change (`dk_ui_menu_add_action`, `dk_ui_menu_add_toggle`, `dk_ui_menu_add_value`), in the UI task: `arg` is the pointer the row was added with, `value` the
 # value the row was added with (an action) or the new value.
 ui_action_fn = "void (void *arg, i32 value)"
@@ -1521,14 +1523,24 @@ sig = "u32 ()"
 doc = "The tracks of the device (`[digikit] tracks` of its device file). 0 when the device file gives none. A module that draws or counts tracks takes the number from here and holds no literal."
 
 [[import]]
-name = "dk_shortcut_add"
+name = "dk_shortcuts_open"
 service = "shortcuts"
 provided = true
 wrapper = "builder"
-since = "0.10.5"
+since = "0.11.0"
 context = "init"
-sig = "i32 (dk_module_ctx *ctx, const dk_shortcut_def *def)"
-doc = "Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>."
+sig = "i32 (dk_module_ctx *ctx, dk_shortcuts **out)"
+doc = "Open the shortcuts service for this module: `*out` is the module's handle (the same one every time), the result 0. Call it in `init`, then bind the module's actions with `dk_shortcuts_bind`. Returns DK_E_CONTEXT (`ctx` is not the context of the module whose `init` is running, or `init` is not running), DK_E_CONTRACT (null `out`) or DK_E_BUSY (the service is not running or is busy: call again); `*out` is untouched on an error. A module that opens the service needs it. See <dk/platform/shortcuts.h>."
+
+[[import]]
+name = "dk_shortcuts_bind"
+service = "shortcuts"
+provided = true
+wrapper = "builder"
+since = "0.11.0"
+context = "init"
+sig = "i32 (dk_shortcuts *sc, const dk_shortcut_def *def, shortcuts_action_fn on, shortcuts_action_fn off, void *arg)"
+doc = "Bind the callbacks of one action the module declares as `[[shortcut]]` in module.toml. `def` is the constant `patchkit gen` writes for the action in `build/gen/module_ids.h` (`DK_SHORTCUT_<ACTION>`: the action's id hash, its label, the hold key, the first key of the press range and its count). While the hold key is down, pressing a key of the range calls `on(arg, index)` (`index` 0 for a single key, 0 to n-1 within a group) and the press is not passed to the stock views; each further press of a key of the range while the hold key stays down calls `on` again after the `off` of the earlier press; releasing the pressed key or the hold key calls `off(arg, index)`. The hold key is never taken. `off` may be NULL. The binding's keys are the module's default; a later layer of the service may give the action other keys. A key the device lacks makes the binding inactive. A module has at most 4 bindings, all modules together as many as the device's `shortcut_bindings`. Returns 0, DK_E_FORMAT (null `def` or label, an action id hash 0, a label that is empty or has a character outside space to tilde, a key outside the key table, a hold key inside the press range, an empty range, no `on`, an action bound twice, or a second binding of the module whose hold key and press range overlap) or DK_E_DECL_FULL (more than 4 bindings in the module); the commit refuses the module for the first of these errors. DK_E_CONTRACT (`sc` is not a handle `dk_shortcuts_open` gave out in this `init`), DK_E_CONTEXT (the module that runs now is not the one `sc` belongs to, or `init` is not running) or DK_E_BUSY (the service is not running or is busy: call again) refuse the call without a record. A second module whose binding clashes (the same hold key, a shared press key) is loaded with its binding disabled and a SHORTCUT_CLASH log. See <dk/platform/shortcuts.h>."
 
 [[import]]
 name = "dk_sequencer_open"

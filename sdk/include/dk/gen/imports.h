@@ -19,6 +19,7 @@ typedef struct dk_input dk_input;
 typedef struct dk_usb_bulk dk_usb_bulk;
 typedef struct dk_dsp_link dk_dsp_link;
 typedef struct dk_sequencer dk_sequencer;
+typedef struct dk_shortcuts dk_shortcuts;
 typedef struct dk_sdhc_large dk_sdhc_large;
 typedef struct dk_machine dk_machine;
 typedef struct dk_fx dk_fx;
@@ -41,6 +42,7 @@ typedef int32_t dk_job_step_fn(void *arg);
 typedef void dk_page_draw_fn(void *arg, const dk_page_frame *frame);
 typedef void dk_page_event_fn(void *arg, const dk_page_event *event);
 typedef void dk_param_click_fn(void *arg, uint32_t track);
+typedef void dk_shortcuts_action_fn(void *arg, uint32_t index);
 typedef void dk_ui_action_fn(void *arg, int32_t value);
 typedef void dk_ui_choice_fn(void *arg, int32_t index);
 typedef void dk_ui_confirm_fn(void *arg, int32_t yes);
@@ -462,8 +464,11 @@ uint32_t dk_sdhc_large_ctl(dk_sdhc_large *sl, uint32_t key, uint32_t val);
 
 /* ---- service shortcuts ---- */
 
-/* Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>. Context: init. Since runtime 0.10.5. */
-int32_t dk_shortcut_add(dk_module_ctx *ctx, const dk_shortcut_def *def);
+/* Open the shortcuts service for this module: `*out` is the module's handle (the same one every time), the result 0. Call it in `init`, then bind the module's actions with `dk_shortcuts_bind`. Returns DK_E_CONTEXT (`ctx` is not the context of the module whose `init` is running, or `init` is not running), DK_E_CONTRACT (null `out`) or DK_E_BUSY (the service is not running or is busy: call again); `*out` is untouched on an error. A module that opens the service needs it. See <dk/platform/shortcuts.h>. Context: init. Since runtime 0.11.0. */
+int32_t dk_shortcuts_open(dk_module_ctx *ctx, dk_shortcuts **out);
+
+/* Bind the callbacks of one action the module declares as `[[shortcut]]` in module.toml. `def` is the constant `patchkit gen` writes for the action in `build/gen/module_ids.h` (`DK_SHORTCUT_<ACTION>`: the action's id hash, its label, the hold key, the first key of the press range and its count). While the hold key is down, pressing a key of the range calls `on(arg, index)` (`index` 0 for a single key, 0 to n-1 within a group) and the press is not passed to the stock views; each further press of a key of the range while the hold key stays down calls `on` again after the `off` of the earlier press; releasing the pressed key or the hold key calls `off(arg, index)`. The hold key is never taken. `off` may be NULL. The binding's keys are the module's default; a later layer of the service may give the action other keys. A key the device lacks makes the binding inactive. A module has at most 4 bindings, all modules together as many as the device's `shortcut_bindings`. Returns 0, DK_E_FORMAT (null `def` or label, an action id hash 0, a label that is empty or has a character outside space to tilde, a key outside the key table, a hold key inside the press range, an empty range, no `on`, an action bound twice, or a second binding of the module whose hold key and press range overlap) or DK_E_DECL_FULL (more than 4 bindings in the module); the commit refuses the module for the first of these errors. DK_E_CONTRACT (`sc` is not a handle `dk_shortcuts_open` gave out in this `init`), DK_E_CONTEXT (the module that runs now is not the one `sc` belongs to, or `init` is not running) or DK_E_BUSY (the service is not running or is busy: call again) refuse the call without a record. A second module whose binding clashes (the same hold key, a shared press key) is loaded with its binding disabled and a SHORTCUT_CLASH log. See <dk/platform/shortcuts.h>. Context: init. Since runtime 0.11.0. */
+int32_t dk_shortcuts_bind(dk_shortcuts *sc, const dk_shortcut_def *def, dk_shortcuts_action_fn *on, dk_shortcuts_action_fn *off, void *arg);
 
 /* ---- service sequencer ---- */
 

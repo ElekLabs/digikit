@@ -265,7 +265,7 @@ pub const LEN_NATIVE_PAGE_V2: u32 = 0x98;
 pub const KIND_SHORTCUT: u32 = 1;
 /// The `name_hash` of the service that owns `KIND_SHORTCUT`: a record head and a `KEYS` group name it with the kind.
 pub const SERVICE_SHORTCUT: u32 = 0xcc015000;
-pub const LEN_SHORTCUT: u32 = 0x44;
+pub const LEN_SHORTCUT: u32 = 0x3c;
 /// Every record kind, by service and number: (local kind, record length with its header, owning service).
 pub const KINDS: [(u32, u32, &str); 10] = [
     (KIND_EFFECT, LEN_EFFECT, "fx"),

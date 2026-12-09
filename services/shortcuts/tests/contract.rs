@@ -1,11 +1,10 @@
 //! The service contract suite (`dkrt_test_support::contract`) for the shortcuts service on every profile. The call lists below stand for the shared fixture
-//! `tests/fixtures/modules/shortcut-demo`: its `init` makes one `dk_shortcut_add` call.
-use core::ffi::c_void;
+//! `tests/fixtures/modules/shortcut-demo`: its `init` makes one `dk_shortcuts_bind` call.
+use dkrt_abi::core_api::ModuleFn;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
 use dkrt_sdk::records::KINDS_SHORTCUTS;
-use dkrt_svc_shortcuts::bindings::Callback;
-use dkrt_svc_shortcuts::builder::ShortcutDef;
+use dkrt_svc_shortcuts::builder::{ShortcutDef, ShortcutKeys, DEF_DEVICES};
 
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
@@ -67,39 +66,49 @@ use dkrt_sdk::keys::{NO, TRK, YES};
 /// The suite loads a module at 0x4000 with an image of 0x4000 bytes.
 const BASE: usize = 0x4000;
 
-fn code(offset: usize) -> Option<Callback> {
+fn code(offset: usize) -> Option<ModuleFn> {
     // SAFETY: a fake address, only compared and stored
-    Some(unsafe { core::mem::transmute::<usize, Callback>(BASE + offset) })
+    Some(unsafe { core::mem::transmute::<usize, ModuleFn>(BASE + offset) })
 }
 
 fn shortcut(
     init: &mut Init,
-    id: &'static [u8],
+    action: u32,
     label: &'static [u8],
     keys: [u32; 2],
-    on: Option<Callback>,
+    on: Option<ModuleFn>,
     arg: usize,
 ) {
     let d = ShortcutDef {
-        id: id.as_ptr(),
+        action,
         label: label.as_ptr(),
-        keys,
-        on,
-        off: code(0x240),
-        arg: arg as *mut c_void,
+        keys: core::array::from_fn::<_, DEF_DEVICES, _>(|i| ShortcutKeys {
+            device: i as u32 + 1,
+            hold: keys[0],
+            press: keys[1],
+            count: 1,
+        }),
     };
-    // the builder call of the module's `init`, on the owner that the suite's driver started
+    // the builder calls of the module's `init`, on the owner that the suite's driver started
     let (core, ctx) = (init.core, init.ctx());
     subject::<Shortcuts, _>(|s| unsafe {
-        s.builder()
-            .add(core, ctx, &d as *const ShortcutDef as *const u8)
+        let mut handle: *mut u8 = core::ptr::null_mut();
+        assert_eq!(s.builder().open(core, ctx, &mut handle), 0);
+        s.builder().bind(
+            core,
+            handle,
+            &d as *const ShortcutDef as *const u8,
+            on,
+            code(0x240),
+            arg as *mut u8,
+        )
     });
 }
 
 fn a(init: &mut Init) {
     shortcut(
         init,
-        b"hint\0",
+        0x6869_6e74,
         b"TRACK NAME HINT\0",
         [TRK, YES],
         code(0x200),
@@ -107,13 +116,13 @@ fn a(init: &mut Init) {
     );
 }
 fn b(init: &mut Init) {
-    shortcut(init, b"other\0", b"OTHER\0", [TRK, NO], code(0x220), 0x20);
+    shortcut(init, 0x6f74_6865, b"OTHER\0", [TRK, NO], code(0x220), 0x20);
 }
 /// The keys of `a` with other texts and callbacks.
 fn a2(init: &mut Init) {
     shortcut(
         init,
-        b"hint2\0",
+        0x6869_6e32,
         b"ANOTHER HINT\0",
         [TRK, YES],
         code(0x280),
@@ -122,10 +131,10 @@ fn a2(init: &mut Init) {
 }
 /// No `on` callback: the commit refuses it.
 fn bad(init: &mut Init) {
-    shortcut(init, b"bad\0", b"BAD\0", [TRK, YES], None, 0);
+    shortcut(init, 0x6261_6400, b"BAD\0", [TRK, YES], None, 0);
 }
 
-/// The table: its size, and for each binding the owner, the keys, whether it is disabled, the first four characters of id and label, the argument and the callbacks.
+/// The table: its size, and for each binding the owner, the keys, whether it is disabled, the action hash, the first four characters of the label, the argument and the callbacks.
 fn table(_core: &FakeCore) -> Vec<u32> {
     subject::<Shortcuts, _>(|s| {
         let t = s.table();
@@ -134,14 +143,15 @@ fn table(_core: &FakeCore) -> Vec<u32> {
             if let Some(b) = t.get(i) {
                 v.extend([
                     u32::from(b.owner),
-                    u32::from(b.keys[0]),
-                    u32::from(b.keys[1]),
+                    u32::from(b.keys.hold()),
+                    u32::from(b.keys.press().first()),
+                    u32::from(b.keys.press().count()),
                     u32::from(b.disabled),
-                    u32::from_be_bytes([b.id[0], b.id[1], b.id[2], b.id[3]]),
+                    b.action,
                     u32::from_be_bytes([b.label[0], b.label[1], b.label[2], b.label[3]]),
-                    b.arg as usize as u32,
-                    b.on.map_or(0, |f| f as *const () as usize as u32),
-                    b.off.map_or(0, |f| f as *const () as usize as u32),
+                    b.on.map_or(0, |c| c.arg() as usize as u32),
+                    b.on.map_or(0, |c| c.address() as u32),
+                    b.off.map_or(0, |c| c.address() as u32),
                 ]);
             }
         }

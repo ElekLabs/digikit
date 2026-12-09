@@ -8,7 +8,7 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { servicePath } from '@digi/regression/runtime/service-files.ts';
-import { playBars } from './song.ts';
+import { playBars } from '@digi/regression/runtime/sequencer-song.ts';
 
 /**
  * The `sequencer` service on the device, on the devices whose port declares the builder's relay site (`devicesOf(portHasAnchor ...)`; the record leaves `devices` to the `ports` of the service module, which `patchkit port check` holds to the same

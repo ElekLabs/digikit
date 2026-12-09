@@ -41,6 +41,7 @@ pub mod link;
 pub mod log;
 pub mod mem;
 pub mod module;
+pub mod module_callback;
 pub mod package;
 pub mod package_platform;
 pub mod plan;

@@ -13,6 +13,7 @@
 //! the worker runs exactly one step per submit.
 //!
 //! Values `JOB_MORE` and `JOB_E_CANCELLED` must match sdk/include/dk/platform/job.h.
+use crate::module_call::ModuleCall;
 use crate::platform::PLATFORM;
 use core::ffi::c_void;
 #[cfg(not(test))]
@@ -189,9 +190,7 @@ unsafe fn deliver(job: Job, status: i32) {
     }
     if let Some(done) = job.done {
         if job.owner != 0 {
-            let prev = crate::dlog::enter_module(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK);
-            done(job.ctx, status);
-            crate::dlog::leave_module(prev);
+            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || done(job.ctx, status));
         } else {
             done(job.ctx, status);
         }

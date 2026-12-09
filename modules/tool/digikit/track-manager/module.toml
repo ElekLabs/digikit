@@ -16,7 +16,7 @@ conflicts = []
 "dn2-1.12" = "experimental"
 
 # A run-time module (`.dkm`), built from C. `init` loads the names (setting `names`), adds the SETTINGS row TRACK MANAGER (core/ui) and binds
-# [TRK]+[YES] (`dk_shortcut_add`: the shortcuts service is a need of the module through that import) to the hint strip. The logic in track_names.c and grid_cursor.c has host tests (tests/logic.test.ts).
+# [TRK]+[YES] (the action `hint` of [[shortcut]], bound with `dk_shortcuts_bind`: the shortcuts service is a need of the module through that import) to the hint strip. The logic in track_names.c and grid_cursor.c has host tests (tests/logic.test.ts).
 [[object]]
 path = "build/track-manager.dko.json"
 sources = [
@@ -28,6 +28,11 @@ sources = [
   "src/c/grid_cursor.c",
 ]
 place = "cf.expansion"
+
+[[shortcut]]
+action = "hint"
+label = "Track name hint"
+default = { hold = "TRK", press = "YES" }
 
 [workbench_preview]
 extra_services = ["shortcuts"]

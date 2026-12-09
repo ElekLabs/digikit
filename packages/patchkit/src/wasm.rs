@@ -552,9 +552,11 @@ pub unsafe extern "C" fn pk_workbench_files(dkmod: *const u8, dkmod_len: usize) 
 pub fn module_ids_text(manifest: &str, id: &str) -> Result<String> {
     let m = Module::from_parts_lenient(manifest, &|p| Err(Error(format!("no file {p}"))))?;
     let lib = Library { modules: vec![m] };
-    Ok(crate::modgen::module_ids(&lib, id)?
-        .map(|(_, text)| text)
-        .unwrap_or_default())
+    Ok(
+        crate::modgen::module_ids(&lib, id, &crate::stock_keys::StockKeys::embedded())?
+            .map(|(_, text)| text)
+            .unwrap_or_default(),
+    )
 }
 
 /// The generated `module_ids.h` of a manifest: the text is in `pk_plan_*` (empty: the module has none).

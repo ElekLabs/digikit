@@ -1,8 +1,8 @@
 # Shortcuts service: declared actions, key groups and rebinding
 
-Status: agreed with Em on 2026-12-08. First user of key groups: the track-solo module ([sequencer](sequencer.md)). Builds on [track-manager](track-manager.md), which introduced the service.
+Status: agreed with Em on 2026-12-08; milestone a built on the lane `seq-phase0` (sections 3, 4 and 4a). First user of key groups: the track-solo module ([sequencer](sequencer.md)). Builds on [track-manager](track-manager.md), which introduced the service.
 
-Marks: **[V]** read in code here, **[O]** open, **[P]** proposal.
+Marks: **[V]** read in code here or built and tested, **[O]** open, **[P]** proposal. Section 1 describes the service before milestone a (`dk_shortcut_add`).
 
 ## 1. Today
 
@@ -30,24 +30,39 @@ All facts below are read in the code of this branch **[V]**.
 - Outside shortcuts: a module with its own full-screen page gets keys while its page is shown (focus, so no clash). Raw `key_subscribers` rows are for services, not for content modules.
 - Everything is a module: shortcuts is itself a service module. The dependency is module to module, and the loader resolves it.
 
-## 3. Declared actions [P]
+## 3. Declared actions [V] (built in milestone a)
 
-A module declares its actions in `module.toml`. Patchkit packs them into the header like other declarations. The planner, the transfer panel and the workbench then see clashes before install. At run time the module binds callbacks by action id.
+A module declares its actions in `module.toml`. The module owns the action (id, label, callbacks); the shortcuts service owns the binding (which keys trigger it).
 
 ```toml
 [[shortcut]]
-id = "solo"                  # unique in the module
-label = "TRACK SOLO"
-keys = ["TRK", "TRIG*"]      # hold TRK, press any key of the group TRIG*
+action = "solo"
+label = "Solo track"
+default = { hold = "NO", press = "group:track" }
 ```
 
-The key names and the group syntax are open. `dk_shortcut_add` stays for the callbacks (bind by id) until the declaration form replaces the record path.
+- Patchkit (`packages/patchkit/src/shortcut_decl.rs`, `ShortcutDecls`) checks the declaration when it loads the manifest: at most 4 actions, a unique action id (lower-case letters, digits, `-`, `_`), a label of 1 to 23 printable characters, a hold key and a press that is a key or `group:<name>`. `patchkit gen` then resolves the press on each device the module's `ports` name and refuses, per device, a group that is unknown or has non-consecutive keys, a hold key inside the press range, and two actions that share a hold key and a press key. The range may differ between devices (`group:track` is 16 keys on DT2 and DN2 and 12 on Syntakt); the constant carries one entry for each.
+- Key labels are the logical key names of `[keys] order` in `sdk/sdk.toml` (`NO`, `TRK`, `TRIG1`; spaces and case do not matter, `TRIG` is the page key). Groups are the `[[group]]` tables of the device's keys file; every device has `track` (the 16 trig keys on DT2 and DN2, the 12 track trig keys on Syntakt).
+- `patchkit gen` writes one constant per action into the module's generated header, the way `module_ids.h` already carries machine and record ids: `DK_SHORTCUT_SOLO`, a `dk_shortcut_def`: the hash of the action id, the label and up to four `dk_shortcut_keys` entries, one per target device: the id the runtime reports for the device (`[digikit] id`), the hold key, the first press key and the press count. At bind the service picks the entry of the device it runs on (`BindingLayers::module_default`, the one place that does). A device with no entry gets no binding: the call returns 0 and the module loads, as for a key the device lacks (`lacks_key`); nothing is recorded, so `Q_LIST` does not show it. The `.dkm` header table has no new entry: the header is for file format and module info.
+- At run time the module opens the service and binds callbacks: `dk_shortcuts_open(ctx, &sc)`, then `dk_shortcuts_bind(sc, &DK_SHORTCUT_SOLO, on, off, arg)`. The callbacks are `dk_shortcuts_action_fn`, `void (void *arg, uint32_t index)`: `index` is 0 for a single key and 0 to n-1 within a group, for `on` and `off` alike. The handle is the module's (a bind from another module's code is refused, `E_CONTEXT`); a busy owner is `E_BUSY`. Every code is in `sdk/sdk.toml`. This replaced `dk_shortcut_add` (a clean break; the shortcuts surface went from 0.10.5 to 0.11.0).
+- The `shortcut` record is now: action hash, label (24 bytes), hold key, first press key, press count, `on`, `off`, `arg` (60 bytes with its header).
 
-## 4. Key groups
+## 4. Key groups [V] (built in milestone a)
 
-A binding whose second key is a group. The first group is the 16 track/trig keys. The callback gets the index of the key pressed.
+A binding's press is a range of logical keys: the first key and a count (`KeyRange`, `runtime/core/sdk/src/key_range.rs`: `single`, `contains(key) -> Option<index>`, `overlaps`, `is_valid`; the one range rule the binding table, the record rule and the tests share). A single key is a range of 1.
 
-The track-solo module needs this: hold a key, press any track key. One pair per binding with 4 bindings per module (section 1) cannot express it. Key groups are built in the first sequencer milestone ([sequencer](sequencer.md)).
+- While the hold key stays down, each press of a key in the range calls `on` again with its index, after the `off` of the earlier press (every `on` has its `off`). `off` runs when the pressed key or the hold key is released. The hold key is never swallowed; presses in the range are, as the second key was.
+- A group binding counts as 1 toward `bindings` and the limits of 4 per module and 16 in total.
+- Clash: the same hold key and overlapping press ranges (`KeyPair::clashes`, the one clash rule). The first owner wins; the other module loads with the binding disabled and a `SHORTCUT_CLASH` log, as before.
+
+## 4a. Layers [V] for the first layer, [P] for the rest
+
+The service resolves a binding through an ordered list of layers (`BindingLayers::resolve(action, default) -> KeyPair`; the module default itself is chosen for the device by `module_default(device_id, entries)`, `services/shortcuts/src/binding_layers.rs`); the first layer with an answer wins. Milestone a has one layer, the module default. Device overrides (section 5) and an exported layer are further layers in the same list; resolution stays in that one owner.
+
+**Later, design only:**
+
+- *Layer export:* the service exposes its resolved layers, so another module can supply a layer (for example per-project bindings) without owning the key table.
+- *Project shortcuts bridge:* a small module that reads the project's settings overlay and offers its overrides as a layer, so a project can carry its own bindings. The project service's overlay covers module settings only today (section 5); the bridge is not planned until a project needs it.
 
 ## 5. Overrides as settings [P]
 
@@ -72,7 +87,7 @@ The track-solo module needs this: hold a key, press any track key. One pair per 
 
 | Step | Content |
 | --- | --- |
-| a | With sequencer milestone 1: `devices/<device>-keys.toml` for DT2, DN2 and Syntakt (at least the global combinations), key groups, and `[[shortcut]]` declarations checked against the stock list. The track-solo module's default keys are chosen against it. |
+| a | **Built** with sequencer milestone 1: `devices/<device>-keys.toml` for DT2, DN2 and Syntakt, key groups (`track` on every device), `[[shortcut]]` declarations (section 3), `dk_shortcuts_open` and `dk_shortcuts_bind`, `BindingLayers` with the module default. At pack time patchkit reads the keys files (`StockKeys`, `packages/patchkit/src/stock_keys.rs`) and warns for each declared default that takes a stock combination: hard for a `global` one, soft for a `page:` or `mode:` one (a warning, never an error). The track-solo module's default (hold NO, press `group:track`) takes none. |
 | b | Overrides as settings, and the device SHORTCUTS list with clash and stock marks and rebinding. |
 | c | The workbench list and the plan-time clash and stock warnings. |
 | d | The page and mode combinations completed and checked on the firmware. |

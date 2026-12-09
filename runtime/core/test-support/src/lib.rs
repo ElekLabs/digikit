@@ -16,7 +16,7 @@ mod settle_backing;
 mod storage;
 mod subject;
 use core::cell::{Cell, RefCell};
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::core_api::{CoreApi, ModuleFn};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
@@ -63,6 +63,11 @@ pub enum ServiceCall {
     JobCancel {
         owner: u8,
         id: u32,
+    },
+    /// `CoreApi::call_module`: the module callback ran as `owner`.
+    CallModule {
+        owner: u8,
+        index: u32,
     },
     Set {
         slot: Slot,
@@ -210,7 +215,10 @@ pub struct FakeCore {
     pub selection_adds: RefCell<Vec<Vec<u8>>>,
     pub selection_result: Cell<i32>,
     /// The loaded content modules (`CoreApi::module_name` and `module_path`): (id, path), each NUL terminated, by record. Empty: `module_name` answers `name` and no module has a path.
+    /// An entry with an empty id is an unloaded record (`unload_module`); `CoreApi::call_module` runs only a callback of a loaded one.
     pub loaded: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
+    /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
+    generations: RefCell<Vec<u16>>,
     /// The store files `CoreApi::store_find` searches, by path.
     pub store_files: RefCell<Vec<Vec<u8>>>,
     jobs: RefCell<Vec<FakeJob>>,
@@ -223,6 +231,30 @@ pub struct FakeCore {
 const ROWS_INFO_WORDS: usize = 256;
 
 impl FakeCore {
+    /// A file with the name `id` is loaded into record `owner - 1`, as the loader does: the record's load generation changes, so a callback captured from an earlier file is stale.
+    pub fn load_module(&self, owner: u8, id: &[u8]) {
+        let at = usize::from(owner) - 1;
+        let mut loaded = self.loaded.borrow_mut();
+        let mut generations = self.generations.borrow_mut();
+        if loaded.len() <= at {
+            loaded.resize(at + 1, (Vec::new(), Vec::new()));
+        }
+        if generations.len() <= at {
+            generations.resize(at + 1, 0);
+        }
+        let mut name = id.to_vec();
+        name.push(0);
+        loaded[at] = (name, vec![0]);
+        generations[at] = generations[at].wrapping_add(1);
+    }
+
+    /// The module in record `owner - 1` is unloaded: its callbacks are refused.
+    pub fn unload_module(&self, owner: u8) {
+        if let Some(entry) = self.loaded.borrow_mut().get_mut(usize::from(owner) - 1) {
+            *entry = (Vec::new(), Vec::new());
+        }
+    }
+
     /// The module at selection index `at` provides these keys of the local record kind `kind` of `service` (`CoreApi::keys_of`).
     pub fn set_keys(&self, at: u32, service: u32, kind: u32, keys: &[u32]) {
         let mut k = self.keys.borrow_mut();
@@ -339,6 +371,7 @@ impl FakeCore {
             selection_adds: RefCell::new(Vec::new()),
             selection_result: Cell::new(0),
             loaded: RefCell::new(Vec::new()),
+            generations: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
             jobs: RefCell::new(Vec::new()),
             next_job: Cell::new(0),
@@ -766,6 +799,35 @@ impl CoreApi for FakeCore {
     }
     fn current_source(&self) -> u8 {
         self.source.get()
+    }
+    fn load_generation(&self, owner: u8) -> u16 {
+        let at = usize::from(owner).wrapping_sub(1);
+        self.generations.borrow().get(at).copied().unwrap_or(0)
+    }
+    /// As the core does: refused (`E_NOT_FOUND`, nothing runs) for an owner that is not loaded or holds a file of another generation; otherwise runs the callback with `source`
+    /// set to `owner` and restores it after.
+    unsafe fn call_module(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: ModuleFn,
+        arg: *mut u8,
+        index: u32,
+    ) -> i32 {
+        let at = usize::from(owner).wrapping_sub(1);
+        let loaded = self
+            .loaded
+            .borrow()
+            .get(at)
+            .is_some_and(|(id, _)| !id.is_empty());
+        if !loaded || self.load_generation(owner) != generation {
+            return dkrt_sdk::E_NOT_FOUND;
+        }
+        self.rec(ServiceCall::CallModule { owner, index });
+        let prev = self.source.replace(owner);
+        f(arg, index);
+        self.source.set(prev);
+        dkrt_sdk::OK
     }
     unsafe fn job_post(
         &self,

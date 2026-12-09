@@ -52,6 +52,17 @@ pub(crate) unsafe fn call_fini(idx: usize, f: unsafe extern "C" fn(*const Ctx), 
     (table().dlog.call_fini)(idx as u32, f, ctx)
 }
 
+/// Run the callback `f(arg, index)` of the module in record `idx` with that module as the source (the resident's `ModuleCall`).
+#[inline(always)]
+pub(crate) unsafe fn call_module(
+    idx: usize,
+    f: dkrt_abi::core_api::ModuleFn,
+    arg: *mut u8,
+    index: u32,
+) {
+    (table().dlog.call_module)(idx as u32, f, arg, index)
+}
+
 #[inline(always)]
 pub(crate) unsafe fn release_sinks(idx: usize) {
     (table().dlog.release_sinks)(idx as u32)

@@ -22,7 +22,7 @@
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
     "runtime/core/sdk/Cargo.toml",
-    "runtime/core/sdk/src/{command,result_text,sel,sel_tail,sticky}.rs",
+    "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky}.rs",
     "runtime/platform/ui/host/**"
   ],
   "areas": {
@@ -85,14 +85,14 @@
     },
     "services": {
       "globs": [
-        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
-        "runtime/core/src/rs/src/package/{handlers,provider_rows,host_dir}/**",
+        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
+        "runtime/core/src/rs/src/package/{handlers,provider_rows,host_dir,module_scope}/**",
         "runtime/core/src/rs/src/{hooks,host_dir}.rs",
         "runtime/core/src/rs/src/{hooks,host_dir}/**",
         "runtime/core/svc-rt/**",
         "runtime/core/abi/src/provider.rs",
         "runtime/core/abi/src/provider/**",
-        "runtime/core/abi/src/{service,service_table,core_api,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir}.rs",
+        "runtime/core/abi/src/{service,service_table,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir}.rs",
         "runtime/core/abi/src/site_frame/**",
         "runtime/core/abi/src/host_dir/**",
         "runtime/core/abi/src/service_table/**",
@@ -138,7 +138,7 @@
     },
     "boot": {
       "globs": [
-        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,dlog,fault,tick,report,selection,module_entries}.rs",
+        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,dlog,module_call,fault,tick,report,selection,module_entries}.rs",
         "runtime/core/src/rs/src/{boot,module_entries}/**",
         "runtime/core/src/rs/src/selection/**",
         "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health}/**",
