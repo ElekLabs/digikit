@@ -57,7 +57,5 @@ runtimeTests(
     expect(poolOf(after, 'machines.types')?.used, 'the machine row of the module exists: the machines service is up').toBeGreaterThan(0);
     await session.expectNoFault('live load that starts a service');
   },
-  // `patchSet: 'device'` is forced: link refuses the emulator set's image (it carries core/sample-pool, which widens the DSPI2 wire; the extension is the DSP's own answer).
-  // That drops the sample pool (widened-wire reply) from this run; the test loads a machine with a DSP part and reads no sample data.
-  { dsp: 'link', patchSet: 'device' },
+  { dsp: 'link' },
 );
