@@ -54,6 +54,15 @@ pub unsafe extern "C" fn dk_fx_page_add_param(
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_fx_param_set_glyph(prm: *mut u8, glyph: *const u8) {
+    crate::DK_SVC_OWNER.with(|owner| {
+        owner
+            .builder()
+            .param_glyph(&ImportCore, prm, glyph as usize as u32)
+    });
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_fx_set_routes(fx: *mut u8, allowed: u32, def: u32) {
     crate::DK_SVC_OWNER.with(|owner| owner.builder().fx_routes(&ImportCore, fx, allowed, def));
 }

@@ -29,6 +29,26 @@ need_sharc = pytest.mark.skipif(
 )
 
 
+def _has_recorded_matches(src: str, dst: str) -> bool:
+    """True when the dst image's database holds cfmatch rows from src (written by
+    `tools.coldfire.cfmatch run`, a local analysis artifact a clean checkout lacks)."""
+    try:
+        db = fw.CF(dst).db
+        return bool(
+            db.execute(
+                "SELECT 1 FROM matches WHERE src_image=? LIMIT 1", (src + "-emac",)
+            ).fetchone()
+        )
+    except Exception:
+        return False
+
+
+need_cfmatch = pytest.mark.skipif(
+    not os.path.exists(CF_DB) or not _has_recorded_matches("dt2-1.16", "dt2-1.17"),
+    reason="no recorded cfmatch rows dt2-1.16 -> dt2-1.17 (tools.coldfire.cfmatch run)",
+)
+
+
 def test_capped_adds_tail():
     assert fw.capped(["a", "b", "c"], 2) == "a\nb\n... 1 more (--max N, 0 = all)"
     assert fw.capped(["a", "b"], 0) == "a\nb"
@@ -169,8 +189,13 @@ def test_search_and_sql_and_cap():
 
 @pytest.mark.integration
 @need_cf
-def test_path_and_port():
+def test_path():
     assert "hops" in run("path", "0x400caff0", "0x40001928")
+
+
+@pytest.mark.integration
+@need_cfmatch
+def test_port():
     assert "401be1be" in run(
         "port", "0x401bdee2", "--from", "dt2-1.16", "--to", "dt2-1.17"
     )

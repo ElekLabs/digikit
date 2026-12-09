@@ -24,6 +24,7 @@ typedef struct dk_fx dk_fx;
 typedef struct dk_page dk_page;
 typedef struct dk_param dk_param;
 typedef struct dk_page_frame dk_page_frame;
+typedef struct dk_glyph dk_glyph;
 typedef struct dk_page_event dk_page_event;
 typedef struct dk_shortcut_def dk_shortcut_def;
 
@@ -239,229 +240,238 @@ uint32_t dk_debug_speed_flags(uint32_t clear, uint32_t set);
 
 /* ---- service samples ---- */
 
-/* Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then. Context: init. Since runtime 0.8.3. */
+/* Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then. Context: init. Since samples 0.8.3. */
 int32_t dk_sample_pool_open(dk_module_ctx *ctx, dk_sample_pool **out);
 
-/* Add a stereo-capable sample file to the pool (copies the path, no file IO here). Returns the pool index 0..15: the first free entry, or the entry that already holds this path. DK_E_POOL when all 16 are in use; DK_E_SEL_PATH for an empty or too long path. See <dk/sample/pool.h>. Context: ui. Since runtime 0.8.3. */
+/* Add a stereo-capable sample file to the pool (copies the path, no file IO here). Returns the pool index 0..15: the first free entry, or the entry that already holds this path. DK_E_POOL when all 16 are in use; DK_E_SEL_PATH for an empty or too long path. See <dk/sample/pool.h>. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_add(dk_sample_pool *p, const char *path);
 
-/* Close the entry's generation, drop its reference and set it UNUSED, a hole in the pool. Returns 0 or a negative error. Context: ui. Since runtime 0.8.3. */
+/* Close the entry's generation, drop its reference and set it UNUSED, a hole in the pool. Returns 0 or a negative error. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_clear(dk_sample_pool *p, uint32_t index);
 
-/* DK_SAMPLE_UNUSED, QUEUED, LOADING, READY, or a negative error; an error is sticky until the entry is added again or cleared. Context: ui. Since runtime 0.8.3. */
+/* DK_SAMPLE_UNUSED, QUEUED, LOADING, READY, or a negative error; an error is sticky until the entry is added again or cleared. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_status(dk_sample_pool *p, uint32_t index);
 
-/* Copy a 16-byte dk_sample_info (frames, rate, channels, token) of a READY entry; otherwise a negative error and `out` is untouched. Context: ui. Since runtime 0.8.3. */
+/* Copy a 16-byte dk_sample_info (frames, rate, channels, token) of a READY entry; otherwise a negative error and `out` is untouched. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_info(dk_sample_pool *p, uint32_t index, void *out);
 
-/* Copy the root-relative path of the entry into `buf` and return its length without the NUL. `cap` too small: DK_E_SEL_PATH and `buf` is untouched. Context: ui. Since runtime 0.8.3. */
+/* Copy the root-relative path of the entry into `buf` and return its length without the NUL. `cap` too small: DK_E_SEL_PATH and `buf` is untouched. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_path(dk_sample_pool *p, uint32_t index, char *buf, uint32_t cap);
 
-/* Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error. Context: ui. Since runtime 0.8.3. */
+/* Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_set(dk_sample_pool *p, uint32_t index, const char *path);
 
-/* Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal. Context: ui. Since runtime 0.8.3. */
+/* Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t index, uint32_t token, void *out, uint32_t capacity);
 
-/* Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback. Context: ui. Since runtime 0.8.3. */
+/* Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_peaks_window(dk_sample_pool *p, uint32_t index, uint32_t token, uint32_t first, uint32_t frames, uint32_t columns, void *out, uint32_t capacity);
 
 /* ---- service machines ---- */
 
-/* Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>. Context: ui. Since runtime 0.8.2. */
+/* Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>. Context: ui. Since machines 0.10.0. */
 int32_t dk_machine_param_get(uint32_t track, uint32_t word);
 
-/* Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD. Context: ui. Since runtime 0.8.2. */
+/* Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD. Context: ui. Since machines 0.10.0. */
 int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
 
-/* Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns. Context: init. Since runtime 0.8.2. */
+/* Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns. Context: init. Since machines 0.10.0. */
 dk_machine *dk_machine_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
 
-/* Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error). Context: init. Since runtime 0.8.2. */
+/* Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error). Context: init. Since machines 0.10.0. */
 dk_page *dk_machine_add_page(dk_machine *m, const char *name, const char *short_name);
 
-/* Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error). Context: init. Since runtime 0.8.2. */
+/* Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error). Context: init. Since machines 0.10.0. */
 dk_param *dk_machine_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t def);
 
-/* Set the range of a machine parameter (default 0 to 127). Context: init. Since runtime 0.8.2. */
+/* Set the range of a machine parameter (default 0 to 127). Context: init. Since machines 0.10.0. */
 void dk_machine_param_set_range(dk_param *prm, uint32_t min, uint32_t max);
 
-/* Set the glyph of a machine parameter (DK_GLYPH_*); its range must fit the glyph, or the commit refuses the module. Context: init. Since runtime 0.8.2. */
-void dk_machine_param_set_glyph(dk_param *prm, uint32_t glyph);
+/* Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. Context: init. Since machines 0.10.0. */
+void dk_machine_param_set_row(dk_param *prm, uint32_t row);
 
-/* Latch the parameter at note_on (machines 0.8.2). Context: init. Since runtime 0.8.2. */
+/* Draw `glyph` (a `dk_glyph_<family>_<name>` of <dk_glyphs.h>) in the parameter's cell in place of the stock knob; the glyph's frame follows the parameter's value. The text, the value and the highlight stay stock. A parameter with no glyph keeps the stock knob. Context: init. Since machines 0.10.0. */
+void dk_machine_param_set_glyph(dk_param *prm, const dk_glyph *glyph);
+
+/* Latch the parameter at note_on (machines 0.8.2). Context: init. Since machines 0.10.0. */
 void dk_machine_param_set_latched(dk_param *prm);
 
-/* Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page. Context: init. Since runtime 0.8.2. */
+/* Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page. Context: init. Since machines 0.10.0. */
 void dk_machine_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
 
-/* Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`. Context: init. Since runtime 0.8.2. */
+/* The fx service registers the glyph of an effect parameter code with the machines service, which owns the one glyph table and blit (a null glyph removes the entry). Not for modules. Context: ui. Since machines 0.10.0. */
+void dk_machine_glyph_set(uint32_t code, const dk_glyph *glyph, int32_t min, int32_t max);
+
+/* Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`. Context: init. Since machines 0.10.0. */
 void dk_machine_page_set_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *draw, dk_page_event_fn *event, void *arg);
 
-/* On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7). Context: init. Since runtime 0.8.2. */
+/* On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7). Context: init. Since machines 0.10.0. */
 void dk_machine_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
 
-/* On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback. Context: init. Since runtime 0.8.2. */
+/* On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback. Context: init. Since machines 0.10.0. */
 void dk_machine_page_bind_local(dk_page *p, uint32_t local, uint32_t slot);
 
 /* ---- service fx ---- */
 
-/* Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name, `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a placeholder on an error, reported at commit). Context: init. Since runtime 0.9.0. */
+/* Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name, `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a placeholder on an error, reported at commit). Context: init. Since fx 0.10.0. */
 dk_fx *dk_fx_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
 
-/* Add the effect's page: `name` is its title, `short_name` its tab label (3 characters at most). Returns the page handle (a placeholder on an error). Context: init. Since runtime 0.9.0. */
+/* Add the effect's page: `name` is its title, `short_name` its tab label (3 characters at most). Returns the page handle (a placeholder on an error). Context: init. Since fx 0.10.0. */
 dk_page *dk_fx_add_page(dk_fx *fx, const char *name, const char *short_name);
 
-/* Add an effect parameter on the next knob of the page. `kind` is DK_PERCENT or DK_BIPOLAR (the display); `min`, `max` and `def` are in the parameter's unit. Returns the parameter handle (a placeholder on an error). Context: init. Since runtime 0.9.0. */
+/* Draw `glyph` in the effect parameter's cell in place of the stock knob, as dk_machine_param_set_glyph does for a machine parameter. Context: init. Since fx 0.10.0. */
+void dk_fx_param_set_glyph(dk_param *prm, const dk_glyph *glyph);
+
+/* Add an effect parameter on the next knob of the page. `kind` is DK_PERCENT or DK_BIPOLAR (the display); `min`, `max` and `def` are in the parameter's unit. Returns the parameter handle (a placeholder on an error). Context: init. Since fx 0.10.0. */
 dk_param *dk_fx_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t kind, float min, float max, float def);
 
-/* Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one. Context: init. Since runtime 0.9.0. */
+/* Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one. Context: init. Since fx 0.10.0. */
 void dk_fx_set_routes(dk_fx *fx, uint32_t allowed, uint32_t def);
 
-/* Set the default of the effect's MIX knob, 0 to 127 (127 when this is not called). Context: init. Since runtime 0.9.0. */
+/* Set the default of the effect's MIX knob, 0 to 127 (127 when this is not called). Context: init. Since fx 0.10.0. */
 void dk_fx_set_mix(dk_fx *fx, uint32_t def);
 
 /* ---- service project ---- */
 
-/* The current project: its slot (0 to 127) in `*slot` and its name, as the firmware lists it (16 bytes, zero padded), in `name`. DK_E_NOT_FOUND when there is no current project (nothing is written then). A module that calls it needs the `project` service (a hard need, as every provided import); a module that only keeps settings calls nothing: its settings are per project while the service is loaded, and it does not need the service. Context: ui. Since runtime 0.13.6. */
+/* The current project: its slot (0 to 127) in `*slot` and its name, as the firmware lists it (16 bytes, zero padded), in `name`. DK_E_NOT_FOUND when there is no current project (nothing is written then). A module that calls it needs the `project` service (a hard need, as every provided import); a module that only keeps settings calls nothing: its settings are per project while the service is loaded, and it does not need the service. Context: ui. Since project 0.13.6. */
 int32_t dk_project_current(uint32_t *slot, uint8_t *name);
 
-/* The state of the project service as bits: bit 0 a `.dkp` file is loaded for the current project, bit 1 the data has changes the file does not hold (written at the next successful stock save), bit 2 a write was deferred after 30 s of a busy store, bit 3 a file of the slot was not used (a stamp, device, version or crc mismatch). Context: ui. Since runtime 0.13.6. */
+/* The state of the project service as bits: bit 0 a `.dkp` file is loaded for the current project, bit 1 the data has changes the file does not hold (written at the next successful stock save), bit 2 a write was deferred after 30 s of a busy store, bit 3 a file of the slot was not used (a stamp, device, version or crc mismatch). Context: ui. Since project 0.13.6. */
 uint32_t dk_project_status(void);
 
-/* The firmware's projects from slot `first_slot` upward into `out`, an array of `max` `dk_project_entry` (19 bytes: slot, flags, name length, 16 name bytes; <dk/platform/project.h>): the number written, at most `max`, empty slots skipped; call again with the last slot + 1 for the next page (the last slot is 127). The flags are DK_PROJECT_CURRENT, DK_PROJECT_DATA (a `.dkp` file of the slot is in the store) and DK_PROJECT_DATA_UNKNOWN (the first listing of the store folder has not ended: bit 1 is not known yet). No card access. Context: ui. Since runtime 0.13.5. */
+/* The firmware's projects from slot `first_slot` upward into `out`, an array of `max` `dk_project_entry` (19 bytes: slot, flags, name length, 16 name bytes; <dk/platform/project.h>): the number written, at most `max`, empty slots skipped; call again with the last slot + 1 for the next page (the last slot is 127). The flags are DK_PROJECT_CURRENT, DK_PROJECT_DATA (a `.dkp` file of the slot is in the store) and DK_PROJECT_DATA_UNKNOWN (the first listing of the store folder has not ended: bit 1 is not known yet). No card access. Context: ui. Since project 0.13.5. */
 int32_t dk_project_list(uint32_t first_slot, void *out, uint32_t max);
 
-/* The summary of project `slot` into `out`, a `dk_project_summary` (name, save stamp, write counter, the module list with each module's id, store hash, number of settings entries and state; <dk/platform/project.h>). The current project is answered at once (0). For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until the read ended; then 0, or DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. The service keeps one summary: a call for another slot replaces it, and a change of the slot's file drops it. A module's state is DK_PROJECT_MODULE_LOADED or DK_PROJECT_MODULE_UNKNOWN (the card is not looked at). DK_E_RANGE for a null `out`. Context: ui. Since runtime 0.13.5. */
+/* The summary of project `slot` into `out`, a `dk_project_summary` (name, save stamp, write counter, the module list with each module's id, store hash, number of settings entries and state; <dk/platform/project.h>). The current project is answered at once (0). For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until the read ended; then 0, or DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. The service keeps one summary: a call for another slot replaces it, and a change of the slot's file drops it. A module's state is DK_PROJECT_MODULE_LOADED or DK_PROJECT_MODULE_UNKNOWN (the card is not looked at). DK_E_RANGE for a null `out`. Context: ui. Since project 0.13.5. */
 int32_t dk_project_get(uint32_t slot, void *out);
 
-/* The modules of project `slot`'s module list from entry `start` (0 for the first) into `out`, an array of `max` `dk_project_module` (40 bytes: id, store hash, number of settings entries, state; <dk/platform/project.h>): the number written, 0 at or past the end of the list. The list has no cap: `dk_project_get` holds its first 8 modules, `dk_project_summary.module_total` says how many there are, and this call gives them all, in the same order. Continue at `start` plus the number written until 0. The current project answers at once from its live image. For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until it ended; one read keeps at most 4 modules, so a page of another project can be shorter than `max`, and a call for another start reads the file again. DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. DK_E_RANGE for a null `out` or a `max` of 0. Context: ui. Since runtime 0.13.7. */
+/* The modules of project `slot`'s module list from entry `start` (0 for the first) into `out`, an array of `max` `dk_project_module` (40 bytes: id, store hash, number of settings entries, state; <dk/platform/project.h>): the number written, 0 at or past the end of the list. The list has no cap: `dk_project_get` holds its first 8 modules, `dk_project_summary.module_total` says how many there are, and this call gives them all, in the same order. Continue at `start` plus the number written until 0. The current project answers at once from its live image. For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until it ended; one read keeps at most 4 modules, so a page of another project can be shorter than `max`, and a call for another start reads the file again. DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. DK_E_RANGE for a null `out` or a `max` of 0. Context: ui. Since project 0.13.7. */
 int32_t dk_project_modules(uint32_t slot, uint32_t start, void *out, uint32_t max);
 
-/* The saved settings of module `module_id` (`id_len` bytes, `<author>/<name>`, 1 to 31) in project `slot`, from entry `cursor` (0 for the first) into `out`, an array of `max` `dk_project_setting` (116 bytes: key without the module's prefix, full value length, the first 64 value bytes; <dk/platform/project.h>): the number written. `*next` (may be NULL) is the cursor of the next page, 0 when the module has no more entries. `version` is the write counter of the project (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read the summary again). The current project answers at once from its live image. For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until it ended; one read keeps at most 4 entries, so a page of another project can be shorter than `max` (continue with `*next`), and a call for another module or cursor reads the file again. DK_E_NOT_FOUND when the slot has no usable file, the firmware lists none or the project's module list does not hold the module. DK_E_RANGE for a null `module_id` or `out`, a `max` of 0 or an id of 0 or over 31 bytes. Context: ui. Since runtime 0.13.6. */
+/* The saved settings of module `module_id` (`id_len` bytes, `<author>/<name>`, 1 to 31) in project `slot`, from entry `cursor` (0 for the first) into `out`, an array of `max` `dk_project_setting` (116 bytes: key without the module's prefix, full value length, the first 64 value bytes; <dk/platform/project.h>): the number written. `*next` (may be NULL) is the cursor of the next page, 0 when the module has no more entries. `version` is the write counter of the project (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read the summary again). The current project answers at once from its live image. For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until it ended; one read keeps at most 4 entries, so a page of another project can be shorter than `max` (continue with `*next`), and a call for another module or cursor reads the file again. DK_E_NOT_FOUND when the slot has no usable file, the firmware lists none or the project's module list does not hold the module. DK_E_RANGE for a null `module_id` or `out`, a `max` of 0 or an id of 0 or over 31 bytes. Context: ui. Since project 0.13.6. */
 int32_t dk_project_settings(uint32_t slot, const uint8_t *module_id, uint32_t id_len, uint32_t version, uint32_t cursor, void *out, uint32_t max, uint32_t *next);
 
-/* The raw `.dkp` bytes of project `slot` from byte `offset` into `out` (`max` bytes at most): the number written, 0 at or past the end. `*total` (may be NULL) is the length of the whole file image. `version` is the write counter of the project (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read the summary again). Every project, the open one too, is read from its `.dkp` on the card: the first call queues the read and returns DK_E_AGAIN, as does every call until it ended (the file of the open project holds its last save, not unsaved changes). One read keeps a window of at most 4096 bytes of the file, so a call can write less than `max` (continue at `offset` plus the number written); a call inside the window reads nothing again, a call for an offset outside it reads the file again. The settings and summary of the same slot share the read. DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. DK_E_RANGE for a null `out` or a `max` of 0. Context: ui. Since runtime 0.13.6. */
+/* The raw `.dkp` bytes of project `slot` from byte `offset` into `out` (`max` bytes at most): the number written, 0 at or past the end. `*total` (may be NULL) is the length of the whole file image. `version` is the write counter of the project (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read the summary again). Every project, the open one too, is read from its `.dkp` on the card: the first call queues the read and returns DK_E_AGAIN, as does every call until it ended (the file of the open project holds its last save, not unsaved changes). One read keeps a window of at most 4096 bytes of the file, so a call can write less than `max` (continue at `offset` plus the number written); a call inside the window reads nothing again, a call for an offset outside it reads the file again. The settings and summary of the same slot share the read. DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. DK_E_RANGE for a null `out` or a `max` of 0. Context: ui. Since project 0.13.6. */
 int32_t dk_project_read(uint32_t slot, uint32_t version, uint32_t offset, uint8_t *out, uint32_t max, uint32_t *total);
 
 /* ---- service ui ---- */
 
-/* A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory). Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
+/* A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory). Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
 int32_t dk_ui_confirm(dk_ui *ui, const char *title, const char *text, dk_ui_confirm_fn *done, void *arg);
 
-/* A short message on the main screen that goes away by itself. 0 when shown, a negative code when not. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
+/* A short message on the main screen that goes away by itself. 0 when shown, a negative code when not. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
 int32_t dk_ui_toast(dk_ui *ui, const char *text);
 
-/* Call `fn(arg)` about every `period_ms` in the UI task (period 0 removes the timer of the pair `fn`, `arg`). 0 when set or removed, a negative code when it cannot be (table full). Rules in <dk/platform/ui.h>. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
+/* Call `fn(arg)` about every `period_ms` in the UI task (period 0 removes the timer of the pair `fn`, `arg`). 0 when set or removed, a negative code when it cannot be (table full). Rules in <dk/platform/ui.h>. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
 int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms);
 
-/* Add a row `text` at the end of the SETTINGS list; `open(arg)` runs on YES. The row goes away when the module unloads. 0 when added, DK_E_CONTRACT (no text or open) or DK_E_NOMEM (no room). Rules in <dk/platform/ui.h>. Context: init. Since runtime 0.10.5. Needs core/ui: without it the import binds to a stub that returns -1. */
+/* Add a row `text` at the end of the SETTINGS list; `open(arg)` runs on YES. The row goes away when the module unloads. 0 when added, DK_E_CONTRACT (no text or open) or DK_E_NOMEM (no room). Rules in <dk/platform/ui.h>. Context: init. Since ui 0.10.5. Needs core/ui: without it the import binds to a stub that returns -1. */
 int32_t dk_ui_settings_row(dk_ui *ui, const char *text, dk_ui_settings_open_fn *open, void *arg);
 
-/* Close a screen opened with `dk_ui_view_open`. A handle that is closed already does nothing. Context: ui. Since runtime 0.10.5. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Close a screen opened with `dk_ui_view_open`. A handle that is closed already does nothing. Context: ui. Since ui 0.10.5. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_view_close(dk_ui_view *view);
 
-/* Open the UI service: `*out` is the handle, the result 0. Without core/ui the result is DK_E_MISSING and `*out` is untouched. Context: init. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Open the UI service: `*out` is the handle, the result 0. Without core/ui the result is DK_E_MISSING and `*out` is untouched. Context: init. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_ui_open(dk_module_ctx *ctx, dk_ui **out);
 
-/* Fill and show a menu on top of the current view; negative when it cannot be. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Fill and show a menu on top of the current view; negative when it cannot be. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_ui_menu_open(dk_ui_menu *m);
 
-/* Close a menu. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Close a menu. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_menu_close(dk_ui_menu *m);
 
-/* Put the cursor of a menu or list on a row (clamped); call before dk_ui_menu_open to start on the current choice. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Put the cursor of a menu or list on a row (clamped); call before dk_ui_menu_open to start on the current choice. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_menu_select(dk_ui_menu *m, int32_t row);
 
-/* Fill an open menu again. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Fill an open menu again. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_menu_refresh(dk_ui_menu *m);
 
-/* 1 when the menu is open. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that returns 0. */
+/* 1 when the menu is open. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns 0. */
 int32_t dk_ui_menu_is_open(const dk_ui_menu *m);
 
-/* Add a row of text without an action. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Add a row of text without an action. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_menu_add_text(dk_ui_menu *m, const char *text);
 
-/* Add a row that runs `run(arg, value)` on YES. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Add a row that runs `run(arg, value)` on YES. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_menu_add_action(dk_ui_menu *m, const char *text, dk_ui_action_fn *run, void *arg, int32_t value);
 
-/* Add a row that opens another menu. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Add a row that opens another menu. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_menu_add_submenu(dk_ui_menu *m, const char *text, dk_ui_menu *sub);
 
-/* Add an ON/OFF row. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Add an ON/OFF row. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_menu_add_toggle(dk_ui_menu *m, const char *text, int32_t *value, dk_ui_action_fn *changed, void *arg);
 
-/* Add a number row changed by the encoder. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Add a number row changed by the encoder. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_menu_add_value(dk_ui_menu *m, const char *text, int32_t *value, int32_t min, int32_t max, dk_ui_action_fn *changed, void *arg);
 
-/* Set the check mark of a list row. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/* Set the check mark of a list row. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
 void dk_ui_menu_check(dk_ui_menu *list, int32_t row, int32_t on);
 
-/* 1 when the list row is checked. Context: ui. Since runtime 0.7.0. Needs core/ui: without it the import binds to a stub that returns 0. */
+/* 1 when the list row is checked. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns 0. */
 int32_t dk_ui_menu_checked(const dk_ui_menu *list, int32_t row);
 
 /* ---- service input ---- */
 
-/* Open the panel input service: `*out` is the handle, the result 0. Without core/input the result is DK_E_MISSING and `*out` is untouched. Context: init. Since runtime 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Open the panel input service: `*out` is the handle, the result 0. Without core/input the result is DK_E_MISSING and `*out` is untouched. Context: init. Since input 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_input_open(dk_module_ctx *ctx, dk_input **out);
 
-/* Press or release a panel key. See <dk/platform/input.h>. Context: ui. Since runtime 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Press or release a panel key. See <dk/platform/input.h>. Context: ui. Since input 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_input_key(dk_input *inp, uint32_t code, uint32_t down);
 
-/* Turn an encoder by `delta`. Context: ui. Since runtime 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Turn an encoder by `delta`. Context: ui. Since input 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_input_turn(dk_input *inp, uint32_t encoder, int32_t delta);
 
 /* ---- service usb_bulk ---- */
 
-/* Open the USB bulk service: `*out` is the handle, the result 0. Without core/usb-bulk the result is DK_E_MISSING and `*out` is untouched. See <dk/platform/usb_bulk.h>. Context: init. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Open the USB bulk service: `*out` is the handle, the result 0. Without core/usb-bulk the result is DK_E_MISSING and `*out` is untouched. See <dk/platform/usb_bulk.h>. Context: init. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_usb_bulk_open(dk_module_ctx *ctx, dk_usb_bulk **out);
 
-/* Add the vendor bulk interface (interface 2, EP2 OUT and IN, 512-byte packets) to the USB MIDI configuration, as usb_bulk_enable did. `io_id` is the I/O job that the service wakes when a receive buffer is full. Call it until it returns 0. Another job gets DK_E_BUSY (one owner). Context: any. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Add the vendor bulk interface (interface 2, EP2 OUT and IN, 512-byte packets) to the USB MIDI configuration, as usb_bulk_enable did. `io_id` is the I/O job that the service wakes when a receive buffer is full. Call it until it returns 0. Another job gets DK_E_BUSY (one owner). Context: any. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_usb_bulk_enable(dk_usb_bulk *ub, int32_t io_id);
 
-/* The job that called dk_usb_bulk_enable goes away (call it in fini): the service stops waking it and another job may enable the interface. 0, or DK_E_STATE for another job. Context: any. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
+/* The job that called dk_usb_bulk_enable goes away (call it in fini): the service stops waking it and another job may enable the interface. 0, or DK_E_STATE for another job. Context: any. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_usb_bulk_disable(dk_usb_bulk *ub, int32_t io_id);
 
-/* The next full receive buffer, in arrival order: 1 and `*buf`, `*len` set (the buffer is yours until dk_usb_bulk_release), or 0 when none is full. Never blocks. Context: any. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
+/* The next full receive buffer, in arrival order: 1 and `*buf`, `*len` set (the buffer is yours until dk_usb_bulk_release), or 0 when none is full. Never blocks. Context: any. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_usb_bulk_take(dk_usb_bulk *ub, void **buf, uint32_t *len);
 
-/* Give a buffer from dk_usb_bulk_take back: it is queued for the next transfer. 0, or DK_E_STATE for a pointer that is not a taken buffer. Context: any. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Give a buffer from dk_usb_bulk_take back: it is queued for the next transfer. 0, or DK_E_STATE for a pointer that is not a taken buffer. Context: any. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_usb_bulk_release(dk_usb_bulk *ub, void *buf);
 
-/* Send `len` bytes (1 to 16384) to the host on EP2 IN. The bytes are copied. 0, DK_E_BUSY when both send slots are in flight (the job is woken when one completes), DK_E_AGAIN when nothing is in flight and the engine refused, or another status. Context: any. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Send `len` bytes (1 to 16384) to the host on EP2 IN. The bytes are copied. 0, DK_E_BUSY when both send slots are in flight (the job is woken when one completes), DK_E_AGAIN when nothing is in flight and the engine refused, or another status. Context: any. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_usb_bulk_send(dk_usb_bulk *ub, const void *buf, uint32_t len);
 
-/* State word: bit 0 enabled, bit 1 connected (the host configured interface 2), bit 2 wrong mode (the active USB port has no bulk route: not USB MIDI mode, and not USB AUDIO/MIDI with core/usb-bulk-audio; read live), bit 3 never set (take-over removed), bit 6 out only (USB AUDIO/MIDI with core/usb-bulk-audio is the active port: bulk OUT only, dk_usb_bulk_send returns E_STATE; read live), bits 8..15 receive buffers full, bits 16..23 send slots in flight. 0 without core/usb-bulk. Context: any. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns 0. */
+/* State word: bit 0 enabled, bit 1 connected (the host configured interface 2), bit 2 wrong mode (the active USB port has no bulk route: not USB MIDI mode, and not USB AUDIO/MIDI with core/usb-bulk-audio; read live), bit 3 never set (take-over removed), bit 6 out only (USB AUDIO/MIDI with core/usb-bulk-audio is the active port: bulk OUT only, dk_usb_bulk_send returns E_STATE; read live), bits 8..15 receive buffers full, bits 16..23 send slots in flight. 0 without core/usb-bulk. Context: any. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns 0. */
 uint32_t dk_usb_bulk_state(dk_usb_bulk *ub);
 
-/* Removed: always returns DK_USB_BULK_E_STATE (the USB take-over no longer exists; the bulk OUT interface works in USB AUDIO/MIDI without it). Kept so that the import table does not change. Context: any. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Removed: always returns DK_USB_BULK_E_STATE (the USB take-over no longer exists; the bulk OUT interface works in USB AUDIO/MIDI without it). Kept so that the import table does not change. Context: any. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_usb_bulk_takeover(dk_usb_bulk *ub);
 
-/* Removed: always returns DK_USB_BULK_E_STATE (the USB take-over no longer exists). Kept so that the import table does not change. Context: any. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Removed: always returns DK_USB_BULK_E_STATE (the USB take-over no longer exists). Kept so that the import table does not change. Context: any. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_usb_bulk_giveback(dk_usb_bulk *ub);
 
-/* The receive ring of the service. `set` 0 or 1 sets the run-time ring switch (bit 1 of the usb-fast switch mask; default 1: a ring of up to 60 slots of 16 KiB, queued to the controller by the interrupt while the job writes the card; 0: the old 8 slots); a negative `set` only reads. The switch is read when the buffers are allocated (the next take-over or enable) and at every queueing. Returns the result word read with the DK_USB_BULK_RING_* macros of <dk/platform/usb_bulk.h>: the switch in bit 0, bit 1 always set (the service has the ring) and, in bits 8..15, the receive window in frames of 64 KiB that the live buffers take before the controller NAKs (0: none live, or the old window of 2). 0 without core/usb-bulk or when the adapter has no ring: the old behaviour. Context: any. Since runtime 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns 0. */
+/* The receive ring of the service. `set` 0 or 1 sets the run-time ring switch (bit 1 of the usb-fast switch mask; default 1: a ring of up to 60 slots of 16 KiB, queued to the controller by the interrupt while the job writes the card; 0: the old 8 slots); a negative `set` only reads. The switch is read when the buffers are allocated (the next take-over or enable) and at every queueing. Returns the result word read with the DK_USB_BULK_RING_* macros of <dk/platform/usb_bulk.h>: the switch in bit 0, bit 1 always set (the service has the ring) and, in bits 8..15, the receive window in frames of 64 KiB that the live buffers take before the controller NAKs (0: none live, or the old window of 2). 0 without core/usb-bulk or when the adapter has no ring: the old behaviour. Context: any. Since usb_bulk 0.7.0. Needs core/usb-bulk: without it the import binds to a stub that returns 0. */
 int32_t dk_usb_bulk_ring(dk_usb_bulk *ub, int32_t set);
 
 /* ---- service dsp_link ---- */
 
-/* Open the DSP link service: `*out` is the handle, the result 0. Without core/dsp-link the result is DK_E_MISSING and `*out` is untouched. Context: init. Since runtime 0.7.0. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Open the DSP link service: `*out` is the handle, the result 0. Without core/dsp-link the result is DK_E_MISSING and `*out` is untouched. Context: init. Since dsp_link 0.7.0. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_dsp_link_open(dk_module_ctx *ctx, dk_dsp_link **out);
 
-/* Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`, called every block in the block interrupt with the copy of the previous DSP reply record. Keep it short; clear it in fini. See <dk/platform/dsp_link.h>. Context: ui. Since runtime 0.7.0. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`, called every block in the block interrupt with the copy of the previous DSP reply record. Keep it short; clear it in fini. See <dk/platform/dsp_link.h>. Context: ui. Since dsp_link 0.7.0. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_dsp_link_set_tick(dk_dsp_link *dl, uint8_t *cb);
 
 /* ---- service sdhc_large ---- */
 
-/* Open the large card command service: `*out` is the handle, the result 0. Without core/sdhc-large the result is DK_E_MISSING and `*out` is untouched; `dk_sdhc_large_ctl` then returns 0, so a caller can go on without it. Context: init. Since runtime 0.7.0. Needs core/sdhc-large: without it the import binds to a stub that returns DK_E_MISSING. */
+/* Open the large card command service: `*out` is the handle, the result 0. Without core/sdhc-large the result is DK_E_MISSING and `*out` is untouched; `dk_sdhc_large_ctl` then returns 0, so a caller can go on without it. Context: init. Since sdhc_large 0.7.0. Needs core/sdhc-large: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_sdhc_large_open(dk_module_ctx *ctx, dk_sdhc_large **out);
 
-/* core/sdhc-large: the firmware's eMMC block write and read run a transfer as one card command of up to 1022 blocks (511 KiB) instead of 64 KiB pieces when its buffer lies inside the range the runtime sets, is 16-byte aligned and its length is a multiple of 512, while the switch is on. Key 0 is the switch (val 0 off, 1 on, another value changes nothing; returns the old value; RAM only, 1 at every boot). Key 1 reads a counter (val 0 calls of the firmware's block write, 1 of them with the raised limit, 2 calls of the block read, 3 of them with the raised limit; a transfer that the firmware splits counts one call per piece). Other keys return 0. 0 without the module. See <dk/platform/sdhc_large.h>. Context: any. Since runtime 0.7.0. Needs core/sdhc-large: without it the import binds to a stub that returns 0. */
+/* core/sdhc-large: the firmware's eMMC block write and read run a transfer as one card command of up to 1022 blocks (511 KiB) instead of 64 KiB pieces when its buffer lies inside the range the runtime sets, is 16-byte aligned and its length is a multiple of 512, while the switch is on. Key 0 is the switch (val 0 off, 1 on, another value changes nothing; returns the old value; RAM only, 1 at every boot). Key 1 reads a counter (val 0 calls of the firmware's block write, 1 of them with the raised limit, 2 calls of the block read, 3 of them with the raised limit; a transfer that the firmware splits counts one call per piece). Other keys return 0. 0 without the module. See <dk/platform/sdhc_large.h>. Context: any. Since sdhc_large 0.7.0. Needs core/sdhc-large: without it the import binds to a stub that returns 0. */
 uint32_t dk_sdhc_large_ctl(dk_sdhc_large *sl, uint32_t key, uint32_t val);
 
 /* ---- service shortcuts ---- */
 
-/* Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>. Context: init. Since runtime 0.10.5. */
+/* Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>. Context: init. Since shortcuts 0.10.5. */
 int32_t dk_shortcut_add(dk_module_ctx *ctx, const dk_shortcut_def *def);
 
 #endif /* DK_GEN_IMPORTS_H */

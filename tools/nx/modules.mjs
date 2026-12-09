@@ -185,7 +185,7 @@ export const createNodesV2 = [
           coreManifests,
         );
       if (devices.length && packable.has(m.id))
-        targets.pack = packTarget(ctx.workspaceRoot, byId, m, devices, coreBuilds.has(m.id));
+        targets.pack = packTarget(ctx.workspaceRoot, byId, m, devices, coreBuilds.has(m.id), coreBuilds);
       // The merge gate's static checks run `lint`: it carries the generated-file check of a module with a Workbench declaration.
       const hasQueries =
         existsSync(join(ctx.workspaceRoot, root, 'workbench')) &&

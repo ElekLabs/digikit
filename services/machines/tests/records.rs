@@ -355,6 +355,38 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
 }
 
 #[test]
+fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = core();
+    let mut owner = Box::new(Machines::new());
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
+        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+    ]);
+    let mut args = dkrt_svc_machines::build::ApplyArgs {
+        click: [0; 32],
+        native: [0; 8],
+        glyph: [0; limits::PARAM_ROWS],
+    };
+    args.glyph[1] = 0x7000; // the second record of the file
+    owner.builder().set_args_for_test(args);
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    let g = owner.glyphs();
+    assert_eq!(
+        g.find(P_DYN0),
+        None,
+        "the first parameter has none: the stock knob"
+    );
+    let e = g
+        .find(P_DYN0 + 1)
+        .expect("the second parameter has a glyph");
+    assert_eq!((e.glyph, e.min, e.max), (0x7000, -64, 63));
+    // the module goes: no entry may point into its image
+    Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
+    assert!(owner.glyphs().is_empty());
+}
+
+#[test]
 fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothing() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();

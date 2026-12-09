@@ -662,7 +662,7 @@ pub mod api {
     pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
     /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-    pub const IMPORT_NAMES: [&str; 143] = [
+    pub const IMPORT_NAMES: [&str; 146] = [
         "memcpy",
         "memset",
         "memcmp",
@@ -741,11 +741,14 @@ pub mod api {
         "dk_machine_add_page",
         "dk_fx_add_page",
         "dk_machine_page_add_param",
+        "dk_fx_param_set_glyph",
         "dk_fx_page_add_param",
         "dk_machine_param_set_range",
+        "dk_machine_param_set_row",
         "dk_machine_param_set_glyph",
         "dk_machine_param_set_latched",
         "dk_machine_param_on_click",
+        "dk_machine_glyph_set",
         "dk_machine_page_set_canvas",
         "dk_machine_page_bind",
         "dk_machine_page_bind_local",
@@ -882,7 +885,7 @@ pub mod api {
     ];
 
     /// The imports a service file provides (`provided = true`): (service, import name), in order.
-    pub const PROVIDED: [(&str, &str); 34] = [
+    pub const PROVIDED: [(&str, &str); 37] = [
         ("project", "dk_project_current"),
         ("project", "dk_project_status"),
         ("project", "dk_project_list"),
@@ -897,11 +900,14 @@ pub mod api {
         ("machines", "dk_machine_add_page"),
         ("fx", "dk_fx_add_page"),
         ("machines", "dk_machine_page_add_param"),
+        ("fx", "dk_fx_param_set_glyph"),
         ("fx", "dk_fx_page_add_param"),
         ("machines", "dk_machine_param_set_range"),
+        ("machines", "dk_machine_param_set_row"),
         ("machines", "dk_machine_param_set_glyph"),
         ("machines", "dk_machine_param_set_latched"),
         ("machines", "dk_machine_param_on_click"),
+        ("machines", "dk_machine_glyph_set"),
         ("machines", "dk_machine_page_set_canvas"),
         ("machines", "dk_machine_page_bind"),
         ("machines", "dk_machine_page_bind_local"),
@@ -1120,20 +1126,29 @@ pub mod api {
     /// `dk_machine_page_add_param`: Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error).
     pub type DkMachinePageAddParamFn = unsafe extern "C" fn(p: *mut u8, name: *const u8, short_name: *const u8, def: u32) -> *mut u8;
 
+    /// `dk_fx_param_set_glyph`: Draw `glyph` in the effect parameter's cell in place of the stock knob, as dk_machine_param_set_glyph does for a machine parameter.
+    pub type DkFxParamSetGlyphFn = unsafe extern "C" fn(prm: *mut u8, glyph: *const u8);
+
     /// `dk_fx_page_add_param`: Add an effect parameter on the next knob of the page. `kind` is DK_PERCENT or DK_BIPOLAR (the display); `min`, `max` and `def` are in the parameter's unit. Returns the parameter handle (a placeholder on an error).
     pub type DkFxPageAddParamFn = unsafe extern "C" fn(p: *mut u8, name: *const u8, short_name: *const u8, kind: u32, min: f32, max: f32, def: f32) -> *mut u8;
 
     /// `dk_machine_param_set_range`: Set the range of a machine parameter (default 0 to 127).
     pub type DkMachineParamSetRangeFn = unsafe extern "C" fn(prm: *mut u8, min: u32, max: u32);
 
-    /// `dk_machine_param_set_glyph`: Set the glyph of a machine parameter (DK_GLYPH_*); its range must fit the glyph, or the commit refuses the module.
-    pub type DkMachineParamSetGlyphFn = unsafe extern "C" fn(prm: *mut u8, glyph: u32);
+    /// `dk_machine_param_set_row`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module.
+    pub type DkMachineParamSetRowFn = unsafe extern "C" fn(prm: *mut u8, row: u32);
+
+    /// `dk_machine_param_set_glyph`: Draw `glyph` (a `dk_glyph_<family>_<name>` of <dk_glyphs.h>) in the parameter's cell in place of the stock knob; the glyph's frame follows the parameter's value. The text, the value and the highlight stay stock. A parameter with no glyph keeps the stock knob.
+    pub type DkMachineParamSetGlyphFn = unsafe extern "C" fn(prm: *mut u8, glyph: *const u8);
 
     /// `dk_machine_param_set_latched`: Latch the parameter at note_on (machines 0.8.2).
     pub type DkMachineParamSetLatchedFn = unsafe extern "C" fn(prm: *mut u8);
 
     /// `dk_machine_param_on_click`: Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page.
     pub type DkMachineParamOnClickFn = unsafe extern "C" fn(prm: *mut u8, r#fn: Option<ParamClickFn>, arg: *mut u8);
+
+    /// `dk_machine_glyph_set`: The fx service registers the glyph of an effect parameter code with the machines service, which owns the one glyph table and blit (a null glyph removes the entry). Not for modules.
+    pub type DkMachineGlyphSetFn = unsafe extern "C" fn(code: u32, glyph: *const u8, min: i32, max: i32);
 
     /// `dk_machine_page_set_canvas`: Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`.
     pub type DkMachinePageSetCanvasFn = unsafe extern "C" fn(p: *mut u8, flags: u32, draw: Option<PageDrawFn>, event: Option<PageEventFn>, arg: *mut u8);

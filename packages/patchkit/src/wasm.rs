@@ -6,7 +6,7 @@
 //! (The gallery's build step, `apps/web/scripts/gen-modules.mjs` `buildModuleData`, makes it from `ports/` and the committed module roots.)
 
 use crate::apply;
-use crate::error::{Error, Result, sha256_hex};
+use crate::error::{Error, Result, hex, sha256_hex};
 use crate::module::{Library, Module};
 use crate::port::Registry;
 use crate::typed::Models;
@@ -229,6 +229,22 @@ pub unsafe extern "C" fn pk_apply(
     };
     let ids = String::from_utf8_lossy(ids).to_string();
     set(apply_bundle(fw, bundle, &ids))
+}
+
+/// System package installation actions as JSON in `pk_plan_*`, or a refusal in `pk_err_*`.
+#[unsafe(no_mangle)]
+pub extern "C" fn pk_system_package_plan(
+    repair: i32,
+    module_support: i32,
+    verified_package_on_card: i32,
+) -> i32 {
+    set(crate::syspkg::install_plan(
+        repair != 0,
+        module_support != 0,
+        verified_package_on_card != 0,
+    )
+    .map_err(|e| err!("{e}"))
+    .and_then(|actions| Ok((vec![], serde_json::to_string(actions)?))))
 }
 
 /// Identify an image; the JSON is in `pk_plan_*`.
@@ -545,6 +561,54 @@ pub fn workbench_files(dkmod: &[u8]) -> Result<String> {
 pub unsafe extern "C" fn pk_workbench_files(dkmod: *const u8, dkmod_len: usize) -> i32 {
     let dkmod = unsafe { slice(dkmod, dkmod_len) };
     set(workbench_files(dkmod).map(|t| (vec![], t)))
+}
+
+/// What a module's sources take from the glyph data (`build::glyphs::uses_of_files`) as JSON `{includes: bool, names: [text]}`, from the JSON
+/// `{path below the module folder: text}` of its C and assembly files.
+pub fn glyph_uses(files: &str) -> Result<String> {
+    let files: BTreeMap<String, String> =
+        serde_json::from_str(files).map_err(|e| Error(format!("glyph uses: {e}")))?;
+    let files: Vec<(String, String)> = files.into_iter().collect();
+    let u = crate::build::glyphs::uses_of_files(&files);
+    Ok(serde_json::json!({ "includes": u.includes, "names": u.names }).to_string())
+}
+
+/// The glyph uses of the files in the range (`glyph_uses`): the JSON is in `pk_plan_*`.
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_glyph_uses(files: *const u8, files_len: usize) -> i32 {
+    let files = unsafe { slice(files, files_len) };
+    set(std::str::from_utf8(files)
+        .map_err(|e| Error(format!("glyph uses: not UTF-8: {e}")))
+        .and_then(glyph_uses)
+        .map(|t| (vec![], t)))
+}
+
+/// The glyph data of a build as JSON `{files: {name: text}, digest: hex}`, from the glyph JSON `glyphs.mjs json --module DIR` prints
+/// (`build::glyphs`). The page writes the files into the module's include folder (`dk_glyphs.h`) and compiles `dk_glyphs.c` with the module's
+/// first C object. Without this call a module that includes `dk_glyphs.h` fails to compile with "no such file".
+pub fn glyph_files(json: &str) -> Result<String> {
+    let g = crate::build::glyphs::generate(json)?;
+    Ok(serde_json::json!({
+        "files": g.files.iter().cloned().collect::<BTreeMap<_, _>>(),
+        "digest": hex(&g.digest),
+    })
+    .to_string())
+}
+
+/// The glyph data for the glyph JSON in the range (`glyph_files`): the JSON is in `pk_plan_*`.
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_glyph_files(json: *const u8, json_len: usize) -> i32 {
+    let json = unsafe { slice(json, json_len) };
+    set(std::str::from_utf8(json)
+        .map_err(|e| Error(format!("glyph JSON is not UTF-8: {e}")))
+        .and_then(glyph_files)
+        .map(|t| (vec![], t)))
 }
 
 /// `build/gen/module_ids.h` of a module.toml (what `patchkit gen` writes before the build; empty when the module declares no machines, effects or

@@ -1,6 +1,6 @@
 [module]
 id = "digikit/pluck"
-version = "0.1.0"
+version = "0.1.1"
 name = "PLUCK"
 category = "machines"
 type = "machine"

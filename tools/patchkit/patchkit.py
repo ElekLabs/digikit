@@ -48,7 +48,8 @@ _BUILT: Path | None = None
 
 def binary(build: bool = True) -> Path:
     """The patchkit binary to run: an immutable copy (tools/devtools/stablebin.py), never cargo's own
-    `release/patchkit`, which every `cargo build` rewrites (a process that execs it meanwhile can hang)."""
+    `release/patchkit`, which every `cargo build` rewrites (a process that execs it meanwhile can hang).
+    `build=False` returns the dist/patchkit/patchkit of `patchkit:cli` without building."""
     global _BUILT
     from tools.devtools import stablebin
 
@@ -56,8 +57,12 @@ def binary(build: bool = True) -> Path:
     exe = target / "release" / "patchkit"
     if build and _BUILT is not None:
         return _BUILT
-    if not build and not exe.is_file():
-        return exe
+    if not build:
+        # The built CLI of the Nx target patchkit:cli (or the one PATCHKIT_BIN names): never a
+        # cargo side product, so a caller declares that target as its dependency.
+        return Path(
+            os.environ.get("PATCHKIT_BIN") or ROOT / "dist" / "patchkit" / "patchkit"
+        )
     with stablebin.build_lock(target):
         if build:
             r = subprocess.run(

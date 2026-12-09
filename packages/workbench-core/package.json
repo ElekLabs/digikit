@@ -15,6 +15,7 @@
     "@bjorn3/browser_wasi_shim": "0.4.2",
     "@digi/control-client": "workspace:*",
     "@digi/devices": "workspace:*",
+    "@digi/dkglyph": "workspace:*",
     "@digi/dk-session": "workspace:*",
     "@digi/dkbs": "workspace:*",
     "@digi/module-ui": "workspace:*",

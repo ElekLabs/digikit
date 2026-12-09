@@ -47,10 +47,12 @@ pub struct CParam {
     pub min: i32,
     pub max: i32,
     pub def: i32,
-    pub glyph: u32,
+    pub row: u32,
     pub latched: bool,
     pub click: u32,
     pub click_arg: u32,
+    /// the module's `dk_glyph` of the parameter (an address in its image, 0: none; `dk_machine_param_set_glyph`)
+    pub glyph: u32,
 }
 
 const M0: CMachine = CMachine {
@@ -78,10 +80,11 @@ const P0: CParam = CParam {
     min: 0,
     max: 127 * 256,
     def: 0,
-    glyph: 0,
+    row: 0,
     latched: false,
     click: 0,
     click_arg: 0,
+    glyph: 0,
 };
 
 /// What `init` declared of the machines. The arrays are slices of the load scratch block (`CollectionSize::lay`), so the collection holds what the module said it uses; a handle
@@ -227,9 +230,21 @@ impl Build {
         }
     }
 
-    pub fn param_glyph(&mut self, h: *mut u8, glyph: u32) {
+    pub fn param_row(&mut self, h: *mut u8, row: u32) {
         if let Some(i) = find(&self.params[..self.nparam], h) {
-            self.params[i].glyph = glyph;
+            self.params[i].row = row;
+        }
+    }
+
+    /// `dk_machine_param_set_glyph`: the glyph the parameter's cell draws in place of the stock knob. A handle of another service (an effect's parameter) is refused at the commit.
+    pub fn param_glyph(&mut self, h: *mut u8, glyph: u32) {
+        match find(&self.params[..self.nparam], h) {
+            Some(i) => self.params[i].glyph = glyph,
+            None => {
+                if self.gate.foreign(h) {
+                    self.fail(E_FORMAT);
+                }
+            }
         }
     }
 

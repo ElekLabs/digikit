@@ -1,0 +1,1165 @@
+{
+  "effects": [
+    {
+      "id": "f0",
+      "knobs": [
+        {
+          "default": 0,
+          "display": 1,
+          "max": 63,
+          "min": -64,
+          "name": "fx/freqshift",
+          "short": "FREQS"
+        },
+        {
+          "default": 0,
+          "display": 1,
+          "max": 63,
+          "min": -64,
+          "name": "fx/sweep-dir",
+          "short": "SWEEP"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "fx/feedback",
+          "short": "FEEDB"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "fx/mix",
+          "short": "MIX"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "fx/notch-density",
+          "short": "NOTCH"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "fx/rate",
+          "short": "RATE"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "fx/spread",
+          "short": "SPREA"
+        }
+      ],
+      "mix": 127,
+      "tab": "GF0",
+      "title": "Glyph FX 0"
+    },
+    {
+      "id": "f1",
+      "knobs": [
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "filter/cutoff",
+          "short": "CUTOF"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "filter/notch-depth",
+          "short": "NOTCH"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "filter/resonance",
+          "short": "RESON"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "env/decay",
+          "short": "DECAY"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "wave/morph",
+          "short": "MORPH"
+        }
+      ],
+      "mix": 127,
+      "tab": "GF1",
+      "title": "Glyph FX 1"
+    }
+  ],
+  "machines": [
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "param": "pitch_detune",
+              "slot": 25
+            },
+            {
+              "param": "lfo_trig_mode",
+              "slot": 26
+            },
+            {
+              "param": "env_curve",
+              "slot": 27
+            },
+            null,
+            {
+              "param": "pitch_bend_amount",
+              "slot": 29
+            },
+            {
+              "param": "play_mode",
+              "slot": 30
+            },
+            {
+              "param": "mod_depth",
+              "slot": 31
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 0",
+          "own_dsp": true,
+          "page": {
+            "name": "GL0",
+            "title": "Glyphs 0"
+          },
+          "position": null,
+          "short": "GL0",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "lfo_trig_mode",
+              "slot": 1
+            },
+            {
+              "param": "env_curve",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "pitch_bend_amount",
+              "slot": 4
+            },
+            {
+              "param": "play_mode",
+              "slot": 5
+            },
+            {
+              "param": "mod_depth",
+              "slot": 6
+            },
+            {
+              "param": "pitch_detune",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 0",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "GL0",
+          "type": null
+        }
+      },
+      "id": "g0",
+      "name": "Glyphs 0",
+      "short": "GL0"
+    },
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "param": "play_start_knob",
+              "slot": 25
+            },
+            {
+              "param": "wave_saw_square",
+              "slot": 26
+            },
+            {
+              "param": "pitch_bend",
+              "slot": 27
+            },
+            null,
+            {
+              "param": "play_end_knob",
+              "slot": 29
+            },
+            {
+              "param": "widget_switch",
+              "slot": 30
+            },
+            {
+              "param": "widget_knob_bipolar",
+              "slot": 31
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 1",
+          "own_dsp": true,
+          "page": {
+            "name": "GL1",
+            "title": "Glyphs 1"
+          },
+          "position": null,
+          "short": "GL1",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "wave_saw_square",
+              "slot": 1
+            },
+            {
+              "param": "pitch_bend",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "play_end_knob",
+              "slot": 4
+            },
+            {
+              "param": "widget_switch",
+              "slot": 5
+            },
+            {
+              "param": "widget_knob_bipolar",
+              "slot": 6
+            },
+            {
+              "param": "play_start_knob",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 1",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "GL1",
+          "type": null
+        }
+      },
+      "id": "g1",
+      "name": "Glyphs 1",
+      "short": "GL1"
+    },
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "param": "tone_fold",
+              "slot": 25
+            },
+            {
+              "param": "widget_pan",
+              "slot": 26
+            },
+            {
+              "param": "tone_bright",
+              "slot": 27
+            },
+            null,
+            {
+              "param": "widget_tune",
+              "slot": 29
+            },
+            {
+              "param": "tone_drive",
+              "slot": 30
+            },
+            {
+              "param": "tone_fm",
+              "slot": 31
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 2",
+          "own_dsp": true,
+          "page": {
+            "name": "GL2",
+            "title": "Glyphs 2"
+          },
+          "position": null,
+          "short": "GL2",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "widget_pan",
+              "slot": 1
+            },
+            {
+              "param": "tone_bright",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "widget_tune",
+              "slot": 4
+            },
+            {
+              "param": "tone_drive",
+              "slot": 5
+            },
+            {
+              "param": "tone_fm",
+              "slot": 6
+            },
+            {
+              "param": "tone_fold",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 2",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "GL2",
+          "type": null
+        }
+      },
+      "id": "g2",
+      "name": "Glyphs 2",
+      "short": "GL2"
+    },
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "param": "voice_pick",
+              "slot": 25
+            },
+            {
+              "param": "tone_pd_curve",
+              "slot": 26
+            },
+            {
+              "param": "tone_pd",
+              "slot": 27
+            },
+            null,
+            {
+              "param": "tone_ratio",
+              "slot": 29
+            },
+            {
+              "param": "tone_softness",
+              "slot": 30
+            },
+            {
+              "param": "tone_sub_fold",
+              "slot": 31
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 3",
+          "own_dsp": true,
+          "page": {
+            "name": "GL3",
+            "title": "Glyphs 3"
+          },
+          "position": null,
+          "short": "GL3",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "tone_pd_curve",
+              "slot": 1
+            },
+            {
+              "param": "tone_pd",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "tone_ratio",
+              "slot": 4
+            },
+            {
+              "param": "tone_softness",
+              "slot": 5
+            },
+            {
+              "param": "tone_sub_fold",
+              "slot": 6
+            },
+            {
+              "param": "voice_pick",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 3",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "GL3",
+          "type": null
+        }
+      },
+      "id": "g3",
+      "name": "Glyphs 3",
+      "short": "GL3"
+    },
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "param": "widget_steps",
+              "slot": 25
+            },
+            {
+              "param": "wave_pulse",
+              "slot": 26
+            },
+            {
+              "param": "wave_saw_pulse",
+              "slot": 27
+            },
+            null,
+            {
+              "param": "widget_bar",
+              "slot": 29
+            },
+            {
+              "param": "widget_fader",
+              "slot": 30
+            },
+            {
+              "param": "widget_knob",
+              "slot": 31
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 4",
+          "own_dsp": true,
+          "page": {
+            "name": "GL4",
+            "title": "Glyphs 4"
+          },
+          "position": null,
+          "short": "GL4",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "wave_pulse",
+              "slot": 1
+            },
+            {
+              "param": "wave_saw_pulse",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "widget_bar",
+              "slot": 4
+            },
+            {
+              "param": "widget_fader",
+              "slot": 5
+            },
+            {
+              "param": "widget_knob",
+              "slot": 6
+            },
+            {
+              "param": "widget_steps",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs 4",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "GL4",
+          "type": null
+        }
+      },
+      "id": "g4",
+      "name": "Glyphs 4",
+      "short": "GL4"
+    }
+  ],
+  "module": "test/glyph-set",
+  "params": {
+    "dn2": [
+      {
+        "default": 0,
+        "id": "lfo_trig_mode",
+        "max": 1024,
+        "min": 0,
+        "name": "lfo/trig-mode",
+        "short": "TRIGM",
+        "slot": 26,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "env_curve",
+        "max": 32512,
+        "min": 0,
+        "name": "env/curve",
+        "short": "CURVE",
+        "slot": 27,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "pitch_bend_amount",
+        "max": 32512,
+        "min": 0,
+        "name": "pitch/bend-amount",
+        "short": "BENDA",
+        "slot": 29,
+        "template": 213
+      },
+      {
+        "default": 0,
+        "id": "play_mode",
+        "max": 768,
+        "min": 0,
+        "name": "play/mode",
+        "short": "MODE",
+        "slot": 30,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "mod_depth",
+        "max": 32512,
+        "min": 0,
+        "name": "mod/depth",
+        "short": "DEPTH",
+        "slot": 31,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "pitch_detune",
+        "max": 32512,
+        "min": 0,
+        "name": "pitch/detune",
+        "short": "DETUN",
+        "slot": 25,
+        "template": 213
+      },
+      {
+        "default": 0,
+        "id": "wave_saw_square",
+        "max": 256,
+        "min": 0,
+        "name": "wave/saw-square",
+        "short": "SAWSQ",
+        "slot": 26,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "pitch_bend",
+        "max": 32512,
+        "min": 0,
+        "name": "pitch/bend",
+        "short": "BEND",
+        "slot": 27,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "play_end_knob",
+        "max": 32512,
+        "min": 0,
+        "name": "play/end-knob",
+        "short": "ENDKN",
+        "slot": 29,
+        "template": 213
+      },
+      {
+        "default": 0,
+        "id": "widget_switch",
+        "max": 256,
+        "min": 0,
+        "name": "widget/switch",
+        "short": "SWITC",
+        "slot": 30,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "widget_knob_bipolar",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/knob-bipolar",
+        "short": "KNOBB",
+        "slot": 31,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "play_start_knob",
+        "max": 32512,
+        "min": 0,
+        "name": "play/start-knob",
+        "short": "START",
+        "slot": 25,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "widget_pan",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/pan",
+        "short": "PAN",
+        "slot": 26,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "tone_bright",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/bright",
+        "short": "BRIGH",
+        "slot": 27,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "widget_tune",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/tune",
+        "short": "TUNE",
+        "slot": 29,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "tone_drive",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/drive",
+        "short": "DRIVE",
+        "slot": 30,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "tone_fm",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/fm",
+        "short": "FM",
+        "slot": 31,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "tone_fold",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/fold",
+        "short": "FOLD",
+        "slot": 25,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "tone_pd_curve",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/pd-curve",
+        "short": "PDCUR",
+        "slot": 26,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "tone_pd",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/pd",
+        "short": "PD",
+        "slot": 27,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "tone_ratio",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/ratio",
+        "short": "RATIO",
+        "slot": 29,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "tone_softness",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/softness",
+        "short": "SOFTN",
+        "slot": 30,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "tone_sub_fold",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/sub-fold",
+        "short": "SUBFO",
+        "slot": 31,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "voice_pick",
+        "max": 32512,
+        "min": 0,
+        "name": "voice/pick",
+        "short": "PICK",
+        "slot": 25,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "wave_pulse",
+        "max": 32512,
+        "min": 0,
+        "name": "wave/pulse",
+        "short": "PULSE",
+        "slot": 26,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "wave_saw_pulse",
+        "max": 32512,
+        "min": 0,
+        "name": "wave/saw-pulse",
+        "short": "SAWPU",
+        "slot": 27,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "widget_bar",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/bar",
+        "short": "BAR",
+        "slot": 29,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "widget_fader",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/fader",
+        "short": "FADER",
+        "slot": 30,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "widget_knob",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/knob",
+        "short": "KNOB",
+        "slot": 31,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "widget_steps",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/steps",
+        "short": "STEPS",
+        "slot": 25,
+        "template": 213
+      }
+    ],
+    "dt2": [
+      {
+        "default": 0,
+        "id": "lfo_trig_mode",
+        "max": 1024,
+        "min": 0,
+        "name": "lfo/trig-mode",
+        "short": "TRIGM",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "env_curve",
+        "max": 32512,
+        "min": 0,
+        "name": "env/curve",
+        "short": "CURVE",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "pitch_bend_amount",
+        "max": 32512,
+        "min": 0,
+        "name": "pitch/bend-amount",
+        "short": "BENDA",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "play_mode",
+        "max": 768,
+        "min": 0,
+        "name": "play/mode",
+        "short": "MODE",
+        "slot": 5,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "mod_depth",
+        "max": 32512,
+        "min": 0,
+        "name": "mod/depth",
+        "short": "DEPTH",
+        "slot": 6,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "pitch_detune",
+        "max": 32512,
+        "min": 0,
+        "name": "pitch/detune",
+        "short": "DETUN",
+        "slot": 7,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "wave_saw_square",
+        "max": 256,
+        "min": 0,
+        "name": "wave/saw-square",
+        "short": "SAWSQ",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "pitch_bend",
+        "max": 32512,
+        "min": 0,
+        "name": "pitch/bend",
+        "short": "BEND",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "play_end_knob",
+        "max": 32512,
+        "min": 0,
+        "name": "play/end-knob",
+        "short": "ENDKN",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "widget_switch",
+        "max": 256,
+        "min": 0,
+        "name": "widget/switch",
+        "short": "SWITC",
+        "slot": 5,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "widget_knob_bipolar",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/knob-bipolar",
+        "short": "KNOBB",
+        "slot": 6,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "play_start_knob",
+        "max": 32512,
+        "min": 0,
+        "name": "play/start-knob",
+        "short": "START",
+        "slot": 7,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "widget_pan",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/pan",
+        "short": "PAN",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "tone_bright",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/bright",
+        "short": "BRIGH",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "widget_tune",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/tune",
+        "short": "TUNE",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "tone_drive",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/drive",
+        "short": "DRIVE",
+        "slot": 5,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "tone_fm",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/fm",
+        "short": "FM",
+        "slot": 6,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "tone_fold",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/fold",
+        "short": "FOLD",
+        "slot": 7,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "tone_pd_curve",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/pd-curve",
+        "short": "PDCUR",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "tone_pd",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/pd",
+        "short": "PD",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "tone_ratio",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/ratio",
+        "short": "RATIO",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "tone_softness",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/softness",
+        "short": "SOFTN",
+        "slot": 5,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "tone_sub_fold",
+        "max": 32512,
+        "min": 0,
+        "name": "tone/sub-fold",
+        "short": "SUBFO",
+        "slot": 6,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "voice_pick",
+        "max": 32512,
+        "min": 0,
+        "name": "voice/pick",
+        "short": "PICK",
+        "slot": 7,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "wave_pulse",
+        "max": 32512,
+        "min": 0,
+        "name": "wave/pulse",
+        "short": "PULSE",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "wave_saw_pulse",
+        "max": 32512,
+        "min": 0,
+        "name": "wave/saw-pulse",
+        "short": "SAWPU",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "widget_bar",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/bar",
+        "short": "BAR",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "widget_fader",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/fader",
+        "short": "FADER",
+        "slot": 5,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "widget_knob",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/knob",
+        "short": "KNOB",
+        "slot": 6,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "widget_steps",
+        "max": 32512,
+        "min": 0,
+        "name": "widget/steps",
+        "short": "STEPS",
+        "slot": 7,
+        "template": 204
+      }
+    ]
+  }
+}

@@ -97,6 +97,7 @@ IGNORED_ENV: dict[str, str] = {
     "WASM_FLAT_OUT": "read only by a SHARC flat-access unit test (fixture output)",
     "DT2_SYX": "read only by a plusdrive unit test to find firmware for fixtures",
     "LIVE_AUDIO_DEVICE_TESTS": "gate of an ignored live-audio unit test",
+    "PROBE_CASES": "case count of the FZ float-parity #[test] in sharc-rt fz/probe.rs",
 }
 
 _KEEP_PREFIXES = ("SHARC_", "DIGI_", "DSP_")

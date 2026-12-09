@@ -20,12 +20,14 @@ import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from functools import cache
 from pathlib import Path
 
 import grimp
 
 from tools import python_env
+from tools.devtools.test_outcomes import SLOW_SKIP_REASON
 from tools.patchkit.modroots import SHIPPED_ROOTS
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -598,7 +600,9 @@ def level_tests(tests: list[str], level: str | None) -> list[str]:
 
 
 def python_tests_passed(out_dir: Path) -> str | None:
-    """A python-tests run whose files passed no test at all is not a pass."""
+    """A python-tests run whose files passed no test at all is not a pass, unless every test was
+    deliberately opted out (the `slow` skip of conftest.py): then there was nothing to run. Any other skip,
+    or no test at all, with nothing passed is a selection that silently tested nothing."""
     summary = out_dir / "summary.tsv"
     if not summary.exists():
         return f"no {summary.name}"
@@ -608,7 +612,21 @@ def python_tests_passed(out_dir: Path) -> str | None:
         cols = row.split("\t")
         if len(cols) > 4 and cols[4].isdigit():
             passed += int(cols[4])
-    return None if passed > 0 else "nothing passed (0 tests passed)"
+    if passed > 0:
+        return None
+    all_xml = out_dir / "all.xml"
+    cases = (
+        list(ET.parse(all_xml).getroot().iter("testcase")) if all_xml.exists() else []
+    )
+    opted_out = [
+        c
+        for c in cases
+        if (s := c.find("skipped")) is not None and s.get("message") == SLOW_SKIP_REASON
+    ]
+    if cases and len(opted_out) == len(cases):
+        print(f"py_select: nothing to run ({len(opted_out)} opted-out tests skipped)")
+        return None
+    return "nothing passed (0 tests passed)"
 
 
 def python_tests_command(

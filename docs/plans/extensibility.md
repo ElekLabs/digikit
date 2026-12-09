@@ -568,7 +568,7 @@ User-facing names switch outright in Phase 1.
 | --- | --- |
 | `dk_module_ctx_add_machine`, `dk_module_ctx_add_fx` | `dk_machine_add`, `dk_fx_add` |
 | `dk_page_add_param`, `dk_page_add_fx_param` | `dk_machine_page_add_param`, `dk_fx_page_add_param` |
-| `dk_param_range`, `_glyph`, `_latched`, `_on_click` | `dk_machine_param_set_range`, `_set_glyph`, `_set_latched`, `_on_click` |
+| `dk_param_range`, `_glyph`, `_latched`, `_on_click` | `dk_machine_param_set_range`, `_set_row`, `_set_latched`, `_on_click` |
 | `dk_page_canvas`, `_bind`, `_bind_local` | `dk_machine_page_set_canvas`, `_bind`, `_bind_local` |
 | `dk_param_get`, `dk_param_set` | `dk_machine_param_get`, `_set` |
 | `dk_fx_routes`, `dk_fx_mix` | `dk_fx_set_routes`, `dk_fx_set_mix` |

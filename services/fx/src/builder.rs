@@ -61,6 +61,8 @@ pub struct CParam {
     pub fmin: u32,
     pub fmax: u32,
     pub fdef: u32,
+    /// the module's `dk_glyph` of the knob (an address in its image, 0: none; `dk_fx_param_set_glyph`)
+    pub glyph: u32,
 }
 
 const F0: CFx = CFx {
@@ -86,6 +88,7 @@ const P0: CParam = CParam {
     fmin: 0,
     fmax: 0,
     fdef: 0,
+    glyph: 0,
 };
 
 /// What `init` declared of the effects. The arrays are slices of the load scratch block (`CollectionSize::lay`): a module has as many effects as its header table lists keys, one page
@@ -284,6 +287,40 @@ impl Build {
         &mut self.params[i] as *mut CParam as *mut u8
     }
 
+    /// `dk_fx_param_set_glyph`. A handle of another service (a machine's parameter) is refused at the commit.
+    pub fn param_glyph(&mut self, gate: &Gate, h: *mut u8, glyph: u32) {
+        match find(&self.params[..self.nparam], h) {
+            Some(i) => self.params[i].glyph = glyph,
+            None => {
+                if gate.foreign(h) {
+                    self.fail(E_FORMAT);
+                }
+            }
+        }
+    }
+
+    /// The glyph of each knob of each effect, by the effect's index in the module and the knob's place in its page (the order the parameters were added): what `apply` registers.
+    pub fn glyphs(&self) -> [[u32; FX_KNOBS]; MAX_FX] {
+        let mut out = [[0u32; FX_KNOBS]; MAX_FX];
+        let mut f = 0;
+        while f < self.nf {
+            let fx = &self.fxs[f];
+            if fx.page >= 0 && (fx.index as usize) < MAX_FX {
+                let mut n = 0;
+                let mut i = 0;
+                while i < self.nparam {
+                    if self.params[i].page as i32 == fx.page && n < FX_KNOBS {
+                        out[fx.index as usize][n] = self.params[i].glyph;
+                        n += 1;
+                    }
+                    i += 1;
+                }
+            }
+            f += 1;
+        }
+        out
+    }
+
     pub fn fx_routes(&mut self, f: *mut u8, allowed: u32, def: u32) {
         if let Some(i) = find(&self.fxs[..self.nf], f) {
             self.fxs[i].routes_set = true;
@@ -306,6 +343,8 @@ impl Build {
 pub struct Builder {
     build: Build,
     gate: Gate,
+    /// The glyphs of the knobs of the last commit's effects (`Build::glyphs`), for `apply`: the collection is closed by then.
+    glyphs: [[u32; FX_KNOBS]; MAX_FX],
 }
 
 impl Builder {
@@ -313,7 +352,13 @@ impl Builder {
         Builder {
             build: Build::empty(),
             gate: Gate::new(),
+            glyphs: [[0; FX_KNOBS]; MAX_FX],
         }
+    }
+
+    /// The glyphs the last commit's effect `index` gave its knobs (0: none).
+    pub fn glyphs_of(&self, index: usize) -> [u32; FX_KNOBS] {
+        self.glyphs.get(index).copied().unwrap_or([0; FX_KNOBS])
     }
 
     /// The placeholder handle of a refused call.
@@ -402,6 +447,12 @@ impl Builder {
                 .page_add_fx_param(&self.gate, p, name, short, kind, min, max, def)
         } else {
             self.placeholder()
+        }
+    }
+
+    pub fn param_glyph<C: CoreApi>(&mut self, core: &C, h: *mut u8, glyph: u32) {
+        if self.gate.open_any(core) {
+            self.build.param_glyph(&self.gate, h, glyph);
         }
     }
 
@@ -596,6 +647,7 @@ impl Builder {
         if c.phase == commit_phase::WRITE {
             if !b.is_empty() {
                 lower(b, c.keys, sink)?;
+                self.glyphs = b.glyphs();
             }
             return Ok(());
         }

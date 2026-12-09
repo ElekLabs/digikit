@@ -1,7 +1,7 @@
 export * from './bytes.ts';
 export * from './dkupload-core.ts';
 export * from './pools.ts';
-export type { DkBootReport } from './boot-report.ts';
+export { describeSafeBoot, type DkBootReport, type SafeBoot } from './boot-report.ts';
 export {
   H_ROLE,
   BOOT_ROWS,

@@ -40,6 +40,9 @@ impl View for FakeView {
     fn page_index(&self) -> u32 {
         self.index
     }
+    fn page_count(&self) -> u32 {
+        2
+    }
     fn native_type(&self) -> i32 {
         self.ty
     }
