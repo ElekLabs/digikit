@@ -1,10 +1,9 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { freeClock, waitClock, type Session } from '@digi/test-support';
 import { withSession } from '../session-handle.ts';
 
 // dsp 'sharc': the gate reads the peak of the audio the DSP renders; a zero or link responder produces none, so it would never sleep.
 // A stock session stands paused at the ready point, so each test decides when the guest runs.
-const h = withSession({ device: 'dt2', firmware: '1.17', dsp: 'sharc', restart: false });
 
 const HOLD_S = 0.2;
 const HANG_MS = 120_000;
@@ -38,52 +37,67 @@ async function freeRunWithGate(session: Session): Promise<void> {
   await rpc(session, 'run.mode', { mode: 'free' });
 }
 
-// Firmware only: the two ColdFire words of `transport_words` (devices/digitakt-ii.toml) are what the firmware keeps for "the sequencer
-// plays"; the gate sleeps on them and nothing else shows whether they are the right words.
-test('a playing sequencer keeps the gate awake and a stopped one lets it sleep', async () => {
-  const { session } = h;
-  await session.restart();
-  await freeRunWithGate(session);
-  await becomes(session, true);
-  expect(await idle(session), 'the gate reports the sleep').toMatchObject({
-    enabled: true,
-    idle: true,
-    supported: true,
-  });
+describe.each([
+  { device: 'dt2', firmware: '1.17' },
+  { device: 'dn2', firmware: '1.12' },
+] as const)('idle gate on $device $firmware', ({ device, firmware }) => {
+  const h = withSession({ device, firmware, dsp: 'sharc', restart: false });
 
-  // a key wakes it
-  await session.client.inputTap(session.key('PLAY'), 40_000_000);
-  await becomes(session, false);
-  const clock = freeClock(session);
-  await waitClock(clock, 10 * HOLD_S * 1000);
-  expect((await idle(session)).idle, 'five holds of quiet while PLAY runs').toBe(false);
+  // Firmware only: the two ColdFire words of `transport_words` (the `[[firmware]]` table of the device file) are what the firmware keeps for "the sequencer
+  // plays"; the gate sleeps on them and nothing else shows whether they are the right words.
+  test('a playing sequencer keeps the gate awake and a stopped one lets it sleep', async () => {
+    const { session } = h;
+    await session.restart();
+    await freeRunWithGate(session);
+    await becomes(session, true);
+    expect(await idle(session), 'the gate reports the sleep').toMatchObject({
+      enabled: true,
+      idle: true,
+      supported: true,
+    });
 
-  await session.client.inputTap(session.key('STOP'), 40_000_000);
-  await becomes(session, true);
-}, 600_000);
+    // a key wakes it
+    await session.client.inputTap(session.key('PLAY'), 40_000_000);
+    await becomes(session, false);
+    const clock = freeClock(session);
+    await waitClock(clock, 10 * HOLD_S * 1000);
+    expect((await idle(session)).idle, 'five holds of quiet while PLAY runs').toBe(false);
 
-// Firmware only: the digest compares the whole guest, ColdFire and DSP, which only the booted firmware can fill.
-test('a run that slept and was woken reaches the digest of the run that never slept', async () => {
-  const { session } = h;
-  const digest = async () => (await rpc<{ digest: string }>(session, 'state.digest', { arch: true })).digest;
+    await session.client.inputTap(session.key('STOP'), 40_000_000);
+    await becomes(session, true);
+  }, 600_000);
 
-  await session.restart();
-  await rpc(session, 'run.mode', { mode: 'paused' });
-  const start = await icount(session);
-  const target = start + FAR;
-  await session.client.runUntil({ icount: target });
-  const straight = await digest();
+  // Firmware only: the digest compares the whole guest, ColdFire and DSP, which only the booted firmware can fill.
+  test('a run that slept and was woken reaches the digest of the run that never slept', async () => {
+    const { session } = h;
+    const digest = async () => (await rpc<{ digest: string }>(session, 'state.digest', { arch: true })).digest;
 
-  await session.restart();
-  await rpc(session, 'run.mode', { mode: 'paused' });
-  expect(await icount(session), 'both runs start at the same ready point').toBe(start);
-  await freeRunWithGate(session);
-  await becomes(session, true);
-  const slept = await icount(session);
-  expect(slept, 'it slept before the target').toBeLessThan(target);
-  expect(await icount(session), 'emulated time stands still while it sleeps').toBe(slept);
+    // Both runs restart from the same kind of state (paused, after a run), so the ready point is the same instruction.
+    await session.restart();
+    await rpc(session, 'run.mode', { mode: 'paused' });
+    await session.client.runUntil({ icount: (await icount(session)) + 1_000_000 });
+    await session.restart();
+    await rpc(session, 'run.mode', { mode: 'paused' });
+    const start = await icount(session);
+    const target = start + FAR;
+    await session.client.runUntil({ icount: target });
+    const straight = await digest();
+    const reached = await icount(session);
 
-  await session.client.runUntil({ icount: target });
-  expect(await icount(session)).toBe(target);
-  expect(await digest(), 'the guest state at the same emulated time').toBe(straight);
-}, 600_000);
+    await session.restart();
+    await rpc(session, 'run.mode', { mode: 'paused' });
+    expect(await icount(session), 'both runs start at the same ready point').toBe(start);
+    await freeRunWithGate(session);
+    await becomes(session, true);
+    const slept = await icount(session);
+    expect(slept, 'it slept before the target').toBeLessThan(target);
+    expect(await icount(session), 'emulated time stands still while it sleeps').toBe(slept);
+
+    // a request that writes wakes it; paused, so nothing but the job steps on after it
+    await rpc(session, 'run.mode', { mode: 'paused' });
+    expect((await idle(session)).idle, 'the request woke it').toBe(false);
+    await session.client.runUntil({ icount: target });
+    expect(await icount(session), 'the job ends on the same instruction').toBe(reached);
+    expect(await digest(), 'the guest state at the same emulated time').toBe(straight);
+  }, 600_000);
+});

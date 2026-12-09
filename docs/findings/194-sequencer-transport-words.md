@@ -19,6 +19,6 @@ DN2 1.12 has no function hash match for the reset, but the getter matches by sha
 | DN2 1.12 | `0x42c5b918`, `0x42c5b994` |
 
 They are `transport_words` of the `[[firmware]]` table in `devices/digitakt-ii.toml` and `devices/digitone-ii.toml`.
-The behaviour is checked on the booted DT2 1.17 by `tests/regression/dt2/idle-pause.test.ts`: the gate stays awake while PLAY runs
-and sleeps after STOP. DN2 1.12 is **[D]** by the shape match above and was not run through that test. A second agent has not
-checked these against the image bytes, so none of it is marked **[V]**.
+The behaviour is checked on the booted images (DT2 1.17 and DN2 1.12) by `tests/regression/dt2/idle-pause.test.ts`: the gate
+stays awake for five holds of quiet while PLAY runs and sleeps after STOP, so the words read non-zero while the sequencer plays and
+zero once stopped on both. A second agent has not checked the addresses against the image bytes, so none of it is marked **[V]**.
