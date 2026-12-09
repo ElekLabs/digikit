@@ -75,6 +75,8 @@ pub struct DspLinkProfile {
     pub area_bytes: u32,
     pub tail_off: u32,
     pub tail_words: u32,
+    /// Pages of 4 KiB in the sample pool's DDR range (`[adapter.sample_pool] ddr_bytes / 4096`); 0 without one.
+    pub pool_pages: u32,
 }
 
 /// What the emulated NOR holds at the calibration record offset. `Synthetic` is a record built from the format alone: valid, tables zero.
@@ -305,6 +307,18 @@ struct SourceDocument {
     container: Option<ContainerProfile>,
     acceptance: Option<Acceptance>,
     emulator: Option<SourceEmulator>,
+    adapter: Option<SourceAdapter>,
+}
+
+/// `[adapter]`: the one fact of the content adapters the emulator reads (the sample pool's DDR range).
+#[derive(Debug, Deserialize)]
+struct SourceAdapter {
+    sample_pool: Option<SourcePool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SourcePool {
+    ddr_bytes: Option<u32>,
 }
 
 /// `[emulator]`: board facts that only the emulator uses.
@@ -520,6 +534,12 @@ impl Registry {
                         area_bytes: k.dsp_area_bytes?,
                         tail_off: k.dsp_tail_off?,
                         tail_words: k.dsp_tail_words?,
+                        pool_pages: parsed
+                            .adapter
+                            .as_ref()
+                            .and_then(|a| a.sample_pool.as_ref())
+                            .and_then(|p| p.ddr_bytes)
+                            .map_or(0, |bytes| bytes / 4096),
                     })
                 }),
                 capabilities: parsed.capabilities,

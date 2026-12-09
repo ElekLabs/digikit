@@ -42,6 +42,20 @@ export interface WorkbenchFiles {
   query_source: string | null;
 }
 
+/** What a module's sources take from the glyph data (`pk_glyph_uses`). */
+export interface GlyphUses {
+  /** A C or assembly file includes `dk_glyphs.h`. */
+  includes: boolean;
+  /** The `dk_glyph_*` names the sources spell: the glyphs the module links from the glyph source. */
+  names: string[];
+}
+
+/** The generated glyph data of a build (`pk_glyph_files`). */
+export interface GlyphFiles {
+  /** `dk_glyphs.h` and `dk_glyphs.c`, which go into the module's `build/gen/`. */
+  files: Record<string, string>;
+}
+
 /** The calls of patchkit.wasm that the build makes (packages/patchkit/src/wasm.rs). */
 export interface PatchkitTools {
   /** The checked package: identity and manifest (`pk_dkmod_read`). */
@@ -52,6 +66,10 @@ export interface PatchkitTools {
   moduleIds(manifest: string, id: string): string;
   /** The generated Workbench files of the package, made from its `workbench.toml` and `workbench/*.proto`; null when it has neither. */
   workbench(dkmod: Uint8Array): WorkbenchFiles | null;
+  /** What the sources (their text by path below the module folder) take from the glyph data. */
+  glyphUses(files: Record<string, string>): GlyphUses;
+  /** `dk_glyphs.h` and `.c` from the glyph JSON that packages/dkglyph builds. */
+  glyphFiles(json: string): GlyphFiles;
   /** A SHARC+ object (`.dko.json` text) from source texts and the include files by name. */
   sharcObject(input: { sources: string[]; includes: Record<string, string>; defines: string[] }): string;
   /** A ColdFire object (`.dko.json` text) from a merged ELF. */

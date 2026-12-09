@@ -103,7 +103,7 @@ function makeTrackRoute(
 /** Describe the track FX send page of every device: the optional base capture, then `register`, which adds the file's test. */
 export function trackRouteSuite(
   scope: string,
-  opts: { initial: Preset; presets: Preset[]; base: boolean },
+  opts: { initial: Preset; presets: Preset[]; base: boolean; dsp?: 'sharc' | 'link' },
   register: (t: TrackRoute) => void,
 ): void {
   for (const device of DEVICES) {
@@ -140,6 +140,7 @@ export function trackRouteSuite(
           image: 'track',
           initial: opts.initial,
           presets: Object.fromEntries(opts.presets.map((name) => [name, CARDS[name]])),
+          dsp: opts.dsp,
           // Page, kit and project legs are idle; PCM legs explicitly require an audible signal.
           requireAudible: false,
         });

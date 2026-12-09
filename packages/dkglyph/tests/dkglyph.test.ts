@@ -1,8 +1,20 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkSet, loadSet, Raster, renderGlyph } from '@digi/dkglyph';
+import {
+  checkSet,
+  glyphJsonOf,
+  type LoadedGlyph,
+  loadDesign,
+  loadOverlay,
+  loadSet,
+  memorySource,
+  nodeSource,
+  Raster,
+  renderGlyph,
+  setJson,
+} from '@digi/dkglyph';
 
 /** Number of 8-connected groups of set pixels. */
 function components(r: Raster): number {
@@ -133,24 +145,32 @@ describe('set loading and check', () => {
     for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
   });
 
-  function makeSet(files: Record<string, string>): string {
+  /** A design root with the set "t" (the default) holding the files; returns the root. */
+  function makeSet(files: Record<string, string>, setName = 't'): string {
     const dir = mkdtempSync(path.join(tmpdir(), 'dkglyph-'));
     dirs.push(dir);
-    writeFileSync(path.join(dir, 'set.toml'), 'name = "t"\n[sizes]\nsmall = [3, 3]\n');
+    writeFileSync(path.join(dir, 'design.toml'), 'default_set = "t"\n');
+    writeFileSync(path.join(dir, 'tokens.toml'), '[sizes]\nsmall = [3, 3]\n');
     writeFileSync(path.join(dir, 'catalogue.toml'), '[[glyph]]\nid = "a/gone"\nv1 = true\n');
+    const setDir = path.join(dir, 'sets', setName);
+    mkdirSync(setDir, { recursive: true });
+    writeFileSync(path.join(setDir, 'set.toml'), `name = "${setName}"\n`);
     for (const [name, text] of Object.entries(files)) {
-      mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
-      writeFileSync(path.join(dir, name), text);
+      const file = path.join(setDir, 'glyphs', name);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, text);
     }
     return dir;
   }
+
+  const load = (dir: string, name = 't') => loadSet(loadDesign(dir, nodeSource), name);
 
   it('isolates a broken glyph and still loads the others', async () => {
     const dir = makeSet({
       'a/ok.glyph.mjs': "export default { size: 'small', pixels: '###\\n#.#\\n###' };",
       'a/bad.glyph.mjs': "export default { size: 'small', draw() { throw new Error('boom'); } };",
     });
-    const set = await loadSet(dir);
+    const set = await load(dir);
     const byId = Object.fromEntries(set.glyphs.map((g) => [g.id, g]));
     expect(byId['a/ok']?.rendered?.frames.length).toBe(1);
     expect(byId['a/bad']?.error?.message).toBe('boom');
@@ -159,10 +179,10 @@ describe('set loading and check', () => {
 
   it('reloads a glyph file after an edit', async () => {
     const dir = makeSet({ 'a/x.glyph.mjs': "export default { size: [2, 1], pixels: '#.' };" });
-    expect((await loadSet(dir)).glyphs[0]?.rendered?.frames[0]?.toRows()).toEqual(['#.']);
+    expect((await load(dir)).glyphs[0]?.rendered?.frames[0]?.toRows()).toEqual(['#.']);
     await new Promise((r) => setTimeout(r, 20));
-    writeFileSync(path.join(dir, 'a/x.glyph.mjs'), "export default { size: [2, 1], pixels: '.#' };");
-    expect((await loadSet(dir)).glyphs[0]?.rendered?.frames[0]?.toRows()).toEqual(['.#']);
+    writeFileSync(path.join(dir, 'sets/t/glyphs/a/x.glyph.mjs'), "export default { size: [2, 1], pixels: '.#' };");
+    expect((await load(dir)).glyphs[0]?.rendered?.frames[0]?.toRows()).toEqual(['.#']);
   });
 
   it('reports a pixel rows size mismatch, clipping and missing catalogue entries', async () => {
@@ -170,7 +190,7 @@ describe('set loading and check', () => {
       'a/short.glyph.mjs': "export default { size: 'small', pixels: '###\\n###' };",
       'a/clip.glyph.mjs': "export default { size: 'small', draw(p) { p.rect(2, 2, 3, 3); } };",
     });
-    const set = await loadSet(dir);
+    const set = await load(dir);
     const report = checkSet(set);
     expect(report.errors.some((e) => e.id === 'a/short' && /2 pixel rows/.test(e.text))).toBe(true);
     expect(report.errors.some((e) => e.id === 'a/clip' && /outside/.test(e.text))).toBe(true);
@@ -182,14 +202,140 @@ describe('set loading and check', () => {
     const dir = makeSet({
       'a/nan.glyph.mjs': "export default { size: 'small', range: 'unipolar', frames: NaN, draw(p) { p.px(0, 0); } };",
     });
-    const report = checkSet(await loadSet(dir));
+    const report = checkSet(await load(dir));
     expect(report.errors.some((e) => e.id === 'a/nan' && /frame count/.test(e.text))).toBe(true);
   });
 
-  it('reports a set directory without set.toml as a set-level error', async () => {
+  it('reports a design root without tokens.toml as a set-level error', async () => {
     const dir = makeSet({});
-    rmSync(path.join(dir, 'set.toml'));
-    const report = checkSet(await loadSet(dir));
-    expect(report.errors.some((e) => e.id === '(set)' && /set\.toml/.test(e.text))).toBe(true);
+    rmSync(path.join(dir, 'tokens.toml'));
+    const report = checkSet(await load(dir));
+    expect(report.errors.some((e) => e.id === '(set)' && /tokens\.toml/.test(e.text))).toBe(true);
+  });
+
+  it('reports a set without glyphs/ as an error', async () => {
+    const dir = makeSet({});
+    const report = checkSet(await load(dir));
+    expect(report.errors.some((e) => e.id === '(set)' && /glyphs\//.test(e.text))).toBe(true);
+  });
+
+  it('makes a missing catalogue id an error in the default set and only coverage in another set', async () => {
+    const dir = makeSet({ 'a/ok.glyph.mjs': "export default { size: 'small', pixels: '###\\n#.#\\n###' };" });
+    mkdirSync(path.join(dir, 'sets/other/glyphs'), { recursive: true });
+    writeFileSync(path.join(dir, 'sets/other/set.toml'), 'name = "other"\n');
+    const main = checkSet(await load(dir));
+    const other = checkSet(await load(dir, 'other'));
+    expect(main.errors.some((e) => e.id === 'a/gone')).toBe(true);
+    expect(other.errors.some((e) => e.id === 'a/gone')).toBe(false);
+    expect(other.missingV1).toEqual(['a/gone']);
+  });
+
+  describe('module overlay', () => {
+    const SET_GLYPHS = {
+      'a/s.glyph.mjs': "export default { size: 'small', pixels: '###\\n#.#\\n###' };",
+      'a/v.glyph.mjs': "export default { size: 'small', range: 'unipolar', frames: 3, draw(p) { p.px(0, 0); } };",
+      'a/m.glyph.mjs': "export default { size: 'small', states: ['x', 'y'], draw(p, i) { p.px(i, 0); } };",
+    };
+
+    /** The set with the module's files laid over it, checked. */
+    async function overlay(files: Record<string, string>) {
+      const dir = makeSet(SET_GLYPHS);
+      const moduleDir = path.join(dir, 'mod');
+      for (const [name, text] of Object.entries(files)) {
+        const file = path.join(moduleDir, 'glyphs', name);
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(file, text);
+      }
+      const set = await loadOverlay(await load(dir), moduleDir);
+      return { set, report: checkSet(set) };
+    }
+    const errorsOf = (r: { report: { errors: Array<{ id: string; text: string }> } }, id: string) =>
+      r.report.errors.filter((e) => e.id === id);
+
+    it('replaces the set glyph of the same id and adds a new id', async () => {
+      const r = await overlay({
+        'a/s.glyph.mjs': "export default { size: 'small', pixels: '#..\\n.#.\\n..#' };",
+        'a/new.glyph.mjs': "export default { size: 'small', pixels: '###\\n###\\n###' };",
+      });
+      const byId = Object.fromEntries(r.set.glyphs.map((g) => [g.id, g]));
+      expect(r.set.glyphs.length).toBe(4);
+      expect(byId['a/s']?.origin).toBe('module');
+      expect(byId['a/s']?.rendered?.frames[0]?.toRows()).toEqual(['#..', '.#.', '..#']);
+      expect(byId['a/v']?.origin).toBe('set');
+      expect(byId['a/new']?.origin).toBe('module');
+      expect(Object.fromEntries(setJson(r.set).glyphs.map((g) => [g.id, g.origin]))).toEqual({
+        'a/s': 'module',
+        'a/v': 'set',
+        'a/m': 'set',
+        'a/new': 'module',
+      });
+      expect(r.set.overlay?.additions.map((g: LoadedGlyph) => g.id)).toEqual(['a/new']);
+      expect(r.report.errors.filter((e) => e.id.startsWith('a/') && e.id !== 'a/gone')).toEqual([]);
+      expect(r.report.infos.map((i) => i.id)).toEqual(['a/new']);
+    });
+
+    it('reports an override that changes the size class', async () => {
+      const r = await overlay({ 'a/s.glyph.mjs': "export default { size: [3, 3], pixels: '###\\n#.#\\n###' };" });
+      expect(errorsOf(r, 'a/s').some((e) => /size/.test(e.text))).toBe(true);
+    });
+
+    it('reports an override that changes the kind', async () => {
+      const r = await overlay({ 'a/s.glyph.mjs': "export default { size: 'small', states: ['x', 'y'], draw() {} };" });
+      expect(errorsOf(r, 'a/s').some((e) => /kind/.test(e.text))).toBe(true);
+    });
+
+    it('reports an override that changes the value range', async () => {
+      const r = await overlay({
+        'a/v.glyph.mjs': "export default { size: 'small', range: 'bipolar', frames: 3, draw(p) { p.px(0, 0); } };",
+      });
+      expect(errorsOf(r, 'a/v').some((e) => /range/.test(e.text))).toBe(true);
+    });
+
+    it('reports an override that changes the state names or their order', async () => {
+      const r = await overlay({
+        'a/m.glyph.mjs': "export default { size: 'small', states: ['y', 'x'], draw(p, i) { p.px(i, 0); } };",
+      });
+      expect(errorsOf(r, 'a/m').some((e) => /states/.test(e.text))).toBe(true);
+    });
+  });
+});
+
+describe('glyph JSON from a file tree', () => {
+  const root = path.resolve(import.meta.dirname, '../../../sdk/design');
+  /** The design root and a module folder with one glyph that imports a helper, as the paths of a browser build. */
+  function tree() {
+    const files = new Map<string, Uint8Array>();
+    const walk = (dir: string, at: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true }))
+        if (e.isDirectory()) walk(path.join(dir, e.name), `${at}/${e.name}`);
+        else files.set(`${at}/${e.name}`, readFileSync(path.join(dir, e.name)));
+    };
+    walk(root, '/digikit/sdk/design');
+    const text = (t: string) => new TextEncoder().encode(t);
+    files.set(
+      '/mod/glyphs/own/dot.glyph.mjs',
+      text(
+        "import { x } from './pos.mjs'; export default { title: 'Dot', size: 'knob', draw(p) { p.rect(x, 3, 2, 2); } };",
+      ),
+    );
+    files.set('/mod/glyphs/own/pos.mjs', text('export const x = 4;'));
+    return {
+      get(p: string) {
+        const f = files.get(p);
+        if (!f) throw new Error(`no file ${p}`);
+        return f;
+      },
+      list: (dir: string) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)).sort(),
+    };
+  }
+
+  it('is what the file system gives, with the module overlay and the helper files its glyphs import', async () => {
+    const fromTree = await glyphJsonOf(memorySource(tree()), '/digikit/sdk/design', { module: '/mod' });
+    const fromDisk = await glyphJsonOf(nodeSource, root, { module: undefined });
+    expect(fromTree.errors).toEqual([]);
+    const own = fromTree.glyphs.find((g) => g.id === 'own/dot');
+    expect(own?.origin).toBe('module');
+    // every glyph of the set, including those that import ../wave/shape.mjs, comes out the same
+    expect(fromTree.glyphs.filter((g) => g.id !== 'own/dot')).toEqual(fromDisk.glyphs);
   });
 });

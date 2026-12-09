@@ -1461,6 +1461,26 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.site.knob_draw"
+cpu = "cf"
+kind = "code"
+addr = 0x4006459a
+len = 8
+sha256 = "9aa2f95babf9183a8a9d45832c0cb19c8e986cbb7d0c07adf8b50ea756ca8ac2"
+mark = "D"
+rule = "fw/page:cf_func"
+
+[[anchor]]
+name = "cf.page.site.knob_draw_multi"
+cpu = "cf"
+kind = "code"
+addr = 0x40016b98
+len = 8
+sha256 = "0bb165a41d8e50016e39d6c70801b251a6953083257f25588b77eacfcfd09bf4"
+mark = "D"
+rule = "fw/page:cf_func"
+
+[[anchor]]
 name = "cf.page.site.sound_load_exit"
 cpu = "cf"
 kind = "code"
@@ -4736,6 +4756,24 @@ clobbers = ["d0", "ccr"]
 len = 6
 kind = "raw"
 check = "f642cce7de6f50cb"
+
+[[hook]]
+name = "cf.page.hook.knob_draw"
+site = "cf.page.site.knob_draw"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "raw"
+check = "9dc44b229de8f961"
+
+[[hook]]
+name = "cf.page.hook.knob_draw_multi"
+site = "cf.page.site.knob_draw_multi"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "raw"
+check = "c734f0ac8486482e"
 
 [[hook]]
 name = "cf.page.hook.page_desc"

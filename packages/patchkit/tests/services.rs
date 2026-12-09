@@ -79,13 +79,17 @@ fn services(files: &[String]) -> Vec<String> {
 }
 
 #[test]
-fn a_machine_needs_machines_an_effect_needs_fx_and_a_module_without_needs_gets_nothing() {
+fn a_machine_needs_machines_an_effect_needs_fx_and_what_fx_needs_and_a_module_without_needs_gets_nothing()
+ {
     if !toolchain() {
         return;
     }
     let (dir, files) = pack(&["test/dyn-dn2", "test/dyn-fx-gain", "test/dyn-demo"]);
     assert_eq!(services(&files[0..1]), ["machines"]);
-    assert_eq!(services(&files[1..2]), ["fx"]);
+    // fx needs machines: the machines service owns the glyph table and the knob hook for machine and FX pages,
+    // and fx registers its parameter glyphs through `dk_machine_glyph_set` (docs/design/design-system.md,
+    // decision 4: FX depends on machines, not the reverse). The closure brings both.
+    assert_eq!(services(&files[1..2]), ["fx", "machines"]);
     assert!(services(&files[2..3]).is_empty());
     assert_eq!(
         services(&files),

@@ -115,7 +115,10 @@ impl<C: CoreApi> Records<C> for Fx {
             return Err(E_FORMAT);
         }
         // SAFETY: `body` holds the `BODY_LEN` bytes of a record; the pages and send cells are this crate's tables
-        let r = unsafe { fxpage::apply(core, consumer.id().get(), body.as_ptr()) };
+        let glyphs = self
+            .builder()
+            .glyphs_of(u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize);
+        let r = unsafe { fxpage::apply(core, consumer.id().get(), body.as_ptr(), &glyphs) };
         if r == OK {
             Ok(())
         } else {

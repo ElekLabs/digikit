@@ -1,32 +1,33 @@
-//! The page dots against the C header.
+//! The page dots against the stock routine's result (finding 188).
 use super::*;
-use crate::native_page::fake_firmware::fnv;
+use std::vec::Vec;
+
+fn drawn(current: u32, count: u32) -> Vec<[i32; 5]> {
+    let mut out = Vec::new();
+    dots(current, count, |a, b, c, d, e| out.push([a, b, c, d, e]));
+    out
+}
 
 #[test]
-fn dots_match_the_c_header() {
-    let golden = [0x62b95591u32, 0x00f09591, 0xbcc31dc5];
-    for (page, want) in golden.iter().enumerate() {
-        let mut pix = [[0u8; 128]; 64];
-        dots(page as u32, |x0, y0, x1, y1, c| {
-            for y in y0..=y1 {
-                for x in x0..=x1 {
-                    pix[y as usize][x as usize] = (c != 0) as u8;
-                }
-            }
-        });
-        assert_eq!(fnv(pix.iter().flatten().copied()), *want, "page {page}");
-    }
-    // the C test: page 0 is the upper dot, page 1 the lower, page 2 nothing
-    let count = |page: u32, first: i32, last: i32| {
-        let mut n = 0;
-        dots(page, |x0, y0, x1, y1, _| {
-            for y in y0..=y1 {
-                n += (x1 - x0 + 1) * (first..=last).contains(&(63 - y)) as i32;
-            }
-        });
-        n
-    };
-    assert!(count(0, 28, 33) > count(0, 35, 41));
-    assert!(count(1, 28, 33) < count(1, 35, 41));
-    assert_eq!(count(2, 0, 63), 0);
+fn two_pages_are_the_stock_result() {
+    assert_eq!(drawn(0, 2), [[125, 29, 127, 31, 1], [126, 23, 126, 23, 1]]);
+    assert_eq!(drawn(1, 2), [[126, 30, 126, 30, 1], [125, 22, 127, 24, 1]]);
+}
+
+#[test]
+fn three_pages_follow_the_formula() {
+    // count 3: y0 = 3 * 7 / 2 - 7 + 30 = 33, then 26 and 19
+    assert_eq!(
+        drawn(1, 3),
+        [
+            [126, 33, 126, 33, 1],
+            [125, 25, 127, 27, 1],
+            [126, 19, 126, 19, 1]
+        ]
+    );
+}
+
+#[test]
+fn one_page_draws_no_dots() {
+    assert!(drawn(0, 1).is_empty() && drawn(0, 0).is_empty());
 }

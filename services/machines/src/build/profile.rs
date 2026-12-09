@@ -18,7 +18,7 @@ pub struct Profile {
     pub level_knob: u32,
     pub nslots: u32,
     pub slots: [u32; 8],
-    /// Stock rows by glyph: encoder, fader, pan, onoff, tune, play.
+    /// Stock rows by row template: encoder, fader, pan, onoff, tune, play.
     pub tpl: [u32; 6],
 }
 

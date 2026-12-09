@@ -1,5 +1,12 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
-import { faultSummary, loadResultText, readFault, type DkBootReport, type DkInfoFull } from '@digi/dk-session';
+import {
+  describeSafeBoot,
+  faultSummary,
+  loadResultText,
+  readFault,
+  type DkBootReport,
+  type DkInfoFull,
+} from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { targetLabel, type TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -8,29 +15,8 @@ import { windowShown } from './log-follow-core.ts';
 
 const LOADING = 1; // The boot result for a module whose DSP part is still loading.
 
-const safeReasons: Partial<Record<number, string>> = {
-  [BOOT_LEVEL.SAFE_COUNTER]: 'two boots ended before the stable period',
-  [BOOT_LEVEL.SAFE_KEY]: 'safe-mode key held at power-on',
-  [BOOT_LEVEL.SAFE_FLAG]: 'one-time safe mode requested',
-  [BOOT_LEVEL.SAFE_DSP]: 'DSP stopped during the previous run',
-  [BOOT_LEVEL.SAFE_PANIC]: 'runtime panic during the previous run',
-  [BOOT_LEVEL.SAFE_READ]: 'module selection unreadable',
-};
-
-const coreCauses: Partial<Record<number, string>> = {
-  [BOOT_LEVEL.CORE_CRASHES]: 'repeated unstable boots, including in safe mode',
-  [BOOT_LEVEL.CORE_MISSING]: 'system package missing',
-  [BOOT_LEVEL.CORE_INCOMPATIBLE]: 'system package incompatible',
-  [BOOT_LEVEL.CORE_DAMAGED]: 'system package damaged',
-  [BOOT_LEVEL.CORE_UNREADABLE]: 'could not read the system package',
-};
-
 function safeMessage(info: DkInfoFull): string | undefined {
-  const boot = info.boot;
-  if (boot?.reason === BOOT_LEVEL.SAFE_CORE_ONLY)
-    return `Core only: ${coreCauses[boot.coreCause] ?? 'cause unavailable'}`;
-  if (info.safe_mode || (boot && boot.reason !== BOOT_LEVEL.SAFE_NONE))
-    return `Safe mode: ${(boot && safeReasons[boot.reason]) ?? 'reason unavailable'}`;
+  return describeSafeBoot(info)?.summary;
 }
 
 function reportDetail(boot: DkBootReport | undefined): string {

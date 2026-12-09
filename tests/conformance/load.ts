@@ -41,8 +41,7 @@ export function conformanceSuite(device: Device): void {
       const artifact = moduleArtifact(device, module.id);
       const runtime = await runtimeRig(device, name, {
         lifecycle: 'fresh',
-        // link refuses the emulator patch set's image on a device whose set carries the sample pool (it widens the DSPI2 wire)
-        image: { kind: 'daemon', patchSet: module.dsp ? 'device' : PATCH_SET[module.id] },
+        image: { kind: 'daemon', patchSet: PATCH_SET[module.id] },
         dsp: module.dsp ? 'link' : 'zero',
         safety: { policy: 'off' },
       }).runtime();

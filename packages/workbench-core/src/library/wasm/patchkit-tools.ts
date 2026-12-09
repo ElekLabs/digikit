@@ -1,7 +1,7 @@
 // `PatchkitTools` on an instance of patchkit.wasm (packages/patchkit/src/wasm.rs): the arguments are copied into its memory for the call and freed after it.
 import type { DkmodInfo } from '../dkmod-reader.ts';
 import { readFileBundle, writeFileBundle } from './file-bundle.ts';
-import { PatchkitFailure, type PatchkitTools, type WorkbenchFiles } from './tools.ts';
+import { type GlyphFiles, type GlyphUses, PatchkitFailure, type PatchkitTools, type WorkbenchFiles } from './tools.ts';
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -65,6 +65,14 @@ export function patchkitTools(instance: WebAssembly.Instance): PatchkitInstance 
     workbench(dkmod) {
       call('pk_workbench_files', dkmod);
       return JSON.parse(plan()) as WorkbenchFiles | null;
+    },
+    glyphUses(files) {
+      call('pk_glyph_uses', JSON.stringify(files));
+      return JSON.parse(plan()) as GlyphUses;
+    },
+    glyphFiles(json) {
+      call('pk_glyph_files', json);
+      return JSON.parse(plan()) as GlyphFiles;
     },
     sharcObject(input) {
       call('pk_sharc_object', JSON.stringify(input));

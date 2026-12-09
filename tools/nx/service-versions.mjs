@@ -3,7 +3,9 @@
 // taken at an earlier version. Cargo-style: below 1.0 a break needs a MINOR, at 1.0 and above a MAJOR; an addition needs
 // at least a PATCH. Breaking: an import removed or with a changed signature, a record kind removed or with a changed
 // kind number or length. `nx release version` bumps the version and refreshes the baseline together. Each provided import's
-// `since` must also be at most its service's version.
+// `since` must be at most its service's version and on its current scale: in 0.x the service's MAJOR.MINOR, from 1.0 its MAJOR
+// (a module's need for a service is the newest `since` it calls, and the loader accepts only that MINOR, or MAJOR). A bump
+// raises the `since` of the service's imports to the new MAJOR.MINOR.0 (`raiseSince`, run by the release version action).
 //
 //   node tools/nx/service-versions.mjs          check
 //   node tools/nx/service-versions.mjs --write  refresh the baselines (or make a missing one) of services whose bump is enough
@@ -71,11 +73,39 @@ export function verdict(baseline, current, version) {
   return { status: 'stale', message: 'baseline stale: run node tools/nx/service-versions.mjs --write' };
 }
 
-/** The provided imports of a service whose `since` is above the service version, as lines. */
+/** The oldest `since` a provided import of a service at `version` may carry: x.y.0 below 1.0, x.0.0 from 1.0. */
+function sinceFloor(version) {
+  const [major, minor] = parts(version);
+  return major >= 1 ? `${major}.0.0` : `${major}.${minor}.0`;
+}
+
+/** The provided imports of a service whose `since` is above the service version or below its scale, as lines. */
 export function sinceFailures(imports, version) {
-  return imports
-    .filter((i) => compareVersions(i.since, version) > 0)
-    .map((i) => `import ${i.name} has since ${i.since}, above the service version ${version}`);
+  const floor = sinceFloor(version);
+  return imports.flatMap((i) => {
+    if (compareVersions(i.since, version) > 0)
+      return [`import ${i.name} has since ${i.since}, above the service version ${version}`];
+    if (compareVersions(i.since, floor) < 0)
+      return [
+        `import ${i.name} has since ${i.since}, below ${floor}, the floor of service version ${version}: raise it to ${floor} in sdk/sdk.toml (a loader accepts a need only on the provider's own ${parts(version)[0] >= 1 ? 'MAJOR' : 'MINOR'}; a release bump does this)`,
+      ];
+    return [];
+  });
+}
+
+/** `sdkText` with the `since` of each import `service` provides raised to the service's floor at `version` where it is below. */
+export function raiseSince(sdkText, service, version) {
+  const floor = sinceFloor(version);
+  const lines = sdkText.split('\n');
+  let provided = false;
+  return lines
+    .map((line) => {
+      if (line.startsWith('[[')) provided = false;
+      if (/^service[ \t]*=/.test(line)) provided = line.includes(`"${service}"`);
+      const m = /^(since[ \t]*=[ \t]*")([^"]*)(".*)$/.exec(line);
+      return provided && m && compareVersions(m[2], floor) < 0 ? m[1] + floor + m[3] : line;
+    })
+    .join('\n');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

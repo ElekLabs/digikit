@@ -313,7 +313,7 @@ fn a_content_c_object_links_only_the_sdk_functions_it_uses() {
     .unwrap();
     let inc = [root().join("sdk/include")];
     let defined = |sdk: bool| -> Vec<String> {
-        let proto = cf::proto_of_sources(&env, &[d.join("t.c")], &inc, sdk).unwrap();
+        let proto = cf::proto_of_sources(&env, &[d.join("t.c")], &inc, sdk, None).unwrap();
         proto
             .symbols
             .iter()

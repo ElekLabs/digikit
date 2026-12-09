@@ -12,6 +12,7 @@ pub mod builder;
 pub mod fw;
 #[rustfmt::skip]
 mod gen_exports;
+pub mod glyph;
 mod guard;
 mod hooks;
 pub mod native;
@@ -34,6 +35,8 @@ dkrt_svc_rt::service!(
         ("cf.machine.hook.owner_type_load", hooks::mf_owner),
         ("cf.machine.hook.frametype", hooks::mf_frametype),
         ("cf.machine.hook.list.getter", hooks::mf_list_getter),
+        ("cf.page.hook.knob_draw", hooks::mf_glyph_a4),
+        ("cf.page.hook.knob_draw_multi", hooks::mf_glyph_a5),
         ("cf.page.hook.source_draw", hooks::mf_draw_hook),
         ("cf.page.hook.source_code", hooks::mf_code_hook),
         ("cf.page.hook.source_key", hooks::mf_key_hook),
@@ -52,6 +55,7 @@ dkrt_svc_rt::service!(
     &KINDS_MACHINES,
     parts = [Records, Processor, Tick, Describe, State],
     hooks = [
+        ("cf.page.hook.knob_draw", hooks::mf_glyph_a4),
         ("cf.page.hook.source_key", hooks::mf_key_hook),
         ("cf.page.hook.source_turn", hooks::mf_turn_hook),
     ],

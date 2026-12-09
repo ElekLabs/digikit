@@ -1,22 +1,28 @@
 # dkglyph: glyph authoring
 
-Glyphs are 1-bit pixel icons and animated value glyphs (knobs, switches, waveforms) kept as source files in the SDK under `sdk/glyphs/<set>/`. The tool builds frames from them, checks them and shows them in a preview that reloads when a glyph file changes. It has no device integration and no C output yet.
+Glyphs are 1-bit pixel icons and animated value glyphs (knobs, switches, waveforms) kept as source files in the SDK design root `sdk/design/`. The tool builds frames from them, checks them and shows them in a preview that reloads when a glyph file changes. It has no device integration; patchkit turns its JSON into C for the module build (below).
 
-## A set
+## The design root and its sets
 
-A set is a directory:
+The design root holds what every set shares; each set is a folder under `sets/`:
 
 ```text
-sdk/glyphs/digikit/
-  set.toml            name, title, description, [sizes] classname = [w, h]
-  catalogue.toml      [[glyph]] id, group, v1 = true|false, note  (the glyphs the set should have)
-  STYLE.md            drawing rules
-  control/knob.glyph.mjs
+sdk/design/
+  design.toml         default_set = "digikit"
+  tokens.toml         [sizes] classname = [w, h], [margins]  (shared by every set)
+  catalogue.toml      [[glyph]] id, group, v1 = true|false, note  (the ids every set provides)
+  sets/digikit/
+    set.toml          name, title, description
+    STYLE.md          drawing rules
+    glyphs/widget/knob.glyph.mjs
+    fonts/digits.glyph.mjs
 ```
 
-Every `**/*.glyph.mjs` is a glyph. Its id is the path without the suffix (`control/knob`) and its group is the first path segment. A file exports a definition as `default`; `glyph()` from `@digi/dkglyph` only types it. `draw` functions get a `Raster` (`px line rect frame circle arc poly plot invert flipX flipY blit`). Angles in `arc` start at the right and grow clockwise on the screen. `plot` takes `dotted: true` in its box for a secondary copy of a curve (even columns, no joins). One broken file shows as an error and never stops the rest of the set.
+The default set must provide every catalogue id (`check` reports a missing id as an error). Another set may be partial: its missing ids are reported as coverage. `glyphs/` is required in a set; `fonts/` is optional.
 
-Size is `[w, h]` or the name of a class in `set.toml`. `[margins]` in `set.toml` gives the empty outer ring in px per class (missing class: 1) that `check` expects of an invertible glyph. Common optional fields: `title`, `tags`, `invertible` (default true: the glyph is meant to be shown inverted on a selection bar).
+Every `glyphs/**/*.glyph.mjs` of a set is a glyph. Its id is the path under `glyphs/` without the suffix (`widget/knob`) and its group is the first path segment. Every `fonts/**/*.glyph.mjs` is a font glyph with the id `fonts/<path>` (`fonts/digits`). A file exports a definition as `default`; `glyph()` from `@digi/dkglyph` only types it. `draw` functions get a `Raster` (`px line rect frame circle arc poly plot invert flipX flipY blit`). Angles in `arc` start at the right and grow clockwise on the screen. `plot` takes `dotted: true` in its box for a secondary copy of a curve (even columns, no joins). One broken file shows as an error and never stops the rest of the set.
+
+Size is `[w, h]` or the name of a class in `tokens.toml`. `[margins]` in `tokens.toml` gives the empty outer ring in px per class (missing class: 1) that `check` expects of an invertible glyph. Common optional fields: `title`, `tags`, `invertible` (default true: the glyph is meant to be shown inverted on a selection bar).
 
 ### Static
 
@@ -52,14 +58,27 @@ export default {
 
 ## Commands
 
-From a clean checkout (`pnpm install` once). SET defaults to `sdk/glyphs/digikit`.
+From a clean checkout (`pnpm install` once). ROOT is a design root and defaults to `sdk/design`; `--set NAME` picks a folder under `sets/` and defaults to `default_set` in `design.toml`. `check` without `--set` checks every set and prints a line per set.
 
 ```sh
-mise run glyphs -- check [SET]            # errors, warnings, coverage; exit 1 on errors
-mise run glyphs -- sheet [SET] [-o PNG]   # contact sheet, default out/glyphs/<set>.png
-mise run glyphs -- dev [SET] [--no-open] [--port N]   # live preview
-mise run glyphs -- json [SET]             # the built set as JSON on stdout (what dev serves)
+mise run glyphs                                   # no arguments: live preview of the default set (same as glyphs:dev)
+mise run glyphs:dev [--set NAME] [--module DIR] [--no-open] [--port N]   # live preview
+mise run glyphs:check [--set NAME] [--module DIR] # errors, warnings, coverage; exit 1 on errors
+mise run glyphs:sheet [--set NAME] [-o PNG]       # contact sheet, default out/glyphs/<set>.png
+mise run glyphs:json [--set NAME] [--module DIR]  # the built set as JSON on stdout (what dev serves)
 ```
+
+### Module overlays
+
+A module folder may hold its own glyphs as `glyphs/<family>/<name>.glyph.mjs`; the id is the path under that `glyphs/` folder, as in a set. `--module DIR` (on `check`, `json` and `dev`) resolves the set with those glyphs laid over it: a module glyph replaces the set glyph of the same id, and a new id is added (`loadOverlay(set, moduleDir)` in the API; each glyph's `origin` is `set` or `module`). A parameter resolves its own glyph id, then the module overlay, then the default set.
+
+`check` reports as errors an override that changes the replaced glyph's size, its kind (static, value, states), a value glyph's range, or a states glyph's state names or their order. A new id must use a size class from `tokens.toml`; it is listed as an `info` line (module-local glyph). Build errors in module files are errors as in a set.
+
+```sh
+mise run glyphs:check --module modules/<kind>/<author>/<name>
+```
+
+The preview and every command run from the worktree you are in. A ROOT other than `sdk/design` goes after the options with `node packages/dkglyph/cli/glyphs.mjs COMMAND ROOT`.
 
 Helper modules (any non-`.glyph.mjs` file in the set that glyph files import) are allowed; `dev` rebuilds the set in a fresh process, so helper edits reload too.
 
@@ -74,4 +93,10 @@ Errors: pixel rows not matching the size, draws outside the raster, duplicate id
 
 `dev` prints the local URL (opened in the browser unless `--no-open`). The page shows the set by group at 1x to 8x with optional pixel grid and inverted look, animates value and states glyphs, and has a detail panel (16x view, frames, value slider, state buttons with transitions, check messages) plus a mock 128x64 screen with a parameter page and a menu row. The mock layout is in `preview/layout.ts` and is a placeholder until measured. Editing any file in the set reloads it without a page refresh. `GET /set.json` returns the built set.
 
-`export.ts` also writes the set as JSON (`setJson`): per glyph `frames` are hex strings of `w*h` bits, row-major, MSB first.
+`json.ts` also writes the set as JSON (`setJson`, `glyphJson`; no Node or canvas imports): per glyph `frames` are hex strings of `w*h` bits, row-major, MSB first, and `origin` is `module` for a glyph of the module's own `glyphs/` folder (with `--module`) and `set` otherwise. The dev preview tags `module` glyphs.
+
+### C output
+
+Patchkit runs `glyphs.mjs json --module DIR` for every module build whose sources include `dk_glyphs.h` and writes `dk_glyphs.h` and `dk_glyphs.c` from it (`packages/patchkit/src/build/glyphs/`): `extern const dk_glyph dk_glyph_<family>_<name>` per glyph, with the type in `sdk/include/dk/design/glyph.h`. A glyph is at most 32 rows high; its frames are one `uint32_t` per column, bit 31 is row 0 (the firmware Bitmap layout). Transitions of a states glyph are not exported yet.
+
+The browser and desktop module build makes the same JSON in its compile worker: `glyphJsonOf(memorySource(tree), designDir, { module })` from `@digi/dkglyph/build` reads the design root and the module's `glyphs/` from the build tree instead of the disk (`FileSource` in `source.ts`; `nodeSource` is the disk one the CLI uses). A `.glyph.mjs` runs as a `data:` module whose relative imports are rewritten to the helpers' `data:` URLs, so helper files need relative `./` or `../` imports with an extension and no cycles.

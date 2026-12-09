@@ -162,7 +162,7 @@ def test_unrelated_lockfile_change_does_not_invalidate_local_core(
     assert key(main, plan) == key(lane, plan)
 
 
-@pytest.mark.parametrize("reason", ["external dependency", "offline cache unavailable"])
+@pytest.mark.parametrize("reason", ["external dependency", "malformed metadata"])
 def test_unproven_resolution_falls_back_to_whole_lockfile(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str
 ) -> None:
@@ -170,14 +170,35 @@ def test_unproven_resolution_falls_back_to_whole_lockfile(
     plan = make_plan(tmp_path)
 
     def cargo(_plan: core_store.Plan, _triple: str, root: Path) -> dict:
-        if reason == "offline cache unavailable":
-            raise FileNotFoundError("Cargo metadata unavailable")
+        if reason == "malformed metadata":
+            raise json.JSONDecodeError("bad", "", 0)
         return metadata(root, external=True)
 
     monkeypatch.setattr(core_store, "cargo_metadata", cargo)
     base = key(repo, plan)
     (repo / "Cargo.lock").write_text(LOCKFILE + "\n# changed")
     assert key(repo, plan) != base
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        subprocess.TimeoutExpired("cargo", 1),
+        subprocess.CalledProcessError(101, "cargo"),
+        FileNotFoundError("cargo"),
+    ],
+)
+def test_a_cargo_that_fails_to_run_is_an_error_not_a_new_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    repo = make_repo(tmp_path)
+
+    def cargo(_plan: core_store.Plan, _triple: str, _root: Path) -> dict:
+        raise failure
+
+    monkeypatch.setattr(core_store, "cargo_metadata", cargo)
+    with pytest.raises(core_store.CoreStoreError, match="cargo metadata"):
+        key(repo, make_plan(tmp_path))
 
 
 def test_key_follows_the_flags_the_build_runs_with(tmp_path: Path) -> None:

@@ -39,7 +39,7 @@ const DEVICE = {
 cardRigs(
   'commit of a module',
   {
-    dsp: 'sharc',
+    dsp: 'link', // the voice row is what the ColdFire wrote through the code channel; no DSP code runs
     roots: COUPLED_ROOTS,
     hold: true,
     symbols: [...SYMBOLS, 'voices.rows', 'dyndsp_info'],
@@ -84,10 +84,17 @@ cardRigs(
       const rows = planSymbol(rig.plan, 'voices.rows');
       const first = await word(session, planSymbol(rig.plan, 'dyndsp_info') + 4 * 6);
       const type = await dynType(session, rig.plan, ID, 'cmach');
+      // only the words the ColdFire wrote (type, knob ranges, latch mask) are read: the guard words 11 to 13 are the DSP's, and the zero words the ColdFire
+      // leaves unwritten are unknown to the link responder
+      const readRow = async (at: number) => {
+        const row = Array<number>(ROW_BYTES / 4).fill(Number.NaN);
+        for (const w of [0, ...Array.from({ length: 8 }, (_, j) => ROW_RANGE0 + j), ROW_LATCH])
+          row[w] = (await dspBytes(session, at + 4 * w, 4)).readUInt32LE(0);
+        return row;
+      };
       let row: number[] | undefined;
       for (let k = 0; k < 8 && !row; k++) {
-        const raw = await dspBytes(session, rows + ROW_BYTES * (first + k), ROW_BYTES);
-        const words = Array.from({ length: ROW_BYTES / 4 }, (_, i) => raw.readUInt32LE(4 * i));
+        const words = await readRow(rows + ROW_BYTES * (first + k));
         if (words[0] === type) row = words;
       }
       expect(row, `a voice row of type ${type}`).toBeDefined();

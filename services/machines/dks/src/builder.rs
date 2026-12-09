@@ -55,8 +55,16 @@ pub unsafe extern "C" fn dk_machine_param_set_range(prm: *mut u8, min: u32, max:
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_machine_param_set_glyph(prm: *mut u8, glyph: u32) {
-    crate::DK_SVC_OWNER.with(|m| m.builder().param_glyph(&ImportCore, prm, glyph));
+pub unsafe extern "C" fn dk_machine_param_set_row(prm: *mut u8, row: u32) {
+    crate::DK_SVC_OWNER.with(|m| m.builder().param_row(&ImportCore, prm, row));
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_machine_param_set_glyph(prm: *mut u8, glyph: *const u8) {
+    crate::DK_SVC_OWNER.with(|m| {
+        m.builder()
+            .param_glyph(&ImportCore, prm, glyph as usize as u32)
+    });
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]

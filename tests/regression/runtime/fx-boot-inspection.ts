@@ -26,7 +26,8 @@ export async function inspectFxBoot(
 ) {
   const { session, dk } = runtime;
   validateRuntimePlan(plan, session);
-  await bounded(() => session.client.call('pcm.tap', { action: 'start' }));
+  // the tap is the audio evidence of a case: a session without the DSP (`dsp: 'link'`) has none
+  if (session.dsp === 'sharc') await bounded(() => session.client.call('pcm.tap', { action: 'start' }));
   await bounded(() => session.client.call('run.mode', { mode: 'free' }));
   await expectRuntimeUi(session, plan, artifacts, readiness);
   const boot = planSymbol(plan, 'DKRT_BOOT');

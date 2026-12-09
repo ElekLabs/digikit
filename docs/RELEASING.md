@@ -13,6 +13,10 @@ Each service (`role = "service"`, not a fixture) owns its `[module].version` in 
 and is in the independent `services` group (tag `release-service`). Beside it, `surface.toml` is the committed baseline of what
 the service provides (its imports with signatures and its record kinds); `nx release version` refreshes it with the version, and
 the `service-versions` gate (run by `lint`) fails a change to the surface that the version does not cover.
+A module's need for a service is the newest `since` among the imports it calls, and the loader accepts a provider only on the
+need's MINOR (MAJOR from 1.0). So in 0.x a provided import's `since` in `sdk/sdk.toml` is on its service's current MINOR:
+`nx release version` of a MINOR (or MAJOR) bump raises every `since` of that service below the new x.y.0 to x.y.0, and the gate
+fails a `since` off that scale. Consequence: every module of that service rebuilds, as the bump already refuses the old ones.
 
 The runtime release also defines the SDK release: `[runtime].version` in `sdk/sdk.toml` is canonical,
 and `runtime/core/module.toml` mirrors it. The `runtime` group versions that one identity;
@@ -66,7 +70,7 @@ One PR carries the version bump, the changelogs and the tags:
 
 1. Branch from `main`, for example `release/<what>`.
 2. `pnpm nx:pilot release version <bump> --projects=ID` (or `--groups=runtime|services`). Review the diff:
-   `module.toml` / `sdk.toml` versions and, for services, `surface.toml`.
+   `module.toml` / `sdk.toml` versions and, for services, `surface.toml` and the raised `since` values in `sdk.toml`.
 3. `pnpm nx:pilot release changelog <version> --projects=ID` (same selection; the command needs the explicit
    version). The first release of a project has no tag: add `--first-release`, or `--from <ref>`.
    It writes the `CHANGELOG.md` files and creates the release tags on the branch's HEAD

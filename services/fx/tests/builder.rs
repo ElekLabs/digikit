@@ -551,3 +551,19 @@ fn the_collection_is_dropped_when_it_ends_and_a_handle_into_the_freed_block_is_n
         assert_eq!(b.fx_add_page(&core, f, c(b"A\0"), c(b"S\0")), ph);
     }
 }
+
+#[test]
+fn a_knobs_glyph_is_kept_by_effect_index_and_knob_place() {
+    let (mut b, core) = opened(0);
+    unsafe {
+        let fx = b.add_fx(&core, 4 as *mut u8, 1, c(b"Freq shift\0"), c(b"FSH\0"));
+        let pg = b.fx_add_page(&core, fx, c(b"Freq shift\0"), c(b"FSH\0"));
+        let a = b.page_add_fx_param(&core, pg, c(b"A\0"), c(b"A\0"), 1, 0.0, 1.0, 0.0);
+        let s = b.page_add_fx_param(&core, pg, c(b"S\0"), c(b"S\0"), 1, 0.0, 1.0, 0.0);
+        b.param_glyph(&core, s, 0x7000);
+        let _ = a;
+    }
+    let g = b.build().glyphs();
+    assert_eq!(g[1], [0, 0x7000, 0, 0, 0, 0, 0]);
+    assert_eq!(g[0], [0; FX_KNOBS]);
+}

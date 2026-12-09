@@ -1,16 +1,20 @@
 //! The callback arguments of the ACTION and native page records the commit wrote, for `apply`.
 use super::*;
+use dkrt_sdk::limits;
 
 /// The callback arguments of the ACTION and native page records `lower` wrote, in record order (`apply` reads them through `take_args`).
 pub struct ApplyArgs {
     pub click: [u32; 32],
     pub native: [u32; 8],
+    /// the `dk_glyph` address of each PARAM record, in file order (0: none)
+    pub glyph: [u32; limits::PARAM_ROWS],
 }
 
 pub fn apply_args(b: &Build, plan: &Plan) -> ApplyArgs {
     let mut a = ApplyArgs {
         click: [0; 32],
         native: [0; 8],
+        glyph: [0; limits::PARAM_ROWS],
     };
     let mut n = 0;
     let mut i = 0;
@@ -20,6 +24,11 @@ pub fn apply_args(b: &Build, plan: &Plan) -> ApplyArgs {
             n += 1;
         }
         i += 1;
+    }
+    let mut k = 0;
+    while k < plan.nfile && k < limits::PARAM_ROWS {
+        a.glyph[k] = b.params[plan.of_file[k] as usize].glyph;
+        k += 1;
     }
     n = 0;
     let mut m = 0;

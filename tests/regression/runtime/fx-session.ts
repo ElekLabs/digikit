@@ -28,6 +28,11 @@ export interface PreparedFxSessionOptions {
   initial: string;
   presets: Record<string, FxCardPreset>;
   requireAudible?: RequireAudible;
+  /**
+   * `'link'` for a test whose assertions read only what the ColdFire wrote into DSP memory (rows, images) and never audio, frames or a word the DSP
+   * writes; the default `'sharc'` runs the effects.
+   */
+  dsp?: 'sharc' | 'link';
 }
 
 /** One exact image/plan/write-watch policy per owned fixture. Independent cards reload in the same daemon. */
@@ -40,7 +45,7 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
   const parts = () => reusable.parts();
   const rig = runtimeRig(device, scope, {
     image: { kind: 'listed', roots: modules, symbols: [...symbols, 'DKRT_MEM'] },
-    dsp: 'sharc', // effects run on the DSP
+    dsp: config.dsp ?? 'sharc', // effects run on the DSP unless the test reads only the ColdFire's writes
     cards: {
       presets: config.presets,
       inventory: { modules: inventory, kind: 'fx-route-preset', pinImage: true },

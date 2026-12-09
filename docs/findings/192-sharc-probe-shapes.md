@@ -122,6 +122,16 @@ Ranked by the instructions of a probe that leave the fast tier and by the roots 
 Not a problem here: the plain float loops (`mac`, `imm`, `cnt`, `br`, `brd`, `simd`, `alu`, `cond`) retire 96 to 99 % of their row in
 the fast tier; delayed and non-delayed branch loops and SIMD cost nothing extra.
 
+## Real modules **[D]**
+
+Measured 2026-12-09 on DT2 1.17 and DN2 1.12 with `mise run module:cost -- ID --device D --emu` (plain core 7b5a9afc; three captures of about 7,600 DSP blocks per module and device). Host instruction counts come from a local, uncommitted port of the `SHARC_ATTRIB` counters (a0cab4aeb) onto the split engine, run with `sharc_cells` on a stock and a Pluck x4 fixture (steady state per audio second).
+
+- Real modules run 98 to 99.7 % of their credited instructions at fast roots: Pluck 99.7 % (DT2 and DN2), ASCEND DN2 98.2 %. The probe gaps (items 1 to 5) cost them about 1 % of their host cost, so none is worth an engine change on module grounds alone.
+- Pluck x4 on DT2 costs +2.76 G host instructions per audio second over the stock 27.55 G (+10 %), down from +11.25 G on 2026-12-04 (the decode storm fix, #966).
+- Fast-call glue is about 1,370 host instructions per call at about 15.6 module instructions per call (1.04 M non-stock fast calls per second). Entries from stock into module code are per block and voice slot (48,000 per audio second = 1,500 blocks x 32 slots), not per sample.
+- The ASCEND DN2 "exit" kinds at +480 and +608 are not guards: they are the DO-loop-body regions of `_asc_pass_p` and `_asc_pass_q` leaving at the loop fall-through (`region.rs:197`). They retire no interpreted instruction afterwards, and cost about 0.8 % of ASCEND's host cost (an earlier reading of 9 % was wrong **[C]**).
+- **[O]** Credit by address undercounts a module whose roots run inside a chain: ASCEND DT2 is credited 2 instructions per block against a DSP row of about 5,784, and tb303 DT2 14 (Pluck on DT2 and every module on DN2 are credited). `sharc.profile` credits a whole dispatch to its entry pc (`engine/src/sharc_profile.rs`), and the module roots of ASCEND DT2 (+360, +289, +449, +577, +235) carry 70.7 M instructions in the tier root table (`tier.roots[].insns` of `calibration/ascend-1.emu.window.json` in the ascend-dt2 run: roots at `dsp_base` 12116268 + the offsets: 13,067,450 + 15,685,380 + 15,126,410 + 19,983,050 + 6,856,300, over a window of 2.11 G instructions) but no pc row at all, so they run without being dispatched as an entry the profile sees (fast-call path). The cause is in the engine's recording, not in `module-cost.ts`; the fix is per-root attribution in the profile (the same gap as `ind` in the Open list). Not proven by a run of the recording path.
+
 ## Corrections
 
 - **[C]** Earlier versions of this finding gave DT2 and DN2 different fast shares for `mac` (92 % and 96 %) and `den` (37 % and 24 %),

@@ -1736,3 +1736,61 @@ fn of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_t
         clean_state();
     }
 }
+
+/// The real packed `fx` and `machines` service files and an effect module: `fx` needs `machines` (it registers its glyphs through the machines export), so the take-down of `machines`
+/// takes `fx` and the effect down first, in that order and never `machines` alone, and the live job refuses to unload either service file by itself (a service is reloaded with its
+/// consumers).
+#[test]
+fn unloading_machines_takes_fx_and_its_effect_down_first_and_the_live_job_refuses_the_service_alone(
+) {
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, plan) = planned(dev, &image, &[&FX_GAIN], &SERVICES);
+            // the host models no DSP rows and no effect registry: the module without its DSP part, as the other effect-module tests take it
+            swap_module(&mut l, 0, FX_GAIN.leaf, without_dsp(dev, &FX_GAIN));
+            let _dsp = dsp_env(dev, &l, &plan);
+            let rec = boot_record(&[FX_GAIN.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
+            let of = |name: &[u8]| {
+                PackageId(
+                    ((0..plan.np)
+                        .find(|j| l.found.path(*j) == name)
+                        .expect("the service file is found")
+                        + PROVIDER_BASE) as u8,
+                )
+            };
+            let (fx, machines) = (of(b"services/fx.dks"), of(b"services/machines.dks"));
+            let m = rt.manager().unwrap();
+            assert!(
+                [id(0), fx, machines].iter().all(|p| m.live().contains(*p)),
+                "{}: the boot brought the effect and both services up",
+                dev.name
+            );
+            let order = m.graph().take_down_order(machines, m.live());
+            let at = |p: PackageId| order.as_slice().iter().position(|q| *q == p);
+            assert!(
+                at(id(0)) < at(fx) && at(fx) < at(machines) && at(machines).is_some(),
+                "{}: the effect, then fx, then machines: {:?}",
+                dev.name,
+                order.as_slice()
+            );
+            for path in [&b"services/machines.dks\0"[..], b"services/fx.dks\0"] {
+                let mut j = crate::package::reload::Job::new();
+                let mut ops = super::host_ops::HostOps {
+                    l: &mut l,
+                    rt: &mut rt,
+                };
+                assert_eq!(
+                    j.queue(&mut ops, LIVE_UNLOAD, path.as_ptr()),
+                    dkrt_sdk::E_FORMAT,
+                    "{}",
+                    dev.name
+                );
+            }
+        }
+        clean_state();
+    }
+}

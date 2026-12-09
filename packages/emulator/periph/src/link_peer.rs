@@ -5,14 +5,19 @@
 //! diagnostic heartbeat (the runtime's stall watch), and the acknowledgement of the code channel (`dl_send` finishes
 //! when the DSP has taken every chunk). The peer builds exactly those and leaves the rest zero ([`Record`]).
 //!
+//! An image that extends the wire for the sample pool gets the pool's receiver ack as well ([`PoolAck`]): the ColdFire's page frames
+//! arrive as link-port bytes ([`Peer::link_bytes`]) and the 16 bytes after the record are filled as that DSP fills them.
+//!
 //! What it does not model: DSP code never runs (a module whose DSP code crashes or hangs passes), the audio rows and
 //! effect buses stay zero, the stats pages of window 3 are never produced, and the diagnostic registers (words 3 to 28
 //! of the block) are zero. The cycle word is a fixed figure, so a load measurement means nothing in this mode.
 
 use crate::dsp_frame::{DIAG_HEARTBEAT, DIAG_MAGIC, DIAG_WORDS, Record};
+use crate::dsp_shadow::{DspShadow, WindowBases};
 use crate::dspi::Peer;
 use crate::link_chunk::{Chunk, Tail};
 use crate::link_receiver::{Ack, Receiver, Windows};
+use crate::sample_pool_ack::{self, PoolAck};
 use crate::snap::{Reader, Writer};
 use std::collections::VecDeque;
 
@@ -22,21 +27,31 @@ const ACK_LAG: usize = 2;
 /// The idle block of the stock DSP in cycles, three blocks of a period (`docs/findings/125-dsp-cycle-counter-consumers.md`).
 const IDLE_CYCLES: [u32; 3] = [0x0005_160a, 0x0005_160a, 0x0005_1754];
 
-/// What the device file gives (`[digikit] dsp_area_bytes`, `dsp_tail_off`, `dsp_tail_words`) and what the image linked (the row
-/// counts of windows 1 and 2, the patch record's).
+/// What the device file gives (`[digikit] dsp_area_bytes`, `dsp_tail_off`, `dsp_tail_words`, the pool's `[adapter.sample_pool]` size)
+/// and what the image linked (the row counts of windows 1 and 2, the bytes its plan adds to the wire, and where the windows sit in
+/// the DSP's memory).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LinkGeometry {
     pub tail: Tail,
     pub area_bytes: u32,
     pub window_rows: [u32; 2],
+    /// Bytes the image's plan adds to the stock reply record: 0, or what [`sample_pool_ack::plan_extra`] answered.
+    pub wire_extra: usize,
+    /// Pages of the sample pool's DDR range (`[adapter.sample_pool] ddr_bytes / 4096`); bounds a page tag when the wire is extended.
+    pub pool_pages: u32,
+    pub bases: WindowBases,
 }
 
 pub struct LinkPeer {
     tail: Tail,
     windows: Windows,
     receiver: Receiver,
+    /// The words the DSP would hold from the chunks it took.
+    shadow: DspShadow,
     /// What the DSP wrote into its records of the last `ACK_LAG` blocks, oldest first.
     pending: VecDeque<Option<Ack>>,
+    /// The sample pool's receiver, when the image extends the wire for it.
+    pool: Option<PoolAck>,
     frames: u64,
 }
 
@@ -49,15 +64,23 @@ impl LinkPeer {
                 rows: geometry.window_rows,
             },
             receiver: Receiver::default(),
+            shadow: DspShadow::new(geometry.bases),
             pending: VecDeque::from(vec![None; ACK_LAG]),
+            pool: (geometry.wire_extra == sample_pool_ack::EXTENSION_BYTES)
+                .then(|| PoolAck::new(geometry.pool_pages)),
             frames: 0,
         }
     }
 
     /// The frame `chunk` rode in is the one the DSP handled; its record goes out `ACK_LAG` frames later.
-    fn record(&mut self, chunk: Option<Chunk>) -> Record {
+    fn record(&mut self, chunk: Option<Chunk>, tx: &[u8]) -> Record {
         self.frames += 1;
-        self.receiver.take(chunk, self.tail, self.windows);
+        if self.receiver.take(chunk, self.tail, self.windows)
+            && let Some(c) = chunk
+        {
+            self.shadow
+                .write(c.window, c.off, &c.payload(tx, self.tail));
+        }
         self.pending.push_back(self.receiver.ack());
         let ack = self.pending.pop_front().flatten();
         let mut record = Record::new();
@@ -75,17 +98,32 @@ impl LinkPeer {
 impl Peer for LinkPeer {
     fn exchange(&mut self, tx: &[u8]) -> Vec<u8> {
         let chunk = Chunk::parse(tx, self.tail);
-        let reply = self.record(chunk).into_bytes();
-        // Internal invariant, not the check: the one owner of the refusal is the load (`firmware_patched.rs`, `Plan::dsp_wire_widened`), which
-        // every route into link mode passes. A longer frame here means a route skipped it, and zeros would differ from the DSP's without a trace.
+        let mut reply = self.record(chunk, tx).into_bytes();
+        if let Some(pool) = &self.pool {
+            pool.append_to(&mut reply);
+        }
+        // Internal invariant, not the check: the one owner of the refusal is the load (`engine/link_rows.rs`, which asks
+        // `sample_pool_ack::plan_extra`) and every route into link mode passes it. A frame of another length means a route skipped it,
+        // and zeros would differ from the DSP's without a trace.
         assert_eq!(
             tx.len(),
             reply.len(),
-            "dsp link: a frame of {} bytes, the responder answers {}: the image widens the DSPI2 wire; run it with `dsp: 'sharc'`",
+            "dsp link: a frame of {} bytes, the responder answers {}: the image widens the DSPI2 wire in a way the responder does not \
+             know; run it with `dsp: 'sharc'`",
             tx.len(),
             reply.len()
         );
         reply
+    }
+
+    fn link_bytes(&mut self, bytes: &[u8]) {
+        if let Some(pool) = &mut self.pool {
+            pool.take(bytes);
+        }
+    }
+
+    fn peek_dsp(&self, addr: u32, len: usize) -> Option<Vec<Option<u8>>> {
+        Some(self.shadow.read(addr, len))
     }
 
     fn snap_state(&self) -> Option<Vec<u8>> {
@@ -96,6 +134,10 @@ impl Peer for LinkPeer {
             w.bool(ack.is_some());
             save_ack(&mut w, ack.unwrap_or_default());
         }
+        if let Some(pool) = &self.pool {
+            pool.save(&mut w);
+        }
+        self.shadow.save(&mut w);
         Some(w.buf)
     }
 
@@ -108,6 +150,10 @@ impl Peer for LinkPeer {
             let ack = load_ack(&mut r)?;
             *slot = some.then_some(ack);
         }
+        if let Some(pool) = &mut self.pool {
+            pool.restore(&mut r)?;
+        }
+        self.shadow.load(&mut r)?;
         if !r.is_empty() {
             return Err("link peer state has trailing bytes".into());
         }

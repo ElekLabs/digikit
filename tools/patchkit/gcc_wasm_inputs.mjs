@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The repository's side of the browser module build, as one bundle (packages/workbench-core/src/library/wasm/file-bundle.ts): the include folders of a
-// ColdFire module build, `sdk/src` and `sdk/dsp` below their repository paths, gcc's headers as `/gcc-include/*` and the ColdFire libgcc as `/libgcc-cf54418.a` (the last
+// ColdFire module build, `sdk/src`, `sdk/dsp` and the glyph design root `sdk/design` (what packages/dkglyph renders into `dk_glyphs.h`) below their repository paths, gcc's headers as `/gcc-include/*` and the ColdFire libgcc as `/libgcc-cf54418.a` (the last
 // two from dist/gcc-wasm, the output of `patchkit:gcc-wasm`). A module builds against the SDK of the machine that receives it, so an app ships this
 // bundle with its own SDK. Output: dist/gcc-wasm-inputs/inputs.bin (the Nx target `patchkit:gcc-wasm-inputs`).
 //   node tools/patchkit/gcc_wasm_inputs.mjs [--out FILE] [--toolchain DIR]
@@ -25,6 +25,7 @@ const FOLDERS = [
   'sdk/include',
   'sdk/src',
   'sdk/dsp',
+  'sdk/design',
 ];
 
 function walk(dir, out = []) {

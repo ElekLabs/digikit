@@ -66,6 +66,12 @@ const fixtures = [
     dkmod: 'dist/dkmod/test-settings-a-0.1.0.dkmod',
     native: (d: string) => `dist/modules/${d}/settings-a.dkm`,
   },
+  // includes dk_glyphs.h: the glyph data is made in the worker by packages/dkglyph from the design root of the inputs bundle
+  {
+    name: 'glyph-params',
+    dkmod: 'dist/dkmod/test-glyph-params-0.1.0.dkmod',
+    native: (d: string) => `dist/modules/${d}/glyph-params.dkm`,
+  },
 ];
 
 /** The devices the fixture targets (`[targets]` keys are `<device>-<firmware>`). */

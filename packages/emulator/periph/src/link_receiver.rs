@@ -69,16 +69,17 @@ impl Receiver {
         (self.state.xid != 0).then_some(self.state)
     }
 
-    /// The DSP's block hook sees one tail (or none).
-    pub fn take(&mut self, chunk: Option<Chunk>, tail: Tail, windows: Windows) {
-        let Some(c) = chunk else { return };
+    /// The DSP's block hook sees one tail (or none). True when the chunk is one the DSP stores: its payload is then in the
+    /// DSP's memory, and no other chunk is (a refused, resent, later, empty or bad-check chunk stores nothing).
+    pub fn take(&mut self, chunk: Option<Chunk>, tail: Tail, windows: Windows) -> bool {
+        let Some(c) = chunk else { return false };
         if c.xid == 0 {
-            return;
+            return false;
         }
         if c.xid != self.state.xid {
             // another transfer: only its first chunk starts it
             if c.end || c.idx != 0 {
-                return;
+                return false;
             }
             self.state = Ack {
                 xid: c.xid,
@@ -87,10 +88,10 @@ impl Receiver {
         }
         if c.end {
             self.state.xid = 0;
-            return;
+            return false;
         }
         if self.state.status >= 2 || c.idx != self.state.cum {
-            return; // a stopped transfer stays stopped; an old or a later chunk is ignored
+            return false; // a stopped transfer stays stopped; an old or a later chunk is ignored
         }
         if c.n as usize > tail.words - CHUNK_OVERHEAD_WORDS || !windows.fits(&c) {
             self.state.status = STATUS_RANGE;
@@ -107,18 +108,19 @@ impl Receiver {
                     tail.words - CHUNK_OVERHEAD_WORDS
                 );
             }
-            return;
+            return false;
         }
         // an empty chunk (dl_send sends none): the DSP reads its check word through a register that only a payload sets, so
         // it counts every one as bad (measured against the SHARC+ peer, finding 190)
         if !c.check_ok || c.n == 0 {
             self.state.nerr += 1;
-            return;
+            return false;
         }
         self.state.cum += 1;
         if c.last {
             self.state.status = STATUS_DONE;
         }
+        true
     }
 
     /// The count of chunks taken, for a snapshot.

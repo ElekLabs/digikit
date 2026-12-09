@@ -7,7 +7,7 @@ import { trackRouteSuite } from './fx-track-route-support.ts';
 
 // Track FX send page (setup: fx-track-route-support.ts), the second send effect on the second send cell. What the host proves is listed in fx-track-route-pcm.device.test.ts.
 
-trackRouteSuite('route-send2', { initial: 'send2', presets: ['send2'], base: false }, (t) => {
+trackRouteSuite('route-send2', { initial: 'send2', presets: ['send2'], base: false, dsp: 'link' }, (t) => {
   const { context, amounts, capacity } = t;
   const boot = t.booter('send2');
   test('the second send effect reaches its own send-cell row word', async () => {

@@ -110,7 +110,7 @@ fn analog() -> Box<Build> {
     b.param_latched(decay);
     let play = b.page_add_param(p, c(b"Play\0"), c(b"PLAY\0"), 0);
     b.param_range(play, 0, 3);
-    b.param_glyph(play, 5);
+    b.param_row(play, 5);
     assert_eq!(b.err, 0);
     b
 }
@@ -425,7 +425,7 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
         (rd(&buf, p1 + 20), rd(&buf, p1 + 24), rd(&buf, p1 + 28)),
         (0, 100 * 256, 80 * 256)
     );
-    // PARAM 2 (Play): the play glyph's stock row
+    // PARAM 2 (Play): the play row template's stock row
     assert_eq!(rd(&buf, 16 + 2 * 0x50 + 12), 0xcb);
     // MACHINE: key, clone, position 255; knobs: tune on 0, the params on 1, 2 and 4 (B C E), LEV on 7
     let m = 16 + 3 * 0x50;
@@ -497,7 +497,7 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
     assert_eq!(
         rd(&buf, 16 + 12),
         0xd5,
-        "the Digitone II template of the default glyph"
+        "the Digitone II template of the default row"
     );
     assert_eq!(rd(&buf, 16 + 0x50 + 8 + 8), 25 + 2);
     let page = 16 + 2 * 0x50 + 0x6c;
@@ -600,7 +600,7 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
     assert_eq!(lower_err(&b, &DT2, &k), Err(E_FORMAT));
     assert!(lower_err(&b, &DN2, &k).is_ok());
     let mut b = analog();
-    b.params[0].glyph = 3; // on/off wants 0 to 1, the param has 0 to 127
+    b.params[0].row = 3; // on/off wants 0 to 1, the param has 0 to 127
     assert_eq!(lower_err(&b, &DN2, &keys(&[KEY], (1, 3, 1))), Err(E_FORMAT));
 }
 
@@ -768,6 +768,58 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
             .add_machine(&core, 8 as *mut u8, 1, c(b"X\0"), c(b"X\0"));
         assert_eq!(m, owner.builder().placeholder());
     }
+}
+
+#[test]
+fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_record() {
+    let mut owner = Box::new(Machines::new());
+    let mut core = FakeCore::new();
+    core.set_rows_info(rows_info(&DT2));
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
+    owner.bind_params_for_test(
+        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
+    owner.bind_pages_for_test(
+        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
+    );
+    unsafe {
+        begin_pools(&mut owner, 0);
+        core.running.set(1);
+        core.source.set(1);
+        let m = owner
+            .builder()
+            .add_machine(&core, 8 as *mut u8, 0, c(b"Analog\0"), c(b"ANLG\0"));
+        let p = owner
+            .builder()
+            .machine_add_page(&core, m, c(b"Analog\0"), c(b"S\0"));
+        owner
+            .builder()
+            .page_add_param(&core, p, c(b"Tone\0"), c(b"TONE\0"), 64);
+        let go = owner
+            .builder()
+            .page_add_param(&core, p, c(b"Go\0"), c(b"GO\0"), 0);
+        owner.builder().param_glyph(&core, go, 0x7000);
+    }
+    let k = keys(&[KEY], (1, 2, 0));
+    let mut measured = RecordSink::measure();
+    assert_eq!(
+        commit(&mut owner, &core, commit_phase::PREPARE, &k, &mut measured),
+        OK
+    );
+    // 2 params and 1 machine: the glyph is no record
+    assert_eq!((measured.count, measured.at), (3, 16 + 2 * 0x50 + 0x6c));
+    let mut buf = std::vec![0u8; measured.at];
+    let mut out = RecordSink::over(buf.as_mut_ptr(), buf.len());
+    assert_eq!(
+        commit(&mut owner, &core, commit_phase::WRITE, &k, &mut out),
+        OK
+    );
+    let glyphs = owner.builder().args().map(|a| (a.glyph[0], a.glyph[1]));
+    assert_eq!(
+        glyphs,
+        Some((0, 0x7000)),
+        "the second parameter has the glyph"
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! The link responder's inputs from an image: the row counts of the DSP code channel's windows.
+//! The link responder's inputs from an image: the row counts and places of the DSP code channel's windows and the wire extension.
 
 use super::*;
 
@@ -20,40 +20,64 @@ impl Engine {
     }
 
     /// The stand-in for the DSP a load enables on its runtime, before guest execution or a snapshot restore: the zero peer's
-    /// timing, or the link responder with the window rows `link_window_rows` read from the image.
+    /// timing, or the link responder with what `link_image` read from the image (the windows' row counts and
+    /// places, the wire extension).
     pub(super) fn enable_dsp_stand_in(
         &self,
         runtime: &mut Runtime,
         mode: DspMode,
-        link_rows: Option<[u32; 2]>,
+        link: Option<LinkImage>,
     ) -> Result<(), String> {
-        match (mode, link_rows) {
-            (DspMode::Link, Some(rows)) => runtime.enable_link_dsp(rows),
+        match (mode, link) {
+            (DspMode::Link, Some(image)) => {
+                runtime.enable_link_dsp(image.window_rows, image.wire_extra, image.bases)
+            }
             _ => runtime.enable_zero_dsp_timing(),
         }
     }
 
-    /// The window rows a `dsp: 'link'` load needs from its image; `None` in the other modes. The link responder gives no answer to
-    /// the sample pool's widened wire, so an image that widens it is refused.
+    /// What a `dsp: 'link'` load needs from its image; `None` in the other modes. The responder answers the wire extensions that
+    /// `sample_pool_ack::plan_extra` knows and no others: an image that widens the wire in any other way is refused.
     pub(super) fn link_window_rows(
         &self,
         mode: DspMode,
         bytes: &[u8],
         base: Option<&[u8]>,
         base_sha: &str,
-    ) -> EngineResult<Option<[u32; 2]>> {
+    ) -> EngineResult<Option<LinkImage>> {
         if mode != DspMode::Link {
             return Ok(None);
         }
         let image = self
             .dsp_link_image(bytes, base, base_sha)
             .map_err(EngineError::rejected)?;
-        if image.wire_widened {
-            return Err(EngineError::rejected(
-                "dsp link: the image widens the DSPI2 wire (the sample pool's 16-byte reply extension, 0xabc to 0xacc); \
-                 the extension is the DSP's own answer and the link responder gives none: run this image with `dsp: 'sharc'`",
-            ));
-        }
-        Ok(Some(image.window_rows))
+        let wire_extra = elektron_native_boot::sample_pool_ack::plan_extra(
+            image
+                .wire_extensions
+                .iter()
+                .map(|e| (e.site.as_str(), e.wire_bytes)),
+        )
+        .map_err(|site| {
+            EngineError::rejected(format!(
+                "dsp link: the image widens the DSPI2 wire at {site}, an extension the link responder does not answer \
+                 (it answers the sample pool's 16-byte reply, 0xabc to 0xacc); run this image with `dsp: 'sharc'`"
+            ))
+        })?;
+        Ok(Some(LinkImage {
+            window_rows: image.window_rows,
+            wire_extra,
+            bases: image.bases,
+        }))
     }
+}
+
+/// What the link responder takes from an image.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct LinkImage {
+    /// The row counts of the code channel's windows 1 and 2.
+    pub(super) window_rows: [u32; 2],
+    /// The bytes the image's plan adds to the stock reply record, all of which the responder answers.
+    pub(super) wire_extra: usize,
+    /// Where those windows sit in the DSP's memory, for the words the ColdFire writes there.
+    pub(super) bases: elektron_native_boot::WindowBases,
 }

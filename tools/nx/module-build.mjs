@@ -118,7 +118,11 @@ const serviceManifests = (byId) =>
 
 // A core module's pack reads its committed objects as files (`load_object` rebuilds stale objects only for content modules), so
 // it runs after the module's own `build-objects` (which in turn runs those of the core modules it requires).
-export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false) => {
+export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, coreBuilds = new Set()) => {
+  // A pack links the exports of the service objects it imports (`mf_glyph_*`): they are written by the services' `build-objects`, which must have finished.
+  const serviceBuilds = [...byId]
+    .filter(([id, { manifest }]) => manifest.role === 'service' && coreBuilds.has(id) && id !== m.id)
+    .map(([id]) => `${id}:build-objects`);
   const manifests = manifestClosure(byId, [m.id]);
   return {
     executor: 'nx:run-commands',
@@ -127,7 +131,7 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false) 
       ...packInputs(workspaceRoot, byId, manifests, m.id, devices),
       ...serviceManifests(byId).map((file) => `{workspaceRoot}/${file}`),
     ],
-    dependsOn: ['patchkit:cli', ...(hasObjects ? ['build-objects'] : [])],
+    dependsOn: ['patchkit:cli', ...(hasObjects ? ['build-objects'] : []), ...serviceBuilds],
     outputs: devices.flatMap((d) => [
       `{workspaceRoot}/${packOut(d, m)}`,
       `{workspaceRoot}/${packMap(d, m)}`,

@@ -2,6 +2,7 @@
 //! its native pages.
 
 use crate::build::ApplyArgs;
+use crate::glyph::GlyphTable;
 use crate::native_page::record;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
@@ -52,8 +53,8 @@ impl Applied {
 }
 
 impl Applied {
-    /// Fill the reserved parameter, action, page and machine rows from the (checked) records. `inf` is the words of `rows_info`, `args` the callback arguments of the
-    /// last commit.
+    /// Fill the reserved parameter, action, page and machine rows from the (checked) records. `inf` is the words of `rows_info`, `args` the callback arguments and glyphs of the
+    /// last commit (`glyphs` is the table they are entered in).
     pub(crate) unsafe fn fill_rows<C: CoreApi>(
         &mut self,
         core: &C,
@@ -63,6 +64,7 @@ impl Applied {
         s: &mut RegState,
         parking: &mut Parking,
         slots: &mut Slots,
+        glyphs: &mut GlyphTable,
     ) -> i32 {
         let (owner, base) = (consumer.id().get(), consumer.base());
         // a machine whose key has no run-time type number (none assigned, or one outside the range) is refused before any row is written, as `ck_rows` does at load: the rows are
@@ -122,6 +124,17 @@ impl Applied {
                     .add_at(core, code, owner, (owner as u32) << 16 | np as u32, &row)
             {
                 return e;
+            }
+            // the glyph the module gave the parameter (`dk_machine_param_set_glyph`), over the range of its row
+            if let Some(a) = args {
+                if np < a.glyph.len() && a.glyph[np] != 0 {
+                    glyphs.set(
+                        code,
+                        a.glyph[np],
+                        rd32(b.add(12)) as i32,
+                        rd32(b.add(16)) as i32,
+                    );
+                }
             }
             codes[np] = code;
             rows[np] = k;
