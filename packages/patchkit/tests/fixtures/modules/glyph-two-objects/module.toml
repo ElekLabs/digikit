@@ -1,0 +1,26 @@
+[module]
+id = "test/glyph-two-objects"
+version = "0.1.0"
+name = "Glyphs from two objects"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: a module of two C objects that includes dk_glyphs.h, where only the second object names a glyph"
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# The glyph source is compiled with the first object; the glyph is named by the second.
+[[object]]
+path = "build/first.dko.json"
+sources = ["src/first.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/second.dko.json"
+sources = ["src/second.c"]
+place = "cf.expansion"

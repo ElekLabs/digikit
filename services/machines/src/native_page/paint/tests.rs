@@ -49,7 +49,8 @@ fn draw_composites_the_clipped_bitmap_and_page_dots() {
     assert_eq!(plane1[1], u32::MAX << 11);
     assert_eq!(
         &fw.fills[1..],
-        &[[125, 32, 126, 33, -1], [124, 23, 127, 26, -1]]
+        // FakeView is on page 1 of 2: finding 188's page-1 dots (pixel at y 30, current 3x3 at y 22..24)
+        &[[126, 30, 126, 30, 1], [125, 22, 127, 24, 1]]
     );
 }
 

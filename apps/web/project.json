@@ -181,7 +181,7 @@
     "test-compile": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The module compiler on the real WebAssembly toolchain: the .dkmod of test/c-demo and of test/settings-a (a Workbench settings header and query codec: the generated headers come from patchkit.wasm; their dkmod-export targets) compiled by WasmModuleCompiler equals the native pack output (:pack) for each device it targets, and a module of another id made from settings-a's files compiles. The Vitest project web-compile (tests/compile/*.test.ts). Keyed on the toolchain, the fixture's .dkmod sources, the native pack outputs, patchkit.wasm and the patchkit binary; nothing is built in the test.",
+      "description": "The module compiler on the real WebAssembly toolchain: the .dkmod of test/c-demo and of test/settings-a (a Workbench settings header and query codec: the generated headers come from patchkit.wasm) and of test/glyph-params (it includes dk_glyphs.h: the glyph data comes from packages/dkglyph over sdk/design in the inputs bundle and patchkit.wasm; their dkmod-export targets) compiled by WasmModuleCompiler equals the native pack output (:pack) for each device it targets, and a module of another id made from settings-a's files compiles. The Vitest project web-compile (tests/compile/*.test.ts). Keyed on the toolchain, the fixture's .dkmod sources, the native pack outputs, patchkit.wasm and the patchkit binary; nothing is built in the test.",
       "dependsOn": [
         "patchkit-wasm",
         {
@@ -207,6 +207,14 @@
         {
           "projects": ["test/settings-a"],
           "target": "pack"
+        },
+        {
+          "projects": ["test/glyph-params"],
+          "target": "dkmod-export"
+        },
+        {
+          "projects": ["test/glyph-params"],
+          "target": "pack"
         }
       ],
       "inputs": [
@@ -216,7 +224,9 @@
         "{projectRoot}/tsconfig.json",
         "{workspaceRoot}/tests/fixtures/modules/c-demo/**/*",
         "{workspaceRoot}/tests/fixtures/modules/settings-a/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/glyph-params/**/*",
         "{workspaceRoot}/packages/workbench-core/src/**/*",
+        "{workspaceRoot}/packages/dkglyph/src/**/*",
         "{workspaceRoot}/packages/workbench-core/package.json",
         "{workspaceRoot}/packages/signal/src/**/*",
         {
@@ -237,6 +247,12 @@
         },
         {
           "dependentTasksOutputFiles": "dist/modules/**/settings-a.dkm"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/dkmod/test-glyph-params-0.1.0.dkmod"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/modules/**/glyph-params.dkm"
         },
         {
           "dependentTasksOutputFiles": "apps/web/public/patchkit.wasm",

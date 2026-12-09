@@ -345,6 +345,47 @@ fn every_descriptor_of_a_built_image_binds_and_a_fill_then_vacate_leaves_each_ro
     eprintln!("{checked} tables filled and vacated");
 }
 
+/// The glyph table of the machines service is keyed by the parameter's firmware code (the knob call carries the code, not the page or the cell), so the code of a loaded
+/// machine's parameter and the code of a loaded effect's knob are never equal: the rows of `machine_param_rows`, `fx_param_rows` and `send_param_rows` of the built image are three disjoint
+/// ranges of codes (docs/design/design-system.md, row 4).
+#[test]
+fn the_parameter_codes_of_machines_and_effects_are_disjoint_ranges_of_the_image() {
+    for dev in built_devices() {
+        let dev = dev.as_str();
+        let Some(tables) = tables_of(dev) else {
+            continue;
+        };
+        // a device without run-time effect pages has no `fx_param_rows`
+        if !tables.iter().any(|t| t.name == "fx_param_rows") {
+            continue;
+        }
+        let ranges: Vec<(&str, u32, u32)> =
+            ["machine_param_rows", "fx_param_rows", "send_param_rows"]
+                .into_iter()
+                .map(|name| {
+                    let t = tables
+                        .iter()
+                        .find(|t| t.name == name)
+                        .unwrap_or_else(|| panic!("{dev}: the image has no {name}"));
+                    assert!(t.capacity > 0, "{dev}: {name} has rows");
+                    (name, t.first, t.capacity)
+                })
+                .collect();
+        for (i, a) in ranges.iter().enumerate() {
+            for b in &ranges[i + 1..] {
+                assert!(
+                    a.1 + a.2 <= b.1 || b.1 + b.2 <= a.1,
+                    "{dev}: the codes of {} {:?} and {} {:?} overlap",
+                    a.0,
+                    (a.1, a.2),
+                    b.0,
+                    (b.1, b.2)
+                );
+            }
+        }
+    }
+}
+
 /// The gap row of `machine_types` is a row nobody selected: a clone of type 0 and no position in the machine list (`core/rows` types.toml reserves the number before the first
 /// run-time type for it). Offsets are those of a registry row (`rows_info` words 12 to 19).
 #[test]

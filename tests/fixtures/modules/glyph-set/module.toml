@@ -1,0 +1,63 @@
+[module]
+id = "test/glyph-set"
+version = "0.1.0"
+name = "Parameter glyph set"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Test module: 5 machines and 2 effects whose parameters each draw one knob-size glyph of the default set (every value and states glyph), to see that each one draws in its cell."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# The ids stay what the keys hash: `test/glyph-set:g0` .. `g4` and `test/glyph-set:f0`, `f1`. `patchkit gen` writes build/gen/module_ids.h from them.
+[[machine]]
+id = "g0"
+
+[[machine]]
+id = "g1"
+
+[[machine]]
+id = "g2"
+
+[[machine]]
+id = "g3"
+
+[[machine]]
+id = "g4"
+
+[[fx]]
+id = "f0"
+
+[[fx]]
+id = "f1"
+
+[[object]]
+path = "build/glyph-set-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/glyph-set-dsp.dko.json"
+sources = ["src/dsp/g0.s", "src/dsp/g1.s", "src/dsp/g2.s", "src/dsp/g3.s", "src/dsp/g4.s", "src/dsp/f0.s", "src/dsp/f1.s"]
+place = "dsp.l2"
+
+[uses.dt2]
+"machines.param_rows" = 30
+"machines.page_rows" = 0
+"core.arena" = 3796
+"fx.param_rows" = 14
+"fx.send_rows" = 0
+
+[uses.dn2]
+"machines.param_rows" = 30
+"machines.page_rows" = 5
+"core.arena" = 4276
+"fx.param_rows" = 14
+"fx.send_rows" = 0

@@ -2,7 +2,8 @@
 // and `objcopy` as WebAssembly and patchkit.wasm for what patchkit does itself. The steps and flags are those of `patchkit build` and `pack`
 // (packages/patchkit/src/build/cf.rs; finding 160 has the table). The output is byte-identical to the native build.
 //
-// `inputs` is the repository's side of the build: the include folders and `sdk/src` below `ROOT`, gcc's headers in `/gcc-include` and the ColdFire libgcc.
+// `inputs` is the repository's side of the build: the include folders, `sdk/src` and the glyph design root `sdk/design` below `ROOT`, gcc's headers in `/gcc-include` and the ColdFire libgcc.
+import { glyphJsonOf, memorySource } from '@digi/dkglyph/build';
 import { parse } from 'smol-toml';
 import { CompileError } from '../module-compiler.ts';
 import { normalize, type BuildTree } from './build-tree.ts';
@@ -104,8 +105,38 @@ class Build {
       .filter(Boolean);
   }
 
-  /** `patchkit build`'s proto_of_sources for ColdFire C: compile, merge, link the SDK members the sources call, resolve the libgcc helpers. */
-  async protoElf(sources: string[], includeDirs: string[], sdkSources: string[]): Promise<Uint8Array> {
+  /**
+   * `merged` with the members of the library object `lib` that it leaves undefined, or `named`, linked in (`cf.rs` link_used): `ld -r --gc-sections`
+   * from those roots, then the merge. `lib` names its own globals; `merged` is returned unchanged when no root is among them.
+   */
+  private async linkUsed(tmp: string, merged: string, name: string, lib: string, named: string[]): Promise<string> {
+    const globals = new Set(await this.symbols(lib, ['-g', '--defined-only']));
+    const roots = [
+      ...new Set([...(await this.symbols(merged, ['-u'])), ...named].filter((n) => globals.has(n))),
+    ].sort();
+    if (!roots.length) return merged;
+    await this.run('ld', [
+      '-r',
+      '--gc-sections',
+      '-o',
+      `${tmp}/${name}-part.o`,
+      ...roots.flatMap((r) => ['-u', r]),
+      lib,
+    ]);
+    await this.run('ld', ['-r', '-o', `${tmp}/${name}-linked.o`, merged, `${tmp}/${name}-part.o`]);
+    return `${tmp}/${name}-linked.o`;
+  }
+
+  /**
+   * `patchkit build`'s proto_of_sources for ColdFire C: compile, merge, link the SDK members the sources call, link the glyphs the module names
+   * from the generated glyph source `glyphs`, resolve the libgcc helpers.
+   */
+  async protoElf(
+    sources: string[],
+    includeDirs: string[],
+    sdkSources: string[],
+    glyphs?: { source: string; names: string[] },
+  ): Promise<Uint8Array> {
     const tmp = `${ROOT}/tmp`;
     this.tree.mkdir(tmp);
     const objs: string[] = [];
@@ -131,20 +162,11 @@ class Build {
         sdkObjs.push(obj);
       }
       await this.run('ld', ['-r', '-o', `${tmp}/sdk.o`, ...sdkObjs]);
-      const globals = new Set(await this.symbols(`${tmp}/sdk.o`, ['-g', '--defined-only']));
-      const roots = [...new Set((await this.symbols(merged, ['-u'])).filter((n) => globals.has(n)))].sort();
-      if (roots.length) {
-        await this.run('ld', [
-          '-r',
-          '--gc-sections',
-          '-o',
-          `${tmp}/sdk-part.o`,
-          ...roots.flatMap((r) => ['-u', r]),
-          `${tmp}/sdk.o`,
-        ]);
-        await this.run('ld', ['-r', '-o', `${tmp}/sdk-linked.o`, merged, `${tmp}/sdk-part.o`]);
-        merged = `${tmp}/sdk-linked.o`;
-      }
+      merged = await this.linkUsed(tmp, merged, 'sdk', `${tmp}/sdk.o`, []);
+    }
+    if (glyphs) {
+      await this.compile(glyphs.source, `${tmp}/glyphs.o`, includeDirs);
+      merged = await this.linkUsed(tmp, merged, 'glyphs', `${tmp}/glyphs.o`, glyphs.names);
     }
     // the compiler helpers (__udivdi3, ...) from the ColdFire libgcc, made local
     const undefinedNames = await this.symbols(merged, ['-u']);
@@ -183,6 +205,32 @@ function sharcIncludes(tree: BuildTree, moddir: string, sources: string[]): Reco
   return includes;
 }
 
+const GLYPH_SOURCE = 'dk_glyphs.c';
+const GLYPH_SUFFIXES = ['.c', '.h', '.s', '.S'];
+
+/**
+ * The glyph data of a module whose sources include `dk_glyphs.h` (`build::glyphs` in patchkit): the generated files are written to `build/gen`, and
+ * the `dk_glyph_*` names the sources spell are returned; null for a module that includes it nowhere, which gets neither file. The pixels come from
+ * packages/dkglyph over the design root in the tree (`sdk/design`) with the module's own `glyphs/` folder laid over it, as the native build's
+ * `glyphs.mjs json --module`.
+ */
+async function glyphData(
+  patchkit: PatchkitTools,
+  tree: BuildTree,
+  moddir: string,
+  files: Map<string, Uint8Array>,
+): Promise<{ names: string[] } | null> {
+  const sources: Record<string, string> = {};
+  for (const [path, bytes] of files)
+    if (GLYPH_SUFFIXES.some((x) => path.endsWith(x))) sources[path] = dec.decode(bytes);
+  const uses = patchkit.glyphUses(sources);
+  if (!uses.includes) return null;
+  const json = await glyphJsonOf(memorySource(tree), `${ROOT}/sdk/design`, { module: moddir });
+  for (const [name, text] of Object.entries(patchkit.glyphFiles(JSON.stringify(json)).files))
+    tree.put(`${moddir}/build/gen/${name}`, enc.encode(text));
+  return { names: uses.names };
+}
+
 export interface BuildInput {
   dkmod: Uint8Array;
   device: string;
@@ -214,8 +262,11 @@ export async function buildDkm({
     const workbench = patchkit.workbench(dkmod);
     for (const [name, text] of Object.entries(workbench?.files ?? {}))
       tree.put(`${moddir}/build/gen/${name}`, enc.encode(text));
-    // the generated query source is compiled with the first ColdFire object that has a C source (two would define it twice)
+    // the glyph data of a module that includes `dk_glyphs.h`: the header and source are inputs of the C like module_ids.h
+    const glyphs = await glyphData(patchkit, tree, moddir, files);
+    // the generated query and glyph sources are compiled with the first ColdFire object that has a C source (two would define them twice)
     let queryTaken: boolean = false;
+    let glyphsTaken: boolean = false;
     const sdkSources = textFiles(tree, `${ROOT}/sdk/src`, /\.c$/).sort();
     const dkos: Record<string, string> = {};
     for (const o of objectsOf(manifest)) {
@@ -234,6 +285,8 @@ export async function buildDkm({
         const takesQueries: boolean =
           !queryTaken && workbench?.query_source != null && o.sources.some((s) => s.endsWith('.c'));
         queryTaken ||= takesQueries;
+        const takesGlyphs: boolean = glyphs !== null && !glyphsTaken && o.sources.some((s) => s.endsWith('.c'));
+        glyphsTaken ||= takesGlyphs;
         const elf = await build.protoElf(
           [
             ...o.sources.map((s) => `${moddir}/${s}`),
@@ -241,6 +294,7 @@ export async function buildDkm({
           ],
           [`${moddir}/build/gen`, `${moddir}/src`, ...GLOBAL_INC.map((d) => `${ROOT}/${d}`)],
           sdkSources,
+          takesGlyphs ? { source: `${moddir}/build/gen/${GLYPH_SOURCE}`, names: glyphs!.names } : undefined,
         );
         dkos[o.path] = patchkit.cfObject(elf, { source_sha256: '0'.repeat(64), toolchain: {} });
         build.log.push(`patchkit object ${o.path}`);

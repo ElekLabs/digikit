@@ -19,6 +19,7 @@
 
 pub mod cf;
 pub mod elf;
+pub mod glyphs;
 pub mod module_files;
 pub mod rust;
 pub mod sharc;
@@ -159,11 +160,22 @@ impl ModuleToml {
         workbench::Header::read(root, moddir, self.id(), self.module.name.as_deref())
     }
 
-    /// The object that takes the generated query source: the first ColdFire object with a C source (two would define it twice).
+    /// The object that takes the generated query and glyph sources: the first ColdFire object with a C source (two would define it twice).
     fn query_object(&self) -> Option<&ObjectToml> {
         self.built().find(|o| {
             kind_of(&o.sources) == Kind::Cf && o.sources.iter().any(|s| s.ends_with(".c"))
         })
+    }
+
+    /// The generated glyph source when `o` takes it (the object that takes the generated query source; two would define the glyphs twice).
+    fn generated_glyphs<'a>(
+        &self,
+        o: &ObjectToml,
+        header: Option<&'a workbench::Header>,
+    ) -> Option<(&'a Path, &'a [String])> {
+        header
+            .and_then(|h| h.glyphs_source().map(|g| (g, h.glyph_names())))
+            .filter(|_| self.query_object().is_some_and(|q| q.path == o.path))
     }
 
     /// The source paths of `o`: its own, and the generated query source when `o` takes it.
@@ -510,6 +522,7 @@ fn build_object(
                     &cf_module_include_dirs(env, moddir, header),
                     sdk,
                     header,
+                    m.generated_glyphs(o, header),
                 )
             }
         }
@@ -779,7 +792,7 @@ pub fn link_sources(
 ) -> Result<(cf::Linked, std::collections::BTreeMap<String, u32>)> {
     let env = Env::new(root);
     // no SDK link (`sdk` false): a unit test that needs SDK code (dk_text_*, dk_path_*) must opt in
-    let proto = cf::proto_of_sources(&env, sources, include_dirs, false)?;
+    let proto = cf::proto_of_sources(&env, sources, include_dirs, false, None)?;
     let linked = cf::link(&proto, base, symmap)?;
     let hist = cf::check_isa(&linked)?;
     Ok((linked, hist))

@@ -3140,7 +3140,7 @@ fn imports_h(sdk: &Sdk) -> Result<String> {
             };
             let _ = writeln!(
                 s,
-                "\n/* {} Context: {}. Since runtime {}.{need} */",
+                "\n/* {} Context: {}. Since {svc} {}.{need} */",
                 im.doc,
                 im.context.as_deref().unwrap_or_default(),
                 im.since.as_deref().unwrap_or_default()
@@ -3475,7 +3475,7 @@ fn records_h(sdk: &Sdk) -> String {
 /// `sdk/include/dk/gen/page_consts.h`: the constants of `[page] consts`.
 fn page_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/gen/page_consts.h -- the knob glyphs, the display of an effect parameter and the routes of an effect (dk_machine_param_set_glyph, dk_fx_page_add_param, dk_fx_set_routes). */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
+        "/* {HEADER} */\n/* sdk/include/dk/gen/page_consts.h -- the row templates (DK_ROW_*), the display of an effect parameter and the routes of an effect (dk_machine_param_set_row, dk_fx_page_add_param, dk_fx_set_routes). */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
     );
     for c in &sdk.page.consts {
         if let Some(d) = &c.doc {

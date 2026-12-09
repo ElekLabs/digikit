@@ -9,6 +9,7 @@ import { GCC_INCLUDE, LIBGCC, ROOT, buildDkm } from '../src/library/wasm/module-
 import {
   PatchkitFailure,
   ToolFailure,
+  type GlyphUses,
   type PatchkitTools,
   type WorkbenchFiles,
   type ToolName,
@@ -50,6 +51,8 @@ interface PatchkitLog {
   moduleIds: [string, string][];
   sharc: { sources: string[]; includes: Record<string, string> }[];
   cf: string[];
+  /** the glyph JSON `glyphFiles` got, parsed */
+  glyphJson: { glyphs: { id: string }[] }[];
   pack: { manifest: string; files: Record<string, string>; id: string; device: string; workbench?: unknown }[];
 }
 
@@ -58,8 +61,9 @@ function fakePatchkit(
   moduleToml: string,
   ids = '',
   workbench: WorkbenchFiles | null = null,
+  glyphUses: GlyphUses = { includes: false, names: [] },
 ): { tools: PatchkitTools; log: PatchkitLog } {
-  const log: PatchkitLog = { moduleIds: [], sharc: [], cf: [], pack: [] };
+  const log: PatchkitLog = { moduleIds: [], sharc: [], cf: [], glyphJson: [], pack: [] };
   const info: DkmodInfo = {
     id: 'em/demo',
     version: '1.0.0',
@@ -78,6 +82,11 @@ function fakePatchkit(
       return ids;
     },
     workbench: () => workbench,
+    glyphUses: () => glyphUses,
+    glyphFiles(json) {
+      log.glyphJson.push(JSON.parse(json));
+      return { files: { 'dk_glyphs.h': '/* header */', 'dk_glyphs.c': '/* source */' } };
+    },
     sharcObject(input) {
       log.sharc.push(input);
       return `sharc-object(${input.sources.join('+')})`;
@@ -325,4 +334,67 @@ test('a payload object that the package does not carry is a compile error', asyn
 
 test('paths are normalized', () => {
   assert.equal(normalize('/a/./b/../c//d'), '/a/c/d');
+});
+
+/** A design root with one set whose glyphs are `ids` (a static 1x1 glyph each), below `ROOT/sdk/design`, as the inputs bundle has it. */
+function designRoot(tree: BuildTree, ids: string[]) {
+  const put = (p: string, t: string) => tree.put(`${ROOT}/sdk/design/${p}`, enc.encode(t));
+  put('design.toml', 'default_set = "s"\n');
+  put('tokens.toml', '[sizes]\nknob = [3, 3]\n[margins]\nknob = 0\n');
+  put('sets/s/set.toml', 'name = "s"\n');
+  for (const id of ids)
+    put(
+      `sets/s/glyphs/${id}.glyph.mjs`,
+      "export default { title: 'T', size: 'knob', draw(p) { p.rect(0, 0, 1, 1); } };",
+    );
+}
+
+const GLYPH_MODULE = `[[object]]\npath = "build/a.dko.json"\nsources = ["src/a.c"]\n[[object]]\npath = "build/b.dko.json"\nsources = ["src/b.c"]\n`;
+
+test('a module that includes dk_glyphs.h gets the glyph files, with its own glyphs over the set, and links the glyphs it names in its first C object', async () => {
+  const tree = memoryTree();
+  inputs(tree, []);
+  designRoot(tree, ['x/one', 'x/two']);
+  const { runner, calls } = fakeTools(tree, {
+    '-g --defined-only glyphs.o': ['dk_glyph_x_one', 'dk_glyph_x_two'],
+    '-u 0_a.o': [],
+  });
+  const files = {
+    'module.toml': GLYPH_MODULE,
+    'src/a.c': '#include <dk_glyphs.h>\nint a = dk_glyph_x_one;',
+    'src/b.c': 'int b;',
+    // the module's own glyph, which imports a helper next to it
+    'glyphs/x/own.glyph.mjs':
+      "import { w } from './w.mjs'; export default { title: 'O', size: 'knob', draw(p) { p.rect(0, 0, w, 1); } };",
+    'glyphs/x/w.mjs': 'export const w = 2;',
+  };
+  const { tools, log } = fakePatchkit(files, GLYPH_MODULE, '', null, { includes: true, names: ['dk_glyph_x_one'] });
+  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+
+  assert.deepEqual(log.glyphJson[0]!.glyphs.map((g) => g.id).sort(), ['x/one', 'x/own', 'x/two']);
+  assert.equal(dec.decode(tree.get(`${MODDIR}/build/gen/dk_glyphs.h`)), '/* header */');
+  const compiled = calls.filter((c) => c.tool === 'cc1').map((c) => c.args[c.args.indexOf('-o') - 1]!.split('/').pop());
+  assert.deepEqual(
+    compiled,
+    ['a.c', 'dk_glyphs.c', 'b.c'],
+    'the glyph source is compiled once, with the first C object',
+  );
+  const link = calls.find((c) => c.tool === 'ld' && c.args.includes('--gc-sections'))!;
+  assert.deepEqual(
+    link.args.slice(-3),
+    ['-u', 'dk_glyph_x_one', `${ROOT}/tmp/glyphs.o`],
+    'only the glyph the sources name is a root',
+  );
+  assert.equal(log.glyphJson.length, 1);
+});
+
+test('a module that includes dk_glyphs.h nowhere gets no glyph files and compiles no glyph source', async () => {
+  const tree = memoryTree();
+  inputs(tree, []);
+  const { runner, calls } = fakeTools(tree);
+  const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
+  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  assert.equal(log.glyphJson.length, 0);
+  assert.equal(calls.filter((c) => c.args.some((a) => a.endsWith('dk_glyphs.c'))).length, 0);
+  assert.equal(tree.files.has(`${MODDIR}/build/gen/dk_glyphs.h`), false);
 });

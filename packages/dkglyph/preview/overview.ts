@@ -1,4 +1,4 @@
-import type { GlyphJson } from '../src/export.ts';
+import type { GlyphJson } from '../src/json.ts';
 import { canvasOf, decode, drawBits, frameFor } from './bitmap.ts';
 import { el } from './element.ts';
 import type { ViewState } from './state.ts';
@@ -44,6 +44,7 @@ export function renderOverview(
           { class: `cell${g.id === s.selected ? ' selected' : ''}`, onclick: () => select(g.id) },
           canvas,
           g.id.split('/').slice(1).join('/'),
+          ...(g.origin === 'module' ? [el('span', { class: 'tag' }, 'module')] : []),
         ),
       );
     }

@@ -1,7 +1,7 @@
 // The bump decision: what a change to a service's surface needs, below 1.0 and from 1.0.
 import { describe, expect, it } from 'vitest';
 import { abiSignature } from '../service-surface.mjs';
-import { verdict } from '../service-versions.mjs';
+import { raiseSince, sinceFailures, verdict } from '../service-versions.mjs';
 
 const imp = (name, sig = 'i32 ()') => ({ name, sig });
 const rec = (name, kind = 1, len = 16) => ({ name, kind, len });
@@ -58,5 +58,42 @@ describe('abiSignature', () => {
   it('gives the same signature for a renamed parameter and another for a changed type', () => {
     expect(abiSignature('void (dk_param *prm, u32 glyph)')).toBe(abiSignature('void (dk_param *p, u32 g)'));
     expect(abiSignature('void (dk_param *prm, u32 glyph)')).not.toBe(abiSignature('void (dk_param *prm, i32 glyph)'));
+  });
+});
+
+describe('the since of a provided import', () => {
+  const at = (name, since) => ({ name, since });
+  it('is on the service MINOR in 0.x, and may be a later patch of it', () => {
+    expect(sinceFailures([at('a', '0.9.0'), at('b', '0.9.2')], '0.9.3')).toEqual([]);
+    expect(sinceFailures([at('a', '0.8.2')], '0.9.0')).toHaveLength(1);
+    expect(sinceFailures([at('a', '0.9.4')], '0.9.3')).toHaveLength(1);
+  });
+  it('is on the service MAJOR from 1.0', () => {
+    expect(sinceFailures([at('a', '1.0.0'), at('b', '1.3.0')], '1.4.0')).toEqual([]);
+    expect(sinceFailures([at('a', '1.9.0')], '2.0.0')).toHaveLength(1);
+  });
+  it('is raised by a bump for that service only, and a patch of the new MINOR stays', () => {
+    const sdk = [
+      '[[import]]',
+      'name = "a"',
+      'service = "machines"',
+      'since = "0.8.2" # x',
+      '[[import]]',
+      'name = "b"',
+      'service = "machines"',
+      'since = "0.9.1"',
+      '[[import]]',
+      'name = "c"',
+      'service = "fx"',
+      'since = "0.8.2"',
+      '[[import]]',
+      'name = "d"',
+      'since = "0.7.0"',
+    ].join('\n');
+    expect(
+      raiseSince(sdk, 'machines', '0.9.1')
+        .split('\n')
+        .filter((l) => l.startsWith('since')),
+    ).toEqual(['since = "0.9.0" # x', 'since = "0.9.1"', 'since = "0.8.2"', 'since = "0.7.0"']);
   });
 });

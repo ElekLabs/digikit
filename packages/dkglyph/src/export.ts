@@ -2,66 +2,9 @@ import { createCanvas } from '@napi-rs/canvas';
 import type { Raster } from './raster.ts';
 import type { LoadedSet } from './set.ts';
 
-export interface GlyphJson {
-  id: string;
-  group: string;
-  title: string;
-  tags: string[];
-  invertible: boolean;
-  kind: 'static' | 'value' | 'states';
-  w: number;
-  h: number;
-  /** one hex string per frame: w*h bits, row-major, MSB first, padded with zero bits to a whole byte */
-  frames: string[];
-  range?: 'unipolar' | 'bipolar';
-  valueMap?: number[];
-  states?: string[];
-  transitions?: Array<{ from: number; to: number; frames: string[] }>;
-}
-
-export interface SetJson {
-  name: string;
-  title: string;
-  description: string;
-  glyphs: GlyphJson[];
-}
-
 export const ON = [242, 244, 249] as const;
 export const OFF = [8, 9, 12] as const;
 const rgb = (c: readonly number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
-
-export function hexOf(r: Raster): string {
-  const bytes = new Uint8Array(Math.ceil((r.w * r.h) / 8));
-  for (let i = 0; i < r.w * r.h; i += 1) if (r.get(i % r.w, Math.floor(i / r.w))) bytes[i >> 3]! |= 0x80 >> (i & 7);
-  return Buffer.from(bytes).toString('hex');
-}
-
-/** The built set as plain data; glyphs that failed to load are left out. */
-export function setJson(set: LoadedSet): SetJson {
-  const glyphs: GlyphJson[] = [];
-  for (const g of set.glyphs) {
-    if (!g.rendered || !g.def) continue;
-    const r = g.rendered;
-    glyphs.push({
-      id: g.id,
-      group: g.group,
-      title: g.def.title ?? g.id,
-      tags: g.def.tags ?? [],
-      invertible: g.def.invertible !== false,
-      kind: r.kind,
-      w: r.w,
-      h: r.h,
-      frames: r.frames.map(hexOf),
-      ...(r.range ? { range: r.range } : {}),
-      ...(r.valueMap ? { valueMap: r.valueMap } : {}),
-      ...(r.states ? { states: r.states } : {}),
-      ...(r.transitions
-        ? { transitions: r.transitions.map((t) => ({ from: t.from, to: t.to, frames: t.frames.map(hexOf) })) }
-        : {}),
-    });
-  }
-  return { name: set.name, title: set.title, description: set.description, glyphs };
-}
 
 const SCALE = 4;
 const GAP = 1;

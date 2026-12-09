@@ -51,6 +51,13 @@ impl Builder {
             self.build.param_range(prm, min, max);
         }
     }
+    /// # Safety
+    /// `prm` is a parameter handle the builder returned (or null).
+    pub unsafe fn param_row<C: CoreApi>(&mut self, core: &C, prm: *mut u8, row: u32) {
+        if self.build.gate.open_any(core) {
+            self.build.param_row(prm, row);
+        }
+    }
     pub unsafe fn param_glyph<C: CoreApi>(&mut self, core: &C, prm: *mut u8, glyph: u32) {
         if self.build.gate.open_any(core) {
             self.build.param_glyph(prm, glyph);

@@ -1,4 +1,4 @@
-import type { SetJson } from '../src/export.ts';
+import type { SetJson } from '../src/json.ts';
 
 export interface Report {
   errors: Array<{ id: string; text: string }>;

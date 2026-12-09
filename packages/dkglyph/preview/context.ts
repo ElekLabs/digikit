@@ -1,4 +1,4 @@
-import type { GlyphJson } from '../src/export.ts';
+import type { GlyphJson } from '../src/json.ts';
 import { canvasOf, decode, drawBits, frameFor } from './bitmap.ts';
 import { el } from './element.ts';
 import { MENU, PAGE, PAGE_VALUES, SCREEN } from './layout.ts';
@@ -37,7 +37,7 @@ export function renderContext(root: HTMLElement, g: GlyphJson | undefined, set?:
     });
   }
 
-  // menu row: inverted selection bar; the icon is the glyph if it fits, else the system/machine glyph
+  // menu row: inverted selection bar; the icon is the glyph if it fits, else the kind/machine glyph
   ctx.fillStyle = ON;
   ctx.fillRect(MENU.barX0 * s, (MENU.top + 1) * s, (MENU.barX1 - MENU.barX0) * s, MENU.barH * s);
   let note = '';
@@ -45,7 +45,7 @@ export function renderContext(root: HTMLElement, g: GlyphJson | undefined, set?:
     put(frameFor(g, 0), MENU.iconX, MENU.top + 1 + Math.floor((MENU.barH - g.h) / 2), g.invertible);
   } else {
     note = 'menu row shows icons up to 11 px tall';
-    const fb = set?.glyphs.find((o) => o.id === 'system/machine');
+    const fb = set?.glyphs.find((o) => o.id === 'kind/machine');
     if (fb && fb.h <= MENU.barH)
       drawBits(
         ctx,
