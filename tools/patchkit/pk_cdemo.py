@@ -6,8 +6,8 @@
 Patches `core/runtime` into the stock image, packs `test/c-demo` (64-bit divide, remainder, multiply and shifts: libgcc helpers
 that `patchkit build` links in from the -mcpu=54418 libgcc), puts it in a +Drive card's module store with a selection record, boots (the boot hook loads it), reads the module's result block through the address its `init` logged, and compares every word with Python's
 integer arithmetic. A V4e that met a 68020-only form in a helper would take an illegal-instruction exception instead, so a
-correct result is also the run-time proof that the helpers are ColdFire code. The write-watch (only the runtime and the arena
-write into `cf.expansion`) and the flush check run as in tools/patchkit/pk_dkrt.py.
+correct result is also the run-time proof that the helpers are ColdFire code. The write-watch (only the runtime and the system package write into `cf.expansion` and the runtime's claimed heap
+blocks) and the flush check run as in tools/patchkit/pk_dkrt.py.
 """
 
 from __future__ import annotations
@@ -91,15 +91,12 @@ def proof(image: str, keep: Path | None = None) -> dict:
         for w in plan["writes"]
         if w["kind"] == "place" and "cf.expansion" in w["what"]
     )
-    watch = pk_dkrt.watch_ranges(rt, region_lo, 0x47FE0000 - 0x10000)
-    allow = list(rt["code"])
-    env = {
-        "DIGI_FLUSH_CHECK": "1",
-        "DIGI_WRITE_WATCH": ",".join(f"{a:x}-{b:x}" for a, b in watch),
-        "DIGI_WRITE_WATCH_ALLOW_PC": ",".join(f"{a:x}-{b:x}" for a, b in allow),
-        "DIGI_WRITE_WATCH_AFTER": "cacr",
-        "DIGI_WRITE_WATCH_OUT": str(work / "ww.jsonl"),
-    }
+    claim = pk_dkrt.claimed_blocks(
+        tools, patched, plan["base"]["syx_sha256"], card, rt, work
+    )
+    env = pk_dkrt.watch_env(
+        rt, region_lo, 0x47FE0000 - 0x10000, claim, work / "ww.jsonl"
+    )
     out_ptr = st + ST_LOG + 24  # value of log entry 0: the address of c_demo_out
     script = [
         {"op": "run", "insns": 30_000_000, "tag": "settle"},
@@ -112,6 +109,12 @@ def proof(image: str, keep: Path | None = None) -> dict:
             "ptr": True,
         },
         {"op": "peek", "addr": hex(out_ptr), "len": 80, "tag": "out", "ptr": True},
+        {
+            "op": "peek",
+            "addr": hex(rt["sym"]["DKRT_MEM"]),
+            "len": pk_dkrt.MEM_CELL_BYTES,
+            "tag": "memory",
+        },
     ]
     res = pk_dkrt.run_script(
         tools, patched, plan["base"]["syx_sha256"], card, script, env, work
@@ -119,6 +122,14 @@ def proof(image: str, keep: Path | None = None) -> dict:
     by = {r["tag"]: r for r in res if r.get("tag")}
     raw = lambda tag: bytes.fromhex(by[tag]["hex"])  # noqa: E731
     checks: list[tuple[str, bool, str]] = []
+    got_claim = pk_dkrt.heap_claim(raw("memory"))
+    checks.append(
+        (
+            "claim repeats the probe boot's: the watch covers the claimed blocks",
+            got_claim == claim,
+            f"{got_claim} vs probe {claim}",
+        )
+    )
     got_load = sbe32(raw("entry"), ENT_RESULT)
     checks.append(("load ok", got_load == OK, f"result {got_load}"))
     out = raw("out")
