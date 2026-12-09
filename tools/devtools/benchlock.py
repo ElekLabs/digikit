@@ -2,8 +2,9 @@
 
 Heavy work (cargo builds, nx device runs) holds one of N shared slots: at most N at once
 machine-wide (N = DIGI_BENCH_SLOTS, default DEFAULT_SLOTS). Timed runs hold the lock
-exclusive: they wait until no slot is held. Waiters queue FIFO across processes, so an
-exclusive waiter at the head blocks every shared acquirer behind it (writer preference).
+exclusive: they wait until no slot is held. Waiters queue FIFO across processes, except the
+merge-slot holder's lane: it goes first and may take one slot above N (queue_order). An exclusive waiter at the head blocks every shared
+acquirer behind it (writer preference).
 
 A holder exports DIGI_BENCH_SLOT=held, DIGI_BENCH_HOLDER=<pid>:<start> and DIGI_BENCH_LOCK=<lock
 path> to its children (and this process); the marker applies only to that lock. A nested
@@ -51,6 +52,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from tools.devtools import portable_flock as fcntl
+from tools.devtools import qos
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = ROOT / "out" / ".benchlock"
@@ -62,6 +64,7 @@ SLOTS_ENV = "DIGI_BENCH_SLOTS"
 SLOT_ENV = "DIGI_BENCH_SLOT"
 HOLDER_ENV = "DIGI_BENCH_HOLDER"
 LOCK_ENV = "DIGI_BENCH_LOCK"
+GATE_MARK = "  [merge gate]"
 _counter = itertools.count()
 
 
@@ -290,13 +293,28 @@ def _mutex(path: Path, wait: _Wait) -> Iterator[None]:
             fcntl.flock(gate, fcntl.LOCK_UN)
 
 
+def queue_order(queue: list[dict]) -> list[dict]:
+    """The serving order: the merge gate's lane first, everyone else first in, first out.
+
+    The queue arrives in ticket order, and the sort is stable. Only the next free slot
+    follows this order; a held slot is never taken back.
+    """
+    return sorted(queue, key=lambda t: not t.get("gate"))
+
+
 def _admissible(mode: str, held: list[dict], queue: list[dict], ticket: str) -> bool:
-    """Whether the ticket is at the head of the queue and the lock has room for its mode."""
-    if not queue or Path(queue[0]["_file"]).name != ticket:
+    """Whether the ticket is first in serving order and the lock has room for its mode.
+
+    The gate's lane may take one slot above the cap (the reserved gate slot), so it never
+    waits on lane work; everyone else keeps the cap.
+    """
+    ordered = queue_order(queue)
+    if not ordered or Path(ordered[0]["_file"]).name != ticket:
         return False
     if mode == "exclusive":
         return not held
-    return all(h["mode"] != "exclusive" for h in held) and len(held) < slots()
+    cap = slots() + (1 if ordered[0].get("gate") else 0)
+    return all(h["mode"] != "exclusive" for h in held) and len(held) < cap
 
 
 class Hold:
@@ -423,6 +441,7 @@ def hold(
         "mode": mode,
         "label": label,
         "lane": _lane(),
+        "gate": qos.is_gate(),
         "start": time.time(),
     }
     flag = fcntl.LOCK_SH if mode == "shared" else fcntl.LOCK_EX
@@ -458,7 +477,7 @@ def hold(
                 place = next(
                     (
                         k
-                        for k, t in enumerate(queue, 1)
+                        for k, t in enumerate(queue_order(queue), 1)
                         if Path(t["_file"]).name == ticket
                     ),
                     1,
@@ -507,10 +526,13 @@ def cmd_status(args: argparse.Namespace) -> int:
     for i in infos:
         print(
             f"{i['mode']:9} pid {i['pid']:<7} {time.time() - i['start']:6.0f}s  "
-            f"{i.get('lane', '?'):12} {i['label']}"
+            f"{i.get('lane', '?'):12} {i['label']}{GATE_MARK if i.get('gate') else ''}"
         )
-    for place, i in enumerate(waiters(), 1):
-        print(f"waiting {place:<2} pid {i['pid']:<7} {i['mode']:9} {i['label']}")
+    for place, i in enumerate(queue_order(waiters()), 1):
+        print(
+            f"waiting {place:<2} pid {i['pid']:<7} {i['mode']:9} {i['label']}"
+            f"{GATE_MARK if i.get('gate') else ''}"
+        )
     return 0
 
 
