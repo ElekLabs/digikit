@@ -2,7 +2,8 @@
 // conformance, test-only and regression nodes. The cache keys are in device-test-keys.mjs; build and pack targets are in module-build.mjs.
 import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { deviceShortsWhere, noDspShorts } from './device-files.mjs';
+import { deviceShortsWhere, noDspShorts, patchSetNames } from './device-files.mjs';
+import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
@@ -99,6 +100,8 @@ export const deviceTarget = (
         DIGI_EMU_DSP: taskMode(tests, recs),
         // the packs and port files the key holds (`*`: all of them): the readers of dist/ artifacts throw on any other (declared-artifacts.ts)
         DIGI_DECLARED_ARTIFACTS: declaredArtifacts(recs, uploadable, opts),
+        // the patch sets the key holds (`*`: all of them): booting or reading another throws (declared-patch-sets.ts)
+        DIGI_DECLARED_PATCH_SETS: declaredPatchSets(recs, opts, patchkitLive),
         DIGI_DECLARED_RECORD: `the runtimeAcceptance record of ${root}/project.json for ${tests.join(', ')}`,
       },
     },
@@ -160,6 +163,18 @@ export const deviceTargets = (
 // What a file without `devices` runs on: the devices with a ready snapshot. A device that boots cold (`st`) is named by the file.
 // Throws when a device test file is in no `metadata.runtimeAcceptance` record of its project: the gate selects, keys and
 // places a test by its record. `recs`: the records of project `root`; `deviceTests`: its device test files relative to the root.
+// Throws when a record's `patchSets` names a set no device file has (a removed set a record still declares) or is malformed.
+export const checkRecordPatchSets = (root, recs, known = patchSetNames()) =>
+  recs.forEach((rec) =>
+    checkPatchSets(rec, known, `${root}/project.json runtimeAcceptance ${rec.files?.join(', ') ?? ''}`),
+  );
+
+// The patch sets a task may boot or read, for the guard of packages/test-support/src/rig/declared-patch-sets.ts (DIGI_DECLARED_PATCH_SETS): the union of
+// the `patchSets` of the records of the file (default emulator), or `*` for a key that holds every set: not narrow, or patchkit-live (its key
+// holds the patchkit source, which every set's patch reads). Keep in step with `deviceInputs`.
+export const declaredPatchSets = (recs, opts = {}, patchkitLive = false) =>
+  opts.narrow && !patchkitLive ? [...new Set(recs.flatMap(patchSetsOf))].sort().join(',') : '*';
+
 export const checkRecordsCover = (root, recs, deviceTests) => {
   const listed = new Set(recs.flatMap((rec) => rec.files ?? []));
   const missing = deviceTests.filter((t) => !listed.has(t));
@@ -363,6 +378,7 @@ export const testOnlyNodes = (
     if (!tests.length) continue;
     const recs = records(join(workspaceRoot, root));
     checkRecordsCover(root, recs, tests);
+    checkRecordPatchSets(root, recs);
     checkSubjectCoverage(root, recs, config.implicitDependencies, byId, undefined);
     // Explicit fixture images build only their manifest requirements; ordinary owners keep the default image.
     const patchRoots = [...new Set(recs.flatMap((rec) => rec.patchModules ?? []))];

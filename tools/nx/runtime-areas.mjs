@@ -63,9 +63,22 @@ export const danglingEntries = (areas, projects) =>
       .map((entry) => ({ area, entry })),
   );
 
+/** The byte gate of an area (`bytes` in runtime-areas.json: the committed objects its tests load). `gate` = `{ feeds, differs }`
+ * (object-feeds.mjs `feedsOf`; the committed objects that differ from the base beyond provenance). A file that feeds one of the
+ * area's objects selects the area when any object the file feeds differs (kept unless all are unchanged): returns the objects' names when the area stays unselected, else
+ * undefined. A file that feeds none of them, or an area without `bytes`, keeps the glob rule. Sound by `objects-check`
+ * (docs/TESTING.md "Object-gated selection"). */
+const byteGated = (file, area, areas, gate) => {
+  const bytes = areas.areas[area].bytes;
+  if (!bytes?.length || !gate) return undefined;
+  const feeds = gate.feeds(file)?.objects ?? [];
+  if (!feeds.some((o) => bytes.includes(o))) return undefined;
+  return feeds.some((o) => gate.differs.has(o)) ? undefined : bytes.map((o) => o.split('/').pop()).join(', ');
+};
+
 /** Changed files -> { tests, governed: Set of files the areas decided, notes: lines the gate prints }.
  * `tests` are { project, file, named: [], changed: [files], dsp, targets } as namedSelection returns. */
-export const areaSelection = (projects, changed, areas = loadAreas()) => {
+export const areaSelection = (projects, changed, areas = loadAreas(), gate = undefined) => {
   const byKey = new Map();
   const add = (rec, file, via) => {
     const key = `${rec.project}:${rec.file}`;
@@ -85,8 +98,13 @@ export const areaSelection = (projects, changed, areas = loadAreas()) => {
     if (!c) continue;
     governed.add(file);
     if (c.kind === 'area') {
-      reasons.push(`${file} -> area ${c.areas.join(', ')}`);
-      for (const area of c.areas) {
+      const open = c.areas.filter((area) => {
+        const kept = byteGated(file, area, areas, gate);
+        if (kept) reasons.push(`${file} -> area ${area}: ${kept} unchanged, selects none`);
+        return !kept;
+      });
+      if (open.length) reasons.push(`${file} -> area ${open.join(', ')}`);
+      for (const area of open) {
         hit.set(area, [...(hit.get(area) ?? []), file]);
         for (const entry of entriesOf(area, areas))
           for (const rec of recordsOf(entry, projects)) add(rec, file, `area ${area}`);

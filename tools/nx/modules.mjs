@@ -28,6 +28,7 @@ import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
   checkRecordsCover,
+  checkRecordPatchSets,
   checkSubjectCoverage,
   conformanceTarget,
   testOnlyNodes,
@@ -244,6 +245,7 @@ export const createNodesV2 = [
           },
         };
       checkRecordsCover(root, recs, deviceTests);
+      checkRecordPatchSets(root, recs);
       checkSubjectCoverage(root, recs, subjectsOf(join(ctx.workspaceRoot, root)), byId, m.id);
       if (shipped && deviceTests.length)
         Object.assign(

@@ -129,6 +129,10 @@
    "owner": "ts:tests/regression",
    "purpose": "Comma list of artifacts a device test may load (pack:<leaf>, port, port-test, or * for all), set by the device-test target from its key; loading anything else throws. Unset: no check"
   },
+  "DIGI_DECLARED_PATCH_SETS": {
+   "owner": "ts:packages/test-support",
+   "purpose": "Comma list of the patch sets a device test may boot or read (the record's patchSets, or * for all), set by the device-test target from its key; another set throws, and a single set is the default of every call that names none. Unset: no check"
+  },
   "DIGI_DECLARED_RECORD": {
    "owner": "ts:tests/regression",
    "purpose": "Name of the runtimeAcceptance record that declared DIGI_DECLARED_ARTIFACTS, quoted in the guard's error so the record can be fixed"
