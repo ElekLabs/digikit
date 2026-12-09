@@ -29,6 +29,8 @@ from tools.sharc_dev.sharc_disasm import decode_loaded_at
 from tools.sharc_dev.sharc_run import Watchpoint
 from tools.sharc_dev.sharcldr import LoadedMemory
 
+pytestmark = pytest.mark.integration  # every test runs the built patchkit binary
+
 whole_block_dsp = whole_block.dsp
 
 SOURCE = REPO_ROOT / "tests/fixtures/dsp/sample-stereo-frame-fetch.s"
@@ -79,7 +81,6 @@ def dsp():
     return linked, memory, symbols, initial
 
 
-@pytest.mark.integration
 def test_original_guard_exact_halfwords_alias_and_call_context(dsp):
     linked, memory, _, _ = dsp
     assert NW is not None and normal_word_to_byte(NW) == PLANE
@@ -230,7 +231,6 @@ def run_reader(session, mode=0x9000, reference=False):
     return result
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("cursor", CASES)
 @pytest.mark.parametrize("same", [False, True])
 def test_no_writer_exact_existing_kernel_output_cursor_and_context(dsp, cursor, same):
@@ -396,7 +396,6 @@ def traces(dsp):
     }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "kind,same,plane",
     [
@@ -486,7 +485,6 @@ def test_every_arrival_old_stereo_prefix_then_zero_without_torn_frame(
         record_property(name, value)
 
 
-@pytest.mark.integration
 def test_split_channel_negative_control_tears_actual_right_page(dsp):
     session = fresh(dsp, split=True)
     boundary = dsp[0].symbols["_ff_split_boundary"]
@@ -510,7 +508,6 @@ def test_split_channel_negative_control_tears_actual_right_page(dsp):
     assert word(session, dsp[2], "count") == 0
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("count,fault", [(1, 0), (0xFFFFFFFF, 0), (0, 1)])
 def test_writer_refuses_stores_without_exact_zero_fault_free_drain(dsp, count, fault):
     session = fresh(dsp)
@@ -521,7 +518,6 @@ def test_writer_refuses_stores_without_exact_zero_fault_free_drain(dsp, count, f
     assert word(session, dsp[2], "written") == 0
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "span,source_offset",
     [
@@ -574,7 +570,6 @@ def test_invalid_writer_extent_has_no_backing_access_or_close(dsp, span, source_
     assert word(session, dsp[2], "written") == 0
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "epoch,count,closed,fault",
     [(0, 0, 0, 0), (2, 0, 0, 0), (1, 0xFFFFFFFF, 0, 0), (1, 0, 1, 1)],
@@ -594,7 +589,6 @@ def test_stale_or_faulted_callback_reads_no_descriptor_or_backing(
     assert cursor_words(session, dsp[2])[6] == epoch
 
 
-@pytest.mark.integration
 def test_disabled_incoming_mask_retains_pending_event_until_return(dsp):
     modes, _, reps, longest, session = trace(dsp, CASES[0], mode=0x8000)
     assert not reps and all(not mode & 0x1000 for mode in modes)
@@ -616,7 +610,6 @@ def test_disabled_incoming_mask_retains_pending_event_until_return(dsp):
     }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "span", [(BASE + 4096, 4096), (PLANE - 10, 10), (PLANE + 132, 10)]
 )
@@ -628,7 +621,6 @@ def test_nonoverlap_respects_exact_packed_word_boundaries(dsp, span):
     assert word(session, dsp[2], "closed") == 0
 
 
-@pytest.mark.integration
 def test_writer_return_obeys_repository_index_load_spacing_contract(dsp):
     session = fresh(dsp)
     pc = dsp[0].symbols["_ff_writer_exit"]
@@ -646,7 +638,6 @@ def test_writer_return_obeys_repository_index_load_spacing_contract(dsp):
     # This checks call.inc's scheduling contract, not an absent hardware stall.
 
 
-@pytest.mark.integration
 def test_instruction_count_comparison_only(whole_block_dsp, traces):
     modes, _, _, longest, _ = whole_block_trace(whole_block_dsp, 0x9000)
     METRICS["existing-whole-block-reference"] = {
@@ -657,7 +648,6 @@ def test_instruction_count_comparison_only(whole_block_dsp, traces):
     assert longest > traces["page", False][3]
 
 
-@pytest.mark.integration
 def test_raw_fetch_shared_index_at_last_ddr_word():
     # New macro domain edge: the two indices may be the SAME register. Frame2
     # is an odd terminal's low half in the final valid full NW32 DDR word.
