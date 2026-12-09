@@ -78,7 +78,11 @@ fn a_fixture_packed_against_machines_is_met_by_its_patches_and_refused_by_anothe
     }
     for (provider, accepted) in cases {
         let got = comes_up(&module, "machines", provider);
-        assert_eq!(got.is_ok(), accepted, "machines {provider:#08x} for a need of {need:#08x}: {got:?}");
+        assert_eq!(
+            got.is_ok(),
+            accepted,
+            "machines {provider:#08x} for a need of {need:#08x}: {got:?}"
+        );
     }
 }
 
