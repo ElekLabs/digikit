@@ -182,7 +182,7 @@ export interface LoadStatus {
 export interface StatusResult {
   mode?: string;
   /** The idle gate (docs/CONTROL.md "Idle gate"): `idle` is true while it stands the guest still. */
-  idle?: { enabled: boolean; idle: boolean; hold_s: number; supported: boolean };
+  idle?: { enabled: boolean; idle: boolean; hold_s: number; supported: boolean; reason: string | null };
   firmware?: { base_sha256?: string; syx_sha256?: string; injected?: boolean; runtime?: RuntimeIdentity | null } | null;
   cf: CfStatus;
   heartbeat: Heartbeat;

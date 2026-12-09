@@ -24,7 +24,9 @@ impl Controller {
                 let result = if token != self.out.session() {
                     Err("stale emulator session".into())
                 } else {
-                    let asleep = self.engine.idle_status().asleep;
+                    let gate = self.engine.idle_status();
+                    let asleep = gate.asleep;
+                    let unavailable = gate.unsupported.filter(|_| gate.enabled);
                     let meter = &mut self.load_meter;
                     self.engine
                         .with_runtime(|runtime| {
@@ -33,6 +35,7 @@ impl Controller {
                             if report.is_object() {
                                 report["load"] = poll_load(meter, &runtime.status(), &report);
                                 report["idle"] = asleep.into();
+                                report["idle_unavailable"] = unavailable.into();
                             }
                             Ok(report)
                         })

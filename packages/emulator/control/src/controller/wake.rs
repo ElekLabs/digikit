@@ -64,7 +64,8 @@ impl Controller {
             "enabled": idle.enabled,
             "idle": idle.asleep,
             "hold_s": idle.hold_s,
-            "supported": idle.supported,
+            "supported": idle.unsupported.is_none(),
+            "reason": idle.unsupported,
         })
     }
 }

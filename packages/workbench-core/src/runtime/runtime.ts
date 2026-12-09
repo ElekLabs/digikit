@@ -96,6 +96,8 @@ export interface NativeAudioStatus {
   halted?: string | null;
   /** The idle gate stands the emulator still (transport stopped, silent, no input); a request or key wakes it. Not the user's pause. */
   idle?: boolean;
+  /** Set when the gate is on but cannot tell the sequencer's state, so it never sleeps: why (docs/CONTROL.md "Idle gate"). */
+  idle_unavailable?: string | null;
   /** CPU meters of the last window, percent (docs/CONTROL.md `status.load`); the `real_*` values are estimates. */
   load?: {
     window_s: number;

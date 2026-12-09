@@ -822,6 +822,8 @@ export default function WorkbenchShell(
     if (boot) return bootingStatus(boot);
     if (!status()) return 'no firmware';
     if (paused()) return 'paused';
+    const unavailable = audio()?.idle_unavailable;
+    if (unavailable) return `idle unavailable: ${unavailable}`;
     return audio()?.idle ? 'idle' : phase() || 'running';
   };
 

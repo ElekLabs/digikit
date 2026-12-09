@@ -9,11 +9,11 @@
 pub const SILENCE_PEAK: f32 = 1.0e-6;
 
 /// The ColdFire is busy when, over a window of this many emulated seconds, less than [`IDLE_SHARE_MIN`] of its instructions are idle-loop
-/// replays. At rest the firmware's own housekeeping shows a share of 0.44 to 0.47 (measured on the stock firmware, finding 147); a project load or save, which
-/// stays silent, shows 0 for the whole time (finding 147).
+/// replays. At rest the firmware's own housekeeping shows a share of 0.40 to 0.47 on the two firmwares; a project load or save, which
+/// stays silent, shows at most 0.15, mostly 0 (finding 147).
 pub const BUSY_WINDOW_S: f64 = 0.1;
 
-/// The idle-loop share of the ColdFire instructions below which a window is busy: half the share at rest.
+/// The idle-loop share of the ColdFire instructions below which a window is busy: between the busiest window of a save or load (0.15) and the quietest at rest (0.40).
 pub const IDLE_SHARE_MIN: f64 = 0.25;
 
 /// The default hold: emulated seconds of quiet before the gate sleeps.

@@ -49,6 +49,8 @@ The emulator's idle gate (docs/CONTROL.md "Idle gate") treats the sequencer as a
 
 Whether the firmware is busy shows in the ColdFire's idle-loop share: idle-skipped instructions over all instructions (`status.cf`), per 0.1 emulated seconds, DT2 1.17 with the gate off. At rest on the main screen 0.44 to 0.47 (3 s, 30 windows; the same 3 s after a save and after a load). During a project save (SETTINGS+FUNC, name editor, YES) the share is 0.14 in the first window and 0.00 for the next 0.8 s; during LOAD PROJECT it is 0.00 for 2.7 s, with 0.02 in the last window. Both are silent with the transport stopped, so the gate needs this signal and not the hold alone. It calls a 0.1 s window busy below 0.25. **[D]**
 
+DN2 1.12, same method (gate off, SHARC, 0.1 s windows, keys by `session.press`): at rest 0.40 (30 windows; the first three after the ready point read 0.00, the boot tail, which only keeps the gate awake longer). During SAVE PROJECT AS the share is 0.00 for 8 windows (0.8 s), 0.15 in the next, then 0.40; during LOAD PROJECT it is 0.00 for 26 windows (2.6 s), 0.05 in the next, then 0.40 (rest after each: 0.40). One threshold, 0.25, separates both devices: the busiest window of a save or load is 0.15 and the quietest window at rest is 0.40 (DT2 0.44), so it needs no per-firmware value. **[D]**
+
 ## Open
 
 - **[O]** Whether state 2 (paused) keeps voices sounding. The refusal `!= 0` does not need the answer.
