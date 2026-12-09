@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
 import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
@@ -7,18 +6,17 @@ import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { stockPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
-import { amountShown, selectTrack, setAmount, soundImage, trackNote } from '@digi/regression/runtime/fx-track-ui.ts';
+import { setAmount, trackNote } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
-import { overlayWrites } from '@digi/regression/runtime/write-safety.ts';
-import { sendKey, trackRouteSuite } from './fx-track-route-support.ts';
+import { trackRouteSuite } from './fx-track-route-support.ts';
 
-// Track FX send page (setup: fx-track-route-support.ts), PCM legs: one session per device runs the stock and master cases and the send knobs in this order after one base capture, so a boot and a plan are paid once.
+// Track FX send page (setup: fx-track-route-support.ts), PCM legs (the send knob words, pages and settings are the link leg in fx-track-route-knobs.device.test.ts): one session per device runs the stock and master cases and the send knob PCM in this order after one base capture, so a boot and a plan are paid once.
 // What the host proves (not repeated here): which effects get a send cell and the send limit (services/fx/tests/table.rs, contract.rs), the template and
 // send row words of the table (table.rs), the settings value of a send amount and the route byte (services/fx/src/fxsend/tests.rs), and the gain law of
 // the send hook (runtime/platform/fx/tests/fx-send.rig.test.ts). The kit and lock legs are in fx-track-route-kit.device.test.ts, the second send effect in fx-track-route-send2.device.test.ts.
 
 trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'send'], base: true }, (t) => {
-  const { device, context, triggerFrame, base, pcm, chain, amounts, capacity, settings, pageTwo } = t;
+  const { context, triggerFrame, base, pcm, chain, amounts, capacity } = t;
   const boot = t.booter('sine');
   test('preserves stock pixels, stock PCM and master effects without a send amount', async () => {
     // stock FX pixels and PCM equal the image without the hook
@@ -54,7 +52,7 @@ trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'sen
     }
   });
 
-  test('send knobs affect only their Sound word, track DSP amounts and settings, with squared PCM gain', async () => {
+  test('a send knob adds the effect to the sound with squared PCM gain', async () => {
     // dry input remains available as a separate send PCM control
     console.info('track FX leg:', 'dry input remains available as a separate send PCM control');
     {
@@ -66,74 +64,24 @@ trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'sen
       await context.evidence(runtime, 'dry-audible', true);
     }
 
-    // send knobs affect only their Sound word, track DSP amounts and settings, with squared PCM gain
-    console.info(
-      'track FX leg:',
-      'send knobs affect only their Sound word, track DSP amounts and settings, with squared PCM gain',
-    );
+    // a send knob adds the effect to the sound with squared PCM gain
+    console.info('track FX leg:', 'a send knob adds the effect to the sound with squared PCM gain');
     {
       const { runtime, state } = await boot('send', [SINE, FX], 'send');
       const { session } = runtime;
       const { profile, artifacts } = context;
       expect(state.results).toEqual([0, 0]);
       expect((await chain(runtime))[0]![0]).not.toBe(0xffffffff);
-      const classes = profile.value_classes;
-      // the value class words of the stock class table: the send knob has no p-lock control, the stock send template has one
-      expect((await word(session, classes + 0x44 * profile.fx.template_percent)) & 9).not.toBe(0);
-      expect((await word(session, classes + 0x44 * profile.fx.send_template)) & 9, 'stock send lock control').toBe(0);
       await capacity(runtime, 1);
       await selectSine(runtime, profile);
       await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
-      const page1 = await shot(session, artifacts, 'send-page1');
-      await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
-      const page2 = await shot(session, artifacts, 'send-page2-track1');
-      expect(page1).not.toBe(base.hash);
-      expect(page2).not.toBe(page1);
-      await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
-      expect(await shot(session, artifacts, 'send-page1-again')).toBe(page1);
-      await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
-      const before = await soundImage(session, profile, 0);
-      for (const index of profile.fx.send_indices) expect(before[0x14 / 2 + index]).toBe(0);
+      // the send page the hook adds is not the stock one (the knob words, pages and settings are the link leg in fx-track-route-knobs.device.test.ts)
+      expect(await shot(session, artifacts, 'send-page1')).not.toBe(base.hash);
+      // the send knob is on page 2: one FX press from page 1 (a page change inside one view: wait until the firmware has taken the press)
+      await runtime.ui.tap('FX', { until: { drained: true } });
       await setAmount(runtime, profile, 'ENC A', 0, 40);
-      await shot(session, artifacts, 'send-turning');
-      const after = await soundImage(session, profile, 0);
-      expect(
-        after.flatMap((value, index) => (value === before[index] ? [] : [index])),
-        'no other Sound word changes, record slot included',
-      ).toEqual([0x14 / 2 + profile.fx.send_indices[0]!]);
       await runtime.ui.wait({ ms: 300, why: SETTLE });
       expect(await amounts(runtime)).toEqual([40, ...Array(15).fill(0)]);
-      await pageTwo(runtime);
-      const at40 = await shot(session, artifacts, 'send-page2-track1-40');
-      await selectTrack(runtime, 2);
-      await shot(session, artifacts, 'send-page2-track2-after-select');
-      expect(await amountShown(session, profile, 1)).toBe(0);
-      await pageTwo(runtime);
-      await shot(session, artifacts, 'send-page2-track2-0');
-      await setAmount(runtime, profile, 'ENC A', 1, 100);
-      await shot(session, artifacts, 'send-turning-track2');
-      await runtime.ui.wait({ ms: 300, why: SETTLE });
-      expect((await amounts(runtime)).slice(0, 2)).toEqual([40, 100]);
-      await selectTrack(runtime, 1);
-      await pageTwo(runtime);
-      const back = await shot(session, artifacts, 'send-page2-track1-back');
-      expect(back === at40 || (await amountShown(session, profile, 0)) === 40).toBe(true);
-      await runtime.ui.wait({ ms: 2600, why: SETTLE });
-      const stored = await settings(runtime, 'send-after');
-      expect(stored.seq).toBeGreaterThan(1);
-      expect(stored.entries.get(sendKey)?.startsWith('2864'), 'the stored amounts of tracks 1 and 2').toBe(true);
-      const writes = overlayWrites(stored.overlay, device);
-      record(artifacts, 'send-store-writes', writes);
-      const allowed = [
-        profile.settings.copy_a,
-        profile.settings.copy_b,
-        profile.selection.copy_a,
-        profile.selection.copy_b,
-      ];
-      expect(writes.store_sectors.every((sector) => allowed.includes(sector))).toBe(true);
-      expect(
-        writes.store_sectors.some((sector) => sector === profile.settings.copy_a || sector === profile.settings.copy_b),
-      ).toBe(true);
       await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
       const file = path.join(artifacts, 'send.wav');
       await trackNote(runtime, file, (await pausedTrigger(session)).trigger);
