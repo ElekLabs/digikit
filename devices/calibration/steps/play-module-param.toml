@@ -1,0 +1,36 @@
+schema = "dk.steps/1"
+name = "play-module-param"
+description = "Set a track to a run-time machine of a loaded module, open the SRC page, set one Sound word to an exact value with `set-param` (the encoder turns until the observed word >> `shift` is `value`), and hold a note. For a machine whose parameter picks what it runs (test/sharc-shapes: PROBE, word 26, ENC B after TUNE). Needs the remote and debug modules; `wb calibrate` only."
+
+[args]
+track = 1
+key = 60
+velocity = 100
+machine = "test/sharc-shapes"
+encoder = "ENC B"
+word = 26
+shift = 8
+value = 0
+
+[[step]]
+action = "setup"
+track = "{track}"
+machine = "{machine}"
+
+[[step]]
+action = "key"
+key = "SRC"
+
+[[step]]
+action = "set-param"
+track = "{track}"
+encoder = "{encoder}"
+word = "{word}"
+shift = "{shift}"
+value = "{value}"
+
+[[step]]
+action = "midi.note"
+track = "{track}"
+key = "{key}"
+velocity = "{velocity}"

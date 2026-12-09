@@ -1,0 +1,45 @@
+[module]
+id = "test/sharc-shapes"
+version = "0.1.0"
+name = "SHARC SHAPES"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Test machine of SHARC+ instruction and loop shapes, one per value of its PROBE parameter, each with a fixed amount of work and a checkable output, for profiling the emulator and a device shape by shape."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# One machine; `dsp` is the prefix of the SHARC entry points (_sh_render, _sh_note_on, _sh_desc).
+# `[uses.<device>]` is written by `mise run module:check`.
+[[machine]]
+id = "probe"
+dsp = "sh"
+
+[[object]]
+path = "build/sharc-shapes-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/sharc-shapes-dsp.dko.json"
+sources = ["src/dsp/sharc_shapes.s"]
+place = "dsp.l2"
+
+[uses.dt2]
+"machines.param_rows" = 1
+"machines.page_rows" = 0
+"core.arena" = 204
+"machines.voice_cost" = 2797
+
+[uses.dn2]
+"machines.param_rows" = 1
+"machines.page_rows" = 1
+"core.arena" = 300
+"machines.voice_cost" = 2950

@@ -96,18 +96,21 @@ describe('fixture port', () => {
   });
 });
 
+// Real calls wait for the child's answer; only the fake-timer hang case reaches this limit.
+const CALL_TIMEOUT_MS = 60_000;
+
 describe('lazy fixture port', () => {
   it('respawns after the child died, and times out calls the binary never answers', async () => {
     let starts = 0;
     const send = (method: string) => port.rpc('r', method as never);
     const port = lazyFixturePort(() => {
       starts++;
-      return { command: [process.execPath, script], closeWaitMs: 2000, callTimeoutMs: 300 };
+      return { command: [process.execPath, script], closeWaitMs: 2000, callTimeoutMs: CALL_TIMEOUT_MS };
     });
     await port.prepare('acme/gain', 'dev-a');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const hung = expect(send('hang')).rejects.toThrow(/did not answer/);
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(CALL_TIMEOUT_MS);
     await hung;
     vi.useRealTimers();
     await expect(send('die')).rejects.toThrow(/code 3/);
