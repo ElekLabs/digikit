@@ -68,6 +68,9 @@ softfloat_abi = true
 port = true
 # Audited LP0 bulk-transport capability (finding 92), not stock sampling support.
 dsp = { image = "dn2-1.12", idle_start = 0xb88a49, idle_end = 0xb88abb, idle_head = 0xb88aab, sample_link = "lp0" }
+# The sequencer's transport words (finding 194): the OR of both is the transport state, 0 stopped, 1 playing, 2 stopping.
+# Found as the pair read together by the function that FUN_400d688a of DT2 1.17 matches (same callers, same 0x7c apart).
+transport_words = [0x42c5b918, 0x42c5b994]
 
 
 # What this device can do. Every device file has this table; a table that is present must agree with it

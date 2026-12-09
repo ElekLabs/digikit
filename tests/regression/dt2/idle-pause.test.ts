@@ -1,0 +1,89 @@
+import { expect, test } from 'vitest';
+import { freeClock, waitClock, type Session } from '@digi/test-support';
+import { withSession } from '../session-handle.ts';
+
+// dsp 'sharc': the gate reads the peak of the audio the DSP renders; a zero or link responder produces none, so it would never sleep.
+// A stock session stands paused at the ready point, so each test decides when the guest runs.
+const h = withSession({ device: 'dt2', firmware: '1.17', dsp: 'sharc', restart: false });
+
+const HOLD_S = 0.2;
+const HANG_MS = 120_000;
+const FAR = 300_000_000;
+
+type Idle = { enabled: boolean; idle: boolean; hold_s: number; supported: boolean };
+
+const rpc = <T>(session: Session, method: string, params: object = {}) => session.client.call<T>(method, params);
+const idle = async (session: Session) => (await rpc<{ idle: Idle }>(session, 'status')).idle;
+
+/** The `idle` event with this value, or the state when it is already so. A host event, not wall time: the abort is only a hang guard. */
+async function becomes(session: Session, want: boolean): Promise<void> {
+  const abort = new AbortController();
+  const guard = setTimeout(() => abort.abort(), HANG_MS);
+  try {
+    if ((await idle(session)).idle === want) return;
+    for await (const event of session.client.events(abort.signal)) {
+      if (event.kind === 'idle' && event.idle === want) return;
+    }
+    throw new Error(`no idle=${want} event`);
+  } finally {
+    clearTimeout(guard);
+  }
+}
+
+const icount = async (session: Session) => (await session.status()).cf.icount;
+
+async function freeRunWithGate(session: Session): Promise<void> {
+  await session.client.eventsSubscribe(['idle']);
+  await rpc(session, 'run.idle', { enabled: true, hold_s: HOLD_S });
+  await rpc(session, 'run.mode', { mode: 'free' });
+}
+
+// Firmware only: the two ColdFire words of `transport_words` (devices/digitakt-ii.toml) are what the firmware keeps for "the sequencer
+// plays"; the gate sleeps on them and nothing else shows whether they are the right words.
+test('a playing sequencer keeps the gate awake and a stopped one lets it sleep', async () => {
+  const { session } = h;
+  await session.restart();
+  await freeRunWithGate(session);
+  await becomes(session, true);
+  expect(await idle(session), 'the gate reports the sleep').toMatchObject({
+    enabled: true,
+    idle: true,
+    supported: true,
+  });
+
+  // a key wakes it
+  await session.client.inputTap(session.key('PLAY'), 40_000_000);
+  await becomes(session, false);
+  const clock = freeClock(session);
+  await waitClock(clock, 10 * HOLD_S * 1000);
+  expect((await idle(session)).idle, 'five holds of quiet while PLAY runs').toBe(false);
+
+  await session.client.inputTap(session.key('STOP'), 40_000_000);
+  await becomes(session, true);
+}, 600_000);
+
+// Firmware only: the digest compares the whole guest, ColdFire and DSP, which only the booted firmware can fill.
+test('a run that slept and was woken reaches the digest of the run that never slept', async () => {
+  const { session } = h;
+  const digest = async () => (await rpc<{ digest: string }>(session, 'state.digest', { arch: true })).digest;
+
+  await session.restart();
+  await rpc(session, 'run.mode', { mode: 'paused' });
+  const start = await icount(session);
+  const target = start + FAR;
+  await session.client.runUntil({ icount: target });
+  const straight = await digest();
+
+  await session.restart();
+  await rpc(session, 'run.mode', { mode: 'paused' });
+  expect(await icount(session), 'both runs start at the same ready point').toBe(start);
+  await freeRunWithGate(session);
+  await becomes(session, true);
+  const slept = await icount(session);
+  expect(slept, 'it slept before the target').toBeLessThan(target);
+  expect(await icount(session), 'emulated time stands still while it sleeps').toBe(slept);
+
+  await session.client.runUntil({ icount: target });
+  expect(await icount(session)).toBe(target);
+  expect(await digest(), 'the guest state at the same emulated time').toBe(straight);
+}, 600_000);

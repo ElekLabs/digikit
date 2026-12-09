@@ -63,6 +63,9 @@ struct Launch {
     loaded: bool,
 }
 
+/// Emulated seconds of quiet (transport stopped, output silent, no input) before the emulator stands still.
+const IDLE_HOLD_S: f64 = 2.0;
+
 fn parse_args() -> Result<StartupArgs, String> {
     cli::parse_values(std::env::args_os().skip(1), cfg!(feature = "sharc"))
 }
@@ -669,6 +672,8 @@ fn main() {
         });
     // A ColdFire-only runtime (a DT2 opened in a DN2-audio session) runs at the wall clock, not at the CPU's speed.
     config.pace_free = true;
+    // Nothing plays and nothing is pressed: stop emulating until something asks (the user's Pause is separate).
+    config.idle_hold_s = Some(IDLE_HOLD_S);
     config.playback = startup.playback;
     config.dsp = startup.dsp;
     let run_dir_for_staging = run_dir.clone();

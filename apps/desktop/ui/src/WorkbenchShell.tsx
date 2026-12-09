@@ -821,7 +821,8 @@ export default function WorkbenchShell(
     const boot = booting();
     if (boot) return bootingStatus(boot);
     if (!status()) return 'no firmware';
-    return paused() ? 'paused' : phase() || 'running';
+    if (paused()) return 'paused';
+    return audio()?.idle ? 'idle' : phase() || 'running';
   };
 
   /** The Metrics view of the Performance instrument: what the emulator measures, polled once a second, and two test actions. */

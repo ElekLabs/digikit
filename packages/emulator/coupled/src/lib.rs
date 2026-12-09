@@ -22,6 +22,7 @@ pub mod companion;
 mod dsp_mode;
 #[cfg(feature = "sharc")]
 pub mod gates;
+mod pcm_activity;
 pub mod pcm_observer;
 pub mod peer_companion;
 pub mod scenario;
@@ -342,6 +343,10 @@ impl CoupledRuntime {
     /// controller's free running waits then. False without playback.
     pub fn audio_ahead(&self) -> bool {
         self.out.queue_ahead()
+    }
+    /// The seconds of output audio and its peak since the last call (the idle gate's reading of the output).
+    pub fn take_audio_activity(&mut self) -> (f64, f32) {
+        self.out.take_activity()
     }
     /// The SHARC+ companion, if that is what this runtime has.
     #[cfg(feature = "sharc")]

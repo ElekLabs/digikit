@@ -66,6 +66,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `status` | `status` | `status` |
 | `profile.capabilities` (read-only) | | `call` |
 | `run.mode` (`ui`, `paused`, `free`) | | `call` |
+| `run.idle` (`enabled?`, `hold_s?`) | | `call` |
 | `step` | `step` | `step` |
 | `run_until` | `run_until` | `call` |
 | `firmware.load` | `load`, `inject` | `load`, `inject` |
@@ -321,7 +322,7 @@ same numbers). Each closed window is blended 50/50 into the shown value; a resto
 ## Events
 
 `halt`, `stall.end`, `underrun`, `session.changed`, `scenario.done`, `firmware.loaded` (`ok`, `seconds`), `mode`,
-`guard`, `card.started`, `card.ready`, `card.error`.
+`guard`, `card.started`, `card.ready`, `card.error`, `idle` (`idle`: the idle gate stood the guest still or woke it).
 
 ## Error codes
 
@@ -402,3 +403,13 @@ The design document lists these; no server method or client wrapper exists.
 | save / restore, counters | none |
 | `cf_read` | `mem.cf.peek` |
 | `capture.*` wrappers | `pcm.tap` with `action=capture` through `call` |
+
+## Idle gate
+
+`run.idle {enabled?, hold_s?}` switches the idle gate of a free-running guest and answers `{enabled, idle, hold_s, supported}` (a call with no parameter only reads; `status.idle` carries the same four fields). The gate is off in the daemon, the harness and the tests, which wait on emulated time; the desktop app switches it on at startup (`Config::idle_hold_s`, 2 s).
+
+The guest is idle after `hold_s` (default 2) emulated seconds in which the transport is stopped, the output stays at or below -120 dBFS (peak over each chunk) and no input is scheduled. The engine then stops stepping both CPUs, the way a pause does, and emulated time stands still; `idle` becomes true and an `idle` event is sent. It is not `run.mode`: the mode stays `free`, a user pause (`paused`) always wins and the hold starts over when the run resumes.
+
+Any request that writes wakes it (a key or encoder input, MIDI in, a parameter or memory write, a transfer, `card.load`, `step`, `run_until`, `run.mode`, an unknown method): only the read-only requests listed in `controller/wake.rs` (`status`, peeks, reports, `framebuffer.get`, `leds.get`, `state.digest`, the profiles) leave it asleep. A job (`step`, `run_until`, a boot) runs whether or not the guest was idle. The sink runs dry while it stands; that is not reported as an `underrun`.
+
+The transport state is read from two ColdFire words per firmware, `transport_words` of the `[[firmware]]` table of the device file (`devices/*.toml`; DT2 1.17 and DN2 1.12). Both zero means stopped (1 playing, 2 stopping). A firmware without them has `supported: false` and never sleeps; so does a runtime with no audio output, which adds no quiet time.

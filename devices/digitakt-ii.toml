@@ -67,6 +67,9 @@ softfloat_abi = true
 # Has a port lockfile (ports/): tools/patchkit/port_resolve.py resolves every firmware with `port = true`.
 port = true
 dsp = { image = "dt2-1.17", idle_start = 0xb8636d, idle_end = 0xb863df, idle_head = 0xb863cf, sample_link = "lp0" }
+# The sequencer's transport words (finding 194): the OR of both is the transport state, 0 stopped, 1 playing, 2 stopping.
+# FUN_400d688a returns `_DAT_43164f94 | _DAT_43165010`; PLAY sets the first to 1 (finding 19).
+transport_words = [0x43164f94, 0x43165010]
 
 
 # What this device can do. Every device file has this table; a table that is present must agree with it

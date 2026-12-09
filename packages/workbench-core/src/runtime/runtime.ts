@@ -94,6 +94,8 @@ export interface NativeAudioStatus {
   audio_seconds_per_session_wall_second?: number;
   audio_mode?: string;
   halted?: string | null;
+  /** The idle gate stands the emulator still (transport stopped, silent, no input); a request or key wakes it. Not the user's pause. */
+  idle?: boolean;
   /** CPU meters of the last window, percent (docs/CONTROL.md `status.load`); the `real_*` values are estimates. */
   load?: {
     window_s: number;
