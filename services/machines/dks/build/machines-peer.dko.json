@@ -10499,14 +10499,14 @@
    "addend": 0,
    "offset": 18,
    "section": ".text._RNvNtNtCs13FY1hPkCaU_17dkrt_svc_machines11peer_voices4host6voices",
-   "symbol": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost9from_info",
+   "symbol": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable9from_info",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 128,
    "section": ".text._RNvNtNtCs13FY1hPkCaU_17dkrt_svc_machines11peer_voices4host6voices",
-   "symbol": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost6voices",
+   "symbol": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable6voices",
    "type": "cf.32"
   },
   {
@@ -11520,7 +11520,7 @@
   {
    "addend": 0,
    "offset": 22,
-   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost6voices",
+   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable6voices",
    "symbol": ".sec..text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk10voice_host4hostNtB2_9VoiceHost9from_info",
    "type": "cf.32"
   },
@@ -15800,14 +15800,14 @@
    "align": 2,
    "hex": "4fefffd82f0e2c48206f00302f28000641ef00084eb900000000588f4aaf00046734224e22ef000422ef000822ef000c22ef001022ef001422ef001822ef001c22ef002022ef002422af0028200e2c5f4fef00284e75429660f2",
    "kind": "text",
-   "name": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost6voices",
+   "name": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable6voices",
    "size": 90
   },
   {
    "align": 2,
    "hex": "598f2f02226f000c4a89671c203c444b4448b091671e70fb2140000230bcffff2008241f588f4e7572b72141000230bcffff60ec3029000473c07401b481670c72d02141000230bcffff60d4741bb4a90008643c2229000c242900102f420004226900147401b481671c7402b481671c7002308021410002202f0004214000062149000a609a4281424060e6428160e272fb2141000230bcffff6084",
    "kind": "text",
-   "name": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost9from_info",
+   "name": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable9from_info",
    "size": 156
   },
   {
@@ -16091,7 +16091,7 @@
    "size": 24
   }
  ],
- "source_sha256": "7f92ccf6ca430417f6f2a84298ae10b171df1f8e4c08592a269352865f584a5a",
+ "source_sha256": "3a853a7761bf5e936aa41e944925cef0ca348247b6c6e67e9009e814c4c7f137",
  "symbols": [
   {
    "global": false,
@@ -19059,14 +19059,14 @@
   },
   {
    "global": false,
-   "name": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost6voices",
-   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost6voices",
+   "name": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable6voices",
+   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable6voices",
    "value": 0
   },
   {
    "global": false,
-   "name": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost9from_info",
-   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_7DspHost9from_info",
+   "name": "_RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable9from_info",
+   "section": ".text._RNvMNtNtCscYw7BUUnwGb_8dkrt_sdk8dsp_host4hostNtB2_12DspHostTable9from_info",
    "value": 0
   },
   {
@@ -20135,7 +20135,7 @@
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_machine_add dk_machine_add_page dk_machine_page_add_param dk_machine_page_bind dk_machine_page_bind_local dk_machine_page_set_canvas dk_machine_param_get dk_machine_param_on_click dk_machine_param_set dk_machine_param_set_glyph dk_machine_param_set_latched dk_machine_param_set_range dk_module dk_svc_abi dks_list_getter dks_native_code dks_native_descriptor dks_native_draw dks_native_overlay dks_native_page_count dks_page_key dks_page_turn mf_key_hook mf_turn_hook",
   "instructions_redecoded": "21020",
-  "isa_check": "ba45daf678da689a07d1512547de569f22f63bef4fc53c0d76413dbd3009f2bb",
+  "isa_check": "8766932e270adf3e887e1f9d1b3eafd8d4d0eee32058e20a9a1c5260d9c8bb92",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",
