@@ -234,6 +234,6 @@ export function dn2Tests(title: string, id: string, uploads: string[], body: (c:
         }
       }
     },
-    { dsp: 'sharc', devices: ['dn2'], patchSet: 'sample-tracks' },
+    { dsp: 'sharc', devices: ['dn2'] },
   );
 }

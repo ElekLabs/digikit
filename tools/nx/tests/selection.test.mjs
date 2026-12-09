@@ -6,7 +6,7 @@ import { ownershipSelection } from '../device-owners.mjs';
 import { gateContext, selectableChanges } from '../gate-context.mjs';
 import { objectGated } from '../object-feeds.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
-import { declaredUsers, portEntryUsers } from '../port-entries.mjs';
+import { portEntryUsers } from '../port-entries.mjs';
 import { areaSelection, checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from '../selection-files.mjs';
 import {
@@ -54,20 +54,22 @@ addr = 1
 name = "cf.input.hook.key_event"
 mode = "${hook}"
 `;
-const DECLARED = declaredUsers([
-  `[[fn]]\nname = "cf.draw.fn.rect"\nusers = ["core/ui"]\n[[hook]]\nname = "cf.input.hook.key_event"\nusers = ["core/input"]\n`,
-]);
+const USES = {
+  'cf.draw.fn.rect': { users: ['core/ui'], wide: false },
+  'cf.input.hook.key_event': { users: ['core/input'], wide: false },
+};
+const lookup = (name) => USES[name];
 
 describe('users of a changed generated port file', () => {
   it('selects the users of the entries that differ', () => {
-    const got = portEntryUsers({ head: GENERATED('before'), base: GENERATED('replace'), declared: DECLARED });
+    const got = portEntryUsers({ head: GENERATED('before'), base: GENERATED('replace'), lookup });
     expect(got).toEqual({ users: ['core/input'], wide: false });
   });
 
   it('sees a change nested inside an entry', () => {
     const nested = (v) =>
       `[port]\ndevice = "${DEV}"\n[[hook]]\nname = "cf.input.hook.key_event"\n[hook.args]\nreg = { a = 1, b = ${v} }\n`;
-    const got = portEntryUsers({ head: nested(2), base: nested(1), declared: DECLARED });
+    const got = portEntryUsers({ head: nested(2), base: nested(1), lookup });
     expect(got).toEqual({ users: ['core/input'], wide: false });
   });
 
@@ -75,18 +77,31 @@ describe('users of a changed generated port file', () => {
     const got = portEntryUsers({
       head: GENERATED('before', 'sha = "b"'),
       base: GENERATED('before', 'sha = "a"'),
-      declared: DECLARED,
+      lookup,
     });
     expect(got.wide).toBe(true);
   });
 
-  it('is wide for an entry no declaration names', () => {
-    const got = portEntryUsers({
-      head: GENERATED('before'),
-      base: GENERATED('before').replace('cf.draw.fn.rect', 'cf.x'),
-      declared: DECLARED,
+  it('is wide for an entry nothing names, and for one the index does not know', () => {
+    const base = GENERATED('before').replace('cf.draw.fn.rect', 'cf.x');
+    expect(portEntryUsers({ head: GENERATED('before'), base, lookup }).wide).toBe(true);
+    const unsourced = (n) => (n === 'cf.x' ? { users: [], wide: true } : USES[n]);
+    expect(portEntryUsers({ head: GENERATED('before'), base, lookup: unsourced }).wide).toBe(true);
+  });
+
+  it('is wide for an entry with no users, one only a file no project owns names', () => {
+    const only = () => ({ users: [], wide: true });
+    expect(portEntryUsers({ head: GENERATED('before'), base: GENERATED('replace'), lookup: only }).wide).toBe(true);
+  });
+
+  it('is wide for a changed region nothing names', () => {
+    const region = (end) => `[[region]]\nname = "cf.expansion"\nend = ${end}\n`;
+    expect(portEntryUsers({ head: region(2), base: region(1), lookup }).wide).toBe(true);
+    const used = () => ({ users: ['core/rows'], wide: false });
+    expect(portEntryUsers({ head: region(2), base: region(1), lookup: used })).toEqual({
+      users: ['core/rows'],
+      wide: false,
     });
-    expect(got.wide).toBe(true);
   });
 });
 
@@ -180,38 +195,112 @@ describe('declaring area of a changed port binding', () => {
 });
 
 describe('gate context against the base', () => {
-  const decl = (users) =>
-    `[[hook]]\nname = "cf.input.hook.key_event"\nusers = [${users.map((u) => `"${u}"`).join(', ')}]\n`;
-  const ctx = ({ now = {}, before = {}, ...rest }) =>
+  const decl = (...names) => names.map((n) => `[[hook]]\nname = "${n}"\n`).join('');
+  const KEY = 'cf.input.hook.key_event';
+  const owners = [
+    { name: 'core/input', root: 'core/input' },
+    { name: 'core/ui', root: 'core/ui' },
+    { name: 'core/x', root: 'core/x' },
+  ];
+  const hit = (project, token) => ({ file: `${project}/src/a.rs`, token });
+  // `sources`: ref -> { text of ports/fw/input.toml, hits }; the working tree is ref undefined.
+  const ctx = ({ now = {}, before = {}, sources = {}, ...rest }) =>
     gateContext('/x', 'base' in rest ? rest.base : 'main', {
       read: (f) => now[f],
       show: (f) => before[f],
-      declarationTexts: () => [decl(['core/input'])],
+      projects: owners,
+      usesSourceAt: (ref) => {
+        const { text = decl(KEY), hits = [hit('core/input', KEY)] } = sources[ref] ?? sources.head ?? {};
+        return { declarations: [{ file: 'ports/fw/input.toml', text }], hits };
+      },
       deviceGlobs: () => [{ short: DEV, globs: [`ports/${DEV}-*.toml`] }],
     });
   const F = 'ports/fw/input.toml';
 
   it('names the users of a declaration added since the base', () => {
-    expect(ctx({ now: { [F]: decl(['core/input']) } }).portUsers(F)).toEqual(['core/input']);
+    expect(ctx({ now: { [F]: decl(KEY) } }).portUsers(F)).toEqual(['core/input']);
   });
 
-  it('names the users of a changed declaration, old and new, not those of an unchanged one', () => {
-    const two = `${decl(['core/input'])}[[hook]]\nname = "b"\nusers = ["core/ui"]\n`;
-    const three = `${decl(['core/input'])}[[hook]]\nname = "b"\nusers = ["core/ui", "core/x"]\n`;
-    expect(
-      ctx({ now: { [F]: three }, before: { [F]: two } })
-        .portUsers(F)
-        .sort(),
-    ).toEqual(['core/ui', 'core/x']);
+  it('names the users of the entries that changed, not of an unchanged one', () => {
+    const sources = {
+      head: {
+        text: decl(KEY, 'cf.b', 'cf.c'),
+        hits: [hit('core/input', KEY), hit('core/ui', 'cf.b'), hit('core/x', 'cf.c')],
+      },
+    };
+    const before = decl(KEY, 'cf.b');
+    const now = decl(KEY, 'cf.b', 'cf.c');
+    expect(ctx({ now: { [F]: now }, before: { [F]: before }, sources }).portUsers(F)).toEqual(['core/x']);
   });
 
   it('names the users of a declaration removed since the base: the file is gone, so none', () => {
-    expect(ctx({ before: { [F]: decl(['core/input']) } }).portUsers(F)).toEqual([]);
+    expect(ctx({ before: { [F]: decl(KEY) } }).portUsers(F)).toEqual([]);
   });
 
   it('counts every declaration as changed when no base is given', () => {
-    const none = ctx({ now: { [F]: decl(['core/a']) }, before: { [F]: decl(['core/b']) }, base: undefined });
-    expect(none.portUsers(F)).toEqual(['core/a']);
+    expect(ctx({ now: { [F]: decl(KEY) }, before: { [F]: decl('cf.b') }, base: undefined }).portUsers(F)).toEqual([
+      'core/input',
+    ]);
+  });
+
+  it('unites the users of the base and the head: a use dropped together with an edit still selects', () => {
+    const file = `ports/${DEV}-1.0.toml`;
+    const sources = {
+      main: { hits: [hit('core/ui', KEY)] },
+      head: { hits: [hit('core/input', KEY)] },
+    };
+    const got = ctx({
+      now: { [file]: GENERATED('before') },
+      before: { [file]: GENERATED('replace') },
+      sources,
+    }).portEntries(file);
+    expect([...got.users].sort()).toEqual(['core/input', 'core/ui']);
+    expect(got.wide).toBe(false);
+  });
+
+  it('is wide when the only hit is in a file no project owns', () => {
+    const file = `ports/${DEV}-1.0.toml`;
+    const sources = { head: { hits: [{ file: 'loose/a.rs', token: KEY }] } };
+    const got = ctx({
+      now: { [file]: GENERATED('before') },
+      before: { [file]: GENERATED('replace') },
+      sources,
+    }).portEntries(file);
+    expect(got.wide).toBe(true);
+  });
+
+  it('is wide when a generated port file does not parse', () => {
+    const file = `ports/${DEV}-1.0.toml`;
+    const bad = ctx({ now: { [file]: '[[hook' }, before: { [file]: GENERATED('replace') } }).portEntries(file);
+    expect(bad.wide).toBe(true);
+  });
+
+  it('is wide for a declaration file that was deleted or does not parse, not for a changed one', () => {
+    expect(ctx({ before: { [F]: decl(KEY) } }).portWide(F)).toBe(true);
+    expect(ctx({ now: { [F]: '[[hook' }, before: { [F]: decl(KEY) } }).portWide(F)).toBe(true);
+    expect(ctx({ now: { [F]: decl(KEY, 'cf.b') }, before: { [F]: decl(KEY) } }).portWide(F)).toBe(false);
+  });
+
+  it('is wide when the use sources do not parse', () => {
+    const file = `ports/${DEV}-1.0.toml`;
+    const sources = { head: { text: '[[hook' } };
+    const got = ctx({
+      now: { [file]: GENERATED('before') },
+      before: { [file]: GENERATED('replace') },
+      sources,
+    }).portEntries(file);
+    expect(got.wide).toBe(true);
+  });
+
+  it('is wide when the changed entry is named by nothing at either ref', () => {
+    const file = `ports/${DEV}-1.0.toml`;
+    const sources = { head: { hits: [] } };
+    const got = ctx({
+      now: { [file]: GENERATED('before') },
+      before: { [file]: GENERATED('replace') },
+      sources,
+    }).portEntries(file);
+    expect(got.wide).toBe(true);
   });
 
   it('reads a generated port file against the base text', () => {
@@ -386,6 +475,41 @@ describe('provenance-only built objects', () => {
   });
 });
 
+describe('area byte gate', () => {
+  const SRC = 'runtime/core/sdk/src/gen_sdk.rs';
+  const OBJ = 'runtime/core/build/runtime.dko.json';
+  const fixture = {
+    scope: ['runtime/core/**'],
+    exclude: [],
+    testSources: [],
+    hostProven: [],
+    areas: { resident: { bytes: [OBJ], globs: [SRC, OBJ], tests: ['core/ui:ui.device.test.ts'] } },
+  };
+  const feeds = { [SRC]: { objects: [OBJ, 'services/fx/dks/build/fx.dko.json'], artifact: true } };
+  const run = (changed, differs, f = feeds) =>
+    areaSelection(projects, changed, fixture, { feeds: (x) => f[x], differs: new Set(differs) });
+
+  it('selects no test for a source whose area object is unchanged, though it feeds artifacts and other objects', () => {
+    const got = run([SRC], []);
+    expect(got.tests).toEqual([]);
+    expect(got.governed.has(SRC)).toBe(true);
+  });
+
+  it('keeps the area when only another object the file feeds changed', () => {
+    expect(run([SRC], ['services/fx/dks/build/fx.dko.json']).tests.map((t) => t.project)).toEqual(['core/ui']);
+  });
+
+  it('selects the area when its object changed beyond provenance', () => {
+    expect(run([SRC, OBJ], [OBJ]).tests.map((t) => t.project)).toEqual(['core/ui']);
+  });
+
+  it('keeps the glob rule for a file that feeds none of the area objects', () => {
+    expect(run([SRC], [], { [SRC]: { objects: [], artifact: false } }).tests.map((t) => t.project)).toEqual([
+      'core/ui',
+    ]);
+  });
+});
+
 describe('object-gated selection', () => {
   const SRC = 'runtime/core/src/rs/src/a.rs';
   const OBJ = 'runtime/core/build/runtime.dko.json';
@@ -405,7 +529,6 @@ describe('object-gated selection', () => {
     const c = gateContext('/x', 'main', {
       read: () => JSON.stringify({ source_sha256: 'b', sections: [1] }),
       show: () => JSON.stringify({ source_sha256: 'a', sections: [1] }),
-      declarationTexts: () => [],
       deviceGlobs: () => [],
     });
     const { files } = selectableChanges([O], c);

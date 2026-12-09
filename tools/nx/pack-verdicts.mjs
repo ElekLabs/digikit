@@ -3,7 +3,7 @@
 // committed pack's needs read this file (tests/regression/runtime/pack-needs.ts), so a patchkit edit that changes no verdict
 // changes no key. Keys are sorted: the output is deterministic.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CELLS } from './device-inputs.mjs';
@@ -30,4 +30,11 @@ for (const { dev } of CELLS) {
 }
 const sorted = Object.fromEntries(Object.entries(verdicts).sort(([a], [b]) => a.localeCompare(b)));
 mkdirSync(join(root, 'dist/bytes'), { recursive: true });
-writeFileSync(join(root, 'dist/bytes/pack-verdicts.json'), `${JSON.stringify(sorted, null, 2)}\n`);
+const target = join(root, 'dist/bytes/pack-verdicts.json');
+const text = `${JSON.stringify(sorted, null, 2)}\n`;
+// A device test may be reading the file: leave it alone when unchanged, replace it whole otherwise.
+if (!existsSync(target) || readFileSync(target, 'utf8') !== text) {
+  const tmp = `${target}.tmp.${process.pid}`;
+  writeFileSync(tmp, text);
+  renameSync(tmp, target);
+}

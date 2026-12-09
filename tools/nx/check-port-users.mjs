@@ -1,0 +1,69 @@
+// Check (the `port-users` target, a `lint` input, wired like check-areas.mjs): every entry of ports/fw is named by something.
+//  - an entry that is wide (no object, manifest or file names it, or a file no project owns does: isWide) is a candidate to declare or delete: tools/nx/port-uses.baseline.json lists the
+//    ones known today; the check fails on a new one and on a listed one that is now used or gone (`--write` regenerates the baseline);
+//  - `--report` prints, without failing, where the derived artifact users differ from the hand-kept `users` of ports/fw (which `patchkit gen` reads as the
+//    service-membership input: `core/services/*` users), and the entries whose service membership would change.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { indexAt, usesSource } from './port-uses-scan.mjs';
+import { declarations, isWide, writtenUsers } from './port-uses.mjs';
+import { loadProjects } from './test-subset.mjs';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const baselineFile = join(root, 'tools/nx/port-uses.baseline.json');
+const source = usesSource(root, undefined);
+const index = indexAt(root, undefined, loadProjects(root), source);
+const unsourced = [...index]
+  .filter(([, e]) => isWide(e))
+  .map(([name]) => name)
+  .sort();
+
+if (process.argv.includes('--report')) {
+  const SERVICE = 'core/services/';
+  const isService = (users) => users.some((u) => u.startsWith(SERVICE));
+  let differ = 0;
+  const membership = [];
+  for (const { file, text } of source.declarations) {
+    const have = writtenUsers(text);
+    for (const name of declarations([{ file, text }]).keys()) {
+      const hand = have.get(name) ?? [];
+      const derived = [...index.get(name).artifacts].sort();
+      const lacks = derived.filter((u) => !hand.includes(u));
+      const extra = hand.filter((u) => !derived.includes(u));
+      if (!lacks.length && !extra.length) continue;
+      differ++;
+      console.log(
+        `${file}: ${name}: derived-not-listed [${lacks.join(', ')}] listed-not-derived [${extra.join(', ')}]`,
+      );
+      if (name.startsWith('cf.') && isService(hand) !== isService(derived))
+        membership.push(`${name} service membership ${isService(hand)} -> ${isService(derived)}`);
+    }
+  }
+  console.log(`\n${differ} entries differ; ${membership.length} cf entries would change service membership:`);
+  membership.forEach((m) => console.log(`  ${m}`));
+  process.exit(0);
+}
+
+if (process.argv.includes('--write')) {
+  writeFileSync(baselineFile, `${JSON.stringify({ unsourced }, null, 2)}\n`);
+  console.log(`port-users: baseline rewritten, ${unsourced.length} entries name no user`);
+  process.exit(0);
+}
+
+const problems = [];
+const known = new Set(JSON.parse(readFileSync(baselineFile, 'utf8')).unsourced);
+for (const n of unsourced.filter((x) => !known.has(x)))
+  problems.push(`${n} is named by nothing or read by a file no project owns: declare a use or delete it`);
+for (const n of [...known].filter((x) => !unsourced.includes(x)))
+  problems.push(`${n} is in tools/nx/port-uses.baseline.json but is used or gone (run --write)`);
+for (const p of problems.slice(0, 40)) console.error(`port-users: ${p}`);
+if (problems.length) {
+  console.error(
+    `port-users: ${problems.length} problem(s); \`node tools/nx/check-port-users.mjs --write\` regenerates the baseline`,
+  );
+  process.exit(1);
+}
+console.log(
+  `port-users: every entry is named or baselined (${index.size} entries, ${unsourced.length} named by nothing)`,
+);

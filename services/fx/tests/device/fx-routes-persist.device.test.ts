@@ -44,9 +44,19 @@ async function storedRoute(runtime: TestRuntime, artifacts: string, tag: string)
     ?.value;
 }
 
-for (const device of DEVICES) {
-  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX route persistence`, () => {
-    const context = withRouteFxSession(device, 'FX routes dry/apply/back', {
+// Two legs of one flow. `rows` asserts what the ColdFire and the firmware show (the route words, the lists, the store, the pages) on the link responder; `pcm`
+// asserts the sound after the picks and the restarts, which the DSP renders, on the SHARC. Each leg runs the steps it needs to reach its assertions.
+const LEGS = [
+  { name: 'rows', dsp: 'link' },
+  { name: 'PCM', dsp: 'sharc' },
+] as const;
+
+for (const device of DEVICES)
+  for (const leg of LEGS) {
+  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX route persistence, ${leg.name}`, () => {
+    const audio = leg.dsp === 'sharc';
+    const context = withRouteFxSession(device, `FX routes dry/apply/back ${leg.name}`, {
+      dsp: leg.dsp,
       image: 'routes',
       initial: 'dry',
       presets: {
@@ -58,7 +68,11 @@ for (const device of DEVICES) {
       requireAudible: false,
     });
 
-    test('a pick in FX ROUTING persists both route directions and a restart boots into the matching audio and FX pages', async () => {
+    test(
+      audio
+        ? 'after a pick and a restart the audio is the one of the route'
+        : 'a pick in FX ROUTING persists both route directions and a restart boots into the matching FX pages',
+      async () => {
       const { fixture, plan, artifacts, slots, rememberEpoch } = context;
       const inspect = async (runtime: TestRuntime, tag: string, effect: boolean, afterEpoch?: number) => {
         const state = await inspectFxBoot(runtime, plan, effect ? [SINE, SEND] : [SINE], artifacts, tag, undefined, {
@@ -126,18 +140,24 @@ for (const device of DEVICES) {
         const ui = routingUi(runtime, plan, artifacts, slots);
         // the pick: the effect leaves the route it runs on for the other one, at once (a reload of its module, no restart)
         const list = await ui.open();
-        expect(list.items).toEqual([listLine(SEND, send ? MASTER : SEND_ROUTE)]);
-        await ui.shot(`${tag}-list`);
-        expect((await ui.pickEffect(0, SEND)).items).toEqual(['SEND', 'MASTER']);
-        await ui.shot(`${tag}-choice`);
+        const choice = await ui.pickEffect(0, SEND);
+        if (!audio) {
+          expect(list.items).toEqual([listLine(SEND, send ? MASTER : SEND_ROUTE)]);
+          await ui.shot(`${tag}-list`);
+          expect(choice.items).toEqual(['SEND', 'MASTER']);
+          await ui.shot(`${tag}-choice`);
+        }
         const before = await ui.epoch();
         await ui.pickRoute(send ? 0 : 1);
         await ui.waitRoutes(1, [send ? SEND_ROUTE : MASTER]);
-        expect(await ui.job()).toMatchObject({ phase: 2, result: 0, op: 3 });
-        expect(await ui.epoch(), 'the pick restarts nothing').toBe(before);
+        const job = await ui.job();
+        if (!audio) {
+          expect(job).toMatchObject({ phase: 2, result: 0, op: 3 });
+          expect(await ui.epoch(), 'the pick restarts nothing').toBe(before);
+        }
         await ui.leave();
-        await ui.shot(`${tag}-picked`);
-        await context.evidence(runtime, `${tag}-before-restart`, tag === 'apply');
+        if (!audio) await ui.shot(`${tag}-picked`);
+        await context.evidence(runtime, `${tag}-before-restart`, audio && tag === 'apply');
         rememberEpoch(before);
         session.client.drainEvents();
         await rpc(session, 'run.mode', { mode: 'free' });
@@ -149,16 +169,20 @@ for (const device of DEVICES) {
           await expectRuntimeUi(session, plan, artifacts, { afterEpoch: before });
           await bounded(() => session.client.guardSet(context.baseline(tag).guard));
           await inspect(reboot, `${tag}-restarted`, true, before);
+          if (audio) {
+            const file = await capture(reboot, tag === 'apply' ? 'master' : 'send1');
+            await context.evidence(reboot, `${tag}-after-restart`, true);
+            return file;
+          }
           await expectRoute(reboot, send);
           expect(await storedRoute(reboot, artifacts, tag)).toBe(send ? 'send' : 'master');
-          const file = await capture(reboot, tag === 'apply' ? 'master' : 'send1');
           await pages(reboot, `${tag}-after`, send);
-          await context.evidence(reboot, `${tag}-after-restart`, true);
+          await context.evidence(reboot, `${tag}-after-restart`, false);
           // the list shows the route the settings gave the restarted boot
           const afterUi = routingUi(reboot, plan, artifacts, slots);
           expect((await afterUi.open()).items).toEqual([listLine(SEND, send ? SEND_ROUTE : MASTER)]);
           await afterUi.leave();
-          return file;
+          return undefined;
         } finally {
           dk.cancelPending();
         }
@@ -166,22 +190,23 @@ for (const device of DEVICES) {
 
       const dryRuntime = fixture.runtime;
       await inspect(dryRuntime, 'dry-boot', false);
-      const dry = await capture(dryRuntime, 'dry');
-      await context.evidence(dryRuntime, 'dry', true);
+      const dry = audio ? await capture(dryRuntime, 'dry') : undefined;
+      await context.evidence(dryRuntime, 'dry', audio);
       const sendRuntime = await fixture.reload(context.baseline('apply'));
       await inspect(sendRuntime, 'apply-boot', true);
-      await expectRoute(sendRuntime, true);
-      const send0 = await capture(sendRuntime, 'send0');
-      await pages(sendRuntime, 'apply-before', true);
+      if (!audio) await expectRoute(sendRuntime, true);
+      const send0 = audio ? await capture(sendRuntime, 'send0') : undefined;
+      if (!audio) await pages(sendRuntime, 'apply-before', true);
       const master = await apply(sendRuntime, 'apply', false);
       // Independent clean baseline: two quick retained restarts would trigger unstable-boot safe mode.
       const masterRuntime = await fixture.reload(context.baseline('back'));
       await inspect(masterRuntime, 'back-boot', true);
-      await expectRoute(masterRuntime, false);
+      if (!audio) await expectRoute(masterRuntime, false);
       const send1 = await apply(masterRuntime, 'back', true);
-      await compareRoutePcm(dry, send0, 1, artifacts, 'send0');
-      await compareRoutePcm(dry, master, 0.5, artifacts, 'master');
-      await compareRoutePcm(dry, send1, 1, artifacts, 'send1');
+      if (!audio) return;
+      await compareRoutePcm(dry!, send0!, 1, artifacts, 'send0');
+      await compareRoutePcm(dry!, master!, 0.5, artifacts, 'master');
+      await compareRoutePcm(dry!, send1!, 1, artifacts, 'send1');
     });
   });
 }

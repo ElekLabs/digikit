@@ -102,9 +102,11 @@ export function fxRender(
     const kill = () => {
       if (child.pid) {
         try {
+          // macOS gives EPERM, not ESRCH, once our own group has exited unreaped: nothing left to stop.
           process.kill(-child.pid, 'SIGKILL');
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code !== 'ESRCH' && code !== 'EPERM') throw error;
         }
       }
     };

@@ -209,3 +209,7 @@ has is not disabled; a missing anchor that is not listed still refuses the modul
 
 Facts left in code on purpose: the DT2-only project seeding of `plusdrive` (a capability limit, not data), the container seal keys
 (above), and the register offsets of the MCF5441x.
+
+## Patch sets and the tests that depend on them
+
+`[patch_sets]` names the module lists the harness patches into an image (`emulator`, `device`, `sample-tracks`, ...). A device test declares the sets it boots or reads the members of in its `runtimeAcceptance` record as `patchSets: [..]` (default `["emulator"]`); the name must be a set of some device file. The record field is what the device-test cache key and the gate selection follow: an edit that changes only a set's list moves the keys and the selection of the tests that declare it, and an edit of any other table moves every test of the device (`tools/nx/device-tables.mjs`). A new set that no record declares selects nothing; a set removed while a record declares it fails the graph build. See [testing](../TESTING.md) "Patch sets in keys and selection".

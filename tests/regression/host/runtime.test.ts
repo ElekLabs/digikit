@@ -11,6 +11,9 @@ const fake = vi.hoisted(() => {
     firmwareLoad: vi.fn(),
     watchdogConfig: vi.fn(),
     status: vi.fn(),
+    watchStatus: vi.fn(async () => {
+      throw new Error('no watch connection');
+    }),
     drainEvents: vi.fn(),
     guardSet: vi.fn(),
     call: vi.fn(),
@@ -113,7 +116,7 @@ test('zero-DSP runtime startup selects the firmware before applying the runtime 
       force: true,
       auto_no: false,
       runtime: true,
-      patch_set: undefined,
+      patch_set: 'emulator',
     });
     expect(fake.client.call).toHaveBeenCalledWith('run.mode', { mode: 'free' });
     // the boot window is settled from the firmware's view stack, not by the daemon's press of NO at ready

@@ -12,6 +12,7 @@ import {
 } from '../index.ts';
 import { HOST_DIR_SYMBOL, readHostAddress, type HostName } from '@digi/dk-session';
 import { rigPlan } from '../emulator/devices.ts';
+import { patchSetOf } from './declared-patch-sets.ts';
 import { hasRootSet, rootSets } from './image-roots.ts';
 import { patchkitCovered } from './patchkit-exec.ts';
 
@@ -84,7 +85,7 @@ export function validateRuntimePlan(
       throw new Error('runtime patch plan does not match the prepared image identity and module membership');
   } else if (
     !identity?.patched ||
-    identity.set !== (session.options.runtime?.patchSet ?? 'emulator') ||
+    identity.set !== patchSetOf(session.options.runtime?.patchSet) ||
     plan.base.device !== session.options.device ||
     plan.base.version !== session.options.firmware ||
     plan.base.syx_sha256 !== identity.base_sha256 ||
@@ -128,7 +129,7 @@ export function prepareRuntimePlanOffline(
 
 /** `apply --set` is covered by dist/bytes/images.sha256 only for a firmware and patch set that file has a line for (the acceptance cells). */
 function assertCovered({ device, firmware, runtime }: Pick<SessionOptions, 'device' | 'firmware' | 'runtime'>): void {
-  const set = runtime?.patchSet ?? 'emulator';
+  const set = patchSetOf(runtime?.patchSet);
   const file = path.join(repoRoot(), 'dist/bytes/images.sha256');
   if (!fs.existsSync(file)) throw new Error(`missing ${file}: run nx run patchkit:device-images`);
   if (
@@ -225,7 +226,7 @@ export async function prepareOfflineWith(
       'apply',
       '--firmware',
       resolveInputs(device, firmware).syx,
-      ...(selection ? ['--modules', selection.modules.join(',')] : ['--set', options.runtime?.patchSet ?? 'emulator']),
+      ...(selection ? ['--modules', selection.modules.join(',')] : ['--set', patchSetOf(options.runtime?.patchSet)]),
       // the image is booted in the emulator, not flashed
       '--no-flash-cap',
       '-o',

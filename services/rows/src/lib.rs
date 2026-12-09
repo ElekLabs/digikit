@@ -3,7 +3,7 @@
 //!
 //! The crate is compiled into `machines.dks` and `fx.dks`; neither service needs the other. Each writes only the rows its adapter reserves: the machines service
 //! the rows `core/rows` reserves (`P_DYN0` for `P_DYN_N` rows of `rows_info`), the fx service the blocks of the effect knobs and the send knobs (`block::block` of `rows_info`:
-//! 8 rows for each effect row and the send rows). The blocks of the one parameter table are disjoint (an assembly test reads both tables of the image).
+//! 8 rows for each effect row and the send rows). The blocks of the one parameter table are disjoint (`the_parameter_codes_of_machines_and_effects_are_disjoint_ranges_of_the_image` in the loader assembly tests).
 #![no_std]
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{cstr_len, iw, wr32, FwMem};

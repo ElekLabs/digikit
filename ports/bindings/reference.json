@@ -10384,6 +10384,104 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x4006459a"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4006459a"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40069c9e"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400384ac"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "A parameter with a digikit glyph draws it in place of the stock knob; every other cell makes the stock slot-24 call. Text, value and highlight stay stock.",
+      "file": "devices/fw/page.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.page.hook.knob_draw",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a0",
+          "a4"
+        ]
+      },
+      "site": "cf.page.site.knob_draw",
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40016b98"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40016b98"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dn2"
+      ],
+      "doc": "As cf.page.hook.knob_draw, at the Digitone II multi-source page's own paint.",
+      "file": "devices/fw/page.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.page.hook.knob_draw_multi",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a0",
+          "a5"
+        ]
+      },
+      "site": "cf.page.site.knob_draw_multi",
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x400c2474"
           }
         ],
@@ -11038,6 +11136,104 @@
         "cf.fxpages.list",
         "cf.page.site.list"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4006459a",
+            "len": 8
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4006459a",
+            "len": 8
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40069c9e",
+            "len": 8
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400384ac",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The slot-24 knob call of the stock parameter cell paint: `move.l A4,-(SP); movea.l (0x60,A0),A0; jsr (A0)`, with the arguments (code, value, fd, value2, bitmap, x, y+7) already pushed.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.knob_draw",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 272
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 272
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 128
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40016b98",
+            "len": 8
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40016b98",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dn2"
+      ],
+      "doc": "The slot-24 knob call of the Digitone II multi-source page's own cell paint: `move.l A5,-(SP); movea.l (0x60,A0),A0; jsr (A0)`, the same arguments.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.knob_draw_multi",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 442
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -29739,7 +29935,7 @@
       "name": "midi"
     },
     {
-      "count": 34,
+      "count": 38,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",

@@ -13,8 +13,8 @@ use dkrt_svc_rows::builder::len_of;
 
 // ---- lowering to records -----------------------------------------------------------------------------------------------------
 
-/// The (min, max) knob units a glyph allows (`typed.rs glyph_info`); None for an unknown glyph.
-pub(super) fn glyph_range(g: u32) -> Option<(i32, i32)> {
+/// The (min, max) knob units a row template allows (`typed.rs glyph_info`); None for an unknown row template.
+pub(super) fn row_range(g: u32) -> Option<(i32, i32)> {
     if g == 0 || g == 1 || g == 2 {
         Some((0, 127))
     } else if g == 3 {
@@ -128,14 +128,14 @@ pub fn lower(
     while k < plan.nfile {
         let i = plan.of_file[k] as usize;
         let q = &b.params[i];
-        let (gmin, gmax) = match glyph_range(q.glyph) {
+        let (gmin, gmax) = match row_range(q.row) {
             Some(r) => r,
             None => return Err(E_FORMAT),
         };
         if q.min < gmin * 256 || q.max > gmax * 256 {
-            return Err(E_FORMAT); // the range does not fit the glyph
+            return Err(E_FORMAT); // the range does not fit the row template
         }
-        let tpl = p.tpl[q.glyph as usize];
+        let tpl = p.tpl[q.row as usize];
         o.head(SERVICE_PARAM, KIND_PARAM, LEN_PARAM as usize);
         o.p32(k as u32);
         o.p32(tpl);

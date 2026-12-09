@@ -6,6 +6,7 @@
 use crate::apply::Applied;
 use crate::build::Builder;
 use crate::carry::Carry;
+use crate::glyph::GlyphTable;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
 use crate::slots::Slots;
@@ -34,6 +35,8 @@ pub struct Machines {
     reg: RegState,
     builder: Builder,
     clicks: Slots,
+    /// The glyph each parameter code draws in its cell (`glyph/`): the hook of the cell paint reads it.
+    glyphs: GlyphTable,
     parking: Parking,
     applied: Applied,
     /// The sticky map the copy before a reload handed over, until the first plan of numbers takes it.
@@ -54,6 +57,7 @@ impl Machines {
             reg: unsafe { core::mem::zeroed() },
             builder: Builder::new(),
             clicks: Slots::new(),
+            glyphs: GlyphTable::new(),
             parking: Parking::new(),
             applied: Applied::new(),
             carry: Carry::new(),
@@ -150,6 +154,11 @@ impl Machines {
         self.pages
             .register(0, 0, 1, 0, b"T", 1, 1, &bindings, &[], 0, false)
             .expect("register");
+    }
+
+    /// The glyph of each parameter code: the hook of the cell paint reads it, `dk_machine_glyph_set` writes it.
+    pub fn glyphs(&mut self) -> &mut GlyphTable {
+        &mut self.glyphs
     }
 
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
@@ -269,6 +278,7 @@ impl<C: CoreApi> Provider<C> for Machines {
             at.write_bytes(0, 1);
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
+            core::ptr::addr_of_mut!((*at).glyphs).write(GlyphTable::new());
             (*at).reg.params = params;
             (*at).reg.types = types;
             (*at).reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
@@ -311,6 +321,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 &mut self.reg,
                 &mut self.parking,
                 &mut self.clicks,
+                &mut self.glyphs,
             )
         })
     }
@@ -327,6 +338,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 consumer.get(),
                 &mut self.parking,
                 &mut self.clicks,
+                &mut self.glyphs,
                 &mut self.pages,
             )
         }

@@ -155,12 +155,14 @@ const CRATE_TARGETS = {
       cache: true, // a hit restores the hash files and dist/bytes/images; the key holds the firmware bytes and everything patchkit apply reads
       parallelism: true,
       description:
-        'Writes dist/bytes/images.sha256 and dist/bytes/images-<device>.sha256: the hash of the image `patchkit apply` makes from each acceptance firmware with each patch set, in one file for all devices and one per device.',
+        'Writes dist/bytes/images.sha256, images-<device>.sha256 and the split digests images-<device>-set-<set>.sha256, images-<device>-roots.sha256 and images-<stem>-profile.sha256: the hash of the image `patchkit apply` makes from each acceptance firmware with each patch set, in one file for all devices, one per device and one per set, and the digest of each device file but its patch sets.',
       inputs: [
         '{workspaceRoot}/tools/nx/device-images.mjs',
         '{workspaceRoot}/tools/nx/image-jobs.mjs',
         '{workspaceRoot}/tools/nx/device-inputs.mjs',
         '{workspaceRoot}/tools/nx/device-files.mjs',
+        '{workspaceRoot}/tools/nx/device-tables.mjs',
+        '{workspaceRoot}/tools/nx/port-entries.mjs',
         '{workspaceRoot}/tools/nx/module-manifests.mjs',
         '{workspaceRoot}/tests/regression/runtime/image-roots.json',
         // patchkit apply reads these at run time (the binary embeds only some of them): the device files, the ports and the manifests.
@@ -388,7 +390,10 @@ const FIXTURE_SOURCE = {
 // Extra inputs are files compiled in (include_str!). Check with `node tools/nx/cargo-depfiles.mjs` after a run.
 export const HERMETIC = {
   coldfire: [],
-  periph: [],
+  periph: [
+    '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_wire.h', // sample_pool_ack tests: `include_str!`, the Rust constants against the C ones
+    '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_alloc.h',
+  ],
   'emmc-card': [],
   dkaddrmap: [],
   dkprof: [],

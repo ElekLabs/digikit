@@ -65,9 +65,8 @@
         ]
       },
       {
-        "firmwareOnly": "the kit save and load and the project save and load reacting to the FX values and effect ids (kit objects of another pattern, Load Kit, project save menu), and the storage record of the save hook; the page and row tables exist only in firmware memory (the reorder tables are host-tested: services/fx/tests/contract.rs)",
+        "firmwareOnly": "the kit save and load and the project save and load reacting to the FX values and effect ids (kit objects of another pattern, Load Kit, project save menu), the registry row words the ColdFire writes after a load, and the storage record of the save hook; the page and row tables exist only in firmware memory (the reorder tables are host-tested: services/fx/tests/contract.rs)",
         "files": ["fx-kit-persist.device.test.ts"],
-        "dsp": "sharc",
         "modules": [
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-b",
@@ -122,7 +121,23 @@
           "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
           "test/dyn-fx-gain-both-3": "test/dyn-fx-gain-both"
         },
-        "dsp": "sharc",
+        "modules": ["test/dyn-fx-gain-both", "test/sine", "core/services/fx", "core/services/machines"],
+        "sources": ["tools/patchkit/hook_ab.py"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/fxsend/tests.rs)",
+        "files": ["fx-track-route-knobs.device.test.ts"],
+        "aliases": {
+          "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
+          "test/dyn-fx-gain-both-3": "test/dyn-fx-gain-both"
+        },
         "modules": ["test/dyn-fx-gain-both", "test/sine", "core/services/fx", "core/services/machines"],
         "sources": ["tools/patchkit/hook_ab.py"],
         "plusdrive": true,
@@ -140,7 +155,6 @@
           "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
           "test/dyn-fx-gain-both-3": "test/dyn-fx-gain-both"
         },
-        "dsp": "sharc",
         "modules": ["test/dyn-fx-gain-both", "test/sine", "core/services/fx", "core/services/machines"],
         "sources": ["tools/patchkit/hook_ab.py"],
         "plusdrive": true,

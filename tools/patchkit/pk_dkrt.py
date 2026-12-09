@@ -329,8 +329,11 @@ def write_selection(card: Path, paths: list[str], device: str) -> None:
             f.write(rec)
 
 
-def watch_ranges(rt: dict, lo: int, hi: int) -> list[tuple[int, int]]:
-    """[lo, hi) minus the buffers the card reads fill by DMA (the staging buffer, the 512-byte record buffer)."""
+def watch_ranges(
+    rt: dict, lo: int, hi: int, claim: list[tuple[int, int]]
+) -> list[tuple[int, int]]:
+    """[lo, hi) minus the buffers the card reads fill by DMA (the staging buffer, the 512-byte record buffer), plus the runtime's claimed heap blocks (`heap_claim`): the
+    arena and the package block lie in the firmware heap, outside [lo, hi)."""
     holes = [(rt["stage"], pk_device.shared_limits().stage_bytes)]
     # 512-byte buffers the card reads land in by DMA: the selection record, the store's header sectors, the fingerprint of a list
     for name in (
@@ -350,7 +353,48 @@ def watch_ranges(rt: dict, lo: int, hi: int) -> list[tuple[int, int]]:
             out.append((at, start))
         at = start + size
     out.append((at, hi))
-    return out
+    return sorted(out + claim)
+
+
+def heap_claim(cell: bytes) -> dict:
+    """The runtime's claimed blocks from the bytes of the cell `DKRT_MEM` (`MEM_CELL_BYTES`; layout runtime/core/memory.toml): the base and length of the arena and of the package block
+    (0 until claimed), and the code of the first broken guard."""
+    return {
+        "arena": (be32(cell, MEM_ARENA_BASE), be32(cell, MEM_ARENA_LEN)),
+        "package": (be32(cell, MEM_PACKAGE_BASE), be32(cell, MEM_PACKAGE_LEN)),
+        "broken": be32(cell, MEM_BROKEN),
+    }
+
+
+def claimed_blocks(tools: Tools, syx: Path, base_sha: str, card: Path, rt: dict,
+                   work: Path) -> dict:  # fmt: skip
+    """The claim of the runtime's boot on this image and card: one short boot without a watch that reads `DKRT_MEM` (the heap addresses repeat from boot to boot: the proof's own boot
+    reads the cell again and checks it)."""
+    script = [
+        {"op": "run", "insns": 30_000_000, "tag": "settle"},
+        {"op": "peek", "addr": hex(rt["sym"]["DKRT_MEM"]), "len": MEM_CELL_BYTES, "tag": "memory"},
+    ]  # fmt: skip
+    res = run_script(tools, syx, base_sha, card, script, {}, work)
+    return heap_claim(
+        bytes.fromhex(next(r for r in res if r.get("tag") == "memory")["hex"])
+    )
+
+
+def watch_env(
+    rt: dict, lo: int, hi: int, claim: dict, out: Path, control: bool = False
+) -> dict[str, str]:
+    """The write watch of a runtime proof: the runtime's static range and its claimed blocks. The runtime's code and any code in its claimed blocks (the system package's, the loaded modules') may write;
+    CONTROL allows no writer (the watch must then see the runtime's own stores)."""
+    blocks = [(b, b + n) for b, n in (claim["arena"], claim["package"]) if b and n]
+    ranges = watch_ranges(rt, lo, hi, blocks)
+    allow = [] if control else [*rt["code"], *blocks]
+    return {
+        "DIGI_FLUSH_CHECK": "1",
+        "DIGI_WRITE_WATCH": ",".join(f"{a:x}-{b:x}" for a, b in ranges),
+        "DIGI_WRITE_WATCH_ALLOW_PC": ",".join(f"{a:x}-{b:x}" for a, b in allow) or "40000000-40000001",
+        "DIGI_WRITE_WATCH_AFTER": "cacr",
+        "DIGI_WRITE_WATCH_OUT": str(out),
+    }  # fmt: skip
 
 
 def runtime_ranges(plan: dict) -> dict:
@@ -459,17 +503,10 @@ def proof(
     region_hi = 0x47FE0000
     # the staging buffer is written by the card read's DMA (a legitimate writer that has no PC): leave it out
     # (the top 64 KiB hold the stack of the harness's direct calls)
-    watch = watch_ranges(rt, region_lo, region_hi - 0x10000)
-    allow = list(rt["code"])
-    env = {
-        "DIGI_FLUSH_CHECK": "1",
-        "DIGI_WRITE_WATCH": ",".join(f"{a:x}-{b:x}" for a, b in watch),
-        "DIGI_WRITE_WATCH_ALLOW_PC": "40000000-40000001"
-        if control
-        else ",".join(f"{a:x}-{b:x}" for a, b in allow),
-        "DIGI_WRITE_WATCH_AFTER": "cacr",
-        "DIGI_WRITE_WATCH_OUT": str(work / "ww.jsonl"),
-    }
+    claim = claimed_blocks(tools, patched, plan["base"]["syx_sha256"], card, rt, work)
+    env = watch_env(
+        rt, region_lo, region_hi - 0x10000, claim, work / "ww.jsonl", control
+    )
 
     def peek(tag: str, addr: int, n: int, ptr: bool = False) -> dict:
         return {
@@ -548,9 +585,9 @@ def proof(
     check("runtime started by the UI-loop hook", be32(s0, 0) == 0x444B5254 and be32(s0, ST_TICKS) > 0,
           f"magic {be32(s0, 0):#x}, ticks {be32(s0, ST_TICKS)}")  # fmt: skip
     mem = raw("memory")
-    arena = be32(mem, MEM_ARENA_BASE)
-    package = be32(mem, MEM_PACKAGE_BASE)
-    package_len = be32(mem, MEM_PACKAGE_LEN)
+    got = heap_claim(mem)
+    (arena, _), (package, package_len) = got["arena"], got["package"]
+    check("runtime memory claim repeats the probe boot's: the write watch covers the claimed blocks", got == claim, f"{got} vs probe {claim}")  # fmt: skip
     # the runtime claims its arena at boot and a package block of the package's own need (a non-empty multiple of 16) when stage 1 has read the header, each from the
     # firmware's heap
     check("runtime memory claimed: the arena and the package block in the firmware heap",

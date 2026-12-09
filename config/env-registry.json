@@ -21,6 +21,10 @@
    "owner": "node:tools/nx/qos.mjs",
    "purpose": "Background QoS of heavy non-gate runs on macOS: unset decides (the merge-slot lane stays at full speed), full never demotes, background is the marker the demoted children carry"
   },
+  "DIGI_IS_GATE": {
+   "owner": "python:tools/devtools/qos.py",
+   "purpose": "Overrides the merge-gate decision of qos.is_gate (0 or 1); the benchlock tests set it so they never read the real merge slot"
+  },
   "DIGI_BENCH_SLOTS": {
    "owner": "python:tools/devtools",
    "purpose": "Number of shared benchlock slots, the cap on concurrent heavy jobs machine-wide (default 4)"
@@ -125,6 +129,10 @@
    "owner": "ts:tests/regression",
    "purpose": "Comma list of artifacts a device test may load (pack:<leaf>, port, port-test, or * for all), set by the device-test target from its key; loading anything else throws. Unset: no check"
   },
+  "DIGI_DECLARED_PATCH_SETS": {
+   "owner": "ts:packages/test-support",
+   "purpose": "Comma list of the patch sets a device test may boot or read (the record's patchSets, or * for all), set by the device-test target from its key; another set throws, and a single set is the default of every call that names none. Unset: no check"
+  },
   "DIGI_DECLARED_RECORD": {
    "owner": "ts:tests/regression",
    "purpose": "Name of the runtimeAcceptance record that declared DIGI_DECLARED_ARTIFACTS, quoted in the guard's error so the record can be fixed"
@@ -168,6 +176,14 @@
   "DIGI_DSP_MODEL_LOG": {
    "owner": "rust:packages/emulator",
    "purpose": "Output file path: per-frame DSP tier counters as CSV"
+  },
+  "DIGI_DSP_FORCE": {
+   "owner": "ts:packages/test-support",
+   "purpose": "sharc or link: run every test session of the process in that DSP mode (the link memory equivalence proof)"
+  },
+  "DIGI_DSP_PEEK_LOG": {
+   "owner": "ts:packages/test-support",
+   "purpose": "Output file path: every dsp.peek and dsp.peek_word answer of a test session as JSON lines (the link memory equivalence proof)"
   },
   "DIGI_DSP_PEEK_EMUD": {
    "owner": "ts:tools/nx",

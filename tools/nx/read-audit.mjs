@@ -87,9 +87,28 @@ const PROXIES = [
     // that device, from the same `lines`). dist/bytes/images/<device>/ holds the files those hashes are of (`<id>.syx`, `.plan.json`, `.addrmap.json`,
     // the `.roots.json` the job was given, and the `.info` text of a patch set's plan). The key holds images-<device>.sha256, so a changed image,
     // plan, address map or roots list of the device changes the key.
-    match: (path, inputs) =>
-      (path === 'dist/bytes/images.sha256' || path.startsWith('dist/bytes/images/')) &&
-      holds(inputs, 'dist/bytes/images-*.sha256'),
+    // A narrow key holds the digests split by set (`images-<device>-set-<set>.sha256` of the sets its record declares in `patchSets`, `images-<device>-roots.sha256`
+    // for the static `--modules` sets): a read of `images/<device>/set-<set>.*` is covered by that set's digest, a read of `images/<device>/<id>.*` by the roots
+    // digest, and `images.sha256` (runtime-plan.ts assertCovered) by any held set digest. A key that holds no split digest follows the per-device file.
+    match: (path, inputs) => {
+      if (!(path === 'dist/bytes/images.sha256' || path.startsWith('dist/bytes/images/'))) return false;
+      const sets = holds(inputs, 'dist/bytes/images-*-set-*.sha256');
+      if (!sets && !holds(inputs, 'dist/bytes/images-*-roots.sha256'))
+        return holds(inputs, 'dist/bytes/images-*.sha256');
+      if (path === 'dist/bytes/images.sha256') return sets;
+      const [, device, isSet, name] = /^dist\/bytes\/images\/([^/]+)\/(set-)?([^/.]+)\./.exec(path) ?? [];
+      if (!device) return false;
+      return holdsFile(inputs, `dist/bytes/images-${device}-${isSet ? `set-${name}` : 'roots'}.sha256`);
+    },
+  },
+  {
+    category: 'proxy:profile',
+    kinds: ['reads'],
+    // A narrow key holds the device files by `dist/bytes/images-<stem>-profile.sha256` (every table but patch_sets, device-tables.mjs; the sets by their digests above).
+    match: (path, inputs) => {
+      const stem = /^devices\/([^/]+)\.toml$/.exec(path)?.[1];
+      return !!stem && holdsFile(inputs, `dist/bytes/images-${stem}-profile.sha256`);
+    },
   },
   {
     category: 'proxy:daemon',

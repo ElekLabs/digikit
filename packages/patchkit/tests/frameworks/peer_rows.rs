@@ -277,17 +277,22 @@ fn the_packed_machines_service_carries_no_stock_hooks_and_no_dsp_section_on_the_
     };
     let peer = pack("st");
     let keys = PackageHeader::parse(&peer.register).unwrap();
-    // The peer carries exactly the two page click hooks (the machine page's key and turn
-    // entries, ColdFire code the peer runs), and none of the stock page hooks that bind SHARC
-    // page data.
+    // The peer carries exactly the ColdFire page hooks it runs: the two page click hooks (the
+    // machine page's key and turn entries) and the knob call of the stock cell paint, which
+    // draws a parameter glyph (finding 189). It carries none of the stock page hooks that bind
+    // SHARC page data.
     let mut hooked: Vec<u32> = keys.hooks().map(|h| h.a).collect();
     hooked.sort_unstable();
     let mut expected = vec![
         dkheader::name_hash("cf.page.hook.source_key"),
         dkheader::name_hash("cf.page.hook.source_turn"),
+        dkheader::name_hash("cf.page.hook.knob_draw"),
     ];
     expected.sort_unstable();
-    assert_eq!(hooked, expected, "peer carries only the page click hooks");
+    assert_eq!(
+        hooked, expected,
+        "peer carries only the page click and knob paint hooks"
+    );
     assert!(peer.dsp.is_empty());
     for device in ["dt2", "dn2"] {
         let stock = pack(device);

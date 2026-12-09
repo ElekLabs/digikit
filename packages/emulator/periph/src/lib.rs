@@ -17,6 +17,7 @@
 pub mod clock;
 pub mod dsp;
 pub mod dsp_frame;
+pub mod dsp_shadow;
 pub mod dspi;
 pub mod dtim;
 pub mod edma;
@@ -30,6 +31,7 @@ pub mod machine;
 pub mod peer;
 pub mod pit;
 pub mod regfile;
+pub mod sample_pool_ack;
 pub mod snap;
 pub mod spilink;
 pub mod sr;

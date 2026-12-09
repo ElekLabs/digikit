@@ -3,11 +3,13 @@ use super::frame::Frame;
 use super::page::NativePage;
 use super::surface::Surface;
 
-/// The firmware view as the page logic needs it. The service implements it over the view's fields (`+0x90` page index, `+0x68`, `+0x74`, `+0x78`) and its
+/// The firmware view as the page logic needs it. The service implements it over the view's fields (`+0x90` page index, `+0x7c`/`+0x80` page vector, `+0x68`, `+0x74`, `+0x78`) and its
 /// vtable (`+0x54` value reader, invalidate).
 pub trait View {
     /// The selected native page index (word at `+0x90`).
     fn page_index(&self) -> u32;
+    /// The number of pages the view shows, native ones included: the page vector's length (`(+0x80 - +0x7c) / 4`), as the stock page dots read it.
+    fn page_count(&self) -> u32;
     /// The machine type of the selected sound (`mf_native_type`).
     fn native_type(&self) -> i32;
     /// The selected track.

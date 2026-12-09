@@ -5,6 +5,7 @@ import { cardCacheRoot, hasDsp, hasPrebuiltImages, noDspDaemon, repoRoot, type D
 import { snapshotKey, guestKeyOf, snapshotFormat } from './snapshot-key.ts';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
 import type { DspMode } from '../session.ts';
+import { patchSetOf } from '../rig/declared-patch-sets.ts';
 
 /** What a file without `devices` runs on: the devices with a ready snapshot. A device with a cold boot only (`st`) is named by the file. */
 const ALL_DEVICES: readonly Device[] = ['dt2', 'dn2'];
@@ -175,7 +176,7 @@ export const rigPlan = (device: Device, requested: { dsp?: RigPlan['dsp']; patch
   return {
     image: hasPrebuiltImages(device) ? 'listed' : 'patchExec',
     dsp: hasDsp(device) ? requested.dsp : 'cold',
-    patchSet: requested.patchSet ?? 'emulator',
+    patchSet: patchSetOf(requested.patchSet),
   };
 };
 

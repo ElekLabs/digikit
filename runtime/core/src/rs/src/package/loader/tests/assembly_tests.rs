@@ -513,7 +513,8 @@ pub(super) struct Card {
     /// The `init` and `fini` the loader entered, in order: `(is_fini, record)`.
     pub(super) hooks: Vec<(bool, usize)>,
     /// The records whose service file provides a `ProviderRow` (the fixture `local-ping`, linked into the test binary): their `fini` stops the instance.
-    provider_recs: Vec<usize>,
+    /// The provider files this boot started a real owner for: the record and the owner its `fini` stops (`machines`, `fx`, or a fixture's file name).
+    provider_recs: Vec<(usize, &'static str)>,
     /// The provider fixture declares a row whose tick part is a version newer than this core knows (a thin variant of the fixture: the host runs no file code, so the row is the
     /// test's).
     pub(super) newer_parts: bool,
@@ -804,7 +805,7 @@ impl Images for Card {
             dkrt_fixture_local_ping::dk_svc_stop();
             let instance =
                 dkrt_fixture_local_ping::dk_svc_start().expect("the instance of local-ping starts");
-            self.provider_recs.push(rec);
+            self.provider_recs.push((rec, "local-ping"));
             let row = if self.wrong_name {
                 other_name_ping_row()
             } else if self.newer_parts {
@@ -821,7 +822,7 @@ impl Images for Card {
             dkrt_fixture_local_payload::dk_svc_stop();
             let instance = dkrt_fixture_local_payload::dk_svc_start()
                 .expect("the instance of local-payload starts");
-            self.provider_recs.push(rec);
+            self.provider_recs.push((rec, "local-payload"));
             return crate::package::collect::dk_provider_declare_row(
                 ctx,
                 dkrt_fixture_local_payload::dk_svc_row(),
@@ -835,7 +836,7 @@ impl Images for Card {
             crate::package::handlers::dks_decls::fx_stop();
             let instance = crate::package::handlers::dks_decls::fx_start()
                 .expect("the owner of the fx file starts");
-            self.provider_recs.push(rec);
+            self.provider_recs.push((rec, "fx"));
             return crate::package::collect::dk_provider_declare_row(
                 ctx,
                 crate::package::handlers::dks_decls::fx_row(),
@@ -845,7 +846,7 @@ impl Images for Card {
         if self.real_rows && name == "machines" {
             // the machines file provides a `ProviderRow` over its owner, as the fx file does
             let instance = crate::package::handlers::dks_decls::machines_start();
-            self.provider_recs.push(rec);
+            self.provider_recs.push((rec, "machines"));
             return crate::package::collect::dk_provider_declare_row(
                 ctx,
                 crate::package::handlers::dks_decls::machines_file_row(),
@@ -865,12 +866,18 @@ impl Images for Card {
     }
     unsafe fn enter_fini(&mut self, rec: usize, _: u32, _: *const Ctx) {
         self.hooks.push((true, rec));
-        if let Some(at) = self.provider_recs.iter().position(|r| *r == rec) {
-            self.provider_recs.remove(at);
-            dkrt_fixture_local_ping::dk_svc_stop();
-            dkrt_fixture_local_payload::dk_svc_stop();
-            crate::package::handlers::dks_decls::fx_stop();
-            crate::package::handlers::dks_decls::machines_stop();
+        if let Some(at) = self.provider_recs.iter().position(|r| r.0 == rec) {
+            // only the owner of this file: with the fx file needing the machines file, both are up at once and the first `fini` must not take the other's object away
+            match self.provider_recs.remove(at).1 {
+                "local-ping" => {
+                    dkrt_fixture_local_ping::dk_svc_stop();
+                }
+                "local-payload" => {
+                    dkrt_fixture_local_payload::dk_svc_stop();
+                }
+                "fx" => crate::package::handlers::dks_decls::fx_stop(),
+                _ => crate::package::handlers::dks_decls::machines_stop(),
+            }
         }
     }
 }
@@ -4487,7 +4494,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         // the machines service's sites (docs/plans/extensibility.md section 5): one hook on the list getter replaced the patches of the list builder, the rank hook and the copy. A device
         // without page rows has 8 hook sites (the clone test, the parameter code, the two-page vector of the SRC page, the four page entries and the getter; the SRC page merges into the
         // draw hook for 7) and 2 DSP slots; a device with page rows has 12 (the group, three page tables, the type reader, the owner test, the frame type, the four page entries and the
-        // getter) and 1 slot. Every entry is a hook or a slot, no patch. A device whose service has no hook (a peer-CPU device) has none of them.
+        // getter) and 1 slot. The glyph hook of the knob call adds one site (a device with page rows: two). Every entry is a hook or a slot, no patch. A device whose service has no hook (a peer-CPU device) has none of them.
         let machines = SERVICES.iter().position(|s| s.leaf == "machines").unwrap();
         let claims = sheet
             .platform_claims(PackageId((PROVIDER_BASE + machines) as u8))
@@ -4498,7 +4505,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         if claims != 0 {
             assert_eq!(
                 claims,
-                if page_rows { 12 + 1 } else { 8 + 2 },
+                if page_rows { 12 + 1 + 2 } else { 8 + 2 + 1 },
                 "{}: the machines service's sites and slots",
                 dev.name
             );

@@ -27,13 +27,20 @@ export const imageJobs = (root) => {
     .map((f) => parse(readFileSync(join(root, f), 'utf8')))
     .filter((t) => t.device?.short);
   const setsOf = new Map(tables.map((t) => [t.device.short, Object.keys(t.patch_sets ?? {}).sort()]));
+  const membersOf = new Map(tables.map((t) => [t.device.short, t.patch_sets ?? {}]));
   const guards = new Set(tables.filter((t) => t.card?.guard?.enabled).map((t) => t.device.short));
   const sharcs = new Set(tables.filter((t) => t.capabilities?.dsp === 'sharc').map((t) => t.device.short));
   const manifests = moduleManifests(root);
   // The static --modules sets are also read by tests/regression/runtime/runtime-plan.ts.
   const { sets } = JSON.parse(readFileSync(join(root, 'tests/regression/runtime/image-roots.json'), 'utf8'));
   return CELLS.flatMap((cell) => [
-    ...(setsOf.get(cell.dev) ?? []).map((set) => ({ cell, label: set, select: ['--set', set] })),
+    // `members`: the module ids of the set (the line of the set's digest file names them, so a member edit moves the key of a test that reads them)
+    ...(setsOf.get(cell.dev) ?? []).map((set) => ({
+      cell,
+      label: set,
+      select: ['--set', set],
+      members: membersOf.get(cell.dev)[set],
+    })),
     ...sets
       .filter((set) => !set.devices || set.devices.includes(cell.dev))
       .map((set) => {

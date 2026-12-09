@@ -28,7 +28,9 @@ impl fmt::Display for InstallRefusal {
         match self {
             Self::AlreadyHealthy => f.write_str("The target already has module support."),
             Self::RecoveryRequired => {
-                f.write_str("The verified system package needs an explicit recovery retry.")
+                f.write_str(
+                "The verified system package needs a retry. Choose Transfer → Modules → Install system package.",
+            )
             }
         }
     }

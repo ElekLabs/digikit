@@ -60,7 +60,7 @@ Tests come in three levels, split at the firmware line ([testing](docs/TESTING.m
 | --- | --- | --- |
 | `test` | Unit: no built artifact beyond the code under test, no firmware, no emulator | `mise run test` (with lint, format and types) |
 | `integration` | Real built artifacts across a seam (assembly, wasm, the SHARC rig), no firmware | `mise run test:integration` |
-| `e2e` | Boots firmware on the emulator; `dsp: 'sharc'` per test | `mise run test:e2e` |
+| `e2e` | Boots firmware on the emulator; `dsp: 'link'` by default, `sharc` only with a reason, `zero` for no-DSP behaviour | `mise run test:e2e` |
 
 Three steps, no judging which tests to run:
 

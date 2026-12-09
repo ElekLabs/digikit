@@ -1,0 +1,149 @@
+# 191: SHARC probe shapes, cost per instruction shape
+
+`test/sharc-shapes` (`tests/fixtures/modules/sharc-shapes`, [SHARC shapes](../INSTRUMENTATION.md#sharc-shapes)) runs one instruction or
+loop shape per value of its PROBE parameter. This file holds what each shape costs on the rig and on the emulator, and what the SHARC
+fast tier does with it (2026-12-09, emulator on DT2 1.17 and DN2 1.12, plain core, no fast PGO profile: `module:cost` printed "plain
+(no fresh PGO profile)", key `7b5a9afc...` DT2). Every number is [D]: one run per probe.
+
+Marks: **[D]** measured or read once. Nothing here is [V]. No device run is part of this finding.
+
+## Method
+
+- **Rig [D]**: `node tools/devtools/rig_profile.ts test/sharc-shapes --device DEV --param probe=VALUE*256`, instructions per steady
+  block (32 frames, one voice, note 60) that ran in the module's own code (the `test/sharc-shapes` owner line); the runtime adapter is
+  counted apart (DT2 1034, DN2 1187 per block). The output of every shape is pinned by `tests/shapes.rig.test.ts` on both devices.
+- **Emulator [D]**: `mise run module:cost -- test/sharc-shapes --device DEV --emu --profile tests/fixtures/modules/sharc-shapes/calibration.profile.toml`
+  (one daemon built with `sharc-profile`, one case per value, `set-param` on PROBE, a held note, a 5 s capture window, `--emu-window`).
+  One voice plays per case on both devices (the rows' `calls` of the window equal its blocks, 7,502 to 7,602 for about 7,580 blocks).
+  Columns, all raw counts of the window: the module's DSP row (`dsp_rows`, instructions per block); the instructions credited to the
+  module by address (load table and address map); **fast insns per block**, the sum of `insns` over the exits of the module's roots in
+  the window (`sharc.tier_report` roots, `exits[].insns`: instructions the kernel retired before leaving) over the window's blocks;
+  its share of the row; and the exits of the window per block (`kind at site count/blk`). The return to the runtime is in every
+  probe and is not listed. A site is `symbol+offset` in the module's SHARC image (`module.addrmap.json`). The tier report counts
+  declines (`declined_*`): **none occurred in any probe**.
+- **Device [O]**: the same profile with `--port`; cycles per block. Not run here.
+
+## Reading the tables
+
+- **Rig and emulator agree [D]**: the credited column equals the rig module count wherever the address map covers the code (idle 104,
+  `mac` 722, `imm` 1,139, `alu` 1,763, `cond` 1,008, ...). The rows are 14 above (118 for `idle`): code outside the module's map
+  (`idle` has no other). The map misses 46 of `cnt`, 3 of `call` and 320 of `ind` (rig 592, 806 and 1,194): `ind` jumps through a
+  table into code of the module that the map does not list [O].
+- **DT2 and DN2 give the same table [D]**: every row, credited count and exit list is the same on both devices, to one instruction
+  (`ind`: 1,001 fast on DT2, 1,002 on DN2). The code is the same and so is the engine's handling of it; the two devices differ in
+  what else the DSP runs (see "The whole DSP per window").
+- **The voice ends [D]**: the machine returns `DK_DONE` after 10 s (state word 0 counts the samples, cleared at note-on), as the SDK
+  template does; a case holds one voice for its 7 s of warm-up and window and the voice is gone before the next case. A probe case's warm-up plus capture window must stay under 10 s: the voice is gone after that. An earlier run
+  of this finding left the voice running (the machine returned `DK_OK`) and DN2 stacked N voices in case N: see [C] below.
+- The stock firmware's DSP dominates the window: the module is under 1 % of the counted instructions on DT2 and 0.5 % in `cond`.
+
+## DT2 1.17 and DN2 1.12
+
+| PROBE | shape | rig module insns/block | emu row | credited by address | fast insns/block | fast share of row | exits per block (kernel left: kind at site, count) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `idle` | 104 | 118 | 104 | 104 | 88 % | return only |
+| 1 | `mac` | 722 | 736 | 722 | 722 | 98 % | return only |
+| 2 | `imm` | 1139 | 1153 | 1139 | 1139 | 99 % | return only |
+| 3 | `cnt` | 592 | 606 | 546 | 590 | 97 % | edge at p_cnt+0 1/blk; stop at p_cnt+24 1/blk; exit at p_cnt+27 1/blk |
+| 4 | `br` | 659 | 673 | 659 | 659 | 98 % | return only |
+| 5 | `brd` | 758 | 772 | 758 | 758 | 98 % | return only |
+| 6 | `simd` | 378 | 392 | 378 | 378 | 96 % | return only |
+| 7 | `abs` | 577 | 591 | 577 | 92 | 16 % | stop at p_abs+2 1/blk; stop at p_abs+16 1/blk |
+| 8 | `mr` | 616 | 630 | 616 | 99 | 16 % | stop at p_mr+6 1/blk; stop at p_mr+21 1/blk |
+| 9 | `alu` | 1763 | 1777 | 1763 | 1762 | 99 % | return only |
+| 10 | `call` | 806 | 820 | 803 | 487 | 59 % | call at p_call+19 1/blk; call at h1+2 64/blk; edge at p_call+19 63/blk |
+| 11 | `ind` | 1194 | 1208 | 874 | 1001 (DN2 1002) | 83 % | ret at ind_l+9 1/blk; stop at ind_t+7 64/blk; ret at ind_l+9 63/blk |
+| 12 | `den` | 684 | 698 | 684 | 107 | 15 % | guard at p_den+23 1/blk |
+| 13 | `cond` | 1008 | 1022 | 1008 | 1008 | 99 % | return only |
+
+## The whole DSP per window
+
+Counted instructions of the whole DSP (stock firmware included) in the capture window, fast / block / interpreted tier, per cent;
+the module is under 1 % of them:
+
+- DT2: stock:5/94/1 | 0:8/91/1 | 1:8/91/1 | 2:8/91/1 | 3:8/91/1 | 4:8/91/1 | 5:8/91/1 | 6:8/91/1 | 7:8/91/1 | 8:8/91/1 | 9:8/91/1 | 10:8/91/1 | 11:8/91/1 | 12:8/91/1 | 13:8/91/1
+- DN2: stock:58/42/1 | 0:57/43/1 | 1:56/43/1 | 2:55/44/1 | 3:54/45/1 | 4:53/47/1 | 5:51/48/1 | 6:50/49/1 | 7:48/51/1 | 8:46/52/1 | 9:45/54/1 | 10:42/56/1 | 11:40/58/1 | 12:38/61/2 | 13:35/63/2
+
+The two devices differ by far more than any probe does: on DT2 the stock DSP runs 91 to 94 % of its instructions in the block tier and
+5 to 8 % in the fast tier; on DN2 35 to 58 % are fast. On DN2 the fast share falls with the case number (58 to 35 %) while the module's
+own rows do not change [O]: the engine's root set on DN2 changes during the run (the report counts 812 roots at the end) and the cause
+is not read here.
+
+## Fast-tier report of the whole DSP (probe 13 window, the last of the run)
+
+DT2: 557 roots, 174 built, 366 refused, 17 untried. DN2: 812 roots, 208 built, 575 refused, 29 untried. Refusal reasons, DT2 / DN2 roots:
+`14a: normal-word address outside the plain range` 190 / 334; `chased entry retires few instructions` 89 / 193; `6b_shiftimm opcode
+0x19` 16 / 15; `20a` 12 / 1; `7d` 6 / 0; `2a_short: MR data move` 5 / 13; `2a_short: compute cu=2 opcode=0x40` 4 / 2; `5b_move register
+code 105 outside R/I/M` 4 / 2; `18a: MODE1 write with the bank model` 0 / 1. These counts are of the roots, not of the instructions they would cover.
+
+## Ranked emulator problems the probes expose
+
+Sites are in `packages/emulator/sharc/src/fast` and name the line that makes the decision; hypotheses are [O] until a fix is measured.
+Ranked by the instructions of a probe that leave the fast tier and by the roots refused on the stock image.
+
+1. **Absolute `DM(addr)` accesses are refused at entry.** `abs` retires 92 of its 591 instructions per block in the kernel (16 %): the
+   kernel stops at `p_abs+2` and `p_abs+16` every block and the 96-iteration loop runs in the block tier; the module's other abs roots
+   (`p_abs+5`, `+8`, `+19`, `+25`, `+28`, `+31`, `+34`) and `cnt` +0 are refused with `normal-word address outside the plain range`;
+   190 (DT2) and 334 (DN2) stock roots are refused for the same reason. Decision: `lower/gen_forms.rs:13482` to `:13490`, in `g_14a`
+   (the generated lowering of the 32-bit-address load and store): the address `f1 << 16 | f0` is refused below
+   `589824` (0x90000) and from `402653184` (0x18000000) up, and then below `950272` (0xE8000) or above `67108863` (0x3FFFFFF), so
+   only 0xE8000 to 0x3FFFFFF passes there (the first entry of `NW_PLAIN`, `glue.rs:363`); the same checks repeat in the branches
+   that follow (`:13509`, `:13537`). On the rig the
+   module's data sits at byte 0x200a0000 (`place.ts` DATA_BASE), word 0x8028000, inside the window 0x8000000 to 0x8046000 that
+   `addressing::normal_word_to_byte` maps (`tests.rs:1157`) and `NW_PLAIN` leaves out. Hypothesis [O]: the same holds on the emulator,
+   so a mapped but ordinary address is refused only because the lowering scales plain addresses by 4.
+2. **A chased entry is dropped for good after 64 short calls.** After a stop the engine makes a root at the next pc (`add_chased`,
+   `mod.rs:1309`); if its first 64 calls retire fewer than 3 instructions each it is refused: `mod.rs:1808` to `:1813`, with
+   `CHASE_TRIAL` and `CHASE_MIN_INSNS` at `mod.rs:529` and `:530`. It hits `abs` (+22), `mr` (+15, +27), `call` (`h1+5`, `h2+0`,
+   `p_call+19`), `den` (+20, +23) and `cnt` (+24); 89 (DT2) and 193 (DN2) stock roots. Each is a place where the interpreter takes over
+   for the rest of the routine. Hypothesis [O]: the rule judges the entry stub, not the loop that follows it.
+3. **Multiplier-register compute forms are refused.** `mr` retires 99 of 630 per block in the kernel (16 %): it stops at `p_mr+6` and
+   `p_mr+21` every block and the 128-iteration `MRF`/`MRB` accumulate loop runs in the block tier. The refusals are `compute cu=1
+   opcode=0x14`, `0x16`, `0xb4`, `0xb6`, `0x1` and `0x3` (the forms in `mr`'s source: the clears, the MRB accumulate and the
+   reads; which opcode is which is not read here [O]) and `MR data move` at `p_mr+33`. Decision: the `(1, ...)` arms of `compute_full` lower only `0x30`, `0x70`, `0x7c`, `0xbc` and `0x09`
+   (`lower/move_misc.rs:148` to `:152`); everything else falls to `lower/move_misc.rs:157`, and `MR data move` is `:65` to `:66`. 5
+   (DT2) and 13 (DN2) stock roots are refused with `MR data move`, 4 and 2 with `compute cu=2 opcode=0x40`. Hypothesis [O]: the missing
+   opcodes are the MRB twins and the clears of the MRF forms that are lowered.
+4. **Every call, return and indirect jump leaves the kernel.** `call` retires 487 of 820 in the kernel (59 %) and leaves 64 times per
+   block through `call` at `h1+2` and `edge` at `p_call+19` (3 instructions of work between exits); `ind` leaves 64 times per block
+   at `ind_t+7` and returns dynamically at `ind_l+9` 63 times. Decision: a call is built as an exit site, `Tail::Call(0)` at
+   `cfg.rs:485` (kind `call` at `lower/mod.rs:837`), when `call_ok` holds (`cfg.rs:412`) and a stop (`cfg.rs:445`) when not; an indirect
+   jump that is not the return shape is `Stop("indirect jump shape")` at `cfg.rs:439`; a return is the `Cls::Return` node of
+   `cfg.rs:598`. Hypothesis [O]: a call is a region boundary and the callee its own root, so a helper called in a loop pays an exit
+   and a dispatch per call.
+5. **A denormal operand exits before the instruction.** `den` retires 107 of 698 per block in the kernel (15 %): the kernel guards out
+   at `p_den+23` once per block and the 96-iteration loop with a denormal operand runs in the block tier. Decision:
+   `guard_not_denormal` at `lower/mod.rs:1310` to `:1323` (called by `rd_f_op`, `:1303`): the guard `self.guard(ok)` at `:1323` leaves
+   for a nonzero denormal operand (`float_alu.rs:8` to `:11` only documents it). Hypothesis [O]: the exit is correct but permanent for the
+   root: a loop that keeps a denormal in a register never re-enters.
+6. **On DT2 the stock DSP is mostly block tier (91 to 94 %), on DN2 35 to 58 % fast.** Not a probe result, but the same refusals
+   (items 1 and 2) account for 190 + 89 of the 366 DT2 refusals. Site: as 1 and 2.
+
+Not a problem here: the plain float loops (`mac`, `imm`, `cnt`, `br`, `brd`, `simd`, `alu`, `cond`) retire 96 to 99 % of their row in
+the fast tier; delayed and non-delayed branch loops and SIMD cost nothing extra.
+
+## Real modules **[D]**
+
+Measured 2026-12-09 on DT2 1.17 and DN2 1.12 with `mise run module:cost -- ID --device D --emu` (plain core 7b5a9afc; three captures of about 7,600 DSP blocks per module and device). Host instruction counts come from a local, uncommitted port of the `SHARC_ATTRIB` counters (a0cab4aeb) onto the split engine, run with `sharc_cells` on a stock and a Pluck x4 fixture (steady state per audio second).
+
+- Real modules run 98 to 99.7 % of their credited instructions at fast roots: Pluck 99.7 % (DT2 and DN2), ASCEND DN2 98.2 %. The probe gaps (items 1 to 5) cost them about 1 % of their host cost, so none is worth an engine change on module grounds alone.
+- Pluck x4 on DT2 costs +2.76 G host instructions per audio second over the stock 27.55 G (+10 %), down from +11.25 G on 2026-12-04 (the decode storm fix, #966).
+- Fast-call glue is about 1,370 host instructions per call at about 15.6 module instructions per call (1.04 M non-stock fast calls per second). Entries from stock into module code are per block and voice slot (48,000 per audio second = 1,500 blocks x 32 slots), not per sample.
+- The ASCEND DN2 "exit" kinds at +480 and +608 are not guards: they are the DO-loop-body regions of `_asc_pass_p` and `_asc_pass_q` leaving at the loop fall-through (`region.rs:197`). They retire no interpreted instruction afterwards, and cost about 0.8 % of ASCEND's host cost (an earlier reading of 9 % was wrong **[C]**).
+- **[O]** Credit by address undercounts a module whose roots run inside a chain: ASCEND DT2 is credited 2 instructions per block against a DSP row of about 5,784, and tb303 DT2 14 (Pluck on DT2 and every module on DN2 are credited). `sharc.profile` credits a whole dispatch to its entry pc (`engine/src/sharc_profile.rs`), and the module roots of ASCEND DT2 (+360, +289, +449, +577, +235) carry 70.7 M instructions in the tier root table (`tier.roots[].insns` of `calibration/ascend-1.emu.window.json` in the ascend-dt2 run: roots at `dsp_base` 12116268 + the offsets: 13,067,450 + 15,685,380 + 15,126,410 + 19,983,050 + 6,856,300, over a window of 2.11 G instructions) but no pc row at all, so they run without being dispatched as an entry the profile sees (fast-call path). The cause is in the engine's recording, not in `module-cost.ts`; the fix is per-root attribution in the profile (the same gap as `ind` in the Open list). Not proven by a run of the recording path.
+
+## Corrections
+
+- **[C]** Earlier versions of this finding gave DT2 and DN2 different fast shares for `mac` (92 % and 96 %) and `den` (37 % and 24 %),
+  and a voice count per case on DN2. They came from the estimate of that version (the difference of the cumulative root counters
+  between two cases over the render calls, divided by the voices of the case) and from a machine whose voice never ended, so DN2
+  stacked N voices in case N and the difference carried the earlier cases' roots. With one voice and the window's own exit counts the
+  two devices give the same row, credited count and exits, and `mac` is 98 % and `den` 15 % on both. In these runs nothing in the engine differed
+  between the devices for these shapes **[D]**.
+
+## Open
+
+- [O] The device column (cycles per block of each probe on a Digitone II and a Digitakt II) is not measured.
+- [O] `ind` credits 874 of its 1,194 instructions by address: the missing 320 per block are not attributed to the module.
+- [O] The fall of the DN2 fast share across the run (58 to 35 %).
+- [O] PGO core: this run used the plain core; a run on the PGO core could change the shares of items 3 to 5.

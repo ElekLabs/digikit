@@ -1,4 +1,3 @@
-import path from 'node:path';
 import type { DkSession } from '@digi/dk-session';
 import { word } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
@@ -6,8 +5,6 @@ import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
-import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
-import { compare, pcmMetrics } from '@digi/regression/runtime/pcm-files.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { GAIN, SINE } from '@digi/regression/runtime/fixtures.ts';
@@ -20,7 +17,7 @@ import {
   withPausedFxProtocol,
   withPreparedFxSession,
 } from '@digi/regression/runtime/fx-session.ts';
-import { halfword, trackNote } from '@digi/regression/runtime/fx-track-ui.ts';
+import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
@@ -58,7 +55,8 @@ for (const device of DEVICES) {
         stock: { selection: ['modules/m0.dkm'] },
         effects: { selection: ['modules/m0.dkm', 'modules/m1.dkm', 'modules/m2.dkm'] },
       },
-      // The relative PCM comparisons below retain the legacy audibility oracle.
+      // Every assertion reads what the ColdFire wrote (kit words, DSP registry rows, the storage record), never audio or a word the DSP writes.
+      dsp: 'link',
       requireAudible: false,
     });
 
@@ -83,7 +81,12 @@ for (const device of DEVICES) {
       const stock = async () => halfword(session, (await kitBase()) + 64);
       const mark = async () => halfword(session, (await kitBase()) + 2 * fx.mark_index);
       const spare = async (base: number) => halfwords(base + fx.store_off, fx.store_halfwords);
-      const rowWords = async () => (await rows(session, plan, count)).slice(0, 1).map((row) => [row[4], row[13]]);
+      const rowWords = async () => {
+        const words = (await rows(session, plan, count)).slice(0, 1).map((row) => [row[4], row[13]]);
+        // on the link responder a word the ColdFire did not write reads NaN, which `toEqual` accepts against NaN: the words must be known
+        expect(words.flat().every(Number.isFinite), 'the row words are ColdFire-written').toBe(true);
+        return words;
+      };
       const poke16 = async (at: number, value: number) => {
         for (let byte = 0; byte < 2; byte++) {
           const address = at + byte;
@@ -127,15 +130,6 @@ for (const device of DEVICES) {
         await bounded(() => session.client.guardSet(context.baseline('effects').guard));
         await inspect(names, `${tag}-boot`, Number(epoch));
       };
-      const pcm = new Map<string, string>();
-      const note = async (tag: string) => {
-        await mainPage(runtime);
-        const file = path.join(artifacts, `${tag}.wav`);
-        await trackNote(runtime, file, (await pausedTrigger(session)).trigger);
-        pcm.set(tag, file);
-      };
-      const ratio = (base: string, sample: string, gain: number, identical = false) =>
-        compare(pcm.get(base)!, pcm.get(sample)!, gain, artifacts, sample, identical);
       const page = async (tag: string) => {
         await ui().fxPage(3);
         await runtime.ui.wait({ ms: 600, why: SETTLE });
@@ -192,7 +186,6 @@ for (const device of DEVICES) {
         await mainPage(runtime);
         const saved = await values();
         expect([saved[0], saved[7]]).toEqual(turned);
-        await note('turned');
         const wordsSaved = await rowWords();
         const hash = await page('fx-page4-turned');
         await mainPage(runtime);
@@ -229,7 +222,8 @@ for (const device of DEVICES) {
         await mainPage(runtime);
         const changed = await values();
         for (const index of [0, 7]) expect(changed[index]).not.toBe(saved[index]);
-        await note('changed');
+        // the row words the hook feeds the DSP follow the changed values: they are not the saved ones, so the load below has to restore them
+        expect(await rowWords(), 'the registry row words follow the changed values').not.toEqual(wordsSaved);
         const loads = await cell('fxp_nload');
         const loaded = await ui().loadKit(2, 'k2');
         expect(await cell('fxp_nload')).toBeGreaterThan(loads);
@@ -238,11 +232,6 @@ for (const device of DEVICES) {
         expect(Math.abs((await stock()) - stockSaved)).toBeLessThanOrEqual(0x40);
         expect(await rowWords()).toEqual(wordsSaved);
         noZero('kit', loaded.seen);
-        await note('loaded');
-        // one compare: a kit load reproduces the sound of the saved values (the gain law is on the rig), and the compare tells a changed kit from a loaded one
-        await ratio('turned', 'loaded', 1, true);
-        const differs = await pcmMetrics(pcm.get('changed')!, pcm.get('loaded')!, 1, artifacts, 'changed-v-loaded');
-        expect(differs.identical).toBe(false);
         expect(await page('fx-page4-loaded')).toEqual(hash);
         await mainPage(runtime);
         const stockLoaded = await ui().loadKit(1, 'k1b');

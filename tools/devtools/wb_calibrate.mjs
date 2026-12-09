@@ -94,6 +94,14 @@ function moduleCases(root, fail, device) {
   return found;
 }
 
+/** A module of this repository: a content module under modules/, or a fixture (tests/fixtures/modules/NAME) whose module.toml names the id. */
+function isRepoModule(root, id) {
+  if (globSync(`modules/*/${id}/module.toml`, { cwd: root }).length) return true;
+  return globSync('tests/fixtures/modules/*/module.toml', { cwd: root }).some(
+    (f) => parseToml(readFileSync(path.join(root, f), 'utf8')).module?.id === id,
+  );
+}
+
 export async function calibrateRun({ opts, link, host, root, fail, devices, emit }) {
   const file = profileFile(root, opts.profile, fail);
   let profile;
@@ -149,30 +157,34 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
   // the modules that stay loaded whatever the case selects (the debug module, the remote module: no rows and no types), found by their file in the library
   let keep = [];
   const bootTimeoutMs = emu ? 600_000 : undefined;
+  // packs the modules to install and the ones that stay, and reads the library; `install` and the first `select` call it
+  const prepare = async (ids) => {
+    patchkitBinary(); // throws naming `nx run patchkit:cli` when the binary is not built
+    const info = await session.info();
+    keep = (await session.modules()).filter((m) => !isContentModule(m)).map((m) => m.name);
+    // the header reader of libraryModule is the needs reader of patchkit.wasm, as in `wb transfer install`
+    const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
+    const device = info.port.split('-')[0];
+    const dir = path.join(out, 'library');
+    // the repository's modules only (a firmware, platform or remote module has no source here), once per run
+    for (const id of new Set([...ids, ...keep])) {
+      if (packedIds.has(id) || !isRepoModule(root, id)) continue;
+      mkdirSync(path.join(dir, device), { recursive: true });
+      patchkit(['pack', id, '--device', device, '-o', path.join(dir, device, `${id.replace('/', '--')}.dkm`)]);
+      packedIds.add(id);
+    }
+    packed = createNodeHost({ root, libraryDir: dir });
+    for (const f of await packed.library.scan(info.port)) {
+      if (!f.path.endsWith('.dkm')) continue;
+      const bytes = new Uint8Array(await packed.library.read(info.port, f.path));
+      const m = await libraryModule(needs, bytes);
+      if (m && (ids.includes(m.id) || keep.includes(m.id)))
+        library.set(m.id, { path: m.path, sha256: createHash('sha256').update(bytes).digest('hex') });
+    }
+  };
   const modules = {
     async install(ids) {
-      patchkitBinary(); // throws naming `nx run patchkit:cli` when the binary is not built
-      const info = await session.info();
-      keep = (await session.modules()).filter((m) => !isContentModule(m)).map((m) => m.name);
-      // the header reader of libraryModule is the needs reader of patchkit.wasm, as in `wb transfer install`
-      const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
-      const device = info.port.split('-')[0];
-      const dir = path.join(out, 'library');
-      // the repository's modules only (a firmware, platform or remote module has no source here), once per run
-      for (const id of new Set([...ids, ...keep])) {
-        if (packedIds.has(id) || globSync(`modules/*/${id}/module.toml`, { cwd: root }).length === 0) continue;
-        mkdirSync(path.join(dir, device), { recursive: true });
-        patchkit(['pack', id, '--device', device, '-o', path.join(dir, device, `${id.replace('/', '--')}.dkm`)]);
-        packedIds.add(id);
-      }
-      packed = createNodeHost({ root, libraryDir: dir });
-      for (const f of await packed.library.scan(info.port)) {
-        if (!f.path.endsWith('.dkm')) continue;
-        const bytes = new Uint8Array(await packed.library.read(info.port, f.path));
-        const m = await libraryModule(needs, bytes);
-        if (m && (ids.includes(m.id) || keep.includes(m.id)))
-          library.set(m.id, { path: m.path, sha256: createHash('sha256').update(bytes).digest('hex') });
-      }
+      await prepare(ids);
       const missingIds = ids.filter((id) => !library.has(id));
       if (missingIds.length)
         throw new Error(
@@ -191,6 +203,8 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
     },
     async select(ids) {
       // the debug module's log is what the run waits on: it stays selected with the case's modules
+      // a first case that loads no module (a stock case on a card that holds one) selects before anything was installed
+      if (!packed) await prepare([]);
       const stay = keep.filter((id) => library.has(id) && !ids.includes(id));
       await untilBootStable(session, clock);
       await session.select([...ids, ...stay].map((id) => library.get(id).path));

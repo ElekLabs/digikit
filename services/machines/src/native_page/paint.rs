@@ -41,7 +41,7 @@ fn paint<S: Surface>(
     }
     stock.blit(clipped, origin_x);
     if !is_overlay {
-        dots(view.page_index(), |a, b, c, d, e| {
+        dots(view.page_index(), view.page_count(), |a, b, c, d, e| {
             stock.fill_rect(a, b, c, d, e)
         });
     }

@@ -116,7 +116,6 @@ describe('device inputs that bring other halves back', () => {
       read: (f) =>
         f.startsWith('ports/fw') ? '[[hook]]\nname = "h"\ndevices = ["dt2"]\nusers = ["core/input"]\n' : '',
       show: () => undefined,
-      declarationTexts: () => [],
       deviceGlobs: () => [{ short: 'dt2', globs: ['ports/dt2-*.toml'] }],
     });
     expect(ctx.portDevices('ports/fw/input.toml')).toEqual(['dt2']);

@@ -4,6 +4,7 @@ import { rigPlan, type RigPlan } from '../emulator/devices.ts';
 import { resolveImage, type ResolvedImage } from './image.ts';
 import type { RigCards, RigEvidence, RigOptions, RigSafety } from './rig-options.ts';
 import type { DspMode } from '../session.ts';
+import { DEFAULT_DSP } from '../emulator/dsp-mode.ts';
 
 /** The device facts the defaults read (`[capabilities]` and `[limits]` of the device file, never a device name). */
 export interface RigFacts {
@@ -50,7 +51,7 @@ export interface ResolvedRigOptions {
 }
 
 /**
- * Fills the options of a rig. The DSP mode defaults to the ColdFire-only one (`rigPlan` is the one rule: a device without a DSP runs cold whatever was asked,
+ * Fills the options of a rig. The DSP mode defaults to `DEFAULT_DSP` (`rigPlan` is the one rule: a device without a DSP runs cold whatever was asked,
  * and a blank `small` first card runs cold too); the run dir follows the lifecycle (a mirror or `fresh` rig always gets a temporary one). Pure.
  */
 export function resolveRigOptions(device: Device, o: RigOptions = {}, facts: RigFacts = RIG_FACTS): ResolvedRigOptions {
@@ -62,7 +63,7 @@ export function resolveRigOptions(device: Device, o: RigOptions = {}, facts: Rig
     throw new Error(
       "dsp: 'link' cannot start on a blank `small` first card (that start boots cold, without the link responder): use another first card or another mode",
     );
-  const asked = o.cards?.initial === 'small' ? 'cold' : (o.dsp ?? 'zero');
+  const asked = o.cards?.initial === 'small' ? 'cold' : o.dsp;
   const plan = facts.plan(device, {
     dsp: asked,
     patchSet: o.image && 'patchSet' in o.image ? o.image.patchSet : undefined,
@@ -70,7 +71,7 @@ export function resolveRigOptions(device: Device, o: RigOptions = {}, facts: Rig
   return {
     device,
     image: resolveImage(device, o.image, plan),
-    dsp: plan.dsp ?? 'zero',
+    dsp: plan.dsp ?? DEFAULT_DSP,
     cards: o.cards ?? {},
     safety: {
       policy: o.safety?.policy ?? 'default',

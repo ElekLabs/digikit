@@ -234,7 +234,10 @@ for (const stage of ['patch', 'install', 'plan'] as const) {
 /** A paused fake daemon whose emulated clock advances 100 ms on every read. */
 const releaseClock = () => {
   const { status, step, runUntil } = fakeClock({ msPerRead: 100 });
-  return emulatorClock({ status, client: { step, runUntil } } as unknown as Pick<Session, 'status' | 'client'>);
+  return emulatorClock({ status, watchStatus: status, client: { step, runUntil } } as unknown as Pick<
+    Session,
+    'status' | 'watchStatus' | 'client'
+  >);
 };
 
 test('navigation failure releases remote inputs; a hung release has a bounded deadline', async () => {

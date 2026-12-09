@@ -13,14 +13,14 @@ use std::sync::Mutex;
 pub mod file;
 use file::builder::{
     dk_machine_add, dk_machine_add_page, dk_machine_page_add_param, dk_machine_page_bind,
-    dk_machine_page_bind_local, dk_machine_param_set_glyph, dk_machine_param_set_latched,
-    dk_machine_param_set_range,
+    dk_machine_page_bind_local, dk_machine_param_set_latched, dk_machine_param_set_range,
+    dk_machine_param_set_row,
 };
 use file::fw::{
     click_tick, dk_machine_param_get, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
     param_get, param_set,
 };
-pub use file::{builder, fw, native, DK_SVC_OWNER};
+pub use file::{builder, fw, glyph, native, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
 
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
@@ -73,7 +73,7 @@ fn without_an_owner_a_builder_call_has_no_handle_and_the_flow_calls_say_no_flow(
         assert!(dk_machine_add_page(null_mut(), NAME, NAME).is_null());
         assert!(dk_machine_page_add_param(null_mut(), NAME, NAME, 1).is_null());
         dk_machine_param_set_range(null_mut(), 0, 1);
-        dk_machine_param_set_glyph(null_mut(), 1);
+        dk_machine_param_set_row(null_mut(), 1);
         dk_machine_param_set_latched(null_mut());
         dk_machine_page_bind(null_mut(), null_mut(), 0);
         dk_machine_page_bind_local(null_mut(), 0, 0);
@@ -363,6 +363,10 @@ impl dkrt_svc_machines::native_page::View for ReentrantView {
     fn page_index(&self) -> u32 {
         self.enter();
         0
+    }
+    fn page_count(&self) -> u32 {
+        self.enter();
+        2
     }
     fn native_type(&self) -> i32 {
         self.enter();

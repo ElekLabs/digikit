@@ -1,0 +1,114 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            null,
+            {
+              "param": "level",
+              "slot": 26
+            },
+            {
+              "param": "plain",
+              "slot": 27
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs",
+          "own_dsp": true,
+          "page": {
+            "name": "GLY",
+            "title": "Glyphs"
+          },
+          "position": null,
+          "short": "GLY",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "level",
+              "slot": 1
+            },
+            {
+              "param": "plain",
+              "slot": 2
+            },
+            null,
+            null,
+            null,
+            null,
+            {
+              "slot": 7,
+              "stock": 209
+            }
+          ],
+          "level": 10,
+          "name": "Glyphs",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "GLY",
+          "type": null
+        }
+      },
+      "id": "gmach",
+      "name": "Glyphs",
+      "short": "GLY"
+    }
+  ],
+  "module": "test/glyph-params",
+  "params": {
+    "dn2": [
+      {
+        "default": 0,
+        "id": "level",
+        "max": 32512,
+        "min": 0,
+        "name": "Level",
+        "short": "LEVEL",
+        "slot": 26,
+        "template": 213
+      },
+      {
+        "default": 16384,
+        "id": "plain",
+        "max": 32512,
+        "min": 0,
+        "name": "Plain",
+        "short": "PLAIN",
+        "slot": 27,
+        "template": 213
+      }
+    ],
+    "dt2": [
+      {
+        "default": 0,
+        "id": "level",
+        "max": 32512,
+        "min": 0,
+        "name": "Level",
+        "short": "LEVEL",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "plain",
+        "max": 32512,
+        "min": 0,
+        "name": "Plain",
+        "short": "PLAIN",
+        "slot": 2,
+        "template": 204
+      }
+    ]
+  }
+}

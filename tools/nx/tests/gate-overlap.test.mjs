@@ -138,7 +138,7 @@ describe('FAILED_TASK_TICK', () => {
 
 describe('overlapPlan', () => {
   const owned = ['node', ['tools/nx/test-subset.mjs', '--gate', '--base', 'origin/main', '--run']];
-  it('prebuilds the dependencies and runs the device command without them', () => {
+  it('prebuilds the dependencies and runs the device command with them in its graph', () => {
     const plan = overlapPlan(owned, {});
     expect(plan.serial).toBe(false);
     expect(plan.prebuild[1]).toEqual([
@@ -149,7 +149,7 @@ describe('overlapPlan', () => {
       '--prebuild',
       '--run',
     ]);
-    expect(plan.device[1]).toEqual([...owned[1], '--exclude-deps']);
+    expect(plan.device[1]).toEqual(owned[1]);
   });
   it('DIGI_GATE_SERIAL=1 keeps the device command as it was, with no prebuild', () => {
     const plan = overlapPlan(owned, { DIGI_GATE_SERIAL: '1' });

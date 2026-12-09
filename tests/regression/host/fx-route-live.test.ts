@@ -290,6 +290,8 @@ for (const { afterEpoch, loaderResult } of [
       expect(mode).toBe('free');
     });
     const session = fakeSession({
+      // the route's audio evidence (the PCM tap) exists only with the DSP model
+      dsp: 'sharc',
       expectNoFault: vi.fn(),
       get pcmTapStarted() {
         return pcmStarted;

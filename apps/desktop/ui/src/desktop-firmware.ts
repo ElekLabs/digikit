@@ -9,7 +9,7 @@ import { createDesktopDefaultModules } from './default-modules';
 import { hostWasmSource } from './desktop-wasm';
 import { flashEntry } from './log-core';
 import type { LogWriter } from './log';
-import { readSystemPackage } from './system-package';
+import { hostSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
 import { createEmulatorFlash } from './emulator-flash';
 import type { Edition } from '@digi/workbench-core/edition/edition.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
@@ -44,7 +44,7 @@ export function createDesktopFirmwareEnv(
       const { summary, image } = unpack(raw);
       return preparedFromSummary(summary, image);
     },
-    systemPackage: host.firmware.systemPackage && (() => readSystemPackage(host.firmware)),
+    systemPackage: hostSystemPackage(host.firmware),
     async sender(total) {
       return (await kit()).sender(total);
     },

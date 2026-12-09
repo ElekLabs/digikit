@@ -186,6 +186,12 @@ function sourceFiles(dir) {
 
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
+/** The system package behind its runtime version: the envelope the desktop host reads (`patchkit syspkg envelope`). */
+function shipSystemPackage(out, root = repoRoot) {
+  mkdirSync(out, { recursive: true });
+  patchkit(['syspkg', 'envelope', '--out', join(out, 'system-package.bin')], { root });
+}
+
 /** `patchkit pack-all` of the ids for one device: `{id: bytes}` of the packed ones; throws when any fails. */
 function packAll(root, ids, device, to) {
   mkdirSync(to, { recursive: true });
@@ -377,6 +383,7 @@ if (
     : buildModuleData(repoRoot, SITE_DEVICES);
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'bundle.json'), JSON.stringify(bundle));
+  if (!preview) shipSystemPackage(out);
   // The desktop installs these after a boot, including tools excluded from the public site.
   const defaults = preview ? new Set(PREVIEW_DEFAULTS) : undefined;
   const index = shipModules(out, repoRoot, defaults, { simulated });

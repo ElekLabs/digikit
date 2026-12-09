@@ -1,19 +1,22 @@
 #!/usr/bin/env node
-// Glyph authoring without a device. SET is a set directory (default sdk/glyphs/digikit).
+// Glyph authoring without a device. ROOT is a design root (default sdk/design); NAME is a folder under ROOT/sets
+// (default: default_set in design.toml). No command means dev, the live preview.
 //
-//     node packages/dkglyph/cli/glyphs.mjs check [SET]                    errors, warnings, coverage; exit 1 on errors
-//     node packages/dkglyph/cli/glyphs.mjs sheet [SET] [-o PNG]           contact sheet, default out/glyphs/<set>.png
-//     node packages/dkglyph/cli/glyphs.mjs json [SET]                     the built set as JSON on stdout
-//     node packages/dkglyph/cli/glyphs.mjs dev [SET] [--no-open] [--port N]   Vite preview that reloads when a glyph file changes
+// --module DIR (check, json, dev) lays that module folder's glyphs/ over the set: its glyphs replace or add to the set's.
+//
+//     node packages/dkglyph/cli/glyphs.mjs check [ROOT] [--set NAME] [--module DIR]   errors, warnings, coverage; every set without --set; exit 1 on errors
+//     node packages/dkglyph/cli/glyphs.mjs sheet [ROOT] [--set NAME] [-o PNG]   contact sheet, default out/glyphs/<set>.png
+//     node packages/dkglyph/cli/glyphs.mjs json [ROOT] [--set NAME] [--module DIR]       the built set as JSON on stdout
+//     node packages/dkglyph/cli/glyphs.mjs dev [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N]   Vite preview that reloads when a glyph file changes
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, watch, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkSet, loadSet, setJson, sheetPng } from '../src/index.ts';
+import { checkSet, glyphJsonOf, loadDesign, loadOverlay, loadSet, nodeSource, sheetPng } from '../src/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const usage =
-  'usage: node packages/dkglyph/cli/glyphs.mjs check [SET] | sheet [SET] [-o PNG] | json [SET] | dev [SET] [--no-open] [--port N]';
+  'usage: node packages/dkglyph/cli/glyphs.mjs [dev] [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N] (default command) | check [ROOT] [--set NAME] [--module DIR] | sheet [ROOT] [--set NAME] [-o PNG] | json [ROOT] [--set NAME] [--module DIR]';
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -26,7 +29,7 @@ function usageError(message) {
 }
 
 function parseArgs(argv) {
-  const flags = { open: true, port: undefined, out: undefined };
+  const flags = { open: true, port: undefined, out: undefined, set: undefined, module: undefined };
   const positional = [];
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -35,6 +38,14 @@ function parseArgs(argv) {
       const v = argv[++i];
       if (v === undefined || !/^\d+$/.test(v)) usageError('--port needs an integer');
       flags.port = Number(v);
+    } else if (a === '--set') {
+      const v = argv[++i];
+      if (v === undefined) usageError('--set needs a set name');
+      flags.set = v;
+    } else if (a === '--module') {
+      const v = argv[++i];
+      if (v === undefined) usageError('--module needs a module folder');
+      flags.module = path.resolve(v);
     } else if (a === '-o') {
       const v = argv[++i];
       if (v === undefined) usageError('-o needs a file name');
@@ -42,12 +53,25 @@ function parseArgs(argv) {
     } else if (a.startsWith('-')) fail(`unknown option ${a}\n${usage}`);
     else positional.push(a);
   }
-  return { flags, set: path.resolve(positional[0] ?? path.join(root, 'sdk/glyphs/digikit')) };
+  return { flags, dir: path.resolve(positional[0] ?? path.join(root, 'sdk/design')) };
+}
+
+/** The design root and the chosen set name (the default set when none is given). */
+function open(dir, name) {
+  const design = loadDesign(dir, nodeSource);
+  return { design, name: name ?? design.defaultSet };
+}
+
+/** The set, with the module's glyphs laid over it when a module folder is given. */
+async function load(design, name, module) {
+  const set = await loadSet(design, name);
+  return module ? loadOverlay(set, module) : set;
 }
 
 function printReport(set, report) {
   for (const m of report.errors) console.log(`error: ${m.id}: ${m.text}`);
   for (const m of report.warnings) console.log(`warning: ${m.id}: ${m.text}`);
+  for (const m of report.infos) console.log(`info: ${m.id}: ${m.text}`);
   const loaded = set.glyphs.filter((g) => g.rendered).length;
   console.log(
     `${set.name}: ${set.glyphs.length} glyph files, ${loaded} built, ${report.errors.length} errors, ${report.warnings.length} warnings`,
@@ -60,26 +84,29 @@ function printReport(set, report) {
   if (other.length) console.log(`missing: ${other.join(', ')}`);
 }
 
-async function check(dir) {
-  const set = await loadSet(dir);
-  const report = checkSet(set);
-  printReport(set, report);
-  process.exit(report.errors.length ? 1 : 0);
+async function check(dir, name, module) {
+  const design = loadDesign(dir, nodeSource);
+  let failed = false;
+  for (const n of name ? [name] : design.sets) {
+    const set = await load(design, n, module);
+    const report = checkSet(set);
+    printReport(set, report);
+    if (report.errors.length) failed = true;
+  }
+  process.exit(failed ? 1 : 0);
 }
 
-async function sheet(dir, out) {
-  const set = await loadSet(dir);
+async function sheet(dir, name, out) {
+  const { design, name: n } = open(dir, name);
+  const set = await loadSet(design, n);
   const file = path.resolve(out ?? path.join(root, 'out/glyphs', `${set.name}.png`));
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, sheetPng(set));
   console.log(`wrote ${path.relative(process.cwd(), file) || file}`);
 }
 
-async function json(dir) {
-  const set = await loadSet(dir);
-  const report = checkSet(set);
-  const errors = set.glyphs.filter((g) => g.error).map((g) => ({ id: g.id, ...g.error }));
-  process.stdout.write(JSON.stringify({ ...setJson(set), report, errors, catalogue: set.catalogue }));
+async function json(dir, name, module) {
+  process.stdout.write(JSON.stringify(await glyphJsonOf(nodeSource, dir, { set: name, module })));
 }
 
 function openBrowser(url) {
@@ -94,14 +121,21 @@ function openBrowser(url) {
     .unref();
 }
 
-async function dev(dir, flags) {
+async function dev(dir, name, flags) {
   const { createServer } = await import('vite');
   // A fresh process per build: Node's ESM cache would keep stale helper modules.
   const build = () =>
     new Promise((resolve) => {
       execFile(
         process.execPath,
-        [fileURLToPath(import.meta.url), 'json', dir],
+        [
+          fileURLToPath(import.meta.url),
+          'json',
+          dir,
+          '--set',
+          name,
+          ...(flags.module ? ['--module', flags.module] : []),
+        ],
         { cwd: root, env: process.env, maxBuffer: 256 * 1024 * 1024 },
         (err, stdout, stderr) => {
           if (err) {
@@ -144,16 +178,17 @@ async function dev(dir, flags) {
         res.end(body);
       });
       let timer;
-      watch(dir, { recursive: true }, (_event, name) => {
-        if (name && !/\.(mjs|toml)$/.test(name)) return;
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          console.log(`changed: ${name ?? dir}`);
-          generation += 1;
-          cached = undefined;
-          server.ws.send({ type: 'custom', event: 'glyphs:update', data: {} });
-        }, 50);
-      }).unref();
+      for (const watched of flags.module ? [dir, flags.module] : [dir])
+        watch(watched, { recursive: true }, (_event, name) => {
+          if (name && !/\.(mjs|toml)$/.test(name)) return;
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            console.log(`changed: ${name ?? watched}`);
+            generation += 1;
+            cached = undefined;
+            server.ws.send({ type: 'custom', event: 'glyphs:update', data: {} });
+          }, 50);
+        }).unref();
     },
   };
   const server = await createServer({
@@ -168,10 +203,10 @@ async function dev(dir, flags) {
   if (flags.open && url) openBrowser(url);
 }
 
-const [command = 'check', ...rest] = process.argv.slice(2);
-const { flags, set } = parseArgs(rest);
-if (command === 'check') await check(set);
-else if (command === 'sheet') await sheet(set, flags.out);
-else if (command === 'json') await json(set);
-else if (command === 'dev') await dev(set, flags);
+const [command = 'dev', ...rest] = process.argv.slice(2);
+const { flags, dir } = parseArgs(rest);
+if (command === 'check') await check(dir, flags.set, flags.module);
+else if (command === 'sheet') await sheet(dir, flags.set, flags.out);
+else if (command === 'json') await json(dir, flags.set, flags.module);
+else if (command === 'dev') await dev(dir, open(dir, flags.set).name, flags);
 else fail(`unknown command ${command}\n${usage}`);

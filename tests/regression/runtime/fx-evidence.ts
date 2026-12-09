@@ -19,8 +19,14 @@ import { serviceSymbol } from './service-symbols.ts';
 import { pollEmulated } from './waits.ts';
 import { needPool, poolOf } from '@digi/dk-session';
 
-export function expectGainRow(row: number[], oracle: FxExpectations): void {
+/** The words the ColdFire writes into the gain row. */
+export function expectGainFields(row: number[], oracle: FxExpectations): void {
   expect(row.slice(0, 12), 'exact process/descriptor/state/default words').toEqual(oracle.row);
+}
+
+/** The fields and the adapter's words, which only the SHARC answers (NaN on `dsp:'link'`, so this fails there). */
+export function expectGainRow(row: number[], oracle: FxExpectations): void {
+  expectGainFields(row, oracle);
   expect(row[12], 'adapter ran the effect').toBe(1);
   expect(row[14], 'effect is not disabled').toBe(0);
   expect(row[17], 'no effect fault').toBe(0);
@@ -100,7 +106,8 @@ export async function inspect(
       (await dspBytes(session, base, oracle.image_hex.length / 2)).toString('hex'),
       'independent relocated DSP image',
     ).toBe(oracle.image_hex);
-    expectGainRow(chain[0]!, oracle);
+    if (session.dsp === 'sharc') expectGainRow(chain[0]!, oracle);
+    else expectGainFields(chain[0]!, oracle);
   }
   const boot = planSymbol(plan, 'DKRT_BOOT');
   const fields = await Promise.all(Array.from({ length: 10 }, (_, i) => word(session, boot + i * 4)));
@@ -108,7 +115,7 @@ export async function inspect(
   expect(status.cf.main_ui_reached).toBe(true);
   expect(status.cf.input_pending).toBe(0);
   expect(status.scheduled_inputs).toBe(0);
-  expect(status.dsp).toBe('sharc');
+  expect(status.dsp).toBe(session.dsp);
   const semantic = {
     boot: { count: fields[7], loaded: fields[8], safe: fields[2], counter: fields[4] },
     modules: modules.map(({ name, needs, types, rows: count, dsp_len }) => ({

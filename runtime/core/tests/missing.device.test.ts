@@ -1,18 +1,13 @@
 import path from 'node:path';
-import { type Device, pollUntil, waitClock, word } from '@digi/test-support';
+import { type Device, pollUntil, word } from '@digi/test-support';
 import { expect } from 'vitest';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
-import { captureNote } from '@digi/regression/runtime/note-capture.ts';
-import { frames } from '@digi/regression/runtime/dsp-state.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
-import { peakBetween } from '@digi/signal';
-import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
-import { TRACK_OBJ_WORD } from '@digi/regression/runtime/project-kit.ts';
+import { PLACEHOLDER_PC, TRACK_OBJ_WORD, voiceRows } from '@digi/regression/runtime/project-kit.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { imagelessBlock } from '@digi/regression/runtime/synth.ts';
@@ -21,14 +16,15 @@ import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-c
 import { needPool, poolOf } from '@digi/dk-session';
 
 /**
- * An absent machine module reads MISSING and plays silence (docs/plans/extension-model.md E5d), on both devices. The machine is `test/sine` (the machine the other live tests use;
- * the plan names the pluck machine, whose pitch report needs the sample pool: the sine has the same row lifecycle).
+ * An absent machine module reads MISSING and holds the silent placeholder voice row (docs/plans/extension-model.md E5d), on both devices. The machine is `test/sine` (the machine the other live tests use;
+ * the plan names the pluck machine, which needs the sample pool: the sine has the same row lifecycle).
  *
  * Before the unload the machine is in the selection list (its row has a list name). `UNLOAD` of the machine with the module outside the saved selection:
  * - the machine row's short name (the text the track label draws) is `MISS`, and the machine is not in the selection list (the row's list name is the empty string);
- * - a note on the track renders digital silence: the peak over the held note is below 1e-4 (the placeholder voice row: DT2 through the disabled word, DN2 through the row's own number
- *   that no engine has), against the audible note before the unload;
- * - `LOAD` of it again: the short name is the machine's own, the note plays at the level it had (at least half), and the kit's stored knob bytes of track 1 (the sound array, DT2:
+ * - the machine's voice row is the MISSING placeholder (the registry word `pc` the ColdFire wrote is `PLACEHOLDER_PC`, a row no engine calls), against its own code before the unload: this is what
+ *   keeps the type silent, and it fails when the unload left the module's row or a gap row. That the DSP renders silence for such a row is the SHARC proof of `reload.device.test.ts` (b)
+ *   and the rig case of the placeholder window, not repeated here;
+ * - `LOAD` of it again: the short name is the machine's own, the voice row is the row it had (the same `pc` as before the unload), and the kit's stored knob bytes of track 1 (the sound array, DT2:
  *   `+0x14`, 0x8c bytes of the track object) are the bytes before the unload: the unload and the load wrote nothing to the track.
  *
  * Boot path: the machines service is a provider that loads only when a selected module needs it, so a boot with the debug module alone loads no machines service, reads no
@@ -38,24 +34,17 @@ import { needPool, poolOf } from '@digi/dk-session';
  * silence of that row is the unit test of the service and the rig case (a track cannot hold the type after a restart without a saved project). Then a live load of `test/sine`
  * takes the parked row back and the machine is its own again (a restart before the stable period ends would start a safe boot, so the test does not restart twice).
  *
- * Also replaces `live.device.test.ts` (deleted), in the same boot: its "a plain unload leaves a gap row that plays the first stock machine" assertions, its note held over an unload (here the key stays down over the
- * unload, and a new note follows in the same capture), its `wb transfer load` / `unload` events, and the bookkeeping of a live load and unload that only the firmware shows. After every job: the result and `unloaded` flag,
+ * Also replaces `live.device.test.ts` (deleted), in the same boot: its "a plain unload leaves a gap row that plays the first stock machine" assertions, its `wb transfer load` / `unload` events, and the bookkeeping of a live load and unload that only the firmware shows. After every job: the result and `unloaded` flag,
  * no new boot (the epoch), the voice rows in use are the rows the module masks name, no `TABLE_BAD`; for the machine LOADS says UNLOADED then ACTIVE at the index it had, MODULES omits then lists it, the file stays on the card,
- * the machine type and voice row are those of the boot, the pitch (within 1%) and level (above half) after the load are those before, and the capacity in use is as at the start. A code-only module (`test/c-demo`, no service) is
+ * the machine type and voice row are those of the boot, and the capacity in use is as at the start. A code-only module (`test/c-demo`, no service) is
  * loaded outside the boot selection at a new index, unloaded and loaded again at the same index first.
  *
  * Written, not run (docs/plans/extension-model.md, "Device proof").
  */
-const MIDI_CHANNEL = 1;
-const AMP_CC = { dt2: { hold: 80, decay: 81 }, dn2: { hold: 85, decay: 86 } } as const;
-const SEND_CC = { dt2: [84, 85, 12], dn2: [30, 31, 29] } as const;
 /** Where the kit's stored knob bytes of track 1 can be read (the sound array, finding 02): only the Digitakt II track object is mapped in the tests. */
 const KNOB_BYTES: Partial<Record<Device, { at: number; words: number }>> = { dt2: { at: TRACK_OBJ_WORD + 0x14, words: 0x8c / 4 } };
 /** A second machine module that keeps the machines service loaded while `test/sine` is not selected. */
 const OTHER_ID = 'test/native-page';
-const NOTE = 57;
-const CAPTURE_BLOCKS = 4000;
-const SILENT = 1e-4;
 /** A module that needs no service and builds no menu (`init` logs one line; no builder call, no menu, no DSP part). */
 const SHAPE_ID = 'test/c-demo';
 
@@ -87,45 +76,19 @@ async function shortName(rt: TestRuntime, plan: RuntimePlan, type: number): Prom
   return cstr(rt, await word(rt.session, r.row + r.sname));
 }
 
+/** The `pc` word of the voice row `mask` names (the machine's one row): a word the ColdFire writes, so the link shadow holds it. */
+async function voicePc(rt: TestRuntime, plan: RuntimePlan, mask: number): Promise<number> {
+  const row = Math.log2(mask);
+  if (!Number.isInteger(row)) throw new Error(`the machine owns one voice row, its mask is ${mask.toString(2)}`);
+  const all = await voiceRows(rt.session, plan, row + 1);
+  record(liveArtifacts(rt.session, 'missing'), `voice-row-${row}`, all);
+  return all[row]![1];
+}
+
 /** Whether the machine row of `type` has a list name (the selection list shows it). */
 async function listed(rt: TestRuntime, plan: RuntimePlan, type: number): Promise<boolean> {
   const r = await machineRow(rt, plan, type);
   return (await word(rt.session, r.row + r.name)) !== r.empty;
-}
-
-/** Upward zero crossings of the left channel (the samples are interleaved stereo): the frequency over the span between the first and the last. */
-function crossingsHz(xs: Float32Array, rate: number): number {
-  const at: number[] = [];
-  for (let i = 1; i < xs.length; i++) if (xs[i - 1]! < 0 && xs[i]! >= 0) at.push(i);
-  if (at.length < 3) throw new Error(`fewer than two periods in ${xs.length} samples`);
-  return (rate * (at.length - 1)) / (at.at(-1)! - at[0]!);
-}
-
-/** A note held for 600 emulated ms with the PCM captured over `CAPTURE_BLOCKS` blocks; the peak and the pitch (Hz of the left channel) over blocks 250 .. 700 after the trigger. */
-async function notePitch(rt: TestRuntime, artifacts: string, tag: string): Promise<{ peak: number; hz: number }> {
-  const file = path.join(artifacts, `${tag}.wav`);
-  const trigger = (await frames(rt.session)) + 300;
-  await captureNote(rt.session, {
-    file,
-    trigger,
-    tag,
-    length: CAPTURE_BLOCKS,
-    noPress: true,
-    during: async () => {
-      await sendNote(rt, MIDI_CHANNEL, NOTE, 100);
-      await waitClock(rt.clock, 600);
-      await sendNoteOff(rt, MIDI_CHANNEL, NOTE);
-    },
-  });
-  const pcm = readFloatWav(file);
-  const perBlock = pcm.length / CAPTURE_BLOCKS;
-  const from = Math.floor(250 * perBlock);
-  const to = Math.floor(700 * perBlock);
-  let peak = 0;
-  for (let i = from; i < to; i++) peak = Math.max(peak, Math.abs(pcm[i]!));
-  const left = new Float32Array(Math.floor((to - from) / 2));
-  for (let i = 0; i < left.length; i++) left[i] = pcm[from + 2 * i]!;
-  return { peak, hz: crossingsHz(left, 48_000) };
 }
 
 const moduleRows = async (rt: TestRuntime) => (await rt.dk.modules()).filter((m) => m.name !== DEBUG_MODULE);
@@ -188,43 +151,6 @@ async function expectLiveCodeOnly(rt: TestRuntime, artifacts: string, shapePath:
   for (const id of CAPACITY_POOLS) expect(poolOf(end, id)?.used, `(code-only) ${id} in use is as it was before the loads, plus the record that keeps the unloaded module's row`).toBe((poolOf(start, id)?.used ?? 0) + kept(id));
 }
 
-/**
- * A note held over `UNLOAD` of the machine, then released and played again, in one capture. Returns the peaks over a window after the unload ended with the key still down (`held`; measured on one device: the output chain's tail of the sine decays 8x per 100 blocks, 2.1e-4 at 100 blocks after the end and 3e-6 at 200, so the window starts 250 blocks after it) and
- * over the new note (`fresh`). The new note starts after the release; the capture must hold both (checked).
- */
-async function unloadWithNoteHeld(rt: TestRuntime, artifacts: string, sinePath: string): Promise<{ held: number; fresh: number }> {
-  const file = path.join(artifacts, 'absent.wav');
-  const trigger = (await frames(rt.session)) + 300;
-  const mark = { end: 0 };
-  await captureNote(rt.session, {
-    file,
-    trigger,
-    tag: 'unload with a note held',
-    length: CAPTURE_BLOCKS,
-    noPress: true,
-    during: async () => {
-      await sendNote(rt, MIDI_CHANNEL, NOTE, 100);
-      await waitClock(rt.clock, 400); // the note sounds before the unload starts
-      const gone = await rt.dk.unloadAndWait(sinePath);
-      expect(gone, 'the unload').toEqual({ result: 0, unloaded: true });
-      mark.end = (await frames(rt.session)) - trigger;
-      await waitClock(rt.clock, 400); // the key stays down after the unload
-      await sendNoteOff(rt, MIDI_CHANNEL, NOTE);
-      await sendNote(rt, MIDI_CHANNEL, NOTE, 100);
-      await waitClock(rt.clock, 600);
-      await sendNoteOff(rt, MIDI_CHANNEL, NOTE);
-    },
-  });
-  const pcm = readFloatWav(file);
-  const perBlock = pcm.length / CAPTURE_BLOCKS;
-  const peak = (a: number, b: number) => {
-    expect(b, `the window ${a}..${b} lies inside the capture of ${CAPTURE_BLOCKS} blocks`).toBeLessThanOrEqual(CAPTURE_BLOCKS);
-    return peakBetween(pcm, Math.floor(a * perBlock), Math.floor(b * perBlock));
-  };
-  // 1500 blocks a second: the key is held 600 blocks after the unload, the new note starts after that
-  return { held: peak(mark.end + 250, mark.end + 550), fresh: peak(mark.end + 700, mark.end + 1100) };
-}
-
 async function trackWords(rt: TestRuntime, device: Device): Promise<number[] | undefined> {
   const where = KNOB_BYTES[device];
   if (!where) return undefined;
@@ -236,7 +162,7 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(rt.session, 'missing');
   const sinePath = moduleStorePath(device as 'dt2' | 'dn2', 'test/sine');
   await cliInstall(rt.session, 'test/sine', artifacts, 300_000, [DEBUG_MODULE]);
-  const plan = await prepareRuntimePlan(rt.session, artifacts, ['rows_info', 'DKRT_BOOT']);
+  const plan = await prepareRuntimePlan(rt.session, artifacts, ['rows_info', 'DKRT_BOOT', 'voices.rows', 'dyndsp_info']);
   // the next boot would load the debug module alone: the machine is outside the saved selection
   await rt.dk.select([moduleStorePath(device as 'dt2' | 'dn2', DEBUG_MODULE)]);
   await transferCommand(rt.session, ['install', OTHER_ID], path.join(artifacts, 'install-other.log'), 300_000);
@@ -248,23 +174,16 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   expect(bootIndex, 'the machine has a selection index from the boot').toBeGreaterThanOrEqual(0);
   await expectLiveCodeOnly(rt, artifacts, moduleStorePath(device as 'dt2' | 'dn2', SHAPE_ID), epoch, start);
   await pickSine(rt);
-  await sendCc(rt, MIDI_CHANNEL, AMP_CC[device as 'dt2' | 'dn2'].hold, 127);
-  await sendCc(rt, MIDI_CHANNEL, AMP_CC[device as 'dt2' | 'dn2'].decay, 64);
-  for (const cc of SEND_CC[device as 'dt2' | 'dn2']) await sendCc(rt, MIDI_CHANNEL, cc, 0);
 
   expect(await listed(rt, plan, type), 'the loaded machine is in the selection list').toBe(true);
-  const first = await notePitch(rt, artifacts, 'before');
-  const heard = first.peak;
-  expect(heard, `the machine is audible (peak ${heard.toFixed(4)})`).toBeGreaterThan(0.01);
+  const liveRow = await voicePc(rt, plan, sine.rows);
+  expect(liveRow, 'the loaded machine has its own voice code, not the placeholder').not.toBe(PLACEHOLDER_PC);
   const ownShort = await shortName(rt, plan, type);
   expect(ownShort, 'the loaded machine has its own short name').not.toBe('MISS');
   const stored = await trackWords(rt, device);
 
-  // one capture: a note held over the unload (the key stays down), then a new note on the absent machine
-  const { held, fresh } = await unloadWithNoteHeld(rt, artifacts, sinePath);
-  record(artifacts, 'missing-pcm', { heard, held, fresh });
-  expect(held, `the key held over the unload renders silence (peak ${held.toExponential(2)})`).toBeLessThan(SILENT);
-  expect(fresh, `a new note on the absent machine is silent (peak ${fresh.toExponential(2)})`).toBeLessThan(SILENT);
+  expect(await rt.dk.unloadAndWait(sinePath), 'the unload').toEqual({ result: 0, unloaded: true });
+  expect(await voicePc(rt, plan, sine.rows), 'the absent machine keeps its voice row as the placeholder no engine calls (silence)').toBe(PLACEHOLDER_PC);
   await expectJobLeftNothing(rt, 'unload', epoch, { result: 0, unloaded: true });
   expect(await moduleNames(rt), 'the machine is gone from MODULES').toEqual([]);
   expect(await loadsEntry(rt, sinePath), 'LOADS says UNLOADED at the index it had').toMatchObject({ state: 'UNLOADED', index: bootIndex });
@@ -283,10 +202,7 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   expect(loaded.rows, 'the voice row is the one it had').toBe(sine.rows);
   expect(await loadsEntry(rt, sinePath), 'LOADS says ACTIVE at the index it had').toMatchObject({ state: 'ACTIVE', index: bootIndex });
   expect(await shortName(rt, plan, type), 'the machine has its own short name again').toBe(ownShort);
-  const second = await notePitch(rt, artifacts, 'after');
-  record(artifacts, 'pitch-report', { before: first, after: second });
-  expect(Math.abs(second.hz / first.hz - 1), `the pitch after the load (${second.hz.toFixed(2)} Hz) is the pitch before (${first.hz.toFixed(2)} Hz)`).toBeLessThan(0.01);
-  expect(second.peak, `the machine plays again (peak ${second.peak.toFixed(4)} against ${heard.toFixed(4)} before)`).toBeGreaterThan(heard * 0.5);
+  expect(await voicePc(rt, plan, loaded.rows), 'the voice row runs the machine code it had before the unload').toBe(liveRow);
   const end = await rt.dk.capacity();
   // the code-only module of the part before this one is still unloaded: its record keeps its row, and nothing else is new in the arena
   for (const id of CAPACITY_POOLS) expect(poolOf(end, id)?.used, `${id} in use is as it was before the unload and the load, plus the record of the code-only module's row`).toBe((poolOf(start, id)?.used ?? 0) + (id === 'core.arena' ? imagelessBlock() : 0));
@@ -322,4 +238,4 @@ async function restart(rt: TestRuntime, plan: RuntimePlan): Promise<void> {
   await rt.dk.waitForBoot();
 }
 
-runtimeTests('an unloaded machine reads MISSING and plays silence, and the load restores the sound only', expectMissingAndSilent, { dsp: 'sharc' });
+runtimeTests('an unloaded machine reads MISSING and holds a placeholder voice row, and the load restores the sound only', expectMissingAndSilent);

@@ -553,6 +553,9 @@ importers:
       '@digi/dkbs':
         specifier: workspace:*
         version: link:../dkbs
+      '@digi/dkglyph':
+        specifier: workspace:*
+        version: link:../dkglyph
       '@digi/module-ui':
         specifier: workspace:*
         version: link:../module-ui

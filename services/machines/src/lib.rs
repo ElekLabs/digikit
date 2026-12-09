@@ -23,6 +23,7 @@ pub mod check;
 mod click_ids;
 pub mod device_profile;
 pub mod dsp;
+pub mod glyph;
 pub mod guard;
 pub mod info;
 pub mod list;
