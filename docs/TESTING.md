@@ -241,7 +241,7 @@ Every gate run that selects device tests by ownership writes `selection.json` in
 
 ### Benchlock slots
 
-`tools/devtools/benchlock.py` caps heavy work machine-wide (all lanes share `out/.benchlock`). Shared holders (the Nx launcher's `nx` runs, cargo builds, `pk_modcheck`, the scenario runner) take one of N slots: N is 4, or `DIGI_BENCH_SLOTS`. Exclusive holders (`coupled_ab`, PGO, `sharc_regionbench`) wait until no slot is held, and new shared holders queue behind them. Waiters queue first in, first out across processes.
+`tools/devtools/benchlock.py` caps heavy work machine-wide (all lanes share `out/.benchlock`). Shared holders (the Nx launcher's `nx` runs, cargo builds, `pk_modcheck`, the scenario runner) take one of N slots: N is 4, or `DIGI_BENCH_SLOTS`. Exclusive holders (`coupled_ab`, PGO, `sharc_regionbench`) wait until no slot is held, and new shared holders queue behind them. Waiters queue first in, first out across processes, except that the lane holding the merge slot (`.git/merge-slot.json`, the decision of `tools/nx/qos.mjs`) goes to the front and may take one reserved slot above N, so a merge gate never waits on lane work; a held slot is never taken back. `status` marks the gate.
 
 ```bash
 uv run python -m tools.devtools.benchlock status                        # slots held, holders (lane, label, pid, age), the queue

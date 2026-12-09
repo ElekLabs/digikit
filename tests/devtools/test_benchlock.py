@@ -346,3 +346,39 @@ def test_timeout_leaves_no_ticket(jobs) -> None:
     ):
         pass
     assert benchlock.waiters() == []
+
+
+def _t(name: str, gate: bool = False) -> dict:
+    return {"_file": f"/q/{name}.json", "gate": gate}
+
+
+def _names(queue: list[dict]) -> list[str]:
+    return [t["_file"].rsplit("/", 1)[1][:-5] for t in queue]
+
+
+def test_gate_waiter_goes_ahead_of_ordinary_waiters():
+    queue = [_t("1"), _t("2"), _t("3", gate=True)]
+    assert _names(benchlock.queue_order(queue)) == ["3", "1", "2"]
+
+
+def test_ordinary_waiters_stay_fifo():
+    queue = [_t("1"), _t("2"), _t("3")]
+    assert _names(benchlock.queue_order(queue)) == ["1", "2", "3"]
+
+
+def test_no_gate_flag_is_plain_fifo():
+    queue = [{"_file": "/q/1.json"}, {"_file": "/q/2.json"}]
+    assert _names(benchlock.queue_order(queue)) == ["1", "2"]
+
+
+def test_gate_takes_the_reserved_slot_when_the_cap_is_full():
+    held = [{"mode": "shared"}, {"mode": "shared"}]  # SLOTS is 2
+    queue = [_t("1"), _t("2", gate=True)]
+    assert benchlock._admissible("shared", held, queue, "2.json")
+    assert not benchlock._admissible("shared", held, queue, "1.json")
+    assert not benchlock._admissible("shared", held + [{"mode": "shared"}], queue, "2.json")
+
+
+def test_ordinary_waiter_keeps_the_cap():
+    held = [{"mode": "shared"}, {"mode": "shared"}]
+    assert not benchlock._admissible("shared", held, [_t("1")], "1.json")

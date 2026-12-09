@@ -33,3 +33,17 @@ def prefix(cwd: str | os.PathLike[str] | None = None) -> list[str]:
         check=False,
     )
     return done.stdout.split() if done.returncode == 0 else []
+
+
+def is_gate(cwd: str | os.PathLike[str] | None = None) -> bool:
+    """Whether this lane holds the merge slot (benchlock queues it first); False without node."""
+    node = shutil.which("node")
+    if node is None:
+        return False
+    done = subprocess.run(
+        [node, str(ROOT / "tools" / "nx" / "qos.mjs"), "--gate"],
+        cwd=cwd or os.getcwd(),
+        capture_output=True,
+        check=False,
+    )
+    return done.returncode == 0
