@@ -1,0 +1,114 @@
+schema = "dk.calprofile/1"
+name = "sharc-shapes"
+# One case per value of the PROBE parameter of test/sharc-shapes (tests/fixtures/modules/sharc-shapes), after the required stock case: the case
+# puts the machine on track 1, opens the SRC page, sets PROBE exactly (`set-param`, devices/calibration/steps/play-module-param.toml) and holds a note
+# for the capture window. Run it with `wb calibrate` (docs/INSTRUMENTATION.md "SHARC shapes").
+description = "The stock case, then one case per probe of test/sharc-shapes (0 idle baseline, 1 mac, 2 imm, 3 cnt, 4 br, 5 brd, 6 simd, 7 abs, 8 mr, 9 alu, 10 call, 11 ind, 12 den, 13 cond)."
+modules = ["test/sharc-shapes"]
+warmup_s = 2
+capture_s = 5
+repeats = 1
+teardown = { steps = "release-notes", args = { tracks = "1" } }
+
+[[case]]
+id = "stock"
+steps = "hold-note"
+args = { tracks = "1" }
+
+[[case]]
+id = "probe-0-idle"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 0 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-1-mac"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 1 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-2-imm"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 2 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-3-cnt"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 3 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-4-br"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 4 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-5-brd"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 5 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-6-simd"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 6 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-7-abs"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 7 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-8-mr"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 8 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-9-alu"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 9 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-10-call"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 10 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-11-ind"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 11 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-12-den"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 12 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-13-cond"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 13 }
+teardown = { steps = "reset-machine" }

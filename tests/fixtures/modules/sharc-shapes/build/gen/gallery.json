@@ -1,0 +1,87 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            null,
+            {
+              "param": "probe",
+              "slot": 26
+            }
+          ],
+          "level": 10,
+          "name": "Shapes",
+          "own_dsp": true,
+          "page": {
+            "name": "SHAPES",
+            "title": "Shapes"
+          },
+          "position": null,
+          "short": "SHP",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "probe",
+              "slot": 1
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "slot": 7,
+              "stock": 209
+            }
+          ],
+          "level": 10,
+          "name": "Shapes",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "SHP",
+          "type": null
+        }
+      },
+      "id": "probe",
+      "name": "Shapes",
+      "short": "SHP"
+    }
+  ],
+  "module": "test/sharc-shapes",
+  "params": {
+    "dn2": [
+      {
+        "default": 0,
+        "id": "probe",
+        "max": 32512,
+        "min": 0,
+        "name": "Probe",
+        "short": "PROBE",
+        "slot": 26,
+        "template": 213
+      }
+    ],
+    "dt2": [
+      {
+        "default": 0,
+        "id": "probe",
+        "max": 32512,
+        "min": 0,
+        "name": "Probe",
+        "short": "PROBE",
+        "slot": 1,
+        "template": 204
+      }
+    ]
+  }
+}

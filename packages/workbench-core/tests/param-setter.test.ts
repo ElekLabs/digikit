@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { ParamSetter, type ParamSetterPort } from '../src/audition/param-setter.ts';
 
 /** A firmware on fakes: the parameter moves `gain` units per detent once `threshold` detents have been turned in one direction; the read-back is the rounded value. */
-function firmware(start: number, { gain = 0.25, threshold = 1, accepts = true, max = 127 } = {}) {
+function firmware(start: number, { gain = 0.25, threshold = 1, accepts = true, max = 127, swallow = 0 } = {}) {
   const state = { value: start, turns: [] as number[], pending: 0, reads: 0 };
   const port: ParamSetterPort = {
     async turn(_encoder, detents) {
       state.turns.push(detents);
       if (!accepts) return 0;
+      if (state.turns.length <= swallow) return detents; // the filter's lead-in: taken, nothing changed
       state.pending = Math.sign(state.pending) === Math.sign(detents) ? state.pending + detents : detents;
       if (Math.abs(state.pending) >= threshold) {
         state.value = Math.max(0, Math.min(max, state.value + state.pending * gain));
@@ -58,8 +59,21 @@ describe('ParamSetter', () => {
     await expect(setter(stuck.port, { hint: 'Check the page.' }).set(1, signal())).rejects.toThrow(
       'The encoder did not change the observed FX send. Check the page.',
     );
-    // four stationary turns; each later one is at least twice the one before it
-    expect(stuck.state.turns).toEqual([4, 4, 4, 8]);
+    // the wake allowance of twelve stationary turns; the step doubles up to 8
+    expect(stuck.state.turns).toEqual([4, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8, 8]);
+  });
+
+  it('does not take the firmware swallowing the first turns after idle for a dead encoder', async () => {
+    const { state, port } = firmware(0, { swallow: 6 });
+    expect(await setter(port).set(1, signal())).toBe(1);
+    expect(state.turns.length).toBeGreaterThan(6);
+  });
+
+  it('gives up after four stationary turns once the encoder has moved', async () => {
+    const { state, port } = firmware(0, { max: 3 });
+    await expect(setter(port).set(10, signal())).rejects.toThrow('The encoder did not change');
+    // one turn moves it to the end of its range (3), a second turn finds no change, then four stationary turns
+    expect(state.turns).toEqual([8, 24, 24, 24, 24, 24]);
   });
 
   it('stops after the turn limit with the value it reached', async () => {
