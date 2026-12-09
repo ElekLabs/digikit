@@ -6,7 +6,7 @@ import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import type { SamplesSlot, TransferEnv } from '@digi/workbench-core/transfer/env.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { bumpCardRefresh } from './card-state';
-import { readSystemPackage } from './system-package';
+import { hostSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
 import { portAddressesOf } from './usb-port-data';
 import type { FlashStatus } from './emulator-flash';
 import { hostWasmSource } from './desktop-wasm';
@@ -170,7 +170,7 @@ export function createDesktopEnv(
     extras: {
       samples,
       reloadWithRuntime,
-      systemPackage: host.firmware.systemPackage && (() => readSystemPackage(host.firmware)),
+      systemPackage: hostSystemPackage(host.firmware),
       onJobEnd() {
         // the card-folder strip reads the folder now and again after the emulator's quiet period (the folder follows the card about 2 s later)
         bumpCardRefresh();

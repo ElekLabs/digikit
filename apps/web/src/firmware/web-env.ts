@@ -12,7 +12,7 @@ import { browserWorkers } from '../browser-workers';
 import type { WorkerFactory, WorkerPort } from '@digi/workbench-core/workers.ts';
 import { createFirmwareApp, type FirmwareApp } from '@digi/workbench-core/firmware/app.ts';
 import type { FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
-import { readWebSystemPackage } from '../system-package';
+import { readSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
 import './firmware-site.css';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/?$/, '/');
@@ -76,7 +76,11 @@ export function createWebFirmwareEnv({
   const webFirmwareEnv: FirmwareEnv = {
     offersPatched: (d) => siteOffers(d),
     devices: siteDevices(),
-    systemPackage: () => readWebSystemPackage(wasm, kit),
+    systemPackage: () =>
+      readSystemPackage(
+        () => wasm.bytes('modules/system-package.bin'),
+        async (input) => (await kit()).systemPackagePlan(input),
+      ),
     async prepare(stock, restore, set = '') {
       const w = await patchWorker();
       const id = nextId++;

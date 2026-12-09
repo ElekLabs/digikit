@@ -292,6 +292,35 @@ pub fn build_from_runtime_object(root: &Path, object: &Path) -> Result<Artifact>
     Artifact::from_bytes(bytes)
 }
 
+/// The checkout's built system package behind its packed runtime version (`dkm::runtime_version`, big endian): the one envelope both the
+/// desktop app and the site hand to the workbench (`readSystemPackage`).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn envelope(root: &Path) -> Result<Vec<u8>> {
+    let package = build_from_repo(root)?;
+    let mut out = Vec::with_capacity(4 + package.bytes().len());
+    out.extend_from_slice(&package.metadata().runtime_version().to_be_bytes());
+    out.extend_from_slice(package.bytes());
+    Ok(out)
+}
+
+/// `patchkit syspkg envelope --out FILE`: write [`envelope`] of the repository.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn run_envelope(root: &Path, args: &[String]) -> Result<()> {
+    let [flag, out] = args else {
+        return Err(err!("{USAGE}"));
+    };
+    if flag != "--out" {
+        return Err(err!("{USAGE}"));
+    }
+    let bytes = envelope(root)?;
+    if let Some(dir) = Path::new(out).parent() {
+        std::fs::create_dir_all(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(out, &bytes).map_err(|e| err!("{out}: {e}"))?;
+    println!("{out}: {} bytes", bytes.len());
+    Ok(())
+}
+
 /// Save an image and, when it contains the resident runtime, its sibling system package.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save_firmware(
@@ -470,7 +499,7 @@ fn table(s: &str) -> Result<(u16, u16)> {
     Ok((num(major)?, num(minor)?))
 }
 
-const USAGE: &str = "usage: patchkit syspkg pack BODY --out FILE --table MAJOR.MINOR\n       patchkit syspkg build OBJECT [--part OBJECT]... --out FILE";
+const USAGE: &str = "usage: patchkit syspkg pack BODY --out FILE --table MAJOR.MINOR\n       patchkit syspkg build OBJECT [--part OBJECT]... --out FILE\n       patchkit syspkg envelope --out FILE";
 
 pub fn run(args: &[String]) -> Result<()> {
     let (mut body, mut out, mut tab) = (None, None, None);

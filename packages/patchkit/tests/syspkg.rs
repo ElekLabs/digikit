@@ -433,3 +433,15 @@ mod menu_part {
         assert!(e.contains("defined by the package and by the part"), "{e}");
     }
 }
+
+#[test]
+fn the_envelope_is_the_runtime_version_then_the_package_bytes() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let package = patchkit::syspkg::build_from_repo(&root).unwrap();
+    let envelope = patchkit::syspkg::envelope(&root).unwrap();
+    assert_eq!(
+        envelope[..4],
+        package.metadata().runtime_version().to_be_bytes()
+    );
+    assert_eq!(&envelope[4..], package.bytes());
+}

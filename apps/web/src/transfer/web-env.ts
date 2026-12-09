@@ -19,7 +19,7 @@ import { MODULE_FILES } from '@digi/workbench-core/transfer/module-files.generat
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import { wasmModuleCompilerIfAvailable } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
 import { browserWorkers } from '../browser-workers';
-import { readWebSystemPackage } from '../system-package';
+import { readSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
 import { createWebLibrary } from './web-library';
 import {
   WebMidiTransport,
@@ -112,7 +112,13 @@ export function createWebEnv(
     wasm,
     deviceName: async (device) => deviceNameOf(device),
     libraryDevices: [...siteDevices()],
-    extras: { systemPackage: () => readWebSystemPackage(wasm, kit) },
+    extras: {
+      systemPackage: () =>
+        readSystemPackage(
+          () => wasm.bytes('modules/system-package.bin'),
+          async (input) => (await kit()).systemPackagePlan(input),
+        ),
+    },
     // only where the browser has WebUSB; devices the user already allowed are used, `requestAccess` (from a click) asks for another
     ...(webUsbAvailable() ? { bulk: { ...webUsbOpener(), requestAccess: () => WebUsbBulkLink.requestAccess() } } : {}),
     targets: {

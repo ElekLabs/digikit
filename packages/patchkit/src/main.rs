@@ -110,6 +110,8 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          the system package from the package object (`core/runtime` `build/package.dko.json`) and the objects linked into it (the DIGIKIT menu's): header, image, bss size and relocations
   syspkg pack BODY --out FILE --table MAJOR.MINOR
                                          the system package: the 48-byte header (`dkrt_sdk::syspkg`) in front of BODY
+  syspkg envelope --out FILE
+                                         this build's system package behind its four-byte runtime version (big endian): what the desktop app and the site read
   syspkg install [FILE.dksp] (--port NAME | --emulator SOCKET)
                                          recover module support on a matching core-only runtime; use this build's package when FILE.dksp is omitted
   owners RUNTIME.dko.json [--owners runtime/core/owners.toml] --out DIR
@@ -357,6 +359,10 @@ fn run(a: Args) -> Result<()> {
         #[cfg(not(target_arch = "wasm32"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "install") => {
             flash_cli::recover_system_package(&a.root, &rest[1..])?;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        "syspkg" if rest.first().is_some_and(|arg| arg == "envelope") => {
+            patchkit::syspkg::run_envelope(&a.root, &rest[1..])?;
         }
         "syspkg" => patchkit::syspkg::run(rest)?,
         #[cfg(not(target_arch = "wasm32"))]
