@@ -7,7 +7,7 @@ import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 
 /** The pattern of the sequencer's device tests: `test/sine` on a track with trigs on the grid and a note of its own, so each track is one tone. */
 const PATTERN_PTR = 'cf.sequencer.value.pattern_ptr'; // pointer to the live pattern
-const TRACK_RECORD = 0x6a5; // the bytes of one track record from the pattern's start (finding 191 section 2)
+const TRACK_RECORD = 0x6a5; // the bytes of one track record from the pattern's start (finding 193 section 2)
 const TRACK_NOTE = 0x485; // the track's default note in its record
 const DRAINED = { drained: true } as const;
 const SINE_HINT = 7; // the position of the first run-time machine on the SRC list

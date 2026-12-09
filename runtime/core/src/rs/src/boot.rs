@@ -27,6 +27,9 @@ use dkrt_sdk::*;
 
 pub(crate) const INFO_MAGIC: u32 = BootSummary::MAGIC;
 
+// every path of a saved selection has a row of the boot
+const _: () = assert!(SEL_CEIL <= BOOT_ROWS);
+
 /// The boot record (version 2): the scalars. A module's row is in its entry (`ModuleEntries`); `loads_view` and `boot_info` put the rows together.
 #[no_mangle]
 pub static mut DKRT_BOOT: BootSummary = BootSummary::zero();
@@ -35,12 +38,12 @@ pub static mut DKRT_BOOT: BootSummary = BootSummary::zero();
 /// command reports it with the result, and the record may change after the boot (a SELECT).
 pub use dkrt_abi::state::NAME_LEN;
 
-/// The file name of each index in the selection record (NUL padded): the name of a row that has no entry.
-unsafe fn heads() -> [[u8; NAME_LEN]; BOOT_ROWS] {
-    let mut out = [[0u8; NAME_LEN]; BOOT_ROWS];
+/// The file name of each path of the selection record's head (NUL padded): the name of a row that has no entry (a row past them has none).
+unsafe fn heads() -> [[u8; NAME_LEN]; SEL_V1_PATHS] {
+    let mut out = [[0u8; NAME_LEN]; SEL_V1_PATHS];
     let rec = &*addr_of!(REC);
     let mut k = 0;
-    while k < BOOT_ROWS && k < rec.paths.len() {
+    while k < rec.paths.len() {
         let mut row = BootRow::SELECTED;
         row.set_name(leaf_of(&rec.paths[k]));
         out[k] = *row.name();
@@ -50,7 +53,7 @@ unsafe fn heads() -> [[u8; NAME_LEN]; BOOT_ROWS] {
 }
 
 /// `LoadsView` over the modules' entries: the rows `LOADS` and `dkrt_boot_info` report. `heads` is `heads()`.
-unsafe fn view<'a>(heads: &'a [[u8; NAME_LEN]; BOOT_ROWS]) -> LoadsView<'a> {
+unsafe fn view<'a>(heads: &'a [[u8; NAME_LEN]; SEL_V1_PATHS]) -> LoadsView<'a> {
     let b = info();
     let mut rows: [Option<&'a BootRow>; BOOT_ROWS] = [None; BOOT_ROWS];
     let mut k = 0;
@@ -67,10 +70,16 @@ unsafe fn view<'a>(heads: &'a [[u8; NAME_LEN]; BOOT_ROWS]) -> LoadsView<'a> {
     }
 }
 
-/// The `LOADS` reply body (version 2) into `out` (`dkrt_abi::state::loads_len(BOOT_ROWS)` bytes): the bytes written.
+/// The `LOADS` reply body (version 2) into `out` (`dkrt_abi::state::loads_len(SEL_V1_PATHS)` bytes): the first `SEL_V1_PATHS` modules, the bytes written.
 pub unsafe fn loads_reply(out: &mut [u8]) -> usize {
     let heads = heads();
     dkrt_abi::state::loads_v2(&view(&heads), out)
+}
+
+/// The `LOADS` reply body (version 3) from module `start` into `out`: the page of as many modules as fit, the bytes written.
+pub unsafe fn loads_page(start: usize, out: &mut [u8]) -> usize {
+    let heads = heads();
+    dkrt_abi::state::loads_v3(&view(&heads), start, out)
 }
 
 /// The load status of each index of the selection (`LoadsView`'s rows).
@@ -308,14 +317,17 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     // goes live now and its DSP part follows over the UI-loop passes (`LOADING` in the report until then).
     // a selection longer than the record holds has its rest in a tail file: read it for the length of the load, so that what this boot cannot load is logged
     let selection = BootSelection::load(&r);
+    // the modules this boot loads: every path of the selection (the head record's and the tail's), up to the rows of the boot info
+    let paths = selection.paths();
+    b.count = paths.count() as u32;
     // the header table of every file of the selection, before the first load (reads the files; the staging buffer is free): the plan reads them
-    env.read_tables(&r);
+    env.read_tables(&r, &paths);
     // the providers for the hard needs the runtime does not meet, searched on the card from the header tables that read gave
-    env.find_providers(r.count as usize);
+    env.find_providers(paths.count());
     // the package manager orders the selection and the services it needs by the package graph, refuses what the graph or the rules of the core refuse, loads the rest (services
     // first), reports each module in selection order and the providers in the log
-    env.load(&r);
-    selection.log((r.count as usize).min(BOOT_ROWS));
+    env.load(&r, &paths);
+    selection.log(paths.count());
     selection.release();
     // the load loop is over: an index of the selection with no entry by now did not get one (`LoadsView`)
     b.settled = 1;

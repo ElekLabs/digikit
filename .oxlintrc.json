@@ -25,6 +25,12 @@
   },
   "overrides": [
     {
+      "files": ["apps/desktop/ui/src/**/*.{ts,tsx}", "packages/workbench-core/{src,ui}/**/*.{ts,tsx}"],
+      "rules": {
+        "eslint/no-console": ["error"]
+      }
+    },
+    {
       "files": ["apps/desktop/ui/**/*.{ts,tsx}"],
       "rules": {
         "eslint/no-restricted-imports": [
@@ -191,8 +197,16 @@
           {
             "patterns": [
               {
-                "group": ["**", "!@digi/module-ui", "!solid-js", "!solid-js/**", "!./**", "./**/../**"],
-                "message": "A module page imports only @digi/module-ui, solid-js and files inside its own workbench folder (./ paths, never ../)."
+                "group": [
+                  "**",
+                  "!@digi/module-ui",
+                  "!@digi/module-ui/ui",
+                  "!solid-js",
+                  "!solid-js/**",
+                  "!./**",
+                  "./**/../**"
+                ],
+                "message": "A module page imports only @digi/module-ui (and @digi/module-ui/ui), solid-js and files inside its own workbench folder (./ paths, never ../)."
               }
             ]
           }

@@ -794,6 +794,7 @@ Preparation on the device: INPUT FROM is USB or MIDI+USB and RECEIVE NOTES and R
 | `midi.nrpn` | `track`, `param` or `nrpn = [msb, lsb]`, `value` (0 to 127, mapped onto the whole 14-bit range: 0 is 0, 127 is 16383) or `value14` (0 to 16383) |
 | `midi.start`, `midi.stop` | none |
 | `key`, `turn` | `key` (name or code), `hold_ms`; `encoder`, `by` (remote module) |
+| `set-param` | `track`, `encoder`, one of `word` (Sound word, 0 to 255) or `watch` (a name of the device's `[parameter_watches]` on the firmware), `shift` (default 8), `value`: turns the encoder and reads the word back through the parameter observer until `raw >> shift` is `value` (`ParamSetter`, the closed loop of the audition `set-send`; exact where `turn` depends on the encoder's acceleration). It does not navigate: a `key` step before it puts the panel on the encoder's page. Needs the remote module and the debug module; `wb calibrate` only (the Profile pane has no panel and skips the case) |
 | `setup` | one of `machine = TYPE or module id`, `filter = TYPE`, `effect = module id`. Machine and filter take `track`. Effects take optional `route`. The runner calls the rig's setter (`trackSetup` of dk-session: the SETUP command of the debug module, awaited on its SETUP_DONE event; `track` is 1 to 16). A machine given as a module id is the first machine type the runtime reports for that module (`MODULES`), read when the step plays; `module#n` is its n-th (counted from 1, in the order of the module's `[[machine]]` entries). An effect step checks the running route and dispatch row through MODULES. A rig without the debug log skips the case. The request is repeated while the module answers E_STATE (its track watch has no baseline yet, about 2 s after a boot) |
 | `wait` | one of `ms` (emulated time on the emulator, wall time on a device), `event = KIND` with optional `match = { field = value }` and `within_ms` (the runtime log, `RuntimeEvents.until`), `drained = true` (a target that tells) |
 | `shot` | `name` (a target with a screenshot; `wb` has none yet: the case is skipped) |
@@ -864,7 +865,7 @@ The workbench runs the same code from the Calibration tab of the right-hand colu
 
 ## Module cost
 
-`mise run module:cost -- <author/name> [--device ID] [--emu | --run-dir DIR] [--out DIR] [--json]` tells a module author what one voice of a machine (or the one effect) costs. It runs the existing tools and joins their numbers: the producers are `rig_profile.ts` ([SHARC-only rig](../packages/sharc-rig/README.md), no emulator) and the module's own calibration case (`calibration.toml` and `devices/calibration/steps/play-module-machine.toml`, played by `wb profile calibrate run --emu --emu-window`). `--device` is a device of `devices/*.toml` that runs the runtime (default: the first). The code is `packages/workbench-core/src/profile/module-cost.ts` (the decisions) and `tools/devtools/module_cost.ts` (the runs and the print).
+`mise run module:cost -- <author/name> [--device ID] [--emu | --run-dir DIR] [--profile FILE] [--out DIR] [--json]` tells a module author what one voice of a machine (or the one effect) costs. It runs the existing tools and joins their numbers: the producers are `rig_profile.ts` ([SHARC-only rig](../packages/sharc-rig/README.md), no emulator) and the module's own calibration case (`calibration.toml` and `devices/calibration/steps/play-module-machine.toml`, played by `wb profile calibrate run --emu --emu-window`). `--device` is a device of `devices/*.toml` that runs the runtime (default: the first). The code is `packages/workbench-core/src/profile/module-cost.ts` (the decisions) and `tools/devtools/module_cost.ts` (the runs and the print).
 
 ```bash
 # `mise run module:cost` first builds apps/web/public/{patchkit,dkprof}.wasm and packs the services (dist/modules/<device>/*.dks)
@@ -875,6 +876,8 @@ mise run module:cost -- digikit/pluck --device dt2 --run-dir out/runs/module-cos
 ```
 
 `--emu` builds the daemon with the `sharc-profile` feature (`uv run python -m tools.devtools.verify_build profile-daemon --device dt2`: the daemon launcher `native_emu --daemon --sharc-profile`, its own cargo target dir, so the first build is cold), starts it with `dk:dev` on a card with the debug module and the module, runs the calibration case and stops it. The output and `module-cost.json` (`emulator.core`) name the core library it ran on (PGO or plain, and its store key): the plain one is used when no fresh PGO profile exists, so a plain-core number is never a PGO one (the daemon of `--run-dir` is not known: `core` is null). A failed build stops the run with the cargo error; there is no fallback to a daemon without the feature. `--run-dir DIR` is the run directory of a daemon you started: built with the `sharc-profile` feature and with the debug module on its card (`mise run dk:dev -- digikit/debug,<module> --device dt2` starts one with the `DIGI_EMUD_<DEV>` of your build; its run directory is in the report). The calibration run packs the modules it installs itself (`patchkit pack` into `<out>/calibration/library/`, the debug module included), so the desktop app's `out/modules` is not read: a file there from an older packer cannot refuse the load (E_CONTRACT, result -48). The default run directory `out/native/run` is never used implicitly (it is the workbench's). Without `--run-dir` only the rig part runs.
+
+`--profile FILE` (with `--emu` or `--run-dir`) runs every case of that calibration profile instead of the module's own case and prints the emulator part once per case (`emulator.cases` in the JSON); the rig part stays the module's first conformance case. The probe fixture uses it: `mise run module:cost -- test/sharc-shapes --device dt2 --emu --profile tests/fixtures/modules/sharc-shapes/calibration.profile.toml`.
 
 Output (the numbers of a run are in the finding of the day; the layout is stable):
 
@@ -914,6 +917,19 @@ What each number is:
 - **Host cost**: not measured in this version. The daemon status reports no DSP-thread host instruction count (`dsp_thread_insns_per_audio_s` exists in `coupled-run` only), and host time under `sharc.profile` is inflated by its per-pc counting, so it says nothing about the module. It needs that counter in the daemon status.
 
 Missing for later: the DSP-thread host instruction counter in the daemon status (the host cost), a tier tag per pc row in `sharc.profile`, several voices, FX routing and verdicts.
+
+## SHARC shapes
+
+`test/sharc-shapes` (`tests/fixtures/modules/sharc-shapes`) is one machine, `probe`, that runs one SHARC+ instruction or loop shape per value of its PROBE parameter (0 to 13; the list and the instruction forms they stand for are the header of `src/dsp/sharc_shapes.s`). Each shape is a routine with its own symbol, a fixed amount of work per block and an output that depends on it, so a profile of a run with one value says what that shape costs: the rig counts its instructions, the emulator adds what the fast tier did with it (the `emu.sharc.tier*` annotations of the profile file, section "Annotation series"), a device gives its cycles. The module is the same on all three; the value is chosen at run time, so no rebuild switches the shape. `tests/shapes.rig.test.ts` checks every shape's output against a model on both devices.
+
+```bash
+# the rig, per shape (a second each; the word is the value times 256, so probe 6 is 1536)
+node tools/devtools/rig_profile.ts test/sharc-shapes --device dn2 --param probe=1536 --out out/runs/shapes/dn2-simd
+# the same module on the emulator or a device, one case per probe (the profile of the fixture; set-param sets PROBE exactly):
+node tools/devtools/wb.mjs --emu profile calibrate run --profile tests/fixtures/modules/sharc-shapes/calibration.profile.toml   # a device: --port NAME instead of --emu
+```
+
+`rig_profile.ts --param ID=WORD` (machines, repeatable) sets a parameter word after the case's own words in every block: any machine whose parameter picks what it runs is profiled once per value. On the emulator or a device the profile `tests/fixtures/modules/sharc-shapes/calibration.profile.toml` has one case per value: `devices/calibration/steps/play-module-param.toml` puts the machine on a track, opens the SRC page and sets PROBE (Sound word 26, value `raw >> 8`) with `set-param`, then holds a note. The numbers per probe are in [192](findings/192-sharc-probe-shapes.md).
 
 ## Render and compare audio from the CLI
 

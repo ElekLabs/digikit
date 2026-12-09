@@ -420,6 +420,8 @@ struct FormatLayout {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FormatLimits {
+    sel_v1_paths: u32,
+    service_record_base: u32,
     dkm_header: u32,
     dsp_header: u32,
     max_relocs: u32,
@@ -491,13 +493,12 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("DSP_SLOT_WORDS", sdk.dsp.slots.words),
         ("MAX_VOICES", sdk.limits.max.machine_rows as u32),
         ("MAX_FX", sdk.limits.max.fx_slots as u32),
-        // One value (`[limits.max] modules`), four meanings: each name says what it counts.
-        ("SEL_V1_PATHS", sdk.limits.max.modules as u32),
+        ("SEL_V1_PATHS", f.sel_v1_paths),
+        ("SERVICE_RECORD_BASE", f.service_record_base),
         // The paths a saved selection holds in all: the first `SEL_V1_PATHS` in the head record, the rest in a tail file.
         ("SEL_CEIL", sdk.limits.max.selection_paths as u32),
         ("BOOT_ROWS", sdk.limits.max.modules as u32),
         ("REC_CEIL", sdk.limits.max.modules as u32),
-        ("SERVICE_RECORD_BASE", sdk.limits.max.modules as u32),
         ("MAX_MACHINE_TYPES", sdk.limits.max.machine_types as u32),
         ("MAX_MACHINE_PAGES", sdk.limits.max.machine_pages as u32),
         (
@@ -1241,10 +1242,10 @@ fn parse(text: &str) -> Result<Sdk> {
         let n = &c.name;
         if !matches!(
             c.limit_kind.as_str(),
-            "format" | "physical" | "budget" | "slots"
+            "format" | "physical" | "budget" | "slots" | "internal"
         ) {
             return Err(err!(
-                "{SOURCE}: core pool {n}: `limit_kind` is format, physical, budget or slots"
+                "{SOURCE}: core pool {n}: `limit_kind` is format, physical, budget, slots or internal"
             ));
         }
         if c.label.as_deref().is_some_and(|l| {
@@ -1630,11 +1631,12 @@ fn py_status(s: &mut String, name: &str, st: &Status) {
 }
 
 /// The limit kinds of a pool, by name: the one list the Python and TypeScript tables are written from.
-const LIMIT_KINDS: [(&str, u8); 4] = [
+const LIMIT_KINDS: [(&str, u8); 5] = [
     ("FORMAT", dkheader::limit_kind::FORMAT),
     ("PHYSICAL", dkheader::limit_kind::PHYSICAL),
     ("BUDGET", dkheader::limit_kind::BUDGET),
     ("SLOTS", dkheader::limit_kind::SLOTS),
+    ("INTERNAL", dkheader::limit_kind::INTERNAL),
 ];
 
 /// `tools/device/dkproto.py`: the protocol numbers and the status texts.
@@ -3614,8 +3616,10 @@ pub(crate) struct AbiInputs {
     pub(crate) uses_pools: Vec<(String, u32, u32)>,
     /// (name, code, text) of `[load.state]` in code order.
     pub(crate) states: Vec<(String, u8, String)>,
-    /// `[limits.max] modules`: the saved selection's v1 paths, the boot rows and the module record ceiling.
+    /// `[limits.max] modules`: the boot rows and the module record ceiling.
     pub(crate) modules: u64,
+    /// `[limits.format] sel_v1_paths`: the paths of the selection's head record.
+    pub(crate) sel_v1_paths: u64,
     /// `[limits.max] selection_paths`: the paths a saved selection holds in all (`SEL_CEIL`).
     pub(crate) selection_paths: u64,
     pub(crate) provider_max: u64,
@@ -3664,6 +3668,7 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
             v
         },
         modules: sdk.limits.max.modules,
+        sel_v1_paths: sdk.limits.format.sel_v1_paths as u64,
         selection_paths: sdk.limits.max.selection_paths,
         provider_max: sdk.limits.format.provider_max as u64,
     })
@@ -3863,6 +3868,7 @@ fn limit_kind_number(name: &str) -> u8 {
         "format" => dkheader::limit_kind::FORMAT,
         "physical" => dkheader::limit_kind::PHYSICAL,
         "slots" => dkheader::limit_kind::SLOTS,
+        "internal" => dkheader::limit_kind::INTERNAL,
         _ => dkheader::limit_kind::BUDGET,
     }
 }

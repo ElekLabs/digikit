@@ -43,6 +43,8 @@ const fn svc_abi() -> u32 {
         size_of::<crate::keys::KeysCopy>(),
         size_of::<SettingsOverlay>(),
         size_of::<crate::table_info::TableInfo>(),
+        // `Describe::table_check` takes the module records in use as a `RecordMask` (a pointer, no longer a `u32`): a file built before it is refused.
+        size_of::<crate::record_mask::RecordMask>(),
     ];
     let mut h = crate::gen_svc_abi::FILES_HASH;
     let mut i = 0;

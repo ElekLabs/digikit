@@ -23,6 +23,7 @@ mod live;
 mod load;
 mod load_scratch;
 mod manager_assembly_tests;
+mod many_modules;
 mod module_records;
 mod park_tests;
 mod patch_assembly_tests;
@@ -45,6 +46,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub(super) unsafe fn load_provider(&mut self, path: *const u8, j: usize) -> i32 {
         self.load_file(path, Slot::Provider(PROVIDER_BASE + j))
     }
+}
+
+/// The selection indices a row of flags marks, in order.
+fn set_of(flags: [bool; BOOT_ROWS]) -> Vec<usize> {
+    (0..BOOT_ROWS).filter(|&k| flags[k]).collect()
 }
 
 /// The package manager over `l` with the records `active` taken as up, as `lifecycle::test_up` does for the cleanup tests (the single-record steps loaded them): the live job's steps
@@ -827,7 +833,7 @@ unsafe fn boot_selection(
     *crate::boot::info() = dkrt_abi::resident::BootSummary::zero();
     crate::boot::info().count = paths.len() as u32;
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(l as *mut Fake));
-    rt.boot(&rec);
+    rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
     rt
 }
 

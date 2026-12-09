@@ -2,6 +2,7 @@
 //! lifecycle of the device. `RealBootEnv` is the device's; a host test gives the same steps over a fake card and its own loader (`loader/tests/host_boot_env.rs`).
 
 use crate::platform::RealPlatform;
+use dkrt_abi::boot_paths::BootPaths;
 use crate::fault;
 use crate::level::PackageStatus;
 use crate::hooks;
@@ -41,12 +42,12 @@ pub(crate) trait BootEnv {
     unsafe fn abandon_package(&self);
     /// A safe boot: the installer writes nothing.
     unsafe fn set_safe(&self);
-    /// Read the file of each selected module and keep its header table for the boot's graph.
-    unsafe fn read_tables(&self, rec: &Record);
+    /// Read the file of each selected module and keep its header table for the boot's graph. `rec` is the head record, `selection` the paths of the whole selection (past the head's too).
+    unsafe fn read_tables(&self, rec: &Record, selection: &BootPaths);
     /// Search the card for the providers the selection `count` modules long needs, from the kept tables.
     unsafe fn find_providers(&self, count: usize);
     /// The package manager's load of the selection.
-    unsafe fn load(&self, rec: &Record);
+    unsafe fn load(&self, rec: &Record, selection: &BootPaths);
 }
 
 /// The device's boot: the real platform, the loader and the lifecycle of the image. `placed` is stage 1's result for `start_package`: the entry of the package and the
@@ -112,14 +113,14 @@ impl BootEnv for RealBootEnv {
     unsafe fn set_safe(&self) {
         hooks::boot_safe()
     }
-    unsafe fn read_tables(&self, rec: &Record) {
-        hooks::boot_read_tables(rec)
+    unsafe fn read_tables(&self, rec: &Record, selection: &BootPaths) {
+        hooks::boot_read_tables(rec, selection)
     }
     unsafe fn find_providers(&self, count: usize) {
         hooks::boot_find_providers(count)
     }
-    unsafe fn load(&self, rec: &Record) {
-        hooks::boot_load(rec)
+    unsafe fn load(&self, rec: &Record, selection: &BootPaths) {
+        hooks::boot_load(rec, selection)
     }
 }
 

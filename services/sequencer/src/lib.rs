@@ -1,4 +1,4 @@
-//! `sequencer` service: the step sequencer's trig pipeline, reached through the core site relay (docs/plans/sequencer.md, docs/plans/site-relay.md, finding 191).
+//! `sequencer` service: the step sequencer's trig pipeline, reached through the core site relay (docs/plans/sequencer.md, docs/plans/site-relay.md, finding 193).
 //!
 //! A neutral crate, loaded as the service file `dks/` makes of it. The one firmware site is the call of the audio-track trig builder, which runs in the per-tick interrupt: the relay
 //! stub saves the registers and calls the hook of the file with a [`dkrt_abi::site_frame::SiteFrame`]. Owners, each with private state:

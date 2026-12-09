@@ -296,4 +296,4 @@ name = "cf.rtos.level7.edma_intr"
 devices = ["dt2", "dn2"]
 status = "open"
 mark = "O"
-doc = "EDMA_INTR, INTC1 ICR40 set to level 7 at 0x400d346e on DT2 1.17 (0x400d56c6 and 0x400d5996 on DN2 1.12; finding 135 Q4). Slot 0x2a0 keeps the default exception handler 0x40001252: the only installer of a handler into it (FUN_400d34a2 on DT2, FUN_400d597a on DN2) has no callers (finding 191 section 12) [D]. Static only: read the slot on the emulator after boot, then close the entry with the default handler as `handler` [O]. Syntakt's level-7 sources are in finding 191 section 12 and not yet entered here [O]."
+doc = "EDMA_INTR, INTC1 ICR40 set to level 7 at 0x400d346e on DT2 1.17 (0x400d56c6 and 0x400d5996 on DN2 1.12; finding 135 Q4). Slot 0x2a0 keeps the default exception handler 0x40001252: the only installer of a handler into it (FUN_400d34a2 on DT2, FUN_400d597a on DN2) has no callers (finding 193 section 12) [D]. Static only: read the slot on the emulator after boot, then close the entry with the default handler as `handler` [O]. Syntakt's level-7 sources are in finding 193 section 12 and not yet entered here [O]."

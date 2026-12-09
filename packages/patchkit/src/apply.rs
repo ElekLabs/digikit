@@ -95,13 +95,20 @@ impl Plan {
     /// True when the image lengthens the DSPI2 wire beyond the stock reply record (`cf.link.hook.boot_wire_size`, the sample pool's 16-byte
     /// extension, 0xabc to 0xacc). The extra bytes are the DSP's own answer, so a stand-in that runs no DSP cannot give them.
     pub fn dsp_wire_widened(&self) -> bool {
-        self.hooks.iter().any(|h| {
-            h.hook
-                .as_deref()
-                .is_some_and(|n| n.ends_with("hook.boot_wire_size"))
-        })
+        writes_widen_dsp_wire(&self.writes)
     }
 }
+
+/// Whether the writes retarget the boot-only size getter of the DSPI2 transfer. A retarget hook is lowered to a `retarget` op that
+/// records only a write (`retarget <site>+<offset>`), never a `Plan::hooks` entry, so the hook's name is not in the plan: its site is.
+fn writes_widen_dsp_wire(writes: &[PlanWrite]) -> bool {
+    writes.iter().any(|w| {
+        w.cpu == CF && w.what.starts_with("retarget ") && w.what.contains(".site.boot_wire_size")
+    })
+}
+
+#[cfg(test)]
+mod tests;
 
 /// One entry of the image's info table (`prim::build_info_table`): `kind` is `prim::INFO_KIND_SLOT` or `prim::INFO_KIND_DATA`; `words` are up to
 /// `INFO_WORDS` big endian words at `addr` of a data entry (read from the placed object that holds it; empty when no placed object does).

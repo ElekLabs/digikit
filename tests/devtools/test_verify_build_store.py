@@ -137,3 +137,16 @@ def test_referenced_keys_reads_daemons_json_of_each_worktree(tmp_path: Path) -> 
     without.mkdir()
     keys = verify_build.referenced_keys(device_dir, [with_file, broken, without])
     assert keys == {"kA"}
+
+
+def test_stale_key_files_keeps_produced_devices_only():
+    present = [
+        "daemon-test-alpha.key",
+        "daemon-guest-alpha.key",
+        "daemon-test-beta.key",
+        "daemon-guest-beta.key",
+    ]
+    assert verify_build.stale_key_files(present, {"alpha"}) == [
+        "daemon-test-beta.key",
+        "daemon-guest-beta.key",
+    ]

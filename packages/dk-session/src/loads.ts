@@ -47,12 +47,29 @@ function impliedState(result: number): ModuleStateName {
 
 /** Read the body of a LOADS reply (version 1 or 2). */
 export function parseLoads(b: Uint8Array): ModuleState[] {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const version = b[0];
   if (version !== 1 && version !== 2) throw new Error(`LOADS: unknown version ${version}`);
   const entry = version === 2 ? ENTRY_V2 : ENTRY_V1;
   const n = b[1]!;
   if (b.length < 2 + entry * n) throw new Error('LOADS: short reply');
+  return readEntries(b, 2, n, 0, version === 2);
+}
+
+/** The head of a version 3 reply: `u8 version, u8 total, u8 start, u8 n`. */
+const PAGED_HEAD = 4;
+
+/** Read the body of a version 3 LOADS reply (capability PAGED_LISTS): the modules of this page, numbered from its `start`, and how many the selection has. */
+export function parseLoadsPage(b: Uint8Array): { total: number; start: number; states: ModuleState[] } {
+  if (b[0] !== 3) throw new Error(`LOADS: unknown version ${b[0]}`);
+  const [total, start, n] = [b[1]!, b[2]!, b[3]!];
+  if (b.length < PAGED_HEAD + ENTRY_V2 * n) throw new Error('LOADS: short reply');
+  return { total, start, states: readEntries(b, PAGED_HEAD, n, start, true) };
+}
+
+/** `n` entries from byte `from`, selection index `first` on; the version 2 layout has the state and the detail words, version 1 neither. */
+function readEntries(b: Uint8Array, from: number, n: number, first: number, v2: boolean): ModuleState[] {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const entry = v2 ? ENTRY_V2 : ENTRY_V1;
   const str = (at: number, len: number) => {
     let out = '';
     for (let i = 0; i < len && b[at + i]; i++) out += String.fromCharCode(b[at + i]!);
@@ -60,12 +77,12 @@ export function parseLoads(b: Uint8Array): ModuleState[] {
   };
   const out: ModuleState[] = [];
   for (let i = 0; i < n; i++) {
-    const at = 2 + entry * i;
+    const at = from + entry * i;
     const result = v.getInt32(at);
     let state: ModuleStateName;
     let detail: [number, number] = [0, 0];
     let rest = at + 8;
-    if (version === 2) {
+    if (v2) {
       const named = LOAD_STATE.find(([code]) => code === b[at + 4])?.[1] as ModuleStateName | undefined;
       if (!named) throw new Error(`LOADS: unknown state ${b[at + 4]}`);
       state = named;
@@ -76,7 +93,7 @@ export function parseLoads(b: Uint8Array): ModuleState[] {
       rest = at + 4;
     }
     const needs = str(rest, 12);
-    out.push({ index: i, name: str(rest + 12, 28), state, result, detail, ...(needs ? { needs } : {}) });
+    out.push({ index: first + i, name: str(rest + 12, 28), state, result, detail, ...(needs ? { needs } : {}) });
   }
   return out;
 }

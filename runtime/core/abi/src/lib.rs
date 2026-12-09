@@ -22,6 +22,7 @@
 extern crate std;
 
 pub mod boot_path;
+pub mod boot_paths;
 pub mod command;
 pub mod core_api;
 pub mod core_imports;
@@ -48,6 +49,7 @@ pub mod plan;
 pub mod platform;
 pub mod profiles;
 pub mod provider;
+pub mod record_mask;
 pub mod regcheck;
 pub mod registry;
 pub mod resident;

@@ -215,7 +215,7 @@ context = "task"
 users = ["core/services/project"]
 doc = "Before the rts of the paste: when D0.b is nonzero it records the destination slot D6 as pasted over (a paste that did not reach the card write records nothing). The routine saves D1, A0, A1 and the flags and keeps D0 and D6."
 
-# The relay's task-context test site (docs/plans/site-relay.md 3.12 "Contexts", finding 191 "Relay test sites"): the entry of the `Project::updateMirror` job body on the BgWorker.
+# The relay's task-context test site (docs/plans/site-relay.md 3.12 "Contexts", finding 193 "Relay test sites"): the entry of the `Project::updateMirror` job body on the BgWorker.
 [[site]]
 name = "cf.project.site.update_mirror.entry"
 cpu = "cf"

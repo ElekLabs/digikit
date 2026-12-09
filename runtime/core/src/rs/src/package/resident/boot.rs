@@ -17,11 +17,17 @@ pub(crate) fn selected() -> u32 {
     info().count
 }
 
-/// The `LOADS` reply body (version 2) into `out` (`dkrt_abi::state::loads_len(BOOT_ROWS)` bytes): the bytes written.
+/// The `LOADS` reply body (version 2) into `out` (`dkrt_abi::state::loads_len(SEL_V1_PATHS)` bytes): the bytes written.
 #[inline(always)]
 pub(crate) unsafe fn loads(out: &mut [u8]) -> usize {
-    debug_assert!(out.len() >= dkrt_abi::state::loads_len(BOOT_ROWS));
+    debug_assert!(out.len() >= dkrt_abi::state::loads_len(dkrt_sdk::SEL_V1_PATHS));
     (table().boot.loads)(out.as_mut_ptr()) as usize
+}
+
+/// The `LOADS` reply body (version 3) from module `start` into `out`: the page of as many modules as fit, the bytes written.
+#[inline(always)]
+pub(crate) unsafe fn loads_page(start: usize, out: &mut [u8]) -> usize {
+    (table().boot.loads_page)(start as u32, out.as_mut_ptr(), out.len() as u32) as usize
 }
 
 /// The index a live job loads the file at `path` into.

@@ -9,20 +9,20 @@ type WorkbenchEmulatorOptions = Omit<
   'emu' | 'runtime' | 'signal' | 'stopSession'
 > & {
   host: Pick<Host, 'emu' | 'rpc'>;
-  actions: Pick<ReturnType<typeof createEmulatorActions>, 'registerReloadWithRuntime' | 'registerFlashUi'>;
+  actions: Pick<ReturnType<typeof createEmulatorActions>, 'registerFlashUi'>;
   pollAudio: () => Promise<void>;
   pollHealth: () => Promise<void>;
 };
 
-/** Connect the native session and firmware commands under the Workbench's Solid owner. */
+/**
+ * Connect the native session and firmware under the Workbench's Solid owner. The session starts with `start(handlers)` once the workspace that
+ * handles the app's start and the file watcher exists: firmware itself knows no workspace.
+ */
 export function createWorkbenchEmulator(options: WorkbenchEmulatorOptions) {
   const { host, actions, pollAudio, pollHealth, ...firmwareOptions } = options;
-  // Native startup and the polls run on mount, once both owners have been constructed.
   const session = createEmulatorSession({
     host,
     update: (event) => firmware.update(event),
-    applyLaunch: (launch) => firmware.applyLaunch(launch),
-    pollSource: () => firmware.pollSource(),
     pollAudio,
     pollHealth,
   });
@@ -33,7 +33,6 @@ export function createWorkbenchEmulator(options: WorkbenchEmulatorOptions) {
     stopSession: session.stopSession,
     signal: session.signal,
   });
-  onCleanup(actions.registerReloadWithRuntime(firmware.reloadWithRuntime));
   onCleanup(actions.registerFlashUi(firmware));
   return { ...session, firmware };
 }

@@ -3814,7 +3814,7 @@
   },
   {
    "align": 2,
-   "hex": "f01fae6c",
+   "hex": "cf051f24",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -4667,7 +4667,7 @@
    "size": 24
   }
  ],
- "source_sha256": "ee26d546eacc1a392e7ab3e2306ee82a5c846f2c4840abc46cc0abae92093000",
+ "source_sha256": "0106cdf6cfcb709bb2d5a985ca8a1b8030c74e1a9dea27f87e7bd25ed9d310d6",
  "symbols": [
   {
    "global": false,
@@ -6077,7 +6077,7 @@
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_service_query_v1 dk_shortcuts_bind dk_shortcuts_key dk_shortcuts_open dk_svc_abi",
   "instructions_redecoded": "5879",
-  "isa_check": "9d3a87d27142e7d6139ec374f05e31a41aa9cd7b0d6ccaf704819a3928676766",
+  "isa_check": "179a333c86a13b005a5a4e04aa9b557243c8163396584537aecdd10082b3d34a",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

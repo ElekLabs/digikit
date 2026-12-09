@@ -55,4 +55,9 @@ pub(super) static FNS: Group<ExportFns> = Group::new(ExportFns {
     ui_core_handle,
     ui_stock_row,
     heap_refresh: crate::health::dkrt_heap_refresh,
+    selection_count: crate::api::dkrt_selection_count,
+    selection_path: crate::api::dkrt_selection_path,
+    selection_begin: crate::api::dkrt_selection_begin,
+    selection_add: crate::api::dkrt_selection_add,
+    selection_commit: crate::api::dkrt_selection_commit,
 });

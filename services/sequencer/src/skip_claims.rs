@@ -4,10 +4,10 @@
 //! releases it (`Provider::detach`), so a module never leaves a track silent behind it. The mask the
 //! interrupt reads is the union of every claim (a track is skipped while any consumer holds it): the one combining rule of the Silence stage.
 use dkrt_abi::provider::Status;
-use dkrt_sdk::{E_CONTRACT, E_DECL_FULL};
+use dkrt_sdk::{E_CONTRACT, E_DECL_FULL, REC_CEIL};
 
-/// Consumers that can hold claims at once.
-pub const HOLDERS: usize = 8;
+/// Consumers that can hold claims at once: one row for each module record, so no module meets a full table.
+pub const HOLDERS: usize = REC_CEIL;
 
 #[derive(Clone, Copy)]
 struct Claim {

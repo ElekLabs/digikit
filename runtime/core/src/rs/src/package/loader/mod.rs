@@ -23,6 +23,7 @@ use dkrt_abi::module::{Module, LOG_NAME, PROVIDER_IDX};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::Verdict;
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::version::version_satisfies;
 use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_sdk::*;
@@ -267,7 +268,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// (`package_attach`): set for the duration of `package_start`.
     split_apply: bool,
     processors: [processor::Job; REC_CEIL],
-    processor_work: u32,
+    processor_work: RecordMask,
 }
 
 /// Bits of `Loader::torn`.
@@ -423,7 +424,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             drain_at: [None; records::REC_MAX],
             split_apply: false,
             processors: [processor::Job::FREE; REC_CEIL],
-            processor_work: 0,
+            processor_work: RecordMask::EMPTY,
         }
     }
 

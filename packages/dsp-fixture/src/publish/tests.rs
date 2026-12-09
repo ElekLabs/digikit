@@ -67,3 +67,42 @@ fn a_reserved_run_publishes_without_a_fixture() {
             .is_err()
     );
 }
+
+fn lane_with_runs() -> (tempfile::TempDir, tempfile::TempDir, Fixtures) {
+    let main = tempfile::tempdir().unwrap();
+    fs::create_dir_all(main.path().join("out/runs")).unwrap();
+    let lane = tempfile::tempdir().unwrap();
+    for dir in ["ports", "modules"] {
+        fs::create_dir(lane.path().join(dir)).unwrap();
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(main.path().join("out"), lane.path().join("out")).unwrap();
+    let fixtures = Fixtures::with_root(Some(lane.path().to_path_buf()));
+    (main, lane, fixtures)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lane_resolves_its_run_folders_through_the_out_link() {
+    let (main, _lane, fixtures) = lane_with_runs();
+    let info = fixtures
+        .reserve_run("acme/gain".into(), "dev-a".into())
+        .unwrap();
+    assert!(
+        info.folder
+            .starts_with(fs::canonicalize(main.path()).unwrap())
+    );
+    assert_eq!(fixtures.run_folder(&info.run).unwrap(), info.folder);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_run_name_cannot_lead_outside_the_runs_directory() {
+    let (main, _lane, fixtures) = lane_with_runs();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), main.path().join("out/runs/dsp-target-link"))
+        .unwrap();
+    assert!(fixtures.run_folder("dsp-target-link").is_err());
+    assert!(fixtures.run_folder("../x").is_err());
+    assert!(fixtures.run_folder("dsp-target-..").is_err());
+}

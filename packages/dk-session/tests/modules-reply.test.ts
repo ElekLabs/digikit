@@ -121,3 +121,29 @@ test('a record index past the services range is malformed', () => {
   body[18 + 62 * 2] = 200;
   assert.throws(() => decodeModulesPage(body, NEW_CAPS), DkError);
 });
+
+// The kinds form (capability PAGED_LISTS): a kind byte after every index, the index the record number, so a module past the eighth and the services (at the loader's record numbers)
+// come in one reply. tests/fixtures/protocol/modules-reply-kinds.json is written by the runtime's encoder test.
+test('the kinds form lists a module past the eighth and tells the services by their kind byte', () => {
+  const kinds = JSON.parse(
+    readFileSync(new URL('../../../tests/fixtures/protocol/modules-reply-kinds.json', import.meta.url), 'utf8'),
+  ) as { hex: string; total: number; modules: string[]; services: { index: number; name: string }[] };
+  const caps = NEW_CAPS | (1 << CAP.SERVICE_LIST) | (1 << CAP.PAGED_LISTS);
+  const page = decodeModulesPage(Uint8Array.from(Buffer.from(kinds.hex, 'hex')), caps, true);
+  assert.equal(page.total, kinds.total);
+  assert.deepEqual(
+    page.modules.map((m) => m.name),
+    kinds.modules,
+  );
+  assert.deepEqual(
+    page.modules.map((m) => m.index),
+    [0, 12],
+    'the record number, past the old form eight',
+  );
+  assert.deepEqual(
+    page.services.map((s) => [s.index, s.name]),
+    kinds.services.map((s) => [s.index, s.name]),
+  );
+  // the same bytes read as the old form are not a valid reply: the kind byte is not part of its layout
+  assert.throws(() => decodeModulesPage(Uint8Array.from(Buffer.from(kinds.hex, 'hex')), caps, false), DkError);
+});

@@ -16,6 +16,8 @@ pub const MAX_CONSUMERS: usize = REC_CEIL + PROVIDER_MAX;
 /// Most claims, a budget value (`CLAIM_MAX`): one row per (consumer, pool) pair that holds units. Far fewer than consumers times pools: a platform pool has one claimant, a
 /// service pool a few modules. A claim that finds no row is `ClaimError::Full`, never a lost claim.
 pub const MAX_CLAIMS: usize = CLAIM_MAX;
+// a module holds at least the arena row of its record: the table has rows for every record and more
+const _: () = assert!(MAX_CLAIMS >= 3 * REC_CEIL);
 
 mod claim;
 mod error;

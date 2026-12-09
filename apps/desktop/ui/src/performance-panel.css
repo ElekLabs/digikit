@@ -17,6 +17,22 @@
   align-content: start;
 }
 
+.performance-panel-metrics {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+/* the Metrics view: the readings of the target, in as many columns as fit (they were the inspector's Metrics tab) */
+.performance-panel .performance-metrics {
+  width: auto;
+  min-height: 0;
+  border-left: 0;
+  background: none;
+  overflow: auto;
+}
+.performance-metrics .metrics dl {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  column-gap: 20px;
+}
+
 .performance-panel-dsp,
 .performance-panel-saved-spans {
   grid-template-rows: auto auto minmax(0, 1fr);

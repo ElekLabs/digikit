@@ -9,6 +9,7 @@ import {
 } from '@digi/module-ui';
 import { For, Show, createSignal } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { ErrorLine } from '@digi/module-ui/ui';
 import { deviceQueryChannel } from '@digi/workbench-core/module-ui/device-queries.ts';
 import { createDeviceModuleChannel } from '@digi/workbench-core/module-ui/device-module-channel.ts';
 import { deviceSettingsChannel } from '@digi/workbench-core/module-ui/device-settings.ts';
@@ -59,11 +60,9 @@ function FilePanel(props: {
   };
   const refresh = () => reload() + cardRefresh();
   return (
-    <div class="transfer-page module-file-controls">
+    <div class="module-file-controls">
       <Show when={error()}>
-        <p class="err" role="alert">
-          {error()}
-        </p>
+        <ErrorLine message={error()} />
       </Show>
       <ModuleFilesArea
         ctx={ctx}

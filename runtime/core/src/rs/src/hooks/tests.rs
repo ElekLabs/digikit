@@ -71,9 +71,10 @@ fn with_no_package_every_hook_has_its_default() {
         // boot: nothing runs
         boot_safe();
         let rec = Record::empty();
-        boot_read_tables(&rec);
+        let selection = dkrt_abi::boot_paths::BootPaths::of_head(&rec);
+        boot_read_tables(&rec, &selection);
         boot_find_providers(3);
-        boot_load(&rec);
+        boot_load(&rec, &selection);
         // tick and mailbox
         tick(dkrt_abi::hooks::tick_phase::MODULES);
         assert_eq!(module_load(core::ptr::null()), E_BOOT_ONLY);

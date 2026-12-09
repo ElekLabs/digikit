@@ -1,7 +1,7 @@
-//! `TrigBuild`: one call of the audio-track trig builder, as the relay frame holds it (finding 191 section 3).
+//! `TrigBuild`: one call of the audio-track trig builder, as the relay frame holds it (finding 193 section 3).
 //!
 //! The builder is cdecl `Event *f(i32 track, void *pattern, void *ctx, i32 step, void *event_or_0, Time *out_time, Swing *out_swing)`. The relay site is the call in the
-//! per-track loop of the vector 121 handler (0x400d8200 in the firmware of finding 191), so the frame is the handler's, before the call pushes a return address. The handler pushed the seven arguments
+//! per-track loop of the vector 121 handler (0x400d8200 in the firmware of finding 193), so the frame is the handler's, before the call pushes a return address. The handler pushed the seven arguments
 //! last first, so the word at the site's stack pointer is the first one:
 //!
 //! | Word | Pushed by the handler | Argument |
@@ -29,7 +29,7 @@ pub struct TrigBuild {
 }
 
 impl TrigBuild {
-    /// What the builder returns for "no event": the trig is suppressed (a skip, a condition or a probability test the stock code makes; finding 191).
+    /// What the builder returns for "no event": the trig is suppressed (a skip, a condition or a probability test the stock code makes; finding 193).
     pub const NO_EVENT: u32 = 0;
 
     /// The call the frame holds: the site must be the handler's call of the builder.

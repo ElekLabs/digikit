@@ -54,9 +54,26 @@
       }
       .boot-error {
         margin: 1rem;
+        max-width: min(90vw, 80ch);
+        max-height: 50vh;
+        overflow: auto;
         white-space: pre-wrap;
         font: 14px monospace;
         color: #ff6b6b;
+      }
+      .boot-actions {
+        display: flex;
+        gap: 12px;
+      }
+      .boot-actions button {
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 14px;
+        color: var(--boot-ink);
+        background: transparent;
+        border: 1px solid var(--boot-ink);
+        border-radius: 4px;
+        cursor: pointer;
       }
     </style>
   </head>
@@ -67,6 +84,51 @@
         <span class="boot-mark">Starting…</span>
       </div>
     </div>
+    <script>
+      // Anything that goes wrong before the app mounts (a module that fails to load or throws at import, a start that rejects) replaces
+      // "Starting…" with its message. The app calls window.dkBootDone() once it has mounted: after that its own Log and notices take over.
+      (() => {
+        const show = (event) => {
+          const reason = event.reason ?? event.error;
+          // a failed <script> load is an error event on the element, with no error object
+          const text =
+            reason instanceof Error
+              ? (reason.stack ?? reason.message)
+              : reason !== undefined
+                ? String(reason)
+                : event.target?.src
+                  ? 'Could not load ' + event.target.src
+                  : (event.message ?? 'Unknown error');
+          const mark = document.querySelector('.boot-mark');
+          if (!mark) return;
+          const pre = document.createElement('pre');
+          pre.className = 'boot-error';
+          pre.setAttribute('role', 'alert');
+          pre.textContent = 'Workbench could not start.\n\n' + text;
+          const actions = document.createElement('div');
+          actions.className = 'boot-actions';
+          for (const [label, run] of [
+            ['Copy', () => navigator.clipboard?.writeText(pre.textContent)],
+            ['Reload', () => location.reload()],
+          ]) {
+            const button = document.createElement('button');
+            button.textContent = label;
+            button.onclick = run;
+            actions.append(button);
+          }
+          mark.replaceWith(pre, actions);
+          // one report is enough: the first error is the cause
+          stop();
+        };
+        const stop = () => {
+          removeEventListener('error', show, true);
+          removeEventListener('unhandledrejection', show);
+        };
+        addEventListener('error', show, true);
+        addEventListener('unhandledrejection', show);
+        window.dkBootDone = stop;
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

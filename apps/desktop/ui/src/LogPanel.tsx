@@ -1,7 +1,16 @@
-// The inside of the Log drawer: the header (Source, Errors only, Follow, the debug module state, Level, Save, Copy, Clear, Close) and the list. The dock around it (its height and
-// its handle) is in WorkbenchDrawer.tsx, and the preview puts it in a dock of its own. The rules are in log-core.ts, the runtime logs in log-follow.ts.
+// The Log instrument: the header (Source, Show, Follow, the debug module state, Level, Save, Copy, Clear, Close) and the list. The dock around it (its panes and
+// its handle) is Dock.tsx, and the preview puts it in a dock of its own. The rules are in log-core.ts, the runtime logs in log-follow.ts.
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
-import { copyText, filterEntries, formatTime, sourceMenu, type Origin } from './log-core';
+import {
+  copyText,
+  filterEntries,
+  formatTime,
+  isLogLevel,
+  levelMark,
+  SHOW_LEVELS,
+  sourceMenu,
+  type Origin,
+} from './log-core';
 import { saveLog as saveLogEntries } from './log-save';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { cardLogView } from './log-cardlog-core';
@@ -9,7 +18,7 @@ import { levelOrigin, levelsOff } from './log-level-core';
 import LogLevelMenu from './LogLevelMenu';
 import type { LogFollow } from './log-follow';
 import type { OriginStatus } from './log-follow-core';
-import type { LogReader } from './log-state';
+import type { LogReader } from './log';
 
 export interface LogPanelProps {
   host: Host;
@@ -19,18 +28,17 @@ export interface LogPanelProps {
   /** Something is there to follow: the emulator runs, the MIDI port was chosen. */
   emulatorRunning(): boolean;
   devicePort(): string | undefined;
-  /** The key that toggles the drawer, as the status bar shows it (⌘J, Ctrl+J). */
+  /** The key that toggles the dock, as the status bar shows it (⌘J, Ctrl+J). */
   toggleKey: string;
 }
 
-const NO_RUNTIME = 'The selected target has no digikit runtime';
+const NO_RUNTIME = 'The target has no digikit runtime.';
 const followable = (running: boolean, status: OriginStatus) =>
   running && status !== 'no-runtime' && status !== 'absent';
 
 export default function LogPanel(props: LogPanelProps) {
-  const { entries, followOn, setFollowOn, clear } = untrack(() => props.log);
+  const { entries, followOn, setFollowOn, clear, show, setShow } = untrack(() => props.log);
   const [logSource, setLogSource] = createSignal('all');
-  const [errorsOnly, setErrorsOnly] = createSignal(false);
   const [expanded, setExpanded] = createSignal<ReadonlySet<number>>(new Set<number>());
   const [note, setNote] = createSignal('');
   let logList: HTMLOListElement | undefined;
@@ -38,7 +46,7 @@ export default function LogPanel(props: LogPanelProps) {
   const timers: number[] = [];
   onCleanup(() => timers.forEach((t) => window.clearTimeout(t)));
 
-  const visibleLog = createMemo(() => filterEntries(entries(), { source: logSource(), errorsOnly: errorsOnly() }));
+  const visibleLog = createMemo(() => filterEntries(entries(), { source: logSource(), level: show() }));
   const live = (origin: Origin) =>
     origin === 'emulator'
       ? followable(props.emulatorRunning(), props.follow.status().emulator)
@@ -98,11 +106,9 @@ export default function LogPanel(props: LogPanelProps) {
   const debugTitle = () => {
     const origin = levelTarget();
     const on = debugState();
-    if (!origin) return 'Choose Emulator or Device in Source: the debug module is loaded on one of them';
-    if (on === undefined) return `The ${origin} has not reported whether the debug module is loaded`;
-    return on
-      ? `The debug module (digikit/debug) is loaded on the ${origin}: it keeps the log and answers the levels`
-      : `The debug module (digikit/debug) is not loaded on the ${origin}: only crash reports are available`;
+    if (!origin) return 'Choose Emulator or Device as Source to see the debug state.';
+    if (on === undefined) return `The ${origin} has not reported its debug state.`;
+    return on ? `Debug is on. The ${origin} keeps the log.` : `Debug is off. The ${origin} gives crash reports only.`;
   };
   // an origin that answers but has no debug module: the list says so
   const noDebugOrigin = () => {
@@ -175,22 +181,32 @@ export default function LogPanel(props: LogPanelProps) {
             )}
           </For>
         </select>
-        <button
-          type="button"
-          class="tb small"
-          classList={{ on: errorsOnly() }}
-          aria-pressed={errorsOnly()}
-          onClick={() => setErrorsOnly(!errorsOnly())}
+        <label
+          class="show-filter"
+          title="The least serious level of the app's entries to list. The card log has its own Level menu."
         >
-          Errors only
-        </button>
+          Show:{' '}
+          <select
+            aria-label="Show"
+            value={show()}
+            onChange={(e) => isLogLevel(e.currentTarget.value) && setShow(e.currentTarget.value)}
+          >
+            <For each={SHOW_LEVELS}>
+              {(o) => (
+                <option value={o.level} selected={o.level === show()}>
+                  {o.label}
+                </option>
+              )}
+            </For>
+          </select>
+        </label>
         <button
           type="button"
           class="tb small"
           classList={{ on: followOn() && canFollow() }}
           aria-pressed={followOn() && canFollow()}
           disabled={!canFollow()}
-          title={canFollow() ? 'Read the runtime log of the emulator and of the device on the MIDI port' : NO_RUNTIME}
+          title={canFollow() ? 'Read the runtime log of the emulator and the device.' : NO_RUNTIME}
           onClick={() => setFollowOn(!followOn())}
         >
           Follow
@@ -206,10 +222,10 @@ export default function LogPanel(props: LogPanelProps) {
             'dbg-unknown': debugState() === undefined,
           }}
           role="status"
-          aria-label={`Debug module: ${debugState() === undefined ? 'unknown' : debugState() ? 'loaded' : 'not loaded'}`}
+          aria-label={`Debug ${debugState() === undefined ? 'unknown' : debugState() ? 'on' : 'off'}`}
           title={debugTitle()}
         >
-          {debugState() === false ? 'Debug module: not loaded' : debugState() ? 'Debug module: loaded' : 'Debug module'}{' '}
+          {debugState() === false ? 'Debug off' : debugState() ? 'Debug on' : 'Debug'}{' '}
           <i class="debug-dot" aria-hidden="true" />
         </span>
         <button
@@ -231,7 +247,7 @@ export default function LogPanel(props: LogPanelProps) {
           type="button"
           class="tb small"
           disabled={visibleLog().length === 0}
-          title="Save the entries shown to a file (the format of dklog follow)"
+          title="Save the shown entries to a file."
           onClick={() => void saveLog()}
         >
           {note() === 'Saved' || note() === 'Save failed' ? note() : 'Save'}
@@ -240,7 +256,7 @@ export default function LogPanel(props: LogPanelProps) {
           type="button"
           class="tb small"
           disabled={visibleLog().length === 0}
-          title="Copy the entries shown, with their details"
+          title="Copy the shown entries with their details."
           onClick={() => void copyLog()}
         >
           {note() === 'Copied' ? 'Copied' : 'Copy'}
@@ -260,6 +276,7 @@ export default function LogPanel(props: LogPanelProps) {
           type="button"
           class="tb small"
           title={`Close the Log (${props.toggleKey})`}
+          data-shortcut="instruments"
           onClick={() => props.close()}
         >
           Close
@@ -274,7 +291,7 @@ export default function LogPanel(props: LogPanelProps) {
         }}
       >
         <Show when={noDebugOrigin()}>
-          <li class="empty notice">The debug module is not loaded: only crash reports are available.</li>
+          <li class="empty notice">Debug is off. Only crash reports show.</li>
         </Show>
         <For
           each={visibleLog()}
@@ -285,12 +302,14 @@ export default function LogPanel(props: LogPanelProps) {
           }
         >
           {(entry) => (
-            <li classList={{ bad: entry.level === 'error' }}>
+            <li
+              classList={{ bad: entry.level === 'error', warn: entry.level === 'warn', dim: entry.level === 'debug' }}
+            >
               <div class="row">
                 <time>{formatTime(entry.at)}</time>
                 <span class="src">
                   {entry.source}
-                  {entry.level === 'error' ? ' ✕' : ''}
+                  {levelMark(entry.level)}
                 </span>
                 <span class="text" title={entry.text}>
                   {entry.text}

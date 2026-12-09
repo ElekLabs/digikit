@@ -54,6 +54,11 @@ resident! {
     dkrt_boot_name = boot_name: fn(index: u32, out: *mut u8) -> i32;
     dkrt_selection_get = selection_get: fn(out: *mut DkrtSelection) -> i32;
     dkrt_selection_set = selection_set: fn(sel: *const DkrtSelection) -> i32;
+    dkrt_selection_count = selection_count: fn() -> i32;
+    dkrt_selection_path = selection_path: fn(index: u32, out: *mut u8) -> i32;
+    dkrt_selection_begin = selection_begin: fn(flags: u32) -> i32;
+    dkrt_selection_add = selection_add: fn(path: *const u8) -> i32;
+    dkrt_selection_commit = selection_commit: fn() -> i32;
     dkrt_restart = restart: fn() -> i32;
     dkrt_status = status: fn(out: *mut DkrtStatus);
     dkrt_health = health: fn(out: *mut DkrtHealth);

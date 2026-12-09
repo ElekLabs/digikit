@@ -85,14 +85,14 @@
     },
     "services": {
       "globs": [
-        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
+        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,modules_request,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
         "runtime/core/src/rs/src/package/{handlers,provider_rows,host_dir,module_scope}/**",
         "runtime/core/src/rs/src/{hooks,host_dir}.rs",
         "runtime/core/src/rs/src/{hooks,host_dir}/**",
         "runtime/core/svc-rt/**",
         "runtime/core/abi/src/provider.rs",
         "runtime/core/abi/src/provider/**",
-        "runtime/core/abi/src/{service,service_table,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir}.rs",
+        "runtime/core/abi/src/{service,service_table,record_mask,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir}.rs",
         "runtime/core/abi/src/site_frame/**",
         "runtime/core/abi/src/host_dir/**",
         "runtime/core/abi/src/service_table/**",
@@ -152,8 +152,8 @@
         "runtime/core/build/tramp.dko.json",
         "runtime/core/src/cf/relay.s",
         "runtime/core/build/relay.dko.json",
-        "runtime/core/abi/src/{boot_path,log,state}.rs",
-        "runtime/core/abi/src/{boot_path,state}/**",
+        "runtime/core/abi/src/{boot_path,boot_paths,log,state}.rs",
+        "runtime/core/abi/src/{boot_path,boot_paths,state}/**",
         "runtime/core/sdk/src/fault.rs"
       ],
       "tests": [

@@ -508,7 +508,14 @@
   },
   {
    "addend": 0,
-   "offset": 126,
+   "offset": 58,
+   "section": ".text._RNvXs0_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB5_9SequencerINtNtNtCsbZiLwzU3xWl_8dkrt_abi8provider8contract8ProviderNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreE4stopCs9l5fkN84csc_22dkrt_svc_sequencer_dks",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 84,
    "section": ".text._RNvXs0_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB5_9SequencerINtNtNtCsbZiLwzU3xWl_8dkrt_abi8provider8contract8ProviderNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreE4stopCs9l5fkN84csc_22dkrt_svc_sequencer_dks",
    "symbol": ".sec..text._RINvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB5_9Sequencer7publishNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreECs9l5fkN84csc_22dkrt_svc_sequencer_dks",
    "type": "cf.32"
@@ -627,14 +634,21 @@
   },
   {
    "addend": 0,
-   "offset": 14,
+   "offset": 18,
    "section": ".text._RNvXs0_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB5_9SequencerINtNtNtCsbZiLwzU3xWl_8dkrt_abi8provider8contract8ProviderNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreE8start_inCs9l5fkN84csc_22dkrt_svc_sequencer_dks",
    "symbol": "_RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB4_9Sequencer3new",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 112,
+   "offset": 44,
+   "section": ".text._RNvXs0_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB5_9SequencerINtNtNtCsbZiLwzU3xWl_8dkrt_abi8provider8contract8ProviderNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreE8start_inCs9l5fkN84csc_22dkrt_svc_sequencer_dks",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 70,
    "section": ".text._RNvXs0_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB5_9SequencerINtNtNtCsbZiLwzU3xWl_8dkrt_abi8provider8contract8ProviderNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreE8start_inCs9l5fkN84csc_22dkrt_svc_sequencer_dks",
    "symbol": ".sec..text._RINvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB5_9Sequencer7publishNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreECs9l5fkN84csc_22dkrt_svc_sequencer_dks",
    "type": "cf.32"
@@ -809,6 +823,13 @@
   },
   {
    "addend": 0,
+   "offset": 62,
+   "section": ".text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB4_9Sequencer3new",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 22,
    "section": ".text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB4_9Sequencer4open",
    "symbol": ".sec..text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer11skip_claimsNtB4_10SkipClaims4open",
@@ -917,6 +938,13 @@
    "offset": 48,
    "section": ".text._RNvNtCs6uNbiqmv1Ak_4core9panicking9panic_fmt",
    "symbol": "_RNvCsgd1yFkIsQtl_7___rustc17rust_begin_unwind",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.memcpy",
+   "symbol": ".sec..text._RNvNtNtCsjjMsNAao2Qx_17compiler_builtins3mem5impls12copy_forward",
    "type": "cf.32"
   }
  ],
@@ -1112,10 +1140,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffc02f02222f004841ef0004200f06800000002442504202114200025888b08866f22f6f000400242f6f000800282f6f000c002c2f6f001000302f6f001400342f6f001800382f6f001c003c2f6f00200040204120ef002420ef002820ef002c20ef003020ef003420ef003820ef003c20af00402f2f004c2f014eb900000000508f241f4fef00404e75",
+   "hex": "4e56fdf448d7040c41eefe00200e0680ffffff0042504201114100025888b08866f2240e0682ffffff00263c000001002f03486efe002f0245f9000000004e922f032f022f2e00084e922f2e000c2f2e00084eb9000000004fef00204cee040cfdf44e5e4e75",
    "kind": "text",
    "name": ".text._RNvXs0_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB5_9SequencerINtNtNtCsbZiLwzU3xWl_8dkrt_abi8provider8contract8ProviderNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreE4stopCs9l5fkN84csc_22dkrt_svc_sequencer_dks",
-   "size": 140
+   "size": 102
   },
   {
    "align": 2,
@@ -1154,10 +1182,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffc02f0e2c4841ef00044eb9000000002f6f000400242f6f000800282f6f000c002c2f6f001000302f6f001400342f6f001800382f6f001c003c2f6f00200040226f004c22ef002422ef002822ef002c22ef003022ef003422ef003822ef003c22af00402f2f00482f2f00504eb900000000425642ae0002508f200e2c5f4fef00404e75",
+   "hex": "4feffdf048d7440c2c4845ef0010204a4eb900000000240f068200000110263c000001002f032f0a2f0245f9000000004e922f032f022f2f022c4e922f2f022c2f2f02344eb900000000425642ae0002200e4cef440c00204fef02304e75",
    "kind": "text",
    "name": ".text._RNvXs0_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB5_9SequencerINtNtNtCsbZiLwzU3xWl_8dkrt_abi8provider8contract8ProviderNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreE8start_inCs9l5fkN84csc_22dkrt_svc_sequencer_dks",
-   "size": 134
+   "size": 94
   },
   {
    "align": 2,
@@ -1231,7 +1259,7 @@
   },
   {
    "align": 2,
-   "hex": "f01fae6c",
+   "hex": "cf051f24",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -1262,7 +1290,7 @@
    "hex": "",
    "kind": "bss",
    "name": ".bss.DK_SVC_OWNER",
-   "size": 48
+   "size": 272
   },
   {
    "align": 2,
@@ -1273,38 +1301,38 @@
   },
   {
    "align": 2,
-   "hex": "2f0a2f022448206f000c142f0013224841e80020718260025889b1c9671a4a89671673a90002b28066ee4a0267ea32af001642814240600472d07001348025410002200a241f245f4e75",
+   "hex": "2f0a2f022448206f000c142f0013224841e80100718260025889b1c9671a4a89671673a90002b28066ee4a0267ea32af001642814240600472d07001348025410002200a241f245f4e75",
    "kind": "text",
    "name": ".text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer11skip_claimsNtB4_10SkipClaims3set",
    "size": 74
   },
   {
    "align": 2,
-   "hex": "4feffff448d7040c4a2f001766164280424130812140000220084cd7040c4fef000c4e75222f001022415489240106820000002277af001760107002b089670e588971a9fffcb08367c4b3c266ec202f0010068000000020600e2241588924414a2a0002670c2209b08166ee70b6720160a04252102f0017154000026090",
+   "hex": "4feffff448d7040c4a2f001766164280424130812140000220084cd7040c4fef000c4e75222f001022415489240106820000010277af001760107002b089670e588971a9fffcb08367c4b3c266ec202f0010068000000100600e2241588924414a2a0002670c2209b08166ee70b6720160a04252102f0017154000026090",
    "kind": "text",
    "name": ".text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer11skip_claimsNtB4_10SkipClaims4open",
    "size": 126
   },
   {
    "align": 2,
-   "hex": "2f02206f0008220806810000002075af000f601243e800044a88670e71a9fffeb082670a2049b28866ea241f4e754250420011400002204960ec",
+   "hex": "2f02206f0008220806810000010075af000f601243e800044a88670e71a9fffeb082670a2049b28866ea241f4e754250420011400002204960ec",
    "kind": "text",
    "name": ".text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer11skip_claimsNtB4_10SkipClaims7release",
    "size": 58
   },
   {
    "align": 2,
-   "hex": "226f0004204943e9002042413010808132005888b1c966f44e75",
+   "hex": "226f0004204943e9010042413010808132005888b1c966f44e75",
    "kind": "text",
    "name": ".text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer11skip_claimsNtB4_10SkipClaims8combined",
    "size": 26
   },
   {
    "align": 2,
-   "hex": "4fefffc02f02200843ef0004220f06810000002442514202134200025889b28966f22f6f000400242f6f000800282f6f000c002c2f6f001000302f6f001400342f6f001800382f6f001c003c2f6f00200040224022ef002422ef002822ef002c22ef003022ef003422ef003822ef003c22af0040241f4fef00404e75",
+   "hex": "4e56fdf048d7040c2d48fdfc43eefe00220e0681ffffff0042514200134000025889b28966f2240e0682ffffff00263c000001002f03486efe002f0245f9000000004e922f032f022f2efdfc4e924fef0018202efdfc4cee040cfdf04e5e4e75",
    "kind": "text",
    "name": ".text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerNtB4_9Sequencer3new",
-   "size": 124
+   "size": 96
   },
   {
    "align": 2,
@@ -1417,9 +1445,23 @@
    "kind": "text",
    "name": ".text._RNvXNtNtNtCs6uNbiqmv1Ak_4core4iter6traits10exact_sizeQNtNtNtB8_3ops11index_range10IndexRangeNtB2_17ExactSizeIterator3lenB8_",
    "size": 14
+  },
+  {
+   "align": 2,
+   "hex": "4fefffc448d7447c206f0040226f0044222f0048700fb081646e280844847603c883240856827cfcc486b4886314200852802c4926025283109e20405280b08366f62c422009d0842f40001c92847003c0af001c4a80665070fcc081d082b08263142042226f001c93c22cb1880058882c48b1c065f470fcc0812040d1c2226f001cd3c07003c280d288b2886310200852805281109920405280b08166f64cd7447c4fef003c4e7576fcc6812f43002cd6822f4300202a00e78d78fcc8af001c2f4400307804988042af003441f708347601c68008000000670000ae226f001c109108040001660000a0262f00342442588a2f4a0028204ab5ef00206400009a226f003093c220054480781fc8802f44002420032631880028032c2f0024ecaceba888802c842c485888b1ef002065e2206f002c51882c6f0028ddc8226f003041f18804588842af00387002c0af001c2c2f001c0806000167063f5000387002282f001c080400006706d1c01f900838280544847c1fc886202f0038e8a8ebab80832c806000fef0246f001c43f23800319138006000ff54206f003060a6",
+   "kind": "text",
+   "name": ".text._RNvNtNtCsjjMsNAao2Qx_17compiler_builtins3mem5impls12copy_forward",
+   "size": 414
+  },
+  {
+   "align": 2,
+   "hex": "2f2f000c2f2f000c2f2f000c4eb9000000004fef000c202f00044e75",
+   "kind": "text",
+   "name": ".text.memcpy",
+   "size": 28
   }
  ],
- "source_sha256": "e079891e9c1b45501ddd0641459fcd2be56c742ebac465410fd0f5e2a612baa6",
+ "source_sha256": "fe1272d28118508b51ad997476f4217a1b3218eac8f2535f693574e381ba3ea6",
  "symbols": [
   {
    "global": false,
@@ -1671,6 +1713,12 @@
    "global": false,
    "name": ".sec..text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer13trig_pipelineNtB4_6Change5apply",
    "section": ".text._RNvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer13trig_pipelineNtB4_6Change5apply",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text._RNvNtNtCsjjMsNAao2Qx_17compiler_builtins3mem5impls12copy_forward",
+   "section": ".text._RNvNtNtCsjjMsNAao2Qx_17compiler_builtins3mem5impls12copy_forward",
    "value": 0
   },
   {
@@ -1930,12 +1978,18 @@
    "name": "isr_build_trig_call",
    "section": ".text.isr_build_trig_call",
    "value": 0
+  },
+  {
+   "global": false,
+   "name": "memcpy",
+   "section": ".text.memcpy",
+   "value": 0
   }
  ],
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_sequencer_open dk_sequencer_skip_tracks dk_svc_abi isr_build_trig_call",
-  "instructions_redecoded": "1121",
-  "isa_check": "98507ab88d1983c3117707870941e31cdee38fed92d2e6f267702fb1200efbab",
+  "instructions_redecoded": "1270",
+  "isa_check": "9ace86408b15c781d3cb97aa8d1d736bf8542f726826b4d447944646247bf142",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

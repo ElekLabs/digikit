@@ -413,7 +413,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   // (emu-slot.mjs) admit one only when its cores are idle, so the two never oversubscribe the machine. Both always run
   // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
   // DIGI_GATE_SERIAL=1 runs them one after the other (the way before the overlap). In the overlap the device command's dependency closure
-  // is built first, in one Nx run, and the device run excludes it: two Nx runs in one worktree would race on shared outputs.
+  // is built first, in one Nx run; the device run keeps it in its graph (restored from cache, so its keys match a plain run).
   const plan = ownedCommand ? overlapPlan(ownedCommand, process.env) : undefined;
   const concurrent = Boolean(ownedCommand) && !explain && !plan.serial;
   const results = [];

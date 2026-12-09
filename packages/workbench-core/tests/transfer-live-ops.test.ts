@@ -1,5 +1,5 @@
 // The Transfer panes' groups, the service files behind them, and the live change actions (load, unload, reload) over fakes.
-import { DkError, poolHash, type DkInfoFull } from '@digi/dk-session';
+import { DkError, poolHash, SEL_CEIL, type DkInfoFull } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { expect, test, vi } from 'vitest';
 import { addToBootSelection, mergeSelection } from '../src/transfer/boot-selection';
@@ -102,6 +102,9 @@ test('both panes use one grouping; the device adds "Not in library" for a card-o
     ['Machines', ['modules/pluck.dkm']],
     [NOT_IN_LIBRARY, ['modules/orphan.dkm']],
   ]);
+  // the group's heading says it: its rows carry no "not in library" tag
+  const lost = groups.find((g) => g.group === NOT_IN_LIBRARY)!.rows;
+  expect(lost.flatMap((r) => deviceTags(r).map((t) => t.text))).not.toContain('not in library');
   // the same function with no extra group keeps a card-only module under its header group
   expect(groupRows(v.card_only.filter((r) => !r.path.endsWith('.dks')))[1]?.rows.map((r) => r.path)).toEqual([
     'modules/orphan.dkm',
@@ -384,14 +387,17 @@ test('a source module that is not compiled yet is a row from its manifest: ticke
   expect(mergeView(headers, [m], [], [], null, {}).modules[0]!.on_card).toBe('no');
 });
 
-test('a boot selection keeps the old entries, adds without duplicates and refuses more than 8', async () => {
+test('a boot selection keeps the old entries, adds without duplicates and refuses more than the ceiling of a saved selection', async () => {
   expect(mergeSelection(['modules/a.dkm', 'modules/b.dkm'], ['modules/b.dkm', 'modules/c.dkm'])).toEqual([
     'modules/a.dkm',
     'modules/b.dkm',
     'modules/c.dkm',
   ]);
+  // eight paths are the head record's; more go on, to the ceiling
   const eight = Array.from({ length: 8 }, (_, i) => `modules/m${i}.dkm`);
-  expect(() => mergeSelection(eight, ['modules/x.dkm'])).toThrow(/at most 8/);
+  expect(mergeSelection(eight, ['modules/x.dkm'])).toHaveLength(9);
+  const full = Array.from({ length: SEL_CEIL }, (_, i) => `modules/m${i}.dkm`);
+  expect(() => mergeSelection(full, ['modules/x.dkm'])).toThrow(new RegExp(`at most ${SEL_CEIL}`));
   const selected: string[][] = [];
   const state = (name: string, result: number) => ({ index: 0, name, state: 'ACTIVE', result, detail: [0, 0] });
   const s = {

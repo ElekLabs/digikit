@@ -43,10 +43,10 @@ export const DSP_SLOT_WORDS = 16;
 export const MAX_VOICES = 8;
 export const MAX_FX = 4;
 export const SEL_V1_PATHS = 8;
-export const SEL_CEIL = 64;
-export const BOOT_ROWS = 8;
-export const REC_CEIL = 8;
 export const SERVICE_RECORD_BASE = 8;
+export const SEL_CEIL = 64;
+export const BOOT_ROWS = 64;
+export const REC_CEIL = 64;
 export const MAX_MACHINE_TYPES = 64;
 export const MAX_MACHINE_PAGES = 16;
 export const MAX_SHORTCUT_BINDINGS = 16;
@@ -326,6 +326,7 @@ export const CAP = {
   MODULE_QUERIES: 22,
   POOLS: 23,
   SERVICE_LIST: 24,
+  PAGED_LISTS: 25,
 } as const;
 
 /** The command numbers a module may register: [first, last]. */
@@ -351,6 +352,7 @@ export const LIMIT_KIND = {
   PHYSICAL: 1,
   BUDGET: 2,
   SLOTS: 3,
+  INTERNAL: 4,
 } as const;
 
 /** The `kind` of a LOG event. */

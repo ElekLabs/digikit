@@ -414,7 +414,7 @@ function TimelinePlot(props: { model: TraceModel; trace: TraceCapture; names: Re
           </button>
           <Show when={canFitEvents()}>
             <button type="button" onClick={fitEvents}>
-              Fit events
+              Fit Events
             </button>
           </Show>
         </div>

@@ -36,6 +36,35 @@ impl Store {
             start,
             unusable,
             (main, core),
+            None,
+            || self.key(main, core),
+        )
+        .unwrap()
+    }
+
+    /// A pair offered from outside the store, saved on `main` and `core`, whose files hold `snap` and `dsp`.
+    fn offer(&self, (main, core): (&str, &str), token: Option<&str>) -> ImportPair {
+        let dir = self.root.parent().unwrap().join("outside");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m5.snap"), b"snap").unwrap();
+        std::fs::write(dir.join("m5.dsp"), b"dsp").unwrap();
+        ImportPair::new(
+            token.map_or_else(|| pair_token(b"snap", b"dsp"), str::to_string),
+            main.into(),
+            core.into(),
+            dir.join("m5.snap"),
+            dir.join("m5.dsp"),
+        )
+    }
+
+    fn plan_with(&self, pair: &ImportPair, (main, core): (&str, &str)) -> ResumeLoad {
+        plan_resume(
+            &self.root,
+            Some(&self.card),
+            "auto",
+            false,
+            (main, core),
+            Some(pair),
             || self.key(main, core),
         )
         .unwrap()
@@ -166,4 +195,80 @@ fn a_pair_under_a_token_key_without_its_marker_is_not_a_checkpoint() {
     assert!(!load.hit);
     assert_eq!(load.report["reason"], "evicted");
     assert_eq!(store.token(), None);
+}
+
+#[test]
+fn an_offered_pair_is_published_and_planned_as_a_checkpoint_hit() {
+    let store = Store::new("import-hit");
+    let pair = store.offer(("main", "core"), None);
+    let load = store.plan_with(&pair, ("main", "core"));
+    assert!(load.hit);
+    assert_eq!(load.report["kind"], "checkpoint");
+    assert_eq!(load.report["reason"], Value::Null);
+    assert_eq!(load.report["imported"], true);
+    assert_eq!(store.token().as_deref(), Some(pair.token()));
+    let entry = store.root.join(&load.stem);
+    assert_eq!(std::fs::read(entry.join(SNAPSHOT)).unwrap(), b"snap");
+    assert_eq!(
+        std::fs::read(entry.join("digi-audio-m5.snap.dsp")).unwrap(),
+        b"dsp"
+    );
+    // the next plan without the pair hits the published entry
+    let next = store.plan("auto", false, ("main", "core"));
+    assert!(next.hit);
+    assert_eq!(next.report["kind"], "checkpoint");
+}
+
+#[test]
+fn an_offered_pair_of_another_main_or_core_or_token_is_refused_and_boots_cold() {
+    for (reason, saved_on, token) in [
+        ("firmware", ("other", "core"), None),
+        ("core", ("main", "other"), None),
+        ("token", ("main", "core"), Some("0".repeat(32))),
+    ] {
+        let store = Store::new(&format!("import-{reason}"));
+        let pair = store.offer(saved_on, token.as_deref());
+        let load = store.plan_with(&pair, ("main", "core"));
+        assert!(!load.hit, "{reason}");
+        assert_eq!(load.report["reason"], reason);
+        assert_eq!(load.report["imported"], false);
+        assert_eq!(store.token(), None, "{reason}: a cold boot leaves no token");
+        assert_eq!(
+            std::fs::read_dir(&store.root).unwrap().count(),
+            0,
+            "{reason}: nothing is published"
+        );
+    }
+}
+
+#[test]
+fn a_refused_offered_pair_does_not_resume_the_pair_of_an_older_key() {
+    let store = Store::new("import-stale");
+    store.checkpoint("old-token");
+    let pair = store.offer(("other", "core"), None);
+    let load = store.plan_with(&pair, ("main", "core"));
+    assert!(!load.hit);
+    assert_eq!(load.report["reason"], "firmware");
+    assert_eq!(store.token(), None);
+}
+
+#[test]
+fn a_failed_publish_keeps_the_previous_resume_key() {
+    let store = Store::new("import-publish-fails");
+    let key_file = store.card.with_file_name(RESUME_KEY);
+    let pair = store.offer(("main", "core"), None);
+    // a file where the pair directory belongs under the offered token's key: the publish cannot land
+    std::fs::write(&key_file, pair.token()).unwrap();
+    std::fs::write(store.root.join(store.key("main", "core").unwrap()), b"x").unwrap();
+    std::fs::write(&key_file, "old-token").unwrap();
+    let result = pair.admit(&store.root, Some(&store.card), ("main", "core"), &|| {
+        store.key("main", "core")
+    });
+    assert_eq!(result, Err("card"));
+    assert_eq!(store.token().as_deref(), Some("old-token"));
+    assert_eq!(
+        std::fs::read_dir(&store.root).unwrap().count(),
+        1,
+        "staging is removed"
+    );
 }

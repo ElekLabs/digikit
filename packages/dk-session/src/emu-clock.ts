@@ -3,6 +3,7 @@
 // reply without `elapsed` falls back to the DSP frame counter (1500 frames a second). The ColdFire runs whenever the daemon runs, so the clock
 // still rises after a deliberate DSP stop and a wait ends by emulated time instead of hanging.
 import type { EmulatedProbe } from './dkupload-core.ts';
+import { guardProgress, type GuardOptions } from './progress-guard.ts';
 import { DEFAULT_HANG_MS, EMULATED_POLL_MS, type Clock } from './waits.ts';
 
 /** Base-rate instructions per emulated ms (132 M a second): the unit of the daemon's `elapsed` on every device. */
@@ -34,7 +35,7 @@ export interface ProgressStatus {
   cf?: object | null;
 }
 
-export type EmuStatus = ProgressStatus & { audio?: unknown; elapsed?: unknown; mode?: string };
+export type EmuStatus = ProgressStatus & { audio?: unknown; elapsed?: unknown; mode?: string; dsp_frames?: unknown };
 
 /** A job (cold boot, card load, stepping or `firmware.load`) is running: the emulated clock may stand still while it does. */
 export function isLoading(status: ProgressStatus | undefined): boolean {
@@ -61,21 +62,25 @@ export function describeRestart(status: ProgressStatus | undefined): string {
 }
 
 /**
- * Is the emulator booting and moving? A reader of the daemon's `status`: each call is a look and answers true when a job (a cold boot, a card load) runs
- * and the emulated clock or the job's counts advanced since the previous look (the job's count restarts at 0 when a soft reset reboots it, so any change
- * counts). The job ends when the main screen is reached, so true means "no main screen yet, and progressing". The first look only sets the baseline.
+ * Is the emulator booting and moving? A reader of the daemon's `status`: each call is a look. The emulated CPU advances when the main clock
+ * rises or the running job's counts change (a cold boot holds the main clock at 0 and moves only the job's count; the count restarts at 0 when a soft
+ * reset reboots it, so any change counts). That counts as boot progress while a job runs and for the one look where it ended: the main clock then
+ * jumps by the whole boot, which is a finished boot, not a stall. After that only a new job counts. The first look only sets the baseline.
  */
 export function bootProgress(read: () => Promise<EmuStatus>): () => Promise<boolean> {
   let lastMs: number | undefined;
   let lastToken: string | undefined;
+  let wasLoading = false;
   return async () => {
     const status = await read();
     const ms = emulatedMsOf(status);
     const token = restartProgress(status);
-    const moved = lastMs !== undefined && (ms > lastMs || token !== lastToken);
+    const advanced = lastMs !== undefined && (ms > lastMs || token !== lastToken);
+    const booting = isLoading(status) || wasLoading;
     lastMs = ms;
     lastToken = token;
-    return moved && isLoading(status);
+    wasLoading = isLoading(status);
+    return advanced && booting;
   };
 }
 
@@ -158,59 +163,41 @@ export function emulatedClock(status: () => Promise<EmuStatus>): Clock {
 /** Emulated ms one `step` rpc of a stepped clock covers: a long window stays several short rpcs, none near the control client's timeout. */
 const STEP_CHUNK_MS = 250;
 
-/** What a `step` call is told: the wall seconds the daemon may spend on this one chunk. */
-export interface StepLimit {
-  timeout_wall_s: number;
-}
-
-/** Wall ms one step chunk may take before the clock fails (a wedged daemon), and the `timeout_wall_s` the daemon is given for it. */
+/** `hangMs`: wall ms the emulator may show no progress (emulated ms, instruction count, epoch all unchanged) before a step fails. */
 export interface SteppedClockOptions {
   hangMs?: number;
+  /** Ends the daemon job (`job.cancel`) when a step fails for no progress, so the caller sees the stall and no BUSY after it. */
+  cancel?: () => Promise<unknown>;
 }
 
 async function stepEmulated(
-  step: (instructions: number, limit: StepLimit) => Promise<unknown>,
+  status: () => Promise<EmuStatus>,
+  step: (instructions: number) => Promise<unknown>,
   ms: number,
-  hangMs: number,
+  guard: GuardOptions,
 ): Promise<void> {
   for (let left = ms; left > 0; left -= STEP_CHUNK_MS) {
     const instructions = Math.ceil(Math.min(left, STEP_CHUNK_MS) * INSNS_PER_MS);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        step(instructions, { timeout_wall_s: hangMs / 1000 }),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(
-            () =>
-              reject(
-                new Error(`stepped clock: a step of ${instructions} instructions took over ${hangMs} ms of wall time`),
-              ),
-            hangMs,
-          );
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+    await guardProgress(status, () => step(instructions), guard);
   }
 }
 
 /**
  * A paused daemon: time passes only when stepped. `now` is the emulated ms of `status()`; `pause(ms)` steps the daemon by `ms` emulated ms
- * (`step(instructions, { timeout_wall_s })`, the daemon's `step`) instead of waiting wall time, so a wait bounded by N ms of emulated time ends when the
- * emulated clock has moved N ms, on any host speed and however many reads that takes. A chunk that takes over `hangMs` of wall time
- * (default `DEFAULT_HANG_MS`) fails the pause.
+ * (`step(instructions)`, the daemon's `step`, no wall limit) instead of waiting wall time, so a wait bounded by N ms of emulated time ends when the
+ * emulated clock has moved N ms, on any host speed and however many reads that takes. A chunk fails the pause only when the emulator shows no progress (emulated ms,
+ * instruction count) for `hangMs` of wall time (default `DEFAULT_HANG_MS`), however long the step takes while it advances.
  */
 export function steppedClock(
   status: () => Promise<EmuStatus>,
-  step: (instructions: number, limit: StepLimit) => Promise<unknown>,
-  { hangMs = DEFAULT_HANG_MS }: SteppedClockOptions = {},
+  step: (instructions: number) => Promise<unknown>,
+  { hangMs = DEFAULT_HANG_MS, cancel }: SteppedClockOptions = {},
 ): Clock {
   const base = emulatedClock(status);
   return {
     ...base,
-    pause: (ms) => stepEmulated(step, ms, hangMs),
-    pauseEmulated: (ms) => stepEmulated(step, ms, hangMs),
+    pause: (ms) => stepEmulated(status, step, ms, { hangMs, cancel }),
+    pauseEmulated: (ms) => stepEmulated(status, step, ms, { hangMs, cancel }),
   };
 }
 

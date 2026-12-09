@@ -10,7 +10,8 @@ use serde_json::Value;
 use tauri::ipc::Channel;
 
 use dsp_fixture::{
-    REPORT_LIMIT, TargetScenario, require_directory, target_scenarios, valid_module_id,
+    REPORT_LIMIT, TargetScenario, canonical_directory, require_directory, target_scenarios,
+    valid_module_id,
 };
 use dsp_quality::Progress as RigProgress;
 
@@ -141,9 +142,7 @@ fn runs_folder(runs: &Path, create: bool) -> io::Result<PathBuf> {
     if create {
         fs::create_dir_all(runs)?;
     }
-    let dir = fs::canonicalize(runs)?;
-    require_directory(&dir)?;
-    Ok(dir)
+    canonical_directory(runs)
 }
 
 /// A new, empty report folder in `runs`; its path.

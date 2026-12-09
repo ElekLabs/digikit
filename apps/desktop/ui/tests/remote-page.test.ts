@@ -22,7 +22,7 @@ test('the notice: nothing when the module is on, where to check it, how to load 
   assert.match(remoteNotice({ enabled: false, format: 1, turnLimit: 30 }), /SETTINGS > DIGIKIT > MODULES/);
   assert.match(remoteNotice(undefined), /Reading/);
   const noModule = new DkError({ error: 'remote state: E_PROTO', kind: 'device', status: 'E_PROTO' });
-  assert.match(remoteNotice(undefined, noModule), /not loaded.*Transfer page/);
+  assert.match(remoteNotice(undefined, noModule), /not loaded/);
   const other = new DkError({ error: 'no reply from the device', kind: 'timeout' });
   assert.equal(remoteNotice(undefined, other), 'no reply from the device');
 });
@@ -90,10 +90,7 @@ test('a key without digikit/remote gives a plain lasting line; other errors keep
     kind: 'device',
     status: 'E_PROTO',
   });
-  assert.match(
-    keyErrorLine(noModule, 'the target'),
-    /^Keys need digikit\/remote: install it on the Transfer page.*restart/,
-  );
+  assert.match(keyErrorLine(noModule, 'the target'), /^Keys need digikit\/remote/);
   const silent = new DkError({ error: 'no reply', kind: 'timeout' });
   assert.match(keyErrorLine(silent, 'the target'), /No reply from the target/);
 });

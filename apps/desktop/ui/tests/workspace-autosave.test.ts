@@ -1,19 +1,26 @@
+import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { AUTOSAVE_MS, createAutosave } from '../src/workspace-autosave';
+import { AUTOSAVE_EDIT_MS, AUTOSAVE_MS, createAutosave } from '../src/workspace-autosave';
 
-test('it asks to save every interval when ready, never twice at once, and stops when told', async () => {
+/** An autosave inside a reactive root, with an `edit` the test makes. */
+function setup(options: { save: (why: 'edit' | 'tick') => Promise<void> }) {
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());
-  let ready = false;
+  const [edits, edit] = createSignal(0);
+  const stop = createRoot((dispose) => {
+    onTestFinished(dispose);
+    return createAutosave({ save: options.save, edited: edits });
+  });
+  return { stop, edit: () => edit((n) => n + 1) };
+}
+
+test('it asks to save every interval, never twice at once, and stops when told', async () => {
   let finish!: () => void;
   const save = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
-  const stop = createAutosave({ ready: () => ready, save });
+  const { stop } = setup({ save });
 
   await vi.advanceTimersByTimeAsync(AUTOSAVE_MS);
-  expect(save).not.toHaveBeenCalled();
-  ready = true;
-  await vi.advanceTimersByTimeAsync(AUTOSAVE_MS);
-  expect(save).toHaveBeenCalledOnce();
+  expect(save).toHaveBeenCalledExactlyOnceWith('tick');
   await vi.advanceTimersByTimeAsync(AUTOSAVE_MS); // the first save still runs
   expect(save).toHaveBeenCalledOnce();
   finish();
@@ -22,5 +29,24 @@ test('it asks to save every interval when ready, never twice at once, and stops 
   stop();
   finish();
   await vi.advanceTimersByTimeAsync(AUTOSAVE_MS * 3);
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
+test('an edit saves a few seconds after the last edit, and an edit during a save makes one more when it is done', async () => {
+  let finish!: () => void;
+  const save = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+  const { edit } = setup({ save });
+  edit();
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_EDIT_MS - 1000);
+  edit(); // the wait starts again
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_EDIT_MS - 1);
+  expect(save).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(save).toHaveBeenCalledExactlyOnceWith('edit');
+  edit();
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_EDIT_MS);
+  expect(save, 'one runs at a time').toHaveBeenCalledOnce();
+  finish();
+  await vi.advanceTimersByTimeAsync(0);
   expect(save).toHaveBeenCalledTimes(2);
 });

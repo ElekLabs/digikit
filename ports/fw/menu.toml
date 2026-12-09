@@ -166,7 +166,7 @@ context = "ui"
 users = ["test/svc-test", "test/local-step"]
 doc = "Test only: the last step of the SETTINGS item list rebuild, as a service hook. The fixture counts the runs and runs the displaced instructions through the tail."
 
-# The relay's UI-context test site (docs/plans/site-relay.md 3.12, finding 191 "Relay test sites"): the entry of `panel_show`. Only the test fixtures `test/relay-chain-first` and `test/relay-chain-second` take it.
+# The relay's UI-context test site (docs/plans/site-relay.md 3.12, finding 193 "Relay test sites"): the entry of `panel_show`. Only the test fixtures `test/relay-chain-first` and `test/relay-chain-second` take it.
 [[site]]
 name = "cf.menu.site.panel_show.entry"
 cpu = "cf"

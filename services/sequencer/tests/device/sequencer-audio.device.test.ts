@@ -15,7 +15,7 @@ import { noteHz, toneLevel } from '@digi/regression/runtime/tone-level.ts';
 
 /**
  * What only the audio shows: a track skipped through the sequencer service is silent, the others sound, and the unload of the module that skipped it gives the track back
- * (docs/plans/site-relay.md, finding 191). The pattern has trigs on track 1 (steps 1 and 9, note C) and track 2 (steps 5 and 13, note G, seven semitones up), both played by `test/sine`, so
+ * (docs/plans/site-relay.md, finding 193). The pattern has trigs on track 1 (steps 1 and 9, note C) and track 2 (steps 5 and 13, note G, seven semitones up), both played by `test/sine`, so
  * each track is one tone: the level of the tone of a track is the level of the track. The fixture `test/sequencer-skip` skips track 1 (index 0 of the builder) in `init`. Three phases, each played from a stop: without
  * the fixture, with it, without it again. Each phase's capture drops its first 2.5 s (the tails of the notes before the change) and reads the tone levels of the rest.
  */

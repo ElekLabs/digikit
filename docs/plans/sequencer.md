@@ -1,6 +1,6 @@
 # Sequencer service: the trig pipeline
 
-Status: agreed with Em on 2026-12-08. First user: the track-solo module. Builds on the site relay ([site-relay](site-relay.md)) and finding 191 (the DT2 sequencer step path).
+Status: agreed with Em on 2026-12-08. First user: the track-solo module. Builds on the site relay ([site-relay](site-relay.md)) and finding 193 (the DT2 sequencer step path).
 
 ## 1. Goal
 
@@ -25,7 +25,7 @@ generator ────┘    (solo, mute)   (step        (ratchets,
 | Repeat | ratchets, timing | in callback order | empty stage |
 | Create | generate trigs on tracks a module owns | each generator owns its tracks; a second claim of a track is refused | empty stage |
 
-Silence needs no module code in the interrupt: a module sets a mask from task context, the interrupt reads one word. Change, Repeat and Create need module code at the trig (callbacks) and more firmware work: the site relay's current site is the builder *call*, before the event exists, so it can skip a trig but not edit one. Change needs a site at builder exit (finding 191: event+0x26..0x28 for note, velocity, length); Repeat the schedule call (0x400d82fe on DT2); Create a way to emit events (the firmware's own event allocation and schedule, as the DN2 interrupt does before its builder call). A generator may instead run in task context and write steps ahead of the playhead; that choice is made with the Create stage.
+Silence needs no module code in the interrupt: a module sets a mask from task context, the interrupt reads one word. Change, Repeat and Create need module code at the trig (callbacks) and more firmware work: the site relay's current site is the builder *call*, before the event exists, so it can skip a trig but not edit one. Change needs a site at builder exit (finding 193: event+0x26..0x28 for note, velocity, length); Repeat the schedule call (0x400d82fe on DT2); Create a way to emit events (the firmware's own event allocation and schedule, as the DN2 interrupt does before its builder call). A generator may instead run in task context and write steps ahead of the playhead; that choice is made with the Create stage.
 
 ## 3. Owners
 

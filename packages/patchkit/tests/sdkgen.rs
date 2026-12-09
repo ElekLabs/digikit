@@ -348,7 +348,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     assert!(get("gen_proto.ts").contains("MAX_MACHINE_TYPES = 33;"));
     assert!(get("gen_limits.rs").contains("MAX_SHORTCUT_BINDINGS: u32 = 17;"));
     assert!(get("limits.h").contains("DK_MAX_MACHINE_PAGES 15"));
-    // the selection size is the record count
+    // the record ceiling is the module count
     let selection = text.replacen(
         &format!("modules = {}", max.modules),
         &format!("modules = {}", max.modules - 1),
@@ -359,7 +359,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
         .iter()
         .find(|(p, _)| p.ends_with("gen_proto.ts"))
         .unwrap();
-    assert!(ts.1.contains(&format!("SEL_V1_PATHS = {};", max.modules - 1)));
+    assert!(ts.1.contains(&format!("REC_CEIL = {};", max.modules - 1)));
 }
 
 /// The first import of a new service is written before its generated `[[service]]` row exists: with the rows between the markers empty, the file still renders, and the row of the

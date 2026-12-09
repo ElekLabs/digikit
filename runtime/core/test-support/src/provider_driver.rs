@@ -16,6 +16,7 @@ use dkrt_abi::provider::{
     PART_LIFECYCLE, PART_PAYLOADS, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
     PAYLOADS_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST, TICK_NEWEST,
 };
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{
     ApplyCtx, CheckCtx, Claim, Declare, ModuleCommitCtx, Problem, RowWrite, SettleCtx, TableFault,
 };
@@ -423,7 +424,7 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
     unsafe fn diag(&self, core: &FakeCore, words: &[u32; DIAG_WORDS]) {
         self.handle().diag(cptr(core), words)
     }
-    unsafe fn table_check(&self, core: &FakeCore, used: u32, out: &mut TableFault) -> u32 {
+    unsafe fn table_check(&self, core: &FakeCore, used: &RecordMask, out: &mut TableFault) -> u32 {
         self.handle().table_check(cptr(core), used, out)
     }
     unsafe fn on_loaded(&self, core: &FakeCore, rec: usize) {

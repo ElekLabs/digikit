@@ -168,6 +168,11 @@ export interface LoadOptions {
   imageSha256?: string;
   /** Native desktop only: `cold` boots the firmware instead of restoring a saved ready or checkpointed state. */
   start?: 'cold';
+  /**
+   * Native desktop only: a snapshot pair that lives outside the controller's store (a workspace's saved running state), as plain files. The
+   * load restores it when its MAIN and core match the boot; otherwise the boot is cold and `resume.reason` says why.
+   */
+  resumePair?: { token: string; main: string; core: string; snap: string; dsp: string };
 }
 /** What a coupled load says about resuming a checkpoint (`status.firmware.runtime.resume`). */
 export interface LoadedResume {
@@ -213,6 +218,8 @@ export interface ControllerStatus {
   elapsed?: number;
   epoch?: number;
   cf?: { icount?: number } | null;
+  /** The loaded firmware: the card it runs (a path), or none. Null while nothing is loaded. */
+  firmware?: { card?: string | null } | null;
 }
 
 export interface RuntimeHealth {
@@ -244,6 +251,8 @@ export interface EmulatorRuntime {
   firmwareInfo?(): Promise<FirmwareInfo | undefined>;
   /** Native desktop only: the controller's heartbeat and running job (one `status` call). */
   controllerStatus?(): Promise<ControllerStatus>;
+  /** Native desktop only: take over the session the controller holds, a page restarted while its boot ended (`startup`, as at the page's start). */
+  join?(): Promise<void>;
   /** Native desktop only: cancel the controller's long job (`job.cancel`); the cancelled call fails with error 10. */
   cancelJob?(): Promise<void>;
   /** The emulator's own reset of the running firmware (the browser worker boots the file again). Not the device RESTART command. */

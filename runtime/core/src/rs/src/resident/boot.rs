@@ -2,7 +2,7 @@
 use crate::boot;
 use dkrt_abi::module::LOG_NAME;
 use dkrt_abi::resident::{BootFns, Group};
-use dkrt_sdk::{BOOT_ROWS, NEEDS_LEN};
+use dkrt_sdk::{BOOT_ROWS, NEEDS_LEN, SEL_V1_PATHS};
 
 unsafe extern "C" fn report_module(k: u32, path: *const u8, result: i32, missing: *const u8, name: *const u8) {
     boot::report_module(k as usize, path, result, &*(missing as *const [u8; NEEDS_LEN]), &*(name as *const [u8; LOG_NAME]))
@@ -26,7 +26,10 @@ unsafe extern "C" fn account_load(k: u32, path: *const u8, result: i32, missing:
     boot::account_load(k as usize, path, result, *(missing as *const [u8; NEEDS_LEN]), &*(name as *const [u8; LOG_NAME]))
 }
 unsafe extern "C" fn loads(out: *mut u8) -> u32 {
-    boot::loads_reply(core::slice::from_raw_parts_mut(out, dkrt_abi::state::loads_len(BOOT_ROWS))) as u32
+    boot::loads_reply(core::slice::from_raw_parts_mut(out, dkrt_abi::state::loads_len(SEL_V1_PATHS))) as u32
+}
+unsafe extern "C" fn loads_page(start: u32, out: *mut u8, room: u32) -> u32 {
+    boot::loads_page(start as usize, core::slice::from_raw_parts_mut(out, room as usize)) as u32
 }
 
 pub(super) static FNS: Group<BootFns> = Group::new(BootFns {
@@ -38,4 +41,5 @@ pub(super) static FNS: Group<BootFns> = Group::new(BootFns {
     live_index,
     account_load,
     loads,
+    loads_page,
 });
