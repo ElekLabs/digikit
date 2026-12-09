@@ -42,13 +42,14 @@
     "layercheck": {
       "executor": "nx:run-commands",
       "cache": false,
+      "dependsOn": ["patchkit:cli"],
       "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
       "outputs": [],
       "options": {
         "command": "node tools/nx/layercheck.mjs",
         "cwd": "."
       },
-      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, arrows, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks `patchkit build --paths` where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
+      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, arrows, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks the packed `patchkit build --paths` (patchkit:cli, replayed from the cache) where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
     },
     "fixed-waits": {
       "executor": "nx:run-commands",
