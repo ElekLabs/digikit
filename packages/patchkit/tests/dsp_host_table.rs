@@ -1,9 +1,9 @@
 //! The `dsp_host` table that the emulator image of a peer device publishes (core/peer-audio) is a DspHost 1.0 table of kind peer that
-//! offers a voice and a sample part and no effects, and `dkrt_sdk::dsp_host::DspHost::from_info` accepts it. The table is 32-bit
+//! offers a voice and a sample part and no effects, and `dkrt_sdk::dsp_host::DspHostTable::from_info` accepts it. The table is 32-bit
 //! ColdFire data; the SDK reads the layout of its own pointer width, so the words of the image are written into that layout. The part
 //! tables are placed data the plan does not record: their facts (limits, calls) are checked by the peer-audio host test and the
 //! machines and samples service tests.
-use dkrt_sdk::dsp_host::{self, DspHost, Kind};
+use dkrt_sdk::dsp_host::{self, DspHostTable, Kind};
 use dkrt_sdk::{E_CONTRACT, E_FORMAT, E_MISSING};
 use patchkit::{apply, module::Library, port::Registry};
 use std::ffi::c_void;
@@ -36,9 +36,9 @@ fn table_of(words: &[u32]) -> Native {
     }
 }
 
-fn from_info(table: &Native) -> Result<DspHost, i32> {
+fn from_info(table: &Native) -> Result<DspHostTable, i32> {
     // SAFETY: the table is a live repr(C) value of the size its `size` field says.
-    unsafe { DspHost::from_info((table as *const Native).cast()) }
+    unsafe { DspHostTable::from_info((table as *const Native).cast()) }
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn the_dsp_host_table_of_the_peer_image_is_a_version_1_peer_table_with_voice_and
     assert_eq!(bad(&|t| t.size -= 8), Some(E_FORMAT));
     assert_eq!(bad(&|_| ()), None);
     assert_eq!(
-        unsafe { DspHost::from_info(std::ptr::null()) }.err(),
+        unsafe { DspHostTable::from_info(std::ptr::null()) }.err(),
         Some(E_MISSING)
     );
 

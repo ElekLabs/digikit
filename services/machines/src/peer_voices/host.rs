@@ -1,7 +1,7 @@
 //! The calls the machines service makes on the voice host (`VoiceHost`), as a trait so a test gives a fake.
 use dkheader::peer_voice::{HEADER_BYTES, MAX_CODE_BYTES};
 use dkrt_abi::provider::Status;
-use dkrt_sdk::dsp_host::DspHost;
+use dkrt_sdk::dsp_host::DspHostTable;
 use dkrt_sdk::voice_host::{Install, InstallStep, Step, VoiceHost, RANGES};
 use dkrt_sdk::E_RANGE;
 
@@ -52,9 +52,9 @@ impl Spec {
 /// host is absent or offers no voices.
 ///
 /// # Safety
-/// As `DspHost::from_info`.
+/// As `DspHostTable::from_info`.
 pub(crate) unsafe fn voices(table: *const u8) -> Option<VoiceHost> {
-    DspHost::from_info(table).ok()?.voices()
+    DspHostTable::from_info(table).ok()?.voices()
 }
 
 impl Host for VoiceHost {

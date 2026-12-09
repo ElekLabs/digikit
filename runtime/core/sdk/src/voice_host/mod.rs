@@ -1,6 +1,6 @@
 //! VoiceHost v1: the table of a platform host that plays a digikit machine voice on a track. C side:
 //! `sdk/include/dk/host/voice_host.h`, which has the rules. A host offers it as the `voices` part of
-//! its `dsp_host` table (`crate::dsp_host`); the machines service reads it with `DspHost::voices`.
+//! its `dsp_host` table (`crate::dsp_host`); the machines service reads it with `DspHostTable::voices`.
 
 mod host;
 mod install;

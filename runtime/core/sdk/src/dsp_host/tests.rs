@@ -91,8 +91,8 @@ fn table(kind: u32, voices: *const c_void, samples: *const c_void) -> Table {
     }
 }
 
-fn read(t: &Table) -> Result<DspHost, i32> {
-    unsafe { DspHost::from_info((t as *const Table).cast()) }
+fn read(t: &Table) -> Result<DspHostTable, i32> {
+    unsafe { DspHostTable::from_info((t as *const Table).cast()) }
 }
 
 fn ptr<T>(part: &T) -> *const c_void {
@@ -131,7 +131,7 @@ fn a_part_that_fails_its_reader_is_absent() {
 #[test]
 fn a_table_is_refused_when_it_does_not_fit_this_crate() {
     assert_eq!(
-        unsafe { DspHost::from_info(core::ptr::null()) }.err(),
+        unsafe { DspHostTable::from_info(core::ptr::null()) }.err(),
         Some(E_MISSING)
     );
     let null = core::ptr::null();

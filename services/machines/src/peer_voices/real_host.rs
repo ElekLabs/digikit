@@ -3,7 +3,7 @@
 //! voice. Only the mailbox transport under them is fake (`real_host/shim.c`): a peer that acknowledges every command at once.
 //! Needs `pnpm nx:pilot run test/sine:pack`.
 use super::*;
-use dkrt_sdk::dsp_host::DspHost;
+use dkrt_sdk::dsp_host::DspHostTable;
 use dkrt_sdk::sample_store::SampleStore;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::format;
@@ -54,7 +54,7 @@ fn tables() -> (VoiceHost, SampleStore) {
         assert!(!handle.is_null(), "the host library loads");
         let table: extern "C" fn() -> *const u8 =
             std::mem::transmute(dlsym(handle, c"shim_dsp_host_table".as_ptr()));
-        let dsp = DspHost::from_info(table()).expect("a DspHost 1.0 table");
+        let dsp = DspHostTable::from_info(table()).expect("a DspHost 1.0 table");
         let host = dsp.voices().expect("a VoiceHost 1.0 part");
         let store = dsp.samples().expect("a SampleStore 1.0 part");
         let _ = std::fs::remove_dir_all(&dir);

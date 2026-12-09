@@ -15,7 +15,7 @@ use crate::tracks::ENTRIES;
 use core::ffi::CStr;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::store_reader::{Sector, StoreReader};
-use dkrt_sdk::dsp_host::{self, DspHost};
+use dkrt_sdk::dsp_host::{self, DspHostTable};
 use dkrt_sdk::sample_store::SampleStore;
 use dkrt_sdk::sample_tracks::{Info, PATH};
 use dkrt_sdk::voice_host::Step;
@@ -68,7 +68,7 @@ impl StorePool {
     /// The pool over the `samples` part of the image's `dsp_host` table and the file reader, if the image has both.
     pub(crate) fn from_info<C: CoreApi>(core: &C) -> Option<Self> {
         // SAFETY: the contents of the image info table are supplied by Patchkit.
-        let store = unsafe { DspHost::from_info(core.info(dsp_host::NAME_HASH).cast()) }
+        let store = unsafe { DspHostTable::from_info(core.info(dsp_host::NAME_HASH).cast()) }
             .ok()?
             .samples()?;
         let reader = unsafe { StoreReader::from_info(core) }?;
