@@ -6,6 +6,8 @@ export interface EmuCost {
   audioS: number;
   /** SHARC instructions the DSP worker executed during the test (its guest count: deterministic, unlike host time). */
   dspInsns: number;
+  /** The same instructions by execution tier: native fast-path code, ahead-of-time blocks, and the interpreter (they sum to `dspInsns`). */
+  tiers: { fast: number; aot: number; interp: number };
   /** The DSP image name of the generated core the session runs (`core-a`); a delta never spans two cores. */
   core: string;
 }
@@ -24,8 +26,10 @@ export function sampleOf(status: unknown): EmuSample | undefined {
     ?.audio;
   const tiers = audio?.dsp_tiers;
   if (!tiers || typeof audio?.dsp_core !== 'string') return undefined;
-  const { audio_s: audioS, instructions: dspInsns } = tiers;
-  return isNumber(audioS) && isNumber(dspInsns) ? { audioS, dspInsns, core: audio.dsp_core } : undefined;
+  const { audio_s: audioS, instructions: dspInsns, fast_tier: fast, block_instructions: block } = tiers;
+  if (!isNumber(audioS) || !isNumber(dspInsns) || !isNumber(fast) || !isNumber(block)) return undefined;
+  // `block_instructions` counts the fast tier too; what no block ran is the interpreter's.
+  return { audioS, dspInsns, tiers: { fast, aot: block - fast, interp: dspInsns - block }, core: audio.dsp_core };
 }
 
 /**
@@ -34,7 +38,12 @@ export function sampleOf(status: unknown): EmuSample | undefined {
  */
 export function costBetween(start: EmuSample, end: EmuSample): EmuCost | undefined {
   if (start.core !== end.core || end.audioS < start.audioS || end.dspInsns < start.dspInsns) return undefined;
-  return { audioS: end.audioS - start.audioS, dspInsns: end.dspInsns - start.dspInsns, core: end.core };
+  const tiers = {
+    fast: end.tiers.fast - start.tiers.fast,
+    aot: end.tiers.aot - start.tiers.aot,
+    interp: end.tiers.interp - start.tiers.interp,
+  };
+  return { audioS: end.audioS - start.audioS, dspInsns: end.dspInsns - start.dspInsns, tiers, core: end.core };
 }
 
 type StatusSource = () => Promise<unknown>;
