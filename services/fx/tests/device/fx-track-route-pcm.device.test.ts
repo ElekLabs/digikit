@@ -16,7 +16,7 @@ import { trackRouteSuite } from './fx-track-route-support.ts';
 // the send hook (runtime/platform/fx/tests/fx-send.rig.test.ts). The kit and lock legs are in fx-track-route-kit.device.test.ts, the second send effect in fx-track-route-send2.device.test.ts.
 
 trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'send'], base: true }, (t) => {
-  const { context, triggerFrame, base, pcm, chain, amounts, capacity, pageTwo } = t;
+  const { context, triggerFrame, base, pcm, chain, amounts, capacity } = t;
   const boot = t.booter('sine');
   test('preserves stock pixels, stock PCM and master effects without a send amount', async () => {
     // stock FX pixels and PCM equal the image without the hook
@@ -77,7 +77,8 @@ trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'sen
       await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
       // the send page the hook adds is not the stock one (the knob words, pages and settings are the link leg in fx-track-route-knobs.device.test.ts)
       expect(await shot(session, artifacts, 'send-page1')).not.toBe(base.hash);
-      await pageTwo(runtime);
+      // the send knob is on page 2: one FX press from page 1
+      await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
       await setAmount(runtime, profile, 'ENC A', 0, 40);
       await runtime.ui.wait({ ms: 300, why: SETTLE });
       expect(await amounts(runtime)).toEqual([40, ...Array(15).fill(0)]);
