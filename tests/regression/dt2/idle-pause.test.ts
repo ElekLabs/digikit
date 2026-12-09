@@ -30,7 +30,7 @@ async function becomes(session: Session, want: boolean): Promise<void> {
   }
 }
 
-const icount = async (session: Session) => (await session.status()).cf.icount;
+const icount = async (session: Session) => Number((await session.status()).cf.icount);
 
 async function freeRunWithGate(session: Session): Promise<void> {
   await session.client.eventsSubscribe(['idle']);
