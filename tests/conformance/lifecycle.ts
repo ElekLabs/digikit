@@ -1,4 +1,4 @@
-import { needPool } from '@digi/dk-session';
+import { poolOf } from '@digi/dk-session';
 import { pollUntil } from '@digi/test-support';
 import { commitNameHash } from '@digi/test-support/commit-records';
 import { expect } from 'vitest';
@@ -37,10 +37,10 @@ export async function expectLiveJob(runtime: TestRuntime, op: 'unload' | 'load',
   await session.expectNoFault(`${op} of ${module.id}`);
 }
 
-/** The capacity pools `ids` in use now, by id. */
+/** The capacity pools `ids` in use now, by id. A pool whose service has not started yet is not reported: it counts 0 (the first machine's load starts the machines service, so the baseline before it reads 0). */
 export async function poolsUsed(runtime: TestRuntime, ids: readonly string[]): Promise<Record<string, number>> {
   const caps = await runtime.dk.capacity();
-  return Object.fromEntries(ids.map((id) => [id, needPool(caps, id).used]));
+  return Object.fromEntries(ids.map((id) => [id, poolOf(caps, id)?.used ?? 0]));
 }
 
 /** Waits (emulated time) until the pools `ids` satisfy `done`, and returns them: a job's rows reach the pool counts when the firmware commits them, after the job's own end. */
