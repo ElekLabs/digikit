@@ -24,6 +24,8 @@ For E8, write the baseline at `54529ca54`, the parent of the rename-only commit 
 node tools/nx/byte-manifest.mjs compare --baseline DIR --move-map docs/plans/e8-moves.json
 ```
 
+The pack inventory is the declared outputs of the `pack` and `pack-aliases` targets. A declared pack that is missing fails the command; other files in `dist/modules/<device>/`, such as a fixture a device test packed for itself, are ignored.
+
 Each manifest records the device's image, plan and address-map hashes for its patch sets and static acceptance root sets, and its packs (including aliases). Both record the pack verdicts, every output checked by `patchkit gen --check`, every tracked `build/*.dko.json` and the entries in `dist/bytes/core-objects.sha256`. The tool also rebuilds each tracked object in a temporary directory and records the fresh hash. For the tracked and fresh objects it masks only the value of `source_sha256`. The generated-file list comes directly from `patchkit gen --check --paths`.
 
 If preparation refreshes a tracked object, the command reports its path and exits. Review the object diff before running the comparison again. A matching comparison prints both devices and exits zero. Missing, unexpected, stale or changed artifacts fail the command. Both commands prepare packs, images and checksum lists through their Nx targets, with the regular cache and build locks. They start no emulator. Store the reports under ignored `out/` or outside the repository.
