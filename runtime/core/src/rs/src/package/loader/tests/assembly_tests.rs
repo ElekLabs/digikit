@@ -32,6 +32,7 @@ mod block_clock;
 mod lfo_closure_reload;
 mod lifecycle_events;
 mod live_dsp_owner;
+mod inferred_needs;
 mod local_count;
 mod payloads;
 mod platform_tables;

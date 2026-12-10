@@ -33,18 +33,17 @@ const providerArena = async (device: Parameters<typeof cardPortFile>[0], file: s
 
 /**
  * The needs that `patchkit needs` infers from a packed module's contents are what the runtime takes of each resource once the module is loaded:
- * the arena block, the DSP range, the voice, machine, parameter and page rows and the effect rows. The shipped debug modules and the fixtures
- * that stand for the other shapes of a module (a raw ColdFire module, a machine, an effect). One boot per module: full tier.
+ * the arena block, the DSP range, the voice, machine, parameter and page rows and the effect rows. The arena blocks of a module without a DSP section and the
+ * units it claims in the ledger are checked in the host assembly tests (`assembly_tests/inferred_needs.rs`); what stays here needs the firmware: the DSP area
+ * and range the DSP loader places, the voice rows of the MODULES record, and the modules the host card cannot hold (`digikit/probe` takes 16 bytes more arena
+ * on the host than its needs name; `digikit/remote` needs a service the assembly card lacks). One boot per module: full tier.
  *
  * A module that needs a service file (machines.dks, fx.dks) also takes the arena of the provider the runtime loads with it: the provider's image block
  * (`patchkit needs` of the packed file) and the block that keeps its keys table (HOOKS, EXPORTS and SLOTS; loader/role.rs), and once the port file when a service needs it (its image and bss, and the block of its table). ARENA is compared with both added.
  */
 const INFERRED_NEEDS_MODULES = [
-  'digikit/debug',
   'digikit/probe',
   'digikit/remote',
-  'test/c-demo',
-  'test/commit-demo',
   'test/dyn-dn2',
   'test/dyn-fx-gain',
   'test/sine',
