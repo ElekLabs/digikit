@@ -37,7 +37,7 @@
         "{workspaceRoot}/tools/sharc_dev/sharc_transpile_infer.py",
         "{workspaceRoot}/tools/sharc_dev/sharc_rsgen.py",
         "{workspaceRoot}/devices/**/*",
-        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*",
         "{workspaceRoot}/tests/scenarios/dn2.json",
         "{workspaceRoot}/sdk/sdk.toml",

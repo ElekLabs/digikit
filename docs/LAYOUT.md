@@ -26,7 +26,7 @@ This file says who owns which part of the repository and which moves are planned
 
 ## Module folders
 
-`modules/` holds content by kind and module ID. The runtime (with its platform modules in `runtime/platform/`), services and ports have their own top-level folders. Image module and service IDs stay stable across folder moves. For example, `core/ui` lives in `runtime/platform/ui`. The layer rules are checked by `mise run check:layers`. See [architecture](ARCHITECTURE.md) and [taxonomy](design/taxonomy.md).
+`modules/` holds content by kind and module ID. The runtime (with its platform modules in `runtime/platform/`), services and ports have their own top-level folders. Image module and service IDs stay stable across folder moves. For example, `core/ui` lives in `runtime/platform/ui`. A port is the folder `ports/<device>-<version>/`: `port.toml` (hashes, limits, regions) and one file per firmware concern of `ports/fw/` with the anchors and hooks of that concern (`dsp/<concern>.toml` for the DSP, since `filter`, `machine` and `link` exist for both CPUs; `main.toml` holds the whole-image anchor `cf.main`). `tools/patchkit/port_files.py`, `Port::from_dir` (patchkit) and `portConcern` (test-support) are the readers. The layer rules are checked by `mise run check:layers`. See [architecture](ARCHITECTURE.md) and [taxonomy](design/taxonomy.md).
 
 | Folder | Role | What |
 | --- | --- | --- |

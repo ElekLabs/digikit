@@ -26,13 +26,13 @@ import pathlib
 import struct
 import subprocess
 import sys
-import tomllib
 
 from tools import python_env
 from tools.coldfire import panel_script, regions
 from tools.device.devrpc import parse_reply
 from tools.firmware import config
 from tools.patchkit import pk_device
+from tools.patchkit.port_files import load_head
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SECTOR_RECORD = 8 + 64 + 512
@@ -47,8 +47,8 @@ def card_store(device: str) -> tuple[int, int]:
 
 
 def expansion(image: str) -> tuple[int, int]:
-    """The `cf.expansion` region of an image's port file (the file for IMAGE in ports): (lo, hi exclusive)."""
-    port = tomllib.loads((ROOT / "ports" / (image + ".toml")).read_text())
+    """The `cf.expansion` region of an image's port (the folder for IMAGE in ports): (lo, hi exclusive)."""
+    port = load_head(image, ROOT)
     for r in port["region"]:
         if r["name"] == "cf.expansion":
             return r["start"], r["end"]

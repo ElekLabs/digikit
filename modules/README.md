@@ -253,7 +253,7 @@ A module that unpacks a container section of a read-only role before the firmwar
 A module manifest has no rules. Rules are declared in `ports/fw/*.toml` ([design](../docs/design/firmware-decls.md)).
 To look up anchors, addresses and binding names, run `mise run fw:reference`.
 They tell `mise run patch:port` how to find a firmware site. It writes the result (address, length, SHA-256) into
-`ports/*.toml`. The same anchor name may have one rule per device (`devices = [...]`). A rule that finds no
+`ports/<device>-<version>/` (one file per concern). The same anchor name may have one rule per device (`devices = [...]`). A rule that finds no
 match or two matches is an error. The keys below go in the `rule` table of a declaration.
 
 Common keys: `name`, `cpu` (`cf` or `sharc`), `kind`, `devices`, `mark` (`"D"`: measured or read once; use `"V"` only

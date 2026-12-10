@@ -5,7 +5,6 @@ import hashlib
 import json
 import sqlite3
 import subprocess
-import tomllib
 import unittest
 from pathlib import Path
 from urllib.parse import unquote
@@ -14,6 +13,7 @@ import pytest
 
 from tools.coldfire import fw
 from tools.firmware import artifacts, catalog, catalog_page
+from tools.patchkit.port_files import load_head
 from tools.sharc_dev import sharc_catalog
 
 
@@ -265,8 +265,7 @@ def test_sharc_review_reads_the_canonical_database(tmp_path, monkeypatch):
             pair_addr=pair, role="master/fx", anchors="dsp.master.fn.q31_converter"
         )
         with sqlite3.connect(path) as db:
-            port_file = Path(catalog_page.ROOT) / "ports" / f"{current}.toml"
-            dsp_hash = tomllib.loads(port_file.read_text())["port"]["dsp_sha256"]
+            dsp_hash = load_head(current, Path(catalog_page.ROOT))["port"]["dsp_sha256"]
             db.execute("CREATE TABLE meta (image TEXT, key TEXT, value TEXT)")
             db.executemany(
                 "INSERT INTO meta VALUES (?,?,?)",

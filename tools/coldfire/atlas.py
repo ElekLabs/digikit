@@ -1103,15 +1103,14 @@ class CatImg:
 def _anchor_functions(
     image: str, fn: dict[int, tuple[str, int, int]]
 ) -> dict[int, list[str]]:
-    """Existing ColdFire anchors of ports/<image>.toml by containing function."""
+    """Existing ColdFire anchors of the port ports/<image>/ by containing function."""
     import bisect
-    import tomllib
 
-    path = os.path.join(ROOT, "ports", image + ".toml")
-    if not os.path.exists(path):
+    from tools.patchkit.port_files import has_port, load_port
+
+    if not has_port(image, Path(ROOT)):
         return {}
-    with open(path, "rb") as fh:
-        port = tomllib.load(fh)
+    port = load_port(image, Path(ROOT))
     starts = sorted(fn)
     out: dict[int, list[str]] = {}
     for a in port.get("anchor", []):

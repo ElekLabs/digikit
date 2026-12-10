@@ -23,6 +23,11 @@ def test_ports_are_current():
         ("dt2-1.17", DT2_117),
         ("dn2-1.12", DN2_112),
     ):
-        got_name, text = port_resolve.resolve(fw)
+        got_name, files = port_resolve.resolve(fw)
         assert got_name == name
-        assert (ROOT / "ports" / f"{name}.toml").read_text() == text
+        folder = ROOT / "ports" / name
+        assert sorted(
+            p.relative_to(folder).as_posix() for p in folder.rglob("*.toml")
+        ) == sorted(files)
+        for rel, text in files.items():
+            assert (folder / rel).read_text() == text, rel

@@ -43,10 +43,10 @@ const DEVICE_FILE = { file: 'devices/**/*.toml' };
 const SHARED_READS = [
   // tests/regression/runtime/device-data.ts and card-cache.ts read the profiles and the generated port files
   DEVICE_FILE,
-  { file: 'ports/*.toml' },
+  { file: 'ports/*-*/**/*.toml' },
   // The firmware declarations (ports/fw) are read at run time by two test helpers (one file each) and by the Python tools a record lists
   // in `sources` (pk_services.py runs `patchkit port build`: `python`). The patchkit commands the tests run live (pack, synth-dkm, apply, ...)
-  // read only ports/*.toml (`live: false`: patchkit live is no reason), the daemon never reads them (test_emud_key.py), and the built bytes
+  // read only the port folders (ports/<device>-<version>/) (`live: false`: patchkit live is no reason), the daemon never reads them (test_emud_key.py), and the built bytes
   // carry their effect: a comment or `users` edit moves no other test's key.
   { file: 'ports/fw/**/*.toml', readers: [], python: true, live: false },
   { file: 'ports/fw/menu.toml', readers: ['packages/test-support/src/boot-window.ts'], live: false },

@@ -1,12 +1,12 @@
 """Regions kept by hand (`[[firmware]] cf_flash_cave`, `cf_expansion`) are checked against the image, and a port of a device
 without a DSP names no DSP stream."""
 
-import tomllib
 from types import SimpleNamespace
 
 import pytest
 
 from tools.patchkit import port_resolve as R
+from tools.patchkit.port_files import has_port, load_head, load_port
 from tools.patchkit.port_resolve import (
     ROOT,
     ResolveError,
@@ -67,9 +67,7 @@ def test_the_port_of_a_device_without_a_dsp_has_no_dsp_region_stream_limits_or_a
     ]
     assert bare, "no ported firmware without a DSP"
     for prof in bare:
-        port = tomllib.loads(
-            (ROOT / "ports" / f"{prof['device']}-{prof['version']}.toml").read_text()
-        )
+        port = load_port(f"{prof['device']}-{prof['version']}", ROOT)
         assert {r["name"] for r in port["region"]} == {"cf.flash_cave", "cf.expansion"}
         assert "dsp_sha256" not in port["port"]
         assert set(port["limits"]) == {"container_max", "main_staged_max"}
@@ -78,8 +76,8 @@ def test_the_port_of_a_device_without_a_dsp_has_no_dsp_region_stream_limits_or_a
 
 def test_every_ported_firmware_with_a_dsp_names_its_stream():
     for prof in R.load_profiles().values():
-        path = ROOT / "ports" / f"{prof['device']}-{prof['version']}.toml"
-        if not prof["port"] or not path.exists():
+        name = f"{prof['device']}-{prof['version']}"
+        if not prof["port"] or not has_port(name, ROOT):
             continue
-        port = tomllib.loads(path.read_text())["port"]
-        assert ("dsp_sha256" in port) == (R.dsp_section(prof) is not None), path.name
+        port = load_head(name, ROOT)["port"]
+        assert ("dsp_sha256" in port) == (R.dsp_section(prof) is not None), name

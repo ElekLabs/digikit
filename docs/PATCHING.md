@@ -348,7 +348,7 @@ from 0x40139872 (strict)
 ### Resolve a port for a firmware
 
 ```sh
-mise run patch:port -- firmware/Digitakt_II_OS1.17.syx   # one firmware -> ports/dt2-1.17.toml
+mise run patch:port -- firmware/Digitakt_II_OS1.17.syx   # one firmware -> ports/dt2-1.17/
 mise run patch:port                             # the supported firmwares (DT2 1.17, DN2 1.12, DN2 1.11)
 ```
 
@@ -370,7 +370,7 @@ pnpm nx:pilot run patchkit:ports                                   # dist/ports/
 pnpm nx:pilot run patchkit:ports-test                              # dist/ports-test/...: the same plus the hooks of the test fixture service (test image only)
 dist/patchkit/patchkit port build --all --out DIR                  # the same without Nx; --device SHORT --version V for one; --with-test-hooks
 dist/patchkit/patchkit port check SERVICE.dks...                   # every firmware name and hook of a service is in the port file of every committed port
-dist/patchkit/patchkit port stock --firmware FW.syx --port ports/NAME.toml   # the sites' stock bytes as TOML, for host tests (firmware bytes: never commit)
+dist/patchkit/patchkit port stock --firmware FW.syx --port ports/NAME   # the sites' stock bytes as TOML, for host tests (firmware bytes: never commit)
 ```
 
 The port file (docs/plans/port-file.md) is a `.dkport` of role 2 that provides the name `port` (a provider, not a service), with the firmware identity (`FW`) and two entries of a
@@ -447,11 +447,11 @@ the native Patchkit CLI for system package setup and core-only recovery. The bro
 
 | Layer | Holds | Examples |
 |---|---|---|
-| Port | Per-firmware facts: named anchors with SHA-256 of the expected bytes, free regions, container limits. Generated, keyed by the `.syx` SHA-256. | `ports/dt2-1.17.toml` |
+| Port | Per-firmware facts: named anchors with SHA-256 of the expected bytes, free regions, container limits. Generated, keyed by the `.syx` SHA-256. | `ports/dt2-1.17/` (`port.toml`: hashes, limits, regions; one file per concern of `ports/fw/`, `dsp/` included, with the anchors and hooks) |
 | Framework module | Hooks firmware sites once and exports a registry that other modules add entries to. Ordinary assembly plus a manifest. | `core/rows`, `core/rows`, `core/dsp-voice`, `core/expansion` |
 | Content module | Own code and declarative registry entries. No addresses. | `test/registry-demo` |
 
-Device, board and firmware facts are data (`devices/*.toml`, `ports/*.toml`, `runtime/platform/rows/types.toml`); code that needs a constant gets it from `patchkit gen` (`[[gen]]` in a `module.toml`). Where each fact lives and what a new device needs: `docs/design/device-data.md`.
+Device, board and firmware facts are data (`devices/*.toml`, `ports/<device>-<version>/`, `runtime/platform/rows/types.toml`); code that needs a constant gets it from `patchkit gen` (`[[gen]]` in a `module.toml`). Where each fact lives and what a new device needs: `docs/design/device-data.md`.
 
 patchkit itself (`packages/patchkit`, Rust) has no framework-specific code. It provides generic primitives, and the
 frameworks are modules built on them. One implementation serves the command line and `patchkit.wasm`.
@@ -1282,7 +1282,7 @@ owns while the UI is driven. The clean sets and the negative control (`test/dyn-
 word in the arena) are `runtime/core/tests/memaudit.device.test.ts`; `mise run module:audit NAME`
 runs it for one module as `memaudit-module.manual.device.test.ts` (docs/MODULE-AUTHORING.md). The shared code
 is `tests/regression/runtime/memaudit-kit.ts` and `memaudit-suite.ts`. The rig is ColdFire-only. The
-first daemon protects the `cpu = "cf"` regions of `ports/<image>.toml` minus each module's
+first daemon protects the `cpu = "cf"` regions of `ports/<image>/port.toml` minus each module's
 block, allows writes only from placed patch code, drives the UI and expects `guard.report` total 0. A
 second daemon boots the same card with the write watch on the same ranges, so the load and `init`
 are audited too. DMA and host writes are not seen. The full-tier variant loads the full synthetic set

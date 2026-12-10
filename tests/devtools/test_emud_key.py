@@ -275,14 +275,15 @@ def test_a_control_file_in_the_engines_dependency_file_is_reported() -> None:
 def test_ports_fw_is_no_daemon_input_and_a_port_toml_moves_its_device(
     tmp_path: Path,
 ) -> None:
-    # The daemon reads ports/<dev>-<ver>.toml (runtime patching) and never ports/fw.
+    # The daemon reads ports/<dev>-<ver>/ (runtime patching) and never ports/fw.
     for stem, short in (("one", "c1"), ("two", "c2")):
         (tmp_path / "devices").mkdir(exist_ok=True)
         (tmp_path / "devices" / f"{stem}.toml").write_text(
             f'[device]\nshort = "{short}"\n[acceptance]\nfirmware = "1.0"\n'
         )
         (tmp_path / "ports").mkdir(exist_ok=True)
-        (tmp_path / "ports" / f"{short}-1.0.toml").write_text(short)
+        (tmp_path / "ports" / f"{short}-1.0").mkdir()
+        (tmp_path / "ports" / f"{short}-1.0" / "port.toml").write_text(short)
     (tmp_path / "ports/fw").mkdir()
     (tmp_path / "ports/fw/decl.toml").write_text("decl")
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -296,6 +297,6 @@ def test_ports_fw_is_no_daemon_input_and_a_port_toml_moves_its_device(
     base = {short: keys(short) for short in ("c1", "c2")}
     (tmp_path / "ports/fw/decl.toml").write_text("edited")
     assert {short: keys(short) for short in ("c1", "c2")} == base
-    (tmp_path / "ports/c2-1.0.toml").write_text("edited")
+    (tmp_path / "ports/c2-1.0/port.toml").write_text("edited")
     assert keys("c1") == base["c1"]
     assert keys("c2") != base["c2"]

@@ -567,7 +567,7 @@ description = "Every emulator proof on its quick tier, in sequence (DT2: voice, 
 
 ["patch:port"]
 run = "uv run python -m tools.patchkit.port_resolve"
-description = "Resolve the anchors and regions of a firmware into ports/*.toml: mise run patch:port [-- X.syx] (no argument: the supported firmwares: DT2 1.17, DN2 1.12, DN2 1.11)"
+description = "Resolve the anchors and regions of a firmware into the port folders ports/<device>-<version>/: mise run patch:port [-- X.syx] (no argument: the supported firmwares: DT2 1.17, DN2 1.12, DN2 1.11)"
 
 # --- dk: the digikit runtime on a device or the emulator ---
 

@@ -1,4 +1,4 @@
-//! The block clock seam: the runtime object asks for the anchor `cf.link.site.block_isr.counter_lit` (optional), and the port file of every device with no SHARC link (`[capabilities] dsp = "peer"`) resolves it,
+//! The block clock seam: the runtime object asks for the anchor `cf.link.site.block_isr.counter_lit` (optional), and the port of every device with no SHARC link (`[capabilities] dsp = "peer"`) resolves it,
 //! so `dkrt_blocks` counts the MAIN audio ticks there as it counts the SHARC link's blocks on the other devices.
 
 use super::repo;
@@ -39,10 +39,11 @@ fn the_port_of_a_device_without_a_sharc_link_resolves_the_block_clock_anchor_the
             .map(|e| e.unwrap().path())
         {
             let name = port.file_name().unwrap().to_string_lossy().to_string();
-            if !name.starts_with(&format!("{short}-")) || !name.ends_with(".toml") {
+            if !name.starts_with(&format!("{short}-")) || !port.is_dir() {
                 continue;
             }
-            let port_file = table(&port);
+            // the anchor is a `cf.link` one: the one concern file `link.toml` of the port folder
+            let port_file = table(&port.join("link.toml"));
             let anchor = port_file["anchor"]
                 .as_array()
                 .unwrap()
