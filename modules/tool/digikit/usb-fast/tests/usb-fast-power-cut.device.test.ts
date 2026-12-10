@@ -11,7 +11,7 @@ import { ufSuite, SAMPLES, pattern, hashU32, hex } from './usb-fast-support.ts';
 ufSuite('power cut', ({ dt2, firmwareOnly, rig, rp, baseCard, state, expectFile, unchanged, connect }) => {
   test('a power cut in the middle of a bulk upload leaves the old file or the new one, whole, and the next upload works', async () => {
     const data = pattern(50_000, 31);
-    // the number of card writes of one upload, from a boot of its own (the last write is header A, the one before it header B)
+    // DN2 and ST: the number of card writes of one upload, from a boot of its own (the last write is header A, the one before it header B)
     let writes = 0;
     if (!dt2) {
       const dk = await rig.pausedBoot(await baseCard());
