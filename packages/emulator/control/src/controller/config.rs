@@ -56,6 +56,10 @@ pub struct Config {
     /// Where +Drive exports and mirror backups go when the request names none. `$DIGI_PLUSDRIVE_OUT` still wins;
     /// None: `out/plusdrive`.
     pub plusdrive_out_dir: Option<PathBuf>,
+    /// Switch the idle gate on with this hold, in emulated seconds: a free-running guest with the transport stopped, silent output and
+    /// no input then stands still until a request, an input or the end of a pause wakes it. None keeps the gate off, as the daemon, the
+    /// harness and the tests need (they wait on emulated time); the desktop app sets it. `run.idle` changes it at run time.
+    pub idle_hold_s: Option<f64>,
 }
 
 /// A +Drive folder and what to do with the firmware's changes to its card.
@@ -90,6 +94,7 @@ impl Config {
             dsp: None,
             runtime_cache_dir: None,
             plusdrive_out_dir: None,
+            idle_hold_s: None,
         }
     }
 }

@@ -82,6 +82,7 @@ mod schedule;
 mod state;
 mod status;
 mod ui;
+mod wake;
 
 use crate::engine::AudioSources;
 pub use crate::engine::Mode;
@@ -144,7 +145,7 @@ impl Controller {
     fn new(rx: mpsc::Receiver<Command>, config: Config) -> Self {
         let out = Arc::new(EventOut::new(config.events));
         let profiling = Arc::new(Mutex::new(Profiling::new()));
-        let engine = Engine::new(
+        let mut engine = Engine::new(
             out.clone(),
             EnvPaths {
                 repo_root: config.repo_root.clone(),
@@ -169,6 +170,9 @@ impl Controller {
             ),
             config.scenario.map(|setup| setup.scenario),
         );
+        if let Some(hold_s) = config.idle_hold_s {
+            engine.configure_idle(true, Some(hold_s));
+        }
         Self {
             rx,
             engine,
@@ -232,6 +236,7 @@ impl Controller {
             )));
             return;
         }
+        self.wake_for_rpc(method);
         let outcome: Result<Option<Value>, RpcError> = match method {
             "status" => self.rpc_status().map(Some),
             "profile.capabilities" => Ok(Some(json!({
@@ -240,6 +245,7 @@ impl Controller {
                 "dsp_active": self.engine.dsp_active(),
             }))),
             "run.mode" => self.rpc_run_mode(&p).map(Some),
+            "run.idle" => self.rpc_run_idle(&p).map(Some),
             "step" => self.rpc_step(&p, &reply),
             "run_until" => self.rpc_run_until(&p, &reply),
             "firmware.load" => self.rpc_firmware_load(&p, &reply),

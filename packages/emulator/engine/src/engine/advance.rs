@@ -16,6 +16,8 @@ pub struct Chunk<'a> {
     pub dsp_halted: Option<String>,
     /// Underruns of the audio sink since the session began; read every 16th chunk.
     pub sink_underruns: Option<u64>,
+    /// The guest woke from the idle gate before this chunk: the sink ran dry while it stood, which is no underrun to report.
+    pub woke: bool,
 }
 
 /// How a chunk of a job or of free running went.
@@ -41,7 +43,8 @@ impl Engine {
     /// itself.
     pub fn watch(&mut self, status: &Status, patch_booting: bool, observe: &mut dyn FnMut(&Chunk)) {
         self.chunk_tick = self.chunk_tick.wrapping_add(1);
-        let sample = self.chunk_tick % 16 == 1;
+        let woke = self.take_woke();
+        let sample = woke || self.chunk_tick % 16 == 1;
         let dsp_halted = if sample {
             self.runtime.as_ref().and_then(dsp_halted)
         } else {
@@ -67,6 +70,7 @@ impl Engine {
             instr_per_ms,
             dsp_halted,
             sink_underruns,
+            woke,
         });
         if status.guard_hits > 0 {
             let firsts = self
@@ -109,6 +113,7 @@ impl Engine {
         }
         let snapshot = runtime.step_chunk(budget.max(1) as u32);
         self.watch(&snapshot.status, patch_booting, observe);
+        self.observe_idle(&snapshot.status);
         self.held.keep(&snapshot);
         match snapshot.status.error {
             Some(error) => Stepped::Faulted(error),

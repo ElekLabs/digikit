@@ -71,6 +71,24 @@ mark = "D"
 users = ["core/runtime"]
 doc = "Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147."
 
+[[value]]
+name = "cf.project.value.transport_word.first"
+cpu = "cf"
+rule = { kind = "cf_literal", hash = "abf06de823684dac9b8ac6a8a12a81eb", offset = 0x2, len = 4 }
+mark = "D"
+users = ["tests/regression"]
+codegen = false
+doc = "The word `cf.project.fn.transport_state` reads first (the operand of its `move.l`): one of the two sequencer play words, 0 stopped, 1 playing, 2 stopping. The emulator's idle gate reads both. Finding 147."
+
+[[value]]
+name = "cf.project.value.transport_word.second"
+cpu = "cf"
+rule = { kind = "cf_literal", hash = "abf06de823684dac9b8ac6a8a12a81eb", offset = 0x8, len = 4 }
+mark = "D"
+users = ["tests/regression"]
+codegen = false
+doc = "The word `cf.project.fn.transport_state` ORs in (the operand of its `or.l`): the second sequencer play word, 0x7c from the first. The emulator's idle gate reads both. Finding 147."
+
 # ---- The project service (docs/design/digikit-project.md section 3, docs/findings/110-project-identity.md sections 4 and 5): five hooks on the stock project paths, each only records what
 # happened (`core/services/project`, `hooks.s`); the service acts in its tick. The setter, the save, the clear callbacks and the paste are the same functions on both devices by strict hash.
 

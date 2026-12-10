@@ -67,6 +67,10 @@ pub enum EngineEvent {
     Mode {
         mode: &'static str,
     },
+    /// The idle gate put the guest to sleep (`idle: true`) or woke it.
+    Idle {
+        idle: bool,
+    },
     Halt {
         reason: String,
     },
@@ -151,6 +155,7 @@ impl EngineEvent {
                 json!({"ok": ok, "seconds": seconds, "cancelled": cancelled, "error": error}),
             ),
             Self::Mode { mode } => ("mode", json!({"mode": mode})),
+            Self::Idle { idle } => ("idle", json!({"idle": idle})),
             Self::Halt { reason } => ("halt", json!({"reason": reason})),
             Self::StallEnd { hits } => ("stall.end", json!({"mainloop_hits": hits})),
             Self::Underrun { new, total } => ("underrun", json!({"new": new, "total": total})),

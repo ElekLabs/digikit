@@ -24,13 +24,18 @@ impl Controller {
                 let result = if token != self.out.session() {
                     Err("stale emulator session".into())
                 } else {
+                    let gate = self.engine.idle_status();
+                    let asleep = gate.asleep;
+                    let unavailable = gate.unsupported.filter(|_| gate.enabled);
                     let meter = &mut self.load_meter;
                     self.engine
                         .with_runtime(|runtime| {
                             let mut report = runtime.audio_status().unwrap_or(Value::Null);
-                            // The panel's one-second poll also carries the CPU meters.
+                            // The panel's one-second poll also carries the CPU meters and whether the idle gate stands the guest still.
                             if report.is_object() {
                                 report["load"] = poll_load(meter, &runtime.status(), &report);
+                                report["idle"] = asleep.into();
+                                report["idle_unavailable"] = unavailable.into();
                             }
                             Ok(report)
                         })
@@ -49,6 +54,9 @@ impl Controller {
             }
             command => command,
         };
+        if !matches!(&command, Command::Step { .. } | Command::Stop { .. }) {
+            self.engine.wake_idle();
+        }
         if !matches!(&command, Command::Load { .. } | Command::Startup { .. }) {
             self.engine.set_startup_snapshot(None);
         }

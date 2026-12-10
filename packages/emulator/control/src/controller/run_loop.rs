@@ -69,6 +69,7 @@ impl Controller {
             error: chunk.status.error.clone(),
             dsp_halted: chunk.dsp_halted.clone(),
             sink_underruns: chunk.sink_underruns,
+            woke: chunk.woke,
         };
         let (pc, cpu_state) = (chunk.status.pc, chunk.status.cpu_state.to_string());
         for alert in health.observe(chunk.stamp.epoch, &obs) {

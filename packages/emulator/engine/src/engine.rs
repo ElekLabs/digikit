@@ -55,6 +55,8 @@ mod event;
 mod flash_boot;
 mod frames;
 mod held;
+mod idle;
+mod idle_gate;
 mod input;
 mod install;
 mod installed;
@@ -104,6 +106,8 @@ pub use error::{EngineError, EngineResult, ErrorKind};
 pub use event::{CpuReset, EngineEvent, EngineEvents, Stamp};
 pub use flash_boot::FlashBoot;
 pub use held::Held;
+pub use idle::IdleStatus;
+pub use idle_gate::{DEFAULT_HOLD_S, IdleGate};
 pub use installed::{Installed, InstalledAs};
 pub use job::{BOOT_LIMIT, Job, JobDone, JobKind, Ticket, Until};
 pub use jobs::JobProgress;
@@ -195,6 +199,12 @@ pub struct Engine {
     installed: Option<Installed>,
     /// Counts chunks, so the costlier health readings are taken every 16th.
     chunk_tick: u32,
+    /// Whether a free-running guest with nothing to do is left standing.
+    idle: IdleGate,
+    /// What the idle gate reads of the runtime of the epoch it last resolved for.
+    idle_probe: idle::Probe,
+    /// The guest woke from the idle gate since the plumbing last asked.
+    woke: bool,
 }
 
 impl Engine {
@@ -249,6 +259,9 @@ impl Engine {
             reset_overlay: None,
             installed: None,
             chunk_tick: 0,
+            idle: IdleGate::default(),
+            idle_probe: idle::Probe::default(),
+            woke: false,
         }
     }
 
@@ -276,6 +289,8 @@ impl Engine {
     pub fn set_mode(&mut self, mode: Mode) -> Mode {
         let previous = std::mem::replace(&mut self.mode, mode);
         self.emit(EngineEvent::Mode { mode: mode.name() });
+        // A user pause or resume decides; the hold starts over.
+        self.wake_idle();
         previous
     }
 
