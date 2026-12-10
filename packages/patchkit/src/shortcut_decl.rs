@@ -149,7 +149,7 @@ impl<'a> ShortcutDecls<'a> {
         self.decls.is_empty()
     }
 
-    /// The declarations with their keys resolved on each device in `devices` (short names, for example `dt2`). A group must exist on each device and name consecutive logical
+    /// The declarations with their keys resolved on each device in `devices` (short names). A group must exist on each device and name consecutive logical
     /// keys; the range may differ between devices (the constant carries one entry for each). On each device the hold key must not be in the press range, and two actions
     /// of the module must not take overlapping keys under one hold key.
     pub fn resolve(&self, stock: &StockKeys, devices: &[String]) -> Result<Vec<Resolved>> {
@@ -287,7 +287,7 @@ impl<'a> ShortcutDecls<'a> {
     }
 }
 
-/// The short names of the devices a module's ports are for (`dt2-1.17` is `dt2`), in order, once each.
+/// The short names of the devices a module's ports are for (`<short>-<version>` is `<short>`), in order, once each.
 pub fn target_devices(ports: &[String]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for p in ports {

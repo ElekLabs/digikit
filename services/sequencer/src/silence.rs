@@ -6,8 +6,8 @@
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
 
-/// The tracks the mask covers (a pattern has 16).
-pub const TRACKS: u32 = 16;
+/// The tracks the word covers. The owner refuses a bit at or above the device's voice-track count, so a track the device lacks (or the FX track of a device that has one) is never set here.
+pub const MASK_BITS: u32 = u16::BITS;
 
 #[no_mangle]
 static DKRT_SEQ_SILENCE: Shared<u16> = Shared::new(0);
@@ -20,9 +20,9 @@ impl Silence {
         DKRT_SEQ_SILENCE.with(core, |m| *m = mask);
     }
 
-    /// Whether the trigs of `track` may go on: one masked section over one word, no owner, no allocation. A track outside the mask is never silenced.
+    /// Whether the trigs of `track` may go on: one masked section over one word, no owner, no allocation. A track outside the word is never silenced.
     pub fn admits<C: CoreApi>(core: &C, track: u32) -> bool {
-        track >= TRACKS || DKRT_SEQ_SILENCE.with(core, |m| *m >> track & 1 == 0)
+        track >= MASK_BITS || DKRT_SEQ_SILENCE.with(core, |m| *m >> track & 1 == 0)
     }
 }
 

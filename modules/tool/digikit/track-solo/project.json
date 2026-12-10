@@ -6,6 +6,7 @@
     "runtimeAcceptance": [
       {
         "files": ["tests/track-solo.device.test.ts"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "sharc",
         "modules": ["test/sine", "core/services/machines", "core/services/shortcuts", "core/services/sequencer"],
         "incidental": [

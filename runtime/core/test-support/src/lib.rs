@@ -335,6 +335,13 @@ impl FakeCore {
         self.info_tables.push((hash, t));
     }
 
+    /// A core running on the device with runtime id `device`.
+    pub fn on_device(device: u32) -> Self {
+        let mut core = FakeCore::new();
+        core.device = device;
+        core
+    }
+
     pub fn new() -> Self {
         // zero is every state's valid initial value (the real objects are zeroed statics)
         let dsp: &'static mut DspState = Box::leak(Box::new(unsafe { core::mem::zeroed() }));

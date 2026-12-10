@@ -10,23 +10,22 @@ use crate::silence::Silence;
 use crate::skip_claims::SkipClaims;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::provider::{ConsumerId, Provider, Status};
 use dkrt_sdk::E_RANGE;
 
 pub struct Sequencer {
     claims: SkipClaims,
-}
-
-impl Default for Sequencer {
-    fn default() -> Self {
-        Self::new()
-    }
+    /// The voice tracks of the running device (`[digikit] tracks` of its profile, as `dk_device_track_count` reports): the tracks a claim may name. 0 for a device without a profile.
+    tracks: u32,
 }
 
 impl Sequencer {
-    pub const fn new() -> Sequencer {
+    /// An owner for a device with `tracks` voice tracks, no claims.
+    pub const fn new(tracks: u32) -> Sequencer {
         Sequencer {
             claims: SkipClaims::new(),
+            tracks,
         }
     }
 
@@ -35,7 +34,7 @@ impl Sequencer {
         self.claims.open(consumer)
     }
 
-    /// `consumer` skips exactly the tracks of `mask` (bit `t` for track `t`; 0 skips none) from the next builder call on. `E_RANGE` for a bit above track 15, `E_CONTRACT` when
+    /// `consumer` skips exactly the tracks of `mask` (bit `t` for track `t`; 0 skips none) from the next builder call on. `E_RANGE` for a bit at or above the device's track count (a track the mask never names always plays), `E_CONTRACT` when
     /// `consumer` has not opened the service.
     pub fn skip_tracks<C: CoreApi>(
         &mut self,
@@ -43,6 +42,9 @@ impl Sequencer {
         consumer: u8,
         mask: u32,
     ) -> Result<(), Status> {
+        if mask & !((1 << self.tracks) - 1) != 0 {
+            return Err(E_RANGE);
+        }
         let mask = u16::try_from(mask).map_err(|_| E_RANGE)?;
         self.claims.set(consumer, mask)?;
         self.publish(core);
@@ -57,7 +59,8 @@ impl Sequencer {
 
 impl<C: CoreApi> Provider<C> for Sequencer {
     fn start_in(core: &C, slot: &mut MaybeUninit<Sequencer>) -> Result<(), Status> {
-        slot.write(Sequencer::new()).publish(core);
+        let tracks = DeviceProfile::by_id(core.device_id()).map_or(0, |p| p.tracks);
+        slot.write(Sequencer::new(tracks)).publish(core);
         Ok(())
     }
 

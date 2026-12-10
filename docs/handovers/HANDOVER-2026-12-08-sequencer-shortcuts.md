@@ -39,9 +39,10 @@ State of the sequencer and shortcuts work on lane `seq-phase0` (branch `feat/seq
 
 ## Open items
 
-- [O] DN2: the type-9 event the interrupt schedules before the builder call, which a Consumed still lets out.
-- [O] Syntakt: track 12 takes the audio builder call even with its kit bit set; the sixth argument word.
-- [O] Level 7: an emulator read of the EDMA (DT2, DN2) and ICR44 (Syntakt) slots; Syntakt's ICR44 source.
+- [D] DN2: the type-9 event is a per-step event for every audio track (it goes out for empty steps too); it acts only if the per-track mailbox 0x4664c1bc + 4*track is set by an earlier type-1 handling. A `Consumed` therefore leaves the stock empty-step behaviour; no second site (finding 193 section 13). That the follow-up chain is only a voice-length timer is inferred [O].
+- [D] Syntakt: track 12 is the FX track, which always takes the audio builder. Consumed on it would drop the FX track's step events. Open for step B: AND the published skip mask with a port `audio_track_mask` (Syntakt 0x0fff), or leave track 12 to the module. The sixth word is `out_time` (`*p = ticks * 0x5dc`), read only when an event came back; our hook may ignore it.
+- [D] Interrupt level: the vector 121 ISR is level 2 on DT2, DN2 and Syntakt (ICR 0x79 = 2); `irq_mask` is SR 0x2700, so `publish`, `admits` and the relay sections mask it everywhere with no per-device value.
+- [O] Level 7: the emulator read of the EDMA (DT2, DN2) and ICR44 (Syntakt) slots (the static reading is the default handler on all three, finding 193 section 12); Syntakt's ICR44 source.
 - [O] Keys files: encoder turns (`turn:`) name encoders the LED files do not list (they list only encoder pushes); DN2's NOTE EDIT key (TRIG+KEYBOARD row); Syntakt's SONG MODE key is SOUND (code 35) per finding 70, printed name open, so its rows are [O]. Which second key each firmware view pairs with a held key is not traced: the firmware has no combination table, each view polls `key_down`.
 
 ## Follow-ups (not started)

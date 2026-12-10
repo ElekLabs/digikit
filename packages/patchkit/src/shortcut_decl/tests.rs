@@ -21,7 +21,7 @@ keys = ["TRIG 1", "TRIG 2", "TRIG 3", "TRIG 4", "TRIG 5", "TRIG 6", "TRIG 7", "T
 "#;
 
 fn stock() -> StockKeys {
-    StockKeys::from_texts(&[("dt2", 1, KEYS_16), ("dn2", 2, KEYS_16), ("st", 3, KEYS_12)]).unwrap()
+    StockKeys::from_texts(&[("da", 1, KEYS_16), ("db", 2, KEYS_16), ("dc", 3, KEYS_12)]).unwrap()
 }
 
 fn decl(action: &str, hold: &str, press: &str) -> ShortcutDecl {
@@ -61,18 +61,18 @@ fn entries(r: &[Resolved]) -> Vec<(u32, u8, u8, u8)> {
 #[test]
 fn a_group_resolves_to_its_first_key_and_count_on_each_device() {
     let (no, trig1) = (logical_key("NO").unwrap(), logical_key("TRIG1").unwrap());
-    let r = resolve(&[decl("solo", "NO", "group:track")], &["dt2", "dn2"]).unwrap();
+    let r = resolve(&[decl("solo", "NO", "group:track")], &["da", "db"]).unwrap();
     assert_eq!(entries(&r), [(1, no, trig1, 16), (2, no, trig1, 16)]);
-    let r = resolve(&[decl("bank", "NO", "group:bank")], &["dt2"]).unwrap();
+    let r = resolve(&[decl("bank", "NO", "group:bank")], &["da"]).unwrap();
     assert_eq!(entries(&r), [(1, no, logical_key("TRIG9").unwrap(), 4)]);
-    let r = resolve(&[decl("one", "NO", "YES")], &["dt2", "st"]).unwrap();
+    let r = resolve(&[decl("one", "NO", "YES")], &["da", "dc"]).unwrap();
     let yes = logical_key("YES").unwrap();
     assert_eq!(entries(&r), [(1, no, yes, 1), (3, no, yes, 1)]);
 }
 
 #[test]
 fn the_generated_constant_names_the_action_and_its_keys() {
-    let r = resolve(&[decl("solo-track", "NO", "group:track")], &["dt2", "st"]).unwrap();
+    let r = resolve(&[decl("solo-track", "NO", "group:track")], &["da", "dc"]).unwrap();
     let h = ShortcutDecls::header(&r);
     let hash = dkheader::name_hash("solo-track");
     assert!(h.contains("#include <dk/platform/shortcuts.h>"));
@@ -116,16 +116,16 @@ fn a_declaration_that_breaks_a_rule_is_refused_with_its_module_and_action() {
 #[test]
 fn the_hold_key_may_not_be_in_the_press_range_and_actions_may_not_share_keys() {
     assert!(
-        refused(&[decl("a", "TRIG3", "group:track")], &["dt2"]).contains("inside the press range")
+        refused(&[decl("a", "TRIG3", "group:track")], &["da"]).contains("inside the press range")
     );
     assert!(
-        refused(&[decl("a", "NO", "YES"), decl("b", "NO", "YES")], &["dt2"])
+        refused(&[decl("a", "NO", "YES"), decl("b", "NO", "YES")], &["da"])
             .contains("same hold key")
     );
     assert!(
         refused(
             &[decl("a", "NO", "group:track"), decl("b", "NO", "TRIG4")],
-            &["dt2"]
+            &["da"]
         )
         .contains("same hold key")
     );
@@ -133,7 +133,7 @@ fn the_hold_key_may_not_be_in_the_press_range_and_actions_may_not_share_keys() {
     assert!(
         resolve(
             &[decl("a", "NO", "group:track"), decl("b", "YES", "TRIG4")],
-            &["dt2"]
+            &["da"]
         )
         .is_ok()
     );
@@ -141,12 +141,12 @@ fn the_hold_key_may_not_be_in_the_press_range_and_actions_may_not_share_keys() {
 
 #[test]
 fn a_group_must_be_known_and_consecutive_on_each_target_device_and_may_differ_in_size() {
-    assert!(refused(&[decl("a", "NO", "group:nope")], &["dt2"]).contains("no such group"));
-    assert!(refused(&[decl("a", "NO", "group:mixed")], &["dt2"]).contains("not consecutive"));
-    assert!(refused(&[decl("a", "NO", "group:gap")], &["dt2"]).contains("not consecutive"));
+    assert!(refused(&[decl("a", "NO", "group:nope")], &["da"]).contains("no such group"));
+    assert!(refused(&[decl("a", "NO", "group:mixed")], &["da"]).contains("not consecutive"));
+    assert!(refused(&[decl("a", "NO", "group:gap")], &["da"]).contains("not consecutive"));
     assert!(refused(&[decl("a", "NO", "group:track")], &["xx"]).contains("no devices/*-keys.toml"));
-    // 16 track keys on DT2 and 12 on Syntakt: one entry each
-    let r = resolve(&[decl("a", "NO", "group:track")], &["dt2", "st"]).unwrap();
+    // 16 track keys on DA and 12 on DC: one entry each
+    let r = resolve(&[decl("a", "NO", "group:track")], &["da", "dc"]).unwrap();
     let counts: Vec<u8> = r[0]
         .targets()
         .iter()
@@ -155,24 +155,24 @@ fn a_group_must_be_known_and_consecutive_on_each_target_device_and_may_differ_in
     assert_eq!(counts, [16, 12]);
     // each device is still validated: a group that a device lacks is refused
     assert!(
-        refused(&[decl("a", "NO", "group:bank")], &["dt2", "st"])
-            .contains("st's keys file has no such group")
+        refused(&[decl("a", "NO", "group:bank")], &["da", "dc"])
+            .contains("dc's keys file has no such group")
     );
-    // TRIG 13 is a track key on DT2 and not on Syntakt: a hold key there is fine on `st` alone and refused with `dt2`
-    assert!(resolve(&[decl("a", "TRIG13", "group:track")], &["st"]).is_ok());
+    // TRIG 13 is a track key on DA and not on DC: a hold key there is fine on `dc` alone and refused with `da`
+    assert!(resolve(&[decl("a", "TRIG13", "group:track")], &["dc"]).is_ok());
     assert!(
-        refused(&[decl("a", "TRIG13", "group:track")], &["st", "dt2"])
-            .contains("on dt2 the hold key TRIG13 is inside the press range")
+        refused(&[decl("a", "TRIG13", "group:track")], &["dc", "da"])
+            .contains("on da the hold key TRIG13 is inside the press range")
     );
-    assert!(resolve(&[decl("a", "NO", "group:track")], &["st"]).is_ok());
+    assert!(resolve(&[decl("a", "NO", "group:track")], &["dc"]).is_ok());
     assert!(refused(&[decl("a", "NO", "group:track")], &[]).contains("targets no device"));
 }
 
 #[test]
 fn the_devices_of_a_module_are_the_short_names_of_its_ports() {
     assert_eq!(
-        target_devices(&["dt2-1.17".into(), "dn2-1.12".into(), "dt2-1.16".into()]),
-        ["dt2", "dn2"]
+        target_devices(&["da-1.17".into(), "db-1.12".into(), "da-1.16".into()]),
+        ["da", "db"]
     );
 }
 
@@ -180,7 +180,7 @@ fn the_devices_of_a_module_are_the_short_names_of_its_ports() {
 fn a_default_that_takes_a_stock_combination_gives_a_warning_per_device() {
     let with_stock = StockKeys::from_texts(&[
         (
-            "dt2",
+            "da",
             1,
             r#"
 [[group]]
@@ -194,7 +194,7 @@ context = "global"
 "#,
         ),
         (
-            "dn2",
+            "db",
             2,
             r#"
 [[group]]
@@ -207,15 +207,15 @@ keys = ["TRIG 1", "TRIG 2"]
     let decls = [decl("solo", "NO", "group:track")];
     let d = ShortcutDecls::parse("t/m", &decls).unwrap();
     let w = d
-        .stock_warnings(&with_stock, &devices(&["dt2", "dn2"]))
+        .stock_warnings(&with_stock, &devices(&["da", "db"]))
         .unwrap();
-    assert_eq!(w.len(), 1, "only DT2 uses the combination: {w:?}");
-    assert!(w[0].contains("global stock combination on dt2"));
+    assert_eq!(w.len(), 1, "only DA uses the combination: {w:?}");
+    assert!(w[0].contains("global stock combination on da"));
     assert!(w[0].contains("hold NO, press group:track"));
     let free = [decl("solo", "TRK", "group:track")];
     let d = ShortcutDecls::parse("t/m", &free).unwrap();
     assert!(
-        d.stock_warnings(&with_stock, &devices(&["dt2"]))
+        d.stock_warnings(&with_stock, &devices(&["da"]))
             .unwrap()
             .is_empty()
     );

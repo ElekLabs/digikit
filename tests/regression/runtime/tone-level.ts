@@ -28,3 +28,13 @@ export function toneLevel(pcm: Float32Array, hz: number, from: number, to: numbe
 
 /** The pitch of MIDI note `n`. */
 export const noteHz = (n: number): number => 440 * 2 ** ((n - 69) / 12);
+
+/**
+ * A track sounds when its level is at least this many times the level of a silent track in the same capture, so the check holds on every device whatever its output gain. Measured on the two devices (sounding / silent level, ratio):
+ * 0.040 / 0.000037 (about 1100) and 0.0060 / 0.000021 (about 290).
+ */
+export const AUDIBLE_RATIO = 100;
+
+/** Whether the tone level `sounding` is above zero and at least `AUDIBLE_RATIO` times `silent`, the loudest of the tracks expected silent in the same capture. A zero `silent` alone never makes a near-zero `sounding` pass. */
+export const soundsOver = (sounding: number, silent: number): boolean =>
+  sounding > 0 && sounding >= AUDIBLE_RATIO * silent;

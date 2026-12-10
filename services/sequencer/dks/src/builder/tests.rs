@@ -1,14 +1,21 @@
 use super::*;
 use dkrt_sdk::{E_DECL_FULL, E_RANGE};
+use dkrt_svc_rt::dkrt_abi::profiles::DT2;
 use dkrt_svc_rt::dkrt_abi::provider::{ConsumerId, Provider};
-use dkrt_svc_sequencer::skip_claims::HOLDERS;
 use dkrt_svc_sequencer::Silence;
+use dkrt_svc_sequencer::skip_claims::HOLDERS;
 use dkrt_test_support::FakeCore;
 use std::mem::MaybeUninit;
 use std::sync::Mutex;
 
 /// The silence mask is one static per process: the tests take turns.
 static TURN: Mutex<()> = Mutex::new(());
+
+/// Module `record` (record + 1) is the one that runs now, as the module and as the source of the call.
+fn run_as(core: &FakeCore, record: u8) {
+    core.running.set(record);
+    core.source.set(record);
+}
 
 fn started(core: &FakeCore) -> Sequencer {
     let mut slot = MaybeUninit::uninit();
@@ -19,7 +26,7 @@ fn started(core: &FakeCore) -> Sequencer {
 
 /// Module `record` (record + 1) runs and opens the service: its handle.
 fn open_as(s: &mut Sequencer, core: &FakeCore, record: u8) -> *mut u8 {
-    core.running.set(record);
+    run_as(core, record);
     let mut seq: *mut u8 = core::ptr::null_mut();
     // SAFETY: the context is only compared; `seq` is writable
     assert_eq!(
@@ -36,7 +43,7 @@ fn silenced(core: &FakeCore) -> Vec<u32> {
 #[test]
 fn open_gives_the_running_module_its_handle_and_skip_sets_its_claim() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::new();
+    let core = FakeCore::on_device(DT2.id);
     let mut s = started(&core);
     let ctx = core::ptr::null();
     let mut seq: *mut u8 = core::ptr::null_mut();
@@ -48,7 +55,7 @@ fn open_gives_the_running_module_its_handle_and_skip_sets_its_claim() {
             "no module runs"
         );
         assert!(seq.is_null(), "an error leaves the handle alone");
-        core.running.set(3);
+        run_as(&core, 3);
         assert_eq!(
             open_call(&mut s, &core, ctx, core::ptr::null_mut()),
             E_CONTRACT
@@ -72,13 +79,13 @@ fn open_gives_the_running_module_its_handle_and_skip_sets_its_claim() {
 #[test]
 fn another_modules_handle_is_refused_and_changes_nothing() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::new();
+    let core = FakeCore::on_device(DT2.id);
     let mut s = started(&core);
     let first = open_as(&mut s, &core, 1);
     let _second = open_as(&mut s, &core, 2);
     // module 2 runs and names module 1's handle
     assert_eq!(skip_tracks_call(&mut s, &core, first, 1), E_CONTEXT);
-    core.running.set(0);
+    run_as(&core, 0);
     assert_eq!(
         skip_tracks_call(&mut s, &core, first, 1),
         E_CONTEXT,
@@ -91,9 +98,9 @@ fn another_modules_handle_is_refused_and_changes_nothing() {
 #[test]
 fn a_handle_that_was_never_given_out_or_was_closed_is_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::new();
+    let core = FakeCore::on_device(DT2.id);
     let mut s = started(&core);
-    core.running.set(5);
+    run_as(&core, 5);
     assert_eq!(
         skip_tracks_call(&mut s, &core, 5 as *const u8, 1),
         E_CONTRACT,
@@ -118,12 +125,12 @@ fn a_handle_that_was_never_given_out_or_was_closed_is_refused() {
 #[test]
 fn a_module_that_opens_again_with_a_full_table_gets_its_row_and_a_new_one_is_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::new();
+    let core = FakeCore::on_device(DT2.id);
     let mut s = started(&core);
     let handles: Vec<_> = (1..=HOLDERS as u8)
         .map(|r| open_as(&mut s, &core, r))
         .collect();
-    core.running.set(1);
+    run_as(&core, 1);
     let mut seq: *mut u8 = core::ptr::null_mut();
     // SAFETY: the context is only compared; `seq` is writable
     unsafe {
@@ -133,7 +140,7 @@ fn a_module_that_opens_again_with_a_full_table_gets_its_row_and_a_new_one_is_ref
             "re-open when full"
         );
         assert_eq!(seq, handles[0]);
-        core.running.set(HOLDERS as u8 + 1);
+        run_as(&core, HOLDERS as u8 + 1);
         assert_eq!(
             open_call(&mut s, &core, core::ptr::null(), &mut seq),
             E_DECL_FULL
@@ -146,7 +153,7 @@ fn a_module_that_opens_again_with_a_full_table_gets_its_row_and_a_new_one_is_ref
 #[test]
 fn a_module_that_opens_after_its_detach_starts_with_no_tracks_skipped() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::new();
+    let core = FakeCore::on_device(DT2.id);
     let mut s = started(&core);
     let handle = open_as(&mut s, &core, 4);
     assert_eq!(skip_tracks_call(&mut s, &core, handle, 0b1001), 0);

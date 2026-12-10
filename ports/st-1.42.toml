@@ -2517,6 +2517,28 @@ mark = "D"
 rule = "fw/sequencer:cf_func"
 
 [[anchor]]
+name = "cf.sequencer.value.current_step"
+cpu = "cf"
+kind = "value"
+addr = 0x43bd83fc
+src = 0x4008cea4
+len = 4
+sha256 = "3e0fcbb75a5ba5d37f897e17859509169c1d16159c07684e1b47d0f598e35735"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.track_record_size"
+cpu = "cf"
+kind = "value"
+addr = 0x499
+src = 0x4008b912
+len = 4
+sha256 = "9aee6366c5eba9d8502c8127d38122a7b609e8b0efeb69e23f301be890730fbf"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
 name = "cf.storage.fn.block.erase"
 cpu = "cf"
 kind = "code"

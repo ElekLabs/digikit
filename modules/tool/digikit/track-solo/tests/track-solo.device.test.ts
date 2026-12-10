@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { hasDsp } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { portHasAnchor } from '@digi/regression/runtime/device-data.ts';
-import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
+import { bootInfoLoaded } from '@digi/regression/runtime/guest-mailbox.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -11,7 +12,7 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack } from '@digi/regression/runtime/sequencer-song.ts';
-import { noteHz, toneLevel } from '@digi/regression/runtime/tone-level.ts';
+import { AUDIBLE_RATIO, noteHz, soundsOver, toneLevel } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 
 /**
@@ -29,13 +30,13 @@ const BARS = 3;
 const SKIP_FRAMES = 120_000; // 2.5 s: the tail of a sine note ends within 2 s of the start of a capture
 const DRAINED = { drained: true } as const;
 
-/** The devices the module is packed for (its `ports`). */
-const PORTS = [...fs.readFileSync(path.join(import.meta.dirname, '../module.toml'), 'utf8').matchAll(/"([a-z0-9]+)-[0-9.]+"/g)].map((m) => m[1]!);
+/** The devices the module is packed for (its `ports` line). */
+const PORTS = [...fs.readFileSync(path.join(import.meta.dirname, '../module.toml'), 'utf8').match(/^ports = \[(.*)\]$/m)![1]!.matchAll(/"([a-z0-9]+)-[0-9.]+"/g)].map((m) => m[1]!);
 
-cardRigs('track solo: a soloed track is the only one that sounds', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && PORTS.includes(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
+cardRigs('track solo: a soloed track is the only one that sounds', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d) && PORTS.includes(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   test('NO + TRIG 2 solos track 2, the same keys restore track 1, and unloading the module restores it', async () => {
     const rt: TestRuntime = await h.load('track-solo', { modules: [SINE, SOLO], selection: [SINE, SOLO].map((id) => moduleStorePath(h.device, id)) });
-    const loaded = await bootInfo(rt.session, h.plan);
+    const loaded = await bootInfoLoaded(rt.session, h.plan, 2);
     expect(loaded.results.slice(0, 2), 'the machine and the solo module load').toEqual([0, 0]);
 
     await programTrack(rt, h.device, 1, [1, 9], NOTE_1);
@@ -69,8 +70,8 @@ cardRigs('track solo: a soloed track is the only one that sounds', { devices: de
 
     const report = JSON.stringify({ soloed, restored, unloaded });
     console.info(`tone-levels ${report}`);
-    expect(restored.track1, `track 1 sounds with nothing soloed; ${report}`).toBeGreaterThan(0.01);
-    expect(restored.track2, `track 2 sounds with nothing soloed; ${report}`).toBeGreaterThan(0.01);
+    expect(soundsOver(soloed.track2, soloed.track1), `track 2 sounds at least ${AUDIBLE_RATIO} times over the silent track 1 while soloed; ${report}`).toBe(true);
+    expect(soundsOver(restored.track1, soloed.track1), `track 1 sounds with nothing soloed at least ${AUDIBLE_RATIO} times over its level while soloed; ${report}`).toBe(true);
     expect(soloed.track1, `track 1 is silent while track 2 is soloed (under 2% of its level); ${report}`).toBeLessThan(restored.track1 * 0.02);
     expect(soloed.track2 / restored.track2, `track 2 keeps its level while soloed; ${report}`).toBeGreaterThan(0.8);
     expect(soloed.track2 / restored.track2, report).toBeLessThan(1.25);

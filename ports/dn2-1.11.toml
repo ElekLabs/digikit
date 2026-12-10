@@ -3003,6 +3003,70 @@ mark = "D"
 rule = "fw/samples:cf_func"
 
 [[anchor]]
+name = "cf.sequencer.fn.build_trig"
+cpu = "cf"
+kind = "code"
+addr = 0x400d8654
+len = 4
+sha256 = "973121a4fe3dbd6081311878cfeb75e8910f3636d387e24c46ba40eca085bf9e"
+mark = "D"
+rule = "fw/sequencer:cf_func"
+
+[[anchor]]
+name = "cf.sequencer.site.isr_build_trig_call"
+cpu = "cf"
+kind = "code"
+addr = 0x400d9f34
+len = 6
+sha256 = "8e8d2bb9cf91e7a78508e715a075b566946d7eb98c5bc441454797433e615baf"
+mark = "D"
+rule = "fw/sequencer:cf_func"
+
+[[anchor]]
+name = "cf.sequencer.value.current_step"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5a964
+src = 0x400d80c6
+len = 4
+sha256 = "1ce0892fddeb53700f9b7009d1ccabdd7305c8071599bab5239f3c05ec08d097"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.pattern_ptr"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5a9a0
+src = 0x400d7f50
+len = 4
+sha256 = "3f41a6334a3c0a03d0588f7fe89a4d184c761bb8fdf1b9a49acc001e72a85a7c"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.track_note_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x485
+src = 0x400d8a10
+len = 2
+sha256 = "2e2d866e331f43d88e539c72e7a5c1b7fa4f77ff4754aba955da400870ee365e"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
+name = "cf.sequencer.value.track_record_size"
+cpu = "cf"
+kind = "value"
+addr = 0x6a5
+src = 0x400d866c
+len = 4
+sha256 = "520b56c2398bf0b096c8819810157468b612f3f141c437c5a493628c14dc92f6"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
 name = "cf.storage.fn.block.erase"
 cpu = "cf"
 kind = "code"
@@ -4864,6 +4928,16 @@ name = "cf.rtos.hook.main_os_task"
 site = "cf.rtos.site.main_os_task"
 mode = "before"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.sequencer.hook.isr_build_trig_call"
+site = "cf.sequencer.site.isr_build_trig_call"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "8e8d2bb9cf91e7a7"
+tail = ["jsr 0x400d8654", "jmp 0x400d9f54"]
+resume = 6
 
 [[hook]]
 name = "cf.storage.hook.block_erase.entry"

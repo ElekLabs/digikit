@@ -3023,6 +3023,50 @@ mark = "D"
 rule = "fw/sequencer:cf_func"
 
 [[anchor]]
+name = "cf.sequencer.value.current_step"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5b964
+src = 0x400d822a
+len = 4
+sha256 = "4c5472641ff3aed55b19cf4551bdef3bfcda50b91bf4f24660f6abb01ddbf436"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.pattern_ptr"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5b9a0
+src = 0x400d80b4
+len = 4
+sha256 = "b37acdeb1d3ed9dba848ab67959a910dba998174309f376c83e08a24aaeb57a0"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.track_note_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x485
+src = 0x400d8b74
+len = 2
+sha256 = "2e2d866e331f43d88e539c72e7a5c1b7fa4f77ff4754aba955da400870ee365e"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
+name = "cf.sequencer.value.track_record_size"
+cpu = "cf"
+kind = "value"
+addr = 0x6a5
+src = 0x400d87d0
+len = 4
+sha256 = "520b56c2398bf0b096c8819810157468b612f3f141c437c5a493628c14dc92f6"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
 name = "cf.storage.fn.block.erase"
 cpu = "cf"
 kind = "code"

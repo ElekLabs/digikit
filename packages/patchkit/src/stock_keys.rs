@@ -75,7 +75,7 @@ struct DeviceKeys {
     combos: Vec<Combo>,
 }
 
-/// The keys files of the devices, by short name (`dt2`).
+/// The keys files of the devices, by short name.
 pub struct StockKeys {
     devices: BTreeMap<String, DeviceKeys>,
 }
@@ -100,9 +100,9 @@ impl StockKeys {
         Ok(StockKeys { devices })
     }
 
-    /// Every `<device>-keys.toml` of `dir`; the device's short name is the `[device] short` of its sibling `<device>.toml`.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn load(dir: &std::path::Path) -> Result<StockKeys> {
+    /// Every `<device>-keys.toml` among `files` (`(file name, text)` pairs of the device directory); the device's short name and runtime
+    /// id are the `[device] short` and `[digikit] id` of its sibling `<device>.toml`.
+    pub fn from_files(files: &[(&str, &str)]) -> Result<StockKeys> {
         #[derive(Deserialize)]
         struct DeviceHead {
             short: String,
@@ -116,51 +116,51 @@ impl StockKeys {
             device: DeviceHead,
             digikit: DigikitHead,
         }
-        let mut texts: Vec<(String, u32, String)> = vec![];
-        let mut paths: Vec<_> = std::fs::read_dir(dir)
-            .map_err(|e| err!("{}: {e}", dir.display()))?
-            .filter_map(|e| e.ok())
-            .map(|e| e.path())
-            .collect();
-        paths.sort();
-        for p in paths {
-            let Some(stem) = p
-                .file_name()
-                .and_then(|n| n.to_str())
-                .and_then(|n| n.strip_suffix("-keys.toml"))
-            else {
+        let mut items: Vec<(String, u32, &str)> = vec![];
+        for (name, text) in files {
+            let Some(stem) = name.strip_suffix("-keys.toml") else {
                 continue;
             };
-            let read = |path: &std::path::Path| {
-                std::fs::read_to_string(path).map_err(|e| err!("{}: {e}", path.display()))
-            };
-            let head: DeviceFile = toml::from_str(&read(&dir.join(format!("{stem}.toml")))?)
-                .map_err(|e| err!("{stem}.toml: {e}"))?;
-            texts.push((head.device.short, head.digikit.id, read(&p)?));
+            let sibling = format!("{stem}.toml");
+            let (_, device) = files
+                .iter()
+                .find(|(n, _)| *n == sibling)
+                .ok_or_else(|| err!("{name}: no {sibling} beside it"))?;
+            let head: DeviceFile = toml::from_str(device).map_err(|e| err!("{sibling}: {e}"))?;
+            items.push((head.device.short, head.digikit.id, text));
         }
-        let items: Vec<(&str, u32, &str)> = texts
+        let items: Vec<(&str, u32, &str)> = items
             .iter()
-            .map(|(s, id, t)| (s.as_str(), *id, t.as_str()))
+            .map(|(s, id, t)| (s.as_str(), *id, *t))
             .collect();
         StockKeys::from_texts(&items)
     }
 
-    /// The files this crate was built with (for a build with no file system, the browser's).
+    /// Every `<device>-keys.toml` of `dir`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn load(dir: &std::path::Path) -> Result<StockKeys> {
+        let mut files: Vec<(String, String)> = vec![];
+        for e in std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))? {
+            let path = e.map_err(|e| err!("{}: {e}", dir.display()))?.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if name.ends_with(".toml") {
+                let text =
+                    std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
+                files.push((name.to_string(), text));
+            }
+        }
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(n, t)| (n.as_str(), t.as_str()))
+            .collect();
+        StockKeys::from_files(&files)
+    }
+
+    /// The files this crate was built with (for a build with no file system, the browser's): the embedded device files.
     pub fn embedded() -> StockKeys {
-        StockKeys::from_texts(&[
-            (
-                "dt2",
-                1,
-                include_str!("../../../devices/digitakt-ii-keys.toml"),
-            ),
-            (
-                "dn2",
-                2,
-                include_str!("../../../devices/digitone-ii-keys.toml"),
-            ),
-            ("st", 3, include_str!("../../../devices/syntakt-keys.toml")),
-        ])
-        .expect("the keys files parse")
+        StockKeys::from_files(crate::devdata::DEVICE_FILES).expect("the keys files parse")
     }
 
     pub fn has_device(&self, short: &str) -> bool {
@@ -260,7 +260,7 @@ context = "global"
 "#;
 
     fn stock() -> StockKeys {
-        StockKeys::from_texts(&[("dt2", 1, KEYS)]).unwrap()
+        StockKeys::from_texts(&[("da", 1, KEYS)]).unwrap()
     }
 
     fn binding(hold: &str, first: &str, count: u8) -> KeyPair {
@@ -283,12 +283,12 @@ context = "global"
     #[test]
     fn a_global_stock_combination_is_a_hard_clash_and_a_page_one_a_soft_clash() {
         // NO held, a track key pressed: the global NO + TRIG 2 and, as NO is in the second combination's hold, nothing else (its press is YES)
-        let clashes = stock().clashes("dt2", &binding("NO", "TRIG1", 3));
+        let clashes = stock().clashes("da", &binding("NO", "TRIG1", 3));
         assert_eq!(clashes.len(), 1);
         assert_eq!(clashes[0].severity, Severity::Hard);
         assert_eq!(clashes[0].stock_action, "does a thing");
         // NO held, YES pressed: only the page combination, soft
-        let clashes = stock().clashes("dt2", &binding("NO", "YES", 1));
+        let clashes = stock().clashes("da", &binding("NO", "YES", 1));
         assert_eq!(clashes.len(), 1);
         assert_eq!(clashes[0].severity, Severity::Soft);
         assert_eq!(clashes[0].context, "page:FX");
@@ -297,10 +297,10 @@ context = "global"
     #[test]
     fn a_binding_that_holds_another_key_or_presses_outside_a_stock_press_has_no_clash() {
         let s = stock();
-        assert!(s.clashes("dt2", &binding("TRK", "TRIG1", 3)).is_empty());
-        assert!(s.clashes("dt2", &binding("NO", "PLAY", 1)).is_empty());
+        assert!(s.clashes("da", &binding("TRK", "TRIG1", 3)).is_empty());
+        assert!(s.clashes("da", &binding("NO", "PLAY", 1)).is_empty());
         assert!(
-            s.clashes("dt2", &binding("NO", "TRIG3", 1)).is_empty(),
+            s.clashes("da", &binding("NO", "TRIG3", 1)).is_empty(),
             "TRIG 3 is not the pressed key of NO's combination (TRIG 2)"
         );
         assert!(s.clashes("other", &binding("NO", "TRIG1", 3)).is_empty());
@@ -309,7 +309,7 @@ context = "global"
     #[test]
     fn a_hold_in_a_group_of_a_stock_hold_list_clashes_with_its_press() {
         // hold TRIG 1 (a member of the group the stock combination holds), press YES
-        let clashes = stock().clashes("dt2", &binding("TRIG1", "YES", 1));
+        let clashes = stock().clashes("da", &binding("TRIG1", "YES", 1));
         assert_eq!(clashes.len(), 1);
         assert_eq!(clashes[0].stock_action, "page thing");
     }

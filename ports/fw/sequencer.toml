@@ -145,11 +145,12 @@ doc = "The call of the audio-track trig builder in the vector 121 handler, once 
 [[value]]
 name = "cf.sequencer.value.pattern_ptr"
 cpu = "cf"
-devices = ["dt2"]
+devices = ["dt2", "dn2"]
 codegen = false
-rule = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x4a, len = 4 }
+rule.dt2 = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x4a, len = 4 }
+rule.dn2 = { kind = "cf_literal", hash = "7cd8090c2b9e066bae602e820ea7fdb6", offset = 0x4a, len = 4 }
 mark = "D"
-doc = "Pointer to the live pattern. DT2 1.17 0x4316501c: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 193."
+doc = "Pointer to the live pattern. DT2 1.17 0x4316501c, DN2 1.12 0x42c5b9a0: the absolute literal in the firmware's transport start (`movea.l (ABS).l,A2`, RAM variable, found through the literal operand). Finding 193 sections 2 and 14."
 
 [[value]]
 name = "cf.sequencer.value.kit_ptr"
@@ -163,11 +164,34 @@ doc = "Pointer to the live kit. DT2 1.17 0x43165028: the absolute literal in the
 [[value]]
 name = "cf.sequencer.value.current_step"
 cpu = "cf"
-devices = ["dt2"]
+devices = ["dt2", "dn2", "st"]
 codegen = false
-rule = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x1c0, len = 4 }
+rule.dt2 = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x1c0, len = 4 }
+rule.dn2 = { kind = "cf_literal", hash = "7cd8090c2b9e066bae602e820ea7fdb6", offset = 0x1c0, len = 4 }
+rule.st = { kind = "cf_literal", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x508, len = 4 }
 mark = "D"
-doc = "Current step per track (`u8[16]`). DT2 1.17 0x43164fe0: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 193."
+doc = "Current step per track (`u8[16]`). DT2 1.17 0x43164fe0, DN2 1.12 0x42c5b964, Syntakt 1.42 0x43bd83fc: the absolute literal in the firmware (RAM variable, found through the literal operand; on Syntakt the one the vector 121 handler hands the builder, `lea (ABS).l,A6`). Finding 193 sections 2 and 14."
+
+[[value]]
+name = "cf.sequencer.value.track_record_size"
+cpu = "cf"
+devices = ["dt2", "dn2", "st"]
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "114c61100e1562d564a4b7cf7e9fe662", offset = 0x18, len = 4 }
+rule.dn2 = { kind = "cf_imm", hash = "d4f1ed44d7483133227121ea47da5b42", offset = 0x18, len = 4 }
+rule.st = { kind = "cf_imm", hash = "352ba9162b0cc5303f6bd4f8bf99920e", offset = 0x18, len = 4 }
+mark = "D"
+doc = "The bytes of one track record in the pattern (a number, not an address): the long immediate the audio-track builder multiplies the track by (`move.l #n,D1`). 0x6a5 on DT2 1.17 and DN2 1.12, 0x499 on Syntakt 1.42. Finding 193 sections 2 and 14."
+
+[[value]]
+name = "cf.sequencer.value.track_note_offset"
+cpu = "cf"
+devices = ["dt2", "dn2"]
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "114c61100e1562d564a4b7cf7e9fe662", offset = 0x3bc, len = 2 }
+rule.dn2 = { kind = "cf_imm", hash = "d4f1ed44d7483133227121ea47da5b42", offset = 0x3bc, len = 2 }
+mark = "D"
+doc = "The offset of the track's default note in its record (a number, not an address): the displacement of `move.b (n,A1),(0x26,A3)` in the audio-track builder, 0x485 on DT2 1.17 and DN2 1.12. Syntakt's builder has no such copy [O]. Finding 193 sections 2 and 14."
 
 [[value]]
 name = "cf.sequencer.value.pass_counter"
