@@ -6,6 +6,7 @@
   ],
   "implicitDependencies": [
     "core/services/machines",
+    "dkrt-svc-machines",
     "test/sine",
     "test/dyn-dn2"
   ],

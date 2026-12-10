@@ -6,6 +6,7 @@
   ],
   "implicitDependencies": [
     "core/services/fx",
+    "dkrt-svc-fx",
     "test/dyn-fx-gain"
   ],
   "metadata": {
