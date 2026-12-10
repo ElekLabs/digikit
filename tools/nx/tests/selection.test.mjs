@@ -164,6 +164,25 @@ describe('a record reached by a change', () => {
     expect(got.covered).toContain(file);
   });
 
+  it('in a two-file record, an edit of the merge-tier file does not select the full-tier-only sibling', () => {
+    const two = {
+      name: 'two',
+      root: 'tests/two',
+      subjects: [],
+      targets: [`test-device--a--${DEV}`, `test-device-full--b--${DEV}`],
+      metadata: { runtimeAcceptance: [{ files: ['a.device.test.ts', 'b.device.test.ts'] }] },
+    };
+    const only = (changed, extra = {}) =>
+      ownershipSelection([two], { changed, ...extra }).tests.map((t) => [t.file, t.targets]);
+    const a = ['a.device.test.ts', [`test-device--a--${DEV}`]];
+    const b = ['b.device.test.ts', [`test-device-full--b--${DEV}`]];
+    expect(only(['tests/two/a.device.test.ts'])).toEqual([a]);
+    expect(only(['tests/two/b.device.test.ts'])).toEqual([a, b]);
+    // a helper only a imports selects the record, but not b's halves
+    const closureOf = (_root, f) => (f === 'a.device.test.ts' ? ['tests/two/helper.ts'] : []);
+    expect(only(['tests/two/helper.ts'], { closureOf })).toEqual([a]);
+  });
+
   it('selects the record with leaves and counts the change covered', () => {
     const file = 'tests/leafy/leafy.device.test.ts';
     const got = ownershipSelection([withLeaves], { changed: [file] });
