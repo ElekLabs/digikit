@@ -412,7 +412,7 @@ description = "Generate a firmware block library (AOT core) and register it by D
 
 ["gen:modules"]
 run = "uv run python -m tools.patchkit.patchkit gen"
-description = "Write the generated module sources from devices/*.toml and sdk/sdk.toml (runtime device.rs and .inc files, gen_sdk.rs, tools/device/dklog_kinds.py): mise run gen:modules [-- --check]"
+description = "Write the generated module sources from devices/*.toml and sdk/decl (runtime device.rs and .inc files, gen_sdk.rs, tools/device/dklog_kinds.py): mise run gen:modules [-- --check]"
 
 ["fw:reference"]
 run = "uv run python -m tools.patchkit.patchkit reference"

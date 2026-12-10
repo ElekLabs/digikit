@@ -55,7 +55,8 @@ const SHARED_READS = [
   // dist/bytes/images-<device>.sha256 carry the effect); only the memaudit helper reads them itself
   { file: '{runtime,services}/**/module.toml', readers: ['tests/regression/runtime/memaudit-kit.ts'] },
   // upload-kit.ts reads the runtime version and the `since` of the imports
-  { file: 'sdk/sdk.toml', readers: ['tests/regression/runtime/upload-kit.ts'] },
+  { file: 'sdk/decl/version.toml', readers: ['tests/regression/runtime/upload-kit.ts'] },
+  { file: 'sdk/decl/imports/*.toml', readers: ['tests/regression/runtime/upload-kit.ts'] },
   // synth.ts reads the machine types and the constants of the boot info
   { file: 'runtime/platform/rows/types.toml', readers: ['tests/regression/runtime/synth.ts'] },
   { file: 'runtime/core/abi.toml', readers: ['tests/regression/runtime/synth.ts'] },

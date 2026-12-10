@@ -1,7 +1,7 @@
 //! Host contract test of the module descriptors: the packed fixtures `test/dyn-fx-gain` (an effect, DSP section version 4) and `test/sine` (a machine,
 //! version 3) go through the runtime's own DSP section check (`dsp::check`, which runs the checks of the fx, machines and samples services), and what the runtime
 //! reads back is compared with what the module declares: the descriptor words of its assembler source, the `uses` of its module.toml, the symbols of its
-//! pack output (address map). The layout numbers are the generated ones (`[format]`, `[fx]` and `[machine]` of sdk/sdk.toml), the same that the packer wrote the
+//! pack output (address map). The layout numbers are the generated ones (`[format]`, `[fx]` and `[machine]` of sdk/decl), the same that the packer wrote the
 //! file with. The fixtures are the Nx `pack` outputs `dist/modules/<device>/<leaf>.dkm` (this target depends on them).
 //!
 //! The DSP side is a table (`dyndsp_info`) that the test builds: the device, the area and the symbols the section imports.

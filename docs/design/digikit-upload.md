@@ -128,7 +128,7 @@ transport says `dataDepth` (the emulator's USB: 2); the real MIDI transports sta
 
 The runtime keeps its commands in a table (command number, flags, handler: one lookup after the other, since a jump table is not ColdFire code; the
 flag marks a read-only command whose reply is not logged). A run-time module can add commands of its own with `dk_host_register(first, count, handler)`
-(api 1.2, `docs/design/module-sdk.md`). Only numbers in a range that `sdk/sdk.toml` `[protocol.ranges]` reserves can be registered; today `remote = [0x38, 0x3d]`
+(api 1.2, `docs/design/module-sdk.md`). Only numbers in a range that `sdk/decl` `[protocol.ranges]` reserves can be registered; today `remote = [0x38, 0x3d]`
 (the panel's key, turn and release commands of `digikit/remote`) and `remote_state = [0x3e, 0x3f]` (its state). A request number is 6 bits (bit 6 of the command byte marks a reply), so ranges lie in 0x01 to 0x3f.
 A range that is empty, outside a reserved range or over a registered one is refused with `E_CMD_RANGE`; at most eight ranges are registered (a module should register one range per command group, with one handler that dispatches on the command number); the module's ranges are released
 when it is taken down (`fini`). INFO's `caps` bit 9 (`CAP_SERVICE_CMDS`) says the runtime has them.
@@ -154,7 +154,7 @@ A read-only command like MODULES (every state, no card read, not logged as an UP
 | 20 | limit kind: 0 format, 1 physical, 2 budget, 3 slots (why the limit is what it is, `LIMIT_KIND` in `gen_proto.ts`) |
 | 21 to 23 | zero |
 
-The pools are the core pools of `[[core_pool]]` in `sdk/sdk.toml` first (modules, selection, arena, stage, dsp_area, dsp_cost, store in KiB, settings, package, heap: the runtime's own figures; heap has limit 0 on a device with static runtime memory), then every other pool of the resource ledger in slot order: the platform pools (`site.*`, `slot.*` and `table.*` of the services' claims) and the pools of each loaded service. A reply holds at most `POOL_PAGE_MAX` (36) entries; a host asks again from `start + n` until `start + n` reaches `total`. A host names a pool from the generated catalogue (`sdk/gen/catalogue.json`, `gen_resources.ts`: title, label, unit, aggregate and the pool a pool draws from) and shows a hash it does not know in hex. Pools differ per boot (a service that is not loaded has none), so a host never indexes by position.
+The pools are the core pools of `[[core_pool]]` in `sdk/decl` first (modules, selection, arena, stage, dsp_area, dsp_cost, store in KiB, settings, package, heap: the runtime's own figures; heap has limit 0 on a device with static runtime memory), then every other pool of the resource ledger in slot order: the platform pools (`site.*`, `slot.*` and `table.*` of the services' claims) and the pools of each loaded service. A reply holds at most `POOL_PAGE_MAX` (36) entries; a host asks again from `start + n` until `start + n` reaches `total`. A host names a pool from the generated catalogue (`sdk/gen/catalogue.json`, `gen_resources.ts`: title, label, unit, aggregate and the pool a pool draws from) and shows a hash it does not know in hex. Pools differ per boot (a service that is not loaded has none), so a host never indexes by position.
 
 ## Workbench settings
 
@@ -222,7 +222,7 @@ content modules, so no module list shows a service. Workbench's service upload (
 
 ### More than eight modules (`PAGED_LISTS`)
 
-Memory (`core.arena`) is the only module limit. The runtime keeps `REC_CEIL` module records (64 today, `[limits.max] modules` of `sdk/sdk.toml`; CAPACITY reports it as `core.modules` with limit kind `internal`, as it reports `core.selection` at `SEL_CEIL`), and the arena runs out first. INFO's `caps` bit 25
+Memory (`core.arena`) is the only module limit. The runtime keeps `REC_CEIL` module records (64 today, `[limits.max] modules` of `sdk/decl`; CAPACITY reports it as `core.modules` with limit kind `internal`, as it reports `core.selection` at `SEL_CEIL`), and the arena runs out first. INFO's `caps` bit 25
 (`CAP_PAGED_LISTS`) says the two lists that were sized for eight page:
 
 - **MODULES.** Flags bit 1 of the second body byte asks for the kinds form: every module record up to `REC_CEIL` and, with bit 0, every service; each record has `u8 kind` (0 module, 1 service) right after its `index`, so the fixed part is 62 bytes, and the `index`

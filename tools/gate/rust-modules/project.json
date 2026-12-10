@@ -17,7 +17,7 @@
         "{workspaceRoot}/devices/**/*",
         "{workspaceRoot}/ports/*.toml",
         "{workspaceRoot}/ports/fw/**/*",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*", { "externalDependencies": ["smol-toml"] }],
       "options": {
         "command": "node tools/nx/rust-env.mjs -- cargo nextest run -p elektron-native-boot --release --locked --offline",

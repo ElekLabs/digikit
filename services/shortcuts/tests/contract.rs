@@ -62,7 +62,7 @@ impl Recipe for ShortcutsRecipe {
     }
 }
 
-/// The logical keys of the fixtures: the generated numbers of `[keys] order` (sdk/sdk.toml), as `<dk/gen/keys.h>` has them.
+/// The logical keys of the fixtures: the generated numbers of `[keys] order` (sdk/decl), as `<dk/gen/keys.h>` has them.
 use dkrt_sdk::keys::{NO, TRK, YES};
 /// The suite loads a module at 0x4000 with an image of 0x4000 bytes.
 const BASE: usize = 0x4000;

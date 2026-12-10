@@ -1,0 +1,20 @@
+[[import]]
+name = "dk_dsp_link_open"
+service = "dsp_link"
+since = "0.7.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_dsp_link **out)"
+doc = "Open the DSP link service: `*out` is the handle, the result 0. Without core/dsp-link the result is DK_E_MISSING and `*out` is untouched."
+requires = "core/dsp-link"
+absent = "missing"
+
+[[import]]
+name = "dk_dsp_link_set_tick"
+service = "dsp_link"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_dsp_link *dl, u8 *cb)"
+doc = "Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`, called every block in the block interrupt with the copy of the previous DSP reply record. Keep it short; clear it in fini. See <dk/platform/dsp_link.h>."
+requires = "core/dsp-link"
+absent = "missing"
+

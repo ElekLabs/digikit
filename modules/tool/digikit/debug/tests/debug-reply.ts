@@ -1,6 +1,5 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import { parse } from 'smol-toml';
+import { readSdkFile } from '../../../../../packages/test-support/src/sdk-decl.ts';
 
 /**
  * Reads the big-endian fields of a reply: `unpack('4B3I', bytes)` takes four bytes then three words. The letters are B (u8), H (u16), I (u32),
@@ -30,11 +29,9 @@ function field(bytes: Buffer, at: number, letter: string): [number, number] {
 /** The bytes of a `reply N hex` line. */
 export const replyBytes = (reply: string): Buffer => Buffer.from(reply.split(/\s+/)[2] ?? '', 'hex');
 
-/** The number a log kind has in sdk/sdk.toml. */
+/** The number a log kind has in sdk/decl/log.toml. */
 export function logKind(name: string): number {
-  const sdk = parse(fs.readFileSync(path.join(import.meta.dirname, '../../../../../sdk/sdk.toml'), 'utf8')) as {
-    log: { kind: { id: number; name: string }[] };
-  };
+  const sdk = readSdkFile<{ log: { kind: { id: number; name: string }[] } }>(path.join(import.meta.dirname, '../../../../..'), 'log.toml');
   const kind = sdk.log.kind.find((k) => k.name === name);
   if (!kind) throw new Error(`no log kind ${name}`);
   return kind.id;

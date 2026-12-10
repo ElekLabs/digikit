@@ -1,0 +1,57 @@
+[limits.max]        # contract maxima (capacity plan, docs/plans/capacity-isolation.md): a device's `[limits]` value in devices/*.toml may not exceed them
+                    # (`patchkit gen` refuses it). Names are the keys of `[limits]` and, for dsp_area_bytes, of `[digikit]`.
+modules = 64        # module records: one value, two names: BOOT_ROWS (rows of the boot info, by selection index) and REC_CEIL (the module record index ceiling). Memory (`core.arena`) is the bound a user meets; this is the ceiling of the thin per-record columns
+selection_paths = 64  # paths of a saved selection in all: SEL_CEIL, equal to `modules` (every selected path has a boot row). The first SEL_V1_PATHS are in the head record, the rest in a tail file (docs/design/digikit-store.md)
+map_entries = 8     # sticky machine-type map entries: MAP_N = 8 (record format: bytes 28-31 and 480-507)
+fx_slots = 4        # effects in the chain: DK_FX_MAX of [fx] (kept equal by packages/patchkit/tests/sdkgen.rs)
+send_slots = 2      # effects on a send bus: the Sound array's free indices a send page can use, [fx] send_indices (at most SEND_MAX = 2 in the fx service)
+dsp_area_bytes = 524288  # the 17-bit word offset of a core/dsp-link chunk reaches 2^17 words
+param_rows = 48     # parameter rows core/rows reserves (tied to its manifest by packages/patchkit/tests/devdata.rs)
+page_rows = 16      # page rows core/rows reserves (Digitone II)
+machine_rows = 8    # run-time machine types core/rows reserves (tied to its manifest by packages/patchkit/tests/devdata.rs)
+stage_bytes = 131072  # the runtime's staging buffer: the largest .dkm file (patchkit refuses a larger one)
+machine_types = 64  # machine types the machines service lists (the stock types and the registry's rows): MAX_MACHINE_TYPES; an array size, no device limit
+machine_pages = 16  # pages one module declares for its machines: MAX_MACHINE_PAGES; an array size, no device limit
+shortcut_bindings = 16  # key bindings of all modules together in the shortcuts service: MAX_SHORTCUT_BINDINGS; an array size, no device limit
+lfo_waves = 32      # LFO wave numbers the lfo service holds shapes for: the array size of its store and its graphs; the device's [limits] lfo_waves (the table's capacity) is at most this
+
+[limits.format]     # format limits of the `.dkm` loader (packages/dkheader, runtime/core/src/rs/src/loader.rs, dsp.rs, arena.rs); generated into every language
+                    # (`patchkit gen`: dkheader::NAME, dkproto.py, gen_proto.ts). Also generated, from other keys: MAX_VOICES ([limits.max] machine_rows) and MAX_FX ([limits.max] fx_slots).
+sel_v1_paths = 8    # paths of the card's selection head record (format v1): SEL_V1_PATHS; fixed by the record layout
+service_record_base = 8  # the wire index of the first service record in the old form of MODULES (services at SERVICE_RECORD_BASE + slot): SERVICE_RECORD_BASE; fixed by the old wire form
+dkm_header = 160    # 0xa0: the header of a `.dkm` (init, fini, menu and tick offsets, the keys table pair at 0x90/0x94, then the tables follow); `dkheader::HEADER`
+# The header table of a `.dkm` (spec: packages/dkheader/src/table.rs; patchkit writes it, the runtime, the boot planner, dkheader and the host tools read it). The header
+# pair at 0x90 and 0x94 is `table_off` and `table_size` (bytes from the start of the file; `table_off` is a multiple of 4). A versioned, tagged table, big-endian:
+#   +0  u32 magic "DKTB" (`table_magic`)   +4  u16 version (`table_version`)   +6  u16 n_entries
+#   then, in ascending tag order, each tag at most once: u16 tag, u16 count, u32 payload_bytes, the payload.
+# Tags: 1 NEEDS (name hash, minimum version, flags: bit 0 hard, bit 1 a platform capability), 2 USES (owner hash, pool name hash, count), 3 KEYS (service hash, local kind, n, keys: the
+# machine keys, effect ids and the keys of a service's kind), 4 KINDS (local kind, length, handler entry: a service module's kinds), 5 SLOTS (slot id, flags, entry), 6 HOOKS, 7 EXPORTS,
+# 8 RESOURCES (24 bytes: name hash, limit, limit_src, aggregate, scale_src, limit kind, scale, draws-from owner and name), 9 PROVIDES (service name hash, version: the services the module
+# provides), 10 BIND (site hash, address, stock length, trampoline offset, then the stock bytes padded to 4, at most 64: the firmware sites a service binds), 11 FW (the firmware identity),
+# 12 FWNAMES (hash, address, exit number, kind, flags), 13 SITES (hook hash, address, displaced length, kind, flags, check value; a `patch` site has the length of its bytes, 1, 2 or 4, and the check
+# value of those stock bytes), 14 CALLBACK_ORDER, 15 SERVICE_IMPORTS, 16 PAYLOADS, 17 LABELS (pool name hash, 4 ASCII characters). Which tags a file may carry is the role rule of the loader, not a version.
+# A HOOKS item whose entry is `HOOK_ENTRY_PATCH` (the 23 offset bits all set) is a patch: its site is a `patch` SITES item and the service gives the bytes in `init` (`dk_service_declare_patch`).
+# A module that needs and keeps nothing has the 8-byte head. A file with no table, or another magic, is the format of runtime 0.7: E_CONTRACT.
+dsp_header = 64     # 0x40: the header of the DSP section
+max_relocs = 4096   # ColdFire relocations
+max_imports = 32    # imports of the DSP section
+max_cf_imports = 128  # imports of the ColdFire import table (a different table from the DSP section's); machines.dks used 63 of 64 before its builder calls moved in
+max_state_voices = 64  # voice states of one voice record
+max_state_bytes = 16777216  # bytes of one voice state (1 << 24, the loader's most: the DSP area)
+granule = 64        # the DSP area's placement granule
+dsp_slack = 8       # bytes the DSP range may start before its alignment
+arena_hdr = 16      # the arena's block header
+table_magic = 1145787458  # 0x444b5442 "DKTB": the first word of the header table of a `.dkm` (packages/dkheader/src/table.rs); another word is a file of the 0.7 format
+table_version = 4   # the one header table version: the only one a writer writes and a reader accepts (the item layouts of packages/dkheader/src/table.rs; a change is a MINOR of the runtime)
+provider_max = 12   # provider slots of the boot plan (the services that provide; separate from the module records, REC_CEIL)
+boot_table_max = 896  # most bytes of an ordinary header table the boot planner captures for each package (the port file is trimmed before capture); a budget value: it costs `selection + provider_max` copies of itself in the runtime package's bss
+install_sites = 48  # hook sites installed at once over all providers (the installer's table: machines 21 + fx 9 and room)
+install_patches = 16  # patch sites (plain bytes of 1, 2 or 4) installed at once over all providers (the installer's patch log)
+service_patches_max = 8  # `[[patch]]` entries of one service file (patchkit refuses more; the loader keeps their values from `init` to the install)
+slots_max = 16      # `[[slot]]` entries of one module (patchkit refuses more)
+info_max = 64       # entries of the image's one table `dkrt_info_table`: every `[[info]]` and `[[slot]]` of all adapters (patchkit refuses more; the core reads at most this many)
+collect_bytes = 1650  # `size_of::<Collect>()` of the runtime's collect.rs on the ColdFire: the generic records and the declarations of one `init`, held in an arena block until the commit (the runtime checks it at compile time; the host's struct has more padding)
+record_bytes = 212  # `size_of::<ModuleRecord>()` of the runtime's package/records/module_record.rs on the ColdFire: the record at the tail of a module's arena block, the 192 bytes of the resident core's `ModuleEntry` first (the runtime checks it at compile time; the host's pointers are wider)
+record_ui_bytes = 2074  # `size_of::<Enrollment>()` of the runtime's package/module_ui/enrollment.rs on the ColdFire: the Workbench settings part behind the record, reserved only for a module that imports `dk_workbench_register` (checked at compile time)
+record_align = 2    # the ColdFire alignment of both: where the record and the part start behind the image and bss
+

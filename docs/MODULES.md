@@ -7,7 +7,7 @@ Other files own other topics:
 - Steps to write a module: [MODULE-AUTHORING.md](MODULE-AUTHORING.md).
 - Layer rules, roles, `layercheck`, new devices: [ARCHITECTURE.md](ARCHITECTURE.md).
 - Headers and where a new call goes: [sdk/README.md](../sdk/README.md).
-- The binary contract (imports, `since`, records, limits, status codes): `sdk/sdk.toml`. Nothing in this file repeats its numbers except to explain a rule.
+- The binary contract (imports, `since`, records, limits, status codes): `sdk/decl`. Nothing in this file repeats its numbers except to explain a rule.
 - Byte layouts: [.dkm format](design/digikit-dkm.md) and [registry rows](design/digikit-registry.md).
 
 ## 1. What a module is
@@ -74,7 +74,7 @@ Why one entry constant and named imports, not a table of function pointers: a ta
 
 ## 4. Services, imports and optional providers
 
-A module reaches the device only through named imports. Each import is an `[[import]]` entry in `sdk/sdk.toml` with:
+A module reaches the device only through named imports. Each import is an `[[import]]` entry in `sdk/decl` with:
 
 - `service`: the group it belongs to (`runtime`, `samples`, `machines`, `fx`, `ui`, `input`, `usb_bulk`, `dsp_link`, `sdhc_large`).
 - `since`: the runtime version that added it (section 8).
@@ -87,7 +87,7 @@ SDK headers have layers: `core`, then `platform`, then the components (`page`, `
 
 ### Optional providers, built
 
-Some services are provided by a patched-in module, not by the runtime: `core/ui`, `core/input`, `core/usb-bulk`, `core/dsp-link`, `core/sdhc-large`. They may be missing from an image. The imports of such a service have `requires` and `absent` in `sdk.toml`.
+Some services are provided by a patched-in module, not by the runtime: `core/ui`, `core/input`, `core/usb-bulk`, `core/dsp-link`, `core/sdhc-large`. They may be missing from an image. The imports of such a service have `requires` and `absent` in `sdk/decl`.
 
 - When the provider is in the image, the import is its function.
 - When it is not, the import binds to a stub. The stub returns the `absent` value (`0`, `-1`), the status `DK_E_MISSING`, or nothing for a void call.
@@ -119,7 +119,7 @@ dk_machine_add / dk_fx_add
     dk_machine_page_add_param / dk_fx_page_add_param
 ```
 
-Setters refine them: `dk_machine_param_set_range`, `dk_machine_param_set_row`, `dk_machine_param_set_latched`, `dk_machine_param_on_click`, `dk_machine_page_set_canvas`, `dk_machine_page_bind`, `dk_machine_page_bind_local`, `dk_fx_set_routes`, `dk_fx_set_mix`. The signatures are in `sdk/sdk.toml`.
+Setters refine them: `dk_machine_param_set_range`, `dk_machine_param_set_row`, `dk_machine_param_set_latched`, `dk_machine_param_on_click`, `dk_machine_page_set_canvas`, `dk_machine_page_bind`, `dk_machine_page_bind_local`, `dk_fx_set_routes`, `dk_fx_set_mix`. The signatures are in `sdk/decl`.
 
 The Analog machine (`modules/machine/fadedlimes/analog/src/module.c`) is the shortest example: one machine, one page, four parameters.
 
@@ -203,7 +203,7 @@ The header pair at 0x90 and 0x94 is `table_off` and `table_size`. The table is v
 | Entry | What it holds |
 | --- | --- |
 | NEEDS | the services the linked imports name, the newest `since` of each, hard or optional (the packer derives them) |
-| USES | `(resource id, count)`: the `[uses]` rows and `core.arena` (each resource id names one pool of the CAPACITY v2 ledger as `owner.pool`, listed in `sdk.toml` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
+| USES | `(resource id, count)`: the `[uses]` rows and `core.arena` (each resource id names one pool of the CAPACITY v2 ledger as `owner.pool`, listed in `sdk/decl` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
 | KEYS | `(kind, n, keys)`: the machine keys, the effect ids, and the keys of `[[record]]` entries (the shape id of an `lfo_shape`) |
 | KINDS, SLOTS, HOOKS, EXPORTS, RESOURCES | what a service module provides (R12; the runtime compares the `dk_service_declare_*` calls of `init` with them) |
 
@@ -262,7 +262,7 @@ Today the boot loads modules in selection order and a load either returns OK, LO
 
 ## 8. Versions
 
-Versions are per surface ([SDK versioning by service](plans/sdk-versioning-by-service.md)): the runtime release (`[runtime] version` in `sdk/sdk.toml`, semantic) and one version for each service file (`[module].version` in `services/<service>/dks/module.toml`).
+Versions are per surface ([SDK versioning by service](plans/sdk-versioning-by-service.md)): the runtime release (`[runtime] version` in `sdk/decl`, semantic) and one version for each service file (`[module].version` in `services/<service>/dks/module.toml`).
 
 - While a version is 0.x, a minor may break and a patch only adds. Stable is 1.0.0.
 - The runtime version covers what the runtime image serves: the imports with `provided = false`, the file formats, the store and the SysEx protocol. A service version covers its imports (`provided = true`), record kinds and the structs it owns (`[machine]` and the machine DSP contract: machines; `[fx]`: fx). The contract words `DK_MACHINE_V1` and `DK_FX_V1` stay 1.
@@ -280,7 +280,7 @@ The module's own semantic version (header word 0x34) covers its saved data. Proj
 
 ```text
  content module   machine, effect, tool (.dkm)      sees only <dk/...> headers
- ------------------------------------------------   boundary 1: sdk/sdk.toml
+ ------------------------------------------------   boundary 1: sdk/decl
                                                     (imports, records, status codes, limits, `since`)
  SDK              core <- platform <- components    no device code; platform/ declares every import
  ------------------------------------------------   boundary 2: the same names, linked at load
@@ -293,7 +293,7 @@ The module's own semantic version (header word 0x34) covers its saved data. Proj
  firmware         stock Elektron code
 ```
 
-Services (`.dks` files on the card: `machines`, `fx`, `samples`, `lfo`) sit between modules and adapters. A module reaches a service through its `sdk.toml` imports; the runtime loads the services that the selected modules need.
+Services (`.dks` files on the card: `machines`, `fx`, `samples`, `lfo`) sit between modules and adapters. A module reaches a service through its `sdk/decl` imports; the runtime loads the services that the selected modules need.
 
 Who owns what: the SDK has no device code. Adapters and device profiles carry the device and firmware facts. Modules are device-neutral. The builder calls take device facts (knob positions, stock rows, level) from the profile that the runtime reads at commit, so a module does not name a device.
 

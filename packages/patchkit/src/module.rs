@@ -71,7 +71,7 @@ pub struct Manifest {
     /// first word of the record's body. The keys go in the KEYS entry of the header table, where the boot planner checks that the kind has an owner and that no other module has the key.
     #[serde(default, rename = "record")]
     pub records: Vec<RecordKey>,
-    /// A service outside sdk/sdk.toml declares its exported functions as `[[export]]`. Any service can declare a resident query. Their hashes and entry offsets go in `EXPORTS`.
+    /// A service outside sdk/decl declares its exported functions as `[[export]]`. Any service can declare a resident query. Their hashes and entry offsets go in `EXPORTS`.
     #[serde(default, rename = "export")]
     pub exports: Vec<ExportDef>,
     /// A consumer declares the provider and minimum version of each locally defined service API it links.
@@ -373,7 +373,7 @@ impl Manifest {
         let mut exports = if sdk_service {
             if let Some(e) = self.exports.iter().find(|e| e.name != query_name) {
                 return Err(err!(
-                    "{id}: [[export]] {:?} is not read: the exports of a service file are the `provided = true` imports of its service in sdk/sdk.toml",
+                    "{id}: [[export]] {:?} is not read: the exports of a service file are the `provided = true` imports of its service in sdk/decl",
                     e.name
                 ));
             }
@@ -381,7 +381,7 @@ impl Manifest {
         } else {
             if self.exports.is_empty() {
                 return Err(err!(
-                    "{id}: a service outside sdk/sdk.toml needs at least one [[export]]"
+                    "{id}: a service outside sdk/decl needs at least one [[export]]"
                 ));
             }
             let mut local = vec![];
@@ -509,7 +509,7 @@ impl Manifest {
                     let names = crate::sdkgen::dsp_slot_names();
                     if !names.contains(&f.slot) {
                         return Err(err!(
-                            "{id}: [[fill]] {:?} has space \"dsp\", but `[dsp.slots]` of sdk/sdk.toml has no such slot ({})",
+                            "{id}: [[fill]] {:?} has space \"dsp\", but `[dsp.slots]` of sdk/decl has no such slot ({})",
                             f.slot,
                             names.join(", ")
                         ));
@@ -1229,7 +1229,7 @@ pub struct SlotDef {
     #[serde(default)]
     pub place: Option<String>,
     /// `"cf"` (default): a pointer word in the module's data that a ColdFire `op = "stub"` loads. `"dsp"`: the slot of a SHARC hook stub: `name` is an entry of `[dsp.slots]` of
-    /// `sdk/sdk.toml` (a word of core/dsp-link's slot block, which the module's DSP stub reads); the module reserves no word, the info table gets the entry with the slot's index.
+    /// `sdk/decl` (a word of core/dsp-link's slot block, which the module's DSP stub reads); the module reserves no word, the info table gets the entry with the slot's index.
     #[serde(default)]
     pub space: Option<String>,
 }

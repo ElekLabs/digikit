@@ -1,0 +1,12 @@
+# The measured resources a module counts in its `uses` (R7, the header table of a `.dkm`): one id each, and the pool of header table version 4 it is a claim on: `owner` (a service, or
+# `core`) and `pool` (docs/plans/extensibility.md section 11; `patchkit gen` writes `POOL_<NAME>`, the two name hashes). The pools themselves are declared by the services (`[[service.resource]]`); the counted claims of a module come from its records (`claims` of `[[service.record]]`).
+[records.resources]
+MACHINE_ROWS = { id = 1, owner = "machines", pool = "types" }
+PARAM_ROWS = { id = 2, owner = "machines", pool = "param_rows" }
+PAGE_ROWS = { id = 3, owner = "machines", pool = "page_rows" }
+RECORD_BYTES = { id = 4, owner = "core", pool = "arena" }     # arena bytes of the record block `init` commits
+DSP_COST_VOICE = { id = 5, owner = "machines", pool = "voice_cost" }   # DSP instructions per block of one voice of a machine: the worst steady block `module:check` measured (docs/plans/sdk.md section 9)
+VOICE_ROWS = { id = 7, owner = "machines", pool = "voice_rows" }   # DSP voice rows of a machine module (its DSP section's voice count)
+FX_SLOTS = { id = 8, owner = "fx", pool = "slots" }   # effect slots of an effect module (its DSP section's effect count)
+DSP_COST_FX = { id = 6, owner = "fx", pool = "cost" }   # DSP instructions per block of the effects of a module (their worst process calls, summed)
+

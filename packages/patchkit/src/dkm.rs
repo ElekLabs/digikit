@@ -10,7 +10,7 @@ use crate::link;
 use crate::registration_floor::RegistrationFloor;
 use std::collections::{BTreeMap, BTreeSet};
 
-// The layout numbers are `[format]` of sdk/sdk.toml, through `dkheader` (the runtime reads the same constants).
+// The layout numbers are `[format]` of sdk/decl, through `dkheader` (the runtime reads the same constants).
 pub const MAGIC: u32 = dkheader::MAGIC;
 pub const FORMAT: u32 = dkheader::FORMAT;
 /// The header size. The entry points are the `dk_module` record of the module (docs/plans/sdk.md section 5): `init`, `fini`, `menu` and `tick` are image
@@ -22,11 +22,11 @@ pub const IMPORT_LEN: usize = dkheader::CF_IMPORT_LEN as usize;
 const CF_RELOC_LEN: usize = dkheader::CF_RELOC_LEN as usize;
 const CF_RELOC_OFFSET: usize = dkheader::CF_RELOC_OFFSET as usize;
 const CF_RELOC_KIND: usize = dkheader::CF_RELOC_KIND as usize;
-/// Largest module file the v0 runtime stages (its staging buffer): `[limits.max] stage_bytes` of sdk/sdk.toml.
+/// Largest module file the v0 runtime stages (its staging buffer): `[limits.max] stage_bytes` of sdk/decl.
 pub fn max_file() -> usize {
     crate::sdkgen::limits_max().stage_bytes as usize
 }
-/// The runtime version this packer targets (`dkrt_sdk::RUNTIME_VERSION`), packed major << 16 | minor << 8 | patch, from sdk/sdk.toml.
+/// The runtime version this packer targets (`dkrt_sdk::RUNTIME_VERSION`), packed major << 16 | minor << 8 | patch, from sdk/decl.
 pub fn runtime_version() -> u32 {
     crate::sdkgen::embedded_runtime()
 }

@@ -5,8 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parse } from 'smol-toml';
 import { classify, filesUnder, realPath, rel, relOrAbs, suffix } from './modules.mjs';
+import { hasDecl, readImports } from '../sdk-decl.mjs';
 import { lineOf, violation } from './violation.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -18,8 +18,7 @@ const EXTERN_DOC = /\.EXTERN\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 
 /** (the SDK's import names, the SHARC externs that sdk/dsp/contract and sdk/templates document). */
 function sdkSymbols(root) {
-  const sdk = join(root, 'sdk/sdk.toml');
-  const imports = new Set(existsSync(sdk) ? (parse(readFileSync(sdk, 'utf8')).import ?? []).map((i) => i.name) : []);
+  const imports = new Set(hasDecl(root) ? readImports(root).map((i) => i.name) : []);
   const externs = new Set();
   for (const d of ['sdk/dsp/contract', 'sdk/templates']) {
     for (const p of filesUnder(join(root, d))) {

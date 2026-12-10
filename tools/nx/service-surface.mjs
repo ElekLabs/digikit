@@ -1,4 +1,4 @@
-// A service's surface: what a module that needs the service links against. The provided imports of sdk/sdk.toml
+// A service's surface: what a module that needs the service links against. The provided imports of sdk/decl/imports/<service>.toml
 // (name and signature) and the record kinds the service declares in its module.toml (`[[service.record]]`: name, kind,
 // length). The committed baseline of it is services/<service>/dks/surface.toml, taken at the service version it names.
 // Pure functions of file contents, so `nx release version` (release-version-actions.cjs) and the gate
@@ -15,7 +15,7 @@ export const serviceName = (moduleDoc) => moduleDoc.module.id.split('/').at(-1);
 
 /**
  * The ABI signature of a C import signature `ret (type name, ...)`: parameter names dropped, whitespace normalised
- * (`void (dk_param *prm, u32 glyph)` -> `void (dk_param *, u32)`). Handles the forms sdk.toml has: pointers, const,
+ * (`void (dk_param *prm, u32 glyph)` -> `void (dk_param *, u32)`). Handles the forms sdk/decl has: pointers, const,
  * `**`, typedef names for callbacks, `()` and unnamed parameters. A signature of another shape stays verbatim.
  */
 export function abiSignature(sig) {
@@ -32,9 +32,9 @@ export function abiSignature(sig) {
   return `${ret}(${types.join(', ')})`;
 }
 
-/** The surface of a service from the text of sdk/sdk.toml and of its module.toml. */
-export function surfaceOf(sdkText, moduleText) {
-  const sdk = parse(sdkText);
+/** The surface of a service from the text of its sdk/decl/imports/<service>.toml and of its module.toml. */
+export function surfaceOf(importsText, moduleText) {
+  const sdk = parse(importsText);
   const doc = parse(moduleText);
   const service = serviceName(doc);
   const imports = (sdk.import ?? [])

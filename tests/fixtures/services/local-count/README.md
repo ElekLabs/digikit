@@ -10,7 +10,7 @@ tests/records.rs   host tests of the rule and the owner over `FakeCore`
 (the scenario of the pool is `runtime/core/scenarios/src/local_count_scenarios.rs`)
 ```
 
-`patchkit gen` writes everything else that names the service: its `[[service]]` row in `sdk/sdk.toml`, its kind tables (`gen_limits.rs`, `gen_sdk.rs`, the C record header), its pool in
+`patchkit gen` writes everything else that names the service: its `[[service]]` row in `sdk/decl`, its kind tables (`gen_limits.rs`, `gen_sdk.rs`, the C record header), its pool in
 the catalogue, the record rule in `packages/service-rules` and the declarations of its file in `packages/service-declarations`. The runtime object and the system package do not
 change (`patchkit objdiff`, `patchkit:objects-check`).
 

@@ -112,7 +112,7 @@
       "inputs": [
         "{workspaceRoot}/tools/nx/service-versions.mjs",
         "{workspaceRoot}/tools/nx/service-surface.mjs",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/services/*/dks/surface.toml",
         { "externalDependencies": [] }

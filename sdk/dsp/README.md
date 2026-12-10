@@ -4,7 +4,7 @@ Small SHARC+ kernels for module authors. A module includes the file it needs wit
 no shared copy at run time, the text is assembled into each module. The module build has `sdk/` and `sdk/dsp/contract/` in its SHARC+
 include path: the files of the concept folders (`osc/`, `filter/`, `dynamics/`, `delay/`, `util/`, `sample/`) are included by their
 `dsp/<concept>/<name>.inc` path. `contract/` holds the call convention (`dsp/contract/call.inc`), the includes generated from
-`sdk/sdk.toml` (`dk_machine.inc`, `dk_fx.inc`, `dk_sample_pool.inc`) and `dk_trace.inc`; the last four are included by bare name.
+`sdk/decl` (`dk_machine.inc`, `dk_fx.inc`, `dk_sample_pool.inc`) and `dk_trace.inc`; the last four are included by bare name.
 
 Two forms:
 

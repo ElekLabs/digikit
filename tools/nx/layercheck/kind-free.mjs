@@ -1,7 +1,7 @@
 // Rule `kind-free`: the core (the runtime crate and the abi crate) names no machine or effect.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parse } from 'smol-toml';
+import { readImports } from '../sdk-decl.mjs';
 import { HANDLER_FILES, RT_ABI_SRC, RT_SRC, isRuntimeTestFile, rustFiles, rustWithoutComments } from './rust-text.mjs';
 import { splitlines, violation } from './violation.mjs';
 
@@ -15,11 +15,10 @@ const TEST_FILES = [
   'package/handlers/dks_decls.rs',
 ];
 
-/** The builder calls of the services machines and fx: their `provided` imports in the sdk/sdk.toml of `root`.
+/** The builder calls of the services machines and fx: their `provided` imports in the sdk/decl of `root`.
  * An import with `wrapper = "fw"` (`dk_machine_param_get`, `dk_machine_param_set`) reads a value, it builds nothing. */
 function builders(root) {
-  const sdk = parse(readFileSync(join(root, 'sdk/sdk.toml'), 'utf8'));
-  return sdk.import
+  return readImports(root)
     .filter((i) => i.provided && ['machines', 'fx'].includes(i.service) && i.wrapper !== 'fw')
     .map((i) => i.name);
 }

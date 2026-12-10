@@ -93,6 +93,34 @@ fn read(path: &Path, make: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}; run `{make}`", path.display()))
 }
 
+/// What the tests read of `sdk/decl/`: its `[runtime]` table and `import`, the `[[import]]` entries of every provider file (in file name order; the table order is
+/// `imports/order.toml`, which the callers do not need).
+fn sdk_decl() -> toml::Table {
+    let dir = repo().join("sdk/decl");
+    let table = |p: &Path| -> toml::Table {
+        String::from_utf8(read(p, "git checkout sdk/decl"))
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let mut out = table(&dir.join("version.toml"));
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join("imports"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml") && p.file_name().unwrap() != "order.toml")
+        .collect();
+    files.sort();
+    let mut imports = vec![];
+    for p in files {
+        if let Some(toml::Value::Array(a)) = table(&p).get("import") {
+            imports.extend(a.iter().cloned());
+        }
+    }
+    out.insert("import".into(), toml::Value::Array(imports));
+    out
+}
+
 // ---- the artifacts ------------------------------------------------------------------------------------------------------------
 
 /// The packed file of module `id`'s leaf name: a `.dkm`, or a `.dks` for a service.
@@ -303,7 +331,7 @@ fn module_requires() -> std::collections::BTreeMap<String, Vec<String>> {
     out
 }
 
-/// The module an SDK import needs (`requires` of its `[[import]]` in `sdk/sdk.toml`, the source of the runtime's `optional` link list); `None` for an import
+/// The module an SDK import needs (`requires` of its `[[import]]` in `sdk/decl`, the source of the runtime's `optional` link list); `None` for an import
 /// without `requires`.
 fn adapter_of(import: &str) -> Option<String> {
     // the SDK's import table, read once: `import_addr` asks for every import of every file a test loads
@@ -311,9 +339,7 @@ fn adapter_of(import: &str) -> Option<String> {
         std::sync::OnceLock::new();
     REQUIRES
         .get_or_init(|| {
-            let text =
-                String::from_utf8(read(&repo().join("sdk/sdk.toml"), "git checkout sdk")).unwrap();
-            let sdk: toml::Table = text.parse().unwrap();
+            let sdk = sdk_decl();
             let imports = sdk["import"].as_array().unwrap();
             imports
                 .iter()
@@ -2925,7 +2951,7 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
     }
 }
 
-/// The builder imports of a service (`provided = true` in sdk/sdk.toml): a module links them to the exports of the file that owns them.
+/// The builder imports of a service (`provided = true` in sdk/decl): a module links them to the exports of the file that owns them.
 fn builders_of(service: &str) -> Vec<&'static str> {
     dkrt_sdk::api::PROVIDED
         .iter()
@@ -3009,7 +3035,7 @@ fn the_builder_calls_of_a_module_resolve_to_the_exports_of_the_service_that_owns
     }
 }
 
-/// The SDK exports of a service file are its `provided` imports of sdk/sdk.toml, including the internal calls from `handlers::exports`.
+/// The SDK exports of a service file are its `provided` imports of sdk/decl, including the internal calls from `handlers::exports`.
 #[test]
 fn the_header_exports_of_a_service_file_are_its_provided_imports() {
     let _g = clean();
@@ -3027,7 +3053,7 @@ fn the_header_exports_of_a_service_file_are_its_provided_imports() {
                 builders_of(service).into_iter().map(name_hash).collect();
             assert!(
                 !want.is_empty(),
-                "{service} provides nothing in sdk/sdk.toml"
+                "{service} provides nothing in sdk/decl"
             );
             assert_eq!(
                 listed, want,
@@ -3773,15 +3799,10 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
     l.capture(k, &bytes);
 }
 
-/// The `since` of every import the runtime image serves (`[[import]]` of `sdk/sdk.toml` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
+/// The `since` of every import the runtime image serves (`[[import]]` of `sdk/decl` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
 /// x.y.0 of the runtime's MINOR (the least a packed module with a runtime fact needs), and the two versions that a service-local API and a resident query raise it to.
 fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
-    let text = String::from_utf8(read(
-        &repo().join("sdk/sdk.toml"),
-        "git checkout sdk/sdk.toml",
-    ))
-    .unwrap();
-    let sdk: toml::Table = text.parse().unwrap();
+    let sdk = sdk_decl();
     let pack = |s: &str| {
         let v: Vec<u32> = s.split('.').map(|n| n.parse().unwrap()).collect();
         v[0] << 16 | v[1] << 8 | v[2]
@@ -3840,7 +3861,7 @@ fn runtime_word_problem(
 }
 
 /// The seam of `patchkit pack` and the runtime's version: every packed module of the fixtures carries the newest `since` of its runtime imports (0 for one that links
-/// none), and it is a version of the runtime's major and minor, so a drift between patchkit's `sdk/sdk.toml` and the runtime's `RUNTIME_VERSION` fails here and not as E_CONTRACT on a device.
+/// none), and it is a version of the runtime's major and minor, so a drift between patchkit's `sdk/decl` and the runtime's `RUNTIME_VERSION` fails here and not as E_CONTRACT on a device.
 #[test]
 fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_and_minor() {
     let (since, table, floors) = sdk_versions();

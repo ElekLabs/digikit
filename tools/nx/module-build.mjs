@@ -11,7 +11,7 @@ import { RUST_PIN } from './toolchain-pins.mjs';
 export const PK = 'dist/patchkit/patchkit --root .';
 // Shared compiler/contract surfaces. Optional implementation sources are named by their consumers.
 export const SHARED_SDK_INPUTS = [
-  '{workspaceRoot}/sdk/sdk.toml',
+  '{workspaceRoot}/sdk/decl/**/*.toml',
   '{workspaceRoot}/sdk/include/**/*',
   '{workspaceRoot}/sdk/dsp/contract/**/*',
   '{workspaceRoot}/sdk/dsp/**/*',

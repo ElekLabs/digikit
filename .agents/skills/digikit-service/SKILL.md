@@ -12,7 +12,7 @@ A service is a ColdFire Rust file (`.dks`) that owns domain state, policy and ex
 
 ## When to use this skill
 
-The handoff from `digikit-module`: ask "does a loaded service provide the resource or API my module needs?" Look in `sdk/sdk.toml` (imports with `provided = true`) and `services/*`. If one does, stay in `digikit-module` and declare `[uses]` / `[[service_import]]`. If none does, you need a new service or a change to one: use this skill.
+The handoff from `digikit-module`: ask "does a loaded service provide the resource or API my module needs?" Look in `sdk/decl` (imports with `provided = true`) and `services/*`. If one does, stay in `digikit-module` and declare `[uses]` / `[[service_import]]`. If none does, you need a new service or a change to one: use this skill.
 
 Reasons to build one: a shared table or pool that several modules fill, a policy (who wins, ordering, conflicts), a firmware site that must be hooked, a record kind with its own rule.
 
@@ -68,7 +68,7 @@ Rules from `services/shortcuts/README.md`:
 - `[[service.resource]]` (`name`, `limit`, `aggregate`, `scale`, `draws_from`) declares a capacity the service owns. `[[service.record]]` (`name`, `kind`, `len`) declares a record kind local to it. Parsing is in `packages/patchkit/src/service_resource.rs` and `service_record.rs`. `[[service.uses]]` (`table`, `rows`) claims rows of a shared platform table (`services/shortcuts` takes one of `key_subscribers`); the packer writes it as a `USES` item and the ledger counts it against the pool `table.<name>` (`packages/patchkit/src/service_use.rs`). **Open:** those sources say the packer does not write them yet (RC3); check the current state before you rely on them. `tests/fixtures/modules/local-ping/src/lib.rs` says the same of its record, resource and settings fields.
 - `[[object]]` names the built `.dko.json`, placed in `cf.expansion`. `[object.externs]` aliases hook exits into imports.
 
-**Exports and lookups.** The functions a service exports are `provided = true` imports in `sdk/sdk.toml`; `patchkit gen` writes `gen_exports.rs`. A service with its own API outside the SDK lists `[[export]]` names (fixture `test/local-ping`: `local_ping_value`, `dk_service_query_v1`). A consumer declares `[[service_import]] service, min_version, names` (fixture `local-ping-user`).
+**Exports and lookups.** The functions a service exports are `provided = true` imports in `sdk/decl`; `patchkit gen` writes `gen_exports.rs`. A service with its own API outside the SDK lists `[[export]]` names (fixture `test/local-ping`: `local_ping_value`, `dk_service_query_v1`). A consumer declares `[[service_import]] service, min_version, names` (fixture `local-ping-user`).
 
 **Versions.** Packed `major << 16 | minor << 8 | patch`. `version_satisfies(provided, minimum)` in `runtime/core/abi/src/version.rs` is the one rule: in 0.x the same minor and a patch at least the minimum, from 1.0 the same major and not older. Each service owns its version (`[module].version`) and the `since` of its imports; `node tools/nx/service-versions.mjs` checks a bump against `surface.toml`, and a MINOR bump refuses the modules packed against the earlier MINOR. A provided import's `since` stays on the service's current MINOR (the release bump raises them; the gate fails otherwise), so the service's modules rebuild after a MINOR. Fixtures: `local-ping` (1.2.0), `-user` (needs 1.2.0), `-user-b`, `-old-user` (a need the provider no longer meets, refused).
 

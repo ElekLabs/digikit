@@ -12,14 +12,19 @@ import { compactReport, gapOwner, readyHashed, uncovered } from '../read-audit.m
 const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
 
 const inputs = {
-  files: ['sdk/sdk.toml', 'tests/regression/runtime/fixtures.ts', 'modules/a/b/src/x.c'],
+  files: ['sdk/decl/version.toml', 'tests/regression/runtime/fixtures.ts', 'modules/a/b/src/x.c'],
   depOutputs: ['dist/modules/dev/gain.dkm'],
 };
 
 describe('read audit comparison', () => {
   it('accepts a read the key holds, a dependent output, and ignored paths', () => {
     const audit = {
-      reads: ['sdk/sdk.toml', 'dist/modules/dev/gain.dkm', 'out/runs/gate/x/trace.json', 'node_modules/.pnpm/a/b.js'],
+      reads: [
+        'sdk/decl/version.toml',
+        'dist/modules/dev/gain.dkm',
+        'out/runs/gate/x/trace.json',
+        'node_modules/.pnpm/a/b.js',
+      ],
       modules: ['tests/regression/runtime/fixtures.ts'],
     };
     expect(uncovered(audit, inputs)).toMatchObject({ reads: [], modules: [] });
@@ -31,7 +36,7 @@ describe('read audit comparison', () => {
 
   it('reports a read and a module the key does not hold', () => {
     const audit = {
-      reads: ['dist/modules/dev/sine.dkm', 'sdk/sdk.toml', 'devices/other/'],
+      reads: ['dist/modules/dev/sine.dkm', 'sdk/decl/version.toml', 'devices/other/'],
       modules: ['tests/regression/runtime/synth.ts'],
     };
     expect(uncovered(audit, inputs)).toMatchObject({
@@ -62,7 +67,7 @@ describe('compact read audit report', () => {
       device: 'unit-a',
       project: 'p',
       target: 't',
-      reads: ['sdk/sdk.toml', 'devices/other/'],
+      reads: ['sdk/decl/version.toml', 'devices/other/'],
       modules: ['m/y.ts'],
     },
     { testFile: 'b/z.test.ts', device: 'unit-b', reads: ['q'], modules: [] },

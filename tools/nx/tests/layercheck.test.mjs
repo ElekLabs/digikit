@@ -127,17 +127,17 @@ describe('apps', () => {
 });
 
 describe('imports', () => {
-  it('matches ui.h, sdk.toml and the runtime optional list', () => {
+  it('matches ui.h, the sdk/decl imports and the runtime optional list', () => {
     const root = tree({
-      'sdk/sdk.toml':
+      'sdk/decl/imports/ui.toml':
         '[[import]]\nname = "dk_ui_a"\nrequires = "core/ui"\n[[import]]\nname = "dk_ui_gone"\nrequires = "core/ui"\n',
       'sdk/include/dk/platform/ui.h': 'void dk_ui_a(int x);\nvoid dk_ui_new(int x);\ntypedef void (*dk_ui_t)(void);\n',
       'runtime/core/module.toml': '[[object]]\noptional = ["dk_ui_a"]\n',
     });
     expect(checkImports(root).map((v) => v.text)).toEqual([
-      'sdk/include/dk/platform/ui.h:2: imports: dk_ui_new is declared in <dk/platform/ui.h> but is no [[import]] of sdk/sdk.toml with requires = "core/ui". ' +
+      'sdk/include/dk/platform/ui.h:2: imports: dk_ui_new is declared in <dk/platform/ui.h> but is no [[import]] of sdk/decl/imports with requires = "core/ui". ' +
         'Instead: add the [[import]] (with sig and absent), so a content module can call it.',
-      'sdk/sdk.toml:5: imports: dk_ui_gone is an import of core/ui but <dk/platform/ui.h> does not declare it. ' +
+      'sdk/decl/imports/ui.toml:5: imports: dk_ui_gone is an import of core/ui but <dk/platform/ui.h> does not declare it. ' +
         'Instead: declare it in <dk/platform/ui.h> or remove the [[import]].',
       "runtime/core/module.toml:2: imports: dk_ui_gone is an import of another module but is not in the runtime's optional list. " +
         'Instead: add it to `optional`, or patchkit cannot link the runtime when that module is missing.',
@@ -271,7 +271,7 @@ describe('kind-free', () => {
 
   it('flags builders and kinds in the runtime and abi crates, nothing in exempt files, test files or test modules', () => {
     const root = tree({
-      'sdk/sdk.toml': sdk,
+      'sdk/decl/imports/fx.toml': sdk,
       [`${RT}/a.rs`]: `fn f() { dk_add_thing(); dk_machine_param_get(); }\nlet k = ${kind}; // ${kind}\n`,
       [`${RT}/b.rs`]: `#[cfg(test)]\nmod t {\n  let k = ${kind};\n  {}\n}\nlet r = RegState::new();\n`,
       [`${RT}/package/handlers.rs`]: kind,
@@ -291,7 +291,7 @@ describe('kind-free', () => {
   });
 
   it('passes a clean tree', () => {
-    expect(checkKindFree(tree({ 'sdk/sdk.toml': sdk, [`${RT}/a.rs`]: 'fn f() {}\n' }))).toEqual([]);
+    expect(checkKindFree(tree({ 'sdk/decl/imports/fx.toml': sdk, [`${RT}/a.rs`]: 'fn f() {}\n' }))).toEqual([]);
   });
 });
 
@@ -576,7 +576,7 @@ describe('objects', () => {
 
   it('reads the undefined symbols of a built object and lets declared imports through', () => {
     const root = tree({
-      'sdk/sdk.toml': '[[import]]\nname = "dk_known"\n',
+      'sdk/decl/imports/runtime.toml': '[[import]]\nname = "dk_known"\n',
       'modules/fx/a/b/module.toml': manifest('a/b', '[[object]]\npath = "build/o.dko.json"\n'),
       'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({
         symbols: [sym('dk_known'), sym('dkrt_x'), sym('cf.anchor'), sym('mystery'), sym('defined', '.text')],

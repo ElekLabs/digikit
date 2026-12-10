@@ -234,7 +234,7 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/ports/*.toml',
   '{workspaceRoot}/ports/fw/**/*',
   '{workspaceRoot}/tests/scenarios/*.json', // read by include_str! in the emulator crates
-  '{workspaceRoot}/sdk/sdk.toml',
+  '{workspaceRoot}/sdk/decl/**/*.toml',
   '{workspaceRoot}/sdk/proto/**/*', // patchkit's wasm.rs `include_str!` of dk/options.proto
   '{workspaceRoot}/runtime/core/abi.toml',
   '{workspaceRoot}/tools/patchkit/toolchain/**/*',
@@ -254,7 +254,7 @@ export const DAEMON_NODSP_EXTRA = [
   '{workspaceRoot}/devices/**/*',
   '{workspaceRoot}/ports/*.toml',
   '{workspaceRoot}/ports/fw/**/*',
-  '{workspaceRoot}/sdk/sdk.toml',
+  '{workspaceRoot}/sdk/decl/**/*.toml',
   '{workspaceRoot}/sdk/proto/**/*', // patchkit's wasm.rs `include_str!` of dk/options.proto (digi-emud links patchkit)
   '{workspaceRoot}/runtime/core/abi.toml',
   '{workspaceRoot}/config/test-source-patterns.json',
@@ -477,7 +477,7 @@ export const LINKS_GEN = new Set(['sharc-native', 'sharc-rig']);
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
 const COMPILE_SOURCE = {
   patchkit: [
-    '{workspaceRoot}/sdk/sdk.toml',
+    '{workspaceRoot}/sdk/decl/**/*.toml',
     '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
     '{workspaceRoot}/runtime/core/abi.toml',
     '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',

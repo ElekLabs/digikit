@@ -2,7 +2,7 @@
 //! menu, `core/ui` and other callers share. `patchkit gen` writes the C header `runtime/core/include/dkrt.h`, the Rust definitions of the
 //! `dkrt-sdk` crate (`gen_abi.rs`) and a check of the runtime's functions against their types (`gen_abi_check.rs`); `gen --check` keeps them current.
 //!
-//! The result codes and the CAPACITY kinds are in `sdk/sdk.toml` and are repeated in the C header only. The struct layout is checked here
+//! The result codes and the CAPACITY kinds are in `sdk/decl` and are repeated in the C header only. The struct layout is checked here
 //! (no padding, so ColdFire gcc and a host agree) and again by the generated size and offset assertions of both languages.
 
 use crate::error::*;
@@ -222,7 +222,7 @@ fn layouts(abi: &Abi, sizes: &BTreeMap<String, usize>) -> Result<Vec<Layout>> {
     Ok(out)
 }
 
-/// The limit names the ABI takes from `sdk/sdk.toml`: the saved selection's v1 path count (`[limits.format] sel_v1_paths`), the rows of the boot info and
+/// The limit names the ABI takes from `sdk/decl`: the saved selection's v1 path count (`[limits.format] sel_v1_paths`), the rows of the boot info and
 /// the module record index ceiling (`[limits.max] modules`, one value), the saved selection's total (`[limits.max] selection_paths`).
 const LIMIT_NAMES: &[&str] = &["SEL_V1_PATHS", "BOOT_ROWS", "REC_CEIL"];
 
@@ -664,7 +664,7 @@ fn check(fns: &[(&FnToml, Sig)]) -> String {
     s
 }
 
-/// The outputs from the text of `abi.toml` and what it takes from `sdk/sdk.toml`: (path relative to the repository root, text).
+/// The outputs from the text of `abi.toml` and what it takes from `sdk/decl`: (path relative to the repository root, text).
 pub(crate) fn render(text: &str, inputs: &AbiInputs) -> Result<Vec<(String, String)>> {
     let abi: Abi = toml::from_str(text).map_err(|e| err!("{SOURCE}: {e}"))?;
     let sizes = size_names(&abi, inputs)?;
@@ -680,7 +680,7 @@ pub(crate) fn render(text: &str, inputs: &AbiInputs) -> Result<Vec<(String, Stri
     ])
 }
 
-/// `render` from the texts of `abi.toml` and `sdk/sdk.toml` (for the tests).
+/// `render` from the texts of `abi.toml` and `sdk/decl` (for the tests).
 pub fn render_with(abi_text: &str, sdk_text: &str) -> Result<Vec<(String, String)>> {
     render(abi_text, &crate::sdkgen::abi_inputs(sdk_text)?)
 }

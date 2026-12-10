@@ -65,7 +65,7 @@ SOURCE_GLOBS = (
     "devices/**",
     "ports/*.toml",
     "tests/scenarios/*.json",
-    "sdk/sdk.toml",
+    "sdk/decl/**",
     "sdk/proto/**",
     "runtime/core/abi.toml",
     "tools/patchkit/toolchain/**",

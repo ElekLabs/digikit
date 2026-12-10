@@ -1,0 +1,90 @@
+[[import]]
+name = "dk_sample_pool_open"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.3"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_sample_pool **out)"
+doc = "Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then."
+
+[[import]]
+name = "dk_sample_pool_add"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.3"
+context = "ui"
+sig = "i32 (dk_sample_pool *p, const char *path)"
+doc = "Add a stereo-capable sample file to the pool (copies the path, no file IO here). Returns the pool index 0..15: the first free entry, or the entry that already holds this path. DK_E_POOL when all 16 are in use; DK_E_SEL_PATH for an empty or too long path. See <dk/sample/pool.h>."
+
+[[import]]
+name = "dk_sample_pool_clear"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.3"
+context = "ui"
+sig = "i32 (dk_sample_pool *p, u32 index)"
+doc = "Close the entry's generation, drop its reference and set it UNUSED, a hole in the pool. Returns 0 or a negative error."
+
+[[import]]
+name = "dk_sample_pool_status"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.3"
+context = "ui"
+sig = "i32 (dk_sample_pool *p, u32 index)"
+doc = "DK_SAMPLE_UNUSED, QUEUED, LOADING, READY, or a negative error; an error is sticky until the entry is added again or cleared."
+
+[[import]]
+name = "dk_sample_pool_info"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.3"
+context = "ui"
+sig = "i32 (dk_sample_pool *p, u32 index, void *out)"
+doc = "Copy a 16-byte dk_sample_info (frames, rate, channels, token) of a READY entry; otherwise a negative error and `out` is untouched."
+
+[[import]]
+name = "dk_sample_pool_path"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.3"
+context = "ui"
+sig = "i32 (dk_sample_pool *p, u32 index, char *buf, u32 cap)"
+doc = "Copy the root-relative path of the entry into `buf` and return its length without the NUL. `cap` too small: DK_E_SEL_PATH and `buf` is untouched."
+
+[[import]]
+name = "dk_sample_pool_set"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.3"
+context = "ui"
+sig = "i32 (dk_sample_pool *p, u32 index, const char *path)"
+doc = "Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error."
+
+[[import]]
+name = "dk_sample_pool_peaks"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.3"
+context = "ui"
+sig = "i32 (dk_sample_pool *p, u32 index, u32 token, void *out, u32 capacity)"
+doc = "Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal."
+
+[[import]]
+name = "dk_sample_pool_peaks_window"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.3"
+context = "ui"
+sig = "i32 (dk_sample_pool *p, u32 index, u32 token, u32 first, u32 frames, u32 columns, void *out, u32 capacity)"
+doc = "Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback."
+

@@ -437,7 +437,7 @@ An id names the machine or effect only. The position of the entry in its list is
 `build/gen/module_ids.h` as `DK_MACHINE_ID_<ID>` or `DK_FX_ID_<ID>`, and `init` passes it to the builder call. Do not change the order after a
 release. A tool has neither list.
 
-`[[record]]` lists a record of a generic kind that `init` emits with `dk_record_add` (a kind that a service owns and that has no builder, such as `lfo_shape`): `kind` is the kind's lower-case name from `sdk/sdk.toml` `[records.kinds]` and `id` a local name for the record (the shape of an `lfo_shape`). Its key is `hash24(<module id>:<id>) << 8`: `patchkit gen` writes it to `build/gen/module_ids.h` as `DK_KEY_<ID>`, and `init` writes that constant as the first word of the record body. The packer writes the keys into the header table, so the boot planner refuses a kind no service owns and a key that another module of the selection has before the module loads. Machines and effects are builder calls, not `[[record]]`.
+`[[record]]` lists a record of a generic kind that `init` emits with `dk_record_add` (a kind that a service owns and that has no builder, such as `lfo_shape`): `kind` is the kind's lower-case name from `sdk/decl` `[records.kinds]` and `id` a local name for the record (the shape of an `lfo_shape`). Its key is `hash24(<module id>:<id>) << 8`: `patchkit gen` writes it to `build/gen/module_ids.h` as `DK_KEY_<ID>`, and `init` writes that constant as the first word of the record body. The packer writes the keys into the header table, so the boot planner refuses a kind no service owns and a key that another module of the selection has before the module loads. Machines and effects are builder calls, not `[[record]]`.
 
 An `lfo_shape` record is an LFO waveform: the body is the key (`DK_KEY_<ID>`), a 4-character name (space to tilde; the Digitone II shows the first 3) and 32 samples of `int16` (Q15), 72 bytes after the 8-byte record header (80 bytes). The `lfo` service gives the shape a value of the LFO WAVE parameter from 7 up (kept across boots in the settings key `lfo.shapes`, never 0x80 or more), and the LFO tick reads the samples with linear interpolation, 32-bit phase to Q31. A shape with no negative sample is unipolar. The service refuses a record whose key the module's header table (`[[record]]`) does not list. A sound that holds the number shows ERR and runs like RAND without the service, and runs as the triangle when the module is not loaded. Start from `module:new -- lfo-shape AUTHOR/NAME` (`sdk/templates/lfo-shape`, section 5.10).
 
@@ -687,7 +687,7 @@ A tool has no `[[machine]]` or `[[fx]]`, no DSP and no declaration. It has `[mod
 The runtime refuses a declaration that breaks a rule above: more machine parameters than the device's `param_slots`, a glyph whose range does
 not fit, a machine without DSP symbols, a send route without a page, a duplicate effect id, an index outside the id list, or counts above
 `[uses]`. The module is not loaded and nothing is written. The result is a status code such as `E_DECL_ID`, `E_DECL_USES` or `E_DECL_FULL`
-(`[load.status]` in `sdk/sdk.toml`). A `def` outside its range is not refused.
+(`[load.status]` in `sdk/decl`). A `def` outside its range is not refused.
 
 Layout facts:
 
@@ -801,7 +801,7 @@ occurs twice; unknown fields are skipped), calls the handler and encodes the rep
 not fit). The device does not check strings for UTF-8: the page checks what it shows. The packer links the wire helpers
 (`sdk/src/wire/wire.c`) when the module calls them.
 
-Budgets, checked when patchkit generates the code: a request is at most 149 bytes encoded, a reply at most 870 bytes (`query_request_max` and `query_reply_max` in `sdk/sdk.toml`, the numbers the runtime enforces), and the request and
+Budgets, checked when patchkit generates the code: a request is at most 149 bytes encoded, a reply at most 870 bytes (`query_request_max` and `query_reply_max` in `sdk/decl`, the numbers the runtime enforces), and the request and
 reply structs together at most 1024 bytes (they are on the stack). Patchkit names the method and the sizes when a schema is over; lower a
 `max_len` or `max_count`.
 
@@ -864,7 +864,7 @@ Limits:
 
 The packer computes the keys of the machines and effects from the packed name and the ids. They are not in your source.
 
-The SDK headers are generated from `sdk/sdk.toml`. Modules include the public headers in `sdk/include/dk/`.
+The SDK headers are generated from `sdk/decl`. Modules include the public headers in `sdk/include/dk/`.
 The generated files are in `sdk/include/dk/gen/`, `sdk/dsp/contract/` and `sdk/include/dk/core/status.h`.
 
 | File | What it holds | Who includes it |
@@ -879,7 +879,7 @@ The generated files are in `sdk/include/dk/gen/`, `sdk/dsp/contract/` and `sdk/i
 | `<dk/gen/page_consts.h>` | The row templates (`DK_ROW_*`), the display of an effect parameter (`DK_PERCENT`, `DK_BIPOLAR`) and the routes (`DK_ROUTE_*`). | Modules with a glyph or an effect. |
 | `sdk/dsp/contract/dk_machine.inc` | The machine constants and field offsets for assembly. | The machine's `.s`. |
 | `sdk/dsp/contract/dk_fx.inc` | The effect constants and field offsets for assembly. | The effect's `.s`. |
-| `<dk/core/status.h>` | The status codes `DK_E_*` (`[load.status]` in `sdk/sdk.toml`): the results of loading and of module calls. | Modules that check a status. |
+| `<dk/core/status.h>` | The status codes `DK_E_*` (`[load.status]` in `sdk/decl`): the results of loading and of module calls. | Modules that check a status. |
 | `sdk/include/dk/gen/sample.h` | The word layout of one sample pool entry, `DK_SAMPLE_POOL_*` (`[sample]`). | `<dk/sample/pool.h>`. |
 | `sdk/dsp/contract/dk_sample_pool.inc` | The same offsets for assembly. | `sdk/dsp/sample/pool.inc`. |
 
@@ -893,7 +893,7 @@ mise run gen:modules -- --check                          # list stale files, wri
 uv run python -m tools.patchkit.patchkit gen --modules AUTHOR/NAME    # one module
 ```
 
-Run `gen:modules` after you change `module.toml`, `src/module.c`, `devices/*.toml` or `sdk/sdk.toml`. Generation reads existing cached content
+Run `gen:modules` after you change `module.toml`, `src/module.c`, `devices/*.toml` or `sdk/decl`. Generation reads existing cached content
 objects and never builds them. For a new module with no cached objects, generation skips its gallery until the first build; run it again
 afterward.
 
@@ -1041,7 +1041,7 @@ const dk_module_def dk_module = {.init = init, .tick = tick};
 | `void menu(dk_module_ctx *ctx, dk_ui_menu *menu)` | Optional: the module's settings. The DIGIKIT menu shows SETTINGS... in the side panel of the loaded module and calls it when the user opens it; it adds the rows (`dk_ui_menu_add_text`, `dk_ui_menu_add_action`, ...). The menu is built once and kept, and no module is unloaded at run time, so the `arg` and callbacks of a menu must point at the module's own memory, never at the stack. |
 
 The type is `dk_module_def`; the constant keeps the name `dk_module`, which the packer looks up. `ctx` is only the module context; the user-data pointer of a callback is `arg`. The device is reached through named imports grouped by service
-(`<dk/gen/imports.h>`, generated from `sdk/sdk.toml`; the comment of each prototype gives its context and the runtime version that added it):
+(`<dk/gen/imports.h>`, generated from `sdk/decl`; the comment of each prototype gives its context and the runtime version that added it):
 
 - Without a handle: `dk_alloc`, `dk_free`, `dk_log`, `dk_log_event`, `dk_time_blocks`, `dk_host_register`, `dk_module_ctx_device`,
   `dk_module_ctx_runtime_version`, `dk_hash32_*`, `dk_io_*`, `dk_job_*`, `dk_intro_take`, `dk_machine_param_get/set`, `dk_debug_*`.
@@ -1095,7 +1095,7 @@ waiting for old work; late results are discarded. Fill/action callbacks should q
 storage. See the [listing design](design/sdk-files.md) and
 the [public boundary fixture](../tests/fixtures/modules/files-proof/src/files-proof.c).
 
-Names a module may import (from `[[import]]` in `sdk/sdk.toml`; every one is documented in `<dk/gen/imports.h>`):
+Names a module may import (from `[[import]]` in `sdk/decl`; every one is documented in `<dk/gen/imports.h>`):
 
 | Name | Purpose |
 | --- | --- |
@@ -1110,7 +1110,7 @@ Names a module may import (from `[[import]]` in `sdk/sdk.toml`; every one is doc
 A load fails with `E_IMPORT` when a name is not in the runtime's table, or when `init` returns `DK_E_MISSING` because a provider the module needs is absent.
 
 `dk_host_register(first, count, fn)` adds SysEx commands. Call it from `init`. The range is released after `fini`. The range must lie inside a range reserved in
-`sdk/sdk.toml` under `[protocol.ranges]`. Three ranges exist today; `digikit/remote` uses the first two and the probe module (`digikit/probe`) the third:
+`sdk/decl` under `[protocol.ranges]`. Three ranges exist today; `digikit/remote` uses the first two and the probe module (`digikit/probe`) the third:
 
 | Range | Numbers |
 | --- | --- |
@@ -1118,7 +1118,7 @@ A load fails with `E_IMPORT` when a name is not in the runtime's table, or when 
 | `remote_state` | `0x3e` to `0x3f` |
 | `probe` | `0x32` to `0x35` |
 
-Another range is a change to `sdk/sdk.toml`. Run `mise run gen:modules` after it. A handler runs in the firmware's MIDI task. Keep it short and never
+Another range is a change to `sdk/decl`. Run `mise run gen:modules` after it. A handler runs in the firmware's MIDI task. Keep it short and never
 wait. The request body is at most 160 bytes. The reply body is at most 879 bytes. Return the reply length, or a negative status.
 
 
@@ -1261,7 +1261,7 @@ In safe mode no module loads and every one is SKIPPED. The table of every code w
 
 [MODULES.md](MODULES.md) explains the version rule. What you do:
 
-- Versions are per surface ([plan](plans/sdk-versioning-by-service.md)): the runtime release (`[runtime] version` in `sdk/sdk.toml`; 0.x until 1.0.0, where a MINOR may break and a PATCH only adds) for what the
+- Versions are per surface ([plan](plans/sdk-versioning-by-service.md)): the runtime release (`[runtime] version` in `sdk/decl`; 0.x until 1.0.0, where a MINOR may break and a PATCH only adds) for what the
   runtime serves, and one version for each service file (`services/<service>/dks/module.toml`) for its imports and the structs it owns. Each import has `since`, the version that added it, on the scale of its surface.
 - `pack` writes the newest runtime-import `since` into the `.dkm` header (the runtime version the module needs; 0 when it links no runtime import) and, for each service, a need with the newest `since` of its imports.
 - The runtime refuses a module when that version has another major or minor than the runtime's, or a higher patch. The error is
@@ -1309,7 +1309,7 @@ allows a known id. Without `--dir` it uses the first folder of `PATCHKIT_MODULES
 | Question | Where |
 | --- | --- |
 | What a module is, why it is built this way | [MODULES.md](MODULES.md) |
-| Version numbers, imports, log kinds, protocol numbers | `sdk/sdk.toml` |
+| Version numbers, imports, log kinds, protocol numbers | `sdk/decl` |
 | Builder calls, headers per layer, tracing | [sdk/README.md](../sdk/README.md), `<dk/gen/imports.h>` |
 | Machine, effect and tool contracts | `<dk/gen/machine.h>`, `<dk/gen/fx.h>`, `<dk/page/page.h>`, `<dk/core/module.h>` |
 | What differs between the devices | `devices/digitakt-ii.toml`, `devices/digitone-ii.toml`, `.agents/skills/digikit-module/references/devices.md` |

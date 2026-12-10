@@ -17,7 +17,7 @@ use std::sync::Mutex;
 
 const BASE: u32 = 0x4000;
 const IMAGE: u32 = 0x1000;
-/// The logical keys of these tests: the generated numbers of `[keys] order` (sdk/sdk.toml).
+/// The logical keys of these tests: the generated numbers of `[keys] order` (sdk/decl).
 use dkrt_sdk::keys::{NO as OTHER, TRK, YES};
 
 mod support;

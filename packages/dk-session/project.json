@@ -8,7 +8,7 @@
       "inputs": [
         "hostTests",
         "{workspaceRoot}/vitest.host/dk-session.json",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/tests/fixtures/ping-vectors.json"
       ],
       "outputs": [],

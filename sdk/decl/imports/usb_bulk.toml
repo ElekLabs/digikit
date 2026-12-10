@@ -1,0 +1,100 @@
+[[import]]
+name = "dk_usb_bulk_open"
+service = "usb_bulk"
+since = "0.7.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_usb_bulk **out)"
+doc = "Open the USB bulk service: `*out` is the handle, the result 0. Without core/usb-bulk the result is DK_E_MISSING and `*out` is untouched. See <dk/platform/usb_bulk.h>."
+requires = "core/usb-bulk"
+absent = "missing"
+
+[[import]]
+name = "dk_usb_bulk_enable"
+service = "usb_bulk"
+since = "0.7.0"
+context = "any"
+sig = "i32 (dk_usb_bulk *ub, i32 io_id)"
+doc = "Add the vendor bulk interface (interface 2, EP2 OUT and IN, 512-byte packets) to the USB MIDI configuration, as usb_bulk_enable did. `io_id` is the I/O job that the service wakes when a receive buffer is full. Call it until it returns 0. Another job gets DK_E_BUSY (one owner)."
+requires = "core/usb-bulk"
+absent = "missing"
+
+[[import]]
+name = "dk_usb_bulk_disable"
+service = "usb_bulk"
+since = "0.7.0"
+context = "any"
+sig = "i32 (dk_usb_bulk *ub, i32 io_id)"
+doc = "The job that called dk_usb_bulk_enable goes away (call it in fini): the service stops waking it and another job may enable the interface. 0, or DK_E_STATE for another job."
+requires = "core/usb-bulk"
+absent = "missing"
+
+[[import]]
+name = "dk_usb_bulk_take"
+service = "usb_bulk"
+since = "0.7.0"
+context = "any"
+sig = "i32 (dk_usb_bulk *ub, void **buf, u32 *len)"
+doc = "The next full receive buffer, in arrival order: 1 and `*buf`, `*len` set (the buffer is yours until dk_usb_bulk_release), or 0 when none is full. Never blocks."
+requires = "core/usb-bulk"
+absent = "missing"
+
+[[import]]
+name = "dk_usb_bulk_release"
+service = "usb_bulk"
+since = "0.7.0"
+context = "any"
+sig = "i32 (dk_usb_bulk *ub, void *buf)"
+doc = "Give a buffer from dk_usb_bulk_take back: it is queued for the next transfer. 0, or DK_E_STATE for a pointer that is not a taken buffer."
+requires = "core/usb-bulk"
+absent = "missing"
+
+[[import]]
+name = "dk_usb_bulk_send"
+service = "usb_bulk"
+since = "0.7.0"
+context = "any"
+sig = "i32 (dk_usb_bulk *ub, const void *buf, u32 len)"
+doc = "Send `len` bytes (1 to 16384) to the host on EP2 IN. The bytes are copied. 0, DK_E_BUSY when both send slots are in flight (the job is woken when one completes), DK_E_AGAIN when nothing is in flight and the engine refused, or another status."
+requires = "core/usb-bulk"
+absent = "missing"
+
+[[import]]
+name = "dk_usb_bulk_state"
+service = "usb_bulk"
+since = "0.7.0"
+context = "any"
+sig = "u32 (dk_usb_bulk *ub)"
+doc = "State word: bit 0 enabled, bit 1 connected (the host configured interface 2), bit 2 wrong mode (the active USB port has no bulk route: not USB MIDI mode, and not USB AUDIO/MIDI with core/usb-bulk-audio; read live), bit 3 never set (take-over removed), bit 6 out only (USB AUDIO/MIDI with core/usb-bulk-audio is the active port: bulk OUT only, dk_usb_bulk_send returns E_STATE; read live), bits 8..15 receive buffers full, bits 16..23 send slots in flight. 0 without core/usb-bulk."
+requires = "core/usb-bulk"
+absent = "0"
+
+[[import]]
+name = "dk_usb_bulk_takeover"
+service = "usb_bulk"
+since = "0.7.0"
+context = "any"
+sig = "i32 (dk_usb_bulk *ub)"
+doc = "Removed: always returns DK_USB_BULK_E_STATE (the USB take-over no longer exists; the bulk OUT interface works in USB AUDIO/MIDI without it). Kept so that the import table does not change."
+requires = "core/usb-bulk"
+absent = "missing"
+
+[[import]]
+name = "dk_usb_bulk_giveback"
+service = "usb_bulk"
+since = "0.7.0"
+context = "any"
+sig = "i32 (dk_usb_bulk *ub)"
+doc = "Removed: always returns DK_USB_BULK_E_STATE (the USB take-over no longer exists). Kept so that the import table does not change."
+requires = "core/usb-bulk"
+absent = "missing"
+
+[[import]]
+name = "dk_usb_bulk_ring"
+service = "usb_bulk"
+since = "0.7.0"
+context = "any"
+sig = "i32 (dk_usb_bulk *ub, i32 set)"
+doc = "The receive ring of the service. `set` 0 or 1 sets the run-time ring switch (bit 1 of the usb-fast switch mask; default 1: a ring of up to 60 slots of 16 KiB, queued to the controller by the interrupt while the job writes the card; 0: the old 8 slots); a negative `set` only reads. The switch is read when the buffers are allocated (the next take-over or enable) and at every queueing. Returns the result word read with the DK_USB_BULK_RING_* macros of <dk/platform/usb_bulk.h>: the switch in bit 0, bit 1 always set (the service has the ring) and, in bits 8..15, the receive window in frames of 64 KiB that the live buffers take before the controller NAKs (0: none live, or the old window of 2). 0 without core/usb-bulk or when the adapter has no ring: the old behaviour."
+requires = "core/usb-bulk"
+absent = "0"
+

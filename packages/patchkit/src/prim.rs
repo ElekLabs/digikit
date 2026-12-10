@@ -222,7 +222,7 @@ pub fn validate_manifest(m: &Manifest) -> Result<()> {
                 }
                 if !crate::sdkgen::dsp_slot_names().contains(&sl.name) {
                     return Err(err!(
-                        "{id}: slot {}: space \"dsp\" names an entry of `[dsp.slots]` in sdk/sdk.toml ({})",
+                        "{id}: slot {}: space \"dsp\" names an entry of `[dsp.slots]` in sdk/decl ({})",
                         sl.name,
                         crate::sdkgen::dsp_slot_names().join(", ")
                     ));

@@ -1,0 +1,48 @@
+# The opaque handle types of the service imports (`dk_module_ctx *ctx`, `dk_settings **out`). `patchkit gen` writes `typedef struct <name> <name>;` for each into
+# sdk/include/dk/gen/imports.h; in Rust a handle is a `u8` pointer. The runtime, or the provider module, gives one out in `init`.
+[handle]
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_frame", "dk_glyph", "dk_page_event", "dk_shortcut_def"]
+services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large", "shortcuts"]
+contexts = ["init", "ui", "io-step", "any", "isr"]
+
+# The callback types of the service imports (docs/plans/sdk.md section 10, Naming). The key ends in `_fn`; the C type is `dk_<key>` (the generated
+# imports header writes the typedef) and the Rust type `<Key>Fn`. A user-data pointer is `arg`; `ctx` is only the module context.
+[handle.callbacks]
+# A host command handler (`dk_host_register`), in the firmware's MIDI task: short, no waiting. `body` is the request body (`len` bytes, at most 160); the reply body goes to
+# `out` (at most 879 bytes). Returns the number of reply bytes (0 or more: status ok), or a negative status (sent as the reply's status with no body).
+host_cmd_fn = "i32 (u32 cmd, u32 seq, const void *body, u32 len, void *out)"
+# The deferred notification of a listing request (`dk_files_list`), in the UI task: a coalesced readiness hint; poll `request`.
+files_event_fn = "void (u32 client, u32 request, i32 state, void *arg)"
+# A background job step (`dk_job_post`), in the worker task: it computes on its own memory and calls no import. Returns DK_JOB_MORE (1) to be called again, 0 when finished, or a negative error.
+job_step_fn = "i32 (void *arg)"
+# The end of a background job, in the UI task, once. `status` is the last step's result, or DK_JOB_E_CANCELLED.
+job_done_fn = "void (void *arg, i32 status)"
+# One frame of a boot animation (`dk_intro_take`), on the intro task: the 1024-byte native bitmap of `tick`, or NULL to end the animation. No import calls.
+intro_frame_fn = "const u8 *(u32 tick, void *arg)"
+# The end of a boot animation, in the UI task, once, at the first UI pass.
+intro_done_fn = "void (void *arg)"
+# A step of an I/O job (`dk_io_post`), in the runtime's I/O task: it may block and call dk_files_*. Returns DK_IO_MORE (1), DK_IO_WAIT (2), 0 or a negative error.
+io_step_fn = "i32 (void *arg)"
+# The end of an I/O job, in the UI task, once. `status` is the last step's result, or DK_IO_E_CANCELLED.
+io_done_fn = "void (void *arg, i32 status)"
+# One function for the runtime's helper task (`dk_helper_run`): it computes on its own memory, calls no import and does not wait.
+helper_fn = "void (void *arg)"
+# A menu row action or change (`dk_ui_menu_add_action`, `dk_ui_menu_add_toggle`, `dk_ui_menu_add_value`), in the UI task: `arg` is the pointer the row was added with, `value` the
+# value the row was added with (an action) or the new value.
+ui_action_fn = "void (void *arg, i32 value)"
+# The end of a YES/NO dialog (`dk_ui_confirm`), in the UI task, after the dialog closed: `yes` is 1 for YES, 0 for NO.
+ui_confirm_fn = "void (void *arg, i32 yes)"
+# The end of a choice dialog (`dk_ui_choice`), in the UI task, after the dialog closed: the index of the chosen item.
+ui_choice_fn = "void (void *arg, i32 index)"
+# A UI-task timer (`dk_ui_tick`): short, it runs between key events and must not wait.
+ui_tick_fn = "void (void *arg)"
+# The action of a module's SETTINGS row (`dk_ui_settings_row`), in the UI task, when the user presses YES on the row.
+ui_settings_open_fn = "void (void *arg)"
+# The click of a machine parameter's knob (`dk_machine_param_on_click`), in the UI task, when the knob is clicked on the machine's page (release without a turn): `track` is the track of the page.
+# Replaces `void FN(uint32_t track)` of DK_PARAM_ACTION; `arg` is the pointer given to `dk_machine_param_on_click`.
+param_click_fn = "void (void *arg, u32 track)"
+# The draw callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `frame` is a `const dk_page_frame *` (<dk/page/page.h>), valid for this call only. Replaces `void DRAW(const dk_page_frame *)`.
+page_draw_fn = "void (void *arg, const dk_page_frame *frame)"
+# The event callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `event` is a `const dk_page_event *` (<dk/page/page.h>), valid for this call only. Replaces `void EVENT(const dk_page_event *)`.
+page_event_fn = "void (void *arg, const dk_page_event *event)"
+

@@ -1,0 +1,30 @@
+[[import]]
+name = "dk_input_open"
+service = "input"
+since = "0.7.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_input **out)"
+doc = "Open the panel input service: `*out` is the handle, the result 0. Without core/input the result is DK_E_MISSING and `*out` is untouched."
+requires = "core/input"
+absent = "missing"
+
+[[import]]
+name = "dk_input_key"
+service = "input"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_input *inp, u32 code, u32 down)"
+doc = "Press or release a panel key. See <dk/platform/input.h>."
+requires = "core/input"
+absent = "missing"
+
+[[import]]
+name = "dk_input_turn"
+service = "input"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_input *inp, u32 encoder, i32 delta)"
+doc = "Turn an encoder by `delta`."
+requires = "core/input"
+absent = "missing"
+

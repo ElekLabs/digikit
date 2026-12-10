@@ -1,5 +1,5 @@
 import { parse } from 'smol-toml';
-import sdk from '../../../../sdk/sdk.toml?raw';
+import sdk from '../../../../sdk/decl/version.toml?raw';
 
 const { runtime } = parse(sdk) as { runtime: { version: string } };
 export const previewRuntimeVersion = runtime.version;

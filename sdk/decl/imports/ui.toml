@@ -1,0 +1,244 @@
+[[import]]
+name = "dk_ui_menu_new"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "dk_ui_menu *(dk_ui *ui, const void *desc)"
+doc = "Make a menu from a `dk_ui_menu_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype); NULL when out of memory or when too many menus of unloadable modules exist (48). A menu is detached when the module that built it unloads: closed, cut off from the module and its submenu rows removed; its firmware view stays in the heap (freed in a later stage)."
+kind = "helper"
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_confirm"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *title, const char *text, ui_confirm_fn done, void *arg)"
+doc = "A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory)."
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_choice"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *title, const void *items, i32 n, ui_choice_fn done, void *arg)"
+doc = "A choice of `n` items (`items` is a `const char *const *`, declared in <dk/platform/ui.h>, which also has the typed prototype): `done(arg, index)` runs after the dialog closed; NO closes it without calling `done`. 0 when shown, a negative code when not."
+kind = "helper"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_choice_at"
+service = "ui"
+since = "0.13.3"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *title, const void *items, i32 n, i32 start, ui_choice_fn done, void *arg)"
+doc = "Like `dk_ui_choice`, and the popup opens with item `start` selected (an index outside 0..n-1 selects item 0). A choice of `n` items (`items` is a `const char *const *`, declared in <dk/platform/ui.h>, which also has the typed prototype): `done(arg, index)` runs after the dialog closed; NO closes it without calling `done`. 0 when shown, a negative code when not."
+kind = "helper"
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_toast"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *text)"
+doc = "A short message on the main screen that goes away by itself. 0 when shown, a negative code when not."
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_tick"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui *ui, ui_tick_fn fn, void *arg, u32 period_ms)"
+doc = "Call `fn(arg)` about every `period_ms` in the UI task (period 0 removes the timer of the pair `fn`, `arg`). 0 when set or removed, a negative code when it cannot be (table full). Rules in <dk/platform/ui.h>."
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_settings_row"
+service = "ui"
+since = "0.10.5"
+context = "init"
+sig = "i32 (dk_ui *ui, const char *text, ui_settings_open_fn open, void *arg)"
+doc = "Add a row `text` at the end of the SETTINGS list; `open(arg)` runs on YES. The row goes away when the module unloads. 0 when added, DK_E_CONTRACT (no text or open) or DK_E_NOMEM (no room). Rules in <dk/platform/ui.h>."
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_view_open"
+service = "ui"
+since = "0.10.5"
+context = "ui"
+sig = "dk_ui_view *(dk_ui *ui, const void *desc)"
+doc = "Open a screen the module draws from a `dk_ui_view_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype); NULL when the desc is wrong or the pool is full. Closed for the module when it unloads."
+kind = "helper"
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_view_close"
+service = "ui"
+since = "0.10.5"
+context = "ui"
+sig = "void (dk_ui_view *view)"
+doc = "Close a screen opened with `dk_ui_view_open`. A handle that is closed already does nothing."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_text_input"
+service = "ui"
+since = "0.10.5"
+context = "ui"
+sig = "i32 (dk_ui *ui, const void *desc)"
+doc = "Open the stock naming screen from a `dk_ui_text_input_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype): `done(arg, text)` runs on YES only. 0 when shown, a negative code when not (DK_E_CONTRACT: the desc is wrong)."
+kind = "helper"
+requires = "core/ui"
+absent = "-1"
+
+# ---- The service imports (docs/plans/sdk.md section 5.1) -----------------------------------------------------------------
+# `service`: runtime, samples, machines, fx, ui, input, usb_bulk, dsp_link, sdhc_large. `since`: the runtime version that added the import ("0.7.0"); `patchkit pack` writes the newest `since` among the imports
+# a module links as the runtime version it needs. `context`: where the call may run. `init`: only inside the
+# module's `init`. `ui`: the UI task, which includes init, fini, tick, menu and the callbacks that run there. `io-step`: only inside an I/O step.
+# `any`: any task, never an interrupt. `isr`: also from an interrupt handler. A handle type (`dk_module_ctx`, `dk_settings`, ...) is opaque: the runtime or
+# the provider module gives it out in `init`. The prototypes of the imports that have `service` and no `kind` are written into
+# sdk/include/dk/gen/imports.h. An import with `requires` binds to a stub when its provider is not in the image: `absent = "missing"` makes
+# the stub return DK_E_MISSING.
+
+[[import]]
+name = "dk_ui_open"
+service = "ui"
+since = "0.7.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_ui **out)"
+doc = "Open the UI service: `*out` is the handle, the result 0. Without core/ui the result is DK_E_MISSING and `*out` is untouched."
+requires = "core/ui"
+absent = "missing"
+
+[[import]]
+name = "dk_ui_menu_open"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (dk_ui_menu *m)"
+doc = "Fill and show a menu on top of the current view; negative when it cannot be."
+requires = "core/ui"
+absent = "missing"
+
+[[import]]
+name = "dk_ui_menu_close"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m)"
+doc = "Close a menu."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_select"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, i32 row)"
+doc = "Put the cursor of a menu or list on a row (clamped); call before dk_ui_menu_open to start on the current choice."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_refresh"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m)"
+doc = "Fill an open menu again."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_is_open"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (const dk_ui_menu *m)"
+doc = "1 when the menu is open."
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_menu_add_text"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text)"
+doc = "Add a row of text without an action."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_add_action"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text, ui_action_fn run, void *arg, i32 value)"
+doc = "Add a row that runs `run(arg, value)` on YES."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_add_submenu"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text, dk_ui_menu *sub)"
+doc = "Add a row that opens another menu."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_add_toggle"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text, i32 *value, ui_action_fn changed, void *arg)"
+doc = "Add an ON/OFF row."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_add_value"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *m, const char *text, i32 *value, i32 min, i32 max, ui_action_fn changed, void *arg)"
+doc = "Add a number row changed by the encoder."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_check"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "void (dk_ui_menu *list, i32 row, i32 on)"
+doc = "Set the check mark of a list row."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_menu_checked"
+service = "ui"
+since = "0.7.0"
+context = "ui"
+sig = "i32 (const dk_ui_menu *list, i32 row)"
+doc = "1 when the list row is checked."
+requires = "core/ui"
+absent = "0"
+

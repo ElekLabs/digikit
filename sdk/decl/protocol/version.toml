@@ -1,0 +1,3 @@
+[protocol]          # the digikit SysEx protocol (F0 7D 64 6B ...); docs/design/digikit-upload.md
+version = 1         # the request version byte; a request with another version gets E_PROTO
+

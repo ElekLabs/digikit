@@ -50,9 +50,11 @@ class TomlVersionActions extends VersionActions {
     this.surfaceFile = options.surfaceFile;
     if (!(
       (filename === 'module.toml' && this.versionTable === 'module' && !this.mirrorProjectManifest) ||
-      (filename === 'sdk.toml' && this.versionTable === 'runtime' && this.mirrorProjectManifest)
+      (filename === 'version.toml' && this.versionTable === 'runtime' && this.mirrorProjectManifest)
     )) {
-      throw new Error('Version actions support module.toml [module], or sdk.toml [runtime] with a module mirror');
+      throw new Error(
+        'Version actions support module.toml [module], or sdk/decl/version.toml [runtime] with a module mirror',
+      );
     }
     if (this.surfaceFile !== undefined && !(this.surfaceFile === 'surface.toml' && filename === 'module.toml')) {
       throw new Error('surfaceFile is supported only as surface.toml next to a module.toml service manifest');
@@ -119,16 +121,17 @@ class TomlVersionActions extends VersionActions {
     const log = manifests.map((m) => `${m.path}: ${m.version} -> ${newVersion}`);
     if (this.surfaceFile) {
       // The service's committed surface baseline moves with its version (tools/nx/service-surface.mjs).
-      const sdk = tree.read('sdk/sdk.toml', 'utf8');
-      if (sdk === null) throw new Error('Missing sdk/sdk.toml');
       const { surfaceOf, renderSurface, serviceName } = await import('./service-surface.mjs');
       const { raiseSince } = await import('./service-versions.mjs');
-      // A bump moves the `since` of the service's imports onto the new MINOR (MAJOR from 1.0): a need is the newest `since` called.
       const service = serviceName(parse(edited[0]));
+      // The imports of a service are the file sdk/decl/imports/<service>.toml.
+      const importsPath = `sdk/decl/imports/${service}.toml`;
+      const sdk = tree.read(importsPath, 'utf8') ?? ''; // a service with no imports of its own has no file
+      // A bump moves the `since` of the service's imports onto the new MINOR (MAJOR from 1.0): a need is the newest `since` called.
       const raised = raiseSince(sdk, service, newVersion);
       if (raised !== sdk) {
-        tree.write('sdk/sdk.toml', raised);
-        log.push(`sdk/sdk.toml: ${service} import since raised to ${newVersion}'s floor`);
+        tree.write(importsPath, raised);
+        log.push(`${importsPath}: ${service} import since raised to ${newVersion}'s floor`);
       }
       const path = join(this.projectGraphNode.data.root, this.surfaceFile);
       tree.write(path, renderSurface(surfaceOf(raised, edited[0]), newVersion));

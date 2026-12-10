@@ -1,19 +1,25 @@
-// Rule `imports`: <dk/platform/ui.h> against sdk/sdk.toml against the runtime's `optional` list.
+// Rule `imports`: <dk/platform/ui.h> against the imports of sdk/decl against the runtime's `optional` list.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
+import { hasDecl, importFiles } from '../sdk-decl.mjs';
 import { lineOf, violation } from './violation.mjs';
 
 const UI_FN = /^(?!typedef)[A-Za-z_][A-Za-z0-9_ *]*?\b(dk_ui_[a-z_]+)\(/gm;
 const RT_MANIFEST = 'runtime/core/module.toml';
 const sorted = (set) => [...set].sort();
 
+/** `file:line` of the [[import]] named `n`. */
+function where(files, n) {
+  const f = files.find((x) => x.imports.some((i) => i.name === n));
+  return `${f.file}:${lineOf(f.text, `name = "${n}"`)}`;
+}
+
 export function checkImports(root) {
-  const sdk = join(root, 'sdk/sdk.toml');
   const ui = join(root, 'sdk/include/dk/platform/ui.h');
-  if (!existsSync(sdk)) return [];
-  const sdkText = readFileSync(sdk, 'utf8');
-  const imports = parse(sdkText).import ?? [];
+  if (!hasDecl(root)) return [];
+  const files = importFiles(root);
+  const imports = files.flatMap((f) => f.imports);
   const out = [];
   // A service import without `kind` has its prototype generated into <dk/gen/imports.h>; the others are declared by hand in <dk/platform/ui.h>.
   const uiImports = new Set(
@@ -27,7 +33,7 @@ export function checkImports(root) {
         violation(
           `sdk/include/dk/platform/ui.h:${lineOf(uiText, `${n}(`)}`,
           'imports',
-          `${n} is declared in <dk/platform/ui.h> but is no [[import]] of sdk/sdk.toml with requires = "core/ui"`,
+          `${n} is declared in <dk/platform/ui.h> but is no [[import]] of sdk/decl/imports with requires = "core/ui"`,
           'add the [[import]] (with sig and absent), so a content module can call it',
         ),
       );
@@ -35,7 +41,7 @@ export function checkImports(root) {
     for (const n of sorted(uiImports).filter((x) => !declared.has(x))) {
       out.push(
         violation(
-          `sdk/sdk.toml:${lineOf(sdkText, `name = "${n}"`)}`,
+          where(files, n),
           'imports',
           `${n} is an import of core/ui but <dk/platform/ui.h> does not declare it`,
           'declare it in <dk/platform/ui.h> or remove the [[import]]',

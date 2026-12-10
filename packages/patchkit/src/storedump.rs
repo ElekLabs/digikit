@@ -2,7 +2,7 @@
 //!
 //! What it shows (docs/design/digikit-store.md): the store header (the copy in use, its sequence number, the sectors used), the file table, the selection
 //! record (both copies and the one the runtime uses), and the settings record (both copies, the valid one with the higher sequence number, every entry
-//! decoded; the keys of `sdk/sdk.toml [settings.key]` are printed as what they hold, for example the 16 send amounts of an effect as 16 numbers).
+//! decoded; the keys of `sdk/decl [settings.key]` are printed as what they hold, for example the 16 send amounts of an effect as 16 numbers).
 //! The settings decoder is `dkrt_sdk::settings`, the code the runtime uses; `runtime/core/vectors/settings-vectors.json` checks it and the Python reader.
 //!
 //! The card is a regular file (a card image of the emulator, sparse, 512-byte sectors), optionally with a `card.overlay` file of the guest's writes laid
@@ -59,7 +59,7 @@ impl RandomAccessRead for Window<'_> {
 struct Entry {
     key: String,
     value: Vec<u8>,
-    /// `u8`, `route`, `u8x16` (from `sdk.toml`), or empty for a key that no owner's prefix covers.
+    /// `u8`, `route`, `u8x16` (from `sdk/decl`), or empty for a key that no owner's prefix covers.
     kind: &'static str,
 }
 
@@ -367,7 +367,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let half = set::SECTORS as u64;
     if range.settings_sectors != 2 * half {
         return Err(format!(
-            "the device file's settings_sectors is {}, sdk/sdk.toml [settings] says {}",
+            "the device file's settings_sectors is {}, sdk/decl [settings] says {}",
             range.settings_sectors,
             2 * half
         ));

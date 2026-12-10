@@ -1,0 +1,215 @@
+# The core pools of the resource ledger (`core.<name>`, docs/plans/extensibility.md section 6.4): the pools the runtime itself reports in the CAPACITY reply, beside the pools of the platform
+# tables, sites and slots and of every loaded service. A core pool says why its limit is what it is (`limit_kind`: `format`, `physical`, `budget`, `slots` or `internal`, 6.3), what one unit is, and the words a
+# person reads: `title` (Workbench) and `label` (at most 4 characters, the DIGIKIT menu; none: the menu shows no row). `patchkit gen` writes them into the generated catalogue and the C header.
+# A pool's limit and its used units are the runtime's figures (`runtime/core/src/rs/src/package/capacity.rs`); a pool that is added here is a row of that table.
+[[core_pool]]
+name = "modules"
+limit_kind = "internal"
+unit = "records"
+label = "MODS"
+title = "module records"
+doc = "Module records; used: loaded; largest: 0. The limit is the runtime's record ceiling (`REC_CEIL`), not what a user meets first: memory (`core.arena`) is the bound."
+
+[[core_pool]]
+name = "selection"
+limit_kind = "internal"
+unit = "paths"
+title = "selection paths"
+doc = "The paths of the selection record (`SEL_CEIL`, all of them: the head record and the tail file); used: the paths this boot loaded. A ceiling of the record, not what a user meets first: memory (`core.arena`) is the bound."
+
+[[core_pool]]
+name = "arena"
+limit_kind = "budget"
+unit = "bytes"
+label = "CPU"
+title = "CPU memory"
+doc = "ColdFire arena bytes; used: taken (headers included); largest: the largest free block's payload."
+
+[[core_pool]]
+name = "stage"
+limit_kind = "budget"
+unit = "bytes"
+title = "file"
+doc = "The staging buffer: the largest .dkm file; used: 0."
+
+[[core_pool]]
+name = "dsp_area"
+limit_kind = "budget"
+unit = "bytes"
+label = "DSP"
+title = "DSP memory"
+doc = "DSP run-time area bytes; used: taken, alignment gaps counted as free; largest: the largest free range."
+
+[[core_pool]]
+name = "dsp_cost"
+limit_kind = "physical"
+unit = "instructions"
+label = "LOAD"
+title = "DSP load"
+doc = "DSP instructions per block: limit: the headroom of the device (the generated profile); used: the load of the loaded modules, `max(per-voice machine cost) * DSP_VOICES + sum(effect costs)`; largest: the largest per-voice machine cost loaded."
+
+[[core_pool]]
+name = "store"
+limit_kind = "budget"
+unit = "KiB"
+title = "module and sample store"
+doc = "The module and sample store, in KiB (a store can be 22 GiB); used: KiB taken; largest: 0."
+
+[[core_pool]]
+name = "settings"
+limit_kind = "budget"
+unit = "bytes"
+title = "settings record"
+doc = "The settings record: limit: the area of one copy (`[settings]`); used: the record's bytes (header and entries); largest: 0."
+
+[[core_pool]]
+name = "package"
+limit_kind = "budget"
+unit = "bytes"
+title = "system package"
+doc = "The system package block (a block of the firmware's heap sized from the package's need), outside the module arena; limit: its bytes; used: what the placed package takes; largest: 0."
+
+[[core_pool]]
+name = "heap"
+limit_kind = "budget"
+unit = "bytes"
+label = "RAM"
+title = "firmware heap"
+doc = "The firmware heap, on a device whose runtime memory comes from it (`[memory] runtime_buffers = \"heap\"`); limit: the heap's bytes in all; used: taken (total - free); largest: the largest free block. A device with static runtime memory reports limit 0 (the row is hidden)."
+
+[[core_pool]]
+name = "map_entries"
+limit_kind = "format"
+unit = "entries"
+title = "sticky machine types"
+doc = "The sticky machine-type map (`MAP_N`, the settings key `sel::MAP_KEY`): a number saved in projects and kits stays with its module; used: the entries in use; largest: 0."
+
+# The services of the runtime, provided by `.dks` files. A service is its folder: its manifest (`services/NAME/dks/module.toml`, or `tests/fixtures/services/NAME/dks/module.toml` for a test service) and its crates.
+# `patchkit gen` writes one `[[service]]` row for each manifest between the two marker lines below, in callback order (samples first: its DSP-section checks and its track-table claim run before the voice
+# and effect parts; machines before fx; removal runs the other way round; the order is `callback_order` of the manifest). A row outside the markers is for a service that has no manifest here (a test service
+# whose SDK imports are listed below); a row for a service with a manifest is refused.
+
+# The platform-table verbs of `CoreApi` (docs/plans/extensibility.md section 3.2) as the imports of a service file: one `dkc_table*` per verb, the types in the shape core_imports.rs
+# gives (a slice is a pointer and a length). `patchkit gen` writes them into runtime/core/abi/src/gen_core_tables.rs, which `core_imports!` appends to its own list; the runtime checks a
+# function of its own against each and the service runtime (`dkrt-svc-rt`) declares them. A verb is a row here and a method of `CoreApi`.
+[[core_table]]
+name = "dkc_table"
+args = "name: u32"
+ret = "i32"
+doc = "The table `name` (the hash of its name) for the calling provider: a handle, or a negative status. Only inside `start_in`, and only when its admitted plan claims `table.<name>`."
+
+[[core_table]]
+name = "dkc_table_info"
+args = "handle: u32, out: *mut $crate::table_info::TableInfo"
+ret = "i32"
+doc = "`out` is a `TableInfo` (capacity, first number, columns, leased, held); a status."
+
+[[core_table]]
+name = "dkc_table_add"
+args = "handle: u32, consumer: u8, key: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "Lease the first free row to `consumer` for `key`, filled from the `len` bytes of `row`: the row number, `E_TABLE_FULL` or `E_EXISTS`."
+
+[[core_table]]
+name = "dkc_table_add_at"
+args = "handle: u32, at: u32, consumer: u8, key: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "Lease row `at` (free, or held by the caller: taken over with no vacant state between)."
+
+[[core_table]]
+name = "dkc_table_hold"
+args = "handle: u32, at: u32, key: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "Make the free row `at` a service-owned row with no consumer."
+
+[[core_table]]
+name = "dkc_table_hold_free"
+args = "handle: u32, key: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "Make the first free row a service-owned row with no consumer: the row number."
+
+[[core_table]]
+name = "dkc_table_park"
+args = "handle: u32, at: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "A leased row becomes a held row with the service's bytes, at once."
+
+[[core_table]]
+name = "dkc_table_put"
+args = "handle: u32, at: u32, column: u8, bytes: *const u8, len: u32"
+ret = "i32"
+doc = "Rewrite one column of row `at`."
+
+[[core_table]]
+name = "dkc_table_release"
+args = "handle: u32, at: u32"
+ret = "i32"
+doc = "Vacate one row."
+
+[[core_table]]
+name = "dkc_table_read"
+args = "handle: u32, at: u32, column: u8, out: *mut u8, len: u32"
+ret = "i32"
+doc = "Read the first `len` bytes of column `column` of row `at` into `out` (at most the column's stride): what the firmware reads there now; a free row reads as its vacant value. 0 or a negative status."
+
+[[core_table]]
+name = "dkc_table_row"
+args = "handle: u32, key: u32"
+ret = "i32"
+doc = "The row of a live key, or a negative status."
+
+[[core_table]]
+name = "dkc_table_consumer"
+args = "handle: u32, at: u32"
+ret = "u8"
+doc = "The consumer of row `at` as one byte (package id plus one; 0: free or held), callable from any task."
+
+# The pools of a service, claimed at run time (docs/plans/extensibility.md section 11): a unit that no record of a module claims because the device chooses it while it runs.
+[[core_table]]
+name = "dkc_pool_claim"
+args = "service: u32, pool: u32, units: u32"
+ret = "i32"
+doc = "Take `units` of the pool `pool` (a name hash) of the service `service` (its name hash), as that service: 0, `E_MISSING` (the service is not up) or `E_PLAN_FIT` (the pool's limit is spent). The units show in CAPACITY as used and go back when the service stops."
+
+[[core_table]]
+name = "dkc_pool_release"
+args = "service: u32, pool: u32, units: u32"
+ret = "i32"
+doc = "Return `units` of what the service took of its pool `pool` with `dkc_pool_claim`: 0 or `E_MISSING`."
+
+
+# BEGIN GENERATED SERVICES (patchkit gen; do not edit)
+[[service]]
+name = "samples"
+
+[[service]]
+name = "machines"
+
+[[service]]
+name = "fx"
+
+[[service]]
+name = "lfo"
+
+[[service]]
+name = "shortcuts"
+
+[[service]]
+name = "project"
+
+[[service]]
+name = "local-count"
+test = true
+
+# END GENERATED SERVICES
+
+# Every `[[service]]` is provided by a `.dks` provider (a module with `role = "service"`); the runtime has no service row of its own.
+# `test = true`: a test-only service; it and its `[[import]]` rows (also `test = true`) are left out of the public SDK headers, docs and templates.
+[[service]]
+name = "svc-test"
+test = true
+
+# The record kinds of the `register` section of a `.dkm` are declared by the service that owns them: `[[service.record]]` in the manifest of the service (services/<name>/dks/module.toml;
+# docs/plans/extensibility.md section 6.1). `patchkit gen` writes `records::KINDS` and one `KIND_<NAME>` and `LEN_<NAME>` per kind into gen_sdk.rs and packages/dkheader/src/gen_limits.rs,
+# and the pools of the services with their limits into the catalogue (sdk/gen/catalogue.json). A number is never reused.
+

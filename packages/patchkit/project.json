@@ -71,7 +71,7 @@
         "{workspaceRoot}/packages/dkheader/**/*",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/config/test-source-patterns.json",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/dsp/contract/**/*",
         "{workspaceRoot}/sdk/dsp/**/*",
@@ -178,9 +178,9 @@
     "sdk-coverage": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Fails when an [[import]] of sdk/sdk.toml is linked by no packed module and is not in sdk/coverage-allow.toml. Runs after every pack target; not cached (the packs are).",
+      "description": "Fails when an [[import]] of sdk/decl is linked by no packed module and is not in sdk/coverage-allow.toml. Runs after every pack target; not cached (the packs are).",
       "inputs": [
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/sdk/coverage-allow.toml",
         {
           "dependentTasksOutputFiles": "**/*.dkm",
@@ -201,7 +201,7 @@
       ],
       "outputs": [],
       "options": {
-        "command": "dist/patchkit/patchkit --root . coverage --sdk sdk/sdk.toml --allow sdk/coverage-allow.toml dist/modules/*/*.dkm dist/modules/*/*.dks",
+        "command": "dist/patchkit/patchkit --root . coverage --sdk sdk/decl --allow sdk/coverage-allow.toml dist/modules/*/*.dkm dist/modules/*/*.dks",
         "cwd": "."
       }
     },
@@ -221,7 +221,7 @@
         "{workspaceRoot}/Cargo.lock",
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/runtime/core/vectors/**/*",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",

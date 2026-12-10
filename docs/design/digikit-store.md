@@ -226,7 +226,7 @@ record, not a store file (a module or a user cannot list, replace or delete it),
 insert or a send effect, and the 16 send amounts of a send effect, which cannot live in the kit (the kit is Elektron's file).
 
 **Where.** `settings_sectors` (32) sectors of `[card.store]` before the selection record: copy A at `end_sector - 34`, copy B at `end_sector - 18` (16 sectors, 8 KiB each; absolute DT2 and DN2:
-`0x2E19FDE` and `0x2E19FEE`, the area ends with the card on both). The size of one copy is `[settings] sectors` of `sdk/sdk.toml`; `patchkit gen` refuses a device file whose `settings_sectors` is not two copies of it.
+`0x2E19FDE` and `0x2E19FEE`, the area ends with the card on both). The size of one copy is `[settings] sectors` of `sdk/decl`; `patchkit gen` refuses a device file whose `settings_sectors` is not two copies of it.
 The runtime reads the placement from the layout (`store::Layout::set_a`, `set_b`), never from a literal. The store builder keeps its files out of the area (`StoreLayout::store_limit`).
 
 **Record** (version 1; all integers big-endian; the decoder and encoder are `dkrt_sdk::settings`, shared with the host readers):
@@ -245,7 +245,7 @@ crc32 and entries hold (every entry inside `used`, every key legal, no key twice
 `runtime/core/vectors/settings-vectors.json` (valid records with their decoded entries and a refused record for each rule, with the first rule it breaks) are checked by the Rust SDK tests, by `patchkit store dump` and by the Python reader.
 
 **Keys by owner.** A key is `<owner prefix><module id>` or, later, `<module id>/...`. Now: `<module id>/pool.0` to `<module id>/pool.15` (the pool list of a sampler module that uses the sample picker: the path of the entry, no NUL, removed at CLEAR; per project through the overlay) and `fx/route/<module id>` (1 byte: 0 master, 1 send; absent, or a route the effect's manifest does not allow: the manifest's default `route`; written by DIGIKIT > FX ROUTES) and `fx/send/<module id>` (16 bytes: the amount 0 to 127 of each track). The
-prefixes and how a reader prints their values are `[[settings.key]]` of `sdk/sdk.toml` (generated). A key of another shape is stored and printed as text or hex. A run-time module (a `.dkm`) reaches only the keys that start with its own module id and a `/`, through `dk_settings_*`; the runtime-internal functions below and the exported C functions for `core/*` modules are the only other way in.
+prefixes and how a reader prints their values are `[[settings.key]]` of `sdk/decl` (generated). A key of another shape is stored and printed as text or hex. A run-time module (a `.dkm`) reaches only the keys that start with its own module id and a `/`, through `dk_settings_*`; the runtime-internal functions below and the exported C functions for `core/*` modules are the only other way in.
 Unloaded modules keep their entries: nothing removes a key but `remove`.
 
 **Budget.** The record is 8 KiB for all modules and the runtime together. The sample picker keeps one path per pool entry (`dk_settings_put`, up to 255 bytes, `DK_CHOOSER_PATH`, under `pool.0` to `pool.15`): a full pool is about 16 x (255 + key) = 4.3 KB at worst and about 0.5 KB with typical paths. A full record refuses the puts of every module and of the runtime (`fx/route`, ...) with `E_SET_FULL`; the picker then removes the key of the entry and shows the toast "SETTINGS FULL".

@@ -4,7 +4,6 @@ the file infers are one effect slot and no row of any other kind. The emulator p
 
 import re
 import struct
-import tomllib
 
 import pytest
 from support.paths import REPO_ROOT
@@ -17,6 +16,7 @@ from tools.patchkit import (  # noqa: E402
     pk_device,
     pk_dkrt,
     pk_dkrt_machine,
+    pk_sdk_decl,
     pk_toolchains,
 )
 from tools.patchkit import patchkit as front_end  # noqa: E402
@@ -52,10 +52,7 @@ def test_the_header_has_no_contract_pairs(packed):
     # 0x38..0x40 are reserved zero; the word at 0x30 counts only runtime-served imports (packed major << 16 | minor << 8 | patch, trace flag in the top bit).
     # The fixture's init calls only builders served by the fx service (`provided`), so it needs no runtime version: the word is 0.
     assert bytes(b[0x38:0x40]) == bytes(8)
-    imports = {
-        i["name"]: i
-        for i in tomllib.loads((ROOT / "sdk/sdk.toml").read_text())["import"]
-    }
+    imports = {i["name"]: i for i in pk_sdk_decl.imports(ROOT)}
     source = (ROOT / "tests/fixtures/modules/dyn-fx-gain/src/module.c").read_text()
     linked = {
         n for n in re.findall(r"\b(dk_\w+)\(", source) if "since" in imports.get(n, {})

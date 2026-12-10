@@ -1,4 +1,4 @@
-//! The module contract: the files `patchkit gen` writes from `sdk/sdk.toml` are current (a stale one fails here as it fails
+//! The module contract: the files `patchkit gen` writes from `sdk/decl` are current (a stale one fails here as it fails
 //! `patchkit gen --check`).
 
 use patchkit::sdkgen;
@@ -8,14 +8,19 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The outputs of `text` (a changed `sdk/sdk.toml`) with the record kinds of the service manifests of the repository.
+/// The contract of `sdk/decl/` as one document.
+fn sdk_text() -> String {
+    sdkgen::decl::Decl::read(&root()).unwrap().text().unwrap()
+}
+
+/// The outputs of `text` (a changed contract text (`sdk/decl`)) with the record kinds of the service manifests of the repository.
 fn render(text: &str) -> patchkit::error::Result<Vec<(String, String)>> {
     sdkgen::render(text, &patchkit::service_catalogue::read(&root())?)
 }
 
 #[test]
 fn a_bad_type_or_view_is_refused() {
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     // an import signature with a type the contract does not know
     let bad = text.replacen(
         "i32 (dk_module_ctx *ctx, dk_settings **out)",
@@ -32,7 +37,7 @@ fn a_bad_type_or_view_is_refused() {
 
 #[test]
 fn bad_protocol_ranges_commands_and_core_pools_are_refused() {
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     // a command range a module may register that overlaps a command or leaves the 6-bit numbers is refused
     for bad in [
         "remote = [0x38, 0x40]",
@@ -73,7 +78,7 @@ fn under(files: &[(String, String)], dir: &str) -> String {
 
 #[test]
 fn imports_of_other_modules_get_stubs_from_absent() {
-    let text = std::fs::read_to_string(root().join("sdk/sdk.toml")).unwrap();
+    let text = sdk_text();
     let files = render(&text).unwrap();
     let rs = &under(&files, "runtime/core/sdk/src/gen_sdk/");
     // the ui calls are linked by name and have a failure value as a stub; the table lists the address the resident table's row gives and the stub's
@@ -119,7 +124,7 @@ fn imports_of_other_modules_get_stubs_from_absent() {
 
 #[test]
 fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
-    let text = std::fs::read_to_string(root().join("sdk/sdk.toml")).unwrap();
+    let text = sdk_text();
     let files = render(&text).unwrap();
     let rs = &under(&files, "runtime/core/sdk/src/gen_sdk/");
     let h = &under(&files, "sdk/include/dk/gen/imports/");
@@ -201,11 +206,11 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
 #[test]
 fn the_span_owners_are_the_runtimes_phases_and_poll_slots() {
     // `[spans]` of the contract names what the debug module's span table and the host show: it must match the runtime's own constants
-    let toml = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let toml = sdk_text();
     let line = |key: &str| {
         toml.lines()
             .find(|l| l.starts_with(key))
-            .unwrap_or_else(|| panic!("sdk.toml has no {key}"))
+            .unwrap_or_else(|| panic!("sdk/decl has no {key}"))
             .split('#')
             .next()
             .unwrap()
@@ -254,7 +259,7 @@ fn the_service_abi_hash_follows_every_byte_and_the_file_name_and_is_never_zero()
 
 #[test]
 fn a_bad_wrapper_is_refused() {
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     // a pure wrapper cannot convert a callback: the function must name its hand-written module (`wrapper = "builder"` on a callback import, dropped)
     let marks = text.matches("wrapper = \"builder\"\n").count();
     let refused = (0..marks).any(|k| {
@@ -286,7 +291,7 @@ fn a_bad_wrapper_is_refused() {
 
 #[test]
 fn the_processor_part_floor_has_the_major_and_minor_of_the_runtime_version() {
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     // the checked-in file passes (every parse in this file already needs that); a MINOR bump of `version` without `processor_part` is refused
     let version = text
         .lines()
@@ -312,7 +317,7 @@ fn the_processor_part_floor_has_the_major_and_minor_of_the_runtime_version() {
 #[test]
 fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     // One number per limit: a changed `[limits.max]` value reaches the services (`gen_sdk.rs`), the hosts (`gen_proto/limits.ts`, `gen_limits.rs`) and the C header.
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     let max = sdkgen::limits_max();
     let changed = text
         .replacen(

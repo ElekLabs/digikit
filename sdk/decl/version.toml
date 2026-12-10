@@ -1,0 +1,23 @@
+# The module contract: version numbers, log kinds and the SysEx protocol numbers. `patchkit gen` writes
+# runtime/core/sdk/src/gen_sdk.rs, tools/device/dklog_kinds.py, tools/device/dkproto.py and
+# packages/dkupload/src/gen_proto.rs, packages/dk-session/src/gen_proto.ts, sdk/dsp/contract/dk_machine.inc, sdk/dsp/contract/dk_fx.inc,
+# sdk/dsp/contract/dk_sample_pool.inc, services/<service>/dks/src/gen_exports.rs (a service file's export list and pure builder wrappers), sdk/include/dk/core/status.h and sdk/include/dk/gen/machine_consts.h, fx_consts.h, machine.h, fx.h, imports.h, page_consts.h, limits.h
+# and sample.h, sdk/dsp/REGISTERS.md and packages/dksharc/src/rules_table.rs from this file (`patchkit gen --check` fails when they are stale).
+
+[runtime]           # the digikit runtime release: the one version of the SDK (semantic version; packed major<<16 | minor<<8 | patch)
+service_registration = "0.12.1" # minimum runtime for callback ordering and service-local APIs
+resident_query = "0.12.2" # minimum runtime for the optional resident query facet
+workbench_typed = "0.13.4" # minimum runtime for a version 2 Workbench settings descriptor (integer, boolean and choice settings)
+processor_part = "0.17.0" # minimum runtime for a service file that carries the processor part (PART_PROCESSOR = 9): an older header parser refuses an unknown part tag, so the file must meet a version refusal first. `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`: the loader accepts only the runtime's MINOR in word 0x30, so at a MINOR bump this floor moves to the new MINOR with `version`, and it rises above x.y.0 only with a PATCH that adds a part
+workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbench queries (dk_workbench_register_queries and the MODULE_UI call verb)
+version = "0.17.0"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+# Versions by surface (docs/plans/sdk-versioning-by-service.md). This runtime version covers only what the runtime image serves: the imports with `provided = false`
+# (`since` is a runtime version), the .dkm and service file formats, the store and the SysEx protocol. Each service file has its own version, `[module].version` of
+# services/<service>/dks/module.toml, and every `provided = true` import has a `since` on that service's scale (the service version that added it; at the migration to this
+# rule the version the service had then, where the history was not recorded). `patchkit pack` writes the newest runtime-import `since` (and the registration and declared floors below)
+# into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag): 0 when the module links no runtime import and uses none of those facts, which any
+# runtime of the same format (`[limits.format] FORMAT`, header word 0x04, the one number of the table and header encoding: bumped only when that encoding changes, and a loader refuses any other value with E_FORMAT) loads; otherwise at least x.y.0 of the current MINOR (a MINOR may change or remove a runtime import). The runtime loads a module with a word only when it has the runtime's MAJOR and MINOR and a PATCH at most the runtime's;
+# otherwise the load fails with E_CONTRACT. A need for a service (one per service, the newest `since` of its imports) is met by a provider with the same MINOR and a PATCH at least the need's
+# in 0.x, and from 1.0 by the same MAJOR and a provider at least the need's (`dkrt_abi::version::version_satisfies`). The machine structs ([machine]) belong to the machines
+# service and the effect structs ([fx]) to the fx service: a layout change is a MINOR of that service, an appended field a PATCH; the contract words (DK_MACHINE_V1, DK_FX_V1) stay 1.
+

@@ -40,7 +40,7 @@
         "{workspaceRoot}/ports/*.toml",
         "{workspaceRoot}/ports/fw/**/*",
         "{workspaceRoot}/tests/scenarios/dn2.json",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
         "{workspaceRoot}/tools/nx/daemon-env.mjs",
         "{workspaceRoot}/tools/firmware/plusdrive_check.py",

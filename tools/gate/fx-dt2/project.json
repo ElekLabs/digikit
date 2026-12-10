@@ -37,7 +37,7 @@
       "!{workspaceRoot}/packages/emulator/**/project.json",
       "{workspaceRoot}/tests/scenarios/dn2.json",
       "sampleCardProfiles",
-      "{workspaceRoot}/sdk/sdk.toml",
+      "{workspaceRoot}/sdk/decl/**/*.toml",
       "{workspaceRoot}/Cargo.toml",
       "{workspaceRoot}/Cargo.lock",
       "{workspaceRoot}/tests/regression/scenarios/fx-support.ts",

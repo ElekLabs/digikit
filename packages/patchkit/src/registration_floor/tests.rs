@@ -12,7 +12,7 @@ fn the_processor_part_floor_is_at_least_the_minors_and_above_service_registratio
         processor_part: true,
         ..Default::default()
     };
-    // sdk.toml: processor_part is on the current MINOR and rises above its first version only with a PATCH that adds a part
+    // sdk/decl: processor_part is on the current MINOR and rises above its first version only with a PATCH that adds a part
     assert!(processor.runtime() >= minor_runtime());
     let both = RegistrationFloor {
         registers_service: true,

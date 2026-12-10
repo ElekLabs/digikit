@@ -56,6 +56,7 @@ impl TestSources {
 
 fn main() {
     src_id();
+    sdk_decl_files();
     let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../devices");
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut names: Vec<String> = std::fs::read_dir(&dir)
@@ -161,4 +162,41 @@ fn path_dependencies(dir: &std::path::Path) -> Vec<PathBuf> {
         }
     }
     out
+}
+
+/// Embeds the declaration folder of the module contract (`sdk/decl/**/*.toml`): the file list is written to `$OUT_DIR/sdk_decl_files.rs` (see `src/sdkgen/decl.rs`).
+fn sdk_decl_files() {
+    fn walk(dir: &std::path::Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
+        println!("cargo:rerun-if-changed={}", dir.display());
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let rel = if rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{rel}/{name}")
+            };
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, &rel, out);
+            } else if name.ends_with(".toml") {
+                println!("cargo:rerun-if-changed={}", p.display());
+                out.push((rel, p));
+            }
+        }
+    }
+    let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../sdk/decl");
+    let mut files = vec![];
+    walk(&dir, "", &mut files);
+    files.sort();
+    let mut s = String::from("const EMBEDDED: &[(&str, &str)] = &[\n");
+    for (rel, p) in &files {
+        let _ = writeln!(
+            s,
+            "    ({rel:?}, include_str!({:?})),",
+            p.canonicalize().unwrap_or(p.clone()).to_string_lossy()
+        );
+    }
+    s.push_str("];\n");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("sdk_decl_files.rs");
+    std::fs::write(out, s).unwrap();
 }

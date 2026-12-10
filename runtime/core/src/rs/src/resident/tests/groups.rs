@@ -349,7 +349,7 @@ fn the_remaining_forwarding_entries_are_the_owners_functions() {
 }
 
 /// The import rows: the entries that name an owner's function hold its address, every function of the resident core is there, and the ones only the device links are
-/// null on the host (their rows are checked against `sdk/sdk.toml` by `imports.rs` at build time).
+/// null on the host (their rows are checked against `sdk/decl` by `imports.rs` at build time).
 #[test]
 fn the_import_rows_name_the_owners_functions() {
     let i = real().imports;

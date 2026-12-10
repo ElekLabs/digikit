@@ -27,7 +27,7 @@ export function pinFrame(name: string, hash: string, png: string): void {
 export const SHAPE_A = 'test/lfo-shape';
 export const SHAPE_B = 'test/lfo-shape-b';
 export const storePath = (device: Device, id: string) => moduleStorePath(device, id);
-/** The settings key of the service's sticky map (`records::SETTING`): `MAX_SHAPES` words (`[limits.max] lfo_waves` of sdk/sdk.toml), big endian, `hash24 << 8 | wave number`. */
+/** The settings key of the service's sticky map (`records::SETTING`): `MAX_SHAPES` words (`[limits.max] lfo_waves` of sdk/decl), big endian, `hash24 << 8 | wave number`. */
 export const SHAPES_KEY = 'lfo.shapes';
 
 /** Boot a card that holds `ids` (bound `lfo.dks` goes on it with them) and selects them in this order; every module must load. */

@@ -75,8 +75,10 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          --json: one object, file -> the needs or {\"error\": text}; exit 1 when a file has none
   decode  --json FILE|-...               the header and the header table of each .dkm/.dks/port file (or of a prefix that holds them): one object, file -> {name, role, group, table, ...}\n                                         or {\"error\": text}; exit 1 when a file is not of the format
   imports [--json] FILE.dkm...           the SDK imports (service calls and builder calls of init) each file links, from its import table
-  coverage --sdk sdk/sdk.toml [--allow FILE] [--json] FILE.dkm...   the [[import]] entries of sdk.toml that the files link, by service;
+  coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...   the [[import]] entries of sdk/decl that the files link, by service;
                                          exit 1 when one is neither linked nor in the allow-list (docs/TESTING.md, SDK-surface coverage)
+  sdk-split [--from FILE] [--to DIR]     convert an sdk/decl into the declaration folder sdk/decl/ (default: sdk/decl in place; nothing to do on a split tree);
+                                         for open branches, until 2026-12-24 (packages/patchkit/src/sdkgen/split.rs)
   dkm-dsp-image FILE BASE [NAME=VALUE..]  the relocated DSP image of a .dkm at the L2 byte address BASE (hex)
   pack-section IN OUT                    aPLib-pack a raw file as a section stream (for tests)
   store dump IMAGE [--device dt2|dn2] [--overlay FILE] [--base-sector N] [--json]   digikit's own data on a card image or a raw sector dump:
@@ -103,9 +105,9 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   objdiff OLD.dko.json NEW.dko.json [--format text|json] [--strict] [--erase TYPE]... [--owners owners.toml]
                                          do two objects hold the same code up to names, order and addresses? (proof for moves of Rust items;
                                          docs/PATCHING.md); exit 1 and the differences when not
-  service-check DIR... [--sdk sdk/sdk.toml]
+  service-check DIR... [--sdk sdk/decl]
                                          the structure check of a service crate (services/NAME): layout, one exported entry,
-                                         declarations equal to the manifest in sdk.toml (`module:check service/NAME`)
+                                         declarations equal to the manifest in sdk/decl (`module:check service/NAME`)
   syspkg build OBJECT [--part OBJECT]... --out FILE
                                          the system package from the package object (`core/runtime` `build/package.dko.json`) and the objects linked into it (the DIGIKIT menu's): header, image, bss size and relocations
   syspkg pack BODY --out FILE --table MAJOR.MINOR
@@ -995,6 +997,7 @@ plan.json {}",
         "uses" => patchkit::uses::run(&a.root, rest)?,
         "imports" => patchkit::coverage_cli::run_imports(rest)?,
         "coverage" => patchkit::coverage_cli::run_coverage(rest)?,
+        "sdk-split" => patchkit::sdkgen::split::run(&a.root, rest)?,
         "decode" => {
             // the header and header table of each file as JSON (`header_decode::header_json`), keyed by the path as given; `-` is stdin
             if !rest.iter().any(|a| a == "--json") {

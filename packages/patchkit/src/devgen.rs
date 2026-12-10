@@ -1039,21 +1039,21 @@ impl Facts {
         Ok(Facts { docs, devices })
     }
 
-    /// The logical key names in the order of their numbers: `[keys] order` of sdk/sdk.toml (`DK_KEY_NONE` is 0, the names follow from 1). A device file may use only
+    /// The logical key names in the order of their numbers: `[keys] order` of sdk/decl (`DK_KEY_NONE` is 0, the names follow from 1). A device file may use only
     /// these names; the list is the ABI and never renumbers.
     pub fn key_names(&self) -> Result<Vec<String>> {
         let names = crate::sdkgen::key_order();
         for (dev, e) in &self.docs {
             if let Some(n) = e.keys.keys().find(|n| !names.contains(n)) {
                 return Err(err!(
-                    "{dev}: [input.keys] {n}: not a name of [keys] order in sdk/sdk.toml (add it at the end of that list)"
+                    "{dev}: [input.keys] {n}: not a name of [keys] order in sdk/decl (add it at the end of that list)"
                 ));
             }
         }
         let slots = key_slots()?;
         if names.len() >= slots {
             return Err(err!(
-                "[keys] order of sdk/sdk.toml lists {} names, the tables hold {} (DEV_KEYS of core/runtime/abi.toml)",
+                "[keys] order of sdk/decl lists {} names, the tables hold {} (DEV_KEYS of core/runtime/abi.toml)",
                 names.len(),
                 slots - 1
             ));
@@ -1090,7 +1090,7 @@ impl Facts {
     }
 }
 
-/// A device's capacity limits against the contract maxima of `sdk/sdk.toml` `[limits.max]`: a value above its maximum is refused, and no
+/// A device's capacity limits against the contract maxima of `sdk/decl` `[limits.max]`: a value above its maximum is refused, and no
 /// limit is 0 where the runtime needs at least one (a device without page rows says `page_rows = 0`).
 fn check_limits(
     short: &str,
@@ -1120,7 +1120,7 @@ fn check_limits(
     ] {
         if v > m {
             return Err(err!(
-                "{short}: [limits] {name} is {v}, above the contract maximum {m} of sdk/sdk.toml [limits.max]"
+                "{short}: [limits] {name} is {v}, above the contract maximum {m} of sdk/decl [limits.max]"
             ));
         }
     }
@@ -1947,7 +1947,7 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             let set = crate::sdkgen::settings();
             if s.settings_sectors != u64::from(set.copies) * u64::from(set.sectors) {
                 return Err(err!(
-                    "{dev}: [card.store] settings_sectors must be {} (sdk/sdk.toml [settings]: {} copies of {} sectors)",
+                    "{dev}: [card.store] settings_sectors must be {} (sdk/decl [settings]: {} copies of {} sectors)",
                     u64::from(set.copies) * u64::from(set.sectors),
                     set.copies,
                     set.sectors
@@ -3019,7 +3019,7 @@ fn rust_fx_tables(module: &str, per_dev: &[(String, Vec<C>)]) -> Result<String> 
     Ok(s)
 }
 
-/// A C header of the contract maxima of `sdk/sdk.toml` `[limits.max]` that a ColdFire object shared by all devices checks against: the
+/// A C header of the contract maxima of `sdk/decl` `[limits.max]` that a ColdFire object shared by all devices checks against: the
 /// DSP area's size is a device value, but the link's word offset (17 bits) is the contract's.
 fn c_shared(module: &str) -> String {
     let max = crate::sdkgen::limits_max();

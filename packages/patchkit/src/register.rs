@@ -53,7 +53,7 @@ pub const EFFECT_TITLE: usize = 24;
 pub const EFFECT_NAME: usize = 24;
 pub const EFFECT_SHORT: usize = 8;
 pub const EFFECT_SHORT_MAX: usize = 6;
-/// Encoders on a page: an array length, so a const (the test `the_record_format_constants_come_from_the_contract_maxima` in packages/patchkit/tests/sdkgen.rs keeps it equal to `DK_PAGE_KNOBS` of sdk/sdk.toml).
+/// Encoders on a page: an array length, so a const (the test `the_record_format_constants_come_from_the_contract_maxima` in packages/patchkit/tests/sdkgen.rs keeps it equal to `DK_PAGE_KNOBS` of sdk/decl).
 pub const KNOBS: usize = 8;
 pub const KNOB_PARAM: u32 = 0x8000_0000;
 /// `position` of a run-time machine: listed after the built-in machines, in type order.
