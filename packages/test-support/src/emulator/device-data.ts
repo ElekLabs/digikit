@@ -18,8 +18,6 @@ export interface DeviceProfile {
     string,
     string | boolean | undefined
   >;
-  /** `[acceptance]`: `ready_dir` is the ready snapshot a device boots from; `shared_logic = false` runs only the cases that need the device's firmware. */
-  acceptance?: { ready_dir?: string; shared_logic?: boolean };
   adapter?: {
     peer_audio?: {
       state_base: number;

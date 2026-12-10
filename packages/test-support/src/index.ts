@@ -17,3 +17,4 @@ export * from './oled-png.ts';
 export * from './replay-daemon.ts';
 export * from './replay-guard.ts';
 export * from './oled-region.ts';
+export * from './shared-logic.ts';

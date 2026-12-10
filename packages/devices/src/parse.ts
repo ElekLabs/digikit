@@ -65,8 +65,6 @@ export interface Acceptance {
   /** The ready-snapshot directory; absent for a device without a snapshot (it boots cold). */
   readyDir?: string;
   sampleCard: boolean;
-  /** `[acceptance] shared_logic` (absent: true): false = the device runs only the test cases that need its firmware. */
-  sharedLogic?: boolean;
 }
 
 export interface Firmware {
@@ -306,13 +304,6 @@ function acceptance(file: string, t: unknown, fw: readonly Firmware[]): Acceptan
     firmware: need(file, '[acceptance] firmware', a.firmware, isString),
     sampleCard: need(file, '[acceptance] sample_card', a.sample_card, (v): v is boolean => typeof v === 'boolean'),
   };
-  if (a.shared_logic !== undefined)
-    out.sharedLogic = need(
-      file,
-      '[acceptance] shared_logic',
-      a.shared_logic,
-      (v): v is boolean => typeof v === 'boolean',
-    );
   if (a.ready_dir !== undefined) out.readyDir = need(file, '[acceptance] ready_dir', a.ready_dir, isString);
   if (fw.length > 0 && !fw.some((f) => f.version === out.firmware))
     throw new Error(`devices/${file}: [acceptance] firmware ${out.firmware} is not a [[firmware]] version`);

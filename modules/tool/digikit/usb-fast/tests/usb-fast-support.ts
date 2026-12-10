@@ -11,13 +11,13 @@ import {
   type BulkChoice,
   type DkSession,
 } from '@digi/dk-session';
-import { patchSetHas, repoRoot, word } from '@digi/test-support';
+import { patchSetHas, repoRoot, skipsSharedLogic, word } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
-import { deviceProfile, emuBulkAddresses, portDeclaration } from '@digi/regression/runtime/device-data.ts';
+import { emuBulkAddresses, portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { devicesOf, FIRMWARE, FULL_TIER, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
@@ -111,11 +111,11 @@ export const speedMask = async (dk: DkSession, bit?: number, on?: number) =>
 function build(device: Device) {
   const dt2 = device === 'dt2';
   /**
-   * A device with `[acceptance] shared_logic = false` runs only the cases that need its firmware: the USB routes, the store and card path on its image, the mode
+   * A device in `skipsSharedLogic` (packages/test-support) runs only the cases that need its firmware: the USB routes, the store and card path on its image, the mode
    * switch and one power cut. The module's own logic (batches, overlap, speed switches, fault injection, ABORT, frame sizes, the receive ring) is device-independent
    * and runs on the other devices.
    */
-  const firmwareOnly = deviceProfile(device).acceptance?.shared_logic === false;
+  const firmwareOnly = skipsSharedLogic(device);
   /** `test` for a case of the module's logic, skipped where only the firmware's own cases run. */
   const logic = firmwareOnly ? test.skip : test;
   const ports = emuBulkAddresses(device, FIRMWARE[device]);
