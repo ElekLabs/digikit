@@ -3,34 +3,46 @@
 //!
 //! `claim` is called before a cold boot that will publish the entry. Held by another live process, it waits for the entry to
 //! appear (the caller restores it as a hit). An entry that already exists with no lock held is not a hit: the caller decided to boot
-//! (a forced fresh boot, a bad cache retried), so it claims the lock and boots; only a wait on another process ends in a restore. Held by a dead process (same host, pid gone) or for longer than the deadline, the
-//! lock is stale and is taken over. Every path ends at the deadline and falls back to booting without the lock, as before.
+//! (a forced fresh boot, a bad cache retried), so it claims the lock and boots; only a wait on another process ends in a restore.
+//! The holder refreshes the lock file's mtime as its boot advances (`BootLock::progress`, rate limited), so a waiter keeps waiting
+//! while the mtime is fresh and takes the lock over when it has not changed for `STALE_S` (a stalled holder), or at once when the
+//! holder's pid is gone (same host). `DIGI_SNAPSHOT_BOOT_WAIT_S` only caps a whole wait (unset: no cap); at the cap the claim boots
+//! without the lock.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// A held lock whose file has not been touched for this long is a stalled boot: its waiters take it over.
+pub const STALE_S: u64 = 60;
+/// The holder touches its lock at most this often while its boot advances (well inside `STALE_S`).
+const TOUCH_EVERY: Duration = Duration::from_secs(3);
+/// A `.tmp-*` or `.stale-*` leftover of a killed process is removed by a prune after this age.
+const LEFTOVER_AGE: Duration = Duration::from_secs(3600);
 
 /// How long a claim waits, and how often it looks.
 #[derive(Clone, Copy)]
 pub struct BootWait {
     pub poll: Duration,
+    /// A cap on the whole wait; `Duration::MAX` is none (the boot of a live holder takes as long as it advances).
     pub deadline: Duration,
+    /// How long a lock file may stay untouched before its holder counts as stalled.
+    pub stale: Duration,
 }
 
 impl BootWait {
-    /// 250 ms polls; the deadline is `DIGI_SNAPSHOT_BOOT_WAIT_S`. Default 3600, a last-resort backstop, not the limit of a boot: a holder
-    /// whose pid is gone is taken over at once, and a live holder is a boot that moves, since the daemon's no-progress watchdog (the
-    /// test rig's, `DIGI_NO_PROGRESS_MS`) ends a stalled one. A cold boot took 85 to 117 s on a busy machine and 629 s at host load 30,
-    /// so a wall deadline of that size made waiters take over a boot that was still advancing.
+    /// 250 ms polls; the cap on a whole wait is `DIGI_SNAPSHOT_BOOT_WAIT_S` when set, else none.
     pub fn from_env() -> Self {
-        let secs = std::env::var("DIGI_SNAPSHOT_BOOT_WAIT_S")
+        let deadline = std::env::var("DIGI_SNAPSHOT_BOOT_WAIT_S")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
-            .unwrap_or(3600);
+            .map_or(Duration::MAX, Duration::from_secs);
         Self {
             poll: Duration::from_millis(250),
-            deadline: Duration::from_secs(secs),
+            deadline,
+            stale: Duration::from_secs(STALE_S),
         }
     }
 }
@@ -39,6 +51,25 @@ impl BootWait {
 pub struct BootLock {
     path: PathBuf,
     token: String,
+    last_touch: Mutex<Instant>,
+}
+
+impl BootLock {
+    /// The boot advanced: refresh the lock file's mtime (at most every `TOUCH_EVERY`), so waiters see a holder that moves.
+    pub fn progress(&self) {
+        let mut last = self.last_touch.lock().unwrap_or_else(|e| e.into_inner());
+        if last.elapsed() < TOUCH_EVERY {
+            return;
+        }
+        *last = Instant::now();
+        touch(&self.path);
+    }
+}
+
+fn touch(path: &Path) {
+    if let Ok(file) = fs::OpenOptions::new().write(true).open(path) {
+        let _ = file.set_modified(SystemTime::now());
+    }
 }
 
 impl Drop for BootLock {
@@ -89,7 +120,7 @@ pub fn claim_boot(
                 return BootClaim::Boot(lock);
             }
             Err(Create::Held) => {
-                if let Some(seen) = stale_content(&lock_path, wait.deadline) {
+                if let Some(seen) = stale_content(&lock_path, wait.stale) {
                     take_over(&lock_path, &seen);
                     continue;
                 }
@@ -179,33 +210,36 @@ fn try_create(lock: &Path) -> Result<BootLock, Create> {
         Ok(()) => Ok(BootLock {
             path: lock.to_path_buf(),
             token,
+            last_touch: Mutex::new(Instant::now()),
         }),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(Create::Held),
         Err(e) => Err(Create::Unwritable(e)),
     }
 }
 
-/// The content of a stale lock: dead holder (this host, pid gone), older than the deadline, or unreadable for as long. A lock that
-/// vanished is not stale.
-fn stale_content(lock: &Path, deadline: Duration) -> Option<String> {
+/// The content of a stale lock: dead holder (this host, pid gone), untouched for `stale` (its boot stopped advancing), or unreadable.
+/// A lock that vanished is not stale.
+fn stale_content(lock: &Path, stale: Duration) -> Option<String> {
     let content = fs::read_to_string(lock).ok()?;
-    is_stale_content(&content, deadline).then_some(content)
+    let untouched = fs::metadata(lock)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_none_or(|age| age >= stale);
+    is_stale_content(&content, untouched).then_some(content)
 }
 
-fn is_stale_content(content: &str, deadline: Duration) -> bool {
+/// `untouched`: the lock file's mtime is older than the stale window.
+fn is_stale_content(content: &str, untouched: bool) -> bool {
     let mut parts = content.split_whitespace();
-    let (pid, host_name, started) = (
+    let (pid, host_name) = (
         parts.next().and_then(|p| p.parse::<i32>().ok()),
         parts.next(),
-        parts.next().and_then(|t| t.parse::<u64>().ok()),
     );
-    if started.is_none_or(|t| Duration::from_secs(now_secs().saturating_sub(t)) >= deadline) {
-        return true;
-    }
     match (pid, host_name) {
-        (Some(pid), Some(h)) if h == host() => !pid_alive(pid),
         (None, _) => true,
-        _ => false,
+        (Some(pid), Some(h)) if h == host() && !pid_alive(pid) => true,
+        _ => untouched,
     }
 }
 
@@ -230,8 +264,8 @@ fn take_over(lock: &Path, seen: &str) {
 }
 
 /// Remove what a dead or stuck boot left in the store root: a stale `.<entry>.booting` and `.<entry>.tmp-*` or `.<entry>.stale-*`
-/// files older than the deadline. Run when the store is pruned, so the load path scans nothing.
-pub(super) fn clean_leftovers(root: &Path, deadline: Duration) {
+/// files older than `LEFTOVER_AGE`. Run when the store is pruned, so the load path scans nothing.
+pub(super) fn clean_leftovers(root: &Path, stale: Duration) {
     let Ok(dir) = fs::read_dir(root) else {
         return;
     };
@@ -242,7 +276,7 @@ pub(super) fn clean_leftovers(root: &Path, deadline: Duration) {
             continue;
         }
         if name.ends_with(".booting") {
-            if let Some(seen) = stale_content(&path, deadline) {
+            if let Some(seen) = stale_content(&path, stale) {
                 take_over(&path, &seen);
             }
         } else if (name.contains(".tmp-") || name.contains(".stale-"))
@@ -252,7 +286,7 @@ pub(super) fn clean_leftovers(root: &Path, deadline: Duration) {
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|t| t.elapsed().ok())
-                .is_some_and(|age| age >= deadline)
+                .is_some_and(|age| age >= LEFTOVER_AGE)
         {
             let _ = fs::remove_file(&path);
         }

@@ -591,7 +591,7 @@
   },
   "DIGI_SNAPSHOT_BOOT_WAIT_S": {
    "owner": "rust:packages/emulator",
-   "purpose": "Seconds a load waits for another process's cold boot of the same snapshot entry before booting itself, and the age at which a boot lock is stale (default 3600, a backstop: a lock whose pid is gone is taken over at once, and a live holder's own no-progress watchdog ends a stalled boot)."
+   "purpose": "Optional cap in seconds on a whole wait for another process\'s cold boot of the same snapshot entry; at the cap the load boots without the lock. Unset: no cap (a waiter follows the holder\'s lock mtime and takes over a lock untouched for 60 s or of a dead pid)."
   },
   "DIGI_UPDATE_SNAPSHOT_GOLDEN": {
    "owner": "rust:packages/emulator",
