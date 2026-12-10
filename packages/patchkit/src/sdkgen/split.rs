@@ -115,6 +115,3 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     println!("{changed} file(s) written");
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

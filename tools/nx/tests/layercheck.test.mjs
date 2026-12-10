@@ -127,7 +127,7 @@ describe('apps', () => {
 });
 
 describe('imports', () => {
-  it('matches ui.h, the sdk/decl imports and the runtime optional list', () => {
+  it('matches ui.h, sdk.toml and the runtime optional list', () => {
     const root = tree({
       'sdk/decl/imports/ui.toml':
         '[[import]]\nname = "dk_ui_a"\nrequires = "core/ui"\n[[import]]\nname = "dk_ui_gone"\nrequires = "core/ui"\n',
