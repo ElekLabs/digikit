@@ -1094,7 +1094,16 @@ test('restart: RESTART, wait for the new boot in the log, then report what MODUL
   const dev = new FakeDevice();
   dev.selection = ['modules/machine.dkm'];
   const events: any[] = [];
-  const out = await restartDevice(session(dev, { timeoutMs: 5, retries: 0 }), (e) => events.push(e));
+  // a virtual clock: the boot wait polls every 500 ms of session time, which costs no wall time here
+  let now = 0;
+  const clock = {
+    now: async () => now,
+    pause: async (ms: number) => {
+      now += ms;
+    },
+    pollMs: 500,
+  };
+  const out = await restartDevice(session(dev, { timeoutMs: 5, retries: 0, clock }), (e) => events.push(e));
   assert.deepEqual(out.loaded, ['mod:modules/machine.dkm']);
   assert.deepEqual(
     events.map((e) => e.event),
