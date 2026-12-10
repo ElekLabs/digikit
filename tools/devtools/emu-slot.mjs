@@ -768,11 +768,15 @@ export const main = async () => {
     process.exit(2);
   }
   const project = process.env.NX_TASK_TARGET_PROJECT;
-  const locked = benchlockCommand('emulator', project ? `emu ${project}:${process.env.NX_TASK_TARGET_TARGET}` : 'emu', [
-    process.execPath,
-    fileURLToPath(import.meta.url),
-    ...argv,
-  ]);
+  // Only a SHARC task waits for an exclusive bench-lock holder; zero and link tasks run no SHARC (about one core) and go
+  // straight to the core admission below.
+  const locked =
+    taskMode() === 'sharc' &&
+    benchlockCommand('emulator', project ? `emu ${project}:${process.env.NX_TASK_TARGET_TARGET}` : 'emu', [
+      process.execPath,
+      fileURLToPath(import.meta.url),
+      ...argv,
+    ]);
   if (locked) process.exit(await runUnderBenchlock(locked));
   let child;
   let signalled;

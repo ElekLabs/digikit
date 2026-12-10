@@ -1,5 +1,5 @@
 // The one place that decides whether a task takes the machine-wide build lock (tools/devtools/benchlock.py) and builds the
-// command that takes it. Emulator tasks (tools/devtools/emu-slot.mjs, mode 'emulator') and cargo builds (tools/nx/rust-env.mjs,
+// command that takes it. SHARC emulator tasks (tools/devtools/emu-slot.mjs, mode 'emulator'; zero and link tasks never call it) and cargo builds (tools/nx/rust-env.mjs,
 // mode 'build') call it when they start, so a timed run that holds the lock exclusive (coupled_ab, PGO) makes them wait while
 // lint, types and unit tests never do. A build holds one of the shared slots (DIGI_BENCH_SLOTS, default 4). An emulator task
 // holds no counted slot (the emulator slots bound it): it waits while an exclusive holder exists, and an exclusive acquirer waits
