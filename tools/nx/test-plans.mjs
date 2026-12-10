@@ -2,7 +2,7 @@
 // against its first parent. A later change to the targets, the selection or the gate replays the same samples and diffs the files:
 // the selection of every sample must stay the same, or the difference must be explained.
 //
-//   node tools/nx/test-plans.mjs [--ref origin/main] [--count 8] [--jobs 8] [--out dist/test-ledger/plans]
+//   node tools/nx/test-plans.mjs [--ref origin/main] [--count 8] [--jobs 8] [--level LEVEL] [--out dist/test-ledger/plans]
 //   node tools/nx/test-plans.mjs --diff OLD_DIR NEW_DIR        compare two plan directories; exit 1 on a difference
 //
 // Each sample runs the CURRENT checkout's gate and project config, with no checkout, worktree or install: git plumbing builds two
@@ -150,7 +150,7 @@ const shAsync = (command, args, env) =>
     );
   });
 
-const planOf = async (base, head, short, seed) => {
+const planOf = async (base, head, short, seed, level) => {
   // Samples run side by side: each has its own scratch files.
   const env = {
     DIGI_GATE_BASE: base,
@@ -158,7 +158,11 @@ const planOf = async (base, head, short, seed) => {
     DIGI_ROTATION_SEED: seed,
     DIGI_SUBSET_DIR: `dist/test-ledger/scratch/${short}`, // per worktree: out/ is shared by the lanes
   };
-  const gate = await shAsync('node', ['tools/nx/gate.mjs', '--tier', 'merge', '--explain'], env);
+  const gate = await shAsync(
+    'node',
+    ['tools/nx/gate.mjs', ...(level ? ['--level', level] : ['--tier', 'merge']), '--explain'],
+    env,
+  );
   const out = `${gate.stdout}\n${gate.stderr}`;
   // a gate that failed part-way (a timeout under load) still printed its affected line: a plan from it would silently miss
   // the ownership step's lines, so the sample fails instead of writing a short plan
@@ -207,7 +211,7 @@ const diffDirs = (a, b) => {
 
 const USAGE = `usage: node tools/nx/test-plans.mjs [--ref origin/main] [--count 8] [--jobs 8] [--out dist/test-ledger/plans]
        node tools/nx/test-plans.mjs --diff OLD_DIR NEW_DIR`;
-const KNOWN = new Set(['--ref', '--count', '--jobs', '--out', '--diff']);
+const KNOWN = new Set(['--ref', '--count', '--jobs', '--out', '--diff', '--level']);
 
 const main = async (argv) => {
   // --help (or any unknown flag) prints usage and runs nothing: a run rewrites the plan directory
@@ -226,6 +230,7 @@ const main = async (argv) => {
   const list = samples(ref, Number(flag(argv, '--count', '8')));
   if (!list.length) throw new Error(`no merge commits on ${ref}`);
   const jobs = Number(flag(argv, '--jobs', '8'));
+  const level = flag(argv, '--level', undefined); // a gate level (test, integration, e2e, all) instead of the merge tier
   const results = Array.from({ length: list.length });
   const failed = [];
   let next = 0;
@@ -237,7 +242,7 @@ const main = async (argv) => {
       const { x, y, skipped } = syntheticCommits(base, sha);
       let lines;
       try {
-        lines = await planOf(x, y, short, sha);
+        lines = await planOf(x, y, short, sha, level);
       } catch (error) {
         // no plan file: a later --diff shows the sample as missing rather than as a short plan
         failed.push(short);

@@ -539,7 +539,8 @@ const pathDepNames = (workspaceRoot, crateRoot, seen = new Set(), kinds = KINDS)
 
 // `rust-tests` of a standalone crate: a crate with its own `[workspace]` and Cargo.lock inside a module directory (the
 // service crates `services/*/dks`), so no member of the root workspace. modules.mjs gives it to every module
-// project whose root holds such a crate. Uncached like the non-hermetic members. The inputs are the project's own files
+// project whose root holds such a crate. Cached (tag `rust-cached`, so level `test` runs it): their tests read no firmware, out/ or dist/ data.
+// The inputs are the project's own files
 // (crate, Cargo.lock, tests), the production files of the projects it depends on by path (listed,
 // transitively, from the Cargo.toml path dependencies) and the toolchain. A crate without tests passes (`--no-tests=pass`).
 export const standaloneRustTests = (workspaceRoot, root) => {
@@ -547,13 +548,15 @@ export const standaloneRustTests = (workspaceRoot, root) => {
   if (!existsSync(join(workspaceRoot, manifest)) || !read(workspaceRoot, manifest).workspace) return null;
   return {
     executor: 'nx:run-commands',
-    cache: false,
+    cache: true,
+    outputs: [],
     inputs: [
       // No `^production`: a module project's Nx dependencies (the module graph) are no inputs of its crate's tests; the
       // explicit list below is the crate's cargo closure.
       ...rustInputs(workspaceRoot, false),
       { input: 'production', projects: pathDepNames(workspaceRoot, root) },
       '{workspaceRoot}/tools/nx/rust-env.mjs',
+      ...rustEnvInputs(read(workspaceRoot, 'mise.toml').tools.rust),
     ],
     options: {
       command: `node tools/nx/rust-env.mjs -- cargo nextest run --manifest-path ${manifest} --release --locked --offline --no-tests=pass`,
