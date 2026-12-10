@@ -128,7 +128,8 @@ pub fn cache_key(
         .collect();
     dirs.sort();
     for d in dirs {
-        let text = patchkit::port::port_text(&d).map_err(|e| format!("runtime: {}: {}", d.display(), e.0))?;
+        let text = patchkit::port::port_text(&d)
+            .map_err(|e| format!("runtime: {}: {}", d.display(), e.0))?;
         part(&d.to_string_lossy(), text.as_bytes());
     }
     Ok(format!("{:x}", h.finalize())[..16].to_string())

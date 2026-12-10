@@ -118,7 +118,9 @@ export function portConcern(device: Device, firmware: string, concern: string): 
 const tomlFilesOf = (dir: string): string[] =>
   fs
     .readdirSync(dir, { withFileTypes: true })
-    .flatMap((e) => (e.isDirectory() ? tomlFilesOf(path.join(dir, e.name)) : e.name.endsWith('.toml') ? [path.join(dir, e.name)] : []))
+    .flatMap((e) =>
+      e.isDirectory() ? tomlFilesOf(path.join(dir, e.name)) : e.name.endsWith('.toml') ? [path.join(dir, e.name)] : [],
+    )
     .sort();
 
 /** The whole port: the head and every concern file merged, anchors sorted by name. Prefer `portHead` and `portConcern`: they read one file. */

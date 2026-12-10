@@ -6050,7 +6050,10 @@ mod tests {
                 eprintln!("skipped {file}: image not in firmware/");
                 continue;
             };
-            let port = format!("../../../ports/{}-{}/usb.toml", device.short, firmware.version);
+            let port = format!(
+                "../../../ports/{}-{}/usb.toml",
+                device.short, firmware.version
+            );
             let Ok(toml) = std::fs::read_to_string(&port) else {
                 continue;
             };

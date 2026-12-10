@@ -147,7 +147,9 @@ async function observeBeforeCapture(
 ) {
   const reader = dt2StockSampleReader(
     // the head (`[port]`) and the samples concern of the port folder: the reader reads the stock sample key anchor
-    ['port', 'samples'].map((f) => readFileSync(path.join(command.root, 'ports', spec.port, `${f}.toml`), 'utf8')).join('\n'),
+    ['port', 'samples']
+      .map((f) => readFileSync(path.join(command.root, 'ports', spec.port, `${f}.toml`), 'utf8'))
+      .join('\n'),
     firmware.stock_firmware_sha256,
   );
   const expected = identifyNativeSample(await command.loadSample(), renderFixture());

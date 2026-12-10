@@ -117,7 +117,9 @@ export function readPortTexts(root, offered = undefined) {
   const filesOf = (dir) =>
     readdirSync(dir, { withFileTypes: true })
       .sort((a, b) => (a.name < b.name ? -1 : 1))
-      .flatMap((e) => (e.isDirectory() ? filesOf(join(dir, e.name)) : e.name.endsWith('.toml') ? [join(dir, e.name)] : []));
+      .flatMap((e) =>
+        e.isDirectory() ? filesOf(join(dir, e.name)) : e.name.endsWith('.toml') ? [join(dir, e.name)] : [],
+      );
   return readdirSync(join(root, 'ports'), { withFileTypes: true })
     .filter((e) => e.isDirectory() && existsSync(join(root, 'ports', e.name, 'port.toml')))
     .filter((e) => !offered || offered.includes(e.name.split('-')[0]))
