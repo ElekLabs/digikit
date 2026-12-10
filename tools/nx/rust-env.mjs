@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { parse } from 'smol-toml';
 import { sha256Of } from './digest.mjs';
+import { underBenchlock } from './bench-lock.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TOOLCHAIN = parse(readFileSync(join(ROOT, 'mise.toml'), 'utf8')).tools.rust;
@@ -151,6 +152,12 @@ const main = (argv) => {
   }
   const [head, ...rest] = cmd;
   const run = head === 'cargo' ? ['rustup', ['run', TOOLCHAIN, 'cargo', ...rest]] : [head, rest];
+  // A cargo build is heavy work: it holds a shared slot of the build lock. Tests (nextest) and the other commands do not.
+  if (head === 'cargo' && rest[0] === 'build') {
+    const [bin, ...args] = underBenchlock('cargo build', [run[0], ...run[1]], env);
+    run[0] = bin;
+    run[1] = args;
+  }
   const done = spawnSync(run[0], run[1], { stdio: 'inherit', env, cwd: ROOT });
   if (done.error) {
     console.error(`rust-env: ${done.error.message}`);
