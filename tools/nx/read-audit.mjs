@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from './device-inputs.mjs';
-import { DRIVER_ROOTS, DRIVER_SUBJECT_FILES, HARNESS_DIRS } from './device-test-keys.mjs';
+import { DRIVER_ROOTS, DRIVER_SUBJECT_DIRS, DRIVER_SUBJECT_FILES, HARNESS_DIRS } from './device-test-keys.mjs';
 
 // Paths the run itself produces or the toolchain owns: never inputs. Narrow prefixes only: the rest of out/ (ready dirs, gen dirs, core outputs, stale
 // run outputs) is a generated input the key must hold, so it is checked (a proxy below, or a gap).
@@ -239,6 +239,7 @@ export const EXCLUSIONS = [
     match: (path) =>
       DRIVER_ROOTS.some((root) => path.startsWith(root)) &&
       !DRIVER_SUBJECT_FILES.includes(path) &&
+      !DRIVER_SUBJECT_DIRS.some((dir) => path.startsWith(dir)) &&
       !HARNESS_DIRS.some((dir) => path.startsWith(dir)),
   },
   {

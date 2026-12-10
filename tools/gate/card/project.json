@@ -44,7 +44,7 @@
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
         "{workspaceRoot}/tools/nx/daemon-env.mjs",
         "{workspaceRoot}/tools/firmware/plusdrive_check.py",
-        "{workspaceRoot}/tools/device/dkproto.py",
+        "{workspaceRoot}/tools/device/dkproto/*.py",
         "{workspaceRoot}/tools/device/dksettings.py",
         "{workspaceRoot}/tools/device/dktiming.py",
         "{workspaceRoot}/tools/device/dkupload.py",

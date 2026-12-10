@@ -311,7 +311,7 @@ fn the_processor_part_floor_has_the_major_and_minor_of_the_runtime_version() {
 
 #[test]
 fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
-    // One number per limit: a changed `[limits.max]` value reaches the services (`gen_sdk.rs`), the hosts (`gen_proto.ts`, `gen_limits.rs`) and the C header.
+    // One number per limit: a changed `[limits.max]` value reaches the services (`gen_sdk.rs`), the hosts (`gen_proto/limits.ts`, `gen_limits.rs`) and the C header.
     let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
     let max = sdkgen::limits_max();
     let changed = text
@@ -348,7 +348,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     assert!(sdk.contains("SHORTCUT_BINDINGS: usize = 17;"));
     assert!(sdk.contains("MACHINE_PAGES: usize = 15;"));
     assert!(sdk.contains("LFO_WAVES: usize = 31;"));
-    assert!(get("gen_proto.ts").contains("MAX_MACHINE_TYPES = 33;"));
+    assert!(get("gen_proto/limits.ts").contains("MAX_MACHINE_TYPES = 33;"));
     assert!(get("gen_limits.rs").contains("MAX_SHORTCUT_BINDINGS: u32 = 17;"));
     assert!(get("limits.h").contains("DK_MAX_MACHINE_PAGES 15"));
     // the record ceiling is the module count
@@ -360,7 +360,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     let out = render(&selection).unwrap();
     let ts = out
         .iter()
-        .find(|(p, _)| p.ends_with("gen_proto.ts"))
+        .find(|(p, _)| p.ends_with("gen_proto/limits.ts"))
         .unwrap();
     assert!(ts.1.contains(&format!("REC_CEIL = {};", max.modules - 1)));
 }

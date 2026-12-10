@@ -409,6 +409,8 @@ export const DRIVER_SUBJECT_FILES = [
   'packages/test-support/src/keys.ts',
   'packages/test-support/src/input-path.ts',
 ];
+// Folders under the driver roots that stay in every key like DRIVER_SUBJECT_FILES: the protocol numbers, a file per message family (a new family needs no edit).
+export const DRIVER_SUBJECT_DIRS = ['packages/dk-session/src/gen_proto/'];
 // The folders of packages/test-support that hold what the harness builds the run with (the rig, the card builders, the daemon start, the
 // write safety, the guest readers). They were tests/regression/runtime, which stays an input of every key, so they stay one.
 export const HARNESS_DIRS = ['emulator', 'rig', 'card', 'safety', 'guest'].map(
@@ -419,6 +421,7 @@ export const withoutDriver = (imports) =>
   imports.filter(
     (p) =>
       DRIVER_SUBJECT_FILES.some((f) => p === `{workspaceRoot}/${f}`) ||
+      DRIVER_SUBJECT_DIRS.some((dir) => p.startsWith(`{workspaceRoot}/${dir}`)) ||
       HARNESS_DIRS.some((dir) => p.startsWith(`{workspaceRoot}/${dir}`)) ||
       !DRIVER_ROOTS.some((root) => p.startsWith(`{workspaceRoot}/${root}`)),
   );
@@ -473,7 +476,9 @@ export const deviceInputs = (
     ...(cardCache ? cardBuilderSources(opts.base) : []),
     ...(needsPlusdrive ? outputFiles([PLUSDRIVE_FILE]) : []),
     // the protocol and log layout files a driverless key keeps whether or not the closure reaches them by name (a barrel loads them all)
-    ...(driverless ? DRIVER_SUBJECT_FILES.map(workspaceFile) : []),
+    ...(driverless
+      ? [...DRIVER_SUBJECT_FILES, ...DRIVER_SUBJECT_DIRS.map((dir) => `${dir}**/*`)].map(workspaceFile)
+      : []),
     ...(patchkitWasm ? [{ dependentTasksOutputFiles: 'apps/web/public/patchkit.wasm', transitive: true }] : []),
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
     ...(imports.includes(PACK_NEEDS) ? outputFiles(['dist/bytes/pack-verdicts.json']) : []),
