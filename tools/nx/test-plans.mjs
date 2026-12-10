@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LEVELS } from './gate.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -209,7 +210,8 @@ const diffDirs = (a, b) => {
   return differs ? 1 : 0;
 };
 
-const USAGE = `usage: node tools/nx/test-plans.mjs [--ref origin/main] [--count 8] [--jobs 8] [--out dist/test-ledger/plans]
+const USAGE = `usage: node tools/nx/test-plans.mjs [--ref origin/main] [--count 8] [--jobs 8] [--level LEVEL] [--out dist/test-ledger/plans]
+       (LEVEL: ${Object.keys(LEVELS).join(', ')}; default: the merge tier)
        node tools/nx/test-plans.mjs --diff OLD_DIR NEW_DIR`;
 const KNOWN = new Set(['--ref', '--count', '--jobs', '--out', '--diff', '--level']);
 
@@ -224,13 +226,17 @@ const main = async (argv) => {
     const at = argv.indexOf('--diff');
     process.exit(diffDirs(resolve(argv[at + 1]), resolve(argv[at + 2])));
   }
+  const level = flag(argv, '--level', undefined); // a gate level (LEVELS of gate.mjs) instead of the merge tier
+  if (level !== undefined && !(level in LEVELS)) {
+    console.error(`unknown --level ${level}\n${USAGE}`);
+    process.exit(2);
+  }
   const ref = flag(argv, '--ref', 'origin/main');
   const out = resolve(ROOT, flag(argv, '--out', 'dist/test-ledger/plans'));
   mkdirSync(out, { recursive: true });
   const list = samples(ref, Number(flag(argv, '--count', '8')));
   if (!list.length) throw new Error(`no merge commits on ${ref}`);
   const jobs = Number(flag(argv, '--jobs', '8'));
-  const level = flag(argv, '--level', undefined); // a gate level (test, integration, e2e, all) instead of the merge tier
   const results = Array.from({ length: list.length });
   const failed = [];
   let next = 0;
