@@ -1,4 +1,4 @@
-import type { DkSession, DspStats } from '@digi/dk-session';
+import { BLOCKS_PER_SECOND, type DkSession, type DspStats } from '@digi/dk-session';
 import type { TraceMarker } from './trace.ts';
 
 // The `dk.profile/1` artifact (docs/INSTRUMENTATION.md "Profiles"), built from what the sources answer: the runtime spans of the debug module
@@ -31,6 +31,8 @@ export interface SharcAnswer {
   counted: { fast: number; block: number; interpreted: number };
   /** The engine's tier totals since the DSP worker started: explains a zero in `counted`. */
   engine_tiers?: { fast: number; block: number; interpreted: number; idle_skipped: number; traps: number };
+  /** Host cost of the DSP worker thread since the start (the counters of `coupled-run`); a counter the host lacks is null (a real 0 is 0). */
+  host?: { cpu_ns: number | null; cycles: number | null; insns: number | null };
   raw: unknown[];
   /** New runtimes (firmware loads, restarts) the daemon started again since Start: the counts cover only the time since the last one. */
   restarts?: number;
@@ -94,6 +96,36 @@ export function spansPart(
   };
 }
 
+/**
+ * What the emulator's host spent on the DSP over the window: the CPU time, cycles and instructions of the DSP worker thread (`host.dsp.cpu`,
+ * `host.dsp.cycles`, `host.dsp.insns`) and the emulated audio seconds they paid for (`audio.seconds`), so a reader forms rates per audio second.
+ * A counter the host does not give (null or absent) is N/A with the reason, never zero; a real 0 stays 0. A device has no such host: `buildProfile` marks these N/A.
+ */
+export function hostMetrics(a: SharcAnswer): Metric[] {
+  const h = a.host;
+  const na = (name: string, unit: string, why: string): Metric => ({ name, unit, na_reason: why });
+  const some = (name: string, unit: string, v: number | null | undefined, why: string): Metric =>
+    v === null || v === undefined ? na(name, unit, why) : { name, value: v, unit };
+  const why = h ? undefined : 'the daemon did not report the DSP worker thread (older daemon)';
+  return [
+    some('host.dsp.cpu', 'ns', h?.cpu_ns, why ?? 'the host has no per-thread CPU clock'),
+    some('host.dsp.cycles', 'cycles', h?.cycles, why ?? 'the host gives no per-thread cycle counter (macOS only)'),
+    some('host.dsp.insns', 'insn', h?.insns, why ?? 'the host gives no per-thread instruction counter (macOS only)'),
+    { name: 'audio.seconds', value: a.blocks / BLOCKS_PER_SECOND, unit: 's' },
+  ];
+}
+
+/** The same metrics on a target with no host to measure (a device): every one N/A with its reason. */
+export function deviceHostMetrics(): Metric[] {
+  const none = 'the device has no host CPU';
+  return [
+    { name: 'host.dsp.cpu', unit: 'ns', na_reason: none },
+    { name: 'host.dsp.cycles', unit: 'cycles', na_reason: none },
+    { name: 'host.dsp.insns', unit: 'insn', na_reason: none },
+    { name: 'audio.seconds', unit: 's', na_reason: 'the device reports no emulated audio blocks' },
+  ];
+}
+
 /** The DSP counts of `sharc.profile`. */
 export function sharcPart(a: SharcAnswer): Part {
   return {
@@ -106,6 +138,7 @@ export function sharcPart(a: SharcAnswer): Part {
       { name: 'sharc.insn.counted.fast', value: a.counted.fast, unit: 'insn' },
       { name: 'sharc.insn.counted.block', value: a.counted.block, unit: 'insn' },
       { name: 'sharc.insn.counted.interpreted', value: a.counted.interpreted, unit: 'insn' },
+      ...hostMetrics(a),
       {
         name: 'sharc.coverage',
         unit: 'ratio',
@@ -251,12 +284,14 @@ export function buildProfile(i: BuildInput): Record<string, unknown> {
             sampling: parts.map((p) => `${p.clock.source}: ${p.clock.sampling}`).join(' | '),
           };
   const spans = i.spans && i.spans.spans.length > 0 ? i.spans : undefined;
+  const onDevice = typeof i.run.id === 'string' && i.run.id.startsWith('dev-');
+  const host = !i.sharc && onDevice ? deviceHostMetrics() : [];
   return {
     schema: 'dk.profile/1',
     run: i.run,
     clock,
     raw: parts.flatMap((p) => p.raw),
-    metrics: [...parts.flatMap((p) => p.metrics), ...(i.extras?.metrics ?? [])],
+    metrics: [...parts.flatMap((p) => p.metrics), ...host, ...(i.extras?.metrics ?? [])],
     markers: i.markers ?? (parts.length > 0 ? [{ name: 'record.start', at: 0 }] : []),
     loss: [...parts.flatMap((p) => p.loss), ...(i.traceError ? [{ series: 'trace', reason: i.traceError }] : [])],
     overhead: parts.flatMap((p) => p.overhead),
