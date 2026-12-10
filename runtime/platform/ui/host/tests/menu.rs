@@ -277,7 +277,11 @@ fn voices_rows_pick_dyn_or_a_reservation() {
     assert_eq!(unsafe { fk_voices_of(1) }, 0, "DYN at once");
     assert_eq!(render(), ["  TRACK 2  MAX 1", "* DYN", "  1"]);
     assert_eq!(cstr(unsafe { fk_put_key(0) }), "voice/reserve");
-    assert_eq!(unsafe { (fk_last_put(0), fk_last_put(1)) }, (1, 0), "all 16 saved, 0 is DYN");
+    assert_eq!(
+        unsafe { (fk_last_put(0), fk_last_put(1)) },
+        (1, 0),
+        "all 16 saved, 0 is DYN"
+    );
     press_no();
     assert_eq!(labels()[1], "TRACK 2 DYN");
     // track 1 may now reserve 2
@@ -296,7 +300,11 @@ fn voices_list_holds_seventeen_values() {
     unsafe { fk_voices(1, 0, std::ptr::null()) };
     unsafe { fk_reserve_saved([0u8; 16].as_ptr()) };
     open_digikit();
-    assert_eq!(unsafe { fk_voices_of(5) }, 0, "the saved DYN reaches the module");
+    assert_eq!(
+        unsafe { fk_voices_of(5) },
+        0,
+        "the saved DYN reaches the module"
+    );
     press_yes(4);
     press_yes(0);
     let r = render();
@@ -324,7 +332,14 @@ fn voices_saved_reservations_and_the_old_counts() {
     unsafe { fk_reserve_saved(saved.as_ptr()) };
     open_digikit();
     assert_eq!(
-        unsafe { (fk_voices_of(0), fk_voices_of(1), fk_voices_of(2), fk_voices_of(3)) },
+        unsafe {
+            (
+                fk_voices_of(0),
+                fk_voices_of(1),
+                fk_voices_of(2),
+                fk_voices_of(3),
+            )
+        },
         (8, 4, 1, 0)
     );
     drop(_g);
@@ -344,7 +359,11 @@ fn voices_saved_reservations_and_the_old_counts() {
     unsafe { fk_voices(1, 0, std::ptr::null()) };
     unsafe { fk_reserve_saved([2u8; 16].as_ptr()) };
     open_digikit();
-    assert_eq!(unsafe { (fk_voices_of(0), fk_voices_of(15)) }, (1, 1), "32 in all: VOICES 1");
+    assert_eq!(
+        unsafe { (fk_voices_of(0), fk_voices_of(15)) },
+        (1, 1),
+        "32 in all: VOICES 1"
+    );
 }
 
 /// PARA: one row per track, OFF or ON (ON is TIME); YES opens the two and the choice reaches the module (ctl keys 16..31) and the row.

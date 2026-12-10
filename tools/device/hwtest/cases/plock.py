@@ -166,7 +166,7 @@ def run(ctx: Any) -> None:
     # TUNE SNAP SEMI: the lock steps one semitone a detent (from the octave the lock is on), down again; then OCT
     ctx.dk.set_snap(True)
     try:
-        semis = []
+        semis: list[float] = []
         for sign, want in ((1, 1), (1, 2), (-1, 1)):
             seen = hold_turn(ctx, ["TRIG 1", "FUNC"], sign, True, changed)
             ctx.check(

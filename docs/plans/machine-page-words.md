@@ -128,4 +128,3 @@ header. Read from the DSP's memory for a 32,768-frame mono file: the words at `b
 the PCM byte count), the samples from `base - 1024` are the file's first 512, and the file's last sample is at `base + 65536 - 1026`,
 followed by five guard samples. A sample player starts 10.7 ms late; `jrs/wave` looks for the header at note-on and moves its table
 start (`_wave_shape`, `modules/machine/jrs/wave/src/dsp/wave.s`). The stereo case was not measured.
-
