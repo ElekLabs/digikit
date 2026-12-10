@@ -13,6 +13,7 @@ const fake = vi.hoisted(() => ({
   mkdir: vi.fn(),
   mkdtemp: vi.fn(),
   write: vi.fn(),
+  installed: [] as { id: string; device?: string }[],
 }));
 vi.mock('node:timers/promises', () => ({
   setTimeout: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
@@ -41,13 +42,14 @@ vi.mock('../../../packages/test-support/src/emulator/devices.ts', async (origina
   ...(await original<object>()),
   rigPlan: () => ({ image: 'listed', dsp: undefined }),
 }));
-// the faked artifact is not a packed file and this unit test loads no wasm: the store path of a module with no records is the Tools folder's
-vi.mock('../../../packages/test-support/src/module-path.ts', async () => {
-  const { modulePath } = await import('../../../packages/workbench-core/src/modules/module-path.ts');
-  return {
-    moduleStorePathOf: (id: string, _bytes: Uint8Array, fileName?: string) => modulePath(id, 'Tools', fileName),
-  };
-});
+// the install goes through the workbench engine, which this file's fake protocol session does not serve: the stand-in records what is installed and restarts like the real one
+vi.mock('../runtime/module-install.ts', () => ({
+  installModule: async (dk: DkSession, id: string, _artifact: string, options?: { device?: string }) => {
+    fake.installed.push({ id, device: options?.device });
+    await dk.put('modules/stand-in.dkm', new Uint8Array());
+    await dk.restart();
+  },
+}));
 import { expectRuntimeUi } from '../runtime/ready.ts';
 import { pollEmulated, withEmulatedProbe } from '../runtime/waits.ts';
 import { expectRemoteEnabled, installRemote, prepareRemote, withRemoteRelease } from '../runtime/remote.ts';
@@ -182,6 +184,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   readFiles(JSON.stringify(plan));
   fake.exists.mockReturnValue(true);
+  fake.installed.length = 0;
   fake.mkdtemp.mockReturnValue('/artifacts/remote-input/dt2/run-1');
   fake.exec.mockResolvedValue({ stdout: '' });
 });
@@ -212,7 +215,8 @@ test('setup patches once without a wall limit, uses its own daemon, then install
   expect(await prepareRemote(runtime)).toEqual(plan);
   expect(fake.exec.mock.calls.map((call) => call[1].timeout)).toEqual([undefined]);
   expect(fs.readFileSync).toHaveBeenCalledWith('/run/own-daemon/runtime-dt2.plan.json', 'utf8');
-  expect(calls).toEqual(['put', 'verifyFile', 'select', 'restart', 'waitForBoot', 'modules']);
+  expect(fake.installed).toEqual([{ id: 'digikit/remote', device: 'dt2' }]);
+  expect(calls).toEqual(['put', 'restart']);
 });
 
 for (const stage of ['patch', 'install', 'plan'] as const) {
@@ -382,19 +386,15 @@ test('plan and actual loaded image require present matching SHA-256 digests', ()
 });
 
 test('negative setup installs natively on its own device-set daemon without patching or reading a symbol plan', async () => {
-  const { calls, dk, runtime } = fakeDk();
+  const { calls, runtime } = fakeDk();
   const negative = {
     ...runtime,
     session: { ...session, options: { ...session.options, runtime: { patchSet: 'device' } } },
   } as PatchedSession;
   await installRemote(negative);
   expect(fake.exec).not.toHaveBeenCalled();
-  // the module is read to upload it and to find the services it needs
-  expect(fake.read).toHaveBeenCalledWith(expect.stringMatching(/dt2\/remote\.dkm$/));
-  expect(calls).toEqual(['put', 'verifyFile', 'select', 'restart', 'waitForBoot', 'modules']);
-  expect(dk.put.mock.calls[0]?.[0]).toBe('modules/tool/digikit-remote.dkm');
-  expect(dk.verifyFile.mock.calls[0]?.[0]).toBe('modules/tool/digikit-remote.dkm');
-  expect(dk.select).toHaveBeenCalledExactlyOnceWith(['modules/tool/digikit-remote.dkm']);
+  expect(fake.installed).toEqual([{ id: 'digikit/remote', device: 'dt2' }]);
+  expect(calls).toEqual(['put', 'restart']);
 });
 
 test('ABOUT reads are bounded and assert the live protocol runtime identity without a Python formatter', async () => {

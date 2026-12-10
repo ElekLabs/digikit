@@ -21,6 +21,7 @@
       "@digi/dkbs": ["../../packages/dkbs/src/index.ts"],
       "@digi/module-ui": ["../../packages/module-ui/src/index.ts"],
       "@digi/signal": ["../../packages/signal/src/index.ts"],
+      "@digi/workbench-core/*": ["../../packages/workbench-core/src/*"],
       "@digi/dk-session": ["../../packages/dk-session/src/index.ts"],
       "@digi/dk-session/*": ["../../packages/dk-session/src/*.ts"]
     }

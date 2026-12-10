@@ -1,8 +1,9 @@
 import fs from 'node:fs';
-import type { DkSession } from '@digi/dk-session';
-import { poll, RuntimeEvents } from '@digi/dk-session';
-import { moduleStorePathOf, type Device, type Session } from '@digi/test-support';
-import { expect } from 'vitest';
+import { fileHashHex, poll, RUNTIME_SERVICE_NAMES, RuntimeEvents, type DkSession } from '@digi/dk-session';
+import { libraryModuleOf, nodeHeaderReader, type Device, type Session } from '@digi/test-support';
+import { install } from '@digi/workbench-core/modules/install.ts';
+import { nameHash, portFileOf, serviceFileOf } from '@digi/workbench-core/modules/services.ts';
+import type { InstallDeps } from '@digi/workbench-core/modules/transfer-types.ts';
 import { timePhase } from '../timing.ts';
 import { DEBUG_MODULE } from './debug-module.ts';
 import { moduleArtifact } from './module-artifact.ts';
@@ -12,10 +13,54 @@ import { neededServices, cardPortFile, requireCoupledForServices, servicePath } 
 const MODULES_LOADED_EMULATED_MS = 30_000;
 
 /**
- * Native USB upload of prepared modules, one selection with all of them (in this order), one restart, then wait for their registration.
- * With `device`, the services that the modules need (`patchkit services`: `fx.dks` for an effect) go on the card too, bound to the stock firmware (the Nx target
- * `<service id>:bind`; the runtime finds them by name at boot). With the debug module in the list, `dk.waitForBoot()` ends on the log's FW_READY: the boot intro
- * is over and the stock MidiRpc service answers (without the log, the session's own probe before the first stock request covers it).
+ * The services the modules need, as the workbench engine takes them: each bound for the stock firmware (the Nx target `<service id>:bind`) and the port file of the
+ * device's firmware. The engine puts on the card the ones the modules' NEEDS name (`install`); a service with a DSP part needs a session that runs the coupled mode.
+ */
+async function serviceDeps(
+  device: Device,
+  artifacts: string[],
+  session: Pick<Session, 'status'> | undefined,
+): Promise<InstallDeps> {
+  const reader = nodeHeaderReader();
+  const needed = neededServices(artifacts).map((s) => ({ name: s.service, file: moduleArtifact(device, s.moduleId) }));
+  // the rule holds whenever a service goes on the card: a call without a session cannot show the mode, so it is refused for a service with a DSP part
+  requireCoupledForServices(
+    needed.map((s) => ({ name: servicePath(s.name), file: s.file })),
+    session ? (await session.status()).dsp : undefined,
+  );
+  const services = needed.map(({ name, file }) => {
+    const bytes = new Uint8Array(fs.readFileSync(file));
+    const service = serviceFileOf(reader, name, bytes, fileHashHex(bytes));
+    if (!service) throw new Error(`${file} is not a service file with a PROVIDES item`);
+    return service;
+  });
+  // the port file the services resolve their firmware names from: only a card that holds a service holds it (the record declares it with a service)
+  const ports = [];
+  if (services.length) {
+    const port = cardPortFile(device);
+    const portBytes = new Uint8Array(fs.readFileSync(port.file));
+    const portFile = portFileOf(
+      reader,
+      port.name.replace(/^ports\/|\.dkport$/g, ''),
+      portBytes,
+      fileHashHex(portBytes),
+    );
+    if (!portFile) throw new Error(`${port.file} is not a port file`);
+    ports.push(portFile);
+  }
+  return {
+    services,
+    ports,
+    runtimeIdentity: (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
+    runtimeServices: new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
+  };
+}
+
+/**
+ * Upload of prepared modules through the workbench engine (`install`: skips unchanged hashes, verifies each file), then one selection with all of them (in this order),
+ * one restart, then wait for their registration. With `device`, the services that the modules need go on the card too (`serviceDeps`; the runtime finds them by name at
+ * boot); a module the engine refuses (a service it needs is missing, or the port file does not fit) throws here. With the debug module in the list, `dk.waitForBoot()` ends on the
+ * log's FW_READY: the boot intro is over and the stock MidiRpc service answers (without the log, the session's own probe before the first stock request covers it).
  */
 export async function installModules(
   dk: DkSession,
@@ -25,39 +70,30 @@ export async function installModules(
   await timePhase(
     'module.install',
     async () => {
-      const paths: string[] = [];
-      for (const { id, artifact } of modules) {
-        const bytes = fs.readFileSync(artifact);
-        const storePath = moduleStorePathOf(id, bytes);
-        await timePhase('module.upload', () => dk.put(storePath, bytes));
-        expect(await dk.verifyFile(storePath, bytes), 'fresh card read matches prepared module bytes').toBe(true);
-        paths.push(storePath);
-      }
-      if (device) {
-        const services = neededServices(modules.map((m) => m.artifact));
-        if (services.length) {
-          // the port file the services resolve their firmware names from
-          const port = cardPortFile(device);
-          const bytes = fs.readFileSync(port.file);
-          await timePhase('service.upload', () => dk.put(port.name, bytes));
-          expect(await dk.verifyFile(port.name, bytes), 'fresh card read matches the port file').toBe(true);
-        }
-        for (const needed of services) {
-          const name = needed.service;
-          const boundFile = moduleArtifact(device, needed.moduleId);
-          // the rule holds whenever a service goes on the card: a call without a session cannot show the mode, so it is refused for a service with a DSP part
-          requireCoupledForServices(
-            [{ name: servicePath(name), file: boundFile }],
-            session ? (await session.status()).dsp : undefined,
-          );
-          const packed = fs.readFileSync(boundFile);
-          await timePhase('service.upload', () => dk.put(servicePath(name), packed));
-          expect(
-            await dk.verifyFile(servicePath(name), packed),
-            `fresh card read matches the packed ${name} service`,
-          ).toBe(true);
-        }
-      }
+      const reader = nodeHeaderReader();
+      const library = await Promise.all(modules.map((m) => libraryModuleOf(reader, m.id, m.artifact)));
+      const deps = device
+        ? await serviceDeps(
+            device,
+            modules.map((m) => m.artifact),
+            session,
+          )
+        : undefined;
+      const refusals: string[] = [];
+      await timePhase('module.upload', () =>
+        install(
+          dk,
+          reader,
+          library.map((m) => m.id),
+          library,
+          (e) => {
+            if (e.event === 'refuse' && e.refusal) refusals.push(JSON.stringify(e.refusal));
+          },
+          deps,
+        ),
+      );
+      if (refusals.length) throw new Error(`the install refused ${refusals.join('; ')}`);
+      const paths = library.map((m) => m.path);
       await dk.select(paths);
       await timePhase('protocol.restart', () => dk.restart());
       // waitForBoot ends at FW_READY with the debug module (the log), after the stock MidiRpc service answers

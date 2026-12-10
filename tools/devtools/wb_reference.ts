@@ -13,7 +13,7 @@ import type { MidiMap, Registry } from '../../packages/devices/src/index.ts';
 import type { Sample } from '../../packages/dk-session/src/dksample.ts';
 import type { SamplesBackend } from '../../packages/dk-session/src/samples.ts';
 import { parseWave, type Wave } from '../../packages/signal/src/index.ts';
-import { remoteInput } from '../../packages/test-support/src/input-path.ts';
+import { Input } from '../../packages/target/src/index.ts';
 import { captureFirmwareIdentity } from '../../packages/workbench-core/src/calibration/calprofile.ts';
 import { isContentModule } from '../../packages/workbench-core/src/calibration/effects.ts';
 import {
@@ -106,16 +106,23 @@ function prepare(dir: string) {
   return file;
 }
 
-function makeTarget(link: ReferenceLink, map: MidiMap, emu: EmuRpcCall | undefined) {
+function makeTarget(link: ReferenceLink, map: MidiMap, emu: EmuRpcCall | undefined, devices: Registry) {
   const { session } = link;
   const clock = session.clock;
+  const panelKeys = devices.get(spec.port.split('-')[0]!).panelKeys;
+  const remoteInput = Input.remote(session, clock, {
+    button: (key) => (typeof key === 'number' ? key : panelKeys.code(key)),
+    encoder: (key) => {
+      throw new Error(`the reference capture turns no encoder: ${key}`);
+    },
+  });
   const midi = new MidiOut(link.midiSink);
   const channel = map.trackChannels[0];
   const cc = map.params.send_delay?.cc;
   if (channel === undefined || cc === undefined) throw new Error('The MIDI map has no Track 1 Delay send.');
   return {
     wait: (ms: number) => waitClock(clock, ms),
-    tap: remoteInput(session, clock).tap,
+    tap: remoteInput.tap,
     async setDelaySend(value: number) {
       await midi.cc(channel, cc, value);
       if (emu)
@@ -216,7 +223,7 @@ async function run(command: Command) {
         `${delayTimeText(observed)}. Set the project to ${spec.project.tempoBpm} BPM and adjust Delay TIME near 1/32 before recording. Use audio reference inspect to recheck.`,
       );
     }
-    const target = makeTarget(link, record.midi, emu);
+    const target = makeTarget(link, record.midi, emu, devices);
     const recordAudio = emu ? emulatorAudio(emu) : usbAudio(opts['audio-bin'], audioInput!);
     mkdirSync(path.dirname(dir), { recursive: true });
     mkdirSync(dir); // no overwriting or mixing with another run

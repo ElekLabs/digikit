@@ -47,7 +47,7 @@ sample-test/
 plus_drive/
 
 # Rust build output for packages/
-packages/**/target/
+packages/*/**/target/
 
 # JavaScript build artifacts
 node_modules/

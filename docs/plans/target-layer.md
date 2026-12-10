@@ -67,7 +67,7 @@ Placement: a package below the apps (proposed `packages/target`, `@digi/target`)
 | Phase | Work | Payoff | Confidence |
 | --- | --- | --- | --- |
 | 1 | `Signal`: move the analysis copies into one module; callers switch | Removes four copies; every later phase uses it | High: pure functions, tests move with them |
-| 2 | Tests install through the workbench engine; one `Input` owner | Removes two install paths and three input paths | High |
+| 2 | Tests install through the workbench engine; one `Input` owner (`packages/target`: `Input.panel`, `Input.remote`; `installModules` over the engine's `install`; `Session.press` and audition follow in 2b) | Removes two install paths and three input paths | High |
 | 3 | `Target` and `Capabilities` wrap them; tests, the transfer panel and audition build a `Target` | One object for all three consumers | High |
 | 4 | `Capture` with the Node `dkaudio` backend | Node can record a real device | High: the Rust capture and its CLI exist |
 | 5 | Hardware tier (`test:hw`), hardware waits, the soak scenario | Real-device proof for every module; the first proof that patched DT2/DN2 images work on hardware (`firmware-state.ts`) | Medium: aligning captures and events without emulated time is new |

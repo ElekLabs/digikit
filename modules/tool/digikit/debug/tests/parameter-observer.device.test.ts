@@ -16,7 +16,7 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { readSmallRing, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { panelInput, scheduledTurns } from '@digi/test-support';
+import { deviceKeys, Input, MS, scheduledTurns } from '@digi/test-support';
 import { expect } from 'vitest';
 import { loadDevices } from '../../../../../packages/devices/src/node.ts';
 import { readStockDelayState } from '../../../../../packages/workbench-core/src/reference/stock-delay-state.ts';
@@ -76,7 +76,7 @@ runtimeTests('parameter observer follows a sample pick and panel and MIDI Delay 
   await rt.ui.tap('FX', drained);
   await rt.ui.tap('TRIG 1', drained);
   await withViewObserver(dk, events, async (before, generation) => {
-    const panel = panelInput(session, rt.clock);
+    const panel = Input.panel(session.client, rt.clock, deviceKeys(session.options.device), { instrPerMs: MS });
     await panel.button('FUNC', true);
     try {
       await rt.ui.wait({ drained: true });

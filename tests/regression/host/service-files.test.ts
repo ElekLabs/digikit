@@ -3,7 +3,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, expect, test, vi } from 'vitest';
-import type { DkSession } from '@digi/dk-session';
 
 // hoisted: the mock below (and the modules that call `repoRoot` when they load) need the directory first
 const dir = vi.hoisted(() => {
@@ -17,15 +16,11 @@ const dir = vi.hoisted(() => {
 vi.mock('../../../packages/test-support/src/emulator/devices.ts', () => ({ FIRMWARE: { dt2: '1.17', dn2: '1.12' } }));
 vi.mock('../runtime/addrmap.ts', () => ({ readLoadTable: vi.fn() }));
 vi.mock('@digi/test-support', async (original) => {
-  const { modulePath } = await import('../../../packages/workbench-core/src/modules/module-path.ts');
   return {
     ...(await original<object>()),
     repoRoot: () => dir,
-    // a host test has no patchkit.wasm (CI builds none): the fake package's store path is the Tools folder, as the decoder gives for it
-    moduleStorePathOf: (id: string, _bytes: Uint8Array, fileName?: string) => modulePath(id, 'Tools', fileName),
   };
 });
-import { installModules } from '../runtime/module-install.ts';
 import { derivedModule, neededServices, cardPortFile, rawModule } from '../runtime/service-files.ts';
 import { bindServiceSymbols, serviceMapEntries } from '../runtime/service-symbols.ts';
 
@@ -87,36 +82,6 @@ test('a copy of a packed module needs what the original needs', () => {
   expect(() => derivedModule(path.join(dir, 'unpacked.dkm'), path.join(dir, 'x.dkm'))).toThrow(
     /missing .*unpacked\.services\.json/,
   );
-});
-
-test('install puts the port file and the packed service on the card before the selection and the restart', async () => {
-  const order: string[] = [];
-  const sent = new Map<string, string>();
-  const dk = {
-    put: async (p: string, bytes: Buffer) => void (order.push(`put ${p}`), sent.set(p, bytes.toString())),
-    verifyFile: async () => true,
-    select: async () => void order.push('select'),
-    restart: async () => void order.push('restart'),
-    waitForBoot: async () => void order.push('boot'),
-    modules: async () => [{ name: 'test/dyn-fx-gain' }],
-  } as unknown as DkSession;
-  const effect = write('gain.dkm');
-  await installModules(dk, [{ id: 'test/dyn-fx-gain', artifact: effect }], { device: 'dt2' });
-  expect(order).toEqual([
-    'put modules/tool/test-dyn-fx-gain.dkm',
-    'put ports/dt2-1.17.dkport',
-    'put services/fx.dks',
-    'select',
-    'restart',
-    'boot',
-  ]);
-  expect(sent.get('services/fx.dks'), 'the packed file of the Nx pack target goes on the card').toBe(PACKED.toString());
-  expect(sent.get('ports/dt2-1.17.dkport'), 'the port file of the Nx ports target goes on the card').toBe('port file');
-  expect(cardPortFile('dt2').name).toBe('ports/dt2-1.17.dkport');
-  // without a device the module goes alone (a test that installs by hand)
-  order.length = 0;
-  await installModules(dk, [{ id: 'test/dyn-fx-gain', artifact: effect }]);
-  expect(order).toEqual(['put modules/tool/test-dyn-fx-gain.dkm', 'select', 'restart', 'boot']);
 });
 
 test('a missing port file is an error naming the Nx target', () => {

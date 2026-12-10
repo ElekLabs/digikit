@@ -1,0 +1,5 @@
+{
+  "name": "target",
+  "dir": "packages/target",
+  "include": "tests/*.test.ts"
+}
