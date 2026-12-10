@@ -85,7 +85,6 @@
         "test/dyn-dn2:pack",
         "test/dyn-fx-gain:pack",
         "test/c-demo:pack",
-        "test/commit-demo:pack",
         "test/entry-demo:pack",
         "test/lfo-shape:pack",
         "test/lfo-shape-b:pack",

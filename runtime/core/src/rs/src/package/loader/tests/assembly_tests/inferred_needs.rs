@@ -10,10 +10,9 @@ const fn module(leaf: &'static str, nx: &'static str) -> Fixture {
 }
 
 /// Modules with no DSP section: the arena block is the whole of what they take. (`digikit/probe` holds 16 bytes more on the host than its needs name, and `digikit/remote` needs a service the assembly card does not hold: both stay with the device test.)
-const NO_DSP: [Fixture; 3] = [
+const NO_DSP: [Fixture; 2] = [
     module("debug", "digikit/debug"),
     module("c-demo", "test/c-demo"),
-    module("commit-demo", "test/commit-demo"),
 ];
 
 /// Modules with machines or effects: their claims reach the pools of the services.
@@ -128,9 +127,10 @@ fn the_units_a_module_claims_in_the_ledger_are_the_claims_of_its_needs() {
                                 .is_some_and(|a| a.name() == name_hash(service))
                         })
                         .find_map(|p| {
-                            run.pm
-                                .ledger()
-                                .pool_report(PoolKey::new(Owner::Package(OwnerId(p.0)), name_hash(pool)))
+                            run.pm.ledger().pool_report(PoolKey::new(
+                                Owner::Package(OwnerId(p.0)),
+                                name_hash(pool),
+                            ))
                         })
                         .map_or(0, |r| r.used());
                     assert_eq!(

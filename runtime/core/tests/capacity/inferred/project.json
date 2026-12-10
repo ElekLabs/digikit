@@ -12,6 +12,7 @@
         "modules": [
           "digikit/probe",
           "digikit/remote",
+          "test/commit-demo",
           "test/dyn-fx-gain",
           "test/dyn-dn2",
           "test/sine",
