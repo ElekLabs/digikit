@@ -15,6 +15,7 @@ from tools.coldfire import digikit_health_proof as hp  # noqa: E402
 from tools.device.dkproto import ARENA_HDR  # noqa: E402
 from tools.patchkit import patchkit as front_end  # noqa: E402
 from tools.patchkit import pk_toolchains  # noqa: E402
+from tools.patchkit.port_files import load_port  # noqa: E402
 
 MODULE = ROOT / "runtime/platform/health"
 IMAGES = ("dt2-1.17", "dn2-1.11", "dn2-1.12")
@@ -41,7 +42,7 @@ def test_committed_object_is_current_and_plain_coldfire():
 
 @pytest.mark.parametrize("image", IMAGES)
 def test_every_anchor_resolves_on_every_port(image):
-    port = tomllib.loads((ROOT / "ports" / f"{image}.toml").read_text())
+    port = load_port(image, ROOT)
     have = {a["name"]: a for a in port["anchor"]}
     for name, n in ANCHORS.items():
         assert name in have, (image, name)
@@ -67,7 +68,7 @@ def test_module_toml_declares_what_the_object_needs():
         "cf.link.hook.block_isr",
     }
     for image in IMAGES:
-        port = tomllib.loads((ROOT / "ports" / f"{image}.toml").read_text())
+        port = load_port(image, ROOT)
         modes = {h["name"]: h["mode"] for h in port["hook"]}
         assert modes["cf.rtos.hook.idle"] == "replace"
     assert {c["resource"] for c in t["claim"]} == {

@@ -6019,7 +6019,7 @@ mod tests {
             eprintln!("skipped: Digitakt_II_OS1.17.syx not in firmware/");
             return;
         };
-        let port = std::fs::read_to_string("../../../ports/dt2-1.17.toml").unwrap();
+        let port = std::fs::read_to_string("../../../ports/dt2-1.17/storage.toml").unwrap();
         let anchor = |name: &str| -> u32 {
             let at = port
                 .find(&format!("name = \"cf.storage.value.{name}\""))
@@ -6050,7 +6050,10 @@ mod tests {
                 eprintln!("skipped {file}: image not in firmware/");
                 continue;
             };
-            let port = format!("../../../ports/{}-{}.toml", device.short, firmware.version);
+            let port = format!(
+                "../../../ports/{}-{}/usb.toml",
+                device.short, firmware.version
+            );
             let Ok(toml) = std::fs::read_to_string(&port) else {
                 continue;
             };

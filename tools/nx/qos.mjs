@@ -1,10 +1,11 @@
-// Background QoS for heavy work that is not the merge gate (docs/TESTING.md "CPU budget of the gate").
+// Utility QoS for heavy work that is not the merge gate (docs/TESTING.md "CPU budget of the gate").
 //
 //   node tools/nx/qos.mjs --gate     exits 0 for the merge-slot holder's lane, else 1 (benchlock's queue priority)
 //   node tools/nx/qos.mjs            prints the command prefix (one word per line; nothing when the run stays as it is)
 //
-// On macOS `taskpolicy -b` puts a process and its children at background QoS: the scheduler uses the efficiency cores of Apple
-// Silicon, so the performance cores stay with the merge gate. It is a no-op elsewhere or without taskpolicy, for the lane that
+// On macOS `taskpolicy -c utility` clamps a process and its children to utility QoS: below the default QoS of the gate, but
+// still allowed on the performance cores. (`taskpolicy -b`, background QoS, confines to the efficiency cores and throttles disk
+// I/O even when the performance cores sit idle.) It is a no-op elsewhere or without taskpolicy, for the lane that
 // holds the merge slot (`<git common dir>/merge-slot.json`, the holder logic of emu-slot.mjs), and below a run that is already
 // demoted. DIGI_QOS: unset decides as above, `full` never demotes (a quiet machine), `background` is the marker the prefix sets
 // for the children, so a nested launcher wraps nothing twice. taskpolicy replaces its own process (same pid), so the benchlock
@@ -23,7 +24,7 @@ export function qosPrefix({ platform, env, hasTaskpolicy, holderBranch, branches
   if (platform !== 'darwin' || !hasTaskpolicy) return [];
   if (env[QOS_ENV] === 'full' || env[QOS_ENV] === QOS_MARK) return [];
   if (isGateLane(holderBranch, branches)) return [];
-  return ['taskpolicy', '-b', 'env', `${QOS_ENV}=${QOS_MARK}`];
+  return ['taskpolicy', '-c', 'utility', 'env', `${QOS_ENV}=${QOS_MARK}`];
 }
 
 // Whether the lane holds the merge slot (the one decision; benchlock asks it through `--gate`).

@@ -112,8 +112,12 @@ pub struct Fixup {
 }
 
 impl Port {
+    /// A whole port from its text: `port.toml` and the concern files of its folder joined (`ports/<device>-<version>/`, see `Port::from_dir`), or one document. The
+    /// anchors and hooks are sorted by name, the order every file of a folder is written in as a whole.
     pub fn parse(text: &str) -> Result<Port> {
-        let p: Port = toml::from_str(text)?;
+        let mut p: Port = toml::from_str(text)?;
+        p.anchor.sort_by(|a, b| a.name.cmp(&b.name));
+        p.hook.sort_by(|a, b| a.name.cmp(&b.name));
         if p.port.dsp_sha256.as_deref().is_some_and(|h| !h.is_empty()) {
             // the field defaults to 0, which would make every DSP image "too big": a port with a DSP has to say its limits
             let raw: toml::Value = toml::from_str(text)?;
@@ -257,16 +261,58 @@ pub fn hooks_missing_on_ports(
     out
 }
 
+/// The file of a port folder (`ports/<device>-<version>/`) that holds `[port]`, `[limits]` and the regions; every other `.toml` of the folder, `dsp/` included, holds the
+/// anchors and hooks of one concern (tools/patchkit/port_files.py).
+pub const PORT_FILE: &str = "port.toml";
+
+#[cfg(not(target_arch = "wasm32"))]
+fn concern_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) -> Result<()> {
+    let rd = std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
+    let mut paths: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+    paths.sort();
+    for p in paths {
+        if p.is_dir() {
+            concern_files(&p, out)?;
+        } else if p.extension().is_some_and(|e| e == "toml") {
+            out.push(p);
+        }
+    }
+    Ok(())
+}
+
+/// The text of the port folder `dir`: `port.toml` and then every concern file, joined into one TOML document (what `Port::parse` reads).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn port_text(dir: &std::path::Path) -> Result<String> {
+    let mut paths = vec![];
+    concern_files(dir, &mut paths)?;
+    let mut text = std::fs::read_to_string(dir.join(PORT_FILE))
+        .map_err(|e| err!("{}: {e}", dir.join(PORT_FILE).display()))?;
+    for p in paths.iter().filter(|p| **p != dir.join(PORT_FILE)) {
+        text.push('\n');
+        text.push_str(&std::fs::read_to_string(p).map_err(|e| err!("{}: {e}", p.display()))?);
+    }
+    Ok(text)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Port {
+    /// The port of the folder `dir` (`ports/<device>-<version>/`).
+    pub fn from_dir(dir: &std::path::Path) -> Result<Port> {
+        Port::parse(&port_text(dir)?)
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 impl Registry {
+    /// Every port of `ports/`: its folders that hold a `port.toml`, in name order.
     pub fn from_dir(dir: &std::path::Path) -> Result<Registry> {
-        let mut texts = vec![];
         let rd = std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
         let mut paths: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
         paths.sort();
+        let mut texts = vec![];
         for p in paths {
-            if p.extension().is_some_and(|e| e == "toml") {
-                texts.push(std::fs::read_to_string(&p).map_err(|e| err!("{}: {e}", p.display()))?);
+            if p.join(PORT_FILE).is_file() {
+                texts.push(port_text(&p)?);
             }
         }
         Registry::from_texts(texts.iter().map(|s| s.as_str()))
@@ -343,7 +389,7 @@ mod tests {
             .unwrap();
         let (device, version) = (port.port.device.clone(), port.port.version.clone());
         let ports_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ports");
-        let text = std::fs::read_to_string(ports_dir.join(format!("{}.toml", port.id()))).unwrap();
+        let text = super::port_text(&ports_dir.join(port.id())).unwrap();
         let reference = text
             .replace(&format!("version = \"{version}\""), "version = \"0.0\"")
             .replace(

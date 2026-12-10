@@ -96,7 +96,7 @@
         "{workspaceRoot}/sdk/include/dk/gen/**/*",
         "{workspaceRoot}/sdk/include/dk/core/status.h",
         "{workspaceRoot}/devices/**/*",
-        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*",
         "{workspaceRoot}/runtime/core/abi.toml",
         "{workspaceRoot}/runtime/core/include/dkrt.h",
@@ -105,10 +105,12 @@
         "{workspaceRoot}/services/*/dks/src/gen_exports.rs",
         "{workspaceRoot}/ports/bindings/**/*",
         "{workspaceRoot}/tools/device/dklog_kinds.py",
-        "{workspaceRoot}/tools/device/dkproto.py",
+        "{workspaceRoot}/tools/device/dkproto/*.py",
         "{workspaceRoot}/packages/dkheader/src/gen_limits.rs",
         "{workspaceRoot}/packages/dkupload/src/gen_proto.rs",
+        "{workspaceRoot}/packages/dkupload/src/gen_proto/*.rs",
         "{workspaceRoot}/packages/dk-session/src/gen_proto.ts",
+        "{workspaceRoot}/packages/dk-session/src/gen_proto/*.ts",
         "{workspaceRoot}/packages/workbench-core/src/gen_resources.ts"
       ]
     }

@@ -15,10 +15,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import tomllib
 from pathlib import Path
 
 from tools.coldfire import fw
+from tools.patchkit.port_files import has_port, load_head
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "out" / "addrmap"
@@ -27,12 +27,11 @@ VERSION = 1
 
 
 def port_of(image: str) -> dict:
-    path = ROOT / "ports" / f"{image}.toml"
-    if not path.is_file():
+    if not has_port(image, ROOT):
         raise fw.FwError(
-            f"no port file {path.relative_to(ROOT)}: only ported images have an address map"
+            f"no port ports/{image}/: only ported images have an address map"
         )
-    return tomllib.loads(path.read_text())["port"]
+    return load_head(image, ROOT)["port"]
 
 
 def entries(image: str) -> list[dict]:

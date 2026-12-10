@@ -6,10 +6,10 @@ import hashlib
 import json
 import os
 import re
-import tomllib
 from collections.abc import Callable
 from contextlib import closing
 from functools import cached_property
+from pathlib import Path
 from typing import Any
 
 from tools.firmware.artifacts import FirmwareArtifacts, database_path
@@ -26,6 +26,7 @@ from tools.firmware.query_db import (
     parse_addr,
     short_image,
 )
+from tools.patchkit.port_files import has_port, load_port
 
 DSP_CODE_BASE = 0x28000000
 
@@ -45,13 +46,13 @@ def anchor_sw(anchor: dict[str, Any]) -> int | None:
 
 
 def port_anchors(image: str) -> list[dict[str, Any]]:
-    path = os.path.join(ROOT, "ports", image + ".toml")
-    if not os.path.isfile(path):
+    if not has_port(image, Path(ROOT)):
         return []
-    with open(path, "rb") as fh:
-        return [
-            a for a in tomllib.load(fh).get("anchor", []) if a.get("cpu") == "sharc"
-        ]
+    return [
+        a
+        for a in load_port(image, Path(ROOT)).get("anchor", [])
+        if a.get("cpu") == "sharc"
+    ]
 
 
 def matches_term(term: str, *values: str | None) -> bool:

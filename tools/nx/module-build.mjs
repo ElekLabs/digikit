@@ -61,7 +61,7 @@ export const scopedManifestInputs = (inputs, manifests) => [
 export const packInputs = (workspaceRoot, byId, manifests, own, devices) => [
   // patchkit pack loads the port declarations (Registry::from_dir) and checks the hook sites against them; PATCHKIT_MODULES adds module roots
   // (an override refuses reuse: firmware-hash.mjs --overrides, as the device-images target).
-  '{workspaceRoot}/ports/*.toml',
+  '{workspaceRoot}/ports/*-*/**/*.toml',
   '{workspaceRoot}/ports/fw/**/*',
   '{workspaceRoot}/tools/nx/firmware-hash.mjs',
   '{workspaceRoot}/tools/nx/device-inputs.mjs',

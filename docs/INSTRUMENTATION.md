@@ -253,7 +253,7 @@ Two ways to run it:
 ### R12 checks 1 and 2
 
 The inputs are `tools/emulator/pc_probe_r12.json` (four specs: `dt2-check1`, `dn2-check1`, `dt2-check2`, `dn2-check2`; the PCs
-are the hook sites of `ports/dt2-1.17.toml` and `dn2-1.12.toml`, listed in each spec's `note`) and
+are the hook sites of `ports/dt2-1.17/` and `ports/dn2-1.12/`, listed in each spec's `note`) and
 `tests/scenarios/r12-probe.json` (`r12-check1-*` and `r12-check2-*`). Build `coupled-run` once for each device, then run the
 four commands from the repository root. The stock images are `firmware/Digitakt_II_OS1.17.syx` and
 `firmware/Digitone_II_OS1.12.syx`; `--cold-base` takes the image's own SHA-256.

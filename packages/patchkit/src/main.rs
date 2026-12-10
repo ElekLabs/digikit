@@ -60,11 +60,11 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   synth-dkm SPEC.toml --device SHORT -o OUT.dkm [--size]   a synthetic .dkm of a chosen size, machines, parameters and DSP voices (capacity tests;
                                          the spec keys are in packages/patchkit/src/dkmsynth.rs)
   dkm-info FILE.dkm                      check a .dkm and list what it holds
-  port    facts --firmware FW.syx [--port FILE|-]   the site facts (len, kind, check) of the hooks that services use, as JSON; the port TOML on stdin or in FILE
-                                         (`tools/patchkit/port_resolve.py` calls it and writes them into ports/*.toml)
+  port    facts --firmware FW.syx [--port DIR|FILE|-]   the site facts (len, kind, check) of the hooks that services use, as JSON; the port TOML on stdin, in FILE or the port folder DIR
+                                         (`tools/patchkit/port_resolve.py` calls it and writes them into the port folders ports/<device>-<version>/)
   port    build (--device SHORT --version V | --all) --out DIR   the port file DIR/<device>-<version>.dkport (role 2) of each selected committed port, from ports and
                                          ports/fw only (no firmware); one JSON line each {port, file, bytes, sha256, names, sites}; --with-test-hooks also lists the hooks of the test fixture service (the port file of the test image)
-  port    stock --firmware FW.syx --port FILE   the site facts as TOML with the address and the stock bytes of each site (firmware bytes: for host tests, never committed)
+  port    stock --firmware FW.syx --port DIR|FILE   the site facts as TOML with the address and the stock bytes of each site (firmware bytes: for host tests, never committed)
   port    check [--with-test-hooks] SERVICE.dks...   every firmware name and hook a service takes is in the port file of every committed port that a service targets (an absent one
                                          counts as listed); exit 1 on a difference
   dkm-identity BEFORE_DIR AFTER_DIR      do two sets of .dkm (patchkit pack-all) differ only in the header table? (image, relocs, imports, DSP section compared)
@@ -257,6 +257,14 @@ fn preflight_known(root: &Path) -> Result<Vec<patchkit::preflight::Known>> {
         texts.push(std::fs::read_to_string(p).map_err(|e| Error(format!("{}: {e}", p.display())))?);
     }
     patchkit::preflight::known_from_texts(texts.iter().map(|s| s.as_str()))
+}
+
+/// The text of the port a `--port` argument names: a port folder (`ports/<device>-<version>/`) or one file of port text.
+fn port_arg(src: &str) -> Result<String> {
+    if Path::new(src).is_dir() {
+        return patchkit::port::port_text(Path::new(src));
+    }
+    Ok(String::from_utf8_lossy(&read(src)?).into_owned())
 }
 
 fn read(p: &str) -> Result<Vec<u8>> {
@@ -1356,7 +1364,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                     .map_err(|e| Error(format!("stdin: {e}")))?;
                 t
             } else {
-                String::from_utf8_lossy(&read(&src)?).into_owned()
+                port_arg(&src)?
             };
             let mut o = serde_json::Map::new();
             for f in portfile::site_facts(&fw, &text, &decls)? {
@@ -1381,7 +1389,7 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
         "stock" => {
             let fw = read(&flag(rest, "--firmware").ok_or_else(|| Error(USAGE.into()))?)?;
             let src = flag(rest, "--port").ok_or_else(|| Error(USAGE.into()))?;
-            let text = String::from_utf8_lossy(&read(&src)?).into_owned();
+            let text = port_arg(&src)?;
             for f in portfile::site_facts(&fw, &text, &decls)? {
                 println!(
                     "[\"{}\"]\naddr = {}\nlen = {}\nstock = \"{}\"\n",

@@ -107,9 +107,9 @@ def patch(device: str, fw: str) -> tuple[Path, dict[str, Any]]:
 
 
 def plan_anchors(device: str, fw: str) -> list[dict[str, Any]]:
-    import tomllib
+    from tools.patchkit.port_files import load_port
 
-    return tomllib.loads((ROOT / "ports" / f"{device}-{fw}.toml").read_text())["anchor"]
+    return load_port(f"{device}-{fw}", ROOT)["anchor"]
 
 
 def sym(plan: dict[str, Any], name: str) -> int:

@@ -292,7 +292,7 @@ list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
 
-# What patchkit needs of this device: the container and section limits of a port (written into ports/*.toml by
+# What patchkit needs of this device: the container and section limits of a port (written into ports/<device>-<version>/port.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.
 [patch]
 # The container (the OS image) is staged in RAM by the OS-upgrade receiver: 0x200000 bytes, copied in 101-byte messages with no size check

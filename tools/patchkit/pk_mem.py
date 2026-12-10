@@ -6,7 +6,7 @@ The fit is the patchkit placement's own: the modules are applied to the stock `.
 allocation per region) and refused when they do not fit (exit 1, the placement's message). The numbers come from the
 plan it writes (`regions`: bytes used and capacity per region, `writes`: every placed object, table and hook tail), so
 no placement is reimplemented here. Modules pulled in by `requires` are listed too. Without modules the table shows
-the free regions of the port (ports/<device>-<firmware>.toml) and needs no firmware.
+the free regions of the port (ports/<device>-<firmware>/port.toml) and needs no firmware.
 
 Used bytes of a region are the placement's: the listed modules' bytes plus alignment padding and zero-initialised
 data (`other`). Nothing here is written under out/ except the plan of the applied image (a scratch directory).
@@ -25,6 +25,7 @@ from typing import Any
 from tools.firmware import config
 from tools.firmware import device as device_files
 from tools.patchkit import pk_device
+from tools.patchkit.port_files import load_head
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -36,8 +37,7 @@ DEFAULT_FIRMWARE = (
 
 def port_regions(device: str, firmware: str) -> dict[str, dict[str, Any]]:
     """name -> {cpu, start, end, size} of the port's regions; size is net of the excluded ranges."""
-    path = ROOT / "ports" / f"{device}-{firmware}.toml"
-    return regions_of(tomllib.loads(path.read_text()))
+    return regions_of(load_head(f"{device}-{firmware}", ROOT))
 
 
 def regions_of(port: dict[str, Any]) -> dict[str, dict[str, Any]]:

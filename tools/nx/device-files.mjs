@@ -24,7 +24,11 @@ const devices = (workspaceRoot) =>
         },
       ];
     });
-const globsOf = ({ stem, short }) => [`devices/${stem}.toml`, `devices/**/${stem}-*.toml`, `ports/${short}-*.toml`];
+const globsOf = ({ stem, short }) => [
+  `devices/${stem}.toml`,
+  `devices/**/${stem}-*.toml`,
+  `ports/${short}-*/**/*.toml`,
+];
 
 /** The names of the patch sets of all device files (`[patch_sets]`), sorted. */
 export const patchSetNames = (workspaceRoot = root) =>

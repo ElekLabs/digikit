@@ -192,11 +192,9 @@ const collectPacks = (root, projects, entries) => {
   const manifests = moduleManifests(root);
   const verdictKeys = new Set();
   for (const [dev, files] of inventory) {
-    const dir = `dist/modules/${dev}`;
-    const actual = readdirSync(join(root, dir), { recursive: true })
-      .filter((name) => /\.dk[ms]$/.test(name))
-      .map((name) => `${dir}/${name}`);
-    exactKeys(dir, new Set(files.keys()), new Set(actual));
+    // The declared pack outputs are the inventory. Other files in the directory (a fixture a device test packed
+    // for itself) are not build products; a declared output that is missing fails in fileBytes.
+    if (!files.size) throw new Error(`dist/modules/${dev}: no declared pack outputs`);
     const hashes = new Map([...files.keys()].map((path) => [path, sha(fileBytes(join(root, path)))]));
     for (const id of modules.filter((id) => packsFor(manifests, id, dev))) {
       const hash = hashes.get(primary.get(`${dev}/${id}`));

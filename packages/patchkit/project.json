@@ -108,11 +108,13 @@
         "{workspaceRoot}/packages/dksharc/src/rules_table.rs",
         "{workspaceRoot}/packages/dkheader/src/gen_limits.rs",
         "{workspaceRoot}/packages/dkupload/src/gen_proto.rs",
+        "{workspaceRoot}/packages/dkupload/src/gen_proto/*.rs",
         "{workspaceRoot}/packages/dk-session/src/gen_proto.ts",
+        "{workspaceRoot}/packages/dk-session/src/gen_proto/*.ts",
         "{workspaceRoot}/packages/workbench-core/src/gen_resources.ts",
         "{workspaceRoot}/packages/workbench-core/src/gen_resources.ts",
         "{workspaceRoot}/tools/device/dklog_kinds.py",
-        "{workspaceRoot}/tools/device/dkproto.py",
+        "{workspaceRoot}/tools/device/dkproto/*.py",
         "{workspaceRoot}/tools/nx/{check-gallery,module-manifests}.mjs",
         "{workspaceRoot}/packages/sharc-rig-kit/src/gallery-gaps.mjs",
         {
@@ -138,7 +140,7 @@
       "cache": true,
       "description": "The port file (role 2, docs/plans/port-file.md) of every committed port: dist/ports/<device>-<version>.dkport, from ports and ports/fw only (no firmware).",
       "inputs": [
-        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*.toml",
         {
           "dependentTasksOutputFiles": "**/*",
@@ -158,7 +160,7 @@
       "cache": true,
       "description": "The port file of the test image: dist/ports-test/<device>-<version>.dkport, as `ports` plus the hooks of the test fixture service (test/svc-test), whose site is a site that image modules patch. Only the test fixtures and the device tests of providers use it; a production port file lists none of them.",
       "inputs": [
-        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*.toml",
         {
           "dependentTasksOutputFiles": "**/*",

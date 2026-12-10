@@ -93,7 +93,7 @@ export const gateContext = (root, base, io = {}) => {
       changedEntries(file)
         .flatMap((e) => (Array.isArray(e?.devices) ? e.devices : []))
         .filter(uniq),
-    // A generated port file (`ports/<dev>-<version>.toml`): { users, wide } of the entries that differ from `base`
+    // A generated port file (a file of `ports/<dev>-<version>/`): { users, wide } of the entries that differ from `base`
     // (port-entries.mjs); undefined for any other file.
     portEntries: (file) => {
       if (!isGeneratedPort(file, globs)) return undefined;

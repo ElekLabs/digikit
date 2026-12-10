@@ -1,4 +1,4 @@
-// Which declarations a generated port file (`ports/<dev>-<version>.toml`, written by tools/patchkit/port_resolve.py) changed, and who uses them.
+// Which declarations a generated port file (a file of the folder `ports/<dev>-<version>/`, written by tools/patchkit/port_resolve.py) changed, and who uses them.
 // Every named entry of the file (`[[anchor]]`, `[[hook]]`, ...) comes from a declaration of the same name in `ports/fw/**.toml`. Who uses it is
 // read from the use index (port-uses.mjs: the objects, manifests and files that name it), never from the `users` of the declaration. A change in a
 // few entries selects their users, not every half of the device. A change outside the named entries (`[port]`, `[limits]`) or in an entry nothing

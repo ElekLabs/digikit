@@ -15,7 +15,7 @@
         "{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*",
         "{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*",
         "{workspaceRoot}/devices/**/*",
-        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/*-*/**/*.toml",
         "{workspaceRoot}/ports/fw/**/*",
         "{workspaceRoot}/sdk/sdk.toml",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*", { "externalDependencies": ["smol-toml"] }],

@@ -1,5 +1,5 @@
 import type { Device, Session } from '@digi/test-support';
-import { portDeclaration } from './runtime/device-data.ts';
+import { portHead } from './runtime/device-data.ts';
 
 export interface FreeRegion {
   name: string;
@@ -7,13 +7,13 @@ export interface FreeRegion {
   hi: number;
 }
 
-/** Free ColdFire regions of ports/<device>-<firmware>.toml: every `[[region]]` with
+/** Free ColdFire regions of ports/<device>-<firmware>/port.toml: every `[[region]]` with
  * `cpu = "cf"` (e.g. `cf.flash_cave`, `cf.expansion`), minus its `excludes` (`[lo, hi]` pairs).
  * `hi` is the file's `end`. */
 export function freeRegions(device: Device, firmware: string): FreeRegion[] {
   const file = `${device}-${firmware}.toml`;
   const out: FreeRegion[] = [];
-  for (const { name, cpu, start, end, excludes = [] } of portDeclaration(device, firmware).region ?? []) {
+  for (const { name, cpu, start, end, excludes = [] } of portHead(device, firmware).region ?? []) {
     if (cpu !== 'cf') continue;
     if (name === undefined || start === undefined || end === undefined) {
       throw new Error(`${file}: malformed region block`);
