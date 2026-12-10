@@ -2,7 +2,7 @@
 """Profile-guided optimisation for the coupled DN2 native desktop build.
 
 Trained profiles live in one store shared by every worktree of the clone, ``<git common dir>/pgo-profiles/<device>/<host-triple>/``
-(see :func:`store_dir`); experiment output (bench-*, ab-*, train logs, hash cache) stays under ``out/native/pgo/<device>/<host-triple>/``
+(see :func:`store_dir`); experiment output (train logs, hash cache, old bench-* and ab-* dirs) stays under ``out/native/pgo/<device>/<host-triple>/``
 of the worktree (ignored by git). The store holds:
 
     manifest.json          what the profile of the last main-tree training was trained from
@@ -13,7 +13,7 @@ of the worktree (ignored by git). The store holds:
     profiles/<sha>.profdata  merged profile, content addressed
     current.profdata       link to the newest profile
 
-The worktree state holds bench-<time>/ (copied binaries, logs, bench.tsv, summary.json) and the other experiment dirs.
+The worktree state holds the train logs, the hash cache and old experiment dirs that ``clean`` removes.
 
 The hosts (app, ``coupled-run``, ``digi-emud``) hold no generated core: the DSP hot loop (the generated blocks and
 interpreter of a device) runs in the core library that the host loads from the store. Training covers both: every
@@ -36,12 +36,13 @@ header ignores the PGO flags, so PGO and plain hosts and libraries work together
 stale) and the library crates are in its package list.
 
 Cargo target dirs come from tools/emulator/native_target.py. Host builds use the no-core dir
-(``out/native/target/nogen``): the benchmark control is the plain release build in the dir itself (shared with the
+(``out/native/target/nogen``): the plain release build in the dir itself (shared with the
 other hosts), the profile builds differ by RUSTFLAGS and use ``pgo-instrument/`` and ``pgo-use/`` (``pgo-use-<device>/``
 for the DT2 and ``both`` profiles) below it. No host build sets ``SHARC_GEN_DIR``.
 
-Commands: ``train``, ``clean [--dry-run] [--days N]``, ``check``, ``plan``, ``bench --pairs N``,
-``bench-bins A B --pairs N`` (two prebuilt workload test binaries).
+Commands: ``train``, ``clean [--dry-run] [--days N]``, ``check``, ``verify``, ``link-current``, ``coupled-build``,
+``build`` and ``run`` (a workload test binary of a generated core, used by tools/sharc_dev/sharc_circstats.py). Paired timing
+is tools/devtools/coupled_ab.py and sharc_cells.py.
 
 DT2 (``--device dt2`` on ``train``/``check``/``coupled-build``): the desktop app
 has no DT2 workload (its gate restores the DN2 ready snapshot), so the profile is
@@ -74,7 +75,7 @@ applies any profile, e.g. the DN2 one (a cross-device check)::
     uv run python -m tools.emulator.native_pgo check --device dt2
     uv run python -m tools.emulator.native_pgo coupled-build --device dt2 [--profile PATH] --variant NAME
 
-Two devices (``--device both`` on ``train``/``check``/``verify``/``plan``/``coupled-build``): the
+Two devices (``--device both`` on ``train``/``check``/``verify``/``coupled-build``): the
 desktop build runs an engine of each device (it loads both core libraries, ``DIGI_SHARC_CORE_LIB_DN2`` and
 ``DIGI_SHARC_CORE_LIB_DT2``, from the store) and has its own profile in ``<store>/both/<triple>/``. The DN2
 core is ``SHARC_GEN_DIR_DN2``, else ``SHARC_GEN_DIR``, else the one registered for the DN2 DSP image; the DT2 core is
@@ -117,7 +118,6 @@ import platform
 import re
 import shutil
 import stat
-import statistics
 import subprocess
 import sys
 import time
@@ -546,7 +546,7 @@ def profile_store_root() -> pathlib.Path:
 
 def store_dir(device: str = "dn2", triple: str = TRIPLE) -> pathlib.Path:
     """Where the profile of DEVICE lives: the owner of every path to a profile, its by-key record and manifest.json.
-    Experiment output (bench, train logs, hash cache) stays in the worktree's :func:`state_dir`."""
+    Experiment output (train logs, hash cache) stays in the worktree's :func:`state_dir`."""
     return profile_store_root() / device / triple
 
 
@@ -1841,28 +1841,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 1 if lines else 0
 
 
-def cmd_plan(args: argparse.Namespace) -> int:
-    environ = {
-        **os.environ,
-        "SHARC_FAST_REGIONS": fast_regions(),
-        "SHARC_FAST_FALLBACK_REGIONS": fallback_regions(),
-        "SHARC_BLOCKTRANS": blocktrans_roots(),
-    }
-    if args.device == BOTH:
-        gen, _gen2 = both_generated()
-        environ["SHARC_GEN_DIR"] = str(gen)
-    plan, notice = launch_plan(environ, args.device)
-    print(notice or "native PGO: not used")
-    if plan:
-        print(
-            json.dumps(
-                {"prefix": plan.prefix, "cargo_args": plan.cargo_args, "env": plan.env},
-                indent=2,
-            )
-        )
-    return 0 if plan else 1
-
-
 # --- DT2: instrumented coupled-run on the one-sample card -----------------------
 
 COUPLED_MANIFEST = "packages/emulator/coupled/Cargo.toml"
@@ -2492,197 +2470,6 @@ def cmd_coupled_build(args: argparse.Namespace) -> None:
         print("\n".join(lines) if lines else "crate hashes: ok")
 
 
-def median(values: list[float]) -> float:
-    return statistics.median(values)
-
-
-def cmd_bench(args: argparse.Namespace) -> None:
-    gen = generated_dir()
-    require_inputs(gen)
-    fast = fast_regions()
-    blocktrans = blocktrans_roots()
-    status, detail = check(gen, fast, blocktrans)
-    if status != "ok":
-        raise SystemExit(f"profile is not current: {status} {detail}; run train first")
-    state = state_dir()
-    out = state / ("bench-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
-    out.mkdir(parents=True)
-    t = time.monotonic()
-    control_src = build_tests(
-        native_target().target_dir(""), None, gen, out / "control-build.log"
-    )
-    print(f"control build {time.monotonic() - t:.1f} s", flush=True)
-    t = time.monotonic()
-    use_src = build_tests(
-        native_target().target_dir("", "pgo-use"),
-        profile_use_flags(detail),
-        gen,
-        out / "use-build.log",
-    )
-    print(f"profile-use build {time.monotonic() - t:.1f} s", flush=True)
-    binaries = {}
-    hashes = {}
-    for label, src in (("control", control_src), ("use", use_src)):
-        dst = out / f"{label}-{src.name}"
-        shutil.copy2(src, dst)
-        binaries[label] = (dst, src.parent)
-        hashes[label] = sha256_file(dst)
-        print(f"{label} binary sha256 {hashes[label]}")
-    paired_bench(
-        out,
-        binaries,
-        "control",
-        "use",
-        args.pairs,
-        {
-            "binary_sha256": hashes,
-            "profdata": detail,
-            "fallback_regions": fallback_regions(),
-            "fast_regions": fast,
-            "blocktrans": blocktrans,
-        },
-        {
-            "SHARC_FAST_REGIONS": fast,
-            "SHARC_FAST_FALLBACK_REGIONS": fallback_regions(),
-            "SHARC_BLOCKTRANS": blocktrans,
-        },
-    )
-
-
-def _label_env(
-    env: dict[str, str] | dict[str, dict[str, str]] | None, label: str
-) -> dict[str, str]:
-    """Extra env for one label: either shared, or a {label: env} map."""
-    if not env:
-        return {}
-    if label in env and isinstance(env[label], dict):
-        return env[label]  # type: ignore[return-value]
-    if all(isinstance(v, dict) for v in env.values()):
-        return {}
-    return env  # type: ignore[return-value]
-
-
-def paired_bench(
-    out: pathlib.Path,
-    binaries: dict[str, tuple[pathlib.Path, pathlib.Path]],
-    label_a: str,
-    label_b: str,
-    pairs: int,
-    extra: dict[str, object],
-    env: dict[str, str] | dict[str, dict[str, str]] | None = None,
-) -> None:
-    """Alternate A,B / B,A runs of the workload; write bench.tsv, summary.json."""
-    rows = []
-    with benchlock("exclusive", "pgo bench"):
-        for pair in range(1, pairs + 1):
-            order = [label_a, label_b] if pair % 2 else [label_b, label_a]
-            results = {}
-            for label in order:
-                dst, deps = binaries[label]
-                results[label] = run_workload(
-                    dst,
-                    out / f"run-{pair:02d}-{label}.log",
-                    {
-                        "DYLD_LIBRARY_PATH": str(deps),
-                        **_label_env(env, label),
-                    },
-                )
-            for label in (label_a, label_b):
-                r = results[label]
-                rows.append(
-                    (pair, label, r.elapsed, r.dsp_ns, r.frames, r.real, r.user, r.sys)
-                )
-            print(
-                f"pair {pair} order {','.join(order)}: ratio wall {results[label_b].elapsed / results[label_a].elapsed:.3f}",
-                flush=True,
-            )
-    with (out / "bench.tsv").open("w") as handle:
-        handle.write(
-            "pair\tlabel\telapsed_s\tworker_dsp_ns\tframes\treal_s\tuser_s\tsys_s\n"
-        )
-        for row in rows:
-            handle.write("\t".join(str(v) for v in row) + "\n")
-
-    def ratios(index: int | tuple[int, int]) -> list[float]:
-        def value(row: tuple[object, ...]) -> float:
-            if isinstance(index, tuple):
-                return float(row[index[0]]) + float(row[index[1]])  # type: ignore[arg-type]
-            return float(row[index])  # type: ignore[arg-type]
-
-        out_ratios = []
-        for pair in range(1, pairs + 1):
-            by = {row[1]: value(row) for row in rows if row[0] == pair}
-            out_ratios.append(by[label_b] / by[label_a])
-        return out_ratios
-
-    summary = {
-        "pairs": pairs,
-        "order": f"{label_a},{label_b} then {label_b},{label_a} alternating",
-        **extra,
-        f"median_ratio_{label_b}_over_{label_a}": {
-            "workload_wall": median(ratios(2)),
-            "worker_dsp": median(ratios(3)),
-            "user_plus_sys": median(ratios((6, 7))),
-        },
-        "ratios": {
-            "workload_wall": ratios(2),
-            "worker_dsp": ratios(3),
-            "user_plus_sys": ratios((6, 7)),
-        },
-        "rustc_vV": rustc_version(),
-    }
-    (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    print(f"pair  {label_a}_wall  {label_b}_wall  {label_a}_dsp_ns  {label_b}_dsp_ns")
-    for pair in range(1, pairs + 1):
-        c = next(r for r in rows if r[0] == pair and r[1] == label_a)
-        u = next(r for r in rows if r[0] == pair and r[1] == label_b)
-        print(f"{pair:>4}  {c[2]:>12.3f}  {u[2]:>8.3f}  {c[3]:>14}  {u[3]:>10}")
-    for name, value in summary[f"median_ratio_{label_b}_over_{label_a}"].items():  # type: ignore[attr-defined]
-        print(f"median {label_b}/{label_a} {name}: {value:.3f}")
-    print(f"results in {out}")
-
-
-def cmd_bench_bins(args: argparse.Namespace) -> None:
-    """Paired comparison of two prebuilt workload test binaries."""
-    gen = generated_dir()
-    require_inputs(gen)
-    state = state_dir()
-    out = state / ("bench-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
-    out.mkdir(parents=True)
-    labels = {"a": args.label_a, "b": args.label_b}
-    if labels["a"] == labels["b"]:
-        raise SystemExit("--label-a and --label-b must differ")
-    binaries = {}
-    hashes = {}
-    for key, source in (("a", args.a), ("b", args.b)):
-        src = pathlib.Path(source).resolve()
-        if not src.is_file():
-            raise SystemExit(f"not a file: {src}")
-        label = labels[key]
-        dst = out / f"{label}-{src.name}"
-        shutil.copy2(src, dst)
-        binaries[label] = (dst, src.parent)
-        hashes[label] = sha256_file(dst)
-        print(f"{label} binary sha256 {hashes[label]} ({src})")
-    env = {
-        labels["a"]: {"SHARC_FAST_REGIONS": args.fast_a, **parse_env(args.env_a)},
-        labels["b"]: {"SHARC_FAST_REGIONS": args.fast_b, **parse_env(args.env_b)},
-    }
-    paired_bench(
-        out,
-        binaries,
-        labels["a"],
-        labels["b"],
-        args.pairs,
-        {
-            "binary_sha256": hashes,
-            "sources": [args.a, args.b],
-            "env": env,
-        },
-        env,
-    )
-
-
 def parse_env(items: list[str]) -> dict[str, str]:
     out = {}
     for item in items:
@@ -2729,8 +2516,7 @@ CLEAN_DAYS = 14
 CLEAN_KEEP_BY_KEY = 4
 # Run :func:`clean_all` at the end of every ``train``.
 AUTO_CLEAN = True
-# Directories directly in a device state dir that no command reads back. ``bench-*`` and
-# ``train-N`` are written by bench and train, the others by older versions of this tool
+# Directories directly in a device state dir that no command reads back. ``train-N`` is written by train, ``bench-*`` and the others by older versions of this tool
 # (``target`` and ``instrument-target`` are old cargo target dirs).
 CLEAN_DIR_NAMES = re.compile(
     r"(bench-.*|ab-.*|control-target|raw-.*|train-\d+|target|instrument-target)\Z"
@@ -3086,10 +2872,6 @@ def main(argv: list[str] | None = None) -> int:
         help="point current.profdata in the state dir at the newest profile (none: remove it)",
     )
     link.add_argument("--device", choices=["dn2", "dt2", BOTH], default=BOTH)
-    plan = sub.add_parser("plan", help="show what the launcher would do")
-    plan.add_argument("--device", choices=["dn2", "dt2", BOTH], default="dn2")
-    bench = sub.add_parser("bench", help="paired control vs profile-use benchmark")
-    bench.add_argument("--pairs", type=int, default=5)
     build = sub.add_parser(
         "build", help="plain release workload test binary for a generated core"
     )
@@ -3102,28 +2884,6 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--log", required=True)
     run.add_argument("--deps", help="directory with the dylibs (default: the binary's)")
     run.add_argument("--env", action="append", default=[], metavar="KEY=VALUE")
-    bins = sub.add_parser(
-        "bench-bins", help="paired benchmark of two prebuilt workload test binaries"
-    )
-    bins.add_argument("a", help="baseline test binary")
-    bins.add_argument("b", help="test binary compared against it")
-    bins.add_argument("--pairs", type=int, default=5)
-    bins.add_argument("--label-a", default="a")
-    bins.add_argument("--label-b", default="b")
-    bins.add_argument(
-        "--fast-a", default="", help="SHARC_FAST_REGIONS for the baseline binary"
-    )
-    bins.add_argument(
-        "--fast-b", default="", help="SHARC_FAST_REGIONS for the compared binary"
-    )
-    for side in ("a", "b"):
-        bins.add_argument(
-            f"--env-{side}",
-            action="append",
-            default=[],
-            metavar="KEY=VALUE",
-            help=f"extra environment for the {side} binary (e.g. SHARC_FAST_AUTO=64,64)",
-        )
     args = parser.parse_args(argv)
     if args.command == "train":
         args.set_current = decide_set_current(
@@ -3145,12 +2905,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_clean(args)
     elif args.command == "coupled-build":
         cmd_coupled_build(args)
-    elif args.command == "bench":
-        cmd_bench(args)
     elif args.command == "build":
         cmd_build(args)
-    elif args.command == "bench-bins":
-        cmd_bench_bins(args)
     elif args.command == "check":
         if args.device == BOTH:
             return cmd_check_both()
@@ -3159,8 +2915,6 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_verify(args)
     elif args.command == "link-current":
         link_current(args.device)
-    else:
-        return cmd_plan(args)
     return 0
 
 
