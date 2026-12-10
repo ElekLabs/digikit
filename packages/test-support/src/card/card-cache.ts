@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadDevices } from '@digi/devices/node';
+import { acceptancePortFiles } from '@digi/devices/ports';
 import { cardCacheRoot, repoRoot, type Device } from '../index.ts';
 import { plusdriveBinary } from './card-store.ts';
 import { systemPackageFile } from './system-package.ts';
@@ -71,13 +73,16 @@ function canonical(value: unknown): string {
 /** Card cache inputs include the plusdrive binary, the system package, device data and firmware port data. */
 function toolIdentity(): { plusdrive: string; systemPackage: string; profiles: Record<string, string> } {
   const profiles: Record<string, string> = {};
-  for (const tree of ['devices', 'ports']) {
-    const dir = path.join(repoRoot(), tree);
-    for (const name of fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort())
-      if (name.endsWith('.toml') && (tree === 'devices' || !name.startsWith(`bindings${path.sep}`))) {
-        profiles[path.join(tree, name)] = fileSha(path.join(dir, name));
-      }
-  }
+  const root = repoRoot();
+  const files = [
+    ...fs
+      .readdirSync(path.join(root, 'devices'))
+      .filter((n) => n.endsWith('.toml'))
+      .sort()
+      .map((n) => `devices/${n}`),
+    ...acceptancePortFiles(loadDevices(path.join(root, 'devices')), root),
+  ];
+  for (const name of files) profiles[name] = fileSha(path.join(root, name));
   // the package every card carries: a changed package re-keys every card, so no snapshot of the old one is found
   const pkg = systemPackageFile();
   return {

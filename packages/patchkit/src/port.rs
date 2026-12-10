@@ -118,6 +118,21 @@ impl Port {
         let mut p: Port = toml::from_str(text)?;
         p.anchor.sort_by(|a, b| a.name.cmp(&b.name));
         p.hook.sort_by(|a, b| a.name.cmp(&b.name));
+        // two entries of one name would make a lookup depend on the file order
+        if let Some(w) = p.anchor.windows(2).find(|w| w[0].name == w[1].name) {
+            return Err(err!(
+                "port {}: anchor `{}` is declared twice",
+                p.port.version,
+                w[0].name
+            ));
+        }
+        if let Some(w) = p.hook.windows(2).find(|w| w[0].name == w[1].name) {
+            return Err(err!(
+                "port {}: hook `{}` is declared twice",
+                p.port.version,
+                w[0].name
+            ));
+        }
         if p.port.dsp_sha256.as_deref().is_some_and(|h| !h.is_empty()) {
             // the field defaults to 0, which would make every DSP image "too big": a port with a DSP has to say its limits
             let raw: toml::Value = toml::from_str(text)?;
@@ -280,18 +295,90 @@ fn concern_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) -> Re
     Ok(())
 }
 
-/// The text of the port folder `dir`: `port.toml` and then every concern file, joined into one TOML document (what `Port::parse` reads).
+/// The files of the port folder `dir`: `port.toml` first, then every concern file in path order. A folder with no `port.toml` is an error.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn port_text(dir: &std::path::Path) -> Result<String> {
+pub fn port_file_paths(dir: &std::path::Path) -> Result<Vec<std::path::PathBuf>> {
+    let head = dir.join(PORT_FILE);
+    if !head.is_file() {
+        return Err(err!(
+            "port {}: {} is missing",
+            port_name(dir),
+            head.display()
+        ));
+    }
     let mut paths = vec![];
     concern_files(dir, &mut paths)?;
-    let mut text = std::fs::read_to_string(dir.join(PORT_FILE))
-        .map_err(|e| err!("{}: {e}", dir.join(PORT_FILE).display()))?;
-    for p in paths.iter().filter(|p| **p != dir.join(PORT_FILE)) {
-        text.push('\n');
-        text.push_str(&std::fs::read_to_string(p).map_err(|e| err!("{}: {e}", p.display()))?);
+    paths.retain(|p| *p != head);
+    paths.insert(0, head);
+    Ok(paths)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn port_name(dir: &std::path::Path) -> String {
+    dir.file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+}
+
+/// One concern file (`usb`, `dsp/fx`) of the port folder `dir`. A missing file is an error naming the port and the file.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn concern_text(dir: &std::path::Path, concern: &str) -> Result<String> {
+    concern_text_opt(dir, concern)?
+        .ok_or_else(|| err!("port {}: {concern}.toml is missing", port_name(dir)))
+}
+
+/// One concern file of the port folder `dir`, or `None` when the port has none: for a caller that says it allows the absence.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn concern_text_opt(dir: &std::path::Path, concern: &str) -> Result<Option<String>> {
+    let p = dir.join(format!("{concern}.toml"));
+    if !p.is_file() {
+        return Ok(None);
+    }
+    std::fs::read_to_string(&p)
+        .map(Some)
+        .map_err(|e| err!("{}: {e}", p.display()))
+}
+
+/// The text of the port folder `dir`: `port.toml` and then every concern file, joined into one TOML document (what `Port::parse` reads). The same anchor
+/// or hook in two files is an error naming both.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn port_text(dir: &std::path::Path) -> Result<String> {
+    let mut seen: std::collections::HashMap<(&'static str, String), String> = Default::default();
+    let mut text = String::new();
+    for p in port_file_paths(dir)? {
+        let t = std::fs::read_to_string(&p).map_err(|e| err!("{}: {e}", p.display()))?;
+        let rel = p.strip_prefix(dir).unwrap_or(&p).display().to_string();
+        let doc: toml::Table = t.parse().map_err(|e| err!("{}: {e}", p.display()))?;
+        for kind in ["anchor", "hook"] {
+            let names = doc
+                .get(kind)
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten();
+            for name in names.filter_map(|e| e.get("name")?.as_str()) {
+                if let Some(first) = seen.insert((kind, name.to_string()), rel.clone()) {
+                    return Err(err!(
+                        "port {}: {kind} `{name}` is declared in {first} and in {rel}",
+                        port_name(dir)
+                    ));
+                }
+            }
+        }
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&t);
     }
     Ok(text)
+}
+
+/// The ports of `ports/` (`dir`): its folders that hold a `port.toml`, in name order. `ports/fw` and `ports/bindings` are no port.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn port_dirs(dir: &std::path::Path) -> Result<Vec<std::path::PathBuf>> {
+    let rd = std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
+    let mut paths: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+    paths.sort();
+    paths.retain(|p| p.join(PORT_FILE).is_file());
+    Ok(paths)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -306,14 +393,9 @@ impl Port {
 impl Registry {
     /// Every port of `ports/`: its folders that hold a `port.toml`, in name order.
     pub fn from_dir(dir: &std::path::Path) -> Result<Registry> {
-        let rd = std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
-        let mut paths: Vec<_> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
-        paths.sort();
         let mut texts = vec![];
-        for p in paths {
-            if p.join(PORT_FILE).is_file() {
-                texts.push(port_text(&p)?);
-            }
+        for p in port_dirs(dir)? {
+            texts.push(port_text(&p)?);
         }
         Registry::from_texts(texts.iter().map(|s| s.as_str()))
     }
@@ -321,6 +403,49 @@ impl Registry {
 
 #[cfg(test)]
 mod tests {
+    /// A scratch port folder with the given files (`port.toml` is given too).
+    fn scratch(tag: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("patchkit-port-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (rel, text) in files {
+            let f = dir.join(rel);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, text).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn a_missing_concern_file_is_an_error_naming_the_port_and_the_file_unless_the_caller_allows_it()
+    {
+        let dir = scratch(
+            "missing",
+            &[("port.toml", "[port]\n"), ("usb.toml", "x = 1\n")],
+        );
+        assert!(super::concern_text(&dir, "usb").is_ok());
+        let e = super::concern_text(&dir, "dsp/fx").unwrap_err().0;
+        assert!(
+            e.contains("dsp/fx.toml is missing") && e.contains("patchkit-port-missing"),
+            "{e}"
+        );
+        assert_eq!(super::concern_text_opt(&dir, "dsp/fx").unwrap(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_same_anchor_in_two_files_of_a_port_is_an_error_naming_both() {
+        let a = "[[anchor]]\nname = \"cf.usb.value.a\"\naddr = 1\n";
+        let dir = scratch(
+            "dup",
+            &[("port.toml", "[port]\n"), ("usb.toml", a), ("main.toml", a)],
+        );
+        let e = super::port_text(&dir).unwrap_err().0;
+        assert!(
+            e.contains("anchor `cf.usb.value.a` is declared in main.toml and in usb.toml"),
+            "{e}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn committed_ports() -> Registry {
         Registry::from_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ports"))

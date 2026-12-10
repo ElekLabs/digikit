@@ -120,14 +120,9 @@ pub fn cache_key(
         part(&f.to_string_lossy(), &text);
     }
     // a port is a folder: its files joined as `Port::from_dir` reads them
-    let ports = root.join("ports");
-    let mut dirs: Vec<PathBuf> = std::fs::read_dir(&ports)
-        .map_err(|e| format!("runtime: {}: {e}", ports.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.join(patchkit::port::PORT_FILE).is_file())
-        .collect();
-    dirs.sort();
-    for d in dirs {
+    for d in
+        patchkit::port::port_dirs(&root.join("ports")).map_err(|e| format!("runtime: {}", e.0))?
+    {
         let text = patchkit::port::port_text(&d)
             .map_err(|e| format!("runtime: {}: {}", d.display(), e.0))?;
         part(&d.to_string_lossy(), text.as_bytes());
