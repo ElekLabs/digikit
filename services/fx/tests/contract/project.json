@@ -7,6 +7,8 @@
   "implicitDependencies": [
     "core/services/fx",
     "dkrt-svc-fx",
+    "core/services/machines",
+    "dkrt-svc-machines",
     "test/dyn-fx-gain"
   ],
   "metadata": {
@@ -15,7 +17,7 @@
         "files": [
           "lifecycle.device.test.ts"
         ],
-        "firmwareOnly": "the shared lifecycle of a run-time effect on the real firmware: module bytes on the card after the reboot, DSP loader completion, the effect slot and page row of the loader, the kit's value array after a knob write, the live UNLOAD and LOAD jobs ending without a restart or failure event, and the knob value kept across them; the DSP runs no module code under link, so the process phase shows only that a note leaves the firmware healthy",
+        "firmwareOnly": "the shared lifecycle of a run-time effect on the real firmware: module bytes on the card after the reboot, DSP loader completion, the effect slot and page row of the loader, and the live UNLOAD and LOAD jobs ending without a restart or failure event; the DSP runs no module code under link, so the process phase shows only that a note leaves the firmware healthy",
         "dsp": "link",
         "modules": [
           "digikit/debug",

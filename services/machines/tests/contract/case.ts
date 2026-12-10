@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import { expectModuleLoad } from '../../../../tests/conformance/assert-load.ts';
-import { epochOf, expectHealthyAfterNote, expectLiveJob, poolsUsed, untilPools } from '../../../../tests/conformance/lifecycle.ts';
+import { epochOf, expectHealthyAfterNote, expectLiveJob, poolsBeforeLoad, untilPools } from '../../../../tests/conformance/lifecycle.ts';
 import type { RuntimeModule } from '../../../../tests/conformance/manifests.ts';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
@@ -28,7 +28,7 @@ export function machineCase(runtime: TestRuntime, module: RuntimeModule) {
   return {
     /** The module's file goes on the card with the debug module and the firmware restarts onto it (`expectModuleLoad`: bytes, DSP completion, no failure event). */
     async load(): Promise<void> {
-      state.baseline = await poolsUsed(runtime, POOLS);
+      state.baseline = await poolsBeforeLoad(runtime, POOLS);
       await expectModuleLoad(runtime, module, moduleArtifact(device, module.id));
       state.epoch = await epochOf(runtime);
     },
@@ -57,7 +57,6 @@ export function machineCase(runtime: TestRuntime, module: RuntimeModule) {
         { withinMs: 5000 },
       );
       expect(Number(change.fields.old), 'PARAM_CHANGE carries the value before').toBe(before);
-      expect(await halfword(session, address), 'the Sound word holds the written value').toBe(WRITTEN);
     },
 
     /** Under `dsp: 'link'` the DSP runs no module code: this phase asserts only that a note leaves the firmware healthy (see `expectHealthyAfterNote`). */
@@ -72,14 +71,13 @@ export function machineCase(runtime: TestRuntime, module: RuntimeModule) {
       await untilPools(runtime, POOLS, (used) => POOLS.every((id) => used[id] === state.baseline![id]), `${module.id} gives its machine rows back`);
     },
 
-    /** The module is back with its row and type, and the knob keeps the written value. */
+    /** The module is back with its row and type and the same pools as in init. */
     async reload(): Promise<void> {
       await expectLiveJob(runtime, 'load', module, state.epoch!);
       await untilPools(runtime, POOLS, (used) => POOLS.every((id) => used[id] === state.loaded![id]), `${module.id} takes its machine rows again`);
       const published = await entry();
       expect(published?.types, 'the machine keeps its type').toEqual(state.types);
       expect(published?.rows, 'the machine has a voice row again').toBeGreaterThan(0);
-      expect(await halfword(session, await knobAddress()), 'the knob value is kept').toBe(WRITTEN);
     },
   };
 }

@@ -1,7 +1,7 @@
 import { poolOf } from '@digi/dk-session';
 import { pollUntil } from '@digi/test-support';
 import { commitNameHash } from '@digi/test-support/commit-records';
-import { expect } from 'vitest';
+import { expect, test } from 'vitest';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
@@ -37,20 +37,57 @@ export async function expectLiveJob(runtime: TestRuntime, op: 'unload' | 'load',
   await session.expectNoFault(`${op} of ${module.id}`);
 }
 
-/** The capacity pools `ids` in use now, by id. A pool whose service has not started yet is not reported: it counts 0 (the first machine's load starts the machines service, so the baseline before it reads 0). */
-export async function poolsUsed(runtime: TestRuntime, ids: readonly string[]): Promise<Record<string, number>> {
+/** The capacity pools `ids` in use now, by id, undefined for a pool the capacity read does not list: a renamed or mistyped id must fail loud, not read 0. */
+async function poolsReported(runtime: TestRuntime, ids: readonly string[]): Promise<Record<string, number | undefined>> {
   const caps = await runtime.dk.capacity();
-  return Object.fromEntries(ids.map((id) => [id, poolOf(caps, id)?.used ?? 0]));
+  return Object.fromEntries(ids.map((id) => [id, poolOf(caps, id)?.used]));
 }
 
-/** Waits (emulated time) until the pools `ids` satisfy `done`, and returns them: a job's rows reach the pool counts when the firmware commits them, after the job's own end. */
+/** The pools before the module's load: a pool whose service has not started yet is not reported and counts 0 (the first machine's load starts the machines service). Only this baseline treats absence as 0. */
+export async function poolsBeforeLoad(runtime: TestRuntime, ids: readonly string[]): Promise<Record<string, number>> {
+  const reported = await poolsReported(runtime, ids);
+  return Object.fromEntries(ids.map((id) => [id, reported[id] ?? 0]));
+}
+
+/** Waits (emulated time) until every pool of `ids` is reported and satisfies `done`, and returns them: a job's rows reach the pool counts when the firmware commits them, after the job's own end. From `init` on the service runs, so a pool missing from the capacity read (a mistyped id) never completes and times out. */
 export async function untilPools(
   runtime: TestRuntime,
   ids: readonly string[],
   done: (used: Record<string, number>) => boolean,
   message: string,
 ): Promise<Record<string, number>> {
-  return pollUntil(runtime.clock, () => poolsUsed(runtime, ids), done, { withinMs: 5000, message });
+  const present = (used: Record<string, number | undefined>): used is Record<string, number> => ids.every((id) => used[id] !== undefined);
+  const used = await pollUntil(runtime.clock, () => poolsReported(runtime, ids), (u) => present(u) && done(u), {
+    withinMs: 5000,
+    message: `${message} (pools ${ids.join(', ')} all reported)`,
+  });
+  if (!present(used)) throw new Error(`pools missing from the capacity read: ${ids.filter((id) => used[id] === undefined).join(', ')}`);
+  return used;
+}
+
+/**
+ * The phases of a lifecycle suite as one sequence: each phase is its own test, but after the first failure the rest skip (they would only fail on the missing state of the one that
+ * failed and hide its cause). `phases` builds the surface's phase functions on the booted runtime, once.
+ */
+export function sequentialPhases<P extends Record<string, () => Promise<void>>>(
+  runtime: () => Promise<TestRuntime>,
+  build: (runtime: TestRuntime) => P,
+  names: readonly (readonly [string, keyof P])[],
+): void {
+  let phases: P | undefined;
+  let failed: string | undefined;
+  for (const [title, key] of names) {
+    test(title, async (ctx) => {
+      if (failed) ctx.skip(`an earlier phase failed: ${failed}`);
+      try {
+        phases ??= build(await runtime());
+        await phases[key]!();
+      } catch (e) {
+        failed = title;
+        throw e;
+      }
+    });
+  }
 }
 
 /**
