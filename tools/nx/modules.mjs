@@ -269,7 +269,7 @@ export const createNodesV2 = [
       if (rig) targets[DSP_CONFORMANCE] = rig.target;
       if (uploadable) {
         targets['test-conformance-all'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
-        // core/runtime-fixture-tests exercises the shared loader for machines and effects. A change to either
+        // The machines and fx contract suites (machines-contract-tests, fx-contract-tests) exercise the shared loader for machines and effects. A change to either
         // module's private pack inputs schedules its own emulator conformance task.
         targets['test-conformance'] =
           (m.type === 'machine' || m.type === 'fx') && m.dynamic === true && m.category !== 'core'

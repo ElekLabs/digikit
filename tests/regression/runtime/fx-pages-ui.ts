@@ -4,7 +4,7 @@ import type { TestRuntime } from '../test-runtime.ts';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
 import { bounded, rpc } from './guest-access.ts';
 import { shot, type FxProfile } from './fx-session.ts';
-import { halfword } from './fx-track-ui.ts';
+import { halfword, pokeHalfword } from './fx-track-ui.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
 import { hasServiceSymbols, symbolsOf } from './service-symbols.ts';
 
@@ -40,17 +40,7 @@ export function pageKit(rt: Rt, profile: FxProfile, row = 0) {
       );
     },
     async poke(index: number, value: number) {
-      const base = await address(index);
-      for (let i = 0; i < 2; i++) {
-        const at = base + i;
-        const shift = 8 * (3 - (at % 4));
-        const old = await word(session, wordBase(at));
-        const byte = (value >>> (8 * (1 - i))) & 0xff;
-        await rpc(session, 'mem.cf.poke', {
-          addr: wordBase(at),
-          value: ((old & ~(0xff << shift)) | (byte << shift)) >>> 0,
-        });
-      }
+      await pokeHalfword(session, await address(index), value);
     },
     async setRaw(enc: string, knob: number, target: number) {
       for (let attempt = 0; attempt < 120; attempt++) {

@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "machines-contract-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/services/machines",
+    "test/sine",
+    "test/dyn-dn2"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "lifecycle.device.test.ts"
+        ],
+        "firmwareOnly": "the shared lifecycle of a run-time machine on the real firmware: module bytes on the card after the reboot, DSP loader completion, the voice row, type and capacity pools of the loader, the Sound word and the debug module's PARAM_CHANGE for a knob write, the live UNLOAD and LOAD jobs ending without a restart or failure event, and the knob value kept across them; the DSP runs no module code under link, so the process phase shows only that a note leaves the firmware healthy",
+        "dsp": "link",
+        "modules": [
+          "digikit/debug",
+          "test/sine",
+          "test/dyn-dn2",
+          "core/services/machines"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (the log, the events and PARAM_CHANGE the test waits on); its own behaviour is not asserted here"
+          }
+        ]
+      }
+    ]
+  }
+}
