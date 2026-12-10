@@ -117,7 +117,7 @@ const POST_BLOCKS = 300;
 async function expectReloadLive(rt: TestRuntime): Promise<void> {
   setPaths(rt);
   const artifacts = liveArtifacts(rt.session, 'reload-live');
-  await cliInstall(rt.session, 'test/lfo-shape', artifacts, 300_000, [DEBUG_MODULE, 'test/sine']);
+  await cliInstall(rt.session, 'test/lfo-shape', artifacts, [DEBUG_MODULE, 'test/sine']);
   const plan = await prepareRuntimePlan(rt.session, artifacts, ['DKRT_BOOT', 'ui_machine_view_info']);
   const epoch = await epochOf(rt);
   const before = await moduleRows(rt);
@@ -244,7 +244,7 @@ async function expectReloadPitchSoak(rt: TestRuntime): Promise<void> {
     packModuleVariant({ moduleDir: 'tests/fixtures/modules/sine', id: 'test/sine', device, edits, out: path.join(artifacts, `${name}.dkm`) });
   // both builds go through the same pack, so the only difference is the constant
   const builds = [fs.readFileSync(await build('sine-base', [])), fs.readFileSync(await build('sine-octave', [SINE_OCTAVE_UP]))];
-  await cliInstall(rt.session, 'test/sine', artifacts, 300_000, [DEBUG_MODULE]);
+  await cliInstall(rt.session, 'test/sine', artifacts, [DEBUG_MODULE]);
   const plan = await prepareRuntimePlan(rt.session, artifacts, ['DKRT_BOOT', 'ui_machine_view_info']);
   const epoch = await epochOf(rt);
   const sine = (await moduleRows(rt)).find((m) => m.name === 'test/sine')!;

@@ -64,9 +64,12 @@ impl Engine {
         due
     }
 
-    /// Whether the run loop should advance the guest by a chunk now (`card_or_boot`: a worker thread has the floor).
+    /// Whether the run loop should advance the guest by a chunk now (`card_or_boot`: a worker thread has the floor; a sleeping idle gate
+    /// stops the guest the way a pause does).
     pub fn wants_chunk(&self, card_or_boot: bool) -> bool {
-        self.runtime.is_some() && (self.job.is_some() || (self.mode == Mode::Free && !card_or_boot))
+        self.runtime.is_some()
+            && (self.job.is_some()
+                || (self.mode == Mode::Free && !card_or_boot && !self.idle.asleep()))
     }
 
     /// Whether free running should wait for a command instead of stepping: the audio queue is at its target, or (no audio) the guest is

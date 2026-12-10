@@ -41,10 +41,16 @@ export const cardBuilderSources = (base = '.') => {
 export const workspaceFile = (file) => `{workspaceRoot}/${file}`;
 const DEVICE_FILE = { file: 'devices/**/*.toml' };
 const SHARED_READS = [
-  // tests/regression/runtime/device-data.ts and card-cache.ts read the profiles and the firmware ports
+  // tests/regression/runtime/device-data.ts and card-cache.ts read the profiles and the generated port files
   DEVICE_FILE,
   { file: 'ports/*.toml' },
-  { file: 'ports/fw/**/*.toml' },
+  // The firmware declarations (ports/fw) are read at run time by two test helpers (one file each) and by the Python tools a record lists
+  // in `sources` (pk_services.py runs `patchkit port build`: `python`). The patchkit commands the tests run live (pack, synth-dkm, apply, ...)
+  // read only ports/*.toml (`live: false`: patchkit live is no reason), the daemon never reads them (test_emud_key.py), and the built bytes
+  // carry their effect: a comment or `users` edit moves no other test's key.
+  { file: 'ports/fw/**/*.toml', readers: [], python: true, live: false },
+  { file: 'ports/fw/menu.toml', readers: ['packages/test-support/src/boot-window.ts'], live: false },
+  { file: 'ports/fw/window.toml', readers: ['tests/regression/runtime/choice-window.ts'], live: false },
   // the manifests of the core modules: `patchkit apply` reads them with the objects (the image, plan and address map in
   // dist/bytes/images-<device>.sha256 carry the effect); only the memaudit helper reads them itself
   { file: '{runtime,services}/**/module.toml', readers: ['tests/regression/runtime/memaudit-kit.ts'] },
@@ -88,11 +94,17 @@ export const narrowBytes = (recs) => [
   'dist/bytes/images-{device}-roots.sha256',
   ...[...new Set(recs.flatMap(patchSetsOf))].sort().map((set) => `dist/bytes/images-{device}-set-${set}.sha256`),
 ];
-const sharedReads = (imports = null, patchkitLive = false, split = false) => {
+// `python`: the record lists Python tools in `sources`. A shared read with `readers` is an input of a key whose import closure holds a
+// reader, of a key that runs patchkit live (unless the read has `live: false`) and, with `python: true`, of a key that runs Python tools.
+const sharedReads = (imports = null, patchkitLive = false, split = false, python = false) => {
   const files = SHARED_READS.flatMap((read) => (split && read === DEVICE_FILE ? splitDeviceReads() : [read]))
     .filter(
-      ({ readers }) =>
-        !imports || !readers || patchkitLive || readers.some((reader) => imports.includes(workspaceFile(reader))),
+      ({ readers, python: byPython, live }) =>
+        !imports ||
+        !readers ||
+        (patchkitLive && live !== false) ||
+        (python && byPython) ||
+        readers.some((reader) => imports.includes(workspaceFile(reader))),
     )
     .map(({ file }) => workspaceFile(file));
   // devices without a cell are no input, unless the test loads the whole registry (packages/devices node.ts reads every file)
@@ -202,8 +214,8 @@ export const PATCHKIT_WASM_USERS = [
   'packages/test-support/src/module-path.ts',
 ].map((file) => `{workspaceRoot}/${file}`);
 
-export const mergeDeviceInputs = (imports, patchkitLive) => [
-  ...sharedReads(imports, patchkitLive),
+export const mergeDeviceInputs = (imports, patchkitLive, python = false) => [
+  ...sharedReads(imports, patchkitLive, false, python),
   ...TEST_READS,
   ...MERGE_OUTPUTS,
   ...(patchkitLive ? outputFiles([PATCHKIT_TEST_KEY]) : []),
@@ -471,7 +483,7 @@ export const deviceInputs = (
       ? [
           ...DEVICE_COMMON,
           // device and port data (and, for a patchkit-live test, the core manifests patchkit reads)
-          ...sharedReads(imports, patchkitLive, !patchkitLive),
+          ...sharedReads(imports, patchkitLive, !patchkitLive, seeds.length > 0),
           // a half reads the files of its own device; a test that loads the whole registry (node.ts) reads them all
           ...(imports?.includes(NODE_REGISTRY) ? [] : [OTHER_DEVICE_FILES]),
           ...TEST_READS,
@@ -523,7 +535,7 @@ export const deviceInputs = (
         ]
       : [
           // merge key: the image bytes and the daemon key instead of the binaries
-          ...(opts.merge ? mergeDeviceInputs(imports, patchkitLive) : DEVICE_INPUTS),
+          ...(opts.merge ? mergeDeviceInputs(imports, patchkitLive, seeds.length > 0) : DEVICE_INPUTS),
           // an explicit fixture image is built from the sources of its modules at run time
           ...(imageInput ? [imageInput] : []),
         ]),

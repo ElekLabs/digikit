@@ -2784,6 +2784,28 @@ mark = "D"
 rule = "fw/project:cf_literal"
 
 [[anchor]]
+name = "cf.project.value.transport_word.first"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5a994
+src = 0x400d855e
+len = 4
+sha256 = "0652433788270e82c0a0f11e4be8a9ba916540881f58db81f274161d6f7af5c3"
+mark = "D"
+rule = "fw/project:cf_literal"
+
+[[anchor]]
+name = "cf.project.value.transport_word.second"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5a918
+src = 0x400d8564
+len = 4
+sha256 = "e5cee261a79fdec9a0e1a8e72262939855526ddd5234fb52757be58121b81d67"
+mark = "D"
+rule = "fw/project:cf_literal"
+
+[[anchor]]
 name = "cf.rtos.fn.create_main"
 cpu = "cf"
 kind = "data"

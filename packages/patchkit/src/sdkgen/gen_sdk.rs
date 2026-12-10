@@ -1,0 +1,179 @@
+//! `runtime/core/sdk/src/gen_sdk.rs` and the files of `gen_sdk/`: one file for each concept of `sdk/sdk.toml` that the runtime's SDK crate holds.
+//! The barrel holds the `mod` lines and the exports only.
+
+mod api;
+mod optional;
+
+use super::*;
+
+/// The folder of the generated modules, relative to the repository root.
+const DIR: &str = "runtime/core/sdk/src/gen_sdk";
+
+/// One generated file of the folder: the header comment, the module doc (`//!`, when there is one) and the body.
+fn file(name: &str, doc: &str, body: String) -> (String, String) {
+    let mut s = format!("// {HEADER}\n\n");
+    if !doc.is_empty() {
+        let _ = writeln!(s, "//! {doc}\n");
+    }
+    s.push_str(&body);
+    (format!("{DIR}/{name}.rs"), s)
+}
+
+/// The generated Rust files of the SDK crate: the barrel `gen_sdk.rs` and one file for each concept (path relative to the repository root, text).
+pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
+    let mut out = vec![
+        file("runtime_version", "", runtime_version(sdk)),
+        file("logk", "", logk(sdk)),
+        file(
+            "limits",
+            "Format and table limits (`[limits.max]` and `DK_PAGE_KNOBS`): array sizes of the runtime.",
+            limits(sdk),
+        ),
+        file(
+            "records",
+            "The record kinds of the `register` section and the resources of `uses` (`[records]`).",
+            records_consts(sdk, ""),
+        ),
+        file(
+            "keys",
+            "The logical keys (`[keys] order`), numbered as `dk_key` of <dk/gen/keys.h> is: `NONE` is 0, the names follow from 1.",
+            keys(sdk),
+        ),
+        file(
+            "sample_pool",
+            "The sample pool layout (`[sample]`): entries, word offsets of an entry and of a control set.",
+            sample_pool(sdk),
+        ),
+        file(
+            "settings",
+            "The settings record (`[settings]`): the area of one copy, the key and value limits and the keys by owner.",
+            settings(sdk),
+        ),
+        file("proto", "", proto_consts(sdk, "", "i32")),
+        file("load", "", load(sdk)),
+        file("optional", "", optional::source(sdk)?),
+    ];
+    out.extend(api::files(sdk)?);
+    out.push((
+        format!("{DIR}.rs"),
+        format!(
+            "// {HEADER}\n\npub mod api;\npub mod keys;\npub mod limits;\npub mod load;\npub mod logk;\nmod optional;\npub mod proto;\npub mod records;\nmod runtime_version;\npub mod sample_pool;\npub mod settings;\n\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n"
+        ),
+    ));
+    Ok(out)
+}
+
+/// The version of the runtime's contract (`[runtime] version`).
+fn runtime_version(sdk: &Sdk) -> String {
+    let rv = runtime_parts(sdk).expect("parse checked the runtime version");
+    format!(
+        "// {}.{}.{}\npub const RUNTIME_VERSION: u32 = {:#08x};\n",
+        rv.0,
+        rv.1,
+        rv.2,
+        pack_runtime(rv)
+    )
+}
+
+/// The log kinds, flags and levels (`[log]`).
+fn logk(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for k in &sdk.log.kind {
+        let _ = writeln!(s, "pub const {}: u16 = {};", k.name, k.id);
+    }
+    let mut consts: Vec<(&String, &u32)> = sdk.log.consts.iter().collect();
+    consts.sort_by_key(|(n, v)| (**v, (*n).clone()));
+    for (n, v) in consts {
+        let _ = writeln!(s, "pub const {n}: u32 = {v};");
+    }
+    let l = &sdk.log;
+    for (n, v) in [
+        ("F_ERROR", l.f_error),
+        ("F_KEEP", l.f_keep),
+        ("LEVEL_SHIFT", l.level_shift),
+        ("LEVEL_MASK", l.level_mask),
+        ("SOURCE_SHIFT", l.source_shift),
+        ("SOURCE_MASK", l.source_mask),
+    ] {
+        let _ = writeln!(s, "pub const {n}: u16 = {v};");
+    }
+    for (i, n) in LEVELS.iter().enumerate() {
+        let _ = writeln!(s, "pub const L_{}: u16 = {i};", n.to_uppercase());
+    }
+    s
+}
+
+/// The array sizes of `[limits.max]` and `DK_PAGE_KNOBS`.
+fn limits(sdk: &Sdk) -> String {
+    let m = &sdk.limits.max;
+    let mut s = String::new();
+    for (n, v) in [
+        ("MAP_N", m.map_entries),
+        ("MACHINE_TYPES", m.machine_types),
+        ("MACHINE_PAGES", m.machine_pages),
+        ("SHORTCUT_BINDINGS", m.shortcut_bindings),
+        ("LFO_WAVES", m.lfo_waves),
+        ("MACHINE_ROWS", m.machine_rows),
+        ("PARAM_ROWS", m.param_rows),
+        ("PAGE_ROWS", m.page_rows),
+        ("STAGE_BYTES", m.stage_bytes),
+    ] {
+        let _ = writeln!(s, "pub const {n}: usize = {v};");
+    }
+    let _ = writeln!(s, "pub const PAGE_KNOBS: usize = {};", page_knobs_of(sdk));
+    s
+}
+
+/// The logical key numbers (`[keys] order`).
+fn keys(sdk: &Sdk) -> String {
+    let mut s = String::from("pub const NONE: u32 = 0;\n");
+    for (i, n) in sdk.keys.order.iter().enumerate() {
+        let _ = writeln!(s, "pub const {n}: u32 = {};", i + 1);
+    }
+    s
+}
+
+/// The sample pool layout (`[sample]`): word offsets of `dk_sample_pool_entry` and of one control set.
+fn sample_pool(sdk: &Sdk) -> String {
+    let m = &sdk.sample;
+    let mut s = String::new();
+    let _ = writeln!(s, "pub const ENTRIES: usize = {};", m.pool_entries);
+    let _ = writeln!(s, "pub const ENTRY_WORDS: usize = {};", m.pool_entry.len());
+    for (i, f) in m.pool_entry.iter().enumerate() {
+        let _ = writeln!(s, "pub const W_{}: usize = {i};", f.to_uppercase());
+    }
+    for (i, f) in m.pool_ctl.iter().enumerate() {
+        let _ = writeln!(s, "pub const CTL_{}: usize = {i};", f.to_uppercase());
+    }
+    let _ = writeln!(s, "pub const CTL_WORDS: usize = {};", m.pool_ctl_words);
+    s
+}
+
+/// The settings record's constants (`[settings]`).
+fn settings(sdk: &Sdk) -> String {
+    let st = &sdk.settings;
+    let mut s = String::new();
+    let _ = writeln!(s, "pub const SECTORS: u32 = {};", st.sectors);
+    let _ = writeln!(s, "pub const COPIES: u32 = {};", st.copies);
+    let _ = writeln!(s, "pub const KEY_MAX: usize = {};", st.key_max);
+    let _ = writeln!(s, "pub const VALUE_MAX: usize = {};", st.value_max);
+    s.push_str("/// (prefix, how a host reader decodes the value)\n");
+    let _ = writeln!(s, "pub const KEYS: [(&str, &str); {}] = [", st.key.len());
+    for k in &st.key {
+        let _ = writeln!(s, "    ({:?}, {:?}),", k.prefix, k.value);
+    }
+    s.push_str("];\n");
+    s
+}
+
+/// The load result codes and module states (`[load]`).
+fn load(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for (n, st) in by_code(&sdk.load.status) {
+        let _ = writeln!(s, "pub const {n}: i32 = {};", st.code);
+    }
+    for (n, st) in by_value(&states_of(sdk)) {
+        let _ = writeln!(s, "pub const STATE_{n}: u8 = {st};");
+    }
+    s
+}

@@ -76,7 +76,7 @@ Replaced the snapshot directory of each run dir (`<run dir>/patched`, 8 newest e
   the whole `snap-cache` to 20 GiB (`SNAPSHOT_CAP_GIB_DEFAULT` in `packages/test-support/src/emulator-config.ts`, env `DIGI_SNAP_CAP_GIB`), oldest first
   (`pruneSnapshotRoot`; a hit touches its entry; an entry used in the last 2 hours stays; at most every 10 minutes). `PATCHED_KEEP` and the per-dir pruning are gone.
 - Card content id: `cachedCard` writes `card.key` (the card's key) next to `card.img`; the daemon keys on it, not on the path or mtime.
-- Failure rule: a session remembers the entries that its cold boots wrote (`Session.writtenSnapshots`); when the file fails, `releaseClaim` removes them
+- Failure rule: a session remembers the entries that its cold boots wrote (`Session.unverifiedSnapshots`, those not yet past the post-boot checks); when the file fails, `releaseClaim` removes them
   (`removeEntry`: rename aside, then delete), as `claimDir` renames a failed run dir. A concurrent file, in any worktree, could restore such an entry before the failure shows.
 - Entries are 66 to 74 MB (zero DSP); 20 GiB holds about 270 per device.
 

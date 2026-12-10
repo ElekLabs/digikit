@@ -7,10 +7,16 @@ use std::{
     time::Duration,
 };
 
+/// The held right to boot an entry: dropping it releases the claim; the boot reports its progress to it.
+pub trait BootHold: Send {
+    /// The boot advanced (called often; the holder decides how often to record it for the processes that wait).
+    fn progress(&self);
+}
+
 /// What the claim of an entry's boot gave.
 pub enum BootClaim {
     /// This process boots and publishes; the lock stays held until the value is dropped.
-    Boot(Box<dyn Send>),
+    Boot(Box<dyn BootHold>),
     /// The entry appeared while another process booted it: restore it. `waited` is how long this claim waited.
     Ready { waited: Duration },
     /// No lock (deadline passed, cancelled, or the store is unwritable): boot as without the lock.

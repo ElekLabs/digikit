@@ -5,7 +5,7 @@ use std::{
     sync::atomic::AtomicBool,
 };
 
-use digi_engine::BootClaim;
+use digi_engine::{BootClaim, BootHold};
 
 use super::{BootWait, SNAPSHOT_FORMAT, SnapshotStore, claim_boot_for};
 use crate::snapshot_store::BootClaim as Claim;
@@ -59,5 +59,11 @@ impl digi_engine::PairStore for HostStore {
             Claim::Ready { waited } => BootClaim::Ready { waited },
             Claim::Unlocked { waited } => BootClaim::Unlocked { waited },
         }
+    }
+}
+
+impl BootHold for crate::snapshot_store::BootLock {
+    fn progress(&self) {
+        crate::snapshot_store::BootLock::progress(self);
     }
 }

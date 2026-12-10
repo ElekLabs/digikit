@@ -64,9 +64,9 @@ export default defineConfig({
             '../fixtures/modules/**/tests/**/*.device.test.ts',
           ],
           // Hang detection is the no-progress watchdog (DIGI_NO_PROGRESS_MS, default 120 s). These limits are
-          // backstops, so host load cannot fail a slow but healthy test.
+          // backstops, so host load cannot fail a slow but healthy test or a cold boot in a setup hook (629 s at host load 30).
           testTimeout: 1_800_000,
-          hookTimeout: 600_000,
+          hookTimeout: 1_900_000,
         },
       },
       {
@@ -77,7 +77,7 @@ export default defineConfig({
           include: ['runtime/**/*.test.ts'],
           // Backstops; see the runtime project.
           testTimeout: 1_800_000,
-          hookTimeout: 600_000,
+          hookTimeout: 1_900_000,
         },
       },
       {
@@ -86,7 +86,7 @@ export default defineConfig({
           include: ['../conformance/**/*.device.test.ts'],
           // Backstops; see the runtime project.
           testTimeout: 1_800_000,
-          hookTimeout: 600_000,
+          hookTimeout: 1_900_000,
         },
       },
       {

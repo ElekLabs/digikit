@@ -136,7 +136,7 @@ test('a watch always has claims: the default store is a RuntimeClaims', () => {
 
 function fakeSteps(over: Partial<RigSteps> = {}) {
   const close = vi.fn(async () => {});
-  const session = { close, writtenSnapshots: [] } as unknown as Session;
+  const session = { close, unverifiedSnapshots: [] } as unknown as Session;
   const stop = vi.fn();
   const release = vi.fn();
   const steps: RigSteps = {
@@ -177,7 +177,7 @@ test('a rig that never started closes to nothing', async () => {
 test('a failed start stops the watchdog, closes the daemon and gives the run dir back as failed', async () => {
   const { steps, close, stop, release } = fakeSteps({
     startSession: async ({ onSession }) => {
-      onSession({ close: async () => {}, writtenSnapshots: [] } as unknown as Session);
+      onSession({ close: async () => {}, unverifiedSnapshots: [] } as unknown as Session);
       throw new Error('boot failed');
     },
   });

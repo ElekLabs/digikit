@@ -16,6 +16,7 @@ fn quick(deadline_ms: u64) -> BootWait {
     BootWait {
         poll: Duration::from_millis(10),
         deadline: Duration::from_millis(deadline_ms),
+        stale: Duration::from_secs(STALE_S),
     }
 }
 
@@ -102,16 +103,79 @@ fn a_lock_of_a_dead_process_is_taken_over() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Set the mtime of a lock file `age` ago.
+fn age_lock(entry: &Path, age: Duration) {
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(lock_path(entry).unwrap())
+        .unwrap();
+    file.set_modified(SystemTime::now() - age).unwrap();
+}
+
 #[test]
-fn a_lock_older_than_the_deadline_is_taken_over_even_with_a_live_pid() {
-    let dir = root("old");
+fn a_lock_a_live_holder_keeps_touching_means_wait() {
+    // A boot that started long ago but advanced just now: the file is fresh, so a waiter does not take the lock.
+    let dir = root("fresh");
     let entry = dir.join("k");
     write_lock(&entry, std::process::id() as i32, now_secs() - 1000);
+    age_lock(&entry, Duration::from_secs(STALE_S - 30));
+    let cancel = AtomicBool::new(false);
+    assert!(matches!(
+        claim(&entry, quick(200), ready_of(&entry), &cancel),
+        BootClaim::Unlocked { .. }
+    ));
+    assert!(
+        lock_path(&entry).unwrap().exists(),
+        "the holder's lock stays"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_lock_untouched_for_the_stale_window_is_taken_over_even_with_a_live_pid() {
+    let dir = root("stalled");
+    let entry = dir.join("k");
+    write_lock(&entry, std::process::id() as i32, now_secs());
+    age_lock(&entry, Duration::from_secs(STALE_S + 30));
     let cancel = AtomicBool::new(false);
     assert!(matches!(
         claim(&entry, quick(5000), ready_of(&entry), &cancel),
         BootClaim::Boot(_)
     ));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_dead_pid_is_taken_over_at_once_whatever_the_mtime() {
+    let content = format!("{} {} {}", dead_pid(), host(), now_secs());
+    assert!(is_stale_content(&content, false));
+    let live = format!("{} {} {}", std::process::id(), host(), now_secs());
+    assert!(!is_stale_content(&live, false));
+    assert!(is_stale_content(&live, true));
+}
+
+#[test]
+fn progress_refreshes_the_lock_mtime_at_a_bounded_rate() {
+    let dir = root("progress");
+    let entry = dir.join("k");
+    let cancel = AtomicBool::new(false);
+    let BootClaim::Boot(lock) = claim(&entry, quick(500), ready_of(&entry), &cancel) else {
+        panic!("expected to boot");
+    };
+    let mtime = || {
+        fs::metadata(lock_path(&entry).unwrap())
+            .unwrap()
+            .modified()
+            .unwrap()
+    };
+    age_lock(&entry, Duration::from_secs(STALE_S + 30));
+    lock.progress(); // inside TOUCH_EVERY of the claim: not recorded
+    assert!(mtime().elapsed().unwrap() >= Duration::from_secs(STALE_S));
+    *lock.last_touch.lock().unwrap() = Instant::now() - TOUCH_EVERY;
+    lock.progress();
+    assert!(mtime().elapsed().unwrap() < Duration::from_secs(5));
+    assert!(stale_content(&lock_path(&entry).unwrap(), Duration::from_secs(STALE_S)).is_none());
+    drop(lock);
     let _ = fs::remove_dir_all(&dir);
 }
 

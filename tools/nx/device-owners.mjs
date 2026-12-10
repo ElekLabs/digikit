@@ -26,14 +26,19 @@
 //      for the gate to print.
 // Conformance (`ownedConformance`): the modules whose own source changed. Nothing here forces a wide selection; the full tier
 // (`--all-affected`, `test:full`) stays for that.
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isNotBuildFile } from './not-build-inputs.mjs';
 import { isTestSource } from './test-source.mjs';
 
 export const DEVICES = ['dt2', 'dn2', 'st'];
 
 // The most device test files one gate run selects before it asks for `--wide`; also the most device test files that may import a changed
-// TypeScript file before it is a hub (rule 5).
-export const FAN_OUT_LIMIT = 25;
+// TypeScript file before it is a hub (rule 5). `fanOutLimit` in config/gate.json, beside the primary device.
+export const FAN_OUT_LIMIT = JSON.parse(
+  readFileSync(join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'), 'config/gate.json'), 'utf8'),
+).fanOutLimit;
 
 export const stemOf = (file) =>
   file

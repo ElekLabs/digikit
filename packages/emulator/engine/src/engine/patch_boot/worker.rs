@@ -29,7 +29,7 @@ impl Engine {
                     &|| worker_pair.join("digi-audio-m5.snap").is_file(),
                     &worker_cancel,
                 );
-                let (_boot_lock, restored_after) = match claim {
+                let (boot_lock, restored_after) = match claim {
                     BootClaim::Boot(lock) => (Some(lock), None),
                     BootClaim::Ready { waited } => (None, Some(waited.as_secs_f64())),
                     BootClaim::Unlocked { waited } => {
@@ -57,7 +57,11 @@ impl Engine {
                     }));
                     return;
                 }
-                let result = match boot.run() {
+                let result = match boot.run(&|| {
+                    if let Some(lock) = &boot_lock {
+                        lock.progress();
+                    }
+                }) {
                     // The boot's own result is reported even when another boot published the same pair first.
                     Ok(booted) => publish_pair(&worker_tmp, &worker_pair)
                         .map(|_| {

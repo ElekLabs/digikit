@@ -90,11 +90,15 @@ each area on its own artifact instead of gating the file as a whole.
 ```text
 sdk/
   decl/                           was sdk/sdk.toml (one file)
-    runtime.toml                  [runtime] version, [handle], [load], [format], [spans]
-    services.toml                 [[service]], [[core_table]], [[core_pool]]
+    runtime.toml                  [load], [format], [spans]
+    version.toml                  [runtime] versions: the release tooling writes it
+    services.toml                 [[service]], [[core_table]], [[core_pool]]; the [handle] services list is derived
     records.toml  keys.toml  limits.toml  settings.toml  log.toml
     machine.toml  fx.toml  sample.toml  page.toml  dsp.toml
-    imports/<provider>.toml       [[import]] by providing surface: runtime, ui, machines, usb_bulk, samples, project, fx, input, ...
+    imports/<provider>.toml       [[import]] of one providing surface (runtime, ui, machines, usb_bulk, samples, project, fx, input, ...),
+                                  with that provider's handle types and callback typedefs
+    imports/<name>.toml           helper imports that have no service get a named file
+    imports/order.toml            the declared import order (the table's byte layout), never directory order
     protocol/<family>.toml        commands, caps, bulk, status, ranges, limits
   include/dk/gen/
     imports.h                     kept: includes imports/*.h, so no consumer breaks
@@ -110,9 +114,10 @@ packages/dk-session/src/
   gen_proto/<family>.ts           (likewise packages/dkupload/src/gen_proto/, tools/device/dkproto/)
 ports/
   fw/<concern>.toml               unchanged (hand-written declarations; dsp/ as today)
-  <dev>-<ver>/                    was ports/<dev>-<ver>.toml (one generated file)
-    port.toml                     [port] hashes, [limits], [[region]]
-    <concern>.toml                the [[anchor]] and [[hook]] entries of one concern, mirroring ports/fw/
+  <dev>-<ver>/                    was ports/<dev>-<ver>.toml (one generated file); mirrors ports/fw/ including dsp/
+    port.toml                     [port], [limits] and [[region]] only: no counts, no indexes
+    <concern>.toml                the [[anchor]] and [[hook]] entries of one concern
+    dsp/<concern>.toml            likewise (filter, machine and link exist both flat and in dsp/, so a flat layout collides)
   bindings/
     include/dk_fw_<c>.h, inc/dk_fw_<c>.inc    unchanged (already per concern)
     rs/src/lib.rs                 mod lines and exports only (was 1652 lines)
@@ -127,10 +132,23 @@ devices/<device>.toml             unchanged file; [patch_sets] read per set (ste
   packages/dk-session `emu-bulk-link.ts`, packages/workbench-core `modules/services.ts`, apps/desktop `usb-port-data.ts`, the apps/web
   build, `devices/*.toml` (`[firmware]` port paths), and the loader snapshots.
 - **sdk.toml:** packages/patchkit `sdkgen.rs` (3842 lines, which itself splits by output concept), `tests/regression/runtime/upload-kit.ts`
-  (the runtime version), and the Nx inputs that name the file.
+  (the runtime version), the release tooling (`nx.json` `release.version`, which names `sdk.toml` and the `runtime` table, and
+  `tools/nx/release-version-actions.cjs`, which writes the version), and the Nx inputs that name the file.
 
 All readers go through one loader per format: patchkit's `PortFile` and `Sdk`, and one TypeScript reader each. No reader globs the
-folder itself.
+folder itself. The TypeScript port reader gives per-concern access: a call for one concern reads one file, so the read audit can
+attribute reads and keys narrow below the folder. Port keys follow the folder of the acceptance version (the 1.11 patch port is in no
+DN2 key).
+
+**Layout rules for `sdk/decl/`:**
+
+- A surface is exactly `imports/<provider>.toml` plus its struct file (`machine.toml`, `fx.toml` belong to their services).
+- Handle types and callback typedefs sit in each provider's file, not in `runtime.toml`. The `[handle] services` list is derived.
+- `[runtime]` versions have their own file. The release tooling writes it, so the reader list adds `nx.json`'s release reader
+  (`tools/nx/release-version-actions.cjs`) beside `upload-kit.ts` and `sdkgen.rs`.
+- Import order is byte-relevant (it fixes the table layout). It is declared in one file, never read from directory order. If the
+  runtime-table imports interleave across providers, an order key or a reorder PR with device proof comes first.
+- No registry file that every addition edits. Ordered ABI lists (`[keys]` order) stay append-only in one file.
 
 ## 5. Steps
 
@@ -142,6 +160,7 @@ milestone:
 | A. Selection by artifact | 1, 2, 3 | `tools/runtime-byte-keys` (#1025) | plan replay, read audit, `test:all`; one full device tier on main after the merge |
 | B. Contract suites | 4 | its own | device runs |
 | C. One file per concept | 5a-5e | its own | static: byte-identical outputs, moved lines, ledger |
+| D. Shrink the selection layer | 7 (7a now, 7b after B) | `tools/key-hygiene`, then its own | plan replay, edit-and-revert task hashes, read audit in fail mode |
 
 The rules for all steps are in section 7.
 
@@ -207,6 +226,11 @@ The rules for all steps are in section 7.
     parameterized by module.
   - Per-module device tests then assert only module-specific behaviour. Duplicates are found and removed with the test ledger.
 - **Decided:** the per-module test is a device run in the surface suite (section 8).
+- **Milestone B lands after 5b.** The suites then take plain per-surface inputs: `sdk/decl/imports/<provider>.toml` plus the struct
+  file, with the provider as subject. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack
+  sidecar (step 7b).
+- **Prerequisite:** narrow the conformance cell key first. Today it is wide: the patchkit key, all of the SDK declarations, the core
+  manifests and whole image hashes (`device-tests.mjs` `conformanceTarget`, `device-test-keys.mjs` patchkit-live inputs).
 
 ### Step 5. Structure: one file per concept (4c; 3-4 days in total; high confidence that bytes stay equal)
 
@@ -244,13 +268,56 @@ select broadly after steps 1 to 3.
 
 **Dropped:** splitting the device file for selection; steps 2 and 3 cover it.
 
+### Step 7. Shrink the selection layer (4c; 7a one PR, 7b after milestone B; moderate confidence)
+
+- **Goal:** selection follows Nx inputs. Custom code stays only for policy: which tests a change picks beyond the ones whose key moved.
+  Today `tools/nx/` holds about 3,900 lines of selection code (17 files). About 590 re-derive what `affected` and the cache decide (byte
+  gating about 210, owner and subject rules about 120, affected and graph glue about 260). About 300 exist only because one file holds
+  many concepts (the `project.json` record diff, wide rules by table name, shared-read and hub special cases). The target is about
+  1,100 lines of selection proper.
+- **7a, key hygiene (the PR that adds this step):**
+  - Raw `ports/fw/**` leaves the narrow keys. Run-time readers are `boot-window.ts` (`ports/fw/menu.toml`) and `choice-window.ts`
+    (`ports/fw/window.toml`); each is an input only of tests whose import closure holds the reader. The folder stays in keys of records
+    that list Python tools in `sources` (`pk_services.py` runs `patchkit port build`) and in full keys. Patchkit-live keys drop it: the
+    commands tests run live read only `ports/*.toml`.
+  - `SELECTION_FILES` gets the files it missed (`port-uses`, `port-uses-scan`, `device-tables`, `file-at-ref`, `primary-device`,
+    `selection-record`), and `check-areas` fails when `test-subset.mjs` imports a file that is neither listed nor named as shared.
+  - `FAN_OUT_LIMIT` moves to `config/gate.json`.
+- **7b, after milestone B:**
+  - Delete byte gating (`object-feeds.mjs` and its uses in `gate-context`, `runtime-areas`, `test-subset`: the key answers whether the
+    bytes changed) and the table-diff code (`device-tables` diffing, the `project.json` record diff).
+  - A pack sidecar `<leaf>.surfaces.json` lists the surfaces a pack uses (from its packed import relocations). The selector reads the
+    head sidecar after the prebuild; Nx hashes it as a `dependentTasksOutputFiles` input.
+  - `patchkit:ports` emits a canonical digest per concern, so keys follow addresses and not comments or `users` lines.
+  - The fan-out guard counts cache misses after the prebuild (`task-hash.mjs`), not selected files.
+  - The separate prebuild pass of `test-subset` (it collects the selected tests' `dependsOn` and runs them in their own Nx run first):
+    keep it only if it does something the Nx task graph cannot, such as keeping builds off emulator slots. Otherwise the test run's own
+    `dependsOn` and parallelism settings replace it.
+  - Test tasks never build: every artifact a test needs is a `dependsOn` build target, and a build attempt inside a test fails with the
+    missing target's name. Named cases: the FX scenario suites' coupled-run build, and boot snapshots made by the first test.
+  - The port files of a non-acceptance version (`dn2-1.11`, `st-*`) are inputs of no device key: today an entry added to `ports/fw/`
+    regenerates every port file and selects every FX sound suite (#1042: about 530 renders for an engine change).
+- **Measures:** lines removed; `test:plans` replay with `--diff` per step; an edit-and-revert of one input with the task hashes of one
+  half per key class (zero, sharc, patchkit-live, conformance) before and after; the read audit in fail mode at 0 uncovered.
+- **Open policy question for Em:** keep "subject tests plus the smoke set, the rest left to the full tier" (recommended), or run every
+  test whose key changed (selection proper falls from about 1,100 to about 300 lines; more emulator time).
+  The numbers behind it are in the PR text of 7a: smoke cost and the full tier duration.
+- **Not done:** plain `nx affected` over the device targets (a resident-core change runs nearly every half); subject edges in the Nx
+  graph (transitive, so over-selecting); a per-commit key ledger (no measured need).
+
 ## 6. Order, dependencies and expected effect
 
 ```text
-step 1 ─┬─ step 2 ── step 3          (selection; after #1020's full-suite gate)
-        └─ step 4                    (contract suites; independent of 2 and 3)
-step 5a ─ 5b ─ 5c ─ 5d ─ 5e              (structure; independent of 1-4, quiet windows)
+7a ─ 5c (alone) ─ 5d + 5a (back to back) ─ one full device tier on main ─ 5b (quiet window) ─ B (step 4) ─ 7b ─ 5e (after #995)
 ```
+
+- 7a first: it needs no layout and every later merge profits from the narrower keys.
+- 5c changes shape but no bytes, so it takes one provenance round on its own.
+- 5d and 5a each re-key every device half (`gen_proto.ts` is in every narrow key; so is the port file). They land back to back, then one
+  full device tier runs on main. Two separated merges would give two cold caches to every session.
+- 5b lands in a quiet window with the conversion command. B follows 5b, then 7b deletes what B made redundant.
+- 5e waits for #995 (`runtime/core/abi/core.toml` would be a new single-file aggregate).
+- Milestone A (steps 1 to 3) lands before this order starts; step 6 only if measured.
 
 | PR | Today | After steps 1-3 |
 | --- | --- | --- |
@@ -274,7 +341,9 @@ In-flight interactions:
 - Structural PRs are byte-identical for every built artifact and merge on static proof: byte manifest, moved lines, ledger, plan
   replay.
 - Selection PRs land with a plan replay, the read audit at 0 uncovered, and Em's approval.
-- Keys use committed files as `{workspaceRoot}` inputs, never run-time hashes of built files.
+- Keys use committed files as `{workspaceRoot}` inputs. No `runtime:` hash of built files (Nx hashes before dependencies run);
+  declared outputs of a dependency (`dependentTasksOutputFiles`) are fine.
+- Selection follows Nx inputs. Custom selection code is for policy only (step 7).
 
 ## 8. Decisions (Em, 2026-12-08)
 

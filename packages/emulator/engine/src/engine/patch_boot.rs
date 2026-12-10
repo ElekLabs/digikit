@@ -396,7 +396,7 @@ impl ColdBoot {
 
     /// Boot to ready into the staging directory: build the card, then run the cold boot. A failed boot leaves the staging directory
     /// to the caller.
-    pub fn run(mut self) -> Result<PatchBooted, String> {
+    pub fn run(mut self, on_progress: &dyn Fn()) -> Result<PatchBooted, String> {
         let (mut card_obj, _) = crate::card_for(self.card.take())?;
         // A card with saved writes was used before: the firmware skips its filesystem check (see `saved_overlay_applied`).
         self.inputs.relax_fs_check |= saved_overlay_applied(card_obj.as_ref(), self.synced);
@@ -415,6 +415,7 @@ impl ColdBoot {
             &self.staging,
             &self.cancel,
             |p| {
+                on_progress();
                 progress.store(p.icount, Ordering::Relaxed);
                 fraction.store(p.fraction.to_bits(), Ordering::Relaxed);
                 let code = match p.phase {

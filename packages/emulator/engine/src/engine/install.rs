@@ -32,5 +32,6 @@ impl Engine {
         self.schedule.clear();
         self.held.clear();
         self.epoch += 1;
+        self.wake_idle();
     }
 }
