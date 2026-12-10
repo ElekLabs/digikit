@@ -18,6 +18,8 @@ export interface DeviceProfile {
     string,
     string | boolean | undefined
   >;
+  /** `[acceptance]`: `ready_dir` is the ready snapshot a device boots from; a device without one boots cold. */
+  acceptance?: { ready_dir?: string };
   adapter?: {
     peer_audio?: {
       state_base: number;

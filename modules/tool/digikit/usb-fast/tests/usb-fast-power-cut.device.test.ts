@@ -8,12 +8,12 @@ import { ufSuite, SAMPLES, pattern, hashU32, hex } from './usb-fast-support.ts';
 
 /** A power cut in the middle of a bulk upload (the firmware's card writes cut by the store writer's knob): the old file or the new one, whole, and the next upload works. */
 
-ufSuite('power cut', ({ dt2, rig, rp, baseCard, state, expectFile, unchanged, connect }) => {
+ufSuite('power cut', ({ dt2, firmwareOnly, rig, rp, baseCard, state, expectFile, unchanged, connect }) => {
   test('a power cut in the middle of a bulk upload leaves the old file or the new one, whole, and the next upload works', async () => {
     const data = pattern(50_000, 31);
     // DN2: the number of card writes of one upload, from a boot of its own (the last write is header A, the one before it header B)
     let writes = 0;
-    if (!dt2) {
+    if (!dt2 && !firmwareOnly) {
       const dk = await rig.pausedBoot(await baseCard());
       const bulk = await connect(dk);
       await bulk.session.put(SAMPLES, rp('Cut/cut.bin'), data, { expected: hashU32(data, dt2) });
@@ -33,7 +33,9 @@ ufSuite('power cut', ({ dt2, rig, rp, baseCard, state, expectFile, unchanged, co
           ['a tear of header B', { DKRT_UPLOAD_TEAR: writes - 1 }, true, false, true],
           ['a cut after header B (header A is refused)', { DKRT_UPLOAD_CUT: writes - 1 }, true, true, true],
         ];
-    for (const [k, [label, knobs, replace, fresh, refused]] of cases.entries()) {
+    // a cold-booting device runs the one cut that needs its firmware's card writes: the first write of a new file (the cut counts need a boot of their own)
+    const run = firmwareOnly ? cases.filter(([label]) => label === 'a cut after the first card write') : cases;
+    for (const [k, [label, knobs, replace, fresh, refused]] of run.entries()) {
       const target = replace ? 'old.bin' : 'Cut/cut.bin';
       const dk = await rig.pausedBoot(await baseCard());
       const bulk = await connect(dk, { timeoutMs: 20_000 });
