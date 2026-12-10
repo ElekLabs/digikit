@@ -56,7 +56,9 @@ fn provider_source(
 /// The tables of the imports: the names in the order of the runtime's table, the names of its own table and the ones a service file provides.
 fn tables(imps: &[(&Import, Option<Sig>)]) -> String {
     let mut s = String::new();
-    s.push_str("/// The names a module may import, in the order of the runtime's table (`[[import]]`).\n");
+    s.push_str(
+        "/// The names a module may import, in the order of the runtime's table (`[[import]]`).\n",
+    );
     let _ = writeln!(s, "pub const IMPORT_NAMES: [&str; {}] = [", imps.len());
     for (im, _) in imps {
         let _ = writeln!(s, "    {:?},", im.name);
@@ -108,7 +110,10 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     let mut loose = String::new();
     for (n, sig) in &callbacks {
         if owner(n, &imps).is_none() {
-            let _ = writeln!(loose, "\n/// The callback type `{n}` of `[handle.callbacks]`.");
+            let _ = writeln!(
+                loose,
+                "\n/// The callback type `{n}` of `[handle.callbacks]`."
+            );
             let _ = writeln!(loose, "pub type {} = {};", camel(n), rust_fn(sig));
         }
     }

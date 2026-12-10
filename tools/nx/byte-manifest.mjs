@@ -13,7 +13,18 @@ import { objectHash } from './object-hash.mjs';
 import { trackedObjects } from './tracked-objects.mjs';
 
 const DEVICES = CELLS.map(({ dev }) => dev);
-const KINDS = ['image', 'plan', 'addrmap', 'roots', 'dksp', 'pack', 'verdicts', 'generated', 'object', 'core-object-list'];
+const KINDS = [
+  'image',
+  'plan',
+  'addrmap',
+  'roots',
+  'dksp',
+  'pack',
+  'verdicts',
+  'generated',
+  'object',
+  'core-object-list',
+];
 const RELOCATABLE = ['generated', 'object', 'core-object-list'];
 const SHA = /^[a-f0-9]{64}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });

@@ -84,7 +84,9 @@ fn service_h(svc: &str, imps: &[(&Import, Option<Sig>)]) -> Option<String> {
     }
     Some(header(
         &format!("imports/{svc}.h"),
-        &format!("the prototypes of the imports of the service {svc} (docs/plans/sdk.md section 5.1): one per [[import]] with `service`."),
+        &format!(
+            "the prototypes of the imports of the service {svc} (docs/plans/sdk.md section 5.1): one per [[import]] with `service`."
+        ),
         &guard(svc),
         &s,
     ))
