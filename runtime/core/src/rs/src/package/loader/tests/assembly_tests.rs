@@ -2347,8 +2347,9 @@ fn the_project_service_binds_the_firmware_slot_byte_from_the_port_file() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let dev = *dev;
         // the address the committed port data of the firmware holds for the name
-        let toml = std::fs::read_to_string(repo().join(std::format!("ports/{}/project.toml", dev.port())))
-            .unwrap();
+        let toml =
+            std::fs::read_to_string(repo().join(std::format!("ports/{}/project.toml", dev.port())))
+                .unwrap();
         let block = toml
             .split("name = \"cf.project.value.slot_byte\"")
             .nth(1)
