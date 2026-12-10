@@ -79,6 +79,7 @@ impl Controller {
                           "mainloop_pc": cf["mainloop_pc"]},
             "dsp_frames": dsp_frames,
             "load": load,
+            "idle": self.idle_json(),
         }))
     }
 

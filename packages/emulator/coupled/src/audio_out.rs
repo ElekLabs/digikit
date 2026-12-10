@@ -2,6 +2,7 @@
 //! whichever core produces it (the SHARC session today, a peer ColdFire's
 //! `Emulator::take_pcm()` later) and does the player push, the tap, the capture
 //! and the pacing query the controller uses. It knows no DSP types.
+use crate::pcm_activity::PcmActivity;
 use crate::pcm_observer::{PcmConnection, PcmSource, PcmWriter};
 use elektron_native_boot::wav::WavWriter;
 use serde_json::{Map, Value, json};
@@ -132,6 +133,8 @@ pub struct AudioOut {
     started: Instant,
     pcm_capture: Option<PcmCapture>,
     pcm_tap: Option<PcmTap>,
+    /// The audio since `take_activity` was last called.
+    activity: PcmActivity,
     /// Queued audio at which free running waits.
     pace_seconds: f64,
 }
@@ -163,6 +166,7 @@ impl AudioOut {
             started: Instant::now(),
             pcm_capture: capture(),
             pcm_tap: None,
+            activity: PcmActivity::default(),
             pace_seconds,
         }
     }
@@ -170,6 +174,7 @@ impl AudioOut {
     /// Hand PCM to the capture, the sink and the tap.
     pub fn push(&mut self, pcm: &[f32]) {
         self.samples += pcm.len() as u64;
+        self.activity.add(pcm);
         if let Some(capture) = &mut self.pcm_capture {
             capture.write(pcm);
         }
@@ -182,6 +187,12 @@ impl AudioOut {
         if let Some(tap) = &mut self.pcm_tap {
             tap.feed(pcm);
         }
+    }
+
+    /// The seconds of audio pushed and its peak since the last call.
+    pub fn take_activity(&mut self) -> (f64, f32) {
+        let (samples, peak) = self.activity.take();
+        (samples as f64 / 2.0 / SOURCE_RATE as f64, peak)
     }
 
     /// Interleaved samples pushed so far.

@@ -18,6 +18,7 @@ pub const METHODS: &[&str] = &[
     "firmware.load",
     "restart",
     "run.mode",
+    "run.idle",
     "step",
     "run_until",
     "input.button",

@@ -39,7 +39,7 @@ function declared(set: Glyph[]): Map<string, Glyph[]> {
   return out;
 }
 
-// dsp 'sharc' is required: the machines and fx services each have a DSP part, which the loader acknowledges only from a DSP (service-files.ts requireCoupledForServices), and the zero peer never answers.
+// Runs in the default link mode: the DSP parts of the services are acknowledged by the link responder; nothing here reads audio or DSP state.
 // A device test because only the firmware's own knob draw call shows each glyph drawn in its cell; the table and blit have unit tests.
 runtimeTests('every parameter glyph of the set is drawn in its cell, on every machine page and effect page of the fixture', async (runtime) => {
   const { session, dk } = runtime;
@@ -115,4 +115,4 @@ runtimeTests('every parameter glyph of the set is drawn in its cell, on every ma
   }
   expect(missing, 'glyphs not drawn in their cell').toEqual([]);
   await session.expectNoFault('glyph set');
-}, { dsp: 'sharc' });
+});

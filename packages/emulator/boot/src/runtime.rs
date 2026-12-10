@@ -2073,6 +2073,11 @@ impl Emulator {
         self.cpu.icount
     }
 
+    /// Whether any panel button is down: a press delivered and not yet released.
+    pub fn button_held(&self) -> bool {
+        self.held_masks.iter().any(|&mask| mask != 0)
+    }
+
     pub fn button(&mut self, code: u8, down: bool) -> Result<(), String> {
         let (channel, bit) = self.panel.button(code).ok_or("unknown panel button code")?;
         let old = self.held_masks[channel as usize];

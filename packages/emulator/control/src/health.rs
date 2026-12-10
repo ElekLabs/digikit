@@ -26,6 +26,8 @@ pub struct Observation {
     pub dsp_halted: Option<String>,
     /// Underrun events of the audio sink since the session began, when it was read this chunk.
     pub sink_underruns: Option<u64>,
+    /// The guest woke from the idle gate: the sink ran dry while it stood, so its count so far is taken as the baseline.
+    pub woke: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,7 +104,7 @@ impl Health {
             alerts.push(Alert::Halt(halt.clone()));
         }
         if let Some(total) = obs.sink_underruns {
-            if total > self.underrun_count {
+            if total > self.underrun_count && !obs.woke {
                 alerts.push(Alert::Underrun {
                     new: total - self.underrun_count,
                     total,
@@ -244,6 +246,21 @@ mod tests {
         // a new runtime starts counting from zero again
         o.sink_underruns = Some(1);
         assert_eq!(h.observe(2, &o), vec![Alert::Underrun { new: 1, total: 1 }]);
+    }
+
+    #[test]
+    fn the_sink_running_dry_while_the_guest_stood_idle_is_no_underrun() {
+        let mut h = Health::new(100);
+        let mut o = obs(0, 1);
+        o.sink_underruns = Some(0);
+        assert!(h.observe(1, &o).is_empty());
+        o.sink_underruns = Some(2);
+        o.woke = true;
+        assert!(h.observe(1, &o).is_empty());
+        assert_eq!(h.underrun_count, 2, "the count is the new baseline");
+        o.woke = false;
+        o.sink_underruns = Some(3);
+        assert_eq!(h.observe(1, &o), vec![Alert::Underrun { new: 1, total: 3 }]);
     }
 
     #[test]
