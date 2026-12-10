@@ -11,7 +11,7 @@
 // runs a new Python tool must list it there.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
-import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
+import { acceptanceCells, cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
 import { patchSetsOf } from './device-tables.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
@@ -41,9 +41,10 @@ export const cardBuilderSources = (base = '.') => {
 export const workspaceFile = (file) => `{workspaceRoot}/${file}`;
 const DEVICE_FILE = { file: 'devices/**/*.toml' };
 const SHARED_READS = [
-  // tests/regression/runtime/device-data.ts and card-cache.ts read the profiles and the generated port files
+  // tests/regression/runtime/device-data.ts and card-cache.ts read the profiles and the generated port files: of the acceptance firmware of
+  // each cell (`ports/<device>-<version>/`), not of a patch port that no cell boots
   DEVICE_FILE,
-  { file: 'ports/*-*/**/*.toml' },
+  ...acceptanceCells().map(({ dev, ver }) => ({ file: `ports/${dev}-${ver}/**/*.toml` })),
   // The firmware declarations (ports/fw) are read at run time by two test helpers (one file each) and by the Python tools a record lists
   // in `sources` (pk_services.py runs `patchkit port build`: `python`). The patchkit commands the tests run live (pack, synth-dkm, apply, ...)
   // read only the port folders (ports/<device>-<version>/) (`live: false`: patchkit live is no reason), the daemon never reads them (test_emud_key.py), and the built bytes

@@ -26,3 +26,8 @@ conflicts = []
 path = "build/usb-fast.dko.json"
 sources = ["src/c/usb-fast.c", "src/c/uf-bench.c"]
 place = "cf.expansion"
+
+# The cell boots the `device` patch set: this module needs core/usb-bulk, which the `emulator` set does not carry (tests/conformance/load.ts;
+# the cell's cache key follows this set's image digest, tools/nx/device-tests.mjs).
+[conformance]
+patch_set = "device"

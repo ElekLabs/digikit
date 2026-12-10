@@ -11,6 +11,8 @@ export interface RuntimeModule {
   type: 'machine' | 'fx' | 'tool' | 'lfo-shape';
   /** Follow the owning module's pack devices; absent or empty means both. */
   ports?: string[];
+  /** `[conformance] patch_set` of module.toml: the patch set of the device image the cell boots; absent means the default (`emulator`). */
+  patchSet?: string;
 }
 
 /** The `[module]` table of a module.toml as flat key -> raw value text (only the keys read below). */
@@ -56,12 +58,15 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
   if (ports !== undefined && (!Array.isArray(ports) || !ports.every((port) => typeof port === 'string'))) {
     throw new Error(`${manifest}: ports must be an array of strings`);
   }
+  const patchSet = (parse(text).conformance as { patch_set?: unknown } | undefined)?.patch_set;
+  if (patchSet !== undefined && typeof patchSet !== 'string') throw new Error(`${manifest}: [conformance] patch_set must be a string`);
   return {
     id,
     type,
     contract: type === 'machine' ? 1 : type === 'fx' ? 2 : 3,
     dsp: dynamic === true && !shipsCode,
     ports: (ports as string[] | undefined) ?? [],
+    patchSet,
   };
 }
 
