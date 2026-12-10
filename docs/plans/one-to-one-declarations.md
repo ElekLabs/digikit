@@ -290,6 +290,13 @@ select broadly after steps 1 to 3.
     head sidecar after the prebuild; Nx hashes it as a `dependentTasksOutputFiles` input.
   - `patchkit:ports` emits a canonical digest per concern, so keys follow addresses and not comments or `users` lines.
   - The fan-out guard counts cache misses after the prebuild (`task-hash.mjs`), not selected files.
+  - The separate prebuild pass of `test-subset` (it collects the selected tests' `dependsOn` and runs them in their own Nx run first):
+    keep it only if it does something the Nx task graph cannot, such as keeping builds off emulator slots. Otherwise the test run's own
+    `dependsOn` and parallelism settings replace it.
+  - Test tasks never build: every artifact a test needs is a `dependsOn` build target, and a build attempt inside a test fails with the
+    missing target's name. Named cases: the FX scenario suites' coupled-run build, and boot snapshots made by the first test.
+  - The port files of a non-acceptance version (`dn2-1.11`, `st-*`) are inputs of no device key: today an entry added to `ports/fw/`
+    regenerates every port file and selects every FX sound suite (#1042: about 530 renders for an engine change).
 - **Measures:** lines removed; `test:plans` replay with `--diff` per step; an edit-and-revert of one input with the task hashes of one
   half per key class (zero, sharc, patchkit-live, conformance) before and after; the read audit in fail mode at 0 uncovered.
 - **Open policy question for Em:** keep "subject tests plus the smoke set, the rest left to the full tier" (recommended), or run every
