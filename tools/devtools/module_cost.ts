@@ -3,7 +3,7 @@
 //   1. the SHARC-only rig (`rig_profile.ts`, no emulator): exact instructions per block and per sample, the hottest functions and DO loops;
 //   2. the calibration step of the module (`wb profile calibrate run --emu --emu-window`, the module's `calibration.toml`) on the emulator of --run-dir: the
 //      runtime's DSP rows of the module's slot, its share of the block budget (`patchkit budget`), the instruction counts per pc credited to the module
-//      by dkprof (load table and address map), the tiers of the DSP, and the host cost (not measured here).
+//      by dkprof (load table and address map), the tiers of the DSP, and the host cost of the DSP thread.
 //   3. the report of the SHARC fast tier over the capture window (`sharc.tier_report`): which roots were built or refused and why, the
 //      calls handed back to the interpreter and where the kernels exited, through the adapter of packages/sharc-rig-kit (series `emu.sharc.tier*`).
 // Without --emu or --run-dir only step 1 runs. `--emu` builds the daemon with the `sharc-profile` feature (`verify_build profile-daemon`),
@@ -29,11 +29,13 @@ import type { CalProfileDoc } from '../../packages/workbench-core/src/profile/ca
 import type { EmuWindow } from '../../packages/workbench-core/src/profile/emu-window.ts';
 import {
   budgetShare,
+  hostRates,
   mean,
   moduleCredit,
   moduleRows,
   perSamplePerVoice,
   tierSplit,
+  type HostRates,
   type ModuleCredit,
   type PcReport,
 } from '../../packages/workbench-core/src/profile/module-cost.ts';
@@ -180,6 +182,8 @@ interface Emu {
   rows_per_block: number;
   credit: { per_block: number; blocks: number; functions: ModuleCredit['functions']; loops: ModuleCredit['loops'] };
   tiers: ReturnType<typeof tierSplit>;
+  /** Host cost of the DSP worker thread over the first capture, per emulated audio second. */
+  host: HostRates;
   /** The fast tier's report of the first capture window; the series are the profile annotations (`emu.sharc.tier*`), or why there are none. */
   tier: ReturnType<typeof tierSeries>;
   notes: string[];
@@ -248,9 +252,10 @@ function emulator(dir: string, wanted?: string): Emu {
   const notes: string[] = [];
   const credits = mine.map(({ window }) => {
     if (!window.loads) throw new Error(`no load table for the window: ${window.loads_unavailable ?? 'unknown reason'}`);
+    const sharc = sharcPart(window.sharc);
     const doc = buildProfile({
       run: { id: `emu-${caseId}`, target: device, loads: window.loads },
-      sharc: sharcPart(window.sharc),
+      sharc,
       extras: tierSeries(tierOf(window)),
     });
     const report = prof.profileReport({
@@ -259,7 +264,7 @@ function emulator(dir: string, wanted?: string): Emu {
       loads: window.loads,
       top: 1000,
     }) as unknown as PcReport;
-    return { credit: moduleCredit(report, moduleId, TOP), window };
+    return { credit: moduleCredit(report, moduleId, TOP), window, host: hostRates(sharc.metrics) };
   });
   const per_block = mean(credits.map((c) => c.credit.per_block));
   const first = credits[0]!;
@@ -278,6 +283,7 @@ function emulator(dir: string, wanted?: string): Emu {
     rows_per_block: rowsPerBlock,
     credit: { per_block, blocks: first.credit.blocks, functions: first.credit.functions, loops: first.credit.loops },
     tiers: tierSplit(first.window.sharc, first.credit.insn),
+    host: first.host,
     tier: tierSeries(tierOf(first.window)),
     notes,
   };
@@ -414,8 +420,10 @@ function emuLines(e: Emu, coreUsed: CoreUsed | null): string[] {
     `  the module is ${f(t.module_share_of_counted, 2)} % of the counted instructions; its own tier split is not available`,
   );
   l.push(...tierLines(e.tier));
+  const h = e.host;
+  const rate = (v: number | null, unit: string) => (v === null ? 'N/A' : `${f(v, 0)} ${unit}`);
   l.push(
-    '  host cost: not measured (needs the DSP-thread host instruction counter in the daemon status; see INSTRUMENTATION)',
+    `  host.dsp per audio second (${f(h.audio_s, 2)} s): cpu ${rate(h.cpu_ns_per_audio_s, 'ns')}, cycles ${rate(h.cycles_per_audio_s, 'cycles')}, insns ${rate(h.insns_per_audio_s, 'insn')}`,
   );
   for (const n of e.notes) l.push(`  note: ${n}`);
   return l;
