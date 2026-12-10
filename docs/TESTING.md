@@ -667,6 +667,16 @@ selection replays the samples into another directory and compares with `--diff`.
 
 ## The gate
 
+### Merge queue
+
+PRs to `main` merge one at a time in queue order; the slot in `<git common dir>/merge-slot.json` (above) orders merges, not gates. Until a self-hosted runner and GitHub's merge queue replace it:
+
+1. A ready PR gates at once in its own lane: `mise run test:all` on main plus the PR. At most two gates run at once; with more ready, queue order decides who gates first. The PR's Gate section records the selected and skipped lines and the `main` commit the gate ran on.
+2. At its turn the PR takes the slot (holder, pr, branch, since). The slot means "merging next" and gives the lane the benchlock and emulator priority.
+3. If `main` has not moved since the gate's base, merge on green (`gh pr merge N --merge`, without `--delete-branch`) and free the slot.
+4. If `main` moved, merge `main` into the branch and run `node tools/nx/test-subset.mjs --gate --base <the main the gate ran on> --run` on the merged head, in the same lane: the Nx cache is per worktree, so another lane reruns everything. Tasks that main's new commits do not reach replay from the cache; the rest rerun. Green: merge. Red: fix, then rerun the failed target plus `test-subset --base <red head> --run`; when the fix takes more than about 20 minutes, requeue behind the next PR.
+5. Two or three small ready PRs may gate together as one batch. A pure move or rename merges on static proof without a device gate ("Code moves and renames" in AGENTS.md).
+
 ### Gate device parallelism
 
 `tools/nx/test-subset.mjs` (`invocations`) runs the device selection of the gate as one `nx run-many -t <all selected targets> -p <their projects>`,
