@@ -81,7 +81,7 @@ async function expectMenuDetach(rt: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(rt.session, 'reload-menus');
   const device = rt.session.options.device as Device;
   const path = moduleStorePath(device, MENU_ID);
-  await cliInstall(rt.session, MENU_ID, artifacts, 300_000, [DEBUG_MODULE]);
+  await cliInstall(rt.session, MENU_ID, artifacts, [DEBUG_MODULE]);
   const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_INDEX']), 'DKRT_INDEX');
   const before = (await rt.dk.modules()).map((m) => m.name).sort();
   expect(before, 'the menu module is loaded').toContain(MENU_ID);
@@ -145,7 +145,7 @@ async function expectMenusFreed(rt: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(rt.session, 'reload-menus-heap');
   const device = rt.session.options.device as Device;
   const path = moduleStorePath(device, MENU_ID);
-  await cliInstall(rt.session, MENU_ID, artifacts, 300_000, [DEBUG_MODULE]);
+  await cliInstall(rt.session, MENU_ID, artifacts, [DEBUG_MODULE]);
   const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_INDEX']), 'DKRT_INDEX');
   const opened = async () => {
     await openModuleSettings(rt, MENU_ROW, { objs, done: (n) => n === 1, what: 'the entry-demo page is built and open' });

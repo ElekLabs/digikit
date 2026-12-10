@@ -10,7 +10,7 @@ import { emulatedOptions } from './waits.ts';
 import { removeEntry, type RunDirClaim } from '../emulator/run-claim.ts';
 import type { RuntimeCase } from './test-runtime.ts';
 import { recordPhase, setTimingContext, timePhase } from '../emulator/timing.ts';
-import { startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
+import { inStep, startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
 import { withWaitApi } from './wait-api.ts';
 import { isSetupOnlyStop, SETUP_ONLY_NOTE, setupOnly, SetupOnlyStop } from './setup-only.ts';
 import type { DspMode } from '../session.ts';
@@ -48,8 +48,8 @@ export function reusableLifecycle(
   /** Set when a failed test closed the session: the next test starts a new one. */
   let needsFreshSession = false;
   const releaseClaim = () => {
-    // A snapshot that a failed file's boots wrote is not reused: its state may be one that a check rejected.
-    if (failed) for (const entry of session?.writtenSnapshots ?? []) removeEntry(entry);
+    // A snapshot of a boot that did not pass its checks is not reused. A verified boot's snapshot stays, whatever failed after it.
+    if (failed) for (const entry of session?.unverifiedSnapshots ?? []) removeEntry(entry);
     claim?.release(failed);
     claim = undefined;
   };
@@ -153,14 +153,19 @@ export function reusableLifecycle(
       if (typeof opts.env === 'function') await opts.env(claim?.dir ?? '');
       throw new SetupOnlyStop(scope);
     }
-    session = await Session.start({
-      ...sessionOptions,
-      onSession: (started) => {
-        watchdog = startNoProgressWatchdog(started);
-      },
-      ...(claim ? { runDir: claim.dir, snapshotDir: claim.snapshotDir } : {}),
-      runtime: { patchSet: opts.patchSet, reuse: true },
-    });
+    session = await inStep(
+      'session.start',
+      () => watchdog,
+      () =>
+        Session.start({
+          ...sessionOptions,
+          onSession: (started) => {
+            watchdog = startNoProgressWatchdog(started);
+          },
+          ...(claim ? { runDir: claim.dir, snapshotDir: claim.snapshotDir } : {}),
+          runtime: { patchSet: opts.patchSet, reuse: true },
+        }),
+    );
   };
   let setupStopped = false;
   beforeAll(async () => {
@@ -180,7 +185,11 @@ export function reusableLifecycle(
       throw error;
     }
     try {
-      baseline = await lifecycle.prepareBaseline(session!);
+      baseline = await inStep(
+        'baseline.prepare',
+        () => watchdog,
+        () => lifecycle.prepareBaseline(session!),
+      );
     } catch (error) {
       watchdog?.stop();
       failed = true;
@@ -195,10 +204,18 @@ export function reusableLifecycle(
       // The previous test failed: its daemon is closed. A failure stays local to that test; this one boots a new session.
       watchdog?.stop();
       await startSession();
-      baseline = await lifecycle.prepareBaseline(session!);
+      baseline = await inStep(
+        'baseline.prepare',
+        () => watchdog,
+        () => lifecycle.prepareBaseline(session!),
+      );
       needsFreshSession = false;
     }
-    await loadCase(baseline!);
+    await inStep(
+      'baseline.reload',
+      () => watchdog,
+      () => loadCase(baseline!),
+    );
   });
   afterEach(async (context) => {
     await finishCurrentCase();
@@ -206,8 +223,9 @@ export function reusableLifecycle(
       failed = true;
       needsFreshSession = true;
       watchdog?.stop();
-      // Snapshots of the failed session must not be reused; releaseClaim only sees the last session.
-      for (const entry of session?.writtenSnapshots ?? []) removeEntry(entry);
+      // Snapshots of a boot that did not pass its checks must not be reused; releaseClaim only sees the last session.
+      // A completed boot is already published and verified: a failed test after it does not take it back.
+      for (const entry of session?.unverifiedSnapshots ?? []) removeEntry(entry);
       await session?.close({ preserveDiagnostics: true });
     }
   });

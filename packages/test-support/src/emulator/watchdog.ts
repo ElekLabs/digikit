@@ -147,3 +147,16 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
     },
   };
 }
+
+/** Runs one setup STEP of a rig (session start, firmware load, baseline). The no-progress watchdog is the limit of a step, not a wall
+ * deadline: when it closed the session, the step's own error is only a symptom ("controller stopped"), so the failure names the step
+ * that stalled and the watchdog's last status. One helper for every setup wait site of the rigs. */
+export async function inStep<T>(step: string, watchdog: () => Watchdog | undefined, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const stalled = watchdog()?.tripped;
+    if (stalled) throw new Error(`rig setup stalled in ${step}: ${stalled}`, { cause: error });
+    throw error;
+  }
+}

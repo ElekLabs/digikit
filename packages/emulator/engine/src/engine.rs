@@ -119,7 +119,7 @@ pub use load_options::{AudioChoice, LaunchAudio, LoadOptions};
 pub use loaded::{Loaded, PairInputs};
 pub use mode::Mode;
 pub use pacing::Pacing;
-pub use pair_store::{BootClaim, PairStore};
+pub use pair_store::{BootClaim, BootHold, PairStore};
 use patch_boot::PatchBoot;
 #[cfg(feature = "sharc")]
 pub use patch_boot::{CoupledBoot, dsp_boot_patch};

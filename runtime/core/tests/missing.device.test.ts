@@ -122,10 +122,10 @@ const CAPACITY_POOLS = ['core.modules', 'machines.types', 'machines.voice_rows',
  * MODULES lists it; `unload` takes it down (LOADS says UNLOADED at the same index, its file stays on the card); `load` again gives the same index; the capacity is as it was.
  */
 async function expectLiveCodeOnly(rt: TestRuntime, artifacts: string, shapePath: string, epoch: number, start: Awaited<ReturnType<TestRuntime['dk']['capacity']>>): Promise<void> {
-  await transferCommand(rt.session, ['install', SHAPE_ID], path.join(artifacts, 'install-shape.log'), 300_000);
+  await transferCommand(rt.session, ['install', SHAPE_ID], path.join(artifacts, 'install-shape.log'));
   const before = (await rt.dk.loadStates()).length;
   const names = await moduleNames(rt);
-  const events = await transferCommand(rt.session, ['load', shapePath], path.join(artifacts, 'cli-load-shape.log'), 120_000);
+  const events = await transferCommand(rt.session, ['load', shapePath], path.join(artifacts, 'cli-load-shape.log'));
   expect(events.at(-1), '(code-only) wb transfer load: the done event lists the path').toMatchObject({ event: 'done', op: 'load', done: [shapePath] });
   await expectJobLeftNothing(rt, '(code-only) load', epoch, { result: 0, unloaded: false });
   const shape = await loadsEntry(rt, shapePath);
@@ -133,7 +133,7 @@ async function expectLiveCodeOnly(rt: TestRuntime, artifacts: string, shapePath:
   expect(shape?.index, '(code-only) the load took a new selection index').toBe(before);
   expect(await moduleNames(rt), '(code-only) MODULES lists it').toEqual([...names, SHAPE_ID].sort());
 
-  const gone = await transferCommand(rt.session, ['unload', shapePath], path.join(artifacts, 'cli-unload-shape.log'), 120_000);
+  const gone = await transferCommand(rt.session, ['unload', shapePath], path.join(artifacts, 'cli-unload-shape.log'));
   expect(gone.at(-1), '(code-only) wb transfer unload').toMatchObject({ event: 'done', op: 'unload', done: [shapePath] });
   await expectJobLeftNothing(rt, '(code-only) unload', epoch, { result: 0, unloaded: true });
   expect(await moduleNames(rt), '(code-only) after the unload MODULES does not list it').toEqual(names);
@@ -161,11 +161,11 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   const device = rt.session.options.device as Device;
   const artifacts = liveArtifacts(rt.session, 'missing');
   const sinePath = moduleStorePath(device as 'dt2' | 'dn2', 'test/sine');
-  await cliInstall(rt.session, 'test/sine', artifacts, 300_000, [DEBUG_MODULE]);
+  await cliInstall(rt.session, 'test/sine', artifacts, [DEBUG_MODULE]);
   const plan = await prepareRuntimePlan(rt.session, artifacts, ['rows_info', 'DKRT_BOOT', 'voices.rows', 'dyndsp_info']);
   // the next boot would load the debug module alone: the machine is outside the saved selection
   await rt.dk.select([moduleStorePath(device as 'dt2' | 'dn2', DEBUG_MODULE)]);
-  await transferCommand(rt.session, ['install', OTHER_ID], path.join(artifacts, 'install-other.log'), 300_000);
+  await transferCommand(rt.session, ['install', OTHER_ID], path.join(artifacts, 'install-other.log'));
   const sine = (await rt.dk.modules()).find((m) => m.name === 'test/sine')!;
   const type = sine.types[0]!;
   const epoch = await epochOf(rt);
@@ -194,7 +194,7 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   expect((await rt.dk.readLog()).filter((e) => e.kind === LOG_KIND.TABLE_BAD), 'a table check failed').toEqual([]);
 
   // the load through the CLI (the one device proof of `wb transfer load`)
-  const back = await transferCommand(rt.session, ['load', sinePath], path.join(artifacts, 'cli-load.log'), 120_000);
+  const back = await transferCommand(rt.session, ['load', sinePath], path.join(artifacts, 'cli-load.log'));
   expect(back.at(-1), 'wb transfer load: the done event lists the path').toMatchObject({ event: 'done', op: 'load', done: [sinePath] });
   await expectJobLeftNothing(rt, 'load', epoch, { result: 0, unloaded: false });
   const loaded = (await rt.dk.modules()).find((m) => m.name === 'test/sine')!;
@@ -210,7 +210,7 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   if (stored) expect(after, "the kit's stored knob bytes are the bytes before the unload (the load restores the sound only)").toEqual(stored);
 
   // the boot path: the selection is the debug module alone, the machine's number stays in the sticky map, and the machines service parks it once the boot's loads are over
-  const down = await transferCommand(rt.session, ['unload', sinePath], path.join(artifacts, 'cli-unload.log'), 120_000);
+  const down = await transferCommand(rt.session, ['unload', sinePath], path.join(artifacts, 'cli-unload.log'));
   expect(down.at(-1), 'wb transfer unload: the done event lists the path').toMatchObject({ event: 'done', op: 'unload', done: [sinePath] });
   await rt.dk.select([moduleStorePath(device as 'dt2' | 'dn2', DEBUG_MODULE), moduleStorePath(device as 'dt2' | 'dn2', OTHER_ID)]);
   await restart(rt, plan);

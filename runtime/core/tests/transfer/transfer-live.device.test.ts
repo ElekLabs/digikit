@@ -22,7 +22,7 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   await expectRuntimeReady(session);
   const epoch = (await session.status()).epoch;
   if (typeof epoch !== 'number') throw new Error('daemon status must report a numeric epoch');
-  await cliInstall(session, 'test/sine', artifacts, 300_000, [DEBUG_MODULE]);
+  await cliInstall(session, 'test/sine', artifacts, [DEBUG_MODULE]);
   expect((await session.status()).epoch, 'CLI RESTART boots another epoch').toBeGreaterThan(epoch);
   const entries = await dk.list();
   record(artifacts, 'installed-store', entries);
@@ -33,7 +33,7 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   expect(services, 'the needed services are in the store listing').not.toEqual([]);
   expect(entries.map((e) => e.path).filter((p) => p.endsWith('.dkport')), 'with the port file of the firmware').toEqual([cardPortFile(device).name]);
 
-  const deleted = await transferCommand(session, ['delete', modulePath], path.join(artifacts, 'delete.log'), 300_000);
+  const deleted = await transferCommand(session, ['delete', modulePath], path.join(artifacts, 'delete.log'));
   expect(
     deleted.some((event) => event.event === 'delete'),
     'CLI reports deletion',
@@ -43,7 +43,7 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   expect(modulePaths(emptyStore), 'CLI delete removes the module and leaves the debug module and the package').toEqual([debugPath, SYSTEM_PACKAGE_STORE_PATH].sort());
   // DELETE keeps the selection. Exactly one more protocol restart preserves the original
   // boot-loop history: another early restart could enter safe mode instead of trying the path.
-  await transferCommand(session, ['restart'], path.join(artifacts, 'restart.log'), 300_000);
+  await transferCommand(session, ['restart'], path.join(artifacts, 'restart.log'));
   const events = await dk.readLog();
   record(artifacts, 'missing-module-boot', events);
   expect(

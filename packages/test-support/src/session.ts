@@ -288,7 +288,7 @@ export class Session {
   #events: EmuEvent[] = [];
   #ownedDir: string | null;
   #load: FirmwareLoadResult | undefined;
-  #written: string[] = [];
+  #unverified: string[] = [];
   #lastReload: { loadMs: number; totalMs: number } | undefined;
   #card: string | undefined;
   #preparedImage: PreparedRuntimeImage | undefined;
@@ -345,9 +345,10 @@ export class Session {
     return this.#lastReload;
   }
 
-  /** Snapshot entries that this session's cold boots wrote into the store: removed when the file fails. */
-  get writtenSnapshots(): readonly string[] {
-    return this.#written;
+  /** Snapshot entries of cold boots that wrote into the store and have not yet passed the post-boot checks of a baseline reload: removed
+   * when the file fails. A boot that passed them (`commit.baseline`) is published for good, even if a test or hook fails after it. */
+  get unverifiedSnapshots(): readonly string[] {
+    return this.#unverified;
   }
 
   get loadResult(): FirmwareLoadResult {
@@ -525,7 +526,7 @@ export class Session {
   #touchCacheHit(load: { cache_hit?: boolean; cache_dir?: unknown }): void {
     if (typeof load.cache_dir !== 'string') return;
     if (load.cache_hit !== true) {
-      this.#written.push(load.cache_dir);
+      this.#unverified.push(load.cache_dir);
       return;
     }
     try {
@@ -670,6 +671,7 @@ export class Session {
       this.#preparedImage = prepared;
       if (this.dsp === 'sharc') for (const id of prepared?.modules ?? []) noteDspUse(`load:${id}`);
       this.#lastReload = { loadMs, totalMs: performance.now() - reloadStart };
+      this.#unverified = [];
       this.#collect();
       return status.epoch;
     } catch (error) {

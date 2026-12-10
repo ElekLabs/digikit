@@ -2,8 +2,8 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { BOOT_WAIT_MS } from '@digi/dk-session';
 import { repoRoot, type Session } from '@digi/test-support';
+import { startNoProgressWatchdog } from '@digi/test-support/emulator/watchdog';
 import { timePhase, timingContext } from '../timing.ts';
 
 const exec = promisify(execFile);
@@ -14,12 +14,14 @@ export interface TransferEvent {
   missing?: string[];
 }
 
-/** `wb transfer` against this daemon (the workbench's own install engine), preserving stdout/stderr even on failure. */
+/** `wb transfer` against this daemon (the workbench's own install engine), preserving stdout/stderr even on failure. There is no wall
+ * limit: the command ends with the firmware's answer (`loaded`, or a refusal and a non-zero exit), and the no-progress watchdog on the
+ * daemon (the same helper as the rig's) stops it when the emulator stops advancing. A restart that is slow under host load passes. */
 export async function transferCommand(
   session: Session,
   args: string[],
   artifactFile: string,
-  timeout = BOOT_WAIT_MS,
+  watch: { limitMs?: number; intervalMs?: number } = {},
 ): Promise<TransferEvent[]> {
   return timePhase(
     `cli.${args[0] ?? 'command'}`,
@@ -38,16 +40,31 @@ export async function transferCommand(
       ];
       let stdout: string;
       let stderr: string;
+      const running = exec('node', command, { cwd: repoRoot(), maxBuffer: 4 * 1024 * 1024 });
+      const dog = startNoProgressWatchdog(
+        {
+          status: () => session.status(),
+          watchStatus: () => session.watchStatus(),
+          close: async () => {
+            (running as { child?: { kill(): void } }).child?.kill();
+          },
+          runDir: session.runDir,
+        },
+        watch,
+      );
       try {
-        const result = await exec('node', command, { cwd: repoRoot(), timeout, maxBuffer: 4 * 1024 * 1024 });
+        const result = await running;
         stdout = result.stdout;
         stderr = result.stderr;
       } catch (error) {
         const output = error as Error & { stdout?: string; stderr?: string };
+        const stalled = dog.tripped ? `; the emulator stopped advancing: ${dog.tripped}` : '';
         fs.writeFileSync(artifactFile, `${output.stdout ?? ''}\n${output.stderr ?? ''}\n${output.message}`);
-        throw new Error(`wb transfer ${args.join(' ')} failed: ${output.message}; see ${artifactFile}`, {
+        throw new Error(`wb transfer ${args.join(' ')} failed: ${output.message}${stalled}; see ${artifactFile}`, {
           cause: error,
         });
+      } finally {
+        dog.stop();
       }
       fs.writeFileSync(artifactFile, `${stdout}\n${stderr}`);
       return stdout
@@ -64,8 +81,8 @@ export async function cliInstall(
   session: Session,
   moduleId: string,
   artifactDirectory: string,
-  timeout = BOOT_WAIT_MS,
   alongside: string[] = [],
+  watch: { limitMs?: number; intervalMs?: number } = {},
 ): Promise<void> {
   await timePhase(
     'cli.install-restart',
@@ -74,7 +91,7 @@ export async function cliInstall(
         session,
         ['install', moduleId, ...alongside, '--restart'],
         path.join(artifactDirectory, 'install.log'),
-        timeout,
+        watch,
       );
       const result = events.find((event) => event.event === 'loaded');
       if (![moduleId, ...alongside].every((id) => result?.loaded?.includes(id))) {
