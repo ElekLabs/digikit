@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Profile-guided optimisation for the coupled DN2 native desktop build.
 
-State lives under ``out/native/pgo/dn2/<host-triple>/`` (ignored by git):
+Trained profiles live in one store shared by every worktree of the clone, ``<git common dir>/pgo-profiles/<device>/<host-triple>/``
+(see :func:`store_dir`); experiment output (bench-*, ab-*, train logs, hash cache) stays under ``out/native/pgo/<device>/<host-triple>/``
+of the worktree (ignored by git). The store holds:
 
     manifest.json          what the profile of the last main-tree training was trained from
     by-key/<key>.json      the same record per profile key; every training writes one, and a
@@ -9,7 +11,9 @@ State lives under ``out/native/pgo/dn2/<host-triple>/`` (ignored by git):
                            overwrites manifest.json). Readers use the by-key file of the
                            tree's current key when there is one (status ok), else manifest.json.
     profiles/<sha>.profdata  merged profile, content addressed
-    bench-<time>/          copied binaries, logs, bench.tsv, summary.json
+    current.profdata       link to the newest profile
+
+The worktree state holds bench-<time>/ (copied binaries, logs, bench.tsv, summary.json) and the other experiment dirs.
 
 The hosts (app, ``coupled-run``, ``digi-emud``) hold no generated core: the DSP hot loop (the generated blocks and
 interpreter of a device) runs in the core library that the host loads from the store. Training covers both: every
@@ -59,8 +63,8 @@ has no DT2 workload (the gate restores the DN2 ready snapshot), so the profile i
 trained on an instrumented ``coupled-run`` (packages/emulator/coupled) on the one-sample
 card's ready state (tools/emulator/dt2_sample_check.py): ``dt2-sample-trig`` plus the FX
 scenarios of :data:`DT2_WORKLOAD` (bit reduction, delay send, reverb send,
-master compressor), a few seconds each. State lives in
-``out/native/pgo/dt2/<triple>/`` (own manifest and profiles). The generated core
+master compressor), a few seconds each. Its profile lives in
+``<store>/dt2/<triple>/`` (own manifest and profiles). The generated core
 is SHARC_GEN_DIR, else the one registered for the DT2 DSP image. The profile
 applies to ``coupled-run`` (``coupled-build``, then tools/devtools/coupled_ab.py); the
 desktop app's DT2 build is not trained here. ``coupled-build --profile PATH``
@@ -72,7 +76,7 @@ applies any profile, e.g. the DN2 one (a cross-device check)::
 
 Two devices (``--device both`` on ``train``/``check``/``verify``/``plan``/``coupled-build``): the
 desktop build runs an engine of each device (it loads both core libraries, ``DIGI_SHARC_CORE_LIB_DN2`` and
-``DIGI_SHARC_CORE_LIB_DT2``, from the store) and has its own profile in ``out/native/pgo/both/<triple>/``. The DN2
+``DIGI_SHARC_CORE_LIB_DT2``, from the store) and has its own profile in ``<store>/both/<triple>/``. The DN2
 core is ``SHARC_GEN_DIR_DN2``, else ``SHARC_GEN_DIR``, else the one registered for the DN2 DSP image; the DT2 core is
 ``SHARC_GEN_DIR_DT2``, else the one registered for the DT2 DSP image; they enter the key. The engine is chosen by
 the firmware's device at run time. The profile covers the host and both libraries.
@@ -119,6 +123,7 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+from tools.devtools import store  # noqa: E402
 from tools.emulator import digi_env  # noqa: E402
 
 MANIFEST_PATH = "apps/desktop/src-tauri/Cargo.toml"
@@ -530,21 +535,87 @@ def key_of(components: dict[str, str]) -> str:
     return hashlib.sha256(json.dumps(components, sort_keys=True).encode()).hexdigest()
 
 
-def device_state(device: str = "dn2") -> pathlib.Path:
-    """The profile state directory of a device (DN2: the original location)."""
-    return state_dir() if device == "dn2" else state_dir(device=device)
+PROFILE_STORE_NAME = "pgo-profiles"
+
+
+def profile_store_root() -> pathlib.Path:
+    """The one store of trained profiles for every worktree of the clone: ``<git common dir>/pgo-profiles``
+    (``DIGI_PGO_PROFILE_STORE`` moves it, tests only)."""
+    return store.store_root(PROFILE_STORE_NAME, "DIGI_PGO_PROFILE_STORE")
+
+
+def store_dir(device: str = "dn2", triple: str = TRIPLE) -> pathlib.Path:
+    """Where the profile of DEVICE lives: the owner of every path to a profile, its by-key record and manifest.json.
+    Experiment output (bench, train logs, hash cache) stays in the worktree's :func:`state_dir`."""
+    return profile_store_root() / device / triple
+
+
+def publish_profile(merged: pathlib.Path, device: str) -> pathlib.Path:
+    """Move the merged profile into the store, content addressed. The file appears under its final name by one rename in
+    the store's own directory, so a reader sees a whole profile or none."""
+    digest = sha256_file(merged)
+    profiles = store_dir(device) / "profiles"
+    profiles.mkdir(parents=True, exist_ok=True)
+    final = profiles / f"{digest}.profdata"
+    tmp = profiles / f".{digest}.{os.getpid()}.tmp"
+    shutil.copyfile(merged, tmp)
+    os.replace(tmp, final)
+    merged.unlink(missing_ok=True)
+    return final
+
+
+def evict_store(device: str, keep_key: str, now: float | None = None) -> list[str]:
+    """Keep the ``store.KEEP`` newest by-key records of DEVICE, KEEP_KEY, the manifest's key and every record younger
+    than ``store.FRESH_SECONDS``; remove the others and the profiles no kept record names. Returns the removed keys."""
+    now = time.time() if now is None else now
+    base = store_dir(device)
+    records = []
+    for entry in _entries(base / "by-key"):
+        if entry.suffix != ".json" or not entry.is_file():
+            continue
+        try:
+            records.append((entry.stat().st_mtime, entry))
+        except OSError:
+            continue
+    records.sort(key=lambda item: (item[0], item[1].name), reverse=True)
+    manifest = read_manifest(device) or {}
+    pinned = {keep_key, str(manifest.get("key"))}
+    removed, kept_profiles = [], set()
+    for rank, (used, entry) in enumerate(records):
+        if (
+            rank < store.KEEP
+            or entry.stem in pinned
+            or now - used < store.FRESH_SECONDS
+        ):
+            with contextlib.suppress(OSError, ValueError):
+                kept_profiles.add(_profile_name(json.loads(entry.read_text())))
+            continue
+        entry.unlink(missing_ok=True)
+        removed.append(entry.stem)
+    if removed:
+        kept_profiles.add(_profile_name(manifest))
+        for profile in _entries(base / "profiles"):
+            base_name = profile.name.split(".profdata")[0] + ".profdata"
+            if (
+                profile.name.startswith(".")
+                or base_name in kept_profiles
+                or now - profile.stat().st_mtime < store.FRESH_SECONDS
+            ):
+                continue
+            profile.unlink(missing_ok=True)
+    return removed
 
 
 def read_manifest(device: str = "dn2") -> dict[str, object] | None:
     """The shared ``manifest.json`` of a device: the profile of the last main-tree trainer."""
     try:
-        return json.loads((device_state(device) / "manifest.json").read_text())
+        return json.loads((store_dir(device) / "manifest.json").read_text())
     except (OSError, ValueError):
         return None
 
 
 def by_key_dir(device: str = "dn2") -> pathlib.Path:
-    return device_state(device) / "by-key"
+    return store_dir(device) / "by-key"
 
 
 def read_by_key(device: str, key: str) -> dict[str, object] | None:
@@ -612,7 +683,7 @@ def save_manifest(
     that trained must not take it over silently. Its profile stays reachable: any
     tree whose current key equals the trained key finds it in by-key (see :func:`resolve`).
     """
-    state = device_state(device)
+    state = store_dir(device)
     key = str(manifest["key"])
     write_json_atomic(by_key_dir(device) / f"{key}.json", manifest)
     if set_current or not in_linked_worktree():
@@ -624,18 +695,17 @@ def save_manifest(
             "is unchanged (--set-current overwrites it)"
         )
         print(not_current_notice(device, key))
+    evicted = evict_store(device, key)
+    if evicted:
+        print(f"profile store: evicted {len(evicted)} old keys")
     link_current(device)
 
 
 def profdata_path(manifest: dict[str, object], device: str = "dn2") -> pathlib.Path:
-    """The manifest's profile file, preferring this tree's copy.
-
-    A profile trained in a linked worktree records that tree's absolute path;
-    the file itself is in the shared out/ directory, so the same name under
-    this tree's state directory is used when it exists.
-    """
+    """The manifest's profile file: the same name in the store when it is there (a record may name a path of an
+    older location), else the recorded path."""
     path = pathlib.Path(str(manifest["profdata"]["path"]))  # type: ignore[index]
-    local = device_state(device) / "profiles" / path.name
+    local = store_dir(device) / "profiles" / path.name
     return local if local.is_file() else path
 
 
@@ -715,7 +785,7 @@ def resolve(
         return Resolved(
             manifest, "stale", f"rustup toolchain {TOOLCHAIN} is not installed"
         )
-    hasher = FileHasher(device_state(device) / "hash-cache.json")
+    hasher = FileHasher(state_dir(device=device) / "hash-cache.json")
     if device == BOTH:
         default1, default2 = both_generated()
         gen, gen2 = gen or default1, gen2 or default2
@@ -878,7 +948,7 @@ def link_current(
 ) -> pathlib.Path | None:
     """Point `current.profdata` in the device's state directory at its newest profile (the symlink is replaced
     atomically; relative when the profile is inside the state directory). No profile: remove the link."""
-    state = device_state(device)
+    state = store_dir(device)
     link = state / "current.profdata"
     profile = newest_profile(device, environ)
     if not profile or not pathlib.Path(profile).exists():
@@ -1678,11 +1748,8 @@ def cmd_train(args: argparse.Namespace) -> None:
         raise SystemExit("training produced no .profraw files")
     merge = [str(llvm_profdata()), "merge", "-o", str(merged), *raws]
     subprocess.run(merge, check=True)
-    digest = sha256_file(merged)
-    profiles = state / "profiles"
-    profiles.mkdir(parents=True, exist_ok=True)
-    final = profiles / f"{digest}.profdata"
-    shutil.move(str(merged), final)
+    final = publish_profile(merged, "dn2")
+    digest = final.stem
     shutil.rmtree(run_dir, ignore_errors=True)
     phases.done("merge")
 
@@ -2027,10 +2094,8 @@ def cmd_train_dt2(args: argparse.Namespace) -> None:
     merged = run_dir / "merged.profdata"
     merge = [str(llvm_profdata()), "merge", "-o", str(merged), *raws]
     subprocess.run(merge, check=True)
-    digest = sha256_file(merged)
-    (state / "profiles").mkdir(parents=True, exist_ok=True)
-    final = state / "profiles" / f"{digest}.profdata"
-    shutil.move(str(merged), final)
+    final = publish_profile(merged, "dt2")
+    digest = final.stem
     shutil.rmtree(run_dir, ignore_errors=True)
     phases.done("merge")
     manifest = {
@@ -2277,7 +2342,7 @@ def cmd_train_both(args: argparse.Namespace) -> None:
     }
     reset = load_reset_fixture()
     items = both_items(fixtures, reset)
-    state = device_state(BOTH)
+    state = state_dir(device=BOTH)
     phases = Phases()
     packages = local_package_dirs(FEATURES)
     hasher = FileHasher(state / "hash-cache.json")
@@ -2345,10 +2410,8 @@ def cmd_train_both(args: argparse.Namespace) -> None:
     merged = run_dir / "merged.profdata"
     merge = [str(llvm_profdata()), "merge", "-o", str(merged), *raws]
     subprocess.run(merge, check=True)
-    digest = sha256_file(merged)
-    (state / "profiles").mkdir(parents=True, exist_ok=True)
-    final = state / "profiles" / f"{digest}.profdata"
-    shutil.move(str(merged), final)
+    final = publish_profile(merged, "both")
+    digest = final.stem
     shutil.rmtree(run_dir, ignore_errors=True)
     phases.done("merge")
     manifest = {
@@ -2887,7 +2950,7 @@ def human_bytes(size: float) -> str:
 
 
 def clean_states(root: pathlib.Path | None = None) -> list[pathlib.Path]:
-    """Every ``<root>/{dn2,dt2,both}/<triple>`` state dir."""
+    """Every ``<root>/{dn2,dt2,both}/<triple>`` dir (ROOT: the worktree's experiment state, or the profile store)."""
     root = root or pgo_root()
     return [
         triple
@@ -2935,13 +2998,14 @@ def print_plan(plan: CleanPlan) -> None:
 def clean_all(days: float = CLEAN_DAYS, dry_run: bool = False) -> list[CleanItem]:
     """Clean every device state dir; prints a dry-run report or one summary line."""
     done: list[CleanItem] = []
-    for state in clean_states():
-        plan = plan_clean(state, days)
+    roots = (pgo_root(), profile_store_root())
+    for root, state in [(r, d) for r in roots for d in clean_states(r)]:
+        plan = plan_clean(state, days, root=root)
         if dry_run:
             print_plan(plan)
             done.extend(plan.items)
         else:
-            done.extend(apply_clean(plan))
+            done.extend(apply_clean(plan, root=root))
             for note in plan.notes:
                 print(f"pgo clean: {state.parent.name}: {note}")
     print(summary_line(done, dry_run))

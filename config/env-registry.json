@@ -465,6 +465,10 @@
    "owner": "rust:apps/desktop",
    "purpose": "Detail text of the PGO profile state, set by native_emu.py for the child and read by the desktop app."
   },
+  "DIGI_PGO_PROFILE_STORE": {
+   "owner": "python:tools/emulator",
+   "purpose": "Directory of the shared PGO profile store instead of <git common dir>/pgo-profiles (tests only)"
+  },
   "DIGI_PGO_STATUS": {
    "owner": "rust:apps/desktop",
    "purpose": "PGO profile state (such as stale), set by native_emu.py for the child and read by the desktop app."

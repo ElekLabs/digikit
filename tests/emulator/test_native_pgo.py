@@ -11,6 +11,15 @@ from tools.emulator import (
     native_pgo,
 )
 
+
+@pytest.fixture(autouse=True)
+def private_store(tmp_path_factory, monkeypatch):
+    """No test reads or writes the clone's real profile store."""
+    monkeypatch.setenv(
+        "DIGI_PGO_PROFILE_STORE", str(tmp_path_factory.mktemp("pgo-store"))
+    )
+
+
 PACKAGES = ["packages/emulator/sharc", "packages/emulator/machine"]
 
 
@@ -36,6 +45,7 @@ def tree(tmp_path, monkeypatch):
     monkeypatch.setattr(
         native_pgo, "state_dir", lambda triple=None, device="dn2": state
     )
+    monkeypatch.setattr(native_pgo, "store_dir", lambda device="dn2": state)
     monkeypatch.setattr(native_pgo, "toolchain_dir", lambda: toolchain)
     monkeypatch.setattr(native_pgo, "rustc_version", lambda: "rustc 1.98.1")
     profdata = state / "p.profdata"
@@ -126,6 +136,11 @@ def both(tree, monkeypatch):
         lambda triple=None, device="dn2": (
             state_both if device == "both" else tree / "state"
         ),
+    )
+    monkeypatch.setattr(
+        native_pgo,
+        "store_dir",
+        lambda device="dn2": state_both if device == "both" else tree / "state",
     )
     hasher = native_pgo.FileHasher(state_both / "hash-cache.json")
     components, _ = native_pgo.compute_components(
@@ -332,7 +347,7 @@ def record_training(tmp_path, monkeypatch, desktop="d1", fixtures=None, inputs=N
     }
     (state / "by-key").mkdir()
     (state / "by-key" / f"{'k' * 64}.json").write_text(json.dumps(manifest))
-    monkeypatch.setattr(native_pgo, "device_state", lambda device="dn2": state)
+    monkeypatch.setattr(native_pgo, "store_dir", lambda device="dn2": state)
     saved = []
     monkeypatch.setattr(native_pgo, "save_manifest", lambda *args: saved.append(args))
     return profile, saved
@@ -488,7 +503,7 @@ def test_link_current_creates_replaces_and_removes_the_link(tmp_path, monkeypatc
     first.write_bytes(b"a")
     second.write_bytes(b"b")
     found = {"profile": str(first)}
-    monkeypatch.setattr(native_pgo, "device_state", lambda device="dn2": state)
+    monkeypatch.setattr(native_pgo, "store_dir", lambda device="dn2": state)
     monkeypatch.setattr(
         native_pgo, "newest_profile", lambda d, e=None: found["profile"]
     )
@@ -557,7 +572,7 @@ def test_resolve_falls_back_when_cargo_metadata_is_malformed(tmp_path, monkeypat
         native_pgo, "read_manifest", lambda device: {"components": {}, "packages": []}
     )
     monkeypatch.setattr(native_pgo, "toolchain_dir", lambda: tmp_path)
-    monkeypatch.setattr(native_pgo, "device_state", lambda device: tmp_path)
+    monkeypatch.setattr(native_pgo, "store_dir", lambda device: tmp_path)
     monkeypatch.setattr(native_pgo, "FileHasher", Hasher)
     monkeypatch.setattr(native_pgo, "compute_components", lambda *a: ({}, 0))
     monkeypatch.setattr(native_pgo, "desktop_digest", lambda hasher: "d")
@@ -707,3 +722,32 @@ def test_tree_digest_raises_when_the_tree_keeps_changing(tmp_path):
     with pytest.raises(RuntimeError, match="changing under a concurrent writer"):
         native_pgo.tree_digest(hasher, tmp_path, tmp_path, set())
     assert hasher.calls == native_pgo.DIGEST_ATTEMPTS
+
+
+def test_publish_profile_lands_content_addressed_in_the_store():
+    merged = native_pgo.profile_store_root().parent / "merged.profdata"
+    merged.write_bytes(b"profile")
+    final = native_pgo.publish_profile(merged, "dt2")
+    assert final.parent == native_pgo.store_dir("dt2") / "profiles"
+    assert final.read_bytes() == b"profile"
+    assert not merged.exists()
+    assert not [p for p in final.parent.iterdir() if p.suffix == ".tmp"]
+
+
+def test_evict_store_keeps_newest_keys_and_the_key_being_written():
+    base = native_pgo.store_dir("dt2")
+    (base / "profiles").mkdir(parents=True)
+    keys = [f"k{n}" for n in range(8)]
+    for n, key in enumerate(keys):
+        profile = base / "profiles" / f"{key}.profdata"
+        profile.write_bytes(b"x")
+        record = base / "by-key" / f"{key}.json"
+        record.parent.mkdir(exist_ok=True)
+        record.write_text(json.dumps({"profdata": {"path": str(profile)}}))
+        os.utime(record, (1000 + n, 1000 + n))
+        os.utime(profile, (1000 + n, 1000 + n))
+    removed = native_pgo.evict_store("dt2", "k0", now=10**9)
+    assert sorted(removed) == ["k1", "k2", "k3"]
+    left = {p.stem for p in (base / "by-key").iterdir()}
+    assert left == {"k0", "k4", "k5", "k6", "k7"}
+    assert {p.stem for p in (base / "profiles").iterdir()} == left
