@@ -154,6 +154,13 @@ pub struct Acceptance {
     #[serde(default)]
     pub ready_dir: Option<String>,
     pub sample_card: bool,
+    /// Whether the device runs the logic cases of tests that also run on the other devices (default true); false: it runs only the cases that need its firmware.
+    #[serde(default = "shared_logic_default")]
+    pub shared_logic: bool,
+}
+
+fn shared_logic_default() -> bool {
+    true
 }
 
 impl DeviceInfo {

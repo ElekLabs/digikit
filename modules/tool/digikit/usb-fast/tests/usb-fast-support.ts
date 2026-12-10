@@ -111,11 +111,11 @@ export const speedMask = async (dk: DkSession, bit?: number, on?: number) =>
 function build(device: Device) {
   const dt2 = device === 'dt2';
   /**
-   * A device that boots cold (no ready snapshot in `[acceptance]`, so no cache for its half) runs only the cases that need its firmware: the USB routes, the
-   * store and card path on its image, the mode switch and one power cut. The module's own logic (batches, overlap, speed switches, fault injection, ABORT, frame
-   * sizes, the receive ring) is device-independent and runs on the devices that boot from a snapshot.
+   * A device with `[acceptance] shared_logic = false` runs only the cases that need its firmware: the USB routes, the store and card path on its image, the mode
+   * switch and one power cut. The module's own logic (batches, overlap, speed switches, fault injection, ABORT, frame sizes, the receive ring) is device-independent
+   * and runs on the other devices.
    */
-  const firmwareOnly = deviceProfile(device).acceptance?.ready_dir === undefined;
+  const firmwareOnly = deviceProfile(device).acceptance?.shared_logic === false;
   /** `test` for a case of the module's logic, skipped where only the firmware's own cases run. */
   const logic = firmwareOnly ? test.skip : test;
   const ports = emuBulkAddresses(device, FIRMWARE[device]);

@@ -40,6 +40,8 @@ cf_expansion = [0x478c0000, 0x47bf0000]
 [acceptance]
 firmware = "1.42"
 sample_card = false
+# Cold boot, no cache: its half of a test that also runs elsewhere runs only the cases that need this firmware, not the module logic the other devices cover.
+shared_logic = false
 
 # No SHARC and no seal (finding 70 "Container": no HMAC trailer). The DSP backend is the peer CPU: section 7 is its ColdFire program and MAIN
 # mixes the peer's voices itself (finding 136). `dsp = "peer"` needs [container] cf2.
