@@ -30,8 +30,8 @@ describe('qosPrefix', () => {
     branches: ['tools/x', 'x'],
   };
   it('demotes a lane that does not hold the merge slot', () => {
-    expect(qosPrefix(base)).toEqual(['taskpolicy', '-b', 'env', 'DIGI_QOS=background']);
-    expect(qosPrefix({ ...base, holderBranch: undefined })).toHaveLength(4);
+    expect(qosPrefix(base)).toEqual(['taskpolicy', '-c', 'utility', 'env', 'DIGI_QOS=background']);
+    expect(qosPrefix({ ...base, holderBranch: undefined })).toHaveLength(5);
   });
   it('leaves the merge-slot holder at full speed, by branch or upstream name', () => {
     expect(qosPrefix({ ...base, holderBranch: 'x' })).toEqual([]);

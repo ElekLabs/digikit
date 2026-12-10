@@ -19,7 +19,7 @@
   },
   "DIGI_QOS": {
    "owner": "node:tools/nx/qos.mjs",
-   "purpose": "Background QoS of heavy non-gate runs on macOS: unset decides (the merge-slot lane stays at full speed), full never demotes, background is the marker the demoted children carry"
+   "purpose": "Utility QoS of heavy non-gate runs on macOS: unset decides (the merge-slot lane stays at full speed), full never demotes, background is the marker the demoted children carry"
   },
   "DIGI_IS_GATE": {
    "owner": "python:tools/devtools/qos.py",

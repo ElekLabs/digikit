@@ -1,9 +1,9 @@
-"""Background-QoS prefix for a heavy command (tools/nx/qos.mjs is the one owner of the decision).
+"""Utility-QoS prefix for a heavy command (tools/nx/qos.mjs is the one owner of the decision).
 
     subprocess.run([*qos.prefix(), "cargo", "build", ...])
 
-The prefix is `taskpolicy -b env DIGI_QOS=background` on macOS for work that is not the merge gate, else empty (docs/TESTING.md
-"CPU budget of the gate"). Only builds go behind it: a demoted `cargo run` would run the emulator on the efficiency cores too.
+The prefix is `taskpolicy -c utility env DIGI_QOS=background` on macOS for work that is not the merge gate, else empty (docs/TESTING.md
+"CPU budget of the gate"). Only builds go behind it: a demoted `cargo run` would run the emulator at demoted priority too.
 """
 
 from __future__ import annotations
