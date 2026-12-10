@@ -11,30 +11,31 @@ import { ufSuite, SAMPLES, pattern, hashU32, hex } from './usb-fast-support.ts';
 ufSuite('power cut', ({ dt2, firmwareOnly, rig, rp, baseCard, state, expectFile, unchanged, connect }) => {
   test('a power cut in the middle of a bulk upload leaves the old file or the new one, whole, and the next upload works', async () => {
     const data = pattern(50_000, 31);
-    // DN2: the number of card writes of one upload, from a boot of its own (the last write is header A, the one before it header B)
+    // the number of card writes of one upload, from a boot of its own (the last write is header A, the one before it header B)
     let writes = 0;
-    if (!dt2 && !firmwareOnly) {
+    if (!dt2) {
       const dk = await rig.pausedBoot(await baseCard());
       const bulk = await connect(dk);
       await bulk.session.put(SAMPLES, rp('Cut/cut.bin'), data, { expected: hashU32(data, dt2) });
       writes = await word(rig.session, planSymbol(rig.plan, 'DKRT_UPLOAD_WRITES'));
       expect(writes, 'card writes of an upload').toBeGreaterThan(3);
     }
-    // [label, knobs, replace, the new file is at the destination afterwards, the upload is refused with E_WRITE]
-    const cases: [string, Record<string, number>, boolean, boolean, boolean][] = dt2
+    // [label, knobs, replace, the new file is at the destination afterwards, the upload is refused with E_WRITE, runs on a firmware-only device]
+    const cases: [string, Record<string, number>, boolean, boolean, boolean, boolean][] = dt2
       ? [
-          ['mid-data of a new file', { DKRT_PD_CUT: 1 }, false, false, true],
-          ['mid-data of a replace', { DKRT_PD_CUT: 1 }, true, false, true],
-          ['a replace between the delete of the destination and the rename', { DKRT_PD_CUT: 4 }, true, true, true],
+          ['mid-data of a new file', { DKRT_PD_CUT: 1 }, false, false, true, false],
+          ['mid-data of a replace', { DKRT_PD_CUT: 1 }, true, false, true, false],
+          ['a replace between the delete of the destination and the rename', { DKRT_PD_CUT: 4 }, true, true, true, false],
         ]
       : [
-          ['no cut', {}, true, true, false],
-          ['a cut after the first card write', { DKRT_UPLOAD_CUT: 1 }, false, false, true],
-          ['a tear of header B', { DKRT_UPLOAD_TEAR: writes - 1 }, true, false, true],
-          ['a cut after header B (header A is refused)', { DKRT_UPLOAD_CUT: writes - 1 }, true, true, true],
+          ['no cut', {}, true, true, false, false],
+          ['a cut after the first card write', { DKRT_UPLOAD_CUT: 1 }, false, false, true, false],
+          ['a tear of header B', { DKRT_UPLOAD_TEAR: writes - 1 }, true, false, true, true],
+          ['a cut after header B (header A is refused)', { DKRT_UPLOAD_CUT: writes - 1 }, true, true, true, false],
         ];
-    // a cold-booting device runs the one cut that needs its firmware's card writes: the first write of a new file (the cut counts need a boot of their own)
-    const run = firmwareOnly ? cases.filter(([label]) => label === 'a cut after the first card write') : cases;
+    // a firmware-only device keeps the cases that depend on its card store geometry and header A/B recovery: the tear of header B
+    const run = firmwareOnly ? cases.filter((c) => c[5]) : cases;
+    if (firmwareOnly) expect(run.length, 'the firmware-only cases').toBeGreaterThan(0);
     for (const [k, [label, knobs, replace, fresh, refused]] of run.entries()) {
       const target = replace ? 'old.bin' : 'Cut/cut.bin';
       const dk = await rig.pausedBoot(await baseCard());
