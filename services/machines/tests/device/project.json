@@ -18,7 +18,7 @@
           "glyph.device.test.ts"
         ],
         "firmwareOnly": "the stock cell paint's knob call: a glyph in the cell on the real screen, the stock knob where a parameter has none, and the frame that follows the parameter's value",
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "digikit/debug",
           "test/glyph-params",
@@ -29,8 +29,7 @@
             "module": "digikit/debug",
             "reason": "loaded for its debug service (the log the test waits on); its own behaviour is not asserted here"
           }
-        ],
-        "dspReason": "machines.dks has a DSP part; the loader takes it only from a DSP and the zero peer never answers (packages/test-support/src/rig/service-files.ts requireCoupledForServices)"
+        ]
       },
       {
         "files": [
@@ -65,7 +64,7 @@
           "glyph-set.device.test.ts"
         ],
         "firmwareOnly": "the stock cell paint's knob call: every value and states glyph of the default set drawn in its cell on a machine page and an effect page of the real screen, and the frame that follows the value",
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "digikit/debug",
           "test/glyph-set",
@@ -77,8 +76,7 @@
             "module": "digikit/debug",
             "reason": "loaded for its debug service (the log the test waits on); its own behaviour is not asserted here"
           }
-        ],
-        "dspReason": "machines.dks and fx.dks have a DSP part; the loader takes it only from a DSP and the zero peer never answers (packages/test-support/src/rig/service-files.ts requireCoupledForServices)"
+        ]
       }
     ]
   }
