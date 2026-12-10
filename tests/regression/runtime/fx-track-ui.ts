@@ -20,13 +20,27 @@ export async function pokeHalfword(session: Session, address: number, value: num
     const shift = 8 * (3 - (at % 4));
     const old = await word(session, wordBase(at));
     const byte = (value >>> (8 * (1 - i))) & 0xff;
-    await rpc(session, 'mem.cf.poke', { addr: wordBase(at), value: ((old & ~(0xff << shift)) | (byte << shift)) >>> 0 });
+    await rpc(session, 'mem.cf.poke', {
+      addr: wordBase(at),
+      value: ((old & ~(0xff << shift)) | (byte << shift)) >>> 0,
+    });
   }
 }
 
 /** The address of Sound word `index` (the mirror index) of `track` (0 based): the array starts 0x14 into the track's Sound object. */
-export async function soundWordAddress(session: Session, profile: FxProfile, track: number, index: number): Promise<number> {
-  return (await word(session, profile.fx.kit_ptr)) + profile.fx.sound_off + profile.fx.sound_stride * track + 0x14 + 2 * index;
+export async function soundWordAddress(
+  session: Session,
+  profile: FxProfile,
+  track: number,
+  index: number,
+): Promise<number> {
+  return (
+    (await word(session, profile.fx.kit_ptr)) +
+    profile.fx.sound_off +
+    profile.fx.sound_stride * track +
+    0x14 +
+    2 * index
+  );
 }
 
 export async function soundImage(session: Session, profile: FxProfile, track: number): Promise<number[]> {

@@ -2,7 +2,7 @@ import { encoder, type Session, word, wordBase } from '@digi/test-support';
 import { expect } from 'vitest';
 import type { TestRuntime } from '../test-runtime.ts';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
-import { bounded, rpc } from './guest-access.ts';
+import { bounded } from './guest-access.ts';
 import { shot, type FxProfile } from './fx-session.ts';
 import { halfword, pokeHalfword } from './fx-track-ui.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
