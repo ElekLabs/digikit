@@ -76,7 +76,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build"],
+      "dependsOn": ["digi-coupled:build", "digi-control:daemons"],
       "outputs": [],
       "inputs": [
         "fxDn2",
@@ -110,7 +110,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build"],
+      "dependsOn": ["digi-coupled:build", "digi-control:daemons"],
       "outputs": [],
       "inputs": [
         "fxDn2",
@@ -144,7 +144,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build"],
+      "dependsOn": ["digi-coupled:build", "digi-control:daemons"],
       "outputs": [],
       "inputs": [
         "fxDn2",
@@ -174,7 +174,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build"],
+      "dependsOn": ["digi-coupled:build", "digi-control:daemons"],
       "outputs": [],
       "inputs": [
         "fxDn2",

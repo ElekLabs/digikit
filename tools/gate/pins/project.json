@@ -8,7 +8,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build"],
+      "dependsOn": ["digi-coupled:build", "digi-control:daemons"],
       "outputs": [],
       "inputs": [
         "{workspaceRoot}/tools/__init__.py",
