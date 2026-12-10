@@ -42,9 +42,6 @@ pub type DkMachineParamSetLatchedFn = unsafe extern "C" fn(prm: *mut u8);
 /// `dk_machine_param_on_click`: Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page.
 pub type DkMachineParamOnClickFn = unsafe extern "C" fn(prm: *mut u8, r#fn: Option<ParamClickFn>, arg: *mut u8);
 
-/// `dk_machine_glyph_set`: The fx service registers the glyph of an effect parameter code with the machines service, which owns the one glyph table and blit (a null glyph removes the entry). Not for modules.
-pub type DkMachineGlyphSetFn = unsafe extern "C" fn(code: u32, glyph: *const u8, min: i32, max: i32);
-
 /// `dk_machine_page_set_canvas`: Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`.
 pub type DkMachinePageSetCanvasFn = unsafe extern "C" fn(p: *mut u8, flags: u32, draw: Option<PageDrawFn>, event: Option<PageEventFn>, arg: *mut u8);
 

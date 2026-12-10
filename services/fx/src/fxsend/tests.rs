@@ -172,7 +172,7 @@ fn describe_is_one_state_when_the_effect_changes_between_its_reads() {
         sink.words().to_vec()
     };
     let word = |running: u8, allowed: u8| {
-        0u32 | (running as u32) << 8
+        (running as u32) << 8
             | (ROUTE_MASTER as u32) << 12
             | (allowed as u32) << 16
             | (ROUTE_MASTER as u32) << 20

@@ -1,4 +1,4 @@
-//! Firmware `Bitmap` tiles and the vector header over them: what the `lfo` service hands the MOD page cell in place of a stock tile vector (docs/plans/extension-model.md E6e, finding 149 "Graph").
+//! Firmware `Bitmap` tiles and the vector header over them (and, in `glyph`, the parameter glyphs both the machines and the fx service draw into a knob cell): what the `lfo` service hands the MOD page cell in place of a stock tile vector (docs/plans/extension-model.md E6e, finding 149 "Graph").
 //!
 //! Layout, as the cell reads it (32-bit words, big endian on the ColdFire): the vector header is `begin, end, end of storage` over four `Bitmap` objects of 28 bytes
 //! (`+0` vtable, `+4` width 28, `+8` height 15, `+0xc` words per column 1, `+0x10` pixel words, `+0x14` mask words, `+0x18` owner byte 0: nothing frees them). A tile is 28 words,
@@ -13,6 +13,7 @@
 #![no_std]
 #[cfg(test)]
 extern crate std;
+pub mod glyph;
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
 use core::sync::atomic::{compiler_fence, Ordering};
 
