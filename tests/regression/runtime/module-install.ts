@@ -34,13 +34,23 @@ async function serviceDeps(
     if (!service) throw new Error(`${file} is not a service file with a PROVIDES item`);
     return service;
   });
-  const port = cardPortFile(device);
-  const portBytes = new Uint8Array(fs.readFileSync(port.file));
-  const portFile = portFileOf(reader, port.name.replace(/^ports\/|\.dkport$/g, ''), portBytes, fileHashHex(portBytes));
-  if (!portFile) throw new Error(`${port.file} is not a port file`);
+  // the port file the services resolve their firmware names from: only a card that holds a service holds it (the record declares it with a service)
+  const ports = [];
+  if (services.length) {
+    const port = cardPortFile(device);
+    const portBytes = new Uint8Array(fs.readFileSync(port.file));
+    const portFile = portFileOf(
+      reader,
+      port.name.replace(/^ports\/|\.dkport$/g, ''),
+      portBytes,
+      fileHashHex(portBytes),
+    );
+    if (!portFile) throw new Error(`${port.file} is not a port file`);
+    ports.push(portFile);
+  }
   return {
     services,
-    ports: [portFile],
+    ports,
     runtimeIdentity: (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
     runtimeServices: new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
   };
