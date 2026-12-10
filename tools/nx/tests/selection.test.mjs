@@ -152,14 +152,15 @@ describe('a record reached by a change', () => {
     );
   });
 
-  it('skips a full-tier-only record (test-device-full targets) instead of throwing, and counts the change covered', () => {
+  it('selects the full-tier halves of an edited full-tier-only record, and skips it for a change of its subject', () => {
     const full = {
       ...project('full', 'tests/full', ['full']),
       targets: ['test-device-full', `test-device-full--${DEV}`],
+      subjects: ['tests/other'],
     };
     const file = 'tests/full/full.device.test.ts';
     const got = ownershipSelection([full], { changed: [file] });
-    expect(got.tests).toEqual([]);
+    expect(got.tests.map((t) => [t.project, t.targets])).toEqual([['full', [`test-device-full--${DEV}`]]]);
     expect(got.covered).toContain(file);
   });
 
