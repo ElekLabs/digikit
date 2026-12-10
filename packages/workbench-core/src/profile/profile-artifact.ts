@@ -1,4 +1,4 @@
-import type { DkSession, DspStats } from '@digi/dk-session';
+import { BLOCKS_PER_SECOND, type DkSession, type DspStats } from '@digi/dk-session';
 import type { TraceMarker } from './trace.ts';
 
 // The `dk.profile/1` artifact (docs/INSTRUMENTATION.md "Profiles"), built from what the sources answer: the runtime spans of the debug module
@@ -31,6 +31,8 @@ export interface SharcAnswer {
   counted: { fast: number; block: number; interpreted: number };
   /** The engine's tier totals since the DSP worker started: explains a zero in `counted`. */
   engine_tiers?: { fast: number; block: number; interpreted: number; idle_skipped: number; traps: number };
+  /** Host cost of the DSP worker thread since the start (the counters of `coupled-run`); `cycles` and `insns` are 0 where the host has no counter. */
+  host?: { cpu_ns: number; cycles: number; insns: number };
   raw: unknown[];
   /** New runtimes (firmware loads, restarts) the daemon started again since Start: the counts cover only the time since the last one. */
   restarts?: number;
@@ -94,6 +96,25 @@ export function spansPart(
   };
 }
 
+/**
+ * What the emulator's host spent on the DSP over the window: the CPU time, cycles and instructions of the DSP worker thread (`host.cpu`,
+ * `host.cpu.cycles`, `host.cpu.insns`) and the emulated audio seconds they paid for (`audio.seconds`), so a reader forms rates per audio second.
+ * A counter the host does not give is N/A with the reason, never zero; a device marks all of these N/A (`host.cpu` in dkprof's report test).
+ */
+export function hostMetrics(a: SharcAnswer): Metric[] {
+  const h = a.host;
+  const na = (name: string, unit: string, why: string): Metric => ({ name, unit, na_reason: why });
+  const some = (name: string, unit: string, v: number | undefined, why: string): Metric =>
+    v ? { name, value: v, unit } : na(name, unit, why);
+  const why = h ? undefined : 'the daemon did not report the DSP worker thread (older daemon)';
+  return [
+    some('host.cpu', 'ns', h?.cpu_ns, why ?? 'the host has no per-thread CPU clock'),
+    some('host.cpu.cycles', 'cycles', h?.cycles, why ?? 'the host gives no per-thread cycle counter (macOS only)'),
+    some('host.cpu.insns', 'insn', h?.insns, why ?? 'the host gives no per-thread instruction counter (macOS only)'),
+    { name: 'audio.seconds', value: a.blocks / BLOCKS_PER_SECOND, unit: 's' },
+  ];
+}
+
 /** The DSP counts of `sharc.profile`. */
 export function sharcPart(a: SharcAnswer): Part {
   return {
@@ -106,6 +127,7 @@ export function sharcPart(a: SharcAnswer): Part {
       { name: 'sharc.insn.counted.fast', value: a.counted.fast, unit: 'insn' },
       { name: 'sharc.insn.counted.block', value: a.counted.block, unit: 'insn' },
       { name: 'sharc.insn.counted.interpreted', value: a.counted.interpreted, unit: 'insn' },
+      ...hostMetrics(a),
       {
         name: 'sharc.coverage',
         unit: 'ratio',

@@ -64,7 +64,10 @@ impl Engine {
     /// Switch the DSP profile on or off. On: the DSP blocks, instructions and idle-skipped instructions the worker had counted
     /// (the base later readings subtract).
     #[cfg(feature = "sharc-profile")]
-    pub fn set_sharc_profile(&mut self, on: bool) -> EngineResult<Option<(u64, u64, u64)>> {
+    pub fn set_sharc_profile(
+        &mut self,
+        on: bool,
+    ) -> EngineResult<Option<crate::sharc_profile::SharcBase>> {
         self.with_runtime(|r| {
             if !r.set_sharc_profile(on) {
                 return Err(EngineError::new(
@@ -75,11 +78,12 @@ impl Engine {
             let frames = r.frames_sent();
             Ok(r.worker_report().map(|w| {
                 let t = w.tiers.as_ref();
-                (
-                    frames,
-                    t.map_or(0, |t| t.icount),
-                    t.map_or(0, |t| t.idle_skipped),
-                )
+                crate::sharc_profile::SharcBase {
+                    blocks: frames,
+                    icount: t.map_or(0, |t| t.icount),
+                    idle_skipped: t.map_or(0, |t| t.idle_skipped),
+                    host: host_cost(&w),
+                }
             }))
         })
     }
@@ -88,7 +92,7 @@ impl Engine {
     #[cfg(feature = "sharc-profile")]
     pub fn sharc_profile(
         &mut self,
-        started: (u64, u64, u64),
+        started: crate::sharc_profile::SharcBase,
     ) -> EngineResult<crate::sharc_profile::SharcCounts> {
         self.with_runtime(|r| {
             let unavailable = |m: &str| EngineError::new(ErrorKind::AudioUnavailable, m);
@@ -102,20 +106,21 @@ impl Engine {
                 ));
             };
             Ok(crate::sharc_profile::SharcCounts {
-                blocks: r.frames_sent().saturating_sub(started.0),
+                blocks: r.frames_sent().saturating_sub(started.blocks),
                 icount: w
                     .tiers
                     .as_ref()
-                    .map_or(0, |t| t.icount.saturating_sub(started.1)),
+                    .map_or(0, |t| t.icount.saturating_sub(started.icount)),
                 idle_skipped: w
                     .tiers
                     .as_ref()
-                    .map_or(0, |t| t.idle_skipped.saturating_sub(started.2)),
+                    .map_or(0, |t| t.idle_skipped.saturating_sub(started.idle_skipped)),
                 regions: regions
                     .entries()
                     .map(|(pc, e)| (pc, e.fast.instructions, e.aot.instructions))
                     .collect(),
                 hist: hist.clone(),
+                host: host_cost(&w).since(started.host),
                 engine: w.tiers.as_ref().map_or_else(Default::default, |t| {
                     crate::sharc_profile::EngineTiers {
                         fast: t.fast_insns,
@@ -127,5 +132,15 @@ impl Engine {
                 }),
             })
         })
+    }
+}
+
+/// The worker thread's host cost as the report has it.
+#[cfg(feature = "sharc-profile")]
+fn host_cost(w: &sharc_peer::WorkerReport) -> crate::sharc_profile::HostCost {
+    crate::sharc_profile::HostCost {
+        cpu_ns: w.cpu_ns,
+        cycles: w.cycles,
+        insns: w.insns,
     }
 }

@@ -1,7 +1,7 @@
 // The dk.profile/1 builders (src/profile/profile-artifact.ts) that `wb profile ...` and the Profile pane share.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { buildProfile, cfPart, runId, sharcPart, spansPart } from '../src/profile/profile-artifact';
+import { buildProfile, cfPart, hostMetrics, runId, sharcPart, spansPart } from '../src/profile/profile-artifact';
 
 const spans = spansPart(
   {
@@ -103,4 +103,25 @@ test('extras add annotations only when there are some, and their metrics always'
     extras: { annotations: [{ cpu: 'sharc', series: 's', addr: 1, fields: {} }], metrics: [] },
   });
   assert.equal((some.annotations as unknown[]).length, 1);
+});
+
+test('host cost metrics are values when the host counted and N/A with a reason when it did not', () => {
+  const base = {
+    clock: { source: 'emu.sharc.insn', unit: 'insn', sampling: 's' },
+    blocks: 3000,
+    icount: 1,
+    idle_skipped: 0,
+    counted: { fast: 1, block: 0, interpreted: 0 },
+    raw: [],
+  };
+  const get = (a: Parameters<typeof hostMetrics>[0], n: string) => hostMetrics(a).find((m) => m.name === n)!;
+  const mac = { ...base, host: { cpu_ns: 5e8, cycles: 2e9, insns: 6e9 } };
+  assert.equal(get(mac, 'host.cpu').value, 5e8);
+  assert.equal(get(mac, 'host.cpu.insns').value, 6e9);
+  assert.equal(get(mac, 'audio.seconds').value, 2);
+  const linux = { ...base, host: { cpu_ns: 5e8, cycles: 0, insns: 0 } };
+  assert.equal(get(linux, 'host.cpu').value, 5e8);
+  assert.equal(get(linux, 'host.cpu.insns').value, undefined);
+  assert.match(get(linux, 'host.cpu.insns').na_reason!, /instruction counter/);
+  assert.match(get(base, 'host.cpu').na_reason!, /older daemon/);
 });

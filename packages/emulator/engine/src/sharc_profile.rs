@@ -10,6 +10,34 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+/// Host cost of the DSP worker thread (CLOCK_THREAD_CPUTIME_ID and the OS's per-thread counters): the numbers `coupled-run` reports as
+/// `dsp_thread_insns_per_audio_s`. `cycles` and `insns` are 0 where the host gives no counter (anything but macOS).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HostCost {
+    pub cpu_ns: u64,
+    pub cycles: u64,
+    pub insns: u64,
+}
+
+impl HostCost {
+    pub fn since(self, base: Self) -> Self {
+        Self {
+            cpu_ns: self.cpu_ns.saturating_sub(base.cpu_ns),
+            cycles: self.cycles.saturating_sub(base.cycles),
+            insns: self.insns.saturating_sub(base.insns),
+        }
+    }
+}
+
+/// What the worker had counted when `sharc.profile` started counting: later readings subtract it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SharcBase {
+    pub blocks: u64,
+    pub icount: u64,
+    pub idle_skipped: u64,
+    pub host: HostCost,
+}
+
 /// What the engine counted, as plain numbers.
 #[derive(Clone, Debug, Default)]
 pub struct SharcCounts {
@@ -24,6 +52,8 @@ pub struct SharcCounts {
     pub hist: Vec<(u32, u64)>,
     /// The engine's own tier counters since the DSP worker started (not since the profile started).
     pub engine: EngineTiers,
+    /// Host cost of the DSP worker thread since the profile started.
+    pub host: HostCost,
 }
 
 /// What the engine ran in each tier since the DSP worker started: tells a zero in `counted` from a DSP that ran nothing.
@@ -70,6 +100,7 @@ pub fn profile_json(c: &SharcCounts) -> Value {
             "idle_skipped": c.engine.idle_skipped,
             "traps": c.engine.traps,
         },
+        "host": {"cpu_ns": c.host.cpu_ns, "cycles": c.host.cycles, "insns": c.host.insns},
         "raw": raw,
     })
 }
@@ -93,6 +124,11 @@ mod tests {
                 idle_skipped: 400,
                 traps: 1,
             },
+            host: HostCost {
+                cpu_ns: 7,
+                cycles: 8,
+                insns: 9,
+            },
         };
         let v = profile_json(&c);
         assert_eq!(v["clock"]["unit"], "insn");
@@ -102,6 +138,7 @@ mod tests {
         assert_eq!(v["counted"]["interpreted"], 7);
         assert_eq!(v["engine_tiers"]["fast"], 60);
         assert_eq!(v["engine_tiers"]["traps"], 1);
+        assert_eq!(v["host"]["insns"], 9);
         let raw: Vec<(u64, u64)> = v["raw"]
             .as_array()
             .unwrap()
