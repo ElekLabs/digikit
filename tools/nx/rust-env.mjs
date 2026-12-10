@@ -8,10 +8,11 @@
 import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { constants as osConstants } from 'node:os';
+import { spawn, spawnSync } from 'node:child_process';
 import { parse } from 'smol-toml';
 import { sha256Of } from './digest.mjs';
-import { underBenchlock } from './bench-lock.mjs';
+import { benchlockCommand } from './bench-lock.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TOOLCHAIN = parse(readFileSync(join(ROOT, 'mise.toml'), 'utf8')).tools.rust;
@@ -153,17 +154,18 @@ const main = (argv) => {
   const [head, ...rest] = cmd;
   const run = head === 'cargo' ? ['rustup', ['run', TOOLCHAIN, 'cargo', ...rest]] : [head, rest];
   // A cargo build is heavy work: it holds a shared slot of the build lock. Tests (nextest) and the other commands do not.
-  if (head === 'cargo' && rest[0] === 'build') {
-    const [bin, ...args] = underBenchlock('cargo build', [run[0], ...run[1]], env);
-    run[0] = bin;
-    run[1] = args;
-  }
-  const done = spawnSync(run[0], run[1], { stdio: 'inherit', env, cwd: ROOT });
-  if (done.error) {
-    console.error(`rust-env: ${done.error.message}`);
+  const locked =
+    head === 'cargo' && rest[0] === 'build'
+      ? benchlockCommand('build', 'cargo build', [run[0], ...run[1]], env)
+      : undefined;
+  const [bin, ...args] = locked ?? [run[0], ...run[1]];
+  const child = spawn(bin, args, { stdio: 'inherit', env, cwd: ROOT });
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => child.kill(signal));
+  child.on('error', (error) => {
+    console.error(`rust-env: ${error.message}`);
     process.exit(1);
-  }
-  process.exit(done.status ?? 1);
+  });
+  child.on('close', (code, signal) => process.exit(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 0) : 1)));
 };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

@@ -1,8 +1,10 @@
 """Slot lock for builds and timed runs (out/.benchlock).
 
-Heavy work (cargo builds, nx device runs) holds one of N shared slots: at most N at once
-machine-wide (N = DIGI_BENCH_SLOTS, default DEFAULT_SLOTS). Timed runs hold the lock
-exclusive: they wait until no slot is held. Waiters queue FIFO across processes, except the
+Builds hold one of N shared slots: at most N at once machine-wide (N = DIGI_BENCH_SLOTS,
+default DEFAULT_SLOTS). Emulator tasks hold the "emulator" mode: no counted slot (the emulator
+slots of tools/devtools/emu-slot.mjs bound them), they only wait while an exclusive holder or
+exclusive waiter exists, and register so that an exclusive acquirer waits until they finish.
+Timed runs hold the lock exclusive: they wait until no holder of any mode is left. Waiters queue FIFO across processes, except the
 merge-slot holder's lane: it goes first and may take one slot above N (queue_order). An exclusive waiter at the head blocks every shared
 acquirer behind it (writer preference).
 
@@ -44,6 +46,7 @@ import contextlib
 import itertools
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -64,6 +67,7 @@ SLOTS_ENV = "DIGI_BENCH_SLOTS"
 SLOT_ENV = "DIGI_BENCH_SLOT"
 HOLDER_ENV = "DIGI_BENCH_HOLDER"
 LOCK_ENV = "DIGI_BENCH_LOCK"
+MODES = ("shared", "exclusive", "emulator")
 GATE_MARK = "  [merge gate]"
 _counter = itertools.count()
 
@@ -314,7 +318,17 @@ def _admissible(mode: str, held: list[dict], queue: list[dict], ticket: str) -> 
     if mode == "exclusive":
         return not held
     cap = slots() + (1 if ordered[0].get("gate") else 0)
-    return all(h["mode"] != "exclusive" for h in held) and len(held) < cap
+    shared = [h for h in held if h["mode"] == "shared"]
+    return all(h["mode"] != "exclusive" for h in held) and len(shared) < cap
+
+
+def _emulator_admissible(held: list[dict], queue: list[dict]) -> bool:
+    """Whether an emulator task may start: no exclusive holder and none waiting.
+
+    An emulator task takes no counted slot and keeps no queue place; it yields to an
+    exclusive acquirer so that a timed run is not starved by a stream of emulator tasks.
+    """
+    return all(i["mode"] != "exclusive" for i in held + queue)
 
 
 class Hold:
@@ -414,8 +428,8 @@ def hold(
     timeout: float | None = None,
     path: str | os.PathLike[str] | None = None,
 ) -> Iterator[Hold]:
-    if mode not in ("shared", "exclusive"):
-        raise ValueError(f"mode must be shared or exclusive, not {mode!r}")
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {', '.join(MODES)}, not {mode!r}")
     h = Hold(mode, label)
     if disabled():
         yield h
@@ -444,25 +458,35 @@ def hold(
         "gate": qos.is_gate(),
         "start": time.time(),
     }
-    flag = fcntl.LOCK_SH if mode == "shared" else fcntl.LOCK_EX
+    flag = fcntl.LOCK_EX if mode == "exclusive" else fcntl.LOCK_SH
+    queued = mode != "emulator"
     side = sdir / f"{me}.{n}.json"
     ticket = ""
     with open(lpath, "a+") as handle:
         try:
             # Join the queue: the sequence number is past every live ticket.
-            with _mutex(lpath, wait):
-                seq = max(
-                    [int(Path(t["_file"]).name.split(".")[0]) for t in waiters(lpath)]
-                    + [0]
-                )
-                ticket = f"{max(seq + 1, time.time_ns()):020d}.{me}.{n}.json"
-                _write(qdir / ticket, info)
+            # An emulator task keeps no ticket: it only waits for the exclusive holders.
+            if queued:
+                with _mutex(lpath, wait):
+                    seq = max(
+                        [
+                            int(Path(t["_file"]).name.split(".")[0])
+                            for t in waiters(lpath)
+                        ]
+                        + [0]
+                    )
+                    ticket = f"{max(seq + 1, time.time_ns()):020d}.{me}.{n}.json"
+                    _write(qdir / ticket, info)
             while True:
                 flock_busy = False
                 with _mutex(lpath, wait):
                     held = holders(lpath)
                     queue = waiters(lpath)
-                    if _admissible(mode, held, queue, ticket):
+                    if (
+                        _admissible(mode, held, queue, ticket)
+                        if queued
+                        else _emulator_admissible(held, queue)
+                    ):
                         # Also take the earlier protocol's lock, so its holders and
                         # this one exclude each other.
                         try:
@@ -471,7 +495,8 @@ def hold(
                             flock_busy = True
                         else:
                             _write(side, info | {"start": time.time()})
-                            (qdir / ticket).unlink()
+                            if ticket:
+                                (qdir / ticket).unlink()
                             break
                 wait.check()
                 place = next(
@@ -482,16 +507,23 @@ def hold(
                     ),
                     1,
                 )
-                cap = slots() if mode == "shared" else 1
+                cap = {"shared": slots(), "exclusive": 1, "emulator": 0}[mode]
                 tail = (
                     "; the lock file is held by an older benchlock process"
                     if flock_busy
                     else ""
                 )
-                wait.notice(
-                    f"waiting for {mode} ({len(held)} of {cap} held, place {place} in "
-                    f"queue{tail}; holders: {_describe(held)})"
-                )
+                if queued:
+                    text = (
+                        f"waiting for {mode} ({len(held)} of {cap} held, place {place} "
+                        f"in queue{tail}; holders: {_describe(held)})"
+                    )
+                else:
+                    text = (
+                        f"emulator task waits for exclusive holders "
+                        f"({_describe([i for i in held + queue if i['mode'] == 'exclusive'])})"
+                    )
+                wait.notice(text)
                 time.sleep(POLL_S)
         except BaseException:
             if ticket:
@@ -522,7 +554,8 @@ def cmd_status(args: argparse.Namespace) -> int:
     if not infos:
         print("benchlock: free")
     else:
-        print(f"benchlock: {len(infos)} held of {slots()} shared slots")
+        shared = sum(1 for i in infos if i["mode"] == "shared")
+        print(f"benchlock: {len(infos)} held, {shared} of {slots()} shared slots")
     for i in infos:
         print(
             f"{i['mode']:9} pid {i['pid']:<7} {time.time() - i['start']:6.0f}s  "
@@ -543,9 +576,27 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not command:
         print("benchlock run: no command", file=sys.stderr)
         return 2
-    mode = "exclusive" if args.exclusive else "shared"
+    mode = "exclusive" if args.exclusive else "emulator" if args.emulator else "shared"
+    child: subprocess.Popen | None = None
+
+    def forward(signum: int, _frame: object) -> None:
+        # The command runs in its own process group; the whole group gets the signal, so the
+        # hold lasts exactly as long as the work does. Before the command starts nothing runs.
+        if child is None:
+            raise SystemExit(128 + signum)
+        with contextlib.suppress(OSError):
+            if os.name == "nt":
+                child.send_signal(signum)
+            else:
+                os.killpg(child.pid, signum)
+
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), forward)
     with hold(mode, args.label or " ".join(command)[:60], timeout=args.timeout):
-        return subprocess.run(command).returncode
+        child = subprocess.Popen(command, start_new_session=os.name != "nt")
+        code = child.wait()
+        return code if code >= 0 else 128 - code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -556,6 +607,7 @@ def main(argv: list[str] | None = None) -> int:
     group = run.add_mutually_exclusive_group(required=True)
     group.add_argument("--shared", action="store_true")
     group.add_argument("--exclusive", action="store_true")
+    group.add_argument("--emulator", action="store_true")
     run.add_argument("--label", default="")
     run.add_argument("--timeout", type=float, default=None)
     run.add_argument("command", nargs=argparse.REMAINDER)

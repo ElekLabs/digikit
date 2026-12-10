@@ -30,7 +30,7 @@ import { constants } from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { needsBenchlock, underBenchlock } from '../nx/bench-lock.mjs';
+import { benchlockCommand } from '../nx/bench-lock.mjs';
 import { retryDecision } from '../nx/retry.mjs';
 import { MODE_CORES, RAMP_MS, budget, idleCores, reserve, workCores } from '../nx/resources.mjs';
 
@@ -743,17 +743,12 @@ const redirect = (main, own) =>
     });
   });
 
-// An emulator run holds one shared benchlock slot (tools/nx/bench-lock.mjs), taken before the emulator slot is asked for, so a
-// task that waits for the lock holds no emulator slot. Runs this wrapper again under the slot; resolves with its exit status.
-const runUnderBenchlock = (argv) =>
+// An emulator run is registered with the build lock in mode 'emulator' (tools/nx/bench-lock.mjs), taken before the emulator slot
+// is asked for: it waits while an exclusive holder (coupled_ab, PGO) exists, so a task that waits holds no emulator slot.
+// Runs this wrapper again under the lock; resolves with its exit status. SIGTERM, SIGINT and SIGHUP go to the whole group.
+const runUnderBenchlock = (command) =>
   new Promise((resolve) => {
-    const project = process.env.NX_TASK_TARGET_PROJECT;
-    const label = project ? `emu ${project}:${process.env.NX_TASK_TARGET_TARGET}` : 'emu';
-    const command = underBenchlock(label, [process.execPath, fileURLToPath(import.meta.url), ...argv]);
-    // Emulator tasks are as many as the emulator slots, more than the default build slots: the default is the emulator slot
-    // count, so a gate's tasks do not queue behind a build count. An explicit DIGI_BENCH_SLOTS wins.
-    const env = { ...process.env, DIGI_BENCH_SLOTS: process.env.DIGI_BENCH_SLOTS || String(slotCount()) };
-    const child = spawn(command[0], command.slice(1), { stdio: 'inherit', env });
+    const child = spawn(command[0], command.slice(1), { stdio: 'inherit' });
     for (const signal of FORWARDED) process.on(signal, () => child.kill(signal));
     child.on('error', (error) => {
       console.error(`emu-slot: ${error.message}`);
@@ -772,7 +767,13 @@ export const main = async () => {
     console.error('usage: node tools/devtools/emu-slot.mjs -- <command...>');
     process.exit(2);
   }
-  if (needsBenchlock()) process.exit(await runUnderBenchlock(argv));
+  const project = process.env.NX_TASK_TARGET_PROJECT;
+  const locked = benchlockCommand('emulator', project ? `emu ${project}:${process.env.NX_TASK_TARGET_TARGET}` : 'emu', [
+    process.execPath,
+    fileURLToPath(import.meta.url),
+    ...argv,
+  ]);
+  if (locked) process.exit(await runUnderBenchlock(locked));
   let child;
   let signalled;
   const forward = (signal) => {
