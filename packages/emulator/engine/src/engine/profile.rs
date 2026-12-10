@@ -139,8 +139,9 @@ impl Engine {
 #[cfg(feature = "sharc-profile")]
 fn host_cost(w: &sharc_peer::WorkerReport) -> crate::sharc_profile::HostCost {
     crate::sharc_profile::HostCost {
-        cpu_ns: w.cpu_ns,
-        cycles: w.cycles,
-        insns: w.insns,
+        // the worker reports 0 for a counter the host lacks; a running thread never reads 0 from one it has
+        cpu_ns: (w.cpu_ns != 0).then_some(w.cpu_ns),
+        cycles: (w.cycles != 0).then_some(w.cycles),
+        insns: (w.insns != 0).then_some(w.insns),
     }
 }

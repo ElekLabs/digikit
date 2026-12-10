@@ -171,7 +171,7 @@ export function tierSplit(a: SharcAnswer, moduleInsn: number): TierSplit {
 }
 
 /**
- * The host cost of the DSP over a window as rates per emulated audio second, from the metrics of a `sharcPart` (`host.cpu*`, `audio.seconds`).
+ * The host cost of the DSP over a window as rates per emulated audio second, from the metrics of a `sharcPart` (`host.dsp.*`, `audio.seconds`).
  * A rate whose counter the host lacks is null.
  */
 export interface HostRates {
@@ -190,8 +190,8 @@ export function hostRates(metrics: readonly { name: string; value?: number }[]):
   };
   return {
     audio_s: audio,
-    cpu_ns_per_audio_s: per('host.cpu'),
-    cycles_per_audio_s: per('host.cpu.cycles'),
-    insns_per_audio_s: per('host.cpu.insns'),
+    cpu_ns_per_audio_s: per('host.dsp.cpu'),
+    cycles_per_audio_s: per('host.dsp.cycles'),
+    insns_per_audio_s: per('host.dsp.insns'),
   };
 }

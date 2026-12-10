@@ -423,7 +423,7 @@ function emuLines(e: Emu, coreUsed: CoreUsed | null): string[] {
   const h = e.host;
   const rate = (v: number | null, unit: string) => (v === null ? 'N/A' : `${f(v, 0)} ${unit}`);
   l.push(
-    `  host cost of the DSP thread per audio second (${f(h.audio_s, 2)} s): cpu ${rate(h.cpu_ns_per_audio_s, 'ns')}, cycles ${rate(h.cycles_per_audio_s, 'cycles')}, instructions ${rate(h.insns_per_audio_s, 'insn')}`,
+    `  host.dsp per audio second (${f(h.audio_s, 2)} s): cpu ${rate(h.cpu_ns_per_audio_s, 'ns')}, cycles ${rate(h.cycles_per_audio_s, 'cycles')}, insns ${rate(h.insns_per_audio_s, 'insn')}`,
   );
   for (const n of e.notes) l.push(`  note: ${n}`);
   return l;

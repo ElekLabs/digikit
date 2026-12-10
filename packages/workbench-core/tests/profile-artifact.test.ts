@@ -116,12 +116,26 @@ test('host cost metrics are values when the host counted and N/A with a reason w
   };
   const get = (a: Parameters<typeof hostMetrics>[0], n: string) => hostMetrics(a).find((m) => m.name === n)!;
   const mac = { ...base, host: { cpu_ns: 5e8, cycles: 2e9, insns: 6e9 } };
-  assert.equal(get(mac, 'host.cpu').value, 5e8);
-  assert.equal(get(mac, 'host.cpu.insns').value, 6e9);
+  assert.equal(get(mac, 'host.dsp.cpu').value, 5e8);
+  assert.equal(get(mac, 'host.dsp.insns').value, 6e9);
   assert.equal(get(mac, 'audio.seconds').value, 2);
-  const linux = { ...base, host: { cpu_ns: 5e8, cycles: 0, insns: 0 } };
-  assert.equal(get(linux, 'host.cpu').value, 5e8);
-  assert.equal(get(linux, 'host.cpu.insns').value, undefined);
-  assert.match(get(linux, 'host.cpu.insns').na_reason!, /instruction counter/);
-  assert.match(get(base, 'host.cpu').na_reason!, /older daemon/);
+  const linux = { ...base, host: { cpu_ns: 5e8, cycles: null, insns: null } };
+  assert.equal(get(linux, 'host.dsp.cpu').value, 5e8);
+  assert.equal(get(linux, 'host.dsp.insns').value, undefined);
+  assert.match(get(linux, 'host.dsp.insns').na_reason!, /instruction counter/);
+  assert.match(get(base, 'host.dsp.cpu').na_reason!, /older daemon/);
+  // a real 0 is a value, only null or absent is N/A
+  const zero = { ...base, host: { cpu_ns: 0, cycles: 0, insns: null } };
+  assert.equal(get(zero, 'host.dsp.cpu').value, 0);
+  assert.equal(get(zero, 'host.dsp.cycles').value, 0);
+  assert.equal(get(zero, 'host.dsp.insns').value, undefined);
+});
+
+test('a device profile with no SHARC part carries the host metrics as N/A, an emulator one does not', () => {
+  const names = (doc: Record<string, unknown>) =>
+    (doc.metrics as { name: string; na_reason?: string }[]).map((m) => m.name);
+  const dev = buildProfile({ run: { id: 'dev-20261115T120000' } });
+  assert.deepEqual(names(dev), ['host.dsp.cpu', 'host.dsp.cycles', 'host.dsp.insns', 'audio.seconds']);
+  assert.ok((dev.metrics as { na_reason?: string }[]).every((m) => m.na_reason));
+  assert.deepEqual(names(buildProfile({ run: { id: 'emu-20261115T120000' } })), []);
 });

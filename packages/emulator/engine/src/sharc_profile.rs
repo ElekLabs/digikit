@@ -11,22 +11,27 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// Host cost of the DSP worker thread (CLOCK_THREAD_CPUTIME_ID and the OS's per-thread counters): the numbers `coupled-run` reports as
-/// `dsp_thread_insns_per_audio_s`. `cycles` and `insns` are 0 where the host gives no counter (anything but macOS).
+/// `dsp_thread_insns_per_audio_s`. A counter the host does not give (the hardware ones: anything but macOS) is `None`, sent as null; a
+/// real 0 stays 0.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HostCost {
-    pub cpu_ns: u64,
-    pub cycles: u64,
-    pub insns: u64,
+    pub cpu_ns: Option<u64>,
+    pub cycles: Option<u64>,
+    pub insns: Option<u64>,
 }
 
 impl HostCost {
     pub fn since(self, base: Self) -> Self {
         Self {
-            cpu_ns: self.cpu_ns.saturating_sub(base.cpu_ns),
-            cycles: self.cycles.saturating_sub(base.cycles),
-            insns: self.insns.saturating_sub(base.insns),
+            cpu_ns: since(self.cpu_ns, base.cpu_ns),
+            cycles: since(self.cycles, base.cycles),
+            insns: since(self.insns, base.insns),
         }
     }
+}
+
+fn since(now: Option<u64>, base: Option<u64>) -> Option<u64> {
+    Some(now?.saturating_sub(base?))
 }
 
 /// What the worker had counted when `sharc.profile` started counting: later readings subtract it.
@@ -125,9 +130,9 @@ mod tests {
                 traps: 1,
             },
             host: HostCost {
-                cpu_ns: 7,
-                cycles: 8,
-                insns: 9,
+                cpu_ns: Some(7),
+                cycles: Some(0),
+                insns: None,
             },
         };
         let v = profile_json(&c);
@@ -138,7 +143,9 @@ mod tests {
         assert_eq!(v["counted"]["interpreted"], 7);
         assert_eq!(v["engine_tiers"]["fast"], 60);
         assert_eq!(v["engine_tiers"]["traps"], 1);
-        assert_eq!(v["host"]["insns"], 9);
+        assert_eq!(v["host"]["cpu_ns"], 7);
+        assert_eq!(v["host"]["cycles"], 0);
+        assert!(v["host"]["insns"].is_null());
         let raw: Vec<(u64, u64)> = v["raw"]
             .as_array()
             .unwrap()
