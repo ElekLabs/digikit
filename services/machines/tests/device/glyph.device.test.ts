@@ -19,7 +19,7 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 /** The width of one knob cell of the stock grid. */
 const CELL = 26;
 
-// dsp 'sharc' is required, not a choice: the module and both services (machines, fx) have a DSP part that the installer loads and the machine is only assigned a type once it is up; nothing here reads the audio.
+// Runs in the default link mode: the DSP parts of the services are acknowledged by the link responder; nothing here reads audio or DSP state.
 // This is a device test because only the firmware's own knob draw call and its frames show the hook working; the table and blit have unit tests.
 runtimeTests('a parameter glyph is drawn in its cell in place of the stock knob', async (runtime) => {
   const { session, dk } = runtime;
@@ -90,4 +90,4 @@ runtimeTests('a parameter glyph is drawn in its cell in place of the stock knob'
   expect(area(last, next, y, glyph.w, glyph.h), 'the stock knob follows its value').not.toBe(plainBefore);
   expect(noGlyphNext(last), 'still no glyph frame there').toEqual([]);
   await session.expectNoFault('glyph proof');
-}, { dsp: 'sharc' });
+});
