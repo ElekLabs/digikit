@@ -15,7 +15,7 @@ import { previewHome } from './preview-home';
 import { createTauriHost } from '../src/host/tauri-host';
 import type { WorkbenchEnvironment } from '../src/workbench-environment';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
-import { SAMPLE_FOLDER_KEY } from '../src/samples/source';
+import { SAMPLE_FOLDER_KEY } from '@digi/workbench-core/transfer/samples/source.ts';
 import { createPreviewAnalyzer } from './analyzer-mock';
 import { previewFirmware } from './default-modules-mock';
 import { createPreviewLibrary } from './module-library';

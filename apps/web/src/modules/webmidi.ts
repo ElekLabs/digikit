@@ -1,7 +1,7 @@
 // Web MIDI (with SysEx permission) as a DkTransport. The access object is passed in, so the tests give it a mock.
 // Written without TS-only runtime syntax so node can import it.
 
-import type { DkTransport } from '@digi/dk-session';
+import { DkError, type DkTransport } from '@digi/dk-session';
 
 /** The parts of the Web MIDI API this file uses. */
 export interface MidiPortLike {
@@ -60,8 +60,12 @@ export function listPorts(access: MidiAccessLike): { inputs: MidiInputLike[]; ou
   return { inputs: values(access.inputs), outputs: values(access.outputs) };
 }
 
+/** A lost port is a transport failure (kind `transport`), like a dropped reply: callers that wait out a device restart retry it. */
 const disconnected = (label: string) =>
-  new Error(`The MIDI port ${label} was disconnected. Connect the device again and pick the port.`);
+  new DkError({
+    error: `The MIDI port ${label} was disconnected. Connect the device again and pick the port.`,
+    kind: 'transport',
+  });
 
 /**
  * One input and one output. SysEx arrives as one event or in pieces; a message is complete at F7. Real-time bytes

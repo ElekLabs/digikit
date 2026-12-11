@@ -16,8 +16,8 @@ import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import { runTransfer } from '@digi/workbench-core/transfer/run-transfer.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { TransferBulk, TransferRun, TransferTargets } from '@digi/workbench-core/transfer/env.ts';
-import { createSamplesApp } from '../src/samples/app.ts';
-import { SAMPLE_FOLDER_KEY } from '../src/samples/source.ts';
+import { createSamplesApp } from '../src/transfer/samples/app.ts';
+import { SAMPLE_FOLDER_KEY } from '../src/transfer/samples/source.ts';
 
 vi.mock('@digi/dk-session/dksample', async (original) => ({
   ...(await original<typeof import('@digi/dk-session/dksample')>()),
