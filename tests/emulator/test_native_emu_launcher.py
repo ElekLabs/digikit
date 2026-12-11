@@ -307,10 +307,9 @@ def _folder(root, device, files):
 def test_card_cache_key_follows_every_file(monkeypatch, tmp_path):
     scope = launcher()
     glob = scope["plusdrive_card"].__globals__
-    target = tmp_path / "target"
-    (target / "release").mkdir(parents=True)
-    (target / "release" / "plusdrive").write_bytes(b"binary")
-    monkeypatch.setitem(glob, "target_dir_for", lambda gen=None: str(target))
+    tool = tmp_path / "repo" / "dist" / "plusdrive"
+    tool.mkdir(parents=True)
+    (tool / "plusdrive").write_bytes(b"binary")
     monkeypatch.setitem(glob, "ROOT", tmp_path / "repo")
     syx = tmp_path / "fw.syx"
     syx.write_bytes(b"fw")

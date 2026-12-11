@@ -616,6 +616,30 @@ def plus_drive_files(root: pathlib.Path) -> list[pathlib.Path]:
     return found
 
 
+PLUSDRIVE_TARGET = "plusdrive-format:cli"
+
+
+def plusdrive_binary() -> pathlib.Path:
+    """The plusdrive tool built by the Nx target `plusdrive-format:cli` (dist/plusdrive/plusdrive). A card build never
+    runs cargo: a missing binary is an error that names the target (the gates list it in dependsOn)."""
+    binary = ROOT / "dist" / "plusdrive" / "plusdrive"
+    if not binary.is_file():
+        raise SystemExit(
+            f"{binary} is missing: build it with `pnpm nx run {PLUSDRIVE_TARGET}` "
+            f"(a test target lists {PLUSDRIVE_TARGET} in dependsOn)"
+        )
+    return binary
+
+
+def build_plusdrive() -> None:
+    """Hand use only (the launcher's --plus-drive): build the tool through its Nx target, which owns the build."""
+    done = subprocess.run(
+        [*qos.prefix(), "pnpm", "nx", "run", PLUSDRIVE_TARGET], cwd=ROOT
+    )
+    if done.returncode:
+        raise SystemExit(done.returncode)
+
+
 def plusdrive_card(
     folder: pathlib.Path,
     syx: pathlib.Path,
@@ -649,29 +673,7 @@ def plusdrive_card(
     files = plus_drive_files(folder)
     if not files:
         raise SystemExit(f"{folder} holds no files")
-    manifest = ROOT / "packages" / "emulator" / "plusdrive" / "Cargo.toml"
-    # Share the CF-only target dir with the desktop app: one dependency build.
-    target = target_dir_for(None)
-    done = subprocess.run(
-        [
-            *qos.prefix(),
-            "cargo",
-            "build",
-            "--release",
-            "--locked",
-            "--manifest-path",
-            str(manifest),
-            "--bin",
-            "plusdrive",
-            "--target-dir",
-            target,
-        ],
-        cwd=ROOT,
-        env=env,
-    )
-    if done.returncode:
-        raise SystemExit(done.returncode)
-    binary = pathlib.Path(target) / "release" / "plusdrive"
+    binary = plusdrive_binary()
     h = hashlib.sha256()
     h.update(b"firmware\0" + hashlib.sha256(syx.read_bytes()).digest())
     h.update(b"plusdrive\0" + hashlib.sha256(binary.read_bytes()).digest())
@@ -869,6 +871,7 @@ def main(args: list[str] | None = None) -> None:
         if plus_drive is None and samples is None:
             print(f"+Drive: {folder}", file=sys.stderr)
         env = digi_env.rust_env(dict(os.environ))
+        build_plusdrive()
         # A patched image gets the card of its stock base (the same card as `inject` keeps).
         card = plusdrive_card(folder, digi_env.base_firmware(syx), env, data.short)
         args = [
