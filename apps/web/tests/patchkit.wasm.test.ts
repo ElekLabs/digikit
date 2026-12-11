@@ -2,6 +2,7 @@
 // produce byte-identical output (and the same plan). Skips when the wasm, a stock image or the CLI is absent.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { portConcern, portIds } from '@digi/devices/ports';
 import { dirname, join } from 'node:path';
 import { test, vi } from 'vitest';
 import {
@@ -63,8 +64,8 @@ test('patchkit.wasm carries the device files but no port', () => {
     const sha = m[1]!;
     assert.equal(Buffer.from(bytes).includes(Buffer.from(sha)), true, `device file hash ${sha.slice(0, 12)} missing`);
   }
-  for (const f of readdirSync(join(root, 'ports')).filter((f) => existsSync(join(root, 'ports', f, 'port.toml')))) {
-    const text = readFileSync(join(root, 'ports', f, 'port.toml'), 'utf8');
+  for (const f of portIds()) {
+    const text = portConcern(f, 'port');
     for (const m of text.matchAll(/_sha256 = "([0-9a-f]{64})"/g)) {
       const sha = m[1]!;
       if (deviceText.includes(sha)) continue;

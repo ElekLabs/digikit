@@ -2,9 +2,10 @@
 // Skips when the wasm, a stock image or the CLI is absent. The rest of the gallery's build step is gallery.test.ts.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { registry } from '@digi/devices/node';
+import { portIds } from '@digi/devices/ports';
 import { parse } from 'smol-toml';
 import { test } from 'vitest';
 import { isShipped, shippedDevices } from '../src/data/shipped.mjs';
@@ -31,10 +32,7 @@ test('bundle lists the committed modules and ports', () => {
     manifestFiles().length + manifestFiles(join(root, 'tests/fixtures/modules')).length,
   );
   assert.ok(bundle.modules.some((m: { manifest: string }) => m.manifest.includes('id = "core/fx"')));
-  assert.equal(
-    bundle.ports.length,
-    readdirSync(join(root, 'ports')).filter((f) => existsSync(join(root, 'ports', f, 'port.toml'))).length,
-  );
+  assert.equal(bundle.ports.length, portIds().length);
   // Module content only: no firmware blobs or out/modules oracles.
   assert.ok(!JSON.stringify(bundle).includes('out/modules'));
 });

@@ -428,3 +428,35 @@ def test_a_patched_build_keeps_the_audio_state_of_the_firmware_the_snapshot_was_
     )
     assert check(paths, stock) is False
     assert check(paths, patched) is True
+
+
+@pytest.mark.parametrize(
+    ("code", "noted"), [(0, False), (1, False), ("mismatch", True)]
+)
+def test_only_the_mismatch_exit_of_verify_is_a_pgo_mismatch(
+    monkeypatch, tmp_path, capsys, code, noted
+):
+    """A SystemExit error of `native_pgo verify` (exit 1) keeps its message and is no mismatch."""
+    from tools.emulator import native_emu, native_pgo
+
+    binary = tmp_path / "app"
+    binary.write_text("x")
+    returncode = native_pgo.VERIFY_MISMATCH if code == "mismatch" else code
+    monkeypatch.setattr(native_emu, "build_command", lambda command: command)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(
+            cmd,
+            returncode if "verify" in cmd else 0,
+            "MISMATCH crate foo: x\n" if code == "mismatch" else "",
+            "cargo update -w\n" if code == 1 else "",
+        ),
+    )
+    seen = []
+    monkeypatch.setattr(native_emu, "note_pgo", lambda *a: seen.append(a))
+    native_emu.verify_pgo(["true"], {}, binary=binary, before=None)
+    err = capsys.readouterr().err
+    assert bool(seen) is noted
+    assert ("does not match this build" in err) is noted
+    assert ("cargo update -w" in err) is (code == 1)
