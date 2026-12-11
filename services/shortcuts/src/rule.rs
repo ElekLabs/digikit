@@ -1,9 +1,11 @@
 //! The rule every module's shortcut records must meet, in one place: `records::validate` (the `Records::validate` of the owner `Shortcuts`, and the entry `patchkit records --check` calls) runs it. The service's `check` calls it at load, and
 //! `patchkit records --check` calls it on a built module, so the two cannot differ.
 //!
-//! A record is the body of `[records.kinds]` SHORTCUT: `id[16]`, `label[24]`, two logical keys, the offsets of `on` and `off` in the module image (0: none) and `arg`, all
-//! words big-endian. [`check_set`] judges the records of one module.
-use crate::bindings::{ID_BYTES, LABEL_BYTES};
+//! A record is the body of `[records.kinds]` SHORTCUT: the action id hash, `label[24]`, the hold key, the first press key and the press count (logical keys), the offsets of `on` and `off` in the
+//! module image (0: none) and `arg`, all words big-endian. [`check_set`] judges the records of one module.
+use crate::bindings::LABEL_BYTES;
+use crate::key_pair::KeyPair;
+use crate::key_range::KeyRange;
 use dkrt_abi::platform::KEY_SLOTS;
 use dkrt_abi::service::Problem;
 use dkrt_sdk::records::{KIND_SHORTCUT, LEN_SHORTCUT};
@@ -16,27 +18,27 @@ pub const MAX_PER_MODULE: usize = 4;
 
 /// Where the fields are in the body.
 pub mod at {
-    pub const ID: usize = 0;
-    pub const LABEL: usize = 16;
-    pub const KEY0: usize = 40;
-    pub const KEY1: usize = 44;
-    pub const ON: usize = 48;
-    pub const OFF: usize = 52;
-    pub const ARG: usize = 56;
+    pub const ACTION: usize = 0;
+    pub const LABEL: usize = 4;
+    pub const HOLD: usize = 28;
+    pub const PRESS: usize = 32;
+    pub const COUNT: usize = 36;
+    pub const ON: usize = 40;
+    pub const OFF: usize = 44;
+    pub const ARG: usize = 48;
 }
 
 /// The `what` of each problem.
 pub mod what {
     pub const COUNT: &str = "a module has 4 shortcuts at most";
-    pub const SIZE: &str = "the body is not 60 bytes";
-    pub const ID: &str =
-        "the id is empty or has a character other than letters, digits, _, - and .";
+    pub const SIZE: &str = "the body is not 52 bytes";
+    pub const ACTION: &str = "the action id hash is 0";
     pub const LABEL: &str = "the label is empty or has a character outside space to tilde";
-    pub const KEYS: &str =
-        "a key is DK_KEY_NONE or outside the key table, or both keys are the same";
+    pub const KEYS: &str = "the hold key or a press key is DK_KEY_NONE or outside the key table, the press count is 0, or the hold key is in the press range";
     pub const ON: &str = "no `on` callback";
-    pub const ID_TWICE: &str = "same id as an earlier shortcut";
-    pub const KEYS_TWICE: &str = "same keys as an earlier shortcut of the module";
+    pub const ACTION_TWICE: &str = "same action as an earlier shortcut";
+    pub const KEYS_TWICE: &str =
+        "the same hold key and a shared press key as an earlier shortcut of the module";
 }
 
 fn word(body: &[u8], at: usize) -> Option<u32> {
@@ -61,25 +63,23 @@ fn text(body: &[u8], at: usize, field: usize) -> Option<&[u8]> {
     }
 }
 
-fn id_ok(s: &[u8]) -> bool {
-    !s.is_empty()
-        && s.iter()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(*c, b'_' | b'-' | b'.'))
-}
-
 fn label_ok(s: &[u8]) -> bool {
     !s.is_empty() && s.iter().all(|c| (0x20..=0x7e).contains(c))
 }
 
-/// The keys of a record, when both are logical keys of the table and differ.
-pub fn keys_of(body: &[u8]) -> Option<[u8; 2]> {
-    let (a, b) = (word(body, at::KEY0)?, word(body, at::KEY1)?);
-    let ok = |k: u32| k != 0 && (k as usize) < KEY_SLOTS;
-    if ok(a) && ok(b) && a != b {
-        Some([a as u8, b as u8])
-    } else {
-        None
+/// The keys of a record, when they are a valid pair (`KeyPair::is_valid`).
+pub fn keys_of(body: &[u8]) -> Option<KeyPair> {
+    let (hold, press, count) = (
+        word(body, at::HOLD)?,
+        word(body, at::PRESS)?,
+        word(body, at::COUNT)?,
+    );
+    let fits = |v: u32| (v as usize) < KEY_SLOTS;
+    if !fits(hold) || !fits(press) || count as usize > KEY_SLOTS {
+        return None;
     }
+    let pair = KeyPair::new(hold as u8, KeyRange::new(press as u8, count as u8));
+    pair.is_valid().then_some(pair)
 }
 
 /// The rule of one record (the `index`th of the module), reporting its problems.
@@ -93,8 +93,8 @@ pub fn body_ok(index: usize, body: &[u8], report: &mut dyn FnMut(Problem)) -> bo
         bad(what::SIZE);
         return false;
     }
-    if !text(body, at::ID, ID_BYTES).is_some_and(id_ok) {
-        bad(what::ID);
+    if word(body, at::ACTION).unwrap_or(0) == 0 {
+        bad(what::ACTION);
     }
     if !text(body, at::LABEL, LABEL_BYTES).is_some_and(label_ok) {
         bad(what::LABEL);
@@ -108,7 +108,7 @@ pub fn body_ok(index: usize, body: &[u8], report: &mut dyn FnMut(Problem)) -> bo
     ok
 }
 
-/// The rule for the records of one module: each record, then what only the whole set can break (the count, an id or a key pair twice).
+/// The rule for the records of one module: each record, then what only the whole set can break (the count, an action twice, keys that clash).
 pub fn check_set(bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
     if bodies.len() > MAX_PER_MODULE {
         report(Problem::set(
@@ -122,15 +122,18 @@ pub fn check_set(bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
         if body_ok(i, bodies[i], report) {
             let mut j = 0;
             while j < i {
-                if text(bodies[i], at::ID, ID_BYTES) == text(bodies[j], at::ID, ID_BYTES) {
+                if word(bodies[i], at::ACTION) == word(bodies[j], at::ACTION) {
                     report(Problem::clash(
                         KIND_SHORTCUT,
                         i,
                         j,
                         E_FORMAT,
-                        what::ID_TWICE,
+                        what::ACTION_TWICE,
                     ));
-                } else if keys_of(bodies[i]) == keys_of(bodies[j]) {
+                } else if keys_of(bodies[i])
+                    .zip(keys_of(bodies[j]))
+                    .is_some_and(|(a, b)| a.clashes(&b))
+                {
                     report(Problem::clash(
                         KIND_SHORTCUT,
                         i,

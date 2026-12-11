@@ -1,16 +1,18 @@
 //! `Shortcuts`: the owner object of the service and its state machine. One key event goes in (`on_key`), the verdict says whether the stock firmware may see it.
 //!
-//! A binding is complete when its first key is held and its second key is pressed. The second key and its release (and its repeats) are swallowed: the stock views
-//! never see them, so a combination like [TRK]+[YES] does not also act as YES. The first key is never swallowed (the stock firmware needs [TRK] itself). `on` runs when
-//! the binding completes and `off` when either key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
-use crate::bindings::{Binding, BindingTable, Callback};
+//! A binding is complete when its hold key is held and a key of its press range is pressed. The press key and its release (and its repeats) are swallowed: the stock views
+//! never see them, so a combination like [TRK]+[YES] does not also act as YES. The hold key is never swallowed (the stock firmware needs [TRK] itself). `on` runs with the index of
+//! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
+//! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
+use crate::binding_layers::BindingLayers;
+use crate::bindings::{Binding, BindingTable};
 use crate::builder::Builder;
 use crate::keys::KeyState;
 use crate::subscription::{subscribe, KeyRoutine};
-use core::ffi::c_void;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::provider::{ConsumerId, Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
@@ -48,12 +50,12 @@ pub enum Verdict {
 /// Calls the hook has decided on and `run_pending` has not made yet.
 pub const PENDING_MAX: usize = 16;
 
-/// One call of a module's `on` or `off`, waiting for the UI pass.
+/// One call of a module's `on` or `off`, waiting for the UI pass. The owner is the callback's.
 #[derive(Clone, Copy)]
 struct Pending {
-    owner: u8,
-    call: Option<Callback>,
-    arg: *mut c_void,
+    call: Option<ModuleCallback>,
+    /// The index of the press key in the binding's range.
+    index: u32,
 }
 
 /// The owner object of the service: no key held, no binding, nothing active, nothing pending. The file's cell holds the one instance (`Provider::start_in`), and everything
@@ -67,7 +69,11 @@ pub struct Shortcuts<R: KeyRoutine> {
     table: BindingTable,
     /// The binding that is active (its `on` ran, no key of it has been released since): its index in `table` plus 1; 0 when none (so all-zero bytes are the initial state).
     active: usize,
-    /// The builder call `dk_shortcut_add` and its collection (`Records::begin`, `commit`).
+    /// The press key that made `active` active (its release ends the binding).
+    active_key: u8,
+    /// Which keys each action has (`records.rs` resolves a record through it).
+    layers: BindingLayers,
+    /// The builder calls `dk_shortcuts_open` and `dk_shortcuts_bind` and their collection (`Records::begin`, `commit`).
     builder: Builder,
     /// The routine of the key walk: the service's row of `key_subscribers` is made in `start_in` and cleared by the table when the service stops (`subscription.rs`).
     _routine: PhantomData<R>,
@@ -80,41 +86,40 @@ impl<R: KeyRoutine> Shortcuts<R> {
     pub const fn new() -> Shortcuts<R> {
         Shortcuts {
             pending: [Pending {
-                owner: 0,
                 call: None,
-                arg: core::ptr::null_mut(),
+                index: 0,
             }; PENDING_MAX],
             head: 0,
             len: 0,
             held: KeyState::new(),
             table: BindingTable::new(),
             active: NONE,
+            active_key: 0,
+            layers: BindingLayers::new(),
             builder: Builder::new(),
             _routine: PhantomData,
         }
     }
 
-    /// Remember a call of `owner`'s module code for `run_pending`. A full queue drops the call (a module that does not get its UI pass for 16 key events has other trouble).
-    fn defer(&mut self, owner: u8, call: Option<Callback>, arg: *mut c_void) {
+    /// Remember a call of a module's callback for `run_pending`. A full queue drops the call (a module that does not get its UI pass for 16 key events has other trouble).
+    fn defer(&mut self, call: Option<ModuleCallback>, index: u32) {
         if call.is_some() && self.len < PENDING_MAX {
             let at = (self.head + self.len) % PENDING_MAX;
-            self.pending[at] = Pending { owner, call, arg };
+            self.pending[at] = Pending { call, index };
             self.len += 1;
         }
     }
 
     /// Make the calls the key events decided on, in the order of the events (`on`, then `off` of a fast tap). The UI pass calls this (`Ticker::tick`), never the key hook:
-    /// the hook runs inside the firmware's key walker and must not run module code. Each call is taken out of the queue before it runs.
-    ///
-    /// # Safety
-    /// The callbacks are module code that is loaded (`detach` drops the calls of a module that unloads).
-    unsafe fn run_pending(&mut self) {
+    /// the hook runs inside the firmware's key walker and must not run module code. Each call is taken out of the queue before it runs, and the core runs it as its module (and
+    /// refuses one whose module is gone: `detach` drops the calls of a module that unloads, so that is a stale call only).
+    fn run_pending<C: CoreApi>(&mut self, core: &C) {
         while self.len > 0 {
             let p = self.pending[self.head];
             self.head = (self.head + 1) % PENDING_MAX;
             self.len -= 1;
             if let Some(call) = p.call {
-                call(p.arg);
+                call.call(core, p.index);
             }
         }
     }
@@ -147,7 +152,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
         let mut q = self.pending;
         while i < self.len {
             let p = self.pending[(self.head + i) % PENDING_MAX];
-            if p.owner != owner {
+            if p.call.is_some_and(|c| c.owner() != owner) {
                 q[kept] = p;
                 kept += 1;
             }
@@ -158,7 +163,12 @@ impl<R: KeyRoutine> Shortcuts<R> {
         self.len = kept;
     }
 
-    /// The builder of `dk_shortcut_add` and the records' commit (`Builder::add`, `begin`, `commit`).
+    /// The layers that decide which keys an action has (`Records::apply`).
+    pub(crate) fn layers(&self) -> &BindingLayers {
+        &self.layers
+    }
+
+    /// The builder of `dk_shortcuts_open` and `dk_shortcuts_bind` and the records' commit (`Builder::add`, `begin`, `commit`).
     pub fn builder(&mut self) -> &mut Builder {
         &mut self.builder
     }
@@ -187,9 +197,10 @@ impl<R: KeyRoutine> Shortcuts<R> {
                 Verdict::Pass
             };
             if let Some(b) = self.active().copied() {
-                if u32::from(b.keys[0]) == key || u32::from(b.keys[1]) == key {
+                if u32::from(b.keys.hold()) == key || key == u32::from(self.active_key) {
+                    let index = b.keys.press().contains(u32::from(self.active_key));
                     self.active = NONE;
-                    self.defer(b.owner, b.off, b.arg);
+                    self.defer(b.off, index.unwrap_or(0));
                 }
             }
             return verdict;
@@ -206,13 +217,20 @@ impl<R: KeyRoutine> Shortcuts<R> {
             return Verdict::Swallow;
         }
         self.held.press(key);
-        if self.active == NONE {
-            let held = self.held;
-            if let Some(i) = self.table.completed(key, |k| held.is_held(k)) {
+        let held = self.held;
+        // another binding of the same hold key does not start while one is active; a press of the active binding's range fires it again
+        if let Some((i, index)) = self.table.completed(key, |k| held.is_held(k)) {
+            if self.active == NONE || self.active == i + 1 {
                 if let Some(b) = self.table.get(i).copied() {
+                    if self.active != NONE {
+                        // the earlier press of the group is over: its `off` first, so every `on` has its `off`
+                        let earlier = b.keys.press().contains(u32::from(self.active_key));
+                        self.defer(b.off, earlier.unwrap_or(0));
+                    }
                     self.active = i + 1;
+                    self.active_key = key as u8;
                     self.held.swallow(key);
-                    self.defer(b.owner, b.on, b.arg);
+                    self.defer(b.on, index);
                     return Verdict::Swallow;
                 }
             }
@@ -251,10 +269,9 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
 
 impl<C: CoreApi, R: KeyRoutine> Ticker<C> for Shortcuts<R> {
     /// The UI pass: make the `on` and `off` calls that the key hook queued, in order, in the early phase only.
-    fn tick(&mut self, _core: &C, phase: u32) {
+    fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::EARLY {
-            // SAFETY: the queued callbacks are code of modules that are loaded: `detach` drops the calls of a module before its image goes.
-            unsafe { self.run_pending() };
+            self.run_pending(core);
         }
     }
 }
