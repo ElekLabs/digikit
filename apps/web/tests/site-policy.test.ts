@@ -19,9 +19,10 @@ test('the site lists only the devices of SITE_DEVICES, and a longer list is foll
   assert.deepEqual([...SITE_DEVICES], [...LIST]);
   assert.deepEqual([...siteDevices()], [...SITE_DEVICES]);
   assert.ok(siteFaceplateIds().every((d) => SITE_DEVICES.includes(d)));
-  assert.ok(!siteDeviceNamesText('and').includes(deviceNameOf('st')));
-  assert.ok(!siteNewestReleasesText().includes(deviceNameOf('st')));
-  const more = [...SITE_DEVICES, 'st'];
+  const base = ['dt2', 'dn2'];
+  assert.ok(!siteDeviceNamesText('and', base).includes(deviceNameOf('st')));
+  assert.ok(!siteNewestReleasesText(base).includes(deviceNameOf('st')));
+  const more = [...base, 'st'];
   assert.ok(siteDevices(more).includes('st'));
   assert.ok(siteFaceplateIds(more).includes('st'));
   assert.ok(siteDeviceNamesText('or', more).includes(deviceNameOf('st')));
