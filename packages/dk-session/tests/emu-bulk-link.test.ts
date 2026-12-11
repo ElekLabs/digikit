@@ -1,6 +1,8 @@
 // The emulator's bulk link: a candidate only while the guest's USB MIDI port entry is taken over by the adapter, the bus reset once per boot of the guest, the
 // zero-length packet as its own transfer, and whole frames out of the capture.
 import { describe, expect, test } from 'vitest';
+import { INSNS_PER_MS } from '../src/emu-clock.ts';
+import { emulatorClock } from '../src/emu-bulk-link.ts';
 import { EmuBulkLink, EmuOutOnlyLink, bulkReply, bulkRequest, usbPortAddresses } from '../src/index.ts';
 import { BULK_CMD } from '../src/gen_bulk.ts';
 
@@ -9,17 +11,18 @@ const TABLE = 0x4029ef80;
 const PORTS = { portTablePointer: 0x40001230, stockConnect: 0x40004560 };
 const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
-/** A control daemon that knows the port table, the capture and a boot counter. */
+/** A control daemon that knows the port table, the capture and a boot counter; its emulated clock moves 1 ms per `status`. */
 function fakeDaemon(connect: number, epoch = { n: 1 }) {
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   const out: string[] = [];
+  let elapsed = 0;
   const call = async <T>(method: string, params: Record<string, unknown> = {}): Promise<T> => {
     calls.push({ method, params });
     if (method === 'mem.cf.peek') {
       const addr = params.addr as number;
       return { value: addr === PORTS.portTablePointer ? TABLE : addr === TABLE + 2 * 0x28 ? connect : null } as T;
     }
-    if (method === 'status') return { epoch: epoch.n } as T;
+    if (method === 'status') return { epoch: epoch.n, elapsed: (elapsed += INSNS_PER_MS) } as T;
     if (method === 'usb.bulk.out') return { hex: out.shift() ?? '' } as T;
     return {} as T;
   };
@@ -86,5 +89,57 @@ describe('EmuBulkLink', () => {
     expect(await link.recv(1000)).toEqual(a);
     expect(await link.recv(1000)).toEqual(b);
     expect(await link.recv(1), 'nothing more').toBeNull();
+  });
+});
+
+/** A daemon whose `elapsed` advances by `perStatus` ms a `status` and by the stepped instructions a `step`; counts what was stepped and which methods ran. */
+function steppingDaemon(perStatus: number) {
+  let elapsed = 0;
+  const stepped: number[] = [];
+  const call = async <T>(method: string, params: Record<string, unknown> = {}): Promise<T> => {
+    if (method === 'status') return { epoch: 1, elapsed: (elapsed += perStatus * INSNS_PER_MS) } as T;
+    if (method === 'step') {
+      stepped.push(params.instructions as number);
+      elapsed += params.instructions as number;
+    }
+    if (method === 'usb.bulk.out') return { hex: '' } as T;
+    return {} as T;
+  };
+  return { call, stepped, emulatedMs: () => elapsed / INSNS_PER_MS };
+}
+
+describe('EmuBulkLink recv timeout', () => {
+  test('a paused daemon is stepped in ms of emulated time, and the reply wait ends at the timeout and not before', async () => {
+    const d = steppingDaemon(0);
+    const link = new EmuBulkLink(d.call, PORTS, { stepInstructions: 10 * INSNS_PER_MS });
+    expect(await link.recv(50)).toBeNull();
+    // each empty poll steps 10 ms: the instructions go to `step` whole, the wait counts them as ms
+    expect(d.stepped.every((n) => n === 10 * INSNS_PER_MS)).toBe(true);
+    expect(d.stepped.length, 'five steps of 10 ms, no more').toBe(5);
+    expect(d.emulatedMs()).toBe(50);
+  });
+
+  test('a free-running daemon is read, never stepped, and waits the poll interval by the clock', async () => {
+    const d = steppingDaemon(1);
+    const link = new EmuBulkLink(d.call, PORTS, { pollMs: 0 });
+    const t0 = d.emulatedMs();
+    expect(await link.recv(20)).toBeNull();
+    expect(d.stepped).toEqual([]);
+    expect(d.emulatedMs() - t0, 'ended once 20 emulated ms had been read').toBeGreaterThanOrEqual(20);
+    expect(d.emulatedMs() - t0).toBeLessThan(25);
+  });
+
+  test('the two options pick their own clock', () => {
+    const d = steppingDaemon(0);
+    expect(emulatorClock(d.call, { stepInstructions: 5 }).pollMs).toBe(emulatorClock(d.call, {}).pollMs);
+    return emulatorClock(d.call, { stepInstructions: 7 })
+      .pause(1)
+      .then(() => {
+        expect(d.stepped, 'stepping').toEqual([Math.ceil(INSNS_PER_MS)]);
+      })
+      .then(async () => {
+        await emulatorClock(d.call, {}).pause(0);
+        expect(d.stepped.length, 'free-running pause steps nothing').toBe(1);
+      });
   });
 });
