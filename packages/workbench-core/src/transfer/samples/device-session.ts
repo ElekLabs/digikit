@@ -20,6 +20,7 @@ import {
 } from '@digi/dk-session/samples';
 import { chooseBulk, type BulkChoice } from '@digi/dk-session/bulk-select';
 import type { BulkLink } from '@digi/dk-session/bulk';
+import type { LogLevel } from '@digi/workbench-core/log-level.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { errorLine, isCancelled } from '@digi/workbench-core/modules/backend.ts';
 import type { ConnectionApp } from '@digi/workbench-core/transfer/connection-state.ts';
@@ -27,7 +28,6 @@ import { usageOf, type StoreUsage } from '@digi/workbench-core/target-ops/store.
 import type { TransferBulk } from '@digi/workbench-core/transfer/env.ts';
 import type { LinkState } from '@digi/workbench-core/transfer/link-core.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import type { LogWriter } from '../log';
 
 export interface SampleDevice {
   name: string;
@@ -63,11 +63,16 @@ export interface SampleDeviceContext {
 
 export type SampleConnection = Pick<ConnectionApp, 'asked' | 'noteConnection'>;
 
+/** The part of the app log these sessions write to. */
+export interface SampleLogWriter {
+  logEvent(source: 'transfer', level: LogLevel, text: string, detail?: string): void;
+}
+
 interface Dependencies {
   sampleWasm(): Promise<ArrayBuffer>;
   connection: () => SampleConnection;
   bulk: () => TransferBulk | undefined;
-  writer: Pick<LogWriter, 'logEvent'>;
+  writer: SampleLogWriter;
 }
 
 export interface SampleDeviceSession {

@@ -3,7 +3,7 @@ import { foldersFromOutside } from '@digi/workbench-core/transfer/samples-core.t
 import { ROWS_TYPE, dropFolder } from '@digi/workbench-core/transfer/select-core.ts';
 import SplitPane from '@digi/workbench-core/ui/transfer/SplitPane.tsx';
 import { droppedFiles, type DeviceDrop, type PageCtx } from '@digi/workbench-core/ui/transfer/TransferParts.tsx';
-import type { SamplesApp } from './app';
+import type { SamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
 import LocalSamplesPane from './LocalSamplesPane';
 import TargetSamplesPane from './TargetSamplesPane';
 
