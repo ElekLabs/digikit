@@ -676,7 +676,7 @@
   "tests/emulator/test_gen_index.py": 23,
   "tests/emulator/test_live_sharc.py": 4,
   "tests/emulator/test_native_emu_launcher.py": 38,
-  "tests/emulator/test_native_pgo.py": 107,
+  "tests/emulator/test_native_pgo.py": 111,
   "tests/emulator/test_patch_base.py": 15,
   "tests/firmware/test_aplibpack.py": 2,
   "tests/firmware/test_catalog.py": 9,
