@@ -632,9 +632,7 @@ def plusdrive_binary() -> pathlib.Path:
 
 def build_plusdrive() -> None:
     """Hand use only (the launcher's --plus-drive): build the tool through its Nx target, which owns the build."""
-    done = subprocess.run(
-        ["pnpm", "nx:pilot", "run", PLUSDRIVE_TARGET], cwd=ROOT
-    )
+    done = subprocess.run(["pnpm", "nx:pilot", "run", PLUSDRIVE_TARGET], cwd=ROOT)
     if done.returncode:
         raise SystemExit(done.returncode)
 
