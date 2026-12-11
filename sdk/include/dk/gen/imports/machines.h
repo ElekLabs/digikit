@@ -5,46 +5,43 @@
 
 #include <dk/gen/imports/handles.h>
 
-/* Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>. Context: ui. Since machines 0.10.0. */
+/* Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>. Context: ui. Since machines 0.11.0. */
 int32_t dk_machine_param_get(uint32_t track, uint32_t word);
 
-/* Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD. Context: ui. Since machines 0.10.0. */
+/* Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD. Context: ui. Since machines 0.11.0. */
 int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
 
-/* Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns. Context: init. Since machines 0.10.0. */
+/* Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns. Context: init. Since machines 0.11.0. */
 dk_machine *dk_machine_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
 
-/* Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error). Context: init. Since machines 0.10.0. */
+/* Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error). Context: init. Since machines 0.11.0. */
 dk_page *dk_machine_add_page(dk_machine *m, const char *name, const char *short_name);
 
-/* Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error). Context: init. Since machines 0.10.0. */
+/* Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error). Context: init. Since machines 0.11.0. */
 dk_param *dk_machine_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t def);
 
-/* Set the range of a machine parameter (default 0 to 127). Context: init. Since machines 0.10.0. */
+/* Set the range of a machine parameter (default 0 to 127). Context: init. Since machines 0.11.0. */
 void dk_machine_param_set_range(dk_param *prm, uint32_t min, uint32_t max);
 
-/* Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. Context: init. Since machines 0.10.0. */
+/* Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. Context: init. Since machines 0.11.0. */
 void dk_machine_param_set_row(dk_param *prm, uint32_t row);
 
-/* Draw `glyph` (a `dk_glyph_<family>_<name>` of <dk_glyphs.h>) in the parameter's cell in place of the stock knob; the glyph's frame follows the parameter's value. The text, the value and the highlight stay stock. A parameter with no glyph keeps the stock knob. Context: init. Since machines 0.10.0. */
+/* Draw `glyph` (a `dk_glyph_<family>_<name>` of <dk_glyphs.h>) in the parameter's cell in place of the stock knob; the glyph's frame follows the parameter's value. The text, the value and the highlight stay stock. A parameter with no glyph keeps the stock knob. Context: init. Since machines 0.11.0. */
 void dk_machine_param_set_glyph(dk_param *prm, const dk_glyph *glyph);
 
-/* Latch the parameter at note_on (machines 0.8.2). Context: init. Since machines 0.10.0. */
+/* Latch the parameter at note_on (machines 0.8.2). Context: init. Since machines 0.11.0. */
 void dk_machine_param_set_latched(dk_param *prm);
 
-/* Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page. Context: init. Since machines 0.10.0. */
+/* Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page. Context: init. Since machines 0.11.0. */
 void dk_machine_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
 
-/* The fx service registers the glyph of an effect parameter code with the machines service, which owns the one glyph table and blit (a null glyph removes the entry). Not for modules. Context: ui. Since machines 0.10.0. */
-void dk_machine_glyph_set(uint32_t code, const dk_glyph *glyph, int32_t min, int32_t max);
-
-/* Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`. Context: init. Since machines 0.10.0. */
+/* Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`. Context: init. Since machines 0.11.0. */
 void dk_machine_page_set_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *draw, dk_page_event_fn *event, void *arg);
 
-/* On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7). Context: init. Since machines 0.10.0. */
+/* On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7). Context: init. Since machines 0.11.0. */
 void dk_machine_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
 
-/* On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback. Context: init. Since machines 0.10.0. */
+/* On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback. Context: init. Since machines 0.11.0. */
 void dk_machine_page_bind_local(dk_page *p, uint32_t local, uint32_t slot);
 
 #endif /* DK_GEN_IMPORTS_MACHINES_H */

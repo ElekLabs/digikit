@@ -1,3 +1,4 @@
+// Run it through its Nx task (`pnpm nx:pilot run workspace:runtime-areas`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 // Check (the `runtime-areas` target of the workspace project, which `lint` depends on): the runtime area map (tools/nx/runtime-areas.json)
 // is true to the repository.
 //  - every tracked runtime file is in an area or host-proven (`node tools/nx/runtime-areas.mjs --check` says the same for one purpose);
@@ -7,11 +8,12 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readTaskProjects } from './project-graph.mjs';
 import { checkComplete, danglingEntries, loadAreas } from './runtime-areas.mjs';
-import { loadProjects } from './test-subset.mjs';
 import { SELECTION_FILES, SHARED_HELPERS, importClosure } from './selection-files.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
+const projects = readTaskProjects(root);
 const areas = loadAreas();
 const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
   cwd: root,
@@ -20,7 +22,7 @@ const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-s
   .stdout.split('\n')
   .filter(Boolean);
 const unclassified = checkComplete(files, areas);
-const dangling = danglingEntries(areas, loadProjects(root));
+const dangling = danglingEntries(areas, projects);
 for (const f of unclassified.slice(0, 30))
   console.error(`runtime-areas: ${f} is in no area and not host-proven (add it to tools/nx/runtime-areas.json)`);
 for (const d of dangling)

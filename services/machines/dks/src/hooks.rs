@@ -4,7 +4,7 @@
 #[cfg(target_arch = "m68k")]
 use core::arch::global_asm;
 
-// The assembler is ColdFire code. The peer-audio file takes only the click entries (`hooks-click.s`) and the knob call (`hooks-glyph.s`), so the stock hooks are not assembled into it. A host build (the assembly test of the runtime runs the declarations of `service!`) has an empty function for each entry, so that the entry
+// The assembler is ColdFire code. The peer-audio file takes only the click entries (`hooks-click.s`), so the stock hooks are not assembled into it. A host build (the assembly test of the runtime runs the declarations of `service!`) has an empty function for each entry, so that the entry
 // addresses exist.
 #[cfg(all(target_arch = "m68k", not(feature = "peer-audio")))]
 global_asm!(include_str!("hooks-common.s"));
@@ -12,10 +12,6 @@ global_asm!(include_str!("hooks-common.s"));
 global_asm!(include_str!("hooks-dt2.s"));
 #[cfg(all(target_arch = "m68k", not(feature = "peer-audio")))]
 global_asm!(include_str!("hooks-dn2.s"));
-#[cfg(target_arch = "m68k")]
-global_asm!(include_str!("hooks-glyph.s"));
-#[cfg(all(target_arch = "m68k", not(feature = "peer-audio")))]
-global_asm!(include_str!("hooks-glyph-multi.s"));
 #[cfg(target_arch = "m68k")]
 global_asm!(include_str!("hooks-click.s"));
 
@@ -42,9 +38,6 @@ entries! {
     mf_turn_hook,
     // both devices: the machine list getter
     mf_list_getter,
-    // the knob call of the cell paint: the stock paint (all devices, `mf_glyph_a4`) and the Digitone II's own paint of its multi-source page (`mf_glyph_a5`)
-    mf_glyph_a4,
-    mf_glyph_a5,
     // Digitakt II
     mf_clone5,
     mf_typearg,

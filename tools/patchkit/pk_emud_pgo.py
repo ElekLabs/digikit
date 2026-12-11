@@ -5,7 +5,7 @@
     uv run python -m tools.patchkit.pk_emud_pgo path  [--device dt2|dn2]    # the path, no build (exit 1 when missing)
     uv run python -m tools.patchkit.pk_emud_pgo bench [--device dt2] [--pairs 3] [--seconds 12]
 
-The device's PGO profile (`tools/emulator/native_pgo.py train [--device dt2]`, out/native/pgo/<device>) is applied to the
+The device's PGO profile (`tools/emulator/native_pgo.py train [--device dt2]`, the store `<git common dir>/pgo-profiles/<device>`) is applied to the
 windowless daemon the proofs drive. The daemon holds no generated core: it loads the core library of its device from the store, and
 `verify_build daemons` gives it the library built with the same profile (store key with the profile content; the profile
 was trained with the instrumented library, see native_pgo), so the DSP hot loop is profile-guided too. `bench` compares a

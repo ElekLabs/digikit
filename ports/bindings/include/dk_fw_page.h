@@ -13,6 +13,8 @@ uint32_t dk_fw_page_native_sound_index(uint8_t *view) __asm__("cf.page.fn.native
 /* `Sound *f(Kit *, int track)`: the Sound value object of a track (track clamped to 0..15; kit + 0x6c + 0x3c0 * track). DN2 uses it with the source view's sounds reference (view+0x78) in its draw and parameter mapper; core/runtime uses it with the active kit. Its vtable slot 0x28 returns the sound record, whose s16 parameter words start at +0x14. DT2 1.17 0x40035cca, DN2 1.12 0x40030e66. */
 uint8_t * dk_fw_page_native_track_sound(uint8_t *sounds, uint32_t track) __asm__("cf.page.fn.native_track_sound");
 /* cf.page.fn.page_desc: no sig yet */
+/* `ParameterSet::vfunc_24` (slot 24, +0x60), the knob graphic of a parameter cell (DT2 0x4003a768, DN2 0x40036560, ST 0x40011e74): the one stock function that every `ParameterSet` class holds in its slot. Stack: this, code, value, fd, value2, bitmap, x, y+7. A service's own knob method calls it for every code it does not draw. */
+void dk_fw_page_param_set_knob(uint8_t *this, uint32_t code, int32_t value, uint32_t fd, int32_t value2, uint8_t *bitmap, int32_t x, int32_t y) __asm__("cf.page.fn.param_set_knob");
 /* cf.page.fn.source_code: no sig yet */
 /* cf.page.fn.source_draw: no sig yet */
 /* cf.page.fn.source_key: no sig yet */

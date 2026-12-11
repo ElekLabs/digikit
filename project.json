@@ -229,6 +229,8 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/**/project.json",
+        "{workspaceRoot}/**/package.json",
+        "{workspaceRoot}/nx.json",
         "{workspaceRoot}/tools/nx/*.{mjs,json}",
         "{workspaceRoot}/runtime/**/*",
         "{workspaceRoot}/{modules,services}/**/module.toml",
