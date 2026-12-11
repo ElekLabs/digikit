@@ -5,13 +5,21 @@
 //  - every local file test-subset.mjs imports is a selection file or a named shared helper (selection-files.mjs), so the list cannot drift.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkComplete, danglingEntries, loadAreas } from './runtime-areas.mjs';
-import { loadProjects } from './test-subset.mjs';
 import { SELECTION_FILES, SHARED_HELPERS, importClosure } from './selection-files.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
+// The project graph the outer Nx run resolved, read from its cache (`.nx/workspace-data`): computing one here, inside a task,
+// waits on the workspace-data lock that run holds. A standalone run reads the graph the last Nx command left.
+const { readCachedProjectGraph } = createRequire(join(root, 'package.json'))('nx/src/project-graph/project-graph');
+const projects = Object.values(readCachedProjectGraph().nodes).map((n) => ({
+  name: n.name,
+  targets: Object.keys(n.data.targets ?? {}),
+  metadata: n.data.metadata,
+}));
 const areas = loadAreas();
 const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
   cwd: root,
@@ -20,7 +28,7 @@ const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-s
   .stdout.split('\n')
   .filter(Boolean);
 const unclassified = checkComplete(files, areas);
-const dangling = danglingEntries(areas, loadProjects(root));
+const dangling = danglingEntries(areas, projects);
 for (const f of unclassified.slice(0, 30))
   console.error(`runtime-areas: ${f} is in no area and not host-proven (add it to tools/nx/runtime-areas.json)`);
 for (const d of dangling)
