@@ -494,9 +494,8 @@ struct Slot {
     /// Selected by `Auto` (dropped again on refusal or low yield).
     auto: bool,
     /// Made an entry because the instruction before it cannot run in a kernel
-    /// (`FastEngine::chase`). Dropped when its calls retire few instructions
-    /// (`CHASE_MIN_INSNS`): a call that retires one or two costs more than
-    /// interpreting them.
+    /// (`FastEngine::chase`). Dropped after its trial when its calls retire
+    /// nothing (`chase_pays`).
     chased: bool,
     calls: u64,
     insns: u64,
@@ -524,10 +523,20 @@ const BLOOM_WORDS: usize = 1024;
 const MAX_VARIANTS: usize = 4;
 const REBUILD_BUDGET: u32 = 16;
 const WIN_BACKOFF_MAX: u8 = 8;
-/// A chased entry is dropped after `CHASE_TRIAL` calls that retired fewer than
-/// `CHASE_MIN_INSNS` instructions each on average.
+/// A chased entry is judged after `CHASE_TRIAL` calls.
 const CHASE_TRIAL: u64 = 64;
-const CHASE_MIN_INSNS: u64 = 3;
+
+/// Whether a chased entry that has run `CHASE_TRIAL` calls (`calls`) and
+/// retired `insns` instructions keeps its kernel: the one decision on chased
+/// entries. An instruction retired in a kernel is one the block tier or the
+/// interpreter does not run, and the stub of a chain (it retires one or two
+/// before the stop that leads on) is not judged alone: the entries behind its
+/// stops are made when it is built and are judged on their own calls. So an
+/// entry pays by retiring at least one instruction per call; one that retires
+/// nothing (every call declined or left at once) is dropped.
+fn chase_pays(calls: u64, insns: u64) -> bool {
+    insns >= calls
+}
 /// Window declines of one entry before it is rebuilt with flat accesses.
 const WIN_FLAT_AFTER: u32 = 3;
 /// After the build budget is spent, the alternatives are no longer tried
@@ -1094,7 +1103,7 @@ impl FastEngine {
                         if self.cov {
                             cov_built(s, pc, &r);
                         }
-                        let chasing = self.chase && slot.chased;
+                        let chasing = self.chase && !slot.auto;
                         if (self.follow || chasing)
                             && let Some(c) = &r.cfg
                         {
@@ -1805,7 +1814,7 @@ impl FastEngine {
             self.stats.dyn_flat += 1;
         }
         let sl = &mut self.slots[ix];
-        if sl.chased && sl.calls == CHASE_TRIAL && sl.insns < CHASE_MIN_INSNS * CHASE_TRIAL {
+        if sl.chased && sl.calls == CHASE_TRIAL && !chase_pays(sl.calls, sl.insns) {
             // Too little work per call to pay the fixed call cost.
             sl.region = None;
             sl.kernel = None;
@@ -2040,6 +2049,16 @@ pub fn from_env(core: &GenCore) -> Option<FastEngine> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A chased entry is dropped only when its trial calls retired less than
+    /// one instruction each; a stub that retires one or two stays.
+    #[test]
+    fn chase_pays_keeps_short_stubs() {
+        assert!(!chase_pays(CHASE_TRIAL, 0));
+        assert!(!chase_pays(CHASE_TRIAL, CHASE_TRIAL - 1));
+        assert!(chase_pays(CHASE_TRIAL, CHASE_TRIAL));
+        assert!(chase_pays(CHASE_TRIAL, 2 * CHASE_TRIAL));
+    }
 
     /// Every writer id of a group is within `MAX_FLAG_ID` and round-trips.
     #[test]

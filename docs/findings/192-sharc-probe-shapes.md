@@ -110,6 +110,16 @@ Ranked by the instructions of a probe that leave the fast tier and by the roots 
    `CHASE_TRIAL` and `CHASE_MIN_INSNS` at `mod.rs:529` and `:530`. It hits `abs` (+22), `mr` (+15, +27), `call` (`h1+5`, `h2+0`,
    `p_call+19`), `den` (+20, +23) and `cnt` (+24); 89 (DT2) and 193 (DN2) stock roots. Each is a place where the interpreter takes over
    for the rest of the routine. Hypothesis [O]: the rule judges the entry stub, not the loop that follows it.
+   **Fixed (branch `perf/sharc-chase-rule`) [D].** Two causes, not one. (1) Only a root that was itself chased queued the entries behind its stops, so a
+   root that is built (since the 14a fix) and stops after two instructions left the code behind it to the block tier: DT2 stock `0x1c0b1e` stops at `0x1c0b24` with a
+   gap of 80 instructions to the next fast call. Every built root that is not an `Auto` root now chases the entry after each of its stops (`chasing` in the
+   build path). (2) The bar of 3 instructions per call judged a stub that retires one or two before a stop; the entries behind its stops are made at build time and are
+   judged on their own calls, so the stub is judged by `chase_pays`: at least one instruction per call, otherwise dropped. A bar of 8 instead gives back the gain
+   (B/A 1.000 on DT2 runtime). `sharc_cells` (A = #1081 branch binary, B = branch binary, same core library, `--seconds 3,6`, runtime fixtures of the toll
+   agent), host insns B/A: DT2 stock 0.9934, DT2 runtime 0.9933, DN2 stock 1.0002, DN2 runtime 1.0009 (host repeat on DN2 runtime is about 0.2 %: its fast
+   insns and calls move by 0.05 M and 0.05 M per s, not enough to cost it); parity `=` (pcm, dsp, cf) in every cell. The DT2 stock +0.6 % of #1081 is gone
+   (A 23.857 G/s, B 23.699 G/s; fast roots 81 to 102, fast insns 1.2 to 1.4 M/s). Chased entries dropped after the trial (tier report, short run): DT2 stock 4 to 2, DT2 runtime 5 to 2, DN2
+   runtime 28 to 13, DN2 stock 0 to 0.
 3. **Multiplier-register compute forms are refused.** `mr` retires 99 of 630 per block in the kernel (16 %): it stops at `p_mr+6` and
    `p_mr+21` every block and the 128-iteration `MRF`/`MRB` accumulate loop runs in the block tier. The refusals are `compute cu=1
    opcode=0x14`, `0x16`, `0xb4`, `0xb6`, `0x1` and `0x3` (the forms in `mr`'s source: the clears, the MRB accumulate and the
