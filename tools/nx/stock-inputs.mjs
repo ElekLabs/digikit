@@ -1,8 +1,8 @@
 // Nx plugin: the device-specific inputs of the stock-firmware suite (tools/gate/stock). The suite is the oracle of the device that has
 // a folder tests/regression/<short>; its files come from the device data (device-files.mjs), so the project file names no device.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DRIVER_SUBJECT_DIRS, DRIVER_SUBJECT_FILES, HARNESS_DIRS } from './device-test-keys.mjs';
+import { DRIVER_SUBJECT_DIRS, DRIVER_SUBJECT_FILES, HARNESS_DIRS, driverSubjectsOf } from './device-test-keys.mjs';
 import { deviceShorts, filesOf } from './device-files.mjs';
 
 export const createNodesV2 = [
@@ -13,6 +13,7 @@ export const createNodesV2 = [
         existsSync(join(ctx.workspaceRoot, 'tests/regression', s)),
       );
       if (!short) throw new Error('stock-inputs: no device has a stock suite folder tests/regression/<short>');
+      const records = JSON.parse(readFileSync(join(ctx.workspaceRoot, f), 'utf8')).metadata?.runtimeAcceptance ?? [];
       return [
         f,
         {
@@ -26,6 +27,7 @@ export const createNodesV2 = [
                     ...DRIVER_SUBJECT_FILES,
                     ...DRIVER_SUBJECT_DIRS.map((dir) => `${dir}**/*`),
                     ...HARNESS_DIRS.map((dir) => `${dir}**/*`),
+                    ...driverSubjectsOf(records, ctx.workspaceRoot),
                   ].map((glob) => `{workspaceRoot}/${glob}`),
                   { dependentTasksOutputFiles: `dist/bytes/daemon-test-${short}.key`, transitive: false },
                 ],

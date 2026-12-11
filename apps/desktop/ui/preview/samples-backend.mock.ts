@@ -2,7 +2,11 @@
 import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
 import { sourceKind, type Prepared } from '@digi/dk-session/dksample';
 import type { SampleEntry, SamplesBackend } from '@digi/dk-session/samples';
-import type { SampleConnection, SampleDeviceContext, SampleDeviceSession } from '../src/samples/device-session';
+import type {
+  SampleConnection,
+  SampleDeviceContext,
+  SampleDeviceSession,
+} from '@digi/workbench-core/transfer/samples/device-session.ts';
 import { usageOf } from '@digi/workbench-core/target-ops/store.ts';
 import type { DkEntry } from '@digi/dk-session';
 import { control, delay, deviceRead, sampleTree, sim } from './sim';

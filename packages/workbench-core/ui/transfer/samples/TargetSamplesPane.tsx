@@ -17,7 +17,7 @@ import {
   type PageCtx,
 } from '@digi/workbench-core/ui/transfer/TransferParts.tsx';
 import WaitNotice from '@digi/workbench-core/ui/transfer/WaitNotice.tsx';
-import type { SamplesApp } from './app';
+import type { SamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
 
 interface Props {
   ctx: PageCtx;

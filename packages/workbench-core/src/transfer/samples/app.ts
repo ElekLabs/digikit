@@ -26,10 +26,9 @@ import {
 import { targetLabel, type TargetApp } from '@digi/workbench-core/transfer/target.ts';
 import { writing } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { failureLine } from '@digi/workbench-core/transfer/wait-core.ts';
-import type { LogWriter } from '../log';
 import { readSamplePanes } from './read';
 import { createSamplesDestination, type SamplePageState } from './destination';
-import { createSampleDeviceSessions, type SampleConnection } from './device-session';
+import { createSampleDeviceSessions, type SampleConnection, type SampleLogWriter } from './device-session';
 import { createSamplesSource } from './source';
 import { createSampleSourceFiles, type SampleFileHost } from './source-files';
 
@@ -43,7 +42,7 @@ interface Dependencies {
   getConnection: () => SampleConnection;
   getBulk: () => TransferBulk | undefined;
   run: (what: string, job: () => Promise<void | CancelledRun>) => Promise<void>;
-  writer: Pick<LogWriter, 'logEvent'>;
+  writer: SampleLogWriter;
 }
 
 export function createSamplesApp({

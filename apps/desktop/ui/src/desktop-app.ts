@@ -7,8 +7,8 @@ import { createFirmwareApp, type FirmwareApp } from '@digi/workbench-core/firmwa
 import { localStorageKeyValue, type KeyValue } from '@digi/workbench-core/storage.ts';
 import { createTransferApp, type TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import { runTransfer } from '@digi/workbench-core/transfer/run-transfer.ts';
-import { createSamplesApp } from './samples/app';
-import { createSamplesSlot } from './samples/slot';
+import { createSamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
+import { createSamplesSlot } from '@digi/workbench-core/ui/transfer/samples/slot.tsx';
 import { createSessionHub } from '@digi/workbench-core/transfer/session-core.ts';
 import { createEmulatorActions } from './emulator-actions';
 import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
