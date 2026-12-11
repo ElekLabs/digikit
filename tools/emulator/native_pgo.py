@@ -607,11 +607,29 @@ def evict_store(device: str, keep_key: str, now: float | None = None) -> list[st
 
 
 def read_manifest(device: str = "dn2") -> dict[str, object] | None:
-    """The shared ``manifest.json`` of a device: the profile of the last main-tree trainer."""
+    """The shared ``manifest.json`` of a device: the profile of the last main-tree trainer. Without one, the newest
+    by-key record whose profile file is present (what a launcher used before the store: the newest, possibly stale,
+    profile); None only when the device has no profile at all."""
     try:
         return json.loads((store_dir(device) / "manifest.json").read_text())
     except (OSError, ValueError):
-        return None
+        pass
+    records = []
+    for entry in _entries(store_dir(device) / "by-key"):
+        if entry.suffix != ".json" or not entry.is_file():
+            continue
+        try:
+            records.append((entry.stat().st_mtime, entry.name, entry))
+        except OSError:
+            continue
+    for _, _, entry in sorted(records, reverse=True):
+        try:
+            record = json.loads(entry.read_text())
+            if profdata_path(record, device).is_file():
+                return record
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return None
 
 
 def by_key_dir(device: str = "dn2") -> pathlib.Path:

@@ -751,3 +751,20 @@ def test_evict_store_keeps_newest_keys_and_the_key_being_written():
     left = {p.stem for p in (base / "by-key").iterdir()}
     assert left == {"k0", "k4", "k5", "k6", "k7"}
     assert {p.stem for p in (base / "profiles").iterdir()} == left
+
+
+def test_without_a_manifest_the_newest_stored_profile_is_used_and_none_is_missing():
+    """A key no record matches falls back to the newest profile of the device (stale, as before the store)."""
+    assert native_pgo.read_manifest("dt2") is None
+    base = native_pgo.store_dir("dt2")
+    (base / "by-key").mkdir(parents=True)
+    (base / "profiles").mkdir()
+    for key, mtime in [("old", 1000), ("new", 1001), ("gone", 1005)]:
+        profile = base / "profiles" / f"{key}.profdata"
+        if key != "gone":
+            profile.write_bytes(b"x")
+        record = base / "by-key" / f"{key}.json"
+        record.write_text(json.dumps({"key": key, "profdata": {"path": str(profile)}}))
+        os.utime(record, (mtime, mtime))
+    assert native_pgo.read_manifest("dt2")["key"] == "new"
+    assert native_pgo.read_manifest("dn2") is None
