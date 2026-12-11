@@ -102,8 +102,7 @@ Ranked by the instructions of a probe that leave the fast tier and by the roots 
    the toll agent): parity `=` (pcm, dsp, cf) in every cell; host insns B/A: DT2 runtime 0.977 (25.442 to 24.855 G/s), DN2 runtime 0.940 (25.947 to
    24.383 G/s), DT2 stock 1.006, DN2 stock 1.0002. The runtime toll over the stock image (A/stock): DT2 +7.3 % to +4.8 %, DN2 +16.2 % to +9.2 %.
    Refused stock roots with "outside the plain range" (probe-0 window, tier report): DT2 154 to 0, DN2 315 to 0. New probes 14 `abss` (short word) and
-   15 `absw` (three symbols of the data window) check on the rig. **[O]** DT2 stock gains 0.6 % host insns: the chased roots near 0x1c0b00 change shape
-   (smaller roots refused before are now built, one more stop per call); not analysed. **[O]** The per-probe fast share is not re-measured: `module:cost`
+   15 `absw` (three symbols of the data window) check on the rig. DT2 stock gains 0.6 % host insns **[D]**: per-root tier report (`sharc_cells --cov`, dt2-stock, 3 audio s): two newly built roots, 0x1c0b1e and 0x1c0b7b (their entry is a 14a, refused before), retire 2 insns per call and stop; the six or more chased roots that ran the code after them in the fast tier before (0x1c0b33 to 0x1c0bdc, 0.5 M insns) are not made now, so those insns run in the block tier (fast roots 108 to 81, fast insns 4.02 M to 3.51 M). **[O]** The per-probe fast share is not re-measured: `module:cost`
    prints the tier split of the whole DSP only (the fast insns of the `abs` window exceed the idle window's by about 2.8 M on DT2, which fits most of the
    extra 467 insns per block now being fast; the DN2 windows differ in length and give no clean delta).
 2. **A chased entry is dropped for good after 64 short calls.** After a stop the engine makes a root at the next pc (`add_chased`,
