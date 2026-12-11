@@ -11,6 +11,7 @@ use dkrt_svc_fx::fx::Fx;
 #[rustfmt::skip]
 mod gen_exports;
 pub mod builder;
+pub mod glyph;
 mod hooks;
 pub mod ui;
 
@@ -31,5 +32,6 @@ dkrt_svc_rt::service!(
         ("cf.page.hook.sound_load_exit", hooks::fxp_sound),
     ],
     fills = [],
+    patches = [("cf.page.hook.fx_param_set.knob", 4, glyph::knob_word)],
     exports = gen_exports::exports()
 );

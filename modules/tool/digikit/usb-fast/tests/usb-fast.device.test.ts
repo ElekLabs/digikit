@@ -24,7 +24,7 @@ import {
  * the hardware run.
  */
 
-ufSuite('upload', ({ dt2, rig, rp, call, ports, baseCard, state, expectFile, unchanged, connect, boot }) => {
+ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFile, unchanged, connect, boot }) => {
   test.each(MODES)(
     '$label: uploads reach the DN2 store or the DT2 +Drive with their hash; INFO carries the nonce and the replies-over-SysEx flag; VERIFY is reserved; REPLACE and E_EXISTS',
     async (mode) => {
@@ -78,7 +78,7 @@ ufSuite('upload', ({ dt2, rig, rp, call, ports, baseCard, state, expectFile, unc
     1_800_000,
   );
 
-  test.each([PAIR])(
+  logic.each([PAIR])(
     '$label: a batch of files sent with DEFER is verified at each END, named by one COMMIT (DN2; the DT2 +Drive names them at END), and a deferred path can be replaced',
     async (mode) => {
       const { dk, bulk } = await boot(mode);
@@ -132,7 +132,7 @@ ufSuite('upload', ({ dt2, rig, rp, call, ports, baseCard, state, expectFile, unc
     1_800_000,
   );
 
-  test.each([PAIR])(
+  logic.each([PAIR])(
     '$label: copy/write overlap: the same device hash and the same card contents for files below, at and above the 512 KiB half, with and without DEFER',
     async (mode) => {
       const { dk, bulk } = await boot(mode);
@@ -169,7 +169,7 @@ ufSuite('upload', ({ dt2, rig, rp, call, ports, baseCard, state, expectFile, unc
     3_600_000,
   );
 
-  test('the speed switches (hash once, overlapped read-back hash), both on and both off: the device hash is the host hash, and a corrupted read-back or a wrong hash refuses the commit', async () => {
+  logic('the speed switches (hash once, overlapped read-back hash), both on and both off: the device hash is the host hash, and a corrupted read-back or a wrong hash refuses the commit', async () => {
     const data = pattern(300_011, 17); // more than four 64 KiB pieces (DN2) and nine 32 KiB pages (DT2)
     const more = pattern(70_001, 19);
     // the two middle combinations are the mask logic of the module (tests/uf-host.c: the speed switches make the mask)
@@ -216,7 +216,7 @@ ufSuite('upload', ({ dt2, rig, rp, call, ports, baseCard, state, expectFile, unc
 
   // DN2 only (the knob counts the store writer's card writes). Coverage of the other card faults: upload-faults.device.test.ts (core/runtime-tests) flips each of the
   // three data writes of a small upload (E_HASH, nothing committed) and cuts or tears every write of the commit; this test adds the usb-fast geometry (two data writes, with the ring and large commands on and off) and the flipped table commit.
-  test('DN2: a flipped byte in the second data write is E_HASH, and a flipped table-commit write is E_WRITE; nothing of the file is committed either way', async () => {
+  logic('DN2: a flipped byte in the second data write is E_HASH, and a flipped table-commit write is E_WRITE; nothing of the file is committed either way', async () => {
     if (dt2) return;
     const data = pattern(300_011, 23);
     // the 300 KB file is two card writes (the 256 KiB staging flush and the tail), the third write is the table commit
@@ -250,7 +250,7 @@ ufSuite('upload', ({ dt2, rig, rp, call, ports, baseCard, state, expectFile, unc
     }
   }, 3_600_000);
 
-  test.each([PAIR])(
+  logic.each([PAIR])(
     '$label: ABORT drops the open file and a cancel mid-transfer leaves the old file; a USB reset in the middle of a file leaves nothing and the next upload works',
     async (mode) => {
       const { dk, bulk } = await boot(mode);
@@ -314,7 +314,7 @@ ufSuite('upload', ({ dt2, rig, rp, call, ports, baseCard, state, expectFile, unc
     1_800_000,
   );
 
-  test.each([PAIR])(
+  logic.each([PAIR])(
     '$label: frames that span receive buffers and buffers with many frames, around 16 KiB and the 512-byte packet, with and without the zero-length packet',
     async (mode) => {
       const { dk } = await boot(mode);
@@ -384,7 +384,7 @@ ufSuite('upload', ({ dt2, rig, rp, call, ports, baseCard, state, expectFile, unc
     3_600_000,
   );
 
-  test.each(MODES)(
+  logic.each(MODES)(
     '$label: the receive ring: INFO reports the window and the host keeps that many DATA frames in flight, a bus reset with a full ring commits nothing, the switch off or a host that never asked INFO keeps 2',
     async (mode) => {
       const { dk, bulk } = await boot(mode);

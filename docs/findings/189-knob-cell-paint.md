@@ -77,7 +77,18 @@ Static, 2026-12-08, byte-checked by a second agent. Same mechanism as DT2 and DN
 - The seven pushed arguments are the DT2 order: `y+7` (A3+7), `x` (A2), `bitmap`, `v2`, `fd` (the byte at `view+0x190`), `v1`, `code`. So the DT2 hook body fits unchanged.
 - The code is the parameter's row: the paint reads it (`param_5`) for the value class (`FUN_40012b46`, the `cf.param.fn.value_class` readers that core/rows hooks) and for the getter. A card machine's parameters are rows 505 and up (`first + k` in `apply.rs`, the same as on DT2), so the code is unique per loaded parameter and the table of the machines service keys it. **[O]** Confirmed on the device only after the hook runs.
 - The value scale is the knob unit times 256: the stock plain painter `0x400701b4` picks frame `(v * 0x48 + 0x3f80) / 0x7f00 + 0xc` (full scale `0x7f00`, 73 frames from sprite frame 12), as the DT2 painters do. The blit is `0x400f8f70`, anchored as `cf.draw.fn.blit`.
-- The machines object of the Syntakt is the peer-audio variant (finding 177). It already runs the `Records` part, whose `apply` enters each parameter's glyph in the table (`glyphs.set(first + k, ...)`), and it exports `dk_machine_glyph_set`. It lacked only the knob hook and its assembler.
+- The machines object of the Syntakt is the peer-audio variant (finding 177). It already runs the `Records` part, whose `apply` enters each parameter's glyph in the table (`glyphs.set(first + k, ...)`), and (before the per-class patch) it exported `dk_machine_glyph_set`. It lacked only the knob hook and its assembler.
+
+## Per-class patch (2026-12-10)
+
+The slot-24 call can be reached without a site in the cell paint: every `ParameterSet` class has its own vtable word for slot 24, and all five (base, Sound, Fx, Trig, Midi; on the Syntakt also TrigMod) hold the same stock function. **[D]** A service gives one class its own method by a four-byte patch of that class's word (`cf_vtable_word` rule, `patch = 4` hook); the method gets `(this, code, v1, fd, v2, bitmap, x, y+7)` and calls the stock function for every code it does not draw, so the Digitone II's multi-source page (its own paint, same slot) is covered with no second site. **[D]**
+
+| Class word (`vtable + 8 + 0x60`) | DT2 1.17 | DN2 1.12 | ST 1.42 |
+| --- | --- | --- | --- |
+| Sound | `0x401f2ec8` | `0x401dbc6c` | `0x401c3dac` |
+| Fx | `0x401f2f50` | `0x401dbcf4` | `0x401c3e30` |
+
+Each holds `0x4003a768`, `0x40036560` and `0x40011e74` in the stock image. **[D]** Read from the image bytes (the cfdb `vtables` row address is the offset-to-top word; the slot word is 8 + 4 * 24 bytes past it). Which class a parameter reaches follows the owner type of the code: the machine parameters (templates appended for machine pages) the Sound class, the effect knobs of core/fx (`fx_param_rows`) the Fx class, the FX send knobs (`send_param_rows`) the Sound class with no glyph. **[O]** device-checked by the glyph tests (`glyph`, `glyph-set`, `glyph-peer`). The glyph code (frame choice, geometry, blit) is one crate, `dkrt-svc-bitmap::glyph`; machines and fx each keep a table of their own codes.
 
 ## Open items
 
