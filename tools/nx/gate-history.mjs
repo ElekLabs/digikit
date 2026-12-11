@@ -156,6 +156,4 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     process.exit(0);
   }
   console.log(report(runs, flag('--top', 10)));
-  const record = readRecord(commonDir());
-  console.log(describeRun(lastFullRun(record), Date.now()));
 }
