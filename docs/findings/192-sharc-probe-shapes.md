@@ -114,13 +114,14 @@ Ranked by the instructions of a probe that leave the fast tier and by the roots 
    root that is built (since the 14a fix) and stops after two instructions left the code behind it to the block tier: DT2 stock `0x1c0b1e` stops at `0x1c0b24` with a
    gap of 80 instructions to the next fast call. Every built root that is not an `Auto` root now chases the entry after each of its stops (`chasing` in the
    build path). (2) The bar of 3 instructions per call judged a stub that retires one or two before a stop; the entries behind its stops are made at build time and are
-   judged on their own calls, so the stub is judged by `chase_pays`: at least one instruction per call, otherwise dropped. A bar of 8 instead gives back the gain
+   judged on their own calls, so the stub does not carry the chain. Review round: a bar of one instruction per call kept entries that cost more in glue than the block tier (Pluck fast insns 118.8 M to 108.4 M, DN2 1.0009). `chase_pays` is now a cost decision: a call costs about 1,370 host insns of glue (this finding, Real modules) and saves (block - 14) per instruction retired (kernel 190 per 14 insns, finding 187), with block = 55 for generated code (46 to 63, finding 187) or 1,000 in the interpreter; break-even 34 insns per call for generated code, 2 for the interpreter (flag `interp` of the entry, set at build from the engine's `aot` test). A refused entry stays in the lookup, so its children (queued at its build) are still entered from the block tier (`wants`, `lib.rs` `block_plan` `fast_pc`). Chased entries are capped at `MAX_CHASED` = 2,048 (the 65,536-bit bloom filter stays near 3 % false positives). A bar of 8 instead gives back the gain
    (B/A 1.000 on DT2 runtime). `sharc_cells` (A = #1081 branch binary, B = branch binary, same core library, `--seconds 3,6`, runtime fixtures of the toll
-   agent), host insns B/A: DT2 stock 0.9934, DT2 runtime 0.9933, DN2 stock 1.0002, DN2 runtime 1.0009 (host repeat on DN2 runtime is about 0.2 %: its fast
-   insns move by 0.1 M per s, fast calls by 0.05 M per s); parity `=` (pcm, dsp, cf) in every cell. The DT2 stock +0.6 % of #1081 is gone
-   (A 23.857 G/s, B 23.699 G/s; fast roots 81 to 102, fast insns 1.2 to 1.4 M/s). Chased entries dropped after the trial (tier report, short run): DT2 stock 4 to 2, DT2 runtime 5 to 2, DN2
-   runtime 28 to 13, DN2 stock 0 to 0.
-   `module:cost` (whole-DSP tier report, idle window; the per-probe share is not available): Pluck on DT2, chased entries refused 15 to 4, roots 229 to 249, built 128 to 148;
+   agent), host insns B/A with the cost rule: DT2 stock 0.9940, DT2 runtime 0.9936, DN2 stock 1.0002, DN2 runtime 1.0005; parity `=` (pcm, dsp, cf) in every cell
+   (the same as with the bar of one, so the cost rule changes no state by more than 0.1 %). Chased entries made, dropped after the trial (`--cov` run, 3 audio s): DT2 stock 75 and 6,
+   DT2 runtime 102 and 5, DN2 stock 1 and 0, DN2 runtime 116 and 27; the total never nears the cap. Pluck on DT2 by `module:cost` on the same
+   command and window settings: A (main) fast 118.8 M, block 1,489.1 M, interpreted 11.9 M; B fast 109.1 M, block 1,489.7 M, interpreted 10.4 M; roots 229 to 249, built 128 to 142,
+   chased entries refused 15 to 10. The fast insns of the window fall 118.8 M to 109.1 M (108.4 M with the bar of one): the window is the whole DSP and its fast share is not the cost, which
+   `sharc_cells` measures (host insns B/A above); which entries moved to the block tier is not read per entry **[O]**.
    `test/sharc-shapes` on DT2 (17 captures), refused 112 to 102, built 120 to 148, chased entries refused 24 to 6. The whole-DSP fast share of those windows goes
    down (7.2 % to 6.4 % over the probe captures, 118.8 M to 108.4 M fast insns on Pluck) while `sharc_cells` shows more fast insns per audio s **[O]**: the windows
    differ in length and start, so the two are not comparable; `sharc_cells` is the measurement of record.

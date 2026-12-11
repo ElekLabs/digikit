@@ -374,6 +374,9 @@ pub struct FastStats {
     pub dyn_flat: u64,
     pub cached_refusals: u64,
     pub auto_skipped_aot: u64,
+    /// Chased entries made, and refused after their trial (`chase_pays`).
+    pub chased: u64,
+    pub chased_dropped: u64,
     pub reasons: std::collections::BTreeMap<String, u64>,
 }
 
@@ -494,9 +497,12 @@ struct Slot {
     /// Selected by `Auto` (dropped again on refusal or low yield).
     auto: bool,
     /// Made an entry because the instruction before it cannot run in a kernel
-    /// (`FastEngine::chase`). Dropped after its trial when its calls retire
-    /// nothing (`chase_pays`).
+    /// (`FastEngine::chase`). Refused after its trial when its calls retire
+    /// fewer instructions than the glue of a call costs (`chase_pays`).
     chased: bool,
+    /// The block tier would run this entry in the interpreter (no generated
+    /// entry at its PC) rather than as generated code; set when it is built.
+    interp: bool,
     calls: u64,
     insns: u64,
     /// Host ticks spent in calls that ran (`SHARC_FAST_TIME`).
@@ -525,17 +531,40 @@ const REBUILD_BUDGET: u32 = 16;
 const WIN_BACKOFF_MAX: u8 = 8;
 /// A chased entry is judged after `CHASE_TRIAL` calls.
 const CHASE_TRIAL: u64 = 64;
+/// Chased entries one engine makes. The bloom filter has `BLOOM_WORDS * 64`
+/// = 65,536 bits and `bit` uses 16 hash bits, so 2,048 chased entries on top
+/// of the listed roots keep its false-positive rate at about 3% (a false
+/// positive costs one hash lookup per dispatch).
+const MAX_CHASED: usize = 2048;
+
+/// Host instructions per fast-tier call outside the kernel (finding 192,
+/// "Real modules": about 1,370 per call).
+const FAST_GLUE_PER_CALL: u64 = 1370;
+/// Host instructions per SHARC instruction in a kernel (finding 187, "Module
+/// workload overheads": about 190 per 14 instructions).
+const FAST_PER_INSN: u64 = 14;
+/// Host instructions per SHARC instruction in the block tier, as generated
+/// code (finding 187, "Baseline": 46 to 63 in situ; the middle) and in the
+/// interpreter (finding 187: about 1,000).
+const BLOCK_PER_INSN: u64 = 55;
+const INTERP_PER_INSN: u64 = 1000;
 
 /// Whether a chased entry that has run `CHASE_TRIAL` calls (`calls`) and
 /// retired `insns` instructions keeps its kernel: the one decision on chased
-/// entries. An instruction retired in a kernel is one the block tier or the
-/// interpreter does not run, and the stub of a chain (it retires one or two
-/// before the stop that leads on) is not judged alone: the entries behind its
-/// stops are made when it is built and are judged on their own calls. So an
-/// entry pays by retiring at least one instruction per call; one that retires
-/// nothing (every call declined or left at once) is dropped.
-fn chase_pays(calls: u64, insns: u64) -> bool {
-    insns >= calls
+/// entries. A call costs `FAST_GLUE_PER_CALL` and saves
+/// `block - FAST_PER_INSN` per instruction it retires (`block` is the cost per
+/// instruction of the tier it replaces: generated code, or the interpreter when
+/// `interp`), so the entry pays when its instructions per call reach
+/// `FAST_GLUE_PER_CALL / (block - FAST_PER_INSN)`: 34 for generated code, 2 for
+/// the interpreter. The entries behind the stops of a refused entry are made
+/// when it is built and are judged on their own calls.
+fn chase_pays(calls: u64, insns: u64, interp: bool) -> bool {
+    let block = if interp {
+        INTERP_PER_INSN
+    } else {
+        BLOCK_PER_INSN
+    };
+    insns * (block - FAST_PER_INSN) >= calls * FAST_GLUE_PER_CALL
 }
 /// Window declines of one entry before it is rebuilt with flat accesses.
 const WIN_FLAT_AFTER: u32 = 3;
@@ -591,6 +620,8 @@ pub struct FastEngine {
     follow_queue: Vec<u32>,
     /// Entries to add as chased (`chase`).
     chase_queue: Vec<u32>,
+    /// Chased entries made so far (`MAX_CHASED`).
+    chased_made: usize,
     /// `SHARC_FAST_ONLY=pc,pc,..|@file`: only these PCs may become entries
     /// at run time (`arm`, `add_entry`); `tools/sharc_dev/fast_ddmin.py` shrinks a set
     /// of regions that reproduces a divergence with it.
@@ -719,6 +750,7 @@ impl FastEngine {
             chase: std::env::var("SHARC_FAST_CHASE").map_or(true, |v| v != "0"),
             follow_queue: Vec::new(),
             chase_queue: Vec::new(),
+            chased_made: 0,
             win_backoff: std::env::var_os("SHARC_FAST_NOBACKOFF").is_none(),
             only: std::env::var("SHARC_FAST_ONLY").ok().map(|v| {
                 let text = match v.strip_prefix('@') {
@@ -1042,6 +1074,7 @@ impl FastEngine {
                 None
             }
             Ok(mut r) => {
+                slot.interp = aot.is_some_and(|a| !a(pc));
                 // A root over a healthy generated entry must not stop at a
                 // PC that only the interpreter would run: it would replace
                 // fast generated code with interpreted code. Roots without
@@ -1317,12 +1350,14 @@ impl FastEngine {
 
     /// Make PC an entry after a refused instruction (see `chase`).
     fn add_chased(&mut self, pc: u32) {
-        if self.index(pc).is_some() {
+        if self.index(pc).is_some() || self.chased_made >= MAX_CHASED {
             return;
         }
         self.add_entry(pc);
         if let Some(ix) = self.index(pc) {
             self.slots[ix].chased = true;
+            self.chased_made += 1;
+            self.stats.chased += 1;
         }
     }
 
@@ -1814,11 +1849,12 @@ impl FastEngine {
             self.stats.dyn_flat += 1;
         }
         let sl = &mut self.slots[ix];
-        if sl.chased && sl.calls == CHASE_TRIAL && !chase_pays(sl.calls, sl.insns) {
-            // Too little work per call to pay the fixed call cost.
+        if sl.chased && sl.calls == CHASE_TRIAL && !chase_pays(sl.calls, sl.insns, sl.interp) {
+            // Too little work per call to pay the glue of a call.
             sl.region = None;
             sl.kernel = None;
-            sl.refused = Some("chased entry retires few instructions".into());
+            self.stats.chased_dropped += 1;
+            sl.refused = Some("chased entry retires fewer instructions than its calls cost".into());
         }
         if drop_after {
             self.drop_slot(pc);
@@ -1969,7 +2005,7 @@ impl FastTier for FastEngine {
             .map(|(r, n)| format!("{n}x {r}"))
             .collect();
         format!(
-            "fast tier [{}]: {} armed ({} skipped for aot), {} built ({} ms compile, {} ms build), {} refused ({} cached), {} unprofitable; {} calls: {} ran ({} insns), declined shape/req/window/budget/exit0 = {:?}; refusals: [{}]",
+            "fast tier [{}]: {} armed ({} skipped for aot), {} built ({} ms compile, {} ms build), {} refused ({} cached), {} unprofitable; chased {} made, {} dropped; {} calls: {} ran ({} insns), declined shape/req/window/budget/exit0 = {:?}; refusals: [{}]",
             self.backend.name(),
             s.armed,
             s.auto_skipped_aot,
@@ -1979,6 +2015,8 @@ impl FastTier for FastEngine {
             s.refused,
             s.cached_refusals,
             s.unprofitable,
+            s.chased,
+            s.chased_dropped,
             s.calls,
             s.runs,
             s.insns,
@@ -2050,14 +2088,37 @@ pub fn from_env(core: &GenCore) -> Option<FastEngine> {
 mod tests {
     use super::*;
 
-    /// A chased entry is dropped only when its trial calls retired less than
-    /// one instruction each; a stub that retires one or two stays.
+    /// The break-even of a chased entry: instructions per call at which the
+    /// kernel saves what its glue costs.
     #[test]
-    fn chase_pays_keeps_short_stubs() {
-        assert!(!chase_pays(CHASE_TRIAL, 0));
-        assert!(!chase_pays(CHASE_TRIAL, CHASE_TRIAL - 1));
-        assert!(chase_pays(CHASE_TRIAL, CHASE_TRIAL));
-        assert!(chase_pays(CHASE_TRIAL, 2 * CHASE_TRIAL));
+    fn chase_pays_at_the_break_even() {
+        let calls = CHASE_TRIAL;
+        // Generated code: 1370 / (55 - 14) = 33.4 instructions per call.
+        assert!(!chase_pays(calls, 33 * calls, false));
+        assert!(chase_pays(calls, 34 * calls, false));
+        // Interpreter: 1370 / (1000 - 14) = 1.39 instructions per call.
+        assert!(!chase_pays(calls, calls, true));
+        assert!(chase_pays(calls, 2 * calls, true));
+        assert!(!chase_pays(calls, 0, true));
+    }
+
+    /// No more than `MAX_CHASED` chased entries are made, and the bloom filter
+    /// still answers "no" for most absent PCs at the cap.
+    #[test]
+    fn chased_entries_are_capped() {
+        let mut f = FastEngine::new(default_backend(), &[]);
+        for i in 0..(MAX_CHASED as u32 + 100) {
+            f.add_chased(0x20_0000 + i * 3);
+        }
+        assert_eq!(f.chased_made, MAX_CHASED);
+        assert_eq!(f.pcs.len(), MAX_CHASED);
+        let absent = (0..10_000u32)
+            .filter(|i| {
+                let (w, m) = FastEngine::bit(0x30_0000 + i * 5);
+                f.bloom[w] & m != 0
+            })
+            .count();
+        assert!(absent < 1000, "bloom false positives {absent} of 10000");
     }
 
     /// Every writer id of a group is within `MAX_FLAG_ID` and round-trips.
