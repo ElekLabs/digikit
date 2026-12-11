@@ -513,9 +513,14 @@ def verify_pgo(
         )
     except (OSError, ValueError):
         return
-    if done.returncode == 1:
+    from tools.emulator import native_pgo
+
+    if done.returncode == native_pgo.VERIFY_MISMATCH:
         print(mismatch_warning(device, done.stdout), file=sys.stderr, flush=True)
         note_pgo("mismatch", "profile does not match this build")
+    elif done.returncode:
+        # An error of the check itself (stale lockfile, missing core): its own message, not a mismatch.
+        print(done.stdout + done.stderr, end="", file=sys.stderr, flush=True)
 
 
 def daemon_command(args: list[str], sharc_profile: bool = False) -> list[str]:

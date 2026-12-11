@@ -701,8 +701,12 @@ def read_manifest(device: str = "dn2") -> dict[str, object] | None:
     was recorded count as oldest, so they resolve through the manifest, else by file time. None only when the device
     has no profile at all."""
     manifest = None
+    manifest_time = 0.0
     with contextlib.suppress(OSError, ValueError):
-        manifest = json.loads((store_dir(device) / "manifest.json").read_text())
+        manifest_file = store_dir(device) / "manifest.json"
+        manifest = json.loads(manifest_file.read_text())
+        # A manifest from before the time was recorded counts as written when its file was.
+        manifest_time = trained_at(manifest) or manifest_file.stat().st_mtime
     newest: tuple[float, float, dict[str, object]] | None = None
     for entry in _entries(store_dir(device) / "by-key"):
         if entry.suffix != ".json" or not entry.is_file():
@@ -718,7 +722,7 @@ def read_manifest(device: str = "dn2") -> dict[str, object] | None:
             newest = (*rank, record)
     if manifest is None:
         return newest[2] if newest else None
-    if newest is not None and newest[0] > trained_at(manifest):
+    if newest is not None and newest[0] > manifest_time:
         return newest[2]
     return manifest
 
@@ -1882,6 +1886,10 @@ def cmd_check(_: argparse.Namespace) -> int:
     return 0 if status == "ok" else 1
 
 
+# `verify` exit code for a crate mismatch; any other non-zero exit (1, SystemExit) is an error, not a mismatch.
+VERIFY_MISMATCH = 3
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     environ = os.environ
     if args.device == BOTH:
@@ -1904,7 +1912,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
         return 1
     lines = verify_binary(binary, profdata, args.device)
     print("\n".join(lines) if lines else "ok")
-    return 1 if lines else 0
+    return VERIFY_MISMATCH if lines else 0
 
 
 # --- DT2: instrumented coupled-run on the one-sample card -----------------------
