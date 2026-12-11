@@ -1,8 +1,12 @@
 # Sourced by mise ([env] _.source in mise.toml). Turns on the kache crate cache when kache is
 # installed, so worktrees share compiled crates (docs/findings/194-rust-artifact-sharing.md).
-# DIGI_KACHE=0 keeps it off; a RUSTC_WRAPPER other than kache is left alone.
-if [ "${DIGI_KACHE:-1}" != "0" ] && [ "${RUSTC_WRAPPER:-kache}" = "kache" ] \
+# It sets CARGO_BUILD_RUSTC_WRAPPER, cargo's build.rustc-wrapper, and not RUSTC_WRAPPER: no cache
+# key reads the former (Nx cargo key, patchkit key, stored-core key all read RUSTC_WRAPPER), on
+# purpose, because kache's artifacts differ from a plain build only in remapped embedded paths.
+# DIGI_KACHE=0 keeps it off. A RUSTC_WRAPPER of the user's own wins in cargo and stays keyed.
+if [ "${DIGI_KACHE:-1}" != "0" ] && [ -z "${RUSTC_WRAPPER:-}" ] \
+  && [ "${CARGO_BUILD_RUSTC_WRAPPER:-kache}" = "kache" ] \
   && command -v kache >/dev/null 2>&1; then
-  export RUSTC_WRAPPER=kache
+  export CARGO_BUILD_RUSTC_WRAPPER=kache
   export KACHE_LOCAL_ONLY=1
 fi
