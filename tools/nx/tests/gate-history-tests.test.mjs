@@ -89,6 +89,29 @@ describe('declared sharc without DSP use', () => {
     expect(hookDspFiles(records, 3)).toEqual([{ file: 'hook.ts', runs: 1, calls: ['load:m'] }]);
   });
 
+  it('a file that declared sharc only in older runs is not listed', () => {
+    const records = [
+      ...run('r0', 'moved.ts', false),
+      ...['r1', 'r2', 'r3'].flatMap((id) => run(id, 'moved.ts', false, 'link')),
+    ];
+    expect(unusedDsp(records, 3)).toEqual([]);
+  });
+
+  it('judges only passed records: failures alone list nothing, a failed record does not count as no use', () => {
+    const failed = (id, file) => rec({ run: id, file, state: 'failed', dspMode: 'sharc' });
+    const records = [
+      ...['r1', 'r2', 'r3'].map((id) => failed(id, 'broken.ts')),
+      ...['r1', 'r2', 'r3'].flatMap((id) => [...run(id, 'mixed.ts', id === 'r3'), failed(id, 'mixed.ts')]),
+      ...['r1', 'r2', 'r3'].flatMap((id) => [...run(id, 'idle.ts', false), failed(id, 'idle.ts')]),
+    ];
+    expect(unusedDsp(records, 3)).toEqual([{ file: 'idle.ts', runs: 3, tests: 3 }]);
+  });
+
+  it('a file with mixed modes in the last runs is not listed', () => {
+    const records = [...run('r1', 'm.ts', false, 'link'), ...run('r2', 'm.ts', false), ...run('r3', 'm.ts', false)];
+    expect(unusedDsp(records, 3)).toEqual([]);
+  });
+
   it('an old use outside the last runs does not count', () => {
     const records = [...run('r0', 'f.ts', true), ...['r1', 'r2', 'r3'].flatMap((id) => run(id, 'f.ts', false))];
     expect(unusedDsp(records, 3).map((f) => f.file)).toEqual(['f.ts']);

@@ -150,9 +150,15 @@ is profile-guided. `uv run python -m tools.emulator.native_pgo train [--device d
 `-Cprofile-generate`, runs the workload with `DIGI_SHARC_CORE_LIB_<DEV>` naming the instrumented libraries and merges the
 host's and the libraries' `.profraw` files into one profile per training target. `mise run perf:pgo` trains `dn2`, `dt2` and then `both`
 (the two-core profile of the desktop build; the libraries of the first two trainings are restored from the store, so
-`both` costs a host build and its runs). Without a current `both` profile the two-core desktop build runs without PGO
-and prints the fallback notice. A training whose profile for the current key exists is skipped (`train --force`, or
-`mise run perf:pgo:dn2 -- --force`, trains again; a workload edit that keeps the workload name needs `--force`). The
+`both` costs a host build and its runs). With a stale `both` profile (its key drifted) the two-core desktop build uses it and prints one warning naming what changed;
+without any `both` profile it fails with the retrain command (`DIGI_EMU_PGO=0` builds plain). A training whose profile for the current key exists is skipped (`train --force`, or
+`mise run perf:pgo:dn2 -- --force`, trains again; a workload edit that keeps the workload name needs `--force`). Trained
+profiles live in one store for all worktrees, `<git common dir>/pgo-profiles/<device>/<triple>/` (`by-key/<key>.json`,
+`profiles/<sha>.profdata`, `manifest.json`, `current.profdata`); a tree finds its profile by its current key, so one
+training serves every lane, and a key that matches none is missing or stale as before. Writes are atomic (temp file and
+rename in the store directory); a training keeps the 4 newest keys per device, the key it wrote, the manifest's key and
+every record under an hour old. `DIGI_PGO_PROFILE_STORE` moves it, tests only. Experiment output (`bench-*`, `ab-*`, train
+logs, the hash cache) stays in the worktree's `out/native/pgo/<device>/<triple>/`; `native_pgo clean` handles both. The
 instrumented libraries are built once per key (the `-Cprofile-generate` directory is fixed per target dir and not in the
 key) and kept in `<git common dir>/sharc-core-pgo-instrument`, shared by all worktrees (the last 4 keys per device stay;
 `DIGI_SHARC_PGO_INSTRUMENT_STORE` moves it, tests only); a training restores them. Each training prints `phase <name>: N s`

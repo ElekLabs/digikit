@@ -1146,6 +1146,7 @@ dependencies = [
  "dkaudio",
  "dkbulk",
  "dkmidi",
+ "dkports",
  "dsp-fixture",
  "dsp-quality",
  "dunce",
@@ -1269,6 +1270,14 @@ name = "dkmidi"
 version = "0.1.0"
 dependencies = [
  "midir",
+]
+
+[[package]]
+name = "dkports"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -3645,6 +3654,7 @@ dependencies = [
  "dk-service-rules",
  "dkaddrmap",
  "dkheader",
+ "dkports",
  "dkprof",
  "dkrt-abi",
  "dkrt-fit",

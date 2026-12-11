@@ -16,6 +16,7 @@ export function readRunsFrom(dir, sinceMs = 0, statuses = EXECUTED) {
   if (!file) return [];
   const db = new DatabaseSync(join(dir, file), { readOnly: true });
   try {
+    if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_history'`).get()) return [];
     return db
       .prepare(
         `SELECT d.project, d.target, d.configuration, h.hash, h.status, h.code, h.start, h."end" - h.start AS ms

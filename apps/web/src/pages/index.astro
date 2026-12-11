@@ -3,17 +3,14 @@ import Base from '../layouts/Base.astro';
 import DeviceArt from '../components/DeviceArt.astro';
 import ModuleCard from '../components/ModuleCard';
 import { shippedModules } from '../data/modules';
+import { portIds } from '@digi/devices/ports-vite';
 import { deviceNameOf, deviceProfiles } from '@digi/workbench-core/data/device-profiles.ts';
 import { siteDeviceNamesText, siteDevices } from '../firmware/site-policy';
 import { SHOW_EMULATOR } from '../../site.config.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 // Without the emulator, only the releases patchkit has a port file for (ports/<device>-<version>/).
-const portFiles = new Set(
-  Object.keys(import.meta.glob('../../../../ports/*/port.toml', { query: '?raw', import: 'default', eager: true })).map(
-    (p) => p.split('/').slice(-2)[0],
-  ),
-);
+const portFiles = new Set(portIds());
 // Releases the emulator boots and patchkit has ports for: the ones with a boot profile.
 const supported = siteDevices().map((id) => ({
   id,

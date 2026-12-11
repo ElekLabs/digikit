@@ -25,7 +25,7 @@ ORIG="${MISE_ORIGINAL_CWD:-$PWD}"
 cd "$MISE_PROJECT_ROOT"
 VARIANT=cfprof
 TARGET=""
-P="$PWD/out/native/pgo/both/aarch64-apple-darwin/current.profdata"
+P="${DIGI_PGO_PROFILE_STORE:-$(git rev-parse --path-format=absolute --git-common-dir)/pgo-profiles}/both/aarch64-apple-darwin/current.profdata"
 PROFDATA="$(realpath "$P" 2>/dev/null || echo "$P")"
 if [ "$(uname -sm)" = "Darwin arm64" ] && [ -e "$PROFDATA" ]; then
   export RUSTFLAGS="-Cprofile-use=$PROFDATA -Cllvm-args=-no-pgo-warn-mismatch"
@@ -54,7 +54,7 @@ if [ "$ASSETS" = 1 ]; then
 fi
 exec node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
 '''
-description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists (out/native/pgo/both/<triple>/current.profdata, a stale profile is still used), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, skipped by mise when its sources are unchanged) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services and the module toolchain) build in the background; the first module build waits for them (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
+description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists (<git common dir>/pgo-profiles/both/<triple>/current.profdata, the store shared by all worktrees, a stale profile is still used), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, a cache hit in the core store when nothing changed, so it always runs) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services and the module toolchain) build in the background; the first module build waits for them (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
 
 ["icons"]
 run = '''
@@ -65,13 +65,11 @@ rm -rf apps/desktop/src-tauri/icons/android apps/desktop/src-tauri/icons/ios app
 description = "Regenerate the desktop app icons (apps/desktop/src-tauri/icons) from packages/workbench-core/ui/brand/digikit.svg."
 
 ["emu:cores"]
-sources = ["out/native/*-audio/gen/**", "out/native/gen-index.json", "packages/emulator/sharc-core-lib/**", "packages/emulator/sharc-gen/**", "packages/emulator/sharc-rt/**", "Cargo.lock", "mise.toml", "out/native/pgo/*/*/profiles/*.profdata"]
-outputs = ["out/native/run/cores.json"]
 run = [
   "uv run python -m tools.devtools.verify_build cores --pgo --env-out out/native/run/cores.json",
   "uv run python -m tools.emulator.native_pgo link-current --device both",
 ]
-description = "Build or restore each device's SHARC core library from the core store and record the paths in out/native/run/cores.json; also point the PGO profile link. mise skips it when no source changed."
+description = "Build or restore each device's SHARC core library from the core store and record the paths in out/native/run/cores.json; also point the PGO profile link. It always runs; an unchanged core is a store hit."
 
 ["wb:app"]
 depends = ["workbench:inputs"]
@@ -182,6 +180,11 @@ description = "Build the native offline DSP quality CLI used by wb module qualit
 env = { DIGI_WB_MISE = "1" }
 run = "node tools/devtools/wb.mjs"
 description = "Workbench CLI: workspace inspect FOLDER | profile report FILE | module render ID --device ID --case GROUP/NAME --out DIR | audio compare A B --out DIR | audio reference prepare/prepare-project/inspect/inputs/run/compare | samples ls/put | store ls/put/rm | transfer install/restart/delete | info | ports"
+
+["plusdrive:cli"]
+hide = true
+run = "pnpm nx:pilot run plusdrive-format:cli --output-style=stream"
+description = "Build the card builder (dist/plusdrive/plusdrive); the PGO trainings that boot a card need it"
 
 ["wb:reference-card-inputs"]
 hide = true
@@ -383,6 +386,7 @@ run = "uv run python -m tools.emulator.native_pgo train"
 description = "Retrain the DN2 PGO profile against the current code and generated core"
 
 ["perf:pgo:dt2"]
+depends = ["plusdrive:cli"]
 run = "uv run python -m tools.emulator.native_pgo train --device dt2"
 description = "Retrain the DT2 PGO profile against the current code and generated core"
 
@@ -391,12 +395,12 @@ run = "node tools/devtools/runtime_fixture.ts"
 description = "Cold-boot the patched runtime of one device and save it as a replay fixture in out/fixtures/runtime/<dev>/ (use: mise run perf:fixture -- --device dn2|dt2). Two-core PGO training and timing cells read it."
 
 ["perf:pgo:both"]
-depends = ["workbench:inputs"]
+depends = ["workbench:inputs", "plusdrive:cli"]
 run = "uv run python -m tools.emulator.native_pgo train --device both"
 description = "Retrain the two-core PGO profile (the desktop build with both generated cores). Needs the runtime fixtures of both devices (out/fixtures/runtime/<dev>/). Until it runs, the two-core desktop/workbench build runs without PGO and prints the fallback notice."
 
 ["perf:pgo"]
-depends = ["workbench:inputs"]
+depends = ["workbench:inputs", "plusdrive:cli"]
 run = [
   "uv run python -m tools.emulator.native_pgo train --set-current-at-main",
   "uv run python -m tools.emulator.native_pgo train --device dt2 --set-current-at-main",
