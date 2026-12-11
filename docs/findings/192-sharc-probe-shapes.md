@@ -117,9 +117,13 @@ Ranked by the instructions of a probe that leave the fast tier and by the roots 
    judged on their own calls, so the stub is judged by `chase_pays`: at least one instruction per call, otherwise dropped. A bar of 8 instead gives back the gain
    (B/A 1.000 on DT2 runtime). `sharc_cells` (A = #1081 branch binary, B = branch binary, same core library, `--seconds 3,6`, runtime fixtures of the toll
    agent), host insns B/A: DT2 stock 0.9934, DT2 runtime 0.9933, DN2 stock 1.0002, DN2 runtime 1.0009 (host repeat on DN2 runtime is about 0.2 %: its fast
-   insns and calls move by 0.05 M and 0.05 M per s, not enough to cost it); parity `=` (pcm, dsp, cf) in every cell. The DT2 stock +0.6 % of #1081 is gone
+   insns move by 0.1 M per s, fast calls by 0.05 M per s); parity `=` (pcm, dsp, cf) in every cell. The DT2 stock +0.6 % of #1081 is gone
    (A 23.857 G/s, B 23.699 G/s; fast roots 81 to 102, fast insns 1.2 to 1.4 M/s). Chased entries dropped after the trial (tier report, short run): DT2 stock 4 to 2, DT2 runtime 5 to 2, DN2
    runtime 28 to 13, DN2 stock 0 to 0.
+   `module:cost` (whole-DSP tier report, idle window; the per-probe share is not available): Pluck on DT2, chased entries refused 15 to 4, roots 229 to 249, built 128 to 148;
+   `test/sharc-shapes` on DT2 (17 captures), refused 112 to 102, built 120 to 148, chased entries refused 24 to 6. The whole-DSP fast share of those windows goes
+   down (7.2 % to 6.4 % over the probe captures, 118.8 M to 108.4 M fast insns on Pluck) while `sharc_cells` shows more fast insns per audio s **[O]**: the windows
+   differ in length and start, so the two are not comparable; `sharc_cells` is the measurement of record.
 3. **Multiplier-register compute forms are refused.** `mr` retires 99 of 630 per block in the kernel (16 %): it stops at `p_mr+6` and
    `p_mr+21` every block and the 128-iteration `MRF`/`MRB` accumulate loop runs in the block tier. The refusals are `compute cu=1
    opcode=0x14`, `0x16`, `0xb4`, `0xb6`, `0x1` and `0x3` (the forms in `mr`'s source: the clears, the MRB accumulate and the
