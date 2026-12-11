@@ -182,6 +182,11 @@ env = { DIGI_WB_MISE = "1" }
 run = "node tools/devtools/wb.mjs"
 description = "Workbench CLI: workspace inspect FOLDER | profile report FILE | module render ID --device ID --case GROUP/NAME --out DIR | audio compare A B --out DIR | audio reference prepare/prepare-project/inspect/inputs/run/compare | samples ls/put | store ls/put/rm | transfer install/restart/delete | info | ports"
 
+["plusdrive:cli"]
+hide = true
+run = "pnpm nx:pilot run plusdrive-format:cli --output-style=stream"
+description = "Build the card builder (dist/plusdrive/plusdrive); the PGO trainings that boot a card need it"
+
 ["wb:reference-card-inputs"]
 hide = true
 run = [
@@ -382,6 +387,7 @@ run = "uv run python -m tools.emulator.native_pgo train"
 description = "Retrain the DN2 PGO profile against the current code and generated core"
 
 ["perf:pgo:dt2"]
+depends = ["plusdrive:cli"]
 run = "uv run python -m tools.emulator.native_pgo train --device dt2"
 description = "Retrain the DT2 PGO profile against the current code and generated core"
 
@@ -390,12 +396,12 @@ run = "node tools/devtools/runtime_fixture.ts"
 description = "Cold-boot the patched runtime of one device and save it as a replay fixture in out/fixtures/runtime/<dev>/ (use: mise run perf:fixture -- --device dn2|dt2). Two-core PGO training and timing cells read it."
 
 ["perf:pgo:both"]
-depends = ["workbench:inputs"]
+depends = ["workbench:inputs", "plusdrive:cli"]
 run = "uv run python -m tools.emulator.native_pgo train --device both"
 description = "Retrain the two-core PGO profile (the desktop build with both generated cores). Needs the runtime fixtures of both devices (out/fixtures/runtime/<dev>/). Until it runs, the two-core desktop/workbench build runs without PGO and prints the fallback notice."
 
 ["perf:pgo"]
-depends = ["workbench:inputs"]
+depends = ["workbench:inputs", "plusdrive:cli"]
 run = [
   "uv run python -m tools.emulator.native_pgo train --set-current-at-main",
   "uv run python -m tools.emulator.native_pgo train --device dt2 --set-current-at-main",

@@ -625,7 +625,7 @@ def plusdrive_binary() -> pathlib.Path:
     binary = ROOT / "dist" / "plusdrive" / "plusdrive"
     if not binary.is_file():
         raise SystemExit(
-            f"{binary} is missing: build it with `pnpm nx run {PLUSDRIVE_TARGET}` "
+            f"{binary} is missing: build it with `pnpm nx:pilot run {PLUSDRIVE_TARGET}` "
             f"(a test target lists {PLUSDRIVE_TARGET} in dependsOn)"
         )
     return binary
@@ -634,7 +634,7 @@ def plusdrive_binary() -> pathlib.Path:
 def build_plusdrive() -> None:
     """Hand use only (the launcher's --plus-drive): build the tool through its Nx target, which owns the build."""
     done = subprocess.run(
-        [*qos.prefix(), "pnpm", "nx", "run", PLUSDRIVE_TARGET], cwd=ROOT
+        [*qos.prefix(), "pnpm", "nx:pilot", "run", PLUSDRIVE_TARGET], cwd=ROOT
     )
     if done.returncode:
         raise SystemExit(done.returncode)
@@ -643,7 +643,6 @@ def build_plusdrive() -> None:
 def plusdrive_card(
     folder: pathlib.Path,
     syx: pathlib.Path,
-    env: dict[str, str],
     device: str = "dt2",
     boot_fs_check: bool = False,
 ) -> pathlib.Path:
@@ -706,7 +705,6 @@ def plusdrive_card(
             *(["--boot-fs-check"] if boot_fs_check else []),
         ],
         cwd=ROOT,
-        env=env,
     )
     if done.returncode:
         partial.unlink(missing_ok=True)
@@ -870,10 +868,9 @@ def main(args: list[str] | None = None) -> None:
         assert data is not None
         if plus_drive is None and samples is None:
             print(f"+Drive: {folder}", file=sys.stderr)
-        env = digi_env.rust_env(dict(os.environ))
         build_plusdrive()
         # A patched image gets the card of its stock base (the same card as `inject` keeps).
-        card = plusdrive_card(folder, digi_env.base_firmware(syx), env, data.short)
+        card = plusdrive_card(folder, digi_env.base_firmware(syx), data.short)
         args = [
             *([] if positional else [str(syx)]),
             *args,
