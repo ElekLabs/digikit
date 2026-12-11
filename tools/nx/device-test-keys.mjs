@@ -14,6 +14,7 @@ import { basename, dirname, join, posix } from 'node:path';
 import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
 import { patchSetsOf } from './device-tables.mjs';
 import { testSourceGlobs } from './test-source.mjs';
+import { DRIVER_ROOTS, driverSubjectsOf } from './driver-subjects.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
 
@@ -391,7 +392,7 @@ export const serviceIds = (byId) =>
 
 // The code a device test drives the device with. Its own host tests cover it: merge and narrow keys leave it out;
 // full keys (the conformance twins) keep it. Exception: DRIVER_SUBJECT_FILES.
-export const DRIVER_ROOTS = ['packages/dk-session/', 'packages/test-support/', 'packages/control-client/'];
+export { DRIVER_ROOTS, driverSubjectsOf };
 // Files under the driver roots that stay in every key (merge, narrow, full): the protocol and log layout, the stock
 // MidiRpc protocol, the emulator launch and its settings, the panel key codes. A change here changes what a device test sends or reads.
 export const DRIVER_SUBJECT_FILES = [
@@ -425,26 +426,6 @@ export const withoutDriver = (imports) =>
       HARNESS_DIRS.some((dir) => p.startsWith(`{workspaceRoot}/${dir}`)) ||
       !DRIVER_ROOTS.some((root) => p.startsWith(`{workspaceRoot}/${root}`)),
   );
-
-// The driver files the records declare as the subject of their tests (`driverSubjects`, files relative to the workspace). A test that
-// exists to test a driver file (the USB bulk client) keeps it in its merge and narrow keys, reached by an import or not; a global
-// DRIVER_SUBJECT_FILES entry holds for every test. Throws on a malformed list, a path outside DRIVER_ROOTS or a file that is missing.
-export const driverSubjectsOf = (recs, base = '.') => [
-  ...new Set(
-    recs.flatMap((rec) => {
-      const list = rec.driverSubjects ?? [];
-      const at = `driverSubjects of the record of ${(rec.files ?? []).join(', ')}`;
-      if (!Array.isArray(list) || list.some((f) => typeof f !== 'string'))
-        throw new Error(`${at} must be a list of file paths`);
-      for (const f of list) {
-        if (!DRIVER_ROOTS.some((root) => f.startsWith(root)))
-          throw new Error(`${at}: ${f} is not under a driver root (${DRIVER_ROOTS.join(', ')})`);
-        if (!existsSync(join(base, f))) throw new Error(`${at}: ${f} does not exist`);
-      }
-      return list;
-    }),
-  ),
-];
 
 // The cache inputs of one device test target, and whether its key follows patchkit (`patchkitLive`).
 // `opts`: `testPaths` (workspace paths) replaces the test files of the project; `own` replaces its own files; `siblingTests` lists the other test files of the project (names relative to its root), which a project-wide set leaves out (the own test file stays in); `narrow` selects the narrow input set; `moduleId` is the project's module id (its pack is loaded when
