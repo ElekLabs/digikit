@@ -600,7 +600,9 @@ def canonical_card(cache_dir: Path, card: str) -> str:
     d.mkdir(parents=True, exist_ok=True)
     real = Path(card)
     with contextlib.suppress(OSError):
-        os.utime(real.resolve().parent)  # the card store entry is in use now (its mtime orders the eviction)
+        os.utime(
+            real.resolve().parent
+        )  # the card store entry is in use now (its mtime orders the eviction)
     link = d / (real.parent.name + "-" + real.name)
     for _ in range(3):
         if (

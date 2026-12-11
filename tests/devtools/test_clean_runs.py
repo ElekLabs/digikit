@@ -97,7 +97,11 @@ def test_patchkit_output_age_and_in_use(tmp_path):
     age(live / "x", 3600)
     (store / "cells").mkdir()
     (store / "samples").mkdir()
-    for f, secs in (("cells/old.log", old), ("cells/new.log", 3600), ("samples/old.wav", old)):
+    for f, secs in (
+        ("cells/old.log", old),
+        ("cells/new.log", 3600),
+        ("samples/old.wav", old),
+    ):
         (store / f).write_bytes(b"x")
         age(store / f, secs)
     procs = [Proc(5, 1, 100, f"digi-emud --dir {busy}")]

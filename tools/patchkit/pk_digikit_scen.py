@@ -82,7 +82,9 @@ CACHE = (
 # every device with a module store and its newest image that has a port (`port = true` in the device file)
 QUICK_IMAGES = {d: pk_device.port_images(d)[-1] for d in pk_device.dsp_devices()}
 RT = B.RT
-CARD_CACHE_MAX_GB = 8  # DIGI_DIGIKIT_CACHE_MAX_GB: bytes on disk the card cache may hold (0: no cap)
+CARD_CACHE_MAX_GB = (
+    8  # DIGI_DIGIKIT_CACHE_MAX_GB: bytes on disk the card cache may hold (0: no cap)
+)
 
 
 def card_used(card: Path, written: bool) -> None:

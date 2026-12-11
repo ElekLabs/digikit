@@ -11,14 +11,24 @@ def entry(name, mtime, size, tmp):
 
 
 def test_oldest_first_until_it_fits(tmp_path):
-    es = [entry("c", 30, 10, tmp_path), entry("a", 10, 10, tmp_path), entry("b", 20, 10, tmp_path)]
+    es = [
+        entry("c", 30, 10, tmp_path),
+        entry("a", 10, 10, tmp_path),
+        entry("b", 20, 10, tmp_path),
+    ]
     got = size_cap.victims(es, 15, now=1000)
     assert [e.path.name for e in got] == ["a", "b"]
 
 
 def test_grace_and_keep_stay_and_zero_is_no_cap(tmp_path):
-    es = [entry("a", 10, 10, tmp_path), entry("b", 990, 10, tmp_path), entry("c", 20, 10, tmp_path)]
-    got = size_cap.victims(es, 5, grace_s=100, keep=frozenset({tmp_path / "a"}), now=1000)
+    es = [
+        entry("a", 10, 10, tmp_path),
+        entry("b", 990, 10, tmp_path),
+        entry("c", 20, 10, tmp_path),
+    ]
+    got = size_cap.victims(
+        es, 5, grace_s=100, keep=frozenset({tmp_path / "a"}), now=1000
+    )
     assert [e.path.name for e in got] == ["c"]
     assert size_cap.victims(es, 0, now=1000) == []
 
