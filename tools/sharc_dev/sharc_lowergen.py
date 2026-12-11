@@ -35,6 +35,7 @@ from tools.sharc_dev.sharc_core import (  # noqa: E402
     compute,
     encoding,
     forms,
+    memory,
 )
 from tools.sharc_dev.sharc_core import (  # noqa: E402
     state as st,
@@ -43,6 +44,7 @@ from tools.sharc_dev.sharc_core.state import State  # noqa: E402
 from tools.sharc_dev.sharc_core.values import Const  # noqa: E402
 
 MASK32 = 0xFFFFFFFF
+_CORE_STRIDE = memory._normal_word_stride
 # The real compute decoder, before installed() replaces it by an opaque token.
 ORIG_COMPUTE = compute._compute
 
@@ -727,9 +729,11 @@ def i_write_ureg(state, code, value):
 
 
 def _static_plain(address, normal_word):
-    """An address known to the lowering (14a's absolute one): the kernel runs
-    only addresses where a normal-word access is a plain byte address (a
-    mapped one is a different address), one range test on the field."""
+    """An address known to the lowering (14a's absolute one) used where the
+    access path has no mapping of its own (a modify's scaling, a long word's
+    second half): the kernel runs only addresses where a normal-word access is
+    a plain byte address (a mapped one is a different address), one range test
+    on the field."""
     v = address.value if isinstance(address, Const) else address
     if isinstance(v, D) or not normal_word:
         return
@@ -739,16 +743,38 @@ def _static_plain(address, normal_word):
         raise Stop("normal-word address outside the plain range")
 
 
+def _abs_address(address, normal_word):
+    """The node of the byte address of a normal-word access to ADDRESS. An
+    address known to the lowering (14a's absolute one) is resolved by the
+    lowering (`Lower::g_abs_nw`: the byte address `addressing.
+    normal_word_to_byte` gives a mapped word address, the address itself
+    elsewhere); a dynamic one is a byte address already."""
+    v = address.value if isinstance(address, Const) else address
+    a = CTX.val(v)
+    if normal_word and isinstance(v, S):
+        return CTX.emit(("absnw", a)).n
+    return a
+
+
+def i_normal_word_stride(address):
+    """`memory._normal_word_stride`: the second half of a long word is one
+    word ahead in a mapped space and four bytes elsewhere. The lowering keeps
+    the four-byte stride, so a static address must be plain."""
+    v = address.value if isinstance(address, Const) else address
+    if isinstance(v, (S, D)):
+        _static_plain(address, True)
+        return 4
+    return _CORE_STRIDE(address)
+
+
 def i_dm_read(state, address, width, signed=False, normal_word=False):
-    _static_plain(address, normal_word)
-    a = CTX.val(address.value if isinstance(address, Const) else address)
+    a = _abs_address(address, normal_word)
     d = CTX.emit(("load", a, _ce(width), bool(signed), bool(normal_word)))
     return Const(d)
 
 
 def i_dm_write(state, address, width, value, normal_word=False):
-    _static_plain(address, normal_word)
-    a = CTX.val(address.value if isinstance(address, Const) else address)
+    a = _abs_address(address, normal_word)
     CTX.emit(("store", a, _ce(width), _node_of(value), bool(normal_word)))
     return True
 
@@ -1064,6 +1090,7 @@ PATCHES = {
     "_write_ureg": i_write_ureg,
     "_dm_read": i_dm_read,
     "_dm_write": i_dm_write,
+    "_normal_word_stride": i_normal_word_stride,
     "_access_modifier_scale": i_access_modifier_scale,
     "_post_modify_index": i_post_modify_index,
     "_circular_wrap_const": i_circular_wrap_const,

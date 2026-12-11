@@ -112,6 +112,9 @@ class HEmit(r.Emitter):
                         % (it[3], r.rs_e(it[4], fv), "true" if it[5] else "false"),
                         ind,
                     )
+                elif op == "absnw":
+                    # `hload` and `hstore` map the word address themselves.
+                    self.let(vid, "v%d" % it[3], ind)
                 elif op == "postmod":
                     self.let(
                         vid,

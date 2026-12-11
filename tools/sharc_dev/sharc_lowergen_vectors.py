@@ -51,6 +51,10 @@ def pick(rng: random.Random, label: str, width: int, form: str) -> int:
     if form in ("14a", "15a") and stem == "addr":
         # Inside the test engine's data block (0x25f000..) most of the time.
         base = 0x25F000 + 4 * rng.randint(0, 0x80)
+        if form == "14a" and rng.random() < 0.4:
+            # The same words as a mapped normal-word address (0x90000 maps
+            # the word at byte 0x240000): the lowering resolves it to DATA.
+            base = 0x90000 + (base - 0x240000) // 4
         if form == "15a":
             base = 4 * rng.randint(0, 0x20)  # an offset from Ia
         if rng.random() < 0.8:

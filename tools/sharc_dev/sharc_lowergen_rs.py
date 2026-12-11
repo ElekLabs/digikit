@@ -213,6 +213,12 @@ def leaf_items(lf: Leaf, ids: Ids) -> list:
             vid = ids.of(("load", ident[eff[2]], eff[3], eff[4], eff[5], ordinal))
             ident[eff[1]] = vid
             items.append(("def", vid, "load", ident[eff[2]], eff[3], eff[4]))
+        elif kind == "absnw":
+            vid = ids.of(("absnw", ident[eff[2]]))
+            ident[eff[1]] = vid
+            if vid not in defs:
+                defs[vid] = ("def", vid, "absnw", ident[eff[2]])
+                items.append(defs[vid])
         elif kind == "postmod":
             ordinal += 1
             vid = ids.of(
@@ -269,7 +275,7 @@ def operands(it) -> list:
             return [it[4], it[5]]
         if k == "not":
             return [it[3]]
-        if k == "load":
+        if k in ("load", "absnw"):
             return [it[3]]
         if k == "postmod":
             return [it[4], it[5]]
@@ -490,6 +496,8 @@ class Emitter:
                         % (it[3], rs_e(it[4], fv), "true" if it[5] else "false"),
                         ind,
                     )
+                elif op == "absnw":
+                    self.let(vid, "self.g_abs_nw(v%d)?" % it[3], ind)
                 elif op == "postmod":
                     self.let(
                         vid,

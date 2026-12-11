@@ -2296,6 +2296,91 @@ mod tests {
         }
     }
 
+    /// A 14a with WORD as its absolute address (a DM transfer; STORE and LONG
+    /// pick the d and l bits).
+    fn abs_14a(word: u32, store: bool, long: bool) -> Dec {
+        let mut w0 = 0x13cd_u64 & !0x4_0000_u64;
+        let probe = Dec::from_decoded(&crate::decode::decode_isa(w0 << 32)).unwrap();
+        assert_eq!(probe.form, "14a");
+        // Find the d and l opcode bits from the decode itself.
+        let mut bit = |field: &str, on: bool| {
+            for b in 0..16 {
+                let t = Dec::from_decoded(&crate::decode::decode_isa((w0 ^ (1 << b)) << 32))
+                    .filter(|t| t.form == "14a")
+                    .and_then(|t| t.field(field));
+                if t.is_some() && t != probe.field(field) {
+                    if (t == Some(1)) == on {
+                        w0 ^= 1 << b;
+                    }
+                    return;
+                }
+            }
+            panic!("no opcode bit for {field}");
+        };
+        bit("g", false);
+        bit("d", store);
+        bit("l", long);
+        let raw = (w0 << 32) | u64::from(word);
+        Dec::from_decoded(&crate::decode::decode_isa(raw)).unwrap()
+    }
+
+    /// The word and byte address a 14a lowers to, or the refusal.
+    fn lower_abs(word: u32, store: bool, long: bool) -> Result<Option<i64>, String> {
+        let d = abs_14a(word, store, long);
+        assert_eq!((d.form, d.field("l")), ("14a", Some(long as i64)));
+        let mut l = Lower::new(env(), Plan::default(), 0);
+        l.lower_insn(0, &d).map_err(|e| e.0)?;
+        // The access is a window on the resolved byte address.
+        Ok(l.wins.first().map(|w| w.lo))
+    }
+
+    #[test]
+    fn absolute_access_lowers_at_the_engines_byte_address() {
+        // (word address, byte address): plain, then each mapped range.
+        for (word, byte) in [
+            (0x25_f000_u32, 0x25_f000_i64),
+            (0xE_8000, 0xE_8000),
+            (0x3FF_FFFC, 0x3FF_FFFC),
+            (0x9_0000, 0x2824_0000),
+            (0xB_0010, 0x282C_0040),
+            (0xC_7FFF, 0x2831_FFFC),
+            (0xE_0000, 0x2838_0000),
+            (0x400_0000, 0x6000_0000),
+            (0x800_0040, 0x2000_0100),
+            (0x800_8000, 0x2002_0000),
+            (0xA09_0000, 0x2824_0000),
+            (0x1000_0000, 0x8000_0000),
+            (0x17FF_FFFF, 0x9FFF_FFFC),
+        ] {
+            // Loads and stores alike.
+            for store in [false, true] {
+                match lower_abs(word, store, false) {
+                    Ok(lo) => assert_eq!(
+                        lo.map(|b| b & 0xFFFF_FFFF),
+                        Some(byte & 0xFFFF_FFFF),
+                        "{word:#x} store {store}"
+                    ),
+                    Err(e) => panic!("{word:#x} store {store}: {e}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn absolute_long_word_keeps_the_plain_range() {
+        // The second half of a long word is one word on in a mapped space
+        // and four bytes elsewhere: only the four-byte stride is lowered.
+        let r = lower_abs(0x25_f000, false, true);
+        assert!(r.is_ok(), "{r:?}");
+        assert!(lower_abs(0x25_f000, true, true).is_ok());
+        for word in [0x9_0000, 0x800_0040, 0x1000_0000] {
+            for store in [false, true] {
+                let e = lower_abs(word, store, true).unwrap_err();
+                assert!(e.contains("outside the plain range"), "{word:#x}: {e}");
+            }
+        }
+    }
+
     #[test]
     fn dynamic_and_static_windows_do_not_share_a_slot() {
         let mut l = Lower::new(env(), Plan::default(), 2);
