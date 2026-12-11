@@ -16,7 +16,7 @@ pub struct Silence;
 
 impl Silence {
     /// Make `mask` the one the interrupt reads (bit `t` set: track `t` is skipped). Idempotent. Only the owner calls it.
-    pub(crate) fn publish<C: CoreApi>(core: &C, mask: u16) {
+    pub fn publish<C: CoreApi>(core: &C, mask: u16) {
         DKRT_SEQ_SILENCE.with(core, |m| *m = mask);
     }
 
