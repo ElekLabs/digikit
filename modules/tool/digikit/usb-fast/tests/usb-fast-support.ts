@@ -11,8 +11,8 @@ import {
   type BulkChoice,
   type DkSession,
 } from '@digi/dk-session';
-import { patchSetHas, repoRoot, word } from '@digi/test-support';
-import { describe, expect } from 'vitest';
+import { patchSetHas, repoRoot, skipsSharedLogic, word } from '@digi/test-support';
+import { describe, expect, test } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
@@ -110,6 +110,14 @@ export const speedMask = async (dk: DkSession, bit?: number, on?: number) =>
 /** Everything the usb-fast device tests share: a card rig of the module, the destination folder of each device and the helpers that boot, connect and read the files. */
 function build(device: Device) {
   const dt2 = device === 'dt2';
+  /**
+   * A device in `skipsSharedLogic` (packages/test-support) runs only the cases that need its firmware: the USB routes, the store and card path on its image, the mode
+   * switch and one power cut. The module's own logic (batches, overlap, speed switches, fault injection, ABORT, frame sizes, the receive ring) is device-independent
+   * and runs on the other devices.
+   */
+  const firmwareOnly = skipsSharedLogic(device);
+  /** `test` for a case of the module's logic, skipped where only the firmware's own cases run. */
+  const logic = firmwareOnly ? test.skip : test;
   const ports = emuBulkAddresses(device, FIRMWARE[device]);
   const rig: CardRig = cardRig(device, 'usb-fast', {
     dsp: 'zero',
@@ -272,6 +280,8 @@ function build(device: Device) {
   return {
     device,
     dt2,
+    firmwareOnly,
+    logic,
     rig,
     rp,
     call,

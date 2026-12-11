@@ -2,9 +2,12 @@ use super::*;
 use crate::glyph::{KIND_STATIC, KIND_VALUE};
 use std::vec::Vec;
 
+/// One blit: columns, mask, height, x, y.
+type Recorded = (Vec<u32>, Vec<u32>, u32, i32, i32);
+
 #[derive(Default)]
 struct FakeStock {
-    blits: Vec<(Vec<u32>, Vec<u32>, u32, i32, i32)>,
+    blits: Vec<Recorded>,
 }
 impl Stock for FakeStock {
     fn blit(&mut self, b: &Blit<'_>) {
