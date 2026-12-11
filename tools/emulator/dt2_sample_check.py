@@ -116,9 +116,7 @@ def prepare() -> tuple[pathlib.Path, pathlib.Path, pathlib.Path, pathlib.Path]:
         # expected values were recorded with the firmware's boot filesystem check running (since #611 the
         # default card skips it, which shifts the encoder acceleration readbacks). The device suite reduction
         # milestone replaces this with a scenario wait on firmware state (C').
-        card = ne.plusdrive_card(
-            samples, syx, digi_env.rust_env(dict(os.environ)), boot_fs_check=True
-        )
+        card = ne.plusdrive_card(samples, syx, boot_fs_check=True)
     ready = subprocess.run(
         [sys.executable, "-m", "tools.emulator.ready", "dt2", "--syx", str(syx),
          "--card-image", str(card)],

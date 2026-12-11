@@ -297,7 +297,7 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
           },
         })
         .catch((e) => e);
-      expect(cut, 'the reset was delivered mid-file').toBe(true);
+      expect(cut, `the reset was delivered mid-file (the upload ended with ${String(failed)})`).toBe(true);
       expect(failed, 'the upload fails').toBeInstanceOf(Error);
       s = await state(dk, 'ua3');
       expect(s.files.has('reset.bin'), 'no partial file').toBe(false);
@@ -444,7 +444,7 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
           },
         })
         .catch((e) => e);
-      expect(cut, 'the reset was delivered mid-file').toBe(true);
+      expect(cut, `the reset was delivered mid-file (the upload ended with ${String(failed)})`).toBe(true);
       expect(failed, 'the upload fails').toBeInstanceOf(Error);
       s = await state(dk, 'ur2');
       expect(s.files.has('ring-reset.bin'), 'no partial file').toBe(false);
