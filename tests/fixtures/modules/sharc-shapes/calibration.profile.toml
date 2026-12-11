@@ -3,7 +3,7 @@ name = "sharc-shapes"
 # One case per value of the PROBE parameter of test/sharc-shapes (tests/fixtures/modules/sharc-shapes), after the required stock case: the case
 # puts the machine on track 1, opens the SRC page, sets PROBE exactly (`set-param`, devices/calibration/steps/play-module-param.toml) and holds a note
 # for the capture window. Run it with `wb calibrate` (docs/INSTRUMENTATION.md "SHARC shapes").
-description = "The stock case, then one case per probe of test/sharc-shapes (0 idle baseline, 1 mac, 2 imm, 3 cnt, 4 br, 5 brd, 6 simd, 7 abs, 8 mr, 9 alu, 10 call, 11 ind, 12 den, 13 cond)."
+description = "The stock case, then one case per probe of test/sharc-shapes (0 idle baseline, 1 mac, 2 imm, 3 cnt, 4 br, 5 brd, 6 simd, 7 abs, 8 mr, 9 alu, 10 call, 11 ind, 12 den, 13 cond, 14 abss, 15 absw)."
 modules = ["test/sharc-shapes"]
 warmup_s = 2
 capture_s = 5
@@ -111,4 +111,18 @@ id = "probe-13-cond"
 modules = ["test/sharc-shapes"]
 steps = "play-module-param"
 args = { value = 13 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-14-abss"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 14 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-15-absw"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 15 }
 teardown = { steps = "reset-machine" }
