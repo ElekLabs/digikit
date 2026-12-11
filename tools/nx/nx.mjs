@@ -15,7 +15,6 @@ import {
   reserve,
   workCores,
 } from './resources.mjs';
-import { currentQosPrefix } from './qos.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
 
@@ -141,7 +140,6 @@ async function main() {
   let command = ['pnpm', 'exec', 'nx', ...args];
   if (runsTasks(args)) {
     command = [...(process.platform === 'win32' ? [] : ['nice', '-n', '10']), ...command];
-    command = [...currentQosPrefix(cwd, process.env), ...command];
     const remote = usesRemote(args, env);
     if (remote)
       command = [

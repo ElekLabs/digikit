@@ -29,7 +29,6 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from tools import python_env  # noqa: E402
-from tools.devtools import qos  # noqa: E402
 from tools.emulator import digi_env, emulator_config  # noqa: E402
 from tools.firmware import device as device_data  # noqa: E402
 
@@ -482,7 +481,7 @@ def build_command(command: list[str]) -> list[str]:
     cut = command.index("--")
     head = command[:cut]
     head[head.index("cargo") + 1] = "build"
-    return [*qos.prefix(), *head]
+    return head
 
 
 def verify_pgo(
@@ -654,7 +653,6 @@ def plusdrive_card(
     target = target_dir_for(None)
     done = subprocess.run(
         [
-            *qos.prefix(),
             "cargo",
             "build",
             "--release",
