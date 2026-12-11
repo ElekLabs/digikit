@@ -539,7 +539,7 @@ const CHASE_TRIAL: u64 = 64;
 const MAX_CHASED: usize = 2048;
 
 /// Host instructions per fast-tier call outside the kernel. The exact all-in
-/// cost (out/call-cost/report.md, DN2 stock, removing roots) is about 1,400
+/// cost (out/call-cost/report.md, measured by removing roots on a stock image) is about 1,400
 /// for a `stop` exit and 2,100 to 2,600 for a `ret` exit (the PC-stack and
 /// call-stack checks cost about 1,000 more). A slot does not record its exit
 /// kind outside `cov`, so the generated-code comparison uses the conservative
