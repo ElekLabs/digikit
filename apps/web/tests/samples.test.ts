@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { DkError, DkSession, fileHashHex, poolHash } from '@digi/dk-session';
 import type { Prepared } from '@digi/dk-session/dksample';
-import { VERIFY_PIECE, openSamples, type SamplesOptions } from '@digi/dk-session/samples';
+import { openSamples, type SamplesOptions } from '@digi/dk-session/samples';
 import { test } from 'vitest';
 import { FakeDrive, hashOf } from './support/fakedrive.ts';
 
@@ -262,15 +262,16 @@ test('digikit: a store above 4 GiB reports its free space in bytes (KiB from CAP
 
 test('digikit: a large file is verified in ranges and reports where the first one differs', async () => {
   const { s, store } = session();
-  const dev = openSamples('digikit', { session: s });
-  const f = prepared('long', 2.5 * VERIFY_PIECE, 5);
+  const PIECE = 1024; // a small piece: the ranges are the same, the bytes hashed are not
+  const dev = openSamples('digikit', { session: s, verifyPiece: PIECE });
+  const f = prepared('long', 2.5 * PIECE, 5);
   await dev.put('', f);
   const ok = await dev.verify('', f);
   assert.equal(ok.ok, true);
   assert.equal(store.calls.filter((c) => c.startsWith('verify samples/long ')).length, 3);
-  store.corrupt = ['samples/long', 2 * VERIFY_PIECE + 5];
+  store.corrupt = ['samples/long', 2 * PIECE + 5];
   const bad = await dev.verify('', f);
-  assert.deepEqual([bad.ok, bad.mismatchAt], [false, 2 * VERIFY_PIECE]);
+  assert.deepEqual([bad.ok, bad.mismatchAt], [false, 2 * PIECE]);
   assert.notEqual(bad.device, bad.host);
   // a file of another size fails even when the range sent matches
   store.corrupt = null;
