@@ -49,6 +49,12 @@ Rule kinds (SHARC rules use the image's sharcdb through tools/sharc_dev/sharc.py
                  `len`: a code anchor of `len` bytes at row + offset (a call site found by the words around it, for images
                  where the cfdb has no function there).
 
+  cf_peer_words  as cf_words, but over the peer CPU's program (the container section `cf2` of devices/*.toml `[container]`, e.g. section 7
+                 of a two-CPU device), which has no cfdb function table here: `words`, `as = "code"`, `offset` and `len` as in cf_words. The anchor is
+                 `[container] cf2_base` of the device file (the address the peer program loads at) + the match + `offset`, and carries `space = "peer"`:
+                 the peer program shares MAIN's address range, so `patchkit apply` checks such an anchor against the peer program, not MAIN's.
+                 Exactly one match is required. The device must have a `cf2` section and `cf2_base`.
+
   cf_func        hash = <cfdb h_strict of the containing function>, ordinal = <index among the functions with that
                  hash, in address order; default 0>, offset = <bytes from its entry>, len = <bytes>: a code
                  anchor. The hash masks address operands, so one rule serves relinked builds; a hash with fewer
@@ -372,11 +378,21 @@ def select_by_ordinal(
 class CfFacts:
     """Reset-path facts of one MAIN OS image (tools/coldfire/regions.py)."""
 
-    def __init__(self, name: str, main: bytes):
+    def __init__(
+        self,
+        name: str,
+        main: bytes,
+        peer: bytes | None = None,
+        peer_base: int | None = None,
+    ):
         from tools.coldfire import regions
 
         self.name = name
         self.main = main
+        self.peer = peer  # the peer CPU's program (container section `cf2`), None for a device without one
+        self.peer_base = (
+            peer_base  # where it loads on its own CPU (`[container] cf2_base`)
+        )
         self.base = regions.MAIN_BASE
 
     @functools.cached_property
@@ -456,9 +472,9 @@ class CfFacts:
         )
 
 
-def resolve_cf_words(cf: CfFacts, rule: dict) -> dict:
-    """A table row found by a masked signature: `words` are big-endian u32 values (or "*" for any), matched
-    at 4-byte alignment over the whole MAIN OS image; exactly one match is required."""
+def find_words(blob: bytes, rule: dict) -> int:
+    """The offset of the one place of BLOB that matches the masked signature `words` (big-endian u32 values, "*" for any,
+    4-byte alignment); anything but exactly one match is an error."""
     import struct
 
     words = rule["words"]
@@ -467,33 +483,57 @@ def resolve_cf_words(cf: CfFacts, rule: dict) -> dict:
     first = next(i for i, w in enumerate(want) if w is not None)
     anchor_bytes = struct.pack(">I", want[first])
     hits = []
-    i = cf.main.find(anchor_bytes)
+    i = blob.find(anchor_bytes)
     while i >= 0:
         row = i - 4 * first
-        if row >= 0 and row % 4 == 0 and row + 4 * n <= len(cf.main):
-            got = struct.unpack(f">{n}I", cf.main[row : row + 4 * n])
+        if row >= 0 and row % 4 == 0 and row + 4 * n <= len(blob):
+            got = struct.unpack(f">{n}I", blob[row : row + 4 * n])
             if all(w is None or w == g for w, g in zip(want, got, strict=True)):
                 hits.append(row)
-        i = cf.main.find(anchor_bytes, i + 1)
+        i = blob.find(anchor_bytes, i + 1)
     if len(hits) != 1:
         raise ResolveError(f"{rule['name']}: {len(hits)} rows match the signature")
-    row = hits[0]
+    return hits[0]
+
+
+def words_anchor(blob: bytes, base: int, row: int, rule: dict) -> dict:
+    """The anchor of a matched row of BLOB loaded at BASE: a code anchor of `len` bytes at row + `offset` when the rule says
+    `as = "code"` (for example the `jsr` of a call site), else a data anchor over the matched words."""
     if rule.get("as") == "code":
-        # a code anchor inside the matched words (for example the `jsr` of a call site): `offset` bytes from the row, `len` bytes
-        addr = cf.base + row + int(rule.get("offset", 0))
+        at = row + int(rule.get("offset", 0))
         n = int(rule["len"])
         return {
             "kind": "code",
-            "addr": addr,
+            "addr": base + at,
             "len": n,
-            "sha256": sha(cf.bytes_at(addr, n)),
+            "sha256": sha(blob[at : at + n]),
         }
+    n = 4 * len(rule["words"])
     return {
         "kind": "data",
-        "addr": cf.base + row,
-        "len": 4 * n,
-        "sha256": sha(cf.main[row : row + 4 * n]),
+        "addr": base + row,
+        "len": n,
+        "sha256": sha(blob[row : row + n]),
     }
+
+
+def resolve_cf_words(cf: CfFacts, rule: dict) -> dict:
+    """A table row found by a masked signature over the whole MAIN OS image; exactly one match is required."""
+    return words_anchor(cf.main, cf.base, find_words(cf.main, rule), rule)
+
+
+def resolve_cf_peer_words(cf: CfFacts, rule: dict) -> dict:
+    """As `resolve_cf_words`, over the peer CPU's program, whose anchors are in the peer space."""
+    if cf.peer is None:
+        raise ResolveError(
+            f"{rule['name']}: the device has no peer program (container cf2)"
+        )
+    if cf.peer_base is None:
+        raise ResolveError(
+            f"{rule['name']}: the device file has no [container] cf2_base"
+        )
+    a = words_anchor(cf.peer, cf.peer_base, find_words(cf.peer, rule), rule)
+    return {**a, "space": "peer"}
 
 
 PARAM_ROW = 60
@@ -669,6 +709,8 @@ def resolve_cf_anchor(cf: CfFacts, rule: dict) -> dict:
         }
     if kind == "cf_words":
         return resolve_cf_words(cf, rule)
+    if kind == "cf_peer_words":
+        return resolve_cf_peer_words(cf, rule)
     if kind == "cf_call":
         src = cf_func_addr(cf, {**rule, "offset": rule["call"]})
         op = cf.bytes_at(src, 2)
@@ -960,6 +1002,8 @@ def render_head(port: dict, limits: dict, regions: list[dict]) -> list[str]:
 
 def render_anchor(a: dict) -> list[str]:
     o = ["", "[[anchor]]", f'name = "{a["name"]}"', f'cpu = "{a["cpu"]}"']
+    if "space" in a:
+        o.append(f'space = "{a["space"]}"')
     o.append(f'kind = "{a["kind"]}"')
     o.append(f"addr = {toml_int(a['addr'])}")
     if "pm" in a:
@@ -1088,7 +1132,13 @@ def resolve(syx: Path, root: Path = ROOT) -> tuple[str, dict[str, str]]:
     device, version = prof["device"], prof["version"]
     main_sec, dsp_sec = prof["container"]["main"], dsp_section(prof)
     dsp = Dsp(secs[dsp_sec], prof["dsp"]) if dsp_sec is not None else None
-    cf = CfFacts(f"{device}-{version}", secs[main_sec])
+    cf2 = prof["container"].get("cf2")
+    cf = CfFacts(
+        f"{device}-{version}",
+        secs[main_sec],
+        secs[cf2] if cf2 is not None else None,
+        prof["container"].get("cf2_base"),
+    )
     anchors = []
     pending = []
     for rule in fw_rules(root):
@@ -1233,10 +1283,17 @@ def stock_profile(name: str, root: Path = ROOT) -> tuple[Path, dict]:
 
 @functools.cache
 def load_cf(name: str, root: Path = ROOT) -> CfFacts:
-    """The ColdFire facts of the stock firmware NAME; depacks only the MAIN OS section."""
+    """The ColdFire facts of the stock firmware NAME; depacks the MAIN OS section and the peer program (cf2) when the device has one."""
     syx, prof = stock_profile(name, root)
     main_sec = prof["container"]["main"]
-    return CfFacts(name, sections_of(syx, (main_sec,))[main_sec])
+    cf2 = prof["container"].get("cf2")
+    secs = sections_of(syx, (main_sec,) if cf2 is None else (main_sec, cf2))
+    return CfFacts(
+        name,
+        secs[main_sec],
+        secs[cf2] if cf2 is not None else None,
+        prof["container"].get("cf2_base"),
+    )
 
 
 @functools.cache

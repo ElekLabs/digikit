@@ -55,10 +55,31 @@ fn code() -> String {
     "code".into()
 }
 
+/// The memory an anchor's bytes live in. The peer CPU's program (section `cf2` of a two-CPU device) shares MAIN's address range, so an address alone does not say
+/// which image holds the bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Space {
+    /// MAIN's image (every anchor of a port that does not say otherwise).
+    #[default]
+    Main,
+    /// The peer CPU's program, loaded at `[container] cf2_base` of the device file. Read-only: no patch op, hook or write may name such an anchor.
+    Peer,
+}
+
+impl Space {
+    fn is_main(&self) -> bool {
+        *self == Space::Main
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Anchor {
     pub name: String,
     pub cpu: String,
+    /// The image the bytes are read from; absent for MAIN's.
+    #[serde(default, skip_serializing_if = "Space::is_main")]
+    pub space: Space,
     /// `code` (bytes at `addr`), `data` (likewise) or `value` (`addr` is a number read from the
     /// `len` bytes at `src`, for example the operand of an instruction).
     #[serde(default = "code")]

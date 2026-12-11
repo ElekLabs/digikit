@@ -697,6 +697,19 @@ pub mod param {
 }
 
 pub mod peer {
+    /// The per-voice record of the peer audio interrupt (0x8e bytes, 8 of them from 0x80003c40). `level` is the halfword at +0x50, the copy of frame word 9 (knob position 7, index 26): the stock gain stage FUN_4000112c scales the voice lane by 0.153 + 0.847 * min(1, 2 (level / 32768)^2), so 0 plays the lane at -16.3 dB and the knob top 0x7f00 at -0.1 dB.
+    #[repr(C)]
+    pub struct PeerRecord {
+        pub _pad0: [u8; 80],
+        pub level: u16,
+        pub _pad1: [u8; 60],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PeerRecord>() == 0x8e);
+        assert!(core::mem::offset_of!(PeerRecord, level) == 0x50);
+    };
+
     /// The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 173 'Knob mapping').
     #[repr(C)]
     pub struct PeerVoiceWords {
@@ -739,6 +752,12 @@ pub mod peer {
         /// st-1.42 0x401181ec: the container section depacker. It skips the 8-byte stream header, has no output bound and returns the output length in D0.
         #[link_name = "cf.peer.fn.depack"]
         pub fn depack(src: *const u8, dst: *mut u8) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// st-1.42 0x40004324 (peer program): FUN_40004324(buf, rec, start, release), the stock machine stage. buf is the eight output lanes (0x80003840, 0x80 bytes each), rec the eight records (0x80003c40, 0x8e bytes each), start = start & ~kill, release = release | kill. The four arguments stay on the stack for the caller to pop. The stock gain stage, the pair stage, the filter and the amp run on the lanes after it returns.
+        #[link_name = "cf.peer.fn.machine_render"]
+        pub fn machine_render(buf: *mut i32, rec: *mut u8, start: u32, release: u32);
     }
 
     unsafe extern "C" {

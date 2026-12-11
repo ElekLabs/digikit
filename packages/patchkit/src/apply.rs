@@ -7,7 +7,7 @@ use crate::error::*;
 use crate::firmware::Firmware;
 use crate::link;
 use crate::module::{Library, Module, Op};
-use crate::port::{Anchor, Port, Registry};
+use crate::port::{Anchor, Port, Registry, Space};
 use crate::prim::{self, on};
 use crate::record::Record;
 use serde::Serialize;
@@ -177,6 +177,7 @@ pub struct DspWindowBases {
     pub rows: [u32; 2],
 }
 
+mod peer_image;
 #[cfg(test)]
 mod tests;
 
@@ -237,6 +238,8 @@ struct Mem {
     stream: Option<Stream>,
     main: Vec<u8>,
     main_base: u64,
+    /// The peer CPU's program, for the anchors of the peer space; `None` on a device without one.
+    peer: Option<peer_image::PeerImage>,
     stream_dirty: bool,
     main_dirty: bool,
 }
@@ -257,6 +260,22 @@ impl Mem {
                 }
                 _ => Err(err!("MAIN {addr:#x}+{len}: outside the MAIN OS image")),
             }
+        }
+    }
+    /// The bytes of anchor `a` at `addr`, read from the image its `space` names: MAIN's (or the DSP's stream) or the peer CPU's program.
+    fn read_anchor(&self, a: &Anchor, addr: u64, len: u64) -> Result<Vec<u8>> {
+        match a.space {
+            Space::Main => self.read(&a.cpu, addr, len),
+            Space::Peer => self
+                .peer
+                .as_ref()
+                .ok_or_else(|| {
+                    err!(
+                        "anchor {}: it is in the peer space but the device has no peer program (`[container] cf2` and `cf2_base`)",
+                        a.name
+                    )
+                })?
+                .read(addr, len),
         }
     }
     fn write(&mut self, cpu: &str, addr: u64, data: &[u8]) -> Result<()> {
@@ -617,6 +636,17 @@ fn hook_place(port: &Port, op: &Op) -> String {
         })
 }
 
+/// A patch op, hook or write names MAIN's memory only: the peer CPU's program is never changed.
+fn main_space(a: &Anchor, who: &str) -> Result<()> {
+    if a.space != Space::Main {
+        return Err(err!(
+            "{who}: anchor {} is in the peer space, which patchkit reads but never writes",
+            a.name
+        ));
+    }
+    Ok(())
+}
+
 fn verify_anchor(mem: &Mem, a: &Anchor) -> Result<()> {
     let at = if a.kind == "value" {
         a.src
@@ -624,7 +654,7 @@ fn verify_anchor(mem: &Mem, a: &Anchor) -> Result<()> {
     } else {
         a.addr
     };
-    let bytes = mem.read(&a.cpu, at, a.len)?;
+    let bytes = mem.read_anchor(a, at, a.len)?;
     let got = sha256_hex(&bytes);
     if got != a.sha256 {
         return Err(err!(
@@ -852,7 +882,7 @@ fn image_read(mem: &Mem, port: &Port, name: &str, off: i64, w: u8) -> Result<i64
             a.len
         ));
     }
-    let b = mem.read(&a.cpu, at as u64, w as u64)?;
+    let b = mem.read_anchor(a, at as u64, w as u64)?;
     let mut v = 0u64;
     if a.cpu == SHARC {
         for x in b.iter().rev() {
@@ -982,7 +1012,7 @@ fn stage<'a>(
         if off < 0 || len < 0 {
             return Err(err!("{who}: from offset {off} len {len}"));
         }
-        let copied = mem.read(&a.cpu, a.addr + off as u64, len as u64)?;
+        let copied = mem.read_anchor(a, a.addr + off as u64, len as u64)?;
         if off + len > a.len as i64 {
             match &s.def.from.expect_sha256 {
                 Some(e) if *e == sha256_hex(&copied) => {}
@@ -1036,6 +1066,7 @@ fn stage<'a>(
                 op.hook.as_deref().unwrap_or(&op.anchor)
             );
             let a = port.anchor(&op.anchor).unwrap();
+            main_space(a, &who)?;
             let cpu: &'static str = if a.cpu == SHARC { SHARC } else { CF };
             if op.cpu.as_deref().is_some_and(|c| c != a.cpu) {
                 return Err(err!("{who}: cpu {:?} but the anchor is {}", op.cpu, a.cpu));
@@ -1237,6 +1268,7 @@ fn resolve_site(
             a.name
         ));
     }
+    main_space(a, &who)?;
     if h.offset < 0 {
         return Err(err!("{who}: negative offset"));
     }
@@ -1282,6 +1314,7 @@ pub struct AnchorView<'a> {
     port: &'a Port,
     main: &'a [u8],
     base: u64,
+    peer: Option<peer_image::PeerImage>,
 }
 
 impl<'a> AnchorView<'a> {
@@ -1300,6 +1333,7 @@ impl<'a> AnchorView<'a> {
             port,
             main: &main_sec.data,
             base: main_sec.dest as u64,
+            peer: peer_image::PeerImage::of(fw),
         })
     }
 
@@ -1319,13 +1353,22 @@ impl<'a> AnchorView<'a> {
         } else {
             a.addr
         };
-        let bytes = at
-            .checked_sub(self.base)
-            .map(|o| o as usize)
-            .filter(|o| o + a.len as usize <= self.main.len())
-            .map(|o| &self.main[o..o + a.len as usize])
-            .ok_or_else(|| err!("anchor {name} {at:#x}+{}: outside the MAIN OS image", a.len))?;
-        if sha256_hex(bytes) != a.sha256 {
+        let bytes = match a.space {
+            Space::Main => at
+                .checked_sub(self.base)
+                .map(|o| o as usize)
+                .filter(|o| o + a.len as usize <= self.main.len())
+                .map(|o| self.main[o..o + a.len as usize].to_vec())
+                .ok_or_else(|| {
+                    err!("anchor {name} {at:#x}+{}: outside the MAIN OS image", a.len)
+                })?,
+            Space::Peer => self
+                .peer
+                .as_ref()
+                .ok_or_else(|| err!("anchor {name}: the device has no peer program"))?
+                .read(at, a.len)?,
+        };
+        if sha256_hex(&bytes) != a.sha256 {
             return Err(err!(
                 "anchor {name} at {at:#x}: the bytes do not hash to what the port expects"
             ));
@@ -1369,6 +1412,7 @@ pub fn apply_with(
         stream: dsp_sec.map(|d| Stream::parse(d.data.clone())).transpose()?,
         main: main_sec.data.clone(),
         main_base: main_sec.dest as u64,
+        peer: peer_image::PeerImage::of(&fw),
         stream_dirty: false,
         main_dirty: false,
     };
@@ -2461,6 +2505,7 @@ pub fn apply_with(
                     None => vec![port.anchor(&op.anchor).unwrap()],
                 };
                 for a in anchors {
+                    main_space(a, &format!("{id}: {} {}", op.op, a.name))?;
                     let cpu: &'static str = if a.cpu == SHARC { SHARC } else { CF };
                     // a value anchor names its instruction by `src` (its `addr` is the number the instruction holds)
                     let site = if a.kind == "value" {
