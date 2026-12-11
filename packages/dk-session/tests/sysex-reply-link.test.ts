@@ -24,6 +24,23 @@ describe('SysExReplyLink', () => {
   });
 });
 
+describe('SysExReplyLink clock', () => {
+  test('the timeout runs on the injected clock, not on wall time', async () => {
+    let ms = 0;
+    const link = new SysExReplyLink(
+      async () => {},
+      async () => {
+        ms += 400; // each empty poll is 400 emulated ms
+        return new Uint8Array();
+      },
+      undefined,
+      () => ms,
+    );
+    expect(await link.recv(1000)).toBeNull();
+    expect(ms, 'it polled until 1000 emulated ms had passed').toBe(1200);
+  });
+});
+
 describe('SysExReplyLink failures and stale replies', () => {
   test('stale replies are drained before the first request, and are not taken for its answer', async () => {
     const stale = bulkReply(BULK_CMD.INFO, 1, 0, new Uint8Array(20));

@@ -6,6 +6,7 @@ import { BulkFrames, SysExReplyLink, sendWithZlp, type BulkLink } from './bulk.t
 import type { BulkCandidate, BulkOpener } from './bulk-select.ts';
 import type { EmuRpcCall } from './emu-usb-transport.ts';
 import { hexOf } from './bytes.ts';
+import { INSNS_PER_MS, emulatedMsOf } from './emu-clock.ts';
 
 const PORT_ENTRY_BYTES = 0x28;
 /** USB MIDI is port entry 2: +0 is its connect callback. */
@@ -133,7 +134,10 @@ export class EmuBulkLink implements BulkLink {
   }
 
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
+    // A stepped daemon times the wait in emulated time: the instructions stepped while no frame came. A free-running one in wall time.
+    const stepping = (this.o.stepInstructions ?? 0) > 0;
     const end = Date.now() + timeoutMs;
+    let stepped = 0;
     for (;;) {
       const next = this.ready.shift();
       if (next) return next;
@@ -150,10 +154,11 @@ export class EmuBulkLink implements BulkLink {
         this.ready.push(...this.frames.feed(b));
         continue;
       }
-      if (Date.now() >= end || signal?.aborted) return null;
-      if (this.o.stepInstructions && this.o.stepInstructions > 0)
+      if (signal?.aborted || (stepping ? stepped >= timeoutMs * INSNS_PER_MS : Date.now() >= end)) return null;
+      if (stepping) {
         await this.call('step', { instructions: this.o.stepInstructions });
-      else await new Promise((r) => setTimeout(r, this.o.pollMs ?? 10));
+        stepped += this.o.stepInstructions ?? 0;
+      } else await new Promise((r) => setTimeout(r, this.o.pollMs ?? 10));
     }
   }
 
@@ -171,7 +176,14 @@ export class EmuOutOnlyLink extends SysExReplyLink {
   readonly bulk: EmuBulkLink;
   constructor(call: EmuRpcCall, ports: UsbPortAddresses, poll: () => Promise<Uint8Array>, o: EmuBulkOptions = {}) {
     const bulk = new EmuBulkLink(call, ports, o);
-    super((frame) => bulk.send(frame), poll);
+    // A stepped daemon times a reply wait in emulated time (the poll is a request the firmware answers as the emulator runs).
+    const emulated = (o.stepInstructions ?? 0) > 0;
+    super(
+      (frame) => bulk.send(frame),
+      poll,
+      undefined,
+      emulated ? async () => emulatedMsOf(await call<{ elapsed?: unknown }>('status')) : undefined,
+    );
     this.bulk = bulk;
   }
 

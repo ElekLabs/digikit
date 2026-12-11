@@ -47,6 +47,7 @@ export class SysExReplyLink implements BulkLink {
   private out: (frame: Uint8Array) => Promise<void>;
   private poll: () => Promise<Uint8Array>;
   private onClose: () => Promise<void> | void;
+  private now: () => number | Promise<number>;
   private frames = new BulkFrames();
   private ready: Uint8Array[] = [];
   private end = false;
@@ -55,10 +56,13 @@ export class SysExReplyLink implements BulkLink {
     out: (frame: Uint8Array) => Promise<void>,
     poll: () => Promise<Uint8Array>,
     onClose: () => Promise<void> | void = () => {},
+    /** The clock of `recv`'s timeout, in ms: wall time by default; the emulator's links pass emulated time. */
+    now: () => number | Promise<number> = Date.now,
   ) {
     this.out = out;
     this.poll = poll;
     this.onClose = onClose;
+    this.now = now;
   }
 
   get closed(): boolean {
@@ -90,7 +94,7 @@ export class SysExReplyLink implements BulkLink {
   }
 
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
-    const until = Date.now() + timeoutMs;
+    const until = (await this.now()) + timeoutMs;
     for (;;) {
       const next = this.ready.shift();
       if (next) return next;
@@ -98,7 +102,7 @@ export class SysExReplyLink implements BulkLink {
       const got = await this.pollFatal();
       if (got.length > 0) this.ready.push(...this.frames.feed(got));
       if (this.ready.length > 0) continue;
-      if (Date.now() >= until) return null;
+      if ((await this.now()) >= until) return null;
       if (got.length === 0) await new Promise<void>((r) => setTimeout(r, 1));
     }
   }
