@@ -8,10 +8,11 @@ import { fxCase } from './case.ts';
 // Phases, in order, each on the firmware event or state that ends it:
 //   1. load: the module's bytes on the card after the reboot, the DSP loader's MOD_DSP completion, no failure event (`expectModuleLoad`).
 //   2. init: one effect slot more in the fx.slots pool, and the effect's page row in MODULES.
-//   3. process: a note, then no fault, no failure event, the module's fault count 0 and its guard on. Under `dsp: 'link'` the DSP runs no module code, so this is all the firmware shows.
-//   4. unload: the live job ends with result 0 and no restart; the module is not in MODULES and the slot is back in the pool.
-//   5. reload: MODULE_COMMIT of the module, the page row and the slot again.
-// There is no parameter phase: the firmware reports no event for an effect's knob (PARAM_CHANGE watches a machine's Sound words), so it would only read back a poke. Reload resetting
+//   3. param: the kit-scope parameter observer reports the first knob's word changing to the written value, with the value before (VALUE_CHANGED).
+//   4. process: a note, then no fault, no failure event, the module's fault count 0 and its guard on. Under `dsp: 'link'` the DSP runs no module code, so this is all the firmware shows.
+//   5. unload: the live job ends with result 0 and no restart; the module is not in MODULES and the slot is back in the pool.
+//   6. reload: MODULE_COMMIT of the module, the page row and the slot again.
+// The param phase uses the debug module's kit-scope parameter observer (PARAM_CHANGE watches only a machine's Sound words). Reload resetting
 // the module's state and rebinding its pointers is asserted below the firmware (`runtime/core/scenarios/src/ping_scenarios.rs`), because no module code runs under link.
 // Whether the effect's audio is right is the SHARC rig's (`packages/sharc-rig-kit`), not this suite's. What the loader does below the firmware stays with the host tests
 // (`services/fx/tests/*.rs`, `dkrt-lifecycle`, the assembly tests); this suite shows the shared lifecycle on the real firmware.
@@ -19,5 +20,5 @@ import { fxCase } from './case.ts';
 const fixture: RuntimeModule = { id: 'test/dyn-fx-gain', type: 'fx', contract: 2, dsp: true };
 
 runtimeSuite(`fx contract: ${fixture.id}`, { dsp: 'link' }, (runtime) => {
-  sequentialPhases(runtime, (rt) => fxCase(rt, fixture), [['load', 'load'], ['init', 'init'], ['process', 'process'], ['unload', 'unload'], ['reload', 'reload']]);
+  sequentialPhases(runtime, (rt) => fxCase(rt, fixture), [['load', 'load'], ['init', 'init'], ['param', 'param'], ['process', 'process'], ['unload', 'unload'], ['reload', 'reload']]);
 });
