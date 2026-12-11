@@ -1262,9 +1262,16 @@ fn resolve_site(
     let a = port
         .anchor(&h.site)
         .ok_or_else(|| err!("{who}: no anchor {}", h.site))?;
-    if a.cpu == SHARC || a.kind != "code" {
+    // a hook needs code; a patch is plain bytes and may also sit in a table word (the slot word of a vtable: a `data` anchor)
+    let kind_ok = a.kind == "code" || (patch_len.is_some() && a.kind == "data");
+    if a.cpu == SHARC || !kind_ok {
         return Err(err!(
-            "{who}: needs a ColdFire code anchor, {} is not",
+            "{who}: needs a ColdFire code anchor{}, {} is not",
+            if patch_len.is_some() {
+                " or a data anchor"
+            } else {
+                ""
+            },
             a.name
         ));
     }

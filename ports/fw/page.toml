@@ -398,51 +398,62 @@ context = "ui"
 users = ["core/services/machines"]
 doc = "Encoder code entry: opt-in page returns its declarative code (zero for LOCAL/unused); other mappings resume unchanged."
 
-# The knob call of the stock cell paint (finding 189): one routine paints the knob cell of the machine, FX, Amp, Filter, LFO and Master pages and calls `ParameterSet` slot 24 once
-# for the knob graphic. The call is `move.l <this>,-(SP); movea.l (0x60,A0),A0; jsr (A0)` (8 bytes): `this` is in a4 in the stock paint. The hook displaces the first six bytes (the push and the load: the length of the runtime's jump); its exit is the `jsr (A0)` after them, which calls what the hook left in A0.
-# The paint is the same function on DT2 and DN2 (one strict hash); the site is its offset 0x110 (DT2 1.17 0x40069c9e, DN2 1.12 0x4006459a). The Syntakt's paint (ST 1.42 0x4003842c) has the same call at offset 0x80 (0x400384ac), `this` also in a4. Instruction boundaries checked on both
-# images; the branch into the call (`bra 0x40069c98`) lands before the site.
+[[fn]]
+name = "cf.page.fn.param_set_knob"
+cpu = "cf"
+sig = "void (u8 *this, u32 code, i32 value, u32 fd, i32 value2, u8 *bitmap, i32 x, i32 y)"
+rule.dt2 = { kind = "cf_func", hash = "aabec4ab92ef9e78d32bb1c4f9121435", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "aabec4ab92ef9e78d32bb1c4f9121435", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "c088bcacc716439ae61f295f98407922", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/machines", "core/services/fx"]
+doc = "`ParameterSet::vfunc_24` (slot 24, +0x60), the knob graphic of a parameter cell (DT2 0x4003a768, DN2 0x40036560, ST 0x40011e74): the one stock function that every `ParameterSet` class holds in its slot. Stack: this, code, value, fd, value2, bitmap, x, y+7. A service's own knob method calls it for every code it does not draw."
+
+# The knob graphic of the stock cell paint (finding 189): one routine paints the knob cell of the machine, FX, Amp, Filter, LFO and Master pages (and the Digitone II's multi-source page its own) and calls `ParameterSet` slot 24
+# (+0x60) once for it, with the arguments (code, value, fd, value2, bitmap, x, y+7). Every `ParameterSet` class has its own vtable word for that slot, and all of them hold one stock function (DT2 0x4003a768, DN2 0x40036560,
+# ST 0x40011e74). The class that a parameter reaches follows the code's owner: the machine parameters the Sound class, the effect knobs of core/fx the Fx class. A service that draws its own knob takes the word of its class
+# (a 4-byte patch, the address of its method; the method calls the stock function for every other code) and so covers the paint of every page, the multi-source page included, with no site in the paint.
+# The words are the slot-24 words of the vtables of `SoundParameterSet` (DT2 0x401f2ec8, DN2 0x401dbc6c, ST 0x401c3dac) and `FxParameterSet` (DT2 0x401f2f50, DN2 0x401dbcf4; the Syntakt's effects keep the stock knob).
 [[site]]
-name = "cf.page.site.knob_draw"
+name = "cf.page.site.sound_param_set.knob_word"
 cpu = "cf"
 devices = ["dt2", "dn2", "st"]
-rule.dt2 = { kind = "cf_func", hash = "eadeca25f9f3ca032eafe550d6496167", offset = 0x110, len = 8 }
-rule.dn2 = { kind = "cf_func", hash = "eadeca25f9f3ca032eafe550d6496167", offset = 0x110, len = 8 }
-rule.st = { kind = "cf_func", hash = "46960419999034acc2020831eea0d6f2", offset = 0x80, len = 8 }
+rule = { kind = "cf_vtable_word", class = "SoundParameterSet", slot = 24 }
 mark = "D"
 users = ["core/services/machines"]
-doc = "The slot-24 knob call of the stock parameter cell paint: `move.l A4,-(SP); movea.l (0x60,A0),A0; jsr (A0)`, with the arguments (code, value, fd, value2, bitmap, x, y+7) already pushed."
+doc = "The slot-24 word of the `SoundParameterSet` vtable: the address of the stock knob-drawing function `ParameterSet::vfunc_24`."
 
-# The Digitone II's multi-source page has its own paint, with the same call (a5 holds `this`): MultiSourcePageView::vfunc_45 0x400169de, site 0x40016b98.
 [[site]]
-name = "cf.page.site.knob_draw_multi"
+name = "cf.page.site.fx_param_set.knob_word"
 cpu = "cf"
-devices = ["dn2"]
-rule = { kind = "cf_func", hash = "e27aec2de3bced6db0cd8fca52474791", offset = 0x1ba, len = 8 }
+devices = ["dt2", "dn2"]
+rule = { kind = "cf_vtable_word", class = "FxParameterSet", slot = 24 }
 mark = "D"
-users = ["core/services/machines"]
-doc = "The slot-24 knob call of the Digitone II multi-source page's own cell paint: `move.l A5,-(SP); movea.l (0x60,A0),A0; jsr (A0)`, the same arguments."
+users = ["core/services/fx"]
+doc = "The slot-24 word of the `FxParameterSet` vtable: the address of the stock knob-drawing function `ParameterSet::vfunc_24`."
 
 [[hook]]
-name = "cf.page.hook.knob_draw"
-site = "cf.page.site.knob_draw"
+name = "cf.page.hook.sound_param_set.knob"
+site = "cf.page.site.sound_param_set.knob_word"
 cpu = "cf"
 mode = "replace"
-regs = { in = ["a0", "a4"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # the hook pushes this itself and leaves at the `jsr (a0)`, with the stock knob routine or a routine that returns at once in a0
+patch = 4
+regs = { in = [], clobbers = [] }
 devices = ["dt2", "dn2", "st"]
 mark = "D"
 context = "ui"
 users = ["core/services/machines"]
-doc = "A parameter with a digikit glyph draws it in place of the stock knob; every other cell makes the stock slot-24 call. Text, value and highlight stay stock."
+doc = "A patch site of four bytes: the knob method of the Sound class. The service writes the address of its method (a glyph for the codes of its own parameters, the stock function for every other code) and the loader restores the stock word at unload."
 
 [[hook]]
-name = "cf.page.hook.knob_draw_multi"
-site = "cf.page.site.knob_draw_multi"
+name = "cf.page.hook.fx_param_set.knob"
+site = "cf.page.site.fx_param_set.knob_word"
 cpu = "cf"
 mode = "replace"
-regs = { in = ["a0", "a5"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
-devices = ["dn2"]
+patch = 4
+regs = { in = [], clobbers = [] }
+devices = ["dt2", "dn2"]
 mark = "D"
 context = "ui"
-users = ["core/services/machines"]
-doc = "As cf.page.hook.knob_draw, at the Digitone II multi-source page's own paint."
+users = ["core/services/fx"]
+doc = "A patch site of four bytes: the knob method of the Fx class, as for the Sound class, for the glyphs of the effect knobs of core/fx."

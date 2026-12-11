@@ -119,7 +119,8 @@
       "subsystem": "draw",
       "users": [
         "core/ui",
-        "core/services/machines"
+        "core/services/machines",
+        "core/services/fx"
       ],
       "was": []
     },
@@ -9824,6 +9825,68 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40036560",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40036560",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4003a768",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40011e74",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_page_param_set_knob",
+        "rust": "dkfw::page::param_set_knob"
+      },
+      "cpu": "cf",
+      "doc": "`ParameterSet::vfunc_24` (slot 24, +0x60), the knob graphic of a parameter cell (DT2 0x4003a768, DN2 0x40036560, ST 0x40011e74): the one stock function that every `ParameterSet` class holds in its slot. Stack: this, code, value, fd, value2, bitmap, x, y+7. A service's own knob method calls it for every code it does not draw.",
+      "file": "devices/fw/page.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.page.fn.param_set_knob",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *this, u32 code, i32 value, u32 fd, i32 value2, u8 *bitmap, i32 x, i32 y)",
+      "subsystem": "page",
+      "users": [
+        "core/services/machines",
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x4001683a",
             "len": 8
           }
@@ -10341,6 +10404,46 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x401db8e4"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x401dbcf4"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x401f2f50"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "A patch site of four bytes: the knob method of the Fx class, as for the Sound class, for the glyphs of the effect knobs of core/fx.",
+      "file": "devices/fw/page.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.page.hook.fx_param_set.knob",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.page.site.fx_param_set.knob_word",
+      "subsystem": "page",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40061624"
           }
         ],
@@ -10377,104 +10480,6 @@
       "subsystem": "page",
       "users": [
         "core/services/fx"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x4006459a"
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x4006459a"
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40069c9e"
-          }
-        ],
-        "st-1.42": [
-          {
-            "addr": "0x400384ac"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2",
-        "st"
-      ],
-      "doc": "A parameter with a digikit glyph draws it in place of the stock knob; every other cell makes the stock slot-24 call. Text, value and highlight stay stock.",
-      "file": "devices/fw/page.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.page.hook.knob_draw",
-      "regs": {
-        "clobbers": [
-          "d0",
-          "d1",
-          "a0",
-          "a1",
-          "ccr"
-        ],
-        "in": [
-          "a0",
-          "a4"
-        ]
-      },
-      "site": "cf.page.site.knob_draw",
-      "subsystem": "page",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x40016b98"
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x40016b98"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dn2"
-      ],
-      "doc": "As cf.page.hook.knob_draw, at the Digitone II multi-source page's own paint.",
-      "file": "devices/fw/page.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.page.hook.knob_draw_multi",
-      "regs": {
-        "clobbers": [
-          "d0",
-          "d1",
-          "a0",
-          "a1",
-          "ccr"
-        ],
-        "in": [
-          "a0",
-          "a5"
-        ]
-      },
-      "site": "cf.page.site.knob_draw_multi",
-      "subsystem": "page",
-      "users": [
-        "core/services/machines"
       ],
       "was": []
     },
@@ -10565,6 +10570,52 @@
       "subsystem": "page",
       "users": [
         "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x401db85c"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x401dbc6c"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x401f2ec8"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x401c3dac"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "A patch site of four bytes: the knob method of the Sound class. The service writes the address of its method (a glyph for the codes of its own parameters, the stock function for every other code) and the loader restores the stock word at unload.",
+      "file": "devices/fw/page.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.page.hook.sound_param_set.knob",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.page.site.sound_param_set.knob_word",
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
       ],
       "was": []
     },
@@ -11045,6 +11096,51 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x401db8e4",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x401dbcf4",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x401f2f50",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "The slot-24 word of the `FxParameterSet` vtable: the address of the stock knob-drawing function `ParameterSet::vfunc_24`.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.fx_param_set.knob_word",
+      "rule": {
+        "dn2": {
+          "kind": "cf_vtable_word"
+        },
+        "dt2": {
+          "kind": "cf_vtable_word"
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40061616",
             "len": 2
           }
@@ -11141,104 +11237,6 @@
       "at": {
         "dn2-1.11": [
           {
-            "addr": "0x4006459a",
-            "len": 8
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x4006459a",
-            "len": 8
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40069c9e",
-            "len": 8
-          }
-        ],
-        "st-1.42": [
-          {
-            "addr": "0x400384ac",
-            "len": 8
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2",
-        "st"
-      ],
-      "doc": "The slot-24 knob call of the stock parameter cell paint: `move.l A4,-(SP); movea.l (0x60,A0),A0; jsr (A0)`, with the arguments (code, value, fd, value2, bitmap, x, y+7) already pushed.",
-      "file": "devices/fw/page.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.page.site.knob_draw",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 8,
-          "offset": 272
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 8,
-          "offset": 272
-        },
-        "st": {
-          "kind": "cf_func",
-          "len": 8,
-          "offset": 128
-        }
-      },
-      "subsystem": "page",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x40016b98",
-            "len": 8
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x40016b98",
-            "len": 8
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dn2"
-      ],
-      "doc": "The slot-24 knob call of the Digitone II multi-source page's own cell paint: `move.l A5,-(SP); movea.l (0x60,A0),A0; jsr (A0)`, the same arguments.",
-      "file": "devices/fw/page.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.page.site.knob_draw_multi",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 8,
-          "offset": 442
-        }
-      },
-      "subsystem": "page",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
             "addr": "0x400dd5c2",
             "len": 8
           }
@@ -11282,6 +11280,61 @@
         "cf.fxpages.sound",
         "cf.page.site.sound"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x401db85c",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x401dbc6c",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x401f2ec8",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x401c3dac",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The slot-24 word of the `SoundParameterSet` vtable: the address of the stock knob-drawing function `ParameterSet::vfunc_24`.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.sound_param_set.knob_word",
+      "rule": {
+        "dn2": {
+          "kind": "cf_vtable_word"
+        },
+        "dt2": {
+          "kind": "cf_vtable_word"
+        },
+        "st": {
+          "kind": "cf_vtable_word"
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -30022,7 +30075,7 @@
       "name": "midi"
     },
     {
-      "count": 38,
+      "count": 39,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",

@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "dkfw"
+version = "0.1.0"
+
+[[package]]
 name = "dkheader"
 version = "0.1.0"
 
@@ -19,12 +23,17 @@ name = "dkrt-sdk"
 version = "0.1.0"
 
 [[package]]
+name = "dkrt-svc-bitmap"
+version = "0.1.0"
+
+[[package]]
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-rows",
 ]
 
@@ -32,7 +41,9 @@ dependencies = [
 name = "dkrt-svc-fx-dks"
 version = "0.1.0"
 dependencies = [
+ "dkfw",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-fx",
  "dkrt-svc-rt",
 ]

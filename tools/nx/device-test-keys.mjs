@@ -14,6 +14,7 @@ import { basename, dirname, join, posix } from 'node:path';
 import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
 import { patchSetsOf } from './device-tables.mjs';
 import { testSourceGlobs } from './test-source.mjs';
+import { DRIVER_ROOTS, driverSubjectsOf } from './driver-subjects.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
 
@@ -391,7 +392,7 @@ export const serviceIds = (byId) =>
 
 // The code a device test drives the device with. Its own host tests cover it: merge and narrow keys leave it out;
 // full keys (the conformance twins) keep it. Exception: DRIVER_SUBJECT_FILES.
-export const DRIVER_ROOTS = ['packages/dk-session/', 'packages/test-support/', 'packages/control-client/'];
+export { DRIVER_ROOTS, driverSubjectsOf };
 // Files under the driver roots that stay in every key (merge, narrow, full): the protocol and log layout, the stock
 // MidiRpc protocol, the emulator launch and its settings, the panel key codes. A change here changes what a device test sends or reads.
 export const DRIVER_SUBJECT_FILES = [
@@ -554,6 +555,7 @@ export const deviceInputs = (
     // a record that compiles at run time (`compiles`) keeps the SDK and the toolchain in every key, the narrow one included
     ...(recs.some((rec) => rec.compiles) || (!opts.narrow && (patchkitCompiles || seeds.length)) ? COMPILE_INPUTS : []),
     ...(driverless ? withoutDriver(sources) : sources),
+    ...(driverless ? driverSubjectsOf(recs, opts.base).map(workspaceFile) : []),
     ...(seeds.length ? pythonInputs(seeds) : []),
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),

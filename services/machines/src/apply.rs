@@ -2,7 +2,7 @@
 //! its native pages.
 
 use crate::build::ApplyArgs;
-use crate::glyph::GlyphTable;
+use crate::machines::Glyphs;
 use crate::native_page::record;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
@@ -64,7 +64,7 @@ impl Applied {
         s: &mut RegState,
         parking: &mut Parking,
         slots: &mut Slots,
-        glyphs: &mut GlyphTable,
+        glyphs: &mut Glyphs,
     ) -> i32 {
         let (owner, base) = (consumer.id().get(), consumer.base());
         // a machine whose key has no run-time type number (none assigned, or one outside the range) is refused before any row is written, as `ck_rows` does at load: the rows are
