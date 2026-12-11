@@ -298,12 +298,13 @@ async function expectPollOwner(runtime: TestRuntime): Promise<void> {
   await session.expectNoFault('poll owner');
 }
 
-runtimeTests('the HEALTH page poll is owned by the runtime and lies in the system package', expectPollOwner);
-runtimeTests('the card log is written to the store and reads back', expectCardLog);
+runtimeTests('the HEALTH page poll is owned by the runtime and lies in the system package', expectPollOwner, { devices: ['dt2'] });
+runtimeTests('the card log is written to the store and reads back', expectCardLog, { devices: ['dt2'] });
 runtimeTests(
   'without the debug module the runtime boots, has no log commands and keeps a small ring',
   expectWithoutDebugModule,
+  { devices: ['dt2'] },
 );
-runtimeTests('with the debug module the boot events, levels, PEEK and a module log line work', expectWithDebugModule);
-runtimeTests('a module that loads before the debug module has its log line in the debug log', expectEarlyModuleLog);
-runtimeTests('a knob turn on the selected track logs PARAM_CHANGE', expectParamChange);
+runtimeTests('with the debug module the boot events, levels, PEEK and a module log line work', expectWithDebugModule, { devices: ['dt2'] });
+runtimeTests('a module that loads before the debug module has its log line in the debug log', expectEarlyModuleLog, { devices: ['dt2'] });
+runtimeTests('a knob turn on the selected track logs PARAM_CHANGE', expectParamChange, { devices: ['dt2'] });
