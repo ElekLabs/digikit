@@ -304,10 +304,9 @@ def _folder(root, device, files):
 def test_card_cache_key_follows_every_file(monkeypatch, tmp_path):
     scope = launcher()
     glob = scope["plusdrive_card"].__globals__
-    target = tmp_path / "target"
-    (target / "release").mkdir(parents=True)
-    (target / "release" / "plusdrive").write_bytes(b"binary")
-    monkeypatch.setitem(glob, "target_dir_for", lambda gen=None: str(target))
+    tool = tmp_path / "repo" / "dist" / "plusdrive"
+    tool.mkdir(parents=True)
+    (tool / "plusdrive").write_bytes(b"binary")
     monkeypatch.setitem(glob, "ROOT", tmp_path / "repo")
     syx = tmp_path / "fw.syx"
     syx.write_bytes(b"fw")
@@ -324,18 +323,18 @@ def test_card_cache_key_follows_every_file(monkeypatch, tmp_path):
 
     monkeypatch.setattr("subprocess.run", run)
     card = scope["plusdrive_card"]
-    first = card(folder, syx, {}, "dt2")
-    assert card(folder, syx, {}, "dt2") == first and len(built) == 1
+    first = card(folder, syx, "dt2")
+    assert card(folder, syx, "dt2") == first and len(built) == 1
     assert first.name == "dt2.img"
     assert "--device" in built[0] and built[0][built[0].index("--device") + 1] == "dt2"
     (folder / "a" / "b.bin").write_bytes(b"changed")
-    second = card(folder, syx, {}, "dt2")
+    second = card(folder, syx, "dt2")
     assert second != first and len(built) == 2
     (folder / "c.dkm").rename(folder / "d.dkm")
-    assert card(folder, syx, {}, "dt2") not in (first, second)
-    assert card(folder, syx, {}, "dn2").name == "dn2.img"
+    assert card(folder, syx, "dt2") not in (first, second)
+    assert card(folder, syx, "dn2").name == "dn2.img"
     with pytest.raises(SystemExit):
-        card(tmp_path / "missing", syx, {}, "dt2")
+        card(tmp_path / "missing", syx, "dt2")
 
 
 # --- a device without DSP, runtime or card ---------------------------------------------------------------------------------
