@@ -388,7 +388,7 @@ fn same_stacks(plain: &crate::Engine, fast: &crate::Engine, why: &str) {
 fn gen_control_programs_match_the_interpreter() {
     for force in [1u8, 2] {
         set_gen_force(force);
-        for (name, parcels, entries, cfgs) in CONTROL {
+        for (name, parcels, entries, cfgs, min_kernel) in CONTROL {
             if std::env::var("GEN_CTL").is_ok_and(|o| !name.contains(&o)) {
                 continue;
             }
@@ -410,7 +410,13 @@ fn gen_control_programs_match_the_interpreter() {
                         e
                     };
                     let (mut plain, mut fast) = (build(false), build(true));
-                    let total = 120u32;
+                    // A program of conditional forms runs to its end (the spin
+                    // after it is a few instructions).
+                    let total = if *min_kernel > 0 {
+                        parcels.len() as u32 / 2
+                    } else {
+                        120
+                    };
                     let mut done = 0;
                     while done < total {
                         let n = chunk.min(total - done);
@@ -430,6 +436,14 @@ fn gen_control_programs_match_the_interpreter() {
                 assert!(
                     best > 0 || (force == 1 && name.contains("simd")),
                     "{name}: the fast tier never ran"
+                );
+                // Setup instructions alone satisfy `best > 0`: a conditional
+                // form the lowering refuses ends the kernel at it, so the
+                // conditional instructions must all have retired inside it.
+                assert!(
+                    best >= u64::from(*min_kernel),
+                    "{name} gen {force} cfg {cfg}: the kernel retired {best} instructions, \
+                     fewer than the {min_kernel} conditional ones"
                 );
             }
         }

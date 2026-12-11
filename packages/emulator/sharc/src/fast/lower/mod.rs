@@ -2324,7 +2324,7 @@ mod tests {
                     let d = crate::decode::decode_at(|at| words.get(at as usize).copied(), 0);
                     Dec::from_decoded(&d).filter(|d| d.form == form)
                 };
-                let (Some(always), Some(eq)) = (decode(0x1f), decode(0x00)) else {
+                let Some(always) = decode(0x1f) else {
                     continue;
                 };
                 let mut e = env();
@@ -2339,8 +2339,34 @@ mod tests {
                     continue;
                 }
                 checked += 1;
-                let r = Lower::new(e, Plan::default(), 0).lower_insn(0, &eq);
-                assert_eq!(r.is_ok(), lowered, "{form} width {width}: {r:?}");
+                // Z, a signed ALU comparison, the complement of one, a
+                // multiplier flag and a shifter flag lower; 0x09 (a flag
+                // input the tier does not track) is refused.
+                for (cond, ok) in [
+                    (0x00, true),
+                    (0x01, true),
+                    (0x11, true),
+                    (0x05, true),
+                    (0x08, true),
+                    (0x09, false),
+                ] {
+                    let eq = decode(cond).unwrap();
+                    let r = Lower::new(e.clone(), Plan::default(), 0).lower_insn(0, &eq);
+                    assert_eq!(
+                        r.is_ok(),
+                        lowered && ok,
+                        "{form} width {width} condition {cond:#x}: {r:?}"
+                    );
+                }
+                // In SIMD each PE has its own condition: refused whatever the form.
+                let mut simd = e.clone();
+                simd.mode1 |= 1 << 21;
+                let eq = decode(0x00).unwrap();
+                let r = Lower::new(simd, Plan::default(), 0).lower_insn(0, &eq);
+                assert!(
+                    r.is_err(),
+                    "{form} width {width}: conditional in SIMD: {r:?}"
+                );
             }
             assert!(checked > 0, "{form}: no encoding lowers unconditionally");
         }

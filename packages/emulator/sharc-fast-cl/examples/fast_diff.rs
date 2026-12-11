@@ -1591,19 +1591,7 @@ fn randomise_mr(s: &mut St, r: &mut Rng) {
 
 /// Forms whose bits 37:33 are an execution condition.
 fn has_cond(form: &str) -> bool {
-    matches!(
-        form,
-        "2a" | "3a"
-            | "3b"
-            | "4a"
-            | "4b"
-            | "5a_move"
-            | "5b_move"
-            | "6a_mem"
-            | "6b_shiftimm"
-            | "7a"
-            | "7b"
-    )
+    sharc_native::fast::lower::cond::COND_FORMS.contains(&form)
 }
 
 /// The condition codes the fast tier lowers, plus a few it must refuse.

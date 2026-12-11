@@ -4,7 +4,8 @@
 //! address-only immediate modifies 19a, 19a_scaled and 7b.
 //!
 //! Same address class as `mem_addr`: normal-word accesses through an index
-//! register are byte addresses scaled by 4 (`Req::NwPlain`), unconditional,
+//! register are byte addresses scaled by 4 (`Req::NwPlain`), with an execution
+//! condition (`cond::COND_FORMS`; 4d is unconditional only),
 //! normal-word width only (byte, short and long-word variants are refused).
 //! A post-modify of an index register wraps at the end of its circular buffer
 //! (`Lower::post_update`); the address-only MODIFY forms wrap on the source's
@@ -192,7 +193,7 @@ impl Lower {
         self.wr_i(16 + dst, new)
     }
 
-    /// 7b: `Ia = MODIFY(Ib, Mc)` (plain, unscaled), unconditional.
+    /// 7b: `Ia = MODIFY(Ib, Mc)` (plain, unscaled), with an optional execution condition.
     pub fn form_7b(&mut self, d: &Dec) -> LR<()> {
         let bank = if d.field("g") == Some(1) { 8 } else { 0 };
         let src_low = ((d.get("is[2:2]").ok_or(Refuse("7b is".into()))?) << 2)
