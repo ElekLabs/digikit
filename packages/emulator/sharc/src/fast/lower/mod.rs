@@ -2354,8 +2354,11 @@ mod tests {
         };
         let modify = |cond| {
             let w = words(cond);
-            Dec::from_decoded(&crate::decode::decode_at(|at| w.get(at as usize).copied(), 0))
-                .unwrap()
+            Dec::from_decoded(&crate::decode::decode_at(
+                |at| w.get(at as usize).copied(),
+                0,
+            ))
+            .unwrap()
         };
         let mut e = env();
         e.flag_v = true;
@@ -2364,7 +2367,11 @@ mod tests {
         e.dag_l[0] = Some(16); // the source register of the encoding
         for (cond, lowered) in [(0x1f, true), (0x00, false)] {
             let r = Lower::new(e.clone(), Plan::default(), 0).lower_insn(0, &modify(cond));
-            assert_eq!(r.is_ok(), lowered, "7a on L0 = 16, condition {cond:#x}: {r:?}");
+            assert_eq!(
+                r.is_ok(),
+                lowered,
+                "7a on L0 = 16, condition {cond:#x}: {r:?}"
+            );
         }
     }
 

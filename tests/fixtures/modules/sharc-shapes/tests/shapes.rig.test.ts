@@ -139,7 +139,7 @@ const MODELS: Record<string, () => number> = {
   },
   c4a: () => {
     // odd count: R8 += R1 and store R1 at I1 (post +1); even: R7 += R3 (the load of the step before) and load R3 from I2 (post +1)
-    const mem = new Array<number>(64).fill(0);
+    const mem = range(64).map(() => 0);
     let [i1, i2, r3, r7, r8] = [0, 0, 0, 0, 0];
     for (let r1 = 1; r1 <= 96; r1++) {
       if (r1 & 1) {
@@ -150,18 +150,18 @@ const MODELS: Record<string, () => number> = {
         r3 = mem[i2++]!;
       }
     }
-    return r7 + r8 + i1;
+    return r7 + r8 + 4 * i1; // an immediate offset counts words and moves the byte address of I1 by 4 each
   },
   c4b: () => {
     // the same transfers without a compute, then R7 += R3 in every iteration
-    const mem = new Array<number>(64).fill(0);
+    const mem = range(64).map(() => 0);
     let [i1, i2, r3, r7] = [0, 0, 0, 0];
     for (let r1 = 1; r1 <= 96; r1++) {
       if (r1 & 1) mem[i1++] = r1;
       else r3 = mem[i2++]!;
       r7 += r3;
     }
-    return r7 + i1;
+    return r7 + 4 * i1;
   },
   c7a: () => modifyLoop(true),
   c7b: () => modifyLoop(false),
@@ -181,7 +181,7 @@ const MODELS: Record<string, () => number> = {
 /** 18 and 19: the store pointer I1 moves in odd iterations and the load pointer I2 in even ones; `compute` says whether the adds are
  * the conditional compute of the modify (R8 += R1 odd, R7 += R3 even) or run every iteration. */
 function modifyLoop(compute: boolean): number {
-  const mem = new Array<number>(64).fill(0);
+  const mem = range(64).map(() => 0);
   let [i1, i2, r3, r7, r8] = [0, 0, 0, 0, 0];
   for (let r1 = 1; r1 <= 96; r1++) {
     mem[i1] = r1;

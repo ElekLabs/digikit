@@ -23,10 +23,10 @@
 //   13     _sh_p_cond   conditional compute (IF cond) in a loop
 //   14     _sh_p_abss   absolute short-word loads and stores (SW) of the module's bss, one word read back at the end
 //   15     _sh_p_absw   absolute normal-word loads and stores of three symbols of the module's own data window (data page and two bss buffers)
-//   16     _sh_p_c4a    conditional compute with a conditional immediate-offset load and store (the compute form of a transfer)
-//   17     _sh_p_c4b    conditional immediate-offset load and store without a compute
-//   18     _sh_p_c7a    conditional index modify with a compute
-//   19     _sh_p_c7b    conditional index modify
+//   16     _sh_p_c4a    conditional immediate-offset load and store with a compute (a hardware loop)
+//   17     _sh_p_c4b    conditional immediate-offset load and store without a compute (a branch loop: the 32-bit form)
+//   18     _sh_p_c7a    conditional index modify with a compute (a hardware loop)
+//   19     _sh_p_c7b    conditional index modify without a compute (a branch loop: the 32-bit form)
 //   20     _sh_p_cslot  a delayed jump, taken and not taken, whose second slot is a conditional store
 //
 // Output: every sample of the block is the probe's result times 2^-20 (so a probe never gets near the level bound and a device run is
@@ -553,7 +553,7 @@ _sh_absw_l: DM(_sh_ff) = R2;
 // 16 c4a: 96 iterations, R1 counts 1 to 96 and R2 = R1 AND 1 sets AZ. An odd count adds itself to R8 and stores itself (post-modify by 1),
 //   an even one adds the previous load R3 to R7 and loads the word stored one step before it (post-modify by 1): each a compute with a
 //   conditional transfer with an immediate offset. The 64 words of scratch are cleared first. Result: R7 + R8 + the store pointer's
-//   advance in words (R7 = 1 + 3 + ... + 93 = 2209, R8 = 1 + 3 + ... + 95 = 2304, the pointer 48).
+//   advance in bytes (R7 = 1 + 3 + ... + 93 = 2209, R8 = 1 + 3 + ... + 95 = 2304, the pointer 48 words = 192 bytes).
 _sh_p_c4a:
     I1 = R4;
     R0 = 0;
@@ -583,8 +583,8 @@ _sh_c4a_l: IF EQ R7 = R7 + R3, R3 = DM(I2, 1);
     F0 = FLOAT R7;
     JUMP _sh_emit;
 
-// 17 c4b: as 16 without the computes: the conditional store and load, then R7 = R7 + R3 in every iteration (also the odd ones, which
-//   add the load of the step before). Result: R7 + the store pointer's advance in words.
+// 17 c4b: as 16 without the computes (the 32-bit conditional transfer, which the assembler keeps outside a hardware loop: a branch loop
+//   counted in R9 here): the conditional store and load, then R7 = R7 + R3 in every iteration (also the odd ones, which add the load of the step before). Result: R7 + the store pointer's advance in bytes.
 _sh_p_c4b:
     I1 = R4;
     R0 = 0;
@@ -599,14 +599,17 @@ _sh_c4b_z: DM(I1, M6) = R0;
     R6 = 1;
     R7 = 0;
     R3 = 0;
+    R9 = 96;
     NOP;
-    NOP;
-    LCNTR = 96, DO _sh_c4b_l UNTIL LCE;
+_sh_c4b_l:
         R1 = R1 + R6;
         R2 = R1 AND R6;
         IF NE DM(I1, 1) = R1;
         IF EQ R3 = DM(I2, 1);
-_sh_c4b_l: R7 = R7 + R3;
+        R7 = R7 + R3;
+        R10 = R9 - R6;
+        R9 = PASS R10;
+        IF NE JUMP _sh_c4b_l;
     R2 = I1;
     R2 = R2 - R4;
     R7 = R7 + R2;
@@ -652,7 +655,7 @@ _sh_c7a_l: IF EQ R7 = R7 + R3, MODIFY(I2, M6);
     F0 = FLOAT R7;
     JUMP _sh_emit;
 
-// 19 c7b: as 18 without the computes (R8 += R1 and R7 += R3 in every iteration).
+// 19 c7b: as 18 without the computes (R8 += R1 and R7 += R3 in every iteration), so the 32-bit conditional modify, in a branch loop counted in R9.
 _sh_p_c7b:
     I1 = R4;
     R0 = 0;
@@ -668,9 +671,9 @@ _sh_c7b_z: DM(I1, M6) = R0;
     R7 = 0;
     R8 = 0;
     R3 = 0;
+    R9 = 96;
     NOP;
-    NOP;
-    LCNTR = 96, DO _sh_c7b_l UNTIL LCE;
+_sh_c7b_l:
         R1 = R1 + R6;
         DM(0, I1) = R1;
         R3 = R3 + R1;
@@ -678,7 +681,10 @@ _sh_c7b_z: DM(I1, M6) = R0;
         R7 = R7 + R3;
         R2 = R1 AND R6;
         IF NE MODIFY(I1, M6);
-_sh_c7b_l: IF EQ MODIFY(I2, M6);
+        IF EQ MODIFY(I2, M6);
+        R10 = R9 - R6;
+        R9 = PASS R10;
+        IF NE JUMP _sh_c7b_l;
     R2 = I1;
     R2 = R2 - R4;
     R5 = I2;

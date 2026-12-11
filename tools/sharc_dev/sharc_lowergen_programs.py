@@ -574,7 +574,9 @@ def ctl_return_slots() -> tuple[list[int], list[int], int]:
 
 
 SUB = 0x02
-DATA = 0x25F000  # the test engine's data block (packages/emulator/sharc/src/tests_gen.rs)
+DATA = (
+    0x25F000  # the test engine's data block (packages/emulator/sharc/src/tests_gen.rs)
+)
 
 
 def set_flags(a: Asm, equal: bool) -> None:
@@ -588,14 +590,43 @@ def set_flags(a: Asm, equal: bool) -> None:
 def cond_transfer(a: Asm, form: str, cond: int, k: int) -> None:
     """One conditional instruction of FORM on I1/I2 and M1, M2 (set by `cond_base`)."""
     if form == "4a":  # R5+k = DM(I1 + 2) (pre-modify) with a compute, or the store
-        a.ins("4a", cond=cond, d=k & 1, g=0, **{"i[2:0]": 1}, u=k >> 1 & 1,
-              dreg=4 + (k & 3), data=2 + k, compute=compute(ADD, 8, 14, 15))
+        a.ins(
+            "4a",
+            cond=cond,
+            d=k & 1,
+            g=0,
+            **{"i[2:0]": 1},
+            u=k >> 1 & 1,
+            dreg=4 + (k & 3),
+            data=2 + k,
+            compute=compute(ADD, 8, 14, 15),
+        )
     elif form == "4b":  # normal word
-        a.ins("4b", cond=cond, d=k & 1, g=0, **{"i[2:0]": 2}, u=k >> 1 & 1,
-              dreg=4 + (k & 3), data=3 - k, l=1, w=1, x=1)
+        a.ins(
+            "4b",
+            cond=cond,
+            d=k & 1,
+            g=0,
+            **{"i[2:0]": 2},
+            u=k >> 1 & 1,
+            dreg=4 + (k & 3),
+            data=3 - k,
+            l=1,
+            w=1,
+            x=1,
+        )
     elif form == "7a":  # I1 = modify(I1, M1) with a compute
-        a.ins("7a", cond=cond, w=0, g=0, **{"is[2:2]": 0, "is[1:0]": 1}, m=1,
-              idis=0, l=0, compute=compute(ADD, 9, 14, 15))
+        a.ins(
+            "7a",
+            cond=cond,
+            w=0,
+            g=0,
+            **{"is[2:2]": 0, "is[1:0]": 1},
+            m=1,
+            idis=0,
+            l=0,
+            compute=compute(ADD, 9, 14, 15),
+        )
     else:  # 7b: I2 = modify(I2, M2)
         a.ins("7b", cond=cond, g=0, **{"is[2:2]": 0, "is[1:0]": 2}, m=2, idis=0)
 
@@ -632,7 +663,12 @@ def ctl_cond_slots() -> tuple[list[int], list[int], int]:
         set_flags(a, equal)
         for first, second in (("4b", "4a"), ("7b", "7a"), ("4a", "7b")):
             a.ins(
-                "8a_rel", b=0, a=0, cond=jump_cond, j=1, ci=0,
+                "8a_rel",
+                b=0,
+                a=0,
+                cond=jump_cond,
+                j=1,
+                ci=0,
                 reladdr=("rel", "t%d%s" % (n, first)),
             )
             cond_transfer(a, first, EQ, n)
