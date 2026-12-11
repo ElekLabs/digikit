@@ -156,9 +156,23 @@ test.skipIf(!have)('worker core: a firmware of the other device, and garbage, ar
 test('the site bundle (SITE_DEVICES) holds the ports and modules of the site list only; the device files stay whole', () => {
   const all = readTestBundle();
   const site = JSON.parse(readFileSync(join(siteModulesDir, 'bundle.json'), 'utf8'));
-  assert.ok(site.ports.length > 0 && site.ports.length < all.ports.length, 'the Syntakt port is left out');
-  assert.ok(site.modules.length < all.modules.length, 'a module for the Syntakt only is left out');
+  const offered = (id: string) => (SITE_DEVICES as readonly string[]).includes(id);
+  // a port folder is `ports/<device>-<version>`; the site holds the ports of the site list, as many as the folders say
+  const portDirs = readdirSync(join(root, 'ports')).filter((f) => existsSync(join(root, 'ports', f, 'port.toml')));
+  assert.equal(site.ports.length, portDirs.filter((f) => offered(f.split('-')[0])).length);
+  // a module is for the devices of its `ports` and `[targets]`, or for every device when it names none
+  const forDevices = (m: { manifest: string }) => {
+    const d = parse(m.manifest) as { module: { ports?: string[] }; targets?: object };
+    return [...(d.module.ports ?? []), ...Object.keys(d.targets ?? {})].map((p) => p.split('-')[0]);
+  };
+  const kept = all.modules.filter((m: { manifest: string }) => {
+    const mine = forDevices(m);
+    return mine.length === 0 || mine.some(offered);
+  });
+  assert.deepEqual(
+    site.modules.map((m: { manifest: string }) => m.manifest).sort(),
+    kept.map((m: { manifest: string }) => m.manifest).sort(),
+  );
   assert.ok(site.modules.some((m: { manifest: string }) => m.manifest.includes('"core/runtime"')));
-  assert.ok(!site.modules.some((m: { manifest: string }) => m.manifest.includes('id = "core/peer-image"')));
   assert.deepEqual(site.devices, all.devices);
 });

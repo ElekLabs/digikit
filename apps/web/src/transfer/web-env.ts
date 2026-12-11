@@ -6,6 +6,11 @@ import { DkSession } from '@digi/dk-session';
 import type { DkTransport } from '@digi/dk-session';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
+import { indexedDbValueStore } from '@digi/workbench-core/blob-store.ts';
+import { createBrowserSampleFolder, type SampleDirectory } from '@digi/workbench-core/host/browser-sample-folder.ts';
+import { createSamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
+import { createSamplesSlot } from '@digi/workbench-core/ui/transfer/samples/slot.tsx';
+import { runTransfer } from '@digi/workbench-core/transfer/run-transfer.ts';
 import { deviceNameOf, deviceOfPort } from '@digi/workbench-core/data/device-profiles.ts';
 import { siteDevices } from '../firmware/site-policy';
 import { createTransferApp, type TransferApp } from '@digi/workbench-core/transfer/app.ts';
@@ -68,8 +73,10 @@ export function createWebEnv(
   {
     wasm = fetchWasmSource(BASE),
     createKit,
+    storage = localStorageKeyValue(),
   }: {
     wasm?: WasmSource;
+    storage?: KeyValue;
     createKit?: (bytes: ArrayBuffer, bundle: string) => Promise<PatchKitLike>;
   } = {},
 ): { env: TransferEnv; usablePorts: () => Promise<string[]> } {
@@ -105,6 +112,33 @@ export function createWebEnv(
     },
   );
 
+  // the Samples mode needs the folder picker (Chrome, Edge); other browsers get no slot
+  const samples =
+    'showDirectoryPicker' in globalThis
+      ? createSamplesSlot(
+          createSamplesApp({
+            fs: createBrowserSampleFolder({
+              handles: indexedDbValueStore<SampleDirectory>('digikit-sample-folders', 'sample-folders'),
+              pickDirectory: (options) =>
+                (
+                  window as unknown as { showDirectoryPicker(o: typeof options): Promise<SampleDirectory> }
+                ).showDirectoryPicker(options),
+            }),
+            firmware: { sampleWasm: () => wasm.bytes('dksample.wasm') },
+            storage,
+            getTarget: () => app().target,
+            getState: () => app().state,
+            getConnection: () => app().connection,
+            getBulk: () => app().env.bulk,
+            run: (what, job) => runTransfer(app(), what, job),
+            writer: {
+              logEvent: (_source, level, text) =>
+                (level === 'error' ? console.warn : console.info)(`[transfer] ${text}`),
+            },
+          }),
+        )
+      : undefined;
+
   const webEnv: TransferEnv = {
     library,
     source,
@@ -114,6 +148,7 @@ export function createWebEnv(
     libraryDevices: [...siteDevices()],
     extras: {
       systemPackage: webSystemPackage(wasm, kit),
+      ...(samples ? { samples } : {}),
     },
     // only where the browser has WebUSB; devices the user already allowed are used, `requestAccess` (from a click) asks for another
     ...(webUsbAvailable() ? { bulk: { ...webUsbOpener(), requestAccess: () => WebUsbBulkLink.requestAccess() } } : {}),
@@ -176,7 +211,7 @@ export interface WebTransfer {
 
 export function createWebTransferApp(storage: KeyValue = localStorageKeyValue()): WebTransfer {
   let app!: TransferApp;
-  const web = createWebEnv(() => app);
+  const web = createWebEnv(() => app, { storage });
   app = createTransferApp(web.env, {
     storage,
     sessions: createSessionHub((transport, opts) => new DkSession(transport, { timeoutMs: 6000, ...opts })),

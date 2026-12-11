@@ -1,6 +1,6 @@
 // Where the apps get a wasm file: `WasmSource.bytes(name)`. The desktop reads them through the Host (the Tauri commands that give the files
 // of the checkout); the site fetches them from its own base URL; a test gives bytes it made or a stub of what the wasm does (`PatchKitLike`,
-// `NeedsLike`). Names: `patchkit.wasm`, `emulator-core-sharc.wasm`, `dksample.wasm` (desktop only).
+// `NeedsLike`). Names: `patchkit.wasm`, `emulator-core-sharc.wasm`, `dksample.wasm`.
 
 export interface WasmSource {
   /** The bytes of the file; a failed load throws (the caller tries again at its next use). */
