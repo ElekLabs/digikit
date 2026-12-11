@@ -41,7 +41,8 @@ samples/
 # the samples service crate is code
 !services/samples/
 !services/samples/src/samples/
-!apps/desktop/ui/src/samples/
+!packages/workbench-core/src/transfer/samples/
+!packages/workbench-core/ui/transfer/samples/
 # Local folder of user sample audio; never committed
 sample-test/
 plus_drive/

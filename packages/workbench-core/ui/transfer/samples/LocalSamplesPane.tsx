@@ -13,7 +13,7 @@ import {
   writing,
   type PageCtx,
 } from '@digi/workbench-core/ui/transfer/TransferParts.tsx';
-import type { SamplesApp } from './app';
+import type { SamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
 
 interface Props {
   ctx: Pick<PageCtx, 'busy' | 'setError'>;

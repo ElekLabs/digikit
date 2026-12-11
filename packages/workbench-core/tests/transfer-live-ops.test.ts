@@ -491,3 +491,15 @@ test('a source module carries the platform modules its manifest requires onto it
   );
   expect(bare.modules[0]?.platform_requires).toBeUndefined();
 });
+
+test('a module card-service refs leave out its firmware-module needs', () => {
+  const m = uncompiledModule({ id: 'digikit/usb-fast', version: '0.1.0', group: 'Tools', needs: [], requires: [] });
+  const need = (hash32: number, kind: 'service' | 'firmware module') => ({ kind, hash32, minVersion: 1, hard: true });
+  const sv = {
+    services: [],
+    card: [{ path: m.path, needs: [need(0xf9d7754e, 'firmware module'), need(0x12345678, 'service')] }],
+    provides: {},
+  };
+  const view = mergeView(headers, [m], [{ path: m.path, size: 99, hash: 'h' }], [], null, {}, [], sv);
+  expect(view.modules[0]?.card_services).toEqual([{ label: 'Service 0x12345678', state: 'not on device' }]);
+});
