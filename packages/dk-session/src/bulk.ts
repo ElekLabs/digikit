@@ -8,7 +8,9 @@
 // has not read: a reply that is not the one awaited is dropped and logged (never an error), and after a timeout or a failure the owed replies are read or
 // discarded before the next request. Written without TS-only runtime syntax so node can import it.
 import { be32, concat } from './bytes.ts';
+import { deadline } from './deadline.ts';
 import { DkError } from './dkupload-core.ts';
+import { wallClock, type Clock } from './waits.ts';
 import {
   BULK_ALIGN,
   BULK_CMD,
@@ -36,6 +38,8 @@ export interface BulkLink {
   close(): Promise<void> | void;
   /** True once the link has ended (closed by us or lost: the device was unplugged or the interface went away). Optional: a link without it is judged by a request. */
   readonly closed?: boolean;
+  /** The clock `recv`'s `timeoutMs` and the session's deadlines run on: the emulator's links give emulated time. Absent: wall time (hardware, browser). */
+  readonly clock?: Clock;
 }
 
 /**
@@ -47,6 +51,7 @@ export class SysExReplyLink implements BulkLink {
   private out: (frame: Uint8Array) => Promise<void>;
   private poll: () => Promise<Uint8Array>;
   private onClose: () => Promise<void> | void;
+  readonly clock: Clock;
   private frames = new BulkFrames();
   private ready: Uint8Array[] = [];
   private end = false;
@@ -55,10 +60,13 @@ export class SysExReplyLink implements BulkLink {
     out: (frame: Uint8Array) => Promise<void>,
     poll: () => Promise<Uint8Array>,
     onClose: () => Promise<void> | void = () => {},
+    /** The clock of `recv`'s timeout: wall time by default; the emulator's links pass an emulated one. */
+    clock: Clock = wallClock,
   ) {
     this.out = out;
     this.poll = poll;
     this.onClose = onClose;
+    this.clock = clock;
   }
 
   get closed(): boolean {
@@ -90,7 +98,7 @@ export class SysExReplyLink implements BulkLink {
   }
 
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
-    const until = Date.now() + timeoutMs;
+    const until = await deadline(this.clock, timeoutMs, 'bulk reply');
     for (;;) {
       const next = this.ready.shift();
       if (next) return next;
@@ -98,8 +106,8 @@ export class SysExReplyLink implements BulkLink {
       const got = await this.pollFatal();
       if (got.length > 0) this.ready.push(...this.frames.feed(got));
       if (this.ready.length > 0) continue;
-      if (Date.now() >= until) return null;
-      if (got.length === 0) await new Promise<void>((r) => setTimeout(r, 1));
+      if ((await until.left()) <= 0) return null;
+      if (got.length === 0) await this.clock.pause(1);
     }
   }
 
@@ -282,6 +290,7 @@ const timedOut = (what: string) => new DkError({ error: `${what}: no reply`, kin
 
 export class BulkSession {
   private link: BulkLink;
+  private clock: Clock;
   private o: Required<Omit<BulkOptions, 'log'>> & { log: (line: string) => void };
   private seq = 0;
   /** Sequence numbers of the requests sent whose reply has not been read, oldest first. */
@@ -291,6 +300,7 @@ export class BulkSession {
   private deviceWindow = 0;
   constructor(link: BulkLink, o: BulkOptions = {}) {
     this.link = link;
+    this.clock = link.clock ?? wallClock;
     this.o = {
       // the device's file calls wait up to ~3 s on the store lock and retry 3 times (DATA, END, ABORT ~9 s; BEGIN longer)
       timeoutMs: o.timeoutMs ?? 15000,
@@ -359,10 +369,10 @@ export class BulkSession {
 
   /** The reply to request `want`; replies to other requests (late ones) are dropped and logged. */
   private async reply(cmd: number, want: number, signal?: AbortSignal, waitMs = this.o.timeoutMs): Promise<BulkReply> {
-    const end = Date.now() + waitMs;
+    const end = await deadline(this.clock, waitMs, `bulk command ${cmd.toString(16)}`);
     for (;;) {
       // a stream of replies that never match is a timeout too
-      const f = await this.frame(Math.max(1, end - Date.now()), `bulk command ${cmd.toString(16)}`, signal);
+      const f = await this.frame(Math.max(1, await end.left()), `bulk command ${cmd.toString(16)}`, signal);
       let r: BulkReply;
       try {
         r = parseBulkReply(f);
@@ -372,17 +382,17 @@ export class BulkSession {
       this.settle(r);
       if (r.seq === want && r.cmd === cmd) return r;
       this.o.log(`bulk: dropped a reply to ${r.cmd.toString(16)} seq ${r.seq} while waiting for seq ${want}`);
-      if (Date.now() >= end) throw timedOut(`bulk command ${cmd.toString(16)}`);
+      if ((await end.left()) <= 0) throw timedOut(`bulk command ${cmd.toString(16)}`);
     }
   }
 
   /** Read or discard the replies still owed; a reply that never comes ends the wait and the rest is forgotten. */
   private async resync(): Promise<void> {
-    const end = Date.now() + this.o.resyncMs * (this.owed.length + 1);
+    const end = await deadline(this.clock, this.o.resyncMs * (this.owed.length + 1), 'bulk resync');
     while (this.owed.length) {
       let f: Uint8Array;
       try {
-        if (Date.now() >= end) throw timedOut('resync');
+        if ((await end.left()) <= 0) throw timedOut('resync');
         f = await this.frame(this.o.resyncMs, 'resync');
       } catch (e) {
         if ((e as DkError).kind !== 'timeout') throw e;
