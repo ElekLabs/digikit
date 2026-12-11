@@ -337,11 +337,11 @@ export const conformanceTarget = (
     ...(patchSet ? { patchSets: [patchSet] } : {}),
   };
   const opts = { own: [], base: workspaceRoot, testPaths, moduleId: m.id, services, serviceIds: ids };
-  const target = full
+  if (patchSet) checkPatchSets(rec, patchSetNames(workspaceRoot), `${f}: [conformance] patch_set`);
+  // The two cells differ in key and prerequisites only: the narrow key of deviceTarget, or the full twin with the wide key that waits on the
+  // whole build (DEVICE_IMAGES and patchkit:cli write the image hashes and the patchkit key that the key holds).
+  const parts = full
     ? {
-        executor: 'nx:run-commands',
-        cache: true,
-        // DEVICE_IMAGES and patchkit:cli write the image hashes and the patchkit key that the key holds
         dependsOn: [
           'pack',
           'digikit/debug:pack',
@@ -353,21 +353,23 @@ export const conformanceTarget = (
           TEST_ASSEMBLY,
           SYSTEM_PACKAGE,
         ],
-        outputs: [],
-        options: { env: {}, cwd: '.' },
-        inputs: deviceInputs(root, [], [rec], undefined, importInputs, () => [], false, {
-          ...opts,
-          patchkitLive: true,
-        }).inputs,
+        inputs: deviceInputs(root, [], [rec], undefined, importInputs, () => [], false, { ...opts, patchkitLive: true })
+          .inputs,
+        env: { DIGI_PATCHKIT_LIVE: '1' },
       }
-    : deviceTarget(root, [], [rec], undefined, importInputs, () => [], true, { ...opts, narrow: true });
+    : (({ dependsOn, inputs, options }) => ({ dependsOn, inputs, env: options.env }))(
+        deviceTarget(root, [], [rec], undefined, importInputs, () => [], true, { ...opts, narrow: true }),
+      );
   return {
-    ...target,
-    inputs: [...forDevice(target.inputs, null), { env: 'DIGI_DEVICE' }],
+    executor: 'nx:run-commands',
+    cache: true,
+    outputs: [],
+    dependsOn: parts.dependsOn,
+    inputs: [...forDevice(parts.inputs, null), { env: 'DIGI_DEVICE' }],
     options: {
       command: `${EMU_SLOT} pnpm --filter @digi/regression test:conformance`,
       env: {
-        ...(full ? { DIGI_PATCHKIT_LIVE: '1' } : target.options.env),
+        ...parts.env,
         DIGI_CONFORMANCE_MODULES: m.id,
         DIGI_CONFORMANCE_MANIFEST: f,
         // as tests/conformance/manifests.ts: a dynamic module that is no service runs with the SHARC

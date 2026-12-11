@@ -25,6 +25,7 @@ import {
   testOnlyNodes,
 } from './device-tests.mjs';
 import { serviceLeaves, serviceIds } from './device-test-keys.mjs';
+import { conformancePatchSet } from '../../tests/conformance/manifests.ts';
 import { standaloneRustTests } from './cargo.mjs';
 import {
   DSP_FINGERPRINT,
@@ -261,7 +262,7 @@ export const createNodesV2 = [
       if (uploadable) {
         targets['test-conformance-all'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
         targets['test-conformance'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, false, {
-          patchSet: doc.conformance?.patch_set,
+          patchSet: conformancePatchSet(doc, f),
           services: serviceLeaves(byId),
           serviceIds: serviceIds(byId),
           shippedServices: [...serviceIds(byId)].filter((id) => !isFixture(byId.get(id).manifest)),

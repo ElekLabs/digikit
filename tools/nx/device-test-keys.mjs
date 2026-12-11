@@ -13,9 +13,15 @@ import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
 import { patchSetsOf } from './device-tables.mjs';
+import { loadDevices } from '../../packages/devices/src/node.ts';
+import { acceptancePortFiles } from '../../packages/devices/src/ports-node.ts';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
+
+// The port files the card cache hashes (`acceptancePortFiles`, the one list), as workspace inputs; `devices/*.toml` is in every key already.
+const cardIdentityPorts = (base = process.cwd()) =>
+  acceptancePortFiles(loadDevices(join(base, 'devices')), base).map(workspaceFile);
 
 export const PACK_NEEDS = '{workspaceRoot}/tests/regression/runtime/pack-needs.ts';
 // The module that puts the system package on every card the harness builds (system-package.ts): a narrow key holds the package when its closure imports it.
@@ -474,9 +480,9 @@ export const deviceInputs = (
   const needsPlusdrive = cardCache && opts.narrow && !recs.some((r) => r.plusdrive);
   const inputs = [
     ...(cardCache ? cardBuilderSources(opts.base) : []),
-    // card-cache.ts names a card by a hash of every port declaration (`toolIdentity`: ports/**.toml, the firmware declarations and
-    // the old firmware's ports included, not ports/bindings): the key holds what it reads
-    ...(cardCache ? [workspaceFile('ports/**/*.toml'), `!${workspaceFile('ports/bindings/**')}`] : []),
+    // card-cache.ts names a card by a hash of devices/*.toml and the acceptance ports (`toolIdentity`): the key holds the same files, from
+    // the same function
+    ...(cardCache ? cardIdentityPorts(opts.base) : []),
     ...(needsPlusdrive ? outputFiles([PLUSDRIVE_FILE]) : []),
     // the protocol and log layout files a driverless key keeps whether or not the closure reaches them by name (a barrel loads them all)
     ...(driverless
