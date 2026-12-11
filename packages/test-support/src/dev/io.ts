@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { registry } from '@digi/devices/node';
 import { daemonBinary, FIRMWARE, snapshotStore } from '../emulator/devices.ts';
-import type { EmulatorDsp } from '../emulator/dsp-mode.ts';
+import type { DspMode } from '../session.ts';
 import { closureOf, readManifest } from '../emulator/module-manifests.ts';
 import { Session, type Device } from '../index.ts';
 import { patchkit } from '../rig/patchkit-exec.ts';
@@ -22,7 +22,7 @@ const binaryOf = (device: Device): string | undefined => {
 
 /** The real effects of the dev loop: patchkit, the module manifests, the daemons and the card cache. */
 export function realIo(): DevIo {
-  const sessionOptions = (device: Device, dsp: EmulatorDsp) => ({
+  const sessionOptions = (device: Device, dsp: DspMode) => ({
     device,
     firmware: FIRMWARE[device as keyof typeof FIRMWARE],
     dsp,

@@ -200,6 +200,8 @@ test('the mode follows the manifests, and a daemon in another mode is an error',
 test('the status of a daemon must agree with its mode', () => {
   assertDspMode({ dsp: 'zero', audio: null }, 'zero');
   assertDspMode({ dsp: 'sharc', audio: {} }, 'sharc');
+  assertDspMode({ dsp: 'peer', audio: {} }, 'cold');
+  assert.throws(() => assertDspMode({ dsp: 'sharc', audio: {} }, 'cold'), /expected DSP/);
   for (const status of [{ dsp: 'zero', audio: {} }, { dsp: 'sharc', audio: null }, {}])
     assert.throws(() => assertDspMode(status, 'zero'), /expected DSP/);
 });
