@@ -199,6 +199,9 @@ def generated_dir(
     return digi_env.generated_dir(environ)
 
 
+NO_CORE = "no generated"  # the start of the error of a missing generated core (not a missing profile)
+
+
 def device_generated(
     device: str, environ: dict[str, str] | os._Environ[str] | None = None
 ) -> pathlib.Path:
@@ -216,7 +219,7 @@ def device_generated(
         found = second_generated(environ)
         if found is None:
             raise SystemExit(
-                "no generated DT2 core registered for the DT2 DSP image "
+                f"{NO_CORE} DT2 core registered for the DT2 DSP image "
                 "(mise run perf:aot -- dt2 --card-image IMG, or set SHARC_GEN_DIR_DT2)"
             )
         return found
@@ -407,12 +410,21 @@ class Graph:
     locked: str
 
 
+def locked_failure(manifest: str, stderr: str) -> str:
+    """The one error for a `cargo metadata --locked` that failed: the same cause `cargo build --locked` stops on."""
+    detail = (stderr.strip().splitlines() or ["cargo metadata failed"])[-1]
+    return (
+        f"native PGO: Cargo.lock is out of date for {manifest} ({detail}). Update it with `cargo update -w` "
+        "or a build that updates the lock, then retry"
+    )
+
+
 def binary_graph(device: str) -> Graph:
     """The one owner of "the crates of the binary DEVICE's profile is trained on and used by" (see PGO_BINARIES): the
     resolved graph of its manifest and features for TRIPLE, without dev dependencies. A crate or lock entry outside it
     cannot change the binary, so it does not move the key."""
     manifest, features = PGO_BINARIES[device]
-    out = subprocess.run(
+    done = subprocess.run(
         [
             "rustup",
             "run",
@@ -432,9 +444,11 @@ def binary_graph(device: str) -> Graph:
         cwd=ROOT,
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout
-    doc = json.loads(out)
+        check=False,
+    )
+    if done.returncode != 0:
+        raise SystemExit(locked_failure(manifest, done.stderr))
+    doc = json.loads(done.stdout)
     info = {package["id"]: package for package in doc["packages"]}
     nodes = {node["id"]: node for node in doc["resolve"]["nodes"]}
     seen: set[str] = set()
@@ -675,30 +689,38 @@ def evict_store(device: str, keep_key: str, now: float | None = None) -> list[st
     return removed
 
 
+def trained_at(record: dict[str, object]) -> float:
+    """When a record was trained (``trained_at``, written by :func:`save_manifest`); 0 for a record from before it."""
+    value = record.get("trained_at")
+    return float(value) if isinstance(value, (int, float)) else 0.0
+
+
 def read_manifest(device: str = "dn2") -> dict[str, object] | None:
-    """The shared ``manifest.json`` of a device: the profile of the last main-tree trainer. Without one, the newest
-    by-key record whose profile file is present (what a launcher used before the store: the newest, possibly stale,
-    profile); None only when the device has no profile at all."""
-    try:
-        return json.loads((store_dir(device) / "manifest.json").read_text())
-    except (OSError, ValueError):
-        pass
-    records = []
+    """The newest stored profile record of a device: the by-key record with the latest recorded training time, or the
+    shared ``manifest.json`` (the last main-tree trainer) when no by-key record is newer. Records from before the time
+    was recorded count as oldest, so they resolve through the manifest, else by file time. None only when the device
+    has no profile at all."""
+    manifest = None
+    with contextlib.suppress(OSError, ValueError):
+        manifest = json.loads((store_dir(device) / "manifest.json").read_text())
+    newest: tuple[float, float, dict[str, object]] | None = None
     for entry in _entries(store_dir(device) / "by-key"):
         if entry.suffix != ".json" or not entry.is_file():
             continue
         try:
-            records.append((entry.stat().st_mtime, entry.name, entry))
-        except OSError:
-            continue
-    for _, _, entry in sorted(records, reverse=True):
-        try:
             record = json.loads(entry.read_text())
-            if profdata_path(record, device).is_file():
-                return record
+            if not profdata_path(record, device).is_file():
+                continue
+            rank = (trained_at(record), entry.stat().st_mtime)
         except (OSError, ValueError, KeyError, TypeError):
             continue
-    return None
+        if newest is None or rank > newest[:2]:
+            newest = (*rank, record)
+    if manifest is None:
+        return newest[2] if newest else None
+    if newest is not None and newest[0] > trained_at(manifest):
+        return newest[2]
+    return manifest
 
 
 def by_key_dir(device: str = "dn2") -> pathlib.Path:
@@ -772,6 +794,7 @@ def save_manifest(
     """
     state = store_dir(device)
     key = str(manifest["key"])
+    manifest = {"trained_at": time.time(), **manifest}
     write_json_atomic(by_key_dir(device) / f"{key}.json", manifest)
     if set_current or not in_linked_worktree():
         write_json_atomic(state / "manifest.json", manifest)
@@ -968,7 +991,7 @@ def pgo_state(
     try:
         gen = device_generated(device, environ)
     except SystemExit as exc:
-        return "missing", str(exc)
+        return "no-core", str(exc)
     return check(
         gen,
         environ.get("SHARC_FAST_REGIONS", ""),
@@ -1154,9 +1177,13 @@ def profile_for_tests(
     )
 
 
+_REPORTED: list[str] = []
+
+
 def report_profile(state: str, message: str) -> None:
-    """The stale warning of :func:`profile_for_tests`, once, on stderr."""
-    if state == "stale":
+    """The stale warning of :func:`profile_for_tests`: one line per process on stderr, however many builds."""
+    if state == "stale" and not _REPORTED:
+        _REPORTED.append(message)
         print(message, file=sys.stderr, flush=True)
 
 
@@ -1202,6 +1229,10 @@ def launch_plan(
     status, detail = pgo_state(environ, device)
     if status == "off":
         return None, ""
+    if status == "no-core":
+        if required:
+            raise SystemExit(detail)
+        return None, detail
     if status == "missing":
         if required:
             raise SystemExit(missing_message(detail, device))

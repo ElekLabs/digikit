@@ -3,6 +3,7 @@
 import json
 import os
 import pathlib
+import subprocess
 
 import pytest
 
@@ -561,6 +562,7 @@ def metadata(packages, edges, root="app"):
 def graph_of(monkeypatch, document):
     class Done:
         stdout = document
+        returncode = 0
 
     monkeypatch.setattr(native_pgo.subprocess, "run", lambda *a, **k: Done)
     return native_pgo.binary_graph("dt2")
@@ -814,3 +816,52 @@ def test_without_a_manifest_the_newest_stored_profile_is_used_and_none_is_missin
         os.utime(record, (mtime, mtime))
     assert native_pgo.read_manifest("dt2")["key"] == "new"
     assert native_pgo.read_manifest("dn2") is None
+
+
+# --- the newest profile, the lock and the core errors ------------------------------
+
+
+def lane_record(tree, name, trained):
+    """A by-key record of another key with its own profile file, trained at TRAINED (None: an old record)."""
+    profdata = tree / "state" / f"{name}.profdata"
+    profdata.write_bytes(b"x")
+    record = {"key": name, "profdata": {"path": str(profdata)}}
+    if trained is not None:
+        record["trained_at"] = trained
+    native_pgo.write_json_atomic(native_pgo.by_key_dir() / f"{name}.json", record)
+    return record
+
+
+def test_a_newer_lane_trained_record_beats_the_shared_manifest(tree):
+    manifest = json.loads((tree / "state" / "manifest.json").read_text())
+    manifest["trained_at"] = 100.0
+    (tree / "state" / "manifest.json").write_text(json.dumps(manifest))
+    lane_record(tree, "older", 50.0)
+    lane_record(tree, "newer", 200.0)
+    assert native_pgo.read_manifest()["key"] == "newer"
+
+
+def test_records_without_a_time_resolve_through_the_manifest_then_by_file_time(tree):
+    lane_record(tree, "old", None)
+    assert "key" not in native_pgo.read_manifest()
+    (tree / "state" / "manifest.json").unlink()
+    assert native_pgo.read_manifest()["key"] == "old"
+
+
+def test_a_failed_locked_metadata_is_one_clear_error(monkeypatch):
+    failed = subprocess.CompletedProcess(
+        [], 101, "", "error: the lock file needs to be updated but --locked was passed"
+    )
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: failed)
+    with pytest.raises(SystemExit, match="Cargo.lock is out of date"):
+        native_pgo.binary_graph("dn2")
+
+
+def test_a_missing_generated_core_is_not_a_missing_profile(monkeypatch):
+    monkeypatch.setattr(native_pgo, "supported_host", lambda: True)
+    monkeypatch.setattr(native_pgo, "second_generated", lambda environ=None: None)
+    status, detail = native_pgo.pgo_state({}, "dt2")
+    assert status == "no-core"
+    with pytest.raises(SystemExit) as raised:
+        native_pgo.launch_plan({}, "dt2")
+    assert "no profile" not in str(raised.value)

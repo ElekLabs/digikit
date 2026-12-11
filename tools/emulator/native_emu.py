@@ -442,14 +442,20 @@ def pgo_plan(args: list[str]) -> object | None:
     return plan
 
 
-PGO_MISMATCH_WARNING = (
-    "WARNING: PGO profile does not match this binary (crate hashes differ); "
-    "live DSP will run ~35% slower. Run uv run python -m tools.emulator.native_pgo train."
-)
-PGO_MISMATCH_WARNING_DT2 = PGO_MISMATCH_WARNING.replace("train.", "train --device dt2.")
-PGO_MISMATCH_WARNING_BOTH = PGO_MISMATCH_WARNING.replace(
-    "train.", "train --device both."
-)
+def mismatch_warning(device: str, lines: str) -> str:
+    """The loud line for a profile that applies to nothing in this build: the crates and how to retrain."""
+    from tools.emulator import native_pgo
+
+    crates = ", ".join(
+        part.split()[2].rstrip(":")
+        for part in lines.splitlines()
+        if part.startswith("MISMATCH crate ")
+    )
+    return (
+        f"WARNING: the {device} PGO profile does not match this build (crate hashes differ"
+        f"{': ' + crates if crates else ''}); the profile applies to nothing and live DSP runs ~35% "
+        f"slower. Retrain with {native_pgo.RETRAIN}"
+    )
 
 
 def build_command(command: list[str]) -> list[str]:
@@ -502,15 +508,13 @@ def verify_pgo(
             env=python_env(),
             cwd=ROOT,
             check=False,
+            capture_output=True,
+            text=True,
         )
     except (OSError, ValueError):
         return
     if done.returncode == 1:
-        warning = {
-            "dt2": PGO_MISMATCH_WARNING_DT2,
-            "both": PGO_MISMATCH_WARNING_BOTH,
-        }.get(device, PGO_MISMATCH_WARNING)
-        print(warning, file=sys.stderr, flush=True)
+        print(mismatch_warning(device, done.stdout), file=sys.stderr, flush=True)
         note_pgo("mismatch", "profile does not match this build")
 
 
