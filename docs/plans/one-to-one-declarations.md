@@ -166,25 +166,28 @@ The rules for all steps are in section 7.
 
 **Status (2026-12-11):**
 
-| Step | Status |
-| --- | --- |
-| 1, 2, 3 (milestone A) | done, #1025 |
-| 5c, generated Rust and headers | done, #1047 |
-| 5d, protocol | done, #1050 |
-| 5a, ports | done, #1054 |
-| 7a, key hygiene | done, #1045 |
-| B1, conformance cell key | in review, #1064 (held: rebases on #1067) |
-| B2, contract suites on fixtures | in review, #1066 (Em approved) |
-| B3, per-module case | held until Em's other sessions settle, released after #1060 and #1069 merge |
-| 4, suites keyed on `sdk/decl` | not started (needs 5b) |
-| 5b, sdk declarations | held, same condition as B3 |
-| 5e, core interface | not started (after #995) |
-| 6 | not started (only if measured) |
-| 7b | not started (additions in step 7) |
+Merged:
+
+- Milestone A (steps 1 to 3), #1025.
+- 5a ports, #1054; 5c generated Rust and headers, #1047; 5d protocol, #1050.
+- 7a key hygiene, #1045.
+- 7b fixes: #1063 (an edited device test runs its own halves), #1068 (developer-machine checks selected by key), #1073, #1072, #1079.
+- #1066: B step 2 gating (contract suites on fixtures).
+
+Ready: #1067 (one port reader).
+
+Remaining:
+
+- B step 1, #1064: lands after #1067.
+- 5b and 5e: after #1069.
+- B steps 3 and 4.
+- 7b items still open: firmware port files in no key; a no-op service edit re-keys only by bytes; host tests' 5000 ms wall
+  timeouts; the selection-layer shrink into Nx inputs (about 1,100 lines).
+- The final milestone.
 
 Related merged work: #1052 (web restart test on a virtual clock; byte manifest counts declared packs), #1056 (inferred-needs
-checks moved to assembly tests), #1059 (glyph hook alias scan; fx clippy back at baseline), #1063 and #1068 (gate fixes, step 7b).
-In review: #1057 (Syntakt runs only Syntakt-specific usb-fast cases), #1067 (port reader, section 7).
+checks moved to assembly tests), #1059 (glyph hook alias scan; fx clippy back at baseline). In review: #1057 (Syntakt runs only
+Syntakt-specific usb-fast cases).
 
 ### Step 1. Gate the runtime areas on their artifact (4c; 1-2 days; high confidence)
 
@@ -332,6 +335,7 @@ select broadly after steps 1 to 3.
     missing target's name. Named cases: the FX scenario suites' coupled-run build, and boot snapshots made by the first test.
   - The port files of a non-acceptance version (`dn2-1.11`, `st-*`) are inputs of no device key: today an entry added to `ports/fw/`
     regenerates every port file and selects every FX sound suite (#1042: about 530 renders for an engine change).
+  - Host tests' wall timeouts: many host tests set 5000 ms limits; they should wait on events or emulated time.
   - Additions found 2026-12-11 (Em's order: the static selection fixes first, in at most two lanes):
     - an edited device test always runs its own halves at merge, whatever its tier: **done, #1063**;
     - developer-machine-only checks (rust-local clippy, service `rust-tests`) are selected by key at level `test`: **done, #1068**;
