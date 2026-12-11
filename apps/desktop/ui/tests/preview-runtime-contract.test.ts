@@ -77,15 +77,14 @@ async function runtime(modules: string[]) {
   };
   const transport: DkTransport = {
     send: (msg) => midi.usbIn(dev, msg),
-    async recv(timeoutMs) {
-      const end = Date.now() + timeoutMs;
-      for (;;) {
+    // The sim answers within microtasks of `send` (no timers): one macrotask turn lets every answer land, so an empty queue after it means no reply.
+    async recv() {
+      drain(midi.usbOut());
+      if (!pending.length) {
+        await new Promise((r) => setTimeout(r, 0));
         drain(midi.usbOut());
-        const next = pending.shift();
-        if (next) return next;
-        if (Date.now() >= end) return null;
-        await new Promise((r) => setTimeout(r, 2));
       }
+      return pending.shift() ?? null;
     },
   };
   const dk = new DkSession(transport, { timeoutMs: 60, retries: 0 });

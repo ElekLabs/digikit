@@ -171,6 +171,8 @@ export interface SamplesOptions {
   slots?: SlotsOptions;
   /** The USB bulk link, when the device offers its interface (usb-fast): file bytes go over it, everything else stays on `session`. */
   bulk?: BulkSession;
+  /** The bytes one VERIFY covers at most on "digikit" (default `VERIFY_PIECE`); a test makes it small instead of building a large file. */
+  verifyPiece?: number;
   /** Where the backend reports what it did on its own (a bulk failure that fell back to SysEx). */
   note?: (line: string) => void;
   /** Called when the bulk link failed and the rest of the run falls back: the reason is the logged failure. */
@@ -194,7 +196,7 @@ export function openSamples(kind: string, o: SamplesOptions): SamplesBackend {
     // the +Drive hashes the file with its 16-byte trailer, which the device adds
     expectedOf = (f) => hashOf(concat(f.bytes, TRAILER)) >>> 0;
   } else if (kind === 'digikit') {
-    base = new StoreSamples(o.session, o.converter ?? noConverter);
+    base = new StoreSamples(o.session, o.converter ?? noConverter, o.verifyPiece ?? VERIFY_PIECE);
     expectedOf = (f) => new DataView(fileHash(f.stored).buffer, 0, 4).getUint32(0);
   } else
     throw new DkError({
@@ -357,9 +359,11 @@ class StoreSamples implements SamplesBackend {
   private s: StorePort;
   private caps?: Promise<DkInfoFull>;
   private converter: SampleConverter;
-  constructor(session: StorePort, converter: SampleConverter) {
+  private piece: number;
+  constructor(session: StorePort, converter: SampleConverter, piece: number) {
     this.s = session;
     this.converter = converter;
+    this.piece = piece;
   }
   prepare(name: string, bytes: Uint8Array) {
     return this.converter.upload(name, bytes);
@@ -466,12 +470,12 @@ class StoreSamples implements SamplesBackend {
       compared: 'the device hash of the stored file, read from the card (VERIFY), with the hash of the bytes sent',
     };
     if (!entry) return { ...base, ok: false, device: null, size: null, message: 'the device does not have the file' };
-    // one VERIFY for a small file, ranges of VERIFY_PIECE for a large one (all the ranges equal: the whole file is equal)
+    // one VERIFY for a small file, ranges of the piece for a large one (all the ranges equal: the whole file is equal)
     let device = host;
     let mismatchAt: number | null = null;
-    for (let off = 0; off < Math.max(1, want.length); off += VERIFY_PIECE) {
-      const part = want.subarray(off, Math.min(want.length, off + VERIFY_PIECE));
-      const whole = want.length <= VERIFY_PIECE;
+    for (let off = 0; off < Math.max(1, want.length); off += this.piece) {
+      const part = want.subarray(off, Math.min(want.length, off + this.piece));
+      const whole = want.length <= this.piece;
       const got = whole ? await this.s.verify(path) : await this.s.verify(path, off, part.length);
       if (got !== (whole ? host : fileHashHex(part))) {
         device = got;

@@ -676,6 +676,8 @@ PRs to `main` merge one at a time in queue order; the slot in `<git common dir>/
 2. At its turn the PR takes the slot (holder, pr, branch, since). The slot means "merging next" and gives the lane the benchlock and emulator priority.
 3. If `main` has not moved since the gate's base, merge on green (`gh pr merge N --merge`, without `--delete-branch`) and free the slot.
 4. If `main` moved, merge `main` into the branch and run `node tools/nx/test-subset.mjs --gate --base <the main the gate ran on> --run` on the merged head, in the same lane: the Nx cache is per worktree, so another lane reruns everything. Tasks that main's new commits do not reach replay from the cache; the rest rerun. Green: merge. Red: fix, then rerun the failed target plus `test-subset --base <red head> --run`; when the fix takes more than about 20 minutes, requeue behind the next PR.
+   - Catch-up when main has moved far: when `test-subset --gate --base <the main the gate ran on>` would select more than `fanOutLimit` (`config/gate.json`) device test files, merge `origin/main` in and run `node tools/nx/test-subset.mjs --gate --base origin/main --run` instead. That checks the PR's own change against current main; main's own changes were gated by their own PRs. Also rerun every target that was red at the gate. The small-delta rule above stays for smaller moves.
+   - A re-gate after a red gate whose fixes are host-only may be a delta: `test-subset --gate --base <red gated sha> --run`, on the keeper's call.
 5. Two or three small ready PRs may gate together as one batch. A pure move or rename merges on static proof without a device gate ("Code moves and renames" in AGENTS.md).
 
 ### Gate device parallelism
