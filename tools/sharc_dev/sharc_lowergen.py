@@ -25,6 +25,8 @@ from __future__ import annotations
 import contextlib
 import itertools
 import os
+import pathlib
+import re
 import sys
 from dataclasses import dataclass, field
 
@@ -728,6 +730,25 @@ def i_write_ureg(state, code, value):
     st._b_write_loads_i(state, code, value)
 
 
+def _nw_plain_first():
+    """The first range of `glue::NW_PLAIN` (the one the kernels test against):
+    read from the Rust source so the range has one definition."""
+    text = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "packages/emulator/sharc/src/fast/glue.rs"
+    ).read_text()
+    m = re.search(
+        r"const NW_PLAIN: \[\(i64, i64\); \d+\] = \[\s*\(([0-9A-Fa-fx_]+),\s*([0-9A-Fa-fx_]+)\)",
+        text,
+    )
+    if not m:
+        raise SystemExit("glue.rs: NW_PLAIN[0] not found")
+    return tuple(int(g.replace("_", ""), 0) for g in m.groups())
+
+
+_NW_PLAIN_LO, _NW_PLAIN_HI = _nw_plain_first()
+
+
 def _static_plain(address, normal_word):
     """An address known to the lowering (14a's absolute one) used where the
     access path has no mapping of its own (a modify's scaling, a long word's
@@ -739,7 +760,7 @@ def _static_plain(address, normal_word):
         return
     if not isinstance(v, S):
         return
-    if not (v >= 0xE8000 and v < 0x4000000):
+    if not (v >= _NW_PLAIN_LO and v < _NW_PLAIN_HI):
         raise Stop("normal-word address outside the plain range")
 
 

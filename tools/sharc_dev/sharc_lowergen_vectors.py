@@ -111,6 +111,25 @@ def encode(f: dict, rng: random.Random, name: str) -> tuple[int, int]:
     return word, f["width"]
 
 
+def boundary_14a() -> list[int]:
+    """Long-word absolute accesses at the end of the plain range. The first
+    half is plain up to 0x3FFFFFC; its second half is then word 0x4000000,
+    which the core maps (`memory._dm_read` resolves each half again), so the
+    kernel must map it too. One word further the first half is mapped: refused."""
+    out = []
+    for addr in (0x3FFFFF8, 0x3FFFFFC, 0x4000000):
+        for d in (0, 1):
+            for ureg in (0, 2):
+                out.append(
+                    0x100000000000
+                    | (1 << 39)
+                    | (d << 40)
+                    | (ureg << 32)
+                    | addr
+                )
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("forms", nargs="+")
@@ -134,6 +153,10 @@ def main() -> None:
             lines.append(
                 '    ("%s", %d, [%#06x, %#06x, %#06x]),' % (name, parcels, *ps)
             )
+        if name == "14a":
+            for word in boundary_14a():
+                ps = [(word >> 32) & 0xFFFF, (word >> 16) & 0xFFFF, word & 0xFFFF]
+                lines.append('    ("14a", 3, [%#06x, %#06x, %#06x]),' % tuple(ps))
     lines.append("];")
     open(a.out, "w").write("\n".join(lines) + "\n")  # noqa: SIM115
 

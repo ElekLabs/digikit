@@ -2369,16 +2369,53 @@ mod tests {
     #[test]
     fn absolute_long_word_keeps_the_plain_range() {
         // The second half of a long word is one word on in a mapped space
-        // and four bytes elsewhere: only the four-byte stride is lowered.
-        let r = lower_abs(0x25_f000, false, true);
-        assert!(r.is_ok(), "{r:?}");
-        assert!(lower_abs(0x25_f000, true, true).is_ok());
-        for word in [0x9_0000, 0x800_0040, 0x1000_0000] {
+        // and four bytes elsewhere: only the four-byte stride is lowered, so
+        // the first half must be plain. The last plain word still lowers (its
+        // second half, word 0x400_0000, is mapped by the access itself, as
+        // the core does); the first mapped word, and the words below the
+        // plain range, are refused.
+        for word in [0x25_f000, 0xE_8000, 0x3FF_FFFC] {
             for store in [false, true] {
-                let e = lower_abs(word, store, true).unwrap_err();
-                assert!(e.contains("outside the plain range"), "{word:#x}: {e}");
+                let r = lower_abs(word, store, true);
+                assert!(r.is_ok(), "{word:#x} store {store}: {r:?}");
             }
         }
+        for word in [0x9_0000, 0x800_0040, 0x1000_0000, 0x400_0000, 0xE_7FFF] {
+            for store in [false, true] {
+                assert!(
+                    lower_abs(word, store, true).is_err(),
+                    "{word:#x} store {store}: lowered"
+                );
+            }
+        }
+    }
+
+    /// The lowered body of an absolute access, as text.
+    fn abs_body(word: u32, store: bool) -> (String, Vec<bool>) {
+        let d = abs_14a(word, store, false);
+        let mut l = Lower::new(env(), Plan::default(), 0);
+        l.lower_insn(0, &d).unwrap();
+        // Past the address constants (the mapped word is one of them): the
+        // access itself.
+        let n = l.body.len();
+        (
+            format!("{:?}", &l.body[n - 2..]),
+            l.wins.iter().map(|w| w.write).collect(),
+        )
+    }
+
+    #[test]
+    fn absolute_store_through_a_mapped_address_is_a_store_like_any_other() {
+        // Word 0x9_0000 maps to byte 0x2824_0000, a plain word address of the
+        // engine too: the two lower to the same code, a write window with the
+        // store bookkeeping (the decode watch a store to a code page needs)
+        // that every constant-address store takes.
+        let mapped = abs_body(0x9_0000, true);
+        let plain = abs_body(0x2824_0000, true);
+        assert_eq!(mapped.1, vec![true]);
+        assert_eq!(mapped, plain);
+        // A load takes a read window, not a store.
+        assert_eq!(abs_body(0x9_0000, false).1, vec![false]);
     }
 
     #[test]
