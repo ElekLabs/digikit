@@ -29,8 +29,10 @@ fast-dump = ["sharc-native?/fast-dump"]
 device-profile = { path = "../device-profile" }
 elektron-native-boot = { path = "../boot" }
 emmc-card = { path = "../card" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# The features the desktop app's other dependencies (Tauri) unify onto serde and serde_json: the same here, so their crate
+# hashes match the desktop build's (native_pgo trains `both` on coupled-run and the desktop app uses it).
+serde = { version = "1", features = ["derive", "alloc", "rc"] }
+serde_json = { version = "1", features = ["alloc", "raw_value", "unbounded_depth"] }
 sha2 = "0.10"
 sharc-peer = { path = "../sharc-peer" }
 sharc-native = { path = "../sharc", optional = true }

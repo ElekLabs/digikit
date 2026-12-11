@@ -150,8 +150,8 @@ is profile-guided. `uv run python -m tools.emulator.native_pgo train [--device d
 `-Cprofile-generate`, runs the workload with `DIGI_SHARC_CORE_LIB_<DEV>` naming the instrumented libraries and merges the
 host's and the libraries' `.profraw` files into one profile per training target. `mise run perf:pgo` trains `dn2`, `dt2` and then `both`
 (the two-core profile of the desktop build; the libraries of the first two trainings are restored from the store, so
-`both` costs a host build and its runs). Without a current `both` profile the two-core desktop build runs without PGO
-and prints the fallback notice. A training whose profile for the current key exists is skipped (`train --force`, or
+`both` costs a host build and its runs). With a stale `both` profile (its key drifted) the two-core desktop build uses it and prints one warning naming what changed;
+without any `both` profile it fails with the retrain command (`DIGI_EMU_PGO=0` builds plain). A training whose profile for the current key exists is skipped (`train --force`, or
 `mise run perf:pgo:dn2 -- --force`, trains again; a workload edit that keeps the workload name needs `--force`). Trained
 profiles live in one store for all worktrees, `<git common dir>/pgo-profiles/<device>/<triple>/` (`by-key/<key>.json`,
 `profiles/<sha>.profdata`, `manifest.json`, `current.profdata`); a tree finds its profile by its current key, so one
