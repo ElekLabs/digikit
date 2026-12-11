@@ -3,8 +3,8 @@
     .equ STOCK_ENTRY,          0x40001070
     .equ STOCK_STACK,          0x48000000
     .equ STOCK_STACK_OPERAND,  0x4000107c
-    .equ STOCK_RENDER,         0x4000168e
-    .equ STOCK_RENDER_OPERAND, 0x40000abe
+    /* The stock machine stage FUN_40004324 (stock_machine_render) and the operand of its call (stock_machine_render_operand) are
+     * externs of module.toml: anchors cf.peer.fn.machine_render and cf.peer.site.machine_render_operand of ports/fw/peer.toml. */
 
     .include "layout.inc"
 
@@ -34,29 +34,32 @@ peer_audio_entry:
 
     .even
 peer_audio_render:
-    move.l  20(%sp),-(%sp)
-    move.l  20(%sp),-(%sp)
-    move.l  20(%sp),-(%sp)
-    move.l  20(%sp),-(%sp)
-    move.l  20(%sp),-(%sp)
-    jsr     STOCK_RENDER
-    lea     20(%sp),%sp
+    /* The stock machine stage FUN_40004324(buf, rec, start, release) of the audio interrupt (call at 0x40000a34):
+     * four stack arguments, popped by the ISR, not by the callee. */
+    move.l  16(%sp),-(%sp)
+    move.l  16(%sp),-(%sp)
+    move.l  16(%sp),-(%sp)
+    move.l  16(%sp),-(%sp)
+    movea.l #stock_machine_render,%a0
+    jsr     (%a0)
+    lea     16(%sp),%sp
     lea     -16(%sp),%sp
     movem.l %d0-%d1/%a0-%a1,(%sp)
-    /* peer_audio_frame(wire, state, output, pcm, slots, stock, stats, timer, arena): the stock
-     * render call's first argument is the output lanes. The frame hook reads the notes and knobs
+    /* peer_audio_frame(wire, state, output, pcm, slots, stock, stats, timer, arena, records): the stock
+     * machine call's first argument is the output lanes, its second the records. The frame hook reads the notes and knobs
      * from the stock frame copy. */
+    move.l  24(%sp),-(%sp)
     pea     PA_VOICE_BASE
     pea     PA_TIMER
     pea     PA_PEER_STATS
     pea     PA_STOCK_FRAME
     pea     PA_RENDERERS
     pea     PA_PCM
-    move.l  44(%sp),-(%sp)
+    move.l  48(%sp),-(%sp)
     pea     PA_STATE
     pea     PA_PEER_MAILBOX
     bsr.w   peer_audio_frame
-    lea     36(%sp),%sp
+    lea     40(%sp),%sp
     movem.l (%sp),%d0-%d1/%a0-%a1
     lea     16(%sp),%sp
     rts
@@ -66,7 +69,7 @@ peer_audio_render:
     .globl peer_audio_layout, peer_audio_mailbox, peer_audio_stats
 peer_audio_layout:
     .long STOCK_IMAGE,STOCK_ENTRY,STOCK_STACK,STOCK_STACK_OPERAND
-    .long STOCK_RENDER,STOCK_RENDER_OPERAND,PA_RECEIVER,PA_STATE,PA_RENDERERS
+    .long stock_machine_render,stock_machine_render_operand,PA_RECEIVER,PA_STATE,PA_RENDERERS
 peer_audio_mailbox:
     .long PA_MAIN_MAILBOX
 peer_audio_stats:

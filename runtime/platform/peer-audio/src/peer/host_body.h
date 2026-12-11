@@ -453,7 +453,7 @@ static inline __attribute__((always_inline)) void bind_tracks(PeerVoiceHost *hos
 
 static inline __attribute__((always_inline)) void
 run_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *stock,
-          int32_t *output, uint8_t *arena, volatile PeerAudioStats *stats,
+          int32_t *output, PeerRecord *records, uint8_t *arena, volatile PeerAudioStats *stats,
           volatile const uint32_t *timer, const uint32_t counting)
 {
     uint32_t spent[PEER_AUDIO_VOICE_TYPES];
@@ -465,6 +465,9 @@ run_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track) {
         if (host->bound[track] == 0)
             continue;
+        /* The stock gain stage (next in the interrupt) scales the lane by the record's level word, the stock knob of position 7: a digikit voice has no such knob
+         * (its seventh parameter sits in that word), so the stage gets the knob top, which it passes at unity (finding 196). */
+        records[track].level = PA_RECORD_LEVEL;
         int32_t *lane = output + track * PEER_AUDIO_BLOCK_FRAMES;
         if (host->bound[track] == PEER_VOICE_MUTE) {
             for (uint32_t i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i)
@@ -488,15 +491,15 @@ run_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
 
 static inline __attribute__((always_inline)) void
 peer_voice_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *stock,
-                 int32_t *output, uint8_t *arena, volatile PeerAudioStats *stats,
-                 volatile const uint32_t *timer)
+                 int32_t *output, PeerRecord *records, uint8_t *arena,
+                 volatile PeerAudioStats *stats, volatile const uint32_t *timer)
 {
     host->frame++;
     bind_tracks(host, stock);
     if (host->counting)
-        run_frame(host, wire, stock, output, arena, stats, timer, 1);
+        run_frame(host, wire, stock, output, records, arena, stats, timer, 1);
     else
-        run_frame(host, wire, stock, output, arena, stats, timer, 0);
+        run_frame(host, wire, stock, output, records, arena, stats, timer, 0);
 }
 
 #endif
