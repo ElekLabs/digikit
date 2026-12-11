@@ -88,3 +88,18 @@ The DSP mode (`sharc`, `zero`, `link`, `cold`) is a fact of the emulator only: i
 ## 7. First user
 
 The sequencer prototype's hardware check (docs/plans/site-relay.md): with phases 1 to 4, `sequencer-audio.device.test.ts` runs unchanged against a real DT2 (play, load the fixture, capture, tone levels per track); phase 5 adds the soak.
+
+## 8. Candidate: the emulator launcher stack to TypeScript
+
+Raised by the emulator tooling session (2026-12-11). It lies below this plan, because it builds, keys and starts the emulator, while the phases above work over a running daemon. It is recorded here because it touches the same test-support inputs.
+
+| Work | Payoff | Confidence |
+| --- | --- | --- |
+| Port the launcher stack as one piece: `tools/emulator/native_emu.py`, `coupled.py`, `native_pgo.py` (about 1,500 live lines once its dead experiment code is deleted), `tools/devtools/verify_build.py`, `core_store.py`, `emud_key.py`. Porting one file alone would leave Python launchers calling a TypeScript tool. | Python leaves the emulator build and launch path (Python stays for firmware analysis only). The hand-mirrored key lists end: `tools/nx/cargo.mjs` copies `emud_key.py` `SOURCE_GLOBS`, and `tools/nx/not-build-inputs.mjs` copies `is_not_build_input`. Nx input hashing stops spawning Python (`tools/nx/coupled-inputs.mjs` for `core_store key`, `tools/nx/gate.mjs` for `native_pgo check`). | Medium: the keys must hash the same, or the stores take one planned invalidation; PGO training is the risky part. |
+
+Order: after the shared keyed PGO profile store and the `native_pgo.py` dead-code deletion land. It is independent of phases 2b to 5.
+
+Stable touch points. The port keeps these, or tells the target-layer owner first:
+
+1. The key and environment files that test-support reads: `dist/bytes/daemon-guest-<device>.key` (`packages/test-support/src/emulator/snapshot-key.ts`) and `DIGI_SHARC_CORE_LIB_<DEV>` (`packages/test-support/src/firmware-inputs.ts`).
+2. The `tools.emulator.coupled` entry that `tests/regression/scenarios/fx-support.ts` spawns.
