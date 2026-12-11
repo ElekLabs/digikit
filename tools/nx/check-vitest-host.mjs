@@ -1,3 +1,4 @@
+// Run it through its Nx task (`pnpm nx:pilot run workspace:vitest-host`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 // Check (run by the `vitest-host` target of the workspace project, which `lint` depends on): each Vitest project of
 // vitest.host/NAME.json is named in the inputs of every target that runs `vitest ... --project NAME`, so the key of a host test
 // follows its own entry and no other. The targets come from the resolved project graph (`nx graph`), so targets that plugins and
@@ -5,11 +6,10 @@
 //  - a target that runs `--project NAME` without `{workspaceRoot}/vitest.host/NAME.json` in its inputs fails;
 //  - a target that lists another project's file fails;
 //  - a vitest.host file that no target runs, or whose `name` differs from its file name, fails.
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readTaskNodes } from './project-graph.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PREFIX = '{workspaceRoot}/vitest.host/';
@@ -20,18 +20,7 @@ const entries = readdirSync(join(root, 'vitest.host'))
   .filter((f) => f.endsWith('.json'))
   .map((f) => f.slice(0, -'.json'.length));
 
-const dir = mkdtempSync(join(tmpdir(), 'vitest-host-'));
-let nodes;
-try {
-  const file = join(dir, 'graph.json');
-  execFileSync('node', ['tools/nx/nx.mjs', 'graph', `--file=${file}`], {
-    cwd: root,
-    stdio: ['ignore', 'ignore', 'inherit'],
-  });
-  nodes = JSON.parse(readFileSync(file, 'utf8')).graph.nodes;
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
+const nodes = readTaskNodes(root);
 
 const problems = [];
 const run = new Set();

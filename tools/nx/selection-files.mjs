@@ -30,6 +30,7 @@ export const SHARED_HELPERS = [
   'tools/nx/digest.mjs',
   'tools/nx/not-build-inputs.mjs',
   'tools/nx/object-hash.mjs',
+  'tools/nx/project-graph.mjs',
   'tools/nx/resources.mjs',
   'tools/nx/rig-preflight.mjs',
   'tools/nx/test-source.mjs',

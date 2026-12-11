@@ -1,3 +1,4 @@
+// Run it through its Nx task (`pnpm nx:pilot run workspace:runtime-areas`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 // Check (the `runtime-areas` target of the workspace project, which `lint` depends on): the runtime area map (tools/nx/runtime-areas.json)
 // is true to the repository.
 //  - every tracked runtime file is in an area or host-proven (`node tools/nx/runtime-areas.mjs --check` says the same for one purpose);
@@ -5,21 +6,14 @@
 //  - every local file test-subset.mjs imports is a selection file or a named shared helper (selection-files.mjs), so the list cannot drift.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readTaskProjects } from './project-graph.mjs';
 import { checkComplete, danglingEntries, loadAreas } from './runtime-areas.mjs';
 import { SELECTION_FILES, SHARED_HELPERS, importClosure } from './selection-files.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-// The project graph the outer Nx run resolved, read from its cache (`.nx/workspace-data`): computing one here, inside a task,
-// waits on the workspace-data lock that run holds. A standalone run reads the graph the last Nx command left.
-const { readCachedProjectGraph } = createRequire(join(root, 'package.json'))('nx/src/project-graph/project-graph');
-const projects = Object.values(readCachedProjectGraph().nodes).map((n) => ({
-  name: n.name,
-  targets: Object.keys(n.data.targets ?? {}),
-  metadata: n.data.metadata,
-}));
+const projects = readTaskProjects(root);
 const areas = loadAreas();
 const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
   cwd: root,
