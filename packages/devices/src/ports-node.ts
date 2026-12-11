@@ -3,7 +3,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stockFirmware, type Registry } from './parse.ts';
-import { PORT_FILE, PortFileError, concernText, fileNamesOf, portFolder, portText as joined, type PortFiles } from './ports.ts';
+import {
+  PORT_FILE,
+  PortFileError,
+  concernText,
+  fileNamesOf,
+  portFolder,
+  portText as joined,
+  type PortFiles,
+} from './ports.ts';
 
 export * from './ports.ts';
 
@@ -64,7 +72,9 @@ export function acceptancePortFiles(registry: Registry, root: string = repoRoot,
     .flatMap((d) => {
       const version = stockFirmware(d)?.version;
       return version
-        ? portFilePaths(portFolder(d.id, version), join(root, 'ports')).map((p) => relative(root, p).split('\\').join('/'))
+        ? portFilePaths(portFolder(d.id, version), join(root, 'ports')).map((p) =>
+            relative(root, p).split('\\').join('/'),
+          )
         : [];
     });
 }
