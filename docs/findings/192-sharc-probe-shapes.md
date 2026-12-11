@@ -1,4 +1,4 @@
-# 191: SHARC probe shapes, cost per instruction shape
+# 192: SHARC probe shapes, cost per instruction shape
 
 `test/sharc-shapes` (`tests/fixtures/modules/sharc-shapes`, [SHARC shapes](../INSTRUMENTATION.md#sharc-shapes)) runs one instruction or
 loop shape per value of its PROBE parameter. This file holds what each shape costs on the rig and on the emulator, and what the SHARC
@@ -72,7 +72,7 @@ is not read here.
 ## Fast-tier report of the whole DSP (probe 13 window, the last of the run)
 
 DT2: 557 roots, 174 built, 366 refused, 17 untried. DN2: 812 roots, 208 built, 575 refused, 29 untried. Refusal reasons, DT2 / DN2 roots:
-`14a: normal-word address outside the plain range` 190 / 334; `chased entry retires few instructions` 89 / 193; `6b_shiftimm opcode
+`14a: normal-word address outside the plain range` 190 / 334 (before the fix of item 1); `chased entry retires few instructions` 89 / 193; `6b_shiftimm opcode
 0x19` 16 / 15; `20a` 12 / 1; `7d` 6 / 0; `2a_short: MR data move` 5 / 13; `2a_short: compute cu=2 opcode=0x40` 4 / 2; `5b_move register
 code 105 outside R/I/M` 4 / 2; `18a: MODE1 write with the bank model` 0 / 1. These counts are of the roots, not of the instructions they would cover.
 
@@ -84,14 +84,27 @@ Ranked by the instructions of a probe that leave the fast tier and by the roots 
 1. **Absolute `DM(addr)` accesses are refused at entry.** `abs` retires 92 of its 591 instructions per block in the kernel (16 %): the
    kernel stops at `p_abs+2` and `p_abs+16` every block and the 96-iteration loop runs in the block tier; the module's other abs roots
    (`p_abs+5`, `+8`, `+19`, `+25`, `+28`, `+31`, `+34`) and `cnt` +0 are refused with `normal-word address outside the plain range`;
-   190 (DT2) and 334 (DN2) stock roots are refused for the same reason. Decision: `lower/gen_forms.rs:13482` to `:13490`, in `g_14a`
-   (the generated lowering of the 32-bit-address load and store): the address `f1 << 16 | f0` is refused below
+   190 (DT2) and 334 (DN2) stock roots are refused for the same reason. Decision (before the fix; `g_14a` in `lower/gen_forms.rs`, the generated
+   lowering of the 32-bit-address load and store): the address `f1 << 16 | f0` is refused below
    `589824` (0x90000) and from `402653184` (0x18000000) up, and then below `950272` (0xE8000) or above `67108863` (0x3FFFFFF), so
    only 0xE8000 to 0x3FFFFFF passes there (the first entry of `NW_PLAIN`, `glue.rs:363`); the same checks repeat in the branches
    that follow (`:13509`, `:13537`). On the rig the
    module's data sits at byte 0x200a0000 (`place.ts` DATA_BASE), word 0x8028000, inside the window 0x8000000 to 0x8046000 that
    `addressing::normal_word_to_byte` maps (`tests.rs:1157`) and `NW_PLAIN` leaves out. Hypothesis [O]: the same holds on the emulator,
    so a mapped but ordinary address is refused only because the lowering scales plain addresses by 4.
+   **Fixed (branch `perf/sharc-fast-abs-address`) [D].** The hypothesis holds. An absolute normal-word access (14a, load or store) is resolved when it is
+   lowered: `Lower::g_abs_nw` gives the byte address `helper::map_address` gives (`addressing::normal_word_to_byte`, else the address itself), and the access
+   then takes the path of any constant address (`mem_xfer_w`: window or flat access, with the store bookkeeping), in the generated lowering
+   (`tools/sharc_dev/sharc_lowergen.py`, new trace op `absnw`) and the hand-written one (`form_14a`). A long word keeps the plain range for its first half (the core's second
+   half is one word on in a mapped space and four bytes on elsewhere, then mapped again by the access itself, so the second half of 0x3FFFFFC is
+   0x4000000, mapped to 0x60000000, as in the lowering: parity vectors at 0x3FFFFF8, 0x3FFFFFC and 0x4000000 pin it); the SIMD companion half of a single word does too. `CORE_FINGERPRINT` is unchanged (the
+   lowering generator is not among its sources). `sharc_cells` (A = main, B = branch binary, same core library, `--seconds 3,6`, runtime fixtures of
+   the toll agent): parity `=` (pcm, dsp, cf) in every cell; host insns B/A: DT2 runtime 0.977 (25.442 to 24.855 G/s), DN2 runtime 0.940 (25.947 to
+   24.383 G/s), DT2 stock 1.006, DN2 stock 1.0002. The runtime toll over the stock image (A/stock): DT2 +7.3 % to +4.8 %, DN2 +16.2 % to +9.2 %.
+   Refused stock roots with "outside the plain range" (probe-0 window, tier report): DT2 154 to 0, DN2 315 to 0. New probes 14 `abss` (short word) and
+   15 `absw` (three symbols of the data window) check on the rig. DT2 stock gains 0.6 % host insns **[D]**: per-root tier report (`sharc_cells --cov`, dt2-stock, 3 audio s): two newly built roots, 0x1c0b1e and 0x1c0b7b (their entry is a 14a, refused before), retire 2 insns per call and stop; the six or more chased roots that ran the code after them in the fast tier before (0x1c0b33 to 0x1c0bdc, 0.5 M insns) are not made now, so those insns run in the block tier (fast roots 108 to 81, fast insns 4.02 M to 3.51 M). **[O]** The per-probe fast share is not re-measured: `module:cost`
+   prints the tier split of the whole DSP only (the fast insns of the `abs` window exceed the idle window's by about 2.8 M on DT2, which fits most of the
+   extra 467 insns per block now being fast; the DN2 windows differ in length and give no clean delta).
 2. **A chased entry is dropped for good after 64 short calls.** After a stop the engine makes a root at the next pc (`add_chased`,
    `mod.rs:1309`); if its first 64 calls retire fewer than 3 instructions each it is refused: `mod.rs:1808` to `:1813`, with
    `CHASE_TRIAL` and `CHASE_MIN_INSNS` at `mod.rs:529` and `:530`. It hits `abs` (+22), `mr` (+15, +27), `call` (`h1+5`, `h2+0`,
@@ -117,7 +130,7 @@ Ranked by the instructions of a probe that leave the fast tier and by the roots 
    for a nonzero denormal operand (`float_alu.rs:8` to `:11` only documents it). Hypothesis [O]: the exit is correct but permanent for the
    root: a loop that keeps a denormal in a register never re-enters.
 6. **On DT2 the stock DSP is mostly block tier (91 to 94 %), on DN2 35 to 58 % fast.** Not a probe result, but the same refusals
-   (items 1 and 2) account for 190 + 89 of the 366 DT2 refusals. Site: as 1 and 2.
+   (items 1 and 2) accounted for 190 + 89 of the 366 DT2 refusals before the fix of item 1; after it only the 89 of item 2 remain. Site: as 1 and 2.
 
 Not a problem here: the plain float loops (`mac`, `imm`, `cnt`, `br`, `brd`, `simd`, `alu`, `cond`) retire 96 to 99 % of their row in
 the fast tier; delayed and non-delayed branch loops and SIMD cost nothing extra.
