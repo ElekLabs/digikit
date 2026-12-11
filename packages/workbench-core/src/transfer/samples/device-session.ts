@@ -20,6 +20,7 @@ import {
 } from '@digi/dk-session/samples';
 import { chooseBulk, type BulkChoice } from '@digi/dk-session/bulk-select';
 import type { BulkLink } from '@digi/dk-session/bulk';
+import type { LogLevel } from '@digi/workbench-core/log-level.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { errorLine, isCancelled } from '@digi/workbench-core/modules/backend.ts';
 import type { ConnectionApp } from '@digi/workbench-core/transfer/connection-state.ts';
@@ -27,7 +28,6 @@ import { usageOf, type StoreUsage } from '@digi/workbench-core/target-ops/store.
 import type { TransferBulk } from '@digi/workbench-core/transfer/env.ts';
 import type { LinkState } from '@digi/workbench-core/transfer/link-core.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import type { LogWriter } from '../log';
 
 export interface SampleDevice {
   name: string;
@@ -49,6 +49,8 @@ interface SessionCache extends SampleDevice {
   bulk?: BulkChoice;
   wrongMode?: boolean;
   reason?: string;
+  /** The last bulk choice had no candidate at all and the app can ask the browser for one (`TransferBulk.requestAccess`). */
+  needsAccess?: boolean;
   logged?: string;
 }
 
@@ -63,11 +65,16 @@ export interface SampleDeviceContext {
 
 export type SampleConnection = Pick<ConnectionApp, 'asked' | 'noteConnection'>;
 
+/** The part of the app log these sessions write to. */
+export interface SampleLogWriter {
+  logEvent(source: 'transfer', level: LogLevel, text: string, detail?: string): void;
+}
+
 interface Dependencies {
   sampleWasm(): Promise<ArrayBuffer>;
   connection: () => SampleConnection;
   bulk: () => TransferBulk | undefined;
-  writer: Pick<LogWriter, 'logEvent'>;
+  writer: SampleLogWriter;
 }
 
 export interface SampleDeviceSession {
@@ -193,6 +200,14 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
       if (cache.bulk || !useBulk) return;
       const env = bulk();
       let choiceNote: string | undefined;
+      let listed = 0;
+      const counted =
+        <T>(list: () => Promise<T[]>) =>
+        async () => {
+          const found = await list();
+          listed += found.length;
+          return found;
+        };
       if (env && binding.target.kind !== 'none') {
         const choosing: Promise<void> = chooseBulk(
           {
@@ -200,14 +215,14 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
             usbFastReplies: s.usbFastReplies && request(s.usbFastReplies.bind(s)),
           },
           {
-            candidates: request(env.candidates.bind(env)),
+            candidates: request(counted(env.candidates.bind(env))),
             open: (id) =>
               checkedLink(
                 () => env.open(id),
                 () => choosing,
                 cache.generation,
               ),
-            outOnlyCandidates: env.outOnlyCandidates && request(env.outOnlyCandidates.bind(env)),
+            outOnlyCandidates: env.outOnlyCandidates && request(counted(env.outOnlyCandidates.bind(env))),
             openOutOnly:
               env.openOutOnly &&
               ((id, poll) =>
@@ -229,6 +244,7 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
       }
       cache.reason =
         choiceNote && !NOT_LOADED.test(choiceNote) ? choiceNote.replace(/^USB bulk link not used: /, '') : undefined;
+      cache.needsAccess = !!env?.requestAccess && !cache.bulk && listed === 0 && !choiceNote;
       cache.wrongMode =
         !cache.bulk && binding.target.kind === 'midi' ? await checked(() => s.usbFastWrongMode()) : false;
     }
@@ -238,6 +254,7 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
       if (link === 'bulk') return { state: 'bulk' };
       if (cache.failure?.usbFast) return { state: 'sysex', failure: cache.failure.usbFast };
       if (cache.wrongMode) return { state: 'sysex', wrongMode: true };
+      if (cache.needsAccess) return { state: 'sysex', needsAccess: true };
       return cache.reason ? { state: 'sysex', reason: cache.reason } : { state: 'sysex' };
     }
 
