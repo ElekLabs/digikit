@@ -89,9 +89,11 @@ const recentRuns = (rs, lastRuns) =>
     ),
   ].slice(-lastRuns);
 
-// Every test record of the judged runs declared sharc (a file now on link or zero is not listed).
-const declaredSharc = (rs, runs) => {
-  const recent = rs.filter((r) => runs.includes(r.run));
+// The passed test records of the judged runs: a test that failed may have stopped before it touched the DSP.
+const passedRecent = (rs, runs) => rs.filter((r) => runs.includes(r.run) && r.state === 'passed');
+
+// Every judged record declared sharc (a file now on link or zero is not listed).
+const declaredSharc = (recent) => {
   return recent.length > 0 && recent.every((r) => r.dspMode === 'sharc');
 };
 
@@ -101,9 +103,9 @@ export const unusedDsp = (records, lastRuns = 3) => {
     const rs = all.filter((r) => isTest(r));
     const runs = recentRuns(all, lastRuns);
     if (runs.length < lastRuns) continue;
-    if (!declaredSharc(rs, runs)) continue;
+    const recent = passedRecent(rs, runs);
+    if (!declaredSharc(recent)) continue;
     if (all.some((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run))) continue;
-    const recent = rs.filter((r) => runs.includes(r.run));
     if (recent.every((r) => !r.dsp?.used)) out.push({ file, runs: runs.length, tests: recent.length });
   }
   return out.sort((a, b) => b.tests - a.tests);
@@ -116,9 +118,10 @@ export const hookDspFiles = (records, lastRuns = 3) => {
   for (const [file, all] of group(records, (r) => r.file)) {
     const rs = all.filter((r) => isTest(r));
     const runs = recentRuns(all, lastRuns);
-    if (!declaredSharc(rs, runs)) continue;
+    const recent = passedRecent(rs, runs);
+    if (!declaredSharc(recent)) continue;
     const hook = all.filter((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run));
-    if (hook.length > 0 && !rs.some((r) => runs.includes(r.run) && r.dsp?.used))
+    if (hook.length > 0 && !recent.some((r) => r.dsp?.used))
       out.push({
         file,
         runs: new Set(hook.map((r) => r.run)).size,
