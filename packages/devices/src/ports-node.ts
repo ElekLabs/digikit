@@ -56,11 +56,11 @@ export function portConcern(id: string, concern: string, optional = false, dir?:
 
 /**
  * The files of the ports the acceptance tests read, as repository-relative paths: for each device with `[acceptance]`, the port of its acceptance
- * firmware (`<device>-<version>`). The card cache hashes exactly these, and so can an Nx key; no other list of them exists.
+ * firmware (`<device>-<version>`); with `device`, only that device's. The card cache hashes exactly these, and so can an Nx key; no other list of them exists.
  */
-export function acceptancePortFiles(registry: Registry, root: string = repoRoot): string[] {
+export function acceptancePortFiles(registry: Registry, root: string = repoRoot, device?: string): string[] {
   return registry.devices
-    .filter((d) => d.acceptance)
+    .filter((d) => d.acceptance && (device === undefined || d.id === device))
     .flatMap((d) => {
       const version = stockFirmware(d)?.version;
       return version

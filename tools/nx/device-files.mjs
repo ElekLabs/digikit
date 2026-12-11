@@ -97,6 +97,11 @@ export const otherFiles = (short, workspaceRoot = root) =>
   devices(workspaceRoot)
     .filter((d) => d.short !== short)
     .flatMap(globsOf);
+/** Globs of the port folders of every device except `short` (`ports/<short>-<firmware>/`, every firmware of the device, patch ports included). */
+export const otherPortGlobs = (short, workspaceRoot = root) =>
+  devices(workspaceRoot)
+    .filter((d) => d.short !== short)
+    .map((d) => `ports/${d.short}-*/**/*`);
 /** Globs of the files of the devices without a cell: no device test runs on them. */
 export const nonCellGlobs = (workspaceRoot = root) =>
   devices(workspaceRoot)

@@ -70,8 +70,8 @@ function canonical(value: unknown): string {
   });
 }
 
-/** Card cache inputs include the plusdrive binary, the system package, device data and firmware port data. */
-function toolIdentity(): { plusdrive: string; systemPackage: string; profiles: Record<string, string> } {
+/** Card cache inputs include the plusdrive binary, the system package, device data and the firmware port data of the card's own device. */
+function toolIdentity(device: Device): { plusdrive: string; systemPackage: string; profiles: Record<string, string> } {
   const profiles: Record<string, string> = {};
   const root = repoRoot();
   const files = [
@@ -80,7 +80,7 @@ function toolIdentity(): { plusdrive: string; systemPackage: string; profiles: R
       .filter((n) => n.endsWith('.toml'))
       .sort()
       .map((n) => `devices/${n}`),
-    ...acceptancePortFiles(loadDevices(path.join(root, 'devices')), root),
+    ...acceptancePortFiles(loadDevices(path.join(root, 'devices')), root, device),
   ];
   for (const name of files) profiles[name] = fileSha(path.join(root, name));
   // the package every card carries: a changed package re-keys every card, so no snapshot of the old one is found
@@ -137,7 +137,7 @@ let builderHash: string | undefined;
 export function cardKey(device: Device, spec: unknown): string {
   builderHash ??= sourcesHash(path.dirname(fileURLToPath(import.meta.url)), BUILDER_SOURCES);
   return createHash('sha256')
-    .update(canonical({ format: FORMAT, device, spec, tools: toolIdentity(), builders: builderHash }))
+    .update(canonical({ format: FORMAT, device, spec, tools: toolIdentity(device), builders: builderHash }))
     .digest('hex')
     .slice(0, 32);
 }
