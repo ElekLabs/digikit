@@ -1,3 +1,4 @@
+// Run it through its Nx task (`pnpm nx:pilot run workspace:port-users`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 // Check (the `port-users` target, a `lint` input, wired like check-areas.mjs): every entry of ports/fw is named by something.
 //  - an entry that is wide (no object, manifest or file names it, or a file no project owns does: isWide) is a candidate to declare or delete: tools/nx/port-uses.baseline.json lists the
 //    ones known today; the check fails on a new one and on a listed one that is now used or gone (`--write` regenerates the baseline);
@@ -8,12 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { indexAt, usesSource } from './port-uses-scan.mjs';
 import { declarations, isWide, writtenUsers } from './port-uses.mjs';
-import { loadProjects } from './test-subset.mjs';
+import { readTaskProjects } from './project-graph.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const baselineFile = join(root, 'tools/nx/port-uses.baseline.json');
 const source = usesSource(root, undefined);
-const index = indexAt(root, undefined, loadProjects(root), source);
+const index = indexAt(root, undefined, readTaskProjects(root), source);
 const unsourced = [...index]
   .filter(([, e]) => isWide(e))
   .map(([name]) => name)
