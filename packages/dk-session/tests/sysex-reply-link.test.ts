@@ -1,6 +1,6 @@
 // The OUT-only bulk link (USB AUDIO/MIDI): replies come from the SysEx 'R' poll in batches, with empty polls between, and chooseBulk takes the OUT-only
 // candidate whose INFO carries the nonce.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { BulkSession, SysExReplyLink, bulkReply, chooseBulk, parseBulkRequest, type BulkOpener } from '../src/index.ts';
 import { BULK_CMD, BULK_NONCE_LEN } from '../src/gen_bulk.ts';
 
@@ -24,20 +24,56 @@ describe('SysExReplyLink', () => {
   });
 });
 
-describe('SysExReplyLink clock', () => {
-  test('the timeout runs on the injected clock, not on wall time', async () => {
-    let ms = 0;
-    const link = new SysExReplyLink(
-      async () => {},
-      async () => {
-        ms += 400; // each empty poll is 400 emulated ms
-        return new Uint8Array();
+describe('bulk deadlines on a link clock', () => {
+  /** A clock that reads `ms` and moves only when `pause` does (a stepped emulator), whatever the wall clock says. */
+  const steppedFake = (onPause?: () => void) => {
+    const c = {
+      ms: 0,
+      now: async () => c.ms,
+      pause: async (n: number) => {
+        c.ms += n;
+        onPause?.();
       },
-      undefined,
-      () => ms,
-    );
-    expect(await link.recv(1000)).toBeNull();
-    expect(ms, 'it polled until 1000 emulated ms had passed').toBe(1200);
+    };
+    return c;
+  };
+  const silent = async () => new Uint8Array();
+
+  test('a reply deadline expires in clock time: the wall time that passes does not shorten it', async () => {
+    vi.useFakeTimers();
+    try {
+      const clock = steppedFake();
+      // the wall clock jumps an hour on every poll; the emulated one moves 1 ms a pause
+      const link = new SysExReplyLink(
+        async () => {},
+        async () => (vi.setSystemTime(Date.now() + 3_600_000), new Uint8Array()),
+        undefined,
+        clock,
+      );
+      const err = await new BulkSession(link, { timeoutMs: 500, resyncMs: 5 }).info().catch((e) => e);
+      expect(err.kind).toBe('timeout');
+      expect(clock.ms, 'it waited the whole 500 emulated ms').toBeGreaterThanOrEqual(500);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a clock that stops moving ends the wait with a clear error instead of looping', async () => {
+    vi.useFakeTimers();
+    try {
+      const clock = { now: async () => 7, pause: async () => vi.setSystemTime(Date.now() + 30_000) };
+      const link = new SysExReplyLink(async () => {}, silent, undefined, clock);
+      await expect(link.recv(1000)).rejects.toThrow(/emulator made no progress/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('without a clock the wall clock times the wait', async () => {
+    const link = new SysExReplyLink(async () => {}, silent);
+    const t = Date.now();
+    expect(await link.recv(20)).toBeNull();
+    expect(Date.now() - t).toBeGreaterThanOrEqual(15);
   });
 });
 

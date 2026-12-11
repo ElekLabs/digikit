@@ -1,6 +1,7 @@
 // The emulator's bulk link: a candidate only while the guest's USB MIDI port entry is taken over by the adapter, the bus reset once per boot of the guest, the
 // zero-length packet as its own transfer, and whole frames out of the capture.
 import { describe, expect, test } from 'vitest';
+import { INSNS_PER_MS } from '../src/emu-clock.ts';
 import { EmuBulkLink, EmuOutOnlyLink, bulkReply, bulkRequest, usbPortAddresses } from '../src/index.ts';
 import { BULK_CMD } from '../src/gen_bulk.ts';
 
@@ -9,17 +10,18 @@ const TABLE = 0x4029ef80;
 const PORTS = { portTablePointer: 0x40001230, stockConnect: 0x40004560 };
 const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
-/** A control daemon that knows the port table, the capture and a boot counter. */
+/** A control daemon that knows the port table, the capture and a boot counter; its emulated clock moves 1 ms per `status`. */
 function fakeDaemon(connect: number, epoch = { n: 1 }) {
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   const out: string[] = [];
+  let elapsed = 0;
   const call = async <T>(method: string, params: Record<string, unknown> = {}): Promise<T> => {
     calls.push({ method, params });
     if (method === 'mem.cf.peek') {
       const addr = params.addr as number;
       return { value: addr === PORTS.portTablePointer ? TABLE : addr === TABLE + 2 * 0x28 ? connect : null } as T;
     }
-    if (method === 'status') return { epoch: epoch.n } as T;
+    if (method === 'status') return { epoch: epoch.n, elapsed: (elapsed += INSNS_PER_MS) } as T;
     if (method === 'usb.bulk.out') return { hex: out.shift() ?? '' } as T;
     return {} as T;
   };
