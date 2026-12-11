@@ -61,7 +61,12 @@ describe('bulk deadlines on a link clock', () => {
   test('a clock that stops moving ends the wait with a clear error instead of looping', async () => {
     vi.useFakeTimers();
     try {
-      const clock = { now: async () => 7, pause: async () => vi.setSystemTime(Date.now() + 30_000) };
+      const clock = {
+        now: async () => 7,
+        pause: async () => {
+          vi.setSystemTime(Date.now() + 30_000);
+        },
+      };
       const link = new SysExReplyLink(async () => {}, silent, undefined, clock);
       await expect(link.recv(1000)).rejects.toThrow(/emulator made no progress/);
     } finally {
