@@ -9,7 +9,8 @@ import { repoRoot } from './firmware-inputs.ts';
 export const PATCHKIT_WASM = 'apps/web/public/patchkit.wasm';
 
 let reader: DkNeeds | undefined;
-const headers = (): DkNeeds => {
+/** The decoder as the workbench engine's `HeaderReader` (loaded once; the wasm is read on first use). */
+export const nodeHeaderReader = (): DkNeeds => {
   if (reader) return reader;
   const file = path.join(repoRoot(), PATCHKIT_WASM);
   if (!fs.existsSync(file)) throw new Error(`missing ${file}: run nx run patchkit:wasm`);
@@ -19,7 +20,7 @@ const headers = (): DkNeeds => {
 /** The group of a packed .dkm, which names the folder under `modules/` of its store path: the decoder's `group`; bytes that are not a file of the format are Tools. */
 // Bytes shorter than a header are no package (a unit test's stand-in): Tools, without loading the decoder, so tests that never build patchkit.wasm (CI) don't need it.
 const groupOfPacked = (bytes: Uint8Array): Group =>
-  bytes.length < HEADER_BYTES ? 'Tools' : (headers().header(bytes)?.group ?? 'Tools');
+  bytes.length < HEADER_BYTES ? 'Tools' : (nodeHeaderReader().header(bytes)?.group ?? 'Tools');
 
 /**
  * The store path of a packed module: `modules/<kind>/<author>-<name>.dkm`, the rule of Transfer (`modulePath`), the kind from the records of the file's bytes.

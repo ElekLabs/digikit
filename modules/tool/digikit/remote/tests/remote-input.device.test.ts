@@ -1,4 +1,4 @@
-import { emulatorClock, remoteInput, waitClock } from '@digi/test-support';
+import { deviceKeys, Input, emulatorClock, waitClock } from '@digi/test-support';
 import { SERVICE_CMD } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
@@ -23,7 +23,7 @@ async function expectRemoteKeys(runtime: TestRuntime): Promise<void> {
     let shots = 0;
     const shot = (name: string) => captureRemoteOled(session, `${String(++shots).padStart(2, '0')}-${name}`);
     // every key is a remote KEY request; the OLED capture follows each (the captures stay an artifact, not a wait)
-    const ui = runtime.ui.with(remoteInput(dk, runtime.clock, session.options.device));
+    const ui = runtime.ui.with(Input.remote(dk, runtime.clock, deviceKeys(session.options.device)));
     const rt = { ...runtime, ui };
     await shot('start');
     const o = { holdMs: 300, gapMs: 1200 };

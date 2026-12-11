@@ -202,6 +202,8 @@ fn the_firmware_aliases_of_the_assembler_are_the_externs_of_the_module() {
         include_str!("../src/hooks-click.s"),
         include_str!("../src/hooks-dt2.s"),
         include_str!("../src/hooks-dn2.s"),
+        include_str!("../src/hooks-glyph.s"),
+        include_str!("../src/hooks-glyph-multi.s"),
     ]
     .concat();
     let code: String = all

@@ -670,7 +670,7 @@ node tools/devtools/wb.mjs profile report out/try/synthetic.profile.json --map o
 # run synthetic-1 target dn2 clock emu.cf.insn (insn)
 # metrics:
 #   path.run_fast.instructions         812345 insn
-#   host.cpu                           N/A (the device has no host CPU)
+#   host.dsp.cpu                       N/A (the device has no host CPU)
 # pc cf by function (top 5; 3 rows, total 175):
 #              160  91.4%  init
 #               15   8.6%  0x40000000
@@ -901,7 +901,7 @@ Emulator, calibration case <id>, 3 captures
     root ADDR built: N calls, N insns, handed back: req N, window N
       declined (Nx): <entry requirement>
       exit at ADDR <kind>: Nx, N insns before it
-  host cost: not measured (needs the DSP-thread host instruction counter in the daemon status)
+  host.dsp per audio second (S s): cpu N ns, cycles N, insns N
   note: ...
 ```
 
@@ -914,9 +914,9 @@ What each number is:
 - **Credited by address**: `sharc.profile` counts per pc in the capture window, credited to the module by the load table read from the running image (`dsp_base`) and the module's address map from `patchkit pack --addrmap`.
 - **Tiers** (instruction counts): `sharc.profile` gives `counted` (fast, block, interpreted) and `engine_tiers` for the whole DSP; its per-pc rows carry no tier, so the module has no tier split of its own, only its share of the counted instructions.
 - **Fast-tier report** (`tier`, the `emu.sharc.tier*` series, [Annotation series](#profiles)): `sharc.tier_report` of the capture window, for the whole DSP (the stock firmware's roots included; a root of the module is the one whose pc the module's address map or the credited functions name). The calibration run clears the decline and exit counters when the window opens and reads them when it closes, so `declined_*`, the decline reasons and the exits are the window's, while `calls` and `insns` are since the daemon started. Read it per root: `built` with few `insns` for many `calls`, or many `declined_*`, means the tier took the root but handed calls back; the line under it gives the entry requirement that failed (`req`) or `window`/`budget` limits; each `exit at` is a pc where the native kernel left the region (`stop`, a guard, or the mnemonic of the instruction) with its count and the instructions it retired first, the place to look when a loop runs mostly in the interpreter. A `refused` root has no kernel at all; the refusals print grouped by reason, commonest first, with a few roots each (the series in `module-cost.json` has every root). `<case>-<n>.emu.window.json` keeps the daemon's answer as `tier`; a producer without a fast tier (a device, an emulator with the tier off) gives no series and the metric `emu.sharc.tier` with its `na_reason`, which a reader treats as an extra, never as required.
-- **Host cost**: not measured in this version. The daemon status reports no DSP-thread host instruction count (`dsp_thread_insns_per_audio_s` exists in `coupled-run` only), and host time under `sharc.profile` is inflated by its per-pc counting, so it says nothing about the module. It needs that counter in the daemon status.
+- **Host cost**: what the emulator's host spent on the DSP thread, per emulated audio second, over the first capture: the metrics `host.dsp.cpu` (ns), `host.dsp.cycles`, `host.dsp.insns` and `audio.seconds` of the profile (`hostMetrics` in `profile-artifact.ts`), from the `host` of `sharc.profile` ([CONTROL.md](CONTROL.md)). The counters are `dsp_thread_insns_per_audio_s` of `coupled-run`, but this window runs with `sharc.profile` counting per pc, so the rate is above the unprofiled one (compare only with a profiled number); cycles and instructions exist on macOS only (N/A elsewhere; a counter the daemon sends as null is N/A, a 0 is a value). On a device all four are N/A (no host): `buildProfile` adds them to a `dev-` run with no SHARC part.
 
-Missing for later: the DSP-thread host instruction counter in the daemon status (the host cost), a tier tag per pc row in `sharc.profile`, several voices, FX routing and verdicts.
+Missing for later: a tier tag per pc row in `sharc.profile`, several voices, FX routing and verdicts.
 
 ## SHARC shapes
 

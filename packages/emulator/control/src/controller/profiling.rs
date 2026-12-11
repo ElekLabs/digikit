@@ -6,8 +6,8 @@ use super::*;
 /// again. `*_restarts` counts how many times a new runtime re-armed each profile since the last explicit `enable` of that profile: the
 /// counters of a read restarted that many times.
 pub(super) struct Profiling {
-    /// DSP blocks, instructions and idle-skipped instructions the worker had counted when `sharc.profile` started counting.
-    sharc_base: (u64, u64, u64),
+    /// DSP blocks, instructions, idle-skipped instructions and host cost the worker had counted when `sharc.profile` started counting.
+    sharc_base: crate::sharc_profile::SharcBase,
     #[cfg(feature = "cf-profile")]
     cf_wanted: bool,
     #[cfg(feature = "cf-profile")]
@@ -25,7 +25,7 @@ pub(super) struct Profiling {
 impl Profiling {
     pub(super) fn new() -> Self {
         Self {
-            sharc_base: (0, 0, 0),
+            sharc_base: Default::default(),
             #[cfg(feature = "cf-profile")]
             cf_wanted: false,
             #[cfg(feature = "cf-profile")]
@@ -42,11 +42,11 @@ impl Profiling {
     }
 
     #[cfg(feature = "sharc-profile")]
-    pub(super) fn sharc_base(&self) -> (u64, u64, u64) {
+    pub(super) fn sharc_base(&self) -> crate::sharc_profile::SharcBase {
         self.sharc_base
     }
 
-    pub(super) fn set_sharc_base(&mut self, base: (u64, u64, u64)) {
+    pub(super) fn set_sharc_base(&mut self, base: crate::sharc_profile::SharcBase) {
         self.sharc_base = base;
     }
 
@@ -125,7 +125,7 @@ impl engine::RuntimeArming for ProfileArming {
     )]
     fn arm(&self, runtime: &mut Runtime) {
         let mut profiling = self.0.lock().expect("profiling");
-        profiling.set_sharc_base((0, 0, 0));
+        profiling.set_sharc_base(Default::default());
         #[cfg(feature = "cf-profile")]
         if profiling.cf_wanted() {
             runtime.set_cf_profile(true);

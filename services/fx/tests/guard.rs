@@ -127,9 +127,7 @@ fn a_row_switched_off_logs_once_and_a_cleared_word_logs_nothing() {
 fn the_machines_words_of_the_block_are_not_the_effect_guards() {
     let (_rows, core, mut fx) = core();
     let mut w = [0u32; DIAG_WORDS];
-    for i in 14..24 {
-        w[i] = 0x1234_5678;
-    }
+    w[14..24].fill(0x1234_5678);
     diag(&mut fx, &core, &w);
     assert!(logs(&core).is_empty());
 }

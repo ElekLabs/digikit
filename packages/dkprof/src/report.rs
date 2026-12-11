@@ -779,7 +779,7 @@ mod tests {
         let mut p = profile(vec![]);
         p.metrics = vec![
             Metric::value("path.run_fast.instructions", 1234.0, "insn"),
-            Metric::na("host.cpu", "ns", "the device has no host CPU"),
+            Metric::na("host.dsp.cpu", "ns", "the device has no host CPU"),
         ];
         let text = crate::report::text(&build(&p, &[], &LoadTable::default(), 5).unwrap(), 5);
         assert!(text.contains("1234 insn"), "{text}");

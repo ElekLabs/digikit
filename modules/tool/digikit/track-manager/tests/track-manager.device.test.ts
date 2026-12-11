@@ -1,4 +1,4 @@
-import { emulatorRead, panelInput, pollUntil, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { deviceKeys, Input, emulatorRead, MS, pollUntil, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -111,7 +111,7 @@ cardRigs('track manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => (
   test('TRK+YES opens the hint while held, releasing removes it, and a trig key under TRK still selects its track', async () => {
     const { rt, events } = await boot(h, 'track-manager-hint');
     const fw = firmware(rt, h.device);
-    const input = panelInput(rt.session, rt.clock);
+    const input = Input.panel(rt.session.client, rt.clock, deviceKeys(h.device), { instrPerMs: MS });
 
     // TRK pushes the stock track selection: wait until the top view has changed, then that is the view the overlay goes over
     const main = await fw.top();
