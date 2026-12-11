@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { coreLibEnv, repoRoot, type Device } from '../index.ts';
-import type { EmulatorDsp } from '../emulator/dsp-mode.ts';
+import type { DspMode } from '../session.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
 
 /** What one `dk:dev` call asks for on one device. */
@@ -38,7 +38,7 @@ export function slugOf(request: Pick<DevRequest, 'target' | 'store' | 'trace'>):
  * The run directory of a request: `run-devreload-<device>-<slug>-<dsp>-b<key>`. The directory holds the kept daemon, which is reused only by the same daemon
  * binary and core library (the key): another build gets its own directory, and a daemon of an older build stays where it is and is never reloaded.
  */
-export function runDirName(request: DevRequest, dsp: EmulatorDsp, key: string): string {
+export function runDirName(request: DevRequest, dsp: DspMode, key: string): string {
   return `run-devreload-${request.device}-${slugOf(request)}-${dsp}${key ? `-b${key}` : ''}`;
 }
 

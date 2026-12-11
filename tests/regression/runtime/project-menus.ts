@@ -84,6 +84,22 @@ export async function savePanelProject(
   rt: Rt,
   { events, from = 0 }: ProjectFlow = {},
 ): Promise<RuntimeEvent | undefined> {
+  // The stock save copies the 14.5 MB project on the main loop: about 3.2 s of emulated time without a heartbeat (measured, memcpy), over the default stall threshold. The action that causes the stall allows it, for the save only.
+  const { session } = rt;
+  const stall = session.options.stallMs ?? 1000;
+  if (stall === 0 || stall >= SAVE_STALL_MS) return saveProject(rt, { events, from });
+  await session.client.watchdogConfig(SAVE_STALL_MS);
+  try {
+    return await saveProject(rt, { events, from });
+  } finally {
+    await session.client.watchdogConfig(stall);
+  }
+}
+
+/** The emulated main-loop stall the stock project save may show (3.2 s measured, with margin). */
+const SAVE_STALL_MS = 4000;
+
+async function saveProject(rt: Rt, { events, from = 0 }: ProjectFlow): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
   const open = await rt.ui.stack(); // the stack the dialog returns to (viewlog: the save dialog is not deeper than the menu it was opened from, so a stack taken after the menu keys ends the wait early)
   await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });

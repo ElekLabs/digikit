@@ -1,4 +1,5 @@
-import type { EmulatorDsp } from '../emulator/dsp-mode.ts';
+import type { DspMode } from '../session.ts';
+import type { ArenaFigures } from './arena.ts';
 import type { DevReloadReport } from './emu.ts';
 import type { ReloadOutcome } from './reload.ts';
 import type { ObservedStep } from './steps.ts';
@@ -6,7 +7,7 @@ import type { ObservedStep } from './steps.ts';
 /** What one device of a call did and saw: the `--json` output, and the source of the text. */
 export interface DeviceReport {
   device: string;
-  dsp: EmulatorDsp;
+  dsp: DspMode;
   target: string;
   runDir: string;
   /** How the screen the key script started from was reached. */
@@ -22,6 +23,8 @@ export interface DeviceReport {
   rebuilt: string[];
   startedDaemon: boolean;
   seconds: { build: number; card: number; start: number; reload: number; steps: number; total: number };
+  /** The module and service arena after the load, in bytes; absent when the runtime does not report pools. */
+  arena?: ArenaFigures;
   /** What the firmware showed after each step. */
   steps: ObservedStep[];
   /** Where `shot` steps wrote their PNGs. */
@@ -54,6 +57,7 @@ export function describe(r: DeviceReport): string {
     `${r.device}: DSP ${r.dsp} (auto); ${r.path}${pathDetail(r)}`,
     `    rebuilt ${r.rebuilt.join(', ') || 'nothing'}; daemon ${r.startedDaemon ? 'started' : 'kept'}; build ${s1(t.build)} s, card ${s1(t.card)} s, start ${s1(t.start)} s, reload ${s1(t.reload)} s, steps ${s1(t.steps)} s, total ${s1(t.total)} s`,
   ];
+  if (r.arena) lines.push(`    arena ${r.arena.free} of ${r.arena.total} bytes free, largest block ${r.arena.largest}`);
   const shots = r.steps.filter((s) => s.shot);
   if (shots.length) lines.push(`    frames ${r.out}/ (${shots.map((s) => s.shot!.split('/').pop()).join(', ')})`);
   return lines.join('\n');
