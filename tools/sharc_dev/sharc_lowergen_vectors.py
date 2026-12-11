@@ -120,13 +120,7 @@ def boundary_14a() -> list[int]:
     for addr in (0x3FFFFF8, 0x3FFFFFC, 0x4000000):
         for d in (0, 1):
             for ureg in (0, 2):
-                out.append(
-                    0x100000000000
-                    | (1 << 39)
-                    | (d << 40)
-                    | (ureg << 32)
-                    | addr
-                )
+                out.append(0x100000000000 | (1 << 39) | (d << 40) | (ureg << 32) | addr)
     return out
 
 
