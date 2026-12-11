@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.10.0"
+version = "0.11.0"
 name = "machines service"
 category = "core"
 role = "service"
@@ -131,17 +131,12 @@ name = "cf.page.hook.source_code"
 entry = "mf_code_hook"
 devices = ["dt2", "dn2"]
 
-# The knob call of the stock cell paint (finding 189): a parameter with a glyph draws it in place of the stock knob. The stock paint on all three devices; the Digitone II's
-# multi-source page has a paint of its own with the same call.
-[[hook]]
-name = "cf.page.hook.knob_draw"
-entry = "mf_glyph_a4"
+# The knob method of the Sound class (finding 189): the vtable word of `ParameterSet` slot 24 takes the address of the service's method, which draws a glyph for the codes of its own parameters and
+# calls the stock function for every other code. A patch of four bytes (`dk_service_declare_patch` in `init`, the stock word back before `stop`): the class that the machine parameters reach covers the stock paint
+# and the Digitone II's multi-source page alike.
+[[patch]]
+name = "cf.page.hook.sound_param_set.knob"
 devices = ["dt2", "dn2", "st"]
-
-[[hook]]
-name = "cf.page.hook.knob_draw_multi"
-entry = "mf_glyph_a5"
-devices = ["dn2"]
 
 [[hook]]
 name = "cf.page.hook.source_key"
@@ -243,8 +238,6 @@ mf_stock_draw = "hook.cf.page.hook.source_draw.stock"
 mf_ret_draw = "hook.cf.page.hook.source_draw.ret"
 mf_ret_code = "hook.cf.page.hook.source_code.ret"
 mf_ret_turn = "hook.cf.page.hook.source_turn.ret"
-mf_x_gl_a4 = "hook.cf.page.hook.knob_draw.exit"
-mf_x_gl_a5 = "hook.cf.page.hook.knob_draw_multi.exit"
 mf_x_c5_ne = "hook.cf.machine.hook.clone.5.exit.1"
 mf_x_c5_eq = "hook.cf.machine.hook.clone.5.exit.2"
 mf_x_typearg = "hook.cf.machine.hook.param_code.args.exit.1"
@@ -276,7 +269,6 @@ place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
 
-# The peer file takes the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook, and the knob call of the cell paint (hooks-glyph.s): this object has its own aliases.
+# The peer file takes the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
 [object.externs]
 mf_ret_turn = "hook.cf.page.hook.source_turn.ret"
-mf_x_gl_a4 = "hook.cf.page.hook.knob_draw.exit"

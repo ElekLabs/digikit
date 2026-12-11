@@ -1733,11 +1733,11 @@ fn of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_t
     }
 }
 
-/// The real packed `fx` and `machines` service files and an effect module: `fx` needs `machines` (it registers its glyphs through the machines export), so the take-down of `machines`
-/// takes `fx` and the effect down first, in that order and never `machines` alone, and the live job refuses to unload either service file by itself (a service is reloaded with its
+/// The real packed service files and an effect module: the effect needs `fx` and `fx` needs no other service (it draws its knob glyphs by a patch of its own class, finding 189), so the
+/// boot plans `fx` and not `machines`, the take-down of `fx` takes the effect down first, and the live job refuses to unload the service file by itself (a service is reloaded with its
 /// consumers).
 #[test]
-fn unloading_machines_takes_fx_and_its_effect_down_first_and_the_live_job_refuses_the_service_alone(
+fn an_effect_plans_fx_alone_unloading_fx_takes_the_effect_down_first_and_the_live_job_refuses_the_service_alone(
 ) {
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
@@ -1750,30 +1750,31 @@ fn unloading_machines_takes_fx_and_its_effect_down_first_and_the_live_job_refuse
             let rec = boot_record(&[FX_GAIN.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
-            let of = |name: &[u8]| {
-                PackageId(
-                    ((0..plan.np)
-                        .find(|j| l.found.path(*j) == name)
-                        .expect("the service file is found")
-                        + PROVIDER_BASE) as u8,
-                )
-            };
-            let (fx, machines) = (of(b"services/fx.dks"), of(b"services/machines.dks"));
-            let m = rt.manager().unwrap();
+            let at_path = |name: &[u8]| (0..plan.np).find(|j| l.found.path(*j) == name);
             assert!(
-                [id(0), fx, machines].iter().all(|p| m.live().contains(*p)),
-                "{}: the boot brought the effect and both services up",
+                at_path(b"services/machines.dks").is_none(),
+                "{}: the effect does not plan machines",
                 dev.name
             );
-            let order = m.graph().take_down_order(machines, m.live());
+            let fx = PackageId(
+                (at_path(b"services/fx.dks").expect("the service file is found") + PROVIDER_BASE)
+                    as u8,
+            );
+            let m = rt.manager().unwrap();
+            assert!(
+                [id(0), fx].iter().all(|p| m.live().contains(*p)),
+                "{}: the boot brought the effect and fx up",
+                dev.name
+            );
+            let order = m.graph().take_down_order(fx, m.live());
             let at = |p: PackageId| order.as_slice().iter().position(|q| *q == p);
             assert!(
-                at(id(0)) < at(fx) && at(fx) < at(machines) && at(machines).is_some(),
-                "{}: the effect, then fx, then machines: {:?}",
+                at(id(0)) < at(fx) && at(fx).is_some(),
+                "{}: the effect, then fx: {:?}",
                 dev.name,
                 order.as_slice()
             );
-            for path in [&b"services/machines.dks\0"[..], b"services/fx.dks\0"] {
+            for path in [&b"services/fx.dks\0"[..]] {
                 let mut j = crate::package::reload::Job::new();
                 let mut ops = super::host_ops::HostOps {
                     l: &mut l,

@@ -197,7 +197,7 @@ pub fn prepare(
             .collect();
         return patched(syx, tags, image_id.map(|(id, _)| id), true);
     }
-    let reg = Registry::from_dir(&root.join("ports")).map_err(e)?;
+    let reg = Registry::from_dir(&root.join("ports")).map_err(|x| e(x.into()))?;
     // the image is booted in the emulator and never flashed: the flash container cap does not apply
     let out = apply::apply_with(stock, &reg, &lib, &modules, emulator_options()).map_err(e)?;
     write_whole(&file, &out.syx)?;
@@ -233,7 +233,7 @@ pub fn reapply(
     let e = |x: patchkit::Error| x.to_string();
     // objects are loaded for the modules of the record only; a content module of it is built when stale
     let lib = Library::scan_repo_for(root, false, Some(ids)).map_err(e)?;
-    let reg = Registry::from_dir(&root.join("ports")).map_err(e)?;
+    let reg = Registry::from_dir(&root.join("ports")).map_err(|x| e(x.into()))?;
     let requirers = lib
         .modules
         .iter()

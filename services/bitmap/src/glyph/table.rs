@@ -1,7 +1,4 @@
-//! The glyph of each parameter code: set by the builder's `apply` (machine parameters) or by the fx service (its parameter codes), looked up by the hook of the cell paint.
-
-/// Entries of the table: every machine parameter row and the effects' knob rows of the devices, with room to spare.
-pub const GLYPHS: usize = 96;
+//! The glyph of each parameter code of one service: set when its parameters are applied, looked up by the service's knob method.
 
 /// The glyph of one parameter code: the module's `dk_glyph` (an address in its image) and the range of the parameter, raw (unit times 256), which the frame a value picks is taken
 /// over.
@@ -21,14 +18,14 @@ const VACANT: Entry = Entry {
 };
 
 /// The table the owner holds. All-zero bytes are an empty table (a vacant entry has no glyph).
-pub struct GlyphTable {
-    entries: [Entry; GLYPHS],
+pub struct GlyphTable<const N: usize> {
+    entries: [Entry; N],
 }
 
-impl GlyphTable {
-    pub const fn new() -> GlyphTable {
+impl<const N: usize> GlyphTable<N> {
+    pub const fn new() -> GlyphTable<N> {
         GlyphTable {
-            entries: [VACANT; GLYPHS],
+            entries: [VACANT; N],
         }
     }
 
@@ -77,14 +74,14 @@ impl GlyphTable {
             .copied()
     }
 
-    /// Whether any parameter has a glyph: a table with none lets the hook pass at one test.
+    /// Whether any parameter has a glyph.
     pub fn is_empty(&self) -> bool {
         self.entries.iter().all(|e| e.glyph == 0)
     }
 }
 
-impl Default for GlyphTable {
-    fn default() -> GlyphTable {
+impl<const N: usize> Default for GlyphTable<N> {
+    fn default() -> GlyphTable<N> {
         GlyphTable::new()
     }
 }

@@ -86,10 +86,8 @@ fn a_machine_needs_machines_an_effect_needs_fx_and_what_fx_needs_and_a_module_wi
     }
     let (dir, files) = pack(&["test/dyn-dn2", "test/dyn-fx-gain", "test/dyn-demo"]);
     assert_eq!(services(&files[0..1]), ["machines"]);
-    // fx needs machines: the machines service owns the glyph table and the knob hook for machine and FX pages,
-    // and fx registers its parameter glyphs through `dk_machine_glyph_set` (docs/design/design-system.md,
-    // decision 4: FX depends on machines, not the reverse). The closure brings both.
-    assert_eq!(services(&files[1..2]), ["fx", "machines"]);
+    // fx draws its own knob glyphs (the Fx class's knob method, docs/design/design-system.md section 11): it needs no machines service
+    assert_eq!(services(&files[1..2]), ["fx"]);
     assert!(services(&files[2..3]).is_empty());
     assert_eq!(
         services(&files),

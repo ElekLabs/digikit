@@ -8,12 +8,12 @@
 //    (`withoutDriver` in tools/nx/device-test-keys.mjs; the files that hold device facts stay).
 // It also checks that the devices a runtimeAcceptance record declares are the ones the test source pins, and that the test-source exclusions of nx.json and of `subjectInputs` are the ones the rule derives.
 // The closure here is read with a plain regular expression, not with `tools/nx/ts-imports.mjs` that builds the key, so a fault of that
-// reader shows. Run by hand: `node tools/nx/check-keys.mjs`.
+// reader shows. Run it through its Nx task (`pnpm nx:pilot run workspace:device-keys`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readTaskNodes } from './project-graph.mjs';
 import { subjectInputs, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
@@ -25,18 +25,7 @@ import { testSourceGlobs } from './test-source.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = '{workspaceRoot}/';
 
-const dir = mkdtempSync(join(tmpdir(), 'check-keys-'));
-let nodes;
-try {
-  const file = join(dir, 'graph.json');
-  execFileSync('node', ['tools/nx/nx.mjs', 'graph', `--file=${file}`], {
-    cwd: root,
-    stdio: ['ignore', 'ignore', 'inherit'],
-  });
-  nodes = JSON.parse(readFileSync(file, 'utf8')).graph.nodes;
-} finally {
-  rmSync(dir, { recursive: true, force: true });
-}
+const nodes = readTaskNodes(root);
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 const resolveImport = (from, spec) => {

@@ -1146,6 +1146,7 @@ dependencies = [
  "dkaudio",
  "dkbulk",
  "dkmidi",
+ "dkports",
  "dsp-fixture",
  "dsp-quality",
  "dunce",
@@ -1272,6 +1273,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkports"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
 name = "dkprof"
 version = "0.1.0"
 dependencies = [
@@ -1344,6 +1353,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
  "dkrt-test-support",
@@ -1369,6 +1379,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
@@ -3643,6 +3654,7 @@ dependencies = [
  "dk-service-rules",
  "dkaddrmap",
  "dkheader",
+ "dkports",
  "dkprof",
  "dkrt-abi",
  "dkrt-fit",

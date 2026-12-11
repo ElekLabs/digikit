@@ -1,7 +1,7 @@
 // Lint check (run by `pnpm lint`): the port folders `ports/<device>-<version>/` are read from exactly one place per language, and a missing file fails there:
 //   TypeScript/JS: packages/devices/src/ports*.ts (`@digi/devices/ports` in node, `@digi/devices/ports-vite` in a bundle)
 //   Python:        tools/patchkit/port_files.py
-//   Rust:          packages/patchkit/src/port.rs
+//   Rust:          packages/dkports (re-exported by packages/patchkit/src/port.rs)
 // Any other file with a line that names a path into a port folder, or the bare `ports` root (not handed straight to an owner), is a problem: call the owner, or add a reasoned entry below.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ export const PORT_OWNERS = [
   /^packages\/devices\/tests\/ports\.test\.ts$/,
   /^tools\/patchkit\/port_files\.py$/,
   /^tests\/patchkit\/test_port_files\.py$/,
-  /^packages\/patchkit\/src\/port\.rs$/,
+  /^packages\/dkports\/src\/.*\.rs$/,
 ];
 // Allowed outside the owners, each with its reason. `fns` limits a file entry to the named functions (a Rust `fn` or Python `def` or TS `function` that encloses the line).
 export const ALLOW = [
@@ -73,9 +73,9 @@ export const SITES = [
     why: 'the card store folder `ports/` the fixture card writes the packed port file into',
   },
   {
-    file: /^packages\/patchkit\/src\/(pack|svccheck)\.rs$/,
+    file: /^packages\/patchkit\/src\/(pack|port|svccheck)\.rs$/,
     line: /\.\.\/\.\.\/ports"\)/,
-    why: 'a patchkit unit test hands the ports root to Registry::from_dir (the owner, in the same crate)',
+    why: 'a patchkit unit test hands the ports root to dkports Registry::from_dir (the owner, in another crate)',
   },
   {
     file: /^packages\/test-support\/src\/rig\/service-files\.ts$/,

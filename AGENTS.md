@@ -20,6 +20,7 @@ packages/
   dk-session/       TypeScript SysEx session layer
   test-support/     Shared test fixtures and helpers
   dkupload/         Rust upload protocol
+  dkports/          Port lockfile types and the one Rust reader of ports/
   dkbs/             Boot screen format, player and authoring CLI
   dksample/         WAV, native sample format and hashing
   dkheader/         Header table of a .dks/.dkm (the one implementation of the format) and the needs inferred from a file
@@ -104,7 +105,7 @@ Use existing database helpers before one-off queries: `tools/coldfire/cf.py` and
 
 SHARC instruction semantics belong only in `tools/sharc_dev/sharc_core/`; trace/run tools are drivers. Changes there or in `tools/sharc_dev/sharc_transpile/`, `tools/sharc_dev/sharc_transpile_infer.py`, or `tools/sharc_dev/sharc_rsgen.py` change `CORE_FINGERPRINT` and require costly regeneration. Back up each generated directory, regenerate DN2 and DT2 using `out/native/{dn2,dt2}-audio/gen/PROVENANCE.txt`, and regenerate the shared core with `mise run gen:core`.
 
-Builds and benchmarks use `tools/devtools/benchlock.py`. `coupled_ab.py`, `native_pgo.py`, `sharc_regionbench.py`, `pk_modcheck` and the scenario runner already take the lock, and the Nx launcher (`pnpm nx:pilot`) takes it for heavy task runs; do not wrap them again (a nested acquire takes no second slot, so it only adds noise). Shared holders share N slots (`DIGI_BENCH_SLOTS`, default 4; [testing](docs/TESTING.md) "Benchlock slots"). Launcher outputs in `out/native/target/*/pgo-use` are reserved; experiments use another `DIGI_EMU_PGO_VARIANT`.
+Builds and benchmarks use `tools/devtools/benchlock.py`. `coupled_ab.py`, `native_pgo.py`, `sharc_regionbench.py`, `pk_modcheck` and the scenario runner already take the lock, and SHARC emulator tasks and cargo builds take it themselves (`tools/nx/bench-lock.mjs`); do not wrap them again. Builds share N slots (`DIGI_BENCH_SLOTS`, default 4; [testing](docs/TESTING.md) "Benchlock slots"). Launcher outputs in `out/native/target/*/pgo-use` are reserved; experiments use another `DIGI_EMU_PGO_VARIANT`.
 
 ## Sub-agents and reports
 
