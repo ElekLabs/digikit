@@ -92,6 +92,19 @@ Ranked by the instructions of a probe that leave the fast tier and by the roots 
    module's data sits at byte 0x200a0000 (`place.ts` DATA_BASE), word 0x8028000, inside the window 0x8000000 to 0x8046000 that
    `addressing::normal_word_to_byte` maps (`tests.rs:1157`) and `NW_PLAIN` leaves out. Hypothesis [O]: the same holds on the emulator,
    so a mapped but ordinary address is refused only because the lowering scales plain addresses by 4.
+   **Fixed (branch `perf/sharc-fast-abs-address`) [D].** The hypothesis holds. An absolute normal-word access (14a, load or store) is resolved when it is
+   lowered: `Lower::g_abs_nw` gives the byte address `helper::map_address` gives (`addressing::normal_word_to_byte`, else the address itself), and the access
+   then takes the path of any constant address (`mem_xfer_w`: window or flat access, with the store bookkeeping), in the generated lowering
+   (`tools/sharc_dev/sharc_lowergen.py`, new trace op `absnw`) and the hand-written one (`form_14a`). A long word keeps the plain range (its second half
+   is one word on in a mapped space, four bytes elsewhere); the SIMD companion half of a single word does too. `CORE_FINGERPRINT` is unchanged (the
+   lowering generator is not among its sources). `sharc_cells` (A = main, B = branch binary, same core library, `--seconds 3,6`, runtime fixtures of
+   the toll agent): parity `=` (pcm, dsp, cf) in every cell; host insns B/A: DT2 runtime 0.977 (25.442 to 24.855 G/s), DN2 runtime 0.940 (25.947 to
+   24.383 G/s), DT2 stock 1.006, DN2 stock 1.0002. The runtime toll over the stock image (A/stock): DT2 +7.3 % to +4.8 %, DN2 +16.2 % to +9.2 %.
+   Refused stock roots with "outside the plain range" (probe-0 window, tier report): DT2 154 to 0, DN2 315 to 0. New probes 14 `abss` (short word) and
+   15 `absw` (three symbols of the data window) check on the rig. **[O]** DT2 stock gains 0.6 % host insns: the chased roots near 0x1c0b00 change shape
+   (smaller roots refused before are now built, one more stop per call); not analysed. **[O]** The per-probe fast share is not re-measured: `module:cost`
+   prints the tier split of the whole DSP only (the fast insns of the `abs` window exceed the idle window's by about 2.8 M on DT2, which fits most of the
+   extra 467 insns per block now being fast; the DN2 windows differ in length and give no clean delta).
 2. **A chased entry is dropped for good after 64 short calls.** After a stop the engine makes a root at the next pc (`add_chased`,
    `mod.rs:1309`); if its first 64 calls retire fewer than 3 instructions each it is refused: `mod.rs:1808` to `:1813`, with
    `CHASE_TRIAL` and `CHASE_MIN_INSNS` at `mod.rs:529` and `:530`. It hits `abs` (+22), `mr` (+15, +27), `call` (`h1+5`, `h2+0`,
