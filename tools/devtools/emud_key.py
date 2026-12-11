@@ -46,6 +46,7 @@ SOURCE_GLOBS = (
     ".cargo/**",
     "packages/emulator/**",
     "packages/dkaddrmap/**",
+    "packages/dkports/**",
     "packages/dksharc/**",
     "packages/dkheader/**",
     "packages/dkprof/**",

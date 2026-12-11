@@ -22,6 +22,11 @@ impl From<dt2_firmware_loader::Error> for Error {
         Error(format!("firmware container: {e}"))
     }
 }
+impl From<dkports::Error> for Error {
+    fn from(e: dkports::Error) -> Self {
+        Error(e.0)
+    }
+}
 impl From<String> for Error {
     fn from(e: String) -> Self {
         Error(e)
