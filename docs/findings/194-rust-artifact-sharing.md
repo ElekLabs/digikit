@@ -17,7 +17,7 @@ Marks: **[D]** measured once on a busy machine, **[O]** open. Nothing here chang
   - `cp -c` keeps the original mtimes. A lane's newer checkout then looks newer than the artifacts, so its crates rebuild. Touching the clone instead would hide real staleness.
   - All 290 dep-info files and 7 build-script outputs keep the source tree's absolute path. device-profile's `rerun-if-changed` watches the main tree's `devices/*.toml`, so a lane's device edit could go unseen and leave a stale build. The touch test that would confirm this was not run. **[O]**
   - PGO builds put `-Cprofile-use=<tree>/out/native/pgo/...` in RUSTFLAGS. That path differs per tree, so cargo flags every unit `RustflagsChanged`.
-- Recommendation: drop clone seeding, and offer kache as an opt-in wrapper (Proposal).
+- Recommendation: drop clone seeding. Use kache opt-in through the mise environment (Adopted). It saves most for the `--gen` crates (about 19 minutes of compile per new lane) and nothing for PGO builds yet.
 
 ## Method: clone seeding
 
@@ -45,15 +45,23 @@ Marks: **[D]** measured once on a busy machine, **[O]** open. Nothing here chang
 - Sizes by `du`, which overstates on copy-on-write: store 353 MB, each target dir 383 MB.
 - The daemon (`kache-engine daemon run`) starts on first use, and no environment variable avoids it. Its socket was isolated with `KACHE_RUNTIME_DIR`, and it was stopped after the trial.
 
+## PGO and --gen variants
+
+Trial of 2026-12-11 at 30935f9c2, same two worktrees, empty target dirs, `-j 4`, nice 10 under the benchlock.
+
+- `--gen` (`node tools/nx/rust-env.mjs --gen -- cargo build -p sharc-rig --release`, default DN2 gen dir through the lane's `out` symlink). The first lane built 13 crates in 18 min 35 s, which includes sharc-gen (718 MiB in the store). The second lane took 10 of 13 from the store and compiled 3 (sharc-native, a cdylib, and two build-script runs). It finished in 27.5 s. sharc-gen's key was the same in both lanes, so the per-lane `SHARC_GEN_DIR` path is not in its key. **[D]**
+- PGO (the patchkit chain with `-Cprofile-use=<lane>/out/native/pgo/both/aarch64-apple-darwin/current.profdata -Cllvm-args=-no-pgo-warn-mismatch`, the flags `tools/devtools/core_store.py` sets). The second lane had 0 hits out of 151 and compiled everything again, dependency crates included. A trace (`KACHE_LOG=trace`) shows the key holds the raw lane path (`codegen:profile-use=/Users/em/src/digi/lanes/<lane>/out/...`). kache neither normalises it nor resolves the symlink, so each lane gets its own key. **[D]**
+- Sizes by `du`: store 1.7 GB; PGO target 380 MB per lane; gen target 863 to 868 MB per lane.
+
 ## Open
 
-- PGO builds (`-Cprofile-use`): untested. In a lane the profile path is under `out/`, which is a symlink to the main tree, and whether kache normalises it is unknown. **[O]**
-- The `--gen` variants (`sharc-gen`, `SHARC_GEN_DIR` outside the workspace) hold the largest crates and are untested. **[O]**
+- PGO builds share nothing across lanes, because the profile path differs per lane. Passing one stable path (for example the realpath of the main tree's profdata) should give equal keys. This is untested, and it would change the PGO flags string, so each lane would rebuild once. **[O]**
+- `KACHE_EXPLAIN_MISS=1` recorded no reason for 147 of the 151 PGO misses; `KACHE_LOG=trace` shows the key inputs instead.
 - Daemon lifecycle with many sessions sharing one daemon and one store; store size cap (default 5% of the disk, at most 100 GiB). **[O]**
 - The wrapper is a task input (`tools/nx/cargo.mjs`), so enabling it changes the cargo task keys once.
 - The touch run had one duplicate store and one extra compile, both unexplained. **[O]**
 - kache is young (2.x releases from November and December 2026), Apache-2.0, installed from a third-party Homebrew tap.
 
-## Proposal (not built)
+## Adopted
 
-`tools/nx/rust-env.mjs` sets `RUSTC_WRAPPER=kache` and `KACHE_LOCAL_ONLY=1` when `DIGI_KACHE=1` and kache is on PATH: opt-in at first, with a shared store. Before it becomes the default, measure the PGO and `--gen` variants the same way.
+No wrapper code. kache is opt-in through the user's mise environment (`RUSTC_WRAPPER=kache`, `KACHE_LOCAL_ONLY=1`), which every launcher already passes to cargo. The Nx cargo key (`tools/nx/cargo.mjs`) and the stored-core key (`tools/devtools/core_store.py`) already include `RUSTC_WRAPPER`. Setup is in [TOOLS.md](../TOOLS.md) (`tools/nx/rust-env.mjs`).
