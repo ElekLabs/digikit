@@ -76,7 +76,13 @@ export interface ResumePair {
 }
 
 export type RuntimeIdentity =
-  | { patched: false; reason: string; has_runtime?: boolean; modules?: string[]; base_sha256?: string }
+  | {
+      patched: false;
+      reason: string;
+      has_runtime?: boolean;
+      modules?: string[];
+      base_sha256?: string;
+    }
   | {
       patched: true;
       has_runtime?: boolean;
@@ -182,18 +188,36 @@ export interface LoadStatus {
 export interface StatusResult {
   mode?: string;
   /** The idle gate (docs/CONTROL.md "Idle gate"): `idle` is true while it stands the guest still. */
-  idle?: { enabled: boolean; idle: boolean; hold_s: number; supported: boolean; reason: string | null };
-  firmware?: { base_sha256?: string; syx_sha256?: string; injected?: boolean; runtime?: RuntimeIdentity | null } | null;
+  idle?: {
+    enabled: boolean;
+    idle: boolean;
+    hold_s: number;
+    supported: boolean;
+    reason: string | null;
+  };
+  firmware?: {
+    base_sha256?: string;
+    syx_sha256?: string;
+    injected?: boolean;
+    runtime?: RuntimeIdentity | null;
+  } | null;
   cf: CfStatus;
   heartbeat: Heartbeat;
   /** The device's second processor as it runs: "sharc" (a SHARC DSP session), "peer" (a peer CPU runs its program), "responder"
    * (the mailbox stand-in for a peer CPU), "zero" (a DSP stand-in that answers zeros) or "none". */
   dsp?: 'sharc' | 'peer' | 'responder' | 'zero' | 'link' | 'none' | (string & {});
-  audio?: { halted?: unknown; missing_blocks?: number; continuity?: unknown; [key: string]: unknown } | null;
+  audio?: {
+    halted?: unknown;
+    missing_blocks?: number;
+    continuity?: unknown;
+    [key: string]: unknown;
+  } | null;
   /** null until the first window has closed (about a second of emulated time) or without a firmware. */
   load?: LoadStatus | null;
   /** Progress of a cold boot inside `firmware.load`, null otherwise. `icount` restarts at 0 on a soft reset: any change is progress. */
   boot?: { icount: number; wall_s: number } | null;
+  /** The running emulator's number among the process's (`DIGI_WRITE_WATCH_SEQ`; docs/CONTROL.md), null without a watch or an emulator. */
+  watch_seq?: number | null;
   [key: string]: unknown;
 }
 

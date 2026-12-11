@@ -77,7 +77,10 @@ test('rig options default from the device data and the lifecycle', () => {
     safety: { policy: 'default', storeExtra: [], uploads: false, faults: false },
   });
   expect(resolveRigOptions(prebuilt!, { dsp: 'sharc' }, facts).dsp).toBe('sharc');
-  expect(resolveRigOptions(building!, { dsp: 'sharc' }, facts)).toMatchObject({ dsp: 'cold', fxSlots: 2 });
+  expect(resolveRigOptions(building!, { dsp: 'sharc' }, facts)).toMatchObject({
+    dsp: 'cold',
+    fxSlots: 2,
+  });
   expect(resolveRigOptions(prebuilt!, { cards: { initial: 'small' }, dsp: 'sharc' }, facts).dsp).toBe('cold');
   // a mode that cannot be given is refused, never swapped for another
   expect(() => resolveRigOptions(prebuilt!, { cards: { initial: 'small' }, dsp: 'link' }, facts)).toThrow(/link/);
@@ -101,7 +104,8 @@ test('the lifetime watch notes the claims at a case end and checks with them aft
     claims,
     check,
   });
-  const session = { status: async () => ({ epoch: 3 }) } as unknown as Session;
+  // the emulator is the third of its daemon (watch_seq 2): a snapshot restore into one changes the epoch, not this
+  const session = { status: async () => ({ epoch: 9, watch_seq: 2 }) } as unknown as Session;
   const plan = { symbols: {} } as never;
   await watch.endCase(session, plan);
   expect(note).toHaveBeenCalledWith(session, plan);
@@ -113,13 +117,24 @@ test('the lifetime watch notes the claims at a case end and checks with them aft
     prebuilt,
     path.join(dir, 'writewatch.jsonl'),
     ['case-1.overlay.bin'],
-    1,
+    3,
     'fx-kit',
     [7, 9],
     ['fx'],
     [[0x10, 0x20]],
   );
   expect(fs.readdirSync(dir).some((f) => f.includes('lifetime-safety'))).toBe(true);
+});
+
+test('a case end needs the emulator number of the status: an epoch alone does not count emulators', async () => {
+  const watch = new LifetimeSafetyWatch({
+    device: prebuilt!,
+    watchOutput: dir,
+    artifacts: dir,
+    policy: 'default',
+  });
+  const session = { status: async () => ({ epoch: 3 }) } as unknown as Session;
+  await expect(watch.endCase(session, { symbols: {} } as never)).rejects.toThrow('watch_seq');
 });
 
 test('a watch always has claims: the default store is a RuntimeClaims', () => {

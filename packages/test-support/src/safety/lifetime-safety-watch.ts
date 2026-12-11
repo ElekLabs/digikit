@@ -18,13 +18,12 @@ export interface LifetimeSafetyInit {
   claims?: RuntimeClaims;
   /** State shared across the watches of one fixture's daemons (a restart after a failed case makes a new watch). */
   overlays?: string[];
-  epochs?: Set<number>;
   /** Replaces the safety check, for a test. */
   check?: typeof runtimeSafety;
 }
 
 /**
- * The write watch of one daemon lifetime: its log, the exported overlays, the emulator epochs seen, the services on the cards and the runtime's own
+ * The write watch of one daemon lifetime: its log, the exported overlays, the write-watch sequence numbers of the emulators seen, the services on the cards and the runtime's own
  * claimed spans. A heap device claims its spans after the watch is armed, so the watch's own `ALLOW_PC` cannot name them: they come from each boot's
  * `DKRT_MEM`, noted at every case end, and every check discounts them. The claims belong to the watch (no way to check without them).
  */
@@ -32,7 +31,8 @@ export class LifetimeSafetyWatch {
   readonly #init: LifetimeSafetyInit;
   readonly #claims: RuntimeClaims;
   readonly #overlays: string[];
-  readonly #epochs: Set<number>;
+  /** `watch_seq` of the emulators seen: one per emulator object (a snapshot restore into one keeps it, a new one takes the next). */
+  readonly #emulators: Set<number>;
   readonly #services = new Set<string>();
   readonly #extra: Set<number>;
 
@@ -40,7 +40,7 @@ export class LifetimeSafetyWatch {
     this.#init = init;
     this.#claims = init.claims ?? new RuntimeClaims();
     this.#overlays = init.overlays ?? [];
-    this.#epochs = init.epochs ?? new Set();
+    this.#emulators = new Set();
     this.#extra = new Set(init.storeExtra ?? []);
   }
 
@@ -49,9 +49,11 @@ export class LifetimeSafetyWatch {
     return this.#overlays;
   }
 
-  rememberEpoch(epoch: unknown): void {
-    if (typeof epoch !== 'number') throw new Error('runtime status lacks epoch');
-    this.#epochs.add(epoch);
+  /** The emulator a runtime status shows (its `watch_seq`). The log of every emulator seen must exist after close, and those below it. */
+  rememberEmulator(status: { watch_seq?: unknown }): void {
+    if (typeof status.watch_seq !== 'number')
+      throw new Error('runtime status lacks watch_seq (is DIGI_WRITE_WATCH_SEQ set?)');
+    this.#emulators.add(status.watch_seq);
   }
 
   addOverlay(file: string): void {
@@ -67,9 +69,9 @@ export class LifetimeSafetyWatch {
     for (const sector of sectors) this.#extra.add(sector);
   }
 
-  /** At a case end, before the session's state is discarded: the epoch of this boot and its claimed spans. */
+  /** At a case end, before the session's state is discarded: the emulator of this boot and its claimed spans. */
   async endCase(session: Session, plan: RuntimePlan): Promise<void> {
-    this.rememberEpoch((await bounded(() => session.status())).epoch);
+    this.rememberEmulator(await bounded(() => session.status()));
     await this.#claims.note(session, plan);
   }
 
@@ -80,7 +82,7 @@ export class LifetimeSafetyWatch {
       device,
       watchOutput,
       [...this.#overlays],
-      Math.max(1, this.#epochs.size),
+      Math.max(1, ...[...this.#emulators].map((n) => n + 1)),
       policy,
       [...this.#extra],
       [...this.#services],

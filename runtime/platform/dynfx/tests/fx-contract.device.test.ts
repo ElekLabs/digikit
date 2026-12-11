@@ -71,8 +71,7 @@ for (const device of DEVICES) {
       });
       test('loads the sine safely and renders the unhooked audible reference', async () => {
         const runtime = context.fixture.runtime;
-        const state = await inspectFxBoot(runtime, context.plan, [SINE], context.artifacts, 'plain-boot');
-        context.rememberEpoch(state.epoch);
+        await inspectFxBoot(runtime, context.plan, [SINE], context.artifacts, 'plain-boot');
         plainPcm = await capture(runtime, context, 'plain');
       });
     });
@@ -100,11 +99,10 @@ for (const device of DEVICES) {
 
       // One case: the cards are ordered dry, wet, deselected, full. Each reload is a clean boot of the same daemon.
       test('keeps free rows transparent, loads one effect exactly, deselects it, and refuses overflow without changing the full serial gain chain', async () => {
-        const { fixture, plan, artifacts, rememberEpoch } = context;
+        const { fixture, plan, artifacts } = context;
         const dry = fixture.runtime;
         // `inspect` (fx-evidence): module list, boot words, DKRT_ASSIGN, one type, no dk/fault, capacity, every free row FREE_PC, UI reached.
-        const dryState = await inspect(dry, plan, slots, false, artifacts, 'dry-boot');
-        rememberEpoch(dryState.epoch);
+        await inspect(dry, plan, slots, false, artifacts, 'dry-boot');
         const dryPcm = await capture(dry, context, 'dry');
         expect(plainPcm, 'plain image reference ran before the hooked image').toBeDefined();
         await compare(plainPcm, dryPcm, 1, artifacts, 'plain-dry', true);
@@ -116,7 +114,6 @@ for (const device of DEVICES) {
         await expect(dry.dk.info()).rejects.toThrow();
         // Wet: the relocated DSP image against the independent oracle, dsp_len = needs, rows = 0, needs > 0, the exact row, free rows after it.
         const wetState = await inspect(wet, plan, slots, true, artifacts, 'wet-boot');
-        rememberEpoch(wetState.epoch);
         const wetOracle = wetState.oracle!;
         const card = wet.session.cardPath;
         if (!card) throw new Error('the FX contract requires the loaded card inventory');
@@ -147,8 +144,7 @@ for (const device of DEVICES) {
         try {
           await rebootDk.waitForBoot(); // 90 s of the session clock: emulated time
           await bounded(() => wet.session.client.guardSet(context.baseline('wet').guard));
-          const deselected = await inspect(reboot, plan, slots, false, artifacts, 'deselected-boot', Number(epoch));
-          rememberEpoch(deselected.epoch);
+          await inspect(reboot, plan, slots, false, artifacts, 'deselected-boot', Number(epoch));
           const deselectedPcm = await capture(reboot, context, 'deselected');
           await compare(dryPcm, deselectedPcm, 1, artifacts, 'deselected', true);
         } finally {
@@ -161,7 +157,6 @@ for (const device of DEVICES) {
           ...Array(1 + slots).fill(0),
           loadCode('E_PLAN_FIT'), // the plan refuses the effect past the pool `fx.slots` (limit fx_slots) before the loader's DSP row check (-34) is reached
         ]);
-        rememberEpoch(fullState.epoch);
         expect(fullState.modules).toHaveLength(1 + slots);
         expect(needPool(fullState.capacity, 'fx.slots')).toMatchObject({ limit: slots, used: slots, largest: 0 });
         const chain = await rows(full.session, plan, slots);
@@ -198,13 +193,12 @@ for (const device of DEVICES) {
       });
 
       test('without the fx service the stock FX pages stay and the effect is refused', async () => {
-        const { fixture, plan, artifacts, rememberEpoch } = context;
+        const { fixture, plan, artifacts } = context;
         const nofx = await fixture.reload(context.baseline('nofx'));
         // The sine loads; the effect module is REFUSED: its record kind has no owner (the fx service file is not on the card), E_MISSING.
         const state = await inspectFxBoot(nofx, plan, [SINE], artifacts, 'nofx-boot', [0, loadCode('E_MISSING')], {
           noServices: ['fx'],
         });
-        rememberEpoch(state.epoch);
         expect(poolOf(state.capacity, 'fx.slots')?.used ?? 0, 'no effect row is in use').toBe(0);
         expect((await rows(nofx.session, plan, slots)).map((row) => row[0]), 'every free row stays free').toEqual(
           Array(slots).fill(FREE_PC),

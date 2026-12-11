@@ -287,7 +287,6 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       const next = await fixture.reload(baseline(cardImage, extraOptions));
       mode.set(o.hold ? 'paused' : 'free');
       if (parts().prepared?.preparedImage) validateRuntimePlan(plan(), next.session);
-      rt.rememberEpoch(next.epoch);
       image = cardImage;
       cap = undefined;
       return next;
@@ -308,7 +307,11 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
           return b.uiReached === 1 && b.safe === (safe ? 1 : 0);
         },
         Boolean,
-        { emulatedMs: 300_000, intervalMs: 1000, message: `the UI loop was reached (safe mode: ${safe})` },
+        {
+          emulatedMs: 300_000,
+          intervalMs: 1000,
+          message: `the UI loop was reached (safe mode: ${safe})`,
+        },
       );
       return bootInfo(session, plan());
     },
@@ -344,7 +347,11 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
             return typeof status.epoch === 'number' && status.epoch > before && status.cf?.main_ui_reached === true;
           },
           Boolean,
-          { emulatedMs: 120_000, intervalMs: 500, message: 'the restarted boot reached its main screen' },
+          {
+            emulatedMs: 120_000,
+            intervalMs: 500,
+            message: 'the restarted boot reached its main screen',
+          },
         );
         await session.settleBootWindow();
       }
@@ -419,7 +426,9 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       fs.mkdirSync(path.dirname(next), { recursive: true });
       linkCard(card, path.dirname(next), cardOverlay(card)); // the daemon may save next to the image: boot a card of its own
       const runtime = await rig.boot(next);
-      await expectRuntimeUi(runtime.session, plan(), parts().artifacts, { afterEpoch: runtime.epoch - 1 });
+      await expectRuntimeUi(runtime.session, plan(), parts().artifacts, {
+        afterEpoch: runtime.epoch - 1,
+      });
       await drainInputs(runtime.session);
       await rpc(runtime.session, 'run.mode', { mode: 'paused' });
       mode.set('paused');

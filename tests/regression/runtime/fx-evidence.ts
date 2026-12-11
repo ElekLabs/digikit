@@ -154,7 +154,12 @@ export async function evidence(
   const pcm = session.pcmTapStarted
     ? await rpc<{ non_finite: number; peak: number }>(session, 'pcm.tap', { action: 'report' })
     : undefined;
-  record(artifacts, `${tag}-closing`, { guard, overlay, pcm, status: await bounded(() => session.status()) });
+  record(artifacts, `${tag}-closing`, {
+    guard,
+    overlay,
+    pcm,
+    status: await bounded(() => session.status()),
+  });
   await bounded(() => session.expectNoFault(tag));
   await bounded(() => expectNoGuardHits(session));
   if (!pcm && requireAudible) throw new Error(`${tag}: the case requires audio but no PCM tap ran`);
@@ -164,16 +169,14 @@ export async function evidence(
   }
 }
 
-/** The per-case evidence closer of a fixture: remembers the epoch, then checks evidence, fault, guard and PCM. */
+/** The per-case evidence closer of a fixture: checks evidence, fault, guard and PCM. */
 export function evidenceCollector(
   config: { requireAudible?: RequireAudible },
   artifacts: () => string,
   overlays: string[],
-  rememberEpoch: (epoch: unknown) => void,
   close: typeof evidence = evidence,
 ) {
   return async (runtime: PatchedSession, tag: string, requireAudible?: boolean): Promise<void> => {
-    rememberEpoch((await bounded(() => runtime.session.status())).epoch);
     await close(runtime, artifacts(), tag, overlays, audibleRequired(config, runtime, requireAudible));
   };
 }

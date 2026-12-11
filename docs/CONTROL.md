@@ -289,6 +289,8 @@ before the flash reboot), `container_sha256` (the sealed flash container) and `s
 boot image). An explicit firmware load clears the receipt. Desktop Workbench checks the receipt, the new boot
 epoch and firmware readiness when flashing or restoring the Emulator target. See [Patching](PATCHING.md#flash-the-desktop-emulator).
 
+Every reply carries `watch_seq`: with `DIGI_WRITE_WATCH_SEQ=1` the number of the running emulator among the process's (the `-N` of its write-watch log and summary), else null. A snapshot restore keeps it (the epoch moves, the emulator is the same); a load that builds an emulator takes the next number. The device-test rig counts emulators with it.
+
 `pcm.tap` needs an active native audio path. It works with a coupled SHARC session or the ColdFire peer audio path, including a headless peer session. `capture` and `capture_stop` have no wrapper.
 
 ## Profiling capabilities (`profile.capabilities`)

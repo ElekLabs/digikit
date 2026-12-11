@@ -18,7 +18,11 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
   const slots = slotsFor(device);
   const parts = () => reusable.parts();
   const rig = runtimeRig(device, scope, {
-    image: { kind: 'listed', symbols: ['DKRT_MEM', 'fx.rows', '_dl_area'], patchSet: config.patchSet },
+    image: {
+      kind: 'listed',
+      symbols: ['DKRT_MEM', 'fx.rows', '_dl_area'],
+      patchSet: config.patchSet,
+    },
     dsp: 'sharc', // effects run on the DSP
     cards: {
       inventory: {
@@ -36,7 +40,7 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
     safety: { policy: 'default', onClose: expectSafetyReport },
     evidence: { caseEnd: (runtime, tag) => collectEvidence(runtime, tag) },
   });
-  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays, rig.rememberEpoch);
+  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays);
   const reusable = rig.reusable();
   return {
     fixture: reusable.fixture,
@@ -55,7 +59,6 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
     get wet() {
       return reusable.baseline('wet');
     },
-    rememberEpoch: rig.rememberEpoch,
     evidence: collectEvidence,
   };
 }
