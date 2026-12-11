@@ -38,9 +38,13 @@ impl RowSource<'_> {
     }
 }
 
-/// A missing order follows every explicit value, including u32::MAX.
-fn sort_order(order: Option<u32>) -> (bool, u32) {
-    (order.is_none(), order.unwrap_or(0))
+/// Where a service stands in the callback order: a missing order follows every explicit value, including u32::MAX, and equal orders go by the hash of the service name. The one rule of the
+/// walk of the registered service rows and of the rows of a relay site (`loader/relay`): both sort by this key.
+pub(crate) type SortKey = (bool, u32, u32);
+
+/// The key of the service `name` (the hash of its name) with the optional explicit `order` of its manifest.
+pub(crate) fn sort_key(order: Option<u32>, name: u32) -> SortKey {
+    (order.is_none(), order.unwrap_or(0), name)
 }
 
 /// The loaded rows: how many, and the owner (module record + 1) of each, in table order.
@@ -149,7 +153,7 @@ impl Rows {
         let mut at = self.n;
         let mut k = 0;
         while k < self.n {
-            if (sort_order(self.order[k]), self.hash[k]) > (sort_order(order), hash) {
+            if sort_key(self.order[k], self.hash[k]) > sort_key(order, hash) {
                 at = k;
                 break;
             }

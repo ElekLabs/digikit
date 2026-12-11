@@ -572,6 +572,7 @@ fn run(a: Args) -> Result<()> {
                 let lib = selected_library(&a.root, &selected_source(rest)?, true, &[], &only)?;
                 let models = patchkit::typed::Models::from_dir(&a.root.join("devices"))?;
                 let facts = patchkit::devgen::Facts::from_dir(&a.root.join("devices"))?;
+                let stock = patchkit::stock_keys::StockKeys::load(&a.root.join("devices"))?;
                 if only.is_empty() {
                     patchkit::devgen::check_device_tables(&lib, &facts)?;
                     patchkit::row_layout::check(&lib, &a.root)?;
@@ -582,7 +583,7 @@ fn run(a: Args) -> Result<()> {
                     }
                     let mut files = patchkit::modgen::generate(&lib, &models, m.id())?;
                     files.extend(patchkit::devgen::generate(&lib, &facts, m.id())?);
-                    files.extend(patchkit::modgen::module_ids(&lib, m.id())?);
+                    files.extend(patchkit::modgen::module_ids(&lib, m.id(), &stock)?);
                     for (rel, text) in files {
                         emit(m.dir.join(rel), text)?;
                     }
@@ -796,6 +797,14 @@ plan.json {}",
                     id,
                     &m.manifest.module.needs_device,
                 )?;
+                // a declared default that takes a stock key combination is a warning: the module still packs
+                let stock = patchkit::stock_keys::StockKeys::load(&a.root.join("devices"))?;
+                let decls =
+                    patchkit::shortcut_decl::ShortcutDecls::parse(id, &m.manifest.shortcuts)?;
+                let devices = patchkit::shortcut_decl::target_devices(&m.manifest.module.ports);
+                for w in decls.stock_warnings(&stock, &devices)? {
+                    eprintln!("warning: {w}");
+                }
             }
             let opts = patchkit::pack::PackOptions {
                 device: flag(rest, "--device"),
@@ -1379,6 +1388,8 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                             portfile::SiteKind::Patch => "patch",
                         },
                         "check": patchkit::error::hex(&f.check),
+                        "tail": f.tail.as_ref().map(patchkit::tail_text::steps_text),
+                        "resume": f.tail.as_ref().map(|t| t.resume()),
                     }),
                 );
             }

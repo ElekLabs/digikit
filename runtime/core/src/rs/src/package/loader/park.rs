@@ -6,37 +6,7 @@
 //! behind the place is firmware, not port data, and the same on both devices: the queue's semaphore waiter is at `queue + 0xc` (the kernel's queue), the BgWorker's job semaphore
 //! is at `object + 0x14` and its waiter at `object + 0x18`, the object being what the singleton cell holds.
 use super::install::{Gate, Park, PARKS_MAX};
-use dkheader::{name_hash_bytes, PackageHeader, FLAG_ABSENT, NAME_FW};
-
-/// One task: the names of its TCB and of its wait place, and how to get from the place to the waiter word.
-struct Task {
-    tcb: &'static [u8],
-    wait: &'static [u8],
-    indirect: bool,
-    off: u32,
-    made: u32,
-}
-
-/// The tasks that reach a `task` hook (finding u0-entry-contexts, section 3).
-const TASKS: [Task; 2] = [
-    // the BgWorker: the cell holds the object, the job semaphore is at object + 0x14, its waiter word 4 after
-    Task {
-        tcb: b"cf.rtos.value.bgworker.tcb",
-        wait: b"cf.rtos.value.bgworker.cell",
-        indirect: true,
-        off: 0x18,
-        made: 0,
-    },
-    // the console task: the queue it pops, whose semaphore (queue + 8) has its waiter at queue + 0xc. The firmware creates the task (and builds the queue: the buffer pointer at
-    // queue + 0x14) only on a unit with its serial-console flag, so on other units the queue stays zero and no task exists
-    Task {
-        tcb: b"cf.rtos.value.console.tcb",
-        wait: b"cf.rtos.value.console.queue",
-        indirect: false,
-        off: 0xc,
-        made: 0x14,
-    },
-];
+use dkheader::{name_hash_bytes, PackageHeader, FLAG_ABSENT, NAME_FW, PARK_TASKS as TASKS};
 
 /// The names of the port file that the facts read (for the fixtures of the tests).
 #[cfg(test)]

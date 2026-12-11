@@ -10,6 +10,7 @@ mod project;
 mod runtime;
 mod samples;
 mod sdhc_large;
+mod sequencer;
 mod shortcuts;
 mod ui;
 mod usb_bulk;
@@ -22,12 +23,13 @@ pub use project::*;
 pub use runtime::*;
 pub use samples::*;
 pub use sdhc_large::*;
+pub use sequencer::*;
 pub use shortcuts::*;
 pub use ui::*;
 pub use usb_bulk::*;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 146] = [
+pub const IMPORT_NAMES: [&str; 149] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -170,7 +172,10 @@ pub const IMPORT_NAMES: [&str; 146] = [
     "dk_debug_heap",
     "dk_debug_setup",
     "dk_device_track_count",
-    "dk_shortcut_add",
+    "dk_shortcuts_open",
+    "dk_shortcuts_bind",
+    "dk_sequencer_open",
+    "dk_sequencer_skip_tracks",
     "dk_selected_track",
     "dk_debug_log_sink_set",
     "dk_debug_speed_flags",
@@ -250,7 +255,7 @@ pub const BUILTIN_NAMES: [&str; 69] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 37] = [
+pub const PROVIDED: [(&str, &str); 40] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -287,5 +292,8 @@ pub const PROVIDED: [(&str, &str); 37] = [
     ("samples", "dk_sample_pool_set"),
     ("samples", "dk_sample_pool_peaks"),
     ("samples", "dk_sample_pool_peaks_window"),
-    ("shortcuts", "dk_shortcut_add"),
+    ("shortcuts", "dk_shortcuts_open"),
+    ("shortcuts", "dk_shortcuts_bind"),
+    ("sequencer", "dk_sequencer_open"),
+    ("sequencer", "dk_sequencer_skip_tracks"),
 ];

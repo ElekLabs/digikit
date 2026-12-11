@@ -537,6 +537,14 @@
       "version": "0.8.3"
     },
     {
+      "hash": "0xf8f165ee",
+      "manifest": "services/sequencer/dks/module.toml",
+      "pools": [],
+      "records": [],
+      "service": "sequencer",
+      "version": "0.16.0"
+    },
+    {
       "hash": "0xcc015000",
       "manifest": "services/shortcuts/dks/module.toml",
       "pools": [
@@ -562,12 +570,12 @@
           "dsp": null,
           "generic": false,
           "kind": 1,
-          "len": 68,
+          "len": 60,
           "name": "shortcut"
         }
       ],
       "service": "shortcuts",
-      "version": "0.10.5"
+      "version": "0.11.0"
     }
   ],
   "tables": [

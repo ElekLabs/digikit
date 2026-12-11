@@ -15,6 +15,11 @@ pub const fn site_pool(hash: u32) -> u32 {
     hash ^ dkheader::name_hash("site")
 }
 
+/// The hook name hash of the site pool `pool` (the inverse of [`site_pool`]).
+pub const fn site_of_pool(pool: u32) -> u32 {
+    pool ^ dkheader::name_hash("site")
+}
+
 /// The name of the platform pool of a slot a package fills (`hash`: its id in `SLOTS`).
 pub const fn slot_pool(hash: u32) -> u32 {
     hash ^ dkheader::name_hash("slot")

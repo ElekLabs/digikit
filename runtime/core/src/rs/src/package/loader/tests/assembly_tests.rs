@@ -37,6 +37,7 @@ mod local_count;
 mod payloads;
 mod platform_tables;
 mod processor;
+mod relay;
 mod settings_page;
 mod workbench;
 
@@ -87,6 +88,25 @@ impl Dev {
             eprintln!("SKIP {}: {} is not here", self.name, self.firmware);
         }
         ok
+    }
+
+    /// Whether the service module `nx` (`core/services/NAME`, a fixture service always) lists this device's port in the `ports` of its manifest: a service for one device only packs there only, so a loop over every
+    /// service of the registry skips it on the others.
+    pub(crate) fn packs(&self, nx: &str) -> bool {
+        // the fixture services (`test/...`) pack for every device
+        let Some(dir) = nx
+            .strip_prefix("core/")
+            .filter(|d| d.starts_with("services/"))
+        else {
+            return true;
+        };
+        let manifest = repo().join(dir).join("dks/module.toml");
+        let text = std::fs::read_to_string(&manifest)
+            .unwrap_or_else(|e| panic!("{}: {e}", manifest.display()));
+        // a manifest with no `ports` is for every device
+        text.lines()
+            .find(|l| l.starts_with("ports"))
+            .map_or(true, |l| l.contains(&std::format!("\"{}\"", self.port())))
     }
 }
 
@@ -1005,7 +1025,7 @@ pub(super) const LOCAL_PING_USER_B: Fixture = Fixture {
     leaf: "local-ping-user-b",
     nx: "test/local-ping-user-b",
 };
-/// A module that binds a key combination with `dk_shortcut_add`: a user of the shortcuts service file, no DSP section.
+/// A module that binds a declared shortcut with `dk_shortcuts_bind`: a user of the shortcuts service file, no DSP section.
 pub(super) const SHORTCUT_DEMO: Fixture = Fixture {
     leaf: "shortcut-demo",
     nx: "test/shortcut-demo",
@@ -2823,7 +2843,7 @@ fn a_card_without_the_fx_service_file_refuses_an_effect_naming_the_service() {
     }
 }
 
-/// The shortcuts seam: a module that calls `dk_shortcut_add` has a hard NEED on the service file, its builder import is an export of `shortcuts.dks`, the file owns the
+/// The shortcuts seam: a module that calls `dk_shortcuts_open` and `dk_shortcuts_bind` has a hard NEED on the service file, its imports are exports of `shortcuts.dks`, the file owns the
 /// SHORTCUT kind of the module's records and takes no firmware site (its key routine subscribes to `core/input`'s table, `input_keys_info`: the patchkit test `key_subscribers`). A card without the file refuses the module naming the service.
 #[test]
 fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
@@ -2888,16 +2908,19 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
                 dev.name
             );
             assert!(
-                l.exports.owned(name_hash("dk_shortcut_add")).is_some(),
-                "{}: dk_shortcut_add is no export of shortcuts.dks",
+                ["dk_shortcuts_open", "dk_shortcuts_bind"]
+                    .iter()
+                    .all(|n| l.exports.owned(name_hash(n)).is_some()),
+                "{}: dk_shortcuts_open or dk_shortcuts_bind is no export of shortcuts.dks",
                 dev.name
             );
             let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
                 .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                 .collect();
-            // the export of the builder call and the resident query of the service's `Query` part, in hash order
+            // the exports of the open and bind calls and the resident query of the service's `Query` part, in hash order
             let mut want = [
-                name_hash("dk_shortcut_add"),
+                name_hash("dk_shortcuts_open"),
+                name_hash("dk_shortcuts_bind"),
                 name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY),
             ];
             want.sort();
@@ -2905,7 +2928,7 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
             assert!(
                 import_names(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx))
                     .iter()
-                    .any(|n| n == "dk_shortcut_add"),
+                    .any(|n| n == "dk_shortcuts_bind"),
                 "{}",
                 dev.name
             );
@@ -3454,7 +3477,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
             })
             .collect();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        for (s, declare) in &services {
+        for (s, declare) in services.iter().filter(|(s, _)| dev.packs(s.nx)) {
             // the packed file carries the hooks of both devices (with a device mask in the entry) and the slot fills of both (with a device mask in the flags): the loader drops the masks, the hooks the port file lists as absent and the slots of the other device
             let file = service_file(*dev, s.leaf, s.nx);
             let header = crate::package::collect::KeysCopy::from_bytes(&table_of(&file))

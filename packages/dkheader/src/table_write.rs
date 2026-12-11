@@ -11,7 +11,7 @@ use crate::{
     table::{tag, valid_tag, ENTRY_HEAD, HEAD, MAGIC, VERSION},
     table_size,
     uses::USE_BYTES,
-    Claim, Group, HeaderError, PackageHeader, Table,
+    Claim, Group, HeaderError, PackageHeader, Table, TAIL_BYTES,
 };
 
 fn put32(out: &mut [u8], at: &mut usize, v: u32) {
@@ -146,6 +146,12 @@ pub fn write_table(t: &Table, out: &mut [u8]) -> Result<usize, HeaderError> {
                 out[at + 3] = x.flags;
                 out[at + 4..at + 12].copy_from_slice(&x.check);
                 at += 12;
+            }
+        } else if tg == tag::TAILS {
+            for x in t.tails {
+                put32(out, &mut at, x.hash);
+                x.recipe.write(&mut out[at..at + TAIL_BYTES - 4]);
+                at += TAIL_BYTES - 4;
             }
         } else if tg == tag::PAYLOADS {
             for x in t.payloads {

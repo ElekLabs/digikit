@@ -16,6 +16,8 @@ pub enum Block {
     Arena,
     /// The system package block.
     Package,
+    /// The relay pool: the thunk and descriptor of each relay hook site (docs/plans/site-relay.md).
+    Relay,
 }
 
 /// A place the runtime's blocks can come from. A span is 16-byte aligned (the ColdFire cache line), at least `bytes` long, and the runtime keeps it for the whole run: a source

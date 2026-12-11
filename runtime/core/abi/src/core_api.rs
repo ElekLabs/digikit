@@ -15,6 +15,9 @@ use crate::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use crate::storage::Stat;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
+/// A module's callback as a service holds it: module code that takes the argument the module gave and an index the service chooses. Only `CoreApi::call_module` runs one.
+pub type ModuleFn = unsafe extern "C" fn(*mut u8, u32);
+
 /// The `done` status of a job that was cancelled (`sdk/include/dk/platform/job.h`).
 pub const JOB_E_CANCELLED: i32 = -80;
 
@@ -101,6 +104,23 @@ pub trait CoreApi: crate::mem::FwMem {
     unsafe fn log(&self, kind: u16, flags: u16, args: [u32; 5]);
     /// The module whose code runs now (record index + 1; 0 outside module code).
     fn current_source(&self) -> u8;
+    /// The load generation of the file in record `owner - 1`: it changes each time a file is loaded into that record (a `u16` that wraps; 0 for no record). A holder of a module's
+    /// callback keeps the generation it saw and gives it back to `call_module`.
+    fn load_generation(&self, owner: u8) -> u16;
+    /// Run the module callback `f(arg, index)` of the module in record `owner - 1` with that module as the running source (what its logs, its builder calls and a fault name). The only
+    /// way a service runs module code: the service decides when and which callback, the core enters the module. `OK`, or `E_NOT_FOUND` when `owner` is no loaded module or holds a
+    /// file of another `generation` than the callback's (nothing runs; the module that gave the callback is gone). Task context only, never from an interrupt hook.
+    ///
+    /// # Safety
+    /// `f` is code of the module `owner` that was loaded at `generation`.
+    unsafe fn call_module(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: ModuleFn,
+        arg: *mut u8,
+        index: u32,
+    ) -> i32;
 
     // ---- jobs ------------------------------------------------------------------------------------------------------------
     unsafe fn job_post(

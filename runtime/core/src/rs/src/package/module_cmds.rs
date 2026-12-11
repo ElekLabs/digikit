@@ -801,6 +801,7 @@ mod tests {
         }
     }
     use super::*;
+    use crate::package::module_scope::ModuleScope;
     use crate::test_lock::LOCK;
     use crate::transport::{dkrt_midi_rx, pack, DKRT_UPLOAD_LAST, RBODY};
     use dkrt_sdk::E_BUSY;
@@ -828,9 +829,9 @@ mod tests {
         unsafe {
             // the runtime is initialised (the hook's `init_once` would set up the arena)
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
-            let prev = dlog::enter_module(0, dlog::PHASE_CALLBACK);
-            assert_eq!(host_register(0x38, 1, Some(answers_ok)), OK);
-            dlog::leave_module(prev);
+            ModuleScope::run(0, dlog::PHASE_CALLBACK, || {
+                assert_eq!(host_register(0x38, 1, Some(answers_ok)), OK);
+            });
             assert_eq!(ask(0x38), OK, "it runs when the module is not draining");
             assert_eq!(in_flight(1), 0, "and is not in flight once it returned");
             set_draining(1, true);
@@ -1084,33 +1085,33 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
-            let prev = dlog::enter_module(0, dlog::PHASE_CALLBACK);
-            let range = E_CMD_RANGE as i32;
-            assert_eq!(host_register(0x38, 0, Some(answers_ok)), range, "empty");
-            assert_eq!(host_register(0x38, 1, None), range, "no handler");
-            assert_eq!(
-                host_register(0x40, 1, Some(answers_ok)),
-                range,
-                "outside every reserved range"
-            );
-            assert_eq!(
-                host_register(0x3d, 2, Some(answers_ok)),
-                range,
-                "across the end of a reserved range"
-            );
-            assert_eq!(host_register(0x38, 1, Some(answers_77)), OK);
-            assert_eq!(
-                host_register(0x38, 1, Some(answers_ok)),
-                range,
-                "over a registered one"
-            );
-            assert_eq!(ask(0x38), -77, "the handler's own status");
-            assert_eq!(
-                ask(0x39),
-                E_PROTO,
-                "inside the reserved range but not registered"
-            );
-            dlog::leave_module(prev);
+            ModuleScope::run(0, dlog::PHASE_CALLBACK, || {
+                let range = E_CMD_RANGE as i32;
+                assert_eq!(host_register(0x38, 0, Some(answers_ok)), range, "empty");
+                assert_eq!(host_register(0x38, 1, None), range, "no handler");
+                assert_eq!(
+                    host_register(0x40, 1, Some(answers_ok)),
+                    range,
+                    "outside every reserved range"
+                );
+                assert_eq!(
+                    host_register(0x3d, 2, Some(answers_ok)),
+                    range,
+                    "across the end of a reserved range"
+                );
+                assert_eq!(host_register(0x38, 1, Some(answers_77)), OK);
+                assert_eq!(
+                    host_register(0x38, 1, Some(answers_ok)),
+                    range,
+                    "over a registered one"
+                );
+                assert_eq!(ask(0x38), -77, "the handler's own status");
+                assert_eq!(
+                    ask(0x39),
+                    E_PROTO,
+                    "inside the reserved range but not registered"
+                );
+            });
             release_cmds(1);
         }
     }

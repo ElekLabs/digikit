@@ -10,7 +10,7 @@ resident_query = "0.12.2" # minimum runtime for the optional resident query face
 workbench_typed = "0.13.4" # minimum runtime for a version 2 Workbench settings descriptor (integer, boolean and choice settings)
 processor_part = "0.17.0" # minimum runtime for a service file that carries the processor part (PART_PROCESSOR = 9): an older header parser refuses an unknown part tag, so the file must meet a version refusal first. `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`: the loader accepts only the runtime's MINOR in word 0x30, so at a MINOR bump this floor moves to the new MINOR with `version`, and it rises above x.y.0 only with a PATCH that adds a part
 workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbench queries (dk_workbench_register_queries and the MODULE_UI call verb)
-version = "0.17.0"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+version = "0.17.1"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # Versions by surface (docs/plans/sdk-versioning-by-service.md). This runtime version covers only what the runtime image serves: the imports with `provided = false`
 # (`since` is a runtime version), the .dkm and service file formats, the store and the SysEx protocol. Each service file has its own version, `[module].version` of
 # services/<service>/dks/module.toml, and every `provided = true` import has a `since` on that service's scale (the service version that added it; at the migration to this
@@ -38,7 +38,7 @@ order = [
 ]
 
 [handle]
-types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_frame", "dk_glyph", "dk_page_event", "dk_shortcut_def"]
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_shortcuts", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_frame", "dk_glyph", "dk_page_event", "dk_shortcut_def"]
 services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large", "shortcuts"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 
@@ -64,6 +64,8 @@ io_step_fn = "i32 (void *arg)"
 io_done_fn = "void (void *arg, i32 status)"
 # One function for the runtime's helper task (`dk_helper_run`): it computes on its own memory, calls no import and does not wait.
 helper_fn = "void (void *arg)"
+# A shortcut action (`dk_shortcuts_bind`), in the UI task: `arg` is the pointer given to the bind call, `index` the place of the pressed key in the binding's press range (0 for a single key).
+shortcuts_action_fn = "void (void *arg, u32 index)"
 # A menu row action or change (`dk_ui_menu_add_action`, `dk_ui_menu_add_toggle`, `dk_ui_menu_add_value`), in the UI task: `arg` is the pointer the row was added with, `value` the
 # value the row was added with (an action) or the new value.
 ui_action_fn = "void (void *arg, i32 value)"
@@ -1551,14 +1553,44 @@ sig = "u32 ()"
 doc = "The tracks of the device (`[digikit] tracks` of its device file). 0 when the device file gives none. A module that draws or counts tracks takes the number from here and holds no literal."
 
 [[import]]
-name = "dk_shortcut_add"
+name = "dk_shortcuts_open"
 service = "shortcuts"
 provided = true
 wrapper = "builder"
-since = "0.10.5"
+since = "0.11.0"
 context = "init"
-sig = "i32 (dk_module_ctx *ctx, const dk_shortcut_def *def)"
-doc = "Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>."
+sig = "i32 (dk_module_ctx *ctx, dk_shortcuts **out)"
+doc = "Open the shortcuts service for this module: `*out` is the module's handle (the same one every time), the result 0. Call it in `init`, then bind the module's actions with `dk_shortcuts_bind`. Returns DK_E_CONTEXT (`ctx` is not the context of the module whose `init` is running, or `init` is not running), DK_E_CONTRACT (null `out`) or DK_E_BUSY (the service is not running or is busy: call again); `*out` is untouched on an error. A module that opens the service needs it. See <dk/platform/shortcuts.h>."
+
+[[import]]
+name = "dk_shortcuts_bind"
+service = "shortcuts"
+provided = true
+wrapper = "builder"
+since = "0.11.0"
+context = "init"
+sig = "i32 (dk_shortcuts *sc, const dk_shortcut_def *def, shortcuts_action_fn on, shortcuts_action_fn off, void *arg)"
+doc = "Bind the callbacks of one action the module declares as `[[shortcut]]` in module.toml. `def` is the constant `patchkit gen` writes for the action in `build/gen/module_ids.h` (`DK_SHORTCUT_<ACTION>`: the action's id hash, its label, the hold key, the first key of the press range and its count). While the hold key is down, pressing a key of the range calls `on(arg, index)` (`index` 0 for a single key, 0 to n-1 within a group) and the press is not passed to the stock views; each further press of a key of the range while the hold key stays down calls `on` again after the `off` of the earlier press; releasing the pressed key or the hold key calls `off(arg, index)`. The hold key is never taken. `off` may be NULL. The binding's keys are the module's default; a later layer of the service may give the action other keys. A key the device lacks makes the binding inactive. A module has at most 4 bindings, all modules together as many as the device's `shortcut_bindings`. Returns 0, DK_E_FORMAT (null `def` or label, an action id hash 0, a label that is empty or has a character outside space to tilde, a key outside the key table, a hold key inside the press range, an empty range, no `on`, an action bound twice, or a second binding of the module whose hold key and press range overlap) or DK_E_DECL_FULL (more than 4 bindings in the module); the commit refuses the module for the first of these errors. DK_E_CONTRACT (`sc` is not a handle `dk_shortcuts_open` gave out in this `init`), DK_E_CONTEXT (the module that runs now is not the one `sc` belongs to, or `init` is not running) or DK_E_BUSY (the service is not running or is busy: call again) refuse the call without a record. A second module whose binding clashes (the same hold key, a shared press key) is loaded with its binding disabled and a SHORTCUT_CLASH log. See <dk/platform/shortcuts.h>."
+
+[[import]]
+name = "dk_sequencer_open"
+service = "sequencer"
+provided = true
+wrapper = "builder"
+since = "0.16.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, dk_sequencer **out)"
+doc = "Open the sequencer service for this module: `*out` is the handle (the same one every time, also when every row is taken), the result 0. Returns DK_E_CONTEXT (`ctx` is not the context of the module that runs now), DK_E_CONTRACT (null `out`), DK_E_DECL_FULL (too many modules hold a handle) or DK_E_BUSY (the service is not running or is busy: call again); `*out` is untouched on an error. The handle belongs to the module: the service releases its claims when the module unloads. `since` is provisional until release."
+
+[[import]]
+name = "dk_sequencer_skip_tracks"
+service = "sequencer"
+provided = true
+wrapper = "builder"
+since = "0.16.0"
+context = "ui"
+sig = "i32 (dk_sequencer *seq, u32 mask)"
+doc = "Set which audio tracks this module's handle skips: bit `t` of `mask` is voice track `t` (0 to the device's voice-track count minus 1, the pattern's track index; a track that is not a voice track, an FX track, cannot be skipped); the audio-track trig builder returns no event for a skipped track from the next step on, so the track plays none of its trigs. The mask replaces the handle's earlier one (0 skips none). A track plays while no module's handle skips it (the masks of all modules are combined by union). The claim belongs to the handle's module and the sequencer service lifts it when the module unloads. Returns 0, DK_E_RANGE (`mask` has a bit at or above the device's voice-track count), DK_E_CONTEXT (the module that runs now is not the one `seq` belongs to), DK_E_CONTRACT (`seq` is not a handle `dk_sequencer_open` gave out, or its module unloaded) or DK_E_BUSY (the service is not running or is busy: call again). `since` is provisional until release."
 
 [[import]]
 name = "dk_selected_track"
@@ -2385,6 +2417,9 @@ name = "shortcuts"
 name = "project"
 
 [[service]]
+name = "sequencer"
+
+[[service]]
 name = "local-count"
 test = true
 
@@ -2460,6 +2495,10 @@ table_version = 4   # the one header table version: the only one a writer writes
 provider_max = 12   # provider slots of the boot plan (the services that provide; separate from the module records, REC_CEIL)
 boot_table_max = 896  # most bytes of an ordinary header table the boot planner captures for each package (the port file is trimmed before capture); a budget value: it costs `selection + provider_max` copies of itself in the runtime package's bss
 install_sites = 48  # hook sites installed at once over all providers (the installer's table: machines 21 + fx 9 and room)
+relay_entry_bytes = 128  # bytes of one relay pool entry (the thunk of 32 bytes, the descriptor of 16 at +32, the tail of up to 80 bytes at +48; docs/plans/site-relay.md section 3.5)
+relay_sites = 16    # relay pool entries (`relay_entry_bytes` each, one per relay hook site, over all providers; docs/plans/site-relay.md; the runtime claims the pool from the firmware heap at boot)
+relay_row_bytes = 16  # bytes of one relay row cell (next, callback, arg, owner; docs/plans/site-relay.md section 3.12)
+relay_rows = 32     # relay row cells (`relay_row_bytes` each, one per relay hook of a loaded service, over all sites; the block follows the entries in the relay pool claim)
 install_patches = 16  # patch sites (plain bytes of 1, 2 or 4) installed at once over all providers (the installer's patch log)
 service_patches_max = 8  # `[[patch]]` entries of one service file (patchkit refuses more; the loader keeps their values from `init` to the install)
 slots_max = 16      # `[[slot]]` entries of one module (patchkit refuses more)

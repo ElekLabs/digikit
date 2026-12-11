@@ -12,6 +12,7 @@ dependencies = [
  "dkrt-svc-machines-dks",
  "dkrt-svc-project-dks",
  "dkrt-svc-samples-dks",
+ "dkrt-svc-sequencer-dks",
  "dkrt-svc-shortcuts-dks",
 ]
 
@@ -248,6 +249,23 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-svc-rt",
  "dkrt-svc-samples",
+]
+
+[[package]]
+name = "dkrt-svc-sequencer"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-svc-sequencer-dks"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+ "dkrt-svc-rt",
+ "dkrt-svc-sequencer",
 ]
 
 [[package]]

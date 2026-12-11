@@ -5,6 +5,7 @@
 //! - `service`: the `service!` macro: the module record `dk_module` (its `init` starts the owner object, declares the service's record kinds, its `ProviderRow` and, with `hooks =`, its hook sites:
 //!   `("cf.page.hook.page_desc", hooks::fxp_acc)` for every device, `(name, entry, sample_pool = "ddr")` for the devices that have a capability, `(name, entry, optional)` for a hook only some firmwares have; see `modules/README.md` "Services"), the data word `dk_svc_abi` the packer
 //!   copies to header word 0x3c, and the panic handler (the runtime's panic: crash capture, safe mode on the next boot).
+//! - `SiteFrame` and `Action` (defined in `dkrt-abi`, so the service crates can use them): the view of the register frame the core site relay gives a hook, and what the hook answers.
 //! - `owner`: `Owner<T>`, the cell that holds the owner object of a provider file.
 //! - `declare`: the `dk_service_declare_*` and `dk_provider_declare_row` calls of `init`, the declared entries and the module context of the file.
 //! - `module_def`: the record `dk_module` (`ModuleDef`).
@@ -28,6 +29,7 @@ mod tests;
 pub use declare::*;
 pub use dkrt_abi;
 pub use dkrt_abi::provider::Reentry;
+pub use dkrt_abi::site_frame::{Action, SiteFrame};
 pub use dkrt_sdk;
 pub use import_core::{sys, ImportCore};
 pub use module_def::{ModuleDef, TickFn};

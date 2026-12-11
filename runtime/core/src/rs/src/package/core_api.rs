@@ -11,7 +11,7 @@ use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_tables::TableCall;
 
-pub use dkrt_abi::core_api::{CoreApi, JOB_E_CANCELLED, LOG_INFO};
+pub use dkrt_abi::core_api::{CoreApi, ModuleFn, JOB_E_CANCELLED, LOG_INFO};
 
 // The platform facts a service may read (the device profile, the interrupt mask, the sample-pool provider): the only platform names a service has.
 pub(crate) use crate::package::resident::platform::PLATFORM;
@@ -221,6 +221,25 @@ impl CoreApi for RealCore {
     fn current_source(&self) -> u8 {
         dlog::current_source()
     }
+    fn load_generation(&self, owner: u8) -> u16 {
+        unsafe { crate::package::records::load_generation(owner) }
+    }
+    unsafe fn call_module(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: ModuleFn,
+        arg: *mut u8,
+        index: u32,
+    ) -> i32 {
+        if !crate::package::records::is_loaded(owner)
+            || crate::package::records::load_generation(owner) != generation
+        {
+            return dkrt_sdk::E_NOT_FOUND;
+        }
+        dlog::call_module(usize::from(owner) - 1, f, arg, index);
+        dkrt_sdk::OK
+    }
     unsafe fn job_post(
         &self,
         owner: u8,
@@ -273,3 +292,6 @@ pub use dkrt_test_support::{FakeCore, ServiceCall};
 /// The shared lock of the tests that drive the runtime statics, for tests inside services.
 #[cfg(test)]
 pub(crate) use crate::test_lock::LOCK as TEST_LOCK;
+
+#[cfg(test)]
+mod tests;

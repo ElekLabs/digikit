@@ -10,6 +10,7 @@ use crate::module::{Library, Module, Op};
 use crate::port::{Anchor, Port, Registry};
 use crate::prim::{self, on};
 use crate::record::Record;
+use crate::relocator::Relocator;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1100,7 +1101,7 @@ fn stage<'a>(
                         ));
                     }
                 } else if tail.is_none() {
-                    prim::cf_tail(site, 0, 0).map_err(|e| {
+                    Relocator::new(site).bytes_at(0, 0).map_err(|e| {
                         err!(
                             "{who}: the stock path of the site cannot be re-encoded: {e}; give `tail = \"<symbol>\"` for a hand-written stock path"
                         )
@@ -1129,7 +1130,8 @@ fn stage<'a>(
                 (Some(s), true) => {
                     let stock = match &stub {
                         Some(StubStage { tail: Some(_), .. }) => prim::CF_JMP_LEN,
-                        _ => prim::cf_tail(s, 0, 0)
+                        _ => Relocator::new(s)
+                            .bytes_at(0, 0)
                             .map_err(|e| err!("{who}: {e}"))?
                             .len(),
                     };
@@ -2362,13 +2364,16 @@ pub fn apply_with(
                             b.extend_from_slice(&to.to_be_bytes());
                         }
                         None => b.extend(
-                            prim::cf_tail(site, addr + prim::STUB_PREFIX_LEN as u64, ret)
+                            Relocator::new(site)
+                                .bytes_at(addr + prim::STUB_PREFIX_LEN as u64, ret)
                                 .map_err(|e| err!("{who}: {e}"))?,
                         ),
                     }
                     b
                 }
-                Some(site) => prim::cf_tail(site, addr, ret).map_err(|e| err!("{who}: {e}"))?,
+                Some(site) => Relocator::new(site)
+                    .bytes_at(addr, ret)
+                    .map_err(|e| err!("{who}: {e}"))?,
                 None => {
                     let mut b = h.old.clone();
                     b.extend(prim::sharc_jump(ret).map_err(|e| err!("{who}: {e}"))?);
