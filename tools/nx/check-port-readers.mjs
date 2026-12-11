@@ -14,7 +14,6 @@ export const PORT_OWNERS = [
   /^tools\/patchkit\/port_files\.py$/,
   /^tests\/patchkit\/test_port_files\.py$/,
   /^packages\/dkports\/src\/.*\.rs$/,
-  /^packages\/patchkit\/src\/port\.rs$/,
 ];
 // Allowed outside the owners, each with its reason. `fns` limits a file entry to the named functions (a Rust `fn` or Python `def` or TS `function` that encloses the line).
 export const ALLOW = [
@@ -74,9 +73,9 @@ export const SITES = [
     why: 'the card store folder `ports/` the fixture card writes the packed port file into',
   },
   {
-    file: /^packages\/patchkit\/src\/(pack|svccheck)\.rs$/,
+    file: /^packages\/patchkit\/src\/(pack|port|svccheck)\.rs$/,
     line: /\.\.\/\.\.\/ports"\)/,
-    why: 'a patchkit unit test hands the ports root to Registry::from_dir (the owner, in the same crate)',
+    why: 'a patchkit unit test hands the ports root to dkports Registry::from_dir (the owner, in another crate)',
   },
   {
     file: /^packages\/test-support\/src\/rig\/service-files\.ts$/,
