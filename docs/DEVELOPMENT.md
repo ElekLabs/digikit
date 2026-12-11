@@ -590,6 +590,7 @@ Build times: the Rust runtime 2.3 s, a C object under 1 s. `uv run python -m too
 - Never change section 2 (bootstrap), section 4 (updater) or section 8. patchkit refuses.
 - Recovery is the bootstrap's STARTUP menu (hold FUNC at power-on, then the stock OS over MIDI DIN); it has not been rehearsed.
 - Read `docs/findings/01-container-and-patching.md` before you install anything.
+- Checks that only a real device can prove, per change: [HARDWARE-CHECKS.md](HARDWARE-CHECKS.md).
 
 ## Target-bound and local operations
 
