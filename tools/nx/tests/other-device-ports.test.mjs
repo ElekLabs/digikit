@@ -3,8 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { otherPortGlobs } from '../device-files.mjs';
-import { forDevice, OTHER_DEVICE_PORTS } from '../device-test-keys.mjs';
+import { forDevice, OTHER_DEVICE_PORTS, otherPortGlobs } from '../device-test-keys.mjs';
 
 const workspace = mkdtempSync(join(tmpdir(), 'other-ports-'));
 mkdirSync(join(workspace, 'devices'));

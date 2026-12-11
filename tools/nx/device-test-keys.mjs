@@ -11,17 +11,20 @@
 // runs a new Python tool must list it there.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
-import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles, otherPortGlobs } from './device-files.mjs';
+import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles, otherShorts } from './device-files.mjs';
 import { patchSetsOf } from './device-tables.mjs';
 import { loadDevices } from '../../packages/devices/src/node.ts';
-import { acceptancePortFiles } from '../../packages/devices/src/ports-node.ts';
+import { acceptancePortFiles, portFolder } from '../../packages/devices/src/ports-node.ts';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
 
 // The port files the card cache hashes (`acceptancePortFiles`, the one list, per device), as workspace inputs; `devices/*.toml` is in every key
 // already. The marker holds the workspace base; `forDevice` expands it: a half takes its own device's acceptance port, the no-op parent every device's.
-export const CARD_PORTS = Symbol('card-ports');
+const CARD_PORTS = Symbol('card-ports');
+/** Globs of the port folders of every device except `device` (every firmware of each, patch ports included): the folder name comes from `portFolder`, as the card ports'. */
+export const otherPortGlobs = (device, workspaceRoot) =>
+  otherShorts(device, workspaceRoot).map((short) => `ports/${portFolder(short, '*')}/**/*`);
 const cardIdentityPorts = (base = process.cwd(), device = undefined) =>
   acceptancePortFiles(loadDevices(join(base, 'devices')), base, device).map(workspaceFile);
 
