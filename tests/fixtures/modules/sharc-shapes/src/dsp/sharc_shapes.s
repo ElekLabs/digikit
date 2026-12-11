@@ -23,6 +23,11 @@
 //   13     _sh_p_cond   conditional compute (IF cond) in a loop
 //   14     _sh_p_abss   absolute short-word loads and stores (SW) of the module's bss, one word read back at the end
 //   15     _sh_p_absw   absolute normal-word loads and stores of three symbols of the module's own data window (data page and two bss buffers)
+//   16     _sh_p_c4a    conditional compute with a conditional immediate-offset load and store (the compute form of a transfer)
+//   17     _sh_p_c4b    conditional immediate-offset load and store without a compute
+//   18     _sh_p_c7a    conditional index modify with a compute
+//   19     _sh_p_c7b    conditional index modify
+//   20     _sh_p_cslot  a delayed jump, taken and not taken, whose second slot is a conditional store
 //
 // Output: every sample of the block is the probe's result times 2^-20 (so a probe never gets near the level bound and a device run is
 // silent to the ear). The result depends on the work the probe does, so the output checks it (tests/shapes.rig.test.ts holds a model of
@@ -111,6 +116,21 @@ _sh_render:
     R3 = 15;
     COMP(R2, R3);
     IF EQ JUMP _sh_p_absw;
+    R3 = 16;
+    COMP(R2, R3);
+    IF EQ JUMP _sh_p_c4a;
+    R3 = 17;
+    COMP(R2, R3);
+    IF EQ JUMP _sh_p_c4b;
+    R3 = 18;
+    COMP(R2, R3);
+    IF EQ JUMP _sh_p_c7a;
+    R3 = 19;
+    COMP(R2, R3);
+    IF EQ JUMP _sh_p_c7b;
+    R3 = 20;
+    COMP(R2, R3);
+    IF EQ JUMP _sh_p_cslot;
     JUMP _sh_p_idle;                      // 0 and every value past the last probe
 
 // The output of every probe: F0 is the result.
@@ -528,6 +548,183 @@ _sh_absw_l: DM(_sh_ff) = R2;
     R2 = R0 AND R1;
     R2 = R2 + 1;
     F0 = FLOAT R2;
+    JUMP _sh_emit;
+
+// 16 c4a: 96 iterations, R1 counts 1 to 96 and R2 = R1 AND 1 sets AZ. An odd count adds itself to R8 and stores itself (post-modify by 1),
+//   an even one adds the previous load R3 to R7 and loads the word stored one step before it (post-modify by 1): each a compute with a
+//   conditional transfer with an immediate offset. The 64 words of scratch are cleared first. Result: R7 + R8 + the store pointer's
+//   advance in words (R7 = 1 + 3 + ... + 93 = 2209, R8 = 1 + 3 + ... + 95 = 2304, the pointer 48).
+_sh_p_c4a:
+    I1 = R4;
+    R0 = 0;
+    NOP;
+    NOP;
+    LCNTR = 32, DO _sh_c4a_z UNTIL LCE;
+        DM(I1, M6) = R0;
+_sh_c4a_z: DM(I1, M6) = R0;
+    I1 = R4;
+    I2 = R4;
+    R1 = 0;
+    R6 = 1;
+    R7 = 0;
+    R8 = 0;
+    R3 = 0;
+    NOP;
+    NOP;
+    LCNTR = 96, DO _sh_c4a_l UNTIL LCE;
+        R1 = R1 + R6;
+        R2 = R1 AND R6;
+        IF NE R8 = R8 + R1, DM(I1, 1) = R1;
+_sh_c4a_l: IF EQ R7 = R7 + R3, R3 = DM(I2, 1);
+    R2 = I1;
+    R2 = R2 - R4;
+    R7 = R7 + R8;
+    R7 = R7 + R2;
+    F0 = FLOAT R7;
+    JUMP _sh_emit;
+
+// 17 c4b: as 16 without the computes: the conditional store and load, then R7 = R7 + R3 in every iteration (also the odd ones, which
+//   add the load of the step before). Result: R7 + the store pointer's advance in words.
+_sh_p_c4b:
+    I1 = R4;
+    R0 = 0;
+    NOP;
+    NOP;
+    LCNTR = 32, DO _sh_c4b_z UNTIL LCE;
+        DM(I1, M6) = R0;
+_sh_c4b_z: DM(I1, M6) = R0;
+    I1 = R4;
+    I2 = R4;
+    R1 = 0;
+    R6 = 1;
+    R7 = 0;
+    R3 = 0;
+    NOP;
+    NOP;
+    LCNTR = 96, DO _sh_c4b_l UNTIL LCE;
+        R1 = R1 + R6;
+        R2 = R1 AND R6;
+        IF NE DM(I1, 1) = R1;
+        IF EQ R3 = DM(I2, 1);
+_sh_c4b_l: R7 = R7 + R3;
+    R2 = I1;
+    R2 = R2 - R4;
+    R7 = R7 + R2;
+    F0 = FLOAT R7;
+    JUMP _sh_emit;
+
+// 18 c7a: 96 iterations, R1 counts 1 to 96 and R2 = R1 AND 1 sets AZ. The store pointer I1 moves (MODIFY by M6) with a compute in odd
+//   iterations (R8 += R1), the load pointer I2 in even ones (R7 += R3, R3 the running sum of R1): a conditional modify with a compute, each
+//   way. Every iteration stores R1 at I1 (the scratch is cleared first). Result: R7 + R8 + the I1 and I2 advance in words + the word at I1.
+_sh_p_c7a:
+    I1 = R4;
+    R0 = 0;
+    NOP;
+    NOP;
+    LCNTR = 32, DO _sh_c7a_z UNTIL LCE;
+        DM(I1, M6) = R0;
+_sh_c7a_z: DM(I1, M6) = R0;
+    I1 = R4;
+    I2 = R4;
+    R1 = 0;
+    R6 = 1;
+    R7 = 0;
+    R8 = 0;
+    R3 = 0;
+    NOP;
+    NOP;
+    LCNTR = 96, DO _sh_c7a_l UNTIL LCE;
+        R1 = R1 + R6;
+        DM(0, I1) = R1;
+        R3 = R3 + R1;
+        R2 = R1 AND R6;
+        IF NE R8 = R8 + R1, MODIFY(I1, M6);
+_sh_c7a_l: IF EQ R7 = R7 + R3, MODIFY(I2, M6);
+    R2 = I1;
+    R2 = R2 - R4;
+    R5 = I2;
+    R5 = R5 - R4;
+    R7 = R7 + R8;
+    R7 = R7 + R2;
+    R7 = R7 + R5;
+    R5 = DM(0, I1);
+    R7 = R7 + R5;
+    F0 = FLOAT R7;
+    JUMP _sh_emit;
+
+// 19 c7b: as 18 without the computes (R8 += R1 and R7 += R3 in every iteration).
+_sh_p_c7b:
+    I1 = R4;
+    R0 = 0;
+    NOP;
+    NOP;
+    LCNTR = 32, DO _sh_c7b_z UNTIL LCE;
+        DM(I1, M6) = R0;
+_sh_c7b_z: DM(I1, M6) = R0;
+    I1 = R4;
+    I2 = R4;
+    R1 = 0;
+    R6 = 1;
+    R7 = 0;
+    R8 = 0;
+    R3 = 0;
+    NOP;
+    NOP;
+    LCNTR = 96, DO _sh_c7b_l UNTIL LCE;
+        R1 = R1 + R6;
+        DM(0, I1) = R1;
+        R3 = R3 + R1;
+        R8 = R8 + R1;
+        R7 = R7 + R3;
+        R2 = R1 AND R6;
+        IF NE MODIFY(I1, M6);
+_sh_c7b_l: IF EQ MODIFY(I2, M6);
+    R2 = I1;
+    R2 = R2 - R4;
+    R5 = I2;
+    R5 = R5 - R4;
+    R7 = R7 + R8;
+    R7 = R7 + R2;
+    R7 = R7 + R5;
+    R5 = DM(0, I1);
+    R7 = R7 + R5;
+    F0 = FLOAT R7;
+    JUMP _sh_emit;
+
+// 20 cslot: as 5 (a delayed jump back, taken 95 times, not taken once, F4 accumulated before the counter) with the slots NOP and
+//   `IF NE DM(I1, 1) = R1`: the counter is stored in every iteration the jump is taken and not in the last one (the condition is the
+//   jump's, set by the last write of R1; the first slot does not touch the flags). Result: F4 as in 5, plus the first and the last stored word (95 and 1: 96).
+_sh_p_cslot:
+    I1 = R4;
+    R0 = 0;
+    NOP;
+    NOP;
+    LCNTR = 32, DO _sh_cslot_z UNTIL LCE;
+        DM(I1, M6) = R0;
+_sh_cslot_z: DM(I1, M6) = R0;
+    I1 = R4;
+    I3 = R4;
+    R1 = 96;
+    R6 = 1;
+    R2 = 0x3d800000;                      // 1/16
+    R5 = 0x3f400000;                      // 0.75
+    R3 = 0;
+    R4 = 0;
+    NOP;
+_sh_cslot_l:
+    F7 = F3 + F2;
+    F3 = F7 * F5;
+    F4 = F4 + F3;
+    R7 = R1 - R6;
+    R1 = PASS R7;
+    IF NE JUMP _sh_cslot_l (DB);
+        NOP;
+        IF NE DM(I1, 1) = R1;
+    R0 = DM(0, I3);
+    R2 = DM(94, I3);
+    R0 = R0 + R2;
+    F1 = FLOAT R0;
+    F0 = F4 + F1;
     JUMP _sh_emit;
 
 _sh_note_on:

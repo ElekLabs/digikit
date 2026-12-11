@@ -63,9 +63,6 @@ impl Lower {
 
     /// 4a: `DM(Ia, imm6)` / `DM(imm6, Ia)` with an optional compute.
     pub fn form_4a(&mut self, d: &Dec) -> LR<()> {
-        if d.field("cond") != Some(0x1f) {
-            return refuse("conditional 4a");
-        }
         let bank = if d.field("g") == Some(1) { 8 } else { 0 };
         let i = d.field("i").ok_or(Refuse("4a i".into()))? as u32 + bank;
         let dreg = d.field("dreg").ok_or(Refuse("4a dreg".into()))? as u32;
@@ -79,9 +76,6 @@ impl Lower {
     /// word and byte widths (`Width::from_fields`: the 4b and 3b/4d tables
     /// differ in the normal-word row). No compute.
     pub fn form_4b_4d(&mut self, d: &Dec) -> LR<()> {
-        if d.field("cond") != Some(0x1f) {
-            return refuse("conditional 4b/4d");
-        }
         let Some(w) = Width::from_fields(d.form == "4b", d) else {
             return refuse("4b/4d access width");
         };
@@ -200,9 +194,6 @@ impl Lower {
 
     /// 7b: `Ia = MODIFY(Ib, Mc)` (plain, unscaled), unconditional.
     pub fn form_7b(&mut self, d: &Dec) -> LR<()> {
-        if d.field("cond") != Some(0x1f) {
-            return refuse("conditional 7b");
-        }
         let bank = if d.field("g") == Some(1) { 8 } else { 0 };
         let src_low = ((d.get("is[2:2]").ok_or(Refuse("7b is".into()))?) << 2)
             | d.get("is[1:0]").ok_or(Refuse("7b is".into()))?;

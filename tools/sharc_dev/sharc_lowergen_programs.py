@@ -573,6 +573,76 @@ def ctl_return_slots() -> tuple[list[int], list[int], int]:
     return finish(a, ["back"], 2)
 
 
+SUB = 0x02
+DATA = 0x25F000  # the test engine's data block (packages/emulator/sharc/src/tests_gen.rs)
+
+
+def set_flags(a: Asm, equal: bool) -> None:
+    """R13 = R14 - R14 (AZ set) or R13 = R14 - R15 with R15 = R14 + 1 (AZ clear):
+    the ALU flags the conditions below read."""
+    set_r(a, 14, 5)
+    set_r(a, 15, 5 if equal else 6)
+    a.ins("2a", cond=0x1F, compute=compute(SUB, 13, 14, 15))
+
+
+def cond_transfer(a: Asm, form: str, cond: int, k: int) -> None:
+    """One conditional instruction of FORM on I1/I2 and M1, M2 (set by `cond_base`)."""
+    if form == "4a":  # R5+k = DM(I1 + 2) (pre-modify) with a compute, or the store
+        a.ins("4a", cond=cond, d=k & 1, g=0, **{"i[2:0]": 1}, u=k >> 1 & 1,
+              dreg=4 + (k & 3), data=2 + k, compute=compute(ADD, 8, 14, 15))
+    elif form == "4b":  # normal word
+        a.ins("4b", cond=cond, d=k & 1, g=0, **{"i[2:0]": 2}, u=k >> 1 & 1,
+              dreg=4 + (k & 3), data=3 - k, l=1, w=1, x=1)
+    elif form == "7a":  # I1 = modify(I1, M1) with a compute
+        a.ins("7a", cond=cond, w=0, g=0, **{"is[2:2]": 0, "is[1:0]": 1}, m=1,
+              idis=0, l=0, compute=compute(ADD, 9, 14, 15))
+    else:  # 7b: I2 = modify(I2, M2)
+        a.ins("7b", cond=cond, g=0, **{"is[2:2]": 0, "is[1:0]": 2}, m=2, idis=0)
+
+
+def cond_base(a: Asm) -> None:
+    a.ins("17a", ureg=I(1), data=DATA + 0x80)
+    a.ins("17a", ureg=I(2), data=DATA + 0xA0)
+    set_r(a, 1 + 32, 4)  # M1
+    set_r(a, 2 + 32, 8)  # M2
+
+
+def ctl_cond_forms() -> tuple[list[int], list[int], int]:
+    """4a, 4b, 7a and 7b with a condition that holds and one that does not,
+    loads and stores, pre and post modify, for both flag states."""
+    a = Asm()
+    cond_base(a)
+    for equal in (True, False):
+        set_flags(a, equal)
+        for form in ("4a", "4b", "7a", "7b"):
+            for k, cond in enumerate((EQ, NE, EQ, NE)):
+                cond_transfer(a, form, cond, k)
+        a.label("eq" if equal else "ne")
+    return finish(a, ["eq", "ne"], 1)
+
+
+def ctl_cond_slots() -> tuple[list[int], list[int], int]:
+    """A delayed jump whose slots are conditional, taken and not taken, in
+    each flag state: the slots run (or do not) with the jump either way."""
+    a = Asm()
+    cond_base(a)
+    for n, (equal, jump_cond) in enumerate(
+        ((True, EQ), (True, NE), (False, EQ), (False, NE))
+    ):
+        set_flags(a, equal)
+        for first, second in (("4b", "4a"), ("7b", "7a"), ("4a", "7b")):
+            a.ins(
+                "8a_rel", b=0, a=0, cond=jump_cond, j=1, ci=0,
+                reladdr=("rel", "t%d%s" % (n, first)),
+            )
+            cond_transfer(a, first, EQ, n)
+            cond_transfer(a, second, NE, n + 1)
+            set_r(a, 12, 99)  # skipped when the jump is taken
+            a.label("t%d%s" % (n, first))
+            set_r(a, 11, n)
+    return finish(a, ["t0" + "4b", "t1" + "7b", "t3" + "4a"], 1)
+
+
 CONTROL = {
     "ctl_call_ret": ctl_call_ret,
     "ctl_call_plain": ctl_call_plain,
@@ -582,6 +652,8 @@ CONTROL = {
     "ctl_indirect_jump": ctl_indirect_jump,
     "ctl_return_rframe_simd": ctl_return_rframe_simd,
     "ctl_return_slots": ctl_return_slots,
+    "ctl_cond_forms": ctl_cond_forms,
+    "ctl_cond_slots": ctl_cond_slots,
 }
 
 

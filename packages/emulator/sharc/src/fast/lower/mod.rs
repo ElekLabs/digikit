@@ -1743,6 +1743,7 @@ impl Lower {
                 if !cond::COND_FORMS.contains(&d.form) {
                     return refuse(format!("conditional {}", d.form));
                 }
+                self.cond_precondition(d)?;
                 let cv = self.cond_value(c as u32)?;
                 self.cond = Some(cv);
                 plain = d.with_unconditional();
@@ -2293,6 +2294,77 @@ mod tests {
                     "opcode fields {bits:#07b}, SIMD {simd}"
                 );
             }
+        }
+    }
+
+    /// The forms of `COND_FORMS` lower with an execution condition and 4d, whose
+    /// condition the reference core does not define, is refused.
+    #[test]
+    fn conditional_forms_lower_exactly_those_the_core_defines() {
+        let with_cond = |raw: u64, cond: u64| (raw & !(0x1f << 33)) | (cond << 33);
+        // (form, fixed bits, lowered when conditional); bits 18:16 vary the
+        // access width of 4b and 4d and the compute of 4a.
+        let forms: [(&str, u64, bool); 5] = [
+            ("4a", 0x6000_0000_0000, true),
+            ("4b", 0x6000_0038_0000, true),
+            ("4d", 0x6000_0030_0000, false),
+            ("7a", 0x0400_0000_0000, true),
+            ("7b", 0x0400_003f_0000, true),
+        ];
+        for (form, base, lowered) in forms {
+            let mut checked = 0;
+            let widths = if form.starts_with('4') { 8 } else { 1 };
+            for width in 0..widths {
+                let raw = base | (width << 16) | (1 << 27);
+                // The short forms (4b, 7b) are told from the wide ones by the
+                // words that follow: three words of the encoding, then NOPs.
+                let decode = |cond| {
+                    let r = with_cond(raw, cond);
+                    let words = [(r >> 32) as u16, (r >> 16) as u16, r as u16, 0, 0, 0, 0, 0];
+                    let d = crate::decode::decode_at(|at| words.get(at as usize).copied(), 0);
+                    Dec::from_decoded(&d).filter(|d| d.form == form)
+                };
+                let (Some(always), Some(eq)) = (decode(0x1f), decode(0x00)) else {
+                    continue;
+                };
+                let mut e = env();
+                e.flag_v = true;
+                // linear index registers: L is 0 (the form may wrap otherwise)
+                e.dag_l = [Some(0); 16];
+                e.dag_b = [Some(0); 16];
+                if Lower::new(e.clone(), Plan::default(), 0)
+                    .lower_insn(0, &always)
+                    .is_err()
+                {
+                    continue;
+                }
+                checked += 1;
+                let r = Lower::new(e, Plan::default(), 0).lower_insn(0, &eq);
+                assert_eq!(r.is_ok(), lowered, "{form} width {width}: {r:?}");
+            }
+            assert!(checked > 0, "{form}: no encoding lowers unconditionally");
+        }
+        // The reference core wraps a conditional 7a on a circular index
+        // register (and stops when M is not smaller than L) where the
+        // unconditional one is a plain add: refused unless L is zero.
+        let raw = 0x0400_0000_0000u64 | (1 << 27);
+        let words = |cond| {
+            let r = with_cond(raw, cond);
+            [(r >> 32) as u16, (r >> 16) as u16, r as u16, 0, 0, 0, 0, 0]
+        };
+        let modify = |cond| {
+            let w = words(cond);
+            Dec::from_decoded(&crate::decode::decode_at(|at| w.get(at as usize).copied(), 0))
+                .unwrap()
+        };
+        let mut e = env();
+        e.flag_v = true;
+        e.dag_l = [Some(0); 16];
+        e.dag_b = [Some(0); 16];
+        e.dag_l[0] = Some(16); // the source register of the encoding
+        for (cond, lowered) in [(0x1f, true), (0x00, false)] {
+            let r = Lower::new(e.clone(), Plan::default(), 0).lower_insn(0, &modify(cond));
+            assert_eq!(r.is_ok(), lowered, "7a on L0 = 16, condition {cond:#x}: {r:?}");
         }
     }
 

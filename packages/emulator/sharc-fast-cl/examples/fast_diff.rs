@@ -1593,7 +1593,7 @@ fn randomise_mr(s: &mut St, r: &mut Rng) {
 fn has_cond(form: &str) -> bool {
     matches!(
         form,
-        "2a" | "3a" | "3b" | "5a_move" | "5b_move" | "6a_mem" | "6b_shiftimm" | "7a"
+        "2a" | "3a" | "3b" | "4a" | "4b" | "5a_move" | "5b_move" | "6a_mem" | "6b_shiftimm" | "7a" | "7b"
     )
 }
 
