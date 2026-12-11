@@ -501,7 +501,8 @@ struct Slot {
     /// fewer instructions than the glue of a call costs (`chase_pays`).
     chased: bool,
     /// The block tier would run this entry in the interpreter (no generated
-    /// entry at its PC) rather than as generated code; set when it is built.
+    /// entry at its PC) rather than as generated code; judged at the entry pc
+    /// only, when it is built.
     interp: bool,
     calls: u64,
     insns: u64,
@@ -533,13 +534,17 @@ const WIN_BACKOFF_MAX: u8 = 8;
 const CHASE_TRIAL: u64 = 64;
 /// Chased entries one engine makes. The bloom filter has `BLOOM_WORDS * 64`
 /// = 65,536 bits and `bit` uses 16 hash bits, so 2,048 chased entries on top
-/// of the listed roots keep its false-positive rate at about 3% (a false
+/// of the listed roots keep its false-positive rate at about 3% (the cap test bounds it at 4%; a false
 /// positive costs one hash lookup per dispatch).
 const MAX_CHASED: usize = 2048;
 
-/// Host instructions per fast-tier call outside the kernel (finding 192,
-/// "Real modules": about 1,370 per call).
-const FAST_GLUE_PER_CALL: u64 = 1370;
+/// Host instructions per fast-tier call outside the kernel. The exact all-in
+/// cost (out/call-cost/report.md, DN2 stock, removing roots) is about 1,400
+/// for a `stop` exit and 2,100 to 2,600 for a `ret` exit (the PC-stack and
+/// call-stack checks cost about 1,000 more). A slot does not record its exit
+/// kind outside `cov`, so the generated-code comparison uses the conservative
+/// `ret` value. (Finding 187's 3,300 was a model residual.)
+const FAST_GLUE_PER_CALL: u64 = 2100;
 /// Host instructions per SHARC instruction in a kernel (finding 187, "Module
 /// workload overheads": about 190 per 14 instructions).
 const FAST_PER_INSN: u64 = 14;
@@ -555,8 +560,8 @@ const INTERP_PER_INSN: u64 = 1000;
 /// `block - FAST_PER_INSN` per instruction it retires (`block` is the cost per
 /// instruction of the tier it replaces: generated code, or the interpreter when
 /// `interp`), so the entry pays when its instructions per call reach
-/// `FAST_GLUE_PER_CALL / (block - FAST_PER_INSN)`: 34 for generated code, 2 for
-/// the interpreter. The entries behind the stops of a refused entry are made
+/// `FAST_GLUE_PER_CALL / (block - FAST_PER_INSN)`: 51.2 for generated code, 2.13
+/// for the interpreter. The entries behind the stops of a refused entry are made
 /// when it is built and are judged on their own calls.
 fn chase_pays(calls: u64, insns: u64, interp: bool) -> bool {
     let block = if interp {
@@ -2093,12 +2098,12 @@ mod tests {
     #[test]
     fn chase_pays_at_the_break_even() {
         let calls = CHASE_TRIAL;
-        // Generated code: 1370 / (55 - 14) = 33.4 instructions per call.
-        assert!(!chase_pays(calls, 33 * calls, false));
-        assert!(chase_pays(calls, 34 * calls, false));
-        // Interpreter: 1370 / (1000 - 14) = 1.39 instructions per call.
-        assert!(!chase_pays(calls, calls, true));
-        assert!(chase_pays(calls, 2 * calls, true));
+        // Generated code: 2100 / (55 - 14) = 51.2 instructions per call.
+        assert!(!chase_pays(calls, 51 * calls, false));
+        assert!(chase_pays(calls, 52 * calls, false));
+        // Interpreter: 2100 / (1000 - 14) = 2.13 instructions per call.
+        assert!(!chase_pays(calls, 2 * calls, true));
+        assert!(chase_pays(calls, 3 * calls, true));
         assert!(!chase_pays(calls, 0, true));
     }
 
@@ -2118,7 +2123,7 @@ mod tests {
                 f.bloom[w] & m != 0
             })
             .count();
-        assert!(absent < 1000, "bloom false positives {absent} of 10000");
+        assert!(absent < 400, "bloom false positives {absent} of 10000");
     }
 
     /// Every writer id of a group is within `MAX_FLAG_ID` and round-trips.
