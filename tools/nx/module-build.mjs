@@ -135,7 +135,10 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, 
     dependsOn: [
       'patchkit:cli',
       ...(hasObjects ? ['build-objects'] : []),
-      ...new Set([...serviceBuilds, ...(m.requires ?? []).filter((id) => coreBuilds.has(id)).map((id) => `${id}:build-objects`)]),
+      ...new Set([
+        ...serviceBuilds,
+        ...(m.requires ?? []).filter((id) => coreBuilds.has(id)).map((id) => `${id}:build-objects`),
+      ]),
     ],
     outputs: devices.flatMap((d) => [
       `{workspaceRoot}/${packOut(d, m)}`,
