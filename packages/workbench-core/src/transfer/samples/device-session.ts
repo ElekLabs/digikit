@@ -49,6 +49,8 @@ interface SessionCache extends SampleDevice {
   bulk?: BulkChoice;
   wrongMode?: boolean;
   reason?: string;
+  /** The last bulk choice had no candidate at all and the app can ask the browser for one (`TransferBulk.requestAccess`). */
+  needsAccess?: boolean;
   logged?: string;
 }
 
@@ -198,6 +200,14 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
       if (cache.bulk || !useBulk) return;
       const env = bulk();
       let choiceNote: string | undefined;
+      let listed = 0;
+      const counted =
+        <T,>(list: () => Promise<T[]>) =>
+        async () => {
+          const found = await list();
+          listed += found.length;
+          return found;
+        };
       if (env && binding.target.kind !== 'none') {
         const choosing: Promise<void> = chooseBulk(
           {
@@ -205,14 +215,14 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
             usbFastReplies: s.usbFastReplies && request(s.usbFastReplies.bind(s)),
           },
           {
-            candidates: request(env.candidates.bind(env)),
+            candidates: request(counted(env.candidates.bind(env))),
             open: (id) =>
               checkedLink(
                 () => env.open(id),
                 () => choosing,
                 cache.generation,
               ),
-            outOnlyCandidates: env.outOnlyCandidates && request(env.outOnlyCandidates.bind(env)),
+            outOnlyCandidates: env.outOnlyCandidates && request(counted(env.outOnlyCandidates.bind(env))),
             openOutOnly:
               env.openOutOnly &&
               ((id, poll) =>
@@ -234,6 +244,7 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
       }
       cache.reason =
         choiceNote && !NOT_LOADED.test(choiceNote) ? choiceNote.replace(/^USB bulk link not used: /, '') : undefined;
+      cache.needsAccess = !!env?.requestAccess && !cache.bulk && listed === 0 && !choiceNote;
       cache.wrongMode =
         !cache.bulk && binding.target.kind === 'midi' ? await checked(() => s.usbFastWrongMode()) : false;
     }
@@ -243,6 +254,7 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
       if (link === 'bulk') return { state: 'bulk' };
       if (cache.failure?.usbFast) return { state: 'sysex', failure: cache.failure.usbFast };
       if (cache.wrongMode) return { state: 'sysex', wrongMode: true };
+      if (cache.needsAccess) return { state: 'sysex', needsAccess: true };
       return cache.reason ? { state: 'sysex', reason: cache.reason } : { state: 'sysex' };
     }
 

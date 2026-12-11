@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // The site's Firmware environment (apps/web/src/firmware/web-env.ts) over a fake patch worker, a stub wasm source and a stub kit: no wasm is run.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
