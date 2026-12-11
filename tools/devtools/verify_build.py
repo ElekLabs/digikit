@@ -54,26 +54,20 @@ def cargo_target_dir(binary: Path) -> Path:
     return target.parent if target.name == pk_emud_pgo.digi_env.TRIPLE else target
 
 
-def daemon_pgo(device: str) -> tuple[object, str, str, bool]:
-    """How the daemon of DEVICE is built: the usable profile (None: no), the profile state, its message, and whether a stale
-    profile is applied anyway. A plain daemon has no profile and no stale one."""
-    pgo = pk_emud_pgo.native_pgo
-    gen = pk_emud_pgo.generated_core(device)
-    profile, state, message = pgo.profile_for_tests(device, gen)
-    stale = (
-        profile is None
-        and state != "off"
-        and pgo.current_profile(device, gen) is not None
+def daemon_pgo(device: str) -> tuple[str | None, str, str]:
+    """How the daemon of DEVICE is built: the profile (None: plain by design, see `profile_for_tests`), its state and
+    message (the stale warning)."""
+    return pk_emud_pgo.native_pgo.profile_for_tests(
+        device, pk_emud_pgo.generated_core(device)
     )
-    return profile, state, message, stale
 
 
 def build_one(device: str, syx: Path) -> tuple[Path, Path]:
     """Build the daemon of DEVICE as `daemons` does: (release binary, cargo target dir)."""
     pgo = pk_emud_pgo.native_pgo
-    profile, state, message, stale = daemon_pgo(device)
-    pgo.report_profile(device, state, message, applied=stale)
-    if profile is None and not stale:
+    profile, state, message = daemon_pgo(device)
+    pgo.report_profile(state, message)
+    if profile is None:
         plain = pk_harness.daemon_binary(device, syx, pgo=False)
         return plain, cargo_target_dir(plain)
     return pk_emud_pgo.build(device), pk_emud_pgo.target_dir(device)
@@ -266,7 +260,7 @@ def build_cores(
     devices: list[str], env_out: Path | None = None, pgo: bool = False
 ) -> int:
     """`verify_build cores`: the core libraries of DEVICES from the store (tools/devtools/core_store.py). With PGO the
-    library of a device with a fresh profile (`native_pgo` status ok or partial) is the one built with it."""
+    library of a device with a fresh profile (`native_pgo` status ok or stale) is the one built with it."""
     try:
         env: dict[str, str] = {}
         profiles = pk_emud_pgo.native_pgo.fresh_profiles(devices) if pgo else {}
