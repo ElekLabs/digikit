@@ -152,15 +152,35 @@ describe('a record reached by a change', () => {
     );
   });
 
-  it('skips a full-tier-only record (test-device-full targets) instead of throwing, and counts the change covered', () => {
+  it('selects the full-tier halves of an edited full-tier-only record, and skips it for a change of its subject', () => {
     const full = {
       ...project('full', 'tests/full', ['full']),
       targets: ['test-device-full', `test-device-full--${DEV}`],
+      subjects: ['tests/other'],
     };
     const file = 'tests/full/full.device.test.ts';
     const got = ownershipSelection([full], { changed: [file] });
-    expect(got.tests).toEqual([]);
+    expect(got.tests.map((t) => [t.project, t.targets])).toEqual([['full', [`test-device-full--${DEV}`]]]);
     expect(got.covered).toContain(file);
+  });
+
+  it('in a two-file record, an edit of the merge-tier file does not select the full-tier-only sibling', () => {
+    const two = {
+      name: 'two',
+      root: 'tests/two',
+      subjects: [],
+      targets: [`test-device--a--${DEV}`, `test-device-full--b--${DEV}`],
+      metadata: { runtimeAcceptance: [{ files: ['a.device.test.ts', 'b.device.test.ts'] }] },
+    };
+    const only = (changed, extra = {}) =>
+      ownershipSelection([two], { changed, ...extra }).tests.map((t) => [t.file, t.targets]);
+    const a = ['a.device.test.ts', [`test-device--a--${DEV}`]];
+    const b = ['b.device.test.ts', [`test-device-full--b--${DEV}`]];
+    expect(only(['tests/two/a.device.test.ts'])).toEqual([a]);
+    expect(only(['tests/two/b.device.test.ts'])).toEqual([a, b]);
+    // a helper only a imports selects the record, but not b's halves
+    const closureOf = (_root, f) => (f === 'a.device.test.ts' ? ['tests/two/helper.ts'] : []);
+    expect(only(['tests/two/helper.ts'], { closureOf })).toEqual([a]);
   });
 
   it('selects the record with leaves and counts the change covered', () => {

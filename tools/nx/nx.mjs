@@ -1,4 +1,4 @@
-// The one launcher for Nx (`pnpm nx:pilot`): one CPU budget, one shared lock, one priority.
+// The one launcher for Nx (`pnpm nx:pilot`): one CPU budget, one priority. The build lock is taken per task (tools/nx/bench-lock.mjs), not here.
 // Nx has no per-kind limits, so the per-target counts (Vitest workers, emulators, cargo jobs)
 // come from this budget and reach the targets through environment variables.
 import { spawn } from 'node:child_process';
@@ -26,18 +26,6 @@ export function runsTasks(args) {
   if (!runs) return false;
   return !args.some((arg) => ['--graph', '--explain', '--help'].some((flag) => arg === flag || arg.startsWith(flag)));
 }
-
-export const LIGHT_TARGETS = new Set([
-  'lint',
-  'fmt-check',
-  'rust-fmt',
-  'typecheck',
-  'test-host',
-  'check',
-  'check:ui',
-  'build:ui',
-  'python-checks',
-]);
 
 // Tasks a run starts, from the invocation alone: `run P:T` is one; run-many with explicit projects (no pattern, tag or
 // exclusion) and targets is projects x targets; anything else (affected, all projects, tags) is unknown (Infinity).
@@ -77,12 +65,6 @@ function targetsOf(args) {
   const spec = args[0] === 'run' ? args[1] : args[0];
   if (spec?.includes(':') && !spec.startsWith('-')) return [spec.slice(spec.lastIndexOf(':') + 1)];
   return [];
-}
-
-export function needsLock(args) {
-  if (!runsTasks(args)) return false;
-  const targets = targetsOf(args);
-  return targets.length === 0 || !targets.every((target) => LIGHT_TARGETS.has(target));
 }
 
 // Plain launcher runs read and write the shared remote cache when its server already answers; they
@@ -158,12 +140,7 @@ async function main() {
 
   let command = ['pnpm', 'exec', 'nx', ...args];
   if (runsTasks(args)) {
-    const lock = ['uv', 'run', 'python', '-m', 'tools.devtools.benchlock', 'run', '--shared', '--label', 'nx', '--'];
-    command = [
-      ...(process.platform === 'win32' ? [] : ['nice', '-n', '10']),
-      ...(needsLock(args) ? lock : []),
-      ...command,
-    ];
+    command = [...(process.platform === 'win32' ? [] : ['nice', '-n', '10']), ...command];
     command = [...currentQosPrefix(cwd, process.env), ...command];
     const remote = usesRemote(args, env);
     if (remote)
