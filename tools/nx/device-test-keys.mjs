@@ -49,7 +49,9 @@ const DEVICE_FILE = { file: 'devices/**/*.toml' };
 const SHARED_READS = [
   // tests/regression/runtime/device-data.ts reads the profiles and the generated port files
   DEVICE_FILE,
-  { file: 'ports/*-*/**/*.toml' },
+  // The port folders: a card-cache closure holds exactly the files the card cache hashes (`cardIdentityPorts`), not this glob. The glob is an
+  // input of a key that runs patchkit live (it reads the folder of the firmware it patches), of a Python-tool record and of the full and merge keys.
+  { file: 'ports/*-*/**/*.toml', readers: [], python: true },
   // The firmware declarations (ports/fw) are read at run time by two test helpers (one file each) and by the Python tools a record lists
   // in `sources` (pk_services.py runs `patchkit port build`: `python`). The patchkit commands the tests run live (pack, synth-dkm, apply, ...)
   // read only the port folders (ports/<device>-<version>/) (`live: false`: patchkit live is no reason), the daemon never reads them (test_emud_key.py), and the built bytes
