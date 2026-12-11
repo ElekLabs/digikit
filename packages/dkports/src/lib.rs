@@ -4,11 +4,13 @@
 
 #[macro_use]
 mod error;
+#[cfg(not(target_arch = "wasm32"))]
 mod files;
 mod port;
 mod registry;
 
 pub use error::{Error, Result};
+#[cfg(not(target_arch = "wasm32"))]
 pub use files::{PORT_FILE, concern_text, concern_text_opt, port_dirs, port_file_paths, port_text};
 pub use port::{Anchor, Fixup, Hook, Limits, Port, PortInfo, Region};
 pub use registry::Registry;

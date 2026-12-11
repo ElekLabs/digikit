@@ -1,9 +1,10 @@
 //! Port lockfiles: the types and the one reader are the crate `dkports` (re-exported here); patchkit adds the rules that need its own data: the devices of a module and the
 //! hooks a port lacks.
 
+pub use dkports::{Anchor, Fixup, Hook, Limits, Port, PortInfo, Region, Registry};
+#[cfg(not(target_arch = "wasm32"))]
 pub use dkports::{
-    Anchor, Fixup, Hook, Limits, PORT_FILE, Port, PortInfo, Region, Registry, concern_text,
-    concern_text_opt, port_dirs, port_file_paths, port_text,
+    PORT_FILE, concern_text, concern_text_opt, port_dirs, port_file_paths, port_text,
 };
 
 /// The short names of the devices a module is for, from the port ids of its `[targets]` (`<device>-<version>`) and `ports`: the devices a hook with no `devices` is for. No ids: every
