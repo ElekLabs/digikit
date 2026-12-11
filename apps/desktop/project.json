@@ -124,6 +124,8 @@
         "{workspaceRoot}/packages/dkprof/Cargo.toml",
         "{workspaceRoot}/packages/dkaddrmap/src/**/*",
         "{workspaceRoot}/packages/dkaddrmap/Cargo.toml",
+        "{workspaceRoot}/packages/dkports/src/**/*",
+        "{workspaceRoot}/packages/dkports/Cargo.toml",
         "{workspaceRoot}/packages/dksharc/src/**/*",
         "{workspaceRoot}/packages/dksharc/Cargo.toml",
         "{workspaceRoot}/devices/*.toml",

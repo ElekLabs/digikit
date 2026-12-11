@@ -40,8 +40,8 @@ fn symbol_port_fingerprints() {
 
     let ports = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../ports");
     println!("cargo:rerun-if-changed={}", ports.display());
-    // the ports are read by their owner (patchkit::port); a port that does not read is a build error
-    let registry = patchkit::port::Registry::from_dir(&ports).expect("read the ports");
+    // the ports are read by their owner (dkports); a port that does not read is a build error
+    let registry = dkports::Registry::from_dir(&ports).expect("read the ports");
     let mut source = String::from("const PORTS: &[PortFingerprint] = &[\n");
     for port in registry.ports.iter().map(|p| &p.port) {
         let (device, firmware, stock, main) = (
