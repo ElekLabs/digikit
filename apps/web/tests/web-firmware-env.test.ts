@@ -88,7 +88,7 @@ test('the site environment offers the devices of its policy list only', () => {
   const env = createWebFirmwareEnv({ workers: createFakeWorkers({}), base: '/site/', wasm: memoryWasmSource() });
   assert.equal(env.offersPatched?.('dt2'), true);
   assert.equal(env.offersPatched?.('dn2'), true);
-  assert.equal(env.offersPatched?.('st'), false, 'the Syntakt is not in the list yet');
+  assert.equal(env.offersPatched?.('st'), true);
   assert.equal(env.offersPatched?.('nothing'), false);
 });
 
