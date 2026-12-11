@@ -302,6 +302,11 @@ impl Engine {
             .map_err(|e| EngineError::guest_fault(format!("snapshot: {e}")))
     }
 
+    /// The write-watch sequence number of the running emulator: one per emulator object, so a snapshot restore into it keeps it.
+    pub fn watch_seq(&self) -> Option<u32> {
+        self.runtime.as_ref().and_then(|r| r.watch_seq())
+    }
+
     /// Restart the scenario clock, as after a cold boot that reached ready.
     pub fn rebase_clock(&mut self) {
         if let Some(runtime) = self.runtime.as_mut() {

@@ -194,6 +194,8 @@ export interface StatusResult {
   load?: LoadStatus | null;
   /** Progress of a cold boot inside `firmware.load`, null otherwise. `icount` restarts at 0 on a soft reset: any change is progress. */
   boot?: { icount: number; wall_s: number } | null;
+  /** The running emulator's number among the process's (`DIGI_WRITE_WATCH_SEQ`; docs/CONTROL.md), null without a watch or an emulator. */
+  watch_seq?: number | null;
   [key: string]: unknown;
 }
 

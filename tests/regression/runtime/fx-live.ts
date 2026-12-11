@@ -36,7 +36,7 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
     safety: { policy: 'default', onClose: expectSafetyReport },
     evidence: { caseEnd: (runtime, tag) => collectEvidence(runtime, tag) },
   });
-  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays, rig.rememberEpoch);
+  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays);
   const reusable = rig.reusable();
   return {
     fixture: reusable.fixture,
@@ -55,7 +55,6 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
     get wet() {
       return reusable.baseline('wet');
     },
-    rememberEpoch: rig.rememberEpoch,
     evidence: collectEvidence,
   };
 }

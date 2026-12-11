@@ -81,7 +81,7 @@ export async function chordCase(
   sineHint: number,
   audible: WeakSet<PatchedSession>,
 ): Promise<void> {
-  const { fixture, plan, slots, artifacts, wet, rememberEpoch } = context;
+  const { fixture, plan, slots, artifacts, wet } = context;
   const slotBus = slotBusAddress(device, FIRMWARE[device]);
   record(artifacts, 'send-slot-bus', { address: slotBus });
   const files: Record<string, string> = {};
@@ -95,7 +95,6 @@ export async function chordCase(
     expect(runtime.epoch).toBeGreaterThan(previous.epoch);
     previous = runtime;
     const state = await inspect(runtime, plan, slots, true, artifacts, `${tag}-initial`);
-    rememberEpoch(state.epoch);
     const row = state.chain[0]!;
     expect(row[0], 'row 0 holds the effect').not.toBe(FREE_PC);
     expect(row[3], 'effect is enabled').toBe(1);

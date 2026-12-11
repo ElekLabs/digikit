@@ -172,6 +172,10 @@ impl WriteGuards {
         }
     }
 
+    pub(crate) fn watch(&self) -> Option<&Watch> {
+        self.watch.as_deref()
+    }
+
     pub(crate) fn watch_mut(&mut self) -> Option<&mut Watch> {
         self.watch.as_deref_mut()
     }

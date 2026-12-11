@@ -1885,6 +1885,11 @@ impl Emulator {
         }
     }
 
+    /// The number of this emulator's write-watch log among the process's (`DIGI_WRITE_WATCH_SEQ`), or `None` without one.
+    pub fn watch_seq(&self) -> Option<u32> {
+        self.bus.guards.watch().and_then(|w| w.seq())
+    }
+
     /// Lines fetched while their last write was unflushed (flush check).
     pub fn flush_hits(&self) -> Vec<crate::watch::FlushHit> {
         self.bus.guards.flush_hits()
