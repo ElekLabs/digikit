@@ -28,6 +28,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ARTIFACT_TESTS } from './cargo.mjs';
 import { recordDevices } from './device-tests.mjs';
+import { rustTestsOf } from './test-source.mjs';
 import { EXTRA_LEVELS, levelOfTarget, targetOfVitestProject } from './test-levels.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -304,29 +305,6 @@ const trackedFiles = (pattern) =>
   spawnSync('git', ['ls-files', pattern], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 })
     .stdout.split('\n')
     .filter(Boolean);
-
-const TEST_ATTRIBUTE = /^\s*#\[\s*(?:[A-Za-z_][\w]*::)*test\s*(?:\(.*\))?\s*\]/;
-const FN_NAME = /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)/;
-
-// Test functions of one Rust file: a `test` attribute (`#[test]`, `#[tokio::test(..)]`, any `#[path::test]`) and the next `fn`.
-export const rustTestsOf = (text) => {
-  const names = [];
-  let pending = false;
-  for (const line of text.split('\n')) {
-    if (/^\s*\/\//.test(line)) continue;
-    if (TEST_ATTRIBUTE.test(line)) {
-      pending = true;
-      continue;
-    }
-    if (!pending) continue;
-    const fn = FN_NAME.exec(line);
-    if (fn) {
-      names.push(fn[1]);
-      pending = false;
-    } else if (!/^\s*(#\[|$)/.test(line)) pending = false;
-  }
-  return names;
-};
 
 // The Rust cases of the tracked sources. The owning project is the one with the deepest root containing the file; tests of
 // patchkit's `tests/` and `src/bin` run under rust-tests-integration, assembly tests of the runtime under test-assembly.

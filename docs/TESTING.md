@@ -641,6 +641,7 @@ mise run test:ledger -- --after                               # writes dist/test
 mise run test:ledger -- --diff [--allow FILE]                 # before.json against after.json
 mise run test:ledger -- --compiled                            # the exact listing: about 5 to 15 minutes; one cargo list at a time
 mise run test:plans                                           # gate plans of the last 8 merges of origin/main
+mise run test:plans -- --level test --ref SHA --count 1       # replay one level (all, test, integration, e2e) instead of the merge tier
 mise run test:plans -- --diff OLD_DIR NEW_DIR                 # compare two plan directories
 ```
 
@@ -1042,7 +1043,7 @@ data). `patchkit:rust-tests-integration` (`tests/*.rs` and the binary's tests; f
 Their runtime key includes the sorted present `CARGO_PROFILE_RELEASE_*` names and values, including
 build-override options; changing these environment settings requires a direct target invocation when
 there is no tracked change selecting the crate.
-The service crates `services/*/dks` are no members of the root workspace (own `[workspace]` and Cargo.lock); `standaloneRustTests` in `tools/nx/cargo.mjs` gives the module project of every such crate an uncached `rust-tests` (`cargo nextest run --manifest-path <crate>/Cargo.toml --release --locked --offline --no-tests=pass`), found by the `[workspace]` table, so a new service crate needs no list entry. Its inputs are the project files, the production files of its path dependencies (transitively) and the toolchain. Run one with `pnpm nx:pilot run core/services/machines:rust-tests`; `core/services/fx` and `core/services/lfo` have no host tests and pass with none.
+The service crates `services/*/dks` are no members of the root workspace (own `[workspace]` and Cargo.lock); `standaloneRustTests` in `tools/nx/cargo.mjs` gives the module project of every such crate a `rust-tests`; when the crate holds tests (`hasRustTests` in `tools/nx/test-source.mjs`, the ledger's source scan) it is cached and tagged `rust-cached`, so level `test` (`mise run test`, CI) runs it like a hermetic crate (until then only the merge tier did, and #1020 merged with a red `core/services/machines:rust-tests` because its gate ran level `test`) (`cargo nextest run --manifest-path <crate>/Cargo.toml --release --locked --offline --no-tests=pass`), found by the `[workspace]` table, so a new service crate needs no list entry. Its inputs are the project files, the production files of its path dependencies (transitively) and the toolchain; the tests read no firmware, `out/` or `dist/` data, so they stay hermetic. Run one with `pnpm nx:pilot run core/services/machines:rust-tests`; a crate without tests (all but `core/services/machines` today) stays uncached and untagged, so CI builds nothing for it. `--level` of `test:plans` takes `all`, `test`, `integration`, `e2e` or `e2e-all`; another value is refused.
 Other crates run uncached through `node tools/nx/rust-env.mjs --`; only `sharc-native` and the desktop crate
 add `--gen`, because only they need the generated core. Crates without tests have no `rust-tests`
 target. `workspace:fmt-check` is not cached: prettier also opens files it never formats (`.py`, `.rs`),
