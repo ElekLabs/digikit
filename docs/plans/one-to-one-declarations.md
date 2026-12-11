@@ -1,6 +1,6 @@
 # One concept, one chain, one key
 
-Status: approved by Em (2026-12-08); detailed after the step-1 spike. Owners: digitakt2-4c (steps 1, 4, 5; this plan),
+Status: approved by Em (2026-12-08); detailed after the step-1 spike; brought up to date 2026-12-11 (status per step below). Owners: digitakt2-4c (steps 1, 4, 5; this plan),
 digitakt2-d3 (reviews every tools/nx change; may take the wiring of steps 2 and 3).
 
 ## 1. Rule
@@ -157,12 +157,34 @@ milestone:
 
 | Milestone | Steps | Branch | Proof |
 | --- | --- | --- | --- |
-| A. Selection by artifact | 1, 2, 3 | `tools/runtime-byte-keys` (#1025) | plan replay, read audit, `test:all`; one full device tier on main after the merge |
-| B. Contract suites | 4 | its own | device runs |
+| A. Selection by artifact | 1, 2, 3 | `tools/runtime-byte-keys` (#1025) | plan replay, read audit, `test:all` |
+| B. Contract suites | B1 to B3, then 4 | its own | device runs |
 | C. One file per concept | 5a-5e | its own | static: byte-identical outputs, moved lines, ledger |
 | D. Shrink the selection layer | 7 (7a now, 7b after B) | `tools/key-hygiene`, then its own | plan replay, edit-and-revert task hashes, read audit in fail mode |
 
 The rules for all steps are in section 7.
+
+**Status (2026-12-11):**
+
+| Step | Status |
+| --- | --- |
+| 1, 2, 3 (milestone A) | done, #1025 |
+| 5c, generated Rust and headers | done, #1047 |
+| 5d, protocol | done, #1050 |
+| 5a, ports | done, #1054 |
+| 7a, key hygiene | done, #1045 |
+| B1, conformance cell key | in review, #1064 (held: rebases on #1067) |
+| B2, contract suites on fixtures | in review, #1066 (Em approved) |
+| B3, per-module case | held until Em's other sessions settle, released after #1060 and #1069 merge |
+| 4, suites keyed on `sdk/decl` | not started (needs 5b) |
+| 5b, sdk declarations | held, same condition as B3 |
+| 5e, core interface | not started (after #995) |
+| 6 | not started (only if measured) |
+| 7b | not started (additions in step 7) |
+
+Related merged work: #1052 (web restart test on a virtual clock; byte manifest counts declared packs), #1056 (inferred-needs
+checks moved to assembly tests), #1059 (glyph hook alias scan; fx clippy back at baseline), #1063 and #1068 (gate fixes, step 7b).
+In review: #1057 (Syntakt runs only Syntakt-specific usb-fast cases), #1067 (port reader, section 7).
 
 ### Step 1. Gate the runtime areas on their artifact (4c; 1-2 days; high confidence)
 
@@ -180,9 +202,11 @@ The rules for all steps are in section 7.
   3. Plan replay with `--diff`.
   4. Read audit at 0 uncovered on one boot test.
 - **Docs:** docs/TESTING.md "Runtime areas" and "Object-gated selection".
-- **Status:** running in lane test-harness, branch `tools/runtime-byte-keys`. It merges after #1020's full-suite gate.
+- **Status:** done, merged in #1025 (milestone A).
 
 ### Step 2. Patch sets as declared edges (d3 or 4c; 1-2 days; high confidence)
+
+- **Status:** done, #1025.
 
 - **Goal:** a device test depends on its own image composition, not on the whole device file.
 - **Change:**
@@ -199,6 +223,8 @@ The rules for all steps are in section 7.
 - **Docs:** docs/TESTING.md, docs/design/device-data.md.
 
 ### Step 3. Port entries keyed by the artifacts that use them (d3 or 4c; about 2 days; moderate confidence)
+
+- **Status:** done, #1025.
 
 - **Goal:** a port change selects the tests of the artifacts that reference the changed entries, not every test.
 - **Change:**
@@ -219,22 +245,28 @@ The rules for all steps are in section 7.
 ### Step 4. Contract suites with fixtures (4c; about 2 days for machines and fx; moderate confidence)
 
 - **Goal:** the shared module lifecycle is proven once per surface, and each module's own change selects a cheap test of its own.
-- **Change:**
-  - One device suite per surface (machines, fx) drives a fixture module through load, init, parameters, render or process, unload and
-    reload, building on `test/dyn-demo` and core/runtime-fixture-tests.
-  - Each content module's own changes select its rig conformance (integration, exists) and its load test in the surface's suite,
-    parameterized by module.
-  - Per-module device tests then assert only module-specific behaviour. Duplicates are found and removed with the test ledger.
-- **Decided:** the per-module test is a device run in the surface suite (section 8).
-- **Milestone B lands after 5b.** The suites then take plain per-surface inputs: `sdk/decl/imports/<provider>.toml` plus the struct
-  file, with the provider as subject. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack
+- **Status:** split into B1 to B3 and step 4 proper (Em, 2026-12-10). B1 to B3 land before 5b; only step 4 waits for it.
+- **B1, narrow the conformance cell key** (#1064, in review): the key was wide (the patchkit key, all SDK declarations, the core
+  manifests, whole image hashes) and dynamic machines and effects forwarded to `test-conformance-all`. Now each cell keys on the
+  module's own pack, the debug pack, the shipped service packs, the digest line of the one patch set it boots (`[conformance]
+  patch_set` in `module.toml`), the daemon key and the import closure of `tests/conformance`. Held: the review found that its ports
+  glob re-keys every card-cache test on any ports edit. It rebases on #1067 and takes the port list from the reader's owner.
+- **B2, contract suites on fixtures** (#1066, in review): `services/machines/tests/contract` and `services/fx/tests/contract`, keyed by
+  the provider service, with the fixtures `test/sine`, `test/dyn-dn2` and `test/dyn-fx-gain` (`test/dyn-demo` is not the fixture; the
+  earlier text was wrong). Each suite asserts the full lifecycle: load, init, param write, process (under `dsp: 'link'` this may only
+  mean no fault), unload, reload. `module-load.device.test.ts` moved into them and `core/runtime-fixture-tests` is gone.
+- **B3, per-module case** (held): each content module's own changes select its rig conformance (integration, exists) and a case in its
+  cell of load, param write and unload. Reload is tested only in the fixture suite.
+- **Step 4 proper** (after 5b): the suites take plain per-surface inputs, `sdk/decl/imports/<provider>.toml` plus the struct file,
+  with the provider as subject. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack
   sidecar (step 7b).
-- **Prerequisite:** narrow the conformance cell key first. Today it is wide: the patchkit key, all of the SDK declarations, the core
-  manifests and whole image hashes (`device-tests.mjs` `conformanceTarget`, `device-test-keys.mjs` patchkit-live inputs).
+- **Payoff, corrected:** removing duplicate per-module tests gains about nothing. The real gains are narrow conformance cells and
+  suites keyed by their provider.
+- **Decided:** the per-module test is a device run in the surface suite (section 8).
 
 ### Step 5. Structure: one file per concept (4c; 3-4 days in total; high confidence that bytes stay equal)
 
-Four PRs, each a generator or loader change with byte-identical outputs:
+Five PRs, each a generator or loader change with byte-identical outputs. Status: 5a done (#1054), 5c done (#1047), 5d done (#1050), 5b held, 5e not started.
 
 1. **5a, ports:** `port_resolve.py` writes `ports/<dev>-<ver>/{port,<concern>}.toml`; `PortFile` and the TypeScript reader load the
    folder; `.dkport` packing is unchanged. The Rust bindings get one file per concern.
@@ -258,7 +290,7 @@ Four PRs, each a generator or loader change with byte-identical outputs:
   2. The moved-lines check.
   3. The ledger before and after.
   4. Plan replay.
-- **Timing:** 5b touches the file with the most churn in the repository (223 commits in 30 days). It lands in a quiet window right
+- **Timing:** 5b is held until Em's other sessions settle (it forces every open `sdk.toml` branch through `sdk-split`). It touches the file with the most churn in the repository (223 commits in 30 days). It lands in a quiet window right
   after a train, announced to every session, with the conversion command.
 
 ### Step 6. Other device tables (later, only if measured)
@@ -283,7 +315,10 @@ select broadly after steps 1 to 3.
   - `SELECTION_FILES` gets the files it missed (`port-uses`, `port-uses-scan`, `device-tables`, `file-at-ref`, `primary-device`,
     `selection-record`), and `check-areas` fails when `test-subset.mjs` imports a file that is neither listed nor named as shared.
   - `FAN_OUT_LIMIT` moves to `config/gate.json`.
-- **7b, after milestone B:**
+- **Status:** 7a is done (#1045). 7b has not started; its items are below.
+- **Policy, decided (Em, 2026-12-10):** device selection keeps "subject tests plus the smoke set, the rest left to the full tier".
+  It does not run every test whose key changed. Selection proper targets about 1,100 lines.
+- **7b, after milestone B (B1 to B3 first):**
   - Delete byte gating (`object-feeds.mjs` and its uses in `gate-context`, `runtime-areas`, `test-subset`: the key answers whether the
     bytes changed) and the table-diff code (`device-tables` diffing, the `project.json` record diff).
   - A pack sidecar `<leaf>.surfaces.json` lists the surfaces a pack uses (from its packed import relocations). The selector reads the
@@ -297,25 +332,38 @@ select broadly after steps 1 to 3.
     missing target's name. Named cases: the FX scenario suites' coupled-run build, and boot snapshots made by the first test.
   - The port files of a non-acceptance version (`dn2-1.11`, `st-*`) are inputs of no device key: today an entry added to `ports/fw/`
     regenerates every port file and selects every FX sound suite (#1042: about 530 renders for an engine change).
+  - Additions found 2026-12-11 (Em's order: the static selection fixes first, in at most two lanes):
+    - an edited device test always runs its own halves at merge, whatever its tier: **done, #1063**;
+    - developer-machine-only checks (rust-local clippy, service `rust-tests`) are selected by key at level `test`: **done, #1068**;
+    - old port files in no device key (the item above);
+    - a no-op service edit re-keys only by bytes;
+    - `workspace:runtime-areas` (`check-areas.mjs`) computes the Nx project graph inside an Nx task and once hung 17 minutes in
+      `test:changed`; it should read the graph from a dependency output or run as a gate command (unverified cause: the graph lock);
+    - the fx render (`gate-fx-dt2/fx/fx-no-aot`) runs cargo despite `--no-build` and can wait minutes on the build lock (owner
+      digitakt2-3e: the render uses the `dependsOn` artifact, never cargo);
+    - the rig teardown flake ("missing or incomplete sequenced emulator summaries", `write-safety.ts`) has hit two gates and needs an
+      owner and a fix that waits on an event;
+    - the six deny-level clippy errors in `services/fx/src/builder.rs` make the `dkrt-svc-fx` count unstable; fixing them changes the
+      fx builder API (follow-up).
 - **Measures:** lines removed; `test:plans` replay with `--diff` per step; an edit-and-revert of one input with the task hashes of one
   half per key class (zero, sharc, patchkit-live, conformance) before and after; the read audit in fail mode at 0 uncovered.
-- **Open policy question for Em:** keep "subject tests plus the smoke set, the rest left to the full tier" (recommended), or run every
-  test whose key changed (selection proper falls from about 1,100 to about 300 lines; more emulator time).
-  The numbers behind it are in the PR text of 7a: smoke cost and the full tier duration.
+- **Policy numbers:** the alternative (run every test whose key changed) would cut selection proper from about 1,100 to about 300
+  lines at the cost of more emulator time. The smoke cost and full tier duration are in the PR text of 7a.
 - **Not done:** plain `nx affected` over the device targets (a resident-core change runs nearly every half); subject edges in the Nx
   graph (transitive, so over-selecting); a per-commit key ledger (no measured need).
 
 ## 6. Order, dependencies and expected effect
 
 ```text
-7a ─ 5c (alone) ─ 5d + 5a (back to back) ─ one full device tier on main ─ 5b (quiet window) ─ B (step 4) ─ 7b ─ 5e (after #995)
+7a ─ 5c ─ 5d + 5a ─ B1 to B3 ─ 7b static fixes ─ 5b (quiet window) ─ step 4 ─ 7b rest ─ 5e (after #995)
 ```
 
 - 7a first: it needs no layout and every later merge profits from the narrower keys.
 - 5c changes shape but no bytes, so it takes one provenance round on its own.
-- 5d and 5a each re-key every device half (`gen_proto.ts` is in every narrow key; so is the port file). They land back to back, then one
-  full device tier runs on main. Two separated merges would give two cold caches to every session.
-- 5b lands in a quiet window with the conversion command. B follows 5b, then 7b deletes what B made redundant.
+- 5d and 5a each re-key every device half (`gen_proto.ts` is in every narrow key; so is the port file). They land back to back.
+  No full device tier runs afterwards to warm the cache (Em, 2026-12-10): gates fill the cache lazily with the subject tests plus the
+  smoke set, and refactors merge on static proof only.
+- B1 to B3 land before 5b. 5b lands in a quiet window with the conversion command, then step 4, then 7b deletes what B made redundant.
 - 5e waits for #995 (`runtime/core/abi/core.toml` would be a new single-file aggregate).
 - Milestone A (steps 1 to 3) lands before this order starts; step 6 only if measured.
 
@@ -326,6 +374,11 @@ select broadly after steps 1 to 3.
 | #1017 (DSP contract) | 57 | 44-57 |
 | an import edit in `sdk.toml` | 17 or more | 0 resident tests unless the resident bytes change |
 | a `device`/`device-introblank` patch-set edit | every device test | none |
+
+Measured so far: #1057 cuts the Syntakt usb-fast halves (upper bounds) from 20.0 to about 8.4 minutes (usb-fast), 9.3 to about 3.4
+(power cut) and 2.0 to about 0.8 (mode). #1056 moves two inferred-needs assertions from full-tier boots to assembly tests. #1064 adds
+8 real conformance cells that were no-ops (8 to 16 more plan lines on a ports sample, none on the quick or merge selection). The
+estimates in the table above are not re-measured.
 
 In-flight interactions:
 
@@ -338,17 +391,28 @@ In-flight interactions:
 - Owner first: one owner and one declaration per concept. Generated files are never edited by hand. No compensating fixes in consumers.
 - Idempotent generators: a second run changes nothing; a freshness check fails on drift.
 - One reader per format. Code reads a declaration folder only through its loader.
+- Port files are read through one owner per language (patchkit `port.rs`, `tools/patchkit/port_files.py`, `@digi/devices`); a missing file fails (#1067).
 - Structural PRs are byte-identical for every built artifact and merge on static proof: byte manifest, moved lines, ledger, plan
   replay.
 - Selection PRs land with a plan replay, the read audit at 0 uncovered, and Em's approval.
+- Each non-mechanical PR gets an independent review of its diff before merge.
 - Keys use committed files as `{workspaceRoot}` inputs. No `runtime:` hash of built files (Nx hashes before dependencies run);
   declared outputs of a dependency (`dependentTasksOutputFiles`) are fine.
 - Selection follows Nx inputs. Custom selection code is for policy only (step 7).
 
-## 8. Decisions (Em, 2026-12-08)
+## 8. Decisions (Em; 1 to 4 on 2026-12-08, the rest dated)
 
 1. Declarations go in `sdk/decl/` (concept files, imports per provider, protocol per family); `sdk/sdk.toml` goes away.
 2. Ports become a folder per firmware version, `ports/<dev>-<ver>/<concern>.toml` plus `port.toml`; `.dkport` stays one packed file.
 3. `dk/gen/imports.h` stays as a thin include of the per-provider headers; modules keep including it.
 4. The per-module contract test is a device run in the surface's contract suite, parameterized by module, besides the module's rig
-   conformance (answered "yes" to the first option; to confirm).
+   conformance (answered "yes" to the first option).
+5. B steps 1 to 3 land before 5b; only step 4 waits for it (Em, 2026-12-10). The fixture suites assert the full lifecycle (load,
+   init, param, process, unload, reload); a per-module case is load, param and unload; reload is tested only in the fixture suite.
+6. Device selection keeps "subject tests plus the smoke set, the rest left to the full tier" (Em, 2026-12-10).
+7. No full device tier runs to warm the cache after re-keys; refactors merge on static proof only (Em, 2026-12-10).
+8. Port files are read through one owner per language, and a missing file fails (Em, 2026-12-11; #1067).
+9. Each non-mechanical PR gets an independent review of its diff before merge (Em, 2026-12-11). Mechanical static-proof moves need
+   no reviewer beyond their hand-written readers.
+10. B3 and 5b are held until Em's other sessions settle (released after #1060 and #1069 merge); the static 7b selection fixes come
+    first.
