@@ -4,7 +4,7 @@
 // still rises after a deliberate DSP stop and a wait ends by emulated time instead of hanging.
 import type { EmulatedProbe } from './dkupload-core.ts';
 import { guardProgress, type GuardOptions } from './progress-guard.ts';
-import { DEFAULT_HANG_MS, EMULATED_POLL_MS, type Clock } from './waits.ts';
+import { DEFAULT_HANG_MS, EMULATED_POLL_MS, forwardMeter, type Clock } from './waits.ts';
 
 /** Base-rate instructions per emulated ms (132 M a second): the unit of the daemon's `elapsed` on every device. */
 export const INSNS_PER_MS = 132_000;
@@ -125,15 +125,16 @@ export function emulatedClock(status: () => Promise<EmuStatus>): Clock {
     },
     pauseEmulated: async (ms, hangMs) => {
       if (!(ms > 0)) return;
+      const forward = forwardMeter();
       let last = emulatedMsOf(await read());
-      let waited = 0;
+      let waited = forward(last);
       let token = progress;
       let moved = Date.now();
       const stuckMs = hangMs ?? PAUSE_STUCK_BASE_MS + PAUSE_STUCK_PER_MS * ms;
       while (waited < ms) {
         await new Promise<void>((r) => setTimeout(r, PAUSE_READ_MS));
         const now = emulatedMsOf(await read());
-        if (now > last) waited += now - last;
+        waited = forward(now);
         if (now !== last || progress !== token) moved = Date.now();
         const advanced = now > last;
         last = now;
@@ -214,15 +215,12 @@ export function emulatedProbe(clock: Pick<Clock, 'now'>, defaultMs = PROBE_EMULA
     const ctl = new AbortController();
     let live = true;
     const watch = (async () => {
-      let last: number | undefined;
-      let waited = 0;
+      const moved = forwardMeter();
       while (live) {
         await new Promise<void>((r) => setTimeout(r, PROBE_READ_MS));
         if (!live) break;
         const now = await clock.now();
-        if (last !== undefined && now > last) waited += now - last;
-        last = now;
-        if (waited >= emulatedMs) return ctl.abort();
+        if (moved(now) >= emulatedMs) return ctl.abort();
       }
     })().catch(() => {});
     try {
