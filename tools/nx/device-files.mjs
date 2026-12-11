@@ -5,6 +5,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
+import { portFolder } from '../../packages/devices/src/ports-node.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -27,7 +28,7 @@ const devices = (workspaceRoot) =>
 const globsOf = ({ stem, short }) => [
   `devices/${stem}.toml`,
   `devices/**/${stem}-*.toml`,
-  `ports/${short}-*/**/*.toml`,
+  `ports/${portFolder(short, '*')}/**/*.toml`,
 ];
 
 /** The names of the patch sets of all device files (`[patch_sets]`), sorted. */
@@ -101,7 +102,7 @@ export const otherFiles = (short, workspaceRoot = root) =>
 export const otherPortGlobs = (short, workspaceRoot = root) =>
   devices(workspaceRoot)
     .filter((d) => d.short !== short)
-    .map((d) => `ports/${d.short}-*/**/*`);
+    .map((d) => `ports/${portFolder(d.short, '*')}/**/*`);
 /** Globs of the files of the devices without a cell: no device test runs on them. */
 export const nonCellGlobs = (workspaceRoot = root) =>
   devices(workspaceRoot)

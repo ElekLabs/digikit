@@ -1,17 +1,28 @@
-// device-literals: allow (checks the repository's own device files and ports)
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { loadDevices } from '../src/node.ts';
-import { fileURLToPath } from 'node:url';
+import type { Registry } from '../src/parse.ts';
 import { acceptancePortFiles } from '../src/ports-node.ts';
 
-const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
-const registry = loadDevices(`${repoRoot}/devices`);
+// Two devices with an acceptance cell, one without: the files each takes are those of its acceptance port.
+const root = mkdtempSync(join(tmpdir(), 'acceptance-ports-'));
+for (const folder of ['aa1-1.0', 'bb2-2.0', 'cc3-3.0']) {
+  mkdirSync(join(root, 'ports', folder), { recursive: true });
+  writeFileSync(join(root, 'ports', folder, 'port.toml'), '');
+}
+const device = (id: string, version: string, acceptance: boolean) => ({
+  id,
+  acceptance: acceptance ? { firmware: version } : undefined,
+  firmware: [{ version }],
+});
+const registry = {
+  devices: [device('aa1', '1.0', true), device('bb2', '2.0', true), device('cc3', '3.0', false)],
+} as unknown as Registry;
 
-test('a device takes only the files of its own acceptance port; no device takes all of them', () => {
-  const all = acceptancePortFiles(registry);
-  const own = registry.ids.map((id) => acceptancePortFiles(registry, repoRoot, id));
-  for (const files of own) expect(files.length).toBeGreaterThan(0);
-  expect(own.flat().sort()).toEqual([...all].sort());
-  expect(new Set(own.map((f) => f.at(0)?.split('/')[1])).size).toBe(own.length);
-  expect(acceptancePortFiles(registry, repoRoot, 'no-such-device')).toEqual([]);
+test('no device gives every acceptance port; a device only its own; a device without acceptance none', () => {
+  expect(acceptancePortFiles(registry, root)).toEqual(['ports/aa1-1.0/port.toml', 'ports/bb2-2.0/port.toml']);
+  expect(acceptancePortFiles(registry, root, 'bb2')).toEqual(['ports/bb2-2.0/port.toml']);
+  expect(acceptancePortFiles(registry, root, 'cc3')).toEqual([]);
+  expect(acceptancePortFiles(registry, root, 'no-such-device')).toEqual([]);
 });

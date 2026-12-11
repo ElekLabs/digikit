@@ -21,7 +21,7 @@ import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
 
 // The port files the card cache hashes (`acceptancePortFiles`, the one list, per device), as workspace inputs; `devices/*.toml` is in every key
 // already. The marker holds the workspace base; `forDevice` expands it: a half takes its own device's acceptance port, the no-op parent every device's.
-const CARD_PORTS = Symbol('card-ports');
+export const CARD_PORTS = Symbol('card-ports');
 const cardIdentityPorts = (base = process.cwd(), device = undefined) =>
   acceptancePortFiles(loadDevices(join(base, 'devices')), base, device).map(workspaceFile);
 
@@ -214,7 +214,7 @@ export const PATCHKIT_IF_NO_IMAGES = Symbol('patchkit-if-no-images');
 export const OTHER_DEVICE_FILES = '!{workspaceRoot}/{other-device-files}';
 // Stands for the negative globs of the port folders of the other devices; `forDevice` expands it. A half keeps the ports of its own device
 // whether or not its closure loads the whole registry (node.ts reads devices/*.toml, never a port).
-const OTHER_DEVICE_PORTS = '!{workspaceRoot}/{other-device-ports}';
+export const OTHER_DEVICE_PORTS = '!{workspaceRoot}/{other-device-ports}';
 export const MERGE_OUTPUTS = outputFiles([...SHARED_BUILT, ...MERGE_BYTES]);
 // A test whose import closure holds one of these runs patchkit (every module that executes it imports patchkit.ts, or is listed):
 // its key follows patchkit (the patchkit key of the half; the binary only in a full key). Only runtime-plan.ts does not count: it runs
