@@ -119,18 +119,16 @@ impl Lower {
         self.dm_imm(16 + i, off, false, Self::xfer_dir(d, ureg))
     }
 
-    /// 14a: an absolute normal-word address in the plain range (a mapped
-    /// one is refused: its byte address is not the address).
+    /// 14a: an absolute normal-word address, resolved here to its byte
+    /// address (`g_abs_nw`, the generated lowering's rule).
     pub fn form_14a(&mut self, d: &Dec) -> LR<()> {
         if d.field("l") == Some(1) {
             return refuse("14a long word");
         }
         let ureg = d.field("ureg").ok_or(Refuse("14a ureg".into()))? as u32;
         let a = d.wide("addr").ok_or(Refuse("14a addr".into()))?;
-        if !(0xE8000..0x400_0000).contains(&a) {
-            return refuse("14a address not in the plain range");
-        }
-        let addr = self.ci(a);
+        let word = self.ci(a);
+        let addr = self.g_abs_nw(word)?;
         self.mem_xfer(addr, Self::xfer_dir(d, ureg))
     }
 

@@ -103,8 +103,11 @@ pub fn rr<S: RegRead>(s: &S, c: i128) -> Option<u32> {
     }
 }
 
+/// The byte address of the normal-word address A: `addressing::
+/// normal_word_to_byte` where A is mapped, A itself elsewhere. The one rule
+/// for an absolute access, here and in the lowering (`Lower::g_abs_nw`).
 #[inline(always)]
-fn map_address(a: u32) -> u32 {
+pub(super) fn map_address(a: u32) -> u32 {
     match crate::addressing::normal_word_to_byte(a as i128) {
         Some(m) => m as u32,
         None => a,
