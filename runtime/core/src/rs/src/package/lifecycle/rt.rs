@@ -380,9 +380,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             } else if let Some(LifecycleError::NeedRefused { service, .. }) = refusal(id) {
                 // refused because a need failed: the line names that need (the root cause), not the service's own hash
                 (self.provided_name(service), 0)
-            } else if let Some(LifecycleError::Short { short, .. }) = refusal(id) {
-                // refused for a pool that is short: the line names the pool, not the service's own hash
-                (short.pool().name(), 0)
             } else {
                 (
                     l.provided_hash(j),
