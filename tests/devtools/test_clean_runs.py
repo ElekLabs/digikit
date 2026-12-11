@@ -82,10 +82,10 @@ def test_patchkit_output_age_and_in_use(tmp_path):
     def age(path, secs):
         os.utime(path, (now - secs, now - secs))
 
-    stale = store / "run-devreload-dn2-a"
-    live = store / "run-devreload-dn2-b"
-    fresh = store / "run-devreload-dn2-c"
-    busy = store / "run-devreload-dn2-d"
+    stale = store / "run-devreload-x-a"
+    live = store / "run-devreload-x-b"
+    fresh = store / "run-devreload-x-c"
+    busy = store / "run-devreload-x-d"
     for d in (stale, live, fresh, busy):
         d.mkdir()
         (d / "x").write_bytes(b"x")
