@@ -1,0 +1,34 @@
+[module]
+id = "digikit/track-solo"
+version = "0.1.0"
+name = "Track solo"
+category = "tools"
+type = "tool"
+author = "digikit"
+status = "experimental"
+summary = "Solo a track: hold NO and press a track key; the other tracks play no trigs."
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# A run-time module (`.dkm`), built from C. Policy only: `init` opens the shortcuts service and the sequencer service (both are needs of the module through those imports) and
+# binds the action `solo` (hold NO, press any track key of the device, as many as its track group has; the callback gets the key's track index). Each press toggles the track in `solo` (src/c/solo.c) and sends the skip
+# mask of every other track to the sequencer service (`dk_sequencer_skip_tracks`), which silences those tracks' trigs. The soloed tracks are the module's own state: they do
+# not survive a reload of either service (the core takes the module down first, and `init` starts with no track soloed), and unloading the module releases the tracks.
+[[object]]
+path = "build/track-solo.dko.json"
+sources = ["src/c/track_solo.c", "src/c/solo.c"]
+place = "cf.expansion"
+
+[[shortcut]]
+action = "solo"
+label = "Solo track"
+default = { hold = "NO", press = "group:track" }
+
+[workbench_preview]
+extra_services = ["shortcuts", "sequencer"]
