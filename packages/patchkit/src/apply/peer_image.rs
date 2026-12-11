@@ -1,6 +1,6 @@
 //! The peer CPU's program as an address space of its own.
 //!
-//! The second ColdFire CPU of a two-CPU device (the Syntakt's section 7) runs its program at the same addresses as MAIN's image, so one address names
+//! The second ColdFire CPU of a two-CPU device (section 7 of its container) runs its program at the same addresses as MAIN's image, so one address names
 //! two different byte runs. An anchor says which one (`space` of the port, [`crate::port::Space`]); `Mem` reads a peer-space anchor from this image
 //! and a main-space anchor from MAIN's. The peer program is read-only: patchkit never changes section 7.
 
