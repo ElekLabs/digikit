@@ -42,6 +42,8 @@ uv run python -m tools.firmware.catalog declare dt2-1.17 0x40113dc8 cf.text.fn.d
 A virtual function whose hash is shared by more than four functions gets a `cf_vtable_slot` rule instead
 (`{ kind = "cf_vtable_slot", class = "ConfirmWindow", slot = 4, offset = 0, len = 8 }`; `offset_to_top` defaults to 0):
 it names the RTTI class and the vtable slot, and a class with another name on the other device gets its own rule.
+`cf_vtable_word` (same `class`, `slot`, `offset_to_top`; no `offset` or `len`) is the slot word itself: a four-byte `data` anchor, for a `patch = 4` hook that gives one class a method of its own
+(`cf.page.site.sound_param_set.knob_word`); the stock bytes are the address of the function every class shares.
 
 A raw hook (mode `replace`, no `handler`) may name the places a service leaves it besides the end of its site, and the tail:
 `tail = true` (the displaced instructions, then the end of the site) and `exits = ["cf.machine.site.clone.5 + 12", "cf.machine.site.clone.5.alt"]`
@@ -56,7 +58,7 @@ The port file stores it as site flag bit 3 and the policy as bits 4 and 5. The t
 
 A raw hook (mode `replace`, no handler, no `tail`, `stock` or `exits`) may instead be a patch site: `patch = 2` (1, 2 or 4) with the `site` and `offset` of plain bytes, for example the operand
 of an instruction or a table word. The port file lists it as kind `patch` with that length and the check value of the stock bytes; no jump is written there. A service takes it with
-`[[patch]]` and gives the bytes in `init` (see "Patches" in [docs/PATCHING.md](../../docs/PATCHING.md)). The anchor of the `site` must cover the bytes (`offset + patch` within its `len`).
+`[[patch]]` and gives the bytes in `init` (see "Patches" in [docs/PATCHING.md](../../docs/PATCHING.md)). The anchor of the `site` must cover the bytes (`offset + patch` within its `len`) and is a `code` anchor or, for a table word, a `data` anchor.
 
 `declare` prints a `mark = "O"` entry (a shared rule, or one rule per device) and with `--write` adds it to the
 subsystem file in name order. Review the entry and raise the mark after a check against image bytes.

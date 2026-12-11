@@ -141,6 +141,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-rows",
 ]
 
@@ -148,7 +149,9 @@ dependencies = [
 name = "dkrt-svc-fx-dks"
 version = "0.1.0"
 dependencies = [
+ "dkfw",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-fx",
  "dkrt-svc-rt",
 ]
@@ -182,6 +185,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-rows",
 ]
 
@@ -192,6 +196,7 @@ dependencies = [
  "dkfw",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-svc-rt",
 ]

@@ -23,6 +23,7 @@ import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { DEVICES, FAN_OUT_LIMIT, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
+import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
@@ -349,15 +350,7 @@ export const loadProjects = (root) => {
   } finally {
     rmSync(file, { force: true });
   }
-  return Object.values(nodes).map((n) => ({
-    name: n.name,
-    root: n.data.root,
-    subjects: n.data.implicitDependencies ?? [],
-    targets: Object.keys(n.data.targets ?? {}),
-    targetDeps: Object.fromEntries(Object.entries(n.data.targets ?? {}).map(([t, v]) => [t, v.dependsOn ?? []])),
-    metadata: n.data.metadata,
-    config: n.data.targets ?? {},
-  }));
+  return projectsOfNodes(nodes);
 };
 
 // The `{ project, target }` pairs a selection runs: its tests, the fixed gate projects `affected` selects (a named subset only), the device smoke

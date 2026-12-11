@@ -49,6 +49,8 @@ pub struct FxpState {
     /// says who has it; all-zero bytes are closed tables.
     pub(super) knob_rows: dkrt_svc_rows::RowTable,
     pub(super) send_rows: dkrt_svc_rows::RowTable,
+    /// The glyph of each knob of a loaded effect, by parameter code; all-zero bytes are an empty table.
+    pub(super) glyphs: dkrt_svc_bitmap::glyph::GlyphTable<{ MAX_FX * KNOBS }>,
 }
 
 #[no_mangle]

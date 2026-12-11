@@ -4519,7 +4519,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         // the machines service's sites (docs/plans/extensibility.md section 5): one hook on the list getter replaced the patches of the list builder, the rank hook and the copy. A device
         // without page rows has 8 hook sites (the clone test, the parameter code, the two-page vector of the SRC page, the four page entries and the getter; the SRC page merges into the
         // draw hook for 7) and 2 DSP slots; a device with page rows has 12 (the group, three page tables, the type reader, the owner test, the frame type, the four page entries and the
-        // getter) and 1 slot. The glyph hook of the knob call adds one site (a device with page rows: two). Every entry is a hook or a slot, no patch. A device whose service has no hook (a peer-CPU device) has none of them.
+        // getter) and 1 slot. The patch of the Sound class's knob method adds one site on every device (it covers the Digitone II's multi-source page too). Every entry is a hook, a slot or that patch. A device whose service has no hook (a peer-CPU device) has none of them.
         let machines = SERVICES.iter().position(|s| s.leaf == "machines").unwrap();
         let claims = sheet
             .platform_claims(PackageId((PROVIDER_BASE + machines) as u8))
@@ -4530,7 +4530,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         if claims != 0 {
             assert_eq!(
                 claims,
-                if page_rows { 12 + 1 + 2 } else { 8 + 2 + 1 },
+                if page_rows { 12 + 1 + 1 } else { 8 + 2 + 1 },
                 "{}: the machines service's sites and slots",
                 dev.name
             );

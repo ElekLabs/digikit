@@ -120,7 +120,7 @@ const serviceManifests = (byId) =>
 // it runs after the module's own `build-objects` (which in turn runs those of the core modules it requires). Any pack reads the committed objects of the core modules it requires
 // (the symbols its imports resolve to), so it runs after their `build-objects` too: a new object (`relay.dko.json` of core/runtime) exists before the pack reads it.
 export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, coreBuilds = new Set()) => {
-  // A pack links the exports of the service objects it imports (`mf_glyph_*`): they are written by the services' `build-objects`, which must have finished.
+  // A pack links the exports of the service objects it imports: they are written by the services' `build-objects`, which must have finished.
   const serviceBuilds = [...byId]
     .filter(([id, { manifest }]) => manifest.role === 'service' && coreBuilds.has(id) && id !== m.id)
     .map(([id]) => `${id}:build-objects`);

@@ -57,7 +57,7 @@ file per device.
 | `data` | `cf.machine.data.name.table` | `cf_ptr`, `sharc_table`, `sharc_mem_addr` | `data` |
 | `value` | `dsp.voice.value.frame_base`, `cf.project.value.rec_base` | `sharc_literal`, `cf_literal`, `cf_imm` | `value` |
 | `sites` | `cf.param.sites.descriptor_table.ref` | `cf_params_refs`, `cf_params_bounds` | `sites` |
-| `site` | `cf.menu.site.settings_list.tail` | `cf_func` / `cf_words` with an offset into a function | `code` |
+| `site` | `cf.menu.site.settings_list.tail` | `cf_func` / `cf_words` with an offset into a function; `cf_vtable_word` (the slot word of a vtable, for a `patch` hook) | `code`; `data` for `cf_vtable_word` |
 | `hook` | `cf.menu.hook.settings_list.tail` | none; declared here, a manifest `hook` op names it | `[[hook]]` record per device (name, site, offset, mode, `relay` for a site installed through the core site relay, and `consumes` for a relay hook whose first displaced instruction is a call that the `Consumed` action skips) |
 | `struct` | `cf.menu.struct.MenuItem` | none | none; generated types only |
 
