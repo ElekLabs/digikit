@@ -1,0 +1,107 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "wave",
+              "slot": 1
+            },
+            {
+              "param": "edit",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "mod",
+              "slot": 4
+            },
+            {
+              "param": "speed",
+              "slot": 5
+            },
+            {
+              "param": "depth",
+              "slot": 6
+            },
+            {
+              "slot": 7,
+              "stock": 209
+            }
+          ],
+          "level": 10,
+          "name": "Freesynth",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "FSYN",
+          "type": null
+        }
+      },
+      "id": "freesynth",
+      "name": "Freesynth",
+      "short": "FSYN"
+    }
+  ],
+  "module": "alexdorfler/freesynth",
+  "params": {
+    "dt2": [
+      {
+        "default": 0,
+        "id": "wave",
+        "max": 2816,
+        "min": 0,
+        "name": "Wave",
+        "short": "WAVE",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "edit",
+        "max": 32512,
+        "min": 0,
+        "name": "Edit",
+        "short": "EDIT",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "mod",
+        "max": 3584,
+        "min": 0,
+        "name": "Mod",
+        "short": "MOD",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "speed",
+        "max": 32512,
+        "min": 0,
+        "name": "Speed",
+        "short": "SPD",
+        "slot": 5,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "depth",
+        "max": 32512,
+        "min": 0,
+        "name": "Depth",
+        "short": "DEP",
+        "slot": 6,
+        "template": 71
+      }
+    ]
+  }
+}
