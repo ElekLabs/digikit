@@ -640,6 +640,33 @@ describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', ()
   });
 });
 
+describe('driver subjects of a record', () => {
+  const BULK = 'packages/dk-session/src/bulk.ts';
+  const SELECT = 'packages/dk-session/src/bulk-select.ts';
+  const many = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
+  const declarer = project('declarer', 'tests/declarer', ['usb']);
+  declarer.metadata.runtimeAcceptance[0].driverSubjects = [BULK];
+  const hubProjects = [
+    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), subjects: [] },
+    declarer,
+    { name: 'dk-session', root: 'packages/dk-session', subjects: [], targets: [], metadata: {} },
+  ];
+  // every test reaches both files through a barrel: both are hubs
+  const sel = (changed) => ownershipSelection(hubProjects, { changed, closureOf: () => [BULK, SELECT] });
+
+  it('selects the record of a declared subject although the file is a hub', () => {
+    const got = sel([BULK]);
+    expect(got.hubs.map((h) => h.file)).toEqual([BULK]);
+    expect(got.tests.map((t) => t.project)).toEqual(['declarer']);
+  });
+
+  it('selects nothing for an undeclared hub', () => {
+    const got = sel([SELECT]);
+    expect(got.hubs.map((h) => h.file)).toEqual([SELECT]);
+    expect(got.tests).toEqual([]);
+  });
+});
+
 describe('prebuildPairs', () => {
   const projects = [
     { name: 'plusdrive-format', targets: ['cli', 'test'] },

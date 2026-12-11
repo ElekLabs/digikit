@@ -774,8 +774,8 @@ patchkit flash firmware/Syntakt_OS1.42.syx --port "Syntakt" --set device-peer
 patchkit flash STOCK.syx --port NAME --set device --dry-run --save OUT.syx   # patch and check only; then `patchkit preflight OUT.syx`
 ```
 
-The public site does not offer the Syntakt (patched image and module gallery): which devices it offers is a publication decision kept in one place, `SITE_DEVICES` in
-`apps/web/src/data/site-devices.mjs` (device ids; the Digitakt II and Digitone II are in it, the Syntakt is not). The site's Firmware page prepares no patched image for another
+The public site offers the Syntakt after its hardware proof (patched image and module gallery): which devices it offers is a publication decision kept in one place, `SITE_DEVICES` in
+`apps/web/src/data/site-devices.mjs` (device ids; currently dt2, dn2 and st). The site's Firmware page prepares no patched image for another
 device and says so; restoring stock stays available for every device. To offer a device after its hardware proof, add its `[device] short` to that list in a change of its own.
 The desktop workbench has no such list.
 

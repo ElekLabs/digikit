@@ -1,7 +1,7 @@
 # sequencer service
 
 The trig pipeline of the step sequencer as a service file (`sequencer.dks`): it takes the entry of the voice-track trig builder through the core site relay and skips the trigs of tracks that modules have claimed.
-Plan: [sequencer](../../docs/plans/sequencer.md); firmware analysis: [finding 194](../../docs/findings/195-dt2-sequencer-step-path.md).
+Plan: [sequencer](../../docs/plans/sequencer.md); firmware analysis: [finding 196](../../docs/findings/196-dt2-sequencer-step-path.md).
 
 - Devices: Digitakt II 1.17, Digitone II 1.12 (experimental) and Syntakt 1.42 (experimental). Voice tracks only: 16, 16 and 12 (`[capabilities] tracks`). The Syntakt FX track (index 12) is never skipped.
 - Imports for modules: `dk_sequencer_open` gives a module its handle; `dk_sequencer_skip_tracks(handle, mask)` skips exactly the tracks of `mask` (bit `t`: track `t`; 0 skips none), replacing the module's earlier mask.
