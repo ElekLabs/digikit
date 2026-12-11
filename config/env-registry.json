@@ -17,10 +17,6 @@
    "owner": "python:tools/devtools",
    "purpose": "Set to held by a benchlock holder for its children: a nested shared acquire takes no second slot"
   },
-  "DIGI_QOS": {
-   "owner": "node:tools/nx/qos.mjs",
-   "purpose": "Utility QoS of heavy non-gate runs on macOS: unset decides (the merge-slot lane stays at full speed), full never demotes, background is the marker the demoted children carry"
-  },
   "DIGI_IS_GATE": {
    "owner": "python:tools/devtools/qos.py",
    "purpose": "Overrides the merge-gate decision of qos.is_gate (0 or 1); the benchlock tests set it so they never read the real merge slot"
@@ -464,6 +460,10 @@
   "DIGI_PGO_DETAIL": {
    "owner": "rust:apps/desktop",
    "purpose": "Detail text of the PGO profile state, set by native_emu.py for the child and read by the desktop app."
+  },
+  "DIGI_PGO_PROFILE_STORE": {
+   "owner": "python:tools/emulator",
+   "purpose": "Directory of the shared PGO profile store instead of <git common dir>/pgo-profiles (tests only)"
   },
   "DIGI_PGO_STATUS": {
    "owner": "rust:apps/desktop",

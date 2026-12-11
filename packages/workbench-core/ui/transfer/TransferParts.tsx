@@ -706,6 +706,31 @@ export function DevicePane(props: {
                   <span class="meta">{freeLine(d().free)}</span>
                 </Show>
                 <Show when={activeMode() === 'samples' && linkTag(sampleLink())}>{(t) => <Tag tag={t()} />}</Show>
+                <Show when={activeMode() === 'samples' && sampleLink()?.needsAccess ? app.env.bulk : undefined}>
+                  {(bulk) => (
+                    <button
+                      type="button"
+                      class="act small"
+                      disabled={writing(props.ctx.busy())}
+                      onClick={() => {
+                        // the click is the gesture the chooser needs; the page's busy action then reads again, which chooses the link again
+                        const asked = bulk()
+                          .requestAccess?.()
+                          .then(
+                            () => undefined,
+                            (e: unknown) => e,
+                          );
+                        void props.ctx.run('Allowing USB access', async () => {
+                          const e = await asked;
+                          // a closed chooser rejects with NotFoundError: nothing changed
+                          if (e && (e as { name?: string }).name !== 'NotFoundError') throw e;
+                        });
+                      }}
+                    >
+                      Allow Fast USB…
+                    </button>
+                  )}
+                </Show>
                 <Show when={activeMode() === 'samples' && linkHint(sampleLink())}>
                   {(h) => <span class="meta link-hint">{h()}</span>}
                 </Show>

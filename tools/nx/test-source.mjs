@@ -84,6 +84,36 @@ export const trackedRustFiles = (workspaceRoot) =>
     .split('\0')
     .filter(Boolean);
 
+const TEST_ATTRIBUTE = /^\s*#\[\s*(?:[A-Za-z_][\w]*::)*test\s*(?:\(.*\))?\s*\]/;
+const FN_NAME = /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)/;
+
+// Test functions of one Rust file: a `test` attribute (`#[test]`, `#[tokio::test(..)]`, any `#[path::test]`) and the next `fn`.
+export const rustTestsOf = (text) => {
+  const names = [];
+  let pending = false;
+  for (const line of text.split('\n')) {
+    if (/^\s*\/\//.test(line)) continue;
+    if (TEST_ATTRIBUTE.test(line)) {
+      pending = true;
+      continue;
+    }
+    if (!pending) continue;
+    const fn = FN_NAME.exec(line);
+    if (fn) {
+      names.push(fn[1]);
+      pending = false;
+    } else if (!/^\s*(#\[|$)/.test(line)) pending = false;
+  }
+  return names;
+};
+
+/** Whether a tracked Rust file below `root` holds a test (the ledger's source scan), so a crate can be cached only when it has tests. */
+export const hasRustTests = (workspaceRoot, root) =>
+  execFileSync('git', ['ls-files', '-z', '--', `${root}/*.rs`], { cwd: workspaceRoot, encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean)
+    .some((f) => rustTestsOf(readFileSync(join(workspaceRoot, f), 'utf8')).length > 0);
+
 // CLI (the `test-source` target of the workspace project): list the unguarded Rust test sources and fail.
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes('--check')) {
   const root = fileURLToPath(new URL('../..', import.meta.url));

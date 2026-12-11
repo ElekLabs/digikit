@@ -81,7 +81,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build-dt2", "digi-control:daemons"],
+      "dependsOn": ["digi-coupled:build-dt2", "digi-control:daemons", "plusdrive-format:cli"],
       "outputs": [],
       "inputs": [
         "fxDt2",
@@ -115,7 +115,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build-dt2", "digi-control:daemons"],
+      "dependsOn": ["digi-coupled:build-dt2", "digi-control:daemons", "plusdrive-format:cli"],
       "outputs": [],
       "inputs": [
         "fxDt2",
@@ -145,7 +145,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
-      "dependsOn": ["digi-coupled:build-dt2", "digi-control:daemons"],
+      "dependsOn": ["digi-coupled:build-dt2", "digi-control:daemons", "plusdrive-format:cli"],
       "outputs": [],
       "inputs": [
         "fxDt2",

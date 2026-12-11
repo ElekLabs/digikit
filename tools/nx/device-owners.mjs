@@ -29,6 +29,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { driverSubjectsOf } from './driver-subjects.mjs';
 import { isNotBuildFile } from './not-build-inputs.mjs';
 import { isTestSource } from './test-source.mjs';
 
@@ -65,21 +66,18 @@ const isProduct = (file, root) => {
   );
 };
 
-// The leaf targets of a record file, one per device: `test-device--<file>--<dev>`, or `test-device--<dev>` for a one-file project.
-export const leavesOf = (file, targets) => {
+// The leaf targets of a record file, one per device: `<tier>--<file>--<dev>`, or `<tier>--<dev>` for a one-file project. The tier is the
+// merge tier `test-device` or the full tier `test-device-full`.
+export const leavesOf = (file, targets, tier = 'test-device') => {
   const have = new Set(targets);
   const stem = stemOf(file);
   return DEVICES.flatMap((dev) =>
-    [`test-device--${stem}--${dev}`, `test-device--${dev}`].filter((t) => have.has(t)).slice(0, 1),
+    [`${tier}--${stem}--${dev}`, `${tier}--${dev}`].filter((t) => have.has(t)).slice(0, 1),
   );
 };
 
-// Whether a record file runs only in the full tier: `test-device-full--<file>--<dev>` or `test-device-full--<dev>` targets.
-export const fullTierOnly = (file, targets) => {
-  const have = new Set(targets);
-  const stem = stemOf(file);
-  return DEVICES.some((dev) => have.has(`test-device-full--${stem}--${dev}`) || have.has(`test-device-full--${dev}`));
-};
+// Whether a record file runs only in the full tier: it has `test-device-full` leaves.
+export const fullTierOnly = (file, targets) => leavesOf(file, targets, 'test-device-full').length > 0;
 
 // Fields of a project.json that cannot change what a device test runs: the record's tags, its incidental list (loaded, not exercised),
 // its text-only reason (firmwareOnly), and the project's implicitDependencies (they name subjects: a subject edit moves selection of
@@ -270,7 +268,8 @@ export const ownershipSelection = (
           }
       const edited = changedRecords.get(name);
       if (edited?.records.has(recordKey(rec))) why.push({ rule: 'record', file: edited.file, detail: name });
-      const own = [...(rec.files ?? []).map((f) => `${root}/${f}`), ...(rec.sources ?? [])];
+      // A driver file the record declares as the subject of its tests selects it, hub or not: the import closure cannot see a file a barrel reaches.
+      const own = [...(rec.files ?? []).map((f) => `${root}/${f}`), ...(rec.sources ?? []), ...driverSubjectsOf([rec])];
       changed.filter((f) => own.includes(f)).forEach((file) => why.push({ rule: 'record', file, detail: name }));
       for (const hub of hubs)
         if (hub.namers.includes(name)) why.push({ rule: 'hub', file: hub.file, detail: hub.project });
@@ -283,8 +282,17 @@ export const ownershipSelection = (
       const via = new Set(why.map((w) => w.file));
       for (const file of rec.files ?? []) {
         const leaves = leavesOf(file, targets);
-        // a full-tier-only project (tag tier:full) has test-device-full--<dev> targets and no merge leaves: the merge gate does not run it
-        if (!leaves.length && fullTierOnly(file, targets)) continue;
+        // A full-tier-only file (tag tier:full) has test-device-full--<dev> targets and no merge leaves: the merge gate does not run it
+        // for a subject, port or hub change (the full tier does). An edit of the file itself or of a file it imports is its subject: its own halves run.
+        if (!leaves.length && fullTierOnly(file, targets)) {
+          // Own reasons only: a sibling file's edit or import does not select it. A record entry edit counts for a one-file record
+          // (the entry is that file's); in a many-file record it cannot be attributed, so it selects none of its full-tier halves.
+          const mine = (w) =>
+            (w.rule === 'imports' && w.detail === file) ||
+            (w.rule === 'record' && ((rec.files ?? []).length === 1 || w.file === `${root}/${file}`));
+          if (!why.some(mine)) continue;
+          leaves.push(...leavesOf(file, targets, 'test-device-full'));
+        }
         if (!leaves.length)
           throw new Error(
             `${name}: runtimeAcceptance record for ${file} has no device leaf targets (test-device--<file>--<dev>)`,

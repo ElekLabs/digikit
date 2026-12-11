@@ -1,6 +1,7 @@
 // The Web MIDI transport (src/modules/webmidi.ts) over a fake MIDIAccess: cancel, split SysEx, a port that goes away, no Web MIDI, no permission.
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'vitest';
+import { DkError } from '@digi/dk-session';
 import {
   NO_WEBMIDI,
   SYSEX_DENIED,
@@ -61,6 +62,16 @@ test('recv returns null after its timeout', async () => {
   const f = fake();
   const t = await WebMidiTransport.open(f.input, f.output, f.access);
   assert.equal(await t.recv(10), null);
+});
+
+test('a lost port is a transport DkError, so waits for a device restart retry it', async () => {
+  const f = fake();
+  const t = await WebMidiTransport.open(f.input, f.output, f.access);
+  f.access.onstatechange?.({ port: { ...f.output, state: 'disconnected' } });
+  await assert.rejects(
+    t.recv(10),
+    (e) => e instanceof DkError && e.kind === 'transport' && /disconnected/.test(e.message),
+  );
 });
 
 test('a port that disconnects fails the pending recv, later requests, and calls onLost once', async () => {
