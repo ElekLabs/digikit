@@ -94,9 +94,6 @@ def test_fast_regions_follow_the_firmware_hash(monkeypatch, tmp_path):
 def _build_run_setup(monkeypatch):
     scope = launcher()
     monkeypatch.setenv("DIGI_EMU_PGO", "0")
-    monkeypatch.setenv(
-        "DIGI_QOS", "full"
-    )  # no taskpolicy prefix on the recorded commands
     calls = []
 
     def run(command, **_kwargs):
@@ -318,7 +315,6 @@ def test_card_cache_key_follows_every_file(monkeypatch, tmp_path):
         tmp_path, "dt2", {"a/b.bin": b"1", "c.dkm": b"2", ".mmcfs/kits/0000.bin": b"3"}
     )
     built = []
-    monkeypatch.setenv("DIGI_QOS", "full")
 
     def run(command, **_kwargs):
         if command[0].endswith("plusdrive"):

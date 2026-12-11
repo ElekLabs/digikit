@@ -114,11 +114,9 @@ mod build {
 /// The effect ids of the keys tables of the two modules (what `DK_FX_ID_GAIN` is the index of).
 const ID_A: u32 = 0x0000_1001;
 const ID_B: u32 = 0x0000_1002;
-/// The glyph calls the fx service made to the machines export since the test cleared them: (code, glyph address).
-static GLYPH_CALLS: std::sync::Mutex<Vec<(u32, usize)>> = std::sync::Mutex::new(Vec::new());
-
-unsafe extern "C" fn record_glyph(code: u32, glyph: *const u8, _min: i32, _max: i32) {
-    GLYPH_CALLS.lock().unwrap().push((code, glyph as usize));
+/// The parameter code that has a glyph of the effect pages' table, among the codes of the first page words (the test finds it by asking each).
+fn glyph_code() -> Option<(u32, u32)> {
+    (0..0x400).find_map(|code| dkrt_svc_fx::fxpage::glyph_entry(code).map(|e| (code, e.glyph)))
 }
 
 /// `dyn_fx_gain` whose GAIN knob has a glyph.
@@ -824,10 +822,10 @@ fn the_removal_of_another_effect_does_not_refresh_the_stamp_of_a_parked_row() {
     (k.kit_reset)();
 }
 
-/// An effect gives its glyphs to the machines export when it loads and takes every code of its page back when it unloads (which is what unloading the fx service does to each of its
-/// effects), so no machines glyph entry points into the image of an effect that left.
+/// An effect enters the glyphs of its knobs in the table of the effect pages when it loads and takes every code of its page back when it unloads (which is what unloading the fx service
+/// does to each of its effects), so no entry points into the image of an effect that left.
 #[test]
-fn an_effect_unload_takes_its_glyphs_back_from_the_machines_service() {
+fn an_effect_unload_takes_its_glyphs_out_of_the_table() {
     let _g = locked();
     let f = fixture(
         ALL.iter()
@@ -836,20 +834,11 @@ fn an_effect_unload_takes_its_glyphs_back_from_the_machines_service() {
             .id,
     );
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
-    dkrt_svc_fx::glyph::bind_for_test(Some(record_glyph));
-    GLYPH_CALLS.lock().unwrap().clear();
+    assert_eq!(glyph_code(), None, "no glyph before the effect loads");
     let glyphed = module(0, keys_a, glyph_fx, 1);
     assert_eq!(l.load(0, &glyphed), dkrt_sdk::OK);
-    let loaded = GLYPH_CALLS.lock().unwrap().clone();
-    assert_eq!(loaded.len(), 1, "one knob has a glyph");
-    assert_eq!(loaded[0].1, 0x7000);
-    let code = loaded[0].0;
-    GLYPH_CALLS.lock().unwrap().clear();
+    let (_, glyph) = glyph_code().expect("the knob has its glyph");
+    assert_eq!(glyph, 0x7000);
     l.unload(0);
-    let gone = GLYPH_CALLS.lock().unwrap().clone();
-    dkrt_svc_fx::glyph::bind_for_test(None);
-    assert!(
-        gone.iter().all(|c| c.1 == 0) && gone.contains(&(code, 0)),
-        "the unload cleared the code {code}: {gone:?}"
-    );
+    assert_eq!(glyph_code(), None, "the unload cleared the knob's code");
 }
