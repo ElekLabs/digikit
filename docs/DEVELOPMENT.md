@@ -106,12 +106,12 @@ mise run icons                   # regenerate the app icons from packages/workbe
 
 The brand SVG lives in `packages/workbench-core/ui/brand`: `digikit.svg` in fixed colours for icons, and `digikit-mark.svg` themed through `--mark-*` tokens, used by `DigikitMark` in the app and the site.
 
-`mise run wb` (alias of `workbench`) runs `emu:cores` (Python, only when a core source changed; writes
+`mise run wb` (alias of `workbench`) runs `emu:cores` (Python, a cache hit in the core store when nothing changed; writes
 `out/native/run/cores.json`) and then `tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features`
 directly (without the default `custom-protocol` feature, so the window loads the Vite server instead of a UI built into the
 binary). The app sets its own emulator environment (core libraries from `cores.json`, fast tiers from
 `config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is used when
-`out/native/pgo/both/<triple>/current.profdata` exists (training points it; a stale profile is still used). Plain
+`<git common dir>/pgo-profiles/both/<triple>/current.profdata` exists (the shared store of every worktree) (training points it; a stale profile is still used). Plain
 `pnpm --filter @digi/desktop dev` works the same once `cores.json` exists. Vite serves the UI with hot reload, including the
 workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
 
