@@ -12,6 +12,8 @@ export interface LinkState {
   failure?: LoadFailure;
   /** `sysex` only: usb-fast is loaded but the device is in USB AUDIO/MIDI mode and offers no bulk interface (firmware without core/usb-bulk-audio). */
   wrongMode?: boolean;
+  /** `sysex` only: the bulk choice found no USB device at all and the browser can be asked for one (the site's WebUSB chooser). */
+  needsAccess?: boolean;
 }
 
 /** The pill of the Target row; undefined while the backend has not been opened for the target. */
@@ -34,7 +36,7 @@ export function linkTag(link: LinkState | undefined): RowTag | undefined {
       if (link.failure)
         return { text: `SYSEX: ${loadFailureShort(link.failure)}`, tone: 'warn', title: loadFailureText(link.failure) };
       if (link.wrongMode) return { text: 'SYSEX', tone: 'warn', title: linkHint(link) ?? '' };
-      if (link.reason) return { text: 'SYSEX', tone: 'warn', title: linkHint(link) ?? '' };
+      if (link.needsAccess || link.reason) return { text: 'SYSEX', tone: 'warn', title: linkHint(link) ?? '' };
       return {
         text: 'SYSEX',
         tone: 'dim',
@@ -51,6 +53,7 @@ export function linkHint(link: LinkState | undefined): string | null {
   if (link.failure) return loadFailureText(link.failure);
   if (link.wrongMode)
     return 'This firmware has no Fast USB interface in USB AUDIO/MIDI. Flash firmware from the Firmware page, or set USB CONFIG to USB MIDI on the device.';
+  if (link.needsAccess) return 'Allow USB access to use Fast USB.';
   if (link.reason) return `Fast USB not used: ${link.reason}`;
   return 'Install the usb-fast module for Fast USB.';
 }

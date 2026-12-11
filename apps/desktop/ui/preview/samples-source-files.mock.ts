@@ -1,4 +1,4 @@
-import type { SampleSourceFiles } from '../src/samples/source-files';
+import type { SampleSourceFiles } from '@digi/workbench-core/transfer/samples/source-files.ts';
 import { SAMPLES_ROOT, control, delay, listLocal, localKindOf, localSizeOf, sim } from './sim';
 
 export function createSampleSourceFiles(): SampleSourceFiles {

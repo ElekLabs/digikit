@@ -29,6 +29,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { driverSubjectsOf } from './driver-subjects.mjs';
 import { isNotBuildFile } from './not-build-inputs.mjs';
 import { isTestSource } from './test-source.mjs';
 
@@ -267,7 +268,8 @@ export const ownershipSelection = (
           }
       const edited = changedRecords.get(name);
       if (edited?.records.has(recordKey(rec))) why.push({ rule: 'record', file: edited.file, detail: name });
-      const own = [...(rec.files ?? []).map((f) => `${root}/${f}`), ...(rec.sources ?? [])];
+      // A driver file the record declares as the subject of its tests selects it, hub or not: the import closure cannot see a file a barrel reaches.
+      const own = [...(rec.files ?? []).map((f) => `${root}/${f}`), ...(rec.sources ?? []), ...driverSubjectsOf([rec])];
       changed.filter((f) => own.includes(f)).forEach((file) => why.push({ rule: 'record', file, detail: name }));
       for (const hub of hubs)
         if (hub.namers.includes(name)) why.push({ rule: 'hub', file: hub.file, detail: hub.project });

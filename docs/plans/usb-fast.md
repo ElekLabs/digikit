@@ -218,7 +218,7 @@ per-device data through anchors.
   the last file succeeds, the waiting files become `ok` (the device checked each at END, so there is no SysEx verify for them). A COMMIT error, or a bulk link that fell back to
   SysEx while files waited, makes them `failed` ("not saved, send again"); the next run's skip of files the device holds (`sameOnDevice`) then sends only those. An old device (4-byte END) gets the files as before, each with its SysEx verify.
 - **Web**: a WebUSB `BulkLink` in `apps/web` (Chrome on macOS, Linux, ChromeOS). Claiming a vendor interface of a composite device whose other
-  interfaces belong to the OS MIDI driver: **[O]** on macOS, prove early.
+  interfaces belong to the OS MIDI driver: claim of interface 5 succeeds in Chrome on macOS on a real Syntakt, OS audio and MIDI interfaces in place ([finding 195](../findings/195-web-transfer-syntakt-webusb.md) **[D]**); **[O]** on Windows.
 - **Windows**: needs WinUSB binding (MS OS 2.0 descriptors through an EP0 hook, bcdUSB 0x0210). Not in v1; SysEx keeps working there.
 
 ## 8. Emulator
@@ -268,7 +268,7 @@ Each step ends with its own tests (owner's Nx target), DN2 first, then DT2.
 | 5 | `dkbulk`, desktop backend with SysEx fallback, CLI (also the bench); WebUSB link | host tests on a fake device; workbench against the emulator | 1 day |
 | 6 | Hardware, DN2 then DT2: bench, REC drill, before/after listing of existing samples | measured MB/s in finding 43 | 1 hour |
 
-About 3 to 4 agent days. Outcome risk: medium, separate from the time: enumeration, multi-page dTDs, the real eMMC rate and WebUSB on macOS are
+About 3 to 4 agent days. Outcome risk: medium, separate from the time: enumeration, multi-page dTDs, the real eMMC rate and WebUSB on macOS (done on a Syntakt, finding 195) are
 hardware-only; the echo in step 3 settles enumeration early. Steps 1 and 2 pay off on their own (file writes for any module).
 
 ## 11. Open questions
@@ -276,4 +276,4 @@ hardware-only; the echo in step 3 settles enumeration early. Steps 1 and 2 pay o
 1. Is creating the I/O worker task safe from our boot hook (3.2)?
 2. Multi-page dTDs and uncached buffers in our arena (4).
 3. DN2 1.12 addresses of the USB stop/restart pair; DT2 1.17 file open and close (4, 3.1).
-4. WebUSB claim on macOS with the MIDI interfaces owned by the OS (7).
+4. WebUSB claim on macOS with the MIDI interfaces owned by the OS (7): answered on a Syntakt, finding 195 **[D]**; Windows stays **[O]**.
