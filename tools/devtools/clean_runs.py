@@ -5,7 +5,9 @@
 Only directories directly under the temp dir whose name starts with `digi-` and whose mtime is older than
 `--hours` are candidates. A directory is skipped when a running `digi-emud` or node process names it in its
 command line or has it as working directory. With `--runs-days N` the dated run directories (`YYYYMMDD-...`, one or two
-levels below `out/runs` and `out/native/runs`) not modified for N days are candidates too (off by default). Nothing is killed: orphan `digi-emud` processes (parent PID 1) are
+levels below `out/runs` and `out/native/runs`) not modified for N days are candidates too (off by default), and so is
+undated tool output of `out/runs/patchkit`: `run-devreload-*` directories and `cells/*` files not modified for N days
+(`samples/` stays). Dead-process directories of `out/runs/.cache/images` (a day old) go with it. Nothing is killed: orphan `digi-emud` processes (parent PID 1) are
 only listed, so the user can decide.
 """
 
@@ -23,10 +25,14 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from tools.devtools import pid_dirs
+
 PREFIX = "digi-"
 ROOT = Path(__file__).resolve().parents[2]
 RUN_STORES = (Path("out") / "runs", Path("out") / "native" / "runs")
 DATED = re.compile(r"^\d{8}(-|$)")
+PATCHKIT = Path("out") / "runs" / "patchkit"
+IMAGES = Path("out") / "runs" / ".cache" / "images"
 
 
 @dataclass(frozen=True)
@@ -166,12 +172,47 @@ def dated_run_dirs(
     return sorted(found)
 
 
+def _newest_mtime(path: Path) -> float:
+    """The directory's mtime or that of its direct children, whichever is newer (a kept daemon writes into the directory)."""
+    newest = path.stat().st_mtime
+    for child in path.iterdir():
+        with contextlib.suppress(OSError):
+            newest = max(newest, child.lstat().st_mtime)
+    return newest
+
+
+def patchkit_output(
+    store: Path, days: float, procs: list[Proc], now: float | None = None
+) -> list[Path]:
+    """Undated tool output of the patchkit run store that is older than `days` and not in use: the kept
+    `run-devreload-*` directories and the files of `cells/`. `samples/` and `.cache` are never listed."""
+    now = time.time() if now is None else now
+    limit = days * 86400
+    found: list[Path] = []
+    for entry in sorted(store.glob("run-devreload-*")):
+        with contextlib.suppress(OSError):
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            if now - _newest_mtime(entry) < limit or in_use(entry.resolve(), procs):
+                continue
+            found.append(entry)
+    for entry in sorted((store / "cells").glob("*")):
+        with contextlib.suppress(OSError):
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            if now - entry.stat().st_mtime >= limit:
+                found.append(entry)
+    return found
+
+
 def orphans(procs: list[Proc]) -> list[Proc]:
     return [p for p in procs if p.ppid == 1 and "digi-emud" in p.args]
 
 
 def tree_bytes(path: Path) -> int:
     """Allocated bytes (st_blocks); APFS clones count as their full size, as `du` does."""
+    if path.is_file():
+        return path.lstat().st_blocks * 512
     total = 0
     for dirpath, _dirs, files in os.walk(path):
         for name in files:
@@ -189,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
         "--runs-days",
         type=float,
         default=None,
-        help="also remove dated run dirs of out/runs and out/native/runs older than this many days (default: off)",
+        help="also remove dated run dirs of out/runs and out/native/runs, run-devreload-* dirs and cells/* of out/runs/patchkit older than this many days (default: off)",
     )
     ap.add_argument("--yes", action="store_true", help="delete; without it only list")
     ap.add_argument(
@@ -202,17 +243,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.runs_days is not None:
         for store in RUN_STORES:
             found += dated_run_dirs(ROOT / store, args.runs_days, procs)
+        found += patchkit_output(ROOT / PATCHKIT, args.runs_days, procs)
+        found += pid_dirs.dead_dirs(ROOT / IMAGES)
     total = 0
     for path in found:
         size = tree_bytes(path)
         total += size
         if args.yes:
-            shutil.rmtree(path, ignore_errors=True)
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
         print(
             f"{'removed' if args.yes else 'would remove'} {path} ({size / 1e9:.2f} GB allocated)"
         )
     print(
-        f"{len(found)} directories, {total / 1e9:.2f} GB allocated"
+        f"{len(found)} entries, {total / 1e9:.2f} GB allocated"
         + ("" if args.yes else " (dry run; --yes deletes)")
     )
 

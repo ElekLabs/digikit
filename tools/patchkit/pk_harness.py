@@ -77,6 +77,7 @@ ROOT = HERE.parent.parent
 
 from tools import python_env  # noqa: E402
 from tools.control.digi_client import Emu, EmuError  # noqa: E402
+from tools.devtools import pid_dirs, size_cap  # noqa: E402
 from tools.emulator import card_check  # noqa: E402
 from tools.firmware import config  # noqa: E402
 from tools.patchkit import modroots, pk_device, pk_dsp_budget, pk_hostdir  # noqa: E402
@@ -467,6 +468,11 @@ def run_dir_scope(
 PATCHED_CACHE_MAX_GB = "30"
 PATCHED_CACHE_GRACE_S = 2 * 3600  # an entry written in this time is never removed
 _patched_pruned: set[Path] = set()
+# Cap of the content-keyed card store in GB; env DIGI_CARDS_STORE_MAX_GB (0: no cap). An entry used or written
+# within the grace period stays: canonical_card touches the entry of each card a session starts with, and nothing
+# in the store is locked per entry, so the grace period is what protects a live run's card.
+CARDS_STORE_MAX_GB = 6
+CARDS_STORE_GRACE_S = 6 * 3600
 
 
 def prune_patched_cache(
@@ -528,6 +534,14 @@ def link_shared(run_dir: Path, cache_dir: Path) -> None:
         if name == "patched" and shared not in _patched_pruned:
             _patched_pruned.add(shared)  # once per process
             prune_patched_cache(shared)
+            pid_dirs.sweep(cache_dir / "images")
+        if shared_name == "cards-store" and shared not in _patched_pruned:
+            _patched_pruned.add(shared)
+            size_cap.evict(
+                shared,
+                size_cap.cap_bytes("DIGI_CARDS_STORE_MAX_GB", CARDS_STORE_MAX_GB),
+                grace_s=CARDS_STORE_GRACE_S,
+            )
         link = run_dir / name
         if link.is_symlink() and link.resolve() == shared.resolve():
             continue
@@ -585,6 +599,8 @@ def canonical_card(cache_dir: Path, card: str) -> str:
     d = cache_dir / "cards"
     d.mkdir(parents=True, exist_ok=True)
     real = Path(card)
+    with contextlib.suppress(OSError):
+        os.utime(real.resolve().parent)  # the card store entry is in use now (its mtime orders the eviction)
     link = d / (real.parent.name + "-" + real.name)
     for _ in range(3):
         if (

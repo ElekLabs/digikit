@@ -107,7 +107,28 @@ described in [TESTING.md](TESTING.md#commands); with `-- --runs-days N` it also 
 dated run directories (`YYYYMMDD-...`, one or two levels below `out/runs` and
 `out/native/runs`) not modified for N days, and `-- --yes` deletes them. The
 age option is off by default and a directory a running `digi-emud` or node
-process uses is skipped.
+process uses is skipped. With `--runs-days N` the pass also lists the undated
+tool output of `out/runs/patchkit`: `run-devreload-*` directories (newest mtime
+of the directory or its children) and `cells/*` files not modified for N days,
+and the dead-process directories of `out/runs/.cache/images/<pid>` (process
+gone, a day old; the current process's own is never listed). `samples/` is read
+back by tests and stays. `lane.sh --prune` runs
+`clean_runs --runs-days 14 --yes` at its end (`--dry-run` omits `--yes`; not
+with `--only`).
+
+The caches of the patchkit harness have caps, kept by `tools/devtools/size_cap.py`
+(least recently used first by newest mtime, size in allocated blocks, entries
+newer than a grace period stay):
+
+| Store | Variable | Default | Grace |
+| --- | --- | --- | --- |
+| `out/cache/digikit/cards` (`DIGIKIT_CACHE`) | `DIGI_DIGIKIT_CACHE_MAX_GB` | 8 | the card just written stays |
+| `out/runs/.cache/cards-store/<key>` | `DIGI_CARDS_STORE_MAX_GB` | 6 | 6 h |
+
+`0` turns a cap off. The card store is capped once per harness process; a
+session touches the entry of its card, and the 6 h grace is the only protection
+of a live run (the store has no per-entry lock). `canonical_card` replaces a
+`cards/` link that points at an evicted entry.
 
 The patched-image snapshot store (`out/native/run/patched`, or
 `DIGI_SNAPSHOT_DIR`) has a size cap: the daemon marks an entry used when it

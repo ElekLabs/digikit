@@ -291,3 +291,11 @@ if [[ $dry == 1 ]]; then verb="would remove"; else verb="removed"; fi
 echo "$verb $removed, kept $kept"
 if [[ $dry == 1 ]]; then verb="would free"; else verb="freed"; fi
 echo "$verb: stray target/ $(gb "$stray_kb"), sweep $(gb "$sweep_total_kb"), trim-idle $(gb "$trim_kb")"
+
+# The shared out/ run stores (tools/devtools/clean_runs.py; docs/LANES.md "Run directories and stores in out/"):
+# old dated run dirs, run-devreload-* dirs, cells/ files and dead-process image dirs. --dry-run only lists.
+if [[ ${#only[@]} -eq 0 ]]; then
+  clean_args=(--runs-days 14)
+  if [[ $dry == 0 ]]; then clean_args+=(--yes); fi
+  (cd "$main" && uv run python -m tools.devtools.clean_runs "${clean_args[@]}") || echo "clean_runs failed" >&2
+fi

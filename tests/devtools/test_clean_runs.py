@@ -72,3 +72,34 @@ def test_dated_run_dirs_by_age_at_depth_one_or_two(tmp_path):
     found = clean_runs.dated_run_dirs(tmp_path, 14, [])
     assert found == sorted([old_top.resolve(), old_nested.resolve()])
     assert clean_runs.dated_run_dirs(tmp_path / "missing", 14, []) == []
+
+
+def test_patchkit_output_age_and_in_use(tmp_path):
+    store = tmp_path
+    now = time.time()
+    old = 20 * 86400
+
+    def age(path, secs):
+        os.utime(path, (now - secs, now - secs))
+
+    stale = store / "run-devreload-dn2-a"
+    live = store / "run-devreload-dn2-b"
+    fresh = store / "run-devreload-dn2-c"
+    busy = store / "run-devreload-dn2-d"
+    for d in (stale, live, fresh, busy):
+        d.mkdir()
+        (d / "x").write_bytes(b"x")
+    (live / "x").write_bytes(b"y")  # a recent write inside keeps the directory
+    for d in (stale, live, busy):
+        age(d, old)
+    age(stale / "x", old)
+    age(busy / "x", old)
+    age(live / "x", 3600)
+    (store / "cells").mkdir()
+    (store / "samples").mkdir()
+    for f, secs in (("cells/old.log", old), ("cells/new.log", 3600), ("samples/old.wav", old)):
+        (store / f).write_bytes(b"x")
+        age(store / f, secs)
+    procs = [Proc(5, 1, 100, f"digi-emud --dir {busy}")]
+    got = clean_runs.patchkit_output(store, 14, procs, now=now)
+    assert got == [stale, store / "cells" / "old.log"]
