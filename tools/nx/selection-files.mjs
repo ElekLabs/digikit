@@ -28,6 +28,7 @@ export const SELECTION_FILES = [
 export const SHARED_HELPERS = [
   'tools/nx/device-files.mjs',
   'tools/nx/digest.mjs',
+  'tools/nx/driver-subjects.mjs',
   'tools/nx/not-build-inputs.mjs',
   'tools/nx/object-hash.mjs',
   'tools/nx/project-graph.mjs',
