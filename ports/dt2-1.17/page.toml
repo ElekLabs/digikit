@@ -53,6 +53,16 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.fn.param_set_knob"
+cpu = "cf"
+kind = "code"
+addr = 0x4003a768
+len = 4
+sha256 = "23201b350b902ad73d89ce6a89eee29dfa14dd42612057eede16e4b546dc6759"
+mark = "D"
+rule = "fw/page:cf_func"
+
+[[anchor]]
 name = "cf.page.fn.source_code"
 cpu = "cf"
 kind = "code"
@@ -153,6 +163,16 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.site.fx_param_set.knob_word"
+cpu = "cf"
+kind = "data"
+addr = 0x401f2f50
+len = 4
+sha256 = "2f4e02c0e80e255e7cf4236fba736e01c10b71bec9f4175359cf44261f72d83d"
+mark = "D"
+rule = "fw/page:cf_vtable_word"
+
+[[anchor]]
 name = "cf.page.site.fx_view_list.count"
 cpu = "cf"
 kind = "code"
@@ -173,16 +193,6 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
-name = "cf.page.site.knob_draw"
-cpu = "cf"
-kind = "code"
-addr = 0x40069c9e
-len = 8
-sha256 = "9aa2f95babf9183a8a9d45832c0cb19c8e986cbb7d0c07adf8b50ea756ca8ac2"
-mark = "D"
-rule = "fw/page:cf_func"
-
-[[anchor]]
 name = "cf.page.site.sound_load_exit"
 cpu = "cf"
 kind = "code"
@@ -191,6 +201,16 @@ len = 8
 sha256 = "e29c1ee7f8818f91edabfb124326f44a7703b9c4532f7911594ff19c3a2366a5"
 mark = "D"
 rule = "fw/page:cf_func"
+
+[[anchor]]
+name = "cf.page.site.sound_param_set.knob_word"
+cpu = "cf"
+kind = "data"
+addr = 0x401f2ec8
+len = 4
+sha256 = "2f4e02c0e80e255e7cf4236fba736e01c10b71bec9f4175359cf44261f72d83d"
+mark = "D"
+rule = "fw/page:cf_vtable_word"
 
 [[anchor]]
 name = "cf.page.site.tab_label_test"
@@ -248,6 +268,14 @@ kind = "raw"
 check = "9951c87f5e3da5a8"
 
 [[hook]]
+name = "cf.page.hook.fx_param_set.knob"
+site = "cf.page.site.fx_param_set.knob_word"
+mode = "replace"
+len = 4
+kind = "patch"
+check = "2f4e02c0e80e255e"
+
+[[hook]]
 name = "cf.page.hook.fx_view_list.load"
 site = "cf.page.site.fx_view_list.load"
 mode = "replace"
@@ -255,15 +283,6 @@ clobbers = ["d0", "ccr"]
 len = 6
 kind = "raw"
 check = "cb9235a0e00ad183"
-
-[[hook]]
-name = "cf.page.hook.knob_draw"
-site = "cf.page.site.knob_draw"
-mode = "replace"
-clobbers = ["d0", "d1", "a0", "a1", "ccr"]
-len = 6
-kind = "raw"
-check = "9dc44b229de8f961"
 
 [[hook]]
 name = "cf.page.hook.page_desc"
@@ -282,6 +301,14 @@ clobbers = ["ccr"]
 len = 8
 kind = "raw"
 check = "e29c1ee7f8818f91"
+
+[[hook]]
+name = "cf.page.hook.sound_param_set.knob"
+site = "cf.page.site.sound_param_set.knob_word"
+mode = "replace"
+len = 4
+kind = "patch"
+check = "2f4e02c0e80e255e"
 
 [[hook]]
 name = "cf.page.hook.source_code"

@@ -345,8 +345,8 @@ fn every_descriptor_of_a_built_image_binds_and_a_fill_then_vacate_leaves_each_ro
     eprintln!("{checked} tables filled and vacated");
 }
 
-/// The glyph table of the machines service is keyed by the parameter's firmware code (the knob call carries the code, not the page or the cell), so the code of a loaded
-/// machine's parameter and the code of a loaded effect's knob are never equal: the rows of `machine_param_rows`, `fx_param_rows` and `send_param_rows` of the built image are three disjoint
+/// The glyph tables of the machines and fx services are keyed by the parameter's firmware code (the knob call carries the code, not the page or the cell), so the code of a loaded
+/// machine's parameter and the code of a loaded effect's knob are never equal (and each service's method sees only the class it patched): the rows of `machine_param_rows`, `fx_param_rows` and `send_param_rows` of the built image are three disjoint
 /// ranges of codes (docs/design/design-system.md, row 4).
 #[test]
 fn the_parameter_codes_of_machines_and_effects_are_disjoint_ranges_of_the_image() {
