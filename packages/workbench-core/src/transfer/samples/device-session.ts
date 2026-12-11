@@ -202,7 +202,7 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
       let choiceNote: string | undefined;
       let listed = 0;
       const counted =
-        <T,>(list: () => Promise<T[]>) =>
+        <T>(list: () => Promise<T[]>) =>
         async () => {
           const found = await list();
           listed += found.length;
