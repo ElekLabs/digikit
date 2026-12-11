@@ -51,9 +51,16 @@ export class LifetimeSafetyWatch {
 
   /** The emulator a runtime status shows (its `watch_seq`). The log of every emulator seen must exist after close, and those below it. */
   rememberEmulator(status: { watch_seq?: unknown }): void {
+    // null: the daemon has no emulator yet (it spawned without firmware), so this case has no log to expect
+    if (status.watch_seq === null) return;
     if (typeof status.watch_seq !== 'number')
-      throw new Error('runtime status lacks watch_seq (is DIGI_WRITE_WATCH_SEQ set?)');
+      throw new Error('runtime status has no watch_seq: the daemon binary is too old, rebuild it');
     this.#emulators.add(status.watch_seq);
+  }
+
+  /** The least number of logs the check needs: one past the highest emulator seen, and at least one. */
+  get emulatorsExpected(): number {
+    return Math.max(1, ...[...this.#emulators].map((n) => n + 1));
   }
 
   addOverlay(file: string): void {
@@ -82,7 +89,7 @@ export class LifetimeSafetyWatch {
       device,
       watchOutput,
       [...this.#overlays],
-      Math.max(1, ...[...this.#emulators].map((n) => n + 1)),
+      this.emulatorsExpected,
       policy,
       [...this.#extra],
       [...this.#services],

@@ -18,11 +18,7 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
   const slots = slotsFor(device);
   const parts = () => reusable.parts();
   const rig = runtimeRig(device, scope, {
-    image: {
-      kind: 'listed',
-      symbols: ['DKRT_MEM', 'fx.rows', '_dl_area'],
-      patchSet: config.patchSet,
-    },
+    image: { kind: 'listed', symbols: ['DKRT_MEM', 'fx.rows', '_dl_area'], patchSet: config.patchSet },
     dsp: 'sharc', // effects run on the DSP
     cards: {
       inventory: {

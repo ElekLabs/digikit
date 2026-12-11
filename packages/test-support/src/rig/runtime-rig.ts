@@ -122,9 +122,7 @@ function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
           return prepareOfflineWith(image.exec, target, artifacts, artifacts, image.symbols);
         case 'listed':
           return image.roots
-            ? prepareRuntimePlanListedOffline(target, artifacts, artifacts, image.symbols, {
-                modules: image.roots,
-              })
+            ? prepareRuntimePlanListedOffline(target, artifacts, artifacts, image.symbols, { modules: image.roots })
             : prepareRuntimePlanOffline(
                 { ...target, runtime: { patchSet: image.patchSet } },
                 artifacts,
@@ -151,7 +149,7 @@ function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
   };
 }
 
-/** State that outlives one daemon of a reusable fixture: a restart after a failed case makes a new watch over the same claims, overlays and epochs. */
+/** State that outlives one daemon of a reusable fixture: a restart after a failed case makes a new watch over the same claims and overlays. */
 export interface SharedWatchState {
   claims: RuntimeClaims;
   overlays: string[];
@@ -371,10 +369,7 @@ export function runtimeRig(
       preparedImage: prepared?.preparedImage,
       guard: bootIdentityGuard(prepared, image.hasRuntime),
       deliverExceptions: o.deliverExceptions ?? (resolved.deliverExceptions || undefined),
-      initialButtons: resolved.initialButtons?.map(({ key, down }) => ({
-        code: button(key, device),
-        down,
-      })),
+      initialButtons: resolved.initialButtons?.map(({ key, down }) => ({ code: button(key, device), down })),
       ...(resolved.relaxFs ? { relaxedReady: true } : {}),
       ...(resolved.hold ? { paused: true } : {}),
     };

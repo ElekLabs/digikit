@@ -9,6 +9,7 @@ import { LifetimeSafetyWatch } from '../runtime/rig/lifetime-safety-watch.ts';
 import { resolveRigOptions, type RigFacts } from '../runtime/rig/rig-defaults.ts';
 import { runtimeRig, type RigSteps } from '../runtime/rig/runtime-rig.ts';
 import { isSetupOnlyStop } from '@digi/test-support/rig/setup-only';
+import { runtimeSafety } from '../runtime/write-safety.ts';
 import { RuntimeClaims } from '../runtime/runtime-claims.ts';
 import type { PatchExec } from '../runtime/runtime-plan.ts';
 
@@ -126,15 +127,36 @@ test('the lifetime watch notes the claims at a case end and checks with them aft
   expect(fs.readdirSync(dir).some((f) => f.includes('lifetime-safety'))).toBe(true);
 });
 
-test('a case end needs the emulator number of the status: an epoch alone does not count emulators', async () => {
-  const watch = new LifetimeSafetyWatch({
-    device: prebuilt!,
-    watchOutput: dir,
-    artifacts: dir,
-    policy: 'default',
-  });
-  const session = { status: async () => ({ epoch: 3 }) } as unknown as Session;
-  await expect(watch.endCase(session, { symbols: {} } as never)).rejects.toThrow('watch_seq');
+const idle = () => new LifetimeSafetyWatch({ device: prebuilt!, watchOutput: dir, artifacts: dir, policy: 'default' });
+
+test('the logs expected are one past the highest emulator number of any daemon, and one at least', () => {
+  const watch = idle();
+  expect(watch.emulatorsExpected).toBe(1);
+  for (const watch_seq of [2, 0, 5, 1]) watch.rememberEmulator({ watch_seq });
+  expect(watch.emulatorsExpected).toBe(6);
+});
+
+test('a status without an emulator (watch_seq null) contributes nothing', async () => {
+  const watch = idle();
+  const claims = vi.spyOn(RuntimeClaims.prototype, 'note').mockResolvedValue();
+  const session = { status: async () => ({ epoch: 1, watch_seq: null }) } as unknown as Session;
+  await watch.endCase(session, { symbols: {} } as never);
+  expect(watch.emulatorsExpected).toBe(1);
+  claims.mockRestore();
+});
+
+test('a status without the watch_seq field means a stale daemon binary', () => {
+  expect(() => idle().rememberEmulator({})).toThrow(/too old.*rebuild/);
+});
+
+test('a gap in the emulator log numbers fails the check', () => {
+  for (const n of [0, 2]) {
+    fs.writeFileSync(path.join(dir, `w-${n}.jsonl`), '');
+    fs.writeFileSync(path.join(dir, `w-${n}.summary.json`), '{}');
+  }
+  expect(() => runtimeSafety(prebuilt!, path.join(dir, 'w.jsonl'), ['o.bin'], 1, 'default', [], [])).toThrow(
+    /missing or incomplete/,
+  );
 });
 
 test('a watch always has claims: the default store is a RuntimeClaims', () => {

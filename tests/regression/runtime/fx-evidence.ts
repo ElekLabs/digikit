@@ -154,12 +154,7 @@ export async function evidence(
   const pcm = session.pcmTapStarted
     ? await rpc<{ non_finite: number; peak: number }>(session, 'pcm.tap', { action: 'report' })
     : undefined;
-  record(artifacts, `${tag}-closing`, {
-    guard,
-    overlay,
-    pcm,
-    status: await bounded(() => session.status()),
-  });
+  record(artifacts, `${tag}-closing`, { guard, overlay, pcm, status: await bounded(() => session.status()) });
   await bounded(() => session.expectNoFault(tag));
   await bounded(() => expectNoGuardHits(session));
   if (!pcm && requireAudible) throw new Error(`${tag}: the case requires audio but no PCM tap ran`);
