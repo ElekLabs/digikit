@@ -25,7 +25,8 @@ ORIG="${MISE_ORIGINAL_CWD:-$PWD}"
 cd "$MISE_PROJECT_ROOT"
 VARIANT=cfprof
 TARGET=""
-PROFDATA="$PWD/out/native/pgo/both/aarch64-apple-darwin/current.profdata"
+P="$PWD/out/native/pgo/both/aarch64-apple-darwin/current.profdata"
+PROFDATA="$(realpath "$P" 2>/dev/null || echo "$P")"
 if [ "$(uname -sm)" = "Darwin arm64" ] && [ -e "$PROFDATA" ]; then
   export RUSTFLAGS="-Cprofile-use=$PROFDATA -Cllvm-args=-no-pgo-warn-mismatch"
   VARIANT=pgo-use-both

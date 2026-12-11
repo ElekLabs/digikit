@@ -814,6 +814,8 @@ def check(
 
 def profile_use_flags(profdata: str) -> str:
     # Not part of the profile key: it only silences partial-mismatch warnings.
+    # Resolved so every worktree gives the same flag string for the build cache.
+    profdata = str(pathlib.Path(profdata).resolve())
     return (
         FLAGS_TEMPLATE.format(profdata=profdata) + " -Cllvm-args=-no-pgo-warn-mismatch"
     )
