@@ -30,6 +30,7 @@ import { constants } from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { benchlockCommand } from '../nx/bench-lock.mjs';
 import { retryDecision } from '../nx/retry.mjs';
 import { MODE_CORES, RAMP_MS, budget, idleCores, reserve, workCores } from '../nx/resources.mjs';
 
@@ -742,6 +743,20 @@ const redirect = (main, own) =>
     });
   });
 
+// An emulator run is registered with the build lock in mode 'emulator' (tools/nx/bench-lock.mjs), taken before the emulator slot
+// is asked for: it waits while an exclusive holder (coupled_ab, PGO) exists, so a task that waits holds no emulator slot.
+// Runs this wrapper again under the lock; resolves with its exit status. SIGTERM, SIGINT and SIGHUP go to the whole group.
+const runUnderBenchlock = (command) =>
+  new Promise((resolve) => {
+    const child = spawn(command[0], command.slice(1), { stdio: 'inherit' });
+    for (const signal of FORWARDED) process.on(signal, () => child.kill(signal));
+    child.on('error', (error) => {
+      console.error(`emu-slot: ${error.message}`);
+      resolve(127);
+    });
+    child.on('close', (code, signal) => resolve(code ?? 128 + (constants.signals[signal] ?? 0)));
+  });
+
 export const main = async () => {
   const other = redirectTarget(fileURLToPath(import.meta.url), mainCopy());
   if (other && (await redirect(other, fileURLToPath(import.meta.url)))) return;
@@ -752,6 +767,17 @@ export const main = async () => {
     console.error('usage: node tools/devtools/emu-slot.mjs -- <command...>');
     process.exit(2);
   }
+  const project = process.env.NX_TASK_TARGET_PROJECT;
+  // Only a SHARC task waits for an exclusive bench-lock holder; zero and link tasks run no SHARC (about one core) and go
+  // straight to the core admission below.
+  const locked =
+    taskMode() === 'sharc' &&
+    benchlockCommand('emulator', project ? `emu ${project}:${process.env.NX_TASK_TARGET_TARGET}` : 'emu', [
+      process.execPath,
+      fileURLToPath(import.meta.url),
+      ...argv,
+    ]);
+  if (locked) process.exit(await runUnderBenchlock(locked));
   let child;
   let signalled;
   const forward = (signal) => {

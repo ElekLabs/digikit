@@ -10,7 +10,7 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, exports the builder calls of the effects and takes the nine hooks of the effect pages"
-requires = ["core/rows", "core/dynfx", "core/services/machines"]
+requires = ["core/rows", "core/dynfx"]
 conflicts = []
 
 [targets]
@@ -101,6 +101,11 @@ entry = "fxp_keylist"
 [[hook]]
 name = "cf.page.hook.sound_load_exit"
 entry = "fxp_sound"
+
+# The knob method of the Fx class (finding 189): the vtable word of `ParameterSet` slot 24 of the class that the effect knobs of core/fx reach takes the address of the service's method, which draws the
+# glyph of a knob of its own table and calls the stock function for every other code. A patch of four bytes (`dk_service_declare_patch` in `init`, the stock word back before `stop`).
+[[patch]]
+name = "cf.page.hook.fx_param_set.knob"
 
 # The dispatch code of the effects (the part of core/fx behind its hook stubs: the master chain with the output guard and the send route). The image keeps the stubs and all data of the adapter; the object
 # reaches them through DSP imports (the table of core/dyndsp) and fills the two slots the stubs read.

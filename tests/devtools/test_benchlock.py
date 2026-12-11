@@ -386,3 +386,37 @@ def test_gate_takes_the_reserved_slot_when_the_cap_is_full():
 def test_ordinary_waiter_keeps_the_cap():
     held = [{"mode": "shared"}, {"mode": "shared"}]
     assert not benchlock._admissible("shared", held, [_t("1")], "1.json")
+
+
+def test_emulator_holders_take_no_counted_slot():
+    held = [{"mode": "emulator"}] * 5 + [{"mode": "shared"}]  # SLOTS is 2
+    assert benchlock._admissible("shared", held, [_t("1")], "1.json")
+    assert not benchlock._admissible("exclusive", held, [_t("1")], "1.json")
+
+
+def test_emulator_task_yields_to_an_exclusive_holder_or_waiter():
+    shared, excl = {"mode": "shared"}, {"mode": "exclusive"}
+    assert benchlock._emulator_admissible([shared, shared, shared], [shared])
+    assert not benchlock._emulator_admissible([excl], [])
+    assert not benchlock._emulator_admissible([shared], [excl])
+
+
+def test_exclusive_waits_for_an_emulator_task_and_emulators_wait_for_it(
+    jobs, tmp_path
+) -> None:
+    e1 = jobs("emulator", "e1")
+    assert admitted(e1)
+    e2 = jobs("emulator", "e2")  # no counted slot: any number run together
+    assert admitted(e2)
+    x = jobs("exclusive", "x")
+    queued(1)
+    assert sorted(labels()) == ["e1", "e2"]
+    e3 = jobs("emulator", "e3")  # an exclusive waiter is ahead of it
+    time.sleep(0.2)
+    assert sorted(labels()) == ["e1", "e2"]
+    (tmp_path / "release" / "e1").touch()
+    (tmp_path / "release" / "e2").touch()
+    assert admitted(x)
+    assert labels() == ["x"]
+    (tmp_path / "release" / "all").touch()
+    assert admitted(e3)
