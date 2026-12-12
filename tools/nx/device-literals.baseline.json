@@ -145,6 +145,7 @@
   "modules/tool/digikit/debug/tests/debug-observers.device.test.ts": 1,
   "modules/tool/digikit/debug/tests/debug-periodic.device.test.ts": 1,
   "modules/tool/digikit/debug/tests/parameter-observer.device.test.ts": 3,
+  "modules/tool/digikit/mantra/module.toml": 3,
   "modules/tool/digikit/probe/module.toml": 3,
   "modules/tool/digikit/project-manager/module.toml": 2,
   "modules/tool/digikit/remote/module.toml": 4,
