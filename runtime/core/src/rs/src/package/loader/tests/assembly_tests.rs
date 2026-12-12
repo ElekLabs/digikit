@@ -34,6 +34,7 @@ mod lfo_closure_reload;
 mod lifecycle_events;
 mod live_dsp_owner;
 mod local_count;
+mod provider_sites;
 mod payloads;
 mod platform_tables;
 mod processor;
