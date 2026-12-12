@@ -7,7 +7,6 @@
   "implicitDependencies": [
     "core/runtime",
     "core/runtime-package",
-    "sdk",
     "core/services/lfo",
     "dkrt-svc-lfo"
   ],

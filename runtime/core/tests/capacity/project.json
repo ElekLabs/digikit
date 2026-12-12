@@ -9,7 +9,6 @@
     "core/runtime-package",
     "dkrt-fit",
     "dkrt-sdk",
-    "sdk",
     "core/services/machines",
     "core/services/fx",
     "dkrt-svc-machines",
