@@ -61,3 +61,15 @@ export function readLcov(text: string, relative: (path: string) => string | unde
   }
   return coverage;
 }
+
+/** The tracefiles of one lower level read and merged: a line keeps its largest count, a function its last record. */
+export function mergeLcov(texts: string[], relative: (path: string) => string | undefined): Coverage {
+  const merged: Coverage = new Map();
+  for (const text of texts)
+    for (const [file, c] of readLcov(text, relative)) {
+      const into = fileCoverage(merged, file);
+      for (const [line, n] of c.lines) into.lines.set(line, Math.max(into.lines.get(line) ?? 0, n));
+      for (const [name, f] of c.functions) into.functions.set(name, f);
+    }
+  return merged;
+}
