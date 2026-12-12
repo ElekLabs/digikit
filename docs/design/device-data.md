@@ -63,6 +63,7 @@ readers that scan `devices/` skip them. The LED map's `[[key]] code, label` tabl
 
 | Fact | Source (data) | Used by | How it gets there |
 |---|---|---|---|
+| The signal chain: frames, buses, stages, the sites where digikit takes over (by ports anchor name) and the effect rows | `[chain]` (`[[chain.bus]]`, `[[chain.stage]]`, `[[chain.site]]`, `[chain.slots]`); only sites that work today are listed | `dkchain` (`ChainData` reads the table; `Chain::build` checks it) | `ports/bindings/chain/<stem>.rs` (constant tables, `no_std`), written by `patchkit gen`; `gen` also checks that `DK_ROUTE_*` of `sdk/sdk.toml` equal the bits of `dkchain::Route` |
 | Short name, long name, firmware list (sha256, version) | `devices/<dev>.toml` `[device]`, `[[firmware]]` | everything | read directly |
 | DMA timer counters that the emulator runs free at the bus clock (a firmware that polls one without starting it) | `[emulator] free_running_dtcn` (channels 0..3; absent = none) | emulator boot (`device-profile` `free_running_dtcn_mask`); `DIGI_DTCN0=bus\|off` overrides channel 0 | read directly |
 | SysEx device byte of the `.syx` framing | `[device] syx_id` | patchkit (`syx.rs`, `devdata.rs`) | embedded by `packages/patchkit/build.rs` |

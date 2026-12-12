@@ -23,6 +23,7 @@ dt2-firmware-loader = { path = "../emulator/loader" }
 coldfire = { path = "../emulator/coldfire" }
 dkaddrmap = { path = "../dkaddrmap" }
 dksharc = { path = "../dksharc" }
+dkchain = { path = "../chain" }
 dkheader = { path = "../dkheader" }
 # The one loader of sdk/decl/ (re-exported as `sdkgen::decl`).
 dkdecl = { path = "../dkdecl" }
