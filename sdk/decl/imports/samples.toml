@@ -69,6 +69,16 @@ sig = "i32 (dk_sample_pool *p, u32 index, const char *path)"
 doc = "Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error."
 
 [[import]]
+name = "dk_sample_pool_free"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.4"
+context = "ui"
+sig = "i32 (dk_sample_pool *p)"
+doc = "The largest run of pool memory a load could be given now, in mono frames (a stereo sample needs twice its frames in one run; first fit, so the total free space can be larger). Returns the frames (0 or more), DK_SAMPLE_E_BUSY when the backing has not answered yet (ask again in a later UI pass), or a negative error."
+
+[[import]]
 name = "dk_sample_pool_peaks"
 service = "samples"
 provided = true

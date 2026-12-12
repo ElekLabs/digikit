@@ -242,3 +242,13 @@ doc = "1 when the list row is checked."
 requires = "core/ui"
 absent = "0"
 
+[[import]]
+name = "dk_ui_message"
+service = "ui"
+since = "0.17.1"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *line1, const char *line2)"
+doc = "A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list)."
+requires = "core/ui"
+absent = "-1"
+
