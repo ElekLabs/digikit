@@ -72,6 +72,21 @@ pub struct Env {
     version: OnceLock<std::result::Result<Vec<(String, String)>, String>>,
 }
 
+/// The Rust triple of this host, for the hosts the toolchain builds on.
+fn host_triple() -> Option<&'static str> {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some("aarch64-apple-darwin")
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        Some("x86_64-apple-darwin")
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some("x86_64-unknown-linux-gnu")
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        Some("aarch64-unknown-linux-gnu")
+    } else {
+        None
+    }
+}
+
 pub fn canon(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
@@ -192,8 +207,33 @@ impl Env {
                 .display()
                 .to_string(),
         );
+        // The host's `cc` reads COMPILER_PATH too and would link the host build scripts with the m68k `ld`: they link through a
+        // wrapper that drops it (`out/tools/host-cc`, the one tools/patchkit/pk_toolchains.py writes).
+        if let (Some(host), Some(cc)) = (host_triple(), self.host_linker()) {
+            set(
+                &mut env,
+                &format!("CARGO_TARGET_{}_LINKER", host.to_uppercase().replace('-', "_")),
+                cc.display().to_string(),
+            );
+        }
         set(&mut env, "RUSTFLAGS", flags.trim().to_string());
         env
+    }
+
+    /// `out/tools/host-cc`: `cc` without COMPILER_PATH, written when missing; None when it cannot be written.
+    fn host_linker(&self) -> Option<PathBuf> {
+        let path = self.tools.join("host-cc");
+        let text = "#!/bin/sh\nunset COMPILER_PATH\nexec cc \"$@\"\n";
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(text) {
+            std::fs::create_dir_all(&self.tools).ok()?;
+            std::fs::write(&path, text).ok()?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).ok()?;
+            }
+        }
+        Some(path)
     }
 
     /// `gcc`, `as` and `ld` version lines and the CFLAGS: the `toolchain` record of a C or assembly object.

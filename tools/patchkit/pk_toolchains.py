@@ -108,6 +108,30 @@ def rust_target_json() -> pathlib.Path:
     return RUST_TARGET
 
 
+def _host_triple() -> str | None:
+    """The Rust triple of this host for the platforms the toolchain builds on; None for any other."""
+    machine = platform.machine().lower()
+    arch = {"arm64": "aarch64", "aarch64": "aarch64", "x86_64": "x86_64", "amd64": "x86_64"}.get(machine)
+    if arch is None:
+        return None
+    if sys.platform == "darwin":
+        return f"{arch}-apple-darwin"
+    if sys.platform.startswith("linux"):
+        return f"{arch}-unknown-linux-gnu"
+    return None
+
+
+def _host_linker() -> pathlib.Path:
+    """A `cc` for host links that drops COMPILER_PATH (written once into out/tools)."""
+    path = TOOLS / "host-cc"
+    text = '#!/bin/sh\nunset COMPILER_PATH\nexec cc "$@"\n'
+    if not path.exists() or path.read_text() != text:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o755)
+    return path
+
+
 def codegen_gcc_env(extra_rustflags: str = "") -> dict[str, str]:
     """Environment for `cargo +nightly -Zbuild-std ...` with the GCC back end for -mcpu=54418."""
     env = dict(os.environ)
@@ -116,6 +140,10 @@ def codegen_gcc_env(extra_rustflags: str = "") -> dict[str, str]:
     # libgccjit's built-in driver holds the absolute --with-as path; COMPILER_PATH finds `as` after a move
     env["COMPILER_PATH"] = str(M68K_PREFIX / "m68k-elf" / "bin")
     env["CG_GCCJIT_LIBRARY_PATH"] = str(CG_DIR / "jitlib" / "libgccjit.so")
+    # The host's `cc` reads COMPILER_PATH too and would link host build scripts with the m68k `ld`: they link through a wrapper without it.
+    host = _host_triple()
+    if host:
+        env[f"CARGO_TARGET_{host.upper().replace('-', '_')}_LINKER"] = str(_host_linker())
     flags = f"-Zcodegen-backend={codegen_gcc_backend()} -Cllvm-args=-mcpu=54418 -Cpanic=abort {extra_rustflags}"
     env["RUSTFLAGS"] = flags.strip()
     return env
