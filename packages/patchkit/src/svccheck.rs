@@ -1,7 +1,7 @@
-//! `patchkit service-check DIR... [--sdk sdk/sdk.toml]`: the structure check of a service crate (`module:check service/NAME`).
+//! `patchkit service-check DIR... [--sdk sdk/decl]`: the structure check of a service crate (`module:check service/NAME`).
 //!
 //! A service is a crate `services/NAME` with one layout (docs/plans/runtime-and-services.md 5.12, R12-1). The check reads the sources and
-//! `sdk.toml`; it builds nothing and runs nothing. It reports every problem, one line each, and the exit status is 1 when there is one.
+//! `sdk/decl`; it builds nothing and runs nothing. It reports every problem, one line each, and the exit status is 1 when there is one.
 //!
 //! - **Layout.** `Cargo.toml` (package `dkrt-svc-NAME`), `src/lib.rs`, `src/records.rs`, `src/slots.rs` (required when `dks/module.toml` declares a `[[fill]]`, declared as `pub mod slots;` when present) and `tests/` with at least one `.rs` file. A folder
 //!   `src/dsp/` has a `mod.rs`. `lib.rs` declares `pub mod records` (and `pub mod slots` when the file exists)
@@ -13,7 +13,7 @@
 //!   The `[[hook]]` entries of `dks/module.toml` equal the hooks of the `service!` call, per device (an entry with `devices` or a capability filter `when = { sample_pool = "ddr" }`, and a call entry `(name, entry, sample_pool = "ddr")`); so do the `[[patch]]`
 //!   entries and its `patches` list (`(name, length, function)` with the same optional filter). A hook that is not `optional` has a site on every committed port of the devices it is for
 //!   (`hook_site_problems`); an `optional` hook (`(name, entry, optional)` in the call) installs exactly where the port declares its site.
-//!   The exports of the file are the `provided = true` imports of the service in `sdk.toml`: `service!` takes `exports = gen_exports::exports()` (the file `patchkit gen`
+//!   The exports of the file are the `provided = true` imports of the service in `sdk/decl`: `service!` takes `exports = gen_exports::exports()` (the file `patchkit gen`
 //!   writes) for SDK services. A service outside the SDK declares its export names in `dks/module.toml` and in the literal `exports` list.
 //!   Either can add a resident query with the reserved export name in the manifest and a typed `query` entry in `service!`.
 //!   Assembler (`asm!`, `global_asm!`, `naked`) is only in `dks/src/hooks.rs`, and firmware names (`cf.` hook and anchor names, `dkfw`) only under `dks/`.
@@ -21,7 +21,7 @@
 //!   slot must exist (a typo is an error). When the slot exists only on some devices (`devices` in its `[[slot]]`), the fill names `devices` too and only devices the slot has.
 //! - **One entry.** The crate exports at most one entry symbol, `dk_module`: the entry that carries the service's `ProviderRow` (interface B); a second export of any other name is a second row
 //!   symbol. The state a device test reads by name (`DKRT_FXP`, `DKRT_FXS`: a `static` named `DKRT_*`) is state, not an entry, and is allowed.
-//! - **Declarations equal the manifest.** The manifest of a service is its `[[service]]` row in `sdk.toml` and its
+//! - **Declarations equal the manifest.** The manifest of a service is its `[[service]]` row in `sdk/decl` and its
 //!   `[[service.record]]` entries (`service = "NAME"`). The `service!(Owner, "NAME", KINDS, parts = [...])` call of `dks/src/lib.rs` takes its kinds from `KINDS_NAME`, the list `patchkit gen`
 //!   writes from those entries (`&[]` for a service without kinds); any other expression is a problem.
 
@@ -180,7 +180,7 @@ fn provider_kinds(
 
 /// The record kinds the manifest gives to service `name`, and whether it has a `[[service]]` row (a service file, `.dks`) in this crate.
 fn manifest(sdk: &Path, name: &str) -> Result<(BTreeSet<String>, bool)> {
-    let text = std::fs::read_to_string(sdk).map_err(|e| err!("{}: {e}", sdk.display()))?;
+    let text = crate::sdkgen::decl::Decl::read_dir(sdk)?.text()?;
     let v: toml::Table = text.parse().map_err(|e| err!("{}: {e}", sdk.display()))?;
     let row = v
         .get("service")
@@ -203,7 +203,7 @@ fn manifest(sdk: &Path, name: &str) -> Result<(BTreeSet<String>, bool)> {
 
 /// The names of the `provided = true` imports of service `name` in `sdk` (test-only ones too): the exports of its file (`patchkit gen` writes them to `dks/src/gen_exports.rs`).
 fn provided_imports(sdk: &Path, name: &str) -> Result<Vec<String>> {
-    let text = std::fs::read_to_string(sdk).map_err(|e| err!("{}: {e}", sdk.display()))?;
+    let text = crate::sdkgen::decl::Decl::read_dir(sdk)?.text()?;
     let v: toml::Table = text.parse().map_err(|e| err!("{}: {e}", sdk.display()))?;
     Ok(v.get("import")
         .and_then(|s| s.as_array())
@@ -486,7 +486,7 @@ fn check_dks(
         for s in &dsp_fills {
             if !dsp_names.contains(s) {
                 out.push(format!(
-                    "dks/module.toml: [[fill]] `{s}` has space \"dsp\", but `[dsp.slots]` of sdk/sdk.toml has no such slot ({})",
+                    "dks/module.toml: [[fill]] `{s}` has space \"dsp\", but `[dsp.slots]` of sdk/decl has no such slot ({})",
                     dsp_names.join(", ")
                 ));
             }
@@ -580,7 +580,7 @@ fn check_dks(
                 _ => out.push("dks/module.toml does not declare a service".into()),
             }
         } else if exports.iter().any(|(name, _)| name != query_name) {
-            out.push("dks/module.toml: SDK service exports are the `provided = true` imports of its service in sdk/sdk.toml, plus the optional resident query".into());
+            out.push("dks/module.toml: SDK service exports are the `provided = true` imports of its service in sdk/decl, plus the optional resident query".into());
         }
         if exports
             .iter()
@@ -676,11 +676,11 @@ fn check_dks(
                 );
             }
         } else if literal {
-            out.push("dks/src/lib.rs: service! has a literal `exports = [...]` list: write `exports = gen_exports::exports()` (the list `patchkit gen` writes from the `provided` imports of sdk/sdk.toml)".into());
+            out.push("dks/src/lib.rs: service! has a literal `exports = [...]` list: write `exports = gen_exports::exports()` (the list `patchkit gen` writes from the `provided` imports of sdk/decl)".into());
         } else if !provided.is_empty() && !generated {
-            out.push(format!("dks/src/lib.rs: the service has {} `provided` imports in sdk/sdk.toml, so service! needs `exports = gen_exports::exports()`", provided.len()));
+            out.push(format!("dks/src/lib.rs: the service has {} `provided` imports in sdk/decl, so service! needs `exports = gen_exports::exports()`", provided.len()));
         } else if provided.is_empty() && generated {
-            out.push("dks/src/lib.rs: `exports = gen_exports::exports()` but the service has no `provided` import in sdk/sdk.toml".into());
+            out.push("dks/src/lib.rs: `exports = gen_exports::exports()` but the service has no `provided` import in sdk/decl".into());
         }
         match get("src/gen_exports.rs") {
             None if !provided.is_empty() => {
@@ -693,7 +693,7 @@ fn check_dks(
                     .map(|c| c[1].to_string())
                     .collect();
                 if named != provided {
-                    out.push("dks/src/gen_exports.rs does not list the `provided` imports of sdk/sdk.toml in order: run `patchkit gen`".into());
+                    out.push("dks/src/gen_exports.rs does not list the `provided` imports of sdk/decl in order: run `patchkit gen`".into());
                 }
             }
             None => {}
@@ -1201,14 +1201,17 @@ pub fn check_with_root(dir: &Path, sdk: &Path, root: &Path) -> Result<Vec<String
     Ok(out)
 }
 
-/// `patchkit service-check DIR... [--sdk FILE]`.
+/// `patchkit service-check DIR... [--sdk DIR]`.
 pub fn run(args: &[String]) -> Result<()> {
     let mut dirs = vec![];
-    let mut sdk = PathBuf::from("sdk/sdk.toml");
+    let mut sdk = PathBuf::from(crate::sdkgen::decl::DIR);
     let mut i = 0;
     while i < args.len() {
         if args[i] == "--sdk" {
-            sdk = PathBuf::from(args.get(i + 1).ok_or_else(|| err!("--sdk needs a file"))?);
+            sdk = PathBuf::from(
+                args.get(i + 1)
+                    .ok_or_else(|| err!("--sdk needs a folder"))?,
+            );
             i += 2;
         } else {
             dirs.push(PathBuf::from(&args[i]));
@@ -1217,7 +1220,7 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     if dirs.is_empty() {
         return Err(err!(
-            "usage: patchkit service-check DIR... [--sdk sdk/sdk.toml]"
+            "usage: patchkit service-check DIR... [--sdk sdk/decl]"
         ));
     }
     let mut bad = 0;

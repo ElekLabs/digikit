@@ -1,4 +1,4 @@
-//! `runtime/core/sdk/src/gen_sdk.rs` and the files of `gen_sdk/`: one file for each concept of `sdk/sdk.toml` that the runtime's SDK crate holds.
+//! `runtime/core/sdk/src/gen_sdk.rs` and the files of `gen_sdk/`: one file for each concept of `sdk/decl` that the runtime's SDK crate holds.
 //! The barrel holds the `mod` lines and the exports only.
 
 mod api;

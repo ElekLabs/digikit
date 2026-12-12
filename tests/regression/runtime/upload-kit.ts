@@ -4,7 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { bytesOfHex, concat, be32, fileHash, hexOf, type DkEntry, type DkSession } from '@digi/dk-session';
 import { repoRoot, resolveInputs, stepWithProgress, type Device, type Session } from '@digi/test-support';
-import { parse } from 'smol-toml';
+import { sdkImports, sdkRuntimeVersion } from '@digi/test-support/sdk-decl';
 import { describe, expect, test } from 'vitest';
 import { CMD as GCMD } from '../../../packages/dk-session/src/gen_proto.ts';
 import { listing, plusdriveBinary, storeList, type Files, type Listing } from './card-store.ts';
@@ -32,32 +32,25 @@ export const beginBody = (p: string, size: number, hash: Uint8Array = new Uint8A
   concat(cstr(p), be32(size), hash);
 export const dataBody = (offset: number, part: Uint8Array): Uint8Array => concat(be32(offset), part);
 
-/** The runtime version of sdk/sdk.toml, packed major << 16 | minor << 8 | patch (INFO's `runtime`). */
+/** The runtime version of sdk/decl/version.toml, packed major << 16 | minor << 8 | patch (INFO's `runtime`). */
 export function runtimeVersion(): number {
-  const toml = parse(fs.readFileSync(path.join(repoRoot(), 'sdk/sdk.toml'), 'utf8')) as {
-    runtime: { version: string };
-  };
-  const [major, minor, patch] = toml.runtime.version.split('.').map(Number);
+  const [major, minor, patch] = sdkRuntimeVersion(repoRoot()).split('.').map(Number);
   return (major! << 16) | (minor! << 8) | patch!;
 }
 
-/** The packed runtime version a `since` string ("0.7.0") of sdk/sdk.toml stands for. */
+/** The packed runtime version a `since` string ("0.7.0") of sdk/decl/imports stands for. */
 const packVersion = (v: string): number => {
   const [major, minor, patch] = v.split('.').map(Number);
   return (major! << 16) | (minor! << 8) | patch!;
 };
 
-/** The newest `since` among the imports of sdk/sdk.toml that the `.dkm` `file` links, and at least the first version of `[runtime] version`'s MINOR, packed: the runtime version the packer writes into its header (0x30). */
+/** The newest `since` among the imports of sdk/decl/imports that the `.dkm` `file` links, and at least the first version of `[runtime] version`'s MINOR, packed: the runtime version the packer writes into its header (0x30). */
 export function linkedRuntimeNeed(file: Buffer): number {
-  const toml = parse(fs.readFileSync(path.join(repoRoot(), 'sdk/sdk.toml'), 'utf8')) as {
-    import: { name: string; since?: string }[];
-    runtime: { version: string };
-  };
-  const since = new Map(toml.import.map((i) => [i.name, i.since ? packVersion(i.since) : 0]));
+  const since = new Map(sdkImports(repoRoot()).map((i) => [i.name, i.since ? packVersion(i.since) : 0]));
   const off = file.readUInt32BE(0x78);
   const n = file.readUInt32BE(0x7c);
   // at least x.y.0 of the runtime's MINOR: the loader takes only its own MINOR in word 0x30
-  let need = packVersion(toml.runtime.version) & ~0xff;
+  let need = packVersion(sdkRuntimeVersion(repoRoot())) & ~0xff;
   for (let i = 0; i < n; i++) {
     const rec = file.subarray(off + i * 32, off + i * 32 + 32);
     const name = rec.toString('latin1', 0, rec.indexOf(0));

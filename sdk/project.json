@@ -84,7 +84,7 @@
           "projects": ["patchkit"]
         },
         "{workspaceRoot}/sdk/project.json",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/sdk/gen/**/*",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/runtime/platform/*/module.toml",

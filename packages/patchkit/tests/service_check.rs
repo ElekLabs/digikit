@@ -47,7 +47,7 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// The template as `<scratch>/sweep`, and an `sdk.toml` with the service's row and `kinds` (key and length) as its record kinds.
+/// The template as `<scratch>/sweep`, and an `sdk/decl` folder with the service's row and `kinds` (key and length) as its record kinds.
 fn service(test: &str, kinds: &[&str]) -> (PathBuf, PathBuf) {
     let root = scratch(test);
     let dir = root.join("sweep");
@@ -59,8 +59,10 @@ fn service(test: &str, kinds: &[&str]) -> (PathBuf, PathBuf) {
         ));
     }
     sdk.push_str("OTHER = { id = 2, len = 16, service = \"elsewhere\" }\n");
-    let sdk_path = root.join("sdk.toml");
-    fs::write(&sdk_path, sdk).unwrap();
+    let sdk_path = root.join("decl");
+    fs::create_dir_all(sdk_path.join("imports")).unwrap();
+    fs::write(sdk_path.join("services.toml"), sdk).unwrap();
+    fs::write(sdk_path.join("imports/order.toml"), "order = []\n").unwrap();
     (dir, sdk_path)
 }
 
@@ -72,6 +74,21 @@ fn problems(dir: &Path, sdk: &Path) -> Vec<String> {
         .into_iter()
         .filter(|p| !p.contains("sites cannot be checked without"))
         .collect()
+}
+
+/// `text` (`[[import]]` entries) added to the imports of the scratch contract `sdk`, and their names to its import order.
+fn add_imports(sdk: &Path, text: &str) {
+    let file = sdk.join("imports/sweep.toml");
+    let old = fs::read_to_string(&file).unwrap_or_default();
+    fs::write(&file, format!("{old}{text}")).unwrap();
+    let names: String = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("name = "))
+        .map(|n| format!("{n}, "))
+        .collect();
+    let order = fs::read_to_string(sdk.join("imports/order.toml")).unwrap();
+    let order = format!("{}{names}]\n", order.trim_end().trim_end_matches(']'));
+    fs::write(sdk.join("imports/order.toml"), order).unwrap();
 }
 
 fn append(path: &Path, text: &str) {
@@ -334,7 +351,7 @@ fn service_exports_are_the_generated_list_of_the_provided_imports() {
         "service has no `provided` import"
     ));
     // a provided import of the service: the call must take the generated list (an import of another service does not count)
-    append(&sdk, provided);
+    add_imports(&sdk, provided);
     // a stale generated list (not the provided imports, in order) is refused
     fs::write(
         dir.join("dks/src/lib.rs"),
@@ -351,7 +368,7 @@ fn service_exports_are_the_generated_list_of_the_provided_imports() {
     let found = problems(&dir, &sdk);
     assert_eq!(found, Vec::<String>::new(), "{found:?}");
     // a test-only provided import is an export of the file too
-    append(
+    add_imports(
         &sdk,
         "\n[[import]]\nname = \"dk_sweep_t\"\nservice = \"sweep\"\nprovided = true\ntest = true\n",
     );
@@ -407,7 +424,7 @@ fn service_exports_are_the_generated_list_of_the_provided_imports() {
 #[test]
 fn local_exports_match_by_name_and_ignore_commented_out_tuples() {
     let (dir, sdk) = service("local-export", &[]);
-    fs::write(&sdk, "[records.kinds]\n").unwrap();
+    fs::write(&sdk.join("services.toml"), "[records.kinds]\n").unwrap();
     append(
         &dir.join("dks/module.toml"),
         "\n[[export]]\nname = \"sweep_first\"\n\n[[export]]\nname = \"sweep_second\"\n",

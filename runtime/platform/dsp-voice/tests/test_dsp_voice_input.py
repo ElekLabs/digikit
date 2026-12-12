@@ -1,7 +1,7 @@
 """What core/dsp-voice hands a machine of the SDK contract, through the probe `probe.s` beside the dyn-guard-nan fixture (samples 0 to 7: the
 parameter words, the rest: the gate).
 
-The gate of `dk_voice_in` (sdk/sdk.toml [machine]) is 1 from a voice's note-on until the firmware's release byte of that voice
+The gate of `dk_voice_in` (sdk/decl [machine]) is 1 from a voice's note-on until the firmware's release byte of that voice
 (dsp.voice.value.release_latch, a pulse of about one block on the Digitakt II) has been seen, then 0. The Digitone II has no release source yet:
 its gate stays 1. On the Digitakt II, parameter words 4 and 5 come from knobs 6 and 7 when the row declares their ranges. Skips when Selache
 is not built."""

@@ -31,6 +31,7 @@ runtime/            Runtime core, platform modules and digikit menu
 services/           Service crates and their loadable .dks modules
 modules/            Content modules by kind and module ID (kind/author/name)
 sdk/                Module contracts and headers
+  sdk/decl/         The module contract: one TOML file per concern, imports per provider (read by one loader per language)
 devices/            Device profiles
 ports/              Firmware ports, declarations (fw/) and generated bindings (bindings/)
 tests/              Python and native tests by owner
