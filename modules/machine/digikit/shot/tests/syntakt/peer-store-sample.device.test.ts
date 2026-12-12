@@ -8,11 +8,11 @@ import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
-import { landOnPage, peerKnobWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { landOnPage, peerKnobWord, soundWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { parseFloatWav } from '@digi/signal';
+import { parseFloatWav, rms, windowRms } from '@digi/signal';
 import { measure } from '../../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 import { MS, emulatorClock, scheduledTurns, repoRoot, waitClock, word } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
@@ -116,7 +116,8 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       expect(missing, `${missing} audio blocks missing during ${name}: ${JSON.stringify(audio?.continuity)}`).toBe(0);
       const { samples, rate, channels } = parseFloatWav(fs.readFileSync(wav));
       const { fp } = measure(samples, { rate, channels, windowFrames: 4096 });
-      return { hz: fp.periodic?.pitch.hz ?? 0, peakDb: fp.peak_db, onset: fp.onset, wav, diag };
+      const mono = Array.from({ length: Math.floor(samples.length / channels) }, (_, i) => samples[i * channels]!);
+      return { hz: fp.periodic?.pitch.hz ?? 0, peakDb: fp.peak_db, onset: fp.onset, wav, diag, mono, rate };
     }
 
     const cents = (hz: number, expected: number) => 1200 * Math.log2(hz / expected);
@@ -141,8 +142,10 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
     async function expectShotNote(name: string, track: number) {
       const note = await playNote(name, track);
       const tune = await tuneWord(track);
-      const text = `${JSON.stringify(note)} TUNE 0x${tune.toString(16)} expects ${expectedHz(tune).toFixed(2)} Hz; ${note.diag}`;
+      console.log(`LEVEL ${name} peak ${note.peakDb.toFixed(2)} dBFS`);
+      const text = `${JSON.stringify({ ...note, mono: undefined })} TUNE 0x${tune.toString(16)} expects ${expectedHz(tune).toFixed(2)} Hz; ${note.diag}`;
       expect(note.hz, `a periodic signal is captured; ${text}`).toBeGreaterThan(20);
+      // The stock gain, filter and amp stages run on the voice (finding 196); the host gives the gain stage the knob top as level, so the lane passes at unity: the floor is the one of the lane before the stages ran.
       expect(note.peakDb, `level; ${text}`).toBeGreaterThan(-40);
       expect(note.onset, `an onset; ${text}`).toBeGreaterThanOrEqual(0);
       expect(Math.abs(cents(note.hz, expectedHz(tune))), `pitch within 5 cents; ${text}`).toBeLessThan(5);
@@ -230,15 +233,88 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       const note = await playNote('shot-tuned', SHOT_TRACK);
       const after = await tuneWord(SHOT_TRACK);
       expect(after, `the TUNE frame word of track 3 left its old value 0x${before.toString(16)}`).not.toBe(before);
-      const text = `${JSON.stringify(note)} TUNE 0x${before.toString(16)} -> 0x${after.toString(16)} expects ${expectedHz(after).toFixed(2)} Hz`;
+      const text = `${JSON.stringify({ ...note, mono: undefined })} TUNE 0x${before.toString(16)} -> 0x${after.toString(16)} expects ${expectedHz(after).toFixed(2)} Hz`;
       expect(Math.abs(cents(note.hz, expectedHz(after))), `pitch within 5 cents; ${text}`).toBeLessThan(5);
       await session.expectNoFault('TUNE of track 3');
+    });
+
+    /** The captured note as numbers: the RMS of 20 ms windows from the onset, the peak window, and the time the window RMS stays at or above 10 % of the peak. */
+    function envelope(note: Awaited<ReturnType<typeof playNote>>) {
+      const win = Math.round(note.rate * 0.02);
+      const levels = windowRms(note.mono.slice(Math.max(0, note.onset)), win);
+      const top = Math.max(...levels);
+      const last = levels.findLastIndex((l) => l >= top * 0.1);
+      return { peak: +top.toFixed(5), lengthMs: Math.round(((last + 1) * win * 1000) / note.rate), total: +rms(note.mono.slice(Math.max(0, note.onset))).toFixed(5) };
+    }
+
+    /**
+     * Turn an encoder of the page that is shown, in fast bursts (the stock encoder accelerates by event rate), until the stored word of the track's sound object is at or
+     * below `target`. The first message after a page change only shows the value (finding 70).
+     */
+    async function turnDownTo(track: number, enc: string, index: number, target: number) {
+      const turns = scheduledTurns(handle.runtime.session, handle.runtime.clock);
+      await turns.burst(`ENC ${enc}`, 1);
+      const trace = [await soundWord(handle.runtime, device, track, index)];
+      for (let n = 0; n < 24 && trace.at(-1)! > target; n++) {
+        await turns.burst(`ENC ${enc}`, 10, -8, 20);
+        trace.push(await soundWord(handle.runtime, device, track, index));
+      }
+      expect(trace.at(-1)!, `ENC ${enc} lowered index ${index} of track ${track}: ${trace.map((v) => v.toString(16))}`).toBeLessThanOrEqual(target);
+      return trace;
+    }
+
+    async function onPage(page: string) {
+      await withViewObserver(handle.runtime.dk, events, async (base, generation) => {
+        await landOnPage(handle.runtime, viewWatch(handle.runtime.dk, generation), page, base);
+      });
+    }
+
+    // The stock chain of the peer (gain, filter, amp) runs on a digikit voice (finding 196): the AMP and FILTER pages shape SHOT like a stock machine. The pages are driven
+    // through the encoders the way a user does; the numbers are the captured PCM's (window RMS, note length). Encoders of the pages (discovered on the device, st 1.42):
+    // AMP page B = HOLD (index 41), C = DEC (index 42); FLTR page E = FREQ (index 28).
+    const AMP_HOLD = 41, AMP_DEC = 42, FILTER_FREQ = 28;
+    test('the AMP page shortens the SHOT note', async () => {
+      await chooseShot(SHOT_TRACK);
+      const wide = envelope(await playNote('shot-amp-default', SHOT_TRACK));
+      await handle.runtime.ui.tap(`TRIG ${SHOT_TRACK}`, { until: { drained: true } });
+      await onPage('AMP');
+      const holdTrace = await turnDownTo(SHOT_TRACK, 'B', AMP_HOLD, 0x0800);
+      const decTrace = await turnDownTo(SHOT_TRACK, 'C', AMP_DEC, 0x0800);
+      const short = envelope(await playNote('shot-amp-short', SHOT_TRACK));
+      const report = JSON.stringify({ wide, short, holdTrace, decTrace });
+      console.log(`AMPREPORT ${report}`);
+      expect(short.lengthMs, `a short AMP ends the note earlier; ${report}`).toBeLessThan(wide.lengthMs * 0.5);
+      await handle.runtime.session.expectNoFault('AMP page on SHOT');
+    });
+
+    test('the FLTR page lowers the level of the SHOT note', async () => {
+      await chooseShot(SECOND_TRACK);
+      const open = envelope(await playNote('shot-filter-open', SECOND_TRACK));
+      await handle.runtime.ui.tap(`TRIG ${SECOND_TRACK}`, { until: { drained: true } });
+      await onPage('FLTR');
+      const trace = await turnDownTo(SECOND_TRACK, 'E', FILTER_FREQ, 0x1000);
+      const dark = envelope(await playNote('shot-filter-low', SECOND_TRACK));
+      const report = JSON.stringify({ open, dark, trace });
+      console.log(`FLTRREPORT ${report}`);
+      expect(dark.total, `a low cutoff lowers the level; ${report}`).toBeLessThan(open.total * 0.3);
+      await handle.runtime.session.expectNoFault('FLTR page on SHOT');
+    });
+
+    // The peer's PC samples while SHOT plays: the cost of the stock machine stage that the digikit voice overwrites (finding 196).
+    test('peer profile while SHOT plays', async () => {
+      const { session } = handle.runtime;
+      await chooseShot(SHOT_TRACK);
+      await session.client.call('cf.profile', { core: 'peer', enable: true });
+      await playNote('profiled', SHOT_TRACK);
+      const p = (await session.client.call('cf.profile', { core: 'peer' })) as { pc_samples?: [string, number][]; icount?: number; frames_taken?: number; isr_instructions?: number };
+      console.log(`PEERPROFILE ${JSON.stringify({ icount: p.icount, frames: p.frames_taken, isr: p.isr_instructions, top: p.pc_samples ?? [] })}`);
+      await session.client.call('cf.profile', { core: 'peer', enable: false });
     });
 
     test('stock track 1 still sounds at its usual level with SHOT on track 3', async () => {
       const loaded = await playNote('stock-loaded', 1);
       expect(loaded.peakDb).toBeGreaterThan(-55);
-      expect(Math.abs(loaded.peakDb - stock.peakDb), `loaded ${JSON.stringify(loaded)} stock ${JSON.stringify(stock)}`).toBeLessThan(8);
+      expect(Math.abs(loaded.peakDb - stock.peakDb), `loaded ${JSON.stringify({ ...loaded, mono: undefined })} stock ${JSON.stringify({ ...stock, mono: undefined })}`).toBeLessThan(8);
     });
   }
 });

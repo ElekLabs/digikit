@@ -25,6 +25,10 @@ path = "build/peer-audio.dko.json"
 sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/voice_host.c", "src/main/dsp_host.c", "src/main/owner_map.c", "src/main/sample_store.c", "src/main/store_reader.c"]
 place = "cf.expansion"
 
+[object.externs]
+stock_machine_render = "cf.peer.fn.machine_render"
+stock_machine_render_operand = "cf.peer.site.machine_render_operand"
+
 [[info]]
 name = "dsp_host"
 symbol = "dsp_host_info"
