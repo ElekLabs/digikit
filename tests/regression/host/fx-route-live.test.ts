@@ -161,7 +161,7 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
     const [opts, lifecycle] = fake.fixture.mock.calls[0]!;
     try {
       await opts.env();
-      const session = fakeSession({ runDir: directory, status: vi.fn(async () => ({ epoch: 1 })) });
+      const session = fakeSession({ runDir: directory, status: vi.fn(async () => ({ epoch: 1, watch_seq: null })) });
       await lifecycle.prepareBaseline(session);
       const modules = Array.from({ length: count }, (_, i) => `m${i}.dkm`);
       expect(seeds.map((s) => s.modules)).toEqual([modules, modules]);
@@ -326,7 +326,7 @@ for (const { afterEpoch, loaderResult } of [
         const pending = observations++ === 0 ? 1 : 0;
         order.push(pending ? 'pending' : 'drained');
         if (pending) expect(mode).toBe('free');
-        return { epoch: 3, mode, cf: { input_pending: pending }, scheduled_inputs: pending };
+        return { epoch: 3, mode, watch_seq: null, cf: { input_pending: pending }, scheduled_inputs: pending };
       }),
     });
     const dk = {
@@ -383,7 +383,7 @@ test('paused route protocol owns its stepped transport and cancels requests on f
   let stepped = false;
   let mode = 'paused';
   const session = fakeSession({
-    status: vi.fn(async () => ({ mode })),
+    status: vi.fn(async () => ({ mode, watch_seq: null })),
     client: {
       call: vi.fn(async (method: string, params?: Record<string, unknown>) => {
         calls.push(method);

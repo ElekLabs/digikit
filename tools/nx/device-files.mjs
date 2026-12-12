@@ -97,6 +97,11 @@ export const otherFiles = (short, workspaceRoot = root) =>
   devices(workspaceRoot)
     .filter((d) => d.short !== short)
     .flatMap(globsOf);
+/** The shorts of every device except `short`. */
+export const otherShorts = (short, workspaceRoot = root) =>
+  devices(workspaceRoot)
+    .filter((d) => d.short !== short)
+    .map((d) => d.short);
 /** Globs of the files of the devices without a cell: no device test runs on them. */
 export const nonCellGlobs = (workspaceRoot = root) =>
   devices(workspaceRoot)

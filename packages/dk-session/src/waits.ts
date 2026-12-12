@@ -20,6 +20,20 @@ export interface Clock {
   pollMs?: number;
 }
 
+/**
+ * The one owner of forward-only time: returns a meter that takes clock readings and gives the clock ms moved forward since the first one. A reading
+ * below the last (a reset or restore restarts an emulated clock) adds nothing and becomes the new base, so a restart never stretches a wait.
+ */
+export function forwardMeter(): (now: number) => number {
+  let last: number | undefined;
+  let total = 0;
+  return (now) => {
+    if (last !== undefined && now > last) total += now - last;
+    last = now;
+    return total;
+  };
+}
+
 export const wallClock: Clock = {
   now: async () => Date.now(),
   pause: (ms) => new Promise((r) => setTimeout(r, ms)),

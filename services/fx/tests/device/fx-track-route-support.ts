@@ -93,7 +93,6 @@ function makeTrackRoute(
         firstBoot && preset === initial ? context.fixture.runtime : await context.fixture.reload(context.baseline(preset));
       firstBoot = false;
       const state = await inspectFxBoot(runtime, context.plan, selectedNames, context.artifacts, `${tag}-boot`);
-      context.rememberEpoch(state.epoch);
       return { runtime, state };
     };
   };
@@ -121,8 +120,7 @@ export function trackRouteSuite(
           test('captures the original FX pixels and PCM', async () => {
             const { fixture, plan, profile, artifacts } = context;
             const runtime = fixture.runtime;
-            const state = await inspectFxBoot(runtime, plan, [SINE], artifacts, 'base-boot');
-            context.rememberEpoch(state.epoch);
+            await inspectFxBoot(runtime, plan, [SINE], artifacts, 'base-boot');
             await selectSine(runtime, profile);
             await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
             base.hash = await shot(runtime.session, artifacts, 'base-fx1');

@@ -1,0 +1,18 @@
+[package]
+name = "dkports"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "Port lockfiles of ports/<device>-<version>/: the types and the one Rust reader of the port folders (patchkit re-exports them; the desktop build script reads the fingerprints)"
+
+[lib]
+name = "dkports"
+path = "src/lib.rs"
+
+# Plain data and a reader: no firmware, no toolchain. An rlib only, so a build script can depend on it.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.9.12"

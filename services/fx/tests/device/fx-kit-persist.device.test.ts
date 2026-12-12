@@ -107,8 +107,7 @@ for (const device of DEVICES) {
         ).toEqual([]);
       };
       const inspect = async (names: string[], tag: string, afterEpoch?: number) => {
-        const boot = await inspectFxBoot(runtime, plan, names, artifacts, tag, undefined, { afterEpoch });
-        context.rememberEpoch(boot.epoch);
+        await inspectFxBoot(runtime, plan, names, artifacts, tag, undefined, { afterEpoch });
       };
       const protocols: DkSession[] = [];
       // The card holds the machines service, so the safety policy allows the settings copies. Only the first boot that loads a machine
@@ -118,7 +117,6 @@ for (const device of DEVICES) {
         await withPausedFxProtocol(runtime, (dk) => dk.select(selection));
         const epoch = (await bounded(() => session.status())).epoch;
         expect(typeof epoch).toBe('number');
-        context.rememberEpoch(epoch);
         await rpc(session, 'run.mode', { mode: 'free' });
         await bounded(() => runtime.dk.restart());
         runtime.dk.cancelPending();

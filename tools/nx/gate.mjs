@@ -126,8 +126,6 @@ export function pgoRead(device) {
     timeout: 60000,
   });
   const out = (result.stdout || '').trim().split('\n').filter(Boolean).at(-1) || '';
-  // DT2 reports a sources-only change as "stale changed: sources"; the profile tools treat it as partial.
-  if (/^partly stale|^stale changed: sources$/.test(out)) return { state: 'partial', detail: 'sources' };
   if (out.startsWith('ok')) return { state: 'ok', detail: '' };
   const stale = out.match(/^stale (?:changed: )?(.*)/);
   if (stale) return { state: 'stale', detail: stale[1] };
@@ -153,20 +151,18 @@ export function pgoReport(read = pgoRead, env = process.env) {
     const { state, detail } = result;
     const note = detail ? ` (${detail})` : '';
     if (state === 'ok') console.log(`gate: PGO ${device}: current; daemons and coupled-run use the profile`);
-    else if (state === 'partial')
-      console.log(`gate: PGO ${device}: partly stale (${detail}); daemons and coupled-run use the profile`);
     else if (state === 'stale') {
-      console.log(`gate: PGO ${device}: stale${note}; daemons use the stale profile, coupled-run builds plain`);
+      console.log(`gate: PGO ${device}: stale${note}; daemons and coupled-run use the newest profile`);
       warnings.push(
         `WARNING: PGO ${device} profile is stale${note}.`,
-        '  Affected: daemons use the stale profile; coupled-run builds without PGO (about 30% slower DSP).',
+        '  Affected: daemons and coupled-run use the newest stored profile (slightly less tuned).',
         `  Retrain: mise run perf:pgo:${device}`,
       );
     } else if (state === 'missing') {
-      console.log(`gate: PGO ${device}: missing${note}; daemons and coupled-run build without PGO`);
+      console.log(`gate: PGO ${device}: missing${note}; daemons and coupled-run builds fail`);
       warnings.push(
         `WARNING: PGO ${device} profile is missing${note}.`,
-        '  Affected: daemons and coupled-run build without PGO (about 30% slower DSP).',
+        '  Affected: daemons and coupled-run builds fail (set DIGI_EMU_PGO=0 to build without PGO).',
         `  Retrain: mise run perf:pgo:${device}`,
       );
     } else console.log(`gate: PGO ${device}: status unknown${note}`);

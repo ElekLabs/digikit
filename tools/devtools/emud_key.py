@@ -46,6 +46,7 @@ SOURCE_GLOBS = (
     ".cargo/**",
     "packages/emulator/**",
     "packages/dkaddrmap/**",
+    "packages/dkports/**",
     "packages/dksharc/**",
     "packages/dkheader/**",
     "packages/dkprof/**",
@@ -561,7 +562,7 @@ def inputs(device: str, environ: Mapping[str, str] | None = None) -> EmudInputs:
     profdata = Path(profile) if profile else None
     if profdata:
         flags["rustflags"] = native_pgo.profile_use_flags(
-            f"<profdata sha256 {sha256_file(profdata)}>"
+            f"<profdata sha256 {sha256_file(profdata)}>", resolve=False
         )
     else:
         flags["rustflags"] = "plain"
