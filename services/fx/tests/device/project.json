@@ -31,7 +31,7 @@
       {
         "firmwareOnly": "the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)",
         "files": ["fx-routes-popup.device.test.ts"],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-send",
