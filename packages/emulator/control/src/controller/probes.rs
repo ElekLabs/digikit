@@ -39,8 +39,8 @@ impl Controller {
 }
 
 impl Controller {
-    /// `coverage.start {ranges: [[lo, hi], ...]}`: record which ColdFire instructions run in the `[lo, hi)` ranges from now on
-    /// (integers; hits from an earlier start are dropped). Restart with the same ranges for the next test.
+    /// `coverage.start {ranges: [[lo, hi], ...]}`: record which ColdFire instructions run in the `[lo, hi)` ranges (integers) from now on,
+    /// in this runtime and in every runtime installed later, so a call before `firmware.load` records the boot. Earlier hits are dropped.
     pub(super) fn rpc_coverage_start(&mut self, p: &Params) -> RpcResult {
         let list = p
             .get("ranges")
@@ -62,12 +62,14 @@ impl Controller {
                 }
             }
         }
-        self.engine.coverage_start(&ranges)?;
+        self.engine.coverage_start(&ranges);
         Ok(json!({"ranges": ranges.len()}))
     }
 
-    /// `coverage.dump`: `{hits: [addr, ...]}`, the start addresses of the instructions run in the ranges since `coverage.start`, ascending.
-    pub(super) fn rpc_coverage_dump(&mut self) -> RpcResult {
-        Ok(json!({"hits": self.engine.coverage_hits()?}))
+    /// `coverage.dump {reset?}`: `{hits: [addr, ...]}`, the start addresses of the instructions run in the ranges since the start or the
+    /// last reset, ascending, across reloads. `reset: true` begins the next window (the recording stays on).
+    pub(super) fn rpc_coverage_dump(&mut self, p: &Params) -> RpcResult {
+        let reset = p.get("reset").and_then(Value::as_bool).unwrap_or(false);
+        Ok(json!({"hits": self.engine.coverage_dump(reset)}))
     }
 }

@@ -65,25 +65,6 @@ impl Engine {
         })
     }
 
-    /// Start recording guest coverage of the `[lo, hi)` ranges (see `coldfire::coverage`).
-    pub fn coverage_start(&mut self, ranges: &[(u32, u32)]) -> EngineResult<()> {
-        self.with_runtime(|r| {
-            r.coverage_start(ranges);
-            Ok(())
-        })
-    }
-
-    pub fn coverage_stop(&mut self) -> EngineResult<()> {
-        self.with_runtime(|r| {
-            r.coverage_stop();
-            Ok(())
-        })
-    }
-
-    pub fn coverage_hits(&mut self) -> EngineResult<Vec<u32>> {
-        self.with_runtime(|r| Ok(r.coverage_hits()))
-    }
-
     /// Whether CPU exceptions run the guest's handler: set for every runtime installed from now on and the running one.
     pub fn set_deliver_exceptions(&mut self, deliver: bool) {
         self.deliver_exceptions = deliver;

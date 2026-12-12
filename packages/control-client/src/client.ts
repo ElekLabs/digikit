@@ -242,13 +242,16 @@ export class Client {
   pcProbeClear(): Promise<unknown> {
     return this.call('pc.probe.clear');
   }
-  /** Record which ColdFire instructions run in the `[lo, hi)` ranges from now on (drops earlier hits); call again to start the next test. */
+  /**
+   * Record which ColdFire instructions run in the `[lo, hi)` ranges, from now on and in every runtime installed later (so a call before
+   * `firmware.load` records the boot and survives reloads). Drops earlier hits.
+   */
   coverageStart(ranges: [number, number][]): Promise<{ ranges: number }> {
     return this.call('coverage.start', { ranges });
   }
-  /** The start addresses of the instructions run in the ranges since `coverageStart`, ascending. */
-  coverageDump(): Promise<{ hits: number[] }> {
-    return this.call('coverage.dump');
+  /** The start addresses of the instructions run since the start or the last reset, ascending, across reloads; `reset` begins the next window and keeps recording. */
+  coverageDump(reset = false): Promise<{ hits: number[] }> {
+    return this.call('coverage.dump', { reset });
   }
   coverageStop(): Promise<unknown> {
     return this.call('coverage.stop');

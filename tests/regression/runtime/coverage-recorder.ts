@@ -1,0 +1,157 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect } from 'vitest';
+import type { Device, Session } from '@digi/test-support';
+import { buildProfile, type Part } from '@digi/workbench-core/profile/profile-artifact.ts';
+import { readLoadTable, resolveAddresses, type ModuleLoad, type Resolved } from './addrmap.ts';
+import { shipMapOf, type RuntimePlan } from './runtime-plan.ts';
+import { serviceMapPath } from './service-files.ts';
+import { COVERAGE_SERIES, RUNTIME_MODULE } from './coverage-profile.ts';
+import { repoRoot } from '@digi/test-support';
+
+/** Where a recorder writes: `DIGI_COVERAGE_OUT` from the repository root (the Nx task's declared output), else `out/coverage`. */
+const outDir = () => path.resolve(repoRoot(), process.env.DIGI_COVERAGE_OUT ?? 'out/coverage');
+
+interface MapEntry {
+  cpu: string;
+  addr: number;
+  size: number;
+  name: string;
+  layer?: string;
+  module?: string;
+}
+
+/** A code symbol of our own ColdFire code: not a section (`.text`), not a static (the statics of a service are upper case: `DKRT_FXP`). */
+const isFunction = (e: MapEntry) =>
+  e.cpu === 'cf' &&
+  e.layer !== 'anchor' &&
+  e.layer !== 'fw' &&
+  e.size > 0 &&
+  !e.name.startsWith('.') &&
+  !/^[A-Z0-9_]+$/.test(e.name);
+
+const readEntries = (file: string): MapEntry[] =>
+  (JSON.parse(fs.readFileSync(file, 'utf8')) as { entries: MapEntry[] }).entries;
+
+/** The ColdFire functions of each module: the module of an entry of a pack's map, and the runtime for the ship map of the image. */
+export function functionsByModule(shipMap: string, moduleMaps: string[]): Map<string, string[]> {
+  const found = new Map<string, Set<string>>();
+  for (const file of [shipMap, ...moduleMaps])
+    for (const e of readEntries(file).filter(isFunction)) {
+      const id = file === shipMap ? RUNTIME_MODULE : (e.module ?? RUNTIME_MODULE);
+      (found.get(id) ?? found.set(id, new Set()).get(id)!).add(e.name);
+    }
+  return new Map([...found].map(([id, names]) => [id, [...names].sort()]));
+}
+
+/** `patchkit addr` takes the addresses as arguments: stay far below the limit of the command line. */
+const CHUNK = 4000;
+
+async function resolveAll(maps: string[], loads: ModuleLoad[], addrs: number[]): Promise<Resolved[]> {
+  const out: Resolved[] = [];
+  for (let i = 0; i < addrs.length; i += CHUNK)
+    out.push(...(await resolveAddresses(maps, loads, addrs.slice(i, i + CHUNK))));
+  return out;
+}
+
+/**
+ * Guest coverage of a run (`DIGI_COVERAGE=1`; docs/TESTING.md "Coverage"). The daemon records from boot (`Session.start`), so the hits hold the
+ * start-up of the runtime, its services and modules, and survive the reloads of a reusable rig. At each case end (`RigHost.coverage`) this takes
+ * the window of the case (`coverage.dump` with reset: the next case records from empty) and writes it as one `dk.profile/1`, series `coverage`: one raw row per
+ * function the guest ran (`addr` the function's start, `count` the instructions of it that ran), and the names of the functions per module as an annotation.
+ */
+export function coverageRecorder(device: Device) {
+  let cases = 0;
+  return {
+    async endCase(session: Session, plan: RuntimePlan): Promise<void> {
+      const shipMap = shipMapOf(plan);
+      if (!shipMap) throw new Error('coverage: no address map for the image of this plan');
+      const { hits } = await session.client.coverageDump(true);
+      const loads = await readLoadTable(session, plan, shipMap);
+      // the map of each loaded pack the test declares (an id with no pack, such as `port`, has none: its hits stay unresolved)
+      const moduleMaps = loads.flatMap((l) => {
+        try {
+          const file = serviceMapPath(device, l.id.split('/').at(-1)!);
+          return fs.existsSync(file) ? [file] : [];
+        } catch {
+          return [];
+        }
+      });
+      const maps = [shipMap, ...moduleMaps];
+      const resolved = hits.length ? await resolveAll(maps, loads, hits) : [];
+      const byFunction = new Map<string, { module: string; name: string; start: number; insns: number }>();
+      let unresolved = 0;
+      for (const r of resolved) {
+        if (!r.name || r.sym_addr === null || r.layer !== 'our') {
+          unresolved++;
+          continue;
+        }
+        const module = loads.find((l) => r.addr >= l.base && r.addr < l.base + l.size)?.id ?? RUNTIME_MODULE;
+        const key = `${module}\0${r.name}`;
+        const have = byFunction.get(key) ?? { module, name: r.name, start: r.sym_addr, insns: 0 };
+        have.insns++;
+        byFunction.set(key, have);
+      }
+      const hit = new Map<string, string[]>();
+      for (const f of byFunction.values()) (hit.get(f.module) ?? hit.set(f.module, []).get(f.module)!).push(f.name);
+      const test = expect.getState();
+      const part: Part = {
+        clock: {
+          source: 'emu.cf.coverage',
+          unit: 'insn',
+          sampling:
+            'decode cache miss: the first execution of an instruction since the window began; count is the distinct instructions of the function that ran',
+        },
+        raw: [...byFunction.values()].map((f) => ({
+          cpu: 'cf',
+          addr: f.start,
+          count: f.insns,
+          series: COVERAGE_SERIES,
+        })),
+        metrics: [
+          { name: 'coverage.instructions', value: hits.length, unit: 'insn' },
+          { name: 'coverage.unresolved', value: unresolved, unit: 'insn' },
+        ],
+        loss: [],
+        overhead: [],
+      };
+      const profile = buildProfile({
+        run: {
+          id: `coverage-${device}-${++cases}`,
+          target: device,
+          case_id: test.currentTestName ?? `case-${cases}`,
+          loads: {
+            modules: loads.map((l) => ({
+              id: l.id,
+              base: l.base,
+              size: l.size,
+              fini: l.fini || undefined,
+              dsp_base: l.dspBase,
+            })),
+          },
+        },
+        cf: part,
+        extras: {
+          annotations: [...hit].map(([module, names]) => ({ series: COVERAGE_SERIES, module, hit: names.sort() })),
+          metrics: [],
+        },
+      });
+      const dir = path.join(outDir(), device);
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.basename(test.testPath ?? 'run', '.device.test.ts');
+      const name = test.currentTestName ?? `case-${cases}`;
+      const slug = `${name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 60)}-${createHash('sha256').update(name).digest('hex').slice(0, 8)}`;
+      fs.writeFileSync(path.join(dir, `${file}.${slug}.profile.json`), JSON.stringify(profile));
+      // the functions of each module, once per device: what "never hit" is measured against
+      const totals = path.join(dir, 'functions.json');
+      const known = fs.existsSync(totals)
+        ? (JSON.parse(fs.readFileSync(totals, 'utf8')) as Record<string, string[]>)
+        : {};
+      for (const [id, names] of functionsByModule(shipMap, moduleMaps)) known[id] = names;
+      const tmp = `${totals}.${process.pid}`;
+      fs.writeFileSync(tmp, JSON.stringify(known));
+      fs.renameSync(tmp, totals);
+    },
+  };
+}

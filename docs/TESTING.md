@@ -1228,6 +1228,21 @@ node packages/sharc-rig-kit/src/pin-cli.ts write --wav CAPTURE.wav --pin PIN.jso
   pointer, opaque byte): compare the identity of the top view, never count views. `readTopMenuItems(read, facts)` gives the item count of the top view's stock menu (SETTINGS).
   `emulatorRead(session)` is the `read`. A screen is never read from pixels.
 
+## Guest coverage
+
+Which ColdFire functions of our loaded code the device tests run, per test. Off by default; `DIGI_COVERAGE=1` turns it on for a device test run:
+
+```sh
+DIGI_COVERAGE=1 pnpm nx:pilot run core/services/fx-tests:test-device--fx-track-route-knobs--dn2   # the profiles land in dist/coverage/<project root>/<target>/
+node tools/devtools/coverage_report.ts dist/coverage --min-tests 5                                 # totals per module, per test, overlaps; writes coverage.json and coverage.md
+```
+
+How it records. `Session.start` sends `coverage.start` with everything above the firmware's own image (`coverageRanges`, `loadedCodeRange`: from the end of `cf.flash_cave` to the end of `cf.expansion`; the runtime core is placed in the expansion region, and the arena that holds the modules and services is bss of the runtime below it) before its first `firmware.load`, so the daemon records from boot. The engine keeps the ranges and arms every runtime it installs, and it keeps the hits of a runtime that a reload replaced, so recording survives reloads (`packages/emulator/engine/src/engine/coverage.rs`). Recording rides on the decode cache miss in `Cpu::fetch_miss` (one decode per first execution; the hit path is untouched). Each case end of the rig (`RigHost.coverage`, in `endCase`) calls `coverage.dump` with `reset`: the window of the case is taken and the next one starts empty (the reset evicts the cached decodes of the ranges, so the next case sees its code run again). `tests/regression/runtime/coverage-recorder.ts` maps the hits to functions with `patchkit addr` (the load table plus the address maps of the image and of each loaded pack) and writes one `dk.profile/1` per case (`<test file>.<test name>.profile.json`): raw rows of series `coverage` (`addr` the function start, `count` the instructions of it that ran), the metrics `coverage.instructions` and `coverage.unresolved` (hits no map names, such as the system package, which has no map file), and an annotation per module with the names of the functions that ran. `functions.json` beside them lists every function of each module.
+
+Nx. `DIGI_COVERAGE` is an environment input of every device test key, so a coverage run never replays a result without profiles, nor the reverse. Each device half declares `dist/coverage/<project root>/<target>` as its output and sets `DIGI_COVERAGE_OUT` to it, so the profiles are restored with a cache hit. Without Nx, `DIGI_COVERAGE=1` writes to `out/coverage` (or `DIGI_COVERAGE_OUT`).
+
+Limits. A boot restored from a ready snapshot ran its start-up code when the snapshot was made, not in the test: only a cold boot (a miss of the snapshot cache) records it. Functions are named from the maps of the image and of the packs; code the maps do not name counts as `unresolved`. The load table is read at the case end, so a test that reloads a different module set maps the earlier hits through the last table.
+
 ## Semantic traces
 
 Dormant test tooling: nothing runs unless `DIGI_TRACE` or `DIGI_REPLAY` is set (an env check at session start; the hooks are `if (traceEnabled)` guards). No test adopts it yet. It exists to prove helper refactors offline and to compare what a test did before and after a change of its waits.

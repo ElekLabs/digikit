@@ -47,6 +47,7 @@ mod card_overlay;
 #[cfg(feature = "sharc")]
 mod checkpoint;
 mod checkpoint_job;
+mod coverage;
 mod dev_reload;
 mod dsp;
 mod env;
@@ -189,6 +190,8 @@ pub struct Engine {
     deliver_exceptions: bool,
     /// The PC probe, armed in every runtime installed from now on, so it is active from reset.
     pc_probe: Option<elektron_native_boot::PcProbeSpec>,
+    /// Guest coverage recording (`coverage.rs`), armed in every runtime installed from now on.
+    coverage: coverage::Recording,
     /// The RAM range the model keeps across a soft reset, as the guest left it, for the cold boot that follows.
     reset_ram: Option<Vec<u8>>,
     /// The patched boot running on its worker thread.
@@ -254,6 +257,7 @@ impl Engine {
             dsp,
             deliver_exceptions: false,
             pc_probe: None,
+            coverage: coverage::Recording::default(),
             reset_ram: None,
             patch: None,
             reset_overlay: None,

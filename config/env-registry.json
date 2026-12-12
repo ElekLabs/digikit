@@ -17,9 +17,13 @@
    "owner": "python:tools/devtools",
    "purpose": "Set to held by a benchlock holder for its children: a nested shared acquire takes no second slot"
   },
-  "DIGI_COVERAGE_DIR": {
+  "DIGI_COVERAGE": {
+   "owner": "typescript:packages/test-support",
+   "purpose": "Set to 1: the daemon records which ColdFire instructions of the loaded code run, from boot, and each device test case writes its window as a dk.profile/1 (docs/TESTING.md Coverage); unset: off"
+  },
+  "DIGI_COVERAGE_OUT": {
    "owner": "typescript:tests/regression",
-   "purpose": "A directory: a device test that opts in records which functions of its service the guest ran per test and writes coverage-<service>.json and .md there (spike; unset: off)"
+   "purpose": "The directory the coverage profiles of a device test run are written to (an Nx task sets its declared output); default out/coverage"
   },
   "DIGI_IS_GATE": {
    "owner": "python:tools/devtools/qos.py",
