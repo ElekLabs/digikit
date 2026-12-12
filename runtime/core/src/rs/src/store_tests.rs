@@ -1333,10 +1333,22 @@ fn a_clear_whose_commit_is_cut_leaves_the_old_store_and_the_pending_files_pendin
         write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_WRITES), 1);
         write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), 1);
     }
-    assert_ne!(clear_with(CLEAR_MAGIC), OK, "the CLEAR is refused its write");
+    assert_ne!(
+        clear_with(CLEAR_MAGIC),
+        OK,
+        "the CLEAR is refused its write"
+    );
     unsafe { write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), 0) };
-    assert_eq!(held(), old, "the old store is intact, pending files not listed");
-    assert_eq!(in_step(|| unsafe { sf::sdk_pending() }), 2, "both still pending");
+    assert_eq!(
+        held(),
+        old,
+        "the old store is intact, pending files not listed"
+    );
+    assert_eq!(
+        in_step(|| unsafe { sf::sdk_pending() }),
+        2,
+        "both still pending"
+    );
     assert_eq!(in_step(|| unsafe { sf::sdk_commit() }), OK);
     let h = held();
     assert_eq!(h["p/a"], (1500, slot(&a)));

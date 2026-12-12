@@ -1732,18 +1732,35 @@ fn of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_t
             let mut out = [0u8; dkrt_abi::state::loads_len(dkrt_sdk::SEL_V1_PATHS)];
             let n = crate::boot::loads_reply(&mut out);
             assert_eq!(n, dkrt_abi::state::loads_len(2), "{}", dev.name);
-            let entry = |k: usize| &out[2 + k * dkrt_abi::state::LOADS_ENTRY..][..dkrt_abi::state::LOADS_ENTRY];
+            let entry = |k: usize| {
+                &out[2 + k * dkrt_abi::state::LOADS_ENTRY..][..dkrt_abi::state::LOADS_ENTRY]
+            };
             let word = |w: u32| w.to_be_bytes();
             assert_eq!(entry(0)[..4], word(dkrt_sdk::OK as u32), "{}", dev.name);
             assert_eq!(entry(0)[4], dkrt_sdk::STATE_ACTIVE, "{}", dev.name);
-            assert_eq!(entry(1)[..4], word(dkrt_sdk::E_PLAN_KEY as u32), "{}", dev.name);
+            assert_eq!(
+                entry(1)[..4],
+                word(dkrt_sdk::E_PLAN_KEY as u32),
+                "{}",
+                dev.name
+            );
             assert_eq!(entry(1)[4], dkrt_sdk::STATE_REFUSED, "{}", dev.name);
-            assert_eq!(entry(1)[8..12], word(dkheader::SERVICE_LFO_SHAPE), "{}: the owner of the key", dev.name);
+            assert_eq!(
+                entry(1)[8..12],
+                word(dkheader::SERVICE_LFO_SHAPE),
+                "{}: the owner of the key",
+                dev.name
+            );
             assert_eq!(entry(1)[12..16], word(key), "{}: the key", dev.name);
             // MODULES lists the loaded module alone: no record of the refused one
             crate::package::module_cmds::cmd_modules(1, [0u8].as_ptr(), 1);
             let rb = crate::package::resident::transport::rbody().add(1);
-            assert_eq!((*rb.add(16), *rb.add(17), *rb.add(18)), (1, 1, 0), "{}: total, listed, the first record's index", dev.name);
+            assert_eq!(
+                (*rb.add(16), *rb.add(17), *rb.add(18)),
+                (1, 1, 0),
+                "{}: total, listed, the first record's index",
+                dev.name
+            );
         }
         clean_state();
     }
