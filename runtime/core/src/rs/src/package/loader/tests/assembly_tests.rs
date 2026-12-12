@@ -4375,6 +4375,16 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
                 "{}: the user is refused too",
                 dev.name
             );
+            // the site of the hook was never written: it holds the stock bytes the fake firmware was given
+            let (addr, stock) = stock_sites(*dev)[&hook].clone();
+            let mut live = std::vec![0u8; stock.len()];
+            l.p.read_code(addr, &mut live);
+            assert_eq!(live, stock, "{}: the site was never written", dev.name);
+            assert!(
+                !l.p.calls.borrow().iter().any(|c| matches!(c, PlatformCall::Write { .. } | PlatformCall::Word { .. })),
+                "{}: no site is written",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
