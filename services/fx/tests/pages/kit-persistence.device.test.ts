@@ -24,7 +24,7 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 // The effect pages' reaction in the firmware's kit and project paths: the kit and project values of test/dyn-fx-gain (with test/dyn-fx-gain-b as the second effect): round trips, another pattern's kit object, no transient zero in a load, the storage record the hooks write, and the seeding of rows 0 and 1 from their effect's defaults after a reorder.
-// The host proves the rest: the defaults and ids tables of a reorder (services/fx/tests/contract.rs; the assembler hook that reads them runs only here). The signed knob is in fx-bipolar.device.test.ts.
+// The host proves the rest: the defaults and ids tables of a reorder (services/fx/tests/contract.rs; the assembler hook that reads them runs only here). The signed knob is in signed-knob.device.test.ts.
 
 const GAIN_B = 'test/dyn-fx-gain-b';
 const MARK = 0x46a7;
