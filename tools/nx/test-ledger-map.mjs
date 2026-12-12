@@ -8,6 +8,11 @@
 //   runner|old/file.ts|* -> runner|new/file.ts|*   every removed case of a file, keeping the names
 // The map is committed in the PR that moves the tests and deleted after the merge.
 //
+// Pins: a case's pins (`<tests>/rig/fingerprint/*.json`, `<tests>/pins/*.pcm.json`) are found by folder, because the rig key
+// (`module.device.slug`) and a device pin's name are not in the ledger. For every mapped case, each pin file under the OLD tests
+// folder of the case must exist at the same place under the NEW folder (same basename), and must be gone from the OLD place when the
+// folder changed (an orphan or a leftover is an error). A pin renamed with its case title is declared `pin OLD_PATH -> NEW_PATH`.
+//
 // Fails (errors non-empty) when: a removed id is neither mapped nor allowed; a target or a covering id is absent from NEW; a mapped
 // case changed devices, dsp or level without the marker naming it; a line names an OLD id that is not removed (stale).
 
@@ -21,6 +26,11 @@ export const parseMap = (text) => {
   for (const raw of text.split('\n')) {
     const line = raw.replace(/(^|\s)#.*/, '').trim();
     if (!line) continue;
+    const pin = /^pin\s+(\S+)\s+->\s+(\S+)$/.exec(line);
+    if (pin) {
+      entries.push({ pin: pin[1], to: pin[2] });
+      continue;
+    }
     const at = line.indexOf(' -> ');
     if (at < 0) {
       entries.push({ bad: line });
@@ -44,7 +54,13 @@ export const parseMap = (text) => {
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** `{ errors, lines, mapped, dropped, levelMoves, unexplained }` of the map over the removed and added cases of two ledgers. */
-export const applyMap = (oldLedger, newLedger, entries, allow = []) => {
+/** The folder that holds the pins of a test file: its path up to the first `tests` folder, else its own folder. */
+const ownDir = (file) => {
+  const m = /^(.*?\/tests)\//.exec(file);
+  return m ? m[1] : file.slice(0, Math.max(0, file.lastIndexOf('/')));
+};
+
+export const applyMap = (oldLedger, newLedger, entries, allow = [], pins = { old: [], new: [] }) => {
   const oldBy = new Map(oldLedger.cases.map((c) => [c.id, c]));
   const newBy = new Map(newLedger.cases.map((c) => [c.id, c]));
   const removed = oldLedger.cases.filter((c) => !newBy.has(c.id)).map((c) => c.id);
@@ -58,8 +74,10 @@ export const applyMap = (oldLedger, newLedger, entries, allow = []) => {
   let levelMoves = 0;
 
   const concrete = [];
+  const pinMoves = new Map();
   for (const e of entries) {
-    if (e.bad) {
+    if (e.pin) pinMoves.set(e.pin, e.to);
+    else if (e.bad) {
       errors.push(`map line without " -> ": ${e.bad}`);
     } else if (e.from.endsWith('*')) {
       const from = e.from.slice(0, -1);
@@ -100,13 +118,28 @@ export const applyMap = (oldLedger, newLedger, entries, allow = []) => {
     }
   }
 
+  const newPins = new Set(pins.new);
+  const dirs = new Map(); // old folder to new folder, of the mapped cases
+  for (const e of concrete) {
+    const o = oldBy.get(e.from)?.file;
+    const n = e.to && newBy.get(e.to)?.file;
+    if (o && n) dirs.set(ownDir(o), ownDir(n));
+  }
+  let pinsMoved = 0;
+  for (const [from, to] of dirs)
+    for (const pin of pins.old.filter((p) => p.startsWith(`${from}/`))) {
+      const want = pinMoves.get(pin) ?? `${to}${pin.slice(from.length)}`;
+      if (!newPins.has(want)) errors.push(`pin orphaned: ${pin} (expected ${want})`);
+      else if (want !== pin && newPins.has(pin)) errors.push(`pin left behind: ${pin} (moved to ${want})`);
+      else if (want !== pin) pinsMoved++;
+    }
   for (const id of removed)
     if (!handled.has(id) && !isAllowed(id)) errors.push(`removed, not mapped or allowed: ${id}`);
   const unexplained = newLedger.cases.filter((c) => !oldBy.has(c.id) && !targets.has(c.id)).map((c) => c.id);
   const lines = [
-    `ledger map: ${mapped} renamed, ${dropped} dropped (covered), ${levelMoves} changed level, ${unexplained.length} added without a map line, ${errors.length} errors`,
+    `ledger map: ${mapped} renamed, ${dropped} dropped (covered), ${levelMoves} changed level, ${unexplained.length} added without a map line, ${pinsMoved} pins moved, ${errors.length} errors`,
     ...errors.map((e) => `  error: ${e}`),
     ...unexplained.map((id) => `  added: ${id}`),
   ];
-  return { errors, lines, mapped, dropped, levelMoves, unexplained };
+  return { errors, lines, mapped, dropped, levelMoves, unexplained, pinsMoved };
 };

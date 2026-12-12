@@ -632,11 +632,21 @@ const main = async (argv) => {
     const [oldFile, newFile] = given.length ? given : [join(LEDGER_DIR, 'before.json'), join(LEDGER_DIR, 'after.json')];
     if (!oldFile || !newFile) throw new Error('usage: --diff [OLD.json NEW.json] [--allow FILE]');
     if (flag('--map')) {
+      const oldLedger = JSON.parse(readFileSync(oldFile, 'utf8'));
+      const isPin = (p) => /\/(?:pins\/[^/]+\.pcm|rig\/fingerprint\/[^/]+)\.json$/.test(p);
+      const git = (...a) =>
+        spawnSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
+          .stdout.split('\n')
+          .filter(isPin);
       const mapped = applyMap(
-        JSON.parse(readFileSync(oldFile, 'utf8')),
+        oldLedger,
         JSON.parse(readFileSync(newFile, 'utf8')),
         parseMap(readFileSync(flag('--map'), 'utf8')),
         readAllow(flag('--allow')),
+        {
+          old: git('ls-tree', '-r', '--name-only', oldLedger.commit),
+          new: git('ls-files', '-co', '--exclude-standard'),
+        },
       );
       console.log(mapped.lines.join('\n'));
       process.exit(mapped.errors.length ? 1 : 0);

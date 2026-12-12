@@ -703,7 +703,7 @@ addition; the map (committed in the PR, deleted after the merge) says which pair
 `OLD_ID -> dropped: covered by ID` for an assertion drop; `runner|old/file.ts|* -> runner|new/file.ts|*` for a whole file with its
 names kept. It prints the counts of renames, drops, level moves and added cases no line explains, and exits 1 when a removed id is
 neither mapped nor allowed, a target or covering id is absent from NEW, an attribute changed without its marker, or a line names an
-id that was not removed (stale). The logic is `tools/nx/test-ledger-map.mjs`.
+id that was not removed (stale). Pins are checked by folder (the rig key and a device pin's name are not in the ledger): every `rig/fingerprint/*.json` and `pins/*.pcm.json` under the old tests folder of a mapped case must exist at the same place under the new folder and be gone from the old one; a pin renamed with its case title is declared `pin OLD_PATH -> NEW_PATH`. The logic is `tools/nx/test-ledger-map.mjs`.
 
 `test:plans` runs the gate in explain mode (`node tools/nx/gate.mjs --tier merge --explain`, `DIGI_GATE_BASE` set to the first parent) in a
 detached worktree of each of the last merge commits and writes the sorted selected tasks to `dist/test-ledger/plans/<sha>.txt` (per worktree): the
