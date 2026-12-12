@@ -26,7 +26,7 @@ id = "freesynth"
 [uses.dt2]
 "machines.param_rows" = 6
 "machines.page_rows" = 0
-"core.arena" = 620
+"core.arena" = 764
 "machines.voice_cost" = 11977
 
 [uses.dn2]

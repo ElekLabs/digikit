@@ -73,4 +73,5 @@ The original's PCM list is not copied: these two types play a sample of the modu
 - **Load:** click WAVE. The pool list opens. YES on an entry opens the file browser, YES on a file loads it, sets WAVE to that entry and returns to the page.
 - **Play:** the whole sample loops. MIDI note 60 plays it at its own speed. A stereo sample plays its left channel.
 - **Change:** a new WAVE or a newly loaded sample takes effect at the next note, as the sample slot does.
+- **Page 2:** press the page key once more. TYPE (B), WAVE (C) drawn as a sample slot (dotted: empty), the waveform of that entry, EDIT1 (E) and EDIT2 (F). A click on WAVE opens the pool list there too.
 - **Single-cycle waves** (one period per file) play like an oscillator. Longer samples play like a looped PCM wave.

@@ -1,9 +1,10 @@
 /* The machine of alexdorfler/freesynth, declared by builder calls in init: one machine `freesynth` with six parameters on its knob page,
    in the order of FS_P_* (src/freesynth.h): TYPE, WAVE, EDIT1, EDIT2, GLIDE, LEVEL on knobs B C E F G H; knob A stays TUNE.
+   A second page follows it (a canvas page): the WAVE entry as the sample slot shows it, and its waveform.
    The track's own FLTR, AMP and LFO pages shape the voice after the oscillator, as on a sample. The DSP is src/dsp/freesynth.s.
    PCM+COMB and PCM+WS play an entry of the module's sample pool (16 entries, <dk/sample/pool.h>): WAVE 0 .. 15 picks it. A click on WAVE
-   opens the pool list, as the sample slot does: YES on an entry opens the file browser, YES on a file loads it, sets WAVE to the entry
-   and returns to the page. */
+   (either page) opens the pool list, as the sample slot does: YES on an entry opens the file browser, YES on a file loads it, sets WAVE to
+   the entry and returns to the page. */
 #include <dk/core/module.h>
 #include <dk/gen/page_consts.h>
 #include <dk/gen/machine.h>
@@ -11,8 +12,112 @@
 #include <dk/platform/ui.h>
 #include <dk/sample/pool.h>
 #include <dk/sample/picker.h>
+#include <dk/page/page.h>
+#include <dk/page/widgets.h>
+#include <dk/sample/view.h>
 #include "freesynth.h"
 #include "module_ids.h"
+
+static dk_sample_pool *g_pool;
+static dk_sample_peak peaks[DK_SAMPLE_PEAK_BINS]; /* the overview of the shown entry (page 2) */
+static int32_t peak_count;
+static uint32_t peak_slot = DK_SAMPLE_POOL_ENTRIES, peak_token, peak_failed[DK_SAMPLE_POOL_ENTRIES];
+
+static unsigned unit(int32_t raw)
+{
+    unsigned v = raw <= 0 ? 0 : (unsigned)raw >> 8;
+    return v > 127 ? 127 : v;
+}
+
+static int is_pcm(const dk_page_frame *f)
+{
+    unsigned type = unit(f->word_values[FS_P_TYPE]);
+    return type == 13 || type == 15;
+}
+
+/* The pool entry WAVE selects: the DSP clamps a WAVE above the pool to its last entry. */
+static unsigned wave_slot(const dk_page_frame *f)
+{
+    unsigned v = unit(f->word_values[FS_P_WAVE]);
+    return v > DK_SAMPLE_POOL_ENTRIES - 1 ? DK_SAMPLE_POOL_ENTRIES - 1 : v;
+}
+
+static unsigned sample_state(unsigned slot, dk_sample_info *info)
+{
+    int status;
+    if (g_pool && dk_sample_pool_info(g_pool, slot, info) == 0)
+        return DK_WIDGET_SAMPLE_READY;
+    status = g_pool ? dk_sample_pool_status(g_pool, slot) : DK_SAMPLE_UNUSED;
+    return status == DK_SAMPLE_UNUSED ? DK_WIDGET_SAMPLE_EMPTY
+           : status < 0               ? DK_WIDGET_SAMPLE_MISSING
+                                      : DK_WIDGET_SAMPLE_LOADING;
+}
+
+static int frame_ok(const dk_page_frame *f)
+{
+    return f->version == 1 && f->size >= sizeof(*f) && f->track < 16 && f->word_count >= FS_P_LEVEL + 1;
+}
+
+static void number(const dk_page_canvas_v1 *c, int x, int y, unsigned v)
+{
+    char text[4];
+    unsigned at = 0;
+    if (v >= 100)
+        text[at++] = (char)('0' + v / 100);
+    if (v >= 10)
+        text[at++] = (char)('0' + v / 10 % 10);
+    text[at++] = (char)('0' + v % 10);
+    text[at] = 0;
+    c->text(x, y, text);
+}
+
+/* Page 2: TYPE at B (its number), WAVE at C as the sample slot shows it (dotted: empty; only PCM+COMB and PCM+WS play it), EDIT1 at E,
+   EDIT2 at F; between them the whole sample of the WAVE entry, which the PCM types loop from start to end. */
+static void sample_draw(void *arg, const dk_page_frame *f)
+{
+    const dk_page_canvas_v1 *c = &f->canvas;
+    dk_sample_info info;
+    dk_sample_view_rect plot = {0, 22, 98, 40};
+    uint32_t frames = 127;
+    unsigned bins = 0;
+    (void)arg;
+    if (!frame_ok(f))
+        return;
+    unsigned slot = wave_slot(f);
+    unsigned state = sample_state(slot, &info);
+    if (state == DK_WIDGET_SAMPLE_READY) {
+        frames = info.frames ? info.frames : 1;
+        if (slot != peak_slot || info.token != peak_token) {
+            peak_slot = slot;
+            peak_token = info.token;
+            peak_count = 0;
+        }
+        if (peak_count <= 0 && peak_failed[slot] != info.token) {
+            peak_count = dk_sample_pool_peaks(g_pool, slot, info.token, peaks, sizeof(peaks));
+            if (peak_count <= 0)
+                peak_failed[slot] = info.token;
+        }
+        if (peak_count > 0)
+            bins = (unsigned)peak_count;
+    } else {
+        peak_slot = DK_SAMPLE_POOL_ENTRIES;
+    }
+    c->text(26, 6, "TYPE");
+    number(c, 30, 14, unit(f->word_values[FS_P_TYPE]));
+    dk_page_sample(c, 50, 0, slot, state);
+    c->text(78, 6, is_pcm(f) ? "PCM" : "OFF");
+    dk_sample_view_draw(c, plot, frames, 0, frames, bins ? peaks : 0, bins, 0, 0, 0, frames);
+    c->text(5, 52, "ED1");
+    number(c, 7, 46, unit(f->word_values[FS_P_EDIT1]));
+    c->text(30, 52, "ED2");
+    number(c, 32, 46, unit(f->word_values[FS_P_EDIT2]));
+}
+
+static void no_event(void *arg, const dk_page_event *event)
+{
+    (void)arg;
+    (void)event;
+}
 
 static dk_ui *g_ui;
 static uint32_t click_track; /* the track of the page the WAVE click came from: where the pick sets WAVE */
@@ -55,14 +160,23 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *wave = dk_machine_page_add_param(p, "Wave", "WAVE", FS_D_WAVE);
     dk_machine_param_set_range(wave, 0, FS_WAVES - 1);
     dk_machine_param_on_click(wave, wave_click, 0);
-    dk_machine_page_add_param(p, "Edit 1", "ED1", FS_D_EDIT1);
-    dk_machine_page_add_param(p, "Edit 2", "ED2", FS_D_EDIT2);
+    dk_param *edit1 = dk_machine_page_add_param(p, "Edit 1", "ED1", FS_D_EDIT1);
+    dk_param *edit2 = dk_machine_page_add_param(p, "Edit 2", "ED2", FS_D_EDIT2);
     dk_machine_page_add_param(p, "Glide", "GLID", FS_D_GLIDE);
     dk_machine_page_add_param(p, "Level", "LEV", FS_D_LEVEL);
+
+    /* Page 2, after the knob page: TYPE B, WAVE C, EDIT1 E, EDIT2 F. */
+    dk_page *view = dk_machine_add_page(m, "Freesynth WAVE", "FSYN");
+    dk_machine_page_set_canvas(view, 0, sample_draw, no_event, 0);
+    dk_machine_page_bind(view, type, 1);
+    dk_machine_page_bind(view, wave, 2);
+    dk_machine_page_bind(view, edit1, 4);
+    dk_machine_page_bind(view, edit2, 5);
 
     r = dk_sample_pool_open(ctx, &pool);
     if (r != DK_OK)
         return r;
+    g_pool = pool;
     /* the picker is optional: when it cannot start, a click on WAVE does nothing. Without settings it does not keep the pool list. */
     if (dk_settings_open(ctx, &settings) != DK_OK)
         settings = 0;
@@ -76,6 +190,8 @@ static void fini(dk_module_ctx *ctx)
     (void)ctx;
     dk_sample_picker_fini();
     g_ui = 0;
+    g_pool = 0;
+    peak_slot = DK_SAMPLE_POOL_ENTRIES;
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};
