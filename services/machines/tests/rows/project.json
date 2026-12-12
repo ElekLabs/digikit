@@ -1,6 +1,6 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
-  "name": "core/runtime-machines-tests",
+  "name": "core/services/machines-rows-tests",
   "tags": [
     "test-only"
   ],
@@ -18,7 +18,7 @@
       {
         "files": [
           "machine-rows-dn2.device.test.ts",
-          "frametype-hook.device.test.ts"
+          "machine-frame-type.device.test.ts"
         ],
         "devices": [
           "dn2"
@@ -58,56 +58,6 @@
         ],
         "plusdrive": true,
         "firmwareOnly": "the firmware's SourcePageView page vector, page index and page keys for an added type against the stock sample machines"
-      },
-      {
-        "files": [
-          "roundtrip.device.test.ts"
-        ],
-        "dsp": "link",
-        "modules": [
-          "test/dyn-dn2",
-          "test/sine",
-          "core/services/machines"
-        ],
-        "plusdrive": true
-      },
-      {
-        "files": [
-          "equiv.device.test.ts"
-        ],
-        "dsp": "sharc",
-        "modules": [
-          "test/dyn-dn2",
-          "test/sine",
-          "core/services/machines"
-        ],
-        "plusdrive": true
-      },
-      {
-        "files": [
-          "voice-path.device.test.ts"
-        ],
-        "devices": "all",
-        "dsp": "sharc",
-        "modules": [
-          "test/sine",
-          "digikit/debug",
-          "core/services/machines"
-        ],
-        "patchModules": [
-          "core/peer-audio",
-          "core/health",
-          "core/input",
-          "core/card-guard",
-          "core/rows"
-        ],
-        "plusdrive": true,
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "loaded for its log: the machine-type and machine-change events the test waits on; its own behaviour is not asserted here"
-          }
-        ]
       }
     ]
   }

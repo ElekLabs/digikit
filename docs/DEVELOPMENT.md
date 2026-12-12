@@ -323,7 +323,7 @@ mise run test:e2e             # level e2e: the device tests of the changed areas
 pnpm test:host                # host Vitest projects; no device
 pnpm verify:host              # host lint, format, tests and types
 mise run test:all             # the merge gate: every level plus builds and checks of the affected projects
-mise run test:subset -- core/runtime-lfo-tests  # the device tests of a project (and of the projects that name it) plus gate-smoke and gate-pins; add --run to run them (docs/TESTING.md "Named device subset")
+mise run test:subset -- core/services/lfo-shape-tests  # the device tests of a project (and of the projects that name it) plus gate-smoke and gate-pins; add --run to run them (docs/TESTING.md "Named device subset")
 mise run coverage -- --lang rust --project dkupload   # line coverage of the test level per project as lcov and out/coverage/summary.md; a report, no gate (docs/DEVELOPMENT.md "Coverage")
 uv run python -m tools.devtools.sharc_cells A=BIN B=BIN --state dn2-reset --seconds 3,6   # paired counter runs of two coupled-run binaries: DSP and ColdFire host instructions per audio second, B/A ratios, parity (docs/TESTING.md)
 DIGI_TRACE=out/traces/NAME.ndjson pnpm nx:pilot run <device test target>   # records a device test as a semantic trace; DIGI_REPLAY=... replays it offline, tools/devtools/trace_compare.mjs A B compares two (docs/TESTING.md "Semantic traces")

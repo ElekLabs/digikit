@@ -12,7 +12,7 @@ import type { Device } from '@digi/test-support';
 
 /**
  * Power cuts during an SDK file write (tests/fixtures/modules/file-write), the way upload-faults.device.test.ts does for SysEx; shared by
- * file-write-cut-{write,replace,batch}.device.test.ts. The job writes `data/sdk-cut.bin` (two 4096-byte chunks and a 777-byte tail: three data writes), then
+ * {write,replace,batch}-power-loss.device.test.ts. The job writes `data/sdk-cut.bin` (two 4096-byte chunks and a 777-byte tail: three data writes), then
  * file_close commits (table, header B, header A). The first write is the repair of header A that BEGIN does on a card built by plusdrive (`sync_headers`): seven
  * card writes in all. `DKRT_UPLOAD_CUT` = N refuses every write after the Nth; `DKRT_UPLOAD_TEAR` = N tears the Nth (one sector) and refuses the rest.
  *

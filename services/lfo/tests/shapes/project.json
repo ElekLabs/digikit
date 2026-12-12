@@ -1,10 +1,15 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
-  "name": "core/runtime-lfo-tests",
+  "name": "core/services/lfo-shape-tests",
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/services/lfo", "core/runtime-storage", "core/runtime-package", "dkrt-svc-lfo"],
+  "implicitDependencies": [
+    "core/services/lfo",
+    "core/runtime-storage",
+    "core/runtime-package",
+    "dkrt-svc-lfo"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -35,7 +40,7 @@
           "core/services/lfo"
         ],
         "sources": [
-          "runtime/core/tests/lfo/goldens.json"
+          "services/lfo/tests/shapes/goldens.json"
         ],
         "plusdrive": true,
         "firmwareOnly": "stock readers clamp a stored shape number (ERR, RAND) and the tick plays the fallback with the firmware; the routing decision is a unit test (services/lfo route.rs)"
@@ -50,7 +55,7 @@
           "core/services/lfo"
         ],
         "sources": [
-          "runtime/core/tests/lfo/goldens.json"
+          "services/lfo/tests/shapes/goldens.json"
         ],
         "plusdrive": true
       }

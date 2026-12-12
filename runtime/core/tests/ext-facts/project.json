@@ -1,12 +1,22 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/runtime-ext-facts-tests",
-  "tags": ["test-only"],
-  "implicitDependencies": ["core/runtime", "core/platform", "core/rows", "core/services/machines", "dkrt-svc-machines"],
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/runtime",
+    "core/platform",
+    "core/rows",
+    "core/services/machines",
+    "dkrt-svc-machines"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["reader-grace.device.test.ts"],
+        "files": [
+          "reader-grace.device.test.ts"
+        ],
         "devices": "all",
         "firmwareOnly": "how many UI passes the firmware's scheduler keeps a preempted below-UI task off the CPU (the O2 grace of docs/plans/extensibility.md)",
         "modules": [],
@@ -16,8 +26,13 @@
         ]
       },
       {
-        "files": ["task-hook-context.device.test.ts"],
-        "devices": { "where": "capabilities.dsp", "is": "peer" },
+        "files": [
+          "site-task-context.device.test.ts"
+        ],
+        "devices": {
+          "where": "capabilities.dsp",
+          "is": "peer"
+        },
         "firmwareOnly": "which firmware task executes the two task-context machine hook sites of the peer-CPU device (the O7 fact of docs/plans/extensibility.md)",
         "modules": []
       }

@@ -8,9 +8,9 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { systemPackageFiles } from '@digi/regression/runtime/system-package.ts';
 import { deviceListing } from '@digi/regression/runtime/upload-kit.ts';
-import { PATH, SIZE, cases, cutRig, oldModule, pattern, runJob } from './file-write-cut-support.ts';
+import { PATH, SIZE, cases, cutRig, oldModule, pattern, runJob } from './power-loss-support.ts';
 
-// An SDK write (create, write, close) cut at four sampled card writes (setup and the host sweep: file-write-cut-support.ts).
+// An SDK write (create, write, close) cut at four sampled card writes (setup and the host sweep: power-loss-support.ts).
 
 for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} SDK file write: power cuts`, () => {
