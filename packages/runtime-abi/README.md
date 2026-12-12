@@ -28,7 +28,7 @@ Each service has its own surface: its provided imports (name and ABI signature, 
 
 ## Classes
 
-- **breaking**: a declaration removed or changed in any key; every struct change, growth included (no marker says a struct is runtime-allocated and reached by pointer only; one in abi.toml could relax this later), and every struct that embeds a changed struct by value, with the chain; a list (host directory ids, handle names) changed anywhere but its end; the runtime MINOR or MAJOR moved (0.x: a MINOR may break the formats below). For a service: an import removed or with a changed signature, a record removed or changed.
+- **breaking**: a declaration removed or changed in any key; every struct change, growth included (no marker says a struct is runtime-allocated and reached by pointer only; one in abi.toml could relax this later), and every struct that embeds a changed struct by value, with the chain; a list (host directory ids, handle names) changed anywhere but its end; the optional imports (`requires`), which the generated extern list, `ADDRESSES` and stub table index by position, inserted into before the last one, reordered or removed from the middle (the reason names the first entry that shifted; the imports of the runtime's own table and the provided imports are matched by name, so their order is not compared); the runtime MINOR or MAJOR moved (0.x: a MINOR may break the formats below). For a service: an import removed or with a changed signature, a record removed or changed.
 - **additive**: a declaration added, a list grown at its end; for a service an import or record added. A PATCH bump alone is `none`.
 - **none**: nothing declared changed.
 

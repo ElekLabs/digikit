@@ -46,6 +46,46 @@ describe('runtime interface classes', () => {
     expect(fn.reasons).toMatchObject([{ id: 'fn:dkrt_load', class: 'breaking' }]);
   });
 
+  describe('optional imports are positional', () => {
+    const opt = (name: string): string =>
+      `[[import]]\nname = "${name}"\nsig = "i32 (dk_ui *ui)"\nrequires = "core/ui"\nabsent = "-1"\n`;
+    const [a, b, c] = ['dk_opt_a', 'dk_opt_b', 'dk_opt_c'].map(opt) as [string, string, string];
+    const order = (before: string, after: string) => run([sdk('0.17.0', before), A], [sdk('0.17.0', after), A]);
+
+    it('is additive when one is appended at the end', () => {
+      expect(order(a + b, a + b + c)).toEqual({
+        class: 'additive',
+        reasons: [{ id: 'import:dk_opt_c', class: 'additive', what: 'added' }],
+      });
+    });
+
+    it('is breaking when one is inserted before existing ones, naming the first that shifted', () => {
+      const r = order(a + c, a + b + c);
+      expect(r.class).toBe('breaking');
+      expect(r.reasons).toContainEqual({
+        id: 'order:optional imports',
+        class: 'breaking',
+        what: 'import:dk_opt_c moved from position 1 to 2: the list is positional',
+      });
+    });
+
+    it('is breaking when they are reordered', () => {
+      const r = order(a + b + c, a + c + b);
+      expect(r.class).toBe('breaking');
+      expect(r.reasons).toMatchObject([{ id: 'order:optional imports', what: expect.stringContaining('dk_opt_b') }]);
+    });
+
+    it('is breaking when one is removed, naming the first that shifted', () => {
+      const r = order(a + b + c, a + c);
+      expect(r.reasons.map((x) => x.id)).toEqual(['import:dk_opt_b', 'order:optional imports']);
+      expect(r.class).toBe('breaking');
+    });
+
+    it('does not count the imports without requires as positional', () => {
+      expect(order(confirm + message, message + confirm).class).toBe('none');
+    });
+  });
+
   it('is breaking when a struct grows, moves or changes a field', () => {
     const grown = run(
       [sdk('0.17.0', confirm), A],
