@@ -21,6 +21,8 @@ import { gateContext, selectableChanges } from './gate-context.mjs';
 import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasonsOf } from './explain.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
+import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
+import { catchUpPairs, catchUpReport } from './catch-up.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -229,7 +231,8 @@ export const DEVICE_AFFECTED_TARGETS = 'test-device,test-conformance,smoke,pins'
 const explainCache = new Map();
 /** The parsed `nx affected --explain` file against `base` (`{}` when Nx wrote none: nothing is affected). Cached per base. */
 export const explainOf = (base) => {
-  if (explainCache.has(base)) return explainCache.get(base);
+  const cacheKey = `${base}..${process.env.DIGI_GATE_HEAD ?? ''}`;
+  if (explainCache.has(cacheKey)) return explainCache.get(cacheKey);
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const dir = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
@@ -261,7 +264,7 @@ export const explainOf = (base) => {
     console.error(`test:subset: ${error.message}`);
     process.exit(2);
   }
-  explainCache.set(base, explain);
+  explainCache.set(cacheKey, explain);
   return explain;
 };
 
@@ -412,16 +415,25 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
     ...new Map(
       [
         ...selectionPairs(tests, projects, [...fixed, ...smoke]),
-        ...[...deviceHalvesOf, ...conformance].map(idPair),
+        ...[...deviceHalvesOf, ...conformance, ...(selection.sliceHalves ?? [])].map(idPair),
       ].map((p) => [`${p.project}:${p.target}`, p]),
     ).values(),
   ];
-  return { pairs, fixed, smoke, smokeHalves: reached, smokeWhy, conformance, deviceHalves: deviceHalvesOf };
+  return {
+    pairs,
+    fixed,
+    smoke,
+    smokeHalves: reached,
+    smokeWhy,
+    conformance,
+    deviceHalves: deviceHalvesOf,
+    sliceHalves: selection.sliceHalves ?? [],
+  };
 };
 
 // The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
 // gate); `allDevices`: keep every device half (no primary-device narrowing, no rotation). `names`: named projects that join as a union.
-export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false }) => {
+export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false, slice = true }) => {
   const head = process.env.DIGI_GATE_HEAD || undefined;
   const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
   if (ignoredUntracked)
@@ -488,6 +500,12 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const [mergeBase] = rotationN > 1 && !allDevices ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
   const rotation = mergeBase ? { n: rotationN, slice: sliceOfBase(mergeBase, rotationN) } : undefined;
   const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices, rotation };
+  // The rolling slice (rolling-slice.mjs): the next window of the full tier, in a gate only.
+  const size = gate && slice && !allDevices ? sliceSize(root) : 0;
+  const [sliceBase] = size ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
+  const sliceHalves = sliceBase
+    ? windowOf(ringOf(projects, [DEVICE_SMOKE.project]), positionOf(root, sliceBase), size)
+    : [];
   const narrow = (list) => narrowToPrimary(list, policy);
   const selection = {
     ...owned,
@@ -499,6 +517,8 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     dropped,
     reached,
     inputs: reasonFiles(reasons),
+    reasons,
+    sliceHalves,
   };
   return { selection, primary: policy };
 };
@@ -525,6 +545,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
   const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'origin/main') : undefined;
+  const catchAt = args.indexOf('--catch-up');
+  const gatedBase = catchAt >= 0 ? args[catchAt + 1] : undefined;
   const wide = args.includes('--wide');
   const allDevices = args.includes('--all-devices');
   const guardOnly = args.includes('--guard');
@@ -542,11 +564,19 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     '--guard',
     '--',
     '--base',
+    '--catch-up',
   ];
-  const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
-  if ((!names.length && !base) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
+  const names = args.filter(
+    (a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1) && !(catchAt >= 0 && i === catchAt + 1),
+  );
+  if (
+    (!names.length && !base) ||
+    (at >= 0 && !base) ||
+    names.some((t) => t.startsWith('-')) ||
+    (catchAt >= 0 && !(gate && gatedBase))
+  ) {
     console.error(
-      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide] [--all-devices] [--guard]',
+      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate [--catch-up GATED_BASE]] [--wide] [--all-devices] [--guard]',
     );
     process.exit(2);
   }
@@ -554,8 +584,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const projects = loadProjects(root);
   let selection;
   let primary;
+  let mainDelta;
   if (base) {
-    ({ selection, primary } = baseSelection(root, projects, { base, names, gate, allDevices }));
+    // Catch-up: the halves main's delta gatedBase..base reaches (every device, no narrowing), asked before the PR's own selection.
+    if (gatedBase) {
+      const own = process.env.DIGI_GATE_HEAD;
+      process.env.DIGI_GATE_HEAD = defaultGit(root, 'rev-parse', base)[0];
+      try {
+        mainDelta = baseSelection(root, projects, { base: gatedBase, gate: true, allDevices: true }).selection;
+      } finally {
+        if (own) process.env.DIGI_GATE_HEAD = own;
+        else delete process.env.DIGI_GATE_HEAD;
+      }
+    }
+    ({ selection, primary } = baseSelection(root, projects, { base, names, gate, allDevices, slice: !gatedBase }));
   } else
     selection = {
       ...namedSelection(names, projects),
@@ -592,8 +634,42 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (run || guardOnly) process.exit(2);
   }
   if (guardOnly) process.exit(0);
-  const picked = selectedPairs(projects, selection, { base, gate });
+  let picked = selectedPairs(projects, selection, { base, gate });
   const { fixed, smoke, conformance } = picked;
+  let catchUp;
+  if (mainDelta) {
+    const record = selectionRecord({
+      meta: {},
+      selection,
+      picked,
+      ran: ranHalves(picked.pairs, picked.smokeHalves),
+      smokeHalves: picked.smokeHalves,
+      skipped: [],
+      rotation: primary?.rotation,
+    });
+    const first = (r) => r?.file ?? r?.detail ?? r?.kind;
+    const ownWhy = (id) => {
+      const h = record.halves.find((x) => x.id === id);
+      return `${h?.rule} ${first(h?.why[0]) ?? ''}`.trim();
+    };
+    const mainWhy = (id) => {
+      const r = (mainDelta.reasons.get(id) ?? [])[0];
+      return r?.kind === 'dependent-output' ? `via ${r.producer}` : (first(r) ?? 'reached');
+    };
+    const { kept, left } = catchUpPairs({
+      ran: ranHalves(picked.pairs, picked.smokeHalves),
+      reached: mainDelta.reached,
+    });
+    catchUp = { from: gatedBase, to: base, kept, left };
+    for (const line of catchUpReport({ ...catchUp, ownWhy, mainWhy })) console.log(line);
+    picked = {
+      ...picked,
+      pairs: kept.map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) })),
+      smoke: [],
+      smokeHalves: [],
+      sliceHalves: [],
+    };
+  }
   const pairs = limit ? picked.pairs.filter((p) => p.project !== DEVICE_SMOKE.project).slice(0, limit) : picked.pairs;
   if (limit)
     console.log(
@@ -624,12 +700,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     for (const x of added) console.log(`    rotation ${x}`);
   }
-  if (primary?.rotation) {
-    const added = tests.flatMap((t) => t.rotated ?? []);
-    console.log(
-      `  rotation slice ${primary.rotation.slice}/${primary.rotation.n}: ${added.length} other-device halves`,
-    );
-    for (const x of added) console.log(`    rotation ${x}`);
+  if (picked.sliceHalves.length) {
+    console.log(`  rolling slice: ${picked.sliceHalves.length} halves of the full tier`);
+    for (const x of picked.sliceHalves) console.log(`    slice ${x}`);
   }
   if (deviceFiles.length) console.log(`  device files: every affected half of ${deviceFiles.join(' ')}`);
   for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
@@ -672,7 +745,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       writeSelection(
         process.env.DIGI_TRACE_DIR,
         selectionRecord({
-          meta: runMeta(root, { base, level, wide, allDevices }),
+          meta: { ...runMeta(root, { base, level, wide, allDevices }), ...(catchUp ? { catchUp } : {}) },
           selection,
           picked,
           ran: ranHalves(pairs, picked.smokeHalves),
