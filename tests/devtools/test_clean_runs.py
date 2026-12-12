@@ -3,7 +3,10 @@
 import os
 import time
 
+import pytest
+
 from tools.devtools import clean_runs
+from tools.devtools import newest_mtime as newest_mtime_module
 from tools.devtools.clean_runs import Proc
 
 ME = Proc(os.getpid(), 1, 1, "python -m tools.devtools.clean_runs")
@@ -156,6 +159,27 @@ def test_yes_refuses_when_ps_is_empty(tmp_path, monkeypatch, capsys):
     assert old.exists() and "refusing" in capsys.readouterr().err
     assert clean_runs.main(["--root", str(tmp_path)]) == 0  # a dry run still lists
     assert old.exists()
+
+
+def test_unsure_age_raises_and_the_entry_is_kept(tmp_path, monkeypatch):
+    old = make(tmp_path, "digi-session-a", 30)
+    real_lstat = os.lstat
+
+    def lstat(p, *a, **k):
+        if os.path.basename(p) == "file":
+            raise FileNotFoundError(p)
+        return real_lstat(p, *a, **k)
+
+    monkeypatch.setattr(newest_mtime_module.os, "lstat", lstat)
+    with pytest.raises(OSError):
+        newest_mtime_module.newest_mtime(old)
+    monkeypatch.undo()
+
+    def unsure(path):
+        raise OSError("vanished")
+
+    monkeypatch.setattr(clean_runs, "newest_mtime", unsure)
+    assert clean_runs.candidates(tmp_path, 24, []) == []
 
 
 def test_entry_with_recent_nested_file_is_kept_and_all_old_is_selected(tmp_path):
