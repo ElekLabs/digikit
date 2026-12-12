@@ -3381,6 +3381,21 @@ fn svc_abi_rs(root: &std::path::Path, generated: &[(&str, &str)]) -> Result<Stri
     ))
 }
 
+/// `gen_svc_abi.rs` for one `patchkit gen` run: every boundary file the run renders (the contract's include files such as `dk_stub.inc`, and the core
+/// tables) is hashed as rendered, so one run writes a hash that matches the files it writes, whatever the last run left on disk.
+fn svc_abi_of_run(
+    root: &std::path::Path,
+    files: &[(String, String)],
+    core_tables: &str,
+) -> Result<String> {
+    let mut generated: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect();
+    generated.push((CORE_TABLES_OUT, core_tables));
+    svc_abi_rs(root, &generated)
+}
+
 /// `runtime/core/abi/src/gen_core_tables.rs`: `core_table_imports!`, the platform-table verbs as the tail of the `core_imports!` list. `core_imports!` hands its own list to it, and it
 /// invokes the consumer macro with that list and the verbs (`[[core_table]]` of `sdk/decl`, in order).
 fn core_tables_rs(sdk: &Sdk) -> String {
@@ -3492,10 +3507,8 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
         std::fs::read_to_string(&abi_path).map_err(|e| err!("{}: {e}", abi_path.display()))?;
     files.extend(crate::abigen::render(&abi, &abi_inputs(&text)?)?);
     let core_tables = core_tables_rs(&parse(&text)?);
-    files.push((
-        SVC_ABI_OUT.to_string(),
-        svc_abi_rs(root, &[(CORE_TABLES_OUT, &core_tables)])?,
-    ));
+    let svc_abi = svc_abi_of_run(root, &files, &core_tables)?;
+    files.push((SVC_ABI_OUT.to_string(), svc_abi));
     files.push((CORE_TABLES_OUT.to_string(), core_tables));
     files.extend(catalogue_files(
         &with_services(parse(&text)?, &services)?,
@@ -3516,3 +3529,6 @@ fn limit_kind_number(name: &str) -> u8 {
         _ => dkheader::limit_kind::BUDGET,
     }
 }
+
+#[cfg(test)]
+mod tests;
