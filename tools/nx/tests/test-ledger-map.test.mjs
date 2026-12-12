@@ -38,8 +38,8 @@ describe('ledger rename map', () => {
   });
 
   it('requires the marker when devices, dsp or level changed', () => {
-    const old = [c('v|a|x', { devices: ['dt2'] })];
-    const next = [c('v|b|x', { devices: ['dt2', 'dn2'], level: 'test' })];
+    const old = [c('v|a|x', { devices: ['a'] })];
+    const next = [c('v|b|x', { devices: ['a', 'b'], level: 'test' })];
     expect(run(old, next, 'v|a|x -> v|b|x').errors).toHaveLength(2);
     const ok = run(old, next, 'v|a|x -> v|b|x [devices,level changed]');
     expect(ok.errors).toEqual([]);
