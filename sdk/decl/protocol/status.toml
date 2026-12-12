@@ -1,0 +1,29 @@
+[protocol.status]   # reply status codes of the upload commands (0 = ok); never renumber
+E_MSG = { code = -50, text = "body too short or malformed" }
+E_PATH = { code = -51, text = "path breaks the store rules" }
+E_FULL = { code = -52, text = "not enough free sectors in the store" }
+E_STATE = { code = -53, text = "no upload open (or not in this state)" }
+E_OFFSET = { code = -54, text = "offset is neither the next byte nor a retry" }
+E_LENGTH = { code = -55, text = "bad chunk length, or the file would pass its size" }
+E_HASH = { code = -56, text = "the staged file does not match the file hash of BEGIN" }
+E_WRITE = { code = -57, text = "the firmware's block write failed" }
+E_READ = { code = -58, text = "the firmware's block read failed" }
+E_NOFILE = { code = -59, text = "that path is not in the store" }
+E_PROTO = { code = -60, text = "unknown protocol version, command or option" }
+E_NOSTORE = { code = -61, text = "the device has no usable store: the card is too small for it (every store command, CLEAR too, is refused), or the store header is unreadable or the area holds other data (CLEAR still works then)" }
+E_INUSE = { code = -62, text = "the card's store area is not ours and not blank" }
+E_PEEK = { code = -63, text = "PEEK range not allowed, or length 0 or over 512" }
+E_CMD_RANGE = { code = -64, text = "command range not reserved, taken, or empty" }
+E_SET_KEY = { code = -66, text = "a settings key breaks the rules (1 to 47 printable ASCII characters)" }
+E_SET_FULL = { code = -67, text = "the settings area is full" }
+E_SET_NOKEY = { code = -68, text = "no such settings key (or no settings record)" }
+E_SET_VALUE = { code = -69, text = "a settings value is too long, or the buffer is too small" }
+E_SET_OFF = { code = -70, text = "settings store off: an older store reaches its area, or no store" }
+E_FILE_IN_USE = { code = -71, text = "a sample is still loading from that file: wait and try again" }
+E_AGAIN = { code = -72, text = "usb_bulk_send: the engine refused and nothing is in flight; wait for the wake, retry" }
+
+E_MODULE_UI_CONFLICT = { code = -88, text = "the module setting revision changed" }
+E_MODULE_UI_SCOPE = { code = -89, text = "project settings are active; change this setting on the device" }
+E_MODULE_UI_METHOD = { code = -90, text = "the module has no query with this method number" }
+E_MODULE_UI_TOO_BIG = { code = -91, text = "the query reply does not fit the reply budget" }
+

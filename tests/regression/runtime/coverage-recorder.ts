@@ -2,195 +2,146 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
-import type { Device, Session } from '@digi/test-support';
-import { buildProfile, type Part } from '@digi/workbench-core/profile/profile-artifact.ts';
-import { readLoadTable, resolveAddresses, type ModuleLoad, type Resolved } from './addrmap.ts';
-import { shipMapOf, type RuntimePlan } from './runtime-plan.ts';
-import { serviceMapPath } from './service-files.ts';
-import { COVERAGE_SERIES, RUNTIME_MODULE, encodeOffsets, isFunction, type MapEntry } from './coverage-profile.ts';
-import { repoRoot } from '@digi/test-support';
+import { HOST_DIR_BYTES, HOST_DIR_SYMBOL, HOST_ID, hostAddress } from '@digi/dk-session';
+import { repoRoot, word, type Device, type Session } from '@digi/test-support';
 
 /** Where a recorder writes: `DIGI_COVERAGE_OUT` from the repository root (the Nx task's declared output), else `out/coverage`. */
 const outDir = () => path.resolve(repoRoot(), process.env.DIGI_COVERAGE_OUT ?? 'out/coverage');
 
-const readEntries = (file: string): MapEntry[] =>
-  (JSON.parse(fs.readFileSync(file, 'utf8')) as { entries: MapEntry[] }).entries;
-
-/** The ColdFire functions of each module: the module of an entry of a pack's map, and the runtime for the ship map of the image. */
-export function functionsByModule(shipMap: string, moduleMaps: string[]): Map<string, string[]> {
-  const found = new Map<string, Set<string>>();
-  for (const file of [shipMap, ...moduleMaps])
-    for (const e of readEntries(file).filter(isFunction)) {
-      const id = file === shipMap ? RUNTIME_MODULE : (e.module ?? RUNTIME_MODULE);
-      (found.get(id) ?? found.set(id, new Set()).get(id)!).add(e.name);
-    }
-  return new Map([...found].map(([id, names]) => [id, [...names].sort()]));
-}
-
-/** The hits of one load generation with the load table that was current while it ran. */
-export interface GenerationHits {
-  loads: ModuleLoad[];
-  hits: number[];
-}
+/** `schema` of a raw file; the reader is tools/devtools/coverage/raw.ts (this file is a test-side input, so it imports nothing from there). */
+const RAW_SCHEMA = 'dk.coverage-raw/1';
 
 /** What `coverage.dump` returned (`EmuClient.coverageDump`). */
-export interface Dump {
+interface Dump {
   generation: number;
   hits: number[];
   retired: { generation: number; hits: number[] }[];
 }
 
+/** What the daemon answers to `runtime.maps` (docs/CONTROL.md): the running image's ship map as JSON text and the addresses of the resident symbols of the load table. */
+interface RuntimeMaps {
+  image_sha256: string;
+  matches: boolean;
+  ship: string;
+  symbols: Record<string, number>;
+}
+
+/** Raw memory by symbol, as hex: what `patchkit addr --snapshot` decodes into the load table. */
+type Snapshot = Record<string, string>;
+
+/** The bytes of a module entry that the load table reads: the magic and the module record (`dkaddrmap::snapshot`). */
+const ENTRY_HEAD = 56;
+/** The bytes of `dyndsp_info` that the load table reads. */
+const INFO_BYTES = 16;
+/** The bytes of one provider record. */
+const PROVIDER_RECORD = 52;
+
 /**
- * The groups of a window to resolve, each against the load table of its own generation. The running runtime's table is `current`; a replaced
- * runtime's is the last one read while it ran (`tables`, by generation). A replaced runtime with no table (it lived and died inside one window)
- * is `lost`: its hits are counted, never resolved against another generation's table.
+ * The raw memory of the runtime's module tables: the index, the host directory, the DSP ranges, the DSP info, the providers, and the head of each module entry
+ * the index names. It is the read plan of `dkaddrmap::snapshot` (`Loader::reads`, `entry_reads`), and it only reads: decoding is the report's
+ * (`patchkit addr --snapshot`, which the report first checks against patchkit's own list for the ship map).
  */
-export function generationGroups(
-  dump: Dump,
-  tables: ReadonlyMap<number, ModuleLoad[]>,
-  current: ModuleLoad[],
-): { groups: GenerationHits[]; lost: { generations: number; insns: number } } {
-  const groups: GenerationHits[] = [{ loads: current, hits: dump.hits }];
-  const lost = { generations: 0, insns: 0 };
-  for (const g of dump.retired) {
-    const loads = tables.get(g.generation);
-    if (loads) groups.push({ loads, hits: g.hits });
-    else {
-      lost.generations++;
-      lost.insns += g.hits.length;
+async function readTables(session: Session, maps: RuntimeMaps): Promise<Snapshot> {
+  const loader = (
+    JSON.parse(maps.ship) as {
+      key: { loader: { modules: number; dsp?: boolean; providers?: number; rec_ceil?: number } };
     }
+  ).key.loader;
+  const ceil = Math.max(loader.rec_ceil ?? 0, loader.modules);
+  const providers = loader.providers ?? 0;
+  const symbol = (name: string) => {
+    const at = maps.symbols[name];
+    if (at === undefined) throw new Error(`coverage: runtime.maps has no address for ${name}`);
+    return at;
+  };
+  const snapshot: Snapshot = {};
+  let directory = new Uint8Array();
+  const read = async (symbol: string, len: number, at: number) => {
+    const bytes = Buffer.alloc(Math.ceil(len / 4) * 4);
+    for (let i = 0; i < bytes.length; i += 4) bytes.writeUInt32BE(await word(session, at + i), i);
+    if (symbol === HOST_DIR_SYMBOL) directory = bytes;
+    snapshot[symbol] = bytes.subarray(0, len).toString('hex');
+    return bytes;
+  };
+  const index = await read('DKRT_INDEX', 4 * ceil, symbol('DKRT_INDEX'));
+  if (loader.dsp || providers > 0) await read(HOST_DIR_SYMBOL, HOST_DIR_BYTES, symbol(HOST_DIR_SYMBOL));
+  if (loader.dsp) {
+    await read('DKRT_DSP_RANGES', 8 * (ceil + providers), hostAddress(directory, HOST_ID.DSP_RANGES));
+    await read('dyndsp_info', INFO_BYTES, symbol('dyndsp_info'));
   }
-  return { groups, lost };
+  if (providers > 0)
+    await read('DKRT_PROVIDERS', PROVIDER_RECORD * providers, hostAddress(directory, HOST_ID.PROVIDERS));
+  for (let k = 0; k * 4 < index.length; k++) {
+    const entry = index.readUInt32BE(k * 4);
+    if (entry !== 0) await read(`DKRT_ENTRY${k}`, ENTRY_HEAD, entry);
+  }
+  return snapshot;
 }
 
-/** `patchkit addr` takes the addresses as arguments: stay far below the limit of the command line. */
-const CHUNK = 4000;
-
-async function resolveAll(maps: string[], loads: ModuleLoad[], addrs: number[]): Promise<Resolved[]> {
-  const out: Resolved[] = [];
-  for (let i = 0; i < addrs.length; i += CHUNK)
-    out.push(...(await resolveAddresses(maps, loads, addrs.slice(i, i + CHUNK))));
-  return out;
-}
+/** Sorted addresses, delta coded (the first is the address itself): a case runs thousands of them. */
+const encode = (sorted: readonly number[]): number[] => sorted.map((a, i) => a - (sorted[i - 1] ?? 0));
 
 /**
  * Guest coverage of a run (`DIGI_COVERAGE=1`; docs/TESTING.md "Coverage"). The daemon records from boot (`Session.start`), so the hits hold the
  * start-up of the runtime, its services and modules, and survive the reloads of a reusable rig. At each case end (`RigHost.coverage`) this takes
- * the window of the case (`coverage.dump` with reset: the next case records from empty) and writes it as one `dk.profile/1`, series `coverage`: one raw row per
- * function the guest ran (`addr` the function's start, `count` the instructions of it that ran), and the names of the functions per module as an annotation.
+ * the window of the case (`coverage.dump` with reset: the next case records from empty) and writes the raw facts of it: the addresses that ran, per load
+ * generation, with the raw memory of the module tables that was read while that generation ran, and a copy of the image's ship map (`runtime.maps` of the daemon: the map and the addresses of the runtime's own tables). It resolves
+ * nothing and runs no tool: the report (tools/devtools/coverage) turns the facts into modules, functions and lines, so a change to a report never changes
+ * the key of a device test.
  */
 export function coverageRecorder(device: Device) {
   let cases = 0;
-  const tables = new Map<number, ModuleLoad[]>();
+  /** The tables read while each generation ran (at `mark` and at the case ends): a runtime a reload replaced is decoded with them. */
+  const tables = new Map<number, Snapshot[]>();
+  const keep = (generation: number, snapshot: Snapshot) => {
+    const have = tables.get(generation) ?? tables.set(generation, []).get(generation)!;
+    if (!have.some((s) => JSON.stringify(s) === JSON.stringify(snapshot))) have.push(snapshot);
+  };
   return {
-    async endCase(session: Session, plan: RuntimePlan): Promise<void> {
-      const shipMap = shipMapOf(plan);
-      if (!shipMap) throw new Error('coverage: no address map for the image of this plan');
-      const dump = await session.client.coverageDump(true);
-      const startUsed = String(session.loadResult.start_used);
-      const loads = await readLoadTable(session, plan, shipMap);
-      // a replaced runtime is resolved with the table read while it ran: the table is kept by generation, as it is read at each case end
-      const { groups, lost } = generationGroups(dump, tables, loads);
-      tables.set(dump.generation, loads);
-      const modulesOf = (table: typeof loads) =>
-        table.flatMap((l) => {
-          // the map of each loaded pack the test declares (an id with no pack, such as `port`, has none: its hits stay unresolved)
-          try {
-            const file = serviceMapPath(device, l.id.split('/').at(-1)!);
-            return fs.existsSync(file) ? [file] : [];
-          } catch {
-            return [];
-          }
-        });
-      const moduleMaps = [...new Set(groups.flatMap((g) => modulesOf(g.loads)))];
-      const hits = groups.flatMap((g) => g.hits);
-      const byFunction = new Map<string, { module: string; name: string; start: number; insns: number }>();
-      // the instructions that ran, as offsets from the load address of their module (a line table of the module places them); the runtime has none
-      const offsets = new Map<string, Set<number>>();
-      let unresolved = lost.insns;
-      for (const g of groups) {
-        const resolved = g.hits.length ? await resolveAll([shipMap, ...modulesOf(g.loads)], g.loads, g.hits) : [];
-        for (const r of resolved) {
-          if (!r.name || r.sym_addr === null || r.layer !== 'our') {
-            unresolved++;
-            continue;
-          }
-          const load = g.loads.find((l) => r.addr >= l.base && r.addr < l.base + l.size);
-          const module = load?.id ?? RUNTIME_MODULE;
-          if (load) (offsets.get(module) ?? offsets.set(module, new Set()).get(module)!).add(r.addr - load.base);
-          const key = `${module}\0${r.name}`;
-          const have = byFunction.get(key) ?? { module, name: r.name, start: r.sym_addr, insns: 0 };
-          have.insns++;
-          byFunction.set(key, have);
-        }
-      }
-      const hit = new Map<string, string[]>();
-      for (const f of byFunction.values()) (hit.get(f.module) ?? hit.set(f.module, []).get(f.module)!).push(f.name);
-      const test = expect.getState();
-      const part: Part = {
-        clock: {
-          source: 'emu.cf.coverage',
-          unit: 'insn',
-          sampling:
-            'decode cache miss: the first execution of an instruction since the window began; count is the distinct instructions of the function that ran',
-        },
-        raw: [...byFunction.values()].map((f) => ({
-          cpu: 'cf',
-          addr: f.start,
-          count: f.insns,
-          series: COVERAGE_SERIES,
+    /** The table of this moment, for a step that is about to take something out of it (a module unload). */
+    async mark(session: Session): Promise<void> {
+      const maps = await session.client.call<RuntimeMaps>('runtime.maps');
+      keep((await session.client.coverageDump(false)).generation, await readTables(session, maps));
+    },
+    async endCase(session: Session): Promise<void> {
+      const maps = await session.client.call<RuntimeMaps>('runtime.maps');
+      const image = maps.image_sha256;
+      const dump: Dump = await session.client.coverageDump(true);
+      const snapshot = await readTables(session, maps);
+      keep(dump.generation, snapshot);
+      const windows = [
+        { generation: dump.generation, current: true, hits: encode(dump.hits), snapshots: tables.get(dump.generation) },
+        ...dump.retired.map((g) => ({
+          generation: g.generation,
+          current: false,
+          hits: encode(g.hits),
+          snapshots: tables.get(g.generation),
         })),
-        metrics: [
-          { name: 'coverage.instructions', value: hits.length, unit: 'insn' },
-          { name: 'coverage.unresolved', value: unresolved, unit: 'insn' },
-          // a restored boot skips the runtime's init, which would show as never hit: the report flags a window that did not boot cold
-          { name: 'coverage.cold_boot', value: startUsed === 'cold' ? 1 : 0, unit: 'bool' },
-          // generations that lived and died inside one window have no table: the report flags the window
-          { name: 'coverage.lost_generations', value: lost.generations, unit: 'count' },
-        ],
-        loss: [],
-        overhead: [],
-      };
-      const profile = buildProfile({
-        run: {
-          id: `coverage-${device}-${++cases}`,
-          target: device,
-          case_id: test.currentTestName ?? `case-${cases}`,
-          loads: {
-            modules: loads.map((l) => ({
-              id: l.id,
-              base: l.base,
-              size: l.size,
-              fini: l.fini || undefined,
-              dsp_base: l.dspBase,
-            })),
-          },
-        },
-        cf: part,
-        extras: {
-          annotations: [
-            { series: COVERAGE_SERIES, start_used: startUsed },
-            ...[...hit].map(([module, names]) => ({ series: COVERAGE_SERIES, module, hit: names.sort() })),
-            ...[...offsets].map(([module, set]) => ({ series: COVERAGE_SERIES, module, insns: encodeOffsets(set) })),
-          ],
-          metrics: [],
-        },
-      });
+      ];
+      const test = expect.getState();
       const dir = path.join(outDir(), device);
       fs.mkdirSync(dir, { recursive: true });
+      const shipCopy = `ship-${image.slice(0, 8)}.addrmap.json`;
+      if (!fs.existsSync(path.join(dir, shipCopy))) {
+        const tmp = path.join(dir, `${shipCopy}.${process.pid}`);
+        fs.writeFileSync(tmp, maps.ship);
+        fs.renameSync(tmp, path.join(dir, shipCopy));
+      }
+      const name = test.currentTestName ?? `case-${++cases}`;
       const file = path.basename(test.testPath ?? 'run', '.device.test.ts');
-      const name = test.currentTestName ?? `case-${cases}`;
       const slug = `${name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 60)}-${createHash('sha256').update(name).digest('hex').slice(0, 8)}`;
-      fs.writeFileSync(path.join(dir, `${file}.${slug}.profile.json`), JSON.stringify(profile));
-      // the functions of each module, once per device: what "never hit" is measured against
-      const totals = path.join(dir, 'functions.json');
-      const known = fs.existsSync(totals)
-        ? (JSON.parse(fs.readFileSync(totals, 'utf8')) as Record<string, string[]>)
-        : {};
-      for (const [id, names] of functionsByModule(shipMap, moduleMaps)) known[id] = names;
-      const tmp = `${totals}.${process.pid}`;
-      fs.writeFileSync(tmp, JSON.stringify(known));
-      fs.renameSync(tmp, totals);
+      fs.writeFileSync(
+        path.join(dir, `${file}.${slug}.raw.json`),
+        JSON.stringify({
+          schema: RAW_SCHEMA,
+          device,
+          file,
+          test: name,
+          start_used: String(session.loadResult.start_used),
+          image: { syx_sha256: image, ship_map: shipCopy, maps_match: maps.matches },
+          windows,
+        }),
+      );
     },
   };
 }

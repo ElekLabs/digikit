@@ -26,6 +26,11 @@ void dk_sample_pool_err_tail(char *out, int code);
 /* The INFO text for an error code; out holds 32 bytes. */
 void dk_sample_pool_err_info(char *out, int code);
 
+/* The second line of the dialog for a load that ended in an error (out holds 32 bytes; the dialog cuts it to about 25 characters). A pool that is too small for the file
+   says what it needs and what it has: "NEED 3.1M MAX 1.2M" (need_bytes: the file's size, 0 when unknown; free_frames: dk_sample_pool_free, below 0 when unknown, then
+   only "NEED 3.1M"). Another error, or a TOO BIG with no size, gives the INFO text of dk_sample_pool_err_info. */
+void dk_sample_pool_fail_text(char *out, int code, uint32_t need_bytes, int32_t free_frames);
+
 /* A pool row of at most 23 characters: "03 KICK808 S 1.2s". `index` is the pool index as the SMP knob shows it (0 to 15, two digits);
    `current` puts '>' after the number (the entry the SMP value points at). status is sample_pool_status (0 unused, 1 queued, 2 loading,
    3 ready, below 0 an error). name may be "". An unused entry is "03 -". */

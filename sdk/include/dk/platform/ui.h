@@ -97,7 +97,9 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
 
 /* The other dialogs are in <dk/gen/imports.h>:
      int32_t dk_ui_confirm(ui, title, text, done, arg)   YES or NO; done(arg, yes) gets 1 for YES, 0 for NO. title and text: up to 80 characters each.
-     int32_t dk_ui_toast(ui, text)                       a short message on the main screen that goes away by itself.
+     int32_t dk_ui_message(ui, line1, line2)             the stock Message window: two centred lines (cut to about 25 characters) that the user dismisses with
+                                                         YES or NO; no answer. Waits for an open dialog and opens after it (one waits at most).
+     int32_t dk_ui_toast(ui, text)                       a short message on the main screen that goes away by itself (hidden while a menu or dialog is open).
    Rows are added from a fill function. In a list, the row number (from 0, in the order added) is the `row` argument of panel and check;
    dk_ui_menu_select puts the cursor on a row before dk_ui_menu_open, so a list starts on its current choice (dk_ui_menu_open keeps the cursor row;
    a text page opens at its first row). dk_ui_menu_refresh fills again; the selection stays on the same row when it can. dk_ui_menu_add_toggle: ON/OFF,

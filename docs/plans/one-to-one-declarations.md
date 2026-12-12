@@ -72,7 +72,7 @@ It applies rules the repository already has:
 
 | Mechanism | Where | What it gives |
 | --- | --- | --- |
-| Object-gated selection | docs/TESTING.md "Object-gated selection", `tools/nx/object-feeds.mjs` | a file that feeds only committed objects selects nothing when the objects are unchanged beyond provenance |
+| Object-gated selection | docs/TESTING.md "Object-gated selection", `tools/nx/explain.mjs` | a file that feeds only committed objects selects nothing when the objects are unchanged beyond provenance |
 | Object digests | `tools/nx/device-bytes.mjs` | each committed object's SHA-256 without `source_sha256` and `toolchain.cflags`, as a device-test cache key |
 | Image digests per set | `tools/nx/device-images.mjs` | `<device>-<ver> <set> image <sha>` for every patch set |
 | Runtime areas | `tools/nx/runtime-areas.json` | source globs mapped to test projects (boot, store, usb, module-load, live-reload, resident, ...) |
@@ -336,14 +336,13 @@ select broadly after steps 1 to 3.
     (`ports/fw/window.toml`); each is an input only of tests whose import closure holds the reader. The folder stays in keys of records
     that list Python tools in `sources` (`pk_services.py` runs `patchkit port build`) and in full keys. Patchkit-live keys drop it: the
     commands tests run live read only `ports/*.toml`.
-  - `SELECTION_FILES` gets the files it missed (`port-uses`, `port-uses-scan`, `device-tables`, `file-at-ref`, `primary-device`,
-    `selection-record`), and `check-areas` fails when `test-subset.mjs` imports a file that is neither listed nor named as shared.
+  - (Past: `SELECTION_FILES` and its `check-areas` import rule were deleted in 7b PR-B with the confinement rule.)
   - `FAN_OUT_LIMIT` moves to `config/gate.json`.
 - **Status:** 7a is done (#1045). 7b has not started (an S0 spike comes first, then PR-A to PR-D); its items and Em's calls of 2026-12-12 are below.
 - **Policy, decided (Em, 2026-12-10):** device selection keeps "subject tests plus the smoke set, the rest left to the full tier".
   It does not run every test whose key changed. Selection proper targets about 1,100 lines.
 - **7b, after milestone B (B1 to B3 first):**
-  - Delete byte gating (`object-feeds.mjs` and its uses in `gate-context`, `runtime-areas`, `test-subset`: the key answers whether the
+  - Delete byte gating (`object-feeds.mjs`, replaced in 7b PR-B by the explain cut in `explain.mjs`, and its uses in `gate-context`, `runtime-areas`, `test-subset`: the key answers whether the
     bytes changed) and the table-diff code (`device-tables` diffing, the `project.json` record diff).
   - A pack sidecar `<leaf>.surfaces.json` lists the surfaces a pack uses (from its packed import relocations). The selector reads the
     head sidecar after the prebuild; Nx hashes it as a `dependentTasksOutputFiles` input.

@@ -13,7 +13,7 @@
      - YES on a file finishes the flow: every level closes in one step, then done runs, on the page the flow started from;
      - NO goes back one level and changes nothing;
      - LEFT or NO closes the side panel;
-     - an error never opens a dialog: fill's error closes the flow and shows its text as a toast on the page; done is not called;
+     - fill's error closes the flow and shows its text in a message (the list title and the text); done is not called;
      - while busy() says rows change by themselves, the list refreshes on dk_ui_tick.
 
    One chooser exists at a time (statics); a second open reuses it. Its menus are built on the first open, so the title of the first open stays.
@@ -45,10 +45,10 @@ typedef struct dk_chooser_desc {
         void *
             arg); /* optional: 1 while any row changes without a key (a load); the list then refreshes every 250 ms */
     uint32_t root; /* DK_FILES_* root of the browser */
-    /* YES on a file (root-relative path, at most 255 bytes) for `slot`: the module loads it there. Returns the slot for done (>= 0), or a
-       negative error. Required. */
-    int32_t (*fill)(void *arg, int32_t slot, const char *path);
-    /* The text of an error (at most 31 characters) for the toast; optional (the default is "ERROR -n"). */
+    /* YES on a file (root-relative path, at most 255 bytes, `size` bytes as the listing gave it, 0 when unknown) for `slot`: the module loads it
+       there. Returns the slot for done (>= 0), or a negative error. Required. */
+    int32_t (*fill)(void *arg, int32_t slot, const char *path, uint32_t size);
+    /* The text of an error (at most 31 characters) for the message; optional (the default is "ERROR -n"). */
     void (*error_text)(void *arg, int32_t code, char *text);
     /* RIGHT on slot i: add side-panel rows with dk_ui_menu_add_action. Optional. */
     void (*panel)(void *arg, dk_ui_menu *panel, int32_t slot);

@@ -2,17 +2,9 @@ import type { Session } from '@digi/test-support';
 import { word } from '@digi/test-support';
 import { patchkit } from './patchkit.ts';
 import { HOST_DIR_SYMBOL, hostAddress } from '@digi/dk-session';
+import type { ModuleLoad } from './module-load.ts';
+import type { Resolved } from './resolved-address.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
-
-export interface ModuleLoad {
-  id: string;
-  base: number;
-  size: number;
-  /** The address of the module's `fini` function (0: none). */
-  fini: number;
-  /** The software PC where the module's DSP image starts; undefined without a DSP part. */
-  dspBase?: number;
-}
 
 /**
  * The load table of the running emulator. `patchkit addr --format reads` names the symbols to read (the ship map knows the slot count and the
@@ -48,17 +40,6 @@ export async function readLoadTable(session: Session, plan: RuntimePlan, shipMap
     modules: { id: string; base: number; size: number; fini?: number; dsp_base?: number }[];
   };
   return table.modules.map((m) => ({ id: m.id, base: m.base, size: m.size, fini: m.fini ?? 0, dspBase: m.dsp_base }));
-}
-
-export interface Resolved {
-  cpu: string;
-  addr: number;
-  name: string | null;
-  text: string | null;
-  layer: 'our' | 'anchor' | 'fw' | null;
-  sym_addr: number | null;
-  offset: number | null;
-  module: string | null;
 }
 
 /** `patchkit addr`: the names of ColdFire addresses from address map files and a load table. */

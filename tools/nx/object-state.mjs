@@ -1,6 +1,6 @@
 // The committed objects must not change during a gate run (docs/TESTING.md "Object-gated selection"): `objects-check` does not depend on
 // `build-objects`, so a stale object that `build-objects` rewrites while the gate runs would leave the gate green on a dirty tree, and
-// the object-gated selection (object-feeds.mjs) would have compared a stale object. The gate records the state at its start and fails when it differs.
+// the object-gated selection (explain.mjs) would have compared a stale object. The gate records the state at its start and fails when it differs.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

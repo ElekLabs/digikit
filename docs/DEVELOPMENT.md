@@ -422,6 +422,8 @@ The [Pluck test coverage](../packages/sharc-rig-kit/README.md#pluck-test-coverag
 to run for a DSP, control declaration or loader edit.
 
 Usage of the SDK-surface coverage (`patchkit imports`, `patchkit coverage`, `patchkit:sdk-coverage`): [README](../sdk/README.md#sdk-surface-coverage).
+
+Moving a branch that edits `sdk/sdk.toml` onto the declaration folder `sdk/decl/` (`patchkit sdk-split`, removed 2026-12-24): [README](../sdk/README.md#moving-a-branch-that-edits-the-old-sdksdktoml).
 Usage of the module DSP analysis (`wb module analyse`): [packages/dksharc/README.md](../packages/dksharc/README.md#usage).
 Usage of profiles (`wb profile report`, `wb profile record`, the peer CPU frame split `wb profile report --peer-frames` ([INSTRUMENTATION.md](INSTRUMENTATION.md#profiles)), the `dk.profile/1` artifact, `wb profile calibrate`: [Calibration](INSTRUMENTATION.md#calibration-wb-profile-calibrate)): [INSTRUMENTATION.md](INSTRUMENTATION.md#profiles). Calibration runs (`wb profile calibrate run`, the step and profile files of `devices/calibration/`): [INSTRUMENTATION.md](INSTRUMENTATION.md#calibration-runs-wb-profile-calibrate-run).
 
@@ -500,7 +502,7 @@ The desktop app keeps the modules the user imports (`.dkmod` and `.dkm`) in one 
 **A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
 (`Cargo.toml`, `src/lib.rs`, `records.rs`, `slots.rs`, `tests/records.rs`; add `src/dsp/` when the service has DSP parts) and the service file `dks/` (`module.toml` with
 id `core/services/NAME`, `src/lib.rs` with the `service!` call; add `src/hooks.rs` for hook assembler and `src/fw.rs` for firmware calls). It prints the steps that complete it
-(no central edit: the workspace takes the folder (`services/*`), and `patchkit gen` writes the `[[service]]` row in `sdk/sdk.toml`, the record rule and the declarations of its file from the manifest; the record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and `[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`). `mise run module:check -- service/NAME` runs `patchkit service-check services/NAME`
+(no central edit: the workspace takes the folder (`services/*`), and `patchkit gen` writes the `[[service]]` row in `sdk/decl`, the record rule and the declarations of its file from the manifest; the record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and `[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`). `mise run module:check -- service/NAME` runs `patchkit service-check services/NAME`
 (the layout of both crates, the id and the role; the `[[hook]]` entries equal to the `service!` hooks per device; assembler only in `dks/src/hooks.rs`; firmware names only under `dks/`;
 at most one exported symbol, `dk_module`; no row anchor of `ports/fw` (a `[[data]]` found by the words of a table row) that lists another service in `users`; the kinds argument of the `service!` call equal to `KINDS_NAME`, the list `patchkit gen` writes from the `[[service.record]]` entries of the service's `module.toml`), then the crate's
 `rust-tests`. Example, run in the repository root:
@@ -513,7 +515,7 @@ services/fx: ok
 
 Log levels: `mise run dk:log -- --port Digitakt level` prints them, `level debug` sets the default, `level --module NAME=trace` sets one module (`NAME=default` clears it), `follow --level L --module NAME` filters the display. Levels are not stored on the card.
 
-After a change to `devices/*.toml` or `sdk/sdk.toml`, run `mise run gen:modules` (`-- --check` lists stale generated files).
+After a change to `devices/*.toml` or `sdk/decl`, run `mise run gen:modules` (`-- --check` lists stale generated files).
 
 Each task takes `-- --help`.
 
@@ -539,7 +541,7 @@ A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a
 
 ## Runtime interface contract
 
-`mise run runtime-abi:check -- --base origin/main` classifies how the runtime's interface to modules and services (`sdk/sdk.toml`, `runtime/core/abi.toml`) changed since a ref: `none`, `additive` or `breaking`, with a reason per declaration. Details: [packages/runtime-abi/README.md](../packages/runtime-abi/README.md).
+`mise run runtime-abi:check -- --base origin/main` classifies how the runtime's interface to modules and services (`sdk/decl`, `runtime/core/abi.toml`) changed since a ref: `none`, `additive` or `breaking`, with a reason per declaration. Details: [packages/runtime-abi/README.md](../packages/runtime-abi/README.md).
 
 ## Fast iteration: runtime, UI and modules
 

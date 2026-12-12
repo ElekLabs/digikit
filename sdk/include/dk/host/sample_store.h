@@ -22,6 +22,7 @@
      as DK_E_FORMAT: the host takes a chunk only at the offset it has written so far, and the host publishes only when it has all the frames, so no sample with a hole can be published.
    - `clear` empties the entry and gives its space back. The entry is hidden at once and its space is released at the end of the frame, however long a voice of the type plays (a looping voice does not hold it);
      `clear` answers DK_SS_LOADING only until the host answered. Clearing an entry that holds nothing answers DK_OK.
+   - `free` answers the largest run of heap space a reserve could be given now, in mono frames (the same first-fit placement: the free space in total is larger when it is split into holes). It claims nothing. Space of an entry that was just cleared counts once the host has released it (the end of the frame). DK_SS_LOADING until the host answered (call again); a host with no command in flight answers at the next frame.
    - The read rule for voices: A voice that reads sample PCM from its pool table reads `ready` and `token` of its record again before every read of the PCM (once per block at least) and never reads from a base it latched in an earlier block without that check; a record that is not ready, or whose token is not the one the voice started with, ends the voice without a read. The host relies on it: it hides a cleared or replaced entry at once (ready 0, the next epoch's token) and releases or reuses the space without waiting for any voice.
    - A call that waits (reserve, publish, clear) is finished by the repeat with the same arguments, but a caller that stops repeating does not block anything: the host settles its command when the peer answered,
      the mailbox is free for every other call at once, and the call that comes back later (or a clear of the entry) sees the stored answer.
@@ -30,7 +31,7 @@
    - New fields go only at the end of dk_sample_store_v1; `size` says how many bytes the host wrote. A consumer needs the same major and at least the minor it knows.
 
    Layout, with P the size of a pointer (4 on the ColdFire):
-   dk_sample_store_v1: magic 0, major 4, minor 6, size 8, entries 12, flags 14, heap_bytes 16, chunk_frames 20, ctx 24, reserve 24+P, write 24+2P, publish 24+3P, clear 24+4P, size 24+5P. */
+   dk_sample_store_v1: magic 0, major 4, minor 6, size 8, entries 12, flags 14, heap_bytes 16, chunk_frames 20, ctx 24, reserve 24+P, write 24+2P, publish 24+3P, clear 24+4P, free 24+5P, size 24+6P. */
 #ifndef DK_HOST_SAMPLE_STORE_H
 #define DK_HOST_SAMPLE_STORE_H
 
@@ -41,7 +42,7 @@
     "sample_store" /* the name of the info table; its hash is the FNV-1a of these bytes */
 #define DK_SS_MAGIC 0x444b5353u /* 'DKSS' */
 #define DK_SS_MAJOR 1
-#define DK_SS_MINOR 0
+#define DK_SS_MINOR 1
 #define DK_SS_LOADING                                                                              \
     1 /* the status of a call that is not finished (the value of DKRT_LOADING in <dkrt.h>) */
 
@@ -72,6 +73,8 @@ typedef struct dk_sample_store_v1 {
                      uint32_t frame_offset, const int16_t *pcm, uint32_t frames);
     int32_t (*publish)(void *ctx, uint32_t owner, uint32_t index, uint32_t token);
     int32_t (*clear)(void *ctx, uint32_t owner, uint32_t index);
+    int32_t (*free)(void *ctx,
+                    uint32_t *frames_out); /* minor 1: the largest free run, in mono frames */
 } dk_sample_store_v1;
 
 #endif

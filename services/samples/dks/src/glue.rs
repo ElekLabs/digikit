@@ -88,6 +88,15 @@ pub unsafe extern "C" fn dk_sample_pool_set(p: *mut u8, index: u32, path: *const
     pool(|| table::pool_set(&POOL_TABLE, &CORE, client(p), index, path))
 }
 
+/// `dk_sample_pool_free`: the largest free run of the pool in mono frames, `E_BUSY` while the backing has not answered.
+///
+/// # Safety
+/// `p` is a handle `dk_sample_pool_open` gave (the table checks it).
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_sample_pool_free(p: *mut u8) -> i32 {
+    owner(|s| s.free(&CORE, client(p)))
+}
+
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_sample_pool_peaks(
     p: *mut u8,

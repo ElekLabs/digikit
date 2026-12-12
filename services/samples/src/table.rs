@@ -96,7 +96,7 @@ impl PoolTable {
     }
 
     /// The client of a handle if its table is open.
-    fn client(&self, handle: u32) -> Result<usize, i32> {
+    pub(crate) fn client(&self, handle: u32) -> Result<usize, i32> {
         let h = handle as usize;
         if h == 0 || h > POOL_CLIENTS || !self.open[h - 1] {
             return Err(E_NOT_FOUND);

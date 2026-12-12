@@ -13,6 +13,8 @@ export interface Capabilities {
   seal: 'hmac' | 'none';
   sample_pool: 'stock' | 'ddr' | 'none';
   card: 'path-fs' | 'slots' | 'none' | 'unknown';
+  /** `stock`: the stock drive stage runs on every voice (the peer's gain stage); `none` when absent. */
+  stock_drive: 'stock' | 'none';
 }
 
 /** `[container]`: section ids by role; roles a device lacks are absent. */
@@ -137,7 +139,11 @@ const WORDS = {
   seal: ['hmac', 'none'],
   sample_pool: ['stock', 'ddr', 'none'],
   card: ['path-fs', 'slots', 'none', 'unknown'],
+  stock_drive: ['stock', 'none'],
 } as const;
+
+/** Capability keys a device file may leave out, with the word they read as. */
+const DEFAULT_WORD: Partial<Record<keyof typeof WORDS, string>> = { stock_drive: 'none' };
 
 const SAMPLE_STORAGE = ['stock-rpc', 'digikit', 'stock-slots'] as const;
 const isSampleStorage = (v: unknown): v is SampleStorage =>
@@ -158,7 +164,7 @@ function capabilities(file: string, t: unknown): Capabilities {
   const c = need(file, '[capabilities]', t, isTable);
   const out: Table = {};
   for (const key of Object.keys(WORDS) as (keyof typeof WORDS)[]) {
-    const v = c[key];
+    const v = c[key] ?? DEFAULT_WORD[key];
     if (typeof v !== 'string' || !(WORDS[key] as readonly string[]).includes(v))
       throw new Error(`devices/${file}: [capabilities] ${key} must be one of ${WORDS[key].join(', ')}`);
     out[key] = v;

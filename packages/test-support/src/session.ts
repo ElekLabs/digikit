@@ -285,6 +285,11 @@ export async function runUntilFramesWithProgress(
 
 export class Session {
   readonly options: SessionOptions;
+  /**
+   * Guest coverage (`DIGI_COVERAGE=1`): the rig sets it. A step that destroys what the recorder reads at the case end (a module unload takes the module
+   * out of the load table) calls it first, so the table of that moment is kept too.
+   */
+  coverageMark: (() => Promise<void>) | undefined;
   #daemon: Pick<Daemon, 'client' | 'close'>;
   #events: EmuEvent[] = [];
   #ownedDir: string | null;

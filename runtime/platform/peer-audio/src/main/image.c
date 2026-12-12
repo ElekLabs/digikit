@@ -1,6 +1,7 @@
 #include "../wire.h"
 
-extern const uint8_t peer_audio_entry[], peer_audio_render[], peer_audio_end[];
+extern const uint8_t peer_audio_entry[], peer_audio_render[], peer_audio_end[],
+    peer_audio_stock_render[];
 extern volatile PeerAudioWire *const peer_audio_mailbox;
 extern const struct {
     uint32_t base, entry, stack, stack_operand, render, render_operand, receiver, state, renderers;
@@ -35,6 +36,8 @@ uint32_t dk_peer_image_extend(uint8_t *image, uint32_t length, uint32_t capacity
 
     for (uint32_t i = 0; i < bytes; ++i)
         image[length + i] = peer_audio_entry[i];
+    store_word(image + length + ((uintptr_t)peer_audio_stock_render - (uintptr_t)peer_audio_entry),
+               peer_audio_layout.render);
     store_word(image + stack, peer_audio_layout.renderers);
     store_word(image + render, peer_audio_layout.receiver);
     store_word(image, peer_audio_layout.base + length);

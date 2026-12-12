@@ -21,7 +21,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS } from './gate.mjs';
-import { DEVICE_AFFECTED_TARGETS, explainedTasks } from './test-subset.mjs';
+import { explainedTasks } from './explain.mjs';
+import { DEVICE_AFFECTED_TARGETS } from './test-subset.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -37,7 +38,8 @@ export const samples = (ref, count) =>
       return { sha, base };
     });
 
-/** The sorted plan lines from the gate's explain output and the full task list of `nx affected --explain`. */
+/** The sorted plan lines from the gate's explain output and the full task list of `nx affected --explain`. The `task` lines record what Nx
+ * says before the cut of explain.mjs: they are the ledger's input, not a selection. */
 export const planLines = (gateOutput, affectedTasks) => {
   const lines = new Set(affectedTasks.map((t) => `task ${t}`));
   // the gate runs workspace:lint whatever is affected and prints that line in its plan

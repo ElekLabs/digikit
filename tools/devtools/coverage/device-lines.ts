@@ -2,8 +2,8 @@
 // line table of the module (`patchkit lines`) and on functions by its address map.
 import fs from 'node:fs';
 import path from 'node:path';
-import { isFunction, type MapEntry } from '../../../tests/regression/runtime/coverage-profile.ts';
-import type { CoverageCase } from '../../../tests/regression/runtime/coverage-report.ts';
+import type { CoverageCase } from './profiles.ts';
+import { isFunction, type MapEntry } from './map-entry.ts';
 import { fileCoverage, type Coverage } from './lcov.ts';
 import { hitLines, instrumentedLines, lineAt, type LinesFile, type LineSets } from './line-table.ts';
 
