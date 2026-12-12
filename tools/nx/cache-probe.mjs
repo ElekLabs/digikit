@@ -14,4 +14,4 @@ if (server && token) {
     if (res?.ok) console.log(hash);
     await res?.body?.cancel();
   }
-}
+} else console.error('test:subset: shared remote cache not answering; hits are the local cache only');

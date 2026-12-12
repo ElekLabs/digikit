@@ -734,6 +734,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         },
       );
       const remote = new Set((probe.stdout ?? '').split('\n').filter(Boolean));
+      if (probe.stderr?.trim()) console.log(probe.stderr.trim());
       const status = statusOf(ids, hashes, (h) => local(h) || remote.has(h));
       console.log(cacheLines(status).join('\n'));
       toRun = reruns(status);

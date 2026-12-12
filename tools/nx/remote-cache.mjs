@@ -71,9 +71,11 @@ const readConfig = () => {
   return JSON.parse(readFileSync(configPath, 'utf8'));
 };
 
+// A refused connection fails at once, so the limit only matters for a server that is up: on a loaded host (load 30 and more) it can answer
+// after more than half a second, and a short limit read that as down (the gate explain then reported no remote hit).
 const healthy = async (port) => {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(500) });
+    const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(5000) });
     return res.status === 200;
   } catch {
     return false;
