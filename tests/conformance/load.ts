@@ -21,9 +21,6 @@ export const runtimeModules: readonly RuntimeModule[] = loadRuntimeModules(repoR
   ids: process.env.DIGI_CONFORMANCE_MODULES,
 });
 
-// A module that needs a patched-in core module the `emulator` set does not carry loads on the set that does (its `requires`).
-const PATCH_SET: Record<string, string> = { 'digikit/usb-fast': 'device' };
-
 // Each cell starts its own daemon. Sessions of a worker reuse one cached run dir (fast boot);
 // the store starts empty in every cell.
 export function conformanceSuite(device: Device): void {
@@ -41,7 +38,7 @@ export function conformanceSuite(device: Device): void {
       const artifact = moduleArtifact(device, module.id);
       const runtime = await runtimeRig(device, name, {
         lifecycle: 'fresh',
-        image: { kind: 'daemon', patchSet: PATCH_SET[module.id] },
+        image: { kind: 'daemon', patchSet: module.patchSet },
         dsp: module.dsp ? 'link' : 'zero',
         safety: { policy: 'off' },
       }).runtime();
