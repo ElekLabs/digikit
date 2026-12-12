@@ -40,6 +40,8 @@ export type Command =
   /** Reload, and Cold Boot (`cold`); `why` words the status area's line (a reset says "Reset at"). */
   | { kind: 'reload'; cold: boolean; why?: string }
   | { kind: 'rebuildModules' }
+  /** Rebuild the card's modules the runtime refused as built for another runtime or ABI, install them from the library and restart once. */
+  | { kind: 'updateCardModules' }
   /** The firmware file changed (the file watcher): a workspace that follows it reloads. */
   | { kind: 'sourceChanged' }
   | { kind: 'setRuntime'; on: boolean }

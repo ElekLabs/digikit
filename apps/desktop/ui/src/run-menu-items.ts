@@ -112,11 +112,16 @@ export interface ModulesMenuState {
   platform: Platform;
   /** What the planner says of Rebuild Modules now. */
   rebuild: Explained;
+  /** What the planner says of Update Card Modules now. */
+  updateCard: Explained;
   loaded: readonly { name: string; types: readonly unknown[]; effects: readonly unknown[] }[];
   canEditDefaults: boolean;
 }
 
-export function modulesMenuItems(s: ModulesMenuState, a: { rebuild(): void; defaults(): void }): MenuItem[] {
+export function modulesMenuItems(
+  s: ModulesMenuState,
+  a: { rebuild(): void; updateCard(): void; defaults(): void },
+): MenuItem[] {
   return [
     {
       kind: 'action',
@@ -126,6 +131,14 @@ export function modulesMenuItems(s: ModulesMenuState, a: { rebuild(): void; defa
       disabled: !s.rebuild.enabled,
       detail: s.rebuild.reason,
       run: a.rebuild,
+    },
+    {
+      kind: 'action',
+      id: 'update-card-modules',
+      label: 'Update Card Modules',
+      disabled: !s.updateCard.enabled,
+      detail: s.updateCard.reason,
+      run: a.updateCard,
     },
     ...(s.loaded.length
       ? ([
