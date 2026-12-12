@@ -34,7 +34,7 @@ runtimeTests(
   async (runtime) => {
     const { session, dk } = runtime;
     const SHOT_PATH = moduleStorePath(session.options.device, 'digikit/shot');
-    const artifacts = liveArtifacts(session, 'shot-live-dt2');
+    const artifacts = liveArtifacts(session, 'shot-pool-unload');
     const api = trackApi(runtime);
     await installWithDebug(runtime, 'digikit/shot', 'test/track-select', 'test/stock-pool');
     const start = await dk.capacity();

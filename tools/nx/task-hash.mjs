@@ -30,7 +30,9 @@ if (args[0] === '--diff') {
     if (fa[k] !== fb[k]) console.log(`${fa[k] === undefined ? '+' : fb[k] === undefined ? '-' : '~'} ${k}`);
   process.exit(0);
 }
-const task = args[0];
+// `--tasks A,B,...`: the keys of several tasks in one graph, as one JSON object `{ task: hash | null }` (the gate explain reads it).
+const many = flag('--tasks')?.split(',');
+const task = many ? many[0] : args[0];
 if (!task || task.startsWith('-')) {
   console.error(
     'usage: node tools/nx/task-hash.mjs project:target [--targets T1,T2 --projects P1,P2] [--exclude-deps] [--details]\n       node tools/nx/task-hash.mjs --diff A.json B.json',
@@ -39,8 +41,9 @@ if (!task || task.startsWith('-')) {
 }
 const at = task.lastIndexOf(':');
 const [project, target] = [task.slice(0, at), task.slice(at + 1)];
-const targets = flag('--targets')?.split(',') ?? [target];
-const projects = flag('--projects')?.split(',') ?? [project];
+const split = (t) => [t.slice(0, t.lastIndexOf(':')), t.slice(t.lastIndexOf(':') + 1)];
+const targets = flag('--targets')?.split(',') ?? (many ? [...new Set(many.map((t) => split(t)[1]))] : [target]);
+const projects = flag('--projects')?.split(',') ?? (many ? [...new Set(many.map((t) => split(t)[0]))] : [project]);
 
 const { createProjectGraphAsync } = require('nx/src/project-graph/project-graph');
 const { createTaskGraph } = require('nx/src/tasks-runner/create-task-graph');
@@ -50,6 +53,16 @@ const { readNxJson } = require('nx/src/config/nx-json');
 const graph = await createProjectGraphAsync();
 const nxJson = readNxJson(root);
 const taskGraph = createTaskGraph(graph, {}, projects, targets, undefined, {}, args.includes('--exclude-deps'));
+if (many) {
+  const hasher = createTaskHasher(graph, nxJson, {});
+  const out = {};
+  for (const id of many) {
+    const n = taskGraph.tasks[id];
+    out[id] = n ? (await hasher.hashTask(n, taskGraph, process.env, root)).value : null;
+  }
+  console.log(JSON.stringify(out));
+  process.exit(0);
+}
 const node = taskGraph.tasks[task];
 if (!node) {
   console.error(`task-hash: ${task} is not in the task graph (${Object.keys(taskGraph.tasks).length} tasks)`);

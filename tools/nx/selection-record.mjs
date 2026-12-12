@@ -11,7 +11,7 @@ export const FILE = 'selection.json';
 // caller named, `devices` a changed device file, `ports` a firmware declaration or port file, `area` a runtime area, `owner` the project
 // owning a changed file, `record` an edit of the test's own file, sources or project.json record, `imports` a changed file in the test's
 // import closure, `hub` a hub file, `smoke` the fixed smoke set, `conformance` an owned module's conformance task, `rotation` the rotating
-// slice of other-device halves, `affected` and `all`: the full tier (Nx affected, every target).
+// slice of other-device halves, `slice` the rolling slice of the full tier, `affected` and `all`: the full tier (Nx affected, every target).
 export const RULES = [
   'named',
   'devices',
@@ -24,6 +24,7 @@ export const RULES = [
   'smoke',
   'conformance',
   'rotation',
+  'slice',
   'affected',
   'all',
 ];
@@ -56,6 +57,7 @@ export const halvesOf = ({ tests, picked, ran, smokeHalves, mapped = [], deviceF
     .map((m) => ({ rule: 'devices', file: m.file, detail: m.project.slice('device '.length) }));
   for (const id of picked.deviceHalves ?? []) add(id, deviceReasons);
   for (const id of picked.conformance ?? []) add(id, [{ rule: 'conformance', detail: id.split(':')[0] }]);
+  for (const id of picked.sliceHalves ?? []) add(id, [{ rule: 'slice', detail: 'rolling slice of the full tier' }]);
   for (const f of picked.fixed ?? []) add(idOf(f), [{ rule: 'affected', detail: f.project }]);
   if (picked.smoke?.length) for (const id of smokeHalves) add(id, picked.smokeWhy);
   const halves = [...reasons].filter(([id]) => ran.has(id)).map(([id, why]) => ({ id, rule: ruleOf(why), why }));

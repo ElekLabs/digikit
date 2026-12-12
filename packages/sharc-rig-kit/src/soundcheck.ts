@@ -355,7 +355,11 @@ async function runFx(module: string, device: Device, c: RigCase, dir: string, o:
       ((step.params_f32 as number[] | undefined) ?? []).forEach((v, j) => rig.setRowWord(0, P0 + j, f2w(v)));
       // `mix` of a step: a float32 word written to the row before the step's first block (the run-time change of the MIX knob)
       if (typeof step.mix === 'number') rig.setRowWord(0, MIX, step.mix);
-      for (let n = 0; n < (step.blocks ?? 1); n++, k++) {
+      // `ramp_f32` of a step: [from, to]; parameter 0 takes a new value each block, from `from` in the first to `to` in the last of the step's blocks
+      const ramp = step.ramp_f32 as [number, number] | undefined;
+      const nb = step.blocks ?? 1;
+      for (let n = 0; n < nb; n++, k++) {
+        if (ramp) rig.setRowWord(0, P0, f2w(ramp[0] + ((ramp[1] - ramp[0]) * n) / Math.max(1, nb - 1)));
         const x = inputBlock(input, k, table, rng);
         const last = k === total - 1;
         const b = await rig.block(x, 'friendly', {}, last ? [[rig.stateAddress(0), checkedWords]] : []);
