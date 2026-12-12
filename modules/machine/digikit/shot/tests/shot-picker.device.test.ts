@@ -9,6 +9,7 @@ import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
+import { viewChange } from '@digi/regression/runtime/panel-waits.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { RATE, selectDynamicMachine, trackApi, wav } from './shot-support.ts';
@@ -55,7 +56,7 @@ runtimeTests(
           return ka - kb || (na < nb ? -1 : na > nb ? 1 : 0);
         });
       const root = await order('');
-      const inFolder = await order(FOLDER);
+      const inFolder = await order(FOLDER); // the file list of KICKS; the last step adds a file and refreshes it
       const folderRow = 1 + root.findIndex((e) => e.name === FOLDER);
       const fileRow = (name: string) => 1 + inFolder.findIndex((e) => e.name === name);
       expect(folderRow).toBeGreaterThan(0);
@@ -197,6 +198,32 @@ runtimeTests(
         expect(after, `${name}: no slot list opened`).not.toBe(list);
         expect(after, `${name}: no slot list opened (cursor on slot 0)`).not.toBe(list0);
       }
+
+      // The largest free run of the pool (`dk_sample_pool_free`, samples 0.8.4): the pool holds two 3 s samples by now and has room for more.
+      const free = await api.free();
+      expect(free, 'the pool reports its largest free run in frames').toBeGreaterThan(3 * RATE);
+
+      // A load that fails after the pick: a file that is no sample is listed and accepted by `dk_sample_pool_set`, which only queues it; the load then ends in
+      // a sticky error and the picker (its flow closed long ago) opens one message, which NO dismisses and which does not come again. The text and the TOO BIG
+      // case are host tests (picker.rs) and the render of the window is `test/ui-demo`; a too-big file would need more bytes than the pool holds.
+      await backend.put(FOLDER, prepareUpload(sample, 'JUNK', Uint8Array.from({ length: 4096 }, (_, i) => (i * 7) & 0xff)));
+      const withJunk = await order(FOLDER);
+      inFolder.splice(0, inFolder.length, ...withJunk);
+      const stackBefore = await runtime.ui.stack();
+      await loadSlot(2, 'JUNK', false);
+      // The message opens when the queued load ends in its error: the stack grows, and the slot's state is the error.
+      await runtime.ui.wait(
+        { view: (now) => now.length > stackBefore.length, withinMs: 30_000, what: 'the load error message is on the view stack' },
+        stackBefore,
+      );
+      expect((await api.status(2)).state, 'slot 2 ends in a load error').toBeLessThan(0);
+      const message = await view();
+      await runtime.ui.tap('NO', { until: viewChange('the message closes on NO') });
+      const closed = await view();
+      expect(message, 'a message was open and NO closed it').not.toBe(closed);
+      // Absence: the sticky error is spent, so the stack does not change again within three seconds of emulated time.
+      await expect(runtime.ui.wait({ view: 'changed', withinMs: 3000, what: 'a message that does not come again' })).rejects.toThrow();
+      expect(await view(), 'the message does not come again').toBe(closed);
 
       for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);
       await session.expectNoFault('SMP click flow');

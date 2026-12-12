@@ -144,6 +144,12 @@ export function trackApi({ dk, clock }: Pick<TestRuntime, 'dk' | 'clock'>, handl
     if (reply.status !== 0) return reply.status;
     return Buffer.from(reply.body).readInt32BE(0);
   }
+  /** `sample_pool_free`: the largest free run of the pool in mono frames, or a negative error code. */
+  async function free(): Promise<number> {
+    const reply = await dk.request(0x3e, Buffer.from([handle, 0x66]));
+    if (reply.status !== 0) return reply.status;
+    return Buffer.from(reply.body).readUInt32BE(0);
+  }
   /** `sample_pool_clear`: 0 or a negative error code. The entry is a hole at once. */
   async function clear(index: number): Promise<number> {
     const reply = await dk.request(0x3e, Buffer.from([handle, 0x63, index]));
@@ -229,7 +235,7 @@ export function trackApi({ dk, clock }: Pick<TestRuntime, 'dk' | 'clock'>, handl
       await waitClock(emulatorClock(session), 30);
     }
   }
-  return { add, clear, select, status, settle, window, windowResult, awaitWindow };
+  return { add, free, clear, select, status, settle, window, windowResult, awaitWindow };
 }
 
 export interface WindowColumn {

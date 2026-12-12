@@ -17,8 +17,10 @@
                       flow: one press, back on the page
      RIGHT on a slot  CLEAR (dk_sample_pool_clear) and INFO; RIGHT on a file in the browser gives SELECT and INFO
      NO               up one folder in the browser, out of the browser at the root back to the slot list; in the list back to the page
-   A load that the runtime refuses (bad path, no pool on this device) closes the flow and shows the error text as a toast on the
-   page; pick is not called. pick is how the machine sets its SMP value: the picker has no way to write a parameter itself. It runs in the
+   A load that the runtime refuses (bad path, no pool on this device) closes the flow and shows the error text in a message (the stock Message window,
+   line 1 "SAMPLES", dismissed with YES or NO); pick is not called. A load that is accepted and fails later (TOO BIG, BAD FORMAT, READ ERROR: the slot's sticky
+   status) shows one message when it ends, whether the list is open or not: line 1 "LOAD FAILED", line 2 the reason, for TOO BIG "NEED 3.1M MAX 1.2M" (the
+   file's size and dk_sample_pool_free). Once for each pick; READY, CLEAR or a new pick of the slot ends the watch without a message. pick is how the machine sets its SMP value: the picker has no way to write a parameter itself. It runs in the
    UI task, after the lists have closed. The picker does nothing when it could not start, or when
    init was not called. The four handles are the module's own: the picker takes no module context.
 

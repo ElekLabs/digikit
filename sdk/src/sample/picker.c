@@ -15,17 +15,25 @@
 static dk_sample_pool *g_pool;
 static dk_ui *g_ui;
 static dk_settings
-    *g_settings;           /* the module's settings: the pool list is kept in them; 0: not kept */
-static int g_full_told;    /* the SETTINGS FULL toast was shown and no put has succeeded since */
+    *g_settings;        /* the module's settings: the pool list is kept in them; 0: not kept */
+static int g_full_told; /* the SETTINGS FULL toast was shown and no put has succeeded since */
+/* The loads of the picks that have not ended (the watch). Bit t is set from the pick of slot t until its load ends: READY or a clear end it silently, an error shows one message
+   and ends it. g_need[t] is the size of the picked file, for the TOO BIG text; g_tries[t] counts the asks of the free run that the backing did not answer yet. The timer
+   runs while a bit is set, whether the list is open or not. */
+static uint32_t g_watch;
+static uint32_t g_need[TRACKS];
+static uint8_t g_tries[TRACKS];
+static int g_watching;
 static dk_ui_menu *g_info; /* the INFO page of a pool entry */
 static int g_info_at;
 static char g_path[DK_CHOOSER_PATH]; /* scratch: a pool path */
 static dk_sample_picker_pick_fn *g_pick;
 static void *g_pick_arg;
 
+static void watch_tick(void *arg);
 static void pool_row(void *arg, int32_t t, int32_t is_current, char *text);
 static int32_t pool_busy(void *arg);
-static int32_t pool_fill(void *arg, int32_t slot, const char *path);
+static int32_t pool_fill(void *arg, int32_t slot, const char *path, uint32_t size);
 static void pool_error(void *arg, int32_t code, char *text);
 static void pool_panel(void *arg, dk_ui_menu *p, int32_t t);
 static void pool_done(void *arg, int32_t slot);
@@ -118,6 +126,74 @@ static const char *entry_path(int t)
     return g_path;
 }
 
+/* ---- the watch of a pick ---- */
+
+#define WATCH_MS 250
+#define WATCH_TRIES 8 /* asks for the free run (2 s) before the message goes without it */
+
+static void watch_stop_timer(void)
+{
+    if (g_watching)
+        dk_ui_tick(g_ui, watch_tick, 0, 0);
+    g_watching = 0;
+}
+
+/* The pick of `slot` (a file of `size` bytes) is loading: its end is watched from now on. A new pick of the slot is a new watch. */
+static void watch_begin(uint32_t slot, uint32_t size)
+{
+    g_watch |= 1u << slot;
+    g_need[slot] = size;
+    g_tries[slot] = 0;
+    if (!g_watching && dk_ui_tick(g_ui, watch_tick, 0, WATCH_MS) == 0)
+        g_watching = 1;
+}
+
+/* The slot no longer needs its message (cleared or replaced by the user). */
+static void watch_end(uint32_t slot)
+{
+    g_watch &= ~(1u << slot);
+    if (!g_watch)
+        watch_stop_timer();
+}
+
+/* One slot whose load has ended in the error `code`: the message "LOAD FAILED" and the reason. A pool that is too small names the free run; the backing may not have
+   answered yet, so the message waits (returns 0) for the next tick up to WATCH_TRIES asks, then goes without it. Returns 1 when the message was shown. */
+static int watch_report(uint32_t slot, int code)
+{
+    char text[DK_UI_TOAST];
+    int32_t room = -1;
+    if (code == DK_SAMPLE_E_TOO_BIG && g_need[slot]) {
+        room = dk_sample_pool_free(g_pool);
+        if (room == DK_SAMPLE_E_BUSY && ++g_tries[slot] < WATCH_TRIES)
+            return 0;
+    }
+    dk_sample_pool_fail_text(text, code, g_need[slot], room);
+    dk_ui_message(g_ui, "LOAD FAILED", text);
+    return 1;
+}
+
+/* The UI tick while a pick is watched: reads the status of the picked slots only, the same status the row tail shows. */
+static void watch_tick(void *arg)
+{
+    uint32_t t;
+    (void)arg;
+    for (t = 0; t < TRACKS; t++) {
+        int32_t st;
+        if (!(g_watch & (1u << t)))
+            continue;
+        st = dk_sample_pool_status(g_pool, t);
+        if (st == DK_SAMPLE_QUEUED || st == DK_SAMPLE_LOADING)
+            continue;
+        if (st < 0 && !watch_report(t, st))
+            continue;
+        g_watch &= ~(1u << t);
+    }
+    if (!g_watch) {
+        dk_ui_tick(g_ui, watch_tick, 0, 0);
+        g_watching = 0;
+    }
+}
+
 /* One entry: "NN NAME S 1.2s", the error text, or "-" for an empty slot. */
 static void pool_row(void *arg, int32_t t, int32_t is_current, char *text)
 {
@@ -144,7 +220,7 @@ static int32_t pool_busy(void *arg)
 }
 
 /* YES on a file: the pool loads it into the slot (a filled slot is replaced). The result is the slot. */
-static int32_t pool_fill(void *arg, int32_t slot, const char *path)
+static int32_t pool_fill(void *arg, int32_t slot, const char *path, uint32_t size)
 {
     int32_t rc;
     (void)arg;
@@ -152,6 +228,7 @@ static int32_t pool_fill(void *arg, int32_t slot, const char *path)
     if (rc < 0)
         return rc;
     entry_keep((uint32_t)slot, path);
+    watch_begin((uint32_t)slot, size);
     return slot;
 }
 
@@ -177,8 +254,10 @@ static void pool_done(void *arg, int32_t slot)
 static void clear_cb(void *arg, int32_t t)
 {
     (void)arg;
-    if (dk_sample_pool_clear(g_pool, (uint32_t)t) >= 0)
+    if (dk_sample_pool_clear(g_pool, (uint32_t)t) >= 0) {
         entry_keep((uint32_t)t, 0);
+        watch_end((uint32_t)t);
+    }
     dk_chooser_refresh();
 }
 
@@ -259,6 +338,8 @@ int32_t dk_sample_picker_init_slots(dk_sample_pool *pool, dk_files *files, dk_ui
     g_ui = 0;
     g_settings = 0;
     g_full_told = 0;
+    g_watch = 0;
+    g_watching = 0;
     if (slots < 1 || slots > TRACKS)
         return DK_E_RANGE;
     pool_desc.count = (int32_t)slots;
@@ -289,6 +370,9 @@ void dk_sample_picker_open_pool(int32_t current, dk_sample_picker_pick_fn *pick,
 
 void dk_sample_picker_fini(void)
 {
+    if (g_ui)
+        watch_stop_timer();
+    g_watch = 0;
     dk_chooser_fini();
     g_pool = 0;
     g_ui = 0;
