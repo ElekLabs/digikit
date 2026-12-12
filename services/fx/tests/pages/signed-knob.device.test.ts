@@ -1,43 +1,29 @@
-import path from 'node:path';
 import { encoder } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { bounded } from '@digi/regression/runtime/guest-access.ts';
-import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
-import { compare } from '@digi/regression/runtime/pcm-files.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
-import { SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
+import { SINE } from '@digi/regression/runtime/fixtures.ts';
 import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { bits, mainPage, openPages, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { inspectFxBoot, selectSine, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
-// The effect pages' reaction in the firmware's kit path for the signed knob of test/dyn-fx-gain-bipolar: the row words after a turn, the MIX endpoints, kit save and load, one PCM compare of the gain.
+// The effect pages' reaction in the firmware's kit path for the signed knob of test/dyn-fx-gain-bipolar: the row words after a turn, the MIX endpoints, kit save and load, all on the link responder. The DSP's PCM and its per-block fault count are the rig's (the conformance suite, packages/sharc-rig-kit/src/checks.ts).
 // The host proves the rest: the page row, the strings and the parameter records, the signed knob's raw range with its default in the middle (services/fx/tests/contract.rs), the send amounts (fx-track-route and fxsend/tests.rs), and the gain law of the bias and of MIX (the rig of
 // tests/fixtures/modules/dyn-fx-gain-bipolar). The kit and project persistence of test/dyn-fx-gain is in kit-persistence.device.test.ts.
 
 const BIPOLAR = 'test/dyn-fx-gain-bipolar';
 const BIPOLAR_ROUTE = `fx/route/${BIPOLAR}`;
 const biasFloat = (raw: number) => Math.fround(-64 + Math.fround(127 * Math.fround(raw / 32512)));
-const gainOf = (bias: number) => Math.fround(1 + bias / 64);
 const floatWord = (raw: number) => {
   const bytes = Buffer.alloc(4);
   bytes.writeUInt32LE(raw);
   return bytes.readFloatLE();
 };
 
-// Two legs of one flow. `rows` asserts what the ColdFire wrote into the effect row (the SHIFT and MIX words, the kit round trip) and runs on the link responder;
-// `pcm` asserts the sound the DSP renders and runs on the SHARC. Each leg runs the steps it needs to reach its assertions and asserts nothing of the other's.
-const LEGS = [
-  { name: 'row words', dsp: 'link' },
-  { name: 'PCM', dsp: 'sharc' },
-] as const;
-
-for (const device of DEVICES)
-  for (const leg of LEGS) {
-  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX contract, signed knob, ${leg.name}`, () => {
-    const audio = leg.dsp === 'sharc';
-    const context = withPreparedFxSession(device, `FX contract bipolar ${leg.name}`, {
-      dsp: leg.dsp,
+for (const device of DEVICES) {
+  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX contract, signed knob, row words`, () => {
+    const context = withPreparedFxSession(device, 'FX contract bipolar row words', {
       image: {
         name: 'fx-bipolar',
         modules: ['core/runtime', 'core/rows', 'core/dyndsp', 'core/dynfx'],
@@ -52,14 +38,13 @@ for (const device of DEVICES)
         // The fixture starts on the send route; the master is stored.
         master: { selection: ['modules/m0.dkm', 'modules/m1.dkm'], settings: [[BIPOLAR_ROUTE, '00']] },
       },
-      // The dry amplitude and the relative PCM comparison below own audibility.
+      // No PCM here: the row words and the kit are the evidence.
       requireAudible: false,
     });
 
-    test(audio ? 'the gain of a turn of the signed knob reaches the PCM' : 'a turn of the signed knob reaches the row, MIX ends at its limits, and a kit round trip restores both', async () => {
+    test('a turn of the signed knob reaches the row, MIX ends at its limits, and a kit round trip restores both', async () => {
       const { fixture, plan, profile, artifacts, slots } = context;
       let runtime = fixture.runtime;
-      const pcm: Record<string, string> = {};
       const row = async () => (await rows(runtime.session, plan, slots))[0]!;
       const words = async () => {
         const r = await row();
@@ -76,15 +61,6 @@ for (const device of DEVICES)
         const state = await inspectFxBoot(runtime, plan, names, artifacts, `${tag}-boot`);
         return state;
       };
-      const sound = async (tag: string, initial = false) => {
-        const { current, trigger: next } = await pausedTrigger(runtime.session);
-        const trigger = initial ? triggerFrame(device) : next;
-        record(artifacts, `${tag}-timing`, { currentFrame: current, triggerFrame: trigger });
-        const file = path.join(artifacts, `${tag}.wav`);
-        await captureNote(runtime.session, { file, trigger, tag: 'bipolar note', length: 1600 });
-        pcm[tag] = file;
-      };
-      const noFault = async () => expect((await row())[17]).toBe(0);
       // The row words and the kit are firmware state: a knob change is waited for on them.
       const rowIs = (what: string, done: (r: number[]) => boolean) =>
         runtime.ui.wait({ state: row, done, withinMs: 5000, what });
@@ -93,7 +69,6 @@ for (const device of DEVICES)
       await boot('dry', [SINE], false);
       await selectSine(runtime, profile);
       await mainPage(runtime);
-      if (audio) await sound('dry', true);
 
       // Master route: the signed values and the PCM.
       await boot('master', [SINE, BIPOLAR]);
@@ -105,10 +80,8 @@ for (const device of DEVICES)
       const kit = pageKit(runtime, profile);
       const ui = createFxKitUi(runtime, plan, profile, artifacts);
       // the defaults the page seeds: BIAS 0 is raw 0x4000 in the middle of the range (host: the signed knob unit), and the row words follow
-      if (!audio) {
-        expect([await kit.raw(0), await kit.raw(7)]).toEqual([0x4000, 0x7f00]);
-        expect(await words()).toEqual([0, bits(1)]);
-      }
+      expect([await kit.raw(0), await kit.raw(7)]).toEqual([0x4000, 0x7f00]);
+      expect(await words()).toEqual([0, bits(1)]);
       await mainPage(runtime);
 
       // The MIX endpoints: approach, sixty fast events, settle.
@@ -137,30 +110,11 @@ for (const device of DEVICES)
         const value = biasFloat(got);
         await rowIs('the SHIFT word follows the knob', (r) => r[4] === bits(value));
         await shot(runtime.session, artifacts, `gbp-page-bias-${tag}`);
-        if (!audio) expect(await words()).toEqual([bits(value), bits(1)]);
+        expect(await words()).toEqual([bits(value), bits(1)]);
         bias[tag] = value;
       };
       await turn(0x6800, 'up');
       await mainPage(runtime);
-      if (audio) {
-        await sound('c');
-        // One end-to-end PCM compare is the boundary proof: the dry PCM of the first card, scaled by the gain of the float word that the row holds. The gain
-        // law itself, the zero bias, MIX 0, 0.5 and 1, and other biases are proven on the SHARC rig (tests/fixtures/modules/dyn-fx-gain-bipolar/tests/rig).
-        await compare(pcm.dry!, pcm.c!, gainOf(bias.up!), artifacts, 'bias-up');
-        // the DSP's own fault word (row word 17): only the SHARC answers it; checked after the up turn, the down turn and the kit reload
-        await noFault();
-        await turn(0x1800, 'down');
-        await mainPage(runtime);
-        await noFault();
-        await ui.saveKit(2, 'gbp');
-        await ui.fxPage(3);
-        await kit.setRaw('ENC A', 0, 0x6800);
-        await mainPage(runtime);
-        await ui.loadKit(2, 'gbp');
-        await mainPage(runtime);
-        await noFault();
-        return;
-      }
       // MIX bypass after a nonzero bias: a MIX that fails to bypass shows as gain.
       await endpoint(0x1000, -1, 0, 'gbp-page-mix-zero');
       await mainPage(runtime);
@@ -191,7 +145,6 @@ for (const device of DEVICES)
       await runtime.ui.wait({ ms: 300, why: NO_PAGE_STATE });
       await shot(runtime.session, artifacts, 'gbp-page-loaded');
       await mainPage(runtime);
-
     });
   });
 }

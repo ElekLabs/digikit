@@ -621,7 +621,6 @@
   "services/fx/tests/contract.rs": 5,
   "services/fx/tests/pages/effect-pages.device.test.ts": 1,
   "services/fx/tests/pages/kit-persistence.device.test.ts": 1,
-  "services/fx/tests/routes/route-persistence.device.test.ts": 4,
   "services/fx/tests/send/send-bus.device.test.ts": 6,
   "services/lfo/dks/module.toml": 4,
   "services/lfo/tests/records.rs": 1,

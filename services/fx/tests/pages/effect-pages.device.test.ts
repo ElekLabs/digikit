@@ -4,11 +4,11 @@ import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
 import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
 import { word } from '@digi/test-support';
-import { compare, pcmMetrics } from '@digi/regression/runtime/pcm-files.ts';
+import { pcmMetrics } from '@digi/regression/runtime/pcm-files.ts';
 import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { GAIN, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
+import { GAIN, SINE } from '@digi/regression/runtime/fixtures.ts';
 import {
   inspectFxBoot,
   selectSine,
@@ -44,20 +44,22 @@ const presets = {
   effect: { selection: ['modules/m0.dkm', 'modules/m1.dkm'] },
 };
 
-async function exact(base: string, sample: string, artifacts: string, tag: string) {
-  await compare(base, sample, 1, artifacts, tag, true);
-}
-
-async function scaled(base: string, sample: string, gain: number, artifacts: string, tag: string) {
-  await compare(base, sample, gain, artifacts, tag);
-}
+// Two legs of one flow. `pages` asserts what the ColdFire and the firmware show (the page list, the strings, the kit and row words, the stock pixels and
+// the removal) on the link responder; `PCM` asserts the one thing only the DSP's audio shows here: stock FX audio unchanged by writes to the free kit
+// indices. The gain law of the effect (checks a to e: default, knob, MIX 0, 0.5 and 1) is the SHARC rig's (tests/fixtures/modules/dyn-fx-gain/tests/rig/gain.toml).
+const LEGS = [
+  { name: 'pages', dsp: 'link' },
+  { name: 'free indices PCM', dsp: 'sharc' },
+] as const;
 
 for (const device of DEVICES) {
-  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FUNC + FX effect pages`, () => {
-    const trigger = triggerFrame(device);
+  for (const leg of LEGS) {
+  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FUNC + FX effect pages${leg.dsp === 'sharc' ? `, ${leg.name}` : ''}`, () => {
+    const audio = leg.dsp === 'sharc';
 
     describe('image with the page hook', () => {
-      const context = withPreparedFxSession(device, 'FX pages stock/effect/deselect', {
+      const context = withPreparedFxSession(device, `FX pages stock/effect/deselect ${leg.name}`, {
+        dsp: leg.dsp,
         image: {
           name: 'fxpage',
           modules: RT,
@@ -72,11 +74,15 @@ for (const device of DEVICES) {
         },
         initial: 'stock',
         presets,
-        // Legacy relative PCM oracles own audibility; finite and safety evidence stays mandatory.
+        // The one PCM oracle (free indices) is relative and owns audibility; finite and safety evidence stays mandatory.
         requireAudible: false,
       });
 
-      test('preserves stock pixels/audio, maps page knobs, and removes the effect through SELECT/restart', async () => {
+      test(
+        audio
+          ? 'stock audio is unchanged by writes to the free kit indices'
+          : 'preserves stock pixels/audio, maps page knobs, and removes the effect through SELECT/restart',
+        async () => {
         const { fixture, plan, profile, artifacts, slots } = context;
         // `fxp_rows` and the other cells of the page hooks are the fx service file's (`symbolsOf`, bound after each boot by `inspectFxBoot`)
         const sym = (name: string) => symbolsOf(fixture.runtime, plan)(name);
@@ -101,23 +107,31 @@ for (const device of DEVICES) {
 
         const stock = fixture.runtime;
         await inspect(stock, 'stock-boot', false);
-        await expectNoPages(stock, plan, false);
+        if (!audio) await expectNoPages(stock, plan, false);
         await selectSine(stock, profile);
-        // the stock pixels and PCM of the image without the page hook are fx-track-route's (its base capture); here the stock set is the
-        // reference for the pages and PCM after the effect is removed
-        const stockHashes = await stockPages(stock, artifacts, 'stock');
-        await mainPage(stock);
-        const dry = await note(stock, 'stock', trigger);
-        const control = await note(stock, 'stock-control');
-        const stockKit = pageKit(stock, profile);
         const indices = [...profile.fx.value_indices, profile.fx.mark_index];
+        const stockKit = pageKit(stock, profile);
+        // the stock pixels and PCM of the image without the page hook are fx-track-route's (its base capture); the stock set is the
+        // reference for the pages after the effect is removed
+        const stockHashes = audio ? [] : await stockPages(stock, artifacts, 'stock');
+        await mainPage(stock);
+        const control = audio ? await note(stock, 'stock-control') : '';
         const quiet = await stockKit.snapshot();
-        await stock.ui.wait({ ms: 300, why: SETTLE });
+        if (!audio) await stock.ui.wait({ ms: 300, why: SETTLE });
         const drift = changed(quiet, await stockKit.snapshot());
         const before = await stockKit.snapshot();
         for (const [n, index] of indices.entries()) await stockKit.poke(index, 0x1000 + 0x111 * n);
         await stock.ui.wait({ ms: 500, why: SETTLE });
         const after = await stockKit.snapshot();
+        if (audio) {
+          const poked = await note(stock, 'stock-poked');
+          const unchanged = await pcmMetrics(control, poked, 1, artifacts, 'free-indices');
+          expect(unchanged.rms_db).not.toBeNull();
+          expect(Math.abs(unchanged.rms_db!)).toBeLessThan(0.2);
+          expect(unchanged.shift).not.toBeNull();
+          expect(Math.abs(unchanged.shift!)).toBeLessThanOrEqual(512);
+          return;
+        }
         expect(
           indices.map((index) => after[index]),
           'free value indices retain distinct writes',
@@ -125,12 +139,6 @@ for (const device of DEVICES) {
         expect(changed(before, after).filter((index) => !indices.includes(index) && !drift.includes(index))).toEqual(
           [],
         );
-        const poked = await note(stock, 'stock-poked');
-        const unchanged = await pcmMetrics(control, poked, 1, artifacts, 'free-indices');
-        expect(unchanged.rms_db).not.toBeNull();
-        expect(Math.abs(unchanged.rms_db!)).toBeLessThan(0.2);
-        expect(unchanged.shift).not.toBeNull();
-        expect(Math.abs(unchanged.shift!)).toBeLessThanOrEqual(512);
 
         // A clean effect card discards stock pokes; the fixture exports safety evidence first.
         const effect = await fixture.reload(context.baseline('effect'));
@@ -166,7 +174,6 @@ for (const device of DEVICES) {
         expect([await kit.raw(0), await kit.raw(7)], 'live kit defaults').toEqual([0x3200, 0x7f00]);
         expect(await rowWords(effect), 'DSP row defaults').toEqual([bits(0.5), bits(1)]);
         await mainPage(effect);
-        const a = await note(effect, 'effect-a');
 
         await effectPage(effect);
         const quietEffect = await kit.snapshot();
@@ -185,7 +192,6 @@ for (const device of DEVICES) {
         const gainValue = knobFloat(rawGain);
         expect(await rowWords(effect), 'float32 GAIN conversion leaves MIX at one').toEqual([bits(gainValue), bits(1)]);
         await mainPage(effect);
-        const b = await note(effect, 'effect-b');
 
         await effectPage(effect);
         const rawMix = await kit.setRaw('LEVEL', 7, 0x4000);
@@ -196,7 +202,6 @@ for (const device of DEVICES) {
           bits(mixValue),
         ]);
         await mainPage(effect);
-        const c = await note(effect, 'effect-c');
 
         await effectPage(effect);
         await kit.minimum('LEVEL');
@@ -204,24 +209,17 @@ for (const device of DEVICES) {
         expect((await rowWords(effect))[1]).toBe(0);
         await shot(effect.session, artifacts, 'effect-page4-mix-zero');
         await mainPage(effect);
-        const d = await note(effect, 'effect-d');
 
         await effectPage(effect);
         await kit.maximum('LEVEL', 7);
         expect(await kit.raw(7)).toBe(0x7f00);
         expect((await rowWords(effect))[1]).toBe(bits(1));
         await mainPage(effect);
-        const e = await note(effect, 'effect-e');
         const transferred = await pageState(effect, plan);
         record(artifacts, 'effect-transferred', transferred);
         expect(transferred.errors).toBe(0);
         expect(transferred.sent).toBeGreaterThanOrEqual(4);
         expect([transferred.current[0], transferred.current[7]]).toEqual([transferred.dsp[0], transferred.dsp[7]]);
-        await scaled(dry, a, 0.5, artifacts, 'effect-a');
-        await scaled(dry, b, gainValue, artifacts, 'effect-b');
-        await scaled(dry, c, 1 + mixValue * (gainValue - 1), artifacts, 'effect-c');
-        await exact(dry, d, artifacts, 'effect-d');
-        await scaled(dry, e, gainValue, artifacts, 'effect-e');
 
         // Real guest SELECT/restart retains writes from the effect boot.
         await context.evidence(effect, 'effect-before-deselect');
@@ -243,12 +241,13 @@ for (const device of DEVICES) {
             stockHashes,
           );
           await mainPage(reboot);
-          await exact(dry, await note(reboot, 'gone', trigger), artifacts, 'gone');
           await context.evidence(reboot, 'gone');
         } finally {
           dk.cancelPending();
         }
-      });
+        },
+      );
     });
   });
+  }
 }

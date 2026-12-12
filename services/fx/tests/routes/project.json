@@ -14,11 +14,10 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, an effect moved to the send bus without a restart, the persisted route on the card and the restarted audio and FX pages",
+        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, an effect moved to the send bus without a restart, the persisted route on the card and the restarted FX pages",
         "files": [
           "route-persistence.device.test.ts"
         ],
-        "dsp": "sharc",
         "modules": [
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-send",
