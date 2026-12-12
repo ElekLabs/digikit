@@ -13,8 +13,15 @@
 // folder of the case must exist at the same place under the NEW folder (same basename), and must be gone from the OLD place when the
 // folder changed (an orphan or a leftover is an error). A pin renamed with its case title is declared `pin OLD_PATH -> NEW_PATH`.
 //
+// A rig case renamed in place (its title is in the key: `<module>.<device>.<slug of the case name>`) is checked with the rig kit's own
+// `rigKey`: the old fingerprint must be gone and the one of the new slug present, or a `pin OLD -> NEW` line says otherwise. Without a
+// fingerprint a rig run does not write one: the case falls back to the exact `sha256` of its TOML case and fails on any bit difference,
+// so an orphaned tolerant pin is a silent loss of its tolerances.
+//
 // Fails (errors non-empty) when: a removed id is neither mapped nor allowed; a target or a covering id is absent from NEW; a mapped
 // case changed devices, dsp or level without the marker naming it; a line names an OLD id that is not removed (stale).
+
+import { rigKey } from '../../packages/sharc-rig-kit/src/fingerprint.ts';
 
 const ATTRS = ['devices', 'dsp', 'level'];
 const MARK = /\s*\[([a-z, |]+) changed\]\s*$/;
@@ -126,8 +133,30 @@ export const applyMap = (oldLedger, newLedger, entries, allow = [], pins = { old
     if (o && n) dirs.set(ownDir(o), ownDir(n));
   }
   let pinsMoved = 0;
+  const slugOf = (name) => rigKey('m', 'd', name).slice('m.d.'.length);
+  const done = new Set();
+  for (const e of concrete) {
+    const was = oldBy.get(e.from);
+    const now = e.to && newBy.get(e.to);
+    if (!was?.file || !now?.file || was.name === now.name || !/\.rig\.test\./.test(was.file)) continue;
+    const from = ownDir(was.file);
+    const to = ownDir(now.file);
+    const oldSlug = slugOf(was.name);
+    for (const pin of pins.old.filter((p) => p.startsWith(`${from}/`) && /\/fingerprint\/[^/]+\.json$/.test(p))) {
+      const base = pin.slice(pin.lastIndexOf('/') + 1, -'.json'.length).split('.');
+      if (base.length !== 3 || !(oldSlug === base[2] || oldSlug.endsWith(`-${base[2]}`))) continue;
+      const newSlug = slugOf(now.name).slice(oldSlug.length - base[2].length);
+      const want =
+        pinMoves.get(pin) ??
+        `${to}${pin.slice(from.length, pin.lastIndexOf('/') + 1)}${base[0]}.${base[1]}.${newSlug}.json`;
+      done.add(pin);
+      if (!newPins.has(want)) errors.push(`rig pin orphaned by the new case name: ${pin} (expected ${want})`);
+      else if (want !== pin && newPins.has(pin)) errors.push(`pin left behind: ${pin} (moved to ${want})`);
+      else if (want !== pin) pinsMoved++;
+    }
+  }
   for (const [from, to] of dirs)
-    for (const pin of pins.old.filter((p) => p.startsWith(`${from}/`))) {
+    for (const pin of pins.old.filter((p) => p.startsWith(`${from}/`) && !done.has(p))) {
       const want = pinMoves.get(pin) ?? `${to}${pin.slice(from.length)}`;
       if (!newPins.has(want)) errors.push(`pin orphaned: ${pin} (expected ${want})`);
       else if (want !== pin && newPins.has(pin)) errors.push(`pin left behind: ${pin} (moved to ${want})`);
