@@ -111,7 +111,7 @@ The brand SVG lives in `packages/workbench-core/ui/brand`: `digikit.svg` in fixe
 directly (without the default `custom-protocol` feature, so the window loads the Vite server instead of a UI built into the
 binary). The app sets its own emulator environment (core libraries from `cores.json`, fast tiers from
 `config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is used when
-`<git common dir>/pgo-profiles/both/<triple>/current.profdata` exists (the shared store of every worktree) (training points it; a stale profile is still used). Plain
+`<git common dir>/pgo-profiles/both/<triple>/current.profdata` exists (the shared store of every worktree) (training points it; a stale profile is still used, with a warning). Plain
 `pnpm --filter @digi/desktop dev` works the same once `cores.json` exists. Vite serves the UI with hot reload, including the
 workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
 
@@ -315,6 +315,7 @@ mise run scenario trig1-taps --wav
 Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). fixed waits in device tests (ratchet, `--write` to lower, `--report`): `node tools/nx/fixed-waits.mjs` ([TESTING.md, "Fixed waits"](TESTING.md#cpu-budget-of-the-gate)); measured minutes per device half of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). what the machine is doing for Nx runs (slots, waiters, locks, other load) and task history across lanes: `mise run status` (live page: `mise run status -- --serve`) `node tools/nx/gate-history.mjs --all-lanes`, and per-test records with `node tools/nx/gate-history.mjs --tests` (slowest, flaky, sharc without DSP use; [TESTING.md, "Per-test records and live task bars"](TESTING.md#per-test-records-and-live-task-bars)), the cache key of one task, without running it: `node tools/nx/task-hash.mjs PROJECT:TARGET` ([TESTING.md, "Nx cache"](TESTING.md#nx-cache)); what selected the device halves of a gate run and what they cost with `node tools/nx/gate-history.mjs --selection` ([TESTING.md, "Selection record and report"](TESTING.md#selection-record-and-report)) ([TESTING.md, "Machine status"](TESTING.md#machine-status)); the cap on concurrent heavy jobs, `DIGI_BENCH_SLOTS` and `benchlock status`: [TESTING.md, "Benchlock slots"](TESTING.md#benchlock-slots); each heavy run's core share (no QoS clamp on macOS): [TESTING.md, "CPU budget of the gate"](TESTING.md#cpu-budget-of-the-gate). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md) (the `test` level runs in CI on a clean runner: [TESTING.md, "Test levels"](TESTING.md#test-levels)); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
 
 ```sh
+dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
 mise run test:changed         # while iterating: level test, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
 mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
@@ -535,6 +536,10 @@ Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools
 
 A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a set under the design root (`sdk/design/sets/<set>/`; `default_set` in `sdk/design/design.toml` picks the default, `--set NAME` another). `mise run glyphs:check` validates every set, `glyphs:sheet` writes a contact sheet PNG and `mise run glyphs` (no arguments) opens a live preview, from the worktree you are in, that reloads when a glyph file changes. Details and the file kinds: [packages/dkglyph/README.md](../packages/dkglyph/README.md). The agent skill `.agents/skills/digikit-glyphs/SKILL.md` has the drawing rules and the loop.
 
+## Runtime interface contract
+
+`mise run runtime-abi:check -- --base origin/main` classifies how the runtime's interface to modules and services (`sdk/sdk.toml`, `runtime/core/abi.toml`) changed since a ref: `none`, `additive` or `breaking`, with a reason per declaration. Details: [packages/runtime-abi/README.md](../packages/runtime-abi/README.md).
+
 ## Fast iteration: runtime, UI and modules
 
 One edit and one look take seconds, not a boot. Iterate on the Digitone II (its boot is about half as long), check the Digitakt II at the end, and finish with the owner's check (`module:check` for a content module, the named Nx device target for a fixture).
@@ -590,6 +595,7 @@ Build times: the Rust runtime 2.3 s, a C object under 1 s. `uv run python -m too
 - Never change section 2 (bootstrap), section 4 (updater) or section 8. patchkit refuses.
 - Recovery is the bootstrap's STARTUP menu (hold FUNC at power-on, then the stock OS over MIDI DIN); it has not been rehearsed.
 - Read `docs/findings/01-container-and-patching.md` before you install anything.
+- Checks that only a real device can prove, per change: [HARDWARE-CHECKS.md](HARDWARE-CHECKS.md).
 
 ## Target-bound and local operations
 

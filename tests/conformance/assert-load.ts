@@ -17,6 +17,17 @@ import { SYSTEM_PACKAGE_STORE_PATH, systemPackageFile } from '@digi/regression/r
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import type { RuntimeModule } from './manifests.ts';
 
+/** The log kinds that mean the runtime failed: a crash, a missing or stopped DSP, a faulted or disabled machine, a bad table. Every phase of a module's life asserts none. */
+export const RUNTIME_FAILURES: ReadonlySet<number> = new Set([
+  LOG_KIND.SAFE,
+  LOG_KIND.DSP_STOPPED,
+  LOG_KIND.CRASH_FOUND,
+  LOG_KIND.DSP_ABSENT,
+  LOG_KIND.MACHINE_FAULT,
+  LOG_KIND.MACHINE_DISABLED,
+  LOG_KIND.TABLE_BAD,
+]);
+
 /** What only the firmware and the card show of a module load: the module's bytes on the real card after the reboot, the DSP loader's completion on the SHARC, the machine's
  * voice row and type, guard counters, the firmware UI reached and no failure event in the log.
  * Owned below the device: the loader's version and runtime-needs fields and the MODULES reply (`assembly_tests.rs`,
@@ -131,17 +142,8 @@ export async function expectModuleLoad(
       log.some((event) => event.kind === LOG_KIND.UI_FIRST),
       'selected module boot reaches the firmware UI',
     ).toBe(true);
-    const failures = new Set<number>([
-      LOG_KIND.SAFE,
-      LOG_KIND.DSP_STOPPED,
-      LOG_KIND.CRASH_FOUND,
-      LOG_KIND.DSP_ABSENT,
-      LOG_KIND.MACHINE_FAULT,
-      LOG_KIND.MACHINE_DISABLED,
-      LOG_KIND.TABLE_BAD,
-    ]);
     expect(
-      log.filter((event) => failures.has(event.kind)),
+      log.filter((event) => RUNTIME_FAILURES.has(event.kind)),
       'no runtime crash, missing DSP or disabled registration',
     ).toEqual([]);
     await session.expectNoFault(`loaded ${module.id}`);

@@ -1,0 +1,68 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/fx-routes-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/services/fx",
+    "core/fx",
+    "core/dynfx",
+    "core/runtime-package",
+    "dkrt-svc-fx"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, an effect moved to the send bus without a restart, the persisted route on the card and the restarted audio and FX pages",
+        "files": [
+          "route-persistence.device.test.ts"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "test/dyn-fx-gain",
+          "test/dyn-fx-gain-send",
+          "test/dyn-fx-gain-sendonly",
+          "test/sine",
+          "core/services/fx",
+          "core/services/machines"
+        ],
+        "aliases": {
+          "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
+        },
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)",
+        "files": [
+          "route-popup.device.test.ts"
+        ],
+        "dsp": "link",
+        "modules": [
+          "test/dyn-fx-gain",
+          "test/dyn-fx-gain-send",
+          "test/dyn-fx-gain-sendonly",
+          "test/sine",
+          "core/services/fx",
+          "core/services/machines"
+        ],
+        "aliases": {
+          "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
+        },
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
+      }
+    ]
+  }
+}

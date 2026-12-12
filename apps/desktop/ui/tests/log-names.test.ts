@@ -142,19 +142,23 @@ const IMAGE = '0123456789abcdef';
 /** The protocol session of an origin: its ring, INFO with the image id, and PEEK of the fake guest (counted). */
 function origin(ring: DkLogEvent[], caps = CAPS) {
   const peeks: number[] = [];
+  const pages = { n: 0 };
   const session: FollowSession = {
     info: async () => ({ caps, image_id: IMAGE, port: 'dt2-1.17' }),
     peek: async (addr, len) => {
       peeks.push(addr);
       return peek(addr, len);
     },
-    logPage: async (from) => [1, 3, ring.filter((e) => e.seq >= from)],
+    logPage: async (from) => {
+      pages.n++;
+      return [1, 3, ring.filter((e) => e.seq >= from)];
+    },
     logConfig: async () => ({ level: 3, modules: [], debug: true }) as never,
     setLogConfig: async () => ({}) as never,
     modules: async () => [{ index: 0, name: 'test/dyn-demo' }],
     fault: async () => null,
   };
-  return { session, peeks };
+  return { session, peeks, pages };
 }
 
 async function follow(
@@ -165,6 +169,9 @@ async function follow(
   const prof = createDkProfLoader(host);
   const entries: LogInput[] = [];
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  // The follower sleeps after each tick: the first sleep after both origins read their log three times is the event "both have followed, named and pushed", so the test's duration does not depend on load.
+  let settled!: () => void;
+  const done = new Promise<void>((r) => (settled = r));
   const dispose = createRoot((dispose) => {
     createLogFollow({
       follow: () => true,
@@ -182,11 +189,14 @@ async function follow(
       },
       push: (inputs) => entries.push(...inputs),
       now: () => 0,
-      sleep: () => wait(2),
+      sleep: () => {
+        if (emulator.pages.n >= 3 && device.pages.n >= 3) settled();
+        return wait(2);
+      },
     });
     return dispose;
   });
-  await wait(80);
+  await done;
   dispose();
   return entries;
 }

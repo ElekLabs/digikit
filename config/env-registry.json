@@ -263,7 +263,7 @@
   },
   "DIGI_EMU_PGO": {
    "owner": "python:tests/emulator",
-   "purpose": "0 turns off PGO in gate and launcher builds (flag)"
+   "purpose": "0 builds without PGO in gate and launcher builds; the one opt-out for a device with PGO and no profile (flag)"
   },
   "DIGI_EMU_PGO_TRAIN": {
    "owner": "python:tests/emulator",
@@ -429,6 +429,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "File path; the emulator appends one line per front-panel UART8 drain and per injected panel button."
   },
+  "DIGI_DIGIKIT_CACHE_MAX_GB": {
+   "owner": "python:tools/patchkit",
+   "purpose": "Size cap in GB on disk of the digikit scenario card cache (cards/*.img); the least recently used cards not used or written in the last 6 h are deleted after a new one is written (default 8, 0 for no cap)."
+  },
   "DIGI_PATCHED_CACHE_MAX_GB": {
    "owner": "python:tools/patchkit",
    "purpose": "Size cap in GB of the patched boot-pair cache; the patchkit harness removes the oldest entries above it (default 30)."
@@ -544,10 +548,6 @@
   "DIGI_REPO_ROOT": {
    "owner": "rust:packages/emulator",
    "purpose": "Repository root that the runtime patcher uses to find the module library."
-  },
-  "DIGI_REQUIRE_PGO": {
-   "owner": "python:tests/emulator",
-   "purpose": "Set to 1 to make a stale or missing PGO profile a fatal error in native_pgo.py."
   },
   "DIGI_REQUIRE_TOOLCHAINS": {
    "owner": "rust:packages/patchkit",

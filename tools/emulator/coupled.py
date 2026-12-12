@@ -242,7 +242,7 @@ def build(device: str = "dn2", image=None, pgo: bool = False) -> pathlib.Path:
         gen = generated(device, image)
         digi_env.check_generated(gen)
         profile, state, message = pgo_profile(device, gen)
-        native_pgo.report_profile(device, state, message, applied=False)
+        native_pgo.report_profile(state, message)
         if profile:
             pgo_target = pgo_dir(gen, device)
             pgo_target.mkdir(parents=True, exist_ok=True)
@@ -281,7 +281,7 @@ def ensure_binary(
         return build(device, image, pgo)
     if pgo:
         profile, state, message = pgo_profile(device, generated(device, image))
-        native_pgo.report_profile(device, state, message, applied=False)
+        native_pgo.report_profile(state, message)
     binary = binary_path(device, image, pgo)
     if not binary.is_file():
         raise SystemExit(f"coupled: no binary at {binary} (drop --no-build)")

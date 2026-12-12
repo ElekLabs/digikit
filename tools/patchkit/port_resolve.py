@@ -111,7 +111,13 @@ import tomllib
 from pathlib import Path
 
 from tools.firmware import config
-from tools.patchkit.port_files import HEADER, PORT_FILE, concern_of
+from tools.patchkit.port_files import (
+    HEADER,
+    PORT_FILE,
+    concern_of,
+    port_dir,
+    write_port,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -1072,17 +1078,6 @@ def render_files(
     return files
 
 
-def write_port(out: Path, files: dict[str, str]) -> None:
-    """Write the files into the folder `out`; a `.toml` of an earlier resolve that is not in `files` is removed."""
-    out.mkdir(parents=True, exist_ok=True)
-    for old in out.rglob("*.toml"):
-        if old.relative_to(out).as_posix() not in files:
-            old.unlink()
-    for rel, text in files.items():
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        (out / rel).write_text(text)
-
-
 def patchkit_bin(root: Path) -> Path:
     """The built patchkit (`pnpm nx:pilot run patchkit:cli`), or the one PATCHKIT_BIN names."""
     p = Path(os.environ.get("PATCHKIT_BIN") or root / "dist" / "patchkit" / "patchkit")
@@ -1418,7 +1413,7 @@ def main() -> int:
         )
         for f in files:
             name, parts = resolve(f, a.root)
-            out = a.out if getattr(a, "out", None) else a.root / "ports" / name
+            out = a.out if getattr(a, "out", None) else port_dir(name, a.root)
             write_port(out, parts)
             print(
                 f"{out}: {sum(t.count('[[anchor]]') for t in parts.values())} anchors"

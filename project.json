@@ -13,6 +13,17 @@
       },
       "description": "Device ids and names outside the allowed places may not grow beyond tools/nx/device-literals.baseline.json (reads every tracked file: not cached, and any tracked-file change selects it in the affected gate; `lint` depends on it)."
     },
+    "test-names": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["{workspaceRoot}/**/*", "{workspaceRoot}/devices/*.toml", { "runtime": "git ls-files" }],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/test-names.mjs",
+        "cwd": "."
+      },
+      "description": "Test file suffixes, device ids in test file names and tests that sit under another owner than their dependencies name may not grow beyond tools/nx/test-names.baseline.json (reads every tracked file: not cached; `lint` depends on it)."
+    },
     "env-registry": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -112,6 +123,8 @@
       "inputs": [
         "{workspaceRoot}/tools/nx/service-versions.mjs",
         "{workspaceRoot}/tools/nx/service-surface.mjs",
+        "{workspaceRoot}/packages/runtime-abi/src/service-surface.ts",
+        "{workspaceRoot}/packages/runtime-abi/src/sdk-toml.ts",
         "{workspaceRoot}/sdk/sdk.toml",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/services/*/dks/surface.toml",
@@ -270,7 +283,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
+      "dependsOn": ["device-literals", "test-names", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
@@ -337,7 +350,7 @@
       "cache": false,
       "inputs": ["{workspaceRoot}/**/*.rs", "{workspaceRoot}/Cargo.toml", "{workspaceRoot}/mise.toml"],
       "options": {
-        "command": "node tools/nx/rust-env.mjs -- cargo fmt --check -p elektron-native-boot -p sharc-peer -p digi-wasm-core -p coldfire -p device-profile -p dt2-firmware-loader -p emmc-card -p periph -p live-audio -p machine -p patchkit -p dkupload -p sharc-rt -p plusdrive-format -p dksample -p sharc-fast-wasm -p sharc-fast-cl -p sharc-native -p sharc-rig -p sharc-gen -p sharc-stats -p bootstrap-emu -p digi-control -p digi-engine -p digi-coupled -p dkmidi -p dkbulk -p dkui-host -p digiemu-desktop -p dkheader -p dkrt-sdk -p dkrt-abi -p dkrt-fit -p dkrt-lifecycle -p dkrt-link -p dkrt-svc-rt -p dkrt-test-support -p dkrt-svc-fx -p dkrt-svc-rows -p dkrt-svc-bitmap -p dkrt-svc-machines -p dkrt-svc-lfo -p dkrt-svc-shortcuts -p dkrt-svc-samples -p dkrt-svc-project -p dkrt-svc-sequencer && node tools/nx/rust-env.mjs -- cargo fmt --check --manifest-path runtime/core/src/rs/Cargo.toml",
+        "command": "node tools/nx/rust-env.mjs -- cargo fmt --check -p elektron-native-boot -p sharc-peer -p digi-wasm-core -p coldfire -p device-profile -p dt2-firmware-loader -p emmc-card -p periph -p live-audio -p machine -p patchkit -p dkupload -p dkports -p sharc-rt -p plusdrive-format -p dksample -p sharc-fast-wasm -p sharc-fast-cl -p sharc-native -p sharc-rig -p sharc-gen -p sharc-stats -p bootstrap-emu -p digi-control -p digi-engine -p digi-coupled -p dkmidi -p dkbulk -p dkui-host -p digiemu-desktop -p dkheader -p dkrt-sdk -p dkrt-abi -p dkrt-fit -p dkrt-lifecycle -p dkrt-link -p dkrt-svc-rt -p dkrt-test-support -p dkrt-svc-fx -p dkrt-svc-rows -p dkrt-svc-bitmap -p dkrt-svc-machines -p dkrt-svc-lfo -p dkrt-svc-shortcuts -p dkrt-svc-samples -p dkrt-svc-project -p dkrt-svc-sequencer && node tools/nx/rust-env.mjs -- cargo fmt --check --manifest-path runtime/core/src/rs/Cargo.toml",
         "cwd": "."
       },
       "description": "Workspace crates except dkfw, whose crate root is generated, plus the runtime crate in runtime/core/src/rs."

@@ -25,7 +25,8 @@ ORIG="${MISE_ORIGINAL_CWD:-$PWD}"
 cd "$MISE_PROJECT_ROOT"
 VARIANT=cfprof
 TARGET=""
-PROFDATA="${DIGI_PGO_PROFILE_STORE:-$(git rev-parse --path-format=absolute --git-common-dir)/pgo-profiles}/both/aarch64-apple-darwin/current.profdata"
+P="${DIGI_PGO_PROFILE_STORE:-$(git rev-parse --path-format=absolute --git-common-dir)/pgo-profiles}/both/aarch64-apple-darwin/current.profdata"
+PROFDATA="$(realpath "$P" 2>/dev/null || echo "$P")"
 if [ "$(uname -sm)" = "Darwin arm64" ] && [ -e "$PROFDATA" ]; then
   export RUSTFLAGS="-Cprofile-use=$PROFDATA -Cllvm-args=-no-pgo-warn-mismatch"
   VARIANT=pgo-use-both
@@ -222,6 +223,10 @@ description = "Write a glyph contact sheet PNG (default out/glyphs/<set>.png)"
 ["glyphs:json"]
 run = "node packages/dkglyph/cli/glyphs.mjs json"
 description = "Print the built glyph set as JSON"
+
+["runtime-abi:check"]
+run = "node packages/runtime-abi/cli/runtime-abi.mjs check"
+description = "Class of the runtime's interface change: none, additive or breaking (mise run runtime-abi:check -- --base REF [--head REF]; packages/runtime-abi/README.md)"
 
 # --- scenarios (tests/scenarios/README.md) ---
 

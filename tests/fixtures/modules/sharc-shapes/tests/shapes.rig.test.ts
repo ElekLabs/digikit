@@ -126,6 +126,17 @@ const MODELS: Record<string, () => number> = {
     }
     return f(f(a + b) + c);
   },
+  // a short-word cell adding 7, 96 times, below 2^16
+  abss: () => 96 * 7,
+  absw: () => {
+    let [d, e, g] = [1, 3, 0];
+    for (let k = 0; k < 96; k++) {
+      d = (d + e) >>> 0;
+      e = (e ^ d) >>> 0;
+      g = (g + e) >>> 0;
+    }
+    return (g & 0xfff) + 1;
+  },
 };
 
 function branchLoop(): number {

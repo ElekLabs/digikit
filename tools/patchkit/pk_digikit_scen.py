@@ -64,6 +64,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 
 from tools import python_env  # noqa: E402
+from tools.devtools import size_cap  # noqa: E402
 from tools.patchkit import pk_device  # noqa: E402
 from tools.patchkit import pk_dkrt_boot as B  # noqa: E402
 from tools.patchkit import pk_dkrt_machine as M  # noqa: E402
@@ -81,28 +82,25 @@ CACHE = (
 # every device with a module store and its newest image that has a port (`port = true` in the device file)
 QUICK_IMAGES = {d: pk_device.port_images(d)[-1] for d in pk_device.dsp_devices()}
 RT = B.RT
-CACHE_LIMIT = 20 * 2**30  # bytes on disk the card cache may hold
+CARD_CACHE_MAX_GB = (
+    8  # DIGI_DIGIKIT_CACHE_MAX_GB: bytes on disk the card cache may hold (0: no cap)
+)
+CARD_CACHE_GRACE_S = 6 * 3600  # a card used or written in this time is never evicted
 
 
 def card_used(card: Path, written: bool) -> None:
     """Mark a cached card as used now (its mtime orders the eviction); after a new card, delete the least recently used ones
-    while the cache holds more than CACHE_LIMIT bytes on disk (the cards are sparse). The new card stays."""
+    while the cache holds more than the cap on disk (the cards are sparse). The new card stays."""
     with contextlib.suppress(OSError):
         os.utime(card)
-    if not written:
-        return
-    entries = []
-    for f in (CACHE / "cards").glob("*.img"):
-        with contextlib.suppress(OSError):  # a card another process deleted
-            st = f.stat()
-            entries.append((st.st_mtime, st.st_blocks * 512, f))
-    total = sum(e[1] for e in entries)
-    for _, size, f in sorted(entries):
-        if total <= CACHE_LIMIT:
-            break
-        if f != card:
-            f.unlink(missing_ok=True)
-            total -= size
+    if written:
+        size_cap.evict(
+            CACHE / "cards",
+            size_cap.cap_bytes("DIGI_DIGIKIT_CACHE_MAX_GB", CARD_CACHE_MAX_GB),
+            grace_s=CARD_CACHE_GRACE_S,
+            keep=frozenset({card}),
+            pattern="*.img",
+        )
 
 
 # emulated ms a rig runs after its boot before the scenario looks: the first UI-loop passes (a module's DSP part is waited for by

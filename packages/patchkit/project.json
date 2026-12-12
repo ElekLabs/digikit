@@ -135,6 +135,26 @@
         "cwd": "."
       }
     },
+    "port-verify": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "Gate command (boots nothing, resolves nothing): `patchkit port verify` hashes the bytes at every anchor of each committed port in the stock image it belongs to and compares them with the port's sha256 (the check `apply` makes for the anchors a patch uses), listing every difference; a port with no image fails. Needs the stock images (firmware/ or DIGI_FIRMWARE_DIR), so it is in no level and not in `changed`: it runs in the merge gate. Keyed on the ports, the patchkit binary and the images.",
+      "inputs": [
+        "{workspaceRoot}/ports/*-*/**/*.toml",
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        { "runtime": "node tools/nx/firmware-hash.mjs --stock" },
+        { "env": "DIGI_FIRMWARE_DIR" },
+        { "externalDependencies": [] }
+      ],
+      "dependsOn": ["cli"],
+      "outputs": [],
+      "options": {
+        "command": "dist/patchkit/patchkit --root . port verify ${DIGI_FIRMWARE_DIR:-firmware}/*.syx",
+        "cwd": "."
+      }
+    },
     "ports": {
       "executor": "nx:run-commands",
       "cache": true,

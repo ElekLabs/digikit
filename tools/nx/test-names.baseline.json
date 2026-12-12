@@ -1,0 +1,39 @@
+{
+  "suffix": {
+    "modules/machine/digikit/shot/tests/peer-voice-host.pack.test.ts": 1
+  },
+  "device-id": {
+    "modules/machine/digikit/shot/tests/shot-dn2-audio.device.test.ts": 1,
+    "modules/machine/digikit/shot/tests/shot-dn2-link.device.test.ts": 1,
+    "modules/machine/digikit/shot/tests/shot-dn2-pool.device.test.ts": 1,
+    "modules/machine/digikit/shot/tests/shot-dn2-supersede.device.test.ts": 1,
+    "modules/machine/digikit/shot/tests/shot-dt2.device.test.ts": 1,
+    "modules/machine/digikit/shot/tests/shot-live-dt2.device.test.ts": 1,
+    "modules/machine/digikit/shot/tests/voice-syntakt.hostc.test.ts": 1,
+    "packages/workbench-core/tests/dt2-stock-delay.test.ts": 1,
+    "packages/workbench-core/tests/dt2-stock-sample-reader.test.ts": 1,
+    "packages/workbench-core/tests/project-flow-syntakt.test.ts": 1,
+    "runtime/core/tests/diag/fault-trace-dt2.device.test.ts": 1,
+    "runtime/core/tests/machines/machine-rows-dn2.device.test.ts": 1,
+    "runtime/core/tests/machines/machine-rows-dt2.device.test.ts": 1,
+    "runtime/core/tests/machines/src-page-dt2.device.test.ts": 1,
+    "runtime/platform/dsp-voice/tests/dsp-guard-dn2.rig.test.ts": 1,
+    "runtime/platform/dsp-voice/tests/dsp-voice-dn2.rig.test.ts": 1,
+    "runtime/platform/sample-pool/tests/pool-dn2.test.ts": 1,
+    "runtime/platform/sample-pool/tests/sample-pool-dsp-dn2.rig.test.ts": 1,
+    "tests/conformance/load-dn2.device.test.ts": 1,
+    "tests/conformance/load-dt2.device.test.ts": 1,
+    "tests/regression/scenarios/dn2-sendfx.test.ts": 1,
+    "tests/regression/scenarios/dn2-trackfx.test.ts": 1,
+    "tests/regression/scenarios/dt2-fx.test.ts": 1
+  },
+  "owner": {
+    "runtime/core/tests": 1,
+    "runtime/core/tests/capacity": 1,
+    "runtime/core/tests/capacity/inferred": 1,
+    "runtime/core/tests/lfo": 1,
+    "runtime/core/tests/live-services": 1,
+    "runtime/core/tests/machines": 1,
+    "runtime/core/tests/refusal": 1
+  }
+}

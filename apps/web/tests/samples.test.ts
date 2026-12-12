@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { DkError, DkSession, fileHashHex, poolHash } from '@digi/dk-session';
 import type { Prepared } from '@digi/dk-session/dksample';
-import { VERIFY_PIECE, openSamples, type SamplesOptions } from '@digi/dk-session/samples';
-import { test } from 'vitest';
+import { openSamples, type SamplesOptions } from '@digi/dk-session/samples';
+import { afterEach, beforeEach, test, vi } from 'vitest';
 import { FakeDrive, hashOf } from './support/fakedrive.ts';
 
 const sha = fileHashHex;
@@ -75,6 +75,14 @@ const prepared = (name: string, n: number, salt?: number): Prepared => {
   stored.set(b);
   return { name, bytes: b, stored, kind: 'converted' } as Prepared;
 };
+
+// DkSession ends a request by `Date.now()` against its 50 ms deadline. The clock stands still here (only Date is faked), so a slow host cannot pass the deadline; the fake drive answers or returns null at once, so nothing waits on the clock.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** One session that serves both backends and records which side was used. */
 const session = ({ store = new FakeStore() } = {}) => {
@@ -262,15 +270,16 @@ test('digikit: a store above 4 GiB reports its free space in bytes (KiB from CAP
 
 test('digikit: a large file is verified in ranges and reports where the first one differs', async () => {
   const { s, store } = session();
-  const dev = openSamples('digikit', { session: s });
-  const f = prepared('long', 2.5 * VERIFY_PIECE, 5);
+  const PIECE = 1024; // a small piece: the ranges are the same, the bytes hashed are not
+  const dev = openSamples('digikit', { session: s, verifyPiece: PIECE });
+  const f = prepared('long', 2.5 * PIECE, 5);
   await dev.put('', f);
   const ok = await dev.verify('', f);
   assert.equal(ok.ok, true);
   assert.equal(store.calls.filter((c) => c.startsWith('verify samples/long ')).length, 3);
-  store.corrupt = ['samples/long', 2 * VERIFY_PIECE + 5];
+  store.corrupt = ['samples/long', 2 * PIECE + 5];
   const bad = await dev.verify('', f);
-  assert.deepEqual([bad.ok, bad.mismatchAt], [false, 2 * VERIFY_PIECE]);
+  assert.deepEqual([bad.ok, bad.mismatchAt], [false, 2 * PIECE]);
   assert.notEqual(bad.device, bad.host);
   // a file of another size fails even when the range sent matches
   store.corrupt = null;

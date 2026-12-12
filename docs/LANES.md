@@ -107,7 +107,41 @@ described in [TESTING.md](TESTING.md#commands); with `-- --runs-days N` it also 
 dated run directories (`YYYYMMDD-...`, one or two levels below `out/runs` and
 `out/native/runs`) not modified for N days, and `-- --yes` deletes them. The
 age option is off by default and a directory a running `digi-emud` or node
-process uses is skipped.
+process uses is skipped. With `--runs-days N` the pass also lists the undated
+tool output of `out/runs/patchkit`: `run-devreload-*` directories and `cells/*` files not modified for N days,
+and the dead-process directories of `out/runs/.cache/images/<pid>` (process
+gone, a day old; the current process's own is never listed). `samples/` is read
+back by tests and stays. `lane.sh --prune` runs
+`clean_runs --runs-days 14 --yes` at its end (`--dry-run` omits `--yes`; not
+with `--only`).
+
+The caches of the patchkit harness have caps, kept by `tools/devtools/size_cap.py`
+(least recently used first by newest mtime, entries newer than a grace period
+stay):
+
+| Store | Variable | Default | Grace |
+| --- | --- | --- | --- |
+| `out/cache/digikit/cards/*.img` (`DIGIKIT_CACHE`) | `DIGI_DIGIKIT_CACHE_MAX_GB` | 8 | 6 h, and the card just written |
+| `out/runs/.cache/patched/<key>` | `DIGI_PATCHED_CACHE_MAX_GB` | 30 | 2 h |
+
+`0` turns a cap off; a value that is not a number prints one warning on stderr
+and the default applies. Sizes count allocated blocks (`st_blocks`; the patched
+cache counts file sizes, as before), so an APFS clone counts at its full size
+and a cap may evict more than the space really held. The digikit cards are
+capped after a new card is written; the patched cache once per harness process.
+
+The age rule is the guarantee of `clean_runs`: an entry (a dated run directory,
+`run-devreload-*`, a `cells/*` file, a temp `digi-*` directory, a dead-pid image
+directory) is deleted only when the newest mtime anywhere inside it, files and
+directories, links not followed, is older than the limit. The scan of running
+`digi-emud`, node and python processes (command line and working directory,
+resolved through symlinks, a relative token against the process's own working
+directory; with an unknown one only absolute tokens count) is best effort on top:
+a match skips the entry, `lsof` gaps are tolerated, and `--yes` refuses (exit 2)
+only when `ps` lists nothing, not even the process itself. The remaining risk is
+a process that holds a run directory without changing anything in it for the whole
+limit. `lane.sh --prune` shows a refusal or failure of this pass as a warning in
+its summary and goes on.
 
 The patched-image snapshot store (`out/native/run/patched`, or
 `DIGI_SNAPSHOT_DIR`) has a size cap: the daemon marks an entry used when it

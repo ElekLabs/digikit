@@ -3,8 +3,13 @@
 import os
 import time
 
+import pytest
+
 from tools.devtools import clean_runs
+from tools.devtools import newest_mtime as newest_mtime_module
 from tools.devtools.clean_runs import Proc
+
+ME = Proc(os.getpid(), 1, 1, "python -m tools.devtools.clean_runs")
 
 
 def make(root, name, age_h):
@@ -12,6 +17,7 @@ def make(root, name, age_h):
     d.mkdir()
     (d / "file").write_bytes(b"x")
     t = time.time() - age_h * 3600
+    os.utime(d / "file", (t, t))
     os.utime(d, (t, t))
     return d
 
@@ -47,7 +53,7 @@ def test_symlink_out_of_temp_is_refused(tmp_path):
 
 def test_main_dry_run_keeps_and_yes_deletes(tmp_path, monkeypatch, capsys):
     old = make(tmp_path, "digi-session-a", 30)
-    monkeypatch.setattr(clean_runs, "list_procs", lambda: [])
+    monkeypatch.setattr(clean_runs, "list_procs", lambda: [ME])
     assert clean_runs.main(["--root", str(tmp_path)]) == 0
     assert old.exists() and "would remove" in capsys.readouterr().out
     assert clean_runs.main(["--root", str(tmp_path), "--yes"]) == 0
@@ -72,3 +78,121 @@ def test_dated_run_dirs_by_age_at_depth_one_or_two(tmp_path):
     found = clean_runs.dated_run_dirs(tmp_path, 14, [])
     assert found == sorted([old_top.resolve(), old_nested.resolve()])
     assert clean_runs.dated_run_dirs(tmp_path / "missing", 14, []) == []
+
+
+def test_patchkit_output_age_and_in_use(tmp_path):
+    store = tmp_path
+    now = time.time()
+    old = 20 * 86400
+
+    def age(path, secs):
+        os.utime(path, (now - secs, now - secs))
+
+    stale = store / "run-devreload-x-a"
+    live = store / "run-devreload-x-b"
+    fresh = store / "run-devreload-x-c"
+    busy = store / "run-devreload-x-d"
+    for d in (stale, live, fresh, busy):
+        d.mkdir()
+        (d / "x").write_bytes(b"x")
+    (live / "x").write_bytes(b"y")  # a recent write inside keeps the directory
+    for d in (stale, live, busy):
+        age(d, old)
+    age(stale / "x", old)
+    age(busy / "x", old)
+    age(live / "x", 3600)
+    (store / "cells").mkdir()
+    (store / "samples").mkdir()
+    for f, secs in (
+        ("cells/old.log", old),
+        ("cells/new.log", 3600),
+        ("samples/old.wav", old),
+    ):
+        (store / f).write_bytes(b"x")
+        age(store / f, secs)
+    procs = [Proc(5, 1, 100, f"digi-emud --dir {busy}")]
+    got = clean_runs.patchkit_output(store, 14, procs, now=now)
+    assert got == [stale, store / "cells" / "old.log"]
+
+
+def test_uses_resolves_symlinked_paths(tmp_path):
+    real = tmp_path / "shared" / "runs" / "20260101-x"
+    real.mkdir(parents=True)
+    (tmp_path / "lane").mkdir()
+    (tmp_path / "lane" / "out").symlink_to(tmp_path / "shared")
+    via_lane = tmp_path / "lane" / "out" / "runs" / "20260101-x"
+    other = tmp_path / "shared" / "runs" / "20260101-y"
+    other.mkdir()
+    assert clean_runs.uses(real, f"python -m tool --dir={via_lane}/sub", "")
+    assert clean_runs.uses(real, "python -m tool", str(via_lane))
+    assert not clean_runs.uses(real, f"python {other}", str(other))
+    procs = [Proc(7, 1, 10, f"/venv/bin/python run.py {via_lane}")]
+    assert clean_runs.in_use(real, procs)
+    assert not clean_runs.in_use(other, procs)
+
+
+def test_relative_arg_resolves_against_the_process_cwd(tmp_path, monkeypatch):
+    real_out = tmp_path / "real-out"
+    run = real_out / "runs" / "patchkit" / "run-devreload-x"
+    run.mkdir(parents=True)
+    other = real_out / "runs" / "patchkit" / "run-devreload-y"
+    other.mkdir()
+    lane = tmp_path / "lane"
+    lane.mkdir()
+    (lane / "out").symlink_to(real_out, target_is_directory=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    args = "node x.js --dir=out/runs/patchkit/run-devreload-x"
+    assert clean_runs.uses(run, args, str(lane))
+    assert not clean_runs.uses(other, args, str(lane))
+
+    # unknown cwd: the relative token is not resolved against our own cwd
+    (elsewhere / "out").symlink_to(real_out, target_is_directory=True)
+    assert not clean_runs.uses(run, args, "")
+
+
+def test_yes_refuses_when_ps_is_empty(tmp_path, monkeypatch, capsys):
+    old = make(tmp_path, "digi-session-a", 30)
+    monkeypatch.setattr(clean_runs, "list_procs", lambda: [])
+    assert clean_runs.main(["--root", str(tmp_path), "--yes"]) == 2
+    assert old.exists() and "refusing" in capsys.readouterr().err
+    assert clean_runs.main(["--root", str(tmp_path)]) == 0  # a dry run still lists
+    assert old.exists()
+
+
+def test_unsure_age_raises_and_the_entry_is_kept(tmp_path, monkeypatch):
+    old = make(tmp_path, "digi-session-a", 30)
+    real_lstat = os.lstat
+
+    def lstat(p, *a, **k):
+        if os.path.basename(p) == "file":
+            raise FileNotFoundError(p)
+        return real_lstat(p, *a, **k)
+
+    monkeypatch.setattr(newest_mtime_module.os, "lstat", lstat)
+    with pytest.raises(OSError):
+        newest_mtime_module.newest_mtime(old)
+    monkeypatch.undo()
+
+    def unsure(path):
+        raise OSError("vanished")
+
+    monkeypatch.setattr(clean_runs, "newest_mtime", unsure)
+    assert clean_runs.candidates(tmp_path, 24, []) == []
+
+
+def test_entry_with_recent_nested_file_is_kept_and_all_old_is_selected(tmp_path):
+    old = 30 * 24 * 3600
+    now = time.time()
+    store = tmp_path / "runs"
+    (store / "20260101-a" / "sub").mkdir(parents=True)
+    (store / "20260101-b" / "sub").mkdir(parents=True)
+    for name, nested_age in (("20260101-a", 60), ("20260101-b", old)):
+        d = store / name
+        (d / "sub" / "f").write_bytes(b"x")
+        for p in (d / "sub" / "f", d / "sub", d):
+            os.utime(p, (now - (nested_age if p.name == "f" else old),) * 2)
+    assert clean_runs.dated_run_dirs(store, 14, [], now=now) == [
+        (store / "20260101-b").resolve()
+    ]

@@ -65,6 +65,8 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   port    build (--device SHORT --version V | --all) --out DIR   the port file DIR/<device>-<version>.dkport (role 2) of each selected committed port, from ports and
                                          ports/fw only (no firmware); one JSON line each {port, file, bytes, sha256, names, sites}; --with-test-hooks also lists the hooks of the test fixture service (the port file of the test image)
   port    stock --firmware FW.syx --port DIR|FILE   the site facts as TOML with the address and the stock bytes of each site (firmware bytes: for host tests, never committed)
+  port    verify FW.syx...               every anchor of the port of each stock image against the image (the sha256 of its bytes, as apply checks the anchors it uses), every difference listed;
+                                         an image without a port is skipped; exit 1 on a difference or when a committed port has none of the images (nothing is patched or booted)
   port    check [--with-test-hooks] SERVICE.dks...   every firmware name and hook a service takes is in the port file of every committed port that a service targets (an absent one
                                          counts as listed); exit 1 on a difference
   dkm-identity BEFORE_DIR AFTER_DIR      do two sets of .dkm (patchkit pack-all) differ only in the header table? (image, relocs, imports, DSP section compared)
@@ -168,7 +170,7 @@ fn flag(rest: &[String], name: &str) -> Option<String> {
 }
 
 fn registry(root: &Path) -> Result<Registry> {
-    Registry::from_dir(&root.join("ports"))
+    Ok(Registry::from_dir(&root.join("ports"))?)
 }
 
 /// The committed module roots, then the extra roots of `--modules-dir DIR` and the PATCHKIT_MODULES
@@ -262,7 +264,7 @@ fn preflight_known(root: &Path) -> Result<Vec<patchkit::preflight::Known>> {
 /// The text of the port a `--port` argument names: a port folder (`ports/<device>-<version>/`) or one file of port text.
 fn port_arg(src: &str) -> Result<String> {
     if Path::new(src).is_dir() {
-        return patchkit::port::port_text(Path::new(src));
+        return Ok(patchkit::port::port_text(Path::new(src))?);
     }
     Ok(String::from_utf8_lossy(&read(src)?).into_owned())
 }
@@ -1437,6 +1439,40 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                         "names": data.names.len(), "sites": data.sites.len(),
                     })
                 );
+            }
+        }
+        "verify" => {
+            let reg = registry(root)?;
+            let files: Vec<&String> = rest.iter().skip(1).collect();
+            if files.is_empty() {
+                return Err(Error(USAGE.into()));
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            let mut bad = 0;
+            for f in &files {
+                match apply::verify_port(&read(f)?, &reg)? {
+                    None => println!("skipped {f}: no port belongs to this image"),
+                    Some(c) => {
+                        println!(
+                            "{} {f}: {} anchors, {} differ",
+                            c.port,
+                            c.checked,
+                            c.problems.len()
+                        );
+                        for p in &c.problems {
+                            eprintln!("{p}");
+                        }
+                        bad += c.problems.len();
+                        seen.insert(c.port);
+                    }
+                }
+            }
+            for p in reg.ports.iter().filter(|p| !seen.contains(&p.id())) {
+                eprintln!("{}: no image of this port among the files given", p.id());
+                bad += 1;
+            }
+            if bad > 0 {
+                return Err(Error(format!("port verify: {bad} problem(s)")));
             }
         }
         "check" => {

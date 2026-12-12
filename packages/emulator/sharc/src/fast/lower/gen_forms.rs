@@ -13467,128 +13467,95 @@ impl Lower {
         let mut v4: Val = 0;
         let mut v5: Val = 0;
         let mut v6: Val = 0;
+        let mut v7: Val = 0;
         let mut v8: Val = 0;
-        let mut v9: Val = 0;
         let mut v10: Val = 0;
         let mut v11: Val = 0;
         let mut v12: Val = 0;
         let mut v13: Val = 0;
+        let mut v14: Val = 0;
+        let mut v15: Val = 0;
+        let mut v16: Val = 0;
+        let mut v17: Val = 0;
         if (f4 != 0i128) {
             if (f3 != 0i128) {
                 return refuse("unsupported Type14a PM long-word access");
             } else {
                 if (f2 != 0i128) {
                     if f5 <= 95i128 || (f5 >= 108i128 && f5 <= 109i128) || (f5 >= 112i128 && f5 <= 113i128) || f5 >= 126i128 {
-                        if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                            return refuse("normal-word address outside the plain range");
-                        } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                                return refuse("normal-word address outside the plain range");
+                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                                v0 = self.g_rd(f5 as u32)?;
+                                v2 = self.g_rd((f5 ^ 1i128) as u32)?;
+                                v3 = self.ci(((((f1) << (16i128 as u32)) | f0) + 0i128) as u32);
+                                v4 = self.g_abs_nw(v3)?;
+                                self.g_store(v4, v0, 4i128 as u8)?;
+                                v5 = self.ci(((((f1) << (16i128 as u32)) | f0) + 4i128) as u32);
+                                v6 = self.g_abs_nw(v5)?;
+                                self.g_store(v6, v2, 4i128 as u8)?;
                             } else {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                        if (((((f1) << (16i128 as u32)) | f0) + 4i128) < 67108864i128) {
-                                            v0 = self.g_rd(f5 as u32)?;
-                                            v2 = self.g_rd((f5 ^ 1i128) as u32)?;
-                                            v3 = self.ci(((((f1) << (16i128 as u32)) | f0) + 0i128) as u32);
-                                            self.g_store(v3, v0, 4i128 as u8)?;
-                                            v4 = self.ci(((((f1) << (16i128 as u32)) | f0) + 4i128) as u32);
-                                            self.g_store(v4, v2, 4i128 as u8)?;
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
+                                return refuse("normal-word address outside the plain range");
                             }
+                        } else {
+                            return refuse("normal-word address outside the plain range");
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                            return refuse("normal-word address outside the plain range");
-                        } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                                return refuse("normal-word address outside the plain range");
+                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                                v0 = self.g_rd(f5 as u32)?;
+                                v3 = self.ci(((((f1) << (16i128 as u32)) | f0) + 0i128) as u32);
+                                v4 = self.g_abs_nw(v3)?;
+                                self.g_store(v4, v0, 4i128 as u8)?;
+                                v5 = self.ci(((((f1) << (16i128 as u32)) | f0) + 4i128) as u32);
+                                v6 = self.g_abs_nw(v5)?;
+                                self.g_store(v6, v0, 4i128 as u8)?;
                             } else {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                        if (((((f1) << (16i128 as u32)) | f0) + 4i128) < 67108864i128) {
-                                            v0 = self.g_rd(f5 as u32)?;
-                                            v3 = self.ci(((((f1) << (16i128 as u32)) | f0) + 0i128) as u32);
-                                            self.g_store(v3, v0, 4i128 as u8)?;
-                                            v4 = self.ci(((((f1) << (16i128 as u32)) | f0) + 4i128) as u32);
-                                            self.g_store(v4, v0, 4i128 as u8)?;
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
+                                return refuse("normal-word address outside the plain range");
                             }
+                        } else {
+                            return refuse("normal-word address outside the plain range");
                         }
                     }
                 } else {
                     if (f5 < 96i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                            return refuse("normal-word address outside the plain range");
-                        } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                                return refuse("normal-word address outside the plain range");
-                            } else {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                        if (((((f1) << (16i128 as u32)) | f0) + 4i128) < 67108864i128) {
-                                            v3 = self.ci(((((f1) << (16i128 as u32)) | f0) + 0i128) as u32);
-                                            v5 = self.g_load(v3, 4i128 as u8, false)?;
-                                            v4 = self.ci(((((f1) << (16i128 as u32)) | f0) + 4i128) as u32);
-                                            v6 = self.g_load(v4, 4i128 as u8, false)?;
-                                            self.g_wr(f5 as u32, v5)?;
-                                            if (f5 >= 64i128) {
-                                                if (f5 <= 79i128) {
-                                                    self.g_wr(((f5 - 64i128) + 16i128) as u32, v5)?;
-                                                }
-                                            }
-                                            self.g_wr((f5 ^ 1i128) as u32, v6)?;
-                                            if ((f5 ^ 1i128) >= 64i128) {
-                                                if ((f5 ^ 1i128) <= 79i128) {
-                                                    self.g_wr((((f5 ^ 1i128) - 64i128) + 16i128) as u32, v6)?;
-                                                }
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
+                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                                v3 = self.ci(((((f1) << (16i128 as u32)) | f0) + 0i128) as u32);
+                                v4 = self.g_abs_nw(v3)?;
+                                v7 = self.g_load(v4, 4i128 as u8, false)?;
+                                v5 = self.ci(((((f1) << (16i128 as u32)) | f0) + 4i128) as u32);
+                                v6 = self.g_abs_nw(v5)?;
+                                v8 = self.g_load(v6, 4i128 as u8, false)?;
+                                self.g_wr(f5 as u32, v7)?;
+                                if (f5 >= 64i128) {
+                                    if (f5 <= 79i128) {
+                                        self.g_wr(((f5 - 64i128) + 16i128) as u32, v7)?;
                                     }
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
                                 }
+                                self.g_wr((f5 ^ 1i128) as u32, v8)?;
+                                if ((f5 ^ 1i128) >= 64i128) {
+                                    if ((f5 ^ 1i128) <= 79i128) {
+                                        self.g_wr((((f5 ^ 1i128) - 64i128) + 16i128) as u32, v8)?;
+                                    }
+                                }
+                            } else {
+                                return refuse("normal-word address outside the plain range");
                             }
+                        } else {
+                            return refuse("normal-word address outside the plain range");
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) < 589824i128) {
-                            return refuse("normal-word address outside the plain range");
-                        } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 402653184i128) {
-                                return refuse("normal-word address outside the plain range");
+                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
+                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
+                                v3 = self.ci(((((f1) << (16i128 as u32)) | f0) + 0i128) as u32);
+                                v4 = self.g_abs_nw(v3)?;
+                                v7 = self.g_load(v4, 4i128 as u8, false)?;
+                                self.g_wr(f5 as u32, v7)?;
                             } else {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if (((f1) << (16i128 as u32)) | f0) <= 67108863i128 {
-                                        v3 = self.ci(((((f1) << (16i128 as u32)) | f0) + 0i128) as u32);
-                                        v5 = self.g_load(v3, 4i128 as u8, false)?;
-                                        self.g_wr(f5 as u32, v5)?;
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
+                                return refuse("normal-word address outside the plain range");
                             }
+                        } else {
+                            return refuse("normal-word address outside the plain range");
                         }
                     }
                 }
@@ -13600,17 +13567,10 @@ impl Lower {
                         if ((self.m1(0x200000) as i128) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            v0 = self.g_rd(f5 as u32)?;
-                                            v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                            self.g_store(v8, v0, 4i128 as u8)?;
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
+                                    v0 = self.g_rd(f5 as u32)?;
+                                    v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                    v11 = self.g_abs_nw(v10)?;
+                                    self.g_store(v11, v0, 4i128 as u8)?;
                                 } else {
                                     return refuse("normal-word address outside the plain range");
                                 }
@@ -13618,46 +13578,25 @@ impl Lower {
                                 return refuse("normal-word address outside the plain range");
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v0 = self.g_rd(f5 as u32)?;
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v0 = self.g_rd(f5 as u32)?;
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            self.g_store(v11, v0, 4i128 as u8)?;
                         }
                     } else {
                         if (f5 == 107i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v0 = self.g_rd(f5 as u32)?;
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v0 = self.g_rd(f5 as u32)?;
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            self.g_store(v11, v0, 4i128 as u8)?;
                         } else {
                             if ((self.m1(0x200000) as i128) != 0i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                     if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                                v0 = self.g_rd(f5 as u32)?;
-                                                v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                                self.g_store(v8, v0, 4i128 as u8)?;
-                                            } else {
-                                                return refuse("normal-word address outside the plain range");
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
+                                        v0 = self.g_rd(f5 as u32)?;
+                                        v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                        v11 = self.g_abs_nw(v10)?;
+                                        self.g_store(v11, v0, 4i128 as u8)?;
                                     } else {
                                         return refuse("normal-word address outside the plain range");
                                     }
@@ -13665,17 +13604,10 @@ impl Lower {
                                     return refuse("normal-word address outside the plain range");
                                 }
                             } else {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        v0 = self.g_rd(f5 as u32)?;
-                                        v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                        self.g_store(v8, v0, 4i128 as u8)?;
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
+                                v0 = self.g_rd(f5 as u32)?;
+                                v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                v11 = self.g_abs_nw(v10)?;
+                                self.g_store(v11, v0, 4i128 as u8)?;
                             }
                         }
                     }
@@ -13684,17 +13616,10 @@ impl Lower {
                         if ((self.m1(0x200000) as i128) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                            v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                            self.g_wr(f5 as u32, v9)?;
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
+                                    v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                    v11 = self.g_abs_nw(v10)?;
+                                    v12 = self.g_load(v11, 4i128 as u8, false)?;
+                                    self.g_wr(f5 as u32, v12)?;
                                 } else {
                                     return refuse("normal-word address outside the plain range");
                                 }
@@ -13702,61 +13627,33 @@ impl Lower {
                                 return refuse("normal-word address outside the plain range");
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                    self.g_wr(f5 as u32, v9)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            v12 = self.g_load(v11, 4i128 as u8, false)?;
+                            self.g_wr(f5 as u32, v12)?;
                         }
                     } else if (f5 >= 16i128 && f5 <= 79i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                self.g_wr(f5 as u32, v9)?;
-                                if (f5 >= 64i128) {
-                                    self.g_wr(((f5 - 64i128) + 16i128) as u32, v9)?;
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
-                        } else {
-                            return refuse("normal-word address outside the plain range");
+                        v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                        v11 = self.g_abs_nw(v10)?;
+                        v12 = self.g_load(v11, 4i128 as u8, false)?;
+                        self.g_wr(f5 as u32, v12)?;
+                        if (f5 >= 64i128) {
+                            self.g_wr(((f5 - 64i128) + 16i128) as u32, v12)?;
                         }
                     } else if (f5 >= 96i128 && f5 <= 107i128) {
                         if (f5 == 107i128) {
                             return refuse("combined PX transfer");
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                    self.g_wr(f5 as u32, v9)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            v12 = self.g_load(v11, 4i128 as u8, false)?;
+                            self.g_wr(f5 as u32, v12)?;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                self.g_wr(f5 as u32, v9)?;
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
-                        } else {
-                            return refuse("normal-word address outside the plain range");
-                        }
+                        v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                        v11 = self.g_abs_nw(v10)?;
+                        v12 = self.g_load(v11, 4i128 as u8, false)?;
+                        self.g_wr(f5 as u32, v12)?;
                     }
                 }
             } else {
@@ -13765,28 +13662,14 @@ impl Lower {
                         if ((self.m1(0x200000) as i128) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    v0 = self.g_rd(f5 as u32)?;
-                                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                                    v10 = self.g_rd((f5 + 80i128) as u32)?;
-                                                    v11 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
-                                                    self.g_store(v11, v10, 4i128 as u8)?;
-                                                } else {
-                                                    return refuse("normal-word address outside the plain range");
-                                                }
-                                            } else {
-                                                return refuse("normal-word address outside the plain range");
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
+                                    v0 = self.g_rd(f5 as u32)?;
+                                    v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                    v11 = self.g_abs_nw(v10)?;
+                                    self.g_store(v11, v0, 4i128 as u8)?;
+                                    v13 = self.g_rd((f5 + 80i128) as u32)?;
+                                    v14 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
+                                    v15 = self.g_abs_nw(v14)?;
+                                    self.g_store(v15, v13, 4i128 as u8)?;
                                 } else {
                                     return refuse("normal-word address outside the plain range");
                                 }
@@ -13794,43 +13677,22 @@ impl Lower {
                                 return refuse("normal-word address outside the plain range");
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v0 = self.g_rd(f5 as u32)?;
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v0 = self.g_rd(f5 as u32)?;
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            self.g_store(v11, v0, 4i128 as u8)?;
                         }
                     } else if (f5 >= 16i128 && f5 <= 79i128) || (f5 >= 110i128 && f5 <= 111i128) || (f5 >= 114i128 && f5 <= 117i128) || (f5 >= 122i128 && f5 <= 125i128) {
                         if ((self.m1(0x200000) as i128) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    v0 = self.g_rd(f5 as u32)?;
-                                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                                    v11 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
-                                                    self.g_store(v11, v0, 4i128 as u8)?;
-                                                } else {
-                                                    return refuse("normal-word address outside the plain range");
-                                                }
-                                            } else {
-                                                return refuse("normal-word address outside the plain range");
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
+                                    v0 = self.g_rd(f5 as u32)?;
+                                    v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                    v11 = self.g_abs_nw(v10)?;
+                                    self.g_store(v11, v0, 4i128 as u8)?;
+                                    v14 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
+                                    v15 = self.g_abs_nw(v14)?;
+                                    self.g_store(v15, v0, 4i128 as u8)?;
                                 } else {
                                     return refuse("normal-word address outside the plain range");
                                 }
@@ -13838,44 +13700,23 @@ impl Lower {
                                 return refuse("normal-word address outside the plain range");
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v0 = self.g_rd(f5 as u32)?;
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v0 = self.g_rd(f5 as u32)?;
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            self.g_store(v11, v0, 4i128 as u8)?;
                         }
                     } else if (f5 >= 80i128 && f5 <= 95i128) {
                         if ((self.m1(0x200000) as i128) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    v0 = self.g_rd(f5 as u32)?;
-                                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                                    v12 = self.g_rd((f5 + -80i128) as u32)?;
-                                                    v11 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
-                                                    self.g_store(v11, v12, 4i128 as u8)?;
-                                                } else {
-                                                    return refuse("normal-word address outside the plain range");
-                                                }
-                                            } else {
-                                                return refuse("normal-word address outside the plain range");
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
+                                    v0 = self.g_rd(f5 as u32)?;
+                                    v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                    v11 = self.g_abs_nw(v10)?;
+                                    self.g_store(v11, v0, 4i128 as u8)?;
+                                    v16 = self.g_rd((f5 + -80i128) as u32)?;
+                                    v14 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
+                                    v15 = self.g_abs_nw(v14)?;
+                                    self.g_store(v15, v16, 4i128 as u8)?;
                                 } else {
                                     return refuse("normal-word address outside the plain range");
                                 }
@@ -13883,56 +13724,28 @@ impl Lower {
                                 return refuse("normal-word address outside the plain range");
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v0 = self.g_rd(f5 as u32)?;
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v0 = self.g_rd(f5 as u32)?;
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            self.g_store(v11, v0, 4i128 as u8)?;
                         }
                     } else if (f5 >= 96i128 && f5 <= 107i128) {
                         if (f5 == 107i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v0 = self.g_rd(f5 as u32)?;
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v0 = self.g_rd(f5 as u32)?;
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            self.g_store(v11, v0, 4i128 as u8)?;
                         } else {
                             if ((self.m1(0x200000) as i128) != 0i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                     if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                    if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                        v0 = self.g_rd(f5 as u32)?;
-                                                        v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                                        self.g_store(v8, v0, 4i128 as u8)?;
-                                                        v11 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
-                                                        self.g_store(v11, v0, 4i128 as u8)?;
-                                                    } else {
-                                                        return refuse("normal-word address outside the plain range");
-                                                    }
-                                                } else {
-                                                    return refuse("normal-word address outside the plain range");
-                                                }
-                                            } else {
-                                                return refuse("normal-word address outside the plain range");
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
+                                        v0 = self.g_rd(f5 as u32)?;
+                                        v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                        v11 = self.g_abs_nw(v10)?;
+                                        self.g_store(v11, v0, 4i128 as u8)?;
+                                        v14 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
+                                        v15 = self.g_abs_nw(v14)?;
+                                        self.g_store(v15, v0, 4i128 as u8)?;
                                     } else {
                                         return refuse("normal-word address outside the plain range");
                                     }
@@ -13940,45 +13753,24 @@ impl Lower {
                                     return refuse("normal-word address outside the plain range");
                                 }
                             } else {
-                                if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                        v0 = self.g_rd(f5 as u32)?;
-                                        v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                        self.g_store(v8, v0, 4i128 as u8)?;
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
+                                v0 = self.g_rd(f5 as u32)?;
+                                v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                v11 = self.g_abs_nw(v10)?;
+                                self.g_store(v11, v0, 4i128 as u8)?;
                             }
                         }
                     } else {
                         if ((self.m1(0x200000) as i128) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    v0 = self.g_rd(f5 as u32)?;
-                                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                                    v2 = self.g_rd((f5 ^ 1i128) as u32)?;
-                                                    v11 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
-                                                    self.g_store(v11, v2, 4i128 as u8)?;
-                                                } else {
-                                                    return refuse("normal-word address outside the plain range");
-                                                }
-                                            } else {
-                                                return refuse("normal-word address outside the plain range");
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
+                                    v0 = self.g_rd(f5 as u32)?;
+                                    v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                    v11 = self.g_abs_nw(v10)?;
+                                    self.g_store(v11, v0, 4i128 as u8)?;
+                                    v2 = self.g_rd((f5 ^ 1i128) as u32)?;
+                                    v14 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
+                                    v15 = self.g_abs_nw(v14)?;
+                                    self.g_store(v15, v2, 4i128 as u8)?;
                                 } else {
                                     return refuse("normal-word address outside the plain range");
                                 }
@@ -13986,17 +13778,10 @@ impl Lower {
                                 return refuse("normal-word address outside the plain range");
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v0 = self.g_rd(f5 as u32)?;
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    self.g_store(v8, v0, 4i128 as u8)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v0 = self.g_rd(f5 as u32)?;
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            self.g_store(v11, v0, 4i128 as u8)?;
                         }
                     }
                 } else {
@@ -14004,28 +13789,14 @@ impl Lower {
                         if ((self.m1(0x200000) as i128) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                                    v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                                    self.g_wr(f5 as u32, v9)?;
-                                                    v11 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
-                                                    v13 = self.g_load(v11, 4i128 as u8, false)?;
-                                                    self.g_wr((f5 + 80i128) as u32, v13)?;
-                                                } else {
-                                                    return refuse("normal-word address outside the plain range");
-                                                }
-                                            } else {
-                                                return refuse("normal-word address outside the plain range");
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
+                                    v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                    v11 = self.g_abs_nw(v10)?;
+                                    v12 = self.g_load(v11, 4i128 as u8, false)?;
+                                    self.g_wr(f5 as u32, v12)?;
+                                    v14 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
+                                    v15 = self.g_abs_nw(v14)?;
+                                    v17 = self.g_load(v15, 4i128 as u8, false)?;
+                                    self.g_wr((f5 + 80i128) as u32, v17)?;
                                 } else {
                                     return refuse("normal-word address outside the plain range");
                                 }
@@ -14033,59 +13804,31 @@ impl Lower {
                                 return refuse("normal-word address outside the plain range");
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                    self.g_wr(f5 as u32, v9)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            v12 = self.g_load(v11, 4i128 as u8, false)?;
+                            self.g_wr(f5 as u32, v12)?;
                         }
                     } else if (f5 >= 16i128 && f5 <= 79i128) {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                self.g_wr(f5 as u32, v9)?;
-                                if (f5 >= 64i128) {
-                                    self.g_wr(((f5 - 64i128) + 16i128) as u32, v9)?;
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
-                        } else {
-                            return refuse("normal-word address outside the plain range");
+                        v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                        v11 = self.g_abs_nw(v10)?;
+                        v12 = self.g_load(v11, 4i128 as u8, false)?;
+                        self.g_wr(f5 as u32, v12)?;
+                        if (f5 >= 64i128) {
+                            self.g_wr(((f5 - 64i128) + 16i128) as u32, v12)?;
                         }
                     } else if (f5 >= 80i128 && f5 <= 95i128) {
                         if ((self.m1(0x200000) as i128) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                                    v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                                    self.g_wr(f5 as u32, v9)?;
-                                                    v11 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
-                                                    v13 = self.g_load(v11, 4i128 as u8, false)?;
-                                                    self.g_wr((f5 + -80i128) as u32, v13)?;
-                                                } else {
-                                                    return refuse("normal-word address outside the plain range");
-                                                }
-                                            } else {
-                                                return refuse("normal-word address outside the plain range");
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
-                                    } else {
-                                        return refuse("normal-word address outside the plain range");
-                                    }
+                                    v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                    v11 = self.g_abs_nw(v10)?;
+                                    v12 = self.g_load(v11, 4i128 as u8, false)?;
+                                    self.g_wr(f5 as u32, v12)?;
+                                    v14 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
+                                    v15 = self.g_abs_nw(v14)?;
+                                    v17 = self.g_load(v15, 4i128 as u8, false)?;
+                                    self.g_wr((f5 + -80i128) as u32, v17)?;
                                 } else {
                                     return refuse("normal-word address outside the plain range");
                                 }
@@ -14093,68 +13836,40 @@ impl Lower {
                                 return refuse("normal-word address outside the plain range");
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                    self.g_wr(f5 as u32, v9)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            v12 = self.g_load(v11, 4i128 as u8, false)?;
+                            self.g_wr(f5 as u32, v12)?;
                         }
                     } else if (f5 >= 96i128 && f5 <= 107i128) {
                         if (f5 == 107i128) {
                             return refuse("combined PX transfer");
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                    self.g_wr(f5 as u32, v9)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            v12 = self.g_load(v11, 4i128 as u8, false)?;
+                            self.g_wr(f5 as u32, v12)?;
                         }
                     } else if (f5 >= 108i128 && f5 <= 109i128) || (f5 >= 112i128 && f5 <= 113i128) || (f5 >= 118i128 && f5 <= 121i128) || f5 >= 126i128 {
                         if ((self.m1(0x200000) as i128) != 0i128) {
                             if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) >= 950272i128) {
                                 if (((((f1) << (16i128 as u32)) | f0) & 4294967295i128) < 67108864i128) {
-                                    if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                        if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                            if ((f5 ^ 1i128) == 107i128) {
-                                                return refuse("combined PX transfer");
-                                            } else {
-                                                if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) >= 950272i128) {
-                                                    if (((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) < 67108864i128) {
-                                                        v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                                        v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                                        self.g_wr(f5 as u32, v9)?;
-                                                        v11 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
-                                                        v13 = self.g_load(v11, 4i128 as u8, false)?;
-                                                        self.g_wr((f5 ^ 1i128) as u32, v13)?;
-                                                        if ((f5 ^ 1i128) >= 64i128) {
-                                                            if ((f5 ^ 1i128) <= 79i128) {
-                                                                self.g_wr((((f5 ^ 1i128) - 64i128) + 16i128) as u32, v13)?;
-                                                            }
-                                                        }
-                                                    } else {
-                                                        return refuse("normal-word address outside the plain range");
-                                                    }
-                                                } else {
-                                                    return refuse("normal-word address outside the plain range");
-                                                }
-                                            }
-                                        } else {
-                                            return refuse("normal-word address outside the plain range");
-                                        }
+                                    if ((f5 ^ 1i128) == 107i128) {
+                                        return refuse("combined PX transfer");
                                     } else {
-                                        return refuse("normal-word address outside the plain range");
+                                        v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                                        v11 = self.g_abs_nw(v10)?;
+                                        v12 = self.g_load(v11, 4i128 as u8, false)?;
+                                        self.g_wr(f5 as u32, v12)?;
+                                        v14 = self.ci(((((((f1) << (16i128 as u32)) | f0) & 4294967295i128) + 4i128) & 4294967295i128) as u32);
+                                        v15 = self.g_abs_nw(v14)?;
+                                        v17 = self.g_load(v15, 4i128 as u8, false)?;
+                                        self.g_wr((f5 ^ 1i128) as u32, v17)?;
+                                        if ((f5 ^ 1i128) >= 64i128) {
+                                            if ((f5 ^ 1i128) <= 79i128) {
+                                                self.g_wr((((f5 ^ 1i128) - 64i128) + 16i128) as u32, v17)?;
+                                            }
+                                        }
                                     }
                                 } else {
                                     return refuse("normal-word address outside the plain range");
@@ -14163,30 +13878,16 @@ impl Lower {
                                 return refuse("normal-word address outside the plain range");
                             }
                         } else {
-                            if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                                if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                    v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                    v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                    self.g_wr(f5 as u32, v9)?;
-                                } else {
-                                    return refuse("normal-word address outside the plain range");
-                                }
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
+                            v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                            v11 = self.g_abs_nw(v10)?;
+                            v12 = self.g_load(v11, 4i128 as u8, false)?;
+                            self.g_wr(f5 as u32, v12)?;
                         }
                     } else {
-                        if ((((f1) << (16i128 as u32)) | f0) >= 950272i128) {
-                            if ((((f1) << (16i128 as u32)) | f0) < 67108864i128) {
-                                v8 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
-                                v9 = self.g_load(v8, 4i128 as u8, false)?;
-                                self.g_wr(f5 as u32, v9)?;
-                            } else {
-                                return refuse("normal-word address outside the plain range");
-                            }
-                        } else {
-                            return refuse("normal-word address outside the plain range");
-                        }
+                        v10 = self.ci((((f1) << (16i128 as u32)) | f0) as u32);
+                        v11 = self.g_abs_nw(v10)?;
+                        v12 = self.g_load(v11, 4i128 as u8, false)?;
+                        self.g_wr(f5 as u32, v12)?;
                     }
                 }
             }

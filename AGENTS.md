@@ -20,6 +20,7 @@ packages/
   dk-session/       TypeScript SysEx session layer
   test-support/     Shared test fixtures and helpers
   dkupload/         Rust upload protocol
+  dkports/          Port lockfile types and the one Rust reader of ports/
   dkbs/             Boot screen format, player and authoring CLI
   dksample/         WAV, native sample format and hashing
   dkheader/         Header table of a .dks/.dkm (the one implementation of the format) and the needs inferred from a file

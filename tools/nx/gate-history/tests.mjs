@@ -73,7 +73,9 @@ export const flakyTests = (records) =>
     .filter((t) => t.passed > 0 && t.failed > 0)
     .sort((a, b) => b.failed - a.failed);
 
-// Files whose session declared sharc and whose last `lastRuns` runs show no DSP use in any test: [{ file, runs, tests }].
+// Files whose last `lastRuns` runs all declared sharc and recorded no DSP call in any test: [{ file, runs, tests }].
+// These are candidates to read, not proof: the reporter sees only DSP calls, so a test that observes the DSP through
+// faults, SPI replies or audio peaks shows no use here.
 // Fewer than `lastRuns` runs of a file is not enough evidence. A file that used the DSP outside any test in those runs
 // (hooks, a session started or reloaded in a hook, a reused runtime, concurrent tests) is not a candidate; it is listed
 // by `hookDspFiles`.
@@ -87,15 +89,23 @@ const recentRuns = (rs, lastRuns) =>
     ),
   ].slice(-lastRuns);
 
+// The passed test records of the judged runs: a test that failed may have stopped before it touched the DSP.
+const passedRecent = (rs, runs) => rs.filter((r) => runs.includes(r.run) && r.state === 'passed');
+
+// Every judged record declared sharc (a file now on link or zero is not listed).
+const declaredSharc = (recent) => {
+  return recent.length > 0 && recent.every((r) => r.dspMode === 'sharc');
+};
+
 export const unusedDsp = (records, lastRuns = 3) => {
   const out = [];
   for (const [file, all] of group(records, (r) => r.file)) {
     const rs = all.filter((r) => isTest(r));
-    if (!rs.some((r) => r.dspMode === 'sharc')) continue;
     const runs = recentRuns(all, lastRuns);
     if (runs.length < lastRuns) continue;
+    const recent = passedRecent(rs, runs);
+    if (!declaredSharc(recent)) continue;
     if (all.some((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run))) continue;
-    const recent = rs.filter((r) => runs.includes(r.run));
     if (recent.every((r) => !r.dsp?.used)) out.push({ file, runs: runs.length, tests: recent.length });
   }
   return out.sort((a, b) => b.tests - a.tests);
@@ -107,10 +117,11 @@ export const hookDspFiles = (records, lastRuns = 3) => {
   const out = [];
   for (const [file, all] of group(records, (r) => r.file)) {
     const rs = all.filter((r) => isTest(r));
-    if (!rs.some((r) => r.dspMode === 'sharc')) continue;
     const runs = recentRuns(all, lastRuns);
+    const recent = passedRecent(rs, runs);
+    if (!declaredSharc(recent)) continue;
     const hook = all.filter((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run));
-    if (hook.length > 0 && !rs.some((r) => runs.includes(r.run) && r.dsp?.used))
+    if (hook.length > 0 && !recent.some((r) => r.dsp?.used))
       out.push({
         file,
         runs: new Set(hook.map((r) => r.run)).size,
@@ -129,7 +140,9 @@ export const testsReport = (records, { top = 10, lastRuns = 3 } = {}) => {
   for (const t of flaky.slice(0, top))
     lines.push(`  ${t.passed} ok ${t.failed} fail  ${t.commit} ${t.tree}  ${t.file}  ${t.name}`);
   const unused = unusedDsp(records, lastRuns);
-  lines.push(`declared sharc, no DSP use in the last ${lastRuns} runs (${unused.length})`);
+  lines.push(
+    `declared sharc, no recorded DSP call in the last ${lastRuns} runs: candidates to read before switching (DSP use seen only through faults, replies or audio is not recorded) (${unused.length})`,
+  );
   for (const f of unused.slice(0, top)) lines.push(`  ${f.tests} tests  ${f.file}`);
   const hooks = hookDspFiles(records, lastRuns);
   lines.push(

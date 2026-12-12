@@ -3,6 +3,7 @@ import path from 'node:path';
 import { repoRoot, type Device } from '../index.ts';
 import { parse } from 'smol-toml';
 import { usbPortAddresses } from '@digi/dk-session';
+import { concernOf, portConcern as ownerConcern, portText as ownerText } from '@digi/devices/ports';
 
 /** The one reader of devices/<profile>.toml and the port folders ports/<device>-<firmware>/. Only the keys read by the tests are typed. */
 export interface DeviceProfile {
@@ -91,11 +92,7 @@ export interface PortFile {
 }
 
 /** The concern file of an anchor or hook name, relative to the port folder and without `.toml`: `cf.usb.fn.x` is `usb`, `dsp.fx.value.y` is `dsp/fx`, `cf.main` is `main` (tools/patchkit/port_files.py). */
-export const portConcernOf = (name: string): string => {
-  const [cpu, concern] = name.split('.');
-  if (!concern || (cpu !== 'cf' && cpu !== 'dsp')) throw new Error(`${name}: not a <cpu>.<concern>... name`);
-  return cpu === 'dsp' ? `dsp/${concern}` : concern;
-};
+export const portConcernOf = concernOf;
 
 const PROFILES: Record<Device, string> = { dt2: 'digitakt-ii', dn2: 'digitone-ii', st: 'syntakt' };
 
@@ -103,36 +100,25 @@ const readToml = <T>(...parts: string[]) => parse(fs.readFileSync(path.join(repo
 
 export const deviceProfile = (device: Device) => readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
 
-const portFolder = (device: Device, firmware: string) => path.join(repoRoot(), 'ports', `${device}-${firmware}`);
+const portId = (device: Device, firmware: string) => `${device}-${firmware}`;
 
 /** `[port]`, `[limits]` and the regions of the port of `firmware` (its `port.toml`). */
 export const portHead = (device: Device, firmware: string) =>
-  readToml<PortFile>('ports', `${device}-${firmware}`, 'port.toml');
+  parse(ownerConcern(portId(device, firmware), 'port')) as PortFile;
 
-/** One concern file of the port (`concern` as `portConcernOf` gives it): its anchors and hooks, read from that one file. A port without the concern: an empty file. */
-export function portConcern(device: Device, firmware: string, concern: string): PortFile {
-  const file = path.join(portFolder(device, firmware), `${concern}.toml`);
-  return fs.existsSync(file) ? (parse(fs.readFileSync(file, 'utf8')) as PortFile) : {};
+/** One concern file of the port (`concern` as `portConcernOf` gives it): its anchors and hooks, read from that one file. A missing file is an error; `optional` gives an empty file. */
+export function portConcern(device: Device, firmware: string, concern: string, optional = false): PortFile {
+  const text = ownerConcern(portId(device, firmware), concern, optional);
+  return text === undefined ? {} : (parse(text) as PortFile);
 }
-
-const tomlFilesOf = (dir: string): string[] =>
-  fs
-    .readdirSync(dir, { withFileTypes: true })
-    .flatMap((e) =>
-      e.isDirectory() ? tomlFilesOf(path.join(dir, e.name)) : e.name.endsWith('.toml') ? [path.join(dir, e.name)] : [],
-    )
-    .sort();
 
 /** The whole port: the head and every concern file merged, anchors sorted by name. Prefer `portHead` and `portConcern`: they read one file. */
 export function portDeclaration(device: Device, firmware: string): PortFile {
-  const out: PortFile = { region: [], anchor: [] };
-  for (const f of tomlFilesOf(portFolder(device, firmware))) {
-    const part = parse(fs.readFileSync(f, 'utf8')) as PortFile;
-    out.region!.push(...(part.region ?? []));
-    out.anchor!.push(...(part.anchor ?? []));
-  }
-  out.anchor!.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return out;
+  const whole = parse(ownerText(portId(device, firmware))) as PortFile;
+  return {
+    region: whole.region ?? [],
+    anchor: [...(whole.anchor ?? [])].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+  };
 }
 
 /** The module store of a device in absolute card sectors (`end` exclusive), as in tools/patchkit/pk_device.py `store_of`. */
@@ -189,7 +175,7 @@ export const portHasAnchor = (device: Device, firmware: string, name: string): b
 
 /** Whether the port of `firmware` names the FX send slot bus (the devices that sum the send over voice slots). */
 export const hasSlotBus = (device: Device, firmware: string): boolean =>
-  portHasAnchor(device, firmware, 'dsp.fx.value.send.slot_bus');
+  deviceProfile(device).capabilities.dsp === 'sharc' && portHasAnchor(device, firmware, 'dsp.fx.value.send.slot_bus');
 
 /** The address of the DN2 FX send slot bus, from its port anchor. */
 export const slotBusAddress = (device: Device, firmware: string): number =>
