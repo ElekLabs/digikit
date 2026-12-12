@@ -11,7 +11,7 @@
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
@@ -24,7 +24,7 @@ import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './pri
 import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
 import { estimateLines, medians } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
-import { cacheStatus, catchUpReport, explainStatus, halvesToRerun, pickRecord, readRecords } from './catch-up.mjs';
+import { cacheLines, reruns, statusOf } from './cache-status.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -233,8 +233,7 @@ export const DEVICE_AFFECTED_TARGETS = 'test-device,test-conformance,smoke,pins'
 const explainCache = new Map();
 /** The parsed `nx affected --explain` file against `base` (`{}` when Nx wrote none: nothing is affected). Cached per base. */
 export const explainOf = (base) => {
-  const cacheKey = `${base}..${process.env.DIGI_GATE_HEAD ?? ''}`;
-  if (explainCache.has(cacheKey)) return explainCache.get(cacheKey);
+  if (explainCache.has(base)) return explainCache.get(base);
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const dir = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
@@ -266,7 +265,7 @@ export const explainOf = (base) => {
     console.error(`test:subset: ${error.message}`);
     process.exit(2);
   }
-  explainCache.set(cacheKey, explain);
+  explainCache.set(base, explain);
   return explain;
 };
 
@@ -525,120 +524,6 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   return { selection, primary: policy };
 };
 
-// The task ids Nx would run for `calls`, dependencies excluded (nx graph of each call).
-const graphTaskIds = (root, calls) => {
-  const ids = [];
-  calls.forEach((c, i) => {
-    const file = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset', `tasks-${process.pid}-${i}.json`);
-    const done = spawnSync('node', ['tools/nx/nx.mjs', ...c, '--excludeTaskDependencies', `--graph=${file}`], {
-      cwd: root,
-      encoding: 'utf8',
-    });
-    if (done.status !== 0) {
-      console.error(`test:subset: nx graph of the selection failed:\n${done.stderr || done.stdout}`);
-      process.exit(1);
-    }
-    ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
-    rmSync(file, { force: true });
-  });
-  return ids;
-};
-
-// Catch-up after a main merge (catch-up.mjs): the halves of the PR's last gate record, rerun on the merged head. Nx replays the ones whose
-// cache key did not change; the report says which. Returns the exit status.
-const runCatchUp = async (root, projects, { run, explain, recordDir }) => {
-  const reaches = (commit) =>
-    spawnSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], { cwd: root }).status === 0;
-  const picked = pickRecord(readRecords(recordDir ? dirname(recordDir) : resolve(root, 'out/runs/gate'), recordDir), {
-    reaches,
-  });
-  if (picked.error) {
-    console.error(`test:subset: catch-up: ${picked.error}`);
-    return 2;
-  }
-  const ids = halvesToRerun(picked.record);
-  const pairs = ids.map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) }));
-  console.log(
-    `test:subset: catch-up: ${ids.length} halves of the gate record ${picked.dir} (commit ${picked.record.commit})`,
-  );
-  const calls = withParallel(
-    invocations(pairs, projects),
-    deviceParallel(budget(workCores(), process.env.DIGI_BUDGET)),
-  );
-  for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
-  if (explain) return explainCatchUp(root, ids, picked.record.commit);
-  if (!run) return 0;
-  let output = '';
-  let failed = 0;
-  for (const c of calls) {
-    const done = spawnSync(
-      'node',
-      ['tools/nx/remote-cache.mjs', 'exec', '--access', 'rw', '--', 'pnpm', 'nx:pilot', ...c, '--output-style=static'],
-      { cwd: root, encoding: 'utf8', env: process.env, maxBuffer: 1 << 28 },
-    );
-    output += `${done.stdout}\n${done.stderr}`;
-    if (done.status !== 0) {
-      failed ||= done.status ?? 1;
-      console.error(`${done.stderr}`.split('\n').slice(-60).join('\n'));
-    }
-  }
-  const head = defaultGit(root, 'rev-parse', '--short=12', 'HEAD')[0];
-  for (const line of catchUpReport(cacheStatus(output, ids), { from: picked.record.commit, to: head }))
-    console.log(line);
-  return failed;
-};
-
-// `--catch-up --explain`: runs nothing. Each half's key on this head against the local Nx cache and the shared remote cache (a read-only
-// GET of /v1/cache/<hash>); the reruns get the time estimate of estimate.mjs. This is what goes to the keeper before `--catch-up --run`.
-const explainCatchUp = async (root, ids, from) => {
-  const done = spawnSync('node', ['tools/nx/task-hash.mjs', '--tasks', ids.join(',')], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 1 << 26,
-  });
-  if (done.status !== 0) {
-    console.error(`test:subset: catch-up: task keys failed\n${`${done.stderr}`.split('\n').slice(-20).join('\n')}`);
-    return 1;
-  }
-  const hashes = JSON.parse(done.stdout.trim().split('\n').at(-1));
-  const local = (h) => existsSync(resolve(root, '.nx/cache', h));
-  const remote = new Set();
-  const st = spawnSync('node', ['tools/nx/remote-cache.mjs', 'status'], { cwd: root, encoding: 'utf8' });
-  const url = /^url: (\S+)/m.exec(st.stdout ?? '')?.[1];
-  const config = JSON.parse(
-    readFileSync(
-      resolve(
-        defaultGit(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')[0],
-        'nx-remote-cache/config.json',
-      ),
-      'utf8',
-    ),
-  );
-  if (url && /healthy: yes/.test(st.stdout))
-    for (const h of Object.values(hashes).filter((h) => h && !local(h))) {
-      const res = await fetch(`${url}/v1/cache/${h}`, {
-        headers: { Authorization: `Bearer ${config.readOnlyToken}` },
-        signal: AbortSignal.timeout(5000),
-      }).catch(() => null);
-      if (res?.ok) remote.add(h);
-      await res?.body?.cancel();
-    }
-  else console.log('test:subset: catch-up: the remote cache is not running; only the local cache is read');
-  const status = explainStatus(ids, hashes, (h) => local(h) || remote.has(h));
-  const head = defaultGit(root, 'rev-parse', '--short=12', 'HEAD')[0];
-  for (const line of catchUpReport(status, { from, to: head })) console.log(line);
-  const reruns = ids.filter((id) => status[id] === 'rerun');
-  const slots = modeSummary([]).slots;
-  console.log(
-    estimateLines(
-      reruns,
-      medians(readRunsFrom(process.env.NX_WORKSPACE_DATA_DIRECTORY || resolve(root, '.nx/workspace-data'))),
-      slots,
-    ).join('\n'),
-  );
-  return 0;
-};
-
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   // `--limit N` (the safety net's bounded run): only the first N device halves of the selection, the smoke set left out.
@@ -652,10 +537,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args.splice(limitAt, 2);
   }
   // `--level NAME`: the gate level or tier that asked, for selection.json.
-  // `--record DIR`: catch up from this gate run dir instead of the newest fitting record.
-  const recordAt = args.indexOf('--record');
-  const recordDir = recordAt >= 0 ? resolve(args[recordAt + 1]) : undefined;
-  if (recordAt >= 0) args.splice(recordAt, 2);
   const levelAt = args.indexOf('--level');
   const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
   if (levelAt >= 0) args.splice(levelAt, 2);
@@ -665,7 +546,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
   const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'origin/main') : undefined;
-  const catchUp = args.includes('--catch-up');
   const wide = args.includes('--wide');
   const allDevices = args.includes('--all-devices');
   const guardOnly = args.includes('--guard');
@@ -683,19 +563,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     '--guard',
     '--',
     '--base',
-    '--catch-up',
-    '--explain',
   ];
   const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
-  if ((!names.length && !base && !catchUp) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
+  if ((!names.length && !base) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
     console.error(
-      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--catch-up [--explain]] [--wide] [--all-devices] [--guard]',
+      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide] [--all-devices] [--guard]',
     );
     process.exit(2);
   }
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const projects = loadProjects(root);
-  if (catchUp) process.exit(await runCatchUp(root, projects, { run, explain: args.includes('--explain'), recordDir }));
   let selection;
   let primary;
   if (base) {
@@ -830,15 +707,45 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +
       `${m.once.sharc} coupled and ${m.once.zero} zero-DSP start at once`,
   );
-  // The explain also estimates the run from the Nx task history (estimate.mjs).
-  if (!run)
+  // The explain also reports the cache status of each selected task on this head and estimates the reruns from the Nx task history.
+  if (!run) {
+    const ids = withSmokeHalves(pairs, picked.smokeHalves).map((p) => `${p.project}:${p.target}`);
+    const hashed = ids.length
+      ? spawnSync('node', ['tools/nx/task-hash.mjs', '--tasks', ids.join(',')], {
+          cwd: root,
+          encoding: 'utf8',
+          maxBuffer: 1 << 26,
+        })
+      : { status: 0, stdout: '{}' };
+    let toRun = ids;
+    if (hashed.status === 0) {
+      const hashes = JSON.parse(hashed.stdout.trim().split('\n').at(-1));
+      const local = (h) => existsSync(resolve(root, '.nx/cache', h));
+      // The shared remote cache, read-only; none configured or answering reads as empty (remote-cache.mjs exec sets no variables then).
+      const probe = spawnSync(
+        'node',
+        ['tools/nx/remote-cache.mjs', 'exec', '--access', 'ro', '--no-start', '--', 'node', 'tools/nx/cache-probe.mjs'],
+        {
+          cwd: root,
+          encoding: 'utf8',
+          input: Object.values(hashes)
+            .filter((h) => h && !local(h))
+            .join('\n'),
+        },
+      );
+      const remote = new Set((probe.stdout ?? '').split('\n').filter(Boolean));
+      const status = statusOf(ids, hashes, (h) => local(h) || remote.has(h));
+      console.log(cacheLines(status).join('\n'));
+      toRun = reruns(status);
+    } else console.log('test:subset: cache status unavailable (task keys failed); estimating every task');
     console.log(
       estimateLines(
-        pairs.map((p) => `${p.project}:${p.target}`),
+        toRun,
         medians(readRunsFrom(process.env.NX_WORKSPACE_DATA_DIRECTORY || resolve(root, '.nx/workspace-data'))),
         m.slots,
       ).join('\n'),
     );
+  }
   // The rig preflight (rig-preflight.mjs): what a selected half needs and lacks is known without booting; --run stops here, the explain prints it.
   const rig = preflight(
     pairs.map((p) => `${p.project}:${p.target}`),
@@ -884,7 +791,24 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const ran = withSmokeHalves(pairs, picked.smokeHalves);
     const own = invocations(ran, projects);
     if (run) {
-      const ids = graphTaskIds(root, own);
+      const ids = [];
+      own.forEach((c, i) => {
+        const file = resolve(
+          root,
+          process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset',
+          `tasks-${process.pid}-${i}.json`,
+        );
+        const done = spawnSync('node', ['tools/nx/nx.mjs', ...c, '--excludeTaskDependencies', `--graph=${file}`], {
+          cwd: root,
+          encoding: 'utf8',
+        });
+        if (done.status !== 0) {
+          console.error(`test:subset: nx graph of the selection failed:\n${done.stderr || done.stdout}`);
+          process.exit(1);
+        }
+        ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
+        rmSync(file, { force: true });
+      });
       const problems = taskListProblems(ids, ran);
       if (problems.extra.length || problems.missing.length) {
         console.error(

@@ -30,7 +30,7 @@ if (args[0] === '--diff') {
     if (fa[k] !== fb[k]) console.log(`${fa[k] === undefined ? '+' : fb[k] === undefined ? '-' : '~'} ${k}`);
   process.exit(0);
 }
-// `--tasks A,B,...`: the keys of several tasks in one graph, as one JSON object `{ task: hash | null }` (the catch-up explain reads it).
+// `--tasks A,B,...`: the keys of several tasks in one graph, as one JSON object `{ task: hash | null }` (the gate explain reads it).
 const many = flag('--tasks')?.split(',');
 const task = many ? many[0] : args[0];
 if (!task || task.startsWith('-')) {
