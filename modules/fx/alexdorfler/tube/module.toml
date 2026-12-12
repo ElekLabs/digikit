@@ -1,0 +1,47 @@
+[module]
+id = "alexdorfler/tube"
+version = "0.1.0"
+name = "Tube"
+category = "fx"
+type = "fx"
+author = "alexdorfler"
+status = "experimental"
+summary = "A valve stage for the master or a send: GAIN drives it from warm to gritty, LEVEL sets the output."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# `patchkit pack alexdorfler/tube --device dt2 -o tube.dkm` makes the .dkm. The digikit runtime sends the DSP object to the DSP and
+# publishes a free effect row of core/dynfx for the effect.
+# The effect is declared by builder calls in `init` (src/module.c): its page in the FX view (the title, one knob and the MIX knob). The id `tube` is what the
+# keys hash; the DSP symbols are _<id>_process and _<id>_desc (`dk_fx_desc`, <dk/gen/fx.h>). `[uses.<device>]` (the rows and `record_bytes`, the payload of the records `init` commits) is written by `mise run module:check`.
+[[fx]]
+id = "tube"
+
+[uses.dt2]
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+"core.arena" = 436
+"fx.param_rows" = 3
+"fx.send_rows" = 1
+"fx.cost" = 2378
+
+[uses.dn2]
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+
+[[object]]
+path = "build/tube-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/tube-dsp.dko.json"
+sources = ["src/dsp/tube.s"]
+place = "dsp.l2"
+devices = ["dt2", "dn2"]

@@ -1,0 +1,54 @@
+# alexdorfler/tube on the FX rig. params_f32 = [GAIN, LEVEL] in the knobs' units (0 .. 1.27).
+
+[[case]]
+name = "low GAIN passes a sine nearly unchanged in level"
+observe = "scratch"
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [0.0, 1.0]
+blocks = 64
+
+[[case.check]]
+kind = "no-clip"
+
+[[case.check]]
+kind = "dc"
+blocks = [32, 64]
+max = 0.02
+
+[[case]]
+name = "full GAIN drives hard and stays below full scale"
+observe = "scratch"
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [1.27, 1.0]
+blocks = 64
+
+[[case.check]]
+kind = "no-clip"
+
+[[case.check]]
+kind = "dc"
+blocks = [32, 64]
+max = 0.02
+
+[[case]]
+name = "LEVEL 0 is silent"
+observe = "scratch"
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [0.6, 0.0]
+blocks = 8
+
+[[case.check]]
+kind = "peak"
+max = 0.0
