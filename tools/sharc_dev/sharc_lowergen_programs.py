@@ -764,7 +764,10 @@ def main() -> None:
     lines.append(
         "/// (name, parcels, region entries, configurations: 1 both, 2 stack model only,\n/// conditional instructions the kernel must retire)"
     )
-    lines.append("pub const CONTROL: &[(&str, &[u16], &[u32], u8, u32)] = &[")
+    lines.append(
+        "pub type ControlProgram = (&'static str, &'static [u16], &'static [u32], u8, u32);"
+    )
+    lines.append("pub const CONTROL: &[ControlProgram] = &[")
     for name, fn in CONTROL.items():
         ps, entries, cfgs = fn()
         lines.append(
