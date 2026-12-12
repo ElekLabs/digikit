@@ -3,7 +3,7 @@
 # row with p0 = 0.5 (the DK_FX knob default); the rig row gets it from the first step. 1.0 is knob raw 0x6400 (1.27 * 0x6400 / 32512), 1.27 the top.
 # The MIX cases observe the master behind the adapter hook: dry + mix * (wet - dry). The adapter ramps a mix change over the first block, so
 # those checks start at block 1 (a case that starts at MIX 0 has no ramp). 0.5 is the float word 1056964608.
-# Bounds: the error is within 2**-20 of the reference peak, the rule of tools/patchkit/hook_ab.py.
+# MIX 0 is bit-exact (master-equals-input: the exact(dry, d) of the device test). Bounds of the gain cases: the error is within 2**-20 of the reference peak, the rule of tools/patchkit/hook_ab.py.
 
 [[case]]
 name = "default p0 0.5: gain 0.5"
@@ -66,9 +66,7 @@ params_f32 = [0.5]
 blocks = 8
 
 [[case.check]]
-kind = "scales-input"
-channel = "both"
-gain = 1.0
+kind = "master-equals-input"
 
 [[case]]
 name = "MIX 0.5 blends dry and wet: gain 1 + 0.5 * (1.27 - 1)"
@@ -123,7 +121,5 @@ mix = 0
 blocks = 8
 
 [[case.check]]
-kind = "scales-input"
-channel = "both"
-blocks = [5, 12]
-gain = 1.0
+kind = "master-equals-input"
+from_block = 5

@@ -33,6 +33,7 @@ for (const device of ['dt2', 'dn2'] as const) {
             peak = Math.max(peak, Math.abs(x * gain));
           });
         }
+        // a sanity check on the input amplitude times the expected gain, not the gain check (that is the bound below)
         expect(peak).toBeGreaterThan(0.04);
         expect(worst / peak).toBeLessThan(2 ** -20);
       } finally {
