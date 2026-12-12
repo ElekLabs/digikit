@@ -29,6 +29,7 @@ const MERGE_TARGETS = [
   'catalog-check',
   'objects-check',
   'repo-check',
+  'port-verify',
   'pack',
   'test-device',
   'test-conformance',
