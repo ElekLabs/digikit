@@ -117,18 +117,25 @@ back by tests and stays. `lane.sh --prune` runs
 with `--only`).
 
 The caches of the patchkit harness have caps, kept by `tools/devtools/size_cap.py`
-(least recently used first by newest mtime, size in allocated blocks, entries
-newer than a grace period stay):
+(least recently used first by newest mtime, entries newer than a grace period
+stay):
 
 | Store | Variable | Default | Grace |
 | --- | --- | --- | --- |
-| `out/cache/digikit/cards` (`DIGIKIT_CACHE`) | `DIGI_DIGIKIT_CACHE_MAX_GB` | 8 | the card just written stays |
-| `out/runs/.cache/cards-store/<key>` | `DIGI_CARDS_STORE_MAX_GB` | 6 | 6 h |
+| `out/cache/digikit/cards/*.img` (`DIGIKIT_CACHE`) | `DIGI_DIGIKIT_CACHE_MAX_GB` | 8 | 6 h, and the card just written |
+| `out/runs/.cache/patched/<key>` | `DIGI_PATCHED_CACHE_MAX_GB` | 30 | 2 h |
 
-`0` turns a cap off. The card store is capped once per harness process; a
-session touches the entry of its card, and the 6 h grace is the only protection
-of a live run (the store has no per-entry lock). `canonical_card` replaces a
-`cards/` link that points at an evicted entry.
+`0` turns a cap off; a value that is not a number prints one warning on stderr
+and the default applies. Sizes count allocated blocks (`st_blocks`; the patched
+cache counts file sizes, as before), so an APFS clone counts at its full size
+and a cap may evict more than the space really held. The digikit cards are
+capped after a new card is written; the patched cache once per harness process.
+
+`clean_runs` decides that a directory is in use by resolving paths: a
+`digi-emud`, node or python process uses it when its working directory or any
+path-like token of its arguments (`--dir=X` counts as `X`), resolved through
+symlinks, is the directory or lies under it. A process started from a lane names
+`out/runs/...` through the lane's `out` symlink, and that is the same directory.
 
 The patched-image snapshot store (`out/native/run/patched`, or
 `DIGI_SNAPSHOT_DIR`) has a size cap: the daemon marks an entry used when it

@@ -85,6 +85,7 @@ RT = B.RT
 CARD_CACHE_MAX_GB = (
     8  # DIGI_DIGIKIT_CACHE_MAX_GB: bytes on disk the card cache may hold (0: no cap)
 )
+CARD_CACHE_GRACE_S = 6 * 3600  # a card used or written in this time is never evicted
 
 
 def card_used(card: Path, written: bool) -> None:
@@ -96,7 +97,9 @@ def card_used(card: Path, written: bool) -> None:
         size_cap.evict(
             CACHE / "cards",
             size_cap.cap_bytes("DIGI_DIGIKIT_CACHE_MAX_GB", CARD_CACHE_MAX_GB),
+            grace_s=CARD_CACHE_GRACE_S,
             keep=frozenset({card}),
+            pattern="*.img",
         )
 
 

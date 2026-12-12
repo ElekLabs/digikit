@@ -107,3 +107,19 @@ def test_patchkit_output_age_and_in_use(tmp_path):
     procs = [Proc(5, 1, 100, f"digi-emud --dir {busy}")]
     got = clean_runs.patchkit_output(store, 14, procs, now=now)
     assert got == [stale, store / "cells" / "old.log"]
+
+
+def test_uses_resolves_symlinked_paths(tmp_path):
+    real = tmp_path / "shared" / "runs" / "20260101-x"
+    real.mkdir(parents=True)
+    (tmp_path / "lane").mkdir()
+    (tmp_path / "lane" / "out").symlink_to(tmp_path / "shared")
+    via_lane = tmp_path / "lane" / "out" / "runs" / "20260101-x"
+    other = tmp_path / "shared" / "runs" / "20260101-y"
+    other.mkdir()
+    assert clean_runs.uses(real, f"python -m tool --dir={via_lane}/sub", "")
+    assert clean_runs.uses(real, "python -m tool", str(via_lane))
+    assert not clean_runs.uses(real, f"python {other}", str(other))
+    procs = [Proc(7, 1, 10, f"/venv/bin/python run.py {via_lane}")]
+    assert clean_runs.in_use(real, procs)
+    assert not clean_runs.in_use(other, procs)

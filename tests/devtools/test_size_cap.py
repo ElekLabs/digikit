@@ -59,3 +59,21 @@ def test_dead_pid_dirs(tmp_path):
         tmp_path, 86400, own_pid=444, now=100000.0, running=lambda pid: pid == 222
     )
     assert [d.name for d in got] == ["111"]
+
+
+def test_pattern_and_grace_pick_only_old_images(tmp_path):
+    for name, mtime in (("old.img", 100), ("new.img", 990), ("other.tmp", 100)):
+        (tmp_path / name).write_bytes(b"x" * 8192)
+        os.utime(tmp_path / name, (mtime, mtime))
+    got = size_cap.evict(
+        tmp_path, 1, grace_s=100, pattern="*.img", now=1000, dry_run=True
+    )
+    assert [e.path.name for e in got] == ["old.img"]
+
+
+def test_malformed_cap_warns_and_uses_default(monkeypatch, capsys):
+    monkeypatch.setenv("X_CAP", "eight")
+    assert size_cap.cap_bytes("X_CAP", 8) == 8 << 30
+    assert "X_CAP" in capsys.readouterr().err
+    monkeypatch.setenv("X_CAP", "0")
+    assert size_cap.cap_bytes("X_CAP", 8) == 0

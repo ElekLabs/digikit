@@ -1,7 +1,7 @@
 """size_cap: evict the least recently used entries of a directory down to a byte cap.
 
-An entry is a file or a directory directly under the store. Its size is the allocated bytes (st_blocks, so a
-sparse card counts what it occupies); its age is the newest mtime in it, so a use that touches the entry (or a
+An entry is a file or a directory directly under the store (`pattern` and `dirs_only` narrow it). Its size is the
+allocated bytes (st_blocks, so a sparse card counts what it occupies; `apparent` counts st_size instead); its age is the newest mtime in it, so a use that touches the entry (or a
 write inside it) keeps it. Entries newer than the grace period and the entries named in `keep` stay even when the
 store is over the cap, so a concurrent run is safe. Entries that vanish during the scan or the removal are ignored.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,14 +25,30 @@ class Entry:
 
 
 def cap_bytes(env: str, default_gb: float) -> int:
-    """The cap in bytes from the environment variable ENV in GB (0: no cap, returned as 0)."""
-    return int(float(os.environ.get(env) or default_gb) * (1 << 30))
+    """The cap in bytes from the environment variable ENV in GB (0: no cap, returned as 0). A value that is not a
+    number or is negative gets one warning on stderr and the default."""
+    raw = os.environ.get(env)
+    if raw:
+        try:
+            gb = float(raw)
+            if gb >= 0 and gb == gb:
+                return int(gb * (1 << 30))
+        except ValueError:
+            pass
+        print(f"{env}={raw!r} is not a size in GB; using {default_gb}", file=sys.stderr)
+    return int(float(default_gb) * (1 << 30))
 
 
-def scan(store: Path) -> list[Entry]:
-    """The entries directly under STORE; those that vanish while scanned are left out."""
+def _size(st: os.stat_result, apparent: bool) -> int:
+    return st.st_size if apparent else st.st_blocks * 512
+
+
+def scan(
+    store: Path, pattern: str = "*", dirs_only: bool = False, apparent: bool = False
+) -> list[Entry]:
+    """The entries directly under STORE that match PATTERN; those that vanish while scanned are left out."""
     try:
-        children = list(store.iterdir())
+        children = list(store.glob(pattern))
     except OSError:
         return []
     found: list[Entry] = []
@@ -39,14 +56,16 @@ def scan(store: Path) -> list[Entry]:
         if child.name.startswith("."):
             continue  # a temporary another process is writing
         try:
+            if dirs_only and (child.is_symlink() or not child.is_dir()):
+                continue
             st = child.lstat()
-            mtime, size = st.st_mtime, st.st_blocks * 512
+            mtime, size = st.st_mtime, _size(st, apparent)
             if child.is_dir() and not child.is_symlink():
                 for dirpath, _dirs, files in os.walk(child):
                     for name in files:
                         f = os.lstat(os.path.join(dirpath, name))
                         mtime = max(mtime, f.st_mtime)
-                        size += f.st_blocks * 512
+                        size += _size(f, apparent)
         except OSError:
             continue
         found.append(Entry(child, mtime, size))
@@ -83,9 +102,14 @@ def evict(
     keep: frozenset[Path] = frozenset(),
     now: float | None = None,
     dry_run: bool = False,
+    pattern: str = "*",
+    dirs_only: bool = False,
+    apparent: bool = False,
 ) -> list[Entry]:
     """Remove the victims of STORE (nothing when DRY_RUN); returns them."""
-    chosen = victims(scan(store), max_bytes, grace_s, keep, now)
+    chosen = victims(
+        scan(store, pattern, dirs_only, apparent), max_bytes, grace_s, keep, now
+    )
     if not dry_run:
         for e in chosen:
             if e.path.is_dir() and not e.path.is_symlink():

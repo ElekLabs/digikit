@@ -3,7 +3,7 @@
     uv run python -m tools.devtools.clean_runs [--hours 24] [--runs-days N] [--yes]
 
 Only directories directly under the temp dir whose name starts with `digi-` and whose mtime is older than
-`--hours` are candidates. A directory is skipped when a running `digi-emud` or node process names it in its
+`--hours` are candidates. A directory is skipped when a running `digi-emud`, node or python process names it in its
 command line or has it as working directory. With `--runs-days N` the dated run directories (`YYYYMMDD-...`, one or two
 levels below `out/runs` and `out/native/runs`) not modified for N days are candidates too (off by default), and so is
 undated tool output of `out/runs/patchkit`: `run-devreload-*` directories and `cells/*` files not modified for N days
@@ -55,7 +55,10 @@ def _etime_seconds(text: str) -> int:
 
 
 def _is_relevant(args: str) -> bool:
-    return "digi-emud" in args or re.search(r"(^|/)node(\s|$)", args) is not None
+    return (
+        "digi-emud" in args
+        or re.search(r"(^|/)(node|python[\d.]*)(\s|$)", args) is not None
+    )
 
 
 def list_procs() -> list[Proc]:
@@ -105,15 +108,28 @@ def _cwds(pids: list[int]) -> dict[int, str]:
     return cwds
 
 
-def in_use(path: Path, procs: list[Proc]) -> bool:
-    """A digi-emud or node process names the directory in its command line or runs inside it."""
-    text = str(path)
-    for p in procs:
-        if not _is_relevant(p.args):
-            continue
-        if text in p.args or p.cwd == text or p.cwd.startswith(text + os.sep):
+def _within(candidate: str, entry: str) -> bool:
+    """CANDIDATE, after resolving symlinks, is ENTRY (already resolved) or lies under it."""
+    real = os.path.realpath(candidate)
+    return real == entry or real.startswith(entry + os.sep)
+
+
+def uses(entry: Path, args: str, cwd: str) -> bool:
+    """A process with command line ARGS and working directory CWD uses ENTRY when its cwd or any path-like token
+    of its arguments (`--dir=X` counts as X), resolved through symlinks, is the entry or lies under it. A process
+    started from a lane names the entry through the lane's `out` symlink, so strings are never compared."""
+    real = os.path.realpath(entry)
+    if cwd and _within(cwd, real):
+        return True
+    for token in re.split(r"[\s=]+", args):
+        if os.sep in token and _within(token, real):
             return True
     return False
+
+
+def in_use(path: Path, procs: list[Proc]) -> bool:
+    """A digi-emud, node or python process uses the directory (see `uses`)."""
+    return any(_is_relevant(p.args) and uses(path, p.args, p.cwd) for p in procs)
 
 
 def candidates(

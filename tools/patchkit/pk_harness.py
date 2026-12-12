@@ -468,11 +468,6 @@ def run_dir_scope(
 PATCHED_CACHE_MAX_GB = "30"
 PATCHED_CACHE_GRACE_S = 2 * 3600  # an entry written in this time is never removed
 _patched_pruned: set[Path] = set()
-# Cap of the content-keyed card store in GB; env DIGI_CARDS_STORE_MAX_GB (0: no cap). An entry used or written
-# within the grace period stays: canonical_card touches the entry of each card a session starts with, and nothing
-# in the store is locked per entry, so the grace period is what protects a live run's card.
-CARDS_STORE_MAX_GB = 6
-CARDS_STORE_GRACE_S = 6 * 3600
 
 
 def prune_patched_cache(
@@ -487,38 +482,19 @@ def prune_patched_cache(
     `grace_s` stay even when the cache is over the cap, so concurrent runs and lanes are safe. Entries that
     vanish during the scan or the removal are ignored. Returns the number of entries removed."""
     if max_bytes is None:
-        max_bytes = int(
-            float(os.environ.get("DIGI_PATCHED_CACHE_MAX_GB", PATCHED_CACHE_MAX_GB))
-            * (1 << 30)
+        max_bytes = size_cap.cap_bytes(
+            "DIGI_PATCHED_CACHE_MAX_GB", float(PATCHED_CACHE_MAX_GB)
         )
-    now = time.time() if now is None else now
-    entries: list[tuple[float, int, Path]] = []
-    try:
-        children = list(shared.iterdir())
-    except OSError:
-        return 0
-    for entry in children:
-        try:
-            if not entry.is_dir():
-                continue
-            mtime = entry.stat().st_mtime
-            size = 0
-            for f in entry.iterdir():
-                st = f.stat()
-                mtime = max(mtime, st.st_mtime)
-                size += st.st_size
-        except OSError:
-            continue
-        entries.append((mtime, size, entry))
-    total = sum(size for _, size, _ in entries)
-    removed = 0
-    for mtime, size, entry in sorted(entries):
-        if total <= max_bytes or now - mtime < grace_s:
-            break
-        shutil.rmtree(entry, ignore_errors=True)
-        total -= size
-        removed += 1
-    return removed
+    return len(
+        size_cap.evict(
+            shared,
+            max_bytes,
+            grace_s=grace_s,
+            now=now,
+            dirs_only=True,
+            apparent=True,  # the entries' file sizes, as before the move onto size_cap
+        )
+    )
 
 
 def link_shared(run_dir: Path, cache_dir: Path) -> None:
@@ -535,13 +511,6 @@ def link_shared(run_dir: Path, cache_dir: Path) -> None:
             _patched_pruned.add(shared)  # once per process
             prune_patched_cache(shared)
             pid_dirs.sweep(cache_dir / "images")
-        if shared_name == "cards-store" and shared not in _patched_pruned:
-            _patched_pruned.add(shared)
-            size_cap.evict(
-                shared,
-                size_cap.cap_bytes("DIGI_CARDS_STORE_MAX_GB", CARDS_STORE_MAX_GB),
-                grace_s=CARDS_STORE_GRACE_S,
-            )
         link = run_dir / name
         if link.is_symlink() and link.resolve() == shared.resolve():
             continue
@@ -599,10 +568,6 @@ def canonical_card(cache_dir: Path, card: str) -> str:
     d = cache_dir / "cards"
     d.mkdir(parents=True, exist_ok=True)
     real = Path(card)
-    with contextlib.suppress(OSError):
-        os.utime(
-            real.resolve().parent
-        )  # the card store entry is in use now (its mtime orders the eviction)
     link = d / (real.parent.name + "-" + real.name)
     for _ in range(3):
         if (
