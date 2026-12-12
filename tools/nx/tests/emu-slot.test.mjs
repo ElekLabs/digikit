@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 const identity = { target: 'p:test-device--a', lane: '/lanes/x', mode: 'zero' };
-// A short poll keeps the waiting cases inside the test budget on a loaded host.
+// A short poll keeps the waiting cases inside the test budget on a loaded host. The waiting cases below read the waiter's ticket in a loop that ends when its decision appears, never after a count of tries: `acquire` reports a decision only by rewriting that file (for status.mjs), with no event or promise to await, so reading the file is the only way to see it.
 const fast = { ...identity, pollMs: 5 };
 const quiet = () => {};
 
