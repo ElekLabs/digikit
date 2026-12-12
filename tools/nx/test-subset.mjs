@@ -22,6 +22,8 @@ import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasons
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
+import { estimateLines, medians } from './estimate.mjs';
+import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheStatus, catchUpReport, halvesToRerun, pickRecord, readRecords } from './catch-up.mjs';
 import {
   DEVICES,
@@ -769,6 +771,15 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +
       `${m.once.sharc} coupled and ${m.once.zero} zero-DSP start at once`,
   );
+  // The explain also estimates the run from the Nx task history (estimate.mjs).
+  if (!run)
+    console.log(
+      estimateLines(
+        pairs.map((p) => `${p.project}:${p.target}`),
+        medians(readRunsFrom(process.env.NX_WORKSPACE_DATA_DIRECTORY || resolve(root, '.nx/workspace-data'))),
+        m.slots,
+      ).join('\n'),
+    );
   // The rig preflight (rig-preflight.mjs): what a selected half needs and lacks is known without booting; --run stops here, the explain prints it.
   const rig = preflight(
     pairs.map((p) => `${p.project}:${p.target}`),
