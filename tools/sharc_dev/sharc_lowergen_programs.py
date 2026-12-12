@@ -672,7 +672,9 @@ def cond_form_program(name: str, form: str):
     def build() -> tuple[list[int], list[int], int]:
         return cond_program(name, (form,))
 
-    build.__doc__ = f"Conditional {form} with each condition, both DAGs, both flag states."
+    build.__doc__ = (
+        f"Conditional {form} with each condition, both DAGs, both flag states."
+    )
     return build
 
 
