@@ -293,6 +293,15 @@ impl Tracks {
         }
     }
 
+    /// `dk_sample_pool_free` on the card backing: the adapter's largest free run in mono frames (0 without an adapter).
+    pub(crate) fn free(&self, pool: &Pool, handle: u32) -> i32 {
+        match self.client(handle) {
+            // SAFETY: the adapter's call
+            Ok(_) => i32::try_from(unsafe { pool.free_frames() }).unwrap_or(i32::MAX),
+            Err(e) => e,
+        }
+    }
+
     /// One step of every track, in the UI loop. Without a backing adapter nothing runs.
     pub(crate) fn tick<C: CoreApi>(&mut self, core: &C, pool: &Pool) {
         if !pool.present() {

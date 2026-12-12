@@ -24,7 +24,8 @@ fn the_layout_follows_the_c_header() {
     assert_eq!(offset_of!(Table, write), 24 + 2 * P);
     assert_eq!(offset_of!(Table, publish), 24 + 3 * P);
     assert_eq!(offset_of!(Table, clear), 24 + 4 * P);
-    assert_eq!(size_of::<Table>(), 24 + 5 * P);
+    assert_eq!(offset_of!(Table, free), 24 + 5 * P);
+    assert_eq!(size_of::<Table>(), 24 + 6 * P);
     assert_eq!(align_of::<Table>(), P);
 }
 
@@ -72,6 +73,11 @@ unsafe extern "C" fn fake_clear(ctx: *mut c_void, _owner: u32, _index: u32) -> i
     (*(ctx as *const Fake)).status
 }
 
+unsafe extern "C" fn fake_free(ctx: *mut c_void, frames: *mut u32) -> i32 {
+    *frames = 1_200_000;
+    (*(ctx as *const Fake)).status
+}
+
 fn fake(status: i32) -> Box<Fake> {
     let mut f = Box::new(Fake {
         table: super::table::Table {
@@ -88,6 +94,7 @@ fn fake(status: i32) -> Box<Fake> {
             write: Some(fake_write),
             publish: Some(fake_publish),
             clear: Some(fake_clear),
+            free: Some(fake_free),
         },
         status,
     });
@@ -132,6 +139,12 @@ fn a_table_is_refused_when_it_does_not_fit_this_crate() {
     f.table.clear = None;
     assert_eq!(read(&f).err(), Some(E_FORMAT));
     let mut f = fake(0);
+    f.table.free = None;
+    assert_eq!(read(&f).err(), Some(E_FORMAT));
+    let mut f = fake(0);
+    f.table.minor = 0;
+    assert_eq!(read(&f).err(), Some(E_CONTRACT));
+    let mut f = fake(0);
     f.table.entries = 0;
     assert_eq!(read(&f).err(), Some(E_FORMAT));
     let mut f = fake(0);
@@ -161,12 +174,14 @@ fn calls_map_the_status_words() {
     );
     assert_eq!(store.publish(1, 2, 77), Ok(Step::Done(())));
     assert_eq!(store.clear(1, 2), Ok(Step::Done(())));
+    assert_eq!(store.free(), Ok(Step::Done(1_200_000)));
 
     let f = fake(LOADING);
     let store = read(&f).unwrap();
     assert_eq!(store.reserve(1, 2, 300, 44100, 2), Ok(Step::Loading));
     assert_eq!(store.publish(1, 2, 77), Ok(Step::Loading));
     assert_eq!(store.clear(1, 2), Ok(Step::Loading));
+    assert_eq!(store.free(), Ok(Step::Loading));
 
     let f = fake(E_NOMEM);
     let store = read(&f).unwrap();

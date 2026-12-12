@@ -110,7 +110,11 @@ typedef struct dk_sample_peak {
      int32_t dk_sample_pool_status(p, index);                    sticky errors until the entry is added again or cleared
      int32_t dk_sample_pool_info(p, index, void *out);           out is a dk_sample_info
      int32_t dk_sample_pool_path(p, index, char *buf, uint32_t cap);   length, or error
+     int32_t dk_sample_pool_free(p);                             the largest run a load could be given now, in mono frames, or DK_SAMPLE_E_BUSY (ask again), or an error
      int32_t dk_sample_pool_peaks(p, index, token, void *out, uint32_t capacity);   bins, or error
+   free (since samples 0.8.4) is the largest contiguous run of pool memory, in mono frames; a stereo sample needs twice its frames in one run, and the placement is first fit, so
+   the free space in total can be larger than the run. It claims nothing and changes no state. On the card backing it answers at once; on a backing in a peer CPU the host
+   answers within a frame or two and the call returns DK_SAMPLE_E_BUSY until then. UI task only.
    set loads the file into the given index (a filled entry is replaced in place, the old file is released; a file another entry holds is
    shared); index >= 16: E_CONTRACT. add returns the first UNUSED index. A file that is already in the pool (the same path) returns its index and loads nothing; if that
    entry has a sticky error, the add selects it again. Indexes are stable: clear leaves a hole and never moves another entry, so a value

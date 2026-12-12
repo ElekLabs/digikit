@@ -13,11 +13,12 @@ const _: api::DkSamplePoolStatusFn = crate::glue::dk_sample_pool_status;
 const _: api::DkSamplePoolInfoFn = crate::glue::dk_sample_pool_info;
 const _: api::DkSamplePoolPathFn = crate::glue::dk_sample_pool_path;
 const _: api::DkSamplePoolSetFn = crate::glue::dk_sample_pool_set;
+const _: api::DkSamplePoolFreeFn = crate::glue::dk_sample_pool_free;
 const _: api::DkSamplePoolPeaksFn = crate::glue::dk_sample_pool_peaks;
 const _: api::DkSamplePoolPeaksWindowFn = crate::glue::dk_sample_pool_peaks_window;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 9] {
+pub fn exports() -> [(u32, *const u8); 10] {
     [
         (dkrt_svc_rt::name_hash("dk_sample_pool_open"), crate::glue::dk_sample_pool_open as *const u8),
         (dkrt_svc_rt::name_hash("dk_sample_pool_add"), crate::glue::dk_sample_pool_add as *const u8),
@@ -26,6 +27,7 @@ pub fn exports() -> [(u32, *const u8); 9] {
         (dkrt_svc_rt::name_hash("dk_sample_pool_info"), crate::glue::dk_sample_pool_info as *const u8),
         (dkrt_svc_rt::name_hash("dk_sample_pool_path"), crate::glue::dk_sample_pool_path as *const u8),
         (dkrt_svc_rt::name_hash("dk_sample_pool_set"), crate::glue::dk_sample_pool_set as *const u8),
+        (dkrt_svc_rt::name_hash("dk_sample_pool_free"), crate::glue::dk_sample_pool_free as *const u8),
         (dkrt_svc_rt::name_hash("dk_sample_pool_peaks"), crate::glue::dk_sample_pool_peaks as *const u8),
         (dkrt_svc_rt::name_hash("dk_sample_pool_peaks_window"), crate::glue::dk_sample_pool_peaks_window as *const u8),
     ]
