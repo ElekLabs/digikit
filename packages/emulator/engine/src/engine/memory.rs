@@ -28,7 +28,9 @@ impl Engine {
     pub fn peer_write(&mut self, addr: u32, bytes: &[u8]) -> EngineResult<()> {
         self.with_runtime(|r| {
             r.peer_write(addr, bytes).then_some(()).ok_or_else(|| {
-                EngineError::bad_params("no peer CPU running, or the range is outside its SDRAM and SRAM")
+                EngineError::bad_params(
+                    "no peer CPU running, or the range is outside its SDRAM and SRAM",
+                )
             })
         })
     }

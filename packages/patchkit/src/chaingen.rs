@@ -47,7 +47,8 @@ fn check_route_constants(root: &Path) -> Result<()> {
     let mut found = vec![];
     for path in files {
         let text = std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
-        let doc: toml::Table = toml::from_str(&text).map_err(|e| err!("{}: {e}", path.display()))?;
+        let doc: toml::Table =
+            toml::from_str(&text).map_err(|e| err!("{}: {e}", path.display()))?;
         collect(&toml::Value::Table(doc), &mut found);
     }
     for route in Route::ALL {
