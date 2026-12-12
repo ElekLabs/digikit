@@ -77,6 +77,7 @@ ROOT = HERE.parent.parent
 
 from tools import python_env  # noqa: E402
 from tools.control.digi_client import Emu, EmuError  # noqa: E402
+from tools.devtools import pid_dirs, size_cap  # noqa: E402
 from tools.emulator import card_check  # noqa: E402
 from tools.firmware import config  # noqa: E402
 from tools.patchkit import modroots, pk_device, pk_dsp_budget, pk_hostdir  # noqa: E402
@@ -481,38 +482,19 @@ def prune_patched_cache(
     `grace_s` stay even when the cache is over the cap, so concurrent runs and lanes are safe. Entries that
     vanish during the scan or the removal are ignored. Returns the number of entries removed."""
     if max_bytes is None:
-        max_bytes = int(
-            float(os.environ.get("DIGI_PATCHED_CACHE_MAX_GB", PATCHED_CACHE_MAX_GB))
-            * (1 << 30)
+        max_bytes = size_cap.cap_bytes(
+            "DIGI_PATCHED_CACHE_MAX_GB", float(PATCHED_CACHE_MAX_GB)
         )
-    now = time.time() if now is None else now
-    entries: list[tuple[float, int, Path]] = []
-    try:
-        children = list(shared.iterdir())
-    except OSError:
-        return 0
-    for entry in children:
-        try:
-            if not entry.is_dir():
-                continue
-            mtime = entry.stat().st_mtime
-            size = 0
-            for f in entry.iterdir():
-                st = f.stat()
-                mtime = max(mtime, st.st_mtime)
-                size += st.st_size
-        except OSError:
-            continue
-        entries.append((mtime, size, entry))
-    total = sum(size for _, size, _ in entries)
-    removed = 0
-    for mtime, size, entry in sorted(entries):
-        if total <= max_bytes or now - mtime < grace_s:
-            break
-        shutil.rmtree(entry, ignore_errors=True)
-        total -= size
-        removed += 1
-    return removed
+    return len(
+        size_cap.evict(
+            shared,
+            max_bytes,
+            grace_s=grace_s,
+            now=now,
+            apparent=True,  # the entries' file sizes, as before the move onto size_cap
+            flat=True,  # one level, stat, no own size, dot entries: as before the move
+        )
+    )
 
 
 def link_shared(run_dir: Path, cache_dir: Path) -> None:
@@ -528,6 +510,7 @@ def link_shared(run_dir: Path, cache_dir: Path) -> None:
         if name == "patched" and shared not in _patched_pruned:
             _patched_pruned.add(shared)  # once per process
             prune_patched_cache(shared)
+            pid_dirs.sweep(cache_dir / "images")
         link = run_dir / name
         if link.is_symlink() and link.resolve() == shared.resolve():
             continue
