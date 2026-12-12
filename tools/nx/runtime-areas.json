@@ -390,7 +390,7 @@
         "fx-contract-tests:*",
         "core/services/fx-pages-tests:signed-knob.device.test.ts",
         "core/services/fx-pages-tests:kit-persistence.device.test.ts",
-        "core/runtime-diag-tests:addrmap.device.test.ts",
+        "core/runtime-diag-tests:load-table-names.device.test.ts",
         "core/runtime-capacity-tests:commit.device.test.ts"
       ]
     },
