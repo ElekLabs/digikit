@@ -131,7 +131,7 @@ impl DeviceProfile {
 }
 
 /// `[capabilities]`: closed sets of words (`dsp`: sharc | peer | none; `seal`: hmac | none; `sample_pool`: stock | ddr | none; `card`:
-/// path-fs | slots | none | unknown).
+/// path-fs | slots | none | unknown; `stock_drive`: stock | none, optional).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
@@ -139,6 +139,9 @@ pub struct Capabilities {
     pub seal: String,
     pub sample_pool: String,
     pub card: String,
+    /// `stock` | `none`; absent reads as empty (none).
+    #[serde(default)]
+    pub stock_drive: String,
 }
 
 /// `[container]`: section ids by role; roles a device lacks are absent. `readonly` sections are never changed.
