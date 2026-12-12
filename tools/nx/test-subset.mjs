@@ -21,6 +21,10 @@ import { gateContext, selectableChanges } from './gate-context.mjs';
 import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasonsOf } from './explain.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
+import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
+import { estimateLines, medians } from './estimate.mjs';
+import { readRunsFrom } from './gate-history/database.mjs';
+import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -269,6 +273,11 @@ export const explainOf = (base) => {
 export const deviceHalves = (tasks) =>
   [...tasks].filter((id) => new RegExp(`^[^:]+:test-device--(?:.+--)?(?:${DEVICES.join('|')})$`).test(id));
 
+// The slice halves that join a selection: all of them when the selection holds a device half, a conformance task or the smoke set, none
+// otherwise (a docs-only or static change needs no device gate).
+export const sliceJoins = ({ selected, smoke = false, slice }) =>
+  smoke || deviceHalves(selected).length || conformanceTasks(selected).length ? slice : [];
+
 // The conformance tasks (`project:test-conformance`) among `tasks`.
 export const conformanceTasks = (tasks) => [...tasks].filter((id) => id.endsWith(':test-conformance'));
 
@@ -408,20 +417,34 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   ].filter((id, i, all) => all.indexOf(id) === i);
   const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
   const idPair = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
-  const pairs = [
-    ...new Map(
-      [
-        ...selectionPairs(tests, projects, [...fixed, ...smoke]),
-        ...[...deviceHalvesOf, ...conformance].map(idPair),
-      ].map((p) => [`${p.project}:${p.target}`, p]),
-    ).values(),
+  const chosen = [
+    ...selectionPairs(tests, projects, [...fixed, ...smoke]),
+    ...[...deviceHalvesOf, ...conformance].map(idPair),
   ];
-  return { pairs, fixed, smoke, smokeHalves: reached, smokeWhy, conformance, deviceHalves: deviceHalvesOf };
+  // The rolling slice joins only a change that selects a device half itself: a docs-only or static change runs no device half.
+  const sliceHalves = sliceJoins({
+    selected: chosen.map((p) => `${p.project}:${p.target}`),
+    smoke: smoke.length > 0,
+    slice: selection.sliceHalves ?? [],
+  });
+  const pairs = [
+    ...new Map([...chosen, ...sliceHalves.map(idPair)].map((p) => [`${p.project}:${p.target}`, p])).values(),
+  ];
+  return {
+    pairs,
+    fixed,
+    smoke,
+    smokeHalves: reached,
+    smokeWhy,
+    conformance,
+    deviceHalves: deviceHalvesOf,
+    sliceHalves,
+  };
 };
 
 // The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
 // gate); `allDevices`: keep every device half (no primary-device narrowing, no rotation). `names`: named projects that join as a union.
-export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false }) => {
+export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false, slice = true }) => {
   const head = process.env.DIGI_GATE_HEAD || undefined;
   const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
   if (ignoredUntracked)
@@ -488,6 +511,12 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const [mergeBase] = rotationN > 1 && !allDevices ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
   const rotation = mergeBase ? { n: rotationN, slice: sliceOfBase(mergeBase, rotationN) } : undefined;
   const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices, rotation };
+  // The rolling slice (rolling-slice.mjs): the next window of the full tier, in a gate only.
+  const size = gate && slice && !allDevices ? sliceSize(root) : 0;
+  const [sliceBase] = size ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
+  const sliceHalves = sliceBase
+    ? windowOf(ringOf(projects, [DEVICE_SMOKE.project]), positionOf(root, sliceBase), size)
+    : [];
   const narrow = (list) => narrowToPrimary(list, policy);
   const selection = {
     ...owned,
@@ -499,6 +528,8 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     dropped,
     reached,
     inputs: reasonFiles(reasons),
+    reasons,
+    sliceHalves,
   };
   return { selection, primary: policy };
 };
@@ -592,7 +623,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (run || guardOnly) process.exit(2);
   }
   if (guardOnly) process.exit(0);
-  const picked = selectedPairs(projects, selection, { base, gate });
+  let picked = selectedPairs(projects, selection, { base, gate });
   const { fixed, smoke, conformance } = picked;
   const pairs = limit ? picked.pairs.filter((p) => p.project !== DEVICE_SMOKE.project).slice(0, limit) : picked.pairs;
   if (limit)
@@ -624,12 +655,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     for (const x of added) console.log(`    rotation ${x}`);
   }
-  if (primary?.rotation) {
-    const added = tests.flatMap((t) => t.rotated ?? []);
-    console.log(
-      `  rotation slice ${primary.rotation.slice}/${primary.rotation.n}: ${added.length} other-device halves`,
-    );
-    for (const x of added) console.log(`    rotation ${x}`);
+  if (picked.sliceHalves.length) {
+    console.log(`  rolling slice: ${picked.sliceHalves.length} halves of the full tier`);
+    for (const x of picked.sliceHalves) console.log(`    slice ${x}`);
   }
   if (deviceFiles.length) console.log(`  device files: every affected half of ${deviceFiles.join(' ')}`);
   for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
@@ -689,6 +717,69 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +
       `${m.once.sharc} coupled and ${m.once.zero} zero-DSP start at once`,
   );
+  // The explain also reports the cache status of each selected task on this head and estimates the reruns from the Nx task history.
+  if (!run) {
+    const ids = withSmokeHalves(pairs, picked.smokeHalves).map((p) => `${p.project}:${p.target}`);
+    const hashed = ids.length
+      ? spawnSync('node', ['tools/nx/task-hash.mjs', '--tasks', ids.join(',')], {
+          cwd: root,
+          encoding: 'utf8',
+          maxBuffer: 1 << 26,
+        })
+      : { status: 0, stdout: '{}' };
+    let toRun = ids;
+    const hashes = hashed.status === 0 ? parseHashes(hashed.stdout) : null;
+    if (hashes) {
+      // The local cache directory as Nx resolves it; unresolved, the local status is unknown (never a rerun by default).
+      const dir = localCacheDir(root);
+      const local = (h) => (dir ? existsSync(resolve(dir, h)) : undefined);
+      const missingLocal = Object.values(hashes).filter((h) => h && local(h) !== true);
+      // The shared remote cache, read-only; none configured or answering reads as empty (remote-cache.mjs exec sets no variables then).
+      const probe = spawnSync(
+        'node',
+        [
+          'tools/nx/remote-cache.mjs',
+          'exec',
+          '--access',
+          'ro',
+          '--no-start',
+          '--patient',
+          '--',
+          'node',
+          'tools/nx/cache-probe.mjs',
+        ],
+        { cwd: root, encoding: 'utf8', input: missingLocal.join('\n') },
+      );
+      const answers = new Map(
+        (probe.stdout ?? '')
+          .split('\n')
+          .map((l) => l.split(' '))
+          .filter(([kind, h]) => h && (kind === 'hit' || kind === 'miss'))
+          .map(([kind, h]) => [h, kind === 'hit']),
+      );
+      // A server that did not answer at all leaves the remote empty; one that answered in part leaves the rest unknown.
+      const remoteDown = /not answering/.test(probe.stderr ?? '') || probe.status !== 0;
+      if (probe.stderr?.trim()) console.log(probe.stderr.trim());
+      if (!dir)
+        console.log('test:subset: local cache directory not resolved (nx.json unreadable); local status unknown');
+      const status = statusOf(ids, hashes, (h) => {
+        const here = local(h);
+        if (here === true) return true;
+        if (answers.get(h) === true) return true;
+        if (here === undefined) return undefined;
+        return answers.has(h) || remoteDown ? false : undefined;
+      });
+      console.log(cacheLines(status).join('\n'));
+      toRun = reruns(status);
+    } else console.log('test:subset: cache status unknown (task keys failed or not JSON); estimating every task');
+    console.log(
+      estimateLines(
+        toRun,
+        medians(readRunsFrom(process.env.NX_WORKSPACE_DATA_DIRECTORY || resolve(root, '.nx/workspace-data'))),
+        m.slots,
+      ).join('\n'),
+    );
+  }
   // The rig preflight (rig-preflight.mjs): what a selected half needs and lacks is known without booting; --run stops here, the explain prints it.
   const rig = preflight(
     pairs.map((p) => `${p.project}:${p.target}`),
