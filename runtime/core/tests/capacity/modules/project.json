@@ -5,6 +5,7 @@
     "test-only"
   ],
   "implicitDependencies": [
+    "core/runtime",
     "core/runtime-package",
     "sdk",
     "core/services/fx",
