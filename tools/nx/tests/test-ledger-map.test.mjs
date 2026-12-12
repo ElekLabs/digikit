@@ -61,22 +61,22 @@ describe('ledger rename map', () => {
         [],
         { old: oldPins, new: newPins },
       );
-    const pin = 'm/tests/rig/fingerprint/mod.dt2.case.json';
+    const pin = 'm/tests/rig/fingerprint/mod.x.case.json';
 
     it('accepts a pin that moved with its tests', () => {
-      const r = pinRun([pin], ['n/tests/rig/fingerprint/mod.dt2.case.json']);
+      const r = pinRun([pin], ['n/tests/rig/fingerprint/mod.x.case.json']);
       expect(r.errors).toEqual([]);
       expect(r.pinsMoved).toBe(1);
     });
 
     it('rejects an orphaned pin and accepts it when the line declares the new name', () => {
       expect(pinRun([pin], []).errors).toHaveLength(1);
-      const renamed = 'n/tests/rig/fingerprint/mod.dt2.new-case.json';
+      const renamed = 'n/tests/rig/fingerprint/mod.x.new-case.json';
       expect(pinRun([pin], [renamed], `pin ${pin} -> ${renamed}`).errors).toEqual([]);
     });
 
     it('rejects a pin left at the old place', () => {
-      expect(pinRun([pin], [pin, 'n/tests/rig/fingerprint/mod.dt2.case.json']).errors).toHaveLength(1);
+      expect(pinRun([pin], [pin, 'n/tests/rig/fingerprint/mod.x.case.json']).errors).toHaveLength(1);
     });
   });
 });
