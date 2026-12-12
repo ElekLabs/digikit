@@ -3,7 +3,7 @@
 import { createServer as listenOn } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { createServer, type ViteDevServer } from 'vite';
-import { closeTab, connect, evaluate, launchChrome, sleep, type Tab } from '../../../../../tools/devtools/cdp.mjs';
+import { connect, evaluate, launchChrome, sleep, type Tab } from '../../../../../tools/devtools/cdp.mjs';
 
 const previewConfig = fileURLToPath(new URL('../../preview/vite.config.ts', import.meta.url));
 const MAC = 4;
@@ -156,10 +156,10 @@ export class PreviewPage {
     return this.eval("window.__emit('workbench-quit-requested')");
   }
 
-  close() {
-    return closeTab(this.chromePort, this.tab);
+  /** Drop the debugging socket; the tab itself goes with Chromium. */
+  dropSocket() {
+    this.tab.cdp.ws.close();
   }
-  chromePort = 0;
 }
 
 function keyCode(key: string): number {
@@ -206,12 +206,13 @@ export async function startPreview(): Promise<Preview> {
         mobile: false,
       });
       const page = new PreviewPage(tab, base);
-      page.chromePort = port;
       pages.push(page);
       return page;
     },
     async stop() {
-      await Promise.all(pages.map((p) => p.close().catch(() => {})));
+      // Chromium goes first and for good: its exit closes every tab and the page sockets (the HMR websocket included), so neither
+      // the per-tab HTTP close (which never answers when Chromium is starved) nor the server close waits on a live connection.
+      for (const p of pages) p.dropSocket();
       await chrome.stop();
       await server.close();
     },
