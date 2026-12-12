@@ -75,6 +75,8 @@ impl Engine {
             resume_pair,
             report_extra,
         } = request;
+        // a recording boots cold: a restored runtime skips the init it is to see
+        let start = self.coverage.start_for(start);
         self.want_auto_no(auto_no);
         // `runtime`: patch the stock image with the device's patch set here (cached); a patched input is left as it is.
         if patch_set.is_some() && !runtime_requested {

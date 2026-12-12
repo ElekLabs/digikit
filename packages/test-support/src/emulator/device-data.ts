@@ -155,6 +155,18 @@ export function expansionRegion(device: Device, firmware: string): [number, numb
   return [region.start, region.end];
 }
 
+/**
+ * Everything the firmware does not own: from the end of its flash cave (`cf.flash_cave`, the last of its own image) to the end of `cf.expansion`. The runtime
+ * core is placed in the expansion region; the arena that loads the modules and services is bss of the runtime's image below it. [lo, hi).
+ */
+export function loadedCodeRange(device: Device, firmware: string): [number, number] {
+  const regions = portHead(device, firmware).region ?? [];
+  const cave = regions.find((r) => r.name === 'cf.flash_cave');
+  const expansion = regions.find((r) => r.name === 'cf.expansion');
+  if (!cave || !expansion) throw new Error(`no cf.flash_cave or cf.expansion region in ${device}-${firmware}`);
+  return [cave.end, expansion.end];
+}
+
 /** The address of the port anchor `name` (exactly one must exist). */
 export function portAnchorAddress(device: Device, firmware: string, name: string): number {
   const anchors = (portConcern(device, firmware, portConcernOf(name)).anchor ?? []).filter((a) => a.name === name);

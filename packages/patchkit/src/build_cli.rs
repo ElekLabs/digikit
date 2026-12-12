@@ -115,6 +115,19 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// `patchkit lines MODULE... --out DIR` (the library is `build::module_lines`).
+pub fn lines(root: &Path, rest: &[String]) -> Result<()> {
+    let out = PathBuf::from(flag(rest, "--out").ok_or_else(|| Error("lines: --out DIR".into()))?);
+    let env = build::toolchain::Env::new(root);
+    for (_, dir) in named_dirs(root, rest)? {
+        println!(
+            "{}",
+            build::module_lines::write(&env, &dir, &out)?.display()
+        );
+    }
+    Ok(())
+}
+
 /// The instructions of one `.dko.json` (ColdFire), ELF object or `ar` archive, checked against the ColdFire V4e ISA; `None` for an
 /// object that is not ColdFire.
 fn isa_check_file(file: &str) -> Result<Option<u32>> {
