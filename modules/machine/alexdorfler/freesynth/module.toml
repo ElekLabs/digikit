@@ -26,7 +26,7 @@ id = "freesynth"
 [uses.dt2]
 "machines.param_rows" = 6
 "machines.page_rows" = 0
-"core.arena" = 604
+"core.arena" = 620
 "machines.voice_cost" = 11977
 
 [uses.dn2]
@@ -42,3 +42,10 @@ place = "cf.expansion"
 path = "build/freesynth-dsp.dko.json"
 sources = ["src/dsp/freesynth.s"]
 place = "dsp.l2"
+
+[conformance]
+fixtures = ["sample-pool"]
+sample_records = "_freesynth_sample_rec"
+
+[workbench_preview]
+extra_services = ["samples"]

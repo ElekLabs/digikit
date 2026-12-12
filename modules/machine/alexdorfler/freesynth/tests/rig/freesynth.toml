@@ -368,20 +368,7 @@ of = "steady"
 max = 12140
 
 [[case]]
-name = "pcm+comb is silent until it is built"
-devices = ["dt2"]
-[[case.step]]
-note = 48
-vel = 100
-params = { type = 0xd00, wave = 0x0, edit_1 = 0x4000, edit_2 = 0x4000, glide = 0x0, level = 0x6400 }
-blocks = 32
-[[case.check]]
-kind = "peak"
-blocks = [4, 32]
-max = 0.0001
-
-[[case]]
-name = "audio in+comb is silent until it is built"
+name = "audio in+comb is silent: a machine has no audio input"
 devices = ["dt2"]
 [[case.step]]
 note = 48
@@ -394,14 +381,109 @@ blocks = [4, 32]
 max = 0.0001
 
 [[case]]
-name = "pcm+ws is silent until it is built"
+name = "pcm+ws, a one-cycle sine in pool entry 0, no shaping: A4 plays at 440 Hz, fits the budget"
 devices = ["dt2"]
+pool_ctl = "_freesynth_sample_ctl"
+[[case.pool]]
+index = 0
+frames = 200
+rate = 52325
+channels = 1
+planes = "ref/pcm-sine.i16"
 [[case.step]]
-note = 48
-vel = 100
-params = { type = 0xf00, wave = 0x0, edit_1 = 0x4000, edit_2 = 0x4000, glide = 0x0, level = 0x6400 }
-blocks = 32
+note = 69
+vel = 127
+params = { type = 0xf00, wave = 0x0, edit_1 = 0x0, edit_2 = 0x0, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 440
+cents = 5.0
 [[case.check]]
 kind = "peak"
-blocks = [4, 32]
+blocks = [4, 64]
+min = 0.1
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "pcm+ws, full depth, Type2 character: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+pool_ctl = "_freesynth_sample_ctl"
+[[case.pool]]
+index = 0
+frames = 200
+rate = 52325
+channels = 1
+planes = "ref/pcm-sine.i16"
+[[case.step]]
+note = 69
+vel = 127
+params = { type = 0xf00, wave = 0x0, edit_1 = 0x7f00, edit_2 = 0x7f00, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.1
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "pcm+comb, full feedback, comb +1 octave: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+pool_ctl = "_freesynth_sample_ctl"
+[[case.pool]]
+index = 0
+frames = 200
+rate = 52325
+channels = 1
+planes = "ref/pcm-sine.i16"
+[[case.step]]
+note = 48
+vel = 127
+params = { type = 0xd00, wave = 0x0, edit_1 = 0x7f00, edit_2 = 0x1f00, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "pcm+comb with an empty pool is silent"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { type = 0xd00, wave = 0x0, edit_1 = 0x4000, edit_2 = 0x4000, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+max = 0.0001
+
+[[case]]
+name = "pcm+ws with an empty pool is silent"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { type = 0xf00, wave = 0x0, edit_1 = 0x4000, edit_2 = 0x4000, glide = 0x0, level = 0x7f00 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
 max = 0.0001

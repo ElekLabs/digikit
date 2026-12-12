@@ -34,9 +34,9 @@ Filter, amp EG and modulation are the track's own FLTR, AMP and LFO pages (conve
 | 10 | Formant | - | formant width | formant offset, bipolar |
 | 11 | Comb | 0 Saw, 1 Squ, 2 Tri, 3 Sin, 4 Noise | feedback | comb pitch 0 .. +4 octaves |
 | 12 | Noise | - | rate (higher is slower) | colour LPF .. HPF, bipolar |
-| 13 | PCM+Comb | not built yet: will play a sample of the module's pool | feedback | comb pitch |
-| 14 | Audio In+Comb | not possible: a machine gets no audio input; sample the input and use PCM+Comb | | |
-| 15 | PCM+WS | not built yet: will play a sample of the module's pool | shape depth | character |
+| 13 | PCM+Comb | pool entry 0–15: click WAVE to load a sample | feedback | comb pitch 0 .. +4 octaves |
+| 14 | Audio In+Comb | not possible: a machine gets no audio input; sample the input and use PCM+Comb (silent) | | |
+| 15 | PCM+WS | pool entry 0–15: click WAVE to load a sample | shape depth | character, Type1 (0) .. Type2 (127) |
 
 Pitch controls: +-47 is +-1 octave and +-63 +-2 octaves; 0 .. 127 pitches have 31 steps per octave (127 is four).
 
@@ -64,3 +64,13 @@ pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules
 ```
 
 The worst block (Unison, six squares) costs about 11,980 of the 12,140 instructions a voice may use.
+
+## Samples for PCM+Comb and PCM+WS
+
+The original's PCM list is not copied: these two types play a sample of the module's own pool (16 entries) instead.
+
+- **Pick:** turn WAVE to 0–15. A WAVE above 15 plays entry 15. An empty entry plays the nearest loaded one below it, else the one above.
+- **Load:** click WAVE. The pool list opens. YES on an entry opens the file browser, YES on a file loads it, sets WAVE to that entry and returns to the page.
+- **Play:** the whole sample loops. MIDI note 60 plays it at its own speed. A stereo sample plays its left channel.
+- **Change:** a new WAVE or a newly loaded sample takes effect at the next note, as the sample slot does.
+- **Single-cycle waves** (one period per file) play like an oscillator. Longer samples play like a looped PCM wave.

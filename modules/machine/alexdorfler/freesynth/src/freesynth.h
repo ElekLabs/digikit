@@ -26,7 +26,9 @@
    10 FORMANT         -                                      formant width   formant offset (bipolar)
    11 COMB            Saw Squ Tri Sin Noise                  feedback        comb pitch 0 .. +4 octaves
    12 NOISE           -                                      rate            colour LPF .. HPF (bipolar)
-   13 PCM+COMB, 14 AUDIO IN+COMB, 15 PCM+WS: not built yet (silent) */
+   13 PCM+COMB        pool entry 0 .. 15 (click: the pool list) feedback   comb pitch 0 .. +4 octaves
+   14 AUDIO IN+COMB   silent: a machine has no audio input
+   15 PCM+WS          pool entry 0 .. 15 (click: the pool list) shape depth character Type1 (0) .. Type2 (127) */
 #define FS_TYPES 16
 #define FS_WAVES 20
 

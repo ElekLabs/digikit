@@ -4,8 +4,8 @@
 // controls, then GLIDE and LEVEL. The track's own FLTR, AMP and LFO pages run after it, as on a sample.
 // Parameter words (src/freesynth.h), all raw 0 .. 127 (<< 8):
 //   0 TYPE   0 WAVE FORM  1 DUAL  2 CHORD  3 UNISON  4 RING MOD  5 OSC SYNC  6 VPM  7 WS  8 CROSS MOD  9 ADDITIVE
-//            10 FORMANT  11 COMB  12 NOISE  13 PCM+COMB  14 AUDIO IN+COMB  15 PCM+WS (13 to 15 are silent for now)
-//   1 WAVE   the type's wave list (src/freesynth.h)
+//            10 FORMANT  11 COMB  12 NOISE  13 PCM+COMB  14 AUDIO IN+COMB (silent: a machine has no audio input)  15 PCM+WS
+//   1 WAVE   the type's wave list (src/freesynth.h); for 13 and 15 the pool entry 0 .. 15 (latched at note-on)
 //   2 EDIT1, 3 EDIT2   the type's two controls; a bipolar control reads 64 as 0 (-63 .. +63 on the original is 1 .. 127)
 //   4 GLIDE  the time the pitch takes to reach a new note; 0 is none
 //   5 LEVEL
@@ -17,16 +17,39 @@
 //   21 S&H phase   22 comb write index (words)   23 glide offset (pitch word units)   24 blocks since the note-on   25 EDIT1 0 .. 1
 //   26 EDIT2 raw 0 .. 127   27-29 the type's own numbers   30 gain   31 type   32 wave 1   33 wave 2   34 voices summed
 //   35 the base pitch in octaves   40 sync ratio   41 pulse width   42 fold gain   43 output pointer
+//   44-49 the PCM reader's cursor (start, end, index, fraction, rate Q16.16, done; byte 176)   50 the pool entry's token
+//   (0: none, the PCM types are silent)   51 its plane base   52 its frames   53 its rate in Hz   54 its pool index
 //   64-4159 the comb line (4096 words)
 //   4160 the last pitch, 4161 its valid flag: kept over note-ons for GLIDE
+//   4162-4193 the PCM block (byte 16648), written before it is read in every block
 // Loop registers: I0 the output, I3 the state, F9 the gain, F11 1.0, F7 0.0; each type's body runs once per sample and
 // returns the sample in F4. Helpers clobber F0-F3, F5, F6, F10, F12 (and F13, F14 in _fs_wf).
 
 #include "dk_machine.inc"
 #include "dsp/util/recip.inc"
+#include "dsp/contract/call.inc"
+#include "dsp/sample/float.inc"
+#include "dsp/sample/pcm16.inc"
+#include "dsp/sample/bank.inc"
+#include "dsp/sample/pool.inc"
 
 #define FS_STATE_CLEAR 16640
-#define FS_STATE_BYTES 16648
+#define FS_STATE_BYTES 16776
+#define FS_PCM_CURSOR 176
+#define FS_PCM_BUF 16648
+
+// I2 = the record and I1 = the control set of pool index R0 (normal-word addresses); ready 3 instructions later. Clobbers R1, R2.
+#define FS_POOL_PTRS \
+    R1 = _freesynth_sample_rec; \
+    R1 = LSHIFT R1 BY -2; \
+    R2 = LSHIFT R0 BY 3; \
+    R1 = R1 + R2; \
+    I2 = R1; \
+    R1 = _freesynth_sample_ctl; \
+    R1 = LSHIFT R1 BY -2; \
+    R2 = LSHIFT R0 BY 2; \
+    R1 = R1 + R2; \
+    I1 = R1
 
 .SECTION/PM seg_pmco;
 .GLOBAL _freesynth_render;
@@ -166,11 +189,11 @@ _freesynth_render:
     IF EQ JUMP _fs_s_noise;
     R1 = 13;
     COMP(R0, R1);
-    IF EQ JUMP _fs_r_pcmcomb;
+    IF EQ JUMP _fs_s_pcmcomb;
     R1 = 14;
     COMP(R0, R1);
     IF EQ JUMP _fs_r_audioin;
-    JUMP _fs_r_pcmws;
+    JUMP _fs_s_pcmws;
 
 // ==== setups (run once per block; they keep I0, I1, I3, F7, F9, F11) ====
 
@@ -633,6 +656,113 @@ _fs_s_noise:
     DM(29, I3) = R0;
     JUMP _fs_r_noise;
 
+// 13 PCM+COMB: WAVE the pool entry; EDIT1 the feedback; EDIT2 the comb's pitch 0 .. +4 octaves (as COMB)
+_fs_s_pcmcomb:
+    F0 = PASS F7;
+    R2 = 0;
+    CALL _fs_setosc;
+    CALL _fs_combprm;
+    CALL _fs_pcmread;
+    JUMP _fs_r_pcmcomb;
+
+// 15 PCM+WS: WAVE the pool entry; EDIT1 the shaping depth; EDIT2 the character, Type1 (0) .. Type2 (127) of WS
+_fs_s_pcmws:
+    R0 = DM(25, I3);
+    R1 = 0x40e00000;
+    F0 = F0 * F1;
+    F0 = F0 + F11;
+    R1 = 0x3e800000;
+    F0 = F0 * F1;
+    DM(28, I3) = R0;                      // drive / 4
+    R0 = DM(26, I3);
+    R1 = 0x3c010204;
+    F0 = F0 * F1;
+    F0 = MIN(F0, F11);
+    DM(29, I3) = R0;                      // the character 0 .. 1
+    CALL _fs_pcmread;
+    JUMP _fs_r_pcmws;
+
+// _fs_pcmread: the pool entry's block into the PCM block (state byte FS_PCM_BUF), looped over the whole sample, MIDI note 60
+// at the sample's own speed (the glide included); silence without an entry. Leaves I5 on the PCM block.
+// Clobbers R0-R6, R8, R10, R12-R15, I1, I2, I4, I12, M4; keeps I0, I3, F7, F9, F11.
+_fs_pcmread:
+    R0 = DM(50, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _fs_pcm_silent;
+    R0 = DM(35, I3);
+    R1 = 0x40a00000;
+    F0 = F0 - F1;
+    R1 = 0x41000000;
+    F0 = MIN(F0, F1);
+    R1 = 0xc1000000;
+    F0 = MAX(F0, F1);
+    CALL _dv_exp2;
+    R1 = DM(53, I3);
+    F1 = FLOAT R1;
+    F0 = F0 * F1;
+    R1 = 0x3faec33e;
+    F0 = F0 * F1;
+    R1 = 0x4a800000;
+    F0 = MIN(F0, F1);
+    F0 = MAX(F0, F11);
+    R0 = FIX F0;
+    DM(48, I3) = R0;
+    R0 = DM(49, I3);
+    R1 = 2;
+    R0 = R0 OR R1;
+    DM(49, I3) = R0;                      // the loop option, set again for every block
+    R0 = DM(54, I3);
+    FS_POOL_PTRS;
+    NOP;
+    NOP;
+    NOP;
+    DK_SAMPLE_BANK_LOCK(R13);
+    DK_SAMPLE_POOL_CHECK_ADMISSION(I2, I1, R0, R1, _fs_pcm_denied, _fs_pcm_fault);
+    DK_SAMPLE_POOL_CHECK_EPOCH(I2, I3, 50, R0, R1, _fs_pcm_denied);
+    DK_SAMPLE_POOL_ACQUIRE(I1, R0);
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    R4 = DM(51, I3);                      // the plane (a stereo entry plays its left plane)
+    R0 = I3;
+    R1 = FS_PCM_BUF;
+    R8 = R0 + R1;
+    R1 = FS_PCM_CURSOR;
+    R12 = R0 + R1;
+    MODIFY(I7, -1) (NW);                  // one word for DK_CALL's second store
+    DK_CALL(_dk_sample_pcm16_linear, _fs_pcm_after);
+    MODIFY(I7, 1) (NW);
+    DK_SAMPLE_BANK_LOCK(R13);
+    DK_SAMPLE_POOL_RELEASE(I1, R0, _fs_pcm_rfault, _fs_pcm_released);
+_fs_pcm_rfault:
+    DK_SAMPLE_POOL_FAIL_CLOSED(I2, I1, R0);
+    DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
+_fs_pcm_released:
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    JUMP _fs_pcm_ptr;
+_fs_pcm_fault:
+    DK_SAMPLE_POOL_FAIL_CLOSED(I2, I1, R0);
+    DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
+_fs_pcm_denied:
+    DK_SAMPLE_BANK_UNLOCK(R13);
+_fs_pcm_silent:
+    R0 = I3;
+    R1 = FS_PCM_BUF;
+    R0 = R0 + R1;
+    I4 = R0;
+    R0 = 0;
+    NOP;
+    NOP;
+    LCNTR = DK_BLOCK, DO _fs_pcm_z UNTIL LCE;
+_fs_pcm_z: DM(I4, M6) = R0;
+_fs_pcm_ptr:
+    R0 = I3;
+    R1 = FS_PCM_BUF;
+    R0 = R0 + R1;
+    I5 = R0;
+    NOP;
+    NOP;
+    NOP;
+    RTS;
+
 // ==== the block loops, one per type ====
 _fs_r_wform:
     LCNTR = DK_BLOCK, DO _fs_l_wform UNTIL LCE;
@@ -1059,8 +1189,28 @@ _fs_nz_go:
     RTS;
 
 _fs_b_pcmcomb:
-_fs_b_audioin:
+    R15 = DM(I5, M6);
+    JUMP _fs_comb;
+
 _fs_b_pcmws:
+    R15 = DM(I5, M6);
+    R1 = DM(28, I3);
+    F14 = F15 * F1;
+    F0 = PASS F14;
+    CALL _fs_frac;
+    CALL _fs_sin;                         // Type1: sin(pi drive x / 2)
+    F13 = PASS F2;
+    R1 = 0x3e800000;
+    F0 = F14 + F1;
+    CALL _fs_frac;
+    CALL _fs_w_tri;                       // Type2: a triangle fold of drive x
+    F2 = F2 - F13;
+    R1 = DM(29, I3);
+    F2 = F2 * F1;
+    F4 = F13 + F2;
+    RTS;
+
+_fs_b_audioin:
     F4 = PASS F7;
     RTS;
 
@@ -1454,10 +1604,94 @@ _freesynth_note_on:
     DM(5, I3) = R0;
     R0 = 0x3f800000;
     DM(21, I3) = R0;
+    // the pool entry of PCM+COMB and PCM+WS: WAVE 0 .. 15, the nearest published one at or below it, else above. Done for
+    // every type, so a TYPE turned to a PCM type during the note plays at once. Token 0 (cleared) is no entry.
+    R0 = DM(1, I1);
+    R1 = 0;
+    R0 = MAX(R0, R1);
+    R0 = LSHIFT R0 BY -8;
+    R1 = 15;
+    R5 = MIN(R0, R1);
+    R6 = PASS R5;
+_fs_n_below:
+    R0 = PASS R6;
+    FS_POOL_PTRS;
+    NOP;
+    NOP;
+    NOP;
+    R0 = DM(DK_SAMPLE_POOL_W_READY, I2);
+    R0 = PASS R0;
+    IF NE JUMP _fs_n_picked;
+    R6 = R6 - 1;
+    IF GE JUMP _fs_n_below;
+    R6 = R5 + 1;
+_fs_n_above:
+    R1 = 16;
+    COMP(R6, R1);
+    IF GE JUMP _fs_n_return;
+    R0 = PASS R6;
+    FS_POOL_PTRS;
+    NOP;
+    NOP;
+    NOP;
+    R0 = DM(DK_SAMPLE_POOL_W_READY, I2);
+    R0 = PASS R0;
+    IF NE JUMP _fs_n_picked;
+    R6 = R6 + 1;
+    JUMP _fs_n_above;
+_fs_n_picked:
+    R0 = PASS R6;
+    DM(54, I3) = R0;
+    FS_POOL_PTRS;
+    NOP;
+    NOP;
+    NOP;
+    DK_SAMPLE_BANK_LOCK(R13);
+    DK_SAMPLE_POOL_CHECK_ADMISSION(I2, I1, R0, R1, _fs_n_denied, _fs_n_fault);
+    DK_SAMPLE_POOL_LATCH_EPOCH(I2, I3, 50, R0, R1, _fs_n_denied);
+    DK_SAMPLE_POOL_ACQUIRE(I1, R0);
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    R0 = DM(DK_SAMPLE_POOL_W_FRAMES, I2);
+    R1 = DM(DK_SAMPLE_POOL_W_RATE, I2);
+    R3 = DM(DK_SAMPLE_POOL_W_FMT, I2);
+    R9 = DM(DK_SAMPLE_POOL_W_BASE_L, I2);
+    DM(52, I3) = R0;
+    DM(53, I3) = R1;
+    DM(51, I3) = R9;
+    DM(45, I3) = R0;                      // the cursor: [0, frames), index 0, fraction 0, done 0 (cleared)
+    R4 = 0;
+    R2 = 2;
+    COMP(R0, R2);
+    IF LT JUMP _fs_n_bad;                 // under two frames: no loop
+    R2 = 1;                               // DK_SAMPLE_POOL_FMT_PCM16
+    COMP(R3, R2);
+    IF EQ JUMP _fs_n_release;
+_fs_n_bad:
+    DM(50, I3) = R4;                      // not playable: no entry
+_fs_n_release:
+    DK_SAMPLE_BANK_LOCK(R13);
+    DK_SAMPLE_POOL_RELEASE(I1, R0, _fs_n_rfault, _fs_n_released);
+_fs_n_rfault:
+    DK_SAMPLE_POOL_FAIL_CLOSED(I2, I1, R0);
+    DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
+_fs_n_released:
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    JUMP _fs_n_return;
+_fs_n_fault:
+    DK_SAMPLE_POOL_FAIL_CLOSED(I2, I1, R0);
+    DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
+_fs_n_denied:
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    R0 = 0;
+    DM(50, I3) = R0;
+_fs_n_return:
     R0 = 0;
     JUMP (M13, I13);
 
 .SECTION/DM seg_dmda;
+// The pool table (<dk/sample/pool.h>): the runtime fills the records and moves the control words; the module only reads them.
+.PKDATA _freesynth_sample_rec, 512;      // 16 dk_sample_pool_entry records of 8 words, one for each pool index
+.PKDATA _freesynth_sample_ctl, 256;      // 16 control sets of 4 words: closed, count, fault, reserved
 .VAR _fs_rng = 0x2545f491;                // the noise generator, shared by the voices (xorshift32, never 0)
 // dk_machine_desc: magic, contract, n_params, voices, state_bytes, state_clear_bytes, max_call_depth, stack_bytes.
 .GLOBAL _freesynth_desc;
@@ -1468,4 +1702,4 @@ _freesynth_note_on:
 .VAR _freesynth_desc4 = FS_STATE_BYTES;
 .VAR _freesynth_desc5 = FS_STATE_CLEAR;
 .VAR _freesynth_desc6 = 6;
-.VAR _freesynth_desc7 = 0;
+.VAR _freesynth_desc7 = 192;
