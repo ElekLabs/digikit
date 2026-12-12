@@ -29,7 +29,7 @@ const floatOf = (bits: number) => {
 
 dn2Tests(
   'DN2 DSP link: effect knob writes and sample track writes together',
-  'shot-dn2-link',
+  'shot-dsp-link',
   ['a'],
   async (c: Dn2) => {
     const { runtime, session, api, settle, phase, rec, fixtures, file, artifacts, expectNoNewFault } = c;

@@ -19,7 +19,7 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["tests/shot-dt2.device.test.ts"],
+        "files": ["tests/shot-user-samples.device.test.ts"],
         "patchSets": ["sample-tracks"],
         "devices": ["dt2"],
         "dsp": "sharc",
@@ -34,7 +34,7 @@
         ]
       },
       {
-        "files": ["tests/shot-live-dt2.device.test.ts"],
+        "files": ["tests/shot-pool-unload.device.test.ts"],
         "firmwareOnly": "the audio of a held voice across an unload and a load with the sample pool, and the capacity counts of the real image",
         "devices": ["dt2"],
         "dsp": "sharc",
@@ -49,7 +49,7 @@
         ]
       },
       {
-        "files": ["tests/shot-dn2-pool.device.test.ts"],
+        "files": ["tests/shot-pool-planes.device.test.ts"],
         "patchSets": ["sample-tracks"],
         "devices": ["dn2"],
         "dsp": "sharc",
@@ -64,7 +64,7 @@
         ]
       },
       {
-        "files": ["tests/shot-dn2-link.device.test.ts"],
+        "files": ["tests/shot-dsp-link.device.test.ts"],
         "patchSets": ["sample-tracks"],
         "devices": ["dn2"],
         "dsp": "sharc",
@@ -79,7 +79,7 @@
         "dksampleWasm": true
       },
       {
-        "files": ["tests/shot-dn2-audio.device.test.ts"],
+        "files": ["tests/shot-stereo-audio.device.test.ts"],
         "patchSets": ["sample-tracks"],
         "devices": ["dn2"],
         "dsp": "sharc",
@@ -94,7 +94,7 @@
         ]
       },
       {
-        "files": ["tests/shot-dn2-supersede.device.test.ts"],
+        "files": ["tests/shot-supersede.device.test.ts"],
         "patchSets": ["sample-tracks"],
         "devices": ["dn2"],
         "dsp": "sharc",

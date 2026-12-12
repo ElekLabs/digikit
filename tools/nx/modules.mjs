@@ -155,7 +155,7 @@ export const createNodesV2 = [
         (t) =>
           !t.endsWith('.device.test.ts') &&
           !t.endsWith('.rig.test.ts') &&
-          !t.endsWith('.pack.test.ts') &&
+          !t.endsWith('.integration.test.ts') &&
           !t.endsWith('.hostc.test.ts'),
       );
       // host tests that compile the module's C with `cc` (vitest.host/module-host-c.json): level integration, a 300 s hang guard
