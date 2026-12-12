@@ -39,10 +39,11 @@
         "runtime/core/build/package.dko.json"
       ],
       "tests": [
-        "core/runtime-tests:*",
+        "core/runtime-reload-tests:*",
+        "core/runtime-modules-capacity-tests:modules-capacity.device.test.ts",
         "core/runtime-provider-tests:service-reload.device.test.ts",
         "core/runtime-provider-tests:owner-step.device.test.ts",
-        "core/runtime-lfo-tests:lfo-shape-output.device.test.ts",
+        "core/services/lfo-shape-tests:lfo-shape-output.device.test.ts",
         "core/services/project-tests:project-reload.device.test.ts"
       ]
     },
@@ -79,12 +80,14 @@
       "tests": [
         "machines-contract-tests:*",
         "fx-contract-tests:*",
-        "core/runtime-machines-tests:*",
+        "core/services/machines-rows-tests:*",
+        "core/services/machines-voice-tests:*",
+        "core/services/machines-roundtrip-tests:*",
         "core/services/fx-routes-tests:route-persistence.device.test.ts",
         "core/services/fx-routes-tests:route-popup.device.test.ts",
         "core/services/fx-send-tests:send-bus.device.test.ts",
-        "core/runtime-tests:reload-fx.device.test.ts",
-        "core/runtime-lfo-tests:*"
+        "core/runtime-reload-tests:reload-fx.device.test.ts",
+        "core/services/lfo-shape-tests:*"
       ]
     },
     "services": {
@@ -108,12 +111,14 @@
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
         "core/runtime-entry-tests:*",
-        "core/runtime-lfo-tests:*",
+        "core/services/lfo-shape-tests:*",
         "core/services/project-tests:project.device.test.ts",
         "core/services/fx-routes-tests:*",
         "core/services/fx-send-tests:*",
         "core/services/fx-pages-tests:*",
-        "core/runtime-machines-tests:*",
+        "core/services/machines-rows-tests:*",
+        "core/services/machines-voice-tests:*",
+        "core/services/machines-roundtrip-tests:*",
         "core/services/shortcuts-tests:*",
         "core/services/sequencer-tests:*"
       ]
@@ -130,7 +135,7 @@
         "core/digikit-menu:*",
         "core/digikit-menu-zero-tests:*",
         "sdk-settings-page-tests:*",
-        "core/runtime-tests:reload-menus.device.test.ts"
+        "core/runtime-reload-tests:reload-menus.device.test.ts"
       ]
     },
     "runtime-memory": {
@@ -332,7 +337,9 @@
         "runtime/platform/rows/**"
       ],
       "tests": [
-        "core/runtime-machines-tests:*"
+        "core/services/machines-rows-tests:*",
+        "core/services/machines-voice-tests:*",
+        "core/services/machines-roundtrip-tests:*"
       ]
     },
     "platform-dsp-voice": {
@@ -340,7 +347,9 @@
         "runtime/platform/dsp-voice/**"
       ],
       "tests": [
-        "core/runtime-machines-tests:*",
+        "core/services/machines-rows-tests:*",
+        "core/services/machines-voice-tests:*",
+        "core/services/machines-roundtrip-tests:*",
         "machines-contract-tests:*",
         "fx-contract-tests:*"
       ]
@@ -405,7 +414,7 @@
         "machines-contract-tests:*",
         "fx-contract-tests:*",
         "core/fx:tests/patched-dsp-startup.device.test.ts",
-        "core/runtime-tests:modules-capacity.device.test.ts"
+        "core/runtime-modules-capacity-tests:modules-capacity.device.test.ts"
       ],
       "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
     },
@@ -433,7 +442,7 @@
         "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners}.{c,h}"
       ],
       "tests": [
-        "core/runtime-tests:reload-menus.device.test.ts",
+        "core/runtime-reload-tests:reload-menus.device.test.ts",
         "sdk-ui-zero-tests:*",
         "sdk-settings-page-tests:*",
         "core/digikit-menu:*",
@@ -479,7 +488,7 @@
         "runtime/platform/lfo-table/**"
       ],
       "tests": [
-        "core/runtime-lfo-tests:*"
+        "core/services/lfo-shape-tests:*"
       ]
     },
     "image": {
@@ -500,7 +509,7 @@
         "runtime/core/abi/src/{store_reader,dsp_kind}.rs"
       ],
       "tests": [
-        "core/runtime-machines-tests:voice-path.device.test.ts",
+        "core/services/machines-voice-tests:voice-path.device.test.ts",
         "digikit/shot-peer-tests:*"
       ]
     }

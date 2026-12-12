@@ -299,5 +299,5 @@ async function expectFxSend(rt: TestRuntime): Promise<void> {
   record(artifacts, 'send', { withSend, dry, back, reloaded });
 }
 
-runtimeTests('RELOAD, UNLOAD and LOAD of an effect on the master route: the level, the knob value, a note held over the swap, the page open', expectFxMaster, { dsp: 'sharc' });
-runtimeTests('RELOAD, UNLOAD and LOAD of an effect that starts as a send: the send cell is given back and comes back', expectFxSend, { dsp: 'sharc' });
+runtimeTests('reload, unload and load of an effect on the master route keep the level, the knob value, a note held over the swap and the open page', expectFxMaster, { dsp: 'sharc' });
+runtimeTests('reload, unload and load of an effect that starts as a send give the send cell back and take it again', expectFxSend, { dsp: 'sharc' });

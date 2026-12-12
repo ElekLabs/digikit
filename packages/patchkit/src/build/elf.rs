@@ -63,9 +63,9 @@ pub struct Proto {
     pub relocs: Vec<PReloc>,
 }
 
-type Hdr = elf::FileHeader32<BigEndian>;
+pub(super) type Hdr = elf::FileHeader32<BigEndian>;
 
-fn bad<E: std::fmt::Display>(e: E) -> Error {
+pub(super) fn bad<E: std::fmt::Display>(e: E) -> Error {
     err!("ELF: {e}")
 }
 

@@ -7,9 +7,9 @@ import { pokeKnob } from '@digi/regression/runtime/guest-mailbox.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { systemPackageFiles } from '@digi/regression/runtime/system-package.ts';
 import { deviceListing } from '@digi/regression/runtime/upload-kit.ts';
-import { PATH, REPLACE, SIZE, WRITE, cases, cutRig, oldModule, pattern, runJob } from './file-write-cut-support.ts';
+import { PATH, REPLACE, SIZE, WRITE, cases, cutRig, oldModule, pattern, runJob } from './power-loss-support.ts';
 
-// An SDK replace of a file cut at four sampled card writes: the old file or the new one at the path, never neither (setup and the host sweep: file-write-cut-support.ts).
+// An SDK replace of a file cut at four sampled card writes: the old file or the new one at the path, never neither (setup and the host sweep: power-loss-support.ts).
 
 for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} SDK file replace: power cuts`, () => {

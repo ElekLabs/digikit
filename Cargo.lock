@@ -3675,6 +3675,7 @@ dependencies = [
  "dt2-firmware-loader",
  "emmc-card",
  "flate2",
+ "gimli",
  "machine",
  "midir",
  "object",

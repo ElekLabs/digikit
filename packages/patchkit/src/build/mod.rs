@@ -20,7 +20,9 @@
 pub mod cf;
 pub mod elf;
 pub mod glyphs;
+pub mod lines;
 pub mod module_files;
+pub mod module_lines;
 pub mod rust;
 pub mod sharc;
 pub mod sharc_legal;
