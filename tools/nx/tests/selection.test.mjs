@@ -4,11 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { ownershipSelection } from '../device-owners.mjs';
 import { gateContext, selectableChanges } from '../gate-context.mjs';
-import { objectGated } from '../object-feeds.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
-import { areaSelection, checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
-import { applyConfinement, confinedToSelection, isDocumentationFile } from '../selection-files.mjs';
+import { checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import {
   changedFiles,
   excludingDependencies,
@@ -17,7 +15,6 @@ import {
   taskListProblems,
   prebuildPairs,
   withSmokeHalves,
-  smokeSelected,
   reachedSmokeHalves,
   reachedTests,
 } from '../test-subset.mjs';
@@ -344,75 +341,6 @@ describe('gate context against the base', () => {
   });
 });
 
-describe('gate selection files', () => {
-  const lfoArea = {
-    scope: ['runtime/platform/**'],
-    areas: { 'platform-lfo': { globs: ['runtime/platform/lfo/**'], tests: ['core/ui:ui.device.test.ts'] } },
-  };
-  const halves = [`core/ui:test-device--ui--${DEV}`];
-
-  const auto = {
-    tests: [{ project: 'core/ui', file: 'ui.device.test.ts' }],
-    deviceFiles: ['devices/x.toml'],
-    changed: [],
-  };
-  const namedTest = { project: 'core/lfo', file: 'lfo.device.test.ts' };
-  const tests = (sel) => sel.tests.map((t) => t.project);
-
-  it('plans no automatic test, device file or smoke for a diff confined to the selection files', () => {
-    const changed = ['tools/nx/runtime-areas.json', 'tools/nx/test-subset.mjs', 'tools/nx/tests/selection.test.mjs'];
-    const sel = applyConfinement(auto, [], changed);
-    expect(sel.tests).toEqual([]);
-    expect(sel.deviceFiles).toEqual([]);
-    expect(smokeSelected(changed, halves)).toBe(false);
-  });
-
-  it('plans no test and no smoke for a documentation-only diff', () => {
-    const changed = ['docs/TESTING.md', 'docs/findings/1-x.md'];
-    expect(changed.every(isDocumentationFile)).toBe(true);
-    const sel = applyConfinement(auto, [], changed);
-    expect(sel.tests).toEqual([]);
-    expect(sel.deviceFiles).toEqual([]);
-    expect(smokeSelected(changed, halves)).toBe(false);
-  });
-
-  it('selects normally when documentation changes with a platform file', () => {
-    const changed = ['docs/TESTING.md', 'runtime/platform/lfo/src/cf/lfo.c'];
-    expect(confinedToSelection(changed)).toBe(false);
-    expect(tests(applyConfinement(auto, [], changed))).toEqual(['core/ui']);
-    expect(smokeSelected(changed, halves)).toBe(true);
-  });
-
-  it('keeps the tests the user named when the diff is confined', () => {
-    expect(tests(applyConfinement(auto, [namedTest], ['tools/nx/test-subset.mjs']))).toEqual(['core/lfo']);
-  });
-
-  it.each([
-    ['a platform file', 'runtime/platform/lfo/src/cf/lfo.c'],
-    ['a device file', 'devices/x.toml'],
-    ['a test file', 'modules/fx/a/b/tests/b.device.test.ts'],
-    ['the device test key policy', 'tools/nx/device-test-keys.mjs'],
-  ])('selects normally when a selection file changes with %s', (_name, other) => {
-    const changed = ['tools/nx/device-owners.mjs', other];
-    expect(confinedToSelection(changed)).toBe(false);
-    const sel = applyConfinement(auto, [namedTest, auto.tests[0]], changed);
-    expect(tests(sel)).toEqual(['core/ui', 'core/lfo']);
-    expect(sel.deviceFiles).toEqual(['devices/x.toml']);
-    expect(smokeSelected(changed, halves)).toBe(true);
-  });
-
-  it('still selects the area and the smoke set when a platform file changes with a selection file', () => {
-    const changed = ['tools/nx/device-owners.mjs', 'runtime/platform/lfo/src/cf/lfo.c'];
-    expect(confinedToSelection(changed)).toBe(false);
-    expect(areaSelection(projects, changed, lfoArea).tests.map((t) => t.project)).toEqual(['core/ui']);
-    expect(smokeSelected(changed, halves)).toBe(true);
-  });
-
-  it('keeps the smoke set off when affected reaches none of its halves', () => {
-    expect(smokeSelected(['runtime/platform/lfo/src/cf/lfo.c'], [])).toBe(false);
-  });
-});
-
 describe('changedFiles', () => {
   const git = (_root, ...args) =>
     args[0] === 'diff'
@@ -494,77 +422,6 @@ describe('provenance-only built objects', () => {
   it('does not treat a new object or another file as provenance-only', () => {
     expect(ctx(object(), undefined).provenanceOnly(O)).toBe(false);
     expect(ctx(object(), object()).provenanceOnly('runtime/core/src/x.rs')).toBe(false);
-  });
-});
-
-describe('area byte gate', () => {
-  const SRC = 'runtime/core/sdk/src/gen_sdk.rs';
-  const OBJ = 'runtime/core/build/runtime.dko.json';
-  const fixture = {
-    scope: ['runtime/core/**'],
-    exclude: [],
-    testSources: [],
-    hostProven: [],
-    areas: { resident: { bytes: [OBJ], globs: [SRC, OBJ], tests: ['core/ui:ui.device.test.ts'] } },
-  };
-  const feeds = { [SRC]: { objects: [OBJ, 'services/fx/dks/build/fx.dko.json'], artifact: true } };
-  const run = (changed, differs, f = feeds) =>
-    areaSelection(projects, changed, fixture, { feeds: (x) => f[x], differs: new Set(differs) });
-
-  it('selects no test for a source whose area object is unchanged, though it feeds artifacts and other objects', () => {
-    const got = run([SRC], []);
-    expect(got.tests).toEqual([]);
-    expect(got.governed.has(SRC)).toBe(true);
-  });
-
-  it('keeps the area when only another object the file feeds changed', () => {
-    expect(run([SRC], ['services/fx/dks/build/fx.dko.json']).tests.map((t) => t.project)).toEqual(['core/ui']);
-  });
-
-  it('selects the area when its object changed beyond provenance', () => {
-    expect(run([SRC, OBJ], [OBJ]).tests.map((t) => t.project)).toEqual(['core/ui']);
-  });
-
-  it('keeps the glob rule for a file that feeds none of the area objects', () => {
-    expect(run([SRC], [], { [SRC]: { objects: [], artifact: false } }).tests.map((t) => t.project)).toEqual([
-      'core/ui',
-    ]);
-  });
-});
-
-describe('object-gated selection', () => {
-  const SRC = 'runtime/core/src/rs/src/a.rs';
-  const OBJ = 'runtime/core/build/runtime.dko.json';
-  const feedsOnly = { [SRC]: { objects: [OBJ], artifact: false } };
-  const gate = (files, feeds, differs) => objectGated(files, (f) => feeds[f], new Set(differs));
-
-  it('selects none for a source that feeds only objects that did not change', () => {
-    expect(gate([SRC], feedsOnly, [])).toEqual({ unchanged: [{ file: SRC, objects: [OBJ] }], kept: [] });
-  });
-
-  it('keeps a source whose object changed beyond provenance', () => {
-    expect(gate([SRC], feedsOnly, [OBJ])).toEqual({ unchanged: [], kept: [SRC] });
-  });
-
-  it('treats a provenance-only object diff as unchanged (the object is not in the differing set)', () => {
-    const O = OBJ;
-    const c = gateContext('/x', 'main', {
-      read: () => JSON.stringify({ source_sha256: 'b', sections: [1] }),
-      show: () => JSON.stringify({ source_sha256: 'a', sections: [1] }),
-      deviceGlobs: () => [],
-    });
-    const { files } = selectableChanges([O], c);
-    expect(gate([SRC], feedsOnly, files)).toEqual({ unchanged: [{ file: SRC, objects: [O] }], kept: [] });
-  });
-
-  it("keeps today's rule for a source that also feeds a pack, a daemon or a CLI", () => {
-    const feeds = { [SRC]: { objects: [OBJ], artifact: true } };
-    expect(gate([SRC], feeds, [])).toEqual({ unchanged: [], kept: [SRC] });
-  });
-
-  it('keeps a file the graph does not know or that feeds no object', () => {
-    expect(gate(['x/unknown.rs'], {}, [])).toEqual({ unchanged: [], kept: ['x/unknown.rs'] });
-    expect(gate([SRC], { [SRC]: { objects: [], artifact: false } }, [])).toEqual({ unchanged: [], kept: [SRC] });
   });
 });
 

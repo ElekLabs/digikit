@@ -27,7 +27,6 @@
   ],
   "areas": {
     "live-reload": {
-      "bytes": ["runtime/core/build/package.dko.json"],
       "globs": [
         "runtime/core/src/rs/src/package/loader/{install,park,live,unload,quiesce,op_clock,provider_reload}.rs",
         "runtime/core/src/rs/src/package/loader/install/**",
@@ -48,7 +47,6 @@
       ]
     },
     "module-load": {
-      "bytes": ["runtime/core/build/package.dko.json"],
       "globs": [
         "runtime/core/src/rs/src/package/loader/**",
         "runtime/core/src/rs/src/package/records/**",
@@ -91,7 +89,6 @@
       ]
     },
     "services": {
-      "bytes": ["runtime/core/build/package.dko.json"],
       "globs": [
         "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,modules_request,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
         "runtime/core/src/rs/src/package/{handlers,provider_rows,host_dir,module_scope}/**",
@@ -124,7 +121,6 @@
       ]
     },
     "ui-menu": {
-      "bytes": ["runtime/core/build/package.dko.json"],
       "globs": [
         "runtime/core/src/rs/src/package/{menu,menu_link,module_ui}.rs",
         "runtime/core/src/rs/src/package/module_ui/**",
@@ -232,7 +228,6 @@
       ]
     },
     "resident": {
-      "bytes": ["runtime/core/build/runtime.dko.json"],
       "globs": [
         "runtime/core/src/rs/src/{api,state,stock_kit,lib,resident,resident_query,hash32}.rs",
         "runtime/core/src/rs/src/resident/**",

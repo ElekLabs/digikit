@@ -1,0 +1,110 @@
+// The one reader of `nx affected --explain=FILE` (docs/TESTING.md "Nx gate"): which tasks Nx reaches, and by what.
+// The file is `{ affected, upstream, ... }`, task id -> reasons: `input-file` (a changed file under an input glob), `project-configuration`
+// and `deleted-project-configuration` (a project.json), and `dependent-output` (a task it depends on is affected: the producer).
+// Raw, the file says "everything" for almost any change: every card-based half depends on the module packs, the CLI and the committed
+// objects. The cut below ends the walk at a producer whose bytes did not change, with facts already known to the gate:
+//   - a producer whose outputs are all committed objects (`build/*.dko.json`) passes the walk on when one of them differs from the base
+//     beyond provenance (`differs`), else ends it: with `objects-check` green, an unchanged object means the edit is invisible to the device;
+//   - any other producer (a pack, a CLI, a daemon) passes it on when one of its own reasons is live, or one of its producers is;
+//   - a changed file is live unless it selects nothing (`ignored`: provenance-only objects, files that feed only unchanged objects);
+//   - a project.json change is live for a task of tests when it is not metadata-only, and for any other task when it changes more than
+//     the test records; a deleted project.json is never live (its tasks are gone; a task still naming it fails the graph);
+//   - any other reason (a lockfile moving the ecosystem, external dependencies) is live.
+
+export const COMMITTED_OBJECT = /\/build\/[^/]+\.dko\.json$/;
+
+/** The task ids of an explain file: the requested tasks and their affected dependencies (the device halves). */
+export const explainedTasks = (explain) => [
+  ...Object.keys(explain.affected ?? {}),
+  ...Object.keys(explain.upstream ?? {}),
+];
+
+/** task id -> reasons, over `affected` and `upstream`. */
+export const reasonsOf = (explain) => new Map(Object.entries({ ...explain.upstream, ...explain.affected }));
+
+/** The files Nx names as an input change of some task. */
+export const changedInputs = (reasons) =>
+  new Set([...reasons.values()].flatMap((rs) => rs.filter((r) => r.kind === 'input-file').map((r) => r.file)));
+
+// The declared outputs of task `id` as repository paths, or undefined for a task that produces no artifact (a test task, a check).
+const outputsOf = (id, byName) => {
+  const at = id.indexOf(':');
+  const project = byName.get(id.slice(0, at));
+  const target = id.slice(at + 1);
+  const outputs = project?.config?.[target]?.outputs;
+  if (!outputs?.length || target.startsWith('test-')) return undefined;
+  return outputs.map((o) => o.replace('{workspaceRoot}/', '').replace('{projectRoot}/', `${project.root}/`));
+};
+
+/** `feeds(file)`: `{ objects, artifact }` for a changed file that is an input of a task with outputs: the committed objects of the tasks it
+ * feeds, and whether it also feeds an uncommitted artifact (a pack, a daemon, a CLI). Undefined when the file feeds no such task. */
+export const fileFeeds = (reasons, projects) => {
+  const byName = new Map(projects.map((p) => [p.name, p]));
+  const table = new Map();
+  for (const [id, rs] of reasons) {
+    const outputs = outputsOf(id, byName);
+    if (!outputs) continue;
+    const objects = outputs.filter((o) => COMMITTED_OBJECT.test(o));
+    for (const r of rs) {
+      if (r.kind !== 'input-file') continue;
+      const entry = table.get(r.file) ?? { objects: [], artifact: false };
+      table.set(r.file, entry);
+      for (const o of objects) if (!entry.objects.includes(o)) entry.objects.push(o);
+      if (objects.length < outputs.length) entry.artifact = true;
+    }
+  }
+  return (file) => table.get(file);
+};
+
+/**
+ * Splits the changed files by the object-gated rule: a file that feeds only committed objects, none of which differs from the base, selects
+ * nothing. Pure. `feeds`: fileFeeds' result. `differs`: the changed files (a new or removed object counts).
+ * Returns `{ unchanged: [{ file, objects }], kept }`.
+ */
+export const objectGated = (files, feeds, differs) => {
+  const unchanged = [];
+  const kept = [];
+  for (const file of files) {
+    const f = feeds(file);
+    if (f && f.objects.length && !f.artifact && !f.objects.some((o) => differs.has(o)))
+      unchanged.push({ file, objects: f.objects });
+    else kept.push(file);
+  }
+  return { unchanged, kept };
+};
+
+/**
+ * The tasks that carry a live reason, after the cut. `projects`: the nodes of the Nx graph (`name`, `root`, `config`).
+ * `differs`: the changed files. `ignored`: changed files that select nothing. `configChange(file)`: `projectJsonChange` of a changed project.json.
+ */
+export const reachedTasks = (reasons, projects, { differs, ignored, configChange }) => {
+  const byName = new Map(projects.map((p) => [p.name, p]));
+  const memo = new Map();
+  const changes = new Map();
+  const change = (file) => {
+    if (!changes.has(file)) changes.set(file, configChange(file));
+    return changes.get(file);
+  };
+  const live = (id, r) => {
+    if (r.kind === 'dependent-output') return passes(r.producer);
+    if (r.kind === 'input-file') return !ignored.has(r.file);
+    if (r.kind === 'deleted-project-configuration') return false;
+    // any other kind (a lockfile moving the ecosystem, external dependencies) can change what a build makes
+    if (r.kind !== 'project-configuration') return true;
+    const c = change(r.file);
+    return outputsOf(id, byName) ? c.all : !c.metadataOnly;
+  };
+  const reached = (id) => {
+    if (!memo.has(id)) memo.set(id, false);
+    else return memo.get(id);
+    const yes = (reasons.get(id) ?? []).some((r) => live(id, r));
+    memo.set(id, yes);
+    return yes;
+  };
+  const passes = (producer) => {
+    const outputs = outputsOf(producer, byName);
+    if (outputs?.every((o) => COMMITTED_OBJECT.test(o))) return outputs.some((o) => differs.has(o));
+    return reached(producer);
+  };
+  return new Set([...reasons.keys()].filter(reached));
+};
