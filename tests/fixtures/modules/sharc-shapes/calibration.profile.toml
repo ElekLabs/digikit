@@ -3,7 +3,7 @@ name = "sharc-shapes"
 # One case per value of the PROBE parameter of test/sharc-shapes (tests/fixtures/modules/sharc-shapes), after the required stock case: the case
 # puts the machine on track 1, opens the SRC page, sets PROBE exactly (`set-param`, devices/calibration/steps/play-module-param.toml) and holds a note
 # for the capture window. Run it with `wb calibrate` (docs/INSTRUMENTATION.md "SHARC shapes").
-description = "The stock case, then one case per probe of test/sharc-shapes (0 idle baseline, 1 mac, 2 imm, 3 cnt, 4 br, 5 brd, 6 simd, 7 abs, 8 mr, 9 alu, 10 call, 11 ind, 12 den, 13 cond, 14 abss, 15 absw)."
+description = "The stock case, then one case per probe of test/sharc-shapes (0 idle baseline, 1 mac, 2 imm, 3 cnt, 4 br, 5 brd, 6 simd, 7 abs, 8 mr, 9 alu, 10 call, 11 ind, 12 den, 13 cond, 14 abss, 15 absw, 16 c4a, 17 c4b, 18 c7a, 19 c7b, 20 cslot)."
 modules = ["test/sharc-shapes"]
 warmup_s = 2
 capture_s = 5
@@ -125,4 +125,39 @@ id = "probe-15-absw"
 modules = ["test/sharc-shapes"]
 steps = "play-module-param"
 args = { value = 15 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-16-c4a"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 16 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-17-c4b"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 17 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-18-c7a"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 18 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-19-c7b"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 19 }
+teardown = { steps = "reset-machine" }
+
+[[case]]
+id = "probe-20-cslot"
+modules = ["test/sharc-shapes"]
+steps = "play-module-param"
+args = { value = 20 }
 teardown = { steps = "reset-machine" }

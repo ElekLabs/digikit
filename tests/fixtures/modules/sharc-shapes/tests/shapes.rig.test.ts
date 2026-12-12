@@ -137,7 +137,69 @@ const MODELS: Record<string, () => number> = {
     }
     return (g & 0xfff) + 1;
   },
+  c4a: () => {
+    // odd count: R8 += R1 and store R1 at I1 (post +1); even: R7 += R3 (the load of the step before) and load R3 from I2 (post +1)
+    const mem = range(64).map(() => 0);
+    let [i1, i2, r3, r7, r8] = [0, 0, 0, 0, 0];
+    for (let r1 = 1; r1 <= 96; r1++) {
+      if (r1 & 1) {
+        r8 += r1;
+        mem[i1++] = r1;
+      } else {
+        r7 += r3;
+        r3 = mem[i2++]!;
+      }
+    }
+    return r7 + r8 + 4 * i1; // an immediate offset counts words and moves the byte address of I1 by 4 each
+  },
+  c4b: () => {
+    // the same transfers without a compute, then R7 += R3 in every iteration
+    const mem = range(64).map(() => 0);
+    let [i1, i2, r3, r7] = [0, 0, 0, 0];
+    for (let r1 = 1; r1 <= 96; r1++) {
+      if (r1 & 1) mem[i1++] = r1;
+      else r3 = mem[i2++]!;
+      r7 += r3;
+    }
+    return r7 + 4 * i1;
+  },
+  c7a: () => modifyLoop(true),
+  c7b: () => modifyLoop(false),
+  cslot: () => {
+    // `IF NE DM(I1, 1) = R1` in the second slot: stores the counter 95 .. 1 while the jump is taken, nothing in the last iteration
+    const mem: number[] = [];
+    let [f3, f4] = [0, 0];
+    for (let r1 = 95; r1 >= 0; r1--) {
+      f3 = f(f(f3 + 0.0625) * 0.75);
+      f4 = f(f4 + f3);
+      if (r1 !== 0) mem.push(r1);
+    }
+    return f(f4 + (mem[0]! + mem[94]!));
+  },
 };
+
+/** 18 and 19: the store pointer I1 moves in odd iterations and the load pointer I2 in even ones; `compute` says whether the adds are
+ * the conditional compute of the modify (R8 += R1 odd, R7 += R3 even) or run every iteration. */
+function modifyLoop(compute: boolean): number {
+  const mem = range(64).map(() => 0);
+  let [i1, i2, r3, r7, r8] = [0, 0, 0, 0, 0];
+  for (let r1 = 1; r1 <= 96; r1++) {
+    mem[i1] = r1;
+    r3 += r1;
+    if (!compute) {
+      r8 += r1;
+      r7 += r3;
+    }
+    if (r1 & 1) {
+      if (compute) r8 += r1;
+      i1++;
+    } else {
+      if (compute) r7 += r3;
+      i2++;
+    }
+  }
+  return r7 + r8 + i1 + i2 + mem[i1]!;
+}
 
 function branchLoop(): number {
   let [f3, f4] = [0, 0];

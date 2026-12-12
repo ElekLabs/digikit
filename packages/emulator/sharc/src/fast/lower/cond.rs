@@ -34,16 +34,21 @@ use crate::fast::glue::{AC, AF, ALU_MASK, AN, AS, AV, AZ, MN, MU, MULT_MASK, SS,
 /// SISD: the lowering of such a form may be wrapped in `commit`'s
 /// conditional effects. A form that is not listed is refused when
 /// conditional (add a form here together with a `fast_diff forms --cond`
-/// run that covers it).
+/// run that covers it). 4d is not listed: the reference core stops on a 4d
+/// condition (`forms_move._type_4d`), so there is no behaviour to match.
 pub const COND_FORMS: &[&str] = &[
     "2a",
     "3a",
     "3b",
     "3d",
+    "4a",
+    "4b",
     "5a_move",
     "5b_move",
     "6a_mem",
     "6b_shiftimm",
+    "7a",
+    "7b",
 ];
 
 const BTF: u32 = 1 << 18;
@@ -112,6 +117,21 @@ impl Lower {
     pub fn new_label(&mut self) -> u32 {
         self.nlabels += 1;
         self.nlabels - 1
+    }
+
+    /// What a conditional form needs beyond `COND_FORMS`. The reference core
+    /// runs a conditional 7a on its circular path (`forms_dag._type_7a`: the
+    /// modify wraps on B/L and stops when M is not smaller than L) and an
+    /// unconditional one as a plain add, so a conditional 7a is lowered only
+    /// on a linear index register, where both are the plain add.
+    pub(super) fn cond_precondition(&mut self, d: &Dec) -> LR<()> {
+        if d.form == "7a" {
+            let bank = if d.field("g") == Some(1) { 8 } else { 0 };
+            let high = d.field("is[2:2]").ok_or(Refuse("7a is".into()))? as u32;
+            let low = d.field("is[1:0]").ok_or(Refuse("7a is".into()))? as u32;
+            self.require_linear(16 + bank + (high << 2 | low))?;
+        }
+        Ok(())
     }
 
     /// `!cond` as a 0/1 value (one per instruction).
