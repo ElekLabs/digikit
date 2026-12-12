@@ -16,6 +16,7 @@ import { parse } from 'smol-toml';
 import {
   parseBaseline,
   providedImports,
+  readDeclFiles,
   readSdk,
   renderSurface,
   surfaceChanges,
@@ -75,7 +76,7 @@ export function sinceFailures(imports, version) {
       return [`import ${i.name} has since ${i.since}, above the service version ${version}`];
     if (compareVersions(i.since, floor) < 0)
       return [
-        `import ${i.name} has since ${i.since}, below ${floor}, the floor of service version ${version}: raise it to ${floor} in sdk/sdk.toml (a loader accepts a need only on the provider's own ${parts(version)[0] >= 1 ? 'MAJOR' : 'MINOR'}; a release bump does this)`,
+        `import ${i.name} has since ${i.since}, below ${floor}, the floor of service version ${version}: raise it to ${floor} in sdk/decl/imports/${i.service}.toml (a loader accepts a need only on the provider's own ${parts(version)[0] >= 1 ? 'MAJOR' : 'MINOR'}; a release bump does this)`,
       ];
     return [];
   });
@@ -98,8 +99,8 @@ export function raiseSince(sdkText, service, version) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const write = process.argv.includes('--write');
-  const sdkText = readFileSync(join(root, 'sdk/sdk.toml'), 'utf8');
-  const sdk = readSdk(sdkText);
+  const sdkFiles = readDeclFiles(root);
+  const sdk = readSdk(sdkFiles);
   const bad = [];
   let count = 0;
   for (const manifest of globSync('services/*/dks/module.toml', { cwd: root }).sort()) {
@@ -107,7 +108,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const { module: m } = parse(moduleText);
     if (m.role !== 'service' || m.category === 'test') continue;
     count++;
-    const current = surfaceOf(sdkText, moduleText);
+    const current = surfaceOf(sdkFiles, moduleText);
     const surfacePath = join(dirname(manifest), 'surface.toml');
     const baseline = existsSync(join(root, surfacePath))
       ? parseBaseline(readFileSync(join(root, surfacePath), 'utf8'))

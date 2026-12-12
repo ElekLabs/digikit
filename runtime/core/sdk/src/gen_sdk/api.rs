@@ -175,14 +175,14 @@ pub const IMPORT_NAMES: [&str; 153] = [
     "dk_shortcuts_bind",
     "dk_sequencer_open",
     "dk_sequencer_skip_tracks",
+    "dk_selected_track",
+    "dk_debug_log_sink_set",
+    "dk_debug_speed_flags",
     "dk_sequencer_on_pass",
     "dk_sequencer_shape_claim",
     "dk_sequencer_shape_mask",
     "dk_sequencer_shape_release",
     "dk_sequencer_track_owner",
-    "dk_selected_track",
-    "dk_debug_log_sink_set",
-    "dk_debug_speed_flags",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.

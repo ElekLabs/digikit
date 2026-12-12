@@ -73,6 +73,24 @@ impl Backing {
         }
     }
 
+    /// `dk_sample_pool_free`: the largest run a load could be given now, in mono frames, or a negative code (`E_BUSY`: the store has not answered, call again).
+    pub(crate) fn free<C: CoreApi>(
+        &self,
+        core: &C,
+        table: &PoolCell,
+        tracks: &Tracks,
+        pool: &Pool,
+        handle: u32,
+    ) -> i32 {
+        match self {
+            Backing::Card => tracks.free(pool, handle),
+            Backing::Store(store) => match table.with(core, |t| t.client(handle)) {
+                Ok(_) => store.free(),
+                Err(error) => error,
+            },
+        }
+    }
+
     /// The module with consumer id `consumer` is detached from the service.
     pub(crate) fn detach<C: CoreApi>(&mut self, core: &C, table: &PoolCell, consumer: u8) {
         match self {

@@ -32,6 +32,7 @@
     .equ PA_PARAM_COUNT, 0x7    /* [adapter.peer_audio] */
     .equ PA_KNOB_INVERT_WORD, 0x5    /* [adapter.peer_audio] */
     .equ PA_KNOB_INVERT_TOP, 0x7f00    /* [adapter.peer_audio] */
+    .equ PA_RECORD_LEVEL, 0x7f00    /* [adapter.peer_audio] */
     .equ PA_KNOB_SKIP_LO, 0x0    /* [adapter.peer_audio] */
     .equ PA_KNOB_SKIP_HI, 0x1020    /* [adapter.peer_audio] */
     .equ PA_DYN_TYPE_FIRST, 0x40    /* [adapter.peer_audio] */

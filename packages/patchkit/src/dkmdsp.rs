@@ -56,7 +56,7 @@ pub use dksharc::dkds::{
 pub const SAMPLE_RECORD_LEN: usize = 32;
 /// Kind word of the per-track sample table (API 1.5), the only record kind.
 pub const SAMPLE_TRACKS_KIND: u32 = 2;
-/// The pool's `dk_sample_pool_entry` records and its control sets (`<dk/sample/pool.h>`), from `[sample]` of `sdk/sdk.toml`.
+/// The pool's `dk_sample_pool_entry` records and its control sets (`<dk/sample/pool.h>`), from `[sample]` of `sdk/decl`.
 pub const SAMPLE_POOL_RECORD_BYTES: u32 =
     (dkrt_sdk::sample_pool::ENTRIES * dkrt_sdk::sample_pool::ENTRY_WORDS * 4) as u32;
 pub const SAMPLE_POOL_CONTROL_BYTES: u32 =
@@ -89,7 +89,7 @@ pub const MAX_VOICES: usize = dkheader::MAX_VOICES as usize;
 /// Placement granule of the runtime's area allocator (bytes).
 pub const GRANULE: u32 = dkheader::GRANULE;
 
-// Offsets in the DSP section: `[format]` of sdk/sdk.toml, through `dkheader`.
+// Offsets in the DSP section: `[format]` of sdk/decl, through `dkheader`.
 const RELOC_OFFSET: usize = dkheader::RELOC_OFFSET as usize;
 const RELOC_WORD: usize = dkheader::RELOC_WORD as usize;
 const H_IMAGE_SIZE: usize = dkheader::DSP_H_IMAGE_SIZE as usize;

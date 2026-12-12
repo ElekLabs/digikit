@@ -33,6 +33,20 @@ static void do_toast(void *ctx, int32_t arg)
     dk_ui_toast(g_ui, "HELLO FROM CORE UI");
 }
 
+/* arg 0: a short message; 1: lines too long for the window (cut to the box); 2: the text of a pick that does not fit the pool (sdk/src/chooser/logic.c). */
+static void do_message(void *ctx, int32_t arg)
+{
+    (void)ctx;
+    dk_demo_events_n++;
+    if (arg == 1)
+        dk_ui_message(g_ui, "A FIRST LINE THAT IS MUCH TOO LONG",
+                      "AND A SECOND LINE THAT IS TOO LONG");
+    else if (arg == 2)
+        dk_ui_message(g_ui, "LOAD FAILED", "NEED 3.1M MAX 1.2M");
+    else
+        dk_ui_message(g_ui, "UI DEMO", "A MESSAGE");
+}
+
 static void do_confirm(void *ctx, int32_t arg)
 {
     (void)ctx;
@@ -142,6 +156,9 @@ static void fill_main(dk_ui_menu *m, void *ctx)
     dk_ui_menu_add_submenu(m, "TEXT PAGE", g_page);
     dk_ui_menu_add_submenu(m, "LIST", g_list);
     dk_ui_menu_add_submenu(m, "EMPTY LIST", g_empty);
+    dk_ui_menu_add_action(m, "MESSAGE", do_message, 0, 0);
+    dk_ui_menu_add_action(m, "LONG MESSAGE", do_message, 0, 1);
+    dk_ui_menu_add_action(m, "TOO BIG MESSAGE", do_message, 0, 2);
     dk_ui_menu_add_text(m, "A TEXT ROW");
 }
 

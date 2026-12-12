@@ -1,4 +1,4 @@
-// A service's surface: what a module that needs the service links against. The provided imports of sdk/sdk.toml (name
+// A service's surface: what a module that needs the service links against. The provided imports of sdk/decl (name
 // and ABI signature) and the record kinds the service declares in its module.toml (`[[service.record]]`: name, kind,
 // length). The committed baseline of it is services/<service>/dks/surface.toml, taken at the service version it names.
 // Pure functions of file contents: `nx release version` (tools/nx/release-version-actions.cjs), the gate
@@ -7,7 +7,7 @@
 // nor module.toml carry signatures.
 import { parse } from 'smol-toml';
 import type { Classification, Reason } from './classify.ts';
-import { providedImports, readSdk, type Table } from './sdk-toml.ts';
+import { providedImports, readSdk, type SdkSource, type Table } from './sdk-decl.ts';
 
 export interface SurfaceImport {
   name: string;
@@ -68,7 +68,7 @@ export const serviceName = (moduleDoc: Table): string =>
 
 /**
  * The ABI signature of a C import signature `ret (type name, ...)`: parameter names dropped, whitespace normalised
- * (`void (dk_param *prm, u32 glyph)` -> `void (dk_param *, u32)`). Handles the forms sdk.toml has: pointers, const,
+ * (`void (dk_param *prm, u32 glyph)` -> `void (dk_param *, u32)`). Handles the forms sdk/decl has: pointers, const,
  * `**`, typedef names for callbacks, `()` and unnamed parameters. A signature of another shape stays verbatim.
  */
 export function abiSignature(sig: string): string {
@@ -85,11 +85,11 @@ export function abiSignature(sig: string): string {
   return `${ret}(${types.join(', ')})`;
 }
 
-/** The surface of a service from the text of sdk/sdk.toml and of its module.toml. */
-export function surfaceOf(sdkText: string, moduleText: string): Surface {
+/** The surface of a service from the contract (sdk/decl) and the text of its module.toml. */
+export function surfaceOf(sdkSource: SdkSource, moduleText: string): Surface {
   const doc = parse(moduleText) as Table;
   const service = serviceName(doc);
-  const imports = providedImports(readSdk(sdkText), service)
+  const imports = providedImports(readSdk(sdkSource), service)
     .map((i) => ({ name: String(i.name), sig: abiSignature(String(i.sig)) }))
     .sort(byName);
   const records = (((doc.service as Table | undefined)?.record as Table[] | undefined) ?? [])

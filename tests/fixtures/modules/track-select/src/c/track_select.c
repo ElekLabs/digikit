@@ -8,6 +8,7 @@
  *   0x3e  add or clear:  body = handle, 'a', then the path bytes (no NUL; at most 159): dk_sample_pool_add. The reply body is the pool index
  *                        as a BE32 (the first free entry, or the entry that already holds the path); a negative result is the reply status.
  *                        body = handle, 'c', index: dk_sample_pool_clear; the reply status is its result (0 = cleared), no reply body
+ *                        body = handle, 'f': dk_sample_pool_free; the reply body is the largest free run in mono frames as a BE32
  *   0x3f  status:  body = handle, index; the reply body is the status of dk_sample_pool_status as a signed BE32 (0 unused, 1 queued,
  *                  2 loading, 3 ready, < 0 error) and, when the entry is ready, the 16 bytes of dk_sample_pool_info (BE32 frames,
  *                  rate, channels, token)
@@ -121,6 +122,15 @@ static int32_t pool_cmd(u32 cmd, u32 seq, const void *request, u32 len, void *re
     (void)seq;
     if (len >= 2 && (body[1] == 'w' || body[1] == 'r'))
         return window_cmd(body, len, out);
+    if (len == 2 &&
+        body[1] ==
+            'f') { /* dk_sample_pool_free: the reply body is the BE32 largest free run in mono frames */
+        r = dk_sample_pool_free(POOL(body[0]));
+        if (r < 0)
+            return r;
+        dk_bytes_put32(out, (u32)r);
+        return 4;
+    }
     if (len == 3 && body[1] == 'c')
         return dk_sample_pool_clear(POOL(body[0]), body[2]);
     if (len < 3 || len > 2 + 159 || body[1] != 'a')

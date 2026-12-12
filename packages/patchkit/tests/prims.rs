@@ -118,6 +118,7 @@ fn add_anchor(reg: &mut Registry, img: &str, name: &str, kind: &str, addr: u64, 
         p.anchor.push(Anchor {
             name: name.into(),
             cpu: "cf".into(),
+            space: Default::default(),
             kind: kind.into(),
             addr,
             pm: None,

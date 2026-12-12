@@ -18,6 +18,7 @@ static PeerAudioState state;
 static int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2];
 static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
 static PeerFrame stock;
+static PeerRecord records[PEER_AUDIO_TRACKS];
 static PeerAudioStats stats;
 static volatile uint32_t timer;
 static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
@@ -65,7 +66,8 @@ static volatile const uint32_t *timer_in_use = &timer;
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena,
+                     records);
 }
 
 /* A frame whose lanes the stock render has filled with STOCK_MARK. */
@@ -73,7 +75,8 @@ static void stock_frame(void)
 {
     for (unsigned i = 0; i < sizeof(audio) / sizeof(audio[0]); ++i)
         audio[i] = STOCK_MARK;
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena,
+                     records);
 }
 
 static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,
@@ -1247,6 +1250,31 @@ static void test_pool_heap(void)
     assert(state.pool.entry[3].start == 800000 && state.pool.used == 3);
 }
 
+/* POOL_FREE answers the largest run first-fit could place, in mono frames, whoever asks and whatever the state. */
+static void test_pool_free_is_the_largest_run(void)
+{
+    reset();
+    unsigned half = PEER_AUDIO_HEAP_BYTES / 2; /* frames */
+    /* no voice type needs to be installed: the heap is shared */
+    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == half);
+    pool_install(1);
+    pool_reserve(1, 0, 1000000);
+    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK &&
+           wire.generation == half - 1000000);
+    /* a hole in the middle that is smaller than the tail: the tail is the answer */
+    pool_reserve(1, 1, 150000);
+    pool_reserve(1, 2, 100000);
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == 250000);
+    /* the hole is the largest run once the tail is taken */
+    pool_reserve(1, 3, 250000);
+    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == 150000);
+    /* it changes nothing: the reserve that asks for exactly that run is placed in the hole */
+    pool_reserve(1, 1, 150000);
+    assert(state.pool.entry[1].start == 2000000);
+    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == 0);
+}
+
 static void test_pool_publish_reaches_the_voice_from_the_next_frame(void)
 {
     reset();
@@ -1506,6 +1534,7 @@ int main(void)
     test_an_unpolled_answer_does_not_hold_the_mailbox();
     test_pool_lifecycle();
     test_pool_heap();
+    test_pool_free_is_the_largest_run();
     test_pool_publish_reaches_the_voice_from_the_next_frame();
     test_clear_does_not_wait_for_the_voices_of_the_type();
     test_a_voice_that_checks_goes_silent_on_a_hidden_entry();

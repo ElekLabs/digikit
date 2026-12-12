@@ -9,14 +9,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { deviceOfLeaf, primaryDevice } from './primary-device.mjs';
-import {
-  affectedTasks,
-  baseSelection,
-  DEVICE_SMOKE,
-  invocations,
-  loadProjects,
-  selectedPairs,
-} from './test-subset.mjs';
+import { baseSelection, DEVICE_SMOKE, invocations, loadProjects, selectedPairs } from './test-subset.mjs';
 
 const idOf = (p) => `${p.project}:${p.target}`;
 
@@ -126,9 +119,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   for (const line of commitReport(ahead, lint.status ?? 1, `${lint.stdout}\n${lint.stderr}`)) console.log(line);
   const projects = loadProjects(root);
   const plans = quiet(() => {
-    const affected = affectedTasks(base);
     const { selection } = baseSelection(root, projects, { base });
-    return selectedPairs(projects, selection, { base, affected }).pairs;
+    return selectedPairs(projects, selection, { base }).pairs;
   });
   const plan = devicePlan({
     pairs: plans,

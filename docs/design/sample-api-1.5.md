@@ -90,7 +90,7 @@ void dkrt_pool_done(uint32_t req, int32_t result);  /* 0, E_POOL, E_READ or E_FO
 void dkrt_pool_lost(void);                     /* "backing lost": all handles are invalid (reset) */
 ```
 
-Codes (`sdk/sdk.toml` `[load.status]`): `E_NOT_FOUND` -1, `E_READ` -3, `E_FORMAT` -5, `E_LOST` -15, `E_POOL` -16, `E_CHANGED` -17 (raised by the runtime when the file differs from the selection snapshot; the adapter never returns it), `E_CONTRACT` -48. The base address form is the NW32 alias of the DDR byte address, `0x10000000 + (phys - 0x80000000) / 4` (finding 99); the PCM16 kernels read it as a normal-word DM address.
+Codes (`sdk/decl` `[load.status]`): `E_NOT_FOUND` -1, `E_READ` -3, `E_FORMAT` -5, `E_LOST` -15, `E_POOL` -16, `E_CHANGED` -17 (raised by the runtime when the file differs from the selection snapshot; the adapter never returns it), `E_CONTRACT` -48. The base address form is the NW32 alias of the DDR byte address, `0x10000000 + (phys - 0x80000000) / 4` (finding 99); the PCM16 kernels read it as a normal-word DM address.
 
 Guarantees the adapter gives: PCM of a valid handle does not move; `token` changes on every load; `dkpool_check` is cheap (a few loads) so the runtime can call it from its periodic tick and before every publish. On `dkrt_pool_lost` or a failed check, the runtime CLOSEs the affected entries, sets LOADING and reloads from the remembered path and identity; a failed reload gives ERROR `E_LOST` or `E_CHANGED`.
 
@@ -144,7 +144,7 @@ Module unload: unbind all, drain, free; teardown waits for terminal completion o
 - New error codes -14..-16 appended; existing values fixed. `E_TOO_BIG` meaning widens for the pool family only.
 - Breaking, avoided: record layout is versioned by `size` in the descriptor; new fields append at the end (max 8 words now; extend by raising `size`, never by reordering). Float fmt and >2 channels are deferred, not reserved bits.
 - The plug-in point `dkrt_pool.h` has its own version (`DKPOOL_VERSION 1`); the adapter exports it, the runtime checks it at link time and refuses a mismatch. It is not an SDK contract: content modules never see it.
-- sdk.toml and the generated headers/Rust bindings change in one `patchkit gen` run; `DK_MAX` voice state grows by 7 words for sampler modules only.
+- sdk/decl and the generated headers/Rust bindings change in one `patchkit gen` run; `DK_MAX` voice state grows by 7 words for sampler modules only.
 
 ## 5. Open questions for Em
 

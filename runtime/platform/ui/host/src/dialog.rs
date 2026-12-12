@@ -5,6 +5,8 @@ use std::ffi::{c_char, c_int, c_void};
 pub enum DialogKind {
     Confirm,
     Choice,
+    /// The stock Message window: two lines, closed by a key, no answer.
+    Message,
 }
 
 pub(crate) struct Dialog {
@@ -43,6 +45,54 @@ pub extern "C" fn dk_ui_confirm(
         });
         0
     })
+}
+
+/// Two centred lines, closed by the user. 0 when shown or waiting: a message that finds a dialog open waits (one at most, a newer one replaces it) and opens when that dialog has closed.
+#[no_mangle]
+pub extern "C" fn dk_ui_message(
+    _ui: *mut c_void,
+    line1: *const c_char,
+    line2: *const c_char,
+) -> c_int {
+    with(|s| {
+        if !s.has(CAP_MESSAGE) {
+            return -1;
+        }
+        let (a, b) = (text_cut(line1, MESSAGE_LINE), text_cut(line2, MESSAGE_LINE));
+        s.log(format!("message {a}"));
+        if s.dialog.is_some() {
+            s.waiting_message = Some((a, b));
+        } else {
+            s.dialog = Some(message(a, b));
+        }
+        0
+    })
+}
+
+/// The longest line the fake keeps (the real service cuts a line to the pixels that fit the box, about 18 characters, and holds at most 32).
+const MESSAGE_LINE: usize = 32;
+
+fn message(title: String, text: String) -> Dialog {
+    Dialog {
+        kind: DialogKind::Message,
+        title,
+        text,
+        items: vec![],
+        selected: 0,
+        confirm_done: None,
+        ctx: std::ptr::null_mut(),
+    }
+}
+
+/// A dialog has closed: the message that waited for it opens.
+pub(crate) fn open_waiting_message() {
+    with(|s| {
+        if s.dialog.is_none() {
+            if let Some((a, b)) = s.waiting_message.take() {
+                s.dialog = Some(message(a, b));
+            }
+        }
+    });
 }
 
 /// An item keeps a tab as it is: the real service turns "NAME\tREST" into pixel padding (`choice_item` of dialog_windows.c, `<dk/platform/ui_text.h>`), which the fake does not model.

@@ -1,4 +1,4 @@
-// The runtime's interface to modules and services, read from its two declarations: sdk/sdk.toml (the imports with their
+// The runtime's interface to modules and services, read from its two declarations: sdk/decl (the imports with their
 // signatures, the callback types, the machine contract, the result codes, the runtime version) and runtime/core/abi.toml
 // (the exports with signatures, the structs with their layout, the constants, the host directory ids). `patchkit gen`
 // writes every header and binding from these two files, so a change to the interface is a change to them.
@@ -7,18 +7,25 @@
 // carries no marker that says it is allocated by the runtime and reached by pointer only, so every struct change,
 // growth included, is breaking (the caller or an embedding struct may own the memory).
 import { parse } from 'smol-toml';
-import { isTable, readSdk, tables, type Table } from './sdk-toml.ts';
+import { isTable, readSdk, tables, type SdkSource, type Table } from './sdk-decl.ts';
 
 /** One declaration: an item changes as a whole; a list (the host directory ids, the handle names) may grow at its end. */
 export type Entry = { kind: 'item'; value: string } | { kind: 'list'; values: string[] };
 
 export interface RuntimeInterface {
-  /** `[runtime].version` of sdk/sdk.toml, "MAJOR.MINOR.PATCH". */
+  /** `[runtime].version` of sdk/decl, "MAJOR.MINOR.PATCH". */
   version: string;
   /** Declarations by id ("import:dk_ui_confirm", "struct:DkrtStatus"). */
   entries: Record<string, Entry>;
   /** The structs each struct embeds by value, by id: a change to the embedded one changes the layout of the embedding one. */
   embeds: Record<string, string[]>;
+  /**
+   * The lists whose position is part of the ABI, by name, each the ids in declaration order. The optional imports (`requires`) are
+   * indexed by position: `optional_links!` (the extern list and `ADDRESSES`) and `optional_imports!` (the stub table) are generated
+   * in sdk.toml order, so a module built against one order reads the wrong slot under another. The imports of the runtime's own
+   * table and the provided imports are matched by name (`names_match`, the name-hash header table), so their order is not ABI.
+   */
+  orders: Record<string, string[]>;
 }
 
 // The keys that are words about a declaration, not part of it, and `since` (the runtime version that added an import:
@@ -74,8 +81,8 @@ function embedsOf(structs: Table[]): Record<string, string[]> {
 }
 
 /** The interface of one pair of declaration files' text. */
-export function readRuntimeInterface(sdkToml: string, abiToml: string): RuntimeInterface {
-  const sdk = readSdk(sdkToml);
+export function readRuntimeInterface(sdkSource: SdkSource, abiToml: string): RuntimeInterface {
+  const sdk = readSdk(sdkSource);
   const abi = parse(abiToml) as Table;
   const out: Record<string, Entry> = {};
 
@@ -105,5 +112,13 @@ export function readRuntimeInterface(sdkToml: string, abiToml: string): RuntimeI
   addCodes(out, 'state', load.state);
 
   const runtime = isTable(sdk.runtime) ? sdk.runtime : {};
-  return { version: String(runtime.version), entries: out, embeds: embedsOf(tables(abi.struct)) };
+  const optional = tables(sdk.import)
+    .filter((i) => i.requires !== undefined)
+    .map((i) => `import:${String(i.name)}`);
+  return {
+    version: String(runtime.version),
+    entries: out,
+    embeds: embedsOf(tables(abi.struct)),
+    orders: { 'optional imports': optional },
+  };
 }

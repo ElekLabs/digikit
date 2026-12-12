@@ -73,7 +73,17 @@ pub fn dsp_entries(obj: &Dko, module: &str) -> Result<Vec<Entry>> {
 
 /// The address of each section of the object linked at base 0, as the module map and the packer place it (`module_map`).
 pub fn section_places(obj: &Dko) -> Result<BTreeMap<String, u64>> {
-    Ok(link_for_map(obj, 0)?.places)
+    section_places_at(obj, 0)
+}
+
+/// The section places of `obj` linked at `base`.
+pub fn section_places_at(obj: &Dko, base: u64) -> Result<BTreeMap<String, u64>> {
+    Ok(link_for_map(obj, base)?.places)
+}
+
+/// The ship map entries of `obj` placed at `base`, as `apply` writes them for a ColdFire object.
+pub fn text_entries_at(obj: &Dko, base: u64) -> Result<Vec<Entry>> {
+    Ok(text_entries(obj, &link_for_map(obj, base)?, None))
 }
 
 /// `obj` linked at `base` with every import at 0: addresses are right, relocated fields are not used.

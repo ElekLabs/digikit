@@ -29,6 +29,8 @@ export async function expectLiveJob(runtime: TestRuntime, op: 'unload' | 'load',
   const { dk, session } = runtime;
   const file = moduleStorePath(session.options.device, module.id);
   const events = op === 'load' ? await runtime.listen() : undefined;
+  // an unload takes the module out of the load table: the coverage report needs the table of the moment it was live
+  if (op === 'unload') await session.coverageMark?.();
   const end = op === 'load' ? await dk.loadAndWait(file) : await dk.unloadAndWait(file);
   expect(end, `${op} of ${module.id}`).toEqual({ result: 0, unloaded: op === 'unload' });
   await events?.until('MODULE_COMMIT', (e) => Number(e.fields.name_hash) === commitNameHash(module.id), { withinMs: 5000 });

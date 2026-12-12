@@ -27,6 +27,15 @@ _Static_assert(offsetof(ConfirmWindow, lines) == 0x58, "ConfirmWindow.lines offs
 _Static_assert(offsetof(ConfirmWindow, cb) == 0x5c, "ConfirmWindow.cb offset");
 _Static_assert(offsetof(ConfirmWindow, flag) == 0x6c, "ConfirmWindow.flag offset");
 
+/* MessageWindow (OverlayWindow base), 0x70 bytes; the make_shared block is 0x80. countdown: the ticks left until it closes itself (the constructor stores 0x3c); the tick handler counts it down only while it is above 0, so 0 keeps the window open. */
+typedef struct MessageWindow {
+    uint8_t _pad0[104];
+    uint32_t countdown;
+    uint8_t _pad1[4];
+} MessageWindow;
+_Static_assert(sizeof(MessageWindow) == 0x70, "MessageWindow size");
+_Static_assert(offsetof(MessageWindow, countdown) == 0x68, "MessageWindow.countdown offset");
+
 /* MultiChoiceWindow (OverlayWindow base, Observer sub-object at +0x58), 0xd8 bytes; the make_shared block is 0xe8. items is a vector of COW strings (4 bytes each), title the title lines, cb `std::function<void(int)>`, selected the index passed to cb. The constructor clears `selected` (DT2 0x40116c52, DN2 0x401185c6: `clr.l (0x9c,A6)`); the key handler, the paint and the callback read only that field, so a store after the constructor sets the start item (`dk_ui_choice_at`). */
 typedef struct MultiChoiceWindow {
     uint8_t _pad0[116];
@@ -82,6 +91,8 @@ _Static_assert(offsetof(NameView, allow_empty) == 0x94, "NameView.allow_empty of
 
 /* `ConfirmWindow(this, title, text, cb, flag)`: `title` and `text` point at COW `std::string`s (each cut to 80 chars; an empty `text` gives one line), `cb` is a `std::function<void(bool)>` that the constructor clones into +0x5c, `flag` is stored at +0x6c (0: the TRIG keys 0x19 to 0x28 are swallowed). The key handler (0x401114f0) closes the window on press of key 10 (YES) and calls cb(true), on key 12 (NO) and calls cb(false); it sets +0x4c to 1 or 2, and every other key is handled (modal). Allocate 0x8c bytes as a make_shared block: 0x10 control block, then the object at +0x10; push with `cf.view.fn.view_controller_push(brain view manager, &sp, 0)` (as the stock call sites that use 0x4011c08a do) or with `cf.view.fn.view_push` on a view that is on the stack. The shared_ptr is {object, control block}; release your own count after the push (`cf.string.fn.shared_ptr.release`). core/ui does the first. */
 void dk_fw_window_confirm_ctor(uint8_t *this, const uint32_t *title, const uint32_t *text, const std_function *cb, uint8_t flag) __asm__("cf.window.fn.confirm_ctor");
+/* `MessageWindow(this, line1, line2)` (OverlayWindow base, 0x70 bytes): `line1` and `line2` point at COW `std::string`s that the constructor copies into +0x5c and +0x60 (the caller destroys its own afterwards). The window shows the two lines centred and is modal: key 10 or 12 (ST 12 or 13) on press closes it, every other key is swallowed. The constructor starts the auto-close countdown at +0x68 (`countdown`, 60 ticks); a store of 0 there leaves the window open until a key closes it. One hash resolves it on DT2 1.17, DN2 1.12 and ST 1.42 (finding 188, 2.4). */
+void dk_fw_window_message_ctor(uint8_t *this, const uint32_t *line1, const uint32_t *line2) __asm__("cf.window.fn.message_ctor");
 /* `MultiChoiceWindow(this, items, title, cb, vertical)`: `items` points at a vector of COW `std::string` (begin, end, capacity; copied), `title` at a `std::string` (split at line breaks into the title lines at +0x80), `cb` is a `std::function<void(int)>` cloned into +0x8c, `vertical` is stored at +0xac (nonzero: items stacked and UP 11 / DOWN 14 move the selection; 0: items side by side and LEFT 13 / RIGHT 15). The selection index is at +0x9c. The key handler (0x40116e44) calls cb(index) and closes on press of key 10 (YES) or 0x31, and closes without a callback on key 12 (NO). The window is 0x40 x 0x20 pixels before sizing. Allocate 0xe8 bytes as a make_shared block (0x10 control block, object at +0x10); push with `cf.view.fn.view_push`. */
 void dk_fw_window_multichoice_ctor(uint8_t *this, const uint32_t *items_vector, const uint32_t *title, const std_function *cb, uint8_t vertical) __asm__("cf.window.fn.multichoice_ctor");
 /* `NameView(this, prompt, initial, number, maxlen, show_number, number_fmt, done)`: DT2 0x40117ac2, DN2 0x40119436. The strings are pointers to COW `std::string` (copied); `done` is a `std::function<void(std::string, int)>` cloned to +0x7c; on YES it runs before the close with (storage, std::string *, number), NO closes without calling it. An empty text is refused unless byte +0x94 is set. Size 0xa0 (the View is at +0). The 7-argument wrapper (hash 0e537b985689c8d97a905c64f74eb485) omits number_fmt. */

@@ -1,11 +1,11 @@
-// The combined guest coverage report of device test runs (docs/TESTING.md "Coverage"): merges the per-test `dk.profile/1` files that
+// The combined guest coverage report of device test runs (docs/TESTING.md "Coverage"): resolves and merges the per-test raw files (`*.raw.json`) that
 // `DIGI_COVERAGE=1` runs write (tests/regression/runtime/coverage-recorder.ts) into totals per module, the functions each test ran and the
 // functions that many tests run.
 //
 //   node tools/devtools/coverage_report.ts [DIR...] [--out DIR] [--min-tests N] [--top N]
 //     [--lines DIR] [--maps DIR] [--host LEVEL=FILE.lcov]... [--baseline REGEX] [--min-unique N]
 //
-// DIR: a directory searched for `*.profile.json` and `functions.json` (default `out/coverage`; an Nx run's are under `dist/coverage/`).
+// DIR: a directory searched for `*.raw.json` and the ship maps beside them (default `out/coverage`; an Nx run's are under `dist/coverage/`).
 // Writes `coverage.json` and `coverage.md` to --out (default the first DIR) and prints the Markdown.
 //
 // With the line tables of the modules (`--lines`: what `patchkit lines` wrote, default `<out>/lines`) it also writes the lines the guest code ran as
@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { aggregate, markdown } from './coverage/function-coverage.ts';
 import { readProfiles, type CoverageCase } from './coverage/profiles.ts';
+import { reportTools } from './coverage/tools.ts';
 import { audit, auditHtml, auditMarkdown, type AuditCase } from './coverage/audit.ts';
 import { CliArgs } from './coverage/cli-args.ts';
 import { deviceLines } from './coverage/device-lines.ts';
@@ -33,25 +34,29 @@ const baselineFiles = args.option('--baseline', '');
 const minUnique = Number(args.option('--min-unique', '2'));
 const dirs = args.rest.length ? args.rest : ['out/coverage'];
 
-const { cases, totals } = readProfiles(dirs);
+const root = fs.realpathSync(path.resolve(import.meta.dirname, '../..'));
+const { cases, totals, ships } = readProfiles(dirs, reportTools(root, path.resolve(root, maps)));
 if (cases.length === 0)
-  throw new Error(`no coverage profiles under ${dirs.join(', ')} (run device tests with DIGI_COVERAGE=1)`);
+  throw new Error(`no raw coverage files under ${dirs.join(', ')} (run device tests with DIGI_COVERAGE=1)`);
 const report = aggregate(cases, totals, minTests);
 const target = out || dirs[0]!;
 fs.mkdirSync(target, { recursive: true });
 fs.writeFileSync(path.join(target, 'coverage.json'), JSON.stringify(report, null, 1));
 let md = markdown(report, top);
 const linesDir = linesOption || path.join(target, 'lines');
-if (fs.existsSync(linesDir)) md += lineCoverage(cases, linesDir, target);
+if (fs.existsSync(linesDir)) md += lineCoverage(cases, ships, linesDir, target);
 fs.writeFileSync(path.join(target, 'coverage.md'), md);
 console.log(md);
 
 /** The line coverage of the guest code and the host levels as lcov, and the audit of the device tests against them. Returns the Markdown of the audit. */
-function lineCoverage(cases: CoverageCase[], linesDir: string, out: string): string {
-  const root = fs.realpathSync(path.resolve(import.meta.dirname, '../..'));
+function lineCoverage(cases: CoverageCase[], ships: Map<string, string>, linesDir: string, out: string): string {
   const device = deviceLines(cases, {
     linesDir,
-    mapFile: (dev, module) => path.join(maps, dev, `${module.split('/').at(-1)}.addrmap.json`),
+    // the runtime of an image is placed by its ship map
+    mapFile: (dev, module) =>
+      /^runtime-[0-9a-f]{8}$/.test(module)
+        ? (ships.get(module.slice(-8)) ?? '')
+        : path.join(maps, dev, `${module.split('/').at(-1)}.addrmap.json`),
   });
   const lcovDir = path.join(out, 'lcov');
   fs.mkdirSync(lcovDir, { recursive: true });
@@ -73,7 +78,7 @@ function lineCoverage(cases: CoverageCase[], linesDir: string, out: string): str
       new Map([...merged].map(([file, c]) => [file, new Set([...c.lines].filter(([, n]) => n > 0).map(([l]) => l))])),
     );
   }
-  // a profile written before the recorder kept instruction offsets has no lines: it would only empty the baseline
+  // a case that ran nothing in a module with a line table has no lines: it would only empty the baseline
   const auditCases: AuditCase[] = cases
     .filter((c) => c.insns.size > 0)
     .map((c) => ({
@@ -90,7 +95,7 @@ function lineCoverage(cases: CoverageCase[], linesDir: string, out: string): str
   fs.writeFileSync(path.join(out, 'audit.json'), JSON.stringify(result, null, 1));
   fs.writeFileSync(path.join(out, 'audit.html'), auditHtml(result));
   const missing = device.withoutLines.length
-    ? `\nNo line table for: ${device.withoutLines.join(', ')} (\`patchkit lines MODULE --out ${linesDir}\`); their code is not in the line coverage. The resident runtime has none yet.\n\n`
+    ? `\nNo line table for: ${device.withoutLines.join(', ')} (\`patchkit lines MODULE --out ${linesDir}\`); their code is not in the line coverage (\`runtime-<image>\` is the resident runtime: \`patchkit lines --plan PLAN --out ${linesDir}\`).\n\n`
     : '\n';
   return missing + auditMarkdown(result, top);
 }

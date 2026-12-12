@@ -446,7 +446,8 @@ static void row_name(int i, int max, txt *t)
 
 /* ---- dialogs --------------------------------------------------------------------------------------------------------- */
 
-/* A dialog that cannot open because another one is open waits and opens on a later UI pass (say_poll), instead of being dropped. One waits at most. */
+/* A question (a confirm) that cannot open because another dialog is open waits and opens on a later UI pass (say_poll), instead of being dropped. One waits at most. A message
+   (no question) goes to dk_ui_message, which waits in core/ui itself. */
 #define SAY_PASSES 3000
 static char g_say_title[48], g_say_text[48];
 static dk_ui_confirm_fn *g_say_done;
@@ -455,12 +456,18 @@ static uint32_t g_say_wait;
 
 static void say_poll(void);
 
+/* What the last dialog said, for the device tests (DK_POPUP). */
+static void say_record(const char *title, const char *text)
+{
+    copy_text(DK_POPUP, sizeof DK_POPUP, title);
+    copy_text(DK_POPUP_TEXT, sizeof DK_POPUP_TEXT, text);
+    DK_POPUPS++;
+}
+
 static void say_try(void)
 {
     if (dk_ui_confirm(g_ui, g_say_title, g_say_text, g_say_done, 0) == 0) {
-        copy_text(DK_POPUP, sizeof DK_POPUP, g_say_title);
-        copy_text(DK_POPUP_TEXT, sizeof DK_POPUP_TEXT, g_say_text);
-        DK_POPUPS++;
+        say_record(g_say_title, g_say_text);
         g_say_pending = 0;
     }
 }
@@ -475,8 +482,14 @@ static void say_poll(void)
     }
 }
 
+/* Says `title` and `text`: a message the user dismisses when `done` is 0, a question whose answer goes to `done` otherwise. */
 static void say(const char *title, const char *text, dk_ui_confirm_fn *done)
 {
+    if (!done) {
+        if (dk_ui_message(g_ui, title, text) == 0)
+            say_record(title, text);
+        return;
+    }
     copy_text((uint8_t *)g_say_title, sizeof g_say_title, title);
     copy_text((uint8_t *)g_say_text, sizeof g_say_text, text);
     g_say_done = done;
@@ -1275,7 +1288,7 @@ static void refuse(int row, const char *what)
     t_c(&title, ' ');
     t_s(&title, what);
     if (NOK[row]) {
-        say(title.b, "BUILT FOR ANOTHER DEVICE OR RUNTIME", 0);
+        say(title.b, "WRONG DEVICE OR RUNTIME", 0);
     } else {
         txt why;
         t_init(&why);

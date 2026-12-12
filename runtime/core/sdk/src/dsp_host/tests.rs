@@ -48,7 +48,7 @@ struct SamplePart {
     heap_bytes: u32,
     chunk_frames: u32,
     ctx: *mut c_void,
-    calls: [Option<unsafe extern "C" fn() -> i32>; 4],
+    calls: [Option<unsafe extern "C" fn() -> i32>; 5],
 }
 
 fn voice_part() -> VoicePart {
@@ -74,7 +74,7 @@ fn sample_part() -> SamplePart {
         heap_bytes: 1000,
         chunk_frames: 224,
         ctx: core::ptr::null_mut(),
-        calls: [Some(nop); 4],
+        calls: [Some(nop); 5],
     }
 }
 

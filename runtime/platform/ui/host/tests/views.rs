@@ -49,13 +49,13 @@ fn events() -> Vec<(u32, u32, u32, u32)> {
         .collect()
 }
 
-// `DK_LOG_F_KEEP` of sdk/sdk.toml `[log] f_keep`: every event of the pool carries it
+// `DK_LOG_F_KEEP` of sdk/decl `[log] f_keep`: every event of the pool carries it
 const KEEP: u32 = 16;
 fn all_kept() -> bool {
     (0..unsafe { vw_events() }).all(|i| unsafe { vw_event(i, 4) } == KEEP)
 }
 
-// the kinds of sdk/sdk.toml `[[log.kind]]`
+// the kinds of sdk/decl `[[log.kind]]`
 const VIEW_OPENED: u32 = 54;
 const VIEW_CLOSED: u32 = 55;
 

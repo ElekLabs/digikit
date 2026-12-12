@@ -109,6 +109,15 @@ impl StorePool {
         c as i32 + 1
     }
 
+    /// `dk_sample_pool_free`: the largest run of heap space a load could be given now, in mono frames; `E_BUSY` while the host has not answered (call again).
+    pub(crate) fn free(&self) -> i32 {
+        match self.store.free() {
+            Ok(Step::Done(frames)) => i32::try_from(frames).unwrap_or(i32::MAX),
+            Ok(Step::Loading) => E_BUSY,
+            Err(error) => error,
+        }
+    }
+
     /// The module with consumer id `owner` is gone: its pool closes and every entry the host holds for it is cleared.
     pub(crate) fn release<C: CoreApi>(&mut self, core: &C, table: &PoolCell, owner: u8) {
         let Some(c) = self.owner.iter().position(|o| *o == owner && owner != 0) else {

@@ -3,7 +3,7 @@
 
 /* The voice host of the peer: plays digikit machine voices (the SDK contract of
  * <dk/gen/machine.h>) on the digital tracks whose machine type is an installed voice type. It runs
- * after the stock render, reads the machine type of each track (the high byte of its word 0), the
+ * after the stock machine stage (before the stock filter and amp), reads the machine type of each track (the high byte of its word 0), the
  * notes, masks and knob words from the stock frame (`PeerFrame`, ports/fw/peer.toml) and writes the
  * lane of a track that plays an installed type; a track whose type has no voice any more is silent. The code is copied to peer DDR
  * with the rest of the receiver: no absolute references, no tables, no library calls, and every
@@ -106,8 +106,8 @@ typedef struct PeerVoiceHost {
  *                                                 also resets the type's `pool` entries, unless
  *                                                 MAIN keeps the pool for the same owner's next
  *                                                 install (wire.h, `offset` of RETIRE and INSTALL)
- *   peer_voice_frame(host, wire, stock, output, arena, stats, timer)
- *                                                 one frame, after the stock render: `output` is
+ *   peer_voice_frame(host, wire, stock, output, records, arena, stats, timer)
+ *                                                 one frame, after the stock machine stage (before the stock filter and amp): `output` is
  *                                                 the stock lanes (PEER_AUDIO_TRACKS lanes of
  *                                                 PEER_AUDIO_BLOCK_FRAMES words); `timer` is read
  *                                                 only while the counters run */

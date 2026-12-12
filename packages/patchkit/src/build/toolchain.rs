@@ -31,6 +31,9 @@ pub const CFLAGS: [&str; 16] = [
     "-Wextra",
     "-Werror",
 ];
+/// Added to [`CFLAGS`] in the side build of `patchkit lines` only (the shipped objects never carry them): the gcc counterpart of clang's
+/// `-gline-tables-only`, the line number tables without type or variable information.
+pub const LINES_CFLAGS: [&str; 1] = ["-g1"];
 pub const ASFLAGS: [&str; 1] = ["-mcpu=54418"];
 pub const LIBGCC_CF_NAME: &str = "libgcc-cf54418.a";
 

@@ -1,0 +1,7 @@
+[sample]            # the sample pool contract (<dk/sample/pool.h>, dsp/sample/pool.inc); `patchkit gen` writes sdk/include/dk/gen/sample.h and sdk/dsp/contract/dk_sample_pool.inc (DK_SAMPLE_POOL_*) from it
+peak_bins = 512     # bins of sample_pool_peaks
+window_max = 128    # most columns of sample_pool_peaks_window
+pool_entries = 16   # entries of one pool (DK_SAMPLE_POOL_ENTRIES)
+pool_entry = ["ready", "token", "frames", "rate", "channels", "fmt", "base_l", "base_r"]   # the 32-bit words of dk_sample_pool_entry
+pool_ctl = ["closed", "count", "fault"]   # the words of one control set
+pool_ctl_words = 4  # words reserved for one control set
