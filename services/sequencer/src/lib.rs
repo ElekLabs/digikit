@@ -3,23 +3,47 @@
 //! A neutral crate, loaded as the service file `dks/` makes of it. The one firmware site is the call of the audio-track trig builder, which runs in the per-tick interrupt: the relay
 //! stub saves the registers and calls the hook of the file with a [`dkrt_abi::site_frame::SiteFrame`]. Owners, each with private state:
 //! - [`trig_build::TrigBuild`]: one builder call (its track) decoded from the frame.
-//! - [`trig_pipeline::TrigPipeline`]: runs a trig through the stages in order (Silence built; Change, Repeat and Create empty) and answers with a [`verdict::Verdict`].
+//! - [`trig_pipeline::TrigPipeline`]: runs a trig through the stages in order (Silence and the Change gate built; Repeat and Create empty) and answers with a [`verdict::Verdict`].
+//! - [`change::Change`]: stage 2, `admit`: the trig's step against the mask a module published ([`step_masks::StepMasks`], a `Shared` static the interrupt reads in one masked section).
+//! - [`track_owners::TrackOwners`]: which module owns which track for trig shaping (one owner a track; a second claim is `E_CLAIMED`).
+//! - [`pass_clock::PassClock`]: tells the owner of a track that it began a pass, in the UI pass before the service's owner is entered, through [`pass_counters::PassCounters`] (the firmware's counter, a seam).
+//! - [`pass_number::PassNumber`]: a pass is 28 bits (the event, the masks and the counter meet there), one owner of the packing and the order across the wrap.
+//! - [`shape_log::ShapeLog`]: the log records of trig shaping (a refused claim, a late mask), the registry's kinds.
 //! - [`silence::Silence`]: stage 1, the combined skip mask in a [`dkrt_abi::shared::Shared`] static the interrupt reads in a masked section, never through the owner.
 //! - [`skip_claims::SkipClaims`]: which module wants which tracks skipped; the mask is their union.
 //! - [`sequencer::Sequencer`]: the owner of the service (it holds the claims and is the only writer of the mask).
 #![no_std]
 #[cfg(test)]
 extern crate std;
+/// The tables the stages read are statics, one set for the process: every test that touches one takes this lock.
+#[cfg(test)]
+pub(crate) static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub mod change;
+pub mod pass_clock;
+pub mod pass_counters;
+pub mod pass_number;
 pub mod sequencer;
+pub mod shape_log;
 pub mod silence;
 pub mod skip_claims;
+pub mod step_masks;
+pub mod taken;
+pub mod track_owners;
 pub mod trig_build;
 pub mod trig_pipeline;
 pub mod verdict;
 
+pub use change::Change;
+pub use pass_clock::PassClock;
+pub use pass_counters::PassCounters;
+pub use pass_number::PassNumber;
 pub use sequencer::Sequencer;
+pub use shape_log::ShapeLog;
 pub use silence::Silence;
 pub use skip_claims::SkipClaims;
+pub use step_masks::StepMasks;
+pub use taken::Taken;
+pub use track_owners::TrackOwners;
 pub use trig_build::TrigBuild;
 pub use trig_pipeline::TrigPipeline;
 pub use verdict::Verdict;

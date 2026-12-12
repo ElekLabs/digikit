@@ -1,12 +1,12 @@
 use super::*;
+use crate::pass_counters::fake::FakePasses;
 use crate::silence::{Silence, MASK_BITS};
-use dkrt_abi::profiles::{DN2, ST};
-use dkrt_sdk::E_DECL_FULL;
-use dkrt_test_support::FakeCore;
-use std::sync::Mutex;
+use crate::TURN;
+use dkrt_abi::profiles::{ALL, DN2, ST};
+use dkrt_sdk::{E_CLAIMED, E_DECL_FULL};
+use dkrt_test_support::{FakeCore, ServiceCall};
 
-/// The silence mask is one static per process: the tests take turns.
-static TURN: Mutex<()> = Mutex::new(());
+type Sequencer = super::Sequencer<FakePasses>;
 
 fn started(core: &FakeCore) -> Sequencer {
     let mut slot = MaybeUninit::uninit();
@@ -108,4 +108,151 @@ fn start_and_stop_leave_no_track_silenced() {
     skip(&mut s, &core, 1, 1 << 7).unwrap();
     let _fresh = started(&core);
     assert_eq!(silenced(&core), [], "a start publishes nothing silenced");
+}
+
+/// The step mask of `track` has only the steps of `steps`.
+fn mask_of(steps: &[u32]) -> [u8; MASK_BYTES] {
+    let mut m = [0; MASK_BYTES];
+    for s in steps {
+        m[(*s / 8) as usize] |= 1 << (s % 8);
+    }
+    m
+}
+
+#[test]
+fn only_the_owner_of_a_track_publishes_its_mask_and_the_track_is_the_devices() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    for profile in ALL {
+        let core = FakeCore::on_device(profile.id);
+        let beyond = profile.tracks;
+        let mut s = started(&core);
+        core.load_module(1, b"test/first-owner");
+        s.shape_claim(&core, 1, 1 << 2).unwrap();
+        assert_eq!(
+            s.shape_claim(&core, 2, 1 << 2),
+            Err(E_CLAIMED),
+            "a second module cannot take it"
+        );
+        let refusals: std::vec::Vec<_> = core
+            .calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                ServiceCall::Log { kind, args, .. }
+                    if kind == dkrt_sdk::logk::SEQ_CLAIM_REFUSED =>
+                {
+                    Some(args)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            refusals.len(),
+            1,
+            "the refusal is logged once, with the track and its owner"
+        );
+        assert_eq!(refusals[0][..2], [2, 1]);
+        assert_eq!(
+            refusals[0][2],
+            u32::from_be_bytes(*b"test"),
+            "and the owner's name"
+        );
+        assert_eq!(
+            s.shape_claim(&core, 2, 1 << beyond),
+            Err(E_RANGE),
+            "a track the device lacks"
+        );
+        assert_eq!(s.track_owner(&core, 2), Ok(1));
+        assert_eq!(s.track_owner(&core, 3), Ok(0));
+        assert_eq!(s.track_owner(&core, beyond), Err(E_RANGE));
+        assert_eq!(
+            s.shape_mask(&core, 2, 2, 1, mask_of(&[0])),
+            Err(E_CLAIMED),
+            "not its track"
+        );
+        assert_eq!(
+            s.shape_mask(&core, 1, 3, 1, mask_of(&[0])),
+            Err(E_CLAIMED),
+            "no one's track"
+        );
+        assert_eq!(
+            s.shape_mask(&core, 1, beyond, 1, mask_of(&[0])),
+            Err(E_RANGE)
+        );
+        s.shape_mask(&core, 1, 2, 1, mask_of(&[0])).unwrap();
+        assert!(StepMasks::admits(&core, 2, 0, 1));
+        assert!(!StepMasks::admits(&core, 2, 1, 1));
+        Provider::<FakeCore>::stop(&mut s, &core);
+    }
+}
+
+#[test]
+fn releasing_a_track_or_unloading_the_module_restores_every_step_and_frees_the_track() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(ALL[0].id);
+    let mut s = started(&core);
+    s.shape_claim(&core, 1, 0b11).unwrap();
+    s.shape_mask(&core, 1, 0, 1, mask_of(&[0])).unwrap();
+    s.shape_mask(&core, 1, 1, 1, mask_of(&[0])).unwrap();
+    assert!(!StepMasks::admits(&core, 0, 5, 1));
+    s.shape_release(&core, 2, 0).unwrap();
+    assert!(
+        !StepMasks::admits(&core, 0, 5, 1),
+        "a module cannot release another's track"
+    );
+    s.shape_release(&core, 1, 0).unwrap();
+    assert!(
+        StepMasks::admits(&core, 0, 5, 1),
+        "released: all steps play"
+    );
+    assert_eq!(s.track_owner(&core, 0), Ok(0));
+    assert!(!StepMasks::admits(&core, 1, 5, 1));
+    Provider::<FakeCore>::detach(&mut s, &core, ConsumerId::new(1));
+    assert!(
+        StepMasks::admits(&core, 1, 5, 1),
+        "unloaded: all steps play"
+    );
+    assert_eq!(s.track_owner(&core, 1), Ok(0));
+    s.shape_claim(&core, 2, 0b11)
+        .expect("the tracks are free for the next module");
+    Provider::<FakeCore>::stop(&mut s, &core);
+}
+
+#[test]
+fn start_and_stop_leave_no_track_owned_or_masked() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(ALL[0].id);
+    let mut s = started(&core);
+    s.shape_claim(&core, 1, 1).unwrap();
+    s.shape_mask(&core, 1, 0, 1, mask_of(&[0])).unwrap();
+    Provider::<FakeCore>::stop(&mut s, &core);
+    assert!(StepMasks::admits(&core, 0, 5, 1));
+    let s = started(&core);
+    assert_eq!(s.track_owner(&core, 0), Ok(0));
+}
+
+#[test]
+fn the_pass_callbacks_run_before_the_owner_is_entered() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(ALL[0].id);
+    let mut s = started(&core);
+    core.load_module(1, b"test/mantra");
+    unsafe extern "C" fn nothing(_: *mut u8, _: u32) {}
+    // SAFETY: a test function of the loaded module
+    let call = unsafe { ModuleCallback::of(&core, 1, nothing, core::ptr::null_mut()) }.unwrap();
+    s.on_pass(&core, 1, call).unwrap();
+    s.shape_claim(&core, 1, 1).unwrap();
+    <Sequencer as Ticker<FakeCore>>::pre_tick(&core, tick_phase::LATE);
+    assert!(
+        core.calls
+            .borrow()
+            .iter()
+            .all(|c| !matches!(c, dkrt_test_support::ServiceCall::CallModule { .. })),
+        "only the early phase polls"
+    );
+    <Sequencer as Ticker<FakeCore>>::pre_tick(&core, tick_phase::EARLY);
+    assert!(core.calls.borrow().iter().any(|c| matches!(
+        c,
+        dkrt_test_support::ServiceCall::CallModule { owner: 1, index: 0 }
+    )));
+    Provider::<FakeCore>::stop(&mut s, &core);
 }

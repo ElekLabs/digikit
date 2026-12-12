@@ -118,4 +118,5 @@ export const ROWS: Record<string, Row> = {
   E_MEMORY_DAMAGED: { kind: 'host', reason: 'only a broken guard of the runtime\'s own memory causes it, which no module file or live command can do on purpose', covered: [{ file: RELOAD_REFUSALS, test: 'damaged_runtime_memory_refuses' }] },
   E_RELOAD_KEYS: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it', covered: [{ file: 'packages/dkheader/src/keys/tests.rs', test: 'a_reload_may_add_keys_but_not_drop_one' }] },
   E_PTR_RANGE: { kind: 'host', reason: 'a service fill, not a module file, causes it (host and debug builds only)', covered: [{ file: 'runtime/core/src/rs/src/package/tables/masked_rows/tests.rs', test: 't5_a_word_that_points_into_a_module_is_refused_and_nothing_is_written' }] },
+  E_CLAIMED: { kind: 'not-a-load', reason: 'a dk_sequencer_shape_claim result', covered: [{ file: 'services/sequencer/src/track_owners/tests.rs', test: 'a_second_module_cannot_take_a_track' }] },
 };

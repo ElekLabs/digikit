@@ -62,6 +62,7 @@ pub const E_RELOAD_KEYS: i32 = -86;
 pub const E_RELOAD_RETAINED: i32 = -87;
 pub const E_MEMORY_DAMAGED: i32 = -92;
 pub const E_PTR_RANGE: i32 = -93;
+pub const E_CLAIMED: i32 = -94;
 pub const STATE_SELECTED: u8 = 0;
 pub const STATE_PLANNED: u8 = 1;
 pub const STATE_REFUSED: u8 = 2;

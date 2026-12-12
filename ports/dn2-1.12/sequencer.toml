@@ -32,6 +32,17 @@ mark = "D"
 rule = "fw/sequencer:cf_literal"
 
 [[anchor]]
+name = "cf.sequencer.value.pass_counter"
+cpu = "cf"
+kind = "value"
+addr = 0x4463fcbc
+src = 0x40136c7a
+len = 4
+sha256 = "c7f55d76fabefa5be6d4bec36063a0e9edfae5ea7c16cc5802a6df959b819872"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
 name = "cf.sequencer.value.pattern_ptr"
 cpu = "cf"
 kind = "value"

@@ -28,7 +28,6 @@
     "cf.sequencer.site.queued_pattern_change",
     "cf.sequencer.site.schedule_after_build",
     "cf.sequencer.value.kit_ptr",
-    "cf.sequencer.value.pass_counter",
     "cf.storage.fn.file.any_open",
     "cf.string.fn.shared_ptr.move",
     "cf.string.fn.std_function.dtor",

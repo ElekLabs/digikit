@@ -542,7 +542,7 @@
       "pools": [],
       "records": [],
       "service": "sequencer",
-      "version": "0.16.0"
+      "version": "0.16.1"
     },
     {
       "hash": "0xcc015000",

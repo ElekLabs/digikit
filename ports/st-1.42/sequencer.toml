@@ -32,6 +32,17 @@ mark = "D"
 rule = "fw/sequencer:cf_literal"
 
 [[anchor]]
+name = "cf.sequencer.value.pass_counter"
+cpu = "cf"
+kind = "value"
+addr = 0x444db318
+src = 0x40118624
+len = 4
+sha256 = "7e5fd4a5cef240be1b64d88c8d15ed85a796fca137a477c9f68c3ce2aa100df9"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
 name = "cf.sequencer.value.track_record_size"
 cpu = "cf"
 kind = "value"

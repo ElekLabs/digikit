@@ -196,8 +196,8 @@ doc = "The offset of the track's default note in its record (a number, not an ad
 [[value]]
 name = "cf.sequencer.value.pass_counter"
 cpu = "cf"
-devices = ["dt2"]
+devices = ["dt2", "dn2", "st"]
 codegen = false
 rule = { kind = "cf_literal", hash = "52b8969c1589aebd0f4c6dcdb856a463", offset = 0xa, len = 4 }
 mark = "D"
-doc = "Per-track pass counter, bumped by `pass_wrap`. DT2 1.17 0x44e6669c: the absolute literal in the firmware (RAM variable, found through the literal operand). Finding 194."
+doc = "Per-track pass counter (`u32[tracks]`), bumped by `pass_wrap`. DT2 1.17 0x44e6669c, DN2 1.12 0x4463fcbc, Syntakt 1.42 0x444db318: the absolute literal in the firmware (RAM variable, found through the literal operand; the same function bytes on all three, so one hash). Finding 194."
