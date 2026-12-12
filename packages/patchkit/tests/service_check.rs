@@ -424,7 +424,7 @@ fn service_exports_are_the_generated_list_of_the_provided_imports() {
 #[test]
 fn local_exports_match_by_name_and_ignore_commented_out_tuples() {
     let (dir, sdk) = service("local-export", &[]);
-    fs::write(&sdk.join("services.toml"), "[records.kinds]\n").unwrap();
+    fs::write(sdk.join("services.toml"), "[records.kinds]\n").unwrap();
     append(
         &dir.join("dks/module.toml"),
         "\n[[export]]\nname = \"sweep_first\"\n\n[[export]]\nname = \"sweep_second\"\n",
