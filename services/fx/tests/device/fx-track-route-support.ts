@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
@@ -13,6 +13,7 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
+import { serviceCoverage, type ServiceCoverage } from '@digi/regression/runtime/service-coverage.ts';
 import type { Device } from '@digi/test-support';
 import { poolOf } from '@digi/dk-session';
 
@@ -47,6 +48,7 @@ function makeTrackRoute(
   context: ReturnType<typeof withRouteFxSession>,
   triggerFrame: number,
   base: { hash: string; pages: string[]; pcm: string },
+  coverage?: ServiceCoverage,
 ) {
       const pcm = new Map<string, string>();
       const locks = new Map<string, { overlay: string; cc: string; shown: number }>();
@@ -93,6 +95,7 @@ function makeTrackRoute(
         firstBoot && preset === initial ? context.fixture.runtime : await context.fixture.reload(context.baseline(preset));
       firstBoot = false;
       const state = await inspectFxBoot(runtime, context.plan, selectedNames, context.artifacts, `${tag}-boot`);
+      await coverage?.start(runtime.session, context.plan);
       return { runtime, state };
     };
   };
@@ -142,7 +145,12 @@ export function trackRouteSuite(
           // Page, kit and project legs are idle; PCM legs explicitly require an audible signal.
           requireAudible: false,
         });
-        register(makeTrackRoute(device, context, triggerFrame, base));
+        // DIGI_COVERAGE_DIR: which functions of the fx service each test runs (service-coverage.ts)
+        const coverage = serviceCoverage(device, 'fx', 'core/services/fx');
+        afterEach(async ({ task }) => {
+          await coverage?.collect(context.fixture.runtime.session, task.name);
+        });
+        register(makeTrackRoute(device, context, triggerFrame, base, coverage));
       });
     });
   }

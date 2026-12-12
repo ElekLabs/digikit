@@ -242,6 +242,17 @@ export class Client {
   pcProbeClear(): Promise<unknown> {
     return this.call('pc.probe.clear');
   }
+  /** Record which ColdFire instructions run in the `[lo, hi)` ranges from now on (drops earlier hits); call again to start the next test. */
+  coverageStart(ranges: [number, number][]): Promise<{ ranges: number }> {
+    return this.call('coverage.start', { ranges });
+  }
+  /** The start addresses of the instructions run in the ranges since `coverageStart`, ascending. */
+  coverageDump(): Promise<{ hits: number[] }> {
+    return this.call('coverage.dump');
+  }
+  coverageStop(): Promise<unknown> {
+    return this.call('coverage.stop');
+  }
   quit(): Promise<unknown> {
     return this.call('quit');
   }
