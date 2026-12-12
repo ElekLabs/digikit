@@ -112,6 +112,13 @@ pub struct Capabilities {
     pub sample_pool: String,
     /// `path-fs` (a folder filesystem on the card), `slots` (card slots only), `none` or `unknown`.
     pub card: String,
+    /// `stock` (the peer CPU runs the stock drive stage on every voice, finding 197) or `none`; absent reads as `none`.
+    #[serde(default = "none_word")]
+    pub stock_drive: String,
+}
+
+fn none_word() -> String {
+    "none".to_string()
 }
 
 /// `[container]`: section roles of the firmware container. Roles a device lacks are absent.
@@ -121,6 +128,10 @@ pub struct Container {
     pub main: u32,
     pub dsp: Option<u32>,
     pub cf2: Option<u32>,
+    /// The address the program of `cf2` is loaded at on its own CPU. The container does not record it (the destination of the section is 0), and the peer
+    /// program shares MAIN's address range, so a port anchor of the peer space (`space = "peer"`) is read from the `cf2` section at this base.
+    #[serde(default)]
+    pub cf2_base: Option<u32>,
     pub fpga: Option<u32>,
     /// Sections patchkit never changes.
     #[serde(default)]
@@ -311,6 +322,7 @@ const DSP_WORDS: [&str; 3] = ["sharc", "peer", "none"];
 const SEAL_WORDS: [&str; 2] = ["hmac", "none"];
 const SAMPLE_POOL_WORDS: [&str; 3] = ["stock", "ddr", "none"];
 const CARD_WORDS: [&str; 4] = ["path-fs", "slots", "none", "unknown"];
+const STOCK_DRIVE_WORDS: [&str; 2] = ["stock", "none"];
 
 fn word(n: &str, what: &str, v: &str, allowed: &[&str]) -> Result<()> {
     if allowed.contains(&v) {
@@ -330,10 +342,14 @@ fn validate(n: &str, f: &File, caps: &Capabilities, c: &Container, short: &str) 
     word(n, "seal", &caps.seal, &SEAL_WORDS)?;
     word(n, "sample_pool", &caps.sample_pool, &SAMPLE_POOL_WORDS)?;
     word(n, "card", &caps.card, &CARD_WORDS)?;
+    word(n, "stock_drive", &caps.stock_drive, &STOCK_DRIVE_WORDS)?;
     let bad = |m: String| Err(err!("devices/{n}: {m}"));
     let has_dsp = caps.dsp == "sharc";
     if caps.dsp == "peer" && c.cf2.is_none() {
         return bad("[capabilities] dsp = \"peer\" needs [container] cf2".into());
+    }
+    if c.cf2_base.is_some() && c.cf2.is_none() {
+        return bad("[container] cf2_base needs cf2".into());
     }
     if !has_dsp {
         let dsp_limits = f
@@ -672,9 +688,10 @@ fn devices_with_in(all: &[DeviceInfo], key: &str, word: &str) -> Result<Vec<Stri
         "seal" => (&SEAL_WORDS, |c| &c.seal),
         "sample_pool" => (&SAMPLE_POOL_WORDS, |c| &c.sample_pool),
         "card" => (&CARD_WORDS, |c| &c.card),
+        "stock_drive" => (&STOCK_DRIVE_WORDS, |c| &c.stock_drive),
         _ => {
             return Err(err!(
-                "capability filter: {key:?} is not a [capabilities] key (dsp, seal, sample_pool, card)"
+                "capability filter: {key:?} is not a [capabilities] key (dsp, seal, sample_pool, card, stock_drive)"
             ));
         }
     };

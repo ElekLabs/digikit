@@ -202,6 +202,7 @@ CAPABILITY_VALUES = {
     "seal": ("hmac", "none"),
     "sample_pool": ("stock", "ddr", "none"),
     "card": ("path-fs", "slots", "none", "unknown"),
+    "stock_drive": ("stock", "none"),
 }
 
 
