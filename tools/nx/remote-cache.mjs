@@ -2,6 +2,7 @@
 // The gate and plain launcher runs read and write (rw); ro is for read-only callers. The Nx variables are set only when the server
 // answers, because with the server down Nx fails a green run.
 // Usage: node tools/nx/remote-cache.mjs exec --access ro|rw [--no-start] -- CMD [ARGS...]
+//        --patient: with --no-start, wait up to 5 s for the health answer (the explain on a loaded host).
 //        --no-start: use the server only if it already answers; start nothing, say nothing when it is down.
 //        node tools/nx/remote-cache.mjs start | status | stop
 // The server starts from the main worktree (tools/nx/remote-cache-home.mjs); `status` names the script it runs from and flags a lane.
@@ -71,11 +72,11 @@ const readConfig = () => {
   return JSON.parse(readFileSync(configPath, 'utf8'));
 };
 
-// A refused connection fails at once, so the limit only matters for a server that is up: on a loaded host (load 30 and more) it can answer
-// after more than half a second, and a short limit read that as down (the gate explain then reported no remote hit).
-const healthy = async (port) => {
+// A refused connection fails at once, so the limit only matters for a server that is up. The default is short (every gate and launcher
+// waits on it, and a hung server must not read as up for long); the explain passes a longer one on a loaded host.
+const healthy = async (port, ms = 500) => {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(ms) });
     return res.status === 200;
   } catch {
     return false;
@@ -133,7 +134,7 @@ if (cmd === 'exec') {
   let config = null;
   if (noStart) {
     const known = readConfig();
-    config = (await healthy(known.port)) ? known : null;
+    config = (await healthy(known.port, noStart && opts.includes('--patient') ? 5000 : 500)) ? known : null;
   } else config = await ensure();
   if (config) {
     env.NX_SELF_HOSTED_REMOTE_CACHE_SERVER = `http://127.0.0.1:${config.port}`;

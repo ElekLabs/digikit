@@ -24,7 +24,7 @@ import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './pri
 import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
 import { estimateLines, medians } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
-import { cacheLines, reruns, statusOf } from './cache-status.mjs';
+import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -273,6 +273,11 @@ export const explainOf = (base) => {
 export const deviceHalves = (tasks) =>
   [...tasks].filter((id) => new RegExp(`^[^:]+:test-device--(?:.+--)?(?:${DEVICES.join('|')})$`).test(id));
 
+// The slice halves that join a selection: all of them when the selection holds a device half, a conformance task or the smoke set, none
+// otherwise (a docs-only or static change needs no device gate).
+export const sliceJoins = ({ selected, smoke = false, slice }) =>
+  smoke || deviceHalves(selected).length || conformanceTasks(selected).length ? slice : [];
+
 // The conformance tasks (`project:test-conformance`) among `tasks`.
 export const conformanceTasks = (tasks) => [...tasks].filter((id) => id.endsWith(':test-conformance'));
 
@@ -412,13 +417,18 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   ].filter((id, i, all) => all.indexOf(id) === i);
   const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
   const idPair = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
+  const chosen = [
+    ...selectionPairs(tests, projects, [...fixed, ...smoke]),
+    ...[...deviceHalvesOf, ...conformance].map(idPair),
+  ];
+  // The rolling slice joins only a change that selects a device half itself: a docs-only or static change runs no device half.
+  const sliceHalves = sliceJoins({
+    selected: chosen.map((p) => `${p.project}:${p.target}`),
+    smoke: smoke.length > 0,
+    slice: selection.sliceHalves ?? [],
+  });
   const pairs = [
-    ...new Map(
-      [
-        ...selectionPairs(tests, projects, [...fixed, ...smoke]),
-        ...[...deviceHalvesOf, ...conformance, ...(selection.sliceHalves ?? [])].map(idPair),
-      ].map((p) => [`${p.project}:${p.target}`, p]),
-    ).values(),
+    ...new Map([...chosen, ...sliceHalves.map(idPair)].map((p) => [`${p.project}:${p.target}`, p])).values(),
   ];
   return {
     pairs,
@@ -428,7 +438,7 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
     smokeWhy,
     conformance,
     deviceHalves: deviceHalvesOf,
-    sliceHalves: selection.sliceHalves ?? [],
+    sliceHalves,
   };
 };
 
@@ -718,27 +728,50 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         })
       : { status: 0, stdout: '{}' };
     let toRun = ids;
-    if (hashed.status === 0) {
-      const hashes = JSON.parse(hashed.stdout.trim().split('\n').at(-1));
-      const local = (h) => existsSync(resolve(root, '.nx/cache', h));
+    const hashes = hashed.status === 0 ? parseHashes(hashed.stdout) : null;
+    if (hashes) {
+      // The local cache directory as Nx resolves it; unresolved, the local status is unknown (never a rerun by default).
+      const dir = localCacheDir(root);
+      const local = (h) => (dir ? existsSync(resolve(dir, h)) : undefined);
+      const missingLocal = Object.values(hashes).filter((h) => h && local(h) !== true);
       // The shared remote cache, read-only; none configured or answering reads as empty (remote-cache.mjs exec sets no variables then).
       const probe = spawnSync(
         'node',
-        ['tools/nx/remote-cache.mjs', 'exec', '--access', 'ro', '--no-start', '--', 'node', 'tools/nx/cache-probe.mjs'],
-        {
-          cwd: root,
-          encoding: 'utf8',
-          input: Object.values(hashes)
-            .filter((h) => h && !local(h))
-            .join('\n'),
-        },
+        [
+          'tools/nx/remote-cache.mjs',
+          'exec',
+          '--access',
+          'ro',
+          '--no-start',
+          '--patient',
+          '--',
+          'node',
+          'tools/nx/cache-probe.mjs',
+        ],
+        { cwd: root, encoding: 'utf8', input: missingLocal.join('\n') },
       );
-      const remote = new Set((probe.stdout ?? '').split('\n').filter(Boolean));
+      const answers = new Map(
+        (probe.stdout ?? '')
+          .split('\n')
+          .map((l) => l.split(' '))
+          .filter(([kind, h]) => h && (kind === 'hit' || kind === 'miss'))
+          .map(([kind, h]) => [h, kind === 'hit']),
+      );
+      // A server that did not answer at all leaves the remote empty; one that answered in part leaves the rest unknown.
+      const remoteDown = /not answering/.test(probe.stderr ?? '') || probe.status !== 0;
       if (probe.stderr?.trim()) console.log(probe.stderr.trim());
-      const status = statusOf(ids, hashes, (h) => local(h) || remote.has(h));
+      if (!dir)
+        console.log('test:subset: local cache directory not resolved (nx.json unreadable); local status unknown');
+      const status = statusOf(ids, hashes, (h) => {
+        const here = local(h);
+        if (here === true) return true;
+        if (answers.get(h) === true) return true;
+        if (here === undefined) return undefined;
+        return answers.has(h) || remoteDown ? false : undefined;
+      });
       console.log(cacheLines(status).join('\n'));
       toRun = reruns(status);
-    } else console.log('test:subset: cache status unavailable (task keys failed); estimating every task');
+    } else console.log('test:subset: cache status unknown (task keys failed or not JSON); estimating every task');
     console.log(
       estimateLines(
         toRun,
