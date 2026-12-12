@@ -56,7 +56,7 @@
         ]
       },
       {
-        "firmwareOnly": "stock FUNC pixels, stock PCM (the free indices; after the effect is removed on DN2), the page list words, the strings in firmware format, the kit and DSP words after a knob turn and removal after SELECT and restart (page row codes and parameter records are host-tested: services/fx/tests/contract.rs)",
+        "firmwareOnly": "stock FUNC pixels, stock PCM (the free indices; after the effect is removed on one device), the page list words, the strings in firmware format, the kit and DSP words after a knob turn and removal after SELECT and restart (page row codes and parameter records are host-tested: services/fx/tests/contract.rs)",
         "files": [
           "effect-pages.device.test.ts"
         ],
