@@ -1,4 +1,5 @@
-// alexdorfler/freesample: the sample part of a classic groovebox. It plays an entry of the module's sample pool in stereo with the original's
+// alexdorfler/freesample: the sample part of a classic groovebox. It plays the sample its track's own sample slot selects (knob D of the stock
+// SRC page, from the project's pool: the stock-slot track table of core/dsp-voice, docs/plans/stock-slot-tracks.md) in stereo with the original's
 // controls and ranges: PITCH -63 .. +63 on its table, START POINT, REVERSE and GLIDE; LEVEL is the track's LEV. The pool, the admission and
 // epoch checks and the stereo reader are those of digikit/shot (modules/machine/digikit/shot/src/voice/dsp/shot.s, same licence): see that
 // file for the pool protocol. A sample plays once from START POINT to its end (forward), or from its end down to START POINT (REVERSE).
@@ -8,7 +9,7 @@
 // GLIDE g (0 .. 1): a new note starts at the last note's pitch; the offset falls by 1 - 1 / (1500 T) a block, T = 8 ms + 0.5 s g^2.
 //
 // State per voice (24 words; the first 22 are cleared at note-on): 0 .. 5 the cursor of the kernel (start, end, index, fraction, rate, done),
-// 6 the epoch, 7 base_l, 8 base_r, 9 and 10 the gain pair, 11 the source rate in Hz, 12 the pool index, 13 the play mode, 14 the adapter's
+// 6 the epoch, 7 base_l, 8 base_r, 9 and 10 the gain pair, 11 the source rate in Hz, 12 the track, 13 the play mode, 14 the adapter's
 // return address, 15 the frame count, 16 out, 17 out_r, 18 the glide offset (pitch word units), 19 .. 21 unused; 22 the last note's pitch word
 // and 23 its valid flag, kept over note-ons for GLIDE.
 
@@ -69,12 +70,12 @@
 // I5 = the record and I1 = the control set of the track in R0 (normal-word addresses); the DAG registers are ready 3 instructions later.
 // Clobbers R1, R2.
 #define FSMP_TRACK_PTRS \
-    R1 = _freesample_sample_rec; \
+    R1 = _dv_strk_rec; \
     R1 = LSHIFT R1 BY -2; \
     R2 = LSHIFT R0 BY 3; \
     R1 = R1 + R2; \
     I5 = R1; \
-    R1 = _freesample_sample_ctl; \
+    R1 = _dv_strk_ctl; \
     R1 = LSHIFT R1 BY -2; \
     R2 = LSHIFT R0 BY 2; \
     R1 = R1 + R2; \
@@ -84,6 +85,8 @@
 .GLOBAL _freesample_render;
 .GLOBAL _freesample_note_on;
 .EXTERN _dv_exp2;
+.EXTERN _dv_strk_rec;
+.EXTERN _dv_strk_ctl;
 
 _freesample_render:
     I3 = R4;                              // the state
@@ -184,7 +187,7 @@ _freesample_render:
     R1 = PASS R1;
     IF NE R0 = -R0;
     DM(FSMP_ST_RATE, I3) = R0;
-    R0 = DM(FSMP_ST_POOL, I3);            // the pool index latched at note-on (SMP clamped to 15, then the fallback to a published entry)
+    R0 = DM(FSMP_ST_POOL, I3);            // the track latched at note-on
     FSMP_TRACK_PTRS;
     NOP; NOP; NOP;
     DK_SAMPLE_BANK_LOCK(R13);
@@ -360,36 +363,11 @@ _freesample_note_on:
     DM(FSMP_ST_LAST, I3) = R5;
     R1 = 1;
     DM(FSMP_ST_LAST_OK, I3) = R1;
-    R0 = DM(FSMP_P_SMP, I4);              // SMP word: pool index << 8, or a modulated word anywhere in 0 .. 0x7f00
-    R1 = 0;
-    R0 = MAX(R0, R1);                     // a negative word selects slot 0
-    R0 = LSHIFT R0 BY -8;
+    R6 = DM(DK_IN_W_TRACK, I2);           // the track's own entry of the stock-slot table
     R1 = 15;
-    R5 = MIN(R0, R1);                     // the selected slot, clamped to the last one
-    // The entry that plays: the nearest published (ready) one at or below the slot, else the nearest above. The admission below stays the check.
-    R6 = PASS R5;
-_freesample_note_below:
-    R0 = PASS R6;
-    FSMP_TRACK_PTRS;
-    NOP; NOP; NOP;
-    R0 = DM(DK_SAMPLE_POOL_W_READY, I5);
-    R0 = PASS R0;
-    IF NE JUMP _freesample_note_picked;
-    R6 = R6 - 1;
-    IF GE JUMP _freesample_note_below;
-    R6 = R5 + 1;
-_freesample_note_above:
-    R1 = 16;
-    COMP(R6, R1);
-    IF GE JUMP _freesample_note_return;        // no published entry: no epoch, render ends the voice
-    R0 = PASS R6;
-    FSMP_TRACK_PTRS;
-    NOP; NOP; NOP;
-    R0 = DM(DK_SAMPLE_POOL_W_READY, I5);
-    R0 = PASS R0;
-    IF NE JUMP _freesample_note_picked;
-    R6 = R6 + 1;
-    JUMP _freesample_note_above;
+    R6 = MIN(R6, R1);
+    R1 = 0;
+    R6 = MAX(R6, R1);
 _freesample_note_picked:
     R0 = PASS R6;
     DM(FSMP_ST_POOL, I3) = R0;
@@ -450,9 +428,6 @@ _freesample_note_return:
     JUMP (M13, I13);
 
 .SECTION/DM seg_dmda;
-// The pool table (<dk/sample/pool.h>): the runtime fills the records and moves the control words; the module only reads them.
-.PKDATA _freesample_sample_rec, 512;                 // 16 dk_sample_pool_entry records of 8 words, one for each pool index
-.PKDATA _freesample_sample_ctl, 256;                 // 16 control sets of 4 words: closed, count, fault, reserved
 // dk_machine_desc: magic, contract (machine contract 1.2: stereo), n_params, voices, state_bytes, state_clear_bytes, max_call_depth, stack_bytes.
 .GLOBAL _freesample_desc;
 .VAR _freesample_desc = DK_MAGIC;

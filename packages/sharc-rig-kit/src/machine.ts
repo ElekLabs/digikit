@@ -488,6 +488,12 @@ export class MachineRig {
     if (b.desc.length)
       out.push({ address: b.state + b.stride * this.track, bytes: b.desc[4]!, name: `voice ${this.track} state` });
     for (const r of b.moduleData) out.push({ ...r, name: 'module data' }); // shared by all voices
+    // the voice's track entry of core/dsp-voice's stock-slot table: sample/pool.inc moves its control set (ACQUIRE, RELEASE, a fault) and
+    // closes the record's ready word on a fault (docs/plans/stock-slot-tracks.md)
+    if (b.data._dv_strk_ctl !== undefined && b.data._dv_strk_rec !== undefined) {
+      out.push({ address: b.data._dv_strk_ctl + 16 * this.track, bytes: 16, name: 'stock-slot control set' });
+      out.push({ address: b.data._dv_strk_rec + 32 * this.track, bytes: 4, name: 'stock-slot ready word' });
+    }
     const frame = ADAPTER_FRAME_WORDS[this.device]!;
     const stack = b.desc.length ? b.desc[7]! : DEFAULT_STACK_BYTES;
     out.push({ address: STACK - 4 * frame - stack, bytes: stack, name: 'module stack' });

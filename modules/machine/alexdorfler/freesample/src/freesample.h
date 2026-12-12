@@ -4,15 +4,14 @@
 #ifndef FREESAMPLE_H
 #define FREESAMPLE_H
 
-/* Words 0 .. 4 sit on knobs B C E F G. Knob A stays the stock TUNE, D the firmware's sample slot, H the stock LEV (the part's LEVEL). */
-#define FSMP_P_SMP 0   /* pool entry 0 .. 15, latched at the note-on */
-#define FSMP_P_PITCH 1 /* -63 .. +63 (stored + 64): +-6 one semitone, +-39 one octave, +-63 two octaves (the original's table) */
-#define FSMP_P_START 2 /* START POINT, 0 .. 127 over the whole sample */
-#define FSMP_P_REV 3   /* REVERSE: 0 off, 1 on */
-#define FSMP_P_GLIDE 4 /* GLIDE 0 .. 127: the time a new note's pitch takes to arrive; 0 is none */
-#define FSMP_P_COUNT 5
+/* Words 0 .. 3 sit on knobs B C E F. Knob A stays the stock TUNE, D the firmware's sample slot (the sample that plays: the track's entry of the
+   stock-slot table), H the stock LEV (the part's LEVEL). */
+#define FSMP_P_PITCH 0 /* -63 .. +63 (stored + 64): +-6 one semitone, +-39 one octave, +-63 two octaves (the original's table) */
+#define FSMP_P_START 1 /* START POINT, 0 .. 127 over the whole sample */
+#define FSMP_P_REV 2   /* REVERSE: 0 off, 1 on */
+#define FSMP_P_GLIDE 3 /* GLIDE 0 .. 127: the time a new note's pitch takes to arrive; 0 is none */
+#define FSMP_P_COUNT 4
 
-#define FSMP_D_SMP 0
 #define FSMP_D_PITCH 64
 #define FSMP_D_START 0
 #define FSMP_D_REV 0

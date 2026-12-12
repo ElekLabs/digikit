@@ -10,26 +10,23 @@
               "stock": 202
             },
             {
-              "param": "sample",
+              "param": "pitch",
               "slot": 1
             },
             {
-              "param": "pitch",
+              "param": "start",
               "slot": 2
             },
             null,
             {
-              "param": "start",
+              "param": "reverse",
               "slot": 4
             },
             {
-              "param": "reverse",
+              "param": "glide",
               "slot": 5
             },
-            {
-              "param": "glide",
-              "slot": 6
-            },
+            null,
             {
               "slot": 7,
               "stock": 209
@@ -53,24 +50,13 @@
   "params": {
     "dt2": [
       {
-        "default": 0,
-        "id": "sample",
-        "latched_word": 0,
-        "max": 3840,
-        "min": 0,
-        "name": "Sample",
-        "short": "SMP",
-        "slot": 1,
-        "template": 204
-      },
-      {
         "default": 16384,
         "id": "pitch",
         "max": 32512,
         "min": 256,
         "name": "Pitch",
         "short": "PTCH",
-        "slot": 2,
+        "slot": 1,
         "template": 204
       },
       {
@@ -80,7 +66,7 @@
         "min": 0,
         "name": "Start",
         "short": "STRT",
-        "slot": 4,
+        "slot": 2,
         "template": 204
       },
       {
@@ -90,7 +76,7 @@
         "min": 0,
         "name": "Reverse",
         "short": "REV",
-        "slot": 5,
+        "slot": 4,
         "template": 50
       },
       {
@@ -100,7 +86,7 @@
         "min": 0,
         "name": "Glide",
         "short": "GLID",
-        "slot": 6,
+        "slot": 5,
         "template": 204
       }
     ]
