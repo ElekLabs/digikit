@@ -1,0 +1,129 @@
+# test/dyn-fx-gain on the SHARC-only rig: the gain law out = in * p0 that core/fx' fx-pages device test used to prove with PCM captures on the
+# emulator (checks a to e). p0 is the float word of the row; the device test proves that the knob value reaches the row. The runtime publishes the
+# row with p0 = 0.5 (the DK_FX knob default); the rig row gets it from the first step. 1.0 is knob raw 0x6400 (1.27 * 0x6400 / 32512), 1.27 the top.
+# The MIX cases observe the master behind the adapter hook: dry + mix * (wet - dry). The adapter ramps a mix change over the first block, so
+# those checks start at block 1 (a case that starts at MIX 0 has no ramp). 0.5 is the float word 1056964608.
+# Bounds: the error is within 2**-20 of the reference peak, the rule of tools/patchkit/hook_ab.py.
+
+[[case]]
+name = "default p0 0.5: gain 0.5"
+observe = "scratch"
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [0.5]
+blocks = 8
+
+[[case.check]]
+kind = "scales-input"
+channel = "both"
+gain = 0.5
+
+[[case]]
+name = "knob raw 0x6400: gain 1.0"
+observe = "scratch"
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [1.0]
+blocks = 8
+
+[[case.check]]
+kind = "scales-input"
+channel = "both"
+gain = 1.0
+
+[[case]]
+name = "knob at the top: gain 1.27"
+observe = "scratch"
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [1.27]
+blocks = 8
+
+[[case.check]]
+kind = "scales-input"
+channel = "both"
+gain = 1.27
+
+[[case]]
+name = "MIX 0 is the dry master exactly: gain 1.0"
+observe = "master"
+mix = 0
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [0.5]
+blocks = 8
+
+[[case.check]]
+kind = "scales-input"
+channel = "both"
+gain = 1.0
+
+[[case]]
+name = "MIX 0.5 blends dry and wet: gain 1 + 0.5 * (1.27 - 1)"
+observe = "master"
+mix = 1056964608
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [1.27]
+blocks = 8
+
+[[case.check]]
+kind = "scales-input"
+channel = "both"
+blocks = [1, 8]
+gain = 1.135
+
+[[case]]
+name = "MIX 1.0 is the wet block: gain 1.27"
+observe = "master"
+mix = 1065353216
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [1.27]
+blocks = 8
+
+[[case.check]]
+kind = "scales-input"
+channel = "both"
+blocks = [1, 8]
+gain = 1.27
+
+[[case]]
+name = "MIX driven from top to 0 during the run is the dry master: gain 1.0"
+observe = "master"
+mix = 1065353216
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+params_f32 = [0.5]
+blocks = 4
+
+[[case.step]]
+mix = 0
+blocks = 8
+
+[[case.check]]
+kind = "scales-input"
+channel = "both"
+blocks = [5, 12]
+gain = 1.0
