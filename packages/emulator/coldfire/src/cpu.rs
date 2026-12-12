@@ -514,6 +514,8 @@ impl Cpu {
     pub fn reset(&mut self, bus: &mut impl Bus) -> Result<(), BusError> {
         *self = Cpu {
             fpu: self.fpu.take(),
+            // a guest reset is not the end of a recording; the emptied decode cache makes the code decode, and so record, again
+            coverage: std::mem::take(&mut self.coverage),
             ..Cpu::new()
         };
         self.a[7] = bus.read32(0)?;
@@ -663,7 +665,7 @@ impl Cpu {
         }
     }
 
-    /// Stop recording; the hits stay readable until the next start.
+    /// Stop recording and drop the hits.
     pub fn coverage_stop(&mut self) {
         self.coverage.stop();
     }

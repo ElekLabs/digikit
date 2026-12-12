@@ -1,15 +1,30 @@
 //! Guest code coverage across runtimes: the ranges to record, armed in every runtime installed from now on, and the hits of the runtimes
 //! that were replaced since the last dump (a reload starts a new core, which records from empty).
+//!
+//! Hits are raw addresses, and a load generation (one installed runtime) can place its code anywhere: the hits of each replaced runtime stay
+//! apart, tagged with the generation that ran them, so a caller never resolves them against the load table of another generation.
 
 use std::collections::BTreeSet;
 
 use super::*;
 
+/// What a dump holds: the running runtime's hits and, apart, those of each runtime replaced since the last dump.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CoverageDump {
+    /// The generation of the running runtime (the number of installs before it).
+    pub generation: u64,
+    /// The start addresses the running runtime ran, ascending.
+    pub hits: Vec<u32>,
+    /// `(generation, hits)` of each replaced runtime that ran something in the ranges, oldest first.
+    pub retired: Vec<(u64, Vec<u32>)>,
+}
+
 /// What to record and what replaced runtimes saw. Off while `ranges` is empty.
 #[derive(Default)]
 pub(super) struct Recording {
     ranges: Vec<(u32, u32)>,
-    carried: BTreeSet<u32>,
+    retired: Vec<(u64, BTreeSet<u32>)>,
+    generation: u64,
 }
 
 impl Recording {
@@ -18,14 +33,54 @@ impl Recording {
             runtime.coverage_start(&self.ranges);
         }
     }
+
+    /// Record `ranges` from now on and forget every hit seen so far (an empty list is off).
+    fn start(&mut self, ranges: &[(u32, u32)]) {
+        self.ranges = ranges.iter().copied().filter(|&(lo, hi)| lo < hi).collect();
+        self.retired.clear();
+    }
+
+    /// The runtime of the current generation is replaced; `hits` are what it ran.
+    fn retire(&mut self, hits: Vec<u32>) {
+        if !hits.is_empty() {
+            self.retired
+                .push((self.generation, hits.into_iter().collect()));
+        }
+        self.generation += 1;
+    }
+
+    /// The dump of the running runtime's `hits` and the retired ones. `reset` drops the retired hits (the caller re-arms the running core).
+    fn dump(&mut self, hits: Vec<u32>, reset: bool) -> CoverageDump {
+        let retired = if reset {
+            std::mem::take(&mut self.retired)
+        } else {
+            self.retired.clone()
+        };
+        CoverageDump {
+            generation: self.generation,
+            hits,
+            retired: retired
+                .into_iter()
+                .map(|(g, h)| (g, h.into_iter().collect()))
+                .collect(),
+        }
+    }
+
+    /// The start `request` becomes: a recording boots cold, because a restored runtime skips the init that coverage is to see.
+    pub(super) fn start_for(&self, request: Start) -> Start {
+        if self.ranges.is_empty() || request == Start::Snapshot {
+            request
+        } else {
+            Start::Cold
+        }
+    }
 }
 
 impl Engine {
     /// Record which ColdFire instructions run in the `[lo, hi)` ranges, from boot on: they are kept for every runtime installed from now
     /// on and the running one restarts. Earlier hits are dropped. No firmware needed.
     pub fn coverage_start(&mut self, ranges: &[(u32, u32)]) {
-        self.coverage.ranges = ranges.iter().copied().filter(|&(lo, hi)| lo < hi).collect();
-        self.coverage.carried.clear();
+        self.coverage.start(ranges);
         if let Some(r) = self.runtime.as_mut() {
             if self.coverage.ranges.is_empty() {
                 r.coverage_stop();
@@ -35,30 +90,33 @@ impl Engine {
         }
     }
 
+    /// Stop recording and drop every hit, those carried from replaced runtimes and those of the running core: a later dump is empty.
     pub fn coverage_stop(&mut self) {
         self.coverage_start(&[]);
     }
 
-    /// The start addresses of the instructions run in the ranges since the start or the last reset, ascending, across runtimes. `reset`
-    /// begins the next window: the hits are dropped and the running core decodes its code again, so the next window sees it run.
-    pub fn coverage_dump(&mut self, reset: bool) -> Vec<u32> {
-        let mut hits = self.coverage.carried.clone();
-        if let Some(r) = self.runtime.as_ref() {
-            hits.extend(r.coverage_hits());
+    /// The instructions run in the ranges since the start or the last reset, by runtime. `reset` begins the next window: the hits are
+    /// dropped and the running core decodes its code again, so the next window sees it run.
+    pub fn coverage_dump(&mut self, reset: bool) -> CoverageDump {
+        let hits = self
+            .runtime
+            .as_ref()
+            .map(|r| r.coverage_hits())
+            .unwrap_or_default();
+        let dump = self.coverage.dump(hits, reset);
+        if reset && let Some(r) = self.runtime.as_mut() {
+            self.coverage.arm(r);
         }
-        if reset {
-            self.coverage.carried.clear();
-            if let Some(r) = self.runtime.as_mut() {
-                self.coverage.arm(r);
-            }
-        }
-        hits.into_iter().collect()
+        dump
     }
 
     /// Keep what the running runtime recorded before it is replaced.
     pub(super) fn retire_coverage(&mut self) {
         if let Some(r) = self.runtime.as_ref() {
-            self.coverage.carried.extend(r.coverage_hits());
+            self.coverage.retire(r.coverage_hits());
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

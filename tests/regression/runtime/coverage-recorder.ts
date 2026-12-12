@@ -7,6 +7,7 @@ import { buildProfile, type Part } from '@digi/workbench-core/profile/profile-ar
 import { readLoadTable, resolveAddresses, type ModuleLoad, type Resolved } from './addrmap.ts';
 import { shipMapOf, type RuntimePlan } from './runtime-plan.ts';
 import { serviceMapPath } from './service-files.ts';
+import { generationGroups } from './coverage-generations.ts';
 import { COVERAGE_SERIES, RUNTIME_MODULE } from './coverage-profile.ts';
 import { repoRoot } from '@digi/test-support';
 
@@ -63,35 +64,44 @@ async function resolveAll(maps: string[], loads: ModuleLoad[], addrs: number[]):
  */
 export function coverageRecorder(device: Device) {
   let cases = 0;
+  const tables = new Map<number, ModuleLoad[]>();
   return {
     async endCase(session: Session, plan: RuntimePlan): Promise<void> {
       const shipMap = shipMapOf(plan);
       if (!shipMap) throw new Error('coverage: no address map for the image of this plan');
-      const { hits } = await session.client.coverageDump(true);
+      const dump = await session.client.coverageDump(true);
+      const startUsed = String(session.loadResult.start_used);
       const loads = await readLoadTable(session, plan, shipMap);
-      // the map of each loaded pack the test declares (an id with no pack, such as `port`, has none: its hits stay unresolved)
-      const moduleMaps = loads.flatMap((l) => {
-        try {
-          const file = serviceMapPath(device, l.id.split('/').at(-1)!);
-          return fs.existsSync(file) ? [file] : [];
-        } catch {
-          return [];
-        }
-      });
-      const maps = [shipMap, ...moduleMaps];
-      const resolved = hits.length ? await resolveAll(maps, loads, hits) : [];
+      // a replaced runtime is resolved with the table read while it ran: the table is kept by generation, as it is read at each case end
+      const { groups, lost } = generationGroups(dump, tables, loads);
+      tables.set(dump.generation, loads);
+      const modulesOf = (table: typeof loads) =>
+        table.flatMap((l) => {
+          // the map of each loaded pack the test declares (an id with no pack, such as `port`, has none: its hits stay unresolved)
+          try {
+            const file = serviceMapPath(device, l.id.split('/').at(-1)!);
+            return fs.existsSync(file) ? [file] : [];
+          } catch {
+            return [];
+          }
+        });
+      const moduleMaps = [...new Set(groups.flatMap((g) => modulesOf(g.loads)))];
+      const hits = groups.flatMap((g) => g.hits);
       const byFunction = new Map<string, { module: string; name: string; start: number; insns: number }>();
-      let unresolved = 0;
-      for (const r of resolved) {
-        if (!r.name || r.sym_addr === null || r.layer !== 'our') {
-          unresolved++;
-          continue;
+      let unresolved = lost.insns;
+      for (const g of groups) {
+        const resolved = g.hits.length ? await resolveAll([shipMap, ...modulesOf(g.loads)], g.loads, g.hits) : [];
+        for (const r of resolved) {
+          if (!r.name || r.sym_addr === null || r.layer !== 'our') {
+            unresolved++;
+            continue;
+          }
+          const module = g.loads.find((l) => r.addr >= l.base && r.addr < l.base + l.size)?.id ?? RUNTIME_MODULE;
+          const key = `${module}\0${r.name}`;
+          const have = byFunction.get(key) ?? { module, name: r.name, start: r.sym_addr, insns: 0 };
+          have.insns++;
+          byFunction.set(key, have);
         }
-        const module = loads.find((l) => r.addr >= l.base && r.addr < l.base + l.size)?.id ?? RUNTIME_MODULE;
-        const key = `${module}\0${r.name}`;
-        const have = byFunction.get(key) ?? { module, name: r.name, start: r.sym_addr, insns: 0 };
-        have.insns++;
-        byFunction.set(key, have);
       }
       const hit = new Map<string, string[]>();
       for (const f of byFunction.values()) (hit.get(f.module) ?? hit.set(f.module, []).get(f.module)!).push(f.name);
@@ -112,6 +122,10 @@ export function coverageRecorder(device: Device) {
         metrics: [
           { name: 'coverage.instructions', value: hits.length, unit: 'insn' },
           { name: 'coverage.unresolved', value: unresolved, unit: 'insn' },
+          // a restored boot skips the runtime's init, which would show as never hit: the report flags a window that did not boot cold
+          { name: 'coverage.cold_boot', value: startUsed === 'cold' ? 1 : 0, unit: 'bool' },
+          // generations that lived and died inside one window have no table: the report flags the window
+          { name: 'coverage.lost_generations', value: lost.generations, unit: 'count' },
         ],
         loss: [],
         overhead: [],
@@ -133,7 +147,10 @@ export function coverageRecorder(device: Device) {
         },
         cf: part,
         extras: {
-          annotations: [...hit].map(([module, names]) => ({ series: COVERAGE_SERIES, module, hit: names.sort() })),
+          annotations: [
+            { series: COVERAGE_SERIES, start_used: startUsed },
+            ...[...hit].map(([module, names]) => ({ series: COVERAGE_SERIES, module, hit: names.sort() })),
+          ],
           metrics: [],
         },
       });

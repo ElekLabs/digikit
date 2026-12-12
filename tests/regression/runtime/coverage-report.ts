@@ -8,6 +8,10 @@ export interface CoverageCase {
   test: string;
   /** Function names that ran, per module. */
   hit: Map<string, string[]>;
+  /** The window started from a cold boot: a restored boot skips the runtime's init, so its functions would show as never hit. */
+  cold: boolean;
+  /** Replaced runtimes of the window whose hits had no load table (counted as unresolved): functions only they ran show as never hit. */
+  lostGenerations: number;
 }
 
 /** Totals per device and module: the functions of each, from `functions.json`. */
@@ -29,6 +33,10 @@ export interface Overlap {
 export interface DeviceCoverage {
   modules: ModuleCoverage[];
   tests: { file: string; test: string; hit: number }[];
+  /** Tests whose window did not start from a cold boot: the never-hit lists of this device are not to be trusted. */
+  notCold: number;
+  /** Tests with a replaced runtime that had no load table. */
+  withLostGenerations: number;
   /** Functions that at least `minTests` tests ran, most first. */
   overlaps: Overlap[];
 }
@@ -43,6 +51,7 @@ export function caseOfProfile(profile: unknown, file: string): CoverageCase | un
   const p = profile as {
     run?: { target?: string; case_id?: string };
     annotations?: { series?: string; module?: string; hit?: string[] }[];
+    metrics?: { name?: string; value?: number }[];
   };
   const rows = (p.annotations ?? []).filter((a) => a.series === COVERAGE_SERIES && a.module && a.hit);
   if (!p.run?.target || !p.run.case_id) return undefined;
@@ -51,6 +60,8 @@ export function caseOfProfile(profile: unknown, file: string): CoverageCase | un
     file,
     test: p.run.case_id,
     hit: new Map(rows.map((a) => [a.module!, a.hit!])),
+    cold: p.metrics?.find((m) => m.name === 'coverage.cold_boot')?.value === 1,
+    lostGenerations: p.metrics?.find((m) => m.name === 'coverage.lost_generations')?.value ?? 0,
   };
 }
 
@@ -85,6 +96,8 @@ export function aggregate(cases: CoverageCase[], totals: FunctionTotals, minTest
         test: c.test,
         hit: [...c.hit.values()].reduce((n, names) => n + new Set(names).size, 0),
       })),
+      notCold: mine.filter((c) => !c.cold).length,
+      withLostGenerations: mine.filter((c) => c.lostGenerations > 0).length,
       overlaps,
     };
   }
@@ -100,6 +113,18 @@ export function markdown(report: CoverageReport, topNever = 30): string {
     out.push(
       `## ${device}`,
       '',
+      ...(d.notCold > 0
+        ? [
+            `WARNING: ${d.notCold} of ${d.tests.length} windows did not start from a cold boot; init functions show as never hit.`,
+            '',
+          ]
+        : []),
+      ...(d.withLostGenerations > 0
+        ? [
+            `WARNING: ${d.withLostGenerations} of ${d.tests.length} windows lost the hits of a runtime that a reload replaced (no load table); functions only it ran show as never hit.`,
+            '',
+          ]
+        : []),
       '### Modules',
       '',
       '| module | functions | hit | never hit | covered |',

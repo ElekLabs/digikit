@@ -48,6 +48,7 @@ mod card_overlay;
 mod checkpoint;
 mod checkpoint_job;
 mod coverage;
+pub use coverage::CoverageDump;
 mod dev_reload;
 mod dsp;
 mod env;

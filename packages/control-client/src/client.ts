@@ -249,8 +249,16 @@ export class Client {
   coverageStart(ranges: [number, number][]): Promise<{ ranges: number }> {
     return this.call('coverage.start', { ranges });
   }
-  /** The start addresses of the instructions run since the start or the last reset, ascending, across reloads; `reset` begins the next window and keeps recording. */
-  coverageDump(reset = false): Promise<{ hits: number[] }> {
+  /**
+   * The start addresses of the instructions run since the start or the last reset, ascending; `reset` begins the next window and keeps recording.
+   * `hits` are the running runtime's; `retired` holds those of each runtime a reload replaced, apart by generation: their addresses name code of
+   * another load generation, so they never resolve against the running one's load table.
+   */
+  coverageDump(reset = false): Promise<{
+    generation: number;
+    hits: number[];
+    retired: { generation: number; hits: number[] }[];
+  }> {
     return this.call('coverage.dump', { reset });
   }
   coverageStop(): Promise<unknown> {

@@ -28,8 +28,10 @@ impl Coverage {
         self.hits.clear();
     }
 
+    /// Off, and every hit dropped.
     pub(crate) fn stop(&mut self) {
         self.ranges.clear();
+        self.hits.clear();
     }
 
     pub(crate) fn ranges(&self) -> &[(u32, u32)] {
