@@ -1,81 +1,240 @@
-//! `patchkit lines MODULE...`: the source lines of a module's ColdFire code, as ranges of module-relative addresses.
+//! `patchkit lines MODULE...` and `patchkit lines --plan PLAN`: the source lines of ColdFire code, as ranges of addresses.
 //!
-//! The Rust object of the module is built again with line tables in a target dir of its own. The shipped build is untouched (the packaged
-//! bytes do not change); this one is a side build used only for mapping, and only the sections it reproduces byte for byte are placed. Its
-//! line table is then placed with the section places of the module's link at base 0, the layout that `pack --addrmap` writes the module map
-//! from, so an address of the load table (`addr - base`) finds its line. File names are repository-relative; code of other files (the
-//! standard library) has no range.
+//! The Rust object or the C sources of a module are built again with line tables (a target dir of its own for Rust, `-g1` for C: the side
+//! build). The shipped build is untouched (the packaged bytes do not change); the side build is used only for mapping, and only the sections
+//! it reproduces byte for byte are placed. Its line table is then placed with the section places of the module's link at base 0, the layout
+//! that `pack --addrmap` writes the module map from, so an address of the load table (`addr - base`) finds its line. For the resident runtime
+//! (`--plan`) the places are those of the link at the base `apply` chose for each object, so the ranges hold absolute addresses. File names are repository-relative; code of other files (the standard library) has no range. Assembly sources have
+//! no table: their code is on functions only.
 
 use super::lines::LineTable;
 use super::toolchain::{self as tc, Env};
-use super::{cf, manifest, read_cached_object, rust};
+use super::{ModuleToml, ObjectToml, cf, kind_of, manifest, read_cached_object, rust, workbench};
 use crate::dko::Dko;
 use crate::error::*;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// The `<out>/<module id with / as ->.lines.json` of one module.
-pub fn write(env: &Env, moddir: &Path, out: &Path) -> Result<PathBuf> {
-    let m = manifest(moddir)?;
-    let header = m.workbench_header(&env.root, moddir)?;
-    let mut rust_objects = m
-        .built()
-        .filter(|o| super::kind_of(&o.sources) == super::Kind::Rust);
-    let (Some(o), None) = (rust_objects.next(), rust_objects.next()) else {
-        return Err(err!("{}: needs exactly one Rust object", m.id()));
+/// One range of code and the source line it came from: `(start, end, repository-relative file, line)`.
+type Range = (u64, u64, String, u32);
+
+/// An object of a module that has a line table: Rust, or C (with or without assembly beside it).
+fn has_lines(o: &ObjectToml) -> bool {
+    match kind_of(&o.sources) {
+        super::Kind::Rust => true,
+        super::Kind::Cf => o.sources.iter().any(|s| s.ends_with(".c")),
+        super::Kind::Sharc => false,
+    }
+}
+
+/// The side build of one object: the shipped object, the sections the side build reproduced byte for byte, and its line table.
+struct Side {
+    shipped: Dko,
+    same: BTreeSet<String>,
+    table: LineTable,
+    roots: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Side {
+    fn text_sections(&self) -> impl Iterator<Item = &str> {
+        self.shipped
+            .sections
+            .iter()
+            .filter(|s| s.kind == "text")
+            .map(|s| s.name.as_str())
+    }
+
+    /// The code sections the side build did not reproduce: they keep no lines (their offsets would name other instructions).
+    fn unmapped(&self) -> usize {
+        self.text_sections()
+            .filter(|n| !self.same.contains(*n))
+            .count()
+    }
+}
+
+fn side_build(
+    env: &Env,
+    moddir: &Path,
+    m: &ModuleToml,
+    header: Option<&workbench::Header>,
+    o: &ObjectToml,
+) -> Result<Side> {
+    let paths = m.source_paths(moddir, o, header);
+    let (proto, table, roots) = if kind_of(&o.sources) == super::Kind::Rust {
+        rust::object_lines(env, &paths[0], &o.cargo_flags())?
+    } else {
+        let (proto, table) = cf::object_lines(
+            env,
+            &paths,
+            &super::cf_module_include_dirs(env, moddir, header),
+            m.is_content(),
+            m.generated_glyphs(o, header),
+        )?;
+        (proto, table, vec![])
     };
-    let paths = m.source_paths(moddir, o, header.as_ref());
-    let (proto, table, roots) = rust::object_lines(env, &paths[0], &o.cargo_flags())?;
-    let shipped = Dko::parse(&read_cached_object(env, moddir, &m, &o.path)?)?;
+    let shipped = Dko::parse(&read_cached_object(env, moddir, m, &o.path)?)?;
     let fresh = cf::dko_from_proto(
         &proto,
         shipped.source_sha256.clone(),
         shipped.toolchain.clone(),
     )?;
-    // line tables nudge the code generator: a few functions come out with other instructions. Those sections keep no lines (their offsets would
-    // name other instructions); every section of the shipped object that the side build reproduced byte for byte is placed as `pack` places it.
-    let same: std::collections::BTreeSet<&str> = fresh
+    // line tables nudge the code generator: a few functions come out with other instructions. Every section of the shipped object that the
+    // side build reproduced byte for byte is placed.
+    let same = fresh
         .sections
         .iter()
         .filter(|s| shipped.sections.iter().any(|t| t == *s))
-        .map(|s| s.name.as_str())
+        .map(|s| s.name.clone())
         .collect();
-    let unmapped: Vec<&str> = shipped
-        .sections
-        .iter()
-        .filter(|s| s.kind == "text" && !same.contains(s.name.as_str()))
-        .map(|s| s.name.as_str())
-        .collect();
-    if !unmapped.is_empty() {
+    let side = Side {
+        shipped,
+        same,
+        table,
+        roots,
+    };
+    let (unmapped, all) = (side.unmapped(), side.text_sections().count());
+    if unmapped > 0 {
         eprintln!(
-            "{}: {} of {} code sections differ in the line-table build and have no lines",
-            m.id(),
-            unmapped.len(),
-            shipped.sections.iter().filter(|s| s.kind == "text").count()
+            "{}: {} of {all} code sections differ in the line-table build and have no lines",
+            o.path, unmapped
         );
     }
-    let places = crate::addrmap::section_places(&shipped)?;
-    let json = placed(env, &table, &roots, &places, &same, unmapped.len());
-    std::fs::create_dir_all(out).map_err(|e| err!("{}: {e}", out.display()))?;
+    Ok(side)
+}
+
+/// The `<out>/<module id with / as ->.lines.json` of one module.
+pub fn write(env: &Env, moddir: &Path, out: &Path) -> Result<PathBuf> {
+    let m = manifest(moddir)?;
+    let header = m.workbench_header(&env.root, moddir)?;
+    let mut objects = m.built().filter(|o| has_lines(o));
+    let (Some(o), None) = (objects.next(), objects.next()) else {
+        return Err(err!("{}: needs exactly one Rust or C object", m.id()));
+    };
+    let side = side_build(env, moddir, &m, header.as_ref(), o)?;
+    let places = crate::addrmap::section_places(&side.shipped)?
+        .into_iter()
+        .filter(|(name, _)| side.same.contains(name))
+        .collect();
+    let ranges = placed(env, &side, &places);
     let file = out.join(format!("{}.lines.json", m.id().replace('/', "-")));
-    std::fs::write(&file, json.to_string()).map_err(|e| err!("{}: {e}", file.display()))?;
+    write_json(&file, ranges, side.unmapped())?;
     Ok(file)
 }
 
-/// `{"files": [path...], "ranges": [[start, end, file, line]...], "unmapped_sections": N}`: addresses relative to the module's load address, sorted.
-fn placed(
-    env: &Env,
-    table: &LineTable,
-    roots: &[(PathBuf, PathBuf)],
-    places: &std::collections::BTreeMap<String, u64>,
-    keep: &std::collections::BTreeSet<&str>,
-    unmapped: usize,
-) -> serde_json::Value {
+/// `<out>/runtime-<first 8 hex digits of the image's sha256>.lines.json`: the lines of every module of the image a plan describes
+/// (`patchkit apply --plan`, with the address map beside it), at the addresses `apply` placed their sections: the plan's symbols name the
+/// place of some section of an object, which gives its base, and the object is taken as placed there when each of its functions is in the
+/// address map at that address. A section the side build did not reproduce has no lines.
+pub fn write_plan(env: &Env, plan: &Path, out: &Path) -> Result<PathBuf> {
+    let text = tc::read_text(plan)?;
+    let plan_json: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| err!("{}: {e}", plan.display()))?;
+    let sha = plan_json["output"]["syx_sha256"]
+        .as_str()
+        .ok_or_else(|| err!("{}: no output.syx_sha256", plan.display()))?;
+    let symbols = plan_json["symbols"]
+        .as_object()
+        .ok_or_else(|| err!("{}: no symbols", plan.display()))?;
+    let owners: Vec<String> = plan_json["modules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(String::from))
+        .collect();
+    let ids: Vec<String> = owners
+        .iter()
+        .map(|o| o.split('@').next().unwrap_or(o).to_string())
+        .collect();
+    // the functions of the image, as `apply` named them: an object is placed where every one of its own functions is
+    let map_file = plan.with_extension("").with_extension("addrmap.json");
+    let map: serde_json::Value = serde_json::from_str(&tc::read_text(&map_file)?)
+        .map_err(|e| err!("{}: {e}", map_file.display()))?;
+    let named: BTreeSet<(&str, u64)> = map["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some((e["name"].as_str()?, e["addr"].as_u64()?)))
+        .collect();
+    let mut ranges: Vec<Range> = vec![];
+    let mut unmapped = 0;
+    for ((id, dir), owner) in super::module_dirs(&env.root, &ids)?.iter().zip(&owners) {
+        let m = manifest(dir)?;
+        let header = m.workbench_header(&env.root, dir)?;
+        let at = |name: &str| symbols.get(&format!("{owner}:.sec.{name}"))?.as_u64();
+        let mut count = 0;
+        for o in m.built().filter(|o| has_lines(o)) {
+            let shipped = Dko::parse(&read_cached_object(env, dir, &m, &o.path)?)?;
+            // the base: some section of the object has a symbol of the plan (not every one has)
+            let zero = crate::addrmap::section_places(&shipped)?;
+            let Some(base) = shipped
+                .sections
+                .iter()
+                .find_map(|s| at(&s.name)?.checked_sub(*zero.get(&s.name)?))
+            else {
+                continue;
+            };
+            // a wrong base (a section name that another object has too) does not link
+            let Ok(entries) = crate::addrmap::text_entries_at(&shipped, base) else {
+                continue;
+            };
+            if entries.is_empty()
+                || !entries
+                    .iter()
+                    .all(|e| named.contains(&(e.name.as_str(), e.addr)))
+            {
+                continue; // the sections' names are those of another object (another device, another part of the package)
+            }
+            let side = side_build(env, dir, &m, header.as_ref(), o)?;
+            let places: BTreeMap<String, u64> = crate::addrmap::section_places_at(&shipped, base)?
+                .into_iter()
+                .filter(|(name, _)| side.same.contains(name))
+                .collect();
+            unmapped += side
+                .text_sections()
+                .filter(|n| !places.contains_key(*n))
+                .count();
+            ranges.extend(placed(env, &side, &places));
+            count += 1;
+        }
+        eprintln!("{id}: {count} objects placed");
+    }
+    let file = out.join(format!("runtime-{}.lines.json", &sha[..8]));
+    write_json(&file, ranges, unmapped)?;
+    Ok(file)
+}
+
+fn write_json(file: &Path, mut ranges: Vec<Range>, unmapped: usize) -> Result<()> {
+    ranges.sort();
+    let mut files: Vec<String> = vec![];
+    let ranges: Vec<(u64, u64, usize, u32)> = ranges
+        .into_iter()
+        .map(|(start, end, name, line)| {
+            let at = files.iter().position(|f| *f == name).unwrap_or_else(|| {
+                files.push(name);
+                files.len() - 1
+            });
+            (start, end, at, line)
+        })
+        .collect();
+    let json =
+        serde_json::json!({ "files": files, "ranges": ranges, "unmapped_sections": unmapped });
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(file, json.to_string()).map_err(|e| err!("{}: {e}", file.display()))
+}
+
+/// The ranges of an object's line table at the given section places (sections with no place have none), with repository-relative file names;
+/// code of files outside the repository has no range.
+fn placed(env: &Env, side: &Side, places: &BTreeMap<String, u64>) -> Vec<Range> {
+    let (table, roots) = (&side.table, &side.roots);
     let canon = |p: &Path| tc::canon(p).display().to_string();
-    // the first root is the crate that was built: its directory is the working directory, which the relative names of the table are from
-    let work = roots
-        .first()
-        .map(|(from, _)| from.display().to_string())
-        .unwrap_or_default();
+    // the relative names of the table are from the working directory of the compiler: the first root is the crate that was built (Rust),
+    // the directory this process runs in is where gcc ran (C)
+    let work = roots.first().map_or_else(
+        || canon(&std::env::current_dir().unwrap_or_default()),
+        |(from, _)| from.display().to_string(),
+    );
     let mut roots: Vec<(String, String)> = roots
         .iter()
         .flat_map(|(from, to)| {
@@ -100,7 +259,8 @@ fn placed(
                 f.clone()
             } else {
                 format!("{work}/{f}")
-            };
+            }
+            .replace("/./", "/");
             let mapped = roots
                 .iter()
                 .find_map(|(from, to)| f.strip_prefix(from.as_str()).map(|r| format!("{to}{r}")))
@@ -108,27 +268,13 @@ fn placed(
             mapped.strip_prefix(&format!("{repo}/")).map(String::from)
         })
         .collect();
-    let mut files: Vec<String> = vec![];
-    let mut index: Vec<Option<usize>> = vec![];
-    for r in &relative {
-        index.push(r.as_ref().map(|name| {
-            files.iter().position(|f| f == name).unwrap_or_else(|| {
-                files.push(name.clone());
-                files.len() - 1
-            })
-        }));
-    }
-    let mut ranges: Vec<(u64, u64, usize, u32)> = table
+    table
         .ranges
         .iter()
         .filter_map(|r| {
-            let at = *places
-                .get(&r.section)
-                .filter(|_| keep.contains(r.section.as_str()))?;
-            let file = index[r.file as usize]?;
+            let at = *places.get(&r.section)?;
+            let file = relative[r.file as usize].clone()?;
             Some((at + u64::from(r.start), at + u64::from(r.end), file, r.line))
         })
-        .collect();
-    ranges.sort();
-    serde_json::json!({ "files": files, "ranges": ranges, "unmapped_sections": unmapped })
+        .collect()
 }

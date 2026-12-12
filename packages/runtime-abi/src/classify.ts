@@ -1,7 +1,7 @@
 // How the runtime's interface changed between two snapshots (runtime-interface.ts):
 //   none      no declared change;
 //   additive  declarations or list items only added; nothing an existing module or service uses changed;
-//   breaking  a declaration removed or changed, a list changed anywhere but its end, or the runtime moved by a MINOR or MAJOR.
+//   breaking  a declaration removed or changed, a list changed anywhere but its end, a positional list (the optional imports) inserted into, reordered or shortened before its end, or the runtime moved by a MINOR or MAJOR.
 import type { Entry, RuntimeInterface } from './runtime-interface.ts';
 
 export type AbiClass = 'none' | 'additive' | 'breaking';
@@ -79,6 +79,26 @@ function embeddingReasons(base: RuntimeInterface, head: RuntimeInterface, change
   });
 }
 
+// A positional list: appended at the end is additive (the entry's own "added" reason says so); an entry before the end that is
+// removed, inserted before an existing one or reordered moves the entries after it, each now at another slot. Names the first
+// base entry that moved. A removal of the last entries moves none and is already a "removed" reason.
+function orderReasons(base: RuntimeInterface, head: RuntimeInterface): Reason[] {
+  const out: Reason[] = [];
+  for (const [name, was] of Object.entries(base.orders)) {
+    const now = head.orders[name] ?? [];
+    const at = was.findIndex((id, i) => now[i] !== id);
+    if (at < 0) continue;
+    const moved = was.slice(at).find((id) => now.includes(id));
+    if (moved === undefined) continue;
+    out.push({
+      id: `order:${name}`,
+      class: 'breaking',
+      what: `${moved} moved from position ${was.indexOf(moved)} to ${now.indexOf(moved)}: the list is positional`,
+    });
+  }
+  return out;
+}
+
 /** Compare two interface snapshots. Reasons are sorted by id. */
 export function classify(base: RuntimeInterface, head: RuntimeInterface): Classification {
   const reasons: Reason[] = [];
@@ -96,7 +116,7 @@ export function classify(base: RuntimeInterface, head: RuntimeInterface): Classi
   const changedStructs = new Set(
     reasons.filter((r) => r.id.startsWith('struct:') && r.class === 'breaking').map((r) => r.id),
   );
-  reasons.push(...embeddingReasons(base, head, changedStructs));
+  reasons.push(...embeddingReasons(base, head, changedStructs), ...orderReasons(base, head));
   const v = versionReason(base.version, head.version);
   if (v) reasons.push(v);
   reasons.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));

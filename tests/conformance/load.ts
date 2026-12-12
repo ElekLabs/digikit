@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { repoRoot, type Device } from '@digi/test-support';
-import { test } from 'vitest';
+import { describe, test } from 'vitest';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { timePhase, timingContext } from '@digi/regression/timing.ts';
 import { FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
@@ -10,6 +10,8 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { loadRuntimeModules, scanRuntimeModules as scanManifests, supportsDevice, type RuntimeModule } from './manifests.ts';
 
 import { expectModuleLoad } from './assert-load.ts';
+import { expectFxCase } from '../../services/fx/tests/contract/case.ts';
+import { expectMachineCase } from '../../services/machines/tests/contract/case.ts';
 
 export { expectModuleLoad } from './assert-load.ts';
 export type { RuntimeModule } from './manifests.ts';
@@ -33,25 +35,33 @@ export function conformanceSuite(device: Device): void {
     return;
   }
   for (const module of modules) {
-    const name = `${device} ${FIRMWARE[device]} loads and registers ${module.id} through USB without runtime faults`;
-    test(name, async () => {
-      const artifact = moduleArtifact(device, module.id);
-      const runtime = await runtimeRig(device, name, {
-        lifecycle: 'fresh',
-        image: { kind: 'daemon', patchSet: module.patchSet },
-        dsp: module.dsp ? 'link' : 'zero',
-        safety: { policy: 'off' },
-      }).runtime();
-      try {
-        await expectRuntimeBoot(runtime);
-        await timePhase(
-          'scenario.body',
-          () => expectModuleLoad(runtime, module, artifact),
-          timingContext(runtime.session),
-        );
-      } finally {
-        await runtime.close();
-      }
+    // A machine or effect runs its surface's per-module case (load, parameter write, unload: services/<surface>/tests/contract/case.ts); the fixture suites own the rest of the lifecycle (reload).
+    // Tools and LFO shape packs have no surface case: the load alone.
+    const surfaceCase = module.type === 'machine' ? expectMachineCase : module.type === 'fx' ? expectFxCase : undefined;
+    const surface = surfaceCase ? `${module.type} module` : 'module file';
+    const claim = surfaceCase
+      ? `loads ${module.id}, takes a parameter write and unloads it without runtime faults`
+      : `loads and registers ${module.id} through USB without runtime faults`;
+    describe(`${surface} on ${device} ${FIRMWARE[device]}`, () => {
+      test(claim, async () => {
+        const artifact = moduleArtifact(device, module.id);
+        const runtime = await runtimeRig(device, `${surface} ${module.id} ${claim}`, {
+          lifecycle: 'fresh',
+          image: { kind: 'daemon', patchSet: module.patchSet },
+          dsp: module.dsp ? 'link' : 'zero',
+          safety: { policy: 'off' },
+        }).runtime();
+        try {
+          await expectRuntimeBoot(runtime);
+          await timePhase(
+            'scenario.body',
+            () => (surfaceCase ? surfaceCase(runtime, module) : expectModuleLoad(runtime, module, artifact)),
+            timingContext(runtime.session),
+          );
+        } finally {
+          await runtime.close();
+        }
+      });
     });
   }
 }

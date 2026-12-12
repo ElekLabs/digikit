@@ -342,6 +342,39 @@ fn lowerable(env: &Env, d: &Dec) -> Result<(), String> {
     l.lower_insn(0, d).map_err(|e| e.0)
 }
 
+fn prior_of<'a>(comp: &'a Option<Dec>, slots: &'a [(u32, Dec)]) -> Vec<&'a Dec> {
+    comp.iter().chain(slots.iter().map(|(_, d)| d)).collect()
+}
+
+/// Whether the instruction lowers after PRIOR (the compute of its transfer
+/// and the slots before it) when a prior one writes an L or B register: the
+/// real lowering then refuses what bakes the entry L/B (`lb_stale`), which a
+/// scratch lowering of the instruction alone does not see. The instruction
+/// is then a stop, not a reason to drop the region.
+fn lowerable_after(env: &Env, prior: &[&Dec], d: &Dec) -> Result<(), String> {
+    let mut written = 0u128;
+    for p in prior {
+        let mut e = env.clone();
+        e.flag_v = true;
+        let mut l = Lower::new(e, Plan::default(), 0);
+        if l.lower_insn(0, p).is_ok() {
+            written |= l.written_mask;
+        }
+    }
+    let lb = (0xffffu128 << 48) | (0xffffu128 << 64);
+    if written & lb == 0 {
+        return lowerable(env, d);
+    }
+    let mut plan = Plan::default();
+    plan.pass = 1;
+    for c in 48..80 {
+        plan.written[c] = written >> c & 1 == 1;
+    }
+    let mut e = env.clone();
+    e.flag_v = true;
+    Lower::new(e, plan, 1).lower_insn(0, d).map_err(|e| e.0)
+}
+
 enum Cls {
     Seq,
     Do,
@@ -603,7 +636,8 @@ pub fn build_structure(
                     match decode(next) {
                         Ok(sd)
                             if !matches!(sd.form, "8a_abs" | "8a_rel" | "12a_imm" | "12a_ureg")
-                                && lowerable(env, &sd).is_ok() =>
+                                && lowerable_after(env, &prior_of(&comp, &node.slots), &sd)
+                                    .is_ok() =>
                         {
                             let l = sd.len_sw;
                             node.slots.push((next, sd));
@@ -661,7 +695,12 @@ pub fn build_structure(
                                 if !matches!(
                                     sd.form,
                                     "8a_abs" | "8a_rel" | "12a_imm" | "12a_ureg"
-                                ) && lowerable(env, &sd).is_ok() =>
+                                ) && lowerable_after(
+                                    env,
+                                    &prior_of(&comp, &node.slots),
+                                    &sd,
+                                )
+                                .is_ok() =>
                             {
                                 let l = sd.len_sw;
                                 node.slots.push((next, sd));

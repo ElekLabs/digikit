@@ -415,9 +415,6 @@ impl Lower {
 
     /// 7a: Ia = MODIFY(Ib, Mc) with an optional compute.
     pub fn form_7a(&mut self, d: &Dec) -> LR<()> {
-        if d.field("cond") != Some(0x1f) {
-            return refuse("conditional 7a");
-        }
         let bank = if d.field("g") == Some(1) { 8 } else { 0 };
         let src_low = ((d.field("is[2:2]").ok_or(Refuse("7a is".into()))? as u32) << 2)
             | d.field("is[1:0]").ok_or(Refuse("7a is".into()))? as u32;

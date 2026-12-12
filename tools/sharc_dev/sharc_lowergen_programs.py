@@ -573,6 +573,178 @@ def ctl_return_slots() -> tuple[list[int], list[int], int]:
     return finish(a, ["back"], 2)
 
 
+SUB = 0x02
+DATA = (
+    0x25F000  # the test engine's data block (packages/emulator/sharc/src/tests_gen.rs)
+)
+
+
+def set_flags(a: Asm, equal: bool) -> None:
+    """R13 = R14 - R14 (AZ set) or R13 = R14 - R15 with R15 = R14 + 1 (AZ clear):
+    the ALU flags the conditions below read."""
+    set_r(a, 14, 5)
+    set_r(a, 15, 5 if equal else 6)
+    a.ins("2a", cond=0x1F, compute=compute(SUB, 13, 14, 15))
+
+
+LT, GE, NAV = 0x01, 0x11, 0x14  # ALU signed compares; NOT AV (a single flag bit)
+# Conditions of one pass: true or false in each flag state, ALU compares and
+# a complemented flag bit included.
+CONDS = (EQ, NE, LT, GE, NAV, EQ)
+
+# conditional instructions each program must retire inside the kernel
+MIN_KERNEL: dict[str, int] = {}
+
+
+def cond_transfer(a: Asm, form: str, cond: int, k: int, g: int = 0) -> None:
+    """One conditional instruction of FORM on I1/I2 (I9/I10 with G = 1) and the
+    matching M registers (set by `cond_base`). FORM is 4a, 4b (normal word),
+    4bs (short word), 7a, 7asw, 7anw (scaled modifies) or 7b."""
+    if form == "4a":  # R(4..7) = DM(I1 + 2) (pre-modify) with a compute, or the store
+        a.ins(
+            "4a",
+            cond=cond,
+            d=k & 1,
+            g=g,
+            **{"i[2:0]": 1},
+            u=k >> 1 & 1,
+            dreg=4 + (k & 3),
+            data=2 + k,
+            compute=compute(ADD, 8, 14, 15),
+        )
+    elif form in ("4b", "4bs"):
+        a.ins(
+            "4b",
+            cond=cond,
+            d=k & 1,
+            g=g,
+            **{"i[2:0]": 2},
+            u=k >> 1 & 1,
+            dreg=4 + (k & 3),
+            data=3 - k,
+            l=1,
+            w=int(form == "4b"),
+            x=int(form == "4b"),
+        )
+    elif form in ("7a", "7asw", "7anw"):  # I1 = modify(I1, M1) with a compute
+        a.ins(
+            "7a",
+            cond=cond,
+            w=int(form == "7anw"),
+            g=g,
+            **{"is[2:2]": 0, "is[1:0]": 1},
+            m=1,
+            idis=0,
+            l=int(form == "7asw"),
+            compute=compute(ADD, 9, 14, 15),
+        )
+    else:  # 7b: I2 = modify(I2, M2)
+        a.ins("7b", cond=cond, g=g, **{"is[2:2]": 0, "is[1:0]": 2}, m=2, idis=0)
+    MIN_KERNEL["_n"] = MIN_KERNEL.get("_n", 0) + 1
+
+
+def cond_base(a: Asm) -> None:
+    for g in (0, 8):
+        a.ins("17a", ureg=I(g + 1), data=DATA + 0x80)
+        a.ins("17a", ureg=I(g + 2), data=DATA + 0xA0)
+        set_r(a, g + 1 + 32, 4)  # M1, M9
+        set_r(a, g + 2 + 32, 8)  # M2, M10
+
+
+def cond_program(name: str, forms: tuple[str, ...]) -> tuple[list[int], list[int], int]:
+    """FORMS with each condition, both DAGs, both flag states; one region
+    entry per flag state."""
+    a = Asm()
+    cond_base(a)
+    MIN_KERNEL["_n"] = 0
+    for equal in (True, False):
+        a.label("eq" if equal else "ne")
+        set_flags(a, equal)
+        for form in forms:
+            for g in (0, 1):
+                for k, cond in enumerate(CONDS):
+                    cond_transfer(a, form, cond, k, g)
+    MIN_KERNEL[name] = MIN_KERNEL.pop("_n")
+    return finish(a, ["eq", "ne"], 1)
+
+
+def cond_form_program(name: str, form: str):
+    def build() -> tuple[list[int], list[int], int]:
+        return cond_program(name, (form,))
+
+    build.__doc__ = (
+        f"Conditional {form} with each condition, both DAGs, both flag states."
+    )
+    return build
+
+
+COND_FORM_PROGRAMS = {
+    "ctl_cond_4a": "4a",
+    "ctl_cond_4b_normal_word": "4b",
+    "ctl_cond_4b_short_word": "4bs",
+    "ctl_cond_7b": "7b",
+    "ctl_cond_7a_plain": "7a",
+    "ctl_cond_7a_short_word_scale": "7asw",
+    "ctl_cond_7a_normal_word_scale": "7anw",
+}
+
+
+def ctl_cond_slots() -> tuple[list[int], list[int], int]:
+    """A delayed jump whose slots are conditional, taken and not taken, in
+    each flag state: the slots run (or do not) with the jump either way."""
+    a = Asm()
+    cond_base(a)
+    MIN_KERNEL["_n"] = 0
+    for n, (equal, jump_cond) in enumerate(
+        ((True, EQ), (True, NE), (False, EQ), (False, NE))
+    ):
+        set_flags(a, equal)
+        for first, second in (("4b", "4a"), ("7b", "7a"), ("4a", "7b")):
+            a.ins(
+                "8a_rel",
+                b=0,
+                a=0,
+                cond=jump_cond,
+                j=1,
+                ci=0,
+                reladdr=("rel", "t%d%s" % (n, first)),
+            )
+            cond_transfer(a, first, EQ, n)
+            cond_transfer(a, second, NE, n + 1)
+            set_r(a, 12, 99)  # skipped when the jump is taken
+            a.label("t%d%s" % (n, first))
+            set_r(a, 11, n)
+    MIN_KERNEL["ctl_cond_slots"] = MIN_KERNEL.pop("_n")
+    return finish(a, ["t0" + "4b", "t1" + "7b", "t3" + "4a"], 1)
+
+
+def ctl_cond_lstale() -> tuple[list[int], list[int], int]:
+    """A delayed jump whose first slot writes L1 and whose second is a
+    conditional 7a on I1: the region keeps going (the jump is a stop, not a
+    dropped region), and the result matches the interpreter."""
+    a = Asm()
+    cond_base(a)
+    for equal in (True, False):
+        set_flags(a, equal)
+        for n in range(2):
+            a.ins(
+                "8a_rel",
+                b=0,
+                a=0,
+                cond=EQ,
+                j=1,
+                ci=0,
+                reladdr=("rel", "l%d%d" % (equal, n)),
+            )
+            set_r(a, 1 + 48, 0)  # L1 = 0 (slot 1)
+            cond_transfer(a, "7a", EQ if n else NE, n)  # slot 2
+            a.label("l%d%d" % (equal, n))
+            set_r(a, 11, n)
+    # The setup and both jumps with their slots (a dropped region retires none).
+    MIN_KERNEL["ctl_cond_lstale"] = 16
+    return finish(a, ["l11", "l00"], 1)
+
+
 CONTROL = {
     "ctl_call_ret": ctl_call_ret,
     "ctl_call_plain": ctl_call_plain,
@@ -582,6 +754,9 @@ CONTROL = {
     "ctl_indirect_jump": ctl_indirect_jump,
     "ctl_return_rframe_simd": ctl_return_rframe_simd,
     "ctl_return_slots": ctl_return_slots,
+    **{n: cond_form_program(n, f) for n, f in COND_FORM_PROGRAMS.items()},
+    "ctl_cond_lstale": ctl_cond_lstale,
+    "ctl_cond_slots": ctl_cond_slots,
 }
 
 
@@ -598,18 +773,22 @@ def main() -> None:
         lines.append('    ("%s", &[%s]),' % (name, ", ".join("%#06x" % p for p in ps)))
     lines.append("];")
     lines.append(
-        "/// (name, parcels, region entries, configurations: 1 both, 2 stack model only)"
+        "/// (name, parcels, region entries, configurations: 1 both, 2 stack model only,\n/// conditional instructions the kernel must retire)"
     )
-    lines.append("pub const CONTROL: &[(&str, &[u16], &[u32], u8)] = &[")
+    lines.append(
+        "pub type ControlProgram = (&'static str, &'static [u16], &'static [u32], u8, u32);"
+    )
+    lines.append("pub const CONTROL: &[ControlProgram] = &[")
     for name, fn in CONTROL.items():
         ps, entries, cfgs = fn()
         lines.append(
-            '    ("%s", &[%s], &[%s], %d),'
+            '    ("%s", &[%s], &[%s], %d, %d),'
             % (
                 name,
                 ", ".join("%#06x" % p for p in ps),
                 ", ".join(str(e) for e in entries),
                 cfgs,
+                MIN_KERNEL.get(name, 0),
             )
         )
     lines.append("];")

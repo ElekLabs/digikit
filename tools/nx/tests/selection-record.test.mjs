@@ -2,10 +2,9 @@
 // over fixture data: no real out/ dirs.
 import { describe, expect, it } from 'vitest';
 import { ownershipSelection } from '../device-owners.mjs';
-import { applyConfinement } from '../selection-files.mjs';
 import { narrowToPrimary } from '../primary-device.mjs';
 import { halvesOf, ruleOf } from '../selection-record.mjs';
-import { ranHalves, skippedHalves } from '../test-subset.mjs';
+import { mergeTests, ranHalves, skippedHalves } from '../test-subset.mjs';
 import { headline, minutesByRule, stampMs } from '../gate-history/selection.mjs';
 
 const proj = (name, root, files, subjects = []) => ({
@@ -41,9 +40,9 @@ describe('the rule of a selected test', () => {
 
   it('keeps the reasons of a test chosen twice', () => {
     const t = (rule) => ({ project: 'p', file: 'f', targets: [], why: [{ rule, file: 'x' }] });
-    const got = applyConfinement({ tests: [t('area'), t('owner')], deviceFiles: [] }, [t('named')], ['x']);
-    expect(got.tests).toHaveLength(1);
-    expect(got.tests[0].why.map((w) => w.rule)).toEqual(['area', 'owner', 'named']);
+    const got = mergeTests([t('area'), t('owner'), t('named')]);
+    expect(got).toHaveLength(1);
+    expect(got[0].why.map((w) => w.rule)).toEqual(['area', 'owner', 'named']);
   });
 
   it('puts the strongest rule first', () => {
@@ -59,7 +58,7 @@ describe('the halves a selection runs and skips', () => {
   const ran = (pairs) => ranHalves(pairs, smoke);
   const base = { smokeHalves: smoke, mapped: [], deviceFiles: [], skipped: [] };
 
-  it('gives each skipped half the reason of its owner: confined, narrowed to the primary device, or only affected', () => {
+  it('gives each skipped half the reason of its owner: narrowed to the primary device, or only affected', () => {
     const [narrowed] = narrowToPrimary([full], { primary: 'dn2' });
     const affected = new Set(['p:test-device--a--dt2', 'q:test-device--z--dn2']);
     const chosen = [{ project: 'p', target: 'test-device--a--dn2' }];
@@ -67,9 +66,6 @@ describe('the halves a selection runs and skips', () => {
       { id: 'p:test-device--a--dt2', why: 'primary device dn2: other-device half of a selected file' },
       { id: 'q:test-device--z--dn2', why: 'affected by Nx, no changed file selects it' },
     ]);
-    expect(skippedHalves(affected, chosen, smoke, { confined: true })[0].why).toBe(
-      'only selection files and documentation changed',
-    );
   });
 
   it('attributes a rotated half to rotation', () => {
