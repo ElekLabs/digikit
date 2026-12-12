@@ -85,12 +85,15 @@ function lineCoverage(cases: CoverageCase[], linesDir: string, out: string): str
       new Map([...merged].map(([file, c]) => [file, new Set([...c.lines].filter(([, n]) => n > 0).map(([l]) => l))])),
     );
   }
-  const auditCases: AuditCase[] = cases.map((c) => ({
-    device: c.device,
-    file: c.file,
-    test: c.test,
-    lines: device.perCase.get(c) ?? new Map(),
-  }));
+  // a profile written before the recorder kept instruction offsets has no lines: it would only empty the baseline
+  const auditCases: AuditCase[] = cases
+    .filter((c) => c.insns.size > 0)
+    .map((c) => ({
+      device: c.device,
+      file: c.file,
+      test: c.test,
+      lines: device.perCase.get(c) ?? new Map(),
+    }));
   const result = audit(auditCases, {
     minUnique,
     lower,

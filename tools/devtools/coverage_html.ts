@@ -72,11 +72,16 @@ const linesDir = path.join(out, 'lines');
 const modules = new Set<string>();
 for (const c of readProfiles(dirs.map((d) => path.resolve(root, d))).cases)
   for (const m of c.insns.keys()) modules.add(m);
+fs.mkdirSync(linesDir, { recursive: true });
 const missing = [...modules].filter((m) => !fs.existsSync(linesFileOf(linesDir, m)));
 if (missing.length) {
   const patchkit = process.env.DIGI_PATCHKIT ?? path.join(root, 'dist/patchkit/patchkit');
   if (!fs.existsSync(patchkit)) throw new Error(`missing ${patchkit}: run nx run patchkit:cli`);
-  run(patchkit, ['--root', '.', 'lines', ...missing, '--out', linesDir]);
+  // a module with no Rust object (C or assembly only) has no table yet: its lines are missing from the report, which says so
+  for (const module of missing) {
+    const r = spawnSync(patchkit, ['--root', '.', 'lines', module, '--out', linesDir], { cwd: root, stdio: 'inherit' });
+    if (r.status !== 0) console.warn(`coverage: no line table for ${module}`);
+  }
 }
 
 run('node', [
