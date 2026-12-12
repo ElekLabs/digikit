@@ -24,6 +24,9 @@ pub type DkSamplePoolPathFn = unsafe extern "C" fn(p: *mut u8, index: u32, buf: 
 /// `dk_sample_pool_set`: Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error.
 pub type DkSamplePoolSetFn = unsafe extern "C" fn(p: *mut u8, index: u32, path: *const u8) -> i32;
 
+/// `dk_sample_pool_free`: The largest run of pool memory a load could be given now, in mono frames (a stereo sample needs twice its frames in one run; first fit, so the total free space can be larger). Returns the frames (0 or more), DK_SAMPLE_E_BUSY when the backing has not answered yet (ask again in a later UI pass), or a negative error.
+pub type DkSamplePoolFreeFn = unsafe extern "C" fn(p: *mut u8) -> i32;
+
 /// `dk_sample_pool_peaks`: Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal.
 pub type DkSamplePoolPeaksFn = unsafe extern "C" fn(p: *mut u8, index: u32, token: u32, out: *mut u8, capacity: u32) -> i32;
 

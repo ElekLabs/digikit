@@ -131,7 +131,7 @@ impl DeviceProfile {
 }
 
 /// `[capabilities]`: closed sets of words (`dsp`: sharc | peer | none; `seal`: hmac | none; `sample_pool`: stock | ddr | none; `card`:
-/// path-fs | slots | none | unknown).
+/// path-fs | slots | none | unknown; `stock_drive`: stock | none, optional).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
@@ -139,6 +139,9 @@ pub struct Capabilities {
     pub seal: String,
     pub sample_pool: String,
     pub card: String,
+    /// `stock` | `none`; absent reads as empty (none).
+    #[serde(default)]
+    pub stock_drive: String,
 }
 
 /// `[container]`: section ids by role; roles a device lacks are absent. `readonly` sections are never changed.
@@ -148,6 +151,9 @@ pub struct ContainerProfile {
     pub main: u32,
     pub dsp: Option<u32>,
     pub cf2: Option<u32>,
+    /// The address the program of `cf2` loads at on its own CPU (patchkit `[container] cf2_base`; the emulator maps it itself).
+    #[serde(default)]
+    pub cf2_base: Option<u32>,
     pub fpga: Option<u32>,
     #[serde(default)]
     pub readonly: Vec<u32>,

@@ -48,6 +48,8 @@ dsp = "peer"
 seal = "none"
 sample_pool = "none"
 card = "slots"
+# The peer CPU runs the stock gain stage (FUN_4000112c, a soft saturator) on every voice, digikit voices included (finding 197 "Stock drive"). Absent = none.
+stock_drive = "stock"
 
 # Container section roles. Section 1 holds the FPGA bitstream, 6 and 7 the peer CPU: none of them is ever written.
 # repack: section 7 is stored raw (383,760 bytes) and the image is 32 KB over the container limit without a change. A module that unpacks it in MAIN
@@ -55,6 +57,8 @@ card = "slots"
 [container]
 main = 3
 cf2 = 7
+# The peer program loads at 0x40000400, the address of MAIN's image on its own CPU (the section's container destination is 0).
+cf2_base = 0x40000400
 fpga = 1
 readonly = [1, 2, 4, 6, 7, 8]
 repack = ["cf2"]
@@ -339,6 +343,10 @@ digital_tracks = 8
 knob_invert_word = 5
 knob_invert_top = 0x7f00
 knob_invert_skip = [0x25, 0x2c]
+# The stock gain stage `FUN_4000112c` scales a track by 0.153 + 0.847 * min(1, 2 (level / 32768)^2) (finding 196), `level` being the halfword at record + 0x50, the copy of
+# frame word 9 (knob position 7). A digikit voice has no stock level knob and its seventh parameter sits in that word, so the voice host writes the knob top here for the
+# tracks it plays: the stage then passes the lane at 0.987.
+record_level = 0x7f00
 
 # core/card-guard is in both sets that hold the runtime: [card.guard] turns the guard on for this device (patchkit refuses a set with the runtime and without it).
 # Module sets patched in by name (the Digitone II file explains them; docs/PATCHING.md "Flashing a Syntakt").

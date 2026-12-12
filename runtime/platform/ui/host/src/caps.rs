@@ -19,6 +19,8 @@ pub const CAP_TOAST: c_int = 8;
 
 pub const CAP_TICK: c_int = 9;
 
+pub const CAP_MESSAGE: c_int = 10;
+
 /// Switches a capability off or on for the rest of the session.
 pub fn set_cap(cap: c_int, on: bool) {
     with(|m| {

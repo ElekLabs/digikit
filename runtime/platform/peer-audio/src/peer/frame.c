@@ -9,7 +9,7 @@ command(volatile PeerAudioWire *wire, PeerAudioState *state, int16_t pcm[PEER_AU
     uint32_t op = wire->command;
     if (op >= PEER_AUDIO_VOICE_WRITE && op <= PEER_AUDIO_VOICE_COUNT)
         return peer_voice_command(&state->voices, &state->pool, wire, arena, (uint8_t *)pcm, stats);
-    if (op >= PEER_AUDIO_POOL_RESERVE && op <= PEER_AUDIO_POOL_CLEAR)
+    if (op >= PEER_AUDIO_POOL_RESERVE && op <= PEER_AUDIO_POOL_FREE)
         return peer_pool_command(&state->voices, &state->pool, wire, arena, (uint8_t *)pcm);
     if (op == PEER_AUDIO_WRITE_RENDERER)
         return renderer_write(&state->renderer, slots, wire);
@@ -32,7 +32,7 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
                                 int32_t *output, int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2],
                                 PeerRendererSlots *slots, const PeerFrame *stock,
                                 volatile PeerAudioStats *stats, volatile const uint32_t *timer,
-                                uint8_t *arena)
+                                uint8_t *arena, PeerRecord *records)
 {
     if (!state->ready) {
         wire->request = 0;
@@ -50,7 +50,7 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
     if (request != response)
         wire->result = command(wire, state, pcm, slots, arena, stats);
 
-    peer_voice_frame(&state->voices, wire, stock, output, arena, stats, timer);
+    peer_voice_frame(&state->voices, wire, stock, output, records, arena, stats, timer);
     peer_pool_commit(&state->voices, &state->pool, arena, (const uint8_t *)pcm);
 
     if (request != response) {

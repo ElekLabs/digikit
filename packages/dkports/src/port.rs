@@ -1,6 +1,7 @@
 //! The port of one firmware: its types and the parse of a whole port from text.
 
 use crate::error::*;
+use crate::space::Space;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -57,6 +58,9 @@ fn code() -> String {
 pub struct Anchor {
     pub name: String,
     pub cpu: String,
+    /// The image the bytes are read from; absent for MAIN's.
+    #[serde(default, skip_serializing_if = "Space::is_main")]
+    pub space: Space,
     /// `code` (bytes at `addr`), `data` (likewise) or `value` (`addr` is a number read from the
     /// `len` bytes at `src`, for example the operand of an instruction).
     #[serde(default = "code")]
@@ -136,6 +140,19 @@ impl Port {
                 "port {}: hook `{}` is declared twice",
                 p.port.version,
                 w[0].name
+            ));
+        }
+        // the peer image is a ColdFire program: a peer anchor of another cpu names bytes that cannot exist
+        if let Some(a) = p
+            .anchor
+            .iter()
+            .find(|a| a.space == Space::Peer && a.cpu != "cf")
+        {
+            return Err(err!(
+                "port {}: anchor `{}` is in the peer space but its cpu is `{}`; only a `cf` anchor can be",
+                p.port.version,
+                a.name,
+                a.cpu
             ));
         }
         if p.port.dsp_sha256.as_deref().is_some_and(|h| !h.is_empty()) {

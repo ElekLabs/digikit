@@ -59,4 +59,7 @@ void dk_ui_menu_check(dk_ui_menu *list, int32_t row, int32_t on);
 /* 1 when the list row is checked. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns 0. */
 int32_t dk_ui_menu_checked(const dk_ui_menu *list, int32_t row);
 
+/* A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list). Context: ui. Since ui 0.17.1. Needs core/ui: without it the import binds to a stub that returns -1. */
+int32_t dk_ui_message(dk_ui *ui, const char *line1, const char *line2);
+
 #endif /* DK_GEN_IMPORTS_UI_H */

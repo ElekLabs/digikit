@@ -313,6 +313,22 @@ static void test_publish_and_clear_wait_for_the_peer(void)
     assert(store->clear(ctx, 1, PEER_AUDIO_POOL_ENTRIES) == DK_E_FORMAT);
 }
 
+static void test_free_waits_for_the_peer_and_reads_its_answer(void)
+{
+    reset();
+    uint32_t frames = 0;
+    reply_token = 123456;
+    assert(store->free(ctx, &frames) == DK_SS_LOADING);
+    assert(log_[logged - 1].command == PEER_AUDIO_POOL_FREE && log_[logged - 1].bank == 0);
+    peer_acks = false;
+    assert(store->free(ctx, &frames) == DK_SS_LOADING && logged == 1); /* the repeat polls */
+    peer_acks = true;
+    assert(store->free(ctx, &frames) == DK_OK && frames == 123456);
+    assert(logged == 1);
+    /* no owner is needed: the heap is shared */
+    assert(store->free(ctx, 0) == DK_E_FORMAT);
+}
+
 static void test_a_call_in_flight_holds_the_mailbox_until_the_peer_answers(void)
 {
     reset();
@@ -412,6 +428,7 @@ int main(void)
     test_write_copies_chunks_and_never_keeps_the_pointer();
     test_stereo_folds_to_mono_as_it_is_copied();
     test_publish_and_clear_wait_for_the_peer();
+    test_free_waits_for_the_peer_and_reads_its_answer();
     test_the_calls_name_the_type_by_its_owner();
     test_a_call_in_flight_holds_the_mailbox_until_the_peer_answers();
     test_an_abandoned_call_blocks_no_other_entry_and_its_owner_sees_the_answer();

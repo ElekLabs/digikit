@@ -93,6 +93,7 @@ macro_rules! ui_import {
 ui_import! {
     dk_ui_menu_new: fn(ui: *mut u8, desc: *const u8) -> *mut u8;
     dk_ui_confirm: fn(ui: *mut u8, title: *const u8, text: *const u8, done: Option<UiConfirmFn>, arg: *mut u8) -> i32;
+    dk_ui_message: fn(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
     dk_ui_choice: fn(ui: *mut u8, title: *const u8, items: *const u8, n: i32, done: Option<UiChoiceFn>, arg: *mut u8) -> i32;
     dk_ui_menu_open: fn(m: *mut u8) -> i32;
     dk_ui_menu_close: fn(m: *mut u8);

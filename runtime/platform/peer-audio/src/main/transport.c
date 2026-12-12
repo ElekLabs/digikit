@@ -64,7 +64,7 @@ static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint
     settle(wire);
     if (outstanding || wire->request != wire->response)
         return DK_E_BUSY;
-    if (request->command < PEER_AUDIO_WRITE_RENDERER || request->command > PEER_AUDIO_POOL_CLEAR)
+    if (request->command < PEER_AUDIO_WRITE_RENDERER || request->command > PEER_AUDIO_POOL_FREE)
         return DK_E_FORMAT;
 
     /* The data words go into pcm[]: a renderer, voice or pool chunk as many as

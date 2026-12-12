@@ -53,13 +53,13 @@ typedef struct err_text {
 static const err_text errs[] = {
     {DK_SAMPLE_E_NOT_FOUND, "!MISSING", "FILE NOT FOUND"},
     {DK_SAMPLE_E_READ, "!READ ERROR", "CARD READ FAILED"},
-    {DK_SAMPLE_E_FORMAT, "!BAD FORMAT", "NEEDS PCM16 48K MONO OR STEREO"},
+    {DK_SAMPLE_E_FORMAT, "!BAD FORMAT", "NEEDS PCM16 48K WAV"},
     {DK_SAMPLE_E_TOO_BIG, "!TOO BIG", "DOES NOT FIT THE POOL"},
-    {DK_SAMPLE_E_LOST, "!LOST", "BACKING LOST, RELOAD FAILED"},
-    {DK_SAMPLE_E_POOL, "!POOL FULL", "POOL FULL: CLEAR AN ENTRY"},
-    {DK_SAMPLE_E_CHANGED, "!CHANGED", "FILE CHANGED SINCE SELECTION"},
+    {DK_SAMPLE_E_LOST, "!LOST", "LOST, RELOAD FAILED"},
+    {DK_SAMPLE_E_POOL, "!POOL FULL", "POOL FULL: CLEAR ONE"},
+    {DK_SAMPLE_E_CHANGED, "!CHANGED", "FILE HAS CHANGED"},
     {DK_SAMPLE_E_SEL_PATH, "!BAD PATH", "PATH TOO LONG OR BAD"},
-    {DK_SAMPLE_E_CONTRACT, "NO SAMPLE POOL", "NO SAMPLE POOL ON THIS DEVICE"},
+    {DK_SAMPLE_E_CONTRACT, "NO SAMPLE POOL", "NO SAMPLE POOL"},
 };
 
 static void err_other(char *out, int code)
@@ -91,6 +91,25 @@ void dk_sample_pool_err_info(char *out, int code)
             return;
         }
     err_other(out, code);
+}
+
+/* The pool keeps PCM16 planar, 2 bytes to a mono frame, so the free run in bytes is twice its frames; a file of the pool's formats is about its PCM in size. */
+void dk_sample_pool_fail_text(char *out, int code, uint32_t need_bytes, int32_t free_frames)
+{
+    char size[8];
+    uint32_t n;
+    if (code != DK_SAMPLE_E_TOO_BIG || need_bytes == 0) {
+        dk_sample_pool_err_info(out, code);
+        return;
+    }
+    dk_text_size(size, need_bytes);
+    n = dk_text_append(out, 32, 0, "NEED ");
+    n = dk_text_append(out, 32, n, size);
+    if (free_frames < 0)
+        return;
+    dk_text_size(size, (uint32_t)free_frames * 2u);
+    n = dk_text_append(out, 32, n, " MAX ");
+    dk_text_append(out, 32, n, size);
 }
 
 void dk_sample_pool_row_text(char *out, int index, int current, int status, const char *name,

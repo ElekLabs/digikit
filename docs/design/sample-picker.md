@@ -73,24 +73,25 @@ Preview of size/channels/length: the listing gives size and hash only. A module 
 
 YES on file F for slot N: the chooser builds the path and the picker calls `sample_pool_set(handle, N, path)`.
 - Returns 0: the browser and the list close in one step, then `pick(ctx, N)` runs and the machine sets SMP to N (SHOT: `param_set`). A filled slot is replaced in place (its old file is released). A file that another slot already holds is shared, not loaded twice. The next list shows `QUEUED`, `LOADING...`, then `S 1.2s`. The entry is never reported READY by the picker itself; only `sample_pool_status == 3` sets the row.
-- Returns an error: the browser and the list close and the page shows the error text (the INFO text of the table below, at most 31 characters) as a toast; the slot is unchanged and `pick` is not called. There is no dialog.
+- Returns an error: the browser and the list close and a message opens on the stock Message window (line 1 the list title, line 2 the INFO text of the table below) and the user dismisses it with YES or NO; the slot is unchanged and `pick` is not called. The message has no question and no buttons; if another dialog is still closing it waits and opens on a later UI pass (finding 188, 2.4). The window shows two lines of about 25 characters, so the INFO texts are short. This is the refusal at the call; a load that fails later is the next paragraph.
+- A load that fails after the pick (the usual case: `dk_sample_pool_set` only queues it, and TOO BIG, BAD FORMAT, READ ERROR arrive later as the slot's sticky status). The picker watches each picked slot with one UI timer (250 ms) that runs only while a pick is pending and reads only the status the row tail reads. When a watched slot's status becomes an error it opens a message once: line 1 `LOAD FAILED`, line 2 the reason (the INFO text), and the watch of that slot ends (a later pick of the slot watches again; READY, CLEAR and a new pick end it silently). It does not matter whether the list is still open or the flow has closed. For TOO BIG line 2 is `NEED 3.1M MAX 1.2M`: the file's size (the listing) and the largest free run of the pool (`dk_sample_pool_free`, mono frames times 2 bytes), both as `dk_text_size` shows bytes; when the backing has not answered yet (Syntakt asks the peer, `DK_E_BUSY`) the next tick asks again, up to 8 times, then the line is `NEED 3.1M`. The owner of the watch is `sdk/src/sample/picker.c` (private state, verbs `watch_begin`, `watch_end`, `watch_tick`); the text is `dk_sample_pool_fail_text` in `sdk/src/chooser/logic.c`.
 A path over 255 bytes is refused by the chooser itself (`PATH TOO LONG OR BAD`), without a call.
 
 ### 2.4 Errors
 
-Async errors (row tail on screen 1, sticky until the slot is loaded again or cleared), INFO text (screen 4) and the toast text of a refused load:
+Async errors (row tail on screen 1, sticky until the slot is loaded again or cleared), INFO text (screen 4) and the message text of a refused load:
 
 | Code | Row tail (max 14) | INFO text |
 | --- | --- | --- |
 | E_NOT_FOUND -1 | `!MISSING` | FILE NOT FOUND |
 | E_READ -3 | `!READ ERROR` | CARD READ FAILED |
-| E_FORMAT -5 | `!BAD FORMAT` | NEEDS PCM16 48K MONO OR STEREO |
+| E_FORMAT -5 | `!BAD FORMAT` | NEEDS PCM16 48K WAV |
 | E_TOO_BIG -13 | `!TOO BIG` | DOES NOT FIT THE POOL |
-| E_LOST -15 | `!LOST` | BACKING LOST, RELOAD FAILED |
-| E_POOL -16 | `!POOL FULL` | POOL FULL: CLEAR AN ENTRY |
-| E_CHANGED -17 | `!CHANGED` | FILE CHANGED SINCE SELECTION |
+| E_LOST -15 | `!LOST` | LOST, RELOAD FAILED |
+| E_POOL -16 | `!POOL FULL` | POOL FULL: CLEAR ONE |
+| E_CHANGED -17 | `!CHANGED` | FILE HAS CHANGED |
 | E_SEL_PATH -40 | `!BAD PATH` | PATH TOO LONG OR BAD |
-| E_CONTRACT -48 | `NO SAMPLE POOL` | NO SAMPLE POOL ON THIS DEVICE |
+| E_CONTRACT -48 | `NO SAMPLE POOL` | NO SAMPLE POOL |
 | other | `!ERR -nn` | (code) |
 
 E_CHANGED fix: YES on the slot and the same file again (the load selects it again). E_LOST on DT2 after a stock reset: the runtime reloads; the row passes LOADING again.
@@ -157,14 +158,14 @@ Tests:
 2. The list shows all 16 indexes, so the row number is the SMP value. Names on the knob come later (a formatter field in core/rows).
 3. YES on a slot opens the browser for that slot (empty or filled). YES on a file loads it into that slot, sets SMP to the slot and closes the whole flow in one press. Turning SMP chooses between the loaded slots. There is no "+ ADD" row. (Em, 2026-11-02, ui-rules.md.)
 4. No header preview in v1 (size only). 128 rows per folder, the picker sorts.
-5. Refusals: no dialog (Em, 2026-11-01, one-button flows); the flow closes and the page shows the error text as a toast.
+5. Refusals and failed loads: the flow closes and a message shows the error (Em, 2026-12-11: a toast is hidden by the next view and the user could not read it; the stock Message window is dismissed by the user, with no YES/NO question).
 6. DN2 shows `NO SAMPLE POOL` while the image has no DN2 pool adapter.
 
 ## 5b. As built
 
 - Two calls plus the fini: `dk_sample_picker_init(api, handle)` in `dkm_init` (the listing client is init-only), `dk_sample_picker_open_pool(current, pick, ctx)` from the SMP click, `dk_sample_picker_fini()`.
 - The 128-row table keeps the first 128 rows in sort order while the listing arrives (insertion by index), so the cap does not depend on the provider order. A name over 47 bytes is not shown and counts in `+N MORE`.
-- A path over 255 bytes is refused by the chooser itself (toast `PATH TOO LONG OR BAD`); there are no disabled rows, because the picker does not know the device limit.
+- A path over 255 bytes is refused by the chooser itself (message `PATH TOO LONG OR BAD`); there are no disabled rows, because the picker does not know the device limit.
 - The lists use a `check` callback and take the mark off at once. A list without it is closed by the stock handler after the row action, and a list that opens another view is not on the stack when that view closes (seen on the DN2 screen). On NO at the browser's root the chooser closes the browser itself and opens the pool list again; YES closes the browser, then the list **[O]**: the order and the toast on the page after the closes are for the emulator proof.
 - The cursor starts on the current entry through `dk_ui_select(list, row)` (core/ui, a runtime import) called before `dk_ui_open`; the row is the slot index **[O]**.
 - INFO text pages show about 16 characters per row; list rows about 21 to 23. Row text in lists is cut at 23.

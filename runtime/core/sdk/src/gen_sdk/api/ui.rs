@@ -71,3 +71,6 @@ pub type DkUiMenuCheckFn = unsafe extern "C" fn(list: *mut u8, row: i32, on: i32
 
 /// `dk_ui_menu_checked`: 1 when the list row is checked.
 pub type DkUiMenuCheckedFn = unsafe extern "C" fn(list: *const u8, row: i32) -> i32;
+
+/// `dk_ui_message`: A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list).
+pub type DkUiMessageFn = unsafe extern "C" fn(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
