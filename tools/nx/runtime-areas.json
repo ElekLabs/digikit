@@ -429,7 +429,7 @@
     },
     "platform-ui-dialogs": {
       "globs": [
-        "runtime/platform/ui/src/{dialog_windows,dialog_slot}.{c,h}"
+        "runtime/platform/ui/src/{dialog_windows,dialog_slot,dialog_queue,message_text}.{c,h}"
       ],
       "tests": [
         "sdk-ui-zero-tests:*",

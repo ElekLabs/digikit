@@ -5,9 +5,10 @@
 #include <stdint.h>
 #include "dk_fw_view.h"
 
-/* The control-block vtables of the two make_shared window types (data anchors; the address is the vtable). */
+/* The control-block vtables of the three make_shared window types (data anchors; the address is the vtable). */
 extern const uint8_t fw_confirm_cb_vt __asm__("cf.window.site.confirm_cb_vptr_lit");
 extern const uint8_t fw_choice_cb_vt __asm__("cf.window.site.multichoice_cb_vptr_lit");
+extern const uint8_t fw_message_cb_vt __asm__("cf.window.site.message_cb_vptr_lit");
 /* The control-block vtable of the make_shared<NameView> block. */
 extern const uint8_t fw_name_cb_vt __asm__("cf.window.site.name_cb_vptr_lit");
 

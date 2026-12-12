@@ -616,10 +616,15 @@ void fk_say_poll(void)
         say_poll();
 }
 /* Two dialogs at once: the second waits for the first. */
+static void say_nop(void *arg, int32_t yes)
+{
+    (void)arg;
+    (void)yes;
+}
 void fk_say_twice(void)
 {
-    say("FIRST", "1", 0);
-    say("SECOND", "2", 0);
+    say("FIRST", "1", say_nop);
+    say("SECOND", "2", say_nop);
 }
 /* A live load that took the index of another file: index k now holds name. */
 void fk_boot_rename(int k, const char *name)

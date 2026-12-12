@@ -27,7 +27,7 @@ pub use ui::*;
 pub use usb_bulk::*;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 146] = [
+pub const IMPORT_NAMES: [&str; 148] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -36,6 +36,7 @@ pub const IMPORT_NAMES: [&str; 146] = [
     "__umoddi3",
     "dk_ui_menu_new",
     "dk_ui_confirm",
+    "dk_ui_message",
     "dk_ui_choice",
     "dk_ui_choice_at",
     "dk_ui_toast",
@@ -126,6 +127,7 @@ pub const IMPORT_NAMES: [&str; 146] = [
     "dk_sample_pool_info",
     "dk_sample_pool_path",
     "dk_sample_pool_set",
+    "dk_sample_pool_free",
     "dk_sample_pool_peaks",
     "dk_sample_pool_peaks_window",
     "dk_ui_open",
@@ -250,7 +252,7 @@ pub const BUILTIN_NAMES: [&str; 69] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 37] = [
+pub const PROVIDED: [(&str, &str); 38] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -285,6 +287,7 @@ pub const PROVIDED: [(&str, &str); 37] = [
     ("samples", "dk_sample_pool_info"),
     ("samples", "dk_sample_pool_path"),
     ("samples", "dk_sample_pool_set"),
+    ("samples", "dk_sample_pool_free"),
     ("samples", "dk_sample_pool_peaks"),
     ("samples", "dk_sample_pool_peaks_window"),
     ("shortcuts", "dk_shortcut_add"),

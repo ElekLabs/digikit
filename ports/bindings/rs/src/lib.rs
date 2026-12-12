@@ -1530,6 +1530,19 @@ pub mod window {
         assert!(core::mem::offset_of!(ConfirmWindow, flag) == 0x6c);
     };
 
+    /// MessageWindow (OverlayWindow base), 0x70 bytes; the make_shared block is 0x80. countdown: the ticks left until it closes itself (the constructor stores 0x3c); the tick handler counts it down only while it is above 0, so 0 keeps the window open.
+    #[repr(C)]
+    pub struct MessageWindow {
+        pub _pad0: [u8; 104],
+        pub countdown: u32,
+        pub _pad1: [u8; 4],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<MessageWindow>() == 0x70);
+        assert!(core::mem::offset_of!(MessageWindow, countdown) == 0x68);
+    };
+
     /// MultiChoiceWindow (OverlayWindow base, Observer sub-object at +0x58), 0xd8 bytes; the make_shared block is 0xe8. items is a vector of COW strings (4 bytes each), title the title lines, cb `std::function<void(int)>`, selected the index passed to cb. The constructor clears `selected` (DT2 0x40116c52, DN2 0x401185c6: `clr.l (0x9c,A6)`); the key handler, the paint and the callback read only that field, so a store after the constructor sets the start item (`dk_ui_choice_at`).
     #[repr(C)]
     pub struct MultiChoiceWindow {
@@ -1601,6 +1614,12 @@ pub mod window {
             cb: *const crate::string::std_function,
             flag: u8,
         );
+    }
+
+    unsafe extern "C" {
+        /// `MessageWindow(this, line1, line2)` (OverlayWindow base, 0x70 bytes): `line1` and `line2` point at COW `std::string`s that the constructor copies into +0x5c and +0x60 (the caller destroys its own afterwards). The window shows the two lines centred and is modal: key 10 or 12 (ST 12 or 13) on press closes it, every other key is swallowed. The constructor starts the auto-close countdown at +0x68 (`countdown`, 60 ticks); a store of 0 there leaves the window open until a key closes it. One hash resolves it on DT2 1.17, DN2 1.12 and ST 1.42 (finding 188, 2.4).
+        #[link_name = "cf.window.fn.message_ctor"]
+        pub fn message_ctor(this: *mut u8, line1: *const u32, line2: *const u32);
     }
 
     unsafe extern "C" {

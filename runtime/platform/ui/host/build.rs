@@ -47,6 +47,7 @@ fn main() {
     for f in [
         "settings_rows.c",
         "dialog_slot.c",
+        "dialog_queue.c",
         "view_pool.c",
         "menu_owners.c",
         "key_defer.c",

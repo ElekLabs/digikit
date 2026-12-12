@@ -11,6 +11,16 @@ mark = "D"
 rule = "fw/window:cf_func"
 
 [[anchor]]
+name = "cf.window.fn.message_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x40117a4a
+len = 4
+sha256 = "e6752da589244235a571742b2dee4d2a6fa6ebd021048ad3b93613e00213360d"
+mark = "D"
+rule = "fw/window:cf_func"
+
+[[anchor]]
 name = "cf.window.fn.multichoice_ctor"
 cpu = "cf"
 kind = "code"
@@ -79,6 +89,17 @@ addr = 0x401dd3d4
 src = 0x4007f280
 len = 4
 sha256 = "77f254bc53e71fa7eaba59a254e66af2c93b8c756238c80083120fcc881cd13c"
+mark = "D"
+rule = "fw/window:cf_ptr"
+
+[[anchor]]
+name = "cf.window.site.message_cb_vptr_lit"
+cpu = "cf"
+kind = "data"
+addr = 0x401e64e4
+src = 0x401a8172
+len = 4
+sha256 = "c87399e1965aa12718a5bf5dca2ef8d1db03b6c56dfe30dcaeb9350eba804b85"
 mark = "D"
 rule = "fw/window:cf_ptr"
 

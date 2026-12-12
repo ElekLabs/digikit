@@ -23482,6 +23482,67 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40117a4a",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40117d2a",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x401163b6",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400fb1bc",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_window_message_ctor",
+        "rust": "dkfw::window::message_ctor"
+      },
+      "cpu": "cf",
+      "doc": "`MessageWindow(this, line1, line2)` (OverlayWindow base, 0x70 bytes): `line1` and `line2` point at COW `std::string`s that the constructor copies into +0x5c and +0x60 (the caller destroys its own afterwards). The window shows the two lines centred and is modal: key 10 or 12 (ST 12 or 13) on press closes it, every other key is swallowed. The constructor starts the auto-close countdown at +0x68 (`countdown`, 60 ticks); a store of 0 there leaves the window open until a key closes it. One hash resolves it on DT2 1.17, DN2 1.12 and ST 1.42 (finding 188, 2.4).",
+      "file": "devices/fw/window.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.window.fn.message_ctor",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *this, const u32 *line1, const u32 *line2)",
+      "subsystem": "window",
+      "users": [
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x401181b2",
             "len": 4
           }
@@ -23900,6 +23961,62 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x401e64e4",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x401e68f4",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x401fdcc0",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4023f17c",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The 4-byte vtable literal of the `_Sp_counted_ptr_inplace<MessageWindow>` control block (the immediate of `move.l #vptr,(a0)` in the block constructor, DT2 0x401b8a68); the anchor is that vtable. Each make_shared type has its own.",
+      "file": "devices/fw/window.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.window.site.message_cb_vptr_lit",
+      "rule": {
+        "dn2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 42
+        },
+        "dt2": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 42
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "offset": 42
+        }
+      },
+      "subsystem": "window",
+      "users": [
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x401ed794",
             "len": 4
           }
@@ -24055,6 +24172,32 @@
       "mark": "D",
       "name": "cf.window.struct.ConfirmWindow",
       "size": 124,
+      "subsystem": "window",
+      "users": [
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
+        "c": "MessageWindow",
+        "gas": "MessageWindow_size",
+        "rust": "MessageWindow"
+      },
+      "cpu": "cf",
+      "doc": "MessageWindow (OverlayWindow base), 0x70 bytes; the make_shared block is 0x80. countdown: the ticks left until it closes itself (the constructor stores 0x3c); the tick handler counts it down only while it is above 0, so 0 keeps the window open.",
+      "fields": [
+        {
+          "name": "countdown",
+          "off": 104,
+          "type": "u32"
+        }
+      ],
+      "file": "devices/fw/window.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.window.struct.MessageWindow",
+      "size": 112,
       "subsystem": "window",
       "users": [
         "core/ui"
@@ -30019,7 +30162,7 @@
       "name": "view"
     },
     {
-      "count": 13,
+      "count": 16,
       "cpu": "cf",
       "file": "devices/fw/window.toml",
       "meaning": "popups and dialogs",

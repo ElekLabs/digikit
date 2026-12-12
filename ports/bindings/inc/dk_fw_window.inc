@@ -7,6 +7,9 @@
 .equ ConfirmWindow_lines, 0x58
 .equ ConfirmWindow_cb, 0x5c
 .equ ConfirmWindow_flag, 0x6c
+/* cf.window.struct.MessageWindow: MessageWindow (OverlayWindow base), 0x70 bytes; the make_shared block is 0x80. countdown: the ticks left until it closes itself (the constructor stores 0x3c); the tick handler counts it down only while it is above 0, so 0 keeps the window open. */
+.equ MessageWindow_size, 0x70
+.equ MessageWindow_countdown, 0x68
 /* cf.window.struct.MultiChoiceWindow: MultiChoiceWindow (OverlayWindow base, Observer sub-object at +0x58), 0xd8 bytes; the make_shared block is 0xe8. items is a vector of COW strings (4 bytes each), title the title lines, cb `std::function<void(int)>`, selected the index passed to cb. The constructor clears `selected` (DT2 0x40116c52, DN2 0x401185c6: `clr.l (0x9c,A6)`); the key handler, the paint and the callback read only that field, so a store after the constructor sets the start item (`dk_ui_choice_at`). */
 .equ MultiChoiceWindow_size, 0xd8
 .equ MultiChoiceWindow_items_begin, 0x74

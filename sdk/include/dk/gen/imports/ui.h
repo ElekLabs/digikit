@@ -8,6 +8,9 @@
 /* A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory). Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
 int32_t dk_ui_confirm(dk_ui *ui, const char *title, const char *text, dk_ui_confirm_fn *done, void *arg);
 
+/* A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list). Context: ui. Since ui 0.17.1. Needs core/ui: without it the import binds to a stub that returns -1. */
+int32_t dk_ui_message(dk_ui *ui, const char *line1, const char *line2);
+
 /* A short message on the main screen that goes away by itself. 0 when shown, a negative code when not. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
 int32_t dk_ui_toast(dk_ui *ui, const char *text);
 

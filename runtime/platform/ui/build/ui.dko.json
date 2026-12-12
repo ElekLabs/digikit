@@ -1327,6 +1327,139 @@
   },
   {
    "addend": 0,
+   "offset": 104,
+   "section": ".text.ui_message_cut.constprop.0",
+   "symbol": ".sec..rodata.CSWTCH.26",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 10,
+   "section": ".text.message_show",
+   "symbol": ".sec..bss.g_dialog",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text.message_show",
+   "symbol": "ui_dialog_is_open",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 28,
+   "section": ".text.message_show",
+   "symbol": "cf.window.site.message_cb_vptr_lit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 38,
+   "section": ".text.message_show",
+   "symbol": "ui_new_block",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 78,
+   "section": ".text.message_show",
+   "symbol": ".sec..text.ui_message_cut.constprop.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 100,
+   "section": ".text.message_show",
+   "symbol": ".sec..text.ui_message_cut.constprop.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 118,
+   "section": ".text.message_show",
+   "symbol": "cf.string.fn.std_string.ctor",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 156,
+   "section": ".text.message_show",
+   "symbol": "cf.string.fn.std_string.ctor",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 174,
+   "section": ".text.message_show",
+   "symbol": ".sec..bss.g_serial",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 186,
+   "section": ".text.message_show",
+   "symbol": ".sec..bss.g_serial",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 192,
+   "section": ".text.message_show",
+   "symbol": "cf.window.fn.message_ctor",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 204,
+   "section": ".text.message_show",
+   "symbol": "cf.string.fn.std_string.dtor",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 214,
+   "section": ".text.message_show",
+   "symbol": "cf.string.fn.std_string.dtor",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 230,
+   "section": ".text.message_show",
+   "symbol": ".sec..bss.g_dialog",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 236,
+   "section": ".text.message_show",
+   "symbol": "ui_dialog_begin",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 250,
+   "section": ".text.message_show",
+   "symbol": ".sec..text.show",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 266,
+   "section": ".text.message_show",
+   "symbol": ".sec..bss.g_dialog",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 272,
+   "section": ".text.message_show",
+   "symbol": "ui_dialog_detach",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 56,
    "section": ".text.choice_item.constprop.0",
    "symbol": ".sec..text.dk_ui_px_of",
@@ -1470,6 +1603,111 @@
    "offset": 324,
    "section": ".text.dk_ui_confirm",
    "symbol": "ui_dialog_detach",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".text.dk_ui_message",
+   "symbol": ".sec..text.message_show",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".text.dk_ui_message",
+   "symbol": ".sec..bss.g_dialog",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 30,
+   "section": ".text.dk_ui_message",
+   "symbol": "ui_dialog_is_open",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".text.dk_ui_message",
+   "symbol": "ui_poll_start",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text.dk_ui_message",
+   "symbol": ".sec..bss.g_queue",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 76,
+   "section": ".text.dk_ui_message",
+   "symbol": "ui_dialog_queue_put",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text.ui_dialog_windows_pass",
+   "symbol": ".sec..bss.g_dialog",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text.ui_dialog_windows_pass",
+   "symbol": "ui_dialog_is_open",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text.ui_dialog_windows_pass",
+   "symbol": ".sec..bss.g_queue",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text.ui_dialog_windows_pass",
+   "symbol": "ui_dialog_queue_pass",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".text.ui_dialog_windows_pass",
+   "symbol": ".sec..bss.g_queue",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 42,
+   "section": ".text.ui_dialog_windows_pass",
+   "symbol": "ui_dialog_queue_take",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 64,
+   "section": ".text.ui_dialog_windows_pass",
+   "symbol": ".sec..text.message_show",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text.ui_dialog_windows_pending",
+   "symbol": ".sec..bss.g_queue",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text.ui_dialog_windows_pending",
+   "symbol": "ui_dialog_queue_pending",
    "type": "cf.32"
   },
   {
@@ -1782,49 +2020,63 @@
   },
   {
    "addend": 0,
-   "offset": 40,
+   "offset": 36,
+   "section": ".text.ui_poll",
+   "symbol": "ui_dialog_windows_pass",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 46,
    "section": ".text.ui_poll",
    "symbol": "ui_module_views_used",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 50,
+   "offset": 56,
    "section": ".text.ui_poll",
    "symbol": "ui_defer_queue_pending",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 60,
+   "offset": 66,
    "section": ".text.ui_poll",
    "symbol": "ui_settings_list_dirty",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 70,
+   "offset": 76,
    "section": ".text.ui_poll",
    "symbol": "ui_menu_unload_pending",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 80,
+   "offset": 86,
+   "section": ".text.ui_poll",
+   "symbol": "ui_dialog_windows_pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 96,
    "section": ".text.ui_poll",
    "symbol": ".sec..bss.g_polling",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 92,
+   "offset": 108,
    "section": ".text.ui_poll",
    "symbol": "dkrt_poll_remove",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 98,
+   "offset": 114,
    "section": ".text.ui_poll",
    "symbol": ".sec..bss.g_polling",
    "type": "cf.32"
@@ -1879,14 +2131,14 @@
    "type": "cf.32"
   },
   {
-   "addend": 102,
+   "addend": 174,
    "offset": 8,
    "section": ".text.ui_defer_queue_get",
    "symbol": ".sec..bss.g_queue",
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 72,
    "offset": 14,
    "section": ".text.ui_defer_queue_get",
    "symbol": ".sec..bss.g_queue",
@@ -1900,7 +2152,7 @@
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 72,
    "offset": 10,
    "section": ".text.ui_defer_queue_run",
    "symbol": ".sec..bss.g_queue",
@@ -1914,7 +2166,7 @@
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 72,
    "offset": 2,
    "section": ".text.ui_defer_queue_pending",
    "symbol": ".sec..bss.g_queue",
@@ -1928,7 +2180,7 @@
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 72,
    "offset": 6,
    "section": ".text.ui_defer_queue_drop_owner",
    "symbol": ".sec..bss.g_queue",
@@ -2958,6 +3210,13 @@
   },
   {
    "addend": 0,
+   "offset": 16,
+   "section": ".text.ui_dialog_queue_put",
+   "symbol": ".sec..text.copy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 58,
    "section": ".text.push_deferred",
    "symbol": ".sec..text.push_slot",
@@ -3828,6 +4087,20 @@
   },
   {
    "align": 2,
+   "hex": "4feffff4428048d70c044aaf001466544202206f0010118208004cd70c044fef000c4e7522080681ffffffe073817435b481652c73321800d3c17268b2896dd03408266f0010178208005280266f001412330800304167b87220b28066c660b0720660d493c945f90000000060de",
+   "kind": "text",
+   "name": ".text.ui_message_cut.constprop.0",
+   "size": 110
+  },
+  {
+   "align": 2,
+   "hex": "4fefffa048d7403c4879000000004eb900000000588f4a806618487900000000487800704eb900000000508f2c404a80660c70ff4cd7403c4fef00604e752f2f0064240f0682000000222f0241f9000000004e902f2f0070280f06840000004b2f0441f9000000004e9042002a0f06850000002541f9000000001f4000252f052f02260f06830000002e2f034e902f052f04280f06840000003e41f9000000002f044e904fef00242e842f032439000000005282486e001023c2000000004eb90000000042ae00782f0441f9000000004e902f0341f9000000004e9042a742a742a72f024879000000004eb9000000004fef00242e822f0e4eb900000000508f4a806700ff302f024879000000004eb900000000508f6000ff1a",
+   "kind": "text",
+   "name": ".text.message_show",
+   "size": 282
+  },
+  {
+   "align": 2,
    "hex": "4feffff0206f001848d70c0c246f001442824a8866644203158328004a88674a713028007209b28066404aaf001c6d3a2f0a47f028014eb900000000588f222f001c92807001b0816c06764fb6826640420097c215802800103328006706724fb28266384203158328004cd70c0c4fef00104e7515802800528210302800679673007609b681678e724fb28266e660867620578115832800528260a815802800528260b4",
    "kind": "text",
    "name": ".text.choice_item.constprop.0",
@@ -3839,6 +4112,27 @@
    "kind": "text",
    "name": ".text.dk_ui_confirm",
    "size": 334
+  },
+  {
+   "align": 2,
+   "hex": "598f2f2f00102f2f00104eb900000000508f4a8067144879000000004eb900000000588f4a80660670ff588f4e754eb9000000004a8066f02f2f00102f2f00104879000000002f40000c4eb9000000004fef000c201760d2",
+   "kind": "text",
+   "name": ".text.dk_ui_message",
+   "size": 88
+  },
+  {
+   "align": 2,
+   "hex": "4879000000004eb9000000002f004879000000004eb9000000004fef000c4a8067244879000000004eb900000000588f20404a80671048680022486800014eb900000000508f4e75",
+   "kind": "text",
+   "name": ".text.ui_dialog_windows_pass",
+   "size": 72
+  },
+  {
+   "align": 2,
+   "hex": "4879000000004eb900000000588f4e75",
+   "kind": "text",
+   "name": ".text.ui_dialog_windows_pending",
+   "size": 16
   },
   {
    "align": 2,
@@ -3876,11 +4170,25 @@
    "size": 20
   },
   {
+   "align": 1,
+   "hex": "030606060606060606060606060602060604050506060606060606060606060606050605050505060502060604060505060605050405",
+   "kind": "data",
+   "name": ".rodata.CSWTCH.26",
+   "size": 54
+  },
+  {
    "align": 2,
    "hex": "",
    "kind": "bss",
    "name": ".bss.g_serial",
    "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.g_queue",
+   "size": 182
   },
   {
    "align": 2,
@@ -3926,10 +4234,10 @@
   },
   {
    "align": 2,
-   "hex": "598f4eb9000000002e804eb9000000004eb9000000004eb9000000004eb9000000004a9766424eb9000000004a8066384eb9000000004a80662e4eb9000000004a8066244eb9000000004a80661a4ab9000000006712487affa84eb90000000042b900000000588f588f4e75",
+   "hex": "598f4eb9000000002e804eb9000000004eb9000000004eb9000000004eb9000000004eb9000000004a97664c4eb9000000004a8066424eb9000000004a8066384eb9000000004a80662e4eb9000000004a8066244eb9000000004a80661a4ab9000000006712487aff984eb90000000042b900000000588f588f4e75",
    "kind": "text",
    "name": ".text.ui_poll",
-   "size": 108
+   "size": 124
   },
   {
    "align": 2,
@@ -3986,13 +4294,6 @@
    "kind": "text",
    "name": ".text.ui_defer_queue_drop_owner",
    "size": 20
-  },
-  {
-   "align": 2,
-   "hex": "",
-   "kind": "bss",
-   "name": ".bss.g_queue",
-   "size": 110
   },
   {
    "align": 2,
@@ -4402,6 +4703,41 @@
   },
   {
    "align": 2,
+   "hex": "2f02226f000c4280206f00084a896610420111810800241f4e751181080052801231080067ea7420b48066ee60e2",
+   "kind": "text",
+   "name": ".text.copy",
+   "size": 46
+  },
+  {
+   "align": 2,
+   "hex": "206f000471904e75",
+   "kind": "text",
+   "name": ".text.ui_dialog_queue_pending",
+   "size": 8
+  },
+  {
+   "align": 2,
+   "hex": "2f0b2f0a246f000c204a10fc000147f9000000002f2f00102f084e932f2f001c486a00224e934fef001042aa0044245f265f4e75",
+   "kind": "text",
+   "name": ".text.ui_dialog_queue_put",
+   "size": 52
+  },
+  {
+   "align": 2,
+   "hex": "206f00044a1067184aaf0008671a202800445280214000440c8000000bb7620442804e75421060f8700160f6",
+   "kind": "text",
+   "name": ".text.ui_dialog_queue_pass",
+   "size": 44
+  },
+  {
+   "align": 2,
+   "hex": "202f000420404a10670442104e75428060fa",
+   "kind": "text",
+   "name": ".text.ui_dialog_queue_take",
+   "size": 18
+  },
+  {
+   "align": 2,
    "hex": "4feffff0700148d71c04242f0018266f0014eb8a206b008045f32800c0aa000c49ea000c2f002f2f001c2f10206800084e904fef000c254000084a806622178028004280429442aa001042aa001442aa001842aa001c4cd71c044fef00104e75700217802800206b00802f2f00182f142f2a000448780010487800362f10206800144e904fef0018700160ca",
    "kind": "text",
    "name": ".text.push_slot",
@@ -4737,7 +5073,7 @@
    "size": 72
   }
  ],
- "source_sha256": "44d0b85c745534b090b887c131d0466868dd00f834a86585de2df6b5c26f68d0",
+ "source_sha256": "52e15c076e439c75bbbb73ab8a31ea501d3c82f2bfc8ea0374bb3dc2106fd10d",
  "symbols": [
   {
    "global": false,
@@ -4885,6 +5221,12 @@
   },
   {
    "global": false,
+   "name": ".sec..rodata.CSWTCH.26",
+   "section": ".rodata.CSWTCH.26",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..rodata.dk_ui_menu_new.str1.1",
    "section": ".rodata.dk_ui_menu_new.str1.1",
    "value": 0
@@ -5001,6 +5343,12 @@
    "global": false,
    "name": ".sec..text.close_deferred",
    "section": ".text.close_deferred",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.copy",
+   "section": ".text.copy",
    "value": 0
   },
   {
@@ -5233,6 +5581,12 @@
   },
   {
    "global": false,
+   "name": ".sec..text.message_show",
+   "section": ".text.message_show",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text.mv_draw",
    "section": ".text.mv_draw",
    "value": 0
@@ -5347,6 +5701,12 @@
   },
   {
    "global": false,
+   "name": ".sec..text.ui_message_cut.constprop.0",
+   "section": ".text.ui_message_cut.constprop.0",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text.ui_owner_gone",
    "section": ".text.ui_owner_gone",
    "value": 0
@@ -5373,6 +5733,12 @@
    "global": false,
    "name": ".sec..text.value_changed",
    "section": ".text.value_changed",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "CSWTCH.26",
+   "section": ".rodata.CSWTCH.26",
    "value": 0
   },
   {
@@ -5641,6 +6007,12 @@
   },
   {
    "global": true,
+   "name": "cf.window.fn.message_ctor",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "cf.window.fn.multichoice_ctor",
    "section": null,
    "value": 0
@@ -5671,6 +6043,12 @@
   },
   {
    "global": true,
+   "name": "cf.window.site.message_cb_vptr_lit",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "cf.window.site.multichoice_cb_vptr_lit",
    "section": null,
    "value": 0
@@ -5691,6 +6069,12 @@
    "global": false,
    "name": "close_deferred",
    "section": ".text.close_deferred",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "copy",
+   "section": ".text.copy",
    "value": 0
   },
   {
@@ -5829,6 +6213,12 @@
    "global": true,
    "name": "dk_ui_menu_select",
    "section": ".text.dk_ui_menu_select",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_ui_message",
+   "section": ".text.dk_ui_message",
    "value": 0
   },
   {
@@ -6109,6 +6499,12 @@
   },
   {
    "global": false,
+   "name": "g_queue",
+   "section": ".bss.g_queue",
+   "value": 72
+  },
+  {
+   "global": false,
    "name": "g_rows",
    "section": ".bss.g_rows",
    "value": 0
@@ -6303,6 +6699,12 @@
    "global": false,
    "name": "menu_ops_unlink",
    "section": ".text.menu_ops_unlink",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "message_show",
+   "section": ".text.message_show",
    "value": 0
   },
   {
@@ -6517,8 +6919,44 @@
   },
   {
    "global": true,
+   "name": "ui_dialog_queue_pass",
+   "section": ".text.ui_dialog_queue_pass",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ui_dialog_queue_pending",
+   "section": ".text.ui_dialog_queue_pending",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ui_dialog_queue_put",
+   "section": ".text.ui_dialog_queue_put",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ui_dialog_queue_take",
+   "section": ".text.ui_dialog_queue_take",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "ui_dialog_windows_drop_owner",
    "section": ".text.ui_dialog_windows_drop_owner",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ui_dialog_windows_pass",
+   "section": ".text.ui_dialog_windows_pass",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ui_dialog_windows_pending",
+   "section": ".text.ui_dialog_windows_pending",
    "value": 0
   },
   {
@@ -6663,6 +7101,12 @@
    "global": true,
    "name": "ui_menu_unload_sweep",
    "section": ".text.ui_menu_unload_sweep",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "ui_message_cut.constprop.0",
+   "section": ".text.ui_message_cut.constprop.0",
    "value": 0
   },
   {
@@ -6928,8 +7372,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "4778",
-  "isa_check": "9e9efad4f67f4c08e5b6f5cefe0a3a1d902b6443356d0b3db51eb7a0c37af4a4",
+  "instructions_redecoded": "5013",
+  "isa_check": "c78de852257b1eab20f251779f38a26f05aa4c178913694ef087b174bb996217",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

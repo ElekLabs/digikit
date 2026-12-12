@@ -10,7 +10,7 @@ resident_query = "0.12.2" # minimum runtime for the optional resident query face
 workbench_typed = "0.13.4" # minimum runtime for a version 2 Workbench settings descriptor (integer, boolean and choice settings)
 processor_part = "0.17.0" # minimum runtime for a service file that carries the processor part (PART_PROCESSOR = 9): an older header parser refuses an unknown part tag, so the file must meet a version refusal first. `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`: the loader accepts only the runtime's MINOR in word 0x30, so at a MINOR bump this floor moves to the new MINOR with `version`, and it rises above x.y.0 only with a PATCH that adds a part
 workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbench queries (dk_workbench_register_queries and the MODULE_UI call verb)
-version = "0.17.0"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+version = "0.17.1"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # Versions by surface (docs/plans/sdk-versioning-by-service.md). This runtime version covers only what the runtime image serves: the imports with `provided = false`
 # (`since` is a runtime version), the .dkm and service file formats, the store and the SysEx protocol. Each service file has its own version, `[module].version` of
 # services/<service>/dks/module.toml, and every `provided = true` import has a `since` on that service's scale (the service version that added it; at the migration to this
@@ -292,6 +292,16 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_ui *ui, const char *title, const char *text, ui_confirm_fn done, void *arg)"
 doc = "A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory)."
+requires = "core/ui"
+absent = "-1"
+
+[[import]]
+name = "dk_ui_message"
+service = "ui"
+since = "0.17.1"
+context = "ui"
+sig = "i32 (dk_ui *ui, const char *line1, const char *line2)"
+doc = "A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list)."
 requires = "core/ui"
 absent = "-1"
 
@@ -1111,6 +1121,16 @@ since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, const char *path)"
 doc = "Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error."
+
+[[import]]
+name = "dk_sample_pool_free"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.4"
+context = "ui"
+sig = "i32 (dk_sample_pool *p)"
+doc = "The largest run of pool memory a load could be given now, in mono frames (a stereo sample needs twice its frames in one run; first fit, so the total free space can be larger). Returns the frames (0 or more), DK_SAMPLE_E_BUSY when the backing has not answered yet (ask again in a later UI pass), or a negative error."
 
 [[import]]
 name = "dk_sample_pool_peaks"

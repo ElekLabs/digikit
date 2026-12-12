@@ -21,6 +21,9 @@ pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 /// `dk_ui_confirm`: A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory).
 pub type DkUiConfirmFn = unsafe extern "C" fn(ui: *mut u8, title: *const u8, text: *const u8, done: Option<UiConfirmFn>, arg: *mut u8) -> i32;
 
+/// `dk_ui_message`: A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list).
+pub type DkUiMessageFn = unsafe extern "C" fn(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
+
 /// `dk_ui_toast`: A short message on the main screen that goes away by itself. 0 when shown, a negative code when not.
 pub type DkUiToastFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8) -> i32;
 
