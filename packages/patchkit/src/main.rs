@@ -118,6 +118,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          recover module support on a matching core-only runtime; use this build's package when FILE.dksp is omitted
   owners RUNTIME.dko.json [--owners runtime/core/owners.toml] --out DIR
                                          one sha256 file per owner of the runtime object (docs/TESTING.md, Owner hashes)
+  lines MODULE... --out DIR              the source lines of the module's Rust code (module-relative address ranges; a build with line tables that must match the object on disk): DIR/<id>.lines.json
   dko show FILE.dko.json [--relocs]      arch, toolchain record, sections, symbols and relocations of an object
   dko isa-digest FILE.dko.json           the ISA check record the object's bytes need (toolchain.isa_check)
   dko isa-check FILE...                  ColdFire V4e ISA check of .dko.json (cf), ELF objects and ar archives
@@ -357,6 +358,8 @@ fn run(a: Args) -> Result<()> {
             build_cli::build(&a.root, rest)?
         }
         #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(target_arch = "wasm32"))]
+        "lines" => build_cli::lines(&a.root, rest)?,
         "dko" => build_cli::dko(rest)?,
         #[cfg(not(target_arch = "wasm32"))]
         "workbench-ts" => workbench_cli::run(&a.root, rest)?,

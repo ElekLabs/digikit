@@ -71,6 +71,11 @@ pub fn dsp_entries(obj: &Dko, module: &str) -> Result<Vec<Entry>> {
     Ok(code_entries(obj, &linked, Some(module), Cpu::Sharc))
 }
 
+/// The address of each section of the object linked at base 0, as the module map and the packer place it (`module_map`).
+pub fn section_places(obj: &Dko) -> Result<BTreeMap<String, u64>> {
+    Ok(link_for_map(obj, 0)?.places)
+}
+
 /// `obj` linked at `base` with every import at 0: addresses are right, relocated fields are not used.
 fn link_for_map(obj: &Dko, base: u64) -> Result<Linked> {
     let defined: std::collections::BTreeSet<&str> = obj
