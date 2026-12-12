@@ -1,5 +1,4 @@
 // alexdorfler/freesynth: a groovebox synth voice of the SDK contract (<dk/gen/machine.h>), one body for both devices.
-// Generated from a template with its float constants as hex; edit the template, not this file, if you keep one.
 //
 // The oscillator section of a classic groovebox synth part: sixteen oscillator types, each with a WAVE choice and two edit
 // controls, then GLIDE and LEVEL. The track's own FLTR, AMP and LFO pages run after it, as on a sample.
