@@ -94,6 +94,9 @@
         },
         "dsp": "zero",
         "modules": [],
+        "sources": [
+          "runtime/core/tests/platform/contract.toml"
+        ],
         "plusdrive": true,
         "firmwareOnly": "the firmware's heap allocator is initialised at the claim hook and answers the runtime's one request with a block that lies in its heap range: shown on every device; the claim's logic and the guard layout are unit tests (memory), the package at the claimed base an assembly test; the same boot shows the platform's identity words, a USB MIDI reply and the runtime's UI hook reached (the contract rows only a real platform answers)"
       }

@@ -574,7 +574,7 @@ A module keeps its tests in its own `tests/` folder. Content modules use `module
 - `*.test.ts`: Vitest project `module-tests` (`vitest.host/module-tests.json`) (`pnpm test:host`), found recursively under the module roots.
 - `*.device.test.ts`: device tests, registered in the owner's `project.json` (`metadata.runtimeAcceptance`, files relative to that
   project root) and run by Vitest's `runtime` project. Runtime acceptance is split by concern: `core/runtime-reload-tests` (reload, live, missing; `runtime/core/tests/reload/project.json`),
-  `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`, `core/runtime-platform-tests`,
+  `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`,
   `core/runtime-storage-tests` and `core/services/samples-tests` (each in the folder of that name), the emulator checks in
   `emulator-checkpoint-tests`, `emulator-reply-tests` and `emulator-sharc-tests` (`tests/regression/emulator/<concern>/project.json`), with CF-only service commands and settings in nested
   `core/runtime-service-tests` and `core/runtime-settings-tests` (`service-commands/project.json` and
