@@ -76,5 +76,36 @@ int main(void)
             &rel); /* cancelled and it failed anyway: the real error, nothing to release */
         printf(" %d %u\n", r0, rel);
     }
+    /* a slot the project loaded: describe it from the tables alone */
+    {
+        static uint32_t k2[SP_SLOTS * SP_KEY_WORDS];
+        static int32_t map[SP_SLOTS];
+        static uint8_t st[SP_SLOTS];
+        uint32_t recs[SP_REC_BYTES / 4 * 2];
+        int d0, d1, d2, d3, d4;
+        uint32_t tok;
+        memset(k2, 0xff, sizeof k2);
+        memset(recs, 0, sizeof recs);
+        recs[SP_REC_BYTES / 4 + SP_REC_BLOCK / 4] = 0x10000; /* record 1: block, extent */
+        recs[SP_REC_BYTES / 4 + SP_REC_EXTENT / 4] = 8192;
+        map[0x81] = 1;
+        k2[0x81 * SP_KEY_WORDS + 0] = 0x1234;
+        k2[0x81 * SP_KEY_WORDS + 1] = 0x5678;
+        k2[0x81 * SP_KEY_WORDS + 2] = 4000 + 80; /* a stereo file of 1000 frames with its trailer */
+        k2[0x81 * SP_KEY_WORDS + 3] = 9;
+        st[0x81] = 1;
+        d0 = sp_describe_stock(BASE, k2, map, recs, recs + SP_REC_BYTES / 4 * 2, st, 0x81, &h);
+        tok = h.token;
+        printf("stock %d %x %x %u %u %x %d\n", d0, h.base_l, h.base_r, h.frames, h.channels, h.id,
+               tok != 0 && (tok & 1u));
+        k2[0x81 * SP_KEY_WORDS + 2] = 4000 + 64; /* the same without the trailer: 8 frames short */
+        d1 = sp_describe_stock(BASE, k2, map, recs, recs + SP_REC_BYTES / 4 * 2, st, 0x81, &h);
+        printf("stocknotrailer %d %u %d\n", d1, h.frames, h.token != tok);
+        d2 = sp_describe_stock(BASE, k2, map, recs, recs + SP_REC_BYTES / 4 * 2, st, 0x82, &h); /* free */
+        d3 = sp_describe_stock(BASE, k2, map, recs, recs + SP_REC_BYTES / 4 * 2, st, 0x80, &h); /* bank index 0 */
+        map[0x81] = 5;                                                                          /* no such record */
+        d4 = sp_describe_stock(BASE, k2, map, recs, recs + SP_REC_BYTES / 4 * 2, st, 0x81, &h);
+        printf("stockbad %d %d %d\n", d2, d3, d4);
+    }
     return 0;
 }

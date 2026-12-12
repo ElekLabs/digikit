@@ -424,10 +424,20 @@ i32 dkpool_window_step(const dkpool_handle *h, const u8 *path, u32 first, u32 fr
     return at < first + frames ? 1 : 0;
 }
 
-/* The table the samples service reads (src/cf/pool_events.h). */
-const void *const sample_pool_info[11] = {
-    (const void *)SP_INFO_MAGIC,      (const void *)DKPOOL_VERSION,     (const void *)0,
+/* Optional symbol (dkrt_pool.h): a slot the project itself loaded, such as the one a track's knob D selects, described from the stock
+ * tables alone (sp_describe_stock). Reads the tables only; runs in the UI task. */
+i32 dkpool_describe_slot(u32 slot, dkpool_handle *out)
+{
+    const u32 *vec = vector();
+    return sp_describe_stock((u32)&sp_dsp_pool_base, keys(), slot_map(), (const u32 *)vec[0],
+                             (const u32 *)vec[1], stereo_flags(), slot, out);
+}
+
+/* The table the samples service reads (src/cf/pool_events.h). Word 2 is its length in words (0 in tables of 11 words, before it was
+ * counted); words 11 on are optional and read only when the length covers them. */
+const void *const sample_pool_info[12] = {
+    (const void *)SP_INFO_MAGIC,      (const void *)DKPOOL_VERSION,     (const void *)12,
     (const void *)dkpool_load,        (const void *)dkpool_release,     (const void *)dkpool_check,
     (const void *)dkpool_free_frames, (const void *)dkpool_tick,        (const void *)dkpool_cancel,
-    (const void *)dkpool_peaks,       (const void *)dkpool_window_step,
+    (const void *)dkpool_peaks,       (const void *)dkpool_window_step, (const void *)dkpool_describe_slot,
 };

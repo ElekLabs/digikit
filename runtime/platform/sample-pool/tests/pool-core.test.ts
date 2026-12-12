@@ -41,4 +41,10 @@ test('pool core logic', () => {
   expect(out.free).toEqual([String(Math.floor((0x19000400 - 0x24000 - 8192) / 2)), String(Math.floor((0x19000400 - 8192) / 2))]);
   // a finished load job: as it is; cancelled but loaded = lost and release; cancelled before it started = lost; cancelled and failed = the error
   expect(out.finish).toEqual(['0', '0', '-16', '0', '-15', '1', '-15', '0', '-3', '0']);
+  // a slot the project loaded, from the tables alone: stereo planes as a loaded block, P = file - 80, its slot as id, a nonzero odd token
+  expect(out.stock).toEqual(['0', hex(nw(base + 0x10000 + 32)), hex(nw(base + 0x10000 + 4096 + 32)), '1000', '2', '81', '1']);
+  // without the trailer the file is 16 bytes shorter: 4 stereo frames fewer, never past the end; the token changes with the key
+  expect(out.stocknotrailer).toEqual(['0', '996', '1']);
+  // a free slot is lost, bank index 0 is no slot, a map index past the records is a format error
+  expect(out.stockbad).toEqual(['-15', '-1', '-5']);
 }, 60_000);

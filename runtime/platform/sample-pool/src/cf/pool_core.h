@@ -97,4 +97,44 @@ static inline int32_t sp_finish(int32_t result, uint32_t cancelled, uint32_t *re
     return result;
 }
 
+/* A slot the project itself loaded (the sample a track's knob D selects, or any stock slot): its planes and frames from the stock tables
+ * alone, without the file. keys, map, the record vector [rec_begin, rec_end) and the stereo flags are the loader's tables (finding 109
+ * section 1). The PCM length is not in them: the native writer sizes a file as PCM + 0x50 (64-byte header, 16-byte trailer; finding 81
+ * "Stereo storage"), and key word 2 is that file size, so P = key[2] - 80, rounded down to whole frames. A file without the trailer
+ * then loses at most 8 frames at its end and is never read past it. The token is a nonzero mix of the key and the block offset: it
+ * changes when another file takes the slot. Returns 0, DKPOOL_E_NOT_FOUND for no slot (index 0 of a bank, or out of range),
+ * DKPOOL_E_LOST for a free or reset slot, DKPOOL_E_FORMAT when the tables do not describe a PCM16 block. */
+static inline int32_t sp_describe_stock(uint32_t pool_base, const uint32_t *keys, const int32_t *map,
+                                        const uint32_t *rec_begin, const uint32_t *rec_end,
+                                        const uint8_t *stereo, uint32_t slot, dkpool_handle *out)
+{
+    const uint32_t *key, *rec;
+    uint32_t count, chan, frame_bytes, file_bytes, pcm;
+    int32_t idx, rc;
+    if (slot == 0 || slot >= SP_SLOTS || (slot & 0x7fu) == 0)
+        return DKPOOL_E_NOT_FOUND;
+    key = keys + slot * SP_KEY_WORDS;
+    if (key[0] == SP_KEY_FREE)
+        return DKPOOL_E_LOST;
+    idx = map[slot];
+    count = (uint32_t)((const uint8_t *)rec_end - (const uint8_t *)rec_begin) / SP_REC_BYTES;
+    if (idx < 0 || (uint32_t)idx >= count)
+        return DKPOOL_E_FORMAT;
+    rec = (const uint32_t *)((const uint8_t *)rec_begin + (uint32_t)idx * SP_REC_BYTES);
+    chan = stereo[slot] ? 2u : 1u;
+    frame_bytes = 2u * chan;
+    file_bytes = key[2];
+    if (file_bytes < 80u + frame_bytes)
+        return DKPOOL_E_FORMAT;
+    pcm = file_bytes - 80u;
+    pcm -= pcm % frame_bytes;
+    rc = sp_geometry(pool_base, rec[SP_REC_BLOCK / 4], rec[SP_REC_EXTENT / 4], chan == 2u, pcm,
+                     file_bytes, out);
+    if (rc != 0)
+        return rc;
+    out->id = slot;
+    out->token = (key[0] ^ key[1] ^ key[2] ^ key[3] ^ rec[SP_REC_BLOCK / 4]) | 1u;
+    return 0;
+}
+
 #endif

@@ -106,4 +106,10 @@ typedef void (*dkrt_job_done)(uint8_t *ctx, int32_t status);
 int32_t dkrt_job_post(uintptr_t step, uintptr_t done, uint8_t *ctx);
 int32_t dkrt_job_cancel(uint32_t id);
 /* "Backing lost" (the slot pool_lost, void (*)(void)): all handles are invalid (reset). */
+/* Optional (word 11 of sample_pool_info): describe a slot the project itself loaded (DT2: a stock slot id, bank << 7 | index), such as
+   the one a track's sample knob selects, without loading anything. Fills base_l, base_r, frames, rate, channels, id (the slot) and a
+   token that changes when another file takes the slot. 0, DKPOOL_E_NOT_FOUND (no slot), DKPOOL_E_LOST (free or reset) or
+   DKPOOL_E_FORMAT. A device without a project pool does not export it. */
+int32_t dkpool_describe_slot(uint32_t slot, dkpool_handle *out);
+
 #endif

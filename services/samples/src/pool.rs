@@ -4,6 +4,8 @@
 //!
 //! `sample_pool_info` (big-endian words, ColdFire): magic `DKSP`, version, a reserved word, then the addresses of `dkpool_load`, `dkpool_release`, `dkpool_check`,
 //! `dkpool_free_frames`, `dkpool_tick` and the optional `dkpool_cancel`, `dkpool_peaks`, `dkpool_window_step` (0: the adapter has no such hook).
+//! Word 2 is the table's length in words (0: 11, a table from before it was counted); the optional `dkpool_describe_slot` (word 11) is read only
+//! when the length covers it.
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{FileId, Handle};
 use dkrt_sdk::E_CONTRACT;
@@ -17,6 +19,7 @@ pub type CancelFn = unsafe extern "C" fn(u32);
 pub type PeaksFn = unsafe extern "C" fn(*const Handle, *mut u8, u32) -> i32;
 pub type WindowStepFn =
     unsafe extern "C" fn(*const Handle, *const u8, u32, u32, u32, *mut i16, *mut u32) -> i32;
+pub type DescribeSlotFn = unsafe extern "C" fn(u32, *mut Handle) -> i32;
 
 /// The calls of one adapter.
 #[derive(Clone, Copy)]
@@ -29,6 +32,7 @@ pub struct PoolFns {
     pub cancel: Option<CancelFn>,
     pub peaks: Option<PeaksFn>,
     pub window_step: Option<WindowStepFn>,
+    pub describe_slot: Option<DescribeSlotFn>,
 }
 
 /// The magic word of `sample_pool_info` (`DKSP`) and the plug-in point version the service speaks.
@@ -94,6 +98,14 @@ impl Pool {
         }
     }
 
+    /// Describe a slot the project loaded (`dkpool_describe_slot`); `E_CONTRACT` when the adapter has no such call.
+    pub(crate) unsafe fn describe_slot(&self, slot: u32, out: *mut Handle) -> i32 {
+        match self.fns.and_then(|f| f.describe_slot) {
+            Some(f) => f(slot, out),
+            None => E_CONTRACT,
+        }
+    }
+
     pub(crate) unsafe fn free_frames(&self) -> u32 {
         match self.fns {
             Some(f) => (f.free_frames)(),
@@ -149,6 +161,8 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
             return None;
         }
         let opt = |v: u32| if v == 0 { None } else { Some(v as usize) };
+        let len = if w(2) == 0 { 11 } else { w(2) as usize };
+        let at = |i: usize| if i < len { w(i) } else { 0 };
         if w(3) == 0 || w(4) == 0 || w(5) == 0 || w(6) == 0 || w(7) == 0 {
             return None;
         }
@@ -161,6 +175,7 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
             cancel: opt(w(8)).map(|a| core::mem::transmute::<usize, CancelFn>(a)),
             peaks: opt(w(9)).map(|a| core::mem::transmute::<usize, PeaksFn>(a)),
             window_step: opt(w(10)).map(|a| core::mem::transmute::<usize, WindowStepFn>(a)),
+            describe_slot: opt(at(11)).map(|a| core::mem::transmute::<usize, DescribeSlotFn>(a)),
         })
     }
 }
@@ -190,5 +205,6 @@ pub fn refusing() -> PoolFns {
         cancel: None,
         peaks: None,
         window_step: None,
+        describe_slot: None,
     }
 }
