@@ -21,7 +21,7 @@ The packer infers the kind from what the module declares: `[[machine]]` makes a 
 
 The `core/*` modules are patched into the image. Changes to `core/*` are firmware work and need Em.
 
-A module that needs a resource or API no loaded service provides (a shared table, a firmware hook, a record kind with its own rule) needs a new or changed service: use the `digikit-service` skill. Check `sdk/sdk.toml` (`provided = true`) and `services/*` first.
+A module that needs a resource or API no loaded service provides (a shared table, a firmware hook, a record kind with its own rule) needs a new or changed service: use the `digikit-service` skill. Check `sdk/decl` (`provided = true`) and `services/*` first.
 
 ## Workflow
 
@@ -33,7 +33,7 @@ A module that needs a resource or API no loaded service provides (a shared table
    in `module.toml` as `[[machine]]` and `[[fx]]` with `id` and an optional `dsp` (the prefix of the SHARC entry points, when it differs from the id; analog uses `va`).
    `patchkit gen` writes `DK_MACHINE_ID_<ID>` and `DK_FX_ID_<ID>` to `build/gen/module_ids.h`: each is the 0-based position of the entry in its list and the index of its key in the keys table. `mise run module:check` runs `init` in the emulator and writes `[uses.dt2]` and `[uses.dn2]` per device (`"machines.types"`, `"machines.param_rows"`, `"machines.page_rows"`, `"core.arena"` (the pool names of docs/plans/extensibility.md section 11; a key with a dot is written quoted)). Never write them by hand.
    Word numbers go in a shared `src/NAME.h`. The declaration macros (`DK_MACHINE`, `DK_FX`, `DK_PAGE`, ...) are gone from run-time modules. A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused.
-3. After a change to `module.toml`, `src/module.c`, `devices/*.toml` or `sdk/sdk.toml`: `mise run gen:modules` (`-- --check` lists stale files). Never edit `build/gen/`.
+3. After a change to `module.toml`, `src/module.c`, `devices/*.toml` or `sdk/decl`: `mise run gen:modules` (`-- --check` lists stale files). Never edit `build/gen/`.
 4. Build: `mise run module:build -- PATH [--check]` (`patchkit build`; the objects go to `out/cache/dko/<id>/`, `patchkit dko show FILE` shows one). Pack and `dk:run` build what is stale, so this step is optional.
 5. Check: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (guide 8). The module's own tests live in its `tests/` (`test_<name>_*.py` with a unique basename, `*.test.ts`, `scenarios/*.toml`); no list names them. Code outside the module folder never names the module (`check:layers`, rule `self-contained`; `host = true` exempts a host-protocol module); shared tests use `tests/fixtures/modules`.
    When creating a machine or effect, customize the generated rig cases and expectations for the module before accepting its `test-dsp` results. Run shared `test-dsp-conformance` and complete the techno A/B and second listening source in [DSP quality and listening checks](../../../docs/MODULE-AUTHORING.md#dsp-quality-and-listening-checks).
@@ -60,7 +60,7 @@ Each task takes `-- --help`.
 - **Effects.** MIX, the route and the send amounts belong to the framework. Write the wet signal only and do not assume you are last (guide 5.4, 7.2).
   Never rename the module id or the effect `id` after release.
 - **Elektron files stay stock.** Digikit data lives in the runtime's settings store, not in kit, project or pattern files.
-- **Versions.** Per surface (docs/plans/sdk-versioning-by-service.md): the runtime release in `sdk/sdk.toml` for the runtime-served imports, and each service's own version for its imports (`machines`, `fx`, `samples`, `project`, `shortcuts`); each import has `since` on its surface's scale. A module that links a runtime import and needs another runtime major or minor, or a higher patch, is refused (`E_CONTRACT`): repack with the device's runtime MINOR (guide 9). A module that links only service imports needs no runtime version; a service need is refused (`E_IMPORT`) unless the provider has the same MINOR and a patch at least the need's (0.x).
+- **Versions.** Per surface (docs/plans/sdk-versioning-by-service.md): the runtime release in `sdk/decl` for the runtime-served imports, and each service's own version for its imports (`machines`, `fx`, `samples`, `project`, `shortcuts`); each import has `since` on its surface's scale. A module that links a runtime import and needs another runtime major or minor, or a higher patch, is refused (`E_CONTRACT`): repack with the device's runtime MINOR (guide 9). A module that links only service imports needs no runtime version; a service need is refused (`E_IMPORT`) unless the provider has the same MINOR and a patch at least the need's (0.x).
 - **Tests.** Use the owner's checks (`mise run test:changed`). Do not run the emulator when a static answer is enough, and bound every run.
 - Facts go in `docs/findings/` with the marks [V], [D], [O], not in handovers.
 

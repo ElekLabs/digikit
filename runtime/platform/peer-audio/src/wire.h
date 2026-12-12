@@ -71,6 +71,8 @@ enum {
  *   POOL_CLEAR     the entry is empty and silent at once; its space is released at the end of
  *                  the frame, whatever voices run. An entry with nothing in it answers
  *                  PEER_AUDIO_OK.
+ *   POOL_FREE      no entry (bank 0): the largest run of heap space a reserve could be placed in now, in mono frames, answered in `generation`. The run is the one the first-fit
+                  placement sees: the space of an entry that is still being released at the end of the frame is not free yet. Changes nothing.
  *
  * Version 6 removed the commands of the two PCM banks (1 WRITE, 2 PUBLISH, 8 CLEAR_SAMPLE, 9 SUSPEND_NOTES) and the mailbox words that reported the published bank: the samples service
  * uses the pool. The peer answers PEER_AUDIO_INVALID to those numbers. */
@@ -86,6 +88,7 @@ enum PeerAudioCommand {
     PEER_AUDIO_POOL_WRITE = 16,
     PEER_AUDIO_POOL_PUBLISH = 17,
     PEER_AUDIO_POOL_CLEAR = 18,
+    PEER_AUDIO_POOL_FREE = 19,
 };
 
 enum PeerAudioReply {

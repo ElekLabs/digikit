@@ -1,0 +1,11 @@
+[protocol.limits]   # sizes of the upload protocol; every host and the runtime take them from here
+max_chunk = 32768   # bytes of one PUT chunk (DATA body); the runtime's BEGIN reply sends it
+read_max = 768      # bytes of one READ (and SETTINGS) reply
+peek_max = 512      # bytes of one PEEK reply
+max_request_wire = 40960  # the largest request on the wire, SysEx-encoded (40 KiB)
+max_reply_wire = 1024     # the largest reply on the wire, SysEx-encoded
+query_request_max = 149   # a module query: the request bytes after the call envelope (verb, record, instance, request id, method: 11 bytes of the 160-byte command body)
+pool_entry_bytes = 24     # one entry of the CAPACITY reply: u32 owner hash, u32 name hash, u32 limit, u32 used, u32 largest, u8 limit kind, 3 zero bytes
+pool_page_max = 36        # entries in one CAPACITY reply: (880-byte reply body - 6 bytes of total, start and count) / 24
+query_reply_max = 870     # a module query: the reply bytes after the poll header ([state u8][runtime status i32][handler result i32]: 9 bytes of the 879-byte reply body)
+

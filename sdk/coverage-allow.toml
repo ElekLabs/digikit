@@ -1,5 +1,5 @@
-# Imports of sdk.toml that no packed module links, on purpose. `patchkit coverage --sdk sdk/sdk.toml --allow sdk/coverage-allow.toml` fails
-# for an `[[import]]` that is neither linked by a packed module nor listed here, and for an entry here that a module links or that is not in sdk.toml
+# Imports of sdk/decl that no packed module links, on purpose. `patchkit coverage --sdk sdk/decl --allow sdk/coverage-allow.toml` fails
+# for an `[[import]]` that is neither linked by a packed module nor listed here, and for an entry here that a module links or that is not in sdk/decl
 # (docs/TESTING.md, SDK-surface coverage). Every entry needs a reason.
 
 # Removed imports, kept so that the import table does not change.
@@ -32,7 +32,7 @@ reason = "linked from libgcc into the module, not imported (test/c-demo takes 64
 name = "dk_service_declare_resource"
 reason = "needs a RESOURCES header entry that the packer cannot write from a manifest yet; covered by the runtime's collect tests"
 
-# Provided by a service file for the runtime's own handlers (sdk.toml `internal = true`): the runtime calls them by name, no module imports them.
+# Provided by a service file for the runtime's own handlers (sdk/decl `internal = true`): the runtime calls them by name, no module imports them.
 [[allow]]
 name = "dk_machines_guard_state"
 reason = "provided by machines.dks, called by the runtime's MODULES reply (handlers.rs); no module imports it"

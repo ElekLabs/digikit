@@ -37,6 +37,7 @@ enum Call {
         owner: u32,
         index: u32,
     },
+    Free,
 }
 
 #[derive(Default)]
@@ -49,6 +50,8 @@ struct Host {
     /// The owners the host knows (their voice is installed); `None`: every owner. Others get `E_NOT_FOUND` from `reserve` and `clear`.
     known: Option<Vec<u32>>,
     tokens: u32,
+    /// What `free` reports, in mono frames.
+    free_frames: u32,
     files: Vec<(String, Vec<u8>)>,
 }
 
@@ -156,6 +159,11 @@ unsafe extern "C" fn clear(_: *mut c_void, owner: u32, index: u32) -> i32 {
     answer(Call::Clear { owner, index }, status)
 }
 
+unsafe extern "C" fn free(_: *mut c_void, frames: *mut u32) -> i32 {
+    *frames = HOST.with(|h| h.borrow().free_frames);
+    answer(Call::Free, 0)
+}
+
 /// The layout of `sample_store.h` on the host (the sdk's own test checks it against the header).
 #[repr(C)]
 struct StoreTable {
@@ -172,6 +180,7 @@ struct StoreTable {
     write: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32, *const i16, u32) -> i32>,
     publish: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32) -> i32>,
     clear: Option<unsafe extern "C" fn(*mut c_void, u32, u32) -> i32>,
+    free: Option<unsafe extern "C" fn(*mut c_void, *mut u32) -> i32>,
 }
 
 unsafe extern "C" fn open(path: *const u8, out: *mut DkrtStoreFile) -> i32 {
@@ -265,6 +274,7 @@ fn rig(chunk: u32, flags: u16) -> Rig {
         write: Some(write),
         publish: Some(publish),
         clear: Some(clear),
+        free: Some(free),
     }));
     let reader = Box::leak(Box::new(ReaderTable {
         magic: 0x444b_5352,
@@ -345,6 +355,7 @@ fn took(calls: &[Call], owner: u32, index: u32) -> Vec<Call> {
                 owner: o, index: i, ..
             }
             | Call::Clear { owner: o, index: i } => (*o, *i) == (owner, index),
+            Call::Free => false,
         })
         .cloned()
         .collect()
@@ -747,4 +758,20 @@ fn a_recount_answers_not_ready_until_the_whole_file_is_counted() {
     assert_eq!(ask(&r), dkrt_sdk::E_CHANGED, "started, not done");
     r.run(40);
     assert!(ask(&r) > 0);
+}
+
+#[test]
+fn free_is_the_hosts_largest_run_and_busy_while_the_host_has_not_answered() {
+    let r = rig(224, 0);
+    HOST.with(|h| h.borrow_mut().free_frames = 1_200_000);
+    assert_eq!(r.pool.free(), 1_200_000);
+    // a slow host: the first call is LOADING (E_BUSY to the module), the repeat gets the answer
+    HOST.with(|h| h.borrow_mut().loading = true);
+    HOST.with(|h| h.borrow_mut().calls.clear());
+    assert_eq!(r.pool.free(), dkrt_sdk::E_BUSY);
+    assert_eq!(r.pool.free(), 1_200_000);
+    assert_eq!(calls(), vec![Call::Free, Call::Free]);
+    // a run past i32 is clamped, never negative
+    HOST.with(|h| h.borrow_mut().free_frames = u32::MAX);
+    assert_eq!(r.pool.free(), i32::MAX);
 }

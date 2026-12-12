@@ -27,6 +27,8 @@ dkrt-test-support = { path = "../../test-support" }
 dkrt-lifecycle = { path = "../../lifecycle", features = ["fake"] }
 dkrt-svc-rt = { path = "../../svc-rt" }
 toml = "0.9.12"
+# the one loader of sdk/decl/ (std only; no patchkit)
+dkdecl = { path = "../../../../packages/dkdecl" }
 serde_json = "1"
 dkrt-svc-lfo = { path = "../../../../services/lfo" }
 dkrt-svc-fx = { path = "../../../../services/fx" }

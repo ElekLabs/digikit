@@ -64,6 +64,12 @@ impl Samples {
         self.backing.open_first(core, self.table, &self.tracks)
     }
 
+    /// `dk_sample_pool_free`: the largest run a load could be given now, in mono frames, or a negative code.
+    pub fn free<C: CoreApi>(&self, core: &C, handle: u32) -> i32 {
+        self.backing
+            .free(core, self.table, &self.tracks, &self.pool, handle)
+    }
+
     /// `dk_sample_pool_peaks`.
     ///
     /// # Safety

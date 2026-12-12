@@ -124,8 +124,8 @@
         "{workspaceRoot}/tools/nx/service-versions.mjs",
         "{workspaceRoot}/tools/nx/service-surface.mjs",
         "{workspaceRoot}/packages/runtime-abi/src/service-surface.ts",
-        "{workspaceRoot}/packages/runtime-abi/src/sdk-toml.ts",
-        "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/packages/runtime-abi/src/sdk-decl.ts",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/services/*/dks/surface.toml",
         { "externalDependencies": [] }

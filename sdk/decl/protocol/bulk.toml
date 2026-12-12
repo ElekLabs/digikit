@@ -1,0 +1,26 @@
+[protocol.bulk]     # the bulk link: a vendor interface 2 (class 0xFF) on EP2 OUT/IN, no SysEx framing, big-endian (docs/plans/usb-fast.md section 5)
+# request: magic[4] | cmd u8 | seq u8 | flags u16 | len u32 | body[len];  reply: magic[4] | cmd|reply_flag u8 | seq u8 | status i16 | len u32 | body[len]
+magic = "DKB1"
+reply_flag = 0x40   # set in the command byte of a reply
+header = 12         # bytes of a request header and of a reply header
+data_max = 65536    # bytes of one DATA request (offset u32 + up to this many data bytes, a multiple of 512 except the last)
+align = 512         # DATA offsets and lengths are multiples of this, except the last piece
+vid = 0x1935        # USB vendor id of Elektron
+class = 0xFF        # interface class of the bulk interface
+packet = 512        # the bulk packet size (high speed). An OUT transfer whose length is a multiple of this is followed by a zero-length OUT transfer (ZLP): the device RX buffers (16 KiB multi-page dTDs) complete only when full or on a short packet. The device keeps ZLT on for EP2 IN: after a reply that is a multiple of this the host receives a zero-length IN transfer, which means "no bytes", never end or error
+nonce_len = 8       # bytes of the nonce of the identity handshake: SET_NONCE over SysEx, then INFO returns it (body: version u8, flags u8, reserved u16, data_max u32, align u32, nonce[8])
+frame_slack = 64    # a frame whose body length exceeds data_max + 4 + this is a protocol error: fatal, the link is closed, no resync
+
+[protocol.bulk.flags]     # bits of the `flags` u16 of a request header (BEGIN)
+REPLACE = 0x0001    # the destination may exist: the device replaces it atomically at END (DN2: the store's replace commit; DT2: temp file, then rename); a failed or aborted upload keeps the old file. Clear: an existing file gives E_EXISTS
+DEFER = 0x0002      # the device creates the file with DK_FILE_DEFER (runtime 0.8.3): END verifies it, but the file is only pending until a table commit names it (COMMIT, the runtime's 1 s idle commit, or a limit of 16 files or 16 MiB); an old device ignores the flag and commits at END
+
+[protocol.bulk.commands]  # never reuse or renumber (additive only)
+INFO = 0x01         # reply body: version u8, flags u8, u16 reserved, u32 data_max, u32 align, nonce[8] (20 bytes)
+BEGIN = 0x02        # body: root u32, path (NUL-terminated), size u32, expected hash 4 bytes (all zero: none)
+DATA = 0x03         # body: offset u32, then the bytes; the next offset only
+END = 0x04          # reply body: the device's hash|1 of the file (4 bytes, big-endian), then pending u16 and reserved u16 (8 bytes). `pending`: files verified but not yet named in the store; 0 means everything sent so far is committed. An old device sends the 4 bytes only: read that as committed
+ABORT = 0x05        # drop the open file
+COMMIT = 0x07       # name all pending files in one table commit; no body; reply body: pending u16, reserved u16 (0 pending on success). An old device answers E_PROTO: read that as nothing to commit
+VERIFY = 0x06       # reserved, not implemented by usb-fast: the reply is E_PROTO (the host verifies over SysEx: DN2 VERIFY, DT2 file info; both are device-CPU bound with tiny replies)
+

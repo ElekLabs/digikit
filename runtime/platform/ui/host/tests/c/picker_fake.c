@@ -20,6 +20,8 @@ static struct {
     int status[TRACKS];
     dk_sample_info info[TRACKS];
     char path[TRACKS][DK_CHOOSER_PATH];
+    int32_t free_frames;       /* what dk_sample_pool_free answers (a negative code is an error) */
+    int free_busy, free_calls; /* the first free_busy calls answer DK_SAMPLE_E_BUSY */
     int set_result, sets, clears, last_index, path_calls, picks, last_pick;
     char last_path[DK_CHOOSER_PATH];
 } sm;
@@ -87,6 +89,16 @@ int32_t dk_sample_pool_clear(dk_sample_pool *p, uint32_t t)
     sm.path[t][0] = 0;
     return 0;
 }
+int32_t dk_sample_pool_free(dk_sample_pool *p)
+{
+    (void)p;
+    sm.free_calls++;
+    if (sm.free_busy > 0) {
+        sm.free_busy--;
+        return DK_SAMPLE_E_BUSY;
+    }
+    return sm.free_frames;
+}
 int32_t dk_sample_pool_status(dk_sample_pool *p, uint32_t t)
 {
     (void)p;
@@ -131,6 +143,10 @@ void pf_reset(void)
     g_list = g_browser = g_finfo = 0;
     g_info = 0;
     g_d = 0;
+    g_watch = 0;
+    g_watching = 0;
+    memset(g_need, 0, sizeof g_need);
+    memset(g_tries, 0, sizeof g_tries);
     g_cur = g_slot = g_n = g_more = g_state = g_err = g_ticking = g_info_at = 0;
     g_ticket = 0;
     g_dir[0] = 0;
@@ -246,6 +262,15 @@ void pf_status(int t, int status)
 {
     sm.status[t] = status;
 }
+void pf_free(int32_t frames, int busy_calls)
+{
+    sm.free_frames = frames;
+    sm.free_busy = busy_calls;
+}
+int pf_free_calls(void)
+{
+    return sm.free_calls;
+}
 void pf_set_result(int rc)
 {
     sm.set_result = rc;
@@ -291,9 +316,10 @@ static void toy_row(void *arg, int32_t i, int32_t is_current, char *text)
     text[2] = (char)('0' + i);
     text[3] = 0;
 }
-static int32_t toy_fill(void *arg, int32_t slot, const char *path)
+static int32_t toy_fill(void *arg, int32_t slot, const char *path, uint32_t size)
 {
     (void)arg;
+    (void)size;
     cf.fill_calls++;
     cf.last_slot = slot;
     strcpy(cf.last_fill, path);

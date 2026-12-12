@@ -49,6 +49,21 @@ static PEER_TEXT uint32_t pool_place(PeerPool *pool, uint32_t id, uint32_t bytes
     return 1;
 }
 
+/* The largest run of free heap bytes between the extents: what a first-fit place can give. */
+static PEER_TEXT uint32_t pool_largest(const PeerPool *pool)
+{
+    uint32_t at = 0, best = 0;
+    for (uint32_t pos = 0; pos < pool->used; ++pos) {
+        const PeerPoolEntry *other = &pool->entry[pool->order[pos]];
+        if (other->start - at > best)
+            best = other->start - at;
+        at = other->start + pool_bytes(other);
+    }
+    if (PEER_AUDIO_HEAP_BYTES - at > best)
+        best = PEER_AUDIO_HEAP_BYTES - at;
+    return best;
+}
+
 /* ready 0 and the advanced token in the table of every voice of the type. */
 static PEER_TEXT void pool_hide(uint8_t *arena, uint32_t type, const PeerVoiceType *t,
                                 uint32_t index, uint32_t token)
@@ -148,6 +163,10 @@ static inline __attribute__((always_inline)) int32_t peer_pool_command(const Pee
                                                                        uint8_t *heap)
 {
     uint32_t op = wire->command;
+    if (op == PEER_AUDIO_POOL_FREE) {
+        wire->generation = pool_largest(pool) / 2;
+        return PEER_AUDIO_OK;
+    }
     uint32_t type = wire->bank >> 16;
     uint32_t index = wire->bank & 0xffff;
     if (type == 0 || type > PEER_AUDIO_VOICE_TYPES)

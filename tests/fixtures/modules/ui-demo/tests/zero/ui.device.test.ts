@@ -1,4 +1,4 @@
-import { encoder, emulatorRead, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { encoder, emulatorRead, renderShots, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
 import { expect } from 'vitest';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
@@ -127,6 +127,30 @@ runtimeTests(
     expect(await frame('empty-list-no-actions')).toBe(empty);
     await press('NO');
 
+    // the stock Message window: on the view stack, with the firmware's own countdown that would close it by itself switched off (+0x68, `cf.window.struct.MessageWindow`), until a key closes it
+    await go(8);
+    const beforeMessage = await read('events');
+    const menuDepth = await depth();
+    await press('YES');
+    expect(await read('events')).toBe(beforeMessage + 1);
+    await pollEmulated(session, depth, (n) => n === menuDepth + 1, { emulatedMs: 10_000, message: 'the message is not on the view stack', retry: true });
+    const top = (await readViewStack(readMem, facts, 32))[0]!;
+    const countdown = Buffer.from(await readMem(top.view + 0x68, 4)).readUInt32BE(0);
+    expect(countdown, 'the countdown that closes the message by itself is off').toBe(0);
+    const message = await frame('message');
+    await press('NO');
+    await pollEmulated(session, depth, (n) => n === menuDepth, { emulatedMs: 10_000, message: 'the message did not close on NO', retry: true });
+    expect(await frame('message-dismissed')).not.toBe(message);
+    // the render check of the two texts a failed pick can show: lines that do not fit are cut to the box, and the TOO BIG text fits whole
+    for (const [row, tag] of [[9, 'message-long'], [10, 'message-too-big']] as const) {
+      await go(row);
+      await press('YES');
+      await pollEmulated(session, depth, (n) => n === menuDepth + 1, { emulatedMs: 10_000, message: `${tag} is not on the view stack`, retry: true });
+      expect(await frame(tag)).not.toBe(message);
+      await press('NO');
+      await pollEmulated(session, depth, (n) => n === menuDepth, { emulatedMs: 10_000, message: `${tag} did not close on NO`, retry: true });
+    }
+
     await go(3);
     await press('YES');
     const confirm = await frame('confirm');
@@ -166,6 +190,8 @@ runtimeTests(
     });
     await session.expectNoFault('SDK row/list/dialog/toast interactions without DSP');
     expect((await session.status()).audio).toBeNull();
+    // the frames as PNG for a look (copied to DIGIKIT_SHOTS when set)
+    renderShots(artifacts);
   },
   { dsp: 'zero' },
 );

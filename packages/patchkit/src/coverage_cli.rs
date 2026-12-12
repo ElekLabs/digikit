@@ -1,4 +1,4 @@
-//! `patchkit imports` and `patchkit coverage`: which SDK imports the packed modules link, and which `[[import]]` entries of sdk/sdk.toml no module links.
+//! `patchkit imports` and `patchkit coverage`: which SDK imports the packed modules link, and which `[[import]]` entries of sdk/decl no module links.
 //!
 //! A `.dkm` records one thing about the SDK surface it uses: its import table (`Dkm::imports`, the undefined symbols of its ColdFire object, resolved by
 //! the runtime at load). The builder calls of `init` (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, `dk_fx_set_routes`, ...) are
@@ -22,20 +22,20 @@ pub fn linked_imports(file: &[u8]) -> Result<(String, Vec<String>)> {
     Ok((d.name, v))
 }
 
-/// One `[[import]]` of sdk/sdk.toml: its name and the group it is reported under (its `service`, else `helper`).
+/// One `[[import]]` of sdk/decl: its name and the group it is reported under (its `service`, else `helper`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SdkImport {
     pub name: String,
     pub group: String,
 }
 
-/// The `[[import]]` list of an sdk.toml text, in file order.
+/// The `[[import]]` list of an sdk/decl text, in file order.
 pub fn sdk_imports(text: &str) -> Result<Vec<SdkImport>> {
-    let v: toml::Value = toml::from_str(text).map_err(|e| err!("sdk.toml: {e}"))?;
+    let v: toml::Value = toml::from_str(text).map_err(|e| err!("sdk/decl: {e}"))?;
     let list = v
         .get("import")
         .and_then(|i| i.as_array())
-        .ok_or_else(|| err!("sdk.toml has no [[import]]"))?;
+        .ok_or_else(|| err!("sdk/decl has no [[import]]"))?;
     list.iter()
         .map(|i| {
             let name = i
@@ -161,13 +161,13 @@ fn print_report(r: &Value, files: usize) {
     }
     for n in r["unknown"].as_array().into_iter().flatten() {
         println!(
-            "  UNKNOWN    {} (linked, not in sdk.toml)",
+            "  UNKNOWN    {} (linked, not in sdk/decl)",
             n.as_str().unwrap_or("")
         );
     }
     for n in r["stale_allow"].as_array().into_iter().flatten() {
         println!(
-            "  STALE      {} (allow-list entry that is linked or not in sdk.toml)",
+            "  STALE      {} (allow-list entry that is linked or not in sdk/decl)",
             n.as_str().unwrap_or("")
         );
     }
@@ -228,7 +228,7 @@ pub fn run_imports(rest: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Names a service file (`.dks`) links besides the SDK surface; sdk.toml does not list them, so they are not "unknown". Any other unknown name stays an error.
+/// Names a service file (`.dks`) links besides the SDK surface; sdk/decl does not list them, so they are not "unknown". Any other unknown name stays an error.
 const SERVICE_LINK_PREFIXES: &[&str] = &[
     "dkc_",      // the core calls of interface C (`SVC_IMPORTS`, svc_imports.rs)
     "dk_fw_",    // names of the firmware, resolved from the port file
@@ -244,13 +244,14 @@ fn is_service_link_name(n: &str) -> bool {
     SERVICE_LINK_PREFIXES.iter().any(|p| n.starts_with(p)) || SERVICE_LINK_NAMES.contains(&n)
 }
 
-/// `patchkit coverage --sdk sdk/sdk.toml [--allow FILE] [--json] FILE.dkm...`; exit 1 (an error) when an import is uncovered.
+/// `patchkit coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...`; exit 1 (an error) when an import is uncovered.
 pub fn run_coverage(rest: &[String]) -> Result<()> {
     let sdk_path = flag(rest, "--sdk").ok_or_else(|| {
-        err!("usage: patchkit coverage --sdk sdk/sdk.toml [--allow FILE] [--json] FILE.dkm...")
+        err!("usage: patchkit coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...")
     })?;
-    let sdk =
-        sdk_imports(&std::fs::read_to_string(&sdk_path).map_err(|e| err!("{sdk_path}: {e}"))?)?;
+    let sdk = sdk_imports(
+        &crate::sdkgen::decl::Decl::read_dir(std::path::Path::new(&sdk_path))?.text()?,
+    )?;
     let allow = match flag(rest, "--allow") {
         Some(p) => allow_list(&std::fs::read_to_string(&p).map_err(|e| err!("{p}: {e}"))?)?,
         None => BTreeMap::new(),

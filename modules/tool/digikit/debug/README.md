@@ -114,6 +114,6 @@ LOGCFG op 2 (get, no more body) and op 3 (set, body u8 on) reply with 16 bytes: 
 (this boot, both kinds), i32 last status, u32 ms since the last write (0xffffffff: none yet). An op 3 applies at once; the tick saves the setting. A debug module without the card
 log answers op 2 with an error status.
 
-The commands lie in the `debug` range of `sdk/sdk.toml`. INFO reports the capabilities LOG, PEEK and LOGCFG only while the module is loaded. The levels are in RAM and start again
+The commands lie in the `debug` range of `sdk/decl`. INFO reports the capabilities LOG, PEEK and LOGCFG only while the module is loaded. The levels are in RAM and start again
 at each boot. Host side: `tools/device/dklog.py`, `packages/dk-session` (`logPage`, `logConfig`, `setLogConfig`), the Log drawer of the desktop workbench.
 Tests: `tests/debug.test.ts` compiles `src/c/debug.c` (`tests/debug-host.c`) with a fake runtime and drives the sink and the commands. Facts and sizes: `docs/findings/46-digikit-debug.md`.
