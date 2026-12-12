@@ -85,8 +85,12 @@ export function launchChrome(port, preferred) {
   return {
     process: proc,
     async stop() {
-      proc.kill();
-      await sleep(500);
+      // Wait for the real exit: the profile is removed only after Chromium has let go of it.
+      if (proc.exitCode === null && proc.signalCode === null) {
+        const exited = new Promise((resolve) => proc.once('exit', resolve));
+        proc.kill('SIGKILL');
+        await exited;
+      }
       try {
         fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch {
