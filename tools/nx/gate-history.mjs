@@ -150,7 +150,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(allLanesReport(listWorktrees(), since, flag('--top', 10)));
     process.exit(0);
   }
-  console.log(report(readRuns(since), flag('--top', 10)));
-  const record = readRecord(commonDir());
-  console.log(describeRun(lastFullRun(record), Date.now()));
+  const runs = readRuns(since);
+  if (runs.length === 0 && readRuns(0).length === 0) {
+    console.log('gate-history: no Nx task history in this worktree; run it from a lane or use --all-lanes');
+    process.exit(0);
+  }
+  console.log(report(runs, flag('--top', 10)));
 }

@@ -6,6 +6,7 @@ from support.paths import REPO_ROOT
 
 from tools.firmware import config
 from tools.patchkit import port_resolve
+from tools.patchkit.port_files import port_dir, port_file_paths
 
 pytestmark = pytest.mark.integration
 
@@ -25,9 +26,9 @@ def test_ports_are_current():
     ):
         got_name, files = port_resolve.resolve(fw)
         assert got_name == name
-        folder = ROOT / "ports" / name
+        folder = port_dir(name, ROOT)
         assert sorted(
-            p.relative_to(folder).as_posix() for p in folder.rglob("*.toml")
+            p.relative_to(folder).as_posix() for p in port_file_paths(name, ROOT)
         ) == sorted(files)
         for rel, text in files.items():
             assert (folder / rel).read_text() == text, rel

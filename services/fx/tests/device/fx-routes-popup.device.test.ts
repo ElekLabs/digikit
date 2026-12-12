@@ -33,10 +33,10 @@ for (const device of DEVICES) {
     });
 
     test('the FX ROUTING popup returns the picked row of the second effect and offers no SEND on a full send bus', async () => {
-      const { fixture, plan, artifacts, slots, rememberEpoch, sendSlots } = context;
+      const { fixture, plan, artifacts, slots, sendSlots } = context;
       // the stock choice returns the index of a row after the first: row 1 opens the popup of the second effect and the route lands on it
       const listRuntime = await fixture.reload(context.baseline('list'));
-      rememberEpoch((await inspectFxBoot(listRuntime, plan, [SINE, GAIN, SEND], artifacts, 'list-boot')).epoch);
+      await inspectFxBoot(listRuntime, plan, [SINE, GAIN, SEND], artifacts, 'list-boot');
       const listUi = routingUi(listRuntime, plan, artifacts, slots);
       expect(await listUi.routes(2), 'both effects start on the master route').toEqual([MASTER, MASTER]);
       expect((await listUi.open()).items).toEqual([listLine(GAIN, MASTER), listLine(SEND, MASTER)]);
@@ -51,7 +51,7 @@ for (const device of DEVICES) {
       // the full send bus read from the popup window: no free send cell, so the effect on the master route is not offered SEND
       const fullRuntime = await fixture.reload(context.baseline('full'));
       const fullIds = sendCells > 1 ? [SEND, SENDONLY, SEND3] : [SEND, SEND3];
-      rememberEpoch((await inspectFxBoot(fullRuntime, plan, fullIds, artifacts, 'full-boot')).epoch);
+      await inspectFxBoot(fullRuntime, plan, fullIds, artifacts, 'full-boot');
       const fullUi = routingUi(fullRuntime, plan, artifacts, slots);
       const fullRoutes = [...Array<number>(sendCells).fill(SEND_ROUTE), MASTER];
       expect(await fullUi.routes(fullIds.length)).toEqual(fullRoutes);

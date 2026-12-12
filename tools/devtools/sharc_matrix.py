@@ -31,6 +31,7 @@ from tools.devtools import (
     stablebin,
 )
 from tools.emulator import coupled, digi_env, native_emu
+from tools.patchkit.port_files import port_file_paths, port_names
 
 ROOT = Path(__file__).resolve().parents[2]
 DEVICES = ("dt2", "dn2")
@@ -160,7 +161,7 @@ def tree_hashes(folder: Path) -> dict[str, str]:
 def tool_hashes() -> dict[str, str]:
     # Includes transitive Python helpers and module inputs used by the pluck render.
     paths = [p for p in (ROOT / "tools").rglob("*.py")]
-    paths.extend((ROOT / "ports").rglob("*.toml"))
+    paths.extend(f for n in port_names(ROOT) for f in port_file_paths(n, ROOT))
     for base in (
         "modules",
         "sdk",

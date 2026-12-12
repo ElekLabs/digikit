@@ -29,7 +29,7 @@ for (const device of DEVICES) {
     // `other` (track 0 amount 0, track 1 amount 127, sine on track 0) is also bit-identical to dry, which is the only real-bus proof of track
     // isolation, and a full amount adds half the input.
     test('isolates common send amounts and adds half the input at a full amount', async () => {
-      const { fixture, plan, dry, wet, slots, artifacts, rememberEpoch } = context;
+      const { fixture, plan, dry, wet, slots, artifacts } = context;
       // Legacy fx-send-{dt2,dn2}.toml list positions. This is the accepted audible-input
       // contract; direct selected-type observations remain in the legacy basic dry/full legs.
       const initial = fixture.runtime;
@@ -54,7 +54,6 @@ for (const device of DEVICES) {
         previous = runtime;
         audible.add(runtime);
         const state = await inspect(runtime, plan, slots, amount !== null, artifacts, `send-${tag}`);
-        rememberEpoch(state.epoch);
         if (amount !== null) {
           const before = state.chain[0]!;
           expect(before[0]).not.toBe(0xffffffff);

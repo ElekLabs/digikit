@@ -168,7 +168,7 @@ fn flag(rest: &[String], name: &str) -> Option<String> {
 }
 
 fn registry(root: &Path) -> Result<Registry> {
-    Registry::from_dir(&root.join("ports"))
+    Ok(Registry::from_dir(&root.join("ports"))?)
 }
 
 /// The committed module roots, then the extra roots of `--modules-dir DIR` and the PATCHKIT_MODULES
@@ -262,7 +262,7 @@ fn preflight_known(root: &Path) -> Result<Vec<patchkit::preflight::Known>> {
 /// The text of the port a `--port` argument names: a port folder (`ports/<device>-<version>/`) or one file of port text.
 fn port_arg(src: &str) -> Result<String> {
     if Path::new(src).is_dir() {
-        return patchkit::port::port_text(Path::new(src));
+        return Ok(patchkit::port::port_text(Path::new(src))?);
     }
     Ok(String::from_utf8_lossy(&read(src)?).into_owned())
 }
