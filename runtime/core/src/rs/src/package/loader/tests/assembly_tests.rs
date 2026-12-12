@@ -4281,6 +4281,22 @@ fn a_boot_records_a_file_with_a_wrong_hash_as_failed_with_e_sha() {
                 dev.name
             );
             assert_eq!(b.loaded, 1, "{}: only the good module", dev.name);
+            // the LOADS reply shows the same state and code for the failed module as the boot rows
+            let mut out = [0u8; dkrt_abi::state::loads_len(dkrt_sdk::SEL_V1_PATHS)];
+            crate::boot::loads_reply(&mut out);
+            let entry = |k: usize| &out[2 + k * dkrt_abi::state::LOADS_ENTRY..][..dkrt_abi::state::LOADS_ENTRY];
+            assert_eq!(
+                (entry(0)[..4].to_vec(), entry(0)[4]),
+                (0u32.to_be_bytes().to_vec(), STATE_ACTIVE),
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                (entry(1)[..4].to_vec(), entry(1)[4]),
+                ((E_SHA as u32).to_be_bytes().to_vec(), STATE_FAILED),
+                "{}",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
