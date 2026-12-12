@@ -9,7 +9,7 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 
 import { loadRuntimeModules, scanRuntimeModules as scanManifests, supportsDevice, type RuntimeModule } from './manifests.ts';
 
-import { expectModuleLoad } from './assert-load.ts';
+import { expectModuleLoad, expectSeededCard } from './assert-load.ts';
 import { loadCard } from './load-card.ts';
 import { expectFxCase } from '../../services/fx/tests/contract/case.ts';
 import { expectMachineCase } from '../../services/machines/tests/contract/case.ts';
@@ -28,7 +28,7 @@ export const runtimeModules: readonly RuntimeModule[] = loadRuntimeModules(repoR
 // already holds the module, the debug module and the services, none selected: the install finds the same hashes and skips the upload, then selects, restarts and loads as
 // before. The upload costs 8 to 12 minutes of a cell, and the upload protocol does not depend on the module.
 // Each cell starts its own daemon. Sessions of a worker reuse one cached run dir (fast boot);
-// the store starts empty in every cell.
+// a cell starts on its seeded card (`expectSeededCard` checks its listing and hashes) or, for the upload cell, on an empty store.
 export function conformanceSuite(device: Device): void {
   const modules = selectDevices([device]).length
     ? runtimeModules.filter((module) => supportsDevice(module, device))
@@ -61,6 +61,7 @@ export function conformanceSuite(device: Device): void {
         }).runtime();
         try {
           await expectRuntimeBoot(runtime);
+          if (fromCard) await expectSeededCard(runtime, module);
           await timePhase(
             'scenario.body',
             () => (surfaceCase ? surfaceCase(runtime, module) : expectModuleLoad(runtime, module, artifact)),

@@ -10,16 +10,16 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
  */
 export function loadCard(device: Device, moduleId: string): () => Promise<string> {
   return () => {
-    const ids = [...new Set([DEBUG_MODULE, moduleId])];
-    const paths = ids.map((id) => moduleStorePath(device, id));
-    const modules = ids.map((id, i) => ({ name: paths[i]!.replace(/^modules\//, ''), file: moduleArtifact(device, id) }));
-    const services = serviceEntries(device, modules.map((m) => m.file));
-    return seededCard(device, {
-      kind: 'conformance-load',
-      modules,
-      services,
-      port: services.length ? cardPortFile(device) : undefined,
-      selection: [],
-    });
+    const { modules, services, port } = loadCardFiles(device, moduleId);
+    return seededCard(device, { kind: 'conformance-load', modules, services, port, selection: [] });
   };
+}
+
+/** The files of that card: modules by name below `digikit/modules`, services and the port file as store entries (`name` is the store path of a service or port file). */
+export function loadCardFiles(device: Device, moduleId: string) {
+  const ids = [...new Set([DEBUG_MODULE, moduleId])];
+  const paths = ids.map((id) => moduleStorePath(device, id));
+  const modules = ids.map((id, i) => ({ name: paths[i]!.replace(/^modules\//, ''), file: moduleArtifact(device, id) }));
+  const services = serviceEntries(device, modules.map((m) => m.file));
+  return { modules, services, port: services.length ? cardPortFile(device) : undefined, storePaths: paths };
 }

@@ -56,11 +56,56 @@
         ]
       },
       {
-        "firmwareOnly": "stock FUNC pixels, stock PCM (the free indices; after the effect is removed on one device), the page list words, the strings in firmware format, the kit and DSP words after a knob turn and removal after SELECT and restart (page row codes and parameter records are host-tested: services/fx/tests/contract.rs)",
+        "firmwareOnly": "stock FUNC pixels, the page list words, the strings in firmware format, the kit and DSP words after a knob turn and removal after SELECT and restart (page row codes and parameter records are host-tested: services/fx/tests/contract.rs)",
         "files": [
           "effect-pages.device.test.ts"
         ],
+        "modules": [
+          "test/dyn-fx-gain",
+          "test/sine",
+          "core/services/fx",
+          "core/services/machines"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "stock PCM: the free kit indices do not change stock FX audio (only the DSP's audio shows it)",
+        "files": [
+          "effect-pages-pcm-free.device.test.ts"
+        ],
         "dsp": "sharc",
+        "devices": [
+          "dt2"
+        ],
+        "modules": [
+          "test/dyn-fx-gain",
+          "test/sine",
+          "core/services/fx",
+          "core/services/machines"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "stock PCM after the effect is removed equals the stock capture bit for bit; one device suffices: the removal path is device-independent (Em 2026-12-13)",
+        "files": [
+          "effect-pages-pcm-removal.device.test.ts"
+        ],
+        "dsp": "sharc",
+        "devices": [
+          "dn2"
+        ],
         "modules": [
           "test/dyn-fx-gain",
           "test/sine",
