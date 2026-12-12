@@ -8,7 +8,14 @@ import { readLoadTable, resolveAddresses, type ModuleLoad, type Resolved } from 
 import { shipMapOf, type RuntimePlan } from './runtime-plan.ts';
 import { serviceMapPath } from './service-files.ts';
 import { generationGroups } from './coverage-generations.ts';
-import { COVERAGE_SERIES, RUNTIME_MODULE, encodeOffsets, isFunction, type MapEntry } from './coverage-profile.ts';
+import {
+  COVERAGE_SERIES,
+  RUNTIME_MODULE,
+  encodeOffsets,
+  isFunction,
+  runtimeImage,
+  type MapEntry,
+} from './coverage-profile.ts';
 import { repoRoot } from '@digi/test-support';
 
 /** Where a recorder writes: `DIGI_COVERAGE_OUT` from the repository root (the Nx task's declared output), else `out/coverage`. */
@@ -70,7 +77,8 @@ export function coverageRecorder(device: Device) {
       const moduleMaps = [...new Set(groups.flatMap((g) => modulesOf(g.loads)))];
       const hits = groups.flatMap((g) => g.hits);
       const byFunction = new Map<string, { module: string; name: string; start: number; insns: number }>();
-      // the instructions that ran, as offsets from the load address of their module (a line table of the module places them); the runtime has none
+      // the instructions that ran, as offsets from the load address of their module (a line table of the module places them); the runtime is
+      // placed by the plan of its image, so its offsets are absolute addresses
       const offsets = new Map<string, Set<number>>();
       let unresolved = lost.insns;
       for (const g of groups) {
@@ -82,7 +90,10 @@ export function coverageRecorder(device: Device) {
           }
           const load = g.loads.find((l) => r.addr >= l.base && r.addr < l.base + l.size);
           const module = load?.id ?? RUNTIME_MODULE;
-          if (load) (offsets.get(module) ?? offsets.set(module, new Set()).get(module)!).add(r.addr - load.base);
+          const imageKey = plan.output?.syx_sha256 ? runtimeImage(plan.output.syx_sha256) : undefined;
+          const placedIn = load ? module : imageKey;
+          if (placedIn)
+            (offsets.get(placedIn) ?? offsets.set(placedIn, new Set()).get(placedIn)!).add(r.addr - (load?.base ?? 0));
           const key = `${module}\0${r.name}`;
           const have = byFunction.get(key) ?? { module, name: r.name, start: r.sym_addr, insns: 0 };
           have.insns++;
