@@ -312,6 +312,8 @@ Five PRs, each a generator or loader change with byte-identical outputs. Status:
   2. The moved-lines check.
   3. The ledger before and after.
   4. Plan replay.
+- **Coverage recorder (Em, 2026-12-12):** the coverage recorder change (dump raw addresses, keep all interpretation in the report tooling,
+  record conformance cells) lands in 5b's quiet window, so the two re-keys are one rebuild.
 - **Timing:** 5b is held until Em's other sessions settle (it forces every open `sdk.toml` branch through `sdk-split`). It touches the file with the most churn in the repository (223 commits in 30 days). It lands in a quiet window right
   after a train, announced to every session, with the conversion command.
 
