@@ -49,7 +49,27 @@ Em's decision: digikit voices on the Syntakt keep the device's stock drive colou
 
 - **[D]** The stage is the stock gain stage `FUN_4000112c` (call operand `0x40000a48` in the audio interrupt). Besides the level-dependent gain above it is a soft saturator: its transfer curve has a gain of about 2.5 near zero and a ceiling of about 0.3 of full scale. A sine through it gets odd harmonics.
 - **[D]** At the record level the host writes (`0x7f00`, `record_level` of `[adapter.peer_audio]`), one run of the fixture sine (`test/sine`, note 60) measured peak -18.5 dBFS and h2..h6 = -61.9, -17.2, -70.9, -29.2, -77.1 dB re the fundamental (the even harmonics are far below -30 dB). `services/machines/tests/voice/voice-path.device.test.ts` pins these two values with a band of +-2 dB (case "the stock drive colours the fixture sine with odd harmonics").
-- **[O]** The stage knock-out table (which stage between the machine stage and the DMA colours the lane), the lane captures and the level table (record levels `0x7f00`, `0x5a00`, `0x3400` against peak, h3 and h5) were measured by the saturation probe (a capture patch of the peer entry, not in the tree); their numbers are not recorded here. Re-run the probe and add them before the follow-up is designed.
+- **[D]** Stage knock-outs (each stock call operand patched to an `rts` stub; `test/sine`, C4, fixed 0.25 FS sine, final PCM, harmonics h2..h6 in dB re the fundamental):
+
+  | Path | h2..h6 | Verdict |
+  | --- | --- | --- |
+  | all stages (control) | -61.9, -17.2, -70.9, -29.2, -77.1 | h3 fails the clean bound |
+  | without the filter `FUN_400019d6` | h3 -17.2 | unchanged |
+  | without the pair stage `FUN_40002320` | h3 -17.2 | unchanged |
+  | without the amp `FUN_4000168e` | h3 -17.2 | unchanged |
+  | without `FUN_4000112c` (operand 0x40000a48) | clean | passes |
+  | without all four | clean | passes |
+
+- **[D]** Lane captures (host lane, then after each stage): the host lane has h3 -77 dB; after `FUN_4000112c` h3 is -17.2 and h5 -29.2; the pair stage and the amp keep those values. Transfer curve of the stage: a soft saturator, gain about 2.5 near zero, ceiling about 0.3 FS (0.25 FS in gives 0.283 out). MACSR on entry is 0x20 (fractional, no saturation mode).
+- **[D]** Record level (the only host-owned input of the stage; term = 0.153 + 0.847 * 2w^2):
+
+  | Record level | Peak | h3 | h5 |
+  | --- | --- | --- | --- |
+  | 0x7f00 (host, knob top) | -18.5 dBFS | -17.2 dB | -29.2 dB |
+  | 0x5a00 (stock default) | -19.4 dBFS | -21.6 dB | -35.5 dB |
+  | 0x3400 | -22.0 dBFS | -27.4 dB | -43 dB |
+
+  A clean sine (h3 < -30 dB) needs about 0x2800 or lower, about -25 dBFS peak (not run). Stock voices reach the stage at 0.5 to 0.73 FS, so they are saturated by design.
 
 ### Follow-up (not built)
 
