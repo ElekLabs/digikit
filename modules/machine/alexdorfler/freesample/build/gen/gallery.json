@@ -1,0 +1,108 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "sample",
+              "slot": 1
+            },
+            {
+              "param": "pitch",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "start",
+              "slot": 4
+            },
+            {
+              "param": "reverse",
+              "slot": 5
+            },
+            {
+              "param": "glide",
+              "slot": 6
+            },
+            {
+              "slot": 7,
+              "stock": 209
+            }
+          ],
+          "level": 10,
+          "name": "Freesample",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "FSMP",
+          "type": null
+        }
+      },
+      "id": "freesample",
+      "name": "Freesample",
+      "short": "FSMP"
+    }
+  ],
+  "module": "alexdorfler/freesample",
+  "params": {
+    "dt2": [
+      {
+        "default": 0,
+        "id": "sample",
+        "latched_word": 0,
+        "max": 3840,
+        "min": 0,
+        "name": "Sample",
+        "short": "SMP",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "pitch",
+        "max": 32512,
+        "min": 256,
+        "name": "Pitch",
+        "short": "PTCH",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "start",
+        "max": 32512,
+        "min": 0,
+        "name": "Start",
+        "short": "STRT",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "reverse",
+        "max": 256,
+        "min": 0,
+        "name": "Reverse",
+        "short": "REV",
+        "slot": 5,
+        "template": 50
+      },
+      {
+        "default": 0,
+        "id": "glide",
+        "max": 32512,
+        "min": 0,
+        "name": "Glide",
+        "short": "GLID",
+        "slot": 6,
+        "template": 204
+      }
+    ]
+  }
+}
