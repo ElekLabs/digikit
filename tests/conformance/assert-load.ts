@@ -16,6 +16,7 @@ import { neededServices, cardPortFile, servicePath } from '@digi/regression/runt
 import { SYSTEM_PACKAGE_STORE_PATH, systemPackageFile } from '@digi/regression/runtime/system-package.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import type { RuntimeModule } from './manifests.ts';
+import { loadCardFiles } from './load-card.ts';
 
 /** The log kinds that mean the runtime failed: a crash, a missing or stopped DSP, a faulted or disabled machine, a bad table. Every phase of a module's life asserts none. */
 export const RUNTIME_FAILURES: ReadonlySet<number> = new Set([
@@ -27,6 +28,22 @@ export const RUNTIME_FAILURES: ReadonlySet<number> = new Set([
   LOG_KIND.MACHINE_DISABLED,
   LOG_KIND.TABLE_BAD,
 ]);
+
+/** A cell that loads from the card starts on a card that already holds every file with its hash (the module, the debug module, the services, the port file and the system
+ * package): the install then uploads nothing, so a stale or missing file fails here and is never uploaded over USB behind the test's back. */
+export async function expectSeededCard(runtime: PatchedSession, module: RuntimeModule): Promise<void> {
+  const { session, dk } = runtime;
+  const device = session.options.device as Device;
+  const { modules, services, port, storePaths } = loadCardFiles(device, module.id);
+  const want = new Map<string, string>([[SYSTEM_PACKAGE_STORE_PATH, fileHashHex(fs.readFileSync(systemPackageFile()))]]);
+  modules.forEach((m, i) => want.set(storePaths[i]!, fileHashHex(fs.readFileSync(m.file))));
+  for (const entry of [...services, ...(port ? [port] : [])]) want.set(entry.name, fileHashHex(fs.readFileSync(entry.file)));
+  await expectRuntimeReady(session);
+  const have = new Map((await dk.list()).map((entry) => [entry.path, entry.hash]));
+  expect(Object.fromEntries([...want.keys()].map((p) => [p, have.get(p)])), 'the seeded card holds every file of the cell with its hash before the install, so nothing is uploaded').toEqual(
+    Object.fromEntries(want),
+  );
+}
 
 /** What only the firmware and the card show of a module load: the module's bytes on the real card after the reboot, the DSP loader's completion on the SHARC, the machine's
  * voice row and type, guard counters, the firmware UI reached and no failure event in the log.
@@ -67,7 +84,7 @@ export async function expectModuleLoad(
   await installWithDebug(runtime, module.id);
   expect(
     (await dk.modules()).map((entry) => entry.name),
-    'only the uploaded module and the debug module are registered',
+    'only the module under test and the debug module are registered',
   ).toEqual(names);
   const entries = await dk.list();
   record(artifacts, 'store', entries);

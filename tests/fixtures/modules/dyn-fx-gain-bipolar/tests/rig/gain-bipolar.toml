@@ -191,3 +191,23 @@ kind = "scales-input"
 channel = "both"
 blocks = [5, 12]
 gain = 1.0
+
+# Every bias the firmware can write. The knob's raw value goes 0 to 0x7f00 for -64 to +63 (0x100 a bias), but the value the firmware writes lands within
+# +-0x200 of its target, so not only on whole biases. This case runs one block at every raw multiple of 0x10 (a bias step of 1/16: 2033 values from -64
+# to +63, endpoints included), a superset of whole biases. The rig's per-block check (no fault, no stray store, registers back) covers every value the
+# signed-knob device test asserts (the up turn, the down turn and the kit reload, whichever raw the encoder lands on) and the endpoints. The peak bound is
+# the largest gain, 1.984375, on a unit sine.
+[[case]]
+name = "sweep of every knob bias -64 to +63 in steps of 1/16: no fault"
+observe = "scratch"
+
+[case.input]
+kind = "sin-index"
+
+[[case.step]]
+ramp_f32 = [-64.0, 63.0]
+blocks = 2033
+
+[[case.check]]
+kind = "peak"
+max = 2.0

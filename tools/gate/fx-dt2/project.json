@@ -61,7 +61,7 @@
       "{workspaceRoot}/tools/emulator/dt2_sample_check.py",
       "{workspaceRoot}/tools/emulator/native_emu.py",
       "{workspaceRoot}/tools/emulator/ready.py",
-      "{workspaceRoot}/tests/regression/scenarios/dt2-fx.test.ts",
+      "{workspaceRoot}/tests/regression/scenarios/fx-send-track-oracles.test.ts",
       "{workspaceRoot}/tests/regression/scenarios/dt2-trackfx.ts",
       "{workspaceRoot}/tests/regression/scenarios/dt2-sendfx.ts",
       "{workspaceRoot}/tools/emulator/emulator_config.py",

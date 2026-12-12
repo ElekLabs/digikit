@@ -9,7 +9,7 @@ import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 // Helpers of the SHOT device tests (shot-dn2): WAV fixtures, the sample pool requests of test/track-select, PCM capture with the
-// key held and the tone measurements on it (shot-dt2.device.test.ts uses the measurements).
+// key held and the tone measurements on it (shot-user-samples.device.test.ts uses the measurements).
 
 export const RATE = 48000;
 export const HANDLE = 1; // the first module with a pool table (digikit/shot)

@@ -4,11 +4,11 @@ import { AUDIBLE, RATE, allFinite, captureNote, expectSplitPair, onset, tone, un
 import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
 
 // DN2 OS 1.12, the dsp-voice stereo hooks (docs/design/dn2-stereo.md) with SHOT playing pool samples: L/R tones through the stock filter and pan,
-// retrigger, every FLTR page 1 knob position, and the pan encoder. Pool, DDR and supersede checks are in shot-dn2-pool and shot-dn2-supersede
+// retrigger, every FLTR page 1 knob position, and the pan encoder. Pool, DDR and supersede checks are in shot-pool-planes and shot-supersede
 // (setup: shot-dn2-support.ts). Each phase selects the file it plays into entry 0 (`api.select(file, 0)` is clear + add), so no phase depends on another.
 // Last: the pan phase leaves the track pan turned hard right, so no later phase may depend on the pan.
 
-dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-dn2-audio', ['a', 'r', 't', 's'], async (c: Dn2) => {
+dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-stereo-audio', ['a', 'r', 't', 's'], async (c: Dn2) => {
   const { runtime, session, api, settle, mem, ui, turns, log, phase, sym, dspWords, file, artifacts, expectNoNewFault } = c;
 
   /** The stereo hooks' own counters (core/dsp-voice, dn2-stereo.md): stereo slots stamped in the last block, stamped slots a stage without a twin cleared, the

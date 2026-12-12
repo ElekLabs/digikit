@@ -6,10 +6,10 @@ import { peakBetween } from '@digi/signal';
 import { dn2Tests, planePages, type Dn2 } from './shot-dn2-support.ts';
 
 // DN2 OS 1.12, load control while a sample plays: a load that is superseded by another, and the SMP value that picks the pool entry of a note.
-// Pool, DDR and audio checks are in shot-dn2-pool and shot-dn2-audio (setup: shot-dn2-support.ts). SMP uses the entries that the supersede phase
+// Pool, DDR and audio checks are in shot-pool-planes and shot-stereo-audio (setup: shot-dn2-support.ts). SMP uses the entries that the supersede phase
 // leaves (T in entry 0, Y in entry 1), so the two phases stay in this file in that order.
 
-dn2Tests('DN2 supersede and SMP entry choice', 'shot-dn2-supersede', ['t', 'l', 'y'], async (c: Dn2) => {
+dn2Tests('DN2 supersede and SMP entry choice', 'shot-supersede', ['t', 'l', 'y'], async (c: Dn2) => {
   const { runtime, api, settle, mem, log, phase, sym, pool, link, rec, fixtures, file, artifacts, expectNoNewFault } = c;
 
   // T plays from entry 0 in both phases.

@@ -13,7 +13,7 @@ import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { RATE, selectDynamicMachine, trackApi, trackRecord, wav } from './shot-support.ts';
 
-// Shared setup of the DN2 SHOT device tests (shot-dn2-pool, shot-dn2-audio, shot-dn2-supersede): install, plan, the fixture
+// Shared setup of the DN2 SHOT device tests (shot-pool-planes, shot-stereo-audio, shot-supersede): install, plan, the fixture
 // files in the digikit store, the pool and DSP readers, and the phase runner. Each test file boots on its own and uploads only
 // the files it uses. Phases do not stop at the first failure; the failures are collected and asserted at the end, so one run
 // reports every phase of its file.
