@@ -1,4 +1,4 @@
-/** One module of the load table of a running emulator (`readLoadTable` in addrmap.ts reads it; the coverage recorder keys its hits by it). */
+/** One module of the load table of a running emulator (`readLoadTable` in addrmap.ts reads it). */
 export interface ModuleLoad {
   id: string;
   base: number;

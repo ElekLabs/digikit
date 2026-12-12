@@ -15,6 +15,7 @@ import path from 'node:path';
 import { CliArgs } from './coverage/cli-args.ts';
 import { linesFileOf } from './coverage/device-lines.ts';
 import { readProfiles } from './coverage/profiles.ts';
+import { reportTools } from './coverage/tools.ts';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 const args = new CliArgs(process.argv.slice(2));
@@ -68,7 +69,10 @@ if (host) {
 // the modules whose code ran need a line table
 const linesDir = path.join(out, 'lines');
 const modules = new Set<string>();
-for (const c of readProfiles(dirs.map((d) => path.resolve(root, d))).cases)
+for (const c of readProfiles(
+  dirs.map((d) => path.resolve(root, d)),
+  reportTools(root, path.resolve(root, 'dist/modules')),
+).cases)
   for (const m of c.insns.keys()) modules.add(m);
 fs.mkdirSync(linesDir, { recursive: true });
 const missing = [...modules].filter((m) => !fs.existsSync(linesFileOf(linesDir, m)));
