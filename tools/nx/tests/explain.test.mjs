@@ -1,7 +1,10 @@
 // The cut of the explain walk and the object-gated rule (explain.mjs, docs/TESTING.md "Object-gated selection"): which tasks Nx reaches
 // by a reason that can change what a device sees. Fixture reasons, no Nx run.
-import { describe, expect, it } from 'vitest';
-import { fileFeeds, objectGated, reachedTasks } from '../explain.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { fileFeeds, objectGated, reachedTasks, readExplain, reasonFiles } from '../explain.mjs';
 
 const OBJ = 'runtime/core/build/runtime.dko.json';
 const SRC = 'runtime/core/src/a.rs';
@@ -76,5 +79,34 @@ describe('the explain walk cut', () => {
     expect([...walk(reasons, recordsOnly)]).toEqual(['tests:test-device--b--d1']);
     const metadata = { configChange: () => ({ metadataOnly: true, all: false, records: new Set() }) };
     expect(walk(reasons, metadata).size).toBe(0);
+  });
+});
+
+describe('the explain file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'explain-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('reads no file as nothing affected, a malformed one as an error', () => {
+    expect(readExplain(join(dir, 'none.json'))).toEqual({});
+    const bad = join(dir, 'bad.json');
+    writeFileSync(bad, '{"affected": ');
+    expect(() => readExplain(bad)).toThrow(/cannot read the explain file/);
+  });
+
+  it('names the files of every reason kind but a producer, so a lockfile or project.json is a change Nx decides', () => {
+    const reasons = new Map([
+      ['mod:pack', [{ kind: 'moved-ecosystem', file: 'pnpm-lock.yaml' }, dep('core:build-objects')]],
+      ['tests:test-device--a--d1', [{ kind: 'project-configuration', file: 'tests/t/project.json' }, file(SRC)]],
+    ]);
+    expect([...reasonFiles(reasons)].sort()).toEqual(['pnpm-lock.yaml', SRC, 'tests/t/project.json'].sort());
+  });
+
+  it('keeps a changed input of a half that also feeds only unchanged objects, and ignores it for a producer', () => {
+    const reasons = {
+      'core:build-objects': [file('tests/t/fixture.bin')],
+      'tests:test-device--a--d1': [file('tests/t/fixture.bin')],
+    };
+    const ignored = { ignored: new Set(['tests/t/fixture.bin']) };
+    expect([...walk(reasons, ignored)]).toEqual(['tests:test-device--a--d1']);
   });
 });

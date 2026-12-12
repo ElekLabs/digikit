@@ -38,7 +38,8 @@ export const samples = (ref, count) =>
       return { sha, base };
     });
 
-/** The sorted plan lines from the gate's explain output and the full task list of `nx affected --explain`. */
+/** The sorted plan lines from the gate's explain output and the full task list of `nx affected --explain`. The `task` lines record what Nx
+ * says before the cut of explain.mjs: they are the ledger's input, not a selection. */
 export const planLines = (gateOutput, affectedTasks) => {
   const lines = new Set(affectedTasks.map((t) => `task ${t}`));
   // the gate runs workspace:lint whatever is affected and prints that line in its plan

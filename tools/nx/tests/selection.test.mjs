@@ -17,7 +17,9 @@ import {
   withSmokeHalves,
   reachedSmokeHalves,
   reachedTests,
+  selectedPairs,
 } from '../test-subset.mjs';
+import { reasonFiles } from '../explain.mjs';
 
 const areas = loadAreas();
 const [DEV] = deviceShorts();
@@ -667,5 +669,39 @@ describe('taskListProblems on the real graph shape', () => {
   it('names a dropped target as missing and an added one as extra', () => {
     expect(taskListProblems(ids, pairs.slice(1))).toEqual({ extra: [ids[0]], missing: [] });
     expect(taskListProblems(ids.slice(1), pairs)).toEqual({ extra: [], missing: [ids[0]] });
+  });
+});
+
+describe('smoke for an edit of device patch sets', () => {
+  const half = 'a:test-device--x--d1';
+  const projects = [
+    {
+      name: 'gate-device-smoke',
+      targets: ['device'],
+      targetDeps: { device: [{ projects: ['a'], target: 'test-device--x--d1' }] },
+    },
+  ];
+  const decide = (reasons) =>
+    selectedPairs(
+      projects,
+      {
+        tests: [],
+        deviceFiles: [],
+        reached: new Set([half]),
+        changed: ['devices/d1.toml', ...reasonFiles(new Map(Object.entries(reasons)))],
+        inputs: reasonFiles(new Map(Object.entries(reasons))),
+        deviceSetFiles: ['devices/d1.toml'],
+        deviceSets: {},
+      },
+      { base: 'origin/main', gate: true },
+    ).smoke.length;
+
+  it('decides by the sets alone when nothing else changed', () => {
+    expect(decide({ [half]: [{ kind: 'input-file', file: 'devices/d1.toml', pattern: 'devices/**' }] })).toBe(0);
+  });
+
+  it('lets Nx decide when a lockfile or a project.json changed with it', () => {
+    expect(decide({ [half]: [{ kind: 'moved-ecosystem', file: 'pnpm-lock.yaml' }] })).toBe(1);
+    expect(decide({ [half]: [{ kind: 'project-configuration', file: 'tests/t/project.json' }] })).toBe(1);
   });
 });

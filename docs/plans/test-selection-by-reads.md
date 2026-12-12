@@ -105,7 +105,7 @@ Three selectors combine:
    `pins` and whether the smoke set joins (`smokeSelected`, `tools/nx/test-subset.mjs` ~142).
 2. **`test:subset --gate`** (`baseSelection`, `tools/nx/test-subset.mjs` ~318), in order:
    - drop docs, provenance-only `.dko.json` diffs (`tools/nx/object-hash.mjs`), and files that only feed unchanged
-     committed objects (`tools/nx/object-feeds.mjs`);
+     committed objects (`tools/nx/object-feeds.mjs`, now `explain.mjs`);
    - area selection (runtime-areas.json);
    - ownership (`tools/nx/device-owners.mjs`): owner project → its records and projects naming it in
      `implicitDependencies`; records listing a changed fixture; test files whose TypeScript import closure holds

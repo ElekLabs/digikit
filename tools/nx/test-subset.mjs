@@ -18,7 +18,7 @@ import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs'
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
-import { changedInputs, explainedTasks, fileFeeds, objectGated, reachedTasks, reasonsOf } from './explain.mjs';
+import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasonsOf } from './explain.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import {
@@ -207,17 +207,15 @@ const splitId = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.sli
 // device chain then runs with its dependencies excluded.
 export const excludingDependencies = (calls) => calls.map((c) => [...c, '--excludeTaskDependencies']);
 
-// `fixed`: the FIXED entries that Nx `affected` selects (see affectedFixed); the others are left out.
+// `fixed`: the FIXED entries the reached set selects (see affectedFixed); the others are left out.
 export const selectionPairs = (tests, projects, fixed = FIXED) => {
   const known = new Set(projects.map((p) => p.name));
   const added = fixed.filter((f) => known.has(f.project));
   return [...tests.flatMap((t) => t.targets.map((target) => ({ project: t.project, target }))), ...added];
 };
 
-// The FIXED entries whose project Nx `affected` selects against `base`. `affected(base, target)`: the affected project names.
-export const affectedFixed = (base, affected = defaultAffected) =>
-  FIXED.filter((f) => affected(base, f.target).includes(f.project));
-const defaultAffected = (base, target) => projectsWithTarget(affectedTasks(base), target);
+// The FIXED entries whose task is among `tasks` (the reached set).
+export const affectedFixed = (tasks) => FIXED.filter((f) => projectsWithTarget(tasks, f.target).includes(f.project));
 // The projects among `tasks` (ids `project:target`) that run `target`.
 export const projectsWithTarget = (tasks, target) =>
   [...tasks].filter((id) => id.endsWith(`:${target}`)).map((id) => id.slice(0, id.lastIndexOf(':')));
@@ -256,16 +254,16 @@ export const explainOf = (base) => {
     );
     process.exit(2);
   }
-  let explain = {};
+  let explain;
   try {
-    explain = JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    /* Nx writes no file when nothing is affected. */
+    explain = readExplain(file);
+  } catch (error) {
+    console.error(`test:subset: ${error.message}`);
+    process.exit(2);
   }
   explainCache.set(base, explain);
   return explain;
 };
-export const affectedTasks = (base) => new Set(explainedTasks(explainOf(base)));
 
 // The device-half tasks (`project:test-device--<file>--<dev>`) among `tasks`: what the old gate ran.
 export const deviceHalves = (tasks) =>
@@ -380,17 +378,19 @@ export const loadProjects = (root) => {
 };
 
 // The `{ project, target }` pairs a selection runs: its tests, the fixed gate projects `affected` selects (a named subset only), the device smoke
-// set, the halves of changed device files and the owned conformance tasks. `affected`: the task ids Nx `affected` selects (affectedTasks).
+// set, the halves of changed device files and the owned conformance tasks. `affected`: the tasks Nx reaches by a live reason (the cut of
+// explain.mjs, `selection.reached`); the raw `nx affected` set stays in test-plans.mjs, which records it.
 export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const { tests, deviceFiles, reached: affected } = selection;
   // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
-  const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'origin/main');
+  // `affected` is the reached set (the cut of explain.mjs), the one owner of "affected" here: the fixed projects read it too.
+  const fixed = gate ? [] : affectedFixed(affected);
   // The device smoke set runs the halves `affected` reaches, when it reaches one.
   const reached = reachedSmokeHalves(projects, affected);
   // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set.
   const hubSmoke = (selection.hubs ?? []).length > 0;
-  // An edit of device patch sets alone (every other changed file is no input of a task Nx reaches) selects the smoke halves by the same
-  // sets rule as other halves; with any other change Nx decides.
+  // An edit of device patch sets alone (every other changed file is named by no reason of a task Nx reaches) selects the smoke halves by the
+  // same sets rule as other halves; with any other change (an input, a project.json, a lockfile) Nx decides.
   const setFiles = selection.deviceSetFiles ?? [];
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
@@ -498,7 +498,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     changed,
     dropped,
     reached,
-    inputs: changedInputs(reasons),
+    inputs: reasonFiles(reasons),
   };
   return { selection, primary: policy };
 };

@@ -6,10 +6,14 @@
 //   - a producer whose outputs are all committed objects (`build/*.dko.json`) passes the walk on when one of them differs from the base
 //     beyond provenance (`differs`), else ends it: with `objects-check` green, an unchanged object means the edit is invisible to the device;
 //   - any other producer (a pack, a CLI, a daemon) passes it on when one of its own reasons is live, or one of its producers is;
-//   - a changed file is live unless it selects nothing (`ignored`: provenance-only objects, files that feed only unchanged objects);
+//   - a changed file is live unless it selects nothing (`ignored`: provenance-only objects, files that feed only unchanged objects); the
+//     ignore applies to producer tasks only, the ones the walk passes through: a task without outputs (a test half) that lists the file
+//     as an input of its own keeps it;
 //   - a project.json change is live for a task of tests when it is not metadata-only, and for any other task when it changes more than
 //     the test records; a deleted project.json is never live (its tasks are gone; a task still naming it fails the graph);
 //   - any other reason (a lockfile moving the ecosystem, external dependencies) is live.
+
+import { readFileSync } from 'node:fs';
 
 export const COMMITTED_OBJECT = /\/build\/[^/]+\.dko\.json$/;
 
@@ -19,12 +23,23 @@ export const explainedTasks = (explain) => [
   ...Object.keys(explain.upstream ?? {}),
 ];
 
+/** The parsed explain file at `file`. `{}` when Nx wrote none (ENOENT: nothing is affected); an unreadable or malformed file throws,
+ * it must not read as "nothing reached". */
+export const readExplain = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return {};
+    throw new Error(`cannot read the explain file ${file} of nx affected: ${error.message}`);
+  }
+};
+
 /** task id -> reasons, over `affected` and `upstream`. */
 export const reasonsOf = (explain) => new Map(Object.entries({ ...explain.upstream, ...explain.affected }));
 
-/** The files Nx names as an input change of some task. */
-export const changedInputs = (reasons) =>
-  new Set([...reasons.values()].flatMap((rs) => rs.filter((r) => r.kind === 'input-file').map((r) => r.file)));
+/** The changed files Nx names as the reason of some task: an input file, a project.json, a lockfile (every reason but `dependent-output`). */
+export const reasonFiles = (reasons) =>
+  new Set([...reasons.values()].flatMap((rs) => rs.filter((r) => r.file).map((r) => r.file)));
 
 // The declared outputs of task `id` as repository paths, or undefined for a task that produces no artifact (a test task, a check).
 const outputsOf = (id, byName) => {
@@ -87,7 +102,7 @@ export const reachedTasks = (reasons, projects, { differs, ignored, configChange
   };
   const live = (id, r) => {
     if (r.kind === 'dependent-output') return passes(r.producer);
-    if (r.kind === 'input-file') return !ignored.has(r.file);
+    if (r.kind === 'input-file') return !(ignored.has(r.file) && outputsOf(id, byName));
     if (r.kind === 'deleted-project-configuration') return false;
     // any other kind (a lockfile moving the ecosystem, external dependencies) can change what a build makes
     if (r.kind !== 'project-configuration') return true;
