@@ -11,7 +11,7 @@
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
@@ -549,7 +549,9 @@ const graphTaskIds = (root, calls) => {
 const runCatchUp = async (root, projects, { run, explain, recordDir }) => {
   const reaches = (commit) =>
     spawnSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], { cwd: root }).status === 0;
-  const picked = pickRecord(readRecords(recordDir ? dirname(recordDir) : resolve(root, 'out/runs/gate'), recordDir), { reaches });
+  const picked = pickRecord(readRecords(recordDir ? dirname(recordDir) : resolve(root, 'out/runs/gate'), recordDir), {
+    reaches,
+  });
   if (picked.error) {
     console.error(`test:subset: catch-up: ${picked.error}`);
     return 2;
