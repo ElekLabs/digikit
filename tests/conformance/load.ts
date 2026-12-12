@@ -10,6 +10,7 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { loadRuntimeModules, scanRuntimeModules as scanManifests, supportsDevice, type RuntimeModule } from './manifests.ts';
 
 import { expectModuleLoad } from './assert-load.ts';
+import { loadCard } from './load-card.ts';
 import { expectFxCase } from '../../services/fx/tests/contract/case.ts';
 import { expectMachineCase } from '../../services/machines/tests/contract/case.ts';
 
@@ -23,6 +24,9 @@ export const runtimeModules: readonly RuntimeModule[] = loadRuntimeModules(repoR
   ids: process.env.DIGI_CONFORMANCE_MODULES,
 });
 
+// The cell of the module that sets `[conformance] upload = true` (one module, both devices; a small CF-only pack) uploads it over USB. Every other cell starts on a card that
+// already holds the module, the debug module and the services, none selected: the install finds the same hashes and skips the upload, then selects, restarts and loads as
+// before. The upload costs 8 to 12 minutes of a cell, and the upload protocol does not depend on the module.
 // Each cell starts its own daemon. Sessions of a worker reuse one cached run dir (fast boot);
 // the store starts empty in every cell.
 export function conformanceSuite(device: Device): void {
@@ -39,15 +43,19 @@ export function conformanceSuite(device: Device): void {
     // Tools and LFO shape packs have no surface case: the load alone.
     const surfaceCase = module.type === 'machine' ? expectMachineCase : module.type === 'fx' ? expectFxCase : undefined;
     const surface = surfaceCase ? `${module.type} module` : 'module file';
-    const claim = surfaceCase
-      ? `loads ${module.id}, takes a parameter write and unloads it without runtime faults`
-      : `loads and registers ${module.id} through USB without runtime faults`;
+    const fromCard = !module.upload;
+    const claim = !fromCard
+      ? `uploads ${module.id} through USB, loads it and registers it without runtime faults`
+      : surfaceCase
+        ? `loads ${module.id} from the card, takes a parameter write and unloads it without runtime faults`
+        : `loads and registers ${module.id} from the card without runtime faults`;
     describe(`${surface} on ${device} ${FIRMWARE[device]}`, () => {
       test(claim, async () => {
         const artifact = moduleArtifact(device, module.id);
         const runtime = await runtimeRig(device, `${surface} ${module.id} ${claim}`, {
           lifecycle: 'fresh',
           image: { kind: 'daemon', patchSet: module.patchSet },
+          ...(fromCard ? { cards: { cardImage: loadCard(device, module.id) } } : {}),
           dsp: module.dsp ? 'link' : 'zero',
           safety: { policy: 'off' },
         }).runtime();
