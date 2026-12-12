@@ -41,6 +41,10 @@ export const DEVICE_SMOKE = { project: 'gate-device-smoke', target: 'device' };
 // FAN_OUT_LIMIT (device-owners.mjs): the most device test files one gate run selects before it asks for `--wide`. A shared input (a
 // toolchain pin, a build recipe) can select every device test; a run that wide is a decision, not an accident.
 
+// The tests among `tests` with a half `affected` reaches: a selected file whose halves Nx finds unaffected runs nothing.
+export const reachedTests = (tests, affected) =>
+  tests.filter((t) => t.targets.some((target) => affected.has(`${t.project}:${target}`)));
+
 // The fan-out decision: `{ count, limit, top }` when the selected device test files exceed `limit`, else undefined. `top` lists the
 // changed files that selected the most files, `[{ file, selects }]`, largest first (at most `shown`).
 export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
@@ -96,9 +100,12 @@ export const whyText = (t) =>
   ].join(', ');
 
 // The tasks of a selection by DSP mode, and how many start at once with the machine's core budget and slots.
-// Whether the fixed device smoke set joins: `affected` selects a device half, unless the change is confined to the gate's own selection
+// The halves of the smoke set that `affected` reaches: the smoke set runs those only.
+export const reachedSmokeHalves = (projects, affected) => smokeHalves(projects).filter((id) => affected.has(id));
+
+// Whether the fixed device smoke set joins: `affected` reaches one of its halves, unless the change is confined to the gate's own selection
 // files (selection-files.mjs), which no device run proves.
-export const smokeSelected = (changed, affected) => !confinedToSelection(changed) && deviceHalves(affected).length > 0;
+export const smokeSelected = (changed, reached) => !confinedToSelection(changed) && reached.length > 0;
 
 export const modeSummary = (tests, work = workCores()) => {
   const count = { sharc: 0, zero: 0 };
@@ -165,12 +172,12 @@ export const prebuildPairs = (taskIds, pairs, projects) => {
 
 // `pairs` with the device smoke set replaced by its halves: the smoke target only depends on them, so a run that excludes task dependencies
 // must name the halves itself.
-export const withSmokeHalves = (pairs, projects) => {
+export const withSmokeHalves = (pairs, halves) => {
   const out = [];
   const seen = new Set();
   for (const p of pairs) {
     const own = p.project === DEVICE_SMOKE.project && p.target === DEVICE_SMOKE.target;
-    for (const q of own ? smokeHalves(projects).map(splitId) : [p]) {
+    for (const q of own ? halves.map(splitId) : [p]) {
       const id = `${q.project}:${q.target}`;
       if (!seen.has(id)) out.push(q);
       seen.add(id);
@@ -202,7 +209,15 @@ export const projectsWithTarget = (tasks, target) =>
 // The tasks `nx affected` selects for the device, smoke and pin targets against `base`: the question `mise run test:plan` asks, at the task
 // level (a task is affected when an input or a dependency's output changed), not the project level of `nx show projects --affected`,
 // which misses gate-smoke and gate-pins when only a dependency such as the daemons changed. Cached per base.
+// `--explain` reports the affected tasks without running any: the requested aggregates are under `affected`, their per-file device halves
+// under `upstream`.
+export const DEVICE_AFFECTED_TARGETS = 'test-device,test-conformance,smoke,pins';
 const affectedCache = new Map();
+// The task ids of an `nx affected --explain` file: the requested tasks and their affected dependencies (the device halves).
+export const explainedTasks = (explain) => [
+  ...Object.keys(explain.affected ?? {}),
+  ...Object.keys(explain.upstream ?? {}),
+];
 export const affectedTasks = (base) => {
   if (affectedCache.has(base)) return affectedCache.get(base);
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -218,8 +233,8 @@ export const affectedTasks = (base) => {
       `--base=${base}`,
       ...(process.env.DIGI_GATE_HEAD ? [`--head=${process.env.DIGI_GATE_HEAD}`] : []),
       '-t',
-      'test-device,test-conformance,smoke,pins',
-      `--graph=${file}`,
+      DEVICE_AFFECTED_TARGETS,
+      `--explain=${file}`,
     ],
     { cwd: root, encoding: 'utf8' },
   );
@@ -231,9 +246,9 @@ export const affectedTasks = (base) => {
   }
   let tasks = [];
   try {
-    tasks = Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {});
+    tasks = explainedTasks(JSON.parse(readFileSync(file, 'utf8')));
   } catch {
-    /* Nx writes no graph when nothing is affected. */
+    /* Nx writes no file when nothing is affected. */
   }
   affectedCache.set(base, new Set(tasks));
   return affectedCache.get(base);
@@ -359,17 +374,20 @@ export const selectedPairs = (projects, selection, { base, gate = false, affecte
   const { tests, deviceFiles } = selection;
   // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
   const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'origin/main');
-  // The device smoke set runs whenever `affected` selects a device half.
-  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set whatever `affected` says.
+  // The device smoke set runs the halves `affected` reaches, when it reaches one.
+  const reached = reachedSmokeHalves(projects, affected);
+  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set.
   const hubSmoke = (selection.hubs ?? []).length > 0 && !selection.confined;
   // An edit of device patch sets alone (every other changed file is a selection file or documentation) selects the smoke halves by the same
   // sets rule as other halves; with any other change `affected` decides.
   const setFiles = selection.deviceSetFiles ?? [];
   const others = selection.changed.filter((f) => !setFiles.includes(f));
   const bySets = setFiles.length > 0 && (!others.length || confinedToSelection(others));
-  const smokeBySets = bySets && halvesOfSets(smokeHalves(projects), selection.deviceSets ?? {}, projects).length > 0;
+  const smokeBySets = bySets && halvesOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
   const smoke =
-    base && (hubSmoke || (bySets ? smokeBySets : smokeSelected(selection.changed, affected))) ? [DEVICE_SMOKE] : [];
+    base && reached.length && (hubSmoke || (bySets ? smokeBySets : smokeSelected(selection.changed, reached)))
+      ? [DEVICE_SMOKE]
+      : [];
   // Why the smoke set joined, for selection.json: the hub files, or `affected` selecting a device half.
   const smokeWhy = hubSmoke
     ? selection.hubs.map((h) => ({ rule: 'smoke', file: h.file, detail: 'hub' }))
@@ -390,7 +408,7 @@ export const selectedPairs = (projects, selection, { base, gate = false, affecte
       ].map((p) => [`${p.project}:${p.target}`, p]),
     ).values(),
   ];
-  return { pairs, fixed, smoke, smokeWhy, conformance, deviceHalves: deviceHalvesOf };
+  return { pairs, fixed, smoke, smokeHalves: reached, smokeWhy, conformance, deviceHalves: deviceHalvesOf };
 };
 
 // The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
@@ -546,8 +564,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     process.exit(2);
   }
-  // The fan-out guard runs before anything slow (`affected`, the Nx targets): `--guard` stops after it.
-  const wideRun = base && !wide ? fanOut(tests) : undefined;
+  // The fan-out guard counts the device test files `affected` reaches, so it runs after `affected` and before the Nx targets:
+  // `--guard` stops after it.
+  const affected = base ? affectedTasks(base) : new Set();
+  const wideRun = base && !wide ? fanOut(reachedTests(tests, affected)) : undefined;
   if (wideRun) {
     console.error(
       `test:subset: ${wideRun.count} device test files selected (limit ${wideRun.limit}). Changed files that select the most:\n` +
@@ -557,7 +577,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (run || guardOnly) process.exit(2);
   }
   if (guardOnly) process.exit(0);
-  const affected = base ? affectedTasks(base) : new Set();
   const picked = selectedPairs(projects, selection, { base, gate, affected });
   const { fixed, smoke, conformance } = picked;
   const pairs = limit ? picked.pairs.filter((p) => p.project !== DEVICE_SMOKE.project).slice(0, limit) : picked.pairs;
@@ -616,11 +635,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (base)
     console.log(
       smoke.length
-        ? `  ${DEVICE_SMOKE.project}: ${DEVICE_SMOKE.target} (${smokeHalves(projects).length} halves)`
+        ? `  ${DEVICE_SMOKE.project}: ${DEVICE_SMOKE.target} (${picked.smokeHalves.length} halves)`
         : `  ${DEVICE_SMOKE.project}: not selected (${selection.confined ? 'only gate selection files and documentation changed' : 'no device input changed'})`,
     );
   const skipped = base
-    ? skippedHalves(affected, pairs, smokeHalves(projects), {
+    ? skippedHalves(affected, pairs, picked.smokeHalves, {
         tests: selection.tests,
         confined: selection.confined,
         primary: primary?.primary,
@@ -642,8 +661,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           meta: runMeta(root, { base, level, wide, allDevices }),
           selection,
           picked,
-          ran: ranHalves(pairs, smokeHalves(projects)),
-          smokeHalves: smokeHalves(projects),
+          ran: ranHalves(pairs, picked.smokeHalves),
+          smokeHalves: picked.smokeHalves,
           skipped,
           rotation: primary?.rotation,
         }),
@@ -691,14 +710,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
       rmSync(file, { force: true });
     });
-    const deps = prebuildPairs(ids, [...pairs, ...withSmokeHalves(pairs, projects)], projects);
+    const deps = prebuildPairs(ids, [...pairs, ...withSmokeHalves(pairs, picked.smokeHalves)], projects);
     calls = invocations(deps, projects);
     console.log(`test:subset: prebuild: ${deps.length} dependency tasks of the selection in ${calls.length} Nx runs`);
     if (!deps.length) process.exit(0);
   } else {
     // The selection `calls` must run, and nothing else: the task list of the calls (dependencies excluded) is compared with it before
     // any device work starts (a shared target name matching an unselected project would run its tests too).
-    const ran = excludeDeps ? withSmokeHalves(pairs, projects) : pairs;
+    const ran = withSmokeHalves(pairs, picked.smokeHalves);
     const own = invocations(ran, projects);
     if (run) {
       const ids = [];
