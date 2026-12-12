@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { DkError, DkSession, fileHashHex, poolHash } from '@digi/dk-session';
 import type { Prepared } from '@digi/dk-session/dksample';
 import { openSamples, type SamplesOptions } from '@digi/dk-session/samples';
-import { test } from 'vitest';
+import { afterEach, beforeEach, test, vi } from 'vitest';
 import { FakeDrive, hashOf } from './support/fakedrive.ts';
 
 const sha = fileHashHex;
@@ -75,6 +75,14 @@ const prepared = (name: string, n: number, salt?: number): Prepared => {
   stored.set(b);
   return { name, bytes: b, stored, kind: 'converted' } as Prepared;
 };
+
+// DkSession ends a request by `Date.now()` against its 50 ms deadline. The clock stands still here (only Date is faked), so a slow host cannot pass the deadline; the fake drive answers or returns null at once, so nothing waits on the clock.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** One session that serves both backends and records which side was used. */
 const session = ({ store = new FakeStore() } = {}) => {
