@@ -10,7 +10,11 @@ import { splitlines, violation } from './violation.mjs';
 // Files that may name any module: documentation, agent notes and the fixtures.
 const SC_ALLOWED_PREFIXES = ['docs/', '.agents/', 'tests/fixtures/modules/'];
 // The device-literal and fixed-wait baselines list file paths, among them module directories.
-const SC_PATH_LISTS = ['tools/nx/device-literals.baseline.json', 'tools/nx/fixed-waits.baseline.json'];
+const SC_PATH_LISTS = [
+  'tools/nx/device-literals.baseline.json',
+  'tools/nx/fixed-waits.baseline.json',
+  'tools/nx/test-names.baseline.json',
+];
 // Generated lockfiles list every workspace package by path (generated file).
 const SC_GENERATED = ['pnpm-lock.yaml'];
 // Runtime integration acceptance uses shipped modules as fixtures. Only this test and the runtimeAcceptance metadata may name them; runtime implementation may not.
