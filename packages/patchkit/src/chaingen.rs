@@ -39,14 +39,17 @@ pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
     Ok(files)
 }
 
-/// The route constants of `sdk/sdk.toml` (`DK_ROUTE_*`) are the mask bits of `dkchain::Route`. The SDK lists the routes it exposes: `Track` is
+/// The route constants of `sdk/decl/` (`DK_ROUTE_*`) are the mask bits of `dkchain::Route`. The SDK lists the routes it exposes: `Track` is
 /// not exposed yet, and when it is, its constant must equal its bit too.
 fn check_route_constants(root: &Path) -> Result<()> {
-    let path = root.join(crate::sdkgen::SOURCE);
-    let text = std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
-    let doc: toml::Table = toml::from_str(&text).map_err(|e| err!("{}: {e}", path.display()))?;
+    let mut files = vec![];
+    toml_files(&root.join(crate::sdkgen::SOURCE), &mut files)?;
     let mut found = vec![];
-    collect(&toml::Value::Table(doc), &mut found);
+    for path in files {
+        let text = std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
+        let doc: toml::Table = toml::from_str(&text).map_err(|e| err!("{}: {e}", path.display()))?;
+        collect(&toml::Value::Table(doc), &mut found);
+    }
     for route in Route::ALL {
         let name = format!("DK_ROUTE_{}", route.name().to_uppercase());
         match found.iter().find(|(n, _)| *n == name) {
@@ -61,6 +64,19 @@ fn check_route_constants(root: &Path) -> Result<()> {
                 return Err(err!("{}: {name} is missing", crate::sdkgen::SOURCE));
             }
             _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn toml_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<()> {
+    let entries = std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
+    for entry in entries {
+        let path = entry.map_err(|e| err!("{}: {e}", dir.display()))?.path();
+        if path.is_dir() {
+            toml_files(&path, out)?;
+        } else if path.extension().is_some_and(|x| x == "toml") {
+            out.push(path);
         }
     }
     Ok(())
