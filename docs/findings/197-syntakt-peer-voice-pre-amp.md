@@ -43,6 +43,22 @@ Peer PC samples (`cf.profile {core: "peer"}`), one 450 ms note on track 3 with S
 
 `cf.peer.fn.machine_render` (0x40004324) and `cf.peer.site.machine_render_operand` (0x40000a36) are declared in `ports/fw/peer.toml` with the rule kind `cf_peer_words` (a masked signature over the peer program, `tools/patchkit/port_resolve.py`; unit tests `tests/patchkit/test_port_peer_words.py`). The resolver writes `space = "peer"` on such an anchor, and `patchkit apply` reads it from the peer program: `Space` in `packages/patchkit/src/port.rs`, `Mem::read_anchor` and `apply/peer_image.rs` (the `cf2` section at `[container] cf2_base` of the device file; the container records destination 0 for it), `AnchorView` likewise. A patch op, a hook or a write that names a peer anchor is refused (`main_space`). core/peer-audio takes both addresses from the anchors (`[object.externs]` of its module.toml), the only literals left in `entry.s` are the image, entry and stack of the stock program.
 
+## Stock drive
+
+Em's decision: digikit voices on the Syntakt keep the device's stock drive colouring; overriding it is a follow-up (below). The device file declares it as `[capabilities] stock_drive = "stock"` (devices/syntakt.toml; the other devices have no such key, which reads as `none`). The voice-path test chooses its harmonic expectation from that capability.
+
+- **[D]** The stage is the stock gain stage `FUN_4000112c` (call operand `0x40000a48` in the audio interrupt). Besides the level-dependent gain above it is a soft saturator: its transfer curve has a gain of about 2.5 near zero and a ceiling of about 0.3 of full scale. A sine through it gets odd harmonics.
+- **[D]** At the record level the host writes (`0x7f00`, `record_level` of `[adapter.peer_audio]`), one run of the fixture sine (`test/sine`, note 60) measured peak -18.5 dBFS and h2..h6 = -61.9, -17.2, -70.9, -29.2, -77.1 dB re the fundamental (the even harmonics are far below -30 dB). `services/machines/tests/voice/voice-path.device.test.ts` pins these two values with a band of +-2 dB (case "the stock drive colours the fixture sine with odd harmonics").
+- **[O]** The stage knock-out table (which stage between the machine stage and the DMA colours the lane), the lane captures and the level table (record levels `0x7f00`, `0x5a00`, `0x3400` against peak, h3 and h5) were measured by the saturation probe (a capture patch of the peer entry, not in the tree); their numbers are not recorded here. Re-run the probe and add them before the follow-up is designed.
+
+### Follow-up (not built)
+
+The plan that would hold this (docs/plans/signal-chain-model.md) is not on this branch (lane `lfo-shapes`, branch `feat/signal-chain-model`); until it lands the design stays here.
+
+- `dk_machine_set_tone(m, DK_TONE_CLEAN)`: a machine asks to skip the stock drive. On a device with `stock_drive` the peer host needs a hook around the call at `0x40000a48` (replace the call target for the tracks that asked for clean). Estimate: about half a day.
+- `dk_machine_param_set_role(p, DK_ROLE_DRIVE)`: a parameter of the machine sets the record level word (`PeerRecord.level`) instead of the fixed `0x7f00`, so the author chooses the drive.
+- Owner: the machines service (it holds the machine descriptors); the peer host reads the choice per track. Both calls are capability-gated (`stock_drive`), additive SDK calls with their own `since`; on a device without the capability they are accepted and have no effect.
+
 ## Open
 
 - `FUN_40002320` (the pair stage, state at 0x800088a0) and the exact mapping of the level word through `FUN_4000112c` (the table at 0x800081b0, the crossfade for words up to 0x7ff) are not decoded further; the measured gain at the knob top is -8.3 dB **[O]**.
