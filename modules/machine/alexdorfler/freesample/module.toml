@@ -6,7 +6,7 @@ category = "machines"
 type = "machine"
 author = "alexdorfler"
 status = "experimental"
-summary = "A groovebox sampler voice: pool samples with start, reverse, loop and tune, plus GRIT for an early-sampler colour."
+summary = "The sample part of a classic groovebox: pool samples with its PITCH table, START POINT, REVERSE and GLIDE, in the original ranges."
 dynamic = true
 ports = ["dt2-1.17", "dn2-1.12"]
 requires = []
@@ -26,7 +26,7 @@ id = "freesample"
 [uses.dt2]
 "machines.param_rows" = 5
 "machines.page_rows" = 0
-"core.arena" = 540
+"core.arena" = 684
 "machines.voice_cost" = 439
 
 [uses.dn2]

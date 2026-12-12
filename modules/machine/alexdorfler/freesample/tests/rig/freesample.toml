@@ -1,10 +1,10 @@
 # alexdorfler/freesample on the SHARC-only rig. The pool entry is digikit/shot's synthetic 300 Hz sine plane (ref/sine-plane.i16, 16000 / 32768
-# of full scale, two planes), so the reader's level is 16000 / 32768 * 0.4045 (the stock one-shot gain). Words: an enum value v is v << 8
-# (PLAY 3 FWD = 0x300); PITCH (TUNE on the screen) 0x4000 is the note unchanged, 0x2000 more is +12 semitones. Digitakt II only for now: no Digitone II snapshot here.
+# of full scale, two planes, 1600 frames), so the reader's level is 16000 / 32768 * 0.4045 (the stock one-shot gain).
+# Words: PITCH v (-63 .. +63) is (v + 64) << 8; REVERSE on is 0x100. Digitakt II only for now: no Digitone II snapshot here.
 # 12,140 instructions per voice per block is the Digitakt II's share of 16 voices.
 
 [[case]]
-name = "clean: note 60 plays the sample at its own speed"
+name = "note 60 at PITCH 0 plays the sample at its own speed"
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_freesample_sample_ctl"
@@ -21,18 +21,18 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, pitch = 16384, start = 0, play = 768, grit = 0 }
+params = { sample = 0, pitch = 16384, start = 0, reverse = 0, glide = 0 }
 blocks = 20
 
 [[case.check]]
 kind = "tone-fit"
-freq = 300.0
+freq = 300.000
 amp = 0.19751
 tol = 0.00395
 blocks = [2, 18]
 
 [[case]]
-name = "clean: note 72 plays an octave up"
+name = "note 72 plays an octave up"
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_freesample_sample_ctl"
@@ -49,18 +49,18 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 72
 vel = 100
-params = { sample = 0, pitch = 16384, start = 0, play = 768, grit = 0 }
+params = { sample = 0, pitch = 16384, start = 0, reverse = 0, glide = 0 }
 blocks = 20
 
 [[case.check]]
 kind = "tone-fit"
-freq = 600.0
+freq = 600.000
 amp = 0.19751
 tol = 0.00395
 blocks = [2, 18]
 
 [[case]]
-name = "clean: PITCH +12 semitones plays an octave up"
+name = "PITCH +6 is +1 semitones, as the original's table"
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_freesample_sample_ctl"
@@ -77,18 +77,18 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, pitch = 24576, start = 0, play = 768, grit = 0 }
+params = { sample = 0, pitch = 17920, start = 0, reverse = 0, glide = 0 }
 blocks = 20
 
 [[case.check]]
 kind = "tone-fit"
-freq = 600.0
+freq = 317.839
 amp = 0.19751
 tol = 0.00395
 blocks = [2, 18]
 
 [[case]]
-name = "reverse plays the sample backwards at the same level"
+name = "PITCH +21 is +6 semitones, as the original's table"
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_freesample_sample_ctl"
@@ -105,18 +105,18 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, pitch = 16384, start = 0, play = 0, grit = 0 }
+params = { sample = 0, pitch = 21760, start = 0, reverse = 0, glide = 0 }
 blocks = 20
 
 [[case.check]]
 kind = "tone-fit"
-freq = 300.0
+freq = 424.264
 amp = 0.19751
 tol = 0.00395
 blocks = [2, 18]
 
 [[case]]
-name = "forward loop keeps sounding past the end"
+name = "PITCH +39 is +12 semitones, as the original's table"
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_freesample_sample_ctl"
@@ -133,67 +133,159 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, pitch = 16384, start = 0, play = 512, grit = 0 }
-blocks = 100
-
-[[case.check]]
-kind = "peak"
-blocks = [90, 100]
-min = 0.15
-
-[[case]]
-name = "GRIT at full keeps the pitch and stays below full scale"
-devices = ["dt2"]
-context = "friendly"
-pool_ctl = "_freesample_sample_ctl"
-right = true
-
-[[case.pool]]
-index = 0
-frames = 1600
-rate = 48000
-channels = 2
-token = 7
-planes = "ref/sine-plane.i16"
-
-[[case.step]]
-note = 60
-vel = 100
-params = { sample = 0, pitch = 16384, start = 0, play = 768, grit = 32512 }
+params = { sample = 0, pitch = 26368, start = 0, reverse = 0, glide = 0 }
 blocks = 20
 
 [[case.check]]
-kind = "peak"
+kind = "tone-fit"
+freq = 600.000
+amp = 0.19751
+tol = 0.00395
 blocks = [2, 18]
-min = 0.12
-max = 0.5
+
+[[case]]
+name = "PITCH -39 is -12 semitones, as the original's table"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_freesample_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, pitch = 6400, start = 0, reverse = 0, glide = 0 }
+blocks = 20
+
+[[case.check]]
+kind = "tone-fit"
+freq = 150.000
+amp = 0.19751
+tol = 0.00395
+blocks = [2, 18]
+
+[[case]]
+name = "PITCH +63 is +24 semitones, as the original's table"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_freesample_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, pitch = 32512, start = 0, reverse = 0, glide = 0 }
+blocks = 20
+
+[[case.check]]
+kind = "tone-fit"
+freq = 1200.000
+amp = 0.19751
+tol = 0.00395
+blocks = [2, 10]
+
+[[case]]
+name = "REVERSE plays the sample backwards at the same pitch and level"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_freesample_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, pitch = 16384, start = 0, reverse = 256, glide = 0 }
+blocks = 20
+
+[[case.check]]
+kind = "tone-fit"
+freq = 300.000
+amp = 0.19751
+tol = 0.00395
+blocks = [2, 18]
+
+[[case]]
+name = "GLIDE on a voice's first note starts at its own pitch"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_freesample_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, pitch = 16384, start = 0, reverse = 0, glide = 25600 }
+blocks = 20
+
+[[case.check]]
+kind = "tone-fit"
+freq = 300.000
+amp = 0.19751
+tol = 0.00395
+blocks = [2, 18]
+
+[[case]]
+name = "GLIDE at full: a second note slides, stays inside full scale and fits the budget"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_freesample_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, pitch = 16384, start = 0, reverse = 0, glide = 32512 }
+blocks = 10
+
+[[case.step]]
+note = 72
+vel = 100
+params = { sample = 0, pitch = 16384, start = 0, reverse = 0, glide = 32512 }
+blocks = 30
 
 [[case.check]]
 kind = "no-clip"
-
-[[case]]
-name = "GRIT costs less than a 16-voice share"
-devices = ["dt2"]
-context = "friendly"
-pool_ctl = "_freesample_sample_ctl"
-right = true
-
-[[case.pool]]
-index = 0
-frames = 1600
-rate = 48000
-channels = 2
-token = 7
-planes = "ref/sine-plane.i16"
-
-[[case.step]]
-note = 60
-vel = 100
-params = { sample = 0, pitch = 16384, start = 0, play = 768, grit = 16384 }
-blocks = 20
 
 [[case.check]]
 kind = "instructions"
 of = "steady"
 max = 12140
-

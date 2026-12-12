@@ -1,15 +1,16 @@
-// alexdorfler/freesample: a groovebox sampler voice. It plays an entry of the module's sample pool in stereo with a start point, four play
-// modes and a tune, then GRIT colours it like an early sampler. The pool, the admission and epoch checks and the stereo reader are those of
-// digikit/shot (modules/machine/digikit/shot/src/voice/dsp/shot.s, same licence): see that file for the pool protocol. What differs:
-//   - no END: a sample plays from START to its end (FWD), from its end down to START (REV), or loops START .. end (the .L modes);
-//   - GRIT after the level ramp (see the block after the gain call);
-//   - the words are those of src/freesample.h: SMP, TUNE, START, PLAY, GRIT.
-// R4 = the state, R8 = the dk_voice_in, R12 = the parameter words. TUNE 64 (0x4000) plays the note unchanged, each unit is 3/8 semitone;
-// MIDI note 60 plays the sample at its own speed.
+// alexdorfler/freesample: the sample part of a classic groovebox. It plays an entry of the module's sample pool in stereo with the original's
+// controls and ranges: PITCH -63 .. +63 on its table, START POINT, REVERSE and GLIDE; LEVEL is the track's LEV. The pool, the admission and
+// epoch checks and the stereo reader are those of digikit/shot (modules/machine/digikit/shot/src/voice/dsp/shot.s, same licence): see that
+// file for the pool protocol. A sample plays once from START POINT to its end (forward), or from its end down to START POINT (REVERSE).
+// R4 = the state, R8 = the dk_voice_in, R12 = the parameter words (src/freesample.h). MIDI note 60 at PITCH 0 plays the sample at its own speed.
+// PITCH v: semitones = sign(v) (min(|v|, 6) / 6 + max(min(|v|, 39) - 6, 0) / 3 + max(|v| - 39, 0) / 2): +6 one semitone, +39 one octave,
+// +63 two octaves, linear between the table's steps.
+// GLIDE g (0 .. 1): a new note starts at the last note's pitch; the offset falls by 1 - 1 / (1500 T) a block, T = 8 ms + 0.5 s g^2.
 //
-// State per voice (22 words, all cleared at note-on): 0 .. 5 the cursor of the kernel (start, end, index, fraction, rate, done), 6 the epoch,
-// 7 base_l, 8 base_r, 9 and 10 the gain pair, 11 the source rate in Hz, 12 the pool index, 13 the play mode, 14 the adapter's return address,
-// 15 the frame count, 16 out, 17 out_r, 18 the GRIT hold phase, 19 and 20 the held left and right values, 21 the parameter words' address.
+// State per voice (24 words; the first 22 are cleared at note-on): 0 .. 5 the cursor of the kernel (start, end, index, fraction, rate, done),
+// 6 the epoch, 7 base_l, 8 base_r, 9 and 10 the gain pair, 11 the source rate in Hz, 12 the pool index, 13 the play mode, 14 the adapter's
+// return address, 15 the frame count, 16 out, 17 out_r, 18 the glide offset (pitch word units), 19 .. 21 unused; 22 the last note's pitch word
+// and 23 its valid flag, kept over note-ons for GLIDE.
 
 #include "dk_machine.inc"
 #include "dsp/contract/call.inc"
@@ -41,16 +42,16 @@
 #define FSMP_ST_FRAMES 15
 #define FSMP_ST_OUT_L 16
 #define FSMP_ST_OUT_R 17
-#define FSMP_ST_PHASE 18
-#define FSMP_ST_HOLD_L 19
-#define FSMP_ST_HOLD_R 20
-#define FSMP_ST_PARAMS 21
-#define FSMP_ST_WORDS 22
+#define FSMP_ST_GLIDE 18
+#define FSMP_ST_LAST 22
+#define FSMP_ST_LAST_OK 23
+#define FSMP_ST_WORDS 24
 // Byte offsets of the state words that the kernels take as pointers (4 bytes for each word).
 #define FSMP_ST_BASE_L_BYTES 28
 #define FSMP_ST_GAIN_START_BYTES 36
 #define FSMP_ST_OUT_L_BYTES 64
-#define FSMP_ST_BYTES 88
+#define FSMP_ST_BYTES 96
+#define FSMP_ST_CLEAR 88
 
 // Start and end frame, frames in R0: R2 = the START frame (0 .. frames), R3 = the end, always the last frame boundary.
 // Clobbers R1, R9, F2, F11. The mapping is frames * word / 32512 (0x38010204 = 1 / 32512).
@@ -90,22 +91,69 @@ _freesample_render:
     I4 = R12;                             // the parameter words
     NOP; NOP; NOP;
     R0 = I13;
-    DM(FSMP_ST_RET, I3) = R0;
-    DM(FSMP_ST_PARAMS, I3) = R12;         // the parameter words, for GRIT after the kernel calls             // the adapter's return address (the kernel call may use I12; I13 is kept here in any case)
-    // the cursor rate: srcrate / 48000 * 2^x, x = ((pitch / 256 - 60) + (PITCH - 0x4000) * 3 / 2048) / 12 in 2^-8 .. 2^8
+    DM(FSMP_ST_RET, I3) = R0;             // the adapter's return address (the kernel call may use I12; I13 is kept here in any case)
+    // GLIDE: the offset to the new note falls by 1 - 1 / (1500 T) a block, T = 8 ms + 0.5 s g^2; GLIDE 0 drops it
+    R0 = DM(FSMP_P_GLIDE, I4);
+    F0 = FLOAT R0;
+    R1 = 0x38010204;                      // 1 / 32512
+    F0 = F0 * F1;                         // g
+    F3 = F0 * F0;
+    R1 = 0x3f000000;                      // 0.5
+    F3 = F3 * F1;
+    R1 = 0x3c03126f;                      // 0.008
+    F3 = F3 + F1;
+    R1 = 0x44bb8000;                      // 1500.0
+    F3 = F3 * F1;
+    R5 = 0x40000000;                      // 2.0
+    DK_RECIP(F4, F3, F5, F6);
+    R1 = 0x3f800000;                      // 1.0
+    F4 = F1 - F4;
+    R1 = 0;
+    F4 = MAX(F4, F1);
+    R2 = DM(FSMP_ST_GLIDE, I3);
+    F2 = F2 * F4;
+    COMP(F0, F1);
+    IF EQ F2 = PASS F1;
+    DM(FSMP_ST_GLIDE, I3) = R2;
+    // the cursor rate: srcrate / 48000 * 2^x, x = (pitch / 256 - 60 + glide / 256 + PITCH semitones) / 12 in 2^-8 .. 2^8
     R0 = DM(DK_IN_W_PITCH, I2);
     F10 = FLOAT R0;
+    F10 = F10 + F2;
     R1 = 0x3b800000;                      // 1 / 256
     F10 = F10 * F1;
     R1 = 0x42700000;                      // 60.0
     F10 = F10 - F1;
-    R0 = DM(FSMP_P_TUNE, I4);            // PITCH
+    R0 = DM(FSMP_P_PITCH, I4);            // PITCH, the table above
     R1 = 0x4000;
     R0 = R0 - R1;
     F0 = FLOAT R0;
-    R1 = 0x3ac00000;                      // 3 / 2048
-    F0 = F0 * F1;
-    F10 = F10 + F0;
+    R1 = 0x3b800000;                      // 1 / 256
+    F0 = F0 * F1;                         // v
+    F5 = ABS F0;                          // a
+    R1 = 0x40c00000;                      // 6.0
+    F2 = MIN(F5, F1);
+    R1 = 0x3e2aaaab;                      // 1 / 6
+    F2 = F2 * F1;                         // min(a, 6) / 6
+    R1 = 0x421c0000;                      // 39.0
+    F3 = MIN(F5, F1);
+    R1 = 0x40c00000;                      // 6.0
+    F3 = F3 - F1;
+    R1 = 0;
+    F3 = MAX(F3, F1);
+    R1 = 0x3eaaaaab;                      // 1 / 3
+    F3 = F3 * F1;
+    F2 = F2 + F3;                         // + max(min(a, 39) - 6, 0) / 3
+    R1 = 0x421c0000;                      // 39.0
+    F3 = F5 - F1;
+    R1 = 0;
+    F3 = MAX(F3, F1);
+    R1 = 0x3f000000;                      // 0.5
+    F3 = F3 * F1;
+    F2 = F2 + F3;                         // + max(a - 39, 0) / 2
+    R1 = 0;
+    COMP(F0, F1);
+    IF LT F2 = -F2;
+    F10 = F10 + F2;
     R1 = 0x3daaaaab;                      // 1 / 12
     F10 = F10 * F1;
     R1 = 0x41000000;                      // 8.0
@@ -124,10 +172,10 @@ _freesample_render:
     R1 = 0x3f800000;                      // 1.0 (1 / 65536 frames per sample)
     F0 = MAX(F0, F1);
     R0 = FIX F0;
-    R3 = DM(FSMP_P_PLAY, I4);             // PLAY, read every block: a change of direction flips at the current cursor
-    R3 = LSHIFT R3 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD
-    R9 = 3;
-    R3 = MIN(R3, R9);
+    R9 = DM(FSMP_P_REV, I4);              // REVERSE, read every block: a change of direction flips at the current cursor
+    R3 = 3;                               // off: FWD (mode 3)
+    R9 = PASS R9;
+    IF NE R3 = R3 - R3;                   // on: REV (mode 0)
     DM(FSMP_ST_MODE, I3) = R3;
     R1 = 0;
     R2 = 1;
@@ -258,86 +306,6 @@ _freesample_render_unforced:
     MODIFY(I7, -1) (NW);                  // one word for DK_CALL's second store, as above
     DK_CALL(_dk_gain_ramp_stereo, _freesample_after_gain);
     MODIFY(I7, 1) (NW);
-    // GRIT, the colour of an early sampler, on both outputs after the level: a sample-and-hold at 48 kHz * 2^(-4 g) (down to 3 kHz), a
-    // quantiser of 2^(10 g - 15) steps (16 bits down to about 6) and a soft drive s / (1 + |s|) with s = (1 + 3 g) x, scaled so that a
-    // peak of 0.4 keeps its level. g = GRIT / 127; GRIT 0 leaves the block as the reader made it. The hold runs across blocks (state 18 .. 20).
-    R0 = DM(FSMP_ST_PARAMS, I3);
-    I4 = R0;
-    NOP; NOP; NOP;
-    R0 = DM(FSMP_P_GRIT, I4);
-    R0 = PASS R0;
-    IF LE JUMP _freesample_render_faded;
-    F0 = FLOAT R0;
-    R1 = 0x38010204;                      // 1 / 32512
-    F5 = F0 * F1;
-    R1 = 0x3f800000;
-    F5 = MIN(F5, F1);                     // g, 0 .. 1
-    R1 = 0xc0800000;                      // -4.0
-    F0 = F5 * F1;
-    CALL _dv_exp2;
-    F8 = PASS F0;                         // the hold rate, 1 .. 1/16
-    R1 = 0x41200000;                      // 10.0
-    F0 = F5 * F1;
-    R1 = 0x41700000;                      // 15.0
-    F0 = F0 - F1;
-    CALL _dv_exp2;
-    F9 = PASS F0;                         // the step q
-    R1 = 0x41200000;
-    F0 = F5 * F1;
-    R1 = 0x41700000;
-    F0 = F1 - F0;
-    CALL _dv_exp2;
-    F10 = PASS F0;                        // 1 / q
-    R1 = 0x40400000;                      // 3.0
-    F11 = F5 * F1;
-    R13 = 0x3f800000;                     // 1.0
-    F11 = F11 + F13;                      // the drive d
-    R14 = 0x40000000;                     // 2.0 for the reciprocal
-    R1 = 0x3ecccccd;                      // 0.4
-    F0 = F11 * F1;
-    F0 = F0 + F13;
-    DK_DIV(F12, F0, F11, F14, F1, F2);    // k = (1 + 0.4 d) / d
-    R15 = DM(FSMP_ST_PHASE, I3);
-    R6 = DM(FSMP_ST_HOLD_L, I3);
-    R7 = DM(FSMP_ST_HOLD_R, I3);
-    R0 = DM(FSMP_ST_OUT_L, I3);
-    I0 = R0;
-    R0 = DM(FSMP_ST_OUT_R, I3);
-    I4 = R0;
-    NOP; NOP; NOP;
-    LCNTR = DK_BLOCK, DO _freesample_grit_end UNTIL LCE;
-        F15 = F15 + F8;
-        R0 = DM(0, I0);
-        F0 = F0 * F10;
-        R0 = FIX F0;
-        F0 = FLOAT R0;
-        F0 = F0 * F9;
-        F0 = F0 * F11;
-        F1 = ABS F0;
-        F1 = F1 + F13;
-        DK_RECIP(F2, F1, F14, F3);
-        F0 = F0 * F2;
-        F4 = F0 * F12;                    // the new left value
-        R0 = DM(0, I4);
-        F0 = F0 * F10;
-        R0 = FIX F0;
-        F0 = FLOAT R0;
-        F0 = F0 * F9;
-        F0 = F0 * F11;
-        F1 = ABS F0;
-        F1 = F1 + F13;
-        DK_RECIP(F2, F1, F14, F3);
-        F0 = F0 * F2;
-        F5 = F0 * F12;                    // the new right value
-        COMP(F15, F13);
-        IF GE F6 = PASS F4;
-        IF GE F7 = PASS F5;
-        IF GE F15 = F15 - F13;
-        DM(I4, M6) = R7;
-_freesample_grit_end: DM(I0, M6) = R6;
-    DM(FSMP_ST_PHASE, I3) = R15;
-    DM(FSMP_ST_HOLD_L, I3) = R6;
-    DM(FSMP_ST_HOLD_R, I3) = R7;
 _freesample_render_faded:
     R0 = DM(FSMP_ST_DONE, I3);            // done: DK_DONE (1) or DK_OK (0)
     R1 = DK_STEREO;
@@ -376,8 +344,22 @@ _freesample_note_on:
     NOP; NOP; NOP;
     R0 = 1;
     DM(FSMP_ST_DONE, I3) = R0;            // done until the sample is bound and acquired
-    R0 = 0x3f800000;                      // GRIT: the phase starts at 1.0, so the first sample is held at once
-    DM(FSMP_ST_PHASE, I3) = R0;
+    // GLIDE: the offset from the last note (none on the voice's first note or with GLIDE at 0); the new pitch is the next note's start
+    R0 = DM(FSMP_P_GLIDE, I4);
+    R5 = DM(DK_IN_W_PITCH, I2);
+    F5 = FLOAT R5;
+    R2 = DM(FSMP_ST_LAST_OK, I3);
+    R3 = DM(FSMP_ST_LAST, I3);
+    F3 = F3 - F5;
+    R1 = 0;
+    COMP(R2, R1);
+    IF EQ R3 = PASS R1;
+    COMP(R0, R1);
+    IF EQ R3 = PASS R1;
+    DM(FSMP_ST_GLIDE, I3) = R3;
+    DM(FSMP_ST_LAST, I3) = R5;
+    R1 = 1;
+    DM(FSMP_ST_LAST_OK, I3) = R1;
     R0 = DM(FSMP_P_SMP, I4);              // SMP word: pool index << 8, or a modulated word anywhere in 0 .. 0x7f00
     R1 = 0;
     R0 = MAX(R0, R1);                     // a negative word selects slot 0
@@ -440,11 +422,9 @@ _freesample_note_picked:
     COMP(R2, R3);
     IF GE JUMP _freesample_note_release;       // empty: stay done
     DM(FSMP_ST_INDEX, I3) = R2;           // forward: the first frame is START
-    R0 = DM(FSMP_P_PLAY, I4);             // PLAY word
-    R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD
-    R1 = 1;
-    COMP(R0, R1);
-    IF GT JUMP _freesample_note_forward;
+    R0 = DM(FSMP_P_REV, I4);              // REVERSE word
+    R0 = PASS R0;
+    IF EQ JUMP _freesample_note_forward;
     R0 = R3 - 1;
     DM(FSMP_ST_INDEX, I3) = R0;           // reverse (REV, REV.L): the first frame is END - 1
 _freesample_note_forward:
@@ -480,6 +460,6 @@ _freesample_note_return:
 .VAR _freesample_desc2 = FSMP_P_COUNT;
 .VAR _freesample_desc3 = DK_MAX_VOICES;
 .VAR _freesample_desc4 = FSMP_ST_BYTES;
-.VAR _freesample_desc5 = FSMP_ST_BYTES;
+.VAR _freesample_desc5 = FSMP_ST_CLEAR;
 .VAR _freesample_desc6 = 3;
 .VAR _freesample_desc7 = 192;

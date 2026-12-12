@@ -1,16 +1,41 @@
 # Freesample
 
-A groovebox sampler voice for the Digitakt II: pick a pool sample, set its start, direction and pitch, and turn up GRIT for the colour of an
-early sampler. The stock FLTR, AMP and LFO pages work as on any track. No samples ship with it: load your own WAVs into its 16-slot pool.
+The sample part of a classic groovebox for the Digitakt II, with the original's controls and ranges, so a part's settings copy across 1:1.
+No samples ship with it: load your own WAVs into its 16-entry pool.
 
-| Knob | Name | What it does |
+## Page 1 (the normal SRC page)
+
+| Knob | Name | Range | What it does |
+| --- | --- | --- | --- |
+| A | TUNE | stock | The Digitakt II's own tune. |
+| B | SMP | 0–15 | Pool entry. Click it: the pool list opens; YES on an entry opens the file browser, YES on a file loads it and sets SMP. |
+| C | PTCH | 1–127 = −63…+63 | The original's PITCH table: ±6 one semitone, ±39 one octave, ±63 two octaves. |
+| D | — | stock | The firmware's sample slot (not used by this machine). |
+| E | STRT | 0–127 | START POINT over the whole sample. |
+| F | REV | OFF/ON | REVERSE: plays from the end down to START POINT. |
+| G | GLID | 0–127 | GLIDE: a new note starts at the last note's pitch and slides; 0 is none. |
+| H | LEV | stock | The part's LEVEL (0–127, the same numbers). |
+
+**Copying a value:** a bipolar original value v (−63…+63) is entered as v + 64. PITCH 0 is 64, +39 is 103, −12 is 52.
+
+## Page 2
+
+The pool entry as the sample slot shows it (dotted: empty), PITCH as the original shows it (−63…+63), the waveform with the START POINT mark,
+and STRT, REV, GLID along the bottom. A click on SMP opens the pool list here too.
+
+## The rest of the part on the Digitakt II's own pages
+
+| Original | Digitakt II | Note |
 | --- | --- | --- |
-| B | SMP | Pool slot 0 .. 15. Click it to open the slot list and load a file. |
-| C | TUNE | 64 is the note unchanged; 3/8 semitone per step (-24 .. +23.6). C4 plays the sample at its own speed. |
-| E | STRT | Start point, 0 .. 127 over the whole sample. |
-| F | PLAY | REV, REV.L, FWD.L, FWD. |
-| G | GRIT | 0 is clean; up lowers sample rate (to 3 kHz) and bits (to about 6) and adds a soft drive. |
-| H | LEV | The stock level. |
+| AMP EG decay | AMP: ATK 0, HOLD 0, DEC from EG TIME | Not measured yet: set by ear. |
+| AMP EG non-decay | AMP: HOLD to the note length, DEC from EG TIME | Not measured yet. |
+| PAN L63…R63 | AMP PAN −64…+63 | The same numbers. |
+| Filter, EG INT | FLTR page (MULTI-MODE) | Type by the morph: LP, BP, HP. |
+| Modulation (SPEED, DEPTH, TYPE, DEST, BPM SYNC) | LFO page | |
+| ROLL | Trig retrig (RTRG) | |
+| FX SELECT / FX SEND | Later: the FX modules on the send bus | |
 
-Modulation comes from the track LFOs: set the destination to TUNE, STRT, cutoff, volume or pan; BPM sync works as usual.
-The pool, slot list and reader follow digikit/shot.
+**Not part of this machine:** stretch and slice parts (they need the tempo, which a machine does not get), the audio-in part (a machine gets
+no audio input), and the per-sample settings of the original's sample mode (end and loop points). Load the edited WAV instead.
+
+Measured against the original: nothing yet. GLIDE's curve and the reverse start are from the manual's text.

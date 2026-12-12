@@ -23,11 +23,11 @@
               "slot": 4
             },
             {
-              "param": "play",
+              "param": "reverse",
               "slot": 5
             },
             {
-              "param": "grit",
+              "param": "glide",
               "slot": 6
             },
             {
@@ -67,9 +67,9 @@
         "default": 16384,
         "id": "pitch",
         "max": 32512,
-        "min": 0,
+        "min": 256,
         "name": "Pitch",
-        "short": "TUNE",
+        "short": "PTCH",
         "slot": 2,
         "template": 204
       },
@@ -84,22 +84,22 @@
         "template": 204
       },
       {
-        "default": 768,
-        "id": "play",
-        "max": 768,
+        "default": 0,
+        "id": "reverse",
+        "max": 256,
         "min": 0,
-        "name": "Play",
-        "short": "PLAY",
+        "name": "Reverse",
+        "short": "REV",
         "slot": 5,
-        "template": 203
+        "template": 50
       },
       {
         "default": 0,
-        "id": "grit",
+        "id": "glide",
         "max": 32512,
         "min": 0,
-        "name": "Grit",
-        "short": "GRIT",
+        "name": "Glide",
+        "short": "GLID",
         "slot": 6,
         "template": 204
       }
