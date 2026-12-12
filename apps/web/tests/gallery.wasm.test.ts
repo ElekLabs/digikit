@@ -2,7 +2,7 @@
 // Skips when the wasm, a stock image or the CLI is absent. The rest of the gallery's build step is gallery.test.ts.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { registry } from '@digi/devices/node';
 import { portIds } from '@digi/devices/ports';
