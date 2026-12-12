@@ -12,9 +12,10 @@ import {
   settingsMailbox,
   settingsRecord,
 } from '@digi/regression/runtime/project-kit.ts';
-import { ringEvents, ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
+import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { AMOUNTS, byte, DELAY_MS, ROUTE, SECTOR, SEND, settingsCase, suiteName } from './settings-support.ts';
 import { needPool } from '@digi/dk-session';
+import { pollUntil } from '@digi/test-support';
 
 /**
  * The settings store of the runtime on the firmware (docs/design/digikit-store.md "The settings record"; port of 6a5bb1ed:tools/patchkit/pk_digikit_settings.py).
@@ -144,11 +145,13 @@ for (const device of DEVICES) {
       const rt = await kit.load('blank', {});
       const { session } = rt;
       const ci = await cardInfo(session, kit.plan);
-      const watch = await ringWatch(rt, kit.plan);
       await settingsMailbox(session, kit.plan).put(ROUTE, byte(1));
-      const write = await watch.next('SETTINGS_WRITE');
-      expect(write.args[3], 'the write succeeded').toBe(0);
-      const w = await written();
+      // the runtime's small ring does not keep a successful SETTINGS_WRITE once the UI is up, so the wait is on the card: the write lands in emulated time
+      const w = await pollUntil(rt.clock, written, (sectors) => sectors.length > 0, {
+        withinMs: 10_000,
+        intervalMs: 100,
+        message: 'the first settings write reaches the card',
+      });
       const ci2 = await cardInfo(session, kit.plan);
       expect([ci.stateName, ci2.stateName, ci2.claims]).toEqual(['ours', 'ours', 0]);
       expect(w, 'copy A only: no header pair was claimed').toEqual([s.setA]);
