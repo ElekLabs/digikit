@@ -93,7 +93,7 @@ Runtime source (`runtime/core/**` and every `runtime/platform/*` module) is clas
 
 A change local to one owner runs that owner's device tests; a change to an input every device test reads runs the device tests of the changed behaviour plus the smoke set.
 
-**Device tests.** They are TypeScript (Vitest) and live with their subject: `modules/<kind>/<author>/<name>/tests/*.device.test.ts` in the owning module or nested test-only project (`core/runtime-tests` for runtime acceptance), registered in that project's `runtimeAcceptance` metadata, which `modules.mjs` reads. Only stock-firmware oracles (`tests/regression/dt2`, `tests/regression/scenarios`) and the shared harness stay in `tests/regression`; `tests/regression/runtime` holds only shared harness helpers. A device test runs with `dsp: 'link'` unless it says otherwise (`DEFAULT_DSP` in `packages/test-support/src/emulator/dsp-mode.ts`; `resolveDsp` in `packages/test-support/src/session.ts` decides): the link responder acknowledges the code channel and runs no DSP code, so DSP-part services load at about the cost of a ColdFire-only run. A test that needs audio, PCM, a word the DSP wrote or a machine or effect module's DSP path passes `dsp: 'sharc'` with the reason in a comment beside it (the session throws on `pcm.*`, `dsp.*` (`dsp.peek` and `dsp.peek_word` answer on `link`) and `audio.*` calls without it); a test whose subject is the absence of a DSP (a refusal, a ColdFire-only boot, a zero-mode fact) passes `dsp: 'zero'` with its reason beside it. The record's `dsp` field only sets the emulator core budget (`DIGI_EMU_DSP`); nothing checks it against the source. Tests that cut or tear the store (`upload-faults.device.test.ts`) run only with `DIGIKIT_TIER=full`: `DIGIKIT_TIER=full pnpm nx:pilot run core/runtime-transfer-tests:test-device--upload-faults`.
+**Device tests.** They are TypeScript (Vitest) and live with the owner of the behaviour ([Test names and locations](#test-names-and-locations)), registered in the owning project's `runtimeAcceptance` metadata, which `modules.mjs` reads. Only stock-firmware oracles (`tests/regression/dt2`, `tests/regression/scenarios`) and the shared harness stay in `tests/regression`; `tests/regression/runtime` holds only shared harness helpers. A device test runs with `dsp: 'link'` unless it says otherwise (`DEFAULT_DSP` in `packages/test-support/src/emulator/dsp-mode.ts`; `resolveDsp` in `packages/test-support/src/session.ts` decides): the link responder acknowledges the code channel and runs no DSP code, so DSP-part services load at about the cost of a ColdFire-only run. A test that needs audio, PCM, a word the DSP wrote or a machine or effect module's DSP path passes `dsp: 'sharc'` with the reason in a comment beside it (the session throws on `pcm.*`, `dsp.*` (`dsp.peek` and `dsp.peek_word` answer on `link`) and `audio.*` calls without it); a test whose subject is the absence of a DSP (a refusal, a ColdFire-only boot, a zero-mode fact) passes `dsp: 'zero'` with its reason beside it. The record's `dsp` field only sets the emulator core budget (`DIGI_EMU_DSP`); nothing checks it against the source. Tests that cut or tear the store (`upload-faults.device.test.ts`) run only with `DIGIKIT_TIER=full`: `DIGIKIT_TIER=full pnpm nx:pilot run core/runtime-transfer-tests:test-device--upload-faults`.
 
 Device tests share their steps through the harness helpers instead of local copies: `expectRuntimeReady`; `rt.ui` for panel inputs and the waits after them (`until: { event | state | drained | ms }`); `rt.listen()` and `events.until(kind, match, { withinMs })` for waits on the runtime log; `pollUntil` for polls; `captureNote`; `drainInputs`; `runtime/fixtures.ts`. Clocks, `poll` and the restart wait live once in `packages/dk-session/src/waits.ts`, `emu-clock.ts` and `DkSession.waitForBoot/waitForRestart` (a session built with `emulatedOptions` or `wb`'s `connectEmu` waits and probes in emulated time). Waits are in emulated time or on firmware state; wall time only guards against a hang ("Waiting on runtime events").
 
@@ -507,6 +507,42 @@ under `modules/` and `tests/conformance/`.
 
 The test directories and the device-test harness folders (`packages/test-support/src`) are in [docs/LAYOUT.md](LAYOUT.md#test-directories-and-harness).
 
+## Test names and locations
+
+**Location: the owner of the behaviour.** A test lives in `<owner>/tests/`. The owner is the code whose change should run the test: a service (`services/<name>`), a platform module (`runtime/platform/<name>`), a content module (`modules/<kind>/<author>/<name>`) or the runtime core. `runtime/core/tests/` keeps only runtime-core behaviour (boot, selection, diagnostics, capacity, providers). A service's or platform module's tests live with it: `runtime/core/tests/lfo` (tests `services/lfo`) and `runtime/core/tests/machines` (tests `services/machines`) are in the wrong place. The exceptions: the shared harness, stock-firmware oracles (`tests/regression`), fixtures (`tests/fixtures/modules`) and conformance (`tests/conformance`).
+
+**Folders: by feature, not by level.** `<owner>/tests/<feature>/` is one Nx project per feature; an owner with about five test files or fewer keeps a single `tests/` folder. No level folders (`tests/device/`): the level is in the file suffix. Rust unit tests stay beside their code.
+
+**File names: the behaviour, seen from outside.** `<behaviour>.<level>.test.ts`, the level one of: none (unit), `integration`, `wasm`, `hostc`, `rig`, `device`, `manual.device`, and `page` (a unit test on a DOM; it fits the set as a unit test and is allowed as is). `.pack` (`peer-voice-host.pack.test.ts`, needs a built pack) is an integration test and is renamed `.integration` when its owner moves. A device id is not in the name: a one-device fact says so in its record (`capabilities`, `devices`). No mechanism words (hook, cut), bug, phase or PR names, or vague nouns (`equiv`, `entry`, `misc`).
+
+| Good | Not |
+| --- | --- |
+| `lfo-shape-output.device.test.ts` (behaviour) | `equiv.device.test.ts`, `entry.device.test.ts` (vague nouns) |
+| `safe-mode.device.test.ts` | `frametype-hook.device.test.ts` (mechanism word) |
+| `sample-pool-dsp.rig.test.ts` | `sample-pool-dsp-dn2.rig.test.ts`, `machine-rows-dt2.device.test.ts` (device id) |
+
+**Case names.** `describe('<feature>')` and `it('<present-tense claim>')`, so a failure reads as a broken claim: "boot selection > picks the newest runtime on the card". Nx target names follow the file names.
+
+**Enforcement.** `node tools/nx/test-names.mjs` (a `lint` dependency, a gate command, no test) counts three violations against `tools/nx/test-names.baseline.json`: a suffix outside the set, a device id in a test file name (ids read from `devices/*.toml`), and an owner mismatch (a test project under `runtime/core/tests`, `services/<x>/tests` or `runtime/platform/<x>/tests` whose `implicitDependencies` name a service or platform module other than its tree and not the tree's own project). Any difference from the baseline fails, as in `device-literals`: a move or rename PR commits the smaller baseline (`--write`); `--report` lists the violations.
+
+**Move and rename PRs.** A PR that moves or renames tests changes no assertion, and an assertion (content) PR moves nothing: never mix the two in one commit. Procedure of a move PR:
+
+1. `mise run test:ledger` (before), on the base.
+2. Apply the moves and renames; write the map file.
+3. `mise run test:ledger -- --after`.
+4. `mise run test:ledger -- --diff --map FILE`: no error, and the printed counts match the PR. Commit the map in the PR; delete it after the merge.
+5. `node tools/nx/moved-lines.mjs --strict`.
+6. `mise run test:plans`, then diff against the base plans (`--diff OLD_DIR NEW_DIR`): the PR lists the expected selection differences (a moved test selected by its new owner).
+7. Commit the smaller `tools/nx/test-names.baseline.json` (`node tools/nx/test-names.mjs --write`).
+
+**Pins and renames.** A pin is keyed by its own name, not by the test file's name:
+
+- Rig fingerprints (`<owner>/tests/rig/fingerprint/<module>.<device>.<slug of the case name>.json`, `rigKey` in `packages/sharc-rig-kit/src/fingerprint.ts`): keyed by the slug of the case's title. Renaming the file or the folder orphans nothing as long as the `fingerprint/` folder moves with it; changing an `it` or `describe` title that feeds the case name orphans the pin (rename the pin file to the new slug in the same commit).
+- Device PCM pins (`<test dir>/pins/<name>.pcm.json`, `pcmPinFile(import.meta.dirname, name)`): the name is a string in the test and the folder is next to the test. A move PR moves `pins/` with the test; an `it` title does not matter.
+- Scenario pins (`tests/scenarios/*.json`, run by `gate-pins`): keyed by scenario id, independent of any test file.
+
+A move PR therefore moves the fingerprint and pin folders with the tests, keeps case titles that name a rig fingerprint (or renames the pin files), and re-runs the rig tests to see no pin turn pending.
+
 ## Writing a test
 
 - Put the test in the directory of the code it tests.
@@ -660,6 +696,14 @@ The default files sit under the worktree's own `dist/`, so lanes do not overwrit
 `--out FILE` writes elsewhere and `--diff OLD.json NEW.json` compares any two. `--diff` prints counts of added cases, the ids of removed cases and the cases that changed level, project or target; it exits 1 when a
 removed id is not in the allow file (one id per line, `#` comments, a trailing `*` matches a prefix). A diff of a ledger with itself is
 empty and exits 0.
+
+`--diff OLD NEW --map FILE` proves a rename or move PR. The id changes with the file and the name, so a rename is a removal plus an
+addition; the map (committed in the PR, deleted after the merge) says which pairs are one case. Lines, `#` comments allowed:
+`OLD_ID -> NEW_ID`; `OLD_ID -> NEW_ID [devices,dsp changed]` when the case's devices, dsp or level changed (name each);
+`OLD_ID -> dropped: covered by ID` for an assertion drop; `runner|old/file.ts|* -> runner|new/file.ts|*` for a whole file with its
+names kept. It prints the counts of renames, drops, level moves and added cases no line explains, and exits 1 when a removed id is
+neither mapped nor allowed, a target or covering id is absent from NEW, an attribute changed without its marker, or a line names an
+id that was not removed (stale). The logic is `tools/nx/test-ledger-map.mjs`.
 
 `test:plans` runs the gate in explain mode (`node tools/nx/gate.mjs --tier merge --explain`, `DIGI_GATE_BASE` set to the first parent) in a
 detached worktree of each of the last merge commits and writes the sorted selected tasks to `dist/test-ledger/plans/<sha>.txt` (per worktree): the
