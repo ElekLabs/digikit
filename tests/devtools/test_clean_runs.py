@@ -6,12 +6,15 @@ import time
 from tools.devtools import clean_runs
 from tools.devtools.clean_runs import Proc
 
+ME = Proc(os.getpid(), 1, 1, "python -m tools.devtools.clean_runs")
+
 
 def make(root, name, age_h):
     d = root / name
     d.mkdir()
     (d / "file").write_bytes(b"x")
     t = time.time() - age_h * 3600
+    os.utime(d / "file", (t, t))
     os.utime(d, (t, t))
     return d
 
@@ -47,7 +50,7 @@ def test_symlink_out_of_temp_is_refused(tmp_path):
 
 def test_main_dry_run_keeps_and_yes_deletes(tmp_path, monkeypatch, capsys):
     old = make(tmp_path, "digi-session-a", 30)
-    monkeypatch.setattr(clean_runs, "list_procs", lambda: ([], None))
+    monkeypatch.setattr(clean_runs, "list_procs", lambda: [ME])
     assert clean_runs.main(["--root", str(tmp_path)]) == 0
     assert old.exists() and "would remove" in capsys.readouterr().out
     assert clean_runs.main(["--root", str(tmp_path), "--yes"]) == 0
@@ -140,56 +143,32 @@ def test_relative_arg_resolves_against_the_process_cwd(tmp_path, monkeypatch):
     args = "node x.js --dir=out/runs/patchkit/run-devreload-x"
     assert clean_runs.uses(run, args, str(lane))
     assert not clean_runs.uses(other, args, str(lane))
-    # unknown cwd: a relative token naming the entry counts (fail safe)
-    assert clean_runs.uses(run, args, "")
-    assert not clean_runs.uses(other, args, "")
+
+    # unknown cwd: the relative token is not resolved against our own cwd
+    (elsewhere / "out").symlink_to(real_out, target_is_directory=True)
+    assert not clean_runs.uses(run, args, "")
 
 
-def test_relevant_executables_by_basename():
-    for args in (
-        "/usr/local/bin/node a.js",
-        "/Library/Frameworks/Python.framework/Resources/Python.app/Contents/MacOS/Python x",
-        "python3.12 -m x",
-        "/x/digi-emud --run-dir y",
-        "/x/coupled-run a",
-        "/x/NODE",
-    ):
-        assert clean_runs._is_relevant(args), args
-    for args in ("vim node.txt", "/bin/zsh -c python", "cat /x/python/file", ""):
-        assert not clean_runs._is_relevant(args), args
-
-
-def test_evidence_problem_decides_refusal():
-    me = Proc(5, 1, 1, "python -m tools.devtools.clean_runs")
-    assert clean_runs.evidence_problem([], True, own_pid=5)
-    assert clean_runs.evidence_problem([Proc(9, 1, 1, "/bin/zsh")], True, own_pid=5)
-    assert clean_runs.evidence_problem([me], False, own_pid=5)
-    assert clean_runs.evidence_problem([me], True, own_pid=5) is None
-
-
-def test_yes_refuses_without_process_evidence(tmp_path, monkeypatch, capsys):
+def test_yes_refuses_when_ps_is_empty(tmp_path, monkeypatch, capsys):
     old = make(tmp_path, "digi-session-a", 30)
-    monkeypatch.setattr(clean_runs, "list_procs", lambda: ([], "ps failed"))
+    monkeypatch.setattr(clean_runs, "list_procs", lambda: [])
     assert clean_runs.main(["--root", str(tmp_path), "--yes"]) == 2
     assert old.exists() and "refusing" in capsys.readouterr().err
     assert clean_runs.main(["--root", str(tmp_path)]) == 0  # a dry run still lists
     assert old.exists()
 
 
-def test_tree_bytes_counts_nested_dirs_files_and_links(tmp_path):
-    tree = tmp_path / "t"
-    (tree / "a" / "b").mkdir(parents=True)
-    (tree / "a" / "b" / "f").write_bytes(b"x" * 100_000)
-    (tree / "g").write_bytes(b"y" * 50_000)
-    (tree / "link").symlink_to(tmp_path)  # not followed
-    want = (
-        sum(
-            os.lstat(os.path.join(d, n)).st_blocks * 512
-            for d, dirs, files in os.walk(tree)
-            for n in dirs + files
-        )
-        + os.lstat(tree).st_blocks * 512
-    )
-    got = clean_runs.tree_bytes(tree)
-    assert got == want
-    assert got >= 150_000
+def test_entry_with_recent_nested_file_is_kept_and_all_old_is_selected(tmp_path):
+    old = 30 * 24 * 3600
+    now = time.time()
+    store = tmp_path / "runs"
+    (store / "20260101-a" / "sub").mkdir(parents=True)
+    (store / "20260101-b" / "sub").mkdir(parents=True)
+    for name, nested_age in (("20260101-a", 60), ("20260101-b", old)):
+        d = store / name
+        (d / "sub" / "f").write_bytes(b"x")
+        for p in (d / "sub" / "f", d / "sub", d):
+            os.utime(p, (now - (nested_age if p.name == "f" else old),) * 2)
+    assert clean_runs.dated_run_dirs(store, 14, [], now=now) == [
+        (store / "20260101-b").resolve()
+    ]

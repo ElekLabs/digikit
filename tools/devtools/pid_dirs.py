@@ -10,6 +10,8 @@ import shutil
 import time
 from pathlib import Path
 
+from tools.devtools.newest_mtime import newest_mtime
+
 MIN_AGE_S = 86400  # a dead process's directory is kept this long after its last change
 
 
@@ -30,7 +32,7 @@ def dead_dirs(
     now: float | None = None,
     running=pid_running,
 ) -> list[Path]:
-    """The numeric-named directories of ROOT whose process is gone and that did not change for MIN_AGE_S."""
+    """The numeric-named directories of ROOT whose process is gone and in which nothing changed (newest mtime inside) for MIN_AGE_S."""
     own_pid = os.getpid() if own_pid is None else own_pid
     now = time.time() if now is None else now
     try:
@@ -43,7 +45,7 @@ def dead_dirs(
             if not d.name.isdigit() or d.is_symlink() or not d.is_dir():
                 continue
             pid = int(d.name)
-            if pid == own_pid or running(pid) or now - d.stat().st_mtime < min_age_s:
+            if pid == own_pid or running(pid) or now - newest_mtime(d) < min_age_s:
                 continue
         except OSError:
             continue

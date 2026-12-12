@@ -297,5 +297,11 @@ echo "$verb: stray target/ $(gb "$stray_kb"), sweep $(gb "$sweep_total_kb"), tri
 if [[ ${#only[@]} -eq 0 ]]; then
   clean_args=(--runs-days 14)
   if [[ $dry == 0 ]]; then clean_args+=(--yes); fi
-  (cd "$main" && uv run python -m tools.devtools.clean_runs "${clean_args[@]}") || echo "clean_runs failed" >&2
+  # Its stderr stays visible; a refusal or failure is a warning in the summary and does not abort the prune.
+  clean_rc=0
+  (cd "$main" && uv run python -m tools.devtools.clean_runs "${clean_args[@]}") || clean_rc=$?
+  if [[ $clean_rc != 0 ]]; then
+    echo "WARNING: clean_runs refused or failed (exit $clean_rc, see stderr above); the out/ stores were not cleaned" >&2
+    echo "warnings: 1 (out/ cleanup skipped)"
+  fi
 fi

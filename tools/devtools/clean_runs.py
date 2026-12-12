@@ -2,13 +2,16 @@
 
     uv run python -m tools.devtools.clean_runs [--hours 24] [--runs-days N] [--yes]
 
-Only directories directly under the temp dir whose name starts with `digi-` and whose mtime is older than
-`--hours` are candidates. A directory is skipped when a running `digi-emud`, node or python process names it in its
-command line or has it as working directory. With `--runs-days N` the dated run directories (`YYYYMMDD-...`, one or two
-levels below `out/runs` and `out/native/runs`) not modified for N days are candidates too (off by default), and so is
-undated tool output of `out/runs/patchkit`: `run-devreload-*` directories and `cells/*` files not modified for N days
-(`samples/` stays). Dead-process directories of `out/runs/.cache/images` (a day old) go with it. Nothing is killed: orphan `digi-emud` processes (parent PID 1) are
-only listed, so the user can decide.
+The guarantee is age: an entry is deleted only when the newest mtime anywhere inside it (files and directories,
+symlinks not followed) is older than the limit. Candidates are the directories directly under the temp dir whose name
+starts with `digi-` (limit `--hours`), and with `--runs-days N` the dated run directories (`YYYYMMDD-...`, one or two
+levels below `out/runs` and `out/native/runs`), the `run-devreload-*` directories and `cells/*` files of
+`out/runs/patchkit` (`samples/` stays), all with limit N days. Dead-process directories of `out/runs/.cache/images`
+go once the pid is gone and nothing in them changed for a day.
+
+A scan of running node, python and emulator processes (command line and working directory) is a best-effort extra:
+a process that names an entry skips it. It is not complete, so `--yes` refuses (exit 2) only when `ps` shows nothing
+at all. Nothing is killed: orphan `digi-emud` processes (parent PID 1) are only listed.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tools.devtools import pid_dirs
+from tools.devtools.newest_mtime import newest_mtime
 
 PREFIX = "digi-"
 ROOT = Path(__file__).resolve().parents[2]
@@ -104,37 +108,16 @@ def parse_lsof(out: str) -> dict[int, str]:
     return cwds
 
 
-def evidence_problem(
-    procs: list[Proc], cwds_ok: bool, own_pid: int | None = None
-) -> str | None:
-    """Why the process list cannot prove that nothing uses a directory, or None. A list without this very process
-    (a python process) or without any relevant process is not a real listing, and a failed working-directory lookup
-    leaves relative arguments unresolved."""
-    own_pid = os.getpid() if own_pid is None else own_pid
-    if not procs:
-        return "ps returned no processes"
-    if not any(p.pid == own_pid for p in procs) and not any(
-        _is_relevant(p.args) for p in procs
-    ):
-        return "ps listed no node, python or emulator process (not even this one)"
-    if not cwds_ok:
-        return "lsof could not read the working directories"
-    return None
-
-
-def list_procs() -> tuple[list[Proc], str | None]:
-    """The processes with their working directories, and the problem that makes the list incomplete, if any."""
+def list_procs() -> list[Proc]:
+    """The processes with their working directories. A failed `ps` gives []; pids `lsof` cannot read keep cwd ""."""
     out = _run(["ps", "-axo", "pid=,ppid=,etime=,args="])
-    if out is None:
-        return [], "ps failed or printed nothing"
-    procs = parse_ps(out)
+    procs = parse_ps(out) if out else []
     relevant = [p.pid for p in procs if _is_relevant(p.args)]
     cwd_out = _run(
         ["lsof", "-a", "-d", "cwd", "-Fpn", "-p", ",".join(map(str, relevant))]
     )
     cwds = parse_lsof(cwd_out) if cwd_out else {}
-    procs = [Proc(p.pid, p.ppid, p.age_s, p.args, cwds.get(p.pid, "")) for p in procs]
-    return procs, evidence_problem(procs, cwd_out is not None)
+    return [Proc(p.pid, p.ppid, p.age_s, p.args, cwds.get(p.pid, "")) for p in procs]
 
 
 def _within(candidate: str, entry: str) -> bool:
@@ -143,18 +126,11 @@ def _within(candidate: str, entry: str) -> bool:
     return real == entry or real.startswith(entry + os.sep)
 
 
-def _names_entry(token: str, entry: Path) -> bool:
-    """Fail-safe match of a relative TOKEN of a process with an unknown working directory: it ends in the entry's
-    name or in a path suffix of the entry."""
-    parts = [x for x in token.split(os.sep) if x not in ("", ".")]
-    return bool(parts) and parts[-1] == entry.name
-
-
 def uses(entry: Path, args: str, cwd: str) -> bool:
     """A process with command line ARGS and working directory CWD uses ENTRY when its cwd or any path-like token
     of its arguments (`--dir=X` counts as X), resolved through symlinks, is the entry or lies under it. A relative
     token is resolved against the process's CWD (a lane's `out` symlink then leads to the entry); with an unknown
-    CWD a relative token that names the entry's basename counts."""
+    CWD only absolute tokens count."""
     real = os.path.realpath(entry)
     if cwd and _within(cwd, real):
         return True
@@ -164,10 +140,7 @@ def uses(entry: Path, args: str, cwd: str) -> bool:
         if os.path.isabs(token):
             if _within(token, real):
                 return True
-        elif cwd:
-            if _within(os.path.join(cwd, token), real):
-                return True
-        elif _names_entry(token, Path(real)) or _within(token, real):
+        elif cwd and _within(os.path.join(cwd, token), real):
             return True
     return False
 
@@ -194,7 +167,7 @@ def candidates(
         real = entry.resolve()
         if real.parent != real_root:
             continue
-        if now - entry.stat().st_mtime < hours * 3600:
+        if _newer_than(entry, hours * 3600, now):
             continue
         if in_use(real, procs) or in_use(entry, procs):
             continue
@@ -225,7 +198,7 @@ def dated_run_dirs(
             real = entry.resolve()
             if real_store not in real.parents:
                 continue
-            if now - entry.stat().st_mtime < days * 86400:
+            if _newer_than(entry, days * 86400, now):
                 continue
             if in_use(real, procs) or in_use(entry, procs):
                 continue
@@ -233,13 +206,12 @@ def dated_run_dirs(
     return sorted(found)
 
 
-def _newest_mtime(path: Path) -> float:
-    """The directory's mtime or that of its direct children, whichever is newer (a kept daemon writes into the directory)."""
-    newest = path.stat().st_mtime
-    for child in path.iterdir():
-        with contextlib.suppress(OSError):
-            newest = max(newest, child.lstat().st_mtime)
-    return newest
+def _newer_than(path: Path, limit_s: float, now: float) -> bool:
+    """Something in PATH changed within LIMIT_S (an unreadable PATH counts as new: it is kept)."""
+    try:
+        return now - newest_mtime(path) < limit_s
+    except OSError:
+        return True
 
 
 def patchkit_output(
@@ -254,14 +226,14 @@ def patchkit_output(
         with contextlib.suppress(OSError):
             if entry.is_symlink() or not entry.is_dir():
                 continue
-            if now - _newest_mtime(entry) < limit or in_use(entry.resolve(), procs):
+            if _newer_than(entry, limit, now) or in_use(entry.resolve(), procs):
                 continue
             found.append(entry)
     for entry in sorted((store / "cells").glob("*")):
         with contextlib.suppress(OSError):
             if entry.is_symlink() or not entry.is_file():
                 continue
-            if now - entry.stat().st_mtime >= limit:
+            if not _newer_than(entry, limit, now):
                 found.append(entry)
     return found
 
@@ -271,17 +243,25 @@ def orphans(procs: list[Proc]) -> list[Proc]:
 
 
 def tree_bytes(path: Path) -> int:
-    """Allocated bytes as `du` counts them: st_blocks * 512 of the entry, every directory below it and every file
-    or symlink (lstat, links not followed); APFS clones count as their full size."""
+    """Allocated bytes as `du` counts them: st_blocks * 512 of the entry, every directory and file below it (lstat,
+    links not followed), each inode once so hardlinks are not counted twice."""
+    seen: set[tuple[int, int]] = set()
     total = 0
-    with contextlib.suppress(OSError):
-        total += path.lstat().st_blocks * 512
+
+    def add(p: str) -> None:
+        nonlocal total
+        with contextlib.suppress(OSError):
+            st = os.lstat(p)
+            if (st.st_dev, st.st_ino) not in seen:
+                seen.add((st.st_dev, st.st_ino))
+                total += st.st_blocks * 512
+
+    add(str(path))
     if path.is_symlink() or not path.is_dir():
         return total
     for dirpath, dirs, files in os.walk(path):
         for name in dirs + files:
-            with contextlib.suppress(OSError):
-                total += os.lstat(os.path.join(dirpath, name)).st_blocks * 512
+            add(os.path.join(dirpath, name))
     return total
 
 
@@ -302,13 +282,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
 
-    procs, problem = list_procs()
-    if problem:
-        print(f"clean_runs: process evidence incomplete: {problem}", file=sys.stderr)
+    procs = list_procs()
+    if not any(p.pid == os.getpid() for p in procs):
+        print("clean_runs: ps listed no processes (not even this one)", file=sys.stderr)
         if args.yes:
             print("clean_runs: refusing to delete; nothing removed", file=sys.stderr)
             return 2
-        print("clean_runs: listing only (cannot tell what is in use)", file=sys.stderr)
     groups: dict[str, list[Path]] = {
         "temp dirs": candidates(args.root, args.hours, procs)
     }
