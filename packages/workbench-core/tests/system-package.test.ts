@@ -293,6 +293,16 @@ test('core-only activation verifies before restarting and waits for module suppo
   });
   expect(await activateSystemPackage(session, pkg, { check, progress })).toBe(true);
   expect(session.verify).toHaveBeenCalledBefore(session.restart);
+  expect(
+    progress.mock.calls.map(([, detail]) => detail).filter((detail, i, all) => detail !== all[i - 1]),
+    'the steps in order, each reported once',
+  ).toEqual([
+    'Checking system package',
+    'Uploading system package',
+    'Verifying system package',
+    'Restarting for system package',
+    'Confirming module support',
+  ]);
   expect(pkg.plan).toHaveBeenCalledExactlyOnceWith({
     repair: false,
     moduleSupport: false,

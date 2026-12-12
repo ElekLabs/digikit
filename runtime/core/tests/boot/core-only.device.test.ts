@@ -23,7 +23,7 @@ import { activateSystemPackage } from '../../../../packages/workbench-core/src/r
  * (the only one with a counter to clear); the missing-package card shows that nothing is counted and that the Workbench's install recovers it.
  *
  * The install is the Workbench's own `activateSystemPackage` over the emulator's USB session: put and verify the package, the firmware's own restart (a soft reset)
- * and the confirmation of module support. The new boot must be a boot of the card as it is now, not the cached core-only one from before the install.
+ * and the confirmation of module support (the order of its steps is a workbench-core unit test). The new boot must be a boot of the card as it is now, not the cached core-only one from before the install.
  */
 const { SAFE_CORE_ONLY, CORE_CRASHES, CORE_MISSING, CORE_ONLY_AFTER } = BOOT_LEVEL;
 const PACKAGE = SYSTEM_PACKAGE_STORE_PATH;
@@ -128,12 +128,10 @@ cardRigs('core-only boots and recovery', { uploads: true, roots: RT, symbols: CA
       bytes: package_(),
       plan: async () => ['put', 'verify', 'restart', 'confirm_support'] as const,
     };
-    const progress: string[] = [];
     const changed = await activateSystemPackage(dk, pkg, {
       check: () => {},
       // the app's signal: the daemon's status says a boot job runs and moves
       stillBooting: bootProgress(() => h.session.status()),
-      progress: (_fraction, detail) => progress.push(detail),
       beforeRestart: async () => {
         const epochBefore = Number((await h.session.status()).epoch);
         return async () => {
@@ -150,7 +148,6 @@ cardRigs('core-only boots and recovery', { uploads: true, roots: RT, symbols: CA
       },
     });
     expect(changed, 'the package was installed').toBe(true);
-    expect(progress, 'the app path ran restart and confirmation').toContain('Restarting for system package');
     const info = await dk.info();
     expect(info.boot, 'the new boot is not the one before the install').not.toEqual(bootBefore);
     expect(info.boot, 'the new boot runs the package').toMatchObject({ reason: 0, coreCause: 0 });
