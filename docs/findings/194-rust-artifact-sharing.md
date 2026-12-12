@@ -17,7 +17,7 @@ Marks: **[D]** measured once on a busy machine, **[O]** open. Nothing here chang
   - `cp -c` keeps the original mtimes. A lane's newer checkout then looks newer than the artifacts, so its crates rebuild. Touching the clone instead would hide real staleness.
   - All 290 dep-info files and 7 build-script outputs keep the source tree's absolute path. device-profile's `rerun-if-changed` watches the main tree's `devices/*.toml`, so a lane's device edit could go unseen and leave a stale build. The touch test that would confirm this was not run. **[O]**
   - PGO builds put `-Cprofile-use=<tree>/out/native/pgo/...` in RUSTFLAGS. That path differs per tree, so cargo flags every unit `RustflagsChanged`.
-- Recommendation: drop clone seeding. Use kache opt-in through the mise environment (Adopted). It saves most for the `--gen` crates (about 19 minutes of compile per new lane) and nothing for PGO builds yet.
+- Recommendation: drop clone seeding and use kache (Adopted). A new lane takes most crates from the store: 144 of 151 for the patchkit chain, 10 of 13 for the `--gen` crates (about 19 minutes of compile), and 146 of 160 for a PGO daemon build once the profile path is resolved.
 
 ## Method: clone seeding
 
@@ -51,11 +51,12 @@ Trial of 2026-12-11 at 30935f9c2, same two worktrees, empty target dirs, `-j 4`,
 
 - `--gen` (`node tools/nx/rust-env.mjs --gen -- cargo build -p sharc-rig --release`, default DN2 gen dir through the lane's `out` symlink). The first lane built 13 crates in 18 min 35 s, which includes sharc-gen (718 MiB in the store). The second lane took 10 of 13 from the store and compiled 3 (sharc-native, a cdylib, and two build-script runs). It finished in 27.5 s. sharc-gen's key was the same in both lanes, so the per-lane `SHARC_GEN_DIR` path is not in its key. **[D]**
 - PGO (the patchkit chain with `-Cprofile-use=<lane>/out/native/pgo/both/aarch64-apple-darwin/current.profdata -Cllvm-args=-no-pgo-warn-mismatch`, the flags `tools/devtools/core_store.py` sets). The second lane had 0 hits out of 151 and compiled everything again, dependency crates included. A trace (`KACHE_LOG=trace`) shows the key holds the raw lane path (`codegen:profile-use=/Users/em/src/digi/lanes/<lane>/out/...`). kache neither normalises it nor resolves the symlink, so each lane gets its own key. **[D]**
+- PGO after the fix (2026-12-11, commit 527516d76: `tools/emulator/native_pgo.py` `profile_use_flags` resolves the profile path, so every lane passes the main tree's content-named `out/native/pgo/<dev>/<triple>/profiles/<sha>.profdata`). `uv run python -m tools.patchkit.pk_emud_pgo build --device dn2` was run in two lanes, at nice 10 with `DIGI_QOS=full`. The first lane compiled 162 units and the store filled. The second took 146 of 160 crates from the store (91.3 %) and compiled 14, which are not broken down; it restored 344 MiB by clone, with no copy. **[D]**
 - Sizes by `du`: store 1.7 GB; PGO target 380 MB per lane; gen target 863 to 868 MB per lane.
 
 ## Open
 
-- PGO builds share nothing across lanes, because the profile path differs per lane. Passing one stable path (for example the realpath of the main tree's profdata) should give equal keys. This is untested, and it would change the PGO flags string, so each lane would rebuild once. **[O]**
+- The profile path must stay content-named (`profiles/<sha>.profdata`), because kache keys on the flag text, not the profile's contents. A path through the `current.profdata` symlink would keep the same key after a profile update and serve crates built with the old profile. **[O]**
 - `KACHE_EXPLAIN_MISS=1` recorded no reason for 147 of the 151 PGO misses; `KACHE_LOG=trace` shows the key inputs instead.
 - Daemon lifecycle with many sessions sharing one daemon and one store; store size cap (default 5% of the disk, at most 100 GiB). **[O]**
 - The wrapper is a task input (`tools/nx/cargo.mjs`), so enabling it changes the cargo task keys once.
@@ -64,4 +65,5 @@ Trial of 2026-12-11 at 30935f9c2, same two worktrees, empty target dirs, `-j 4`,
 
 ## Adopted
 
-No wrapper code. kache is opt-in through the user's mise environment (`RUSTC_WRAPPER=kache`, `KACHE_LOCAL_ONLY=1`), which every launcher already passes to cargo. The Nx cargo key (`tools/nx/cargo.mjs`) and the stored-core key (`tools/devtools/core_store.py`) already include `RUSTC_WRAPPER`. Setup is in [TOOLS.md](../TOOLS.md) (`tools/nx/rust-env.mjs`).
+`mise.toml` sources `tools/devtools/kache_env.sh`, which sets cargo's `CARGO_BUILD_RUSTC_WRAPPER=kache` and `KACHE_LOCAL_ONLY=1` only when kache is on PATH and no `RUSTC_WRAPPER` is set. `DIGI_KACHE=0` turns it off, and without kache nothing changes. Every launcher passes it to cargo. It is `CARGO_BUILD_RUSTC_WRAPPER` and not `RUSTC_WRAPPER` on purpose: the Nx cargo key (`tools/nx/cargo.mjs`), the patchkit key (`tools/nx/patchkit-key.mjs`) and the stored-core key (`tools/devtools/core_store.py`) read `RUSTC_WRAPPER` and no key reads the cargo variable, and kache's artifacts differ from a plain build only in remapped embedded paths. Turning it on therefore changes no key and rebuilds nothing; a wrapper set through `RUSTC_WRAPPER` stays keyed. Check: `kache stats --last-build` after a `cargo build -p dkheader --release` with only `CARGO_BUILD_RUSTC_WRAPPER=kache` showed the crate compiled and stored by kache. Hash proof: `task-hash` (`NX_DAEMON=false`, through `mise exec`) of `patchkit:cli` and `gate-smoke:smoke` is identical with `DIGI_KACHE=0` and with kache on (`CARGO_BUILD_RUSTC_WRAPPER=kache` in `mise env`): 14594182645968426243 and 9689988238180465949 in both states. **[V]**
+`profile_use_flags` and the `wb` task resolve the profile path so PGO builds share. Setup is in [TOOLS.md](../TOOLS.md) (`tools/nx/rust-env.mjs`).

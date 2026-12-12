@@ -3,7 +3,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stockFirmware, type Registry } from './parse.ts';
-import { PORT_FILE, PortFileError, concernText, fileNamesOf, portText as joined, type PortFiles } from './ports.ts';
+import {
+  PORT_FILE,
+  PortFileError,
+  concernText,
+  fileNamesOf,
+  portFolder,
+  portText as joined,
+  type PortFiles,
+} from './ports.ts';
 
 export * from './ports.ts';
 
@@ -56,15 +64,17 @@ export function portConcern(id: string, concern: string, optional = false, dir?:
 
 /**
  * The files of the ports the acceptance tests read, as repository-relative paths: for each device with `[acceptance]`, the port of its acceptance
- * firmware (`<device>-<version>`). The card cache hashes exactly these, and so can an Nx key; no other list of them exists.
+ * firmware (`<device>-<version>`); with `device`, only that device's. The card cache hashes exactly these, and so can an Nx key; no other list of them exists.
  */
-export function acceptancePortFiles(registry: Registry, root: string = repoRoot): string[] {
+export function acceptancePortFiles(registry: Registry, root: string = repoRoot, device?: string): string[] {
   return registry.devices
-    .filter((d) => d.acceptance)
+    .filter((d) => d.acceptance && (device === undefined || d.id === device))
     .flatMap((d) => {
       const version = stockFirmware(d)?.version;
       return version
-        ? portFilePaths(`${d.id}-${version}`, join(root, 'ports')).map((p) => relative(root, p).split('\\').join('/'))
+        ? portFilePaths(portFolder(d.id, version), join(root, 'ports')).map((p) =>
+            relative(root, p).split('\\').join('/'),
+          )
         : [];
     });
 }

@@ -291,3 +291,17 @@ if [[ $dry == 1 ]]; then verb="would remove"; else verb="removed"; fi
 echo "$verb $removed, kept $kept"
 if [[ $dry == 1 ]]; then verb="would free"; else verb="freed"; fi
 echo "$verb: stray target/ $(gb "$stray_kb"), sweep $(gb "$sweep_total_kb"), trim-idle $(gb "$trim_kb")"
+
+# The shared out/ run stores (tools/devtools/clean_runs.py; docs/LANES.md "Run directories and stores in out/"):
+# old dated run dirs, run-devreload-* dirs, cells/ files and dead-process image dirs. --dry-run only lists.
+if [[ ${#only[@]} -eq 0 ]]; then
+  clean_args=(--runs-days 14)
+  if [[ $dry == 0 ]]; then clean_args+=(--yes); fi
+  # Its stderr stays visible; a refusal or failure is a warning in the summary and does not abort the prune.
+  clean_rc=0
+  (cd "$main" && uv run python -m tools.devtools.clean_runs "${clean_args[@]}") || clean_rc=$?
+  if [[ $clean_rc != 0 ]]; then
+    echo "WARNING: clean_runs refused or failed (exit $clean_rc, see stderr above); the out/ stores were not cleaned" >&2
+    echo "warnings: 1 (out/ cleanup skipped)"
+  fi
+fi

@@ -2,8 +2,12 @@
 // (`project:target`) in the task graph of a `run-many` over those targets and projects (default: the task alone, as `nx run`). No task
 // runs; the outputs of dependency tasks are read as they are on disk, so run it after the dependencies were built. It shows that two
 // ways of building the graph give one key, and what `--excludeTaskDependencies` takes out of it (docs/TESTING.md "Nx cache").
+// `--details` prints the per-input breakdown (the hash of each input node and the command, as JSON) instead of one line; `--diff A B` (two files
+// saved from `--details`) lists the inputs that differ (`+` only in B, `-` only in A, `~` changed) and needs no graph. Compare two lanes at one commit
+// to find the inputs that are not reproducible (docs/TESTING.md "Nx cache").
 // The Nx daemon is off: with it on, the project graph and file hashes were stale and the tool printed old hashes after an edit.
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,10 +16,24 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(resolve(root, 'package.json'));
 const args = process.argv.slice(2);
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+if (args[0] === '--diff') {
+  const [a, b] = args.slice(1, 3).map((file) => JSON.parse(readFileSync(file, 'utf8')));
+  const flat = (o, prefix = '', out = {}) => {
+    for (const [k, v] of Object.entries(o ?? {}))
+      if (v && typeof v === 'object') flat(v, `${prefix}${k}.`, out);
+      else out[`${prefix}${k}`] = String(v);
+    return out;
+  };
+  const [fa, fb] = [flat(a.details), flat(b.details)];
+  console.log(`hash ${a.hash} vs ${b.hash}`);
+  for (const k of [...new Set([...Object.keys(fa), ...Object.keys(fb)])].sort())
+    if (fa[k] !== fb[k]) console.log(`${fa[k] === undefined ? '+' : fb[k] === undefined ? '-' : '~'} ${k}`);
+  process.exit(0);
+}
 const task = args[0];
 if (!task || task.startsWith('-')) {
   console.error(
-    'usage: node tools/nx/task-hash.mjs project:target [--targets T1,T2 --projects P1,P2] [--exclude-deps]',
+    'usage: node tools/nx/task-hash.mjs project:target [--targets T1,T2 --projects P1,P2] [--exclude-deps] [--details]\n       node tools/nx/task-hash.mjs --diff A.json B.json',
   );
   process.exit(2);
 }
@@ -39,5 +57,6 @@ if (!node) {
 }
 const hasher = createTaskHasher(graph, nxJson, {});
 const hash = await hasher.hashTask(node, taskGraph, process.env, root);
-console.log(`${task} ${hash.value} (${Object.keys(taskGraph.tasks).length} tasks in the graph)`);
+if (args.includes('--details')) console.log(JSON.stringify({ task, hash: hash.value, details: hash.details }));
+else console.log(`${task} ${hash.value} (${Object.keys(taskGraph.tasks).length} tasks in the graph)`);
 process.exit(0);

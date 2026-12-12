@@ -6,6 +6,9 @@ import { parse } from 'smol-toml';
 
 export const PORT_FILE = 'port.toml';
 
+/** The folder of a device's port at a firmware version (`<id>-<version>`); `version` may be a glob (`*`: every port of the device). The one place that pairs a device id with its folder name. */
+export const portFolder = (id: string, version: string): string => `${id}-${version}`;
+
 /** The files of one port folder by path relative to the folder (`port.toml`, `usb.toml`, `dsp/fx.toml`). */
 export type PortFiles = Readonly<Record<string, string>>;
 

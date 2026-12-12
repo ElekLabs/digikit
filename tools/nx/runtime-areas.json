@@ -62,7 +62,8 @@
       ],
       "tests": [
         "core/runtime-capacity-tests:*",
-        "core/runtime-fixture-tests:*",
+        "machines-contract-tests:*",
+        "fx-contract-tests:*",
         "core/runtime-refusal-tests:*",
         "core/runtime-entry-tests:*"
       ]
@@ -76,7 +77,8 @@
         "runtime/core/build/package.dko.json"
       ],
       "tests": [
-        "core/runtime-fixture-tests:*",
+        "machines-contract-tests:*",
+        "fx-contract-tests:*",
         "core/runtime-machines-tests:*",
         "core/services/fx-tests:fx-routes-persist.device.test.ts",
         "core/services/fx-tests:fx-routes-popup.device.test.ts",
@@ -136,7 +138,8 @@
         "runtime/core/src/rs/src/memory/**"
       ],
       "tests": [
-        "core/runtime-fixture-tests:*",
+        "machines-contract-tests:*",
+        "fx-contract-tests:*",
         "core/runtime-boot-tests:*"
       ]
     },
@@ -334,7 +337,8 @@
       ],
       "tests": [
         "core/runtime-machines-tests:*",
-        "core/runtime-fixture-tests:*"
+        "machines-contract-tests:*",
+        "fx-contract-tests:*"
       ]
     },
     "platform-expansion": {
@@ -381,7 +385,8 @@
         "runtime/platform/dyndsp/**"
       ],
       "tests": [
-        "core/runtime-fixture-tests:*",
+        "machines-contract-tests:*",
+        "fx-contract-tests:*",
         "core/services/fx-tests:fx-bipolar.device.test.ts",
         "core/services/fx-tests:fx-kit-persist.device.test.ts",
         "core/runtime-diag-tests:addrmap.device.test.ts",
@@ -393,7 +398,8 @@
         "runtime/platform/dsp-link/**"
       ],
       "tests": [
-        "core/runtime-fixture-tests:*",
+        "machines-contract-tests:*",
+        "fx-contract-tests:*",
         "core/fx:tests/patched-dsp-startup.device.test.ts",
         "core/runtime-tests:modules-capacity.device.test.ts"
       ],
