@@ -4,7 +4,8 @@ import path from 'node:path';
 import { expect } from 'vitest';
 import type { Device, Session } from '@digi/test-support';
 import { buildProfile, type Part } from '@digi/workbench-core/profile/profile-artifact.ts';
-import { readLoadTable, resolveAddresses, type ModuleLoad, type Resolved } from './addrmap.ts';
+import type { ModuleLoad } from './module-load.ts';
+import type { Resolved } from './resolved-address.ts';
 import { shipMapOf, type RuntimePlan } from './runtime-plan.ts';
 import { serviceMapPath } from './service-files.ts';
 import { COVERAGE_SERIES, RUNTIME_MODULE, encodeOffsets, isFunction, type MapEntry } from './coverage-profile.ts';
@@ -66,7 +67,23 @@ export function generationGroups(
 /** `patchkit addr` takes the addresses as arguments: stay far below the limit of the command line. */
 const CHUNK = 4000;
 
+/** What the recorder takes from addrmap.ts. */
+interface Addrmap {
+  readLoadTable(session: Session, plan: RuntimePlan, shipMap: string): Promise<ModuleLoad[]>;
+  resolveAddresses(maps: string[], loads: ModuleLoad[], addrs: number[]): Promise<Resolved[]>;
+}
+
+/**
+ * addrmap.ts runs `patchkit addr`, so a static import would put live patchkit (tools/nx/device-test-keys.mjs PATCHKIT_LIVE) into the closure of
+ * every rig test and turn the key of each one patchkit-live. Only a coverage run needs it, and `DIGI_COVERAGE` is an input of every device key: a
+ * run with the flag never shares a result with one without. The path is computed, so the key's import walk does not follow it, and patchkit-exec.ts
+ * lets a coverage run spawn patchkit on a task that is not marked live.
+ */
+const addrmap = (): Promise<Addrmap> =>
+  import(/* @vite-ignore */ path.join(repoRoot(), 'tests/regression/runtime/addrmap.ts')) as Promise<Addrmap>;
+
 async function resolveAll(maps: string[], loads: ModuleLoad[], addrs: number[]): Promise<Resolved[]> {
+  const { resolveAddresses } = await addrmap();
   const out: Resolved[] = [];
   for (let i = 0; i < addrs.length; i += CHUNK)
     out.push(...(await resolveAddresses(maps, loads, addrs.slice(i, i + CHUNK))));
@@ -88,7 +105,7 @@ export function coverageRecorder(device: Device) {
       if (!shipMap) throw new Error('coverage: no address map for the image of this plan');
       const dump = await session.client.coverageDump(true);
       const startUsed = String(session.loadResult.start_used);
-      const loads = await readLoadTable(session, plan, shipMap);
+      const loads = await (await addrmap()).readLoadTable(session, plan, shipMap);
       // a replaced runtime is resolved with the table read while it ran: the table is kept by generation, as it is read at each case end
       const { groups, lost } = generationGroups(dump, tables, loads);
       tables.set(dump.generation, loads);
