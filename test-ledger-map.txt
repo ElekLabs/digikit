@@ -1,3 +1,4 @@
+# device-literals: allow
 # FX test names and locations (test/fx-names)
 vitest|services/fx/tests/device/fx-routes-persist.device.test.ts|* -> vitest|services/fx/tests/routes/route-persistence.device.test.ts|*
 vitest|services/fx/tests/device/fx-routes-popup.device.test.ts|* -> vitest|services/fx/tests/routes/route-popup.device.test.ts|*
