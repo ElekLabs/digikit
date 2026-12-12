@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { emulatorClock, MS, repoRoot, waitClock } from '@digi/test-support';
+import { emulatorClock, MS, pollUntil, repoRoot, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import type { PatchedSession } from '@digi/regression/test-runtime.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -10,7 +10,9 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import { derivedModule, cardPortTestFile } from '@digi/regression/runtime/service-files.ts';
+import { derivedModule, cardPortTestFile, servicePath } from '@digi/regression/runtime/service-files.ts';
+import { packModuleVariant } from '@digi/regression/runtime/module-variant.ts';
+import { refusedCalls, serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
 import { entry, nameHash, patched, rehash } from '../refusal/dkm-patch.ts';
@@ -306,5 +308,125 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect(await h.ready(true), 'safe mode by the flag').toMatchObject({ safe: 1, loaded: 0 });
     await safe.session.client.call('run.mode', { mode: 'paused' });
     expect(await halfwordAt(safe, site), 'safe mode leaves the patch site stock').toBe(STOCK_BOUND);
+  });
+});
+
+// ---- Hot reload of a service (was service-reload.device.test.ts) ----
+
+/**
+ * Hot reload of a service (docs/plans, hot reload slice 1): `RELOAD services/svc-test.dks` takes `svc-test-user` and the service down, brings the service up from the new file and
+ * the consumer back. The service is `test/svc-test` (it takes a hook site, `cf.menu.hook.settings_list.test`, and exports `dk_svctest_ping`); the second file is the same module
+ * built again from a temporary copy with `return 42;` changed to `return 43;` (`packModuleVariant`), put on the card over the first.
+ *
+ * What only the firmware shows, one case:
+ * - DF1: the hook site holds `jmp.l` to the entry of the provider before and after the reload (the installer restored the stock bytes under the mask and wrote the new jump), and the
+ *   hook keeps running after it (the SETTINGS rebuild after a tap runs the new owner object's hook);
+ * - DF2: the consumer reads the second version's value without a restart: its `init` logs 42 at the boot and 43 after the reload, and the runtime logs no fault.
+ * The job's result and `unloaded` come from RELOAD_STATE; the wait is the job's own end on the session clock (no timer of ours). The order of the steps, the refusals and the boot record are
+ * host tests (`core/runtime:test-assembly`, `reload/tests/service.rs`).
+ */
+/** The values a module logged under `message` with the event's sequence number. */
+const loggedWithSeq = (log: Log, message: string) =>
+  ofKind(log, LOG_KIND.MOD_LOG)
+    .filter((e) => text(e.args.slice(0, 4)).startsWith(message))
+    .map((e) => ({ seq: e.seq, value: e.args[4]! }));
+
+cardRigs('service reload', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS, uploads: true, relaxFs: true }, (h) => {
+  test('RELOAD of a service file swaps the hook jump and the consumer reads the new export without a restart', async () => {
+    const debug = h.mod('digikit/debug', 'debug');
+    const user = h.mod('test/svc-test-user', 'user');
+    const v1 = moduleArtifact(h.device, 'test/svc-test');
+    const port = cardPortTestFile(h.device).file;
+    const out = path.join(repoRoot(), 'dist/svc-reload', h.device);
+    const v2 = await packModuleVariant({
+      moduleDir: 'tests/fixtures/modules/svc-test',
+      id: 'test/svc-test',
+      device: h.device as Parameters<typeof packModuleVariant>[0]['device'],
+      edits: [{ file: 'src/c/svc_test.c', from: 'return 42;', to: 'return 43;' }],
+      out: path.join(out, 'svc-test-v2.dks'),
+    });
+    // the site of the hook and the entry offset, from the port file and the service file
+    const svc = fs.readFileSync(v1);
+    const hooks = entry(svc, TAG_HOOKS);
+    const entryOff = svc.readUInt32BE(hooks.at + 4) & 0xffffff;
+    const pf = fs.readFileSync(port);
+    const sites = entry(pf, TAG_SITES);
+    let site = -1;
+    for (let k = 0; k < sites.count; k++)
+      if (pf.readUInt32BE(sites.at + SITE_BYTES * k) === nameHash(HOOK)) site = pf.readUInt32BE(sites.at + SITE_BYTES * k + 4);
+    expect(site, 'the port file lists the hook').toBeGreaterThan(0);
+
+    const provider = { name: 'services/svc-test.dks', file: v1 };
+    const cardPortFile = { name: `ports/${h.device}-${FIRMWARE[h.device]}.dkport`, file: port };
+    const rt = await h.load('service-reload', { modules: [debug, user, provider, cardPortFile], selection: [debug.name, user.name] });
+    const before = await h.usb(rt, (dk) => dk.readLog());
+    expect(loggedWithSeq(before, 'svctest-ping').map((e) => e.value), 'the consumer read the first version').toEqual([42]);
+    const base = ofKind(before, LOG_KIND.MOD_LOAD).find((e) => e.args[0] === PROVIDER_IDX && e.args[3] === nameHash('svc-test'))!.args[4]!;
+    const entryAt = base + entryOff;
+    expect(await siteBytes(rt, site), 'DF1: the site jumps to the entry of the first copy').toEqual([0x4ef9, entryAt >>> 16, entryAt & 0xffff]);
+
+    // the new file is on the card: the job takes the consumer and the service down and brings both back
+    await h.usb(rt, (dk) => dk.put('services/svc-test.dks', fs.readFileSync(v2)));
+    const mark = Math.max(...ofKind(before, LOG_KIND.MOD_LOG).map((e) => e.seq));
+    const end = await h.usb(rt, (dk) => dk.reloadAndWait('services/svc-test.dks'));
+    expect(end, 'the reload of the service ran to its end').toEqual({ result: 0, unloaded: true });
+
+    const after = await h.usb(rt, (dk) => dk.readLog());
+    const pings = loggedWithSeq(after, 'svctest-ping');
+    expect(pings.map((e) => e.value), 'DF2: the consumer reads 43 after the reload, with no restart').toEqual([42, 43]);
+    expect(pings[1]!.seq, 'the new value was logged after the reload began').toBeGreaterThan(mark);
+    expect(ofKind(after, LOG_KIND.BOOT_START).length, 'no second boot').toBe(ofKind(before, LOG_KIND.BOOT_START).length);
+    const jump = await siteBytes(rt, site);
+    const target = ((jump[1]! << 16) | jump[2]!) >>> 0;
+    expect([jump[0], target >= base - 0x100000 && target < base + 0x100000], 'DF1: the site holds jmp.l into the arena after the reload').toEqual([0x4ef9, true]);
+    console.info(`DF1 ${h.device}: site ${site.toString(16)} jmp.l ${entryAt.toString(16)} before, ${target.toString(16)} after (same base: ${target === entryAt})`);
+    expect(jump, 'the site is not stock').not.toEqual(STOCK_SITE);
+
+    // the hook runs with the new owner object: a tap on SETTINGS rebuilds the list, the consumer logs the hook count
+    await rt.session.client.inputTap(rt.session.key('SETTINGS'), 100 * MS);
+    // the consumer's own MOD_LOG event marks the rebuild: wait for it in emulated time
+    const hits = await pollUntil(
+      emulatorClock(rt.session),
+      async () => loggedWithSeq(await h.usb(rt, (dk) => dk.readLog()), 'svctest-hits').filter((e) => e.seq > pings[1]!.seq),
+      (v) => v.length > 0,
+      { withinMs: 30_000, message: 'the hook of the new copy logs a hit after the SETTINGS tap' },
+    );
+    expect(hits.length, 'the new copy of the hook ran after the reload').toBeGreaterThan(0);
+    await rt.session.expectNoFault('service reload');
+  }, 900_000);
+});
+
+// ---- The owner's two-phase call (was owner-step.device.test.ts) ----
+
+/**
+ * The owner's two-phase call on the firmware (`Owner::step`): the fixture `test/local-step` takes the test hook of the SETTINGS list build, which runs once per boot. The first
+ * step enters the owner: `decide` counts it and makes one nested call inside the owner, which the owner refuses and counts; `act`, with the owner idle, calls the service's own
+ * export, which enters the owner again (a firmware function that calls back into the service does the same). Firmware fact: an act outside the owner re-enters the service;
+ * a nested call inside the owner is refused and counted. What the host shows (`provider_step_assembly_tests.rs`) is not repeated: this test owns that the hook runs in the UI
+ * task and finds the owner idle in `act`.
+ */
+const STATS = 'LOCAL_STEP_STATS';
+
+cardRigs('owner step', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS }, (h) => {
+  test('a hook that runs Owner::step finds the owner idle in act; a nested call is the one that is refused', async () => {
+    const debug = h.mod('digikit/debug', 'debug');
+    // a provider loads only when a selected client imports it: the client imports local-step's export
+    const client = h.mod('test/local-step-user', 'local-step-user');
+    const provider = { name: servicePath('local-step'), file: moduleArtifact(h.device, 'test/local-step') };
+    // the test hook is listed by the port file of the test image (patchkit:ports-test), as in the providers test
+    const port = cardPortTestFile(h.device);
+    const rt = await h.load('owner-step', { modules: [debug, client, provider, port], selection: [debug.name, client.name] });
+    const { session } = rt as PatchedSession;
+    const stats = await serviceSymbol(rt, h.plan, 'local-step', STATS);
+    const read = async (index: number) =>
+      ((await session.client.call('mem.cf.peek', { addr: stats + 4 * index })) as { value: number }).value >>> 0;
+    const counts = async () => ({ steps: await read(0), reentries: await read(1) });
+
+    const seen = await counts();
+    expect(seen.steps, 'the hook ran the step').toBe(1);
+    // two re-entries: the client's init calls the export once, and the hook's act re-enters the owner outside it
+    expect(seen.reentries, 'the client init call and the act re-entered the owner').toBe(2);
+    expect(await refusedCalls(rt, h.plan, 'local-step'), 'the nested call inside the owner was refused once').toBe(1);
+    await session.expectNoFault('owner step');
   });
 });
