@@ -7,7 +7,7 @@ cpu = "cf"
 sig = "void (u8 *dst, u8 *src, i32 x, i32 y, u8 centre)"
 rule = { kind = "cf_func", hash = "39e620510e0096949807c746a770f520", offset = 0x0, len = 4 }
 mark = "D"
-users = ["core/ui", "core/services/machines"]
+users = ["core/ui", "core/services/machines", "core/services/fx"]
 doc = "Copies a 1 bpp Bitmap `src` onto `dst` at x, y, clipped; when `centre` is not 0, x, y is the centre of `src`. Bitmap: +4 width, +8 height, +0xc 32-bit row bands, +0x10 pixel pointer, +0x14 mask pointer."
 
 [[fn]]

@@ -1885,6 +1885,11 @@ impl Emulator {
         }
     }
 
+    /// The number of this emulator's write-watch log among the process's (`DIGI_WRITE_WATCH_SEQ`), or `None` without one.
+    pub fn watch_seq(&self) -> Option<u32> {
+        self.bus.guards.watch().and_then(|w| w.seq())
+    }
+
     /// Lines fetched while their last write was unflushed (flush check).
     pub fn flush_hits(&self) -> Vec<crate::watch::FlushHit> {
         self.bus.guards.flush_hits()
@@ -6019,7 +6024,11 @@ mod tests {
             eprintln!("skipped: Digitakt_II_OS1.17.syx not in firmware/");
             return;
         };
-        let port = std::fs::read_to_string("../../../ports/dt2-1.17/storage.toml").unwrap();
+        let port = patchkit::port::concern_text(
+            std::path::Path::new("../../../ports/dt2-1.17"),
+            "storage",
+        )
+        .unwrap();
         let anchor = |name: &str| -> u32 {
             let at = port
                 .find(&format!("name = \"cf.storage.value.{name}\""))
@@ -6045,21 +6054,26 @@ mod tests {
     #[test]
     fn usb_queue_head_base_equals_the_port_value() {
         let mut seen = 0;
-        for (device, file, firmware) in listed_images() {
+        let mut any_image = false;
+        for (_device, file, firmware) in listed_images() {
             let Some(main) = main_of(&file) else {
                 eprintln!("skipped {file}: image not in firmware/");
                 continue;
             };
-            let port = format!(
-                "../../../ports/{}-{}/usb.toml",
-                device.short, firmware.version
-            );
-            let Ok(toml) = std::fs::read_to_string(&port) else {
-                continue;
+            any_image = true;
+            // an image with a port (found by its stock sha256) has a usb.toml: a missing file fails, never skips
+            let ports = std::path::Path::new("../../../ports");
+            let Some(port) = patchkit::port::Registry::from_dir(ports)
+                .unwrap()
+                .find(&firmware.sha256)
+                .map(|p| p.id())
+            else {
+                continue; // no port of this image
             };
-            let Some(at) = toml.find("name = \"cf.usb.value.qh_ep1_in\"") else {
-                continue; // a port without the USB bulk interface
-            };
+            let toml = patchkit::port::concern_text(&ports.join(&port), "usb").unwrap();
+            let at = toml
+                .find("name = \"cf.usb.value.qh_ep1_in\"")
+                .unwrap_or_else(|| panic!("{port}: usb.toml has no cf.usb.value.qh_ep1_in"));
             let line = toml[at..]
                 .lines()
                 .find(|l| l.starts_with("addr = "))
@@ -6072,6 +6086,10 @@ mod tests {
             );
             seen += 1;
         }
+        assert!(
+            seen > 0 || !any_image,
+            "an image is present but none has a port"
+        );
         eprintln!("checked {seen} image(s)");
     }
 

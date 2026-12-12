@@ -9,6 +9,7 @@ import { LifetimeSafetyWatch } from '../runtime/rig/lifetime-safety-watch.ts';
 import { resolveRigOptions, type RigFacts } from '../runtime/rig/rig-defaults.ts';
 import { runtimeRig, type RigSteps } from '../runtime/rig/runtime-rig.ts';
 import { isSetupOnlyStop } from '@digi/test-support/rig/setup-only';
+import { runtimeSafety } from '../runtime/write-safety.ts';
 import { RuntimeClaims } from '../runtime/runtime-claims.ts';
 import type { PatchExec } from '../runtime/runtime-plan.ts';
 
@@ -77,7 +78,10 @@ test('rig options default from the device data and the lifecycle', () => {
     safety: { policy: 'default', storeExtra: [], uploads: false, faults: false },
   });
   expect(resolveRigOptions(prebuilt!, { dsp: 'sharc' }, facts).dsp).toBe('sharc');
-  expect(resolveRigOptions(building!, { dsp: 'sharc' }, facts)).toMatchObject({ dsp: 'cold', fxSlots: 2 });
+  expect(resolveRigOptions(building!, { dsp: 'sharc' }, facts)).toMatchObject({
+    dsp: 'cold',
+    fxSlots: 2,
+  });
   expect(resolveRigOptions(prebuilt!, { cards: { initial: 'small' }, dsp: 'sharc' }, facts).dsp).toBe('cold');
   // a mode that cannot be given is refused, never swapped for another
   expect(() => resolveRigOptions(prebuilt!, { cards: { initial: 'small' }, dsp: 'link' }, facts)).toThrow(/link/);
@@ -101,7 +105,8 @@ test('the lifetime watch notes the claims at a case end and checks with them aft
     claims,
     check,
   });
-  const session = { status: async () => ({ epoch: 3 }) } as unknown as Session;
+  // the emulator is the third of its daemon (watch_seq 2): a snapshot restore into one changes the epoch, not this
+  const session = { status: async () => ({ epoch: 9, watch_seq: 2 }) } as unknown as Session;
   const plan = { symbols: {} } as never;
   await watch.endCase(session, plan);
   expect(note).toHaveBeenCalledWith(session, plan);
@@ -113,13 +118,45 @@ test('the lifetime watch notes the claims at a case end and checks with them aft
     prebuilt,
     path.join(dir, 'writewatch.jsonl'),
     ['case-1.overlay.bin'],
-    1,
+    3,
     'fx-kit',
     [7, 9],
     ['fx'],
     [[0x10, 0x20]],
   );
   expect(fs.readdirSync(dir).some((f) => f.includes('lifetime-safety'))).toBe(true);
+});
+
+const idle = () => new LifetimeSafetyWatch({ device: prebuilt!, watchOutput: dir, artifacts: dir, policy: 'default' });
+
+test('the logs expected are one past the highest emulator number of any daemon, and one at least', () => {
+  const watch = idle();
+  expect(watch.emulatorsExpected).toBe(1);
+  for (const watch_seq of [2, 0, 5, 1]) watch.rememberEmulator({ watch_seq });
+  expect(watch.emulatorsExpected).toBe(6);
+});
+
+test('a status without an emulator (watch_seq null) contributes nothing', async () => {
+  const watch = idle();
+  const claims = vi.spyOn(RuntimeClaims.prototype, 'note').mockResolvedValue();
+  const session = { status: async () => ({ epoch: 1, watch_seq: null }) } as unknown as Session;
+  await watch.endCase(session, { symbols: {} } as never);
+  expect(watch.emulatorsExpected).toBe(1);
+  claims.mockRestore();
+});
+
+test('a status without the watch_seq field means a stale daemon binary', () => {
+  expect(() => idle().rememberEmulator({})).toThrow(/too old.*rebuild/);
+});
+
+test('a gap in the emulator log numbers fails the check', () => {
+  for (const n of [0, 2]) {
+    fs.writeFileSync(path.join(dir, `w-${n}.jsonl`), '');
+    fs.writeFileSync(path.join(dir, `w-${n}.summary.json`), '{}');
+  }
+  expect(() => runtimeSafety(prebuilt!, path.join(dir, 'w.jsonl'), ['o.bin'], 1, 'default', [], [])).toThrow(
+    /missing or incomplete/,
+  );
 });
 
 test('a watch always has claims: the default store is a RuntimeClaims', () => {

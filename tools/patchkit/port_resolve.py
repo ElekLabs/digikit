@@ -59,6 +59,10 @@ Rule kinds (SHARC rules use the image's sharcdb through tools/sharc_dev/sharc.py
                  code anchor on the function in that slot, for virtual functions whose hash is not unique. Exactly
                  one cfdb vtables row must match the class, offset_to_top and slot. Needs the image's cfdb.
 
+  cf_vtable_word class, slot, offset_to_top as cf_vtable_slot, but the anchor is the vtable word itself: a data anchor of 4 bytes at the address of the
+                 slot in the vtable of that class (its stock bytes are the address of the function that the slot points to). For a service that gives one class
+                 a method of its own by a patch of that word (a `patch = 4` hook on the site); a class that shares the stock function with its siblings has its own word.
+
   cf_params_t1   the parameter descriptor table (60-byte rows), found by the 36-byte signature of its reader (finding 02,
                  exactly one match): a data anchor over all rows (the row count is the length / 60).
   cf_params_sites  the sites of the code that depend on that table, for core/rows: the 2-aligned words that point
@@ -107,7 +111,13 @@ import tomllib
 from pathlib import Path
 
 from tools.firmware import config
-from tools.patchkit.port_files import HEADER, PORT_FILE, concern_of
+from tools.patchkit.port_files import (
+    HEADER,
+    PORT_FILE,
+    concern_of,
+    port_dir,
+    write_port,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -369,6 +379,10 @@ def select_by_ordinal(
     return entries[ordinal]
 
 
+# The words before the first slot of a vtable row in the cfdb (`addr`): offset to top and the type info pointer.
+VTABLE_HEADER = 8
+
+
 class CfFacts:
     """Reset-path facts of one MAIN OS image (tools/coldfire/regions.py)."""
 
@@ -433,6 +447,17 @@ class CfFacts:
             int(r[0])
             for r in self.db.execute(
                 "SELECT target FROM vtables WHERE image=? AND class=? AND offset_to_top=? AND slot=?",
+                (image, cls, offset_to_top, slot),
+            )
+        ]
+
+    def vtable_word(self, cls: str, slot: int, offset_to_top: int = 0) -> list[int]:
+        """Addresses of the slot words of the cfdb vtables rows for CLS, OFFSET_TO_TOP and SLOT: the row's address, past the two header words (offset to top, type info), plus 4 per slot."""
+        image = f"{self.name}-emac"
+        return [
+            int(r[0]) + VTABLE_HEADER + 4 * slot
+            for r in self.db.execute(
+                "SELECT addr FROM vtables WHERE image=? AND class=? AND offset_to_top=? AND slot=?",
                 (image, cls, offset_to_top, slot),
             )
         ]
@@ -641,6 +666,16 @@ def pick_vtable_target(targets: list[int], what: str, where: str) -> int:
     return targets[0]
 
 
+def cf_vtable_word_addr(cf: CfFacts, rule: dict) -> int:
+    """Address of the word of slot `slot` in the vtable of `class` (at `offset_to_top`)."""
+    ott = int(rule.get("offset_to_top", 0))
+    return pick_vtable_target(
+        cf.vtable_word(rule["class"], int(rule["slot"]), ott),
+        f"{rule['name']}: class {rule['class']} slot {rule['slot']} offset_to_top {ott}",
+        cf.name,
+    )
+
+
 def cf_vtable_addr(cf: CfFacts, rule: dict) -> int:
     """Address `offset` bytes into the function in slot `slot` of the vtable of `class` (at `offset_to_top`)."""
     ott = int(rule.get("offset_to_top", 0))
@@ -744,6 +779,14 @@ def resolve_cf_anchor(cf: CfFacts, rule: dict) -> dict:
             "src": src,
             "len": n,
             "sha256": sha(raw),
+        }
+    if kind == "cf_vtable_word":
+        addr = cf_vtable_word_addr(cf, rule)
+        return {
+            "kind": "data",
+            "addr": addr,
+            "len": 4,
+            "sha256": sha(cf.bytes_at(addr, 4)),
         }
     if kind in ("cf_func", "cf_vtable_slot"):
         addr = cf_func_addr(cf, rule) if kind == "cf_func" else cf_vtable_addr(cf, rule)
@@ -1028,17 +1071,6 @@ def render_files(
     for concern, o in lines.items():
         files[f"{concern}.toml"] = "\n".join(o) + "\n"
     return files
-
-
-def write_port(out: Path, files: dict[str, str]) -> None:
-    """Write the files into the folder `out`; a `.toml` of an earlier resolve that is not in `files` is removed."""
-    out.mkdir(parents=True, exist_ok=True)
-    for old in out.rglob("*.toml"):
-        if old.relative_to(out).as_posix() not in files:
-            old.unlink()
-    for rel, text in files.items():
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        (out / rel).write_text(text)
 
 
 def patchkit_bin(root: Path) -> Path:
@@ -1376,7 +1408,7 @@ def main() -> int:
         )
         for f in files:
             name, parts = resolve(f, a.root)
-            out = a.out if getattr(a, "out", None) else a.root / "ports" / name
+            out = a.out if getattr(a, "out", None) else port_dir(name, a.root)
             write_port(out, parts)
             print(
                 f"{out}: {sum(t.count('[[anchor]]') for t in parts.values())} anchors"

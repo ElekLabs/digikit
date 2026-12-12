@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // The site's Firmware environment (apps/web/src/firmware/web-env.ts) over a fake patch worker, a stub wasm source and a stub kit: no wasm is run.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
@@ -87,7 +88,7 @@ test('the site environment offers the devices of its policy list only', () => {
   const env = createWebFirmwareEnv({ workers: createFakeWorkers({}), base: '/site/', wasm: memoryWasmSource() });
   assert.equal(env.offersPatched?.('dt2'), true);
   assert.equal(env.offersPatched?.('dn2'), true);
-  assert.equal(env.offersPatched?.('st'), false, 'the Syntakt is not in the list yet');
+  assert.equal(env.offersPatched?.('st'), true);
   assert.equal(env.offersPatched?.('nothing'), false);
 });
 

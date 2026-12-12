@@ -3,6 +3,7 @@
 import json
 import os
 import pathlib
+import subprocess
 
 import pytest
 
@@ -11,7 +12,17 @@ from tools.emulator import (
     native_pgo,
 )
 
+
+@pytest.fixture(autouse=True)
+def private_store(tmp_path_factory, monkeypatch):
+    """No test reads or writes the clone's real profile store."""
+    monkeypatch.setenv(
+        "DIGI_PGO_PROFILE_STORE", str(tmp_path_factory.mktemp("pgo-store"))
+    )
+
+
 PACKAGES = ["packages/emulator/sharc", "packages/emulator/machine"]
+GRAPH = native_pgo.Graph(PACKAGES, "locked-0")
 
 
 @pytest.fixture
@@ -36,12 +47,15 @@ def tree(tmp_path, monkeypatch):
     monkeypatch.setattr(
         native_pgo, "state_dir", lambda triple=None, device="dn2": state
     )
+    monkeypatch.setattr(native_pgo, "store_dir", lambda device="dn2": state)
     monkeypatch.setattr(native_pgo, "toolchain_dir", lambda: toolchain)
     monkeypatch.setattr(native_pgo, "rustc_version", lambda: "rustc 1.98.1")
+    monkeypatch.setattr(native_pgo, "supported_host", lambda: True)
+    monkeypatch.setattr(native_pgo, "tree_graph", lambda device: GRAPH)
     profdata = state / "p.profdata"
     profdata.write_bytes(b"profile")
     hasher = native_pgo.FileHasher(state / "hash-cache.json")
-    components, _ = native_pgo.compute_components(PACKAGES, tmp_path / "gen", hasher)
+    components, _ = native_pgo.compute_components(GRAPH, tmp_path / "gen", hasher)
     manifest = {
         "components": components,
         "packages": PACKAGES,
@@ -68,7 +82,7 @@ def trained_here(tree, name="lane.profdata"):
     """Write by-key/<key>.json for the tree as it is now, with its own profile file."""
     state_dir = tree / "state"
     hasher = native_pgo.FileHasher(state_dir / "hash-cache.json")
-    components, _ = native_pgo.compute_components(PACKAGES, tree / "gen", hasher)
+    components, _ = native_pgo.compute_components(GRAPH, tree / "gen", hasher)
     profdata = state_dir / name
     profdata.write_bytes(b"lane profile")
     manifest = {
@@ -84,9 +98,9 @@ def trained_here(tree, name="lane.profdata"):
     return profdata
 
 
-def test_exact_key_match_uses_its_profile_while_the_shared_manifest_is_partial(tree):
+def test_exact_key_match_uses_its_profile_while_the_shared_manifest_is_stale(tree):
     (tree / "packages/emulator/sharc/lib.rs").write_text("a lane edit")
-    assert state(tree)[0] == "partial"
+    assert state(tree)[0] == "stale"
     lane = trained_here(tree)
     assert state(tree) == ("ok", str(lane), False)
     assert native_pgo.current_profile(gen=tree / "gen") == str(lane)
@@ -96,7 +110,7 @@ def test_key_miss_falls_back_to_the_shared_manifest(tree):
     trained_here(tree)  # the key of the tree as trained
     (tree / "packages/emulator/sharc/lib.rs").write_text("another edit")
     status, detail, _ = state(tree)
-    assert (status, detail) == ("partial", "changed: sources")
+    assert (status, detail) == ("stale", "changed: sources")
     assert native_pgo.current_profile(gen=tree / "gen") == str(
         tree / "state" / "p.profdata"
     )
@@ -105,7 +119,7 @@ def test_key_miss_falls_back_to_the_shared_manifest(tree):
 def test_exact_match_without_its_profile_file_is_not_used(tree):
     (tree / "packages/emulator/sharc/lib.rs").write_text("a lane edit")
     trained_here(tree).unlink()
-    assert state(tree)[0] == "partial"
+    assert state(tree)[0] == "stale"
 
 
 # --- both: the two-core build -------------------------------------------------------
@@ -127,9 +141,14 @@ def both(tree, monkeypatch):
             state_both if device == "both" else tree / "state"
         ),
     )
+    monkeypatch.setattr(
+        native_pgo,
+        "store_dir",
+        lambda device="dn2": state_both if device == "both" else tree / "state",
+    )
     hasher = native_pgo.FileHasher(state_both / "hash-cache.json")
     components, _ = native_pgo.compute_components(
-        PACKAGES, tree / "gen", hasher, gen2=tree / "gen2"
+        GRAPH, tree / "gen", hasher, gen2=tree / "gen2"
     )
     (state_both / "manifest.json").write_text(
         json.dumps(
@@ -152,9 +171,9 @@ def test_both_key_covers_the_second_core_and_the_workload(tree):
     hasher = native_pgo.FileHasher(tree / "state" / "hash-cache.json")
     (tree / "gen2").mkdir()
     (tree / "gen2/core.rs").write_text("dt2 core")
-    one, _ = native_pgo.compute_components(PACKAGES, tree / "gen", hasher)
+    one, _ = native_pgo.compute_components(GRAPH, tree / "gen", hasher)
     two, _ = native_pgo.compute_components(
-        PACKAGES, tree / "gen", hasher, gen2=tree / "gen2"
+        GRAPH, tree / "gen", hasher, gen2=tree / "gen2"
     )
     assert "generated2" not in one
     assert two["generated2"] != two["generated"]
@@ -332,7 +351,7 @@ def record_training(tmp_path, monkeypatch, desktop="d1", fixtures=None, inputs=N
     }
     (state / "by-key").mkdir()
     (state / "by-key" / f"{'k' * 64}.json").write_text(json.dumps(manifest))
-    monkeypatch.setattr(native_pgo, "device_state", lambda device="dn2": state)
+    monkeypatch.setattr(native_pgo, "store_dir", lambda device="dn2": state)
     saved = []
     monkeypatch.setattr(native_pgo, "save_manifest", lambda *args: saved.append(args))
     return profile, saved
@@ -457,7 +476,7 @@ def test_a_profile_covers_the_libraries_of_its_training_target():
 def test_fresh_profiles_prefer_the_both_profile_and_fall_back_to_the_device(
     monkeypatch,
 ):
-    def launch_plan(environ, target):
+    def launch_plan(environ, target, required=True):
         profiles = {"dn2": "/dn2.p", "both": None, "dt2": "/dt2.p"}
         path = profiles[target]
         return (native_pgo.LaunchPlan([], [], {}, path, target) if path else None), ""
@@ -470,7 +489,7 @@ def test_fresh_profiles_prefer_the_both_profile_and_fall_back_to_the_device(
     monkeypatch.setattr(
         native_pgo,
         "launch_plan",
-        lambda environ, target: (
+        lambda environ, target, required=True: (
             native_pgo.LaunchPlan([], [], {}, "/both.p", target)
             if target == "both"
             else None,
@@ -488,7 +507,7 @@ def test_link_current_creates_replaces_and_removes_the_link(tmp_path, monkeypatc
     first.write_bytes(b"a")
     second.write_bytes(b"b")
     found = {"profile": str(first)}
-    monkeypatch.setattr(native_pgo, "device_state", lambda device="dn2": state)
+    monkeypatch.setattr(native_pgo, "store_dir", lambda device="dn2": state)
     monkeypatch.setattr(
         native_pgo, "newest_profile", lambda d, e=None: found["profile"]
     )
@@ -507,85 +526,129 @@ def test_link_current_creates_replaces_and_removes_the_link(tmp_path, monkeypatc
     assert not link.is_symlink()
 
 
-def test_the_package_list_of_a_tree_is_computed_once_per_lock_state(
-    tmp_path, monkeypatch
-):
-    (tmp_path / "Cargo.lock").write_text("lock 1")
-    (tmp_path / "Cargo.toml").write_text("[workspace]")
-    calls = []
-    monkeypatch.setattr(native_pgo, "ROOT", tmp_path)
-    monkeypatch.setattr(native_pgo, "_PACKAGES_MEMO", {})
-    monkeypatch.setattr(
-        native_pgo, "local_package_dirs", lambda: calls.append(1) or ["packages/a"]
+def metadata(packages, edges, root="app"):
+    """A `cargo metadata` document: PACKAGES are (name, version, local) and EDGES (from, to, kind)."""
+    return json.dumps(
+        {
+            "packages": [
+                {
+                    "id": name,
+                    "name": name,
+                    "version": version,
+                    "source": None if local else "registry+crates-io",
+                    "manifest_path": f"{native_pgo.ROOT}/packages/{name}/Cargo.toml",
+                }
+                for name, version, local in packages
+            ],
+            "resolve": {
+                "root": root,
+                "nodes": [
+                    {
+                        "id": name,
+                        "features": [],
+                        "deps": [
+                            {"pkg": to, "dep_kinds": [{"kind": kind}]}
+                            for frm, to, kind in edges
+                            if frm == name
+                        ],
+                    }
+                    for name, _, _ in packages
+                ],
+            },
+        }
     )
-    assert native_pgo.tree_packages() == ["packages/a"]
-    assert native_pgo.tree_packages() == ["packages/a"] and len(calls) == 1
-    # a new process (no memo) reads dist/pgo-packages.json
-    monkeypatch.setattr(native_pgo, "_PACKAGES_MEMO", {})
-    assert native_pgo.tree_packages() == ["packages/a"] and len(calls) == 1
-    # a lock edit recomputes it
-    (tmp_path / "Cargo.lock").write_text("lock 2")
-    monkeypatch.setattr(native_pgo, "_PACKAGES_MEMO", {})
-    native_pgo.tree_packages()
-    assert len(calls) == 2
 
 
-def test_an_edit_of_native_pgo_changes_the_package_list_key(tmp_path, monkeypatch):
-    (tmp_path / "Cargo.lock").write_text("lock")
-    (tmp_path / "Cargo.toml").write_text("[workspace]")
-    monkeypatch.setattr(native_pgo, "ROOT", tmp_path)
-    source = tmp_path / "native_pgo.py"
-    source.write_text("LIBRARY_CRATES = ('a',)")
-    monkeypatch.setattr(native_pgo, "__file__", str(source))
-    before = native_pgo._packages_key()
-    source.write_text("LIBRARY_CRATES = ('a', 'b')")
-    assert native_pgo._packages_key() != before
+def graph_of(monkeypatch, document):
+    class Done:
+        stdout = document
+        returncode = 0
+
+    monkeypatch.setattr(native_pgo.subprocess, "run", lambda *a, **k: Done)
+    return native_pgo.binary_graph("dt2")
 
 
-def test_resolve_falls_back_when_cargo_metadata_is_malformed(tmp_path, monkeypatch):
-    class Hasher:
-        def __init__(self, path):
-            pass
-
-        def save(self):
-            pass
-
-    def malformed():
-        raise ValueError("bad json")
-
-    monkeypatch.setattr(
-        native_pgo, "read_manifest", lambda device: {"components": {}, "packages": []}
+def test_the_graph_holds_what_the_binary_links_and_nothing_else(monkeypatch):
+    packages = [
+        ("app", "0.1.0", True),
+        ("hot", "0.1.0", True),
+        ("lib", "1.0.0", False),
+        ("unrelated", "0.1.0", True),
+        ("other-lib", "1.0.0", False),
+        ("testonly", "1.0.0", False),
+    ]
+    edges = [("app", "hot", None), ("hot", "lib", None), ("app", "testonly", "dev")]
+    base = graph_of(monkeypatch, metadata(packages, edges))
+    assert not any(d.endswith(("unrelated", "testonly")) for d in base.packages), (
+        base.packages
     )
-    monkeypatch.setattr(native_pgo, "toolchain_dir", lambda: tmp_path)
-    monkeypatch.setattr(native_pgo, "device_state", lambda device: tmp_path)
-    monkeypatch.setattr(native_pgo, "FileHasher", Hasher)
-    monkeypatch.setattr(native_pgo, "compute_components", lambda *a: ({}, 0))
-    monkeypatch.setattr(native_pgo, "desktop_digest", lambda hasher: "d")
-    monkeypatch.setattr(native_pgo, "read_by_key", lambda device, key: None)
-    monkeypatch.setattr(
-        native_pgo, "profdata_path", lambda manifest, device: tmp_path / "none.profdata"
+    assert any(d.endswith("/hot") for d in base.packages)
+    # a version bump of a crate outside the binary leaves the lock digest as it was ...
+    bumped = [
+        (n, "9.9.9" if n in ("other-lib", "testonly") else v, loc)
+        for n, v, loc in packages
+    ]
+    assert graph_of(monkeypatch, metadata(bumped, edges)).locked == base.locked
+    # ... and of one in it moves it
+    bumped = [(n, "2.0.0" if n == "lib" else v, loc) for n, v, loc in packages]
+    assert graph_of(monkeypatch, metadata(bumped, edges)).locked != base.locked
+
+
+def test_an_edit_outside_the_binary_graph_keeps_the_key(tree):
+    hasher = native_pgo.FileHasher(tree / "state" / "hash-cache.json")
+    before, _ = native_pgo.compute_components(GRAPH, tree / "gen", hasher)
+    outside = tree / "services/machines/lib.rs"
+    outside.parent.mkdir(parents=True)
+    outside.write_text("x")
+    after, _ = native_pgo.compute_components(GRAPH, tree / "gen", hasher)
+    assert native_pgo.key_of(before) == native_pgo.key_of(after)
+    moved = native_pgo.Graph(PACKAGES, "locked-1")
+    assert native_pgo.key_of(before) != native_pgo.key_of(
+        native_pgo.compute_components(moved, tree / "gen", hasher)[0]
     )
-    monkeypatch.setattr(native_pgo, "tree_packages", malformed)
-    result = native_pgo.resolve("dn2", gen=tmp_path)
-    assert result.status == "missing"
 
 
-def test_a_failed_cache_write_keeps_the_list_and_leaves_no_part_file(
-    tmp_path, monkeypatch
-):
-    (tmp_path / "Cargo.lock").write_text("lock")
-    (tmp_path / "Cargo.toml").write_text("[workspace]")
-    monkeypatch.setattr(native_pgo, "ROOT", tmp_path)
-    monkeypatch.setattr(native_pgo, "_PACKAGES_MEMO", {})
-    monkeypatch.setattr(native_pgo, "local_package_dirs", lambda: ["packages/a"])
+def launch(tree, monkeypatch, environ=None, device="dn2"):
+    monkeypatch.setattr(native_pgo, "toolchain_rustc", lambda: "/fake/rustc")
+    env = {"SHARC_GEN_DIR": str(tree / "gen"), **(environ or {})}
+    return native_pgo.launch_plan(env, device)
 
-    def refuse(src, dst):
-        raise OSError("read-only")
 
-    monkeypatch.setattr(native_pgo.os, "replace", refuse)
-    assert native_pgo.tree_packages() == ["packages/a"]
-    assert list((tmp_path / "dist").glob("*.part")) == []
-    assert not (tmp_path / "dist" / "pgo-packages.json").exists()
+def test_a_stale_profile_is_used_with_one_warning_naming_the_change(tree, monkeypatch):
+    (tree / "packages/emulator/sharc/lib.rs").write_text("edited")
+    plan, notice = launch(tree, monkeypatch)
+    assert plan is not None and plan.profdata == str(tree / "state" / "p.profdata")
+    assert "stale (changed: sources)" in notice
+    assert "mise run perf:pgo" in notice
+
+
+def test_a_current_profile_is_used_silently_apart_from_its_name(tree, monkeypatch):
+    plan, notice = launch(tree, monkeypatch)
+    assert plan is not None and "stale" not in notice
+
+
+def test_no_profile_at_all_is_an_error_with_the_retrain_command(tree, monkeypatch):
+    (tree / "state" / "manifest.json").unlink()
+    with pytest.raises(SystemExit, match="mise run perf:pgo"):
+        launch(tree, monkeypatch)
+    with pytest.raises(SystemExit, match="no profile"):
+        native_pgo.profile_for_tests("dn2", tree / "gen", {})
+
+
+def test_builds_without_a_profile_by_design_are_plain_and_silent(tree, monkeypatch):
+    (tree / "state" / "manifest.json").unlink()
+    assert launch(tree, monkeypatch, {"DIGI_EMU_PGO": "0"}) == (None, "")
+    assert launch(tree, monkeypatch, device="st") == (None, "")
+    monkeypatch.setattr(native_pgo, "supported_host", lambda: False)
+    assert launch(tree, monkeypatch) == (None, "")
+    assert native_pgo.profile_for_tests("dn2", tree / "gen", {}) == (None, "off", "")
+
+
+def test_a_test_build_gets_the_stale_profile_and_its_warning(tree):
+    (tree / "packages/emulator/sharc/lib.rs").write_text("edited")
+    profile, state, message = native_pgo.profile_for_tests("dn2", tree / "gen", {})
+    assert profile == str(tree / "state" / "p.profdata")
+    assert state == "stale" and "changed: sources" in message
 
 
 def test_desktop_digest_ignores_build_output_but_not_rust_source(tree):
@@ -707,3 +770,98 @@ def test_tree_digest_raises_when_the_tree_keeps_changing(tmp_path):
     with pytest.raises(RuntimeError, match="changing under a concurrent writer"):
         native_pgo.tree_digest(hasher, tmp_path, tmp_path, set())
     assert hasher.calls == native_pgo.DIGEST_ATTEMPTS
+
+
+def test_publish_profile_lands_content_addressed_in_the_store():
+    merged = native_pgo.profile_store_root().parent / "merged.profdata"
+    merged.write_bytes(b"profile")
+    final = native_pgo.publish_profile(merged, "dt2")
+    assert final.parent == native_pgo.store_dir("dt2") / "profiles"
+    assert final.read_bytes() == b"profile"
+    assert not merged.exists()
+    assert not [p for p in final.parent.iterdir() if p.suffix == ".tmp"]
+
+
+def test_evict_store_keeps_newest_keys_and_the_key_being_written():
+    base = native_pgo.store_dir("dt2")
+    (base / "profiles").mkdir(parents=True)
+    keys = [f"k{n}" for n in range(8)]
+    for n, key in enumerate(keys):
+        profile = base / "profiles" / f"{key}.profdata"
+        profile.write_bytes(b"x")
+        record = base / "by-key" / f"{key}.json"
+        record.parent.mkdir(exist_ok=True)
+        record.write_text(json.dumps({"profdata": {"path": str(profile)}}))
+        os.utime(record, (1000 + n, 1000 + n))
+        os.utime(profile, (1000 + n, 1000 + n))
+    removed = native_pgo.evict_store("dt2", "k0", now=10**9)
+    assert sorted(removed) == ["k1", "k2", "k3"]
+    left = {p.stem for p in (base / "by-key").iterdir()}
+    assert left == {"k0", "k4", "k5", "k6", "k7"}
+    assert {p.stem for p in (base / "profiles").iterdir()} == left
+
+
+def test_without_a_manifest_the_newest_stored_profile_is_used_and_none_is_missing():
+    """A key no record matches falls back to the newest profile of the device (stale, as before the store)."""
+    assert native_pgo.read_manifest("dt2") is None
+    base = native_pgo.store_dir("dt2")
+    (base / "by-key").mkdir(parents=True)
+    (base / "profiles").mkdir()
+    for key, mtime in [("old", 1000), ("new", 1001), ("gone", 1005)]:
+        profile = base / "profiles" / f"{key}.profdata"
+        if key != "gone":
+            profile.write_bytes(b"x")
+        record = base / "by-key" / f"{key}.json"
+        record.write_text(json.dumps({"key": key, "profdata": {"path": str(profile)}}))
+        os.utime(record, (mtime, mtime))
+    assert native_pgo.read_manifest("dt2")["key"] == "new"
+    assert native_pgo.read_manifest("dn2") is None
+
+
+# --- the newest profile, the lock and the core errors ------------------------------
+
+
+def lane_record(tree, name, trained):
+    """A by-key record of another key with its own profile file, trained at TRAINED (None: an old record)."""
+    profdata = tree / "state" / f"{name}.profdata"
+    profdata.write_bytes(b"x")
+    record = {"key": name, "profdata": {"path": str(profdata)}}
+    if trained is not None:
+        record["trained_at"] = trained
+    native_pgo.write_json_atomic(native_pgo.by_key_dir() / f"{name}.json", record)
+    return record
+
+
+def test_a_newer_lane_trained_record_beats_the_shared_manifest(tree):
+    manifest = json.loads((tree / "state" / "manifest.json").read_text())
+    manifest["trained_at"] = 100.0
+    (tree / "state" / "manifest.json").write_text(json.dumps(manifest))
+    lane_record(tree, "older", 50.0)
+    lane_record(tree, "newer", 200.0)
+    assert native_pgo.read_manifest()["key"] == "newer"
+
+
+def test_records_without_a_time_resolve_through_the_manifest_then_by_file_time(tree):
+    lane_record(tree, "old", None)
+    assert "key" not in native_pgo.read_manifest()
+    (tree / "state" / "manifest.json").unlink()
+    assert native_pgo.read_manifest()["key"] == "old"
+
+
+def test_a_failed_locked_metadata_is_one_clear_error(monkeypatch):
+    failed = subprocess.CompletedProcess(
+        [], 101, "", "error: the lock file needs to be updated but --locked was passed"
+    )
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: failed)
+    with pytest.raises(SystemExit, match="Cargo.lock is out of date"):
+        native_pgo.binary_graph("dn2")
+
+
+def test_a_missing_generated_core_is_not_a_missing_profile(monkeypatch):
+    monkeypatch.setattr(native_pgo, "supported_host", lambda: True)
+    monkeypatch.setattr(native_pgo, "second_generated", lambda environ=None: None)
+    status, detail = native_pgo.pgo_state({}, "dt2")
+    assert status == "no-core"
+    with pytest.raises(SystemExit) as raised:
+        native_pgo.launch_plan({}, "dt2")
+    assert "no profile" not in str(raised.value)

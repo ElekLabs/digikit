@@ -84,7 +84,6 @@ for (const device of DEVICES) {
           const state = await inspectFxBoot(runtime, plan, effect ? [SINE, GAIN] : [SINE], artifacts, tag, undefined, {
             afterEpoch,
           });
-          context.rememberEpoch(state.epoch);
           return state;
         };
         const note = async (runtime: TestRuntime, tag: string, at?: number) => {
@@ -229,7 +228,6 @@ for (const device of DEVICES) {
         await withPausedFxProtocol(effect, (dk) => dk.select(['modules/m0.dkm']));
         const epoch = (await bounded(() => effect.session.status())).epoch;
         expect(typeof epoch).toBe('number');
-        context.rememberEpoch(epoch);
         await rpc(effect.session, 'run.mode', { mode: 'free' });
         await bounded(() => effect.dk.restart());
         effect.dk.cancelPending();

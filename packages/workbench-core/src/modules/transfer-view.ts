@@ -112,7 +112,7 @@ function cardServiceRefs(
   const seen = new Set([nameHash(PORT_NAME), ...runtime]);
   const visit = (ns: Need[]) => {
     for (const n of ns) {
-      if (!n.hard || seen.has(n.hash32)) continue;
+      if (!n.hard || n.kind === 'firmware module' || seen.has(n.hash32)) continue;
       seen.add(n.hash32);
       const file = providers.get(n.hash32);
       if (file) visit(needsByPath.get(file.path) ?? []);

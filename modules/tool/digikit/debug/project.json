@@ -35,7 +35,7 @@
         "devices": [
           "dt2"
         ],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "digikit/probe",
           "digikit/remote",
@@ -51,6 +51,19 @@
             "module": "digikit/remote",
             "reason": "loaded as a module that registers early; the remote module itself is not exercised"
           }
+        ]
+      },
+      {
+        "files": [
+          "tests/debug-periodic.device.test.ts"
+        ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "reason": "the DSP diagnostics words and the running-DSP check are written by the DSP; a link responder writes none",
+        "modules": [
+          "core/services/machines"
         ]
       },
       {

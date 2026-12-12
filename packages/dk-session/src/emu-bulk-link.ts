@@ -6,6 +6,9 @@ import { BulkFrames, SysExReplyLink, sendWithZlp, type BulkLink } from './bulk.t
 import type { BulkCandidate, BulkOpener } from './bulk-select.ts';
 import type { EmuRpcCall } from './emu-usb-transport.ts';
 import { hexOf } from './bytes.ts';
+import { INSNS_PER_MS, emulatedClock, steppedClock, type EmuStatus } from './emu-clock.ts';
+import { deadline } from './deadline.ts';
+import type { Clock } from './waits.ts';
 
 const PORT_ENTRY_BYTES = 0x28;
 /** USB MIDI is port entry 2: +0 is its connect callback. */
@@ -59,6 +62,14 @@ export interface EmuBulkOptions {
   zlp?: boolean;
 }
 
+/** One clock for the emulator's links: stepped by `stepInstructions` when the daemon is paused, else read as it runs. */
+export function emulatorClock(call: EmuRpcCall, o: Pick<EmuBulkOptions, 'stepInstructions'>): Clock {
+  const status = () => call<EmuStatus>('status');
+  return (o.stepInstructions ?? 0) > 0
+    ? steppedClock(status, (instructions) => call('step', { instructions }))
+    : emulatedClock(status);
+}
+
 export class EmuBulkLink implements BulkLink {
   private readonly call: EmuRpcCall;
   private readonly o: EmuBulkOptions;
@@ -71,7 +82,11 @@ export class EmuBulkLink implements BulkLink {
   sentBytes = 0;
   receivedBytes = 0;
 
+  /** The emulator's clock: a paused daemon is stepped (time passes by `pause`), a free-running one is read; both count emulated ms from `status`. */
+  readonly clock: Clock;
+
   constructor(call: EmuRpcCall, ports: UsbPortAddresses, o: EmuBulkOptions = {}) {
+    this.clock = emulatorClock(call, o);
     this.call = call;
     this.ports = ports;
     this.o = o;
@@ -133,7 +148,8 @@ export class EmuBulkLink implements BulkLink {
   }
 
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
-    const end = Date.now() + timeoutMs;
+    const stepping = (this.o.stepInstructions ?? 0) > 0;
+    const until = await deadline(this.clock, timeoutMs, 'bulk recv');
     for (;;) {
       const next = this.ready.shift();
       if (next) return next;
@@ -150,10 +166,8 @@ export class EmuBulkLink implements BulkLink {
         this.ready.push(...this.frames.feed(b));
         continue;
       }
-      if (Date.now() >= end || signal?.aborted) return null;
-      if (this.o.stepInstructions && this.o.stepInstructions > 0)
-        await this.call('step', { instructions: this.o.stepInstructions });
-      else await new Promise((r) => setTimeout(r, this.o.pollMs ?? 10));
+      if (signal?.aborted || (await until.left()) <= 0) return null;
+      await this.clock.pause(stepping ? (this.o.stepInstructions ?? 0) / INSNS_PER_MS : (this.o.pollMs ?? 10));
     }
   }
 
@@ -171,7 +185,7 @@ export class EmuOutOnlyLink extends SysExReplyLink {
   readonly bulk: EmuBulkLink;
   constructor(call: EmuRpcCall, ports: UsbPortAddresses, poll: () => Promise<Uint8Array>, o: EmuBulkOptions = {}) {
     const bulk = new EmuBulkLink(call, ports, o);
-    super((frame) => bulk.send(frame), poll);
+    super((frame) => bulk.send(frame), poll, undefined, bulk.clock);
     this.bulk = bulk;
   }
 

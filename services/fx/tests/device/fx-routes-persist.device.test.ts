@@ -73,12 +73,11 @@ for (const device of DEVICES)
         ? 'after a pick and a restart the audio is the one of the route'
         : 'a pick in FX ROUTING persists both route directions and a restart boots into the matching FX pages',
       async () => {
-      const { fixture, plan, artifacts, slots, rememberEpoch } = context;
+      const { fixture, plan, artifacts, slots } = context;
       const inspect = async (runtime: TestRuntime, tag: string, effect: boolean, afterEpoch?: number) => {
         const state = await inspectFxBoot(runtime, plan, effect ? [SINE, SEND] : [SINE], artifacts, tag, undefined, {
           afterEpoch,
         });
-        rememberEpoch(state.epoch);
         return state;
       };
       const capture = async (runtime: TestRuntime, tag: string) => {
@@ -158,7 +157,6 @@ for (const device of DEVICES)
         await ui.leave();
         if (!audio) await ui.shot(`${tag}-picked`);
         await context.evidence(runtime, `${tag}-before-restart`, audio && tag === 'apply');
-        rememberEpoch(before);
         session.client.drainEvents();
         await rpc(session, 'run.mode', { mode: 'free' });
         await bounded(() => runtime.dk.restart());

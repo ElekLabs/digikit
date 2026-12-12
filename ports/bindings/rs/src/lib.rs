@@ -629,6 +629,21 @@ pub mod page {
 
     // cf.page.fn.page_desc: no sig yet
 
+    unsafe extern "C" {
+        /// `ParameterSet::vfunc_24` (slot 24, +0x60), the knob graphic of a parameter cell (DT2 0x4003a768, DN2 0x40036560, ST 0x40011e74): the one stock function that every `ParameterSet` class holds in its slot. Stack: this, code, value, fd, value2, bitmap, x, y+7. A service's own knob method calls it for every code it does not draw.
+        #[link_name = "cf.page.fn.param_set_knob"]
+        pub fn param_set_knob(
+            this: *mut u8,
+            code: u32,
+            value: i32,
+            fd: u32,
+            value2: i32,
+            bitmap: *mut u8,
+            x: i32,
+            y: i32,
+        );
+    }
+
     // cf.page.fn.source_code: no sig yet
 
     // cf.page.fn.source_draw: no sig yet

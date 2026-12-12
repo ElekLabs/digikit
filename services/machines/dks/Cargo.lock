@@ -31,12 +31,17 @@ name = "dkrt-sdk"
 version = "0.1.0"
 
 [[package]]
+name = "dkrt-svc-bitmap"
+version = "0.1.0"
+
+[[package]]
 name = "dkrt-svc-machines"
 version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-rows",
 ]
 
@@ -47,6 +52,7 @@ dependencies = [
  "dkfw",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-svc-rows",
  "dkrt-svc-rt",

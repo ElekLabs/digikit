@@ -2,10 +2,12 @@
 // (`project:target`) in the task graph of a `run-many` over those targets and projects (default: the task alone, as `nx run`). No task
 // runs; the outputs of dependency tasks are read as they are on disk, so run it after the dependencies were built. It shows that two
 // ways of building the graph give one key, and what `--excludeTaskDependencies` takes out of it (docs/TESTING.md "Nx cache").
+// The Nx daemon is off: with it on, the project graph and file hashes were stale and the tool printed old hashes after an edit.
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+process.env.NX_DAEMON = 'false';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(resolve(root, 'package.json'));
 const args = process.argv.slice(2);
