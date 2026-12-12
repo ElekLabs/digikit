@@ -6,7 +6,7 @@ category = "machines"
 type = "machine"
 author = "alexdorfler"
 status = "experimental"
-summary = "A classic groovebox synth voice: twelve oscillator types and one tempo-free modulation of pitch, timbre or level."
+summary = "The oscillator section of a classic groovebox synth part: sixteen oscillator types with WAVE, two edit controls, glide and level, in the original ranges."
 dynamic = true
 ports = ["dt2-1.17", "dn2-1.12"]
 requires = []
@@ -24,10 +24,10 @@ conflicts = []
 id = "freesynth"
 
 [uses.dt2]
-"machines.param_rows" = 5
+"machines.param_rows" = 6
 "machines.page_rows" = 0
-"core.arena" = 524
-"machines.voice_cost" = 4219
+"core.arena" = 604
+"machines.voice_cost" = 11977
 
 [uses.dn2]
 "machines.param_rows" = 1

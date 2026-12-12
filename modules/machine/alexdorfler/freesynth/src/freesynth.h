@@ -1,33 +1,40 @@
 /* alexdorfler/freesynth: the parameter words, shared by src/module.c and the DSP (src/dsp/freesynth.s reads them by position).
-   A released parameter keeps its word: projects store the values by slot. */
+   A released parameter keeps its word: projects store the values by slot. All six take raw values 0 .. 127. */
 #ifndef FREESYNTH_H
 #define FREESYNTH_H
 
-/* Words 0 .. 4 sit on knobs B C E F G. Knob H stays the stock LEV. */
-#define FS_P_WAVE 0  /* oscillator type, 0 .. FS_WAVES - 1 */
-#define FS_P_EDIT 1  /* the type's own timbre control, 0 .. 127 */
-#define FS_P_MOD 2   /* modulation type: destination x shape, 0 .. FS_MODS - 1 */
-#define FS_P_SPEED 3 /* modulation rate, or the EG's decay, 0 .. 127 */
-#define FS_P_DEPTH 4 /* modulation amount, bipolar: 64 is none */
+/* Words 0 .. 5 sit on knobs B C E F G H; knob A stays TUNE. */
+#define FS_P_TYPE 0  /* oscillator type, 0 .. FS_TYPES - 1 */
+#define FS_P_WAVE 1  /* the type's wave list, 0 .. FS_WAVES - 1 (a type with fewer waves holds at its last) */
+#define FS_P_EDIT1 2 /* the type's first control */
+#define FS_P_EDIT2 3 /* the type's second control; a bipolar one reads 64 as 0 */
+#define FS_P_GLIDE 4 /* time to reach a new note's pitch; 0 is none */
+#define FS_P_LEVEL 5
 
-/* Oscillator types (WAVE). EDIT does:
-   0 SAW   sub-octave square level      6 SYNC   slave ratio 1 .. 8
-   1 PULS  pulse width 50 % .. 5 %      7 RING   modulator ratio 0.5 .. 8
-   2 TRI   wave folder                  8 FM     index (modulator 1:1)
-   3 SINE  wave folder                  9 FM2    index (modulator 2:1)
-   4 DSAW  detune of the second saw    10 NOIS   colour, dark .. bright
-   5 DSQR  detune of the second square 11 USAW   spread of three saws */
-#define FS_WAVES 12
+/* Types (TYPE)       WAVE                                   EDIT1           EDIT2
+   0 WAVE FORM        Saw Pulse Tri Sin                      shape           osc 2 pitch (bipolar, 64 = osc 2 off)
+   1 DUAL             20 pairs: osc 1 Saw Squ Tri Sin        balance         osc 2 pitch (bipolar)
+                      x osc 2 Saw Squ Tri Sin Noise (index 5 a + b)
+   2 CHORD            Saw Square Tri Sin                     chord (/ 8)     voicing -3 .. +3 (7 steps)
+   3 UNISON           3..6 Saw, 3..6 Squ, 3..6 Tri, 3..6 Sin detune          osc 1 pitch (bipolar)
+   4 RING MOD         20 pairs as DUAL                       ring depth      modulator pitch (bipolar)
+   5 OSC SYNC         Saw Pulse Tri Sin                      slave shape     slave pitch 0 .. +4 octaves
+   6 VPM              Saw Squ Tri Sin                        depth           modulator harmonic 0.25 .. 32
+   7 WS               Type1 Type2                            shape depth     osc 2 pitch (bipolar, 64 = off)
+   8 CROSS MOD        20 pairs as DUAL                       depth           modulator pitch (bipolar)
+   9 ADDITIVE         Saw Squ Tri Sin                        osc 2 harmonic  osc 3 harmonic
+   10 FORMANT         -                                      formant width   formant offset (bipolar)
+   11 COMB            Saw Squ Tri Sin Noise                  feedback        comb pitch 0 .. +4 octaves
+   12 NOISE           -                                      rate            colour LPF .. HPF (bipolar)
+   13 PCM+COMB, 14 AUDIO IN+COMB, 15 PCM+WS: not built yet (silent) */
+#define FS_TYPES 16
+#define FS_WAVES 20
 
-/* Modulation types (MOD) = destination * 5 + shape.
-   Destinations: 0 PITCH (+-24 semitones), 1 EDIT, 2 AMP.
-   Shapes: 0 SAW (falling), 1 SQUARE, 2 TRIANGLE, 3 S&H, 4 EG (decay from the note-on). */
-#define FS_MODS 15
-
+#define FS_D_TYPE 0
 #define FS_D_WAVE 0
-#define FS_D_EDIT 0
-#define FS_D_MOD 0
-#define FS_D_SPEED 64
-#define FS_D_DEPTH 64
+#define FS_D_EDIT1 0
+#define FS_D_EDIT2 64
+#define FS_D_GLIDE 0
+#define FS_D_LEVEL 100
 
 #endif

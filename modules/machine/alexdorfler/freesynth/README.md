@@ -2,49 +2,65 @@
 
 **Category:** machines  **Devices:** Digitakt II 1.17; Digitone II 1.12  **Status:** experimental (rig only)  **Kind:** run-time module (`.dkm`)
 
-A groovebox synth voice: twelve oscillator types, each with one EDIT control, and a built-in modulation that picks a destination and a
-shape. It runs before the track's FLTR, AMP and LFO pages, so the stock filter, envelopes and LFOs shape it as they would a sample.
-TUNE and LEV stay the stock knobs.
+The oscillator section of a classic groovebox synth part: sixteen oscillator types, each with a WAVE choice and two edit controls,
+then GLIDE and LEVEL. The values follow the original's ranges, so a part set up on the original box can be copied knob by knob.
+Filter, amp EG and modulation are the track's own FLTR, AMP and LFO pages (conversion table below).
 
-| knob | does |
+| knob | does | values |
+| --- | --- | --- |
+| A **TUNE** | stock track tune | |
+| B **TYPE** | the oscillator type (table below) | 0 .. 15 |
+| C **WAVE** | the type's wave | 0 .. 19 |
+| E **ED1** | OSC EDIT1 | 0 .. 127 |
+| F **ED2** | OSC EDIT2; a bipolar control reads 64 as 0 | 0 .. 127 |
+| G **GLID** | glide time; 0 is none | 0 .. 127 |
+| H **LEV** | level | 0 .. 127 |
+
+**Copying a value:** a 0 .. 127 control is the same number. A bipolar control (-63 .. +63 on the original) is that value plus 64
+(-63 = 1, 0 = 64, +63 = 127). WAVE counts from 0: the original's first wave is 0.
+
+| TYPE | type | WAVE | ED1 | ED2 |
+| --- | --- | --- | --- | --- |
+| 0 | Wave Form | 0 Saw, 1 Pulse, 2 Tri, 3 Sin | shape (saw to square, pulse width to 0, tri and sin fold up) | osc 2 pitch, bipolar; 64 = osc 2 off |
+| 1 | Dual | 20 pairs: 5 x osc 1 (Saw Squ Tri Sin) + osc 2 (Saw Squ Tri Sin Noise) | balance | osc 2 pitch, bipolar |
+| 2 | Chord | 0 Saw, 1 Square, 2 Tri, 3 Sin | chord: value / 8 (Major, 6th, 7th, M7, m7(b5), minor, m6, m7, mMaj7, dim, dim7, m7(b5), aug, aug7, sus4, sus7) | voicing -3 .. +3 (7 steps over 0 .. 127) |
+| 3 | Unison | 4 x waves (Saw Squ Tri Sin) + 3 .. 6 voices | detune | osc 1 pitch, bipolar |
+| 4 | Ring Mod | 20 pairs as Dual | ring depth | modulator pitch, bipolar |
+| 5 | Osc Sync | 0 Saw, 1 Pulse, 2 Tri, 3 Sin (slave) | slave shape | slave pitch 0 .. +4 octaves |
+| 6 | VPM | 0 Saw, 1 Squ, 2 Tri, 3 Sin (carrier) | depth | modulator harmonic 0.25 .. 32 |
+| 7 | WS | 0 Type1, 1 Type2 | shape depth | osc 2 pitch, bipolar; 64 = off |
+| 8 | Cross Mod | 20 pairs as Dual | depth | modulator pitch, bipolar |
+| 9 | Additive | 0 Saw, 1 Squ, 2 Tri, 3 Sin | osc 2 harmonic 0.25 .. 32 | osc 3 harmonic 0.25 .. 32 |
+| 10 | Formant | - | formant width | formant offset, bipolar |
+| 11 | Comb | 0 Saw, 1 Squ, 2 Tri, 3 Sin, 4 Noise | feedback | comb pitch 0 .. +4 octaves |
+| 12 | Noise | - | rate (higher is slower) | colour LPF .. HPF, bipolar |
+| 13 | PCM+Comb | not built yet: will play a sample of the module's pool | feedback | comb pitch |
+| 14 | Audio In+Comb | not possible: a machine gets no audio input; sample the input and use PCM+Comb | | |
+| 15 | PCM+WS | not built yet: will play a sample of the module's pool | shape depth | character |
+
+Pitch controls: +-47 is +-1 octave and +-63 +-2 octaves; 0 .. 127 pitches have 31 steps per octave (127 is four).
+
+**Not measured yet** (taken from the manual, to be checked against recordings of the original): the order of TYPE, the exact
+first m7(b5) chord, the curves of detune, glide time, harmonics, formant frequencies and comb feedback.
+
+## The other pages (conversion table, a first version)
+
+| original | Digitakt II |
 | --- | --- |
-| **WAVE** | the oscillator type (table below) |
-| **EDIT** | the type's timbre control |
-| **MOD** | the modulation type: destination x shape (table below) |
-| **SPD** | the modulation rate, 0.05 to 51 Hz; for EG the decay, from about 2.5 s down to a few milliseconds |
-| **DEP** | the modulation amount, bipolar: 64 is none |
+| Filter TYPE LPF / HPF / BPF / BPF+ | FLTR: filter type |
+| CUTOFF, RESONANCE | FLTR: FREQ, RESO |
+| EG INT +-63 | FLTR: ENV DEPTH |
+| DRIVE | AMP: overdrive |
+| EG TIME, AMP EG (decay / hold) | AMP: DECAY, and FLTR envelope DECAY |
+| MOD TYPE, DEST, SPEED, DEPTH, BPM SYNC | LFO: WAVE, DEST (including ED1 and ED2), SPD, DEP, sync |
+| SYNTH TUNE +-50 cents | TUNE fine |
+| PAN, FX SEND | AMP: PAN; the track's FX sends |
 
-| WAVE | type | EDIT |
-| --- | --- | --- |
-| 0 | saw | level of a square one octave down |
-| 1 | pulse | width, 50 % to 5 % |
-| 2 | triangle | wave folder |
-| 3 | sine | wave folder |
-| 4 | dual saw | second saw 0 to 3 % higher |
-| 5 | dual square | second square 0 to 3 % higher |
-| 6 | sync | slave ratio 1 to 8 |
-| 7 | ring | modulator ratio 0.5 to 8 |
-| 8 | FM 1:1 | index |
-| 9 | FM 2:1 | index |
-| 10 | noise | colour, dark to open |
-| 11 | unison saw | spread of three saws, up to +-2 % |
-
-| MOD | destination | shape |
-| --- | --- | --- |
-| 0 to 4 | pitch, +-24 semitones | saw, square, triangle, S&H, EG |
-| 5 to 9 | EDIT | saw, square, triangle, S&H, EG |
-| 10 to 14 | amp | saw, square, triangle, S&H, EG |
-
-The oscillators and the modulation restart with each note, so a bass line hits the same way every time; the EG falls from the note-on.
-Saws and pulses are band-limited (polyBLEP); sync, ring and FM are plain.
-
-Try **WAVE** 6 (sync) with **MOD** 7 (EDIT, triangle), a slow **SPD** and **DEP** at 100 for the classic sweeping sync lead, or **WAVE** 0 with
-**MOD** 4 (pitch, EG), a fast **SPD** and **DEP** at 90 for a zap bass.
-
-Cost: one voice per track. The modulation runs once per block (1,500 Hz).
+## Checks
 
 ```sh
-mise run module:check -- alexdorfler/freesynth
+mise run module:check -- alexdorfler/freesynth --device dt2
 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/alexdorfler/freesynth/tests/
-mise run module:pack -- alexdorfler/freesynth --device dt2
 ```
+
+The worst block (Unison, six squares) costs about 11,980 of the 12,140 instructions a voice may use.

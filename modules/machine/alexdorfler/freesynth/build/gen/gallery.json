@@ -10,29 +10,29 @@
               "stock": 202
             },
             {
-              "param": "wave",
+              "param": "type",
               "slot": 1
             },
             {
-              "param": "edit",
+              "param": "wave",
               "slot": 2
             },
             null,
             {
-              "param": "mod",
+              "param": "edit_1",
               "slot": 4
             },
             {
-              "param": "speed",
+              "param": "edit_2",
               "slot": 5
             },
             {
-              "param": "depth",
+              "param": "glide",
               "slot": 6
             },
             {
-              "slot": 7,
-              "stock": 209
+              "param": "level",
+              "slot": 7
             }
           ],
           "level": 10,
@@ -54,53 +54,63 @@
     "dt2": [
       {
         "default": 0,
-        "id": "wave",
-        "max": 2816,
+        "id": "type",
+        "max": 3840,
         "min": 0,
-        "name": "Wave",
-        "short": "WAVE",
+        "name": "Type",
+        "short": "TYPE",
         "slot": 1,
         "template": 204
       },
       {
         "default": 0,
-        "id": "edit",
-        "max": 32512,
+        "id": "wave",
+        "max": 4864,
         "min": 0,
-        "name": "Edit",
-        "short": "EDIT",
+        "name": "Wave",
+        "short": "WAVE",
         "slot": 2,
         "template": 204
       },
       {
         "default": 0,
-        "id": "mod",
-        "max": 3584,
+        "id": "edit_1",
+        "max": 32512,
         "min": 0,
-        "name": "Mod",
-        "short": "MOD",
+        "name": "Edit 1",
+        "short": "ED1",
         "slot": 4,
         "template": 204
       },
       {
         "default": 16384,
-        "id": "speed",
+        "id": "edit_2",
         "max": 32512,
         "min": 0,
-        "name": "Speed",
-        "short": "SPD",
+        "name": "Edit 2",
+        "short": "ED2",
         "slot": 5,
         "template": 204
       },
       {
-        "default": 16384,
-        "id": "depth",
+        "default": 0,
+        "id": "glide",
         "max": 32512,
         "min": 0,
-        "name": "Depth",
-        "short": "DEP",
+        "name": "Glide",
+        "short": "GLID",
         "slot": 6,
-        "template": 71
+        "template": 204
+      },
+      {
+        "default": 25600,
+        "id": "level",
+        "max": 32512,
+        "min": 0,
+        "name": "Level",
+        "short": "LEV",
+        "slot": 7,
+        "template": 204
       }
     ]
   }
