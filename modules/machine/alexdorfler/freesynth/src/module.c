@@ -72,7 +72,7 @@ static void number(const dk_page_canvas_v1 *c, int x, int y, unsigned v)
 }
 
 /* Page 2: TYPE at B (its number), WAVE at C as the sample slot shows it (dotted: empty; only PCM+COMB and PCM+WS play it), EDIT1 at E,
-   EDIT2 at F; between them the whole sample of the WAVE entry, which the PCM types loop from start to end. */
+   EDIT2 at F, GLIDE at G, LEVEL at H; between them the whole sample of the WAVE entry, which the PCM types loop from start to end. */
 static void sample_draw(void *arg, const dk_page_frame *f)
 {
     const dk_page_canvas_v1 *c = &f->canvas;
@@ -111,6 +111,10 @@ static void sample_draw(void *arg, const dk_page_frame *f)
     number(c, 7, 46, unit(f->word_values[FS_P_EDIT1]));
     c->text(30, 52, "ED2");
     number(c, 32, 46, unit(f->word_values[FS_P_EDIT2]));
+    c->text(55, 52, "GLID");
+    number(c, 58, 46, unit(f->word_values[FS_P_GLIDE]));
+    c->text(81, 52, "LEV");
+    number(c, 83, 46, unit(f->word_values[FS_P_LEVEL]));
 }
 
 static void no_event(void *arg, const dk_page_event *event)
@@ -162,16 +166,18 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_on_click(wave, wave_click, 0);
     dk_param *edit1 = dk_machine_page_add_param(p, "Edit 1", "ED1", FS_D_EDIT1);
     dk_param *edit2 = dk_machine_page_add_param(p, "Edit 2", "ED2", FS_D_EDIT2);
-    dk_machine_page_add_param(p, "Glide", "GLID", FS_D_GLIDE);
-    dk_machine_page_add_param(p, "Level", "LEV", FS_D_LEVEL);
+    dk_param *glide = dk_machine_page_add_param(p, "Glide", "GLID", FS_D_GLIDE);
+    dk_param *level = dk_machine_page_add_param(p, "Level", "LEV", FS_D_LEVEL);
 
-    /* Page 2, after the knob page: TYPE B, WAVE C, EDIT1 E, EDIT2 F. */
+    /* Page 2, after the knob page: TYPE B, WAVE C, EDIT1 E, EDIT2 F, GLIDE G, LEVEL H (the same words as page 1). */
     dk_page *view = dk_machine_add_page(m, "Freesynth WAVE", "FSYN");
     dk_machine_page_set_canvas(view, 0, sample_draw, no_event, 0);
     dk_machine_page_bind(view, type, 1);
     dk_machine_page_bind(view, wave, 2);
     dk_machine_page_bind(view, edit1, 4);
     dk_machine_page_bind(view, edit2, 5);
+    dk_machine_page_bind(view, glide, 6);
+    dk_machine_page_bind(view, level, 7);
 
     r = dk_sample_pool_open(ctx, &pool);
     if (r != DK_OK)
