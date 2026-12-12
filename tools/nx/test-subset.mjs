@@ -22,7 +22,7 @@ import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasons
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
-import { catchUpPairs, catchUpReport } from './catch-up.mjs';
+import { cacheStatus, catchUpReport, halvesToRerun, pickRecord, readRecords } from './catch-up.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -523,6 +523,66 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   return { selection, primary: policy };
 };
 
+// The task ids Nx would run for `calls`, dependencies excluded (nx graph of each call).
+const graphTaskIds = (root, calls) => {
+  const ids = [];
+  calls.forEach((c, i) => {
+    const file = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset', `tasks-${process.pid}-${i}.json`);
+    const done = spawnSync('node', ['tools/nx/nx.mjs', ...c, '--excludeTaskDependencies', `--graph=${file}`], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (done.status !== 0) {
+      console.error(`test:subset: nx graph of the selection failed:\n${done.stderr || done.stdout}`);
+      process.exit(1);
+    }
+    ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
+    rmSync(file, { force: true });
+  });
+  return ids;
+};
+
+// Catch-up after a main merge (catch-up.mjs): the halves of the PR's last gate record, rerun on the merged head. Nx replays the ones whose
+// cache key did not change; the report says which. Returns the exit status.
+const runCatchUp = (root, projects, { run }) => {
+  const reaches = (commit) =>
+    spawnSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], { cwd: root }).status === 0;
+  const picked = pickRecord(readRecords(resolve(root, 'out/runs/gate')), { reaches });
+  if (picked.error) {
+    console.error(`test:subset: catch-up: ${picked.error}`);
+    return 2;
+  }
+  const ids = halvesToRerun(picked.record);
+  const pairs = ids.map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) }));
+  console.log(
+    `test:subset: catch-up: ${ids.length} halves of the gate record ${picked.dir} (commit ${picked.record.commit})`,
+  );
+  const calls = withParallel(
+    invocations(pairs, projects),
+    deviceParallel(budget(workCores(), process.env.DIGI_BUDGET)),
+  );
+  for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
+  if (!run) return 0;
+  let output = '';
+  let failed = 0;
+  for (const c of calls) {
+    const done = spawnSync(
+      'node',
+      ['tools/nx/remote-cache.mjs', 'exec', '--access', 'rw', '--', 'pnpm', 'nx:pilot', ...c, '--output-style=static'],
+      { cwd: root, encoding: 'utf8', env: process.env, maxBuffer: 1 << 28 },
+    );
+    output += `${done.stdout}\n${done.stderr}`;
+    if (done.status !== 0) {
+      failed ||= done.status ?? 1;
+      console.error(`${done.stderr}`.split('\n').slice(-60).join('\n'));
+    }
+  }
+  const head = defaultGit(root, 'rev-parse', '--short=12', 'HEAD')[0];
+  for (const line of catchUpReport(cacheStatus(output, ids), { from: picked.record.commit, to: head }))
+    console.log(line);
+  return failed;
+};
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   // `--limit N` (the safety net's bounded run): only the first N device halves of the selection, the smoke set left out.
@@ -545,8 +605,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
   const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'origin/main') : undefined;
-  const catchAt = args.indexOf('--catch-up');
-  const gatedBase = catchAt >= 0 ? args[catchAt + 1] : undefined;
+  const catchUp = args.includes('--catch-up');
   const wide = args.includes('--wide');
   const allDevices = args.includes('--all-devices');
   const guardOnly = args.includes('--guard');
@@ -566,38 +625,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     '--base',
     '--catch-up',
   ];
-  const names = args.filter(
-    (a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1) && !(catchAt >= 0 && i === catchAt + 1),
-  );
-  if (
-    (!names.length && !base) ||
-    (at >= 0 && !base) ||
-    names.some((t) => t.startsWith('-')) ||
-    (catchAt >= 0 && !(gate && gatedBase))
-  ) {
+  const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
+  if ((!names.length && !base && !catchUp) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
     console.error(
-      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate [--catch-up GATED_BASE]] [--wide] [--all-devices] [--guard]',
+      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--catch-up] [--wide] [--all-devices] [--guard]',
     );
     process.exit(2);
   }
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const projects = loadProjects(root);
+  if (catchUp) process.exit(runCatchUp(root, projects, { run }));
   let selection;
   let primary;
-  let mainDelta;
   if (base) {
-    // Catch-up: the halves main's delta gatedBase..base reaches (every device, no narrowing), asked before the PR's own selection.
-    if (gatedBase) {
-      const own = process.env.DIGI_GATE_HEAD;
-      process.env.DIGI_GATE_HEAD = defaultGit(root, 'rev-parse', base)[0];
-      try {
-        mainDelta = baseSelection(root, projects, { base: gatedBase, gate: true, allDevices: true }).selection;
-      } finally {
-        if (own) process.env.DIGI_GATE_HEAD = own;
-        else delete process.env.DIGI_GATE_HEAD;
-      }
-    }
-    ({ selection, primary } = baseSelection(root, projects, { base, names, gate, allDevices, slice: !gatedBase }));
+    ({ selection, primary } = baseSelection(root, projects, { base, names, gate, allDevices }));
   } else
     selection = {
       ...namedSelection(names, projects),
@@ -636,40 +677,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (guardOnly) process.exit(0);
   let picked = selectedPairs(projects, selection, { base, gate });
   const { fixed, smoke, conformance } = picked;
-  let catchUp;
-  if (mainDelta) {
-    const record = selectionRecord({
-      meta: {},
-      selection,
-      picked,
-      ran: ranHalves(picked.pairs, picked.smokeHalves),
-      smokeHalves: picked.smokeHalves,
-      skipped: [],
-      rotation: primary?.rotation,
-    });
-    const first = (r) => r?.file ?? r?.detail ?? r?.kind;
-    const ownWhy = (id) => {
-      const h = record.halves.find((x) => x.id === id);
-      return `${h?.rule} ${first(h?.why[0]) ?? ''}`.trim();
-    };
-    const mainWhy = (id) => {
-      const r = (mainDelta.reasons.get(id) ?? [])[0];
-      return r?.kind === 'dependent-output' ? `via ${r.producer}` : (first(r) ?? 'reached');
-    };
-    const { kept, left } = catchUpPairs({
-      ran: ranHalves(picked.pairs, picked.smokeHalves),
-      reached: mainDelta.reached,
-    });
-    catchUp = { from: gatedBase, to: base, kept, left };
-    for (const line of catchUpReport({ ...catchUp, ownWhy, mainWhy })) console.log(line);
-    picked = {
-      ...picked,
-      pairs: kept.map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) })),
-      smoke: [],
-      smokeHalves: [],
-      sliceHalves: [],
-    };
-  }
   const pairs = limit ? picked.pairs.filter((p) => p.project !== DEVICE_SMOKE.project).slice(0, limit) : picked.pairs;
   if (limit)
     console.log(
@@ -745,7 +752,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       writeSelection(
         process.env.DIGI_TRACE_DIR,
         selectionRecord({
-          meta: { ...runMeta(root, { base, level, wide, allDevices }), ...(catchUp ? { catchUp } : {}) },
+          meta: runMeta(root, { base, level, wide, allDevices }),
           selection,
           picked,
           ran: ranHalves(pairs, picked.smokeHalves),
@@ -807,24 +814,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const ran = withSmokeHalves(pairs, picked.smokeHalves);
     const own = invocations(ran, projects);
     if (run) {
-      const ids = [];
-      own.forEach((c, i) => {
-        const file = resolve(
-          root,
-          process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset',
-          `tasks-${process.pid}-${i}.json`,
-        );
-        const done = spawnSync('node', ['tools/nx/nx.mjs', ...c, '--excludeTaskDependencies', `--graph=${file}`], {
-          cwd: root,
-          encoding: 'utf8',
-        });
-        if (done.status !== 0) {
-          console.error(`test:subset: nx graph of the selection failed:\n${done.stderr || done.stdout}`);
-          process.exit(1);
-        }
-        ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
-        rmSync(file, { force: true });
-      });
+      const ids = graphTaskIds(root, own);
       const problems = taskListProblems(ids, ran);
       if (problems.extra.length || problems.missing.length) {
         console.error(

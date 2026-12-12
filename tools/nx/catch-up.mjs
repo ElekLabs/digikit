@@ -1,19 +1,63 @@
-// Catch-up by intersection (docs/TESTING.md "Catch-up after a main merge"; step 8a of docs/plans/one-to-one-declarations.md). A PR gated at
-// base B; main has moved to M and was merged into the PR. Main's PRs were each gated on their own, so the PR reruns only the halves
-// that both its own change (against M) selects and main's delta B..M reaches. The two sets come from test-subset.mjs: the PR's
-// selection (`ran`) and the reach of `nx affected --explain` over B..M (explain.mjs). Pure: no git, no Nx.
+// Catch-up after a main merge (docs/TESTING.md "Catch-up after a main merge"; step 8a of docs/plans/one-to-one-declarations.md). A PR was
+// gated; main has moved and was merged into it. The device-test cache key of a half changes only when something it depends on changes, so
+// the catch-up reruns the halves of the PR's last gate selection record on the merged head: Nx replays each half whose key is unchanged
+// and reruns the others. No selection rule is involved. Pure: no git, no Nx.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { FILE } from './selection-record.mjs';
 
-/** `ran`: ids the PR's own gate selection runs; `reached`: ids main's delta reaches. `{ kept, left }`, both in `ran`'s order. */
-export const catchUpPairs = ({ ran, reached }) => {
-  const kept = [...ran].filter((id) => reached.has(id));
-  return { kept, left: [...ran].filter((id) => !reached.has(id)) };
+/**
+ * The gate record to catch up from: the newest owned selection (not itself a catch-up) whose commit `reaches` the merged head.
+ * `records`: `[{ dir, record }]`, oldest first. Returns the entry, or `{ error }` naming why none fits.
+ */
+export const pickRecord = (records, { reaches = () => true } = {}) => {
+  const owned = records.filter(({ record }) => record?.scope === 'owned' && record.halves?.length && !record.catchUp);
+  if (!owned.length)
+    return { error: 'no gate selection record with halves (gate this branch first: mise run test:all)' };
+  const fits = owned.filter(({ record }) => reaches(record.commit));
+  if (!fits.length)
+    return { error: `no gate selection record is an ancestor of this head (newest: ${owned.at(-1).record.commit})` };
+  return fits.at(-1);
 };
 
-/** The lines of the catch-up: each kept half with why the PR selects it (`ownWhy`) and what main's delta reached it by (`mainWhy`). */
-export const catchUpReport = ({ kept, left, from, to, ownWhy, mainWhy }) => [
-  `test:subset: catch-up: the PR's selection against ${to} meets main's delta ${from}..${to}: ${kept.length} of ${kept.length + left.length} halves`,
-  ...(kept.length
-    ? kept.map((id) => `  catch-up ${id}: own ${ownWhy(id)}; main ${mainWhy(id)}`)
-    : ['test:subset: catch-up: intersection empty: merge as is']),
-  ...(left.length ? [`  not reached by main's delta, replayed from the gate: ${left.length} halves`] : []),
-];
+/** The records under `root/<runs>` (`selection.json` of each run dir), oldest first by dir name. */
+export const readRecords = (runsDir) =>
+  existsSync(runsDir)
+    ? readdirSync(runsDir)
+        .sort()
+        .map((d) => join(runsDir, d, FILE))
+        .filter(existsSync)
+        .flatMap((file) => {
+          try {
+            return [{ dir: file.slice(0, -FILE.length - 1), record: JSON.parse(readFileSync(file, 'utf8')) }];
+          } catch {
+            return [];
+          }
+        })
+    : [];
+
+/** The half ids to rerun: every half of the record, in its order. */
+export const halvesToRerun = (record) => record.halves.map((h) => h.id);
+
+// Nx's static output marks a replayed task `[local cache]` or `[remote cache]` on its `> nx run <id>` line.
+const TASK_LINE = /^>\s+nx run (\S+?)(?:\s+\[(local|remote) cache\])?(?:\s+\[.*\])?\s*$/;
+
+/** `{ id: 'hit' | 'rerun' }` for the halves `ids`, from Nx's static output; a half with no task line reads as rerun. */
+export const cacheStatus = (output, ids) => {
+  const hit = new Set();
+  for (const line of output.split('\n')) {
+    const m = TASK_LINE.exec(line.replace(/\u001b\[[0-9;]*m/g, '').trim());
+    if (m?.[2]) hit.add(m[1]);
+  }
+  return Object.fromEntries(ids.map((id) => [id, hit.has(id) ? 'hit' : 'rerun']));
+};
+
+/** The report lines: one per half, then the totals. */
+export const catchUpReport = (status, { from, to }) => {
+  const ids = Object.keys(status);
+  const hits = ids.filter((id) => status[id] === 'hit').length;
+  return [
+    ...ids.map((id) => `  catch-up ${status[id] === 'hit' ? 'hit  ' : 'rerun'} ${id}`),
+    `test:subset: catch-up ${from}..${to}: ${hits} cache hits, ${ids.length - hits} reruns of ${ids.length} halves`,
+  ];
+};

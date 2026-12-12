@@ -1,26 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { catchUpPairs, catchUpReport } from '../catch-up.mjs';
+import { cacheStatus, catchUpReport, halvesToRerun, pickRecord } from '../catch-up.mjs';
 
-const ran = new Set(['a:test-device--x--d1', 'b:test-device--y--d1', 'c:test-conformance']);
-const text = (kept, left) =>
-  catchUpReport({ kept, left, from: 'B', to: 'M', ownWhy: () => 'owner f', mainWhy: () => 'via p' }).join('\n');
+const rec = (commit, extra = {}) => ({
+  dir: commit,
+  record: { scope: 'owned', commit, halves: [{ id: `p:${commit}` }], ...extra },
+});
 
-describe('catchUpPairs', () => {
-  it('keeps nothing when main touched none of the selected halves', () => {
-    const r = catchUpPairs({ ran, reached: new Set(['z:test-device--q--d1']) });
-    expect(r.kept).toEqual([]);
-    expect(r.left).toHaveLength(3);
-    expect(text(r.kept, r.left)).toContain('intersection empty: merge as is');
+describe('pickRecord', () => {
+  it('refuses when no gate record exists', () => {
+    expect(pickRecord([]).error).toContain('gate this branch first');
   });
-  it('keeps the halves both sides reach', () => {
-    const r = catchUpPairs({ ran, reached: new Set(['b:test-device--y--d1', 'z:other']) });
-    expect(r.kept).toEqual(['b:test-device--y--d1']);
-    expect(text(r.kept, r.left)).toContain('catch-up b:test-device--y--d1: own owner f; main via p');
+  it('skips whole-tier records, empty records and earlier catch-ups', () => {
+    const r = pickRecord([rec('a'), { dir: 'w', record: { scope: 'all', halves: [] } }, rec('c', { catchUp: {} })]);
+    expect(r.record.commit).toBe('a');
   });
-  it('keeps every selected half when main changed a hub', () => {
-    const r = catchUpPairs({ ran, reached: new Set([...ran, 'z:other']) });
-    expect(r.kept).toEqual([...ran]);
-    expect(r.left).toEqual([]);
-    expect(text(r.kept, r.left)).not.toContain('empty');
+  it('takes the newest record whose commit is behind the head, and refuses when none is', () => {
+    const records = [rec('a'), rec('b'), rec('c')];
+    expect(pickRecord(records, { reaches: (c) => c !== 'c' }).record.commit).toBe('b');
+    expect(pickRecord(records, { reaches: () => false }).error).toContain('ancestor');
+  });
+});
+
+describe('cacheStatus', () => {
+  const out = ['> nx run a:t  [local cache]', '> nx run b:t  [remote cache]', '> nx run c:t', 'junk'].join('\n');
+  it('reads hits from the task lines and reruns for the rest', () => {
+    const s = cacheStatus(out, ['a:t', 'b:t', 'c:t', 'd:t']);
+    expect(s).toEqual({ 'a:t': 'hit', 'b:t': 'hit', 'c:t': 'rerun', 'd:t': 'rerun' });
+    expect(catchUpReport(s, { from: 'x', to: 'y' }).at(-1)).toContain('2 cache hits, 2 reruns of 4');
+  });
+  it('lists the record halves in order', () => {
+    expect(halvesToRerun({ halves: [{ id: 'p:a' }, { id: 'q:b' }] })).toEqual(['p:a', 'q:b']);
   });
 });
