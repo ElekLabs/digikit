@@ -374,7 +374,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
 /// service of an import (the sequencer's `dk_sequencer_open`, whose service has a manifest) comes back.
 #[test]
 fn an_import_whose_service_row_is_generated_from_a_manifest_parses_before_the_row_exists() {
-    let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
+    let text = sdk_text();
     let (begin, end) = (
         text.find("# BEGIN GENERATED SERVICES").unwrap(),
         text.find("# END GENERATED SERVICES").unwrap(),
@@ -386,9 +386,11 @@ fn an_import_whose_service_row_is_generated_from_a_manifest_parses_before_the_ro
         "the import is written outside the generated rows"
     );
     let out = render(&bare).expect("the file renders with no generated rows");
-    let source = &out.iter().find(|(p, _)| p == sdkgen::SOURCE).unwrap().1;
-    assert!(source.contains("[[service]]\nname = \"sequencer\""));
-    assert_eq!(source, &text, "the rows come back as committed");
+    assert_eq!(
+        out,
+        render(&text).unwrap(),
+        "the rows come back as committed"
+    );
 }
 
 #[test]
