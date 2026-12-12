@@ -12,6 +12,7 @@
 //! code set it. A second owner gets `E_BUSY`. The channel is cleared after its owner's `fini` (`release_sinks`). With no sink set a producer pays one test.
 //!
 //! Appends mask interrupts for a few instructions: the UI task, the MIDI task and the crash handler all append.
+use crate::module_call::ModuleCall;
 use dkrt_abi::module::Ctx;
 use crate::{platform::fw_blocks, platform::irq_mask, platform::irq_restore};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
@@ -116,9 +117,7 @@ pub fn current_phase() -> u8 {
 
 /// Call a module's `init` (record `idx`, context `ctx`) with its source set.
 pub unsafe fn call_init(idx: usize, f: unsafe extern "C" fn(*const Ctx) -> i32, ctx: *const Ctx) -> i32 {
-    let prev = enter_module(idx, PHASE_INIT);
-    let r = f(ctx);
-    leave_module(prev);
+    let r = ModuleCall::run(idx, PHASE_INIT, || f(ctx));
     if r != OK {
         release_sinks(idx);
     }
@@ -127,9 +126,7 @@ pub unsafe fn call_init(idx: usize, f: unsafe extern "C" fn(*const Ctx) -> i32, 
 
 /// Call a module's `fini` (record `idx`, context `ctx`) with its source set.
 pub unsafe fn call_fini(idx: usize, f: unsafe extern "C" fn(*const Ctx), ctx: *const Ctx) {
-    let prev = enter_module(idx, PHASE_FINI);
-    f(ctx);
-    leave_module(prev);
+    ModuleCall::run(idx, PHASE_FINI, || f(ctx));
     release_sinks(idx);
 }
 
@@ -399,9 +396,7 @@ pub unsafe fn run_tick() {
     let src = read_volatile(addr_of!(TICK_SRC));
     if t != 0 && src != 0 {
         let call: unsafe extern "C" fn() = core::mem::transmute(t);
-        let prev = enter_module(src as usize - 1, PHASE_CALLBACK);
-        call();
-        leave_module(prev);
+        ModuleCall::run(src as usize - 1, PHASE_CALLBACK, || call());
     }
 }
 
@@ -540,10 +535,7 @@ mod tests {
     }
 
     unsafe fn set_as(idx: usize, channel: u32, f: usize) -> i32 {
-        let prev = enter_module(idx, PHASE_INIT);
-        let r = dk_sink_set(channel, f as *mut u8);
-        leave_module(prev);
-        r
+        ModuleCall::run(idx, PHASE_INIT, || dk_sink_set(channel, f as *mut u8))
     }
 
     #[test]

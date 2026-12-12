@@ -1,14 +1,17 @@
 //! Host tests of the owner objects: `KeyState`, `BindingTable` and `Shortcuts` (no module; the owner's `Provider` and `Ticker` parts over a `FakeCore`). The callbacks append to a
 //! log that the binding's `arg` points to.
-use core::ffi::c_void;
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::platform::{DeviceProfile, KEY_SLOTS};
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{ConsumerId, Provider, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_svc_shortcuts::bindings::{Added, Binding, BindingTable, MAX_BINDINGS};
+use dkrt_svc_shortcuts::key_pair::KeyPair;
+use dkrt_svc_shortcuts::key_range::KeyRange;
 use dkrt_svc_shortcuts::keys::KeyState;
 use dkrt_svc_shortcuts::shortcuts::{key_flags, Verdict};
-use dkrt_test_support::FakeCore;
+use dkrt_test_support::{FakeCore, ServiceCall};
 
 mod support;
 
@@ -27,16 +30,16 @@ const C_OTHER: u32 = 11;
 const RELEASE: u32 = key_flags::RELEASE;
 const REPEAT: u32 = key_flags::REPEAT;
 
-type Log = Vec<&'static str>;
+type Log = Vec<String>;
 
-unsafe extern "C" fn on(arg: *mut c_void) {
-    (*(arg as *mut Log)).push("on");
+unsafe extern "C" fn on(arg: *mut u8, index: u32) {
+    (*(arg as *mut Log)).push(format!("on{index}"));
 }
-unsafe extern "C" fn off(arg: *mut c_void) {
-    (*(arg as *mut Log)).push("off");
+unsafe extern "C" fn off(arg: *mut u8, index: u32) {
+    (*(arg as *mut Log)).push(format!("off{index}"));
 }
-unsafe extern "C" fn on_b(arg: *mut c_void) {
-    (*(arg as *mut Log)).push("on-b");
+unsafe extern "C" fn on_b(arg: *mut u8, _index: u32) {
+    (*(arg as *mut Log)).push("on-b".into());
 }
 
 fn device() -> DeviceProfile {
@@ -49,24 +52,36 @@ fn device() -> DeviceProfile {
     p
 }
 
+/// A core with modules 1 to 8 loaded: a callback made over it is current for a call over another such core (both are at the first generation).
+fn loaded_core() -> FakeCore {
+    let core = FakeCore::new();
+    for owner in 1..=8 {
+        core.load_module(owner, b"test/module");
+    }
+    core
+}
+
 fn binding(owner: u8, keys: [u8; 2], log: &mut Log) -> Binding {
     let mut b = Binding::free();
     b.owner = owner;
-    b.keys = keys;
-    b.on = Some(on);
-    b.off = Some(off);
-    b.arg = log as *mut Log as *mut c_void;
+    b.keys = KeyPair::new(keys[0], KeyRange::single(keys[1]));
+    let arg = log as *mut Log as *mut u8;
+    // SAFETY: the callbacks are test functions
+    unsafe {
+        b.on = ModuleCallback::of(&loaded_core(), owner, on, arg);
+        b.off = ModuleCallback::of(&loaded_core(), owner, off, arg);
+    }
     b
 }
 
 /// The UI pass of a phase: `Ticker::tick`.
 fn pass(s: &mut Shortcuts, phase: u32) {
-    Ticker::tick(s, &FakeCore::new(), phase);
+    Ticker::tick(s, &loaded_core(), phase);
 }
 
 /// The module of `owner` unloads: `Provider::detach`.
 fn detach(s: &mut Shortcuts, owner: u8) {
-    Provider::detach(s, &FakeCore::new(), ConsumerId::new(owner));
+    Provider::detach(s, &loaded_core(), ConsumerId::new(owner));
 }
 
 /// One key event and the UI pass after it; the verdict. (`event` below does not run the pass.)
@@ -102,16 +117,17 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
     let mut t = BindingTable::new();
     assert_eq!(t.add(binding(1, [TRK, YES], &mut log)), Added::Enabled);
     let mut second = binding(2, [TRK, YES], &mut log);
-    second.on = Some(on_b);
+    // SAFETY: a test function
+    second.on = unsafe { ModuleCallback::of(&loaded_core(), 2, on_b, core::ptr::null_mut()) };
     assert_eq!(t.add(second), Added::Disabled { owner: 1 });
     // another pair is no clash
     assert_eq!(t.add(binding(2, [TRK, OTHER], &mut log)), Added::Enabled);
     assert_eq!(t.len(), 3);
     let held = |k: u32| k == u32::from(TRK);
-    let i = t.completed(u32::from(YES), held).unwrap();
+    let (i, _) = t.completed(u32::from(YES), held).unwrap();
     assert_eq!(t.get(i).unwrap().owner, 1);
     t.remove(1);
-    let i = t.completed(u32::from(YES), held).unwrap();
+    let (i, _) = t.completed(u32::from(YES), held).unwrap();
     assert_eq!(
         t.get(i).unwrap().owner,
         2,
@@ -121,7 +137,7 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
         .get(i)
         .unwrap()
         .on
-        .is_some_and(|f| f as *const () as usize == on_b as *const () as usize));
+        .is_some_and(|f| f.address() == on_b as *const () as usize));
     t.remove(2);
     assert_eq!(t.len(), 0);
     assert!(t.completed(u32::from(YES), held).is_none());
@@ -163,16 +179,78 @@ fn holding_the_first_key_and_pressing_the_second_calls_on_then_off_on_release() 
     assert!(log.is_empty());
     // the second key completes the binding and is swallowed
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Swallow);
-    assert_eq!(*log, ["on"]);
+    assert_eq!(*log, ["on0"]);
     assert!(s.active().is_some());
     // its repeats and its release are swallowed, and the release calls `off`
     assert_eq!(key(&mut s, &p, C_YES, REPEAT), Verdict::Swallow);
     assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
-    assert_eq!(*log, ["on", "off"]);
+    assert_eq!(*log, ["on0", "off0"]);
     assert!(s.active().is_none());
     // releasing the first key afterwards passes and calls nothing
     assert_eq!(key(&mut s, &p, C_TRK, RELEASE), Verdict::Pass);
-    assert_eq!(*log, ["on", "off"]);
+    assert_eq!(*log, ["on0", "off0"]);
+}
+
+#[test]
+fn the_ui_pass_runs_each_callback_through_the_core_as_the_owner_of_its_binding() {
+    let p = device();
+    let mut log = Box::new(Log::new());
+    let mut s = Shortcuts::new();
+    s.table_mut().add(binding(7, [TRK, YES], &mut log));
+    let core = loaded_core();
+    s.on_key(&p, C_TRK, 0);
+    s.on_key(&p, C_YES, 0);
+    s.on_key(&p, C_YES, RELEASE);
+    assert!(log.is_empty(), "the key hook runs no module code");
+    Ticker::tick(&mut s, &core, tick_phase::EARLY);
+    assert_eq!(*log, ["on0", "off0"]);
+    assert_eq!(
+        core.calls(),
+        [
+            ServiceCall::CallModule { owner: 7, index: 0 },
+            ServiceCall::CallModule { owner: 7, index: 0 },
+        ]
+    );
+    assert_eq!(core.current_source(), 0, "the core gave the source back");
+}
+
+/// The key pair of the binding of `owner`, pressed and released, and the UI pass over `core`.
+fn press_and_release(s: &mut Shortcuts, p: &DeviceProfile, core: &FakeCore) {
+    s.on_key(p, C_TRK, 0);
+    s.on_key(p, C_YES, 0);
+    s.on_key(p, C_YES, RELEASE);
+    Ticker::tick(s, core, tick_phase::EARLY);
+}
+
+#[test]
+fn a_callback_of_a_module_that_is_unloaded_is_not_run() {
+    let p = device();
+    let mut log = Box::new(Log::new());
+    let mut s = Shortcuts::new();
+    let core = loaded_core();
+    s.table_mut().add(binding(5, [TRK, YES], &mut log));
+    core.unload_module(5);
+    press_and_release(&mut s, &p, &core);
+    assert!(log.is_empty(), "nothing ran in the freed code");
+    assert!(core.calls().is_empty(), "the core refused both calls");
+}
+
+#[test]
+fn a_callback_of_a_module_whose_slot_was_loaded_again_is_not_run() {
+    let p = device();
+    let mut log = Box::new(Log::new());
+    let mut s = Shortcuts::new();
+    let core = loaded_core();
+    s.table_mut().add(binding(5, [TRK, YES], &mut log));
+    // the module unloads and another one takes its record
+    core.unload_module(5);
+    core.load_module(5, b"test/other");
+    press_and_release(&mut s, &p, &core);
+    assert!(
+        log.is_empty(),
+        "the earlier module's code did not run as the new one"
+    );
+    assert!(core.calls().is_empty());
 }
 
 #[test]
@@ -182,10 +260,10 @@ fn releasing_the_first_key_first_calls_off_once_and_still_swallows_the_second_ke
     key(&mut s, &p, C_TRK, 0);
     key(&mut s, &p, C_YES, 0);
     assert_eq!(key(&mut s, &p, C_TRK, RELEASE), Verdict::Pass);
-    assert_eq!(*log, ["on", "off"]);
+    assert_eq!(*log, ["on0", "off0"]);
     // the stock firmware never saw the press of the second key, so it does not see its release
     assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
-    assert_eq!(*log, ["on", "off"]);
+    assert_eq!(*log, ["on0", "off0"]);
     // a later plain press of the second key is not a swallowed one
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Pass);
     assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Pass);
@@ -202,7 +280,7 @@ fn other_keys_pass_while_a_binding_is_active_and_the_first_keys_repeat_passes() 
     assert_eq!(key(&mut s, &p, C_TRIG1, RELEASE), Verdict::Pass);
     assert_eq!(key(&mut s, &p, C_TRK, REPEAT), Verdict::Pass);
     assert_eq!(key(&mut s, &p, C_OTHER, 0), Verdict::Pass);
-    assert_eq!(*log, ["on"]);
+    assert_eq!(*log, ["on0"]);
     assert!(s.active().is_some());
 }
 
@@ -244,7 +322,7 @@ fn detaching_the_owner_of_the_active_binding_ends_it_without_calling_its_code() 
     key(&mut s, &p, C_YES, 0);
     detach(&mut s, 1);
     assert!(s.active().is_none() && s.table().len() == 0);
-    assert_eq!(*log, ["on"], "the module's code is gone: no `off`");
+    assert_eq!(*log, ["on0"], "the module's code is gone: no `off`");
     // the key state stays (the keys are still down): the second key's release is swallowed once, as the stock firmware never saw the press
     assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
     assert_eq!(
@@ -256,7 +334,7 @@ fn detaching_the_owner_of_the_active_binding_ends_it_without_calling_its_code() 
     let mut log2 = Box::new(Log::new());
     s.table_mut().add(binding(2, [TRK, YES], &mut log2));
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Swallow);
-    assert_eq!(*log2, ["on"]);
+    assert_eq!(*log2, ["on0"]);
     // nothing is bound once that module is gone too
     detach(&mut s, 2);
     assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
@@ -275,7 +353,7 @@ fn a_binding_that_is_not_active_is_not_ended_by_another_owner_leaving() {
     detach(&mut s, 2);
     assert!(s.active().is_some_and(|b| b.owner == 1));
     key(&mut s, &p, C_YES, RELEASE);
-    assert_eq!(*log, ["on", "off"]);
+    assert_eq!(*log, ["on0", "off0"]);
 }
 
 #[test]
@@ -290,12 +368,12 @@ fn only_one_binding_is_active_and_the_first_owner_of_a_pair_is_the_one_called() 
     key(&mut s, &p, C_YES, 0);
     assert_eq!(
         *log,
-        ["on"],
+        ["on0"],
         "the second owner's binding of the same pair is disabled"
     );
     // a second combination while the first is active passes
     assert_eq!(key(&mut s, &p, C_OTHER, 0), Verdict::Pass);
-    assert_eq!(*log, ["on"]);
+    assert_eq!(*log, ["on0"]);
 }
 
 #[test]
@@ -315,7 +393,7 @@ fn start_makes_an_owner_with_nothing_bound_held_or_queued_and_a_closed_builder()
     key(&mut s, &p, C_YES, RELEASE);
     key(&mut s, &p, C_TRK, 0);
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Swallow);
-    assert_eq!(*log, ["on"]);
+    assert_eq!(*log, ["on0"]);
 }
 
 #[test]
@@ -331,10 +409,10 @@ fn the_hook_runs_no_module_code_the_ui_pass_makes_the_calls_in_order() {
     assert!(log.is_empty());
     assert_eq!(s.pending(), 2);
     pass(&mut s, tick_phase::EARLY);
-    assert_eq!(*log, ["on", "off"]);
+    assert_eq!(*log, ["on0", "off0"]);
     assert_eq!(s.pending(), 0);
     pass(&mut s, tick_phase::EARLY);
-    assert_eq!(*log, ["on", "off"], "each call is made once");
+    assert_eq!(*log, ["on0", "off0"], "each call is made once");
 }
 
 #[test]
@@ -354,7 +432,7 @@ fn a_detach_drops_the_calls_of_that_owner_that_wait() {
     assert_eq!(s.pending(), 1, "only the calls of owner 2 are left");
     pass(&mut s, tick_phase::EARLY);
     assert!(log.is_empty(), "owner 1's code is gone: nothing of it runs");
-    assert_eq!(*log2, ["on"]);
+    assert_eq!(*log2, ["on0"]);
 }
 
 #[test]
@@ -365,9 +443,9 @@ fn a_press_of_a_swallowed_key_is_swallowed_again_and_calls_on_once() {
     key(&mut s, &p, C_TRK, 0);
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Swallow);
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Swallow);
-    assert_eq!(*log, ["on"]);
+    assert_eq!(*log, ["on0"]);
     assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
-    assert_eq!(*log, ["on", "off"]);
+    assert_eq!(*log, ["on0", "off0"]);
 }
 
 /// The firmware's flags word is read with the device's bits: a clear press bit is a release whatever the other bits say; the repeat bit on a press is a repeat.
@@ -420,7 +498,7 @@ fn the_tick_makes_the_queued_calls_in_order_in_the_early_phase_only() {
         assert_eq!(s.pending(), 2);
     }
     pass(&mut s, tick_phase::EARLY);
-    assert_eq!(*log, ["on", "off"], "on before off, as the events came");
+    assert_eq!(*log, ["on0", "off0"], "on before off, as the events came");
     assert_eq!(s.pending(), 0);
 }
 
@@ -434,7 +512,7 @@ fn a_detach_of_an_owner_that_never_attached_changes_nothing() {
     assert_eq!((s.table().len(), s.pending()), (1, 1));
     assert!(s.active().is_some());
     pass(&mut s, tick_phase::EARLY);
-    assert_eq!(*log, ["on"]);
+    assert_eq!(*log, ["on0"]);
 }
 
 #[test]
@@ -456,7 +534,7 @@ fn start_in_gives_the_initial_state_over_whatever_the_slot_held() {
     assert_eq!(
         unsafe {
             s.builder()
-                .add(&core, core::ptr::null_mut(), core::ptr::null())
+                .open(&core, core::ptr::null_mut(), &mut Default::default())
         },
         dkrt_sdk::E_CONTEXT
     );
@@ -477,10 +555,10 @@ fn a_service_started_again_passes_the_release_of_a_key_it_never_saw_pressed_and_
     s.table_mut().add(binding(1, [TRK, YES], &mut log));
     key(&mut s, &p, C_TRK, 0);
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Swallow);
-    assert_eq!(*log, ["on"]);
+    assert_eq!(*log, ["on0"]);
     // the closure goes down: the module's bindings and the active one end without module code
     detach(&mut s, 1);
-    assert_eq!(*log, ["on"], "detach calls no module code");
+    assert_eq!(*log, ["on0"], "detach calls no module code");
     drop(s);
     // the service stops: the table clears its row, and the new copy takes a row again
     core.tables()
@@ -489,5 +567,125 @@ fn a_service_started_again_passes_the_release_of_a_key_it_never_saw_pressed_and_
     assert!(s.active().is_none() && s.table().len() == 0 && s.pending() == 0);
     assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Pass);
     assert_eq!(key(&mut s, &p, C_TRK, RELEASE), Verdict::Pass);
-    assert_eq!((s.pending(), *log), (0, vec!["on"]));
+    assert_eq!(s.pending(), 0);
+    assert_eq!(*log, ["on0"]);
+}
+
+// the group keys of the group tests: the press range is TRIG1.. (three keys here), the hold key is TRK
+const GROUP: KeyRange = KeyRange::new(TRIG1, 3);
+const C_TRIG2: u32 = 26;
+const C_TRIG3: u32 = 27;
+
+/// A binding of owner 1: hold TRK, press a key of `GROUP`.
+fn with_group() -> (Shortcuts, Box<Log>) {
+    let mut log = Box::new(Log::new());
+    let mut s = Shortcuts::new();
+    let mut b = binding(1, [TRK, TRIG1], &mut log);
+    b.keys = KeyPair::new(TRK, GROUP);
+    s.table_mut().add(b);
+    (s, log)
+}
+
+fn group_device() -> DeviceProfile {
+    let mut p = device();
+    p.key_codes[(TRIG1 + 1) as usize] = C_TRIG2 as u8;
+    p.key_codes[(TRIG1 + 2) as usize] = C_TRIG3 as u8;
+    p
+}
+
+#[test]
+fn a_press_in_a_group_calls_on_with_its_index_and_off_when_it_is_released() {
+    let p = group_device();
+    let (mut s, log) = with_group();
+    assert_eq!(key(&mut s, &p, C_TRK, 0), Verdict::Pass);
+    assert_eq!(key(&mut s, &p, C_TRIG3, 0), Verdict::Swallow);
+    assert_eq!(*log, ["on2"]);
+    assert_eq!(key(&mut s, &p, C_TRIG3, RELEASE), Verdict::Swallow);
+    assert_eq!(*log, ["on2", "off2"]);
+    assert_eq!(key(&mut s, &p, C_TRIG2, 0), Verdict::Swallow);
+    assert_eq!(
+        *log,
+        ["on2", "off2", "on1"],
+        "the next press of the group fires again"
+    );
+}
+
+#[test]
+fn while_the_hold_key_stays_down_each_press_in_the_group_fires_again_with_the_earlier_off_first() {
+    let p = group_device();
+    let (mut s, log) = with_group();
+    key(&mut s, &p, C_TRK, 0);
+    key(&mut s, &p, C_TRIG1, 0);
+    // a second group key while the first is still down
+    assert_eq!(key(&mut s, &p, C_TRIG2, 0), Verdict::Swallow);
+    assert_eq!(*log, ["on0", "off0", "on1"]);
+    // both releases are swallowed (the stock firmware saw neither press); only the latest key's release calls off
+    assert_eq!(key(&mut s, &p, C_TRIG1, RELEASE), Verdict::Swallow);
+    assert_eq!(*log, ["on0", "off0", "on1"]);
+    assert_eq!(key(&mut s, &p, C_TRIG2, RELEASE), Verdict::Swallow);
+    assert_eq!(*log, ["on0", "off0", "on1", "off1"]);
+    // the hold key is never swallowed
+    assert_eq!(key(&mut s, &p, C_TRK, RELEASE), Verdict::Pass);
+    assert_eq!(log.len(), 4);
+}
+
+#[test]
+fn releasing_the_hold_key_ends_the_active_group_press_with_its_index() {
+    let p = group_device();
+    let (mut s, log) = with_group();
+    key(&mut s, &p, C_TRK, 0);
+    key(&mut s, &p, C_TRIG2, 0);
+    assert_eq!(key(&mut s, &p, C_TRK, RELEASE), Verdict::Pass);
+    assert_eq!(*log, ["on1", "off1"]);
+}
+
+#[test]
+fn a_key_outside_the_group_passes_and_a_group_press_needs_the_hold_key() {
+    let p = group_device();
+    let (mut s, log) = with_group();
+    assert_eq!(key(&mut s, &p, C_TRIG1, 0), Verdict::Pass, "no hold key");
+    key(&mut s, &p, C_TRIG1, RELEASE);
+    key(&mut s, &p, C_TRK, 0);
+    assert_eq!(
+        key(&mut s, &p, C_OTHER, 0),
+        Verdict::Pass,
+        "not in the group"
+    );
+    assert!(log.is_empty());
+}
+
+#[test]
+fn a_group_and_a_single_key_of_it_clash_and_the_first_owner_keeps_the_keys() {
+    let mut log = Log::new();
+    let mut t = BindingTable::new();
+    let mut group = binding(1, [TRK, TRIG1], &mut log);
+    group.keys = KeyPair::new(TRK, GROUP);
+    assert_eq!(t.add(group), Added::Enabled);
+    let single = binding(2, [TRK, TRIG1 + 1], &mut log);
+    assert_eq!(t.add(single), Added::Disabled { owner: 1 });
+    // another hold key shares no binding with the group
+    assert_eq!(
+        t.add(binding(2, [YES, TRIG1 + 1], &mut log)),
+        Added::Enabled
+    );
+    // a group counts as one binding of its owner
+    assert_eq!(t.count_of(1), 1);
+    let held = |k: u32| k == u32::from(TRK);
+    let (i, index) = t.completed(u32::from(TRIG1 + 2), held).unwrap();
+    assert_eq!((t.get(i).unwrap().owner, index), (1, 2));
+}
+
+#[test]
+fn two_groups_that_overlap_in_part_clash_and_two_that_only_touch_do_not() {
+    let mut log = Log::new();
+    let mut t = BindingTable::new();
+    let mut first = binding(1, [TRK, TRIG1], &mut log);
+    first.keys = KeyPair::new(TRK, GROUP); // TRIG1 ..= TRIG1 + 2
+    assert_eq!(t.add(first), Added::Enabled);
+    let mut partial = binding(2, [TRK, TRIG1 + 2], &mut log);
+    partial.keys = KeyPair::new(TRK, KeyRange::new(TRIG1 + 2, 3)); // shares TRIG1 + 2
+    assert_eq!(t.add(partial), Added::Disabled { owner: 1 });
+    let mut next = binding(3, [TRK, TRIG1 + 3], &mut log);
+    next.keys = KeyPair::new(TRK, KeyRange::new(TRIG1 + 3, 3)); // starts where the first ends
+    assert_eq!(t.add(next), Added::Enabled);
 }

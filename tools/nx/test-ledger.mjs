@@ -7,6 +7,8 @@
 //   node tools/nx/test-ledger.mjs --compiled                              the exact listing: cargo nextest and pytest collection (5 to 15 minutes)
 //   node tools/nx/test-ledger.mjs --diff [OLD.json NEW.json] [--allow FILE] added and removed cases; exit 1 on a removed case not allowed
 //                                                                         (no files: this worktree's before.json and after.json)
+//   node tools/nx/test-ledger.mjs --diff OLD NEW --map FILE               a rename or move PR: the map says which removed ids are renamed
+//                                                                         or covered (test-ledger-map.mjs); exit 1 on any unexplained loss
 //
 // dist/ belongs to one worktree, out/ is shared by all of them: the default files never collide between lanes.
 //
@@ -27,6 +29,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ARTIFACT_TESTS } from './cargo.mjs';
+import { applyMap, parseMap } from './test-ledger-map.mjs';
 import { recordDevices } from './device-tests.mjs';
 import { rustTestsOf } from './test-source.mjs';
 import { EXTRA_LEVELS, levelOfTarget, targetOfVitestProject } from './test-levels.mjs';
@@ -628,6 +631,26 @@ const main = async (argv) => {
     const given = argv.slice(at + 1, at + 3).filter((a) => !a.startsWith('--'));
     const [oldFile, newFile] = given.length ? given : [join(LEDGER_DIR, 'before.json'), join(LEDGER_DIR, 'after.json')];
     if (!oldFile || !newFile) throw new Error('usage: --diff [OLD.json NEW.json] [--allow FILE]');
+    if (flag('--map')) {
+      const oldLedger = JSON.parse(readFileSync(oldFile, 'utf8'));
+      const isPin = (p) => /\/(?:pins\/[^/]+\.pcm|rig\/fingerprint\/[^/]+)\.json$/.test(p);
+      const git = (...a) =>
+        spawnSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
+          .stdout.split('\n')
+          .filter(isPin);
+      const mapped = applyMap(
+        oldLedger,
+        JSON.parse(readFileSync(newFile, 'utf8')),
+        parseMap(readFileSync(flag('--map'), 'utf8')),
+        readAllow(flag('--allow')),
+        {
+          old: git('ls-tree', '-r', '--name-only', oldLedger.commit),
+          new: git('ls-files', '-co', '--exclude-standard'),
+        },
+      );
+      console.log(mapped.lines.join('\n'));
+      process.exit(mapped.errors.length ? 1 : 0);
+    }
     const result = diffLedgers(
       JSON.parse(readFileSync(oldFile, 'utf8')),
       JSON.parse(readFileSync(newFile, 'utf8')),

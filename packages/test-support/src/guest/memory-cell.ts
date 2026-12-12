@@ -8,7 +8,10 @@ import { planSymbol, type RuntimePlan } from '../rig/runtime-plan.ts';
 /** The layout of the runtime's own memory (runtime/core/memory.toml, the one source the runtime, patchkit and these tests read). */
 export interface MemoryLayout {
   guard_bytes: number;
-  cell: Record<'arena_base' | 'arena_len' | 'package_base' | 'package_len' | 'broken' | 'bytes', number>;
+  cell: Record<
+    'arena_base' | 'arena_len' | 'package_base' | 'package_len' | 'broken' | 'relay_base' | 'relay_len' | 'bytes',
+    number
+  >;
 }
 
 export const memoryLayout = (): MemoryLayout =>
@@ -42,6 +45,22 @@ export async function readMemoryCell(
     broken: await at(layout.cell.broken),
   };
 }
+
+/** The relay pool [base, base + len) of the core site relay (entries of 128 bytes) as the runtime published it in `DKRT_MEM`; 0, 0 until the pool is claimed. */
+export async function readRelayPool(
+  read: ReadWord,
+  cellAddress: number,
+  layout: MemoryLayout = memoryLayout(),
+): Promise<{ base: number; len: number }> {
+  return {
+    base: (await read(cellAddress + layout.cell.relay_base)) >>> 0,
+    len: (await read(cellAddress + layout.cell.relay_len)) >>> 0,
+  };
+}
+
+/** The relay pool of a running session: `DKRT_MEM` of the plan, read through the guest's memory. */
+export const liveRelayPool = (session: Session, plan: RuntimePlan): Promise<{ base: number; len: number }> =>
+  readRelayPool((address) => word(session, address), planSymbol(plan, 'DKRT_MEM'));
 
 /** The cell of a running session: `DKRT_MEM` of the plan, read through the guest's memory. Call it after the boot claim (the cell is zero before). */
 export const liveMemory = (session: Session, plan: RuntimePlan): Promise<MemoryCell> =>

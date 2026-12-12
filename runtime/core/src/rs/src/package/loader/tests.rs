@@ -722,6 +722,23 @@ unsafe fn put_port_names(
             check,
         })
         .collect();
+    // a relay site of kind tail carries a tail recipe (a `jsr abs.l` and a `jmp.l`) that a `Consumed` action resumes after the call
+    let recipe = dkheader::TailRecipe::new(
+        &[
+            dkheader::TailStep::JsrAbs(0x4000_0010),
+            dkheader::TailStep::JmpAbs(0x4000_0020),
+        ],
+        6,
+    )
+    .unwrap();
+    let tails: Vec<dkheader::TailRec> = recs
+        .iter()
+        .filter(|r| r.flags & dkheader::FLAG_RELAY != 0 && r.kind == dkheader::SITE_TAIL)
+        .map(|r| dkheader::TailRec {
+            hash: r.hash,
+            recipe,
+        })
+        .collect();
     let t = Table {
         provides: &[Pair {
             a: name_hash("port"),
@@ -730,6 +747,7 @@ unsafe fn put_port_names(
         fw: &[FW_ID],
         names,
         sites: &recs,
+        tails: &tails,
         ..Default::default()
     };
     let mut bytes = vec![0u8; dkheader::table_size(&t)];

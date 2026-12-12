@@ -18,7 +18,8 @@ shared = [
   "dkrt::lib",
   "dkrt::state",
 "dkrt::module_entries", # the resident core's reads of the modules' entries through `DKRT_INDEX`
-  "dkrt::api",
+  "dkrt::module_call", # the core-entered module calls: a relay or shortcut callback runs a module entry as its module
+"dkrt::api",
   "dkrt::package::core_api",
   "dkrt::package::entry",       # the `dk_*` SDK entry points that modules call
   "dkrt::platform",

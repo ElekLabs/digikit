@@ -353,6 +353,35 @@ pub fn target_dir(env: &Env) -> PathBuf {
     ))
 }
 
+/// The first build with line tables starts from a copy of the shipped target dir (a clone on APFS: instant, no space): the host build scripts
+/// of the standard library are in it, and compiling them in a fresh dir needs the host linker that the m68k tools in `PATH` hide.
+fn clone_target_dir(from: &Path, to: &Path) -> Result<()> {
+    if to.exists() || !from.exists() {
+        return Ok(());
+    }
+    let part = to.with_extension("part");
+    let _ = std::fs::remove_dir_all(&part);
+    let flag = if cfg!(target_os = "macos") {
+        "-cR"
+    } else {
+        "-R"
+    };
+    let done = std::process::Command::new("cp")
+        .arg(flag)
+        .arg(from)
+        .arg(&part)
+        .status()
+        .map_err(|e| err!("cp: {e}"))?;
+    if !done.success() {
+        return Err(err!(
+            "could not copy {} to {}",
+            from.display(),
+            part.display()
+        ));
+    }
+    std::fs::rename(&part, to).map_err(|e| err!("{}: {e}", to.display()))
+}
+
 /// Build the crate and copy its static library into `out_dir`. A lock on the shared target dir covers the cargo run and the copy, so a
 /// build of the same crate from another worktree cannot replace the library in between.
 fn build_staticlib(
@@ -360,6 +389,7 @@ fn build_staticlib(
     manifest: &Path,
     cargo_flags: &[String],
     out_dir: &Path,
+    lines: Option<&mut Vec<(PathBuf, PathBuf)>>,
 ) -> Result<PathBuf> {
     if !env.codegen_gcc_ready() {
         return Err(err!(
@@ -408,9 +438,23 @@ fn build_staticlib(
             "rustup which returned no absolute rustc path for {pin}"
         ));
     }
-    let tdir = target_dir(env);
+    // a build with line tables has its own target dir: the objects of the shipped build stay as they are
+    let tdir = if lines.is_some() {
+        let mut d = target_dir(env).into_os_string();
+        d.push("-lines");
+        let d = PathBuf::from(d);
+        clone_target_dir(&target_dir(env), &d)?;
+        d
+    } else {
+        target_dir(env)
+    };
     std::fs::create_dir_all(&tdir).map_err(|e| err!("{}: {e}", tdir.display()))?;
-    let cg_env = env.codegen_gcc_env(RUSTFLAGS_EXTRA);
+    // line tables: a rustflag, not a profile setting, so the host build scripts keep the build they have
+    let cg_env = if lines.is_some() {
+        env.codegen_gcc_env(&format!("{RUSTFLAGS_EXTRA} -Cdebuginfo=line-tables-only"))
+    } else {
+        env.codegen_gcc_env(RUSTFLAGS_EXTRA)
+    };
     let target = env
         .root
         .join("tools/patchkit/toolchain")
@@ -420,7 +464,8 @@ fn build_staticlib(
         .map_err(|e| err!("lock {}: {e}", tdir.display()))?;
     let src = TempDir::new("pk-rust-src-")?;
     let crate_dir = src.path().join("crate");
-    let staged = stage(manifest, &crate_dir, &crate_dir.join(".deps"), &mut vec![])?;
+    let mut seen = vec![];
+    let staged = stage(manifest, &crate_dir, &crate_dir.join(".deps"), &mut seen)?;
     let mut cmd = std::process::Command::new("rustup");
     cmd.arg("run")
         .arg(&tc::pins().rust_nightly)
@@ -438,6 +483,14 @@ fn build_staticlib(
         .envs(cg_env)
         // Cargo otherwise finds the gate's real stable rustc on PATH, bypassing rustup's pin.
         .env("RUSTC", rustc);
+    if let Some(staged_roots) = lines {
+        // where each staged crate came from: the file names of the line table are those of the copies
+        staged_roots.push((crate_dir.clone(), manifest.parent().unwrap().to_path_buf()));
+        staged_roots.extend(
+            seen.iter()
+                .map(|(orig, copy)| (copy.clone(), orig.parent().unwrap().to_path_buf())),
+        );
+    }
     let o = cmd.output().map_err(|e| err!("rustup: {e}"))?;
     if !o.status.success() {
         let tail = |b: &[u8]| {
@@ -546,18 +599,27 @@ fn check_flags(blob: &[u8], what: &str) -> Result<()> {
 }
 
 /// Crate -> one relocatable ELF at `out`. Returns the exported symbols.
+/// With `lines`, the crate is built with line tables and the merged object, as it was before `strip`, is copied to `lines.0`; the staged
+/// source roots are appended to `lines.1`.
+type Lines<'a> = (&'a Path, &'a mut Vec<(PathBuf, PathBuf)>);
+
 fn build_object(
     env: &Env,
     manifest: &Path,
     cargo_flags: &[String],
     out: &Path,
+    lines: Option<Lines>,
 ) -> Result<Vec<String>> {
     let crate_name = parse_cargo(&tc::read_text(manifest)?, manifest)?
         .package
         .name
         .replace('-', "_");
     let work = TempDir::new("pk-rust-")?;
-    let lib = build_staticlib(env, manifest, cargo_flags, work.path())?;
+    let (keep, roots) = match lines {
+        Some((keep, roots)) => (Some(keep), Some(roots)),
+        None => (None, None),
+    };
+    let lib = build_staticlib(env, manifest, cargo_flags, work.path(), roots)?;
     tc::run(
         &env.m68k("ar")?,
         &["x".to_string(), tc::canon(&lib).display().to_string()],
@@ -626,6 +688,9 @@ fn build_object(
     args.push(helper_obj.display().to_string());
     args.push(tc::canon(&lib).display().to_string());
     tc::run(&env.m68k("ld")?, &args, None)?;
+    if let Some(keep) = keep {
+        std::fs::copy(out, keep).map_err(|e| err!("{}: {e}", keep.display()))?;
+    }
     let objcopy = env.m68k("objcopy")?;
     let o = out.display().to_string();
     // Internal names carry crate hashes: make them local, so the object does not depend on where the crate was built.
@@ -677,7 +742,7 @@ pub fn object_proto(
     let manifest = tc::canon(manifest);
     let tmp = TempDir::new("pk-rust-o-")?;
     let o = tmp.path().join("crate.o");
-    let exports = build_object(env, &manifest, cargo_flags, &o)?;
+    let exports = build_object(env, &manifest, cargo_flags, &o, None)?;
     let proto = elf::proto_from_elf(&tc::read(&o)?)?;
     for r in &proto.relocs {
         if r.rtype != "32" {
@@ -691,6 +756,23 @@ pub fn object_proto(
     let mut toolchain = toolchain_info(env);
     toolchain.insert("exports".into(), exports.join(" "));
     Ok((proto, source_sha256(&manifest, cargo_flags)?, toolchain))
+}
+
+/// The prototype, line table and staged-to-source directory pairs of [`object_lines`].
+pub type LinesBuild = (Proto, super::lines::LineTable, Vec<(PathBuf, PathBuf)>);
+
+/// The object of a Rust crate built with line tables: its prototype (the shipped one: the debug sections are stripped as always, so the
+/// caller can compare it with the object on disk), the line table of the merged object and the staged-to-source directory pairs that
+/// the file names of the table need.
+pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Result<LinesBuild> {
+    let manifest = tc::canon(manifest);
+    let tmp = TempDir::new("pk-rust-l-")?;
+    let (o, kept) = (tmp.path().join("crate.o"), tmp.path().join("crate-lines.o"));
+    let mut roots = vec![];
+    build_object(env, &manifest, cargo_flags, &o, Some((&kept, &mut roots)))?;
+    let proto = elf::proto_from_elf(&tc::read(&o)?)?;
+    let table = super::lines::line_table(&tc::read(&kept)?)?;
+    Ok((proto, table, roots))
 }
 
 #[cfg(test)]

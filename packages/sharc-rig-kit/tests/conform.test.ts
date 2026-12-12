@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { machineCases, type Case, fxCases } from '../src/cases.ts';
 import { descriptionProblems, runFxCase, runMachineCase, runPoly } from '../src/conform.ts';
+import { DEVICES } from '../src/spec.ts';
 import { STOCK_BP, nw } from '../src/context.ts';
 import { f2w } from '../src/context.ts';
 import type { CallSpec, Op } from '../src/rig.ts';
@@ -127,6 +128,7 @@ describe('runFxCase', () => {
     module: 'test/fxx',
     moddir: '/x',
     sources: [],
+    devices: [...DEVICES],
     process: '_te_half',
     desc: '_te_desc',
     state: '_te_state_a',

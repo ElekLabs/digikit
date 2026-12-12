@@ -2,11 +2,16 @@
 
     uv run python -m tools.devtools.clean_runs [--hours 24] [--runs-days N] [--yes]
 
-Only directories directly under the temp dir whose name starts with `digi-` and whose mtime is older than
-`--hours` are candidates. A directory is skipped when a running `digi-emud` or node process names it in its
-command line or has it as working directory. With `--runs-days N` the dated run directories (`YYYYMMDD-...`, one or two
-levels below `out/runs` and `out/native/runs`) not modified for N days are candidates too (off by default). Nothing is killed: orphan `digi-emud` processes (parent PID 1) are
-only listed, so the user can decide.
+The guarantee is age: an entry is deleted only when the newest mtime anywhere inside it (files and directories,
+symlinks not followed) is older than the limit. Candidates are the directories directly under the temp dir whose name
+starts with `digi-` (limit `--hours`), and with `--runs-days N` the dated run directories (`YYYYMMDD-...`, one or two
+levels below `out/runs` and `out/native/runs`), the `run-devreload-*` directories and `cells/*` files of
+`out/runs/patchkit` (`samples/` stays), all with limit N days. Dead-process directories of `out/runs/.cache/images`
+go once the pid is gone and nothing in them changed for a day.
+
+A scan of running node, python and emulator processes (command line and working directory) is a best-effort extra:
+a process that names an entry skips it. It is not complete, so `--yes` refuses (exit 2) only when `ps` shows nothing
+at all. Nothing is killed: orphan `digi-emud` processes (parent PID 1) are only listed.
 """
 
 from __future__ import annotations
@@ -23,10 +28,15 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from tools.devtools import pid_dirs
+from tools.devtools.newest_mtime import newest_mtime
+
 PREFIX = "digi-"
 ROOT = Path(__file__).resolve().parents[2]
 RUN_STORES = (Path("out") / "runs", Path("out") / "native" / "runs")
 DATED = re.compile(r"^\d{8}(-|$)")
+PATCHKIT = Path("out") / "runs" / "patchkit"
+IMAGES = Path("out") / "runs" / ".cache" / "images"
 
 
 @dataclass(frozen=True)
@@ -48,17 +58,29 @@ def _etime_seconds(text: str) -> int:
     return (int(days or 0) * 24 + h) * 3600 + m * 60 + s
 
 
+RELEVANT = re.compile(
+    r"^(node|python[\d.]*|digi-[\w.-]+|coupled-run|patchkit|digikit[\w-]*)$",
+    re.IGNORECASE,
+)
+
+
 def _is_relevant(args: str) -> bool:
-    return "digi-emud" in args or re.search(r"(^|/)node(\s|$)", args) is not None
+    """A process that can hold paths under out/: node, python, the emulator hosts (digi-emud, digi-coupled,
+    digi-control, coupled-run), the patchkit binary and the app, matched on the executable's basename."""
+    first = args.split(None, 1)[0] if args.strip() else ""
+    return RELEVANT.match(os.path.basename(first)) is not None
 
 
-def list_procs() -> list[Proc]:
-    out = subprocess.run(
-        ["ps", "-axo", "pid=,ppid=,etime=,args="],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+def _run(cmd: list[str]) -> str | None:
+    """Stdout of CMD, or None when it cannot run, fails or prints nothing."""
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 and done.stdout.strip() else None
+
+
+def parse_ps(out: str) -> list[Proc]:
     procs: list[Proc] = []
     for line in out.splitlines():
         fields = line.split(None, 3)
@@ -72,42 +94,60 @@ def list_procs() -> list[Proc]:
             )
         except ValueError:
             continue
-    relevant = [p for p in procs if _is_relevant(p.args)]
-    cwds = _cwds([p.pid for p in relevant])
-    return [Proc(p.pid, p.ppid, p.age_s, p.args, cwds.get(p.pid, "")) for p in procs]
+    return procs
 
 
-def _cwds(pids: list[int]) -> dict[int, str]:
-    if not pids:
-        return {}
-    try:
-        out = subprocess.run(
-            ["lsof", "-a", "-d", "cwd", "-Fpn", "-p", ",".join(map(str, pids))],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout
-    except OSError:
-        return {}
+def parse_lsof(out: str) -> dict[int, str]:
     cwds: dict[int, str] = {}
     pid = 0
     for line in out.splitlines():
-        if line.startswith("p"):
+        if line.startswith("p") and line[1:].isdigit():
             pid = int(line[1:])
         elif line.startswith("n") and pid:
             cwds[pid] = line[1:]
     return cwds
 
 
-def in_use(path: Path, procs: list[Proc]) -> bool:
-    """A digi-emud or node process names the directory in its command line or runs inside it."""
-    text = str(path)
-    for p in procs:
-        if not _is_relevant(p.args):
+def list_procs() -> list[Proc]:
+    """The processes with their working directories. A failed `ps` gives []; pids `lsof` cannot read keep cwd ""."""
+    out = _run(["ps", "-axo", "pid=,ppid=,etime=,args="])
+    procs = parse_ps(out) if out else []
+    relevant = [p.pid for p in procs if _is_relevant(p.args)]
+    cwd_out = _run(
+        ["lsof", "-a", "-d", "cwd", "-Fpn", "-p", ",".join(map(str, relevant))]
+    )
+    cwds = parse_lsof(cwd_out) if cwd_out else {}
+    return [Proc(p.pid, p.ppid, p.age_s, p.args, cwds.get(p.pid, "")) for p in procs]
+
+
+def _within(candidate: str, entry: str) -> bool:
+    """CANDIDATE, after resolving symlinks, is ENTRY (already resolved) or lies under it."""
+    real = os.path.realpath(candidate)
+    return real == entry or real.startswith(entry + os.sep)
+
+
+def uses(entry: Path, args: str, cwd: str) -> bool:
+    """A process with command line ARGS and working directory CWD uses ENTRY when its cwd or any path-like token
+    of its arguments (`--dir=X` counts as X), resolved through symlinks, is the entry or lies under it. A relative
+    token is resolved against the process's CWD (a lane's `out` symlink then leads to the entry); with an unknown
+    CWD only absolute tokens count."""
+    real = os.path.realpath(entry)
+    if cwd and _within(cwd, real):
+        return True
+    for token in re.split(r"[\s=]+", args):
+        if os.sep not in token:
             continue
-        if text in p.args or p.cwd == text or p.cwd.startswith(text + os.sep):
+        if os.path.isabs(token):
+            if _within(token, real):
+                return True
+        elif cwd and _within(os.path.join(cwd, token), real):
             return True
     return False
+
+
+def in_use(path: Path, procs: list[Proc]) -> bool:
+    """A digi-emud, node or python process uses the directory (see `uses`)."""
+    return any(_is_relevant(p.args) and uses(path, p.args, p.cwd) for p in procs)
 
 
 def candidates(
@@ -127,7 +167,7 @@ def candidates(
         real = entry.resolve()
         if real.parent != real_root:
             continue
-        if now - entry.stat().st_mtime < hours * 3600:
+        if _newer_than(entry, hours * 3600, now):
             continue
         if in_use(real, procs) or in_use(entry, procs):
             continue
@@ -158,7 +198,7 @@ def dated_run_dirs(
             real = entry.resolve()
             if real_store not in real.parents:
                 continue
-            if now - entry.stat().st_mtime < days * 86400:
+            if _newer_than(entry, days * 86400, now):
                 continue
             if in_use(real, procs) or in_use(entry, procs):
                 continue
@@ -166,17 +206,62 @@ def dated_run_dirs(
     return sorted(found)
 
 
+def _newer_than(path: Path, limit_s: float, now: float) -> bool:
+    """Something in PATH changed within LIMIT_S (an unreadable PATH counts as new: it is kept)."""
+    try:
+        return now - newest_mtime(path) < limit_s
+    except OSError:
+        return True
+
+
+def patchkit_output(
+    store: Path, days: float, procs: list[Proc], now: float | None = None
+) -> list[Path]:
+    """Undated tool output of the patchkit run store that is older than `days` and not in use: the kept
+    `run-devreload-*` directories and the files of `cells/`. `samples/` and `.cache` are never listed."""
+    now = time.time() if now is None else now
+    limit = days * 86400
+    found: list[Path] = []
+    for entry in sorted(store.glob("run-devreload-*")):
+        with contextlib.suppress(OSError):
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            if _newer_than(entry, limit, now) or in_use(entry.resolve(), procs):
+                continue
+            found.append(entry)
+    for entry in sorted((store / "cells").glob("*")):
+        with contextlib.suppress(OSError):
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            if not _newer_than(entry, limit, now):
+                found.append(entry)
+    return found
+
+
 def orphans(procs: list[Proc]) -> list[Proc]:
     return [p for p in procs if p.ppid == 1 and "digi-emud" in p.args]
 
 
 def tree_bytes(path: Path) -> int:
-    """Allocated bytes (st_blocks); APFS clones count as their full size, as `du` does."""
+    """Allocated bytes as `du` counts them: st_blocks * 512 of the entry, every directory and file below it (lstat,
+    links not followed), each inode once so hardlinks are not counted twice."""
+    seen: set[tuple[int, int]] = set()
     total = 0
-    for dirpath, _dirs, files in os.walk(path):
-        for name in files:
-            with contextlib.suppress(OSError):
-                total += os.lstat(os.path.join(dirpath, name)).st_blocks * 512
+
+    def add(p: str) -> None:
+        nonlocal total
+        with contextlib.suppress(OSError):
+            st = os.lstat(p)
+            if (st.st_dev, st.st_ino) not in seen:
+                seen.add((st.st_dev, st.st_ino))
+                total += st.st_blocks * 512
+
+    add(str(path))
+    if path.is_symlink() or not path.is_dir():
+        return total
+    for dirpath, dirs, files in os.walk(path):
+        for name in dirs + files:
+            add(os.path.join(dirpath, name))
     return total
 
 
@@ -189,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
         "--runs-days",
         type=float,
         default=None,
-        help="also remove dated run dirs of out/runs and out/native/runs older than this many days (default: off)",
+        help="also remove dated run dirs of out/runs and out/native/runs, run-devreload-* dirs and cells/* of out/runs/patchkit older than this many days (default: off)",
     )
     ap.add_argument("--yes", action="store_true", help="delete; without it only list")
     ap.add_argument(
@@ -198,21 +283,42 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     procs = list_procs()
-    found = candidates(args.root, args.hours, procs)
+    if not any(p.pid == os.getpid() for p in procs):
+        print("clean_runs: ps listed no processes (not even this one)", file=sys.stderr)
+        if args.yes:
+            print("clean_runs: refusing to delete; nothing removed", file=sys.stderr)
+            return 2
+    groups: dict[str, list[Path]] = {
+        "temp dirs": candidates(args.root, args.hours, procs)
+    }
     if args.runs_days is not None:
         for store in RUN_STORES:
-            found += dated_run_dirs(ROOT / store, args.runs_days, procs)
-    total = 0
-    for path in found:
-        size = tree_bytes(path)
-        total += size
-        if args.yes:
-            shutil.rmtree(path, ignore_errors=True)
-        print(
-            f"{'removed' if args.yes else 'would remove'} {path} ({size / 1e9:.2f} GB allocated)"
+            groups[f"{store} dated runs"] = dated_run_dirs(
+                ROOT / store, args.runs_days, procs
+            )
+        groups["patchkit output"] = patchkit_output(
+            ROOT / PATCHKIT, args.runs_days, procs
         )
+        groups["dead-pid images"] = pid_dirs.dead_dirs(ROOT / IMAGES)
+    verb = "removed" if args.yes else "would remove"
+    sizes: dict[str, int] = {}
+    count = 0
+    for name, paths in groups.items():
+        sizes[name] = 0
+        for path in paths:
+            size = tree_bytes(path)
+            sizes[name] += size
+            count += 1
+            if args.yes:
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
+            print(f"{verb} {path} ({size / 1e9:.3f} GB allocated)")
+    for name, paths in groups.items():
+        print(f"  {name}: {len(paths)} entries, {sizes[name] / 1e9:.3f} GB")
     print(
-        f"{len(found)} directories, {total / 1e9:.2f} GB allocated"
+        f"{count} entries, {sum(sizes.values()) / 1e9:.3f} GB allocated"
         + ("" if args.yes else " (dry run; --yes deletes)")
     )
 

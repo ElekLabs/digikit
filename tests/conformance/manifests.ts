@@ -11,6 +11,8 @@ export interface RuntimeModule {
   type: 'machine' | 'fx' | 'tool' | 'lfo-shape';
   /** Follow the owning module's pack devices; absent or empty means both. */
   ports?: string[];
+  /** `[conformance] patch_set` of module.toml: the patch set of the device image the cell boots; absent means the default (`emulator`). */
+  patchSet?: string;
 }
 
 /** The `[module]` table of a module.toml as flat key -> raw value text (only the keys read below). */
@@ -27,6 +29,17 @@ function moduleTable(text: string): Map<string, string> {
     if (pair) out.set(pair[1]!, pair[2]!);
   }
   return out;
+}
+
+/**
+ * `[conformance] patch_set` of a parsed module.toml: the one reader, for this loader and for the cell key (tools/nx/modules.mjs, which
+ * checks the name against devices/*.toml). It stays a field because `requires` does not imply it: the `emulator` set carries core/usb-bulk
+ * too, and what sets the `device` set apart (core/plusdrive-write) is no `requires` of usb-fast.
+ */
+export function conformancePatchSet(doc: Record<string, unknown>, manifest: string): string | undefined {
+  const value = (doc.conformance as { patch_set?: unknown } | undefined)?.patch_set;
+  if (value !== undefined && typeof value !== 'string') throw new Error(`${manifest}: [conformance] patch_set must be a string`);
+  return value;
 }
 
 function readModule(manifest: string, scoped = false): RuntimeModule | undefined {
@@ -56,12 +69,14 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
   if (ports !== undefined && (!Array.isArray(ports) || !ports.every((port) => typeof port === 'string'))) {
     throw new Error(`${manifest}: ports must be an array of strings`);
   }
+  const patchSet = conformancePatchSet(parse(text), manifest);
   return {
     id,
     type,
     contract: type === 'machine' ? 1 : type === 'fx' ? 2 : 3,
     dsp: dynamic === true && !shipsCode,
     ports: (ports as string[] | undefined) ?? [],
+    patchSet,
   };
 }
 

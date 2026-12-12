@@ -111,7 +111,13 @@ import tomllib
 from pathlib import Path
 
 from tools.firmware import config
-from tools.patchkit.port_files import HEADER, PORT_FILE, concern_of
+from tools.patchkit.port_files import (
+    HEADER,
+    PORT_FILE,
+    concern_of,
+    port_dir,
+    write_port,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -170,7 +176,8 @@ def ported_firmware(root: Path = ROOT) -> list[str]:
 
 
 RULE_TABLES = ("fn", "site", "data", "value", "sites")
-UNRESOLVED_TABLES = ("struct",)
+# a `struct` and a `level7` entry have no rule to resolve; `patchkit gen` reads them (the level-7 handlers and what they reach, fwgen.rs `check_level7`)
+UNRESOLVED_TABLES = ("struct", "level7")
 HOOK_MODES = ("before", "replace", "retarget")
 SUBSYSTEMS = "subsystems.toml"
 NAME_SEGMENT = re.compile(r"[a-z0-9_]+")
@@ -1024,6 +1031,10 @@ def render_hook(h: dict) -> list[str]:
             f'kind = "{h["kind"]}"',
             f'check = "{h["check"]}"',
         ]
+        if h.get("tail"):
+            # a relay hook: the recipe the runtime builds its pool-entry tail from (`Relocator`): offsets and addresses, no firmware bytes
+            steps = ", ".join(f'"{x}"' for x in h["tail"])
+            o += [f"tail = [{steps}]", f"resume = {h['resume']}"]
     return o
 
 
@@ -1067,17 +1078,6 @@ def render_files(
     return files
 
 
-def write_port(out: Path, files: dict[str, str]) -> None:
-    """Write the files into the folder `out`; a `.toml` of an earlier resolve that is not in `files` is removed."""
-    out.mkdir(parents=True, exist_ok=True)
-    for old in out.rglob("*.toml"):
-        if old.relative_to(out).as_posix() not in files:
-            old.unlink()
-    for rel, text in files.items():
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        (out / rel).write_text(text)
-
-
 def patchkit_bin(root: Path) -> Path:
     """The built patchkit (`pnpm nx:pilot run patchkit:cli`), or the one PATCHKIT_BIN names."""
     p = Path(os.environ.get("PATCHKIT_BIN") or root / "dist" / "patchkit" / "patchkit")
@@ -1089,7 +1089,7 @@ def patchkit_bin(root: Path) -> Path:
 
 
 def site_facts(syx: Path, root: Path, port_text: str) -> dict[str, dict]:
-    """hook name -> {len, kind, check} for the hooks of the port text that a service uses (ports/fw `users`), read from the image by
+    """hook name -> {len, kind, check, tail, resume} (tail and resume only of a relay hook) for the hooks of the port text that a service uses (ports/fw `users`), read from the image by
     `patchkit port facts` (its ColdFire decoder gives the whole instructions the 6-byte jump covers)."""
     r = subprocess.run(
         [
@@ -1413,7 +1413,7 @@ def main() -> int:
         )
         for f in files:
             name, parts = resolve(f, a.root)
-            out = a.out if getattr(a, "out", None) else a.root / "ports" / name
+            out = a.out if getattr(a, "out", None) else port_dir(name, a.root)
             write_port(out, parts)
             print(
                 f"{out}: {sum(t.count('[[anchor]]') for t in parts.values())} anchors"

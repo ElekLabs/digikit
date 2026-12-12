@@ -161,6 +161,19 @@ impl CoreApi for ImportCore {
     fn current_source(&self) -> u8 {
         unsafe { dkc_current_source() }
     }
+    fn load_generation(&self, owner: u8) -> u16 {
+        unsafe { dkc_load_generation(owner) }
+    }
+    unsafe fn call_module(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: dkrt_abi::core_api::ModuleFn,
+        arg: *mut u8,
+        index: u32,
+    ) -> i32 {
+        dkc_call_module(owner, generation, f, arg, index)
+    }
     unsafe fn job_post(
         &self,
         owner: u8,

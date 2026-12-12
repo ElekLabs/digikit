@@ -79,6 +79,8 @@ pub struct WatchConfig {
     pub card_trace: bool,
     /// JSONL events; the summary goes next to it (`.summary.json`).
     pub out: Option<PathBuf>,
+    /// `DIGI_WRITE_WATCH_SEQ`: the number of this emulator in the process, the `-N` of its log and summary names.
+    pub seq: Option<u32>,
     /// Events written to the log; counting continues past it.
     pub limit: u64,
     /// Task stacks `[lo, hi)` (high-water mark instrument, `DIGI_STACK_WATCH`): the lowest address a store reached.
@@ -98,6 +100,7 @@ impl Default for WatchConfig {
             flush_check: false,
             card_trace: false,
             out: None,
+            seq: None,
             limit: 100_000,
             stacks: Vec::new(),
             epochs: Vec::new(),
@@ -205,6 +208,7 @@ impl WatchConfig {
         {
             static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
             let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            cfg.seq = Some(n);
             let stem = out
                 .file_stem()
                 .map_or(String::new(), |s| s.to_string_lossy().into_owned());
@@ -440,6 +444,11 @@ pub(crate) struct Watch {
 const READ_PCS: usize = 8;
 
 impl Watch {
+    /// The number of this emulator among those of the process that write sequenced logs (`DIGI_WRITE_WATCH_SEQ`).
+    pub(crate) fn seq(&self) -> Option<u32> {
+        self.cfg.seq
+    }
+
     pub(crate) fn new(cfg: WatchConfig) -> Self {
         let sink = cfg.out.as_ref().and_then(|p| match File::create(p) {
             Ok(f) => Some(BufWriter::new(f)),

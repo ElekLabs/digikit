@@ -2,6 +2,7 @@
 //! of them. The core calls them through its own `hooks.rs` and names nothing of this folder; `install` gives it the table once, in `init_once`, and runs the package's
 //! own first-use setup. A function with the right C signature is in the table as it is; the others have a thunk here.
 
+use crate::package::module_scope::ModuleScope;
 use crate::package::resident;
 use crate::package::{
     commands, dsp, entry, files, handlers, lifecycle, link, loader, module_cmds, reload, scan,
@@ -74,6 +75,7 @@ pub(crate) unsafe fn attach(
     table: &'static ResidentTable,
 ) -> Result<&'static PackageHooks, Refusal> {
     resident::install(table)?;
+    loader::locate();
     // the core's directory of the package statics that host tools read: the package has no symbol in the image
     crate::package::host_dir::publish_all();
     Ok(&HOOKS)
@@ -158,18 +160,16 @@ unsafe extern "C" fn command_run_registered(
     match module_cmds::begin_cmd(cmd as u8) {
         Err(()) => E_BUSY, // its module is being reloaded: the host asks again
         Ok(Some((h, owner))) => {
-            let prev = if owner != 255 && owner > 0 {
-                crate::package::resident::dlog::enter_module(
+            let handler = || h(cmd, seq, body, blen, out);
+            let r = if owner != 255 && owner > 0 {
+                ModuleScope::run(
                     owner as usize - 1,
                     crate::package::resident::dlog::PHASE_CALLBACK,
+                    handler,
                 )
             } else {
-                0
+                handler()
             };
-            let r = h(cmd, seq, body, blen, out);
-            if owner != 255 && owner > 0 {
-                crate::package::resident::dlog::leave_module(prev);
-            }
             // counted since `begin_cmd`: a reload of the module waits for it
             module_cmds::end_cmd(owner);
             r

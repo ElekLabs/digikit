@@ -221,6 +221,7 @@ const DAEMON_BUILD_SOURCES = [
   // The emulator guide is developer documentation and is never read by the daemon build.
   '!{workspaceRoot}/packages/emulator/README.md',
   '{workspaceRoot}/packages/dkaddrmap/**/*',
+  '{workspaceRoot}/packages/dkports/**/*',
   '{workspaceRoot}/packages/dkprof/**/*',
   '{workspaceRoot}/packages/dksharc/**/*',
   '{workspaceRoot}/packages/dkheader/**/*',
@@ -397,6 +398,7 @@ export const HERMETIC = {
   ],
   'emmc-card': [],
   dkaddrmap: [],
+  dkports: [],
   dkprof: [],
   dkheader: [],
   dksharc: [],
@@ -422,6 +424,7 @@ export const HERMETIC = {
   'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
   'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
   'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
+  'dkrt-svc-sequencer': [],
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
   'dkrt-svc-bitmap': [],

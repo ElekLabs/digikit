@@ -146,10 +146,7 @@ mod tests {
     }
 
     unsafe fn in_module<R>(idx: usize, f: impl FnOnce() -> R) -> R {
-        let prev = dlog::enter_module(idx, dlog::PHASE_INIT);
-        let r = f();
-        dlog::leave_module(prev);
-        r
+        crate::module_call::ModuleCall::run(idx, dlog::PHASE_INIT, f)
     }
 
     unsafe extern "C" fn emit(_: *const dlog::Span) {}

@@ -164,16 +164,14 @@ export async function evidence(
   }
 }
 
-/** The per-case evidence closer of a fixture: remembers the epoch, then checks evidence, fault, guard and PCM. */
+/** The per-case evidence closer of a fixture: checks evidence, fault, guard and PCM. */
 export function evidenceCollector(
   config: { requireAudible?: RequireAudible },
   artifacts: () => string,
   overlays: string[],
-  rememberEpoch: (epoch: unknown) => void,
   close: typeof evidence = evidence,
 ) {
   return async (runtime: PatchedSession, tag: string, requireAudible?: boolean): Promise<void> => {
-    rememberEpoch((await bounded(() => runtime.session.status())).epoch);
     await close(runtime, artifacts(), tag, overlays, audibleRequired(config, runtime, requireAudible));
   };
 }

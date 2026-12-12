@@ -1,0 +1,31 @@
+[module]
+id = "test/relay-chain-second"
+version = "0.1.0"
+name = "Relay chain service (second)"
+category = "test"
+role = "service"
+service = "relay-chain-second"
+callback_order = 200
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Fixture for the site relay: a service with one row on the chain site cf.menu.hook.panel_show.relay (UI task) that logs its call count"
+ports = ["dt2-1.17"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+[[export]]
+name = "relay_chain_second_value"
+
+[[hook]]
+name = "cf.menu.hook.panel_show.relay"
+entry = "relay_chain_second_row"
+devices = ["dt2"]
+
+[[object]]
+path = "build/relay-chain-second.dko.json"
+sources = ["Cargo.toml"]
+place = "cf.expansion"

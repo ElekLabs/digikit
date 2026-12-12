@@ -1,0 +1,64 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/machines-rows-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/services/machines",
+    "core/rows",
+    "core/dsp-voice",
+    "sdk",
+    "core/runtime-package",
+    "dkrt-svc-machines",
+    "dkrt-svc-rows"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "machine-rows-dn2.device.test.ts",
+          "machine-frame-type.device.test.ts"
+        ],
+        "devices": [
+          "dn2"
+        ],
+        "dsp": "link",
+        "modules": [
+          "test/dyn-dn2",
+          "core/services/machines"
+        ],
+        "plusdrive": true
+      },
+      {
+        "files": [
+          "machine-rows-dt2.device.test.ts"
+        ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "test/sine",
+          "core/services/machines"
+        ],
+        "plusdrive": true
+      },
+      {
+        "files": [
+          "src-page-dt2.device.test.ts"
+        ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "link",
+        "modules": [
+          "test/sine",
+          "core/services/machines"
+        ],
+        "plusdrive": true,
+        "firmwareOnly": "the firmware's SourcePageView page vector, page index and page keys for an added type against the stock sample machines"
+      }
+    ]
+  }
+}

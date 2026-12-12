@@ -122,6 +122,16 @@ mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.site.update_mirror.entry"
+cpu = "cf"
+kind = "code"
+addr = 0x40041b1c
+len = 8
+sha256 = "50651933b5187b55ffdccd402abd23a518edb19f0a8040a9a5d8e12cd5f56136"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.value.rec_base"
 cpu = "cf"
 kind = "value"
@@ -205,3 +215,13 @@ clobbers = ["d1", "ccr"]
 len = 6
 kind = "tail"
 check = "64bee39ef32625df"
+
+[[hook]]
+name = "cf.project.hook.update_mirror.relay"
+site = "cf.project.site.update_mirror.entry"
+mode = "replace"
+len = 8
+kind = "tail"
+check = "50651933b5187b55"
+tail = ["copy 0 8"]
+resume = 0

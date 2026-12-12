@@ -1,7 +1,9 @@
 import path from 'node:path';
 import type { StepDef } from '@digi/workbench-core/calibration/steps.ts';
 import type { Device } from '../index.ts';
-import { dspModeOf, type EmulatorDsp } from '../emulator/dsp-mode.ts';
+import { dspModeOf } from '../emulator/dsp-mode.ts';
+import { rigPlan } from '../emulator/devices.ts';
+import { emptyBaselineCoupled, type DspMode } from '../session.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
 import { digestOf, packCard, parseStoreEntry, type CardPlan, type PackIo } from './card.ts';
 import type { DevEmu } from './emu.ts';
@@ -14,7 +16,7 @@ import { runSteps } from './steps.ts';
 /** What booting a daemon takes. */
 export interface BootArgs {
   request: DevRequest;
-  dsp: EmulatorDsp;
+  dsp: DspMode;
   runDir: string;
   patchSet: string;
   /** The card image the daemon boots on (built from the plan). */
@@ -27,12 +29,12 @@ export interface DevIo extends KeptIo, BuildIo, PackIo {
   patchSets(device: Device): Readonly<Record<string, readonly string[]>>;
   closure(roots: readonly string[]): string[];
   /** The run directory of a request in this mode (its name carries the key of the daemon binary). */
-  runDirFor(request: DevRequest, dsp: EmulatorDsp): string;
+  runDirFor(request: DevRequest, dsp: DspMode): string;
   /** A temporary directory for the packed files of this call. */
   workDir(runDir: string): string;
   lock(runDir: string, onWait: () => void): Promise<() => void>;
   /** The emulator in RUNDIR, or undefined when none answers. */
-  attach(runDir: string, request: DevRequest, dsp: EmulatorDsp): Promise<DevEmu | undefined>;
+  attach(runDir: string, request: DevRequest, dsp: DspMode): Promise<DevEmu | undefined>;
   boot(args: BootArgs): Promise<DevEmu>;
   buildCard(device: Device, plan: CardPlan): Promise<string>;
   now(): number;
@@ -51,8 +53,10 @@ export interface RunOptions {
 }
 
 /** The status of a running daemon must agree with the mode the manifests ask for. */
-export function assertDspMode(status: { dsp?: string; audio?: unknown }, dsp: EmulatorDsp): void {
-  if (status.dsp !== dsp || (status.audio != null) !== (dsp === 'sharc'))
+export function assertDspMode(status: { dsp?: string; audio?: unknown }, dsp: DspMode): void {
+  // a cold daemon reports the device's own DSP kind (a peer DSP says "peer", with audio of its own), not a mode: it only must not run the SHARC
+  const agrees = dsp === 'cold' ? status.dsp !== 'sharc' : emptyBaselineCoupled(dsp, status);
+  if (!agrees)
     throw new Error(`expected DSP ${dsp}, got dsp=${JSON.stringify(status.dsp)}, audio=${status.audio != null}`);
 }
 
@@ -70,7 +74,9 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
   const t0 = io.now();
   const resolved = resolveTarget(request.target, io.patchSets(request.device), io.manifest, io.closure);
   const store = request.store;
-  const dsp = dspModeOf({ patchSet: resolved.patchSet, modules: resolved.cardModules, store }, io.manifest);
+  // the rig's rule: a device without a SHARC DSP boots cold whatever the modules ask
+  const asked = dspModeOf({ patchSet: resolved.patchSet, modules: resolved.cardModules, store }, io.manifest);
+  const dsp = rigPlan(request.device, { dsp: asked }).dsp ?? asked;
   io.log(`${request.device}: auto DSP ${dsp}`);
   const runDir = io.runDirFor(request, dsp);
   if (options.requireFresh && (await io.answers(runDir)))
@@ -127,6 +133,7 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
       if (options.boot) fellBack = undefined;
     }
     const tStarted = io.now();
+    const arena = await emu.arena();
     const out = path.join(options.out, request.device);
     const steps = await runSteps(emu, options.steps, out);
     const tSteps = io.now();
@@ -151,6 +158,7 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
         steps: s(tStarted, tSteps),
         total: s(t0, tSteps),
       },
+      ...(arena ? { arena } : {}),
       steps,
       out,
     };

@@ -386,8 +386,8 @@ def pgo_env() -> dict[str, str]:
 
 
 def note_pgo(status: str, detail: str) -> None:
-    """Remember the PGO state of this launch (partial counts as ok; an ok detail is a path, so it is dropped)."""
-    if status in ("ok", "partial"):
+    """Remember the PGO state of this launch (an ok detail is a path, so it is dropped)."""
+    if status == "ok":
         status, detail = "ok", ""
     PGO_REPORT.update(status=status, detail=detail)
 
@@ -398,12 +398,11 @@ def pgo_plan(args: list[str]) -> object | None:
     Each single-core device has its own profile (`native_pgo.py train --device dt2`): a DN2
     profile gives a DT2 build only the shared-engine 3%, a DT2 profile 19%. A launch with a second engine (`--also-coupled`,
     the desktop default) has the profile of device `both` (`train --device both`), built in a target dir of its
-    own; `mise run perf:pgo` trains it after dn2 and dt2, so a missing or stale `both` profile only prints
-    the notice and the launch builds without PGO. The launcher never trains on its own. A stale or missing profile falls back
-    to the ordinary build (its own target dir, not the launcher's pgo-use). DIGI_EMU_PGO_TRAIN=1 trains a stale or missing
-    profile here when the training inputs exist (`mise run perf:pgo` is the usual
-    way); DIGI_EMU_PGO=0 skips PGO. Any failure falls back to the ordinary
-    build with a WARNING line: launching is never blocked.
+    own; `mise run perf:pgo` trains it after dn2 and dt2. The launcher never trains on its own. A stale profile (the key
+    drifted) is used with one warning that names the change and the retrain command; no profile at all is an error
+    (native_pgo.missing_message). DIGI_EMU_PGO_TRAIN=1 trains a stale or missing profile here when the training inputs
+    exist (`mise run perf:pgo` is the usual way); DIGI_EMU_PGO=0 skips PGO. A target without PGO (Syntakt) and a
+    host without it build plain.
     """
     PGO_REPORT.clear()
     if "--coupled" not in args and "--auto-coupled" not in args:
@@ -417,63 +416,46 @@ def pgo_plan(args: list[str]) -> object | None:
     status, detail = native_pgo.pgo_state(environ, device)
     if status == "off":
         return None
-    if status in ("stale", "missing"):
-        if environ.get("DIGI_EMU_PGO_TRAIN") == "1":
-            blocker = native_pgo.training_blocker(environ, device)
-            if blocker:
-                detail = f"{detail}; cannot train: {blocker}"
-            else:
-                print(
-                    f"native PGO: profile {status} ({detail}); training ({TRAIN_ESTIMATE[device]}, "
-                    "DIGI_EMU_PGO_TRAIN=1)",
-                    file=sys.stderr,
-                    flush=True,
-                )
-                failure = train_profile(device)
-                if failure:
-                    status, detail = "failed", failure
-                else:
-                    status, detail = native_pgo.pgo_state(environ, device)
-        elif status == "stale":
-            note_pgo(status, detail)
-            print(native_pgo.stale_notice(detail, device), file=sys.stderr)
-            return None
+    if status in ("stale", "missing") and environ.get("DIGI_EMU_PGO_TRAIN") == "1":
+        blocker = native_pgo.training_blocker(environ, device)
+        if blocker:
+            status, detail = "failed", f"{detail}; cannot train: {blocker}"
         else:
-            note_pgo(status, detail)
-            print(native_pgo.fallback_notice(status, detail, device), file=sys.stderr)
-            return None
-    if status == "partial":
-        profile = native_pgo.current_profile(
-            device,
-            native_pgo.device_generated(device, environ),
-            native_pgo.second_generated(environ) if device == "both" else None,
-        )
-        if profile:
-            note_pgo(status, detail)
-            print(native_pgo.PARTIAL_NOTICE, file=sys.stderr)
-            return native_pgo.plan_for(profile, environ, device)
-        status, detail = "missing", "profile file is gone"
-    if status != "ok":
-        note_pgo(status, detail)
-        print(native_pgo.fallback_notice(status, detail, device), file=sys.stderr)
-        return None
+            print(
+                f"native PGO: profile {status} ({detail}); training ({TRAIN_ESTIMATE[device]}, "
+                "DIGI_EMU_PGO_TRAIN=1)",
+                file=sys.stderr,
+                flush=True,
+            )
+            failure = train_profile(device)
+            if failure:
+                status, detail = "failed", failure
+            else:
+                status, detail = native_pgo.pgo_state(environ, device)
     note_pgo(status, detail)
-    print(
-        f"native PGO: using {device.upper() + ' ' if device != 'dn2' else ''}profile "
-        + pathlib.Path(detail).name,
-        file=sys.stderr,
+    if status == "failed":
+        print(native_pgo.fallback_notice(status, detail), file=sys.stderr)
+        return None
+    plan, notice = native_pgo.launch_plan(environ, device)
+    if notice:
+        print(notice, file=sys.stderr)
+    return plan
+
+
+def mismatch_warning(device: str, lines: str) -> str:
+    """The loud line for a profile that applies to nothing in this build: the crates and how to retrain."""
+    from tools.emulator import native_pgo
+
+    crates = ", ".join(
+        part.split()[2].rstrip(":")
+        for part in lines.splitlines()
+        if part.startswith("MISMATCH crate ")
     )
-    return native_pgo.plan_for(detail, environ, device)
-
-
-PGO_MISMATCH_WARNING = (
-    "WARNING: PGO profile does not match this binary (crate hashes differ); "
-    "live DSP will run ~35% slower. Run uv run python -m tools.emulator.native_pgo train."
-)
-PGO_MISMATCH_WARNING_DT2 = PGO_MISMATCH_WARNING.replace("train.", "train --device dt2.")
-PGO_MISMATCH_WARNING_BOTH = PGO_MISMATCH_WARNING.replace(
-    "train.", "train --device both."
-)
+    return (
+        f"WARNING: the {device} PGO profile does not match this build (crate hashes differ"
+        f"{': ' + crates if crates else ''}); the profile applies to nothing and live DSP runs ~35% "
+        f"slower. Retrain with {native_pgo.RETRAIN}"
+    )
 
 
 def build_command(command: list[str]) -> list[str]:
@@ -526,16 +508,19 @@ def verify_pgo(
             env=python_env(),
             cwd=ROOT,
             check=False,
+            capture_output=True,
+            text=True,
         )
     except (OSError, ValueError):
         return
-    if done.returncode == 1:
-        warning = {
-            "dt2": PGO_MISMATCH_WARNING_DT2,
-            "both": PGO_MISMATCH_WARNING_BOTH,
-        }.get(device, PGO_MISMATCH_WARNING)
-        print(warning, file=sys.stderr, flush=True)
+    from tools.emulator import native_pgo
+
+    if done.returncode == native_pgo.VERIFY_MISMATCH:
+        print(mismatch_warning(device, done.stdout), file=sys.stderr, flush=True)
         note_pgo("mismatch", "profile does not match this build")
+    elif done.returncode:
+        # An error of the check itself (stale lockfile, missing core): its own message, not a mismatch.
+        print(done.stdout + done.stderr, end="", file=sys.stderr, flush=True)
 
 
 def daemon_command(args: list[str], sharc_profile: bool = False) -> list[str]:

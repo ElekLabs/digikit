@@ -1,0 +1,30 @@
+# device-literals: allow
+# runtime/core/tests: names and locations by owner (delete after the merge)
+vitest|runtime/core/tests/reload.device.test.ts|* -> vitest|runtime/core/tests/reload/reload.device.test.ts|*
+vitest|runtime/core/tests/reload-menus.device.test.ts|* -> vitest|runtime/core/tests/reload/reload-menus.device.test.ts|*
+vitest|runtime/core/tests/missing.device.test.ts|* -> vitest|runtime/core/tests/reload/missing-machine.device.test.ts|*
+vitest|runtime/core/tests/modules-capacity.device.test.ts|* -> vitest|runtime/core/tests/capacity/modules/modules-capacity.device.test.ts|*
+vitest|runtime/core/tests/entry/entry.device.test.ts|* -> vitest|runtime/core/tests/entry/module-entry-tick.device.test.ts|*
+vitest|runtime/core/tests/ext-facts/task-hook-context.device.test.ts|* -> vitest|runtime/core/tests/ext-facts/site-task-context.device.test.ts|*
+vitest|runtime/core/tests/file-write/file-write-cut-write.device.test.ts|* -> vitest|runtime/core/tests/file-write/write-power-loss.device.test.ts|*
+vitest|runtime/core/tests/file-write/file-write-cut-replace.device.test.ts|* -> vitest|runtime/core/tests/file-write/replace-power-loss.device.test.ts|*
+vitest|runtime/core/tests/file-write/file-write-cut-batch.device.test.ts|* -> vitest|runtime/core/tests/file-write/batch-power-loss.device.test.ts|*
+vitest|runtime/core/tests/machines/machine-rows-dn2.device.test.ts|* -> vitest|services/machines/tests/rows/machine-rows-dn2.device.test.ts|*
+vitest|runtime/core/tests/machines/machine-rows-dt2.device.test.ts|* -> vitest|services/machines/tests/rows/machine-rows-dt2.device.test.ts|*
+vitest|runtime/core/tests/machines/src-page-dt2.device.test.ts|* -> vitest|services/machines/tests/rows/src-page-dt2.device.test.ts|*
+vitest|runtime/core/tests/machines/frametype-hook.device.test.ts|* -> vitest|services/machines/tests/rows/machine-frame-type.device.test.ts|*
+vitest|runtime/core/tests/machines/equiv.device.test.ts|* -> vitest|services/machines/tests/voice/machine-pcm.device.test.ts|*
+vitest|runtime/core/tests/machines/voice-path.device.test.ts|* -> vitest|services/machines/tests/voice/voice-path.device.test.ts|*
+vitest|runtime/core/tests/machines/roundtrip.device.test.ts|* -> vitest|services/machines/tests/roundtrip/project-roundtrip.device.test.ts|*
+vitest|runtime/core/tests/lfo/lfo-report.manual.device.test.ts|* -> vitest|services/lfo/tests/shapes/lfo-report.manual.device.test.ts|*
+vitest|runtime/core/tests/lfo/lfo-shape-output.device.test.ts|* -> vitest|services/lfo/tests/shapes/lfo-shape-output.device.test.ts|*
+vitest|runtime/core/tests/lfo/lfo-shape-panel.device.test.ts|* -> vitest|services/lfo/tests/shapes/lfo-shape-panel.device.test.ts|*
+vitest|runtime/core/tests/lfo/lfo-shape-project.device.test.ts|* -> vitest|services/lfo/tests/shapes/lfo-shape-project.device.test.ts|*
+pin runtime/core/tests/machines/pins/equiv-dn2-set.pcm.json -> services/machines/tests/voice/pins/equiv-dn2-set.pcm.json
+pin runtime/core/tests/machines/pins/equiv-dt2-sine.pcm.json -> services/machines/tests/voice/pins/equiv-dt2-sine.pcm.json
+vitest|runtime/core/tests/platform/platform-contract.device.test.ts|DN2 1.12 platform contract: identity, MIDI output and anchors on the real platform -> vitest|runtime/core/tests/platform/platform-contract.device.test.ts|DN2 1.12 the platform answers its identity, MIDI output and anchors on the real firmware
+vitest|runtime/core/tests/platform/platform-contract.device.test.ts|DT2 1.17 platform contract: identity, MIDI output and anchors on the real platform -> vitest|runtime/core/tests/platform/platform-contract.device.test.ts|DT2 1.17 the platform answers its identity, MIDI output and anchors on the real firmware
+vitest|runtime/core/tests/reload-fx.device.test.ts|DN2 1.12 RELOAD, UNLOAD and LOAD of an effect on the master route: the level, the knob value, a note held over the swap, the page open -> vitest|runtime/core/tests/reload/reload-fx.device.test.ts|DN2 1.12 reload, unload and load of an effect on the master route keep the level, the knob value, a note held over the swap and the open page
+vitest|runtime/core/tests/reload-fx.device.test.ts|DN2 1.12 RELOAD, UNLOAD and LOAD of an effect that starts as a send: the send cell is given back and comes back -> vitest|runtime/core/tests/reload/reload-fx.device.test.ts|DN2 1.12 reload, unload and load of an effect that starts as a send give the send cell back and take it again
+vitest|runtime/core/tests/reload-fx.device.test.ts|DT2 1.17 RELOAD, UNLOAD and LOAD of an effect on the master route: the level, the knob value, a note held over the swap, the page open -> vitest|runtime/core/tests/reload/reload-fx.device.test.ts|DT2 1.17 reload, unload and load of an effect on the master route keep the level, the knob value, a note held over the swap and the open page
+vitest|runtime/core/tests/reload-fx.device.test.ts|DT2 1.17 RELOAD, UNLOAD and LOAD of an effect that starts as a send: the send cell is given back and comes back -> vitest|runtime/core/tests/reload/reload-fx.device.test.ts|DT2 1.17 reload, unload and load of an effect that starts as a send give the send cell back and take it again

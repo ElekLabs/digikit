@@ -4,7 +4,13 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/runtime-package", "sdk", "core/services/lfo", "dkrt-svc-lfo"],
+  "implicitDependencies": [
+    "core/runtime",
+    "core/runtime-package",
+    "sdk",
+    "core/services/lfo",
+    "dkrt-svc-lfo"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {

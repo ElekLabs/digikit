@@ -1,0 +1,32 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/machines-roundtrip-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/services/machines",
+    "core/rows",
+    "core/dsp-voice",
+    "sdk",
+    "core/runtime-package",
+    "dkrt-svc-machines",
+    "dkrt-svc-rows"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "project-roundtrip.device.test.ts"
+        ],
+        "dsp": "link",
+        "modules": [
+          "test/dyn-dn2",
+          "test/sine",
+          "core/services/machines"
+        ],
+        "plusdrive": true
+      }
+    ]
+  }
+}

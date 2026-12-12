@@ -47,9 +47,10 @@ void hint_overlay_init(dk_ui *ui_handle, const track_names *track_names_state)
     view = 0;
 }
 
-void hint_overlay_show(void *arg)
+void hint_overlay_show(void *arg, uint32_t index)
 {
     (void)arg;
+    (void)index;
     if (view || !ui || active_track() < 0)
         return; /* no project: there is no track to show */
     serial++;
@@ -58,8 +59,9 @@ void hint_overlay_show(void *arg)
     view = dk_ui_view_open(ui, &desc);
 }
 
-void hint_overlay_hide(void *arg)
+void hint_overlay_hide(void *arg, uint32_t index)
 {
+    (void)index;
     (void)arg;
     if (view)
         dk_ui_view_close(view);

@@ -12,6 +12,7 @@ from support.paths import REPO_ROOT
 
 from tools.firmware import config
 from tools.patchkit import patchkit as front_end
+from tools.patchkit.port_files import load_concern
 
 pytestmark = [pytest.mark.integration, pytest.mark.port]
 
@@ -72,11 +73,9 @@ def test_the_send_hook_takes_the_first_instruction_of_the_master_function(
 
 @needs_image
 def test_the_anchors_of_the_send_route_hold_the_track_bus_and_the_return_bus():
-    port = (ROOT / "ports/dt2-1.17/dsp/fx.toml").read_text()
+    anchors = {a["name"]: a for a in load_concern("dt2-1.17", "dsp/fx")["anchor"]}
     for name, value in (
         ("dsp.fx.value.send.track_bus", 0x252DF8),
         ("dsp.fx.value.send.return_bus", 0x254778),
     ):
-        i = port.index(f'name = "{name}"')
-        block = port[i : i + 400]
-        assert f"addr = {value:#x}" in block, name
+        assert anchors[name]["addr"] == value, name

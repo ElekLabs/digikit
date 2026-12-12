@@ -71,6 +71,10 @@ pub struct Manifest {
     /// first word of the record's body. The keys go in the KEYS entry of the header table, where the boot planner checks that the kind has an owner and that no other module has the key.
     #[serde(default, rename = "record")]
     pub records: Vec<RecordKey>,
+    /// `[[shortcut]] action, label, default = { hold, press }`: the actions the module binds with `dk_shortcuts_bind` (`crate::shortcut_decl`). `patchkit gen` writes each as the
+    /// constant `DK_SHORTCUT_<ACTION>` in `build/gen/module_ids.h`.
+    #[serde(default, rename = "shortcut")]
+    pub shortcuts: Vec<crate::shortcut_decl::ShortcutDecl>,
     /// A service outside sdk/sdk.toml declares its exported functions as `[[export]]`. Any service can declare a resident query. Their hashes and entry offsets go in `EXPORTS`.
     #[serde(default, rename = "export")]
     pub exports: Vec<ExportDef>,
@@ -205,6 +209,7 @@ impl Manifest {
                 return Err(err!("[[record]] id {:?} is declared twice", r.id));
             }
         }
+        crate::shortcut_decl::ShortcutDecls::parse(&self.module.id, &self.shortcuts)?;
         for (name, old) in [
             ("param", &self.param_old),
             ("page", &self.page_old),

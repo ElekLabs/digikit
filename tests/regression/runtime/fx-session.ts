@@ -66,7 +66,7 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
       },
     },
   });
-  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays, rig.rememberEpoch, evidence);
+  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays, evidence);
   const reusable = rig.reusable({
     afterPrepare: ({ artifacts }) => {
       profile = fxProfile(device);
@@ -91,7 +91,6 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
       return profile.send_slots;
     },
     baseline: reusable.baseline,
-    rememberEpoch: rig.rememberEpoch,
     evidence: collectEvidence,
   };
 }

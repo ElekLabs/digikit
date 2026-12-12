@@ -509,7 +509,8 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   repeats one write over many anchors.
 - **Hooks.** A hook is declared in `ports/fw/` (site, `mode`, register contract). A `hook` op names it
   (`hook = "<hook name>"`, `to = "<symbol>"`). Mode `before` copies the displaced instructions to a tail
-  (`hook.<site>[.<offset>].tail`; PC-relative forms are re-encoded or refused) so that the routine can run them and
+  (`hook.<site>[.<offset>].tail`; PC-relative forms are re-encoded or refused by the `Relocator`,
+  `packages/patchkit/src/relocator.rs`, the one owner of that decision) so that the routine can run them and
   return (`.return`). Mode `replace` drops them. Mode `retarget` rewrites the target of an existing call.
 - **Pointer-slot stubs.** A `[[slot]] name = "frame_type"` reserves a 4-byte word, zero at build, in the module's
   `cf.expansion` data (`place =` changes the region); `slot.<name>` is the address of the word. An `op = "stub"` (`hook`, `slot`, `scratch`, optional `tail`) puts a `jmp.l`
@@ -554,6 +555,13 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   `tail = true`. The asm refers to the tail by the undefined symbol `dk_tail_<8 hex digits of name_hash(hook)>`, which `patchkit pack` keeps as an import. The runtime resolves it at load to the copy of the
   displaced instructions of the site that the port file holds in its bss (followed by a jump to site + length); the port file lists the site with its stock bytes check value, so the loader refuses a
   firmware that differs with E_HOOK_STOCK before it installs anything. A `.dks` has no firmware bytes.
+- **Relay tails.** A relay hook (`relay = true` in `ports/fw/`, [site relay](plans/site-relay.md)) has no tail copy in the port file's bss: its pool entry builds its own tail when the site is
+  claimed. The port file carries a recipe, never bytes of the firmware: `patchkit port facts` (run by `port_resolve` with the local firmware) asks the same `Relocator` as above what each displaced
+  instruction becomes, restricted to what a recipe can say, and the committed port gets `tail = ["jsr 0x400d6982", "jmp 0x400d821e"]` and `resume = 6`. The steps are `copy <offset> <len>` (bytes of
+  the live site, copied as they are), `jsr <address>` and `jmp <address>` (`jsr (d16,pc)` and `bsr` become the first, `bra` the second); every other PC-dependent instruction is refused with its
+  address. The file packs the steps in the `TAILS` item (`dkheader::TailRecipe`). At claim, after the stock check of the live site, the runtime (`TailBuild`) writes `4EB9`/`4EF9` and the
+  address for the jumps, copies the displaced bytes for a `copy`, and adds `jmp.l` behind the site unless the last step is a `jmp`. `resume` is the byte offset in the built tail after the
+  consumed call (0 for a hook that does not `consumes`).
 - **Firmware references.** A service names firmware in five ways, all resolved at load by the runtime from the port file (`fwnames::FwRef`); `patchkit pack` makes the import names
   from the `[object.externs]` of the service module (`alias = "target"`) and renames the `cf.*` symbols a Rust service takes from the `dkfw` crate to `dk_fw_`.
   H is the 8 hex digits of `name_hash`.
@@ -724,7 +732,8 @@ decoder runs away before MAIN starts and the unit stays at its logo. The **in-pl
 
 Firmware (`*.syx`), sections extracted from it, snapshots, ready states, card images, patched images, `plan.json` and
 `explain` output of a real patch, databases derived from firmware, and users' sample audio. Ports hold addresses and
-SHA-256 values. Modules hold our code, our objects and SHA-256 of the bytes they replace. Frame goldens are SHA-256
+SHA-256 values; a relay site's tail is a recipe of offsets and addresses that the runtime turns into bytes from the live firmware ("Relay tails" above), so no instruction bytes of the firmware
+are committed either. Modules hold our code, our objects and SHA-256 of the bytes they replace. Frame goldens are SHA-256
 only. Modules that need firmware words (oracles) are generated under `out/modules/` and read through `--modules-dir`
 or `PATCHKIT_MODULES`. The web page builds its module data from committed files only.
 
@@ -1267,7 +1276,7 @@ and a table named like the kind. Kinds:
 | Kind | Checks |
 | --- | --- |
 | `equiv` | Machine, parameter, page and voice rows of a boot with set S equal those of a boot of no module (apart from S's own machines); the note is audible, and the TypeScript cells pin its PCM with a `<case>.pcm.json` fingerprint pin ("PCM pins"; a change in how the note sounds goes to Em). |
-| `upload` | Module upload over USB SysEx: only `rust` is Python. The other parts are in `runtime/core/tests/upload.device.test.ts` and `upload-faults.device.test.ts`. |
+| `upload` | Module upload over USB SysEx: only `rust` is Python. The other parts are in `runtime/core/tests/transfer/upload.device.test.ts` and `upload-faults.device.test.ts`. |
 | `menu` | Ticking a set in SETTINGS > DIGIKIT > MODULES and restarting loads the set: the machine is in the list, claims its voice row and plays an audible note. |
 | `pages` | Parameter pages of a machine on track 1: an added machine has one SRC page (no page dots, no sample view) and the stock sample machines keep two. |
 
@@ -1279,7 +1288,7 @@ Jobs: `DIGI_JOBS`. `DIGIKIT_PROFILE=1` prints the phase table,
 
 The memory audit proves that a loaded module set writes no ColdFire memory outside what each module
 owns while the UI is driven. The clean sets and the negative control (`test/dyn-demo-stray` stores one
-word in the arena) are `runtime/core/tests/memaudit.device.test.ts`; `mise run module:audit NAME`
+word in the arena) are `runtime/core/tests/diag/memaudit.device.test.ts`; `mise run module:audit NAME`
 runs it for one module as `memaudit-module.manual.device.test.ts` (docs/MODULE-AUTHORING.md). The shared code
 is `tests/regression/runtime/memaudit-kit.ts` and `memaudit-suite.ts`. The rig is ColdFire-only. The
 first daemon protects the `cpu = "cf"` regions of `ports/<image>/port.toml` minus each module's
