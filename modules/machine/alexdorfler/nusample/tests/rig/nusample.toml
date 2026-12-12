@@ -1,4 +1,4 @@
-# alexdorfler/nusample on the SHARC-only rig: pitch, the pool and the cost of every oscillator. Words: OSC, EDIT, GLIDE raw << 8; PITCH (v + 64) << 8.
+# alexdorfler/nusample on the SHARC-only rig: pitch, the track's sample (its entry of the stock-slot table; the rig plays track 0) and the cost of every oscillator. Words: OSC, EDIT, GLIDE raw << 8; PITCH (v + 64) << 8.
 # 12,140 instructions per voice per block is the Digitakt II's share of 16 voices. Digitakt II only for now.
 
 [[case]]
@@ -662,7 +662,7 @@ blocks = [4, 32]
 max = 0.0001
 
 [[case]]
-name = "a pool entry with an empty pool is silent"
+name = "SAMPLE with no sample on the track is silent"
 devices = ["dt2"]
 [[case.step]]
 note = 60
@@ -675,9 +675,9 @@ blocks = [4, 32]
 max = 0.0001
 
 [[case]]
-name = "pool entry 0, EDIT 0: note 60 plays the 300 Hz sample at its own speed"
+name = "SAMPLE, EDIT 0: note 60 plays the 300 Hz sample at its own speed"
 devices = ["dt2"]
-pool_ctl = "_nusample_sample_ctl"
+pool_ctl = "_dv_strk_ctl"
 [[case.pool]]
 index = 0
 frames = 1600
@@ -706,9 +706,9 @@ of = "steady"
 max = 12140
 
 [[case]]
-name = "pool entry 0, EDIT 64: reverse plays at the same pitch"
+name = "SAMPLE, EDIT 64: reverse plays at the same pitch"
 devices = ["dt2"]
-pool_ctl = "_nusample_sample_ctl"
+pool_ctl = "_dv_strk_ctl"
 [[case.pool]]
 index = 0
 frames = 1600
@@ -731,9 +731,9 @@ blocks = [2, 40]
 min = 0.1
 
 [[case]]
-name = "pool entry 0 plays once: silent after its end"
+name = "SAMPLE plays once: silent after its end"
 devices = ["dt2"]
-pool_ctl = "_nusample_sample_ctl"
+pool_ctl = "_dv_strk_ctl"
 [[case.pool]]
 index = 0
 frames = 1600
@@ -752,9 +752,9 @@ blocks = [60, 80]
 max = 0.0001
 
 [[case]]
-name = "pool entry 0, EDIT 32: starts halfway, so it ends earlier"
+name = "SAMPLE, EDIT 32: starts halfway, so it ends earlier"
 devices = ["dt2"]
-pool_ctl = "_nusample_sample_ctl"
+pool_ctl = "_dv_strk_ctl"
 [[case.pool]]
 index = 0
 frames = 1600

@@ -1,6 +1,6 @@
 # Nusample
 
-A Digitakt II machine modelled on the sampler part of a digital groovebox: its 16 analog-style oscillators, then the module's sample pool. Its four own controls have the original's ranges and steps, so a setting copies across
+A Digitakt II machine modelled on the sampler part of a digital groovebox: its 16 analog-style oscillators, then the sample the track's own sample slot (knob D) selects from the project's pool. Its four own controls have the original's ranges and steps, so a setting copies across
 number for number.
 
 ## Controls
@@ -14,10 +14,10 @@ Page 1 is the stock knob page: A stays the stock TUNE, D the firmware's sample s
 | E | EDIT | 0 .. 127 | OSC EDIT |
 | F | GLID | 0 .. 127 | GLIDE |
 
-OSC 0 .. 15 are the oscillator types, 16 and 17 AUDIO IN MONO and STEREO, 18 .. 33 pool entries 0 .. 15. A pool entry plays once; EDIT 0 .. 63 starts it at EDIT / 64 of its length, 64 .. 127 plays it reversed from the end, starting (EDIT - 64) / 64 in. A click on OSC opens the pool list; YES on a file loads it and sets OSC to its entry. AUDIO IN is silent: a machine has no
+OSC 0 .. 15 are the oscillator types, 16 and 17 AUDIO IN MONO and STEREO, 18 SAMPLE: the sample knob D of the SRC page selects, from the project's pool (pick it there as on a stock track). It plays once; EDIT 0 .. 63 starts it at EDIT / 64 of its length, 64 .. 127 plays it reversed from the end, starting (EDIT - 64) / 64 in. AUDIO IN is silent: a machine has no
 audio input.
 
-Page 2 (one page down) shows the oscillator's name, for a pool entry the entry's slot and its waveform, and PTCH, EDIT and GLID.
+Page 2 (one page down) shows the oscillator's name, for SAMPLE the track's sample slot, and PTCH, EDIT and GLID.
 Its knobs B C E F are the same controls.
 
 ## Settings that live on the Digitakt II's own pages
@@ -61,22 +61,7 @@ digital, as the original is: no drift, no analog saturation, no noise floor.
 | 15 | REZ NOISE | noise |
 | 16 | AUDIO IN MN | audioin |
 | 17 | AUDIO IN ST | audioin |
-| 18 | POOL 0 | pcm |
-| 19 | POOL 1 | pcm |
-| 20 | POOL 2 | pcm |
-| 21 | POOL 3 | pcm |
-| 22 | POOL 4 | pcm |
-| 23 | POOL 5 | pcm |
-| 24 | POOL 6 | pcm |
-| 25 | POOL 7 | pcm |
-| 26 | POOL 8 | pcm |
-| 27 | POOL 9 | pcm |
-| 28 | POOL 10 | pcm |
-| 29 | POOL 11 | pcm |
-| 30 | POOL 12 | pcm |
-| 31 | POOL 13 | pcm |
-| 32 | POOL 14 | pcm |
-| 33 | POOL 15 | pcm |
+| 18 | SAMPLE | pcm |
 
 ## Build
 

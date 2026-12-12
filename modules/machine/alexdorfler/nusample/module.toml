@@ -6,7 +6,7 @@ category = "machines"
 type = "machine"
 author = "alexdorfler"
 status = "experimental"
-summary = "The sampler part of a digital groovebox: 16 analog types and 16 pool samples (one-shot, start and reverse on EDIT), OSC PITCH EDIT GLIDE."
+summary = "The sampler part of a digital groovebox: 16 analog types and the track's sample slot (one-shot, start and reverse on EDIT), OSC PITCH EDIT GLIDE."
 dynamic = true
 ports = ["dt2-1.17", "dn2-1.12"]
 requires = []
@@ -35,7 +35,7 @@ place = "dsp.l2"
 
 [conformance]
 fixtures = ["sample-pool"]
-sample_records = "_nusample_sample_rec"
+sample_records = "_dv_strk_rec"
 
 [workbench_preview]
 extra_services = ["samples"]
@@ -43,5 +43,5 @@ extra_services = ["samples"]
 [uses.dt2]
 "machines.param_rows" = 4
 "machines.page_rows" = 0
-"core.arena" = 604
-"machines.voice_cost" = 8789
+"core.arena" = 588
+"machines.voice_cost" = 8786

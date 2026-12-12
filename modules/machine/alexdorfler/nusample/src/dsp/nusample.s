@@ -41,12 +41,12 @@
 
 // I2 = the record and I1 = the control set of pool index R0 (normal-word addresses); ready 3 instructions later. Clobbers R1, R2.
 #define FS_POOL_PTRS \
-    R1 = _nusample_sample_rec; \
+    R1 = _dv_strk_rec; \
     R1 = LSHIFT R1 BY -2; \
     R2 = LSHIFT R0 BY 3; \
     R1 = R1 + R2; \
     I2 = R1; \
-    R1 = _nusample_sample_ctl; \
+    R1 = _dv_strk_ctl; \
     R1 = LSHIFT R1 BY -2; \
     R2 = LSHIFT R0 BY 2; \
     R1 = R1 + R2; \
@@ -56,6 +56,8 @@
 .GLOBAL _nusample_render;
 .GLOBAL _nusample_note_on;
 .EXTERN _dv_exp2;
+.EXTERN _dv_strk_rec;
+.EXTERN _dv_strk_ctl;
 
 _nusample_render:
     I3 = R4;                              // the state
@@ -87,7 +89,7 @@ _nusample_render:
     // ---- OSC and EDIT, translated to the engine's TYPE, WAVE, EDIT1 and EDIT2 through the table _fs_xlt (six words a row) ----
     R0 = DM(0, I1);
     R0 = LSHIFT R0 BY -8;
-    R1 = 33;
+    R1 = 18;
     R0 = MIN(R0, R1);
     R1 = R0 + R0;
     R1 = R1 + R0;
@@ -1672,14 +1674,13 @@ _nusample_note_on:
     DM(21, I3) = R0;
     // the pool entry of PCM+COMB and PCM+WS: WAVE 0 .. 15, the nearest published one at or below it, else above. Done for
     // every type, so a TYPE turned to a PCM type during the note plays at once. Token 0 (cleared) is no entry.
-    R0 = DM(0, I1);                       // OSC 18 .. 33 is pool entry 0 .. 15
-    R0 = LSHIFT R0 BY -8;
-    R1 = 18;
-    R0 = R0 - R1;
-    R1 = 0;
-    R0 = MAX(R0, R1);
+    R5 = DM(DK_IN_W_TRACK, I2);           // the track's own entry of the stock-slot table, nothing else
     R1 = 15;
-    R5 = MIN(R0, R1);
+    R5 = MIN(R5, R1);
+    R1 = 0;
+    R5 = MAX(R5, R1);
+    R6 = PASS R5;
+    JUMP _fs_n_picked;
     R6 = PASS R5;
 _fs_n_below:
     R0 = PASS R6;
@@ -1780,8 +1781,6 @@ _fs_n_return:
 
 .SECTION/DM seg_dmda;
 // The pool table (<dk/sample/pool.h>): the runtime fills the records and moves the control words; the module only reads them.
-.PKDATA _nusample_sample_rec, 512;      // 16 dk_sample_pool_entry records of 8 words, one for each pool index
-.PKDATA _nusample_sample_ctl, 256;      // 16 control sets of 4 words: closed, count, fault, reserved
 
 // OSC -> the engine: type, wave, EDIT1 a + b EDIT, EDIT2 a + b EDIT (one row a type, in OSC order)
 //     0 SAW
@@ -1802,23 +1801,8 @@ _fs_n_return:
 //    15 REZ NOISE
 //    16 AUDIO IN MN
 //    17 AUDIO IN ST
-//    18 POOL 0
-//    19 POOL 1
-//    20 POOL 2
-//    21 POOL 3
-//    22 POOL 4
-//    23 POOL 5
-//    24 POOL 6
-//    25 POOL 7
-//    26 POOL 8
-//    27 POOL 9
-//    28 POOL 10
-//    29 POOL 11
-//    30 POOL 12
-//    31 POOL 13
-//    32 POOL 14
-//    33 POOL 15
-.VAR _fs_xlt[204] = 0, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 1, 0x00000000, 0x3be836d4, 0x42800000, 0x00000000, 0, 2, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 3, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 1, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 5, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 9, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 13, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 5, 0, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 1, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 2, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 3, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x3efdfbf8, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0xbefdfbf8, 12, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 14, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 14, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 1, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 2, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 3, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 4, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 5, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 6, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 7, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 8, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 9, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 10, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 11, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 12, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 13, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 14, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 15, 0x00000000, 0x00000000, 0x42800000, 0x00000000;
+//    18 SAMPLE
+.VAR _fs_xlt[114] = 0, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 1, 0x00000000, 0x3be836d4, 0x42800000, 0x00000000, 0, 2, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 3, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 1, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 5, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 9, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 13, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 5, 0, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 1, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 2, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 3, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x3efdfbf8, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0xbefdfbf8, 12, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 14, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 14, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000;
 
 .VAR _fs_rng = 0x2545f491;                // the noise generator, shared by the voices (xorshift32, never 0)
 // dk_machine_desc: magic, contract, n_params, voices, state_bytes, state_clear_bytes, max_call_depth, stack_bytes.
