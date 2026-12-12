@@ -107,9 +107,24 @@ Ranked by the instructions of a probe that leave the fast tier and by the roots 
    extra 467 insns per block now being fast; the DN2 windows differ in length and give no clean delta).
 2. **A chased entry is dropped for good after 64 short calls.** After a stop the engine makes a root at the next pc (`add_chased`,
    `mod.rs:1309`); if its first 64 calls retire fewer than 3 instructions each it is refused: `mod.rs:1808` to `:1813`, with
-   `CHASE_TRIAL` and `CHASE_MIN_INSNS` at `mod.rs:529` and `:530`. It hits `abs` (+22), `mr` (+15, +27), `call` (`h1+5`, `h2+0`,
+   `CHASE_TRIAL` and the cost rule `chase_pays` (`CHASE_MIN_INSNS` is gone; see the review round below). It hits `abs` (+22), `mr` (+15, +27), `call` (`h1+5`, `h2+0`,
    `p_call+19`), `den` (+20, +23) and `cnt` (+24); 89 (DT2) and 193 (DN2) stock roots. Each is a place where the interpreter takes over
    for the rest of the routine. Hypothesis [O]: the rule judges the entry stub, not the loop that follows it.
+   **Fixed (branch `perf/sharc-chase-rule`) [D].** Two causes, not one. (1) Only a root that was itself chased queued the entries behind its stops, so a
+   root that is built (since the 14a fix) and stops after two instructions left the code behind it to the block tier: DT2 stock `0x1c0b1e` stops at `0x1c0b24` with a
+   gap of 80 instructions to the next fast call. Every built root that is not an `Auto` root now chases the entry after each of its stops (`chasing` in the
+   build path). (2) The bar of 3 instructions per call judged a stub that retires one or two before a stop; the entries behind its stops are made at build time and are
+   judged on their own calls, so the stub does not carry the chain. Review round: a bar of one instruction per call kept entries that cost more in glue than the block tier (Pluck fast insns 118.8 M to 108.4 M, DN2 1.0009). `chase_pays` is now a cost decision: a call costs `FAST_GLUE_PER_CALL` = 2,100 host insns of glue (exact all-in cost, `out/call-cost/report.md`, DN2 stock: about 1,400 for a `stop` exit, 2,100 to 2,600 for a `ret` exit; a slot does not record its exit kind outside `cov`, so the conservative `ret` value is used. **[C]** the 1,370 first used here and finding 187's 3,300 were model residuals) and saves (block - 14) per instruction retired (kernel 190 per 14 insns, finding 187), with block = 55 for generated code (46 to 63, finding 187) or 1,000 in the interpreter; break-even 52 insns per call for generated code (51.2), 3 for the interpreter (2.13) (flag `interp` of the entry, set at build from the engine's `aot` test). A refused entry stays in the lookup, so its children (queued at its build) are still entered from the block tier (`wants`, `lib.rs` `block_plan` `fast_pc`). Chased entries are capped at `MAX_CHASED` = 2,048 (the 65,536-bit bloom filter stays near 3 % false positives). A bar of 8 instead gives back the gain
+   (B/A 1.000 on DT2 runtime). `sharc_cells` (A = #1081 branch binary, B = branch binary, same core library, `--seconds 3,6`, runtime fixtures of the toll
+   agent), host insns B/A with the cost rule: DT2 stock 0.9940, DT2 runtime 0.9936, DN2 stock 1.0002, DN2 runtime 1.0005; parity `=` (pcm, dsp, cf) in every cell
+   (the same as with the bar of one, so the cost rule changes no state by more than 0.1 %). Chased entries made, dropped after the trial (`--cov` run, 3 audio s): DT2 stock 75 and 6,
+   DT2 runtime 102 and 5, DN2 stock 1 and 0, DN2 runtime 116 and 27; the total never nears the cap. Pluck on DT2 by `module:cost` on the same
+   command and window settings: A (main) fast 118.8 M, block 1,489.1 M, interpreted 11.9 M; B fast 109.1 M, block 1,489.7 M, interpreted 10.4 M; roots 229 to 249, built 128 to 142,
+   chased entries refused 15 to 10. The fast insns of the window fall 118.8 M to 109.1 M (108.4 M with the bar of one): the window is the whole DSP and its fast share is not the cost, which
+   `sharc_cells` measures (host insns B/A above); which entries moved to the block tier is not read per entry **[O]**.
+   `test/sharc-shapes` on DT2 (17 captures), refused 112 to 102, built 120 to 148, chased entries refused 24 to 6. The whole-DSP fast share of those windows goes
+   down (7.2 % to 6.4 % over the probe captures, 118.8 M to 108.4 M fast insns on Pluck) while `sharc_cells` shows more fast insns per audio s **[O]**: the windows
+   differ in length and start, so the two are not comparable; `sharc_cells` is the measurement of record.
 3. **Multiplier-register compute forms are refused.** `mr` retires 99 of 630 per block in the kernel (16 %): it stops at `p_mr+6` and
    `p_mr+21` every block and the 128-iteration `MRF`/`MRB` accumulate loop runs in the block tier. The refusals are `compute cu=1
    opcode=0x14`, `0x16`, `0xb4`, `0xb6`, `0x1` and `0x3` (the forms in `mr`'s source: the clears, the MRB accumulate and the
