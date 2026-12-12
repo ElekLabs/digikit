@@ -83,7 +83,7 @@ export const deviceTarget = (
     opts,
   );
   if (needsPlusdrive) dependsOn.push('plusdrive-format:cli'); // the cards the test builds are keyed on the plusdrive binary
-  if (patchkitWasm) dependsOn.push('patchkit:wasm'); // the test runs `wb transfer` (patchkit.wasm)
+  if (patchkitWasm) dependsOn.push('patchkit:wasm'); // patchkit.wasm: the test runs `wb transfer`, installs modules, or decodes the header of a declared pack
   return {
     executor: 'nx:run-commands',
     cache: true,
@@ -99,7 +99,7 @@ export const deviceTarget = (
         // the DSP mode of the files (the records' `dsp`): emu-slot.mjs takes the cores of the task from it
         DIGI_EMU_DSP: taskMode(tests, recs),
         // the packs and port files the key holds (`*`: all of them): the readers of dist/ artifacts throw on any other (declared-artifacts.ts)
-        DIGI_DECLARED_ARTIFACTS: declaredArtifacts(recs, uploadable, opts),
+        DIGI_DECLARED_ARTIFACTS: declaredArtifacts(recs, uploadable, { ...opts, wasm: patchkitWasm }),
         // the patch sets the key holds (`*`: all of them): booting or reading another throws (declared-patch-sets.ts)
         DIGI_DECLARED_PATCH_SETS: declaredPatchSets(recs, opts, patchkitLive),
         DIGI_DECLARED_RECORD: `the runtimeAcceptance record of ${root}/project.json for ${tests.join(', ')}`,
