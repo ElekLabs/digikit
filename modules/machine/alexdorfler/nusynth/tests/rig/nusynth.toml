@@ -1,0 +1,2174 @@
+# alexdorfler/nusynth on the SHARC-only rig: pitch, the pool and the cost of every oscillator. Words: OSC, EDIT, GLIDE raw << 8; PITCH (v + 64) << 8.
+# 12,140 instructions per voice per block is the Digitakt II's share of 16 voices. Digitakt II only for now.
+
+[[case]]
+name = "SAW: A4 plays at 440 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 440
+cents = 5.0
+
+[[case]]
+name = "PITCH +12: A4 plays at 880 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 0, pitch = 19456, edit = 0, glide = 0 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 880
+cents = 5.0
+
+[[case]]
+name = "SAW, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SAW, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "BOOST-SAW, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 256, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "BOOST-SAW, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 256, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "PULSE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 512, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "PULSE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 512, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "TRIANGLE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 768, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "TRIANGLE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 768, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SINE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SINE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "DUAL-SAW, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 1280, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "DUAL-SAW, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 1280, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "DUAL-SQU, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 1536, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "DUAL-SQU, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 1536, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "DUAL-TRI, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 1792, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "DUAL-TRI, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 1792, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "DUAL-SINE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 2048, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "DUAL-SINE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 2048, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "OCT-SAW, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 2304, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "OCT-SAW, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 2304, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "OCT-SQU, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 2560, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "OCT-SQU, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 2560, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "OCT-TRI, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 2816, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "OCT-TRI, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 2816, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "OCT-SINE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 3072, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "OCT-SINE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 3072, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI-SAW, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 3328, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI-SAW, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 3328, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI-SQU, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 3584, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI-SQU, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 3584, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI-TRI, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 3840, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI-TRI, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 3840, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI-SINE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 4096, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "UNI-SINE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 4096, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYNC-SAW, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 4352, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYNC-SAW, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 4352, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYNC-SQU, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 4608, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYNC-SQU, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 4608, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYNC-TRI, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 4864, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYNC-TRI, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 4864, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYNC-SINE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 5120, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYNC-SINE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 5120, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "CHIP-TRI 1, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 5376, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "CHIP-TRI 1, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 5376, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "CHIP-TRI 2, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 5632, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "CHIP-TRI 2, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 5632, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "CHIP-PULSE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 5888, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "CHIP-PULSE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 5888, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "CHIP-NOISE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 6144, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "CHIP-NOISE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 6144, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RING-SAW, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 6400, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RING-SAW, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 6400, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RING-SQU, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 6656, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RING-SQU, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 6656, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RING-TRI, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 6912, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RING-TRI, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 6912, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RING-SINE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 7168, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RING-SINE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 7168, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SAW 1, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 7424, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SAW 1, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 7424, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SAW 2, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 7680, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SAW 2, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 7680, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SQUARE 1, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 7936, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SQUARE 1, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 7936, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SQUARE 2, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 8192, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SQUARE 2, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 8192, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-TRI 1, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 8448, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-TRI 1, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 8448, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-TRI 2, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 8704, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-TRI 2, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 8704, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SINE 1, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 8960, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SINE 1, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 8960, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SINE 2, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 9216, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "X-SINE 2, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 9216, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SAW, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 9472, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SAW, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 9472, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SQUARE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 9728, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SQUARE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 9728, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-TRI, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 9984, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-TRI, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 9984, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SINE 1, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 10240, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SINE 1, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 10240, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SINE 2, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 10496, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SINE 2, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 10496, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SINE 3, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 10752, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SINE 3, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 10752, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SINE 4, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 11008, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "VPM-SINE 4, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 11008, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 1, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 11264, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 1, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 11264, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 2, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 11520, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 2, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 11520, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 3, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 11776, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 3, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 11776, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 4, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 12032, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 4, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 12032, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 5, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 12288, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 5, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 12288, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 6, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 12544, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 6, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 12544, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 7, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 12800, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "SYN-SINE 7, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 12800, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "HPF NOISE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 13056, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "HPF NOISE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 13056, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "LPF NOISE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 13312, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "LPF NOISE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 13312, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "LOFI NOISE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 13568, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "LOFI NOISE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 13568, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RES NOISE, EDIT 0: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 13824, pitch = 16384, edit = 0, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "RES NOISE, EDIT 127: sounds, stays inside full scale, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 13824, pitch = 16384, edit = 32512, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "AUDIO IN is silent: a machine has no audio input"
+devices = ["dt2"]
+[[case.step]]
+note = 48
+vel = 127
+params = { oscillator = 18176, pitch = 16384, edit = 16384, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+max = 0.0001
+
+[[case]]
+name = "a pool entry with an empty pool is silent"
+devices = ["dt2"]
+[[case.step]]
+note = 60
+vel = 127
+params = { oscillator = 14080, pitch = 16384, edit = 16384, glide = 0 }
+blocks = 32
+[[case.check]]
+kind = "peak"
+blocks = [4, 32]
+max = 0.0001
+
+[[case]]
+name = "pool entry 0, a one-cycle sine: A4 plays at 440 Hz, looped, fits the budget"
+devices = ["dt2"]
+pool_ctl = "_nusynth_sample_ctl"
+[[case.pool]]
+index = 0
+frames = 200
+rate = 52325
+channels = 1
+planes = "ref/pcm-sine.i16"
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 14080, pitch = 16384, edit = 0, glide = 0 }
+blocks = 64
+[[case.check]]
+kind = "pitch-hz"
+expect = 440
+cents = 5.0
+[[case.check]]
+kind = "peak"
+blocks = [40, 64]
+min = 0.1
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140

@@ -1,0 +1,47 @@
+[module]
+id = "alexdorfler/nusample"
+version = "0.1.0"
+name = "Nusample"
+category = "machines"
+type = "machine"
+author = "alexdorfler"
+status = "experimental"
+summary = "The sampler part of a digital groovebox: 16 analog types and 16 pool samples (one-shot, start and reverse on EDIT), OSC PITCH EDIT GLIDE."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# `patchkit pack alexdorfler/nusample --device dt2|dn2 -o nusample.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
+# publishes the voice row and the machine row.
+# The machine is declared by builder calls in `init` (src/module.c). The id `nusample` is what the keys hash; the DSP symbols start with `nusample`
+# (`_render`, `_note_on`, `_desc`). `[uses.<device>]` (the rows and `record_bytes`, the payload of the records `init` commits) is written by `mise run module:check`.
+[[machine]]
+id = "nusample"
+
+[[object]]
+path = "build/nusample-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/nusample-dsp.dko.json"
+sources = ["src/dsp/nusample.s"]
+place = "dsp.l2"
+
+[conformance]
+fixtures = ["sample-pool"]
+sample_records = "_nusample_sample_rec"
+
+[workbench_preview]
+extra_services = ["samples"]
+
+[uses.dt2]
+"machines.param_rows" = 4
+"machines.page_rows" = 0
+"core.arena" = 604
+"machines.voice_cost" = 8787

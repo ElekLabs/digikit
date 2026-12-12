@@ -1,0 +1,94 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "oscillator",
+              "slot": 1
+            },
+            {
+              "param": "pitch",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "edit",
+              "slot": 4
+            },
+            {
+              "param": "glide",
+              "slot": 5
+            },
+            null,
+            {
+              "slot": 7,
+              "stock": 209
+            }
+          ],
+          "level": 10,
+          "name": "Nusynth",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "NSYN",
+          "type": null
+        }
+      },
+      "id": "nusynth",
+      "name": "Nusynth",
+      "short": "NSYN"
+    }
+  ],
+  "module": "alexdorfler/nusynth",
+  "params": {
+    "dt2": [
+      {
+        "default": 0,
+        "id": "oscillator",
+        "max": 18176,
+        "min": 0,
+        "name": "Oscillator",
+        "short": "OSC",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "pitch",
+        "max": 32512,
+        "min": 256,
+        "name": "Pitch",
+        "short": "PTCH",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "edit",
+        "max": 32512,
+        "min": 0,
+        "name": "Edit",
+        "short": "EDIT",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "glide",
+        "max": 32512,
+        "min": 0,
+        "name": "Glide",
+        "short": "GLID",
+        "slot": 5,
+        "template": 204
+      }
+    ]
+  }
+}
