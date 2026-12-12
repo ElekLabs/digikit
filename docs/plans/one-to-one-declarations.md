@@ -1,6 +1,6 @@
 # One concept, one chain, one key
 
-Status: approved by Em (2026-12-08); detailed after the step-1 spike; brought up to date 2026-12-11 (status per step below). Owners: digitakt2-4c (steps 1, 4, 5; this plan),
+Status: approved by Em (2026-12-08); detailed after the step-1 spike; brought up to date 2026-12-12 (status per step below). Owners: digitakt2-4c (steps 1, 4, 5; this plan),
 digitakt2-d3 (reviews every tools/nx change; may take the wiring of steps 2 and 3).
 
 ## 1. Rule
@@ -164,7 +164,7 @@ milestone:
 
 The rules for all steps are in section 7.
 
-**Status (2026-12-11):**
+**Status (2026-12-12):**
 
 Merged:
 
@@ -172,22 +172,41 @@ Merged:
 - 5a ports, #1054; 5c generated Rust and headers, #1047; 5d protocol, #1050.
 - 7a key hygiene, #1045.
 - 7b fixes: #1063 (an edited device test runs its own halves), #1068 (developer-machine checks selected by key), #1073, #1072, #1079.
-- #1066: B step 2 gating (contract suites on fixtures).
+- B1, #1064 (narrow conformance keys); B2, #1066 (machines and fx contract suites on fixtures); #1067 (one port reader).
+- #1093 (narrow device-test keys; `task-hash --details` and `--diff`); #1092 (per-lane daemon key fix).
+- #1095 (merge trains in the docs); #1098 (step 8 text).
+- #1099 (`patchkit port verify`, the static port-anchor check: all anchors of the four ports, no boot).
+- #1101 (`runtime-abi:check`: classifies the runtime interface and each service as none, additive or breaking, from `sdk/sdk.toml` and
+  `runtime/core/abi.toml`; not yet wired into selection, which is 7b).
+- #1102 (the test names and locations convention, its lint with a baseline, and `test:ledger --diff --map` with pin checks); #1103 (FX
+  test renames); #1104 (runtime test renames; the LFO and machines tests moved to their services).
+- #1100 and #1109 (emulator guest coverage: line tables via a side build, lcov and genhtml HTML, and the audit metrics of unique
+  coverage per device test and level overlap).
+- #1106 and #1084 (PGO).
+- #1069 (site relay, sequencer and shortcuts services, track-solo); #1096 (FX rig cases for the gain, mix and chain checks).
 
-Ready: #1067 (one port reader).
+In progress:
 
-Remaining:
+- #1107 (B3: conformance cells run load, param write and unload; the fixture suites own reload; fixes a torn-halfword poke race in the
+  fx-track-ui helper).
+- Coverage for C and the runtime line tables (a separate PR, no re-key).
 
-- B step 1, #1064: lands after #1067.
-- 5b and 5e: after #1069.
-- B steps 3 and 4.
-- 7b items still open: firmware port files in no key; a no-op service edit re-keys only by bytes; host tests' 5000 ms wall
-  timeouts; the selection-layer shrink into Nx inputs (about 1,100 lines).
-- The final milestone.
+Remaining, in order:
+
+- 7b: an S0 spike, then PR-A to PR-D (with the capability exception, see the decisions below), plus 8a, 8b (using `runtime-abi:check`),
+  the rolling slice, and the fix for the gate checking the 25-file limit before `--gate` narrowing.
+- The FX and runtime assertion content PRs.
+- The rename sweep to a zero lint baseline, then a strict lint.
+- 5b in a quiet window after the #1083/#1094 train (5b must also move the TypeScript `sdk.toml` reader added in #1101); then step 4
+  proper; 5e.
+- The remaining contract surfaces: the harness smoke plus host driver contract, cutting device runs for port edits, and retiring
+  `tests/patchkit/test_pk_current.py`.
+- Wrap-up: the selection-layer shrink review, the cache hit-rate check, the `debug-dsp-stats--dn2` load flake, and the
+  missing-declared-file rule.
 
 Related merged work: #1052 (web restart test on a virtual clock; byte manifest counts declared packs), #1056 (inferred-needs
-checks moved to assembly tests), #1059 (glyph hook alias scan; fx clippy back at baseline). In review: #1057 (Syntakt runs only
-Syntakt-specific usb-fast cases).
+checks moved to assembly tests), #1057 (Syntakt runs only Syntakt-specific usb-fast cases), #1059 (glyph hook alias scan; fx clippy back
+at baseline).
 
 ### Step 1. Gate the runtime areas on their artifact (4c; 1-2 days; high confidence)
 
@@ -249,17 +268,17 @@ Syntakt-specific usb-fast cases).
 
 - **Goal:** the shared module lifecycle is proven once per surface, and each module's own change selects a cheap test of its own.
 - **Status:** split into B1 to B3 and step 4 proper (Em, 2026-12-10). B1 to B3 land before 5b; only step 4 waits for it.
-- **B1, narrow the conformance cell key** (#1064, in review): the key was wide (the patchkit key, all SDK declarations, the core
+- **B1, narrow the conformance cell key** (#1064, merged 2026-12-12): the key was wide (the patchkit key, all SDK declarations, the core
   manifests, whole image hashes) and dynamic machines and effects forwarded to `test-conformance-all`. Now each cell keys on the
   module's own pack, the debug pack, the shipped service packs, the digest line of the one patch set it boots (`[conformance]
-  patch_set` in `module.toml`), the daemon key and the import closure of `tests/conformance`. Held: the review found that its ports
-  glob re-keys every card-cache test on any ports edit. It rebases on #1067 and takes the port list from the reader's owner.
-- **B2, contract suites on fixtures** (#1066, in review): `services/machines/tests/contract` and `services/fx/tests/contract`, keyed by
+  patch_set` in `module.toml`), the daemon key and the import closure of `tests/conformance`.
+- **B2, contract suites on fixtures** (#1066, merged 2026-12-12): `services/machines/tests/contract` and `services/fx/tests/contract`, keyed by
   the provider service, with the fixtures `test/sine`, `test/dyn-dn2` and `test/dyn-fx-gain` (`test/dyn-demo` is not the fixture; the
   earlier text was wrong). Each suite asserts the full lifecycle: load, init, param write, process (under `dsp: 'link'` this may only
   mean no fault), unload, reload. `module-load.device.test.ts` moved into them and `core/runtime-fixture-tests` is gone.
-- **B3, per-module case** (held): each content module's own changes select its rig conformance (integration, exists) and a case in its
-  cell of load, param write and unload. Reload is tested only in the fixture suite.
+- **B3, per-module case** (#1107, in progress): each content module's own changes select its rig conformance (integration, exists) and a
+  case in its cell of load, param write and unload. Reload is tested only in the fixture suite. The PR also fixes a torn-halfword poke
+  race in the fx-track-ui helper.
 - **Step 4 proper** (after 5b): the suites take plain per-surface inputs, `sdk/decl/imports/<provider>.toml` plus the struct file,
   with the provider as subject. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack
   sidecar (step 7b).
@@ -318,7 +337,7 @@ select broadly after steps 1 to 3.
   - `SELECTION_FILES` gets the files it missed (`port-uses`, `port-uses-scan`, `device-tables`, `file-at-ref`, `primary-device`,
     `selection-record`), and `check-areas` fails when `test-subset.mjs` imports a file that is neither listed nor named as shared.
   - `FAN_OUT_LIMIT` moves to `config/gate.json`.
-- **Status:** 7a is done (#1045). 7b has not started; its items are below.
+- **Status:** 7a is done (#1045). 7b has not started (an S0 spike comes first, then PR-A to PR-D); its items and Em's calls of 2026-12-12 are below.
 - **Policy, decided (Em, 2026-12-10):** device selection keeps "subject tests plus the smoke set, the rest left to the full tier".
   It does not run every test whose key changed. Selection proper targets about 1,100 lines.
 - **7b, after milestone B (B1 to B3 first):**
@@ -349,6 +368,23 @@ select broadly after steps 1 to 3.
       owner and a fix that waits on an event;
     - the six deny-level clippy errors in `services/fx/src/builder.rs` make the `dkrt-svc-fx` count unstable; fixing them changes the
       fx builder API (follow-up).
+- **7b calls (Em, 2026-12-12):**
+  - Smoke only for reached halves.
+  - Delete the device-file and patch-set rules, except that a device `[capabilities]` change selects the tests that branch on that
+    capability.
+  - A harness edit runs a reduced smoke set plus a host driver contract (the declared `driverSubjects` run in full).
+  - A service-ABI change runs the services' contract suite instead of the fx and machines device tests; a service's own tests still run
+    when its own service, modules or tests change.
+  - Ports: a static port-anchor check (#1099) plus one device test per port. No tests on port files or key wiring; the proof goes in PRs.
+  - The gate checks the 25-file limit before `--gate` narrowing; fix that.
+- **Assertion audits (Em, 2026-12-12):**
+  - FX: `fx-routes-persist` (now route-persistence) drops the PCM leg; `fx-bipolar` (now signed-knob) deletes the PCM leg; `fx-pages`
+    (now effect-pages) gets a link leg, its PCM checks a to e go to the rig (done in #1096) and only the free-indices PCM stays;
+    conformance uses a seeded card per module plus one USB-upload cell; usb-fast power cut runs once per device.
+  - Runtime: all 8 calls as recommended; the target is about 105 device halves down to 66 per runtime change.
+- **Test names and locations (Em, 2026-12-12):** by owner; feature folders, not level folders; no device ids in names; rename PRs and
+  content PRs are separate.
+- **Coverage (Em, 2026-12-12):** approved, including host coverage merged into one report.
 - **Measures:** lines removed; `test:plans` replay with `--diff` per step; an edit-and-revert of one input with the task hashes of one
   half per key class (zero, sharc, patchkit-live, conformance) before and after; the read audit in fail mode at 0 uncovered.
 - **Policy numbers:** the alternative (run every test whose key changed) would cut selection proper from about 1,100 to about 300
@@ -356,7 +392,7 @@ select broadly after steps 1 to 3.
 - **Not done:** plain `nx affected` over the device targets (a resident-core change runs nearly every half); subject edges in the Nx
   graph (transitive, so over-selecting); a per-commit key ledger (no measured need).
 
-### Step 8. Narrower catch-ups and a runtime contract boundary (proposal, 2026-12-12; for Em)
+### Step 8. Narrower catch-ups and a runtime contract boundary (decided by Em, 2026-12-12)
 
 - **Problem (#1069, 2026-12-11/12).** One feature PR (the site relay, sequencer and shortcuts services, track-solo) spent about
   15 hours of device runs, mostly re-proving what was already proven:
@@ -397,7 +433,7 @@ select broadly after steps 1 to 3.
   - 8a: an interaction between two PRs where neither diff alone reaches the test. 8b: a runtime change outside the contract (timing,
     memory layout) passes a PR's gate.
   - Both are caught by the full tier on main and recorded in the known-red list. 8b keeps the smoke set per PR.
-  - The backstop needs a full-tier schedule on main: for example nightly when the machine is quiet, or at each milestone, with red
+  - The backstop (decided): a rolling slice inside normal gates plus the full tier at milestones (no nightly runs), with red
     results going to the known-red list and an owner. Today the full tier runs only when Em asks.
 - **Order:** 8a with 7b. 8b after step 4's contract suites, and after the runtime's contract tests cover module calls and boot effects.
 
@@ -466,6 +502,10 @@ In-flight interactions:
 10. B3 and 5b are held until Em's other sessions settle (released after #1060 and #1069 merge); the static 7b selection fixes come
     first.
 
-11. Open (proposal, 2026-12-12): step 8a, catch-up by intersection.
-12. Open (proposal, 2026-12-12): step 8b, the runtime contract boundary as a selection rule, keys unchanged.
-13. Open (proposal, 2026-12-12): the full-tier schedule on main that 8a and 8b rely on.
+11. Step 8a, catch-up by intersection: yes (Em, 2026-12-12).
+12. Step 8b, the runtime contract boundary as a selection rule, keys unchanged: yes (Em, 2026-12-12). It is built after the contract
+    suites and uses `runtime-abi:check` (#1101).
+13. The backstop for 8a and 8b: a rolling slice of the full tier inside normal gates, plus the full tier at milestones. No nightly or
+    unattended runs on Em's machine (Em, 2026-12-12).
+14. The 7b calls, the FX and runtime assertion audits, the test names and locations convention, and coverage are decided as listed under
+    step 7 (Em, 2026-12-12).
