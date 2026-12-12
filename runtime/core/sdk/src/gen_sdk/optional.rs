@@ -15,7 +15,6 @@ macro_rules! optional_links {
             extern "C" {
                 pub fn dk_ui_menu_new(ui: *mut u8, desc: *const u8) -> *mut u8;
                 pub fn dk_ui_confirm(ui: *mut u8, title: *const u8, text: *const u8, done: Option<UiConfirmFn>, arg: *mut u8) -> i32;
-                pub fn dk_ui_message(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
                 pub fn dk_ui_choice(ui: *mut u8, title: *const u8, items: *const u8, n: i32, done: Option<UiChoiceFn>, arg: *mut u8) -> i32;
                 pub fn dk_ui_choice_at(ui: *mut u8, title: *const u8, items: *const u8, n: i32, start: i32, done: Option<UiChoiceFn>, arg: *mut u8) -> i32;
                 pub fn dk_ui_toast(ui: *mut u8, text: *const u8) -> i32;
@@ -54,13 +53,13 @@ macro_rules! optional_links {
                 pub fn dk_dsp_link_set_tick(dl: *mut u8, cb: *mut u8) -> i32;
                 pub fn dk_sdhc_large_open(ctx: *mut u8, out: *mut *mut u8) -> i32;
                 pub fn dk_sdhc_large_ctl(sl: *mut u8, key: u32, val: u32) -> u32;
+                pub fn dk_ui_message(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
             }
 
             /// The address of each import, in the order of the package's `optional::table`: 0 when the module is not in the image.
             pub const ADDRESSES: [*const (); 41] = [
                 if cfg!(test) { core::ptr::null() } else { dk_ui_menu_new as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_confirm as *const () },
-                if cfg!(test) { core::ptr::null() } else { dk_ui_message as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_choice as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_choice_at as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_toast as *const () },
@@ -99,6 +98,7 @@ macro_rules! optional_links {
                 if cfg!(test) { core::ptr::null() } else { dk_dsp_link_set_tick as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_sdhc_large_open as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_sdhc_large_ctl as *const () },
+                if cfg!(test) { core::ptr::null() } else { dk_ui_message as *const () },
             ];
         }
     };
@@ -116,7 +116,6 @@ macro_rules! optional_imports {
                 use $crate::api::*;
                 pub unsafe extern "C" fn dk_ui_menu_new(_a0: *mut u8, _a1: *const u8) -> *mut u8 { 0 as _ }
                 pub unsafe extern "C" fn dk_ui_confirm(_a0: *mut u8, _a1: *const u8, _a2: *const u8, _a3: Option<UiConfirmFn>, _a4: *mut u8) -> i32 { -1 as _ }
-                pub unsafe extern "C" fn dk_ui_message(_a0: *mut u8, _a1: *const u8, _a2: *const u8) -> i32 { -1 as _ }
                 pub unsafe extern "C" fn dk_ui_choice(_a0: *mut u8, _a1: *const u8, _a2: *const u8, _a3: i32, _a4: Option<UiChoiceFn>, _a5: *mut u8) -> i32 { -1 as _ }
                 pub unsafe extern "C" fn dk_ui_choice_at(_a0: *mut u8, _a1: *const u8, _a2: *const u8, _a3: i32, _a4: i32, _a5: Option<UiChoiceFn>, _a6: *mut u8) -> i32 { -1 as _ }
                 pub unsafe extern "C" fn dk_ui_toast(_a0: *mut u8, _a1: *const u8) -> i32 { -1 as _ }
@@ -155,6 +154,7 @@ macro_rules! optional_imports {
                 pub unsafe extern "C" fn dk_dsp_link_set_tick(_a0: *mut u8, _a1: *mut u8) -> i32 { -73 as _ }
                 pub unsafe extern "C" fn dk_sdhc_large_open(_a0: *mut u8, _a1: *mut *mut u8) -> i32 { crate::loader::stub_missing("core/sdhc-large"); -73 as _ }
                 pub unsafe extern "C" fn dk_sdhc_large_ctl(_a0: *mut u8, _a1: u32, _a2: u32) -> u32 { 0 as _ }
+                pub unsafe extern "C" fn dk_ui_message(_a0: *mut u8, _a1: *const u8, _a2: *const u8) -> i32 { -1 as _ }
             }
 
             /// (name, address from the module or 0, address of the stub or 0, the module that provides it); `addresses` is the resident table's row.
@@ -162,45 +162,45 @@ macro_rules! optional_imports {
                 [
                     ("dk_ui_menu_new", addresses[0] as usize, absent::dk_ui_menu_new as usize, "core/ui"),
                     ("dk_ui_confirm", addresses[1] as usize, absent::dk_ui_confirm as usize, "core/ui"),
-                    ("dk_ui_message", addresses[2] as usize, absent::dk_ui_message as usize, "core/ui"),
-                    ("dk_ui_choice", addresses[3] as usize, absent::dk_ui_choice as usize, "core/ui"),
-                    ("dk_ui_choice_at", addresses[4] as usize, absent::dk_ui_choice_at as usize, "core/ui"),
-                    ("dk_ui_toast", addresses[5] as usize, absent::dk_ui_toast as usize, "core/ui"),
-                    ("dk_ui_tick", addresses[6] as usize, absent::dk_ui_tick as usize, "core/ui"),
-                    ("dk_ui_settings_row", addresses[7] as usize, absent::dk_ui_settings_row as usize, "core/ui"),
-                    ("dk_ui_view_open", addresses[8] as usize, absent::dk_ui_view_open as usize, "core/ui"),
-                    ("dk_ui_view_close", addresses[9] as usize, absent::dk_ui_view_close as usize, "core/ui"),
-                    ("dk_ui_text_input", addresses[10] as usize, absent::dk_ui_text_input as usize, "core/ui"),
-                    ("dk_ui_open", addresses[11] as usize, absent::dk_ui_open as usize, "core/ui"),
-                    ("dk_ui_menu_open", addresses[12] as usize, absent::dk_ui_menu_open as usize, "core/ui"),
-                    ("dk_ui_menu_close", addresses[13] as usize, absent::dk_ui_menu_close as usize, "core/ui"),
-                    ("dk_ui_menu_select", addresses[14] as usize, absent::dk_ui_menu_select as usize, "core/ui"),
-                    ("dk_ui_menu_refresh", addresses[15] as usize, absent::dk_ui_menu_refresh as usize, "core/ui"),
-                    ("dk_ui_menu_is_open", addresses[16] as usize, absent::dk_ui_menu_is_open as usize, "core/ui"),
-                    ("dk_ui_menu_add_text", addresses[17] as usize, absent::dk_ui_menu_add_text as usize, "core/ui"),
-                    ("dk_ui_menu_add_action", addresses[18] as usize, absent::dk_ui_menu_add_action as usize, "core/ui"),
-                    ("dk_ui_menu_add_submenu", addresses[19] as usize, absent::dk_ui_menu_add_submenu as usize, "core/ui"),
-                    ("dk_ui_menu_add_toggle", addresses[20] as usize, absent::dk_ui_menu_add_toggle as usize, "core/ui"),
-                    ("dk_ui_menu_add_value", addresses[21] as usize, absent::dk_ui_menu_add_value as usize, "core/ui"),
-                    ("dk_ui_menu_check", addresses[22] as usize, absent::dk_ui_menu_check as usize, "core/ui"),
-                    ("dk_ui_menu_checked", addresses[23] as usize, absent::dk_ui_menu_checked as usize, "core/ui"),
-                    ("dk_input_open", addresses[24] as usize, absent::dk_input_open as usize, "core/input"),
-                    ("dk_input_key", addresses[25] as usize, absent::dk_input_key as usize, "core/input"),
-                    ("dk_input_turn", addresses[26] as usize, absent::dk_input_turn as usize, "core/input"),
-                    ("dk_usb_bulk_open", addresses[27] as usize, absent::dk_usb_bulk_open as usize, "core/usb-bulk"),
-                    ("dk_usb_bulk_enable", addresses[28] as usize, absent::dk_usb_bulk_enable as usize, "core/usb-bulk"),
-                    ("dk_usb_bulk_disable", addresses[29] as usize, absent::dk_usb_bulk_disable as usize, "core/usb-bulk"),
-                    ("dk_usb_bulk_take", addresses[30] as usize, absent::dk_usb_bulk_take as usize, "core/usb-bulk"),
-                    ("dk_usb_bulk_release", addresses[31] as usize, absent::dk_usb_bulk_release as usize, "core/usb-bulk"),
-                    ("dk_usb_bulk_send", addresses[32] as usize, absent::dk_usb_bulk_send as usize, "core/usb-bulk"),
-                    ("dk_usb_bulk_state", addresses[33] as usize, absent::dk_usb_bulk_state as usize, "core/usb-bulk"),
-                    ("dk_usb_bulk_takeover", addresses[34] as usize, absent::dk_usb_bulk_takeover as usize, "core/usb-bulk"),
-                    ("dk_usb_bulk_giveback", addresses[35] as usize, absent::dk_usb_bulk_giveback as usize, "core/usb-bulk"),
-                    ("dk_usb_bulk_ring", addresses[36] as usize, absent::dk_usb_bulk_ring as usize, "core/usb-bulk"),
-                    ("dk_dsp_link_open", addresses[37] as usize, absent::dk_dsp_link_open as usize, "core/dsp-link"),
-                    ("dk_dsp_link_set_tick", addresses[38] as usize, absent::dk_dsp_link_set_tick as usize, "core/dsp-link"),
-                    ("dk_sdhc_large_open", addresses[39] as usize, absent::dk_sdhc_large_open as usize, "core/sdhc-large"),
-                    ("dk_sdhc_large_ctl", addresses[40] as usize, absent::dk_sdhc_large_ctl as usize, "core/sdhc-large"),
+                    ("dk_ui_choice", addresses[2] as usize, absent::dk_ui_choice as usize, "core/ui"),
+                    ("dk_ui_choice_at", addresses[3] as usize, absent::dk_ui_choice_at as usize, "core/ui"),
+                    ("dk_ui_toast", addresses[4] as usize, absent::dk_ui_toast as usize, "core/ui"),
+                    ("dk_ui_tick", addresses[5] as usize, absent::dk_ui_tick as usize, "core/ui"),
+                    ("dk_ui_settings_row", addresses[6] as usize, absent::dk_ui_settings_row as usize, "core/ui"),
+                    ("dk_ui_view_open", addresses[7] as usize, absent::dk_ui_view_open as usize, "core/ui"),
+                    ("dk_ui_view_close", addresses[8] as usize, absent::dk_ui_view_close as usize, "core/ui"),
+                    ("dk_ui_text_input", addresses[9] as usize, absent::dk_ui_text_input as usize, "core/ui"),
+                    ("dk_ui_open", addresses[10] as usize, absent::dk_ui_open as usize, "core/ui"),
+                    ("dk_ui_menu_open", addresses[11] as usize, absent::dk_ui_menu_open as usize, "core/ui"),
+                    ("dk_ui_menu_close", addresses[12] as usize, absent::dk_ui_menu_close as usize, "core/ui"),
+                    ("dk_ui_menu_select", addresses[13] as usize, absent::dk_ui_menu_select as usize, "core/ui"),
+                    ("dk_ui_menu_refresh", addresses[14] as usize, absent::dk_ui_menu_refresh as usize, "core/ui"),
+                    ("dk_ui_menu_is_open", addresses[15] as usize, absent::dk_ui_menu_is_open as usize, "core/ui"),
+                    ("dk_ui_menu_add_text", addresses[16] as usize, absent::dk_ui_menu_add_text as usize, "core/ui"),
+                    ("dk_ui_menu_add_action", addresses[17] as usize, absent::dk_ui_menu_add_action as usize, "core/ui"),
+                    ("dk_ui_menu_add_submenu", addresses[18] as usize, absent::dk_ui_menu_add_submenu as usize, "core/ui"),
+                    ("dk_ui_menu_add_toggle", addresses[19] as usize, absent::dk_ui_menu_add_toggle as usize, "core/ui"),
+                    ("dk_ui_menu_add_value", addresses[20] as usize, absent::dk_ui_menu_add_value as usize, "core/ui"),
+                    ("dk_ui_menu_check", addresses[21] as usize, absent::dk_ui_menu_check as usize, "core/ui"),
+                    ("dk_ui_menu_checked", addresses[22] as usize, absent::dk_ui_menu_checked as usize, "core/ui"),
+                    ("dk_input_open", addresses[23] as usize, absent::dk_input_open as usize, "core/input"),
+                    ("dk_input_key", addresses[24] as usize, absent::dk_input_key as usize, "core/input"),
+                    ("dk_input_turn", addresses[25] as usize, absent::dk_input_turn as usize, "core/input"),
+                    ("dk_usb_bulk_open", addresses[26] as usize, absent::dk_usb_bulk_open as usize, "core/usb-bulk"),
+                    ("dk_usb_bulk_enable", addresses[27] as usize, absent::dk_usb_bulk_enable as usize, "core/usb-bulk"),
+                    ("dk_usb_bulk_disable", addresses[28] as usize, absent::dk_usb_bulk_disable as usize, "core/usb-bulk"),
+                    ("dk_usb_bulk_take", addresses[29] as usize, absent::dk_usb_bulk_take as usize, "core/usb-bulk"),
+                    ("dk_usb_bulk_release", addresses[30] as usize, absent::dk_usb_bulk_release as usize, "core/usb-bulk"),
+                    ("dk_usb_bulk_send", addresses[31] as usize, absent::dk_usb_bulk_send as usize, "core/usb-bulk"),
+                    ("dk_usb_bulk_state", addresses[32] as usize, absent::dk_usb_bulk_state as usize, "core/usb-bulk"),
+                    ("dk_usb_bulk_takeover", addresses[33] as usize, absent::dk_usb_bulk_takeover as usize, "core/usb-bulk"),
+                    ("dk_usb_bulk_giveback", addresses[34] as usize, absent::dk_usb_bulk_giveback as usize, "core/usb-bulk"),
+                    ("dk_usb_bulk_ring", addresses[35] as usize, absent::dk_usb_bulk_ring as usize, "core/usb-bulk"),
+                    ("dk_dsp_link_open", addresses[36] as usize, absent::dk_dsp_link_open as usize, "core/dsp-link"),
+                    ("dk_dsp_link_set_tick", addresses[37] as usize, absent::dk_dsp_link_set_tick as usize, "core/dsp-link"),
+                    ("dk_sdhc_large_open", addresses[38] as usize, absent::dk_sdhc_large_open as usize, "core/sdhc-large"),
+                    ("dk_sdhc_large_ctl", addresses[39] as usize, absent::dk_sdhc_large_ctl as usize, "core/sdhc-large"),
+                    ("dk_ui_message", addresses[40] as usize, absent::dk_ui_message as usize, "core/ui"),
                 ]
             }
         }
