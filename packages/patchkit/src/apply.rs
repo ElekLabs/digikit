@@ -177,8 +177,10 @@ pub struct DspWindowBases {
     pub rows: [u32; 2],
 }
 
+mod anchors;
 #[cfg(test)]
 mod tests;
+pub use anchors::{PortCheck, verify_port};
 
 /// One entry of the image's info table (`prim::build_info_table`): `kind` is `prim::INFO_KIND_SLOT` or `prim::INFO_KIND_DATA`; `words` are up to
 /// `INFO_WORDS` big endian words at `addr` of a data entry (read from the placed object that holds it; empty when no placed object does).
@@ -242,6 +244,35 @@ struct Mem {
 }
 
 impl Mem {
+    /// The memory of the stock image `fw` as its port describes it; an image whose MAIN OS or DSP section is not the one the port was resolved from is refused.
+    fn load(fw: &Firmware, port: &Port) -> Result<Mem> {
+        let main_sec = fw
+            .main()
+            .ok_or_else(|| err!("image has no MAIN OS section"))?;
+        // the DSP section is the device's `[container] dsp`; a device without a DSP has none and its port no `dsp_sha256`
+        let dsp_sec = match fw.device.dsp_section() {
+            Some(_) => Some(fw.dsp().ok_or_else(|| err!("image has no DSP section"))?),
+            None => None,
+        };
+        let dsp_ok = match (dsp_sec, &port.port.dsp_sha256) {
+            (Some(d), Some(h)) => sha256_hex(&d.data) == *h,
+            (None, None) => true,
+            _ => false,
+        };
+        if sha256_hex(&main_sec.data) != port.port.main_sha256 || !dsp_ok {
+            return Err(err!(
+                "port {} does not match the sections of this image",
+                port.id()
+            ));
+        }
+        Ok(Mem {
+            stream: dsp_sec.map(|d| Stream::parse(d.data.clone())).transpose()?,
+            main: main_sec.data.clone(),
+            main_base: main_sec.dest as u64,
+            stream_dirty: false,
+            main_dirty: false,
+        })
+    }
     fn read(&self, cpu: &str, addr: u64, len: u64) -> Result<Vec<u8>> {
         if cpu == SHARC {
             self.stream
@@ -1353,32 +1384,7 @@ pub fn apply_with(
         err!("no port for firmware {}: it is not a stock image patchkit knows (a patched image is refused too)", fw.syx_sha256)
     })?;
     let dev = port.port.device.clone();
-    let main_sec = fw
-        .main()
-        .ok_or_else(|| err!("image has no MAIN OS section"))?;
-    // the DSP section is the device's `[container] dsp`; a device without a DSP has none and its port no `dsp_sha256`
-    let dsp_sec = match fw.device.dsp_section() {
-        Some(_) => Some(fw.dsp().ok_or_else(|| err!("image has no DSP section"))?),
-        None => None,
-    };
-    let dsp_ok = match (dsp_sec, &port.port.dsp_sha256) {
-        (Some(d), Some(h)) => sha256_hex(&d.data) == *h,
-        (None, None) => true,
-        _ => false,
-    };
-    if sha256_hex(&main_sec.data) != port.port.main_sha256 || !dsp_ok {
-        return Err(err!(
-            "port {} does not match the sections of this image",
-            port.id()
-        ));
-    }
-    let mut mem = Mem {
-        stream: dsp_sec.map(|d| Stream::parse(d.data.clone())).transpose()?,
-        main: main_sec.data.clone(),
-        main_base: main_sec.dest as u64,
-        stream_dirty: false,
-        main_dirty: false,
-    };
+    let mut mem = Mem::load(&fw, port)?;
     let stock_main_len = mem.main.len() as u64;
     let segments_addr = mem.main_base + stock_main_len;
 

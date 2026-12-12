@@ -13,6 +13,17 @@
       },
       "description": "Device ids and names outside the allowed places may not grow beyond tools/nx/device-literals.baseline.json (reads every tracked file: not cached, and any tracked-file change selects it in the affected gate; `lint` depends on it)."
     },
+    "test-names": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["{workspaceRoot}/**/*", "{workspaceRoot}/devices/*.toml", { "runtime": "git ls-files" }],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/test-names.mjs",
+        "cwd": "."
+      },
+      "description": "Test file suffixes, device ids in test file names and tests that sit under another owner than their dependencies name may not grow beyond tools/nx/test-names.baseline.json (reads every tracked file: not cached; `lint` depends on it)."
+    },
     "env-registry": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -112,6 +123,8 @@
       "inputs": [
         "{workspaceRoot}/tools/nx/service-versions.mjs",
         "{workspaceRoot}/tools/nx/service-surface.mjs",
+        "{workspaceRoot}/packages/runtime-abi/src/service-surface.ts",
+        "{workspaceRoot}/packages/runtime-abi/src/sdk-toml.ts",
         "{workspaceRoot}/sdk/sdk.toml",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/services/*/dks/surface.toml",
@@ -270,7 +283,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
+      "dependsOn": ["device-literals", "test-names", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],

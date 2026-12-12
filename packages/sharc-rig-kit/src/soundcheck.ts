@@ -308,7 +308,7 @@ function inputBlock(input: Toml, k: number, table: number[] | undefined, rng: Py
   return signalBlock(kind, k, rng);
 }
 
-async function runFx(module: string, c: RigCase, dir: string, o: RunOptions): Promise<Trace> {
+async function runFx(module: string, device: Device, c: RigCase, dir: string, o: RunOptions): Promise<Trace> {
   const spec = fxSpec(module);
   if (!spec) throw new Error(`${module} is no effect`);
   const steps: Step[] = c.step ?? [{}];
@@ -320,6 +320,7 @@ async function runFx(module: string, c: RigCase, dir: string, o: RunOptions): Pr
     [{ pc: spec.process, state: spec.state, desc: spec.desc, params: first.map(f2w), mix }],
     {
       sources: spec.sources,
+      device,
       recordStores: true,
       open: o.open,
     },
@@ -798,7 +799,7 @@ function counts(t: Trace) {
   };
 }
 
-/** Run every case of a file for the devices it names (both when it names none) and check it. */
+/** Run every case of a file for the devices it names (both when it names none; an effect, on each device its manifest builds DSP for) and check it. */
 export async function runRigFile(module: string, file: string, o: RunOptions = {}): Promise<CheckResult[]> {
   const dir = path.dirname(file);
   const results: CheckResult[] = [];
@@ -827,7 +828,9 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           checks: [],
         });
     }
-    for (const device of isFx ? ['fx' as const] : devices) {
+    // an effect runs on each device its manifest builds DSP for (its pin, if any, is one file: key device `fx`)
+    const fxDevices = isFx ? (fxSpec(module)?.devices ?? []).filter((d) => requested.includes(d)) : [];
+    for (const device of isFx ? fxDevices : devices) {
       const at = { case: name, device };
       const detail: RigCaseEvidence = { ...at, tap, settings, status: 'pass', checks: [] };
       const add = (kind: string, failure: string | null, evidence?: CheckMeasurements) => {
@@ -836,7 +839,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
         if (o.onCase && evidence) detail.checks.push({ ...result, ...evidence });
       };
       try {
-        const t = isFx ? await runFx(module, c, dir, o) : await runMachine(module, device as Device, c, dir, o);
+        const t = isFx ? await runFx(module, device, c, dir, o) : await runMachine(module, device, c, dir, o);
         if (o.onCase) {
           detail.counts = counts(t);
           detail.linkedSha256 = t.linkedSha256;
@@ -859,7 +862,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           if (evidence) delete (evidence.expected as Toml).kind;
           let failure: string | null;
           try {
-            failure = evaluate(t, check, dir, rigKey(module, device, name), evidence);
+            failure = evaluate(t, check, dir, rigKey(module, isFx ? 'fx' : device, name), evidence);
           } catch (error) {
             failure = error instanceof Error ? error.message : String(error);
           }
@@ -901,7 +904,9 @@ export async function pinRigFile(module: string, file: string, o: RunOptions = {
     if (devices.length !== 1)
       throw new Error(`${c.name}: a machine case with a same-as check names exactly one device`);
     try {
-      const t = isFx ? await runFx(module, c, dir, o) : await runMachine(module, devices[0] as Device, c, dir, o);
+      const t = isFx
+        ? await runFx(module, fxSpec(module)!.devices[0]!, c, dir, o)
+        : await runMachine(module, devices[0] as Device, c, dir, o);
       if (t.failure !== null) throw new Error(t.failure);
       if (!isFx && c.poison !== false) {
         const why = stateDependence(t, await runMachine(module, devices[0] as Device, c, dir, o, FILL_SEED));
@@ -949,7 +954,9 @@ export async function reportRigFile(module: string, file: string, o: RunOptions 
     const device = isFx ? 'fx' : ((c.device ?? [...DEVICES])[0] as Device);
     const key = rigKey(module, device, c.name);
     try {
-      const t = isFx ? await runFx(module, c, dir, o) : await runMachine(module, device as Device, c, dir, o);
+      const t = isFx
+        ? await runFx(module, fxSpec(module)!.devices[0]!, c, dir, o)
+        : await runMachine(module, device as Device, c, dir, o);
       const x = signal(t, pins[0]!);
       const ref = readRef(key);
       const same = wordsHash(x) === String(pins[0]!.sha256);
