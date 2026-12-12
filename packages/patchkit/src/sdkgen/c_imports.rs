@@ -97,7 +97,13 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     let imps = imports(sdk)?;
     let mut out = vec![(format!("{DIR}/handles.h"), handles_h(sdk)?)];
     let mut includes = String::from("#include <dk/gen/imports/handles.h>\n");
-    for svc in &sdk.handle.services {
+    // the services of `[handle] services` (the runtime's and the older ones), then the services of a manifest (`[[service]]`): a service file's imports are in the header too
+    let manifest = sdk
+        .service
+        .iter()
+        .map(|d| &d.name)
+        .filter(|n| !sdk.handle.services.contains(n));
+    for svc in sdk.handle.services.iter().chain(manifest) {
         if let Some(text) = service_h(svc, &imps) {
             out.push((format!("{DIR}/{svc}.h"), text));
             let _ = writeln!(includes, "#include <dk/gen/imports/{svc}.h>");

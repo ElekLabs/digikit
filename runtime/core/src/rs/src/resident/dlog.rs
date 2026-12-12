@@ -1,5 +1,6 @@
 //! `DlogFns`: the resident log. `sink_drop`, `sink_on`, `sink_present` and `span_end` are the owner's own `extern "C"` functions.
 use crate::dlog;
+use crate::module_call::ModuleCall;
 use dkrt_abi::module::Ctx;
 use dkrt_abi::resident::{Group, DlogFns};
 
@@ -20,6 +21,9 @@ unsafe extern "C" fn call_init(idx: u32, f: unsafe extern "C" fn(*const Ctx) -> 
 }
 unsafe extern "C" fn call_fini(idx: u32, f: unsafe extern "C" fn(*const Ctx), ctx: *const Ctx) {
     dlog::call_fini(idx as usize, f, ctx)
+}
+unsafe extern "C" fn call_module(idx: u32, f: dkrt_abi::core_api::ModuleFn, arg: *mut u8, index: u32) {
+    ModuleCall::run(idx as usize, dlog::PHASE_CALLBACK, || f(arg, index))
 }
 unsafe extern "C" fn release_sinks(idx: u32) {
     dlog::release_sinks(idx as usize)
@@ -52,4 +56,5 @@ pub(super) static FNS: Group<DlogFns> = Group::new(DlogFns {
     span_t0,
     span_end: dlog::span_end,
     span_owner,
+    call_module,
 });

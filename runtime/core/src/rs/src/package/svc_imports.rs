@@ -177,6 +177,20 @@ pub mod shims {
         REAL_CORE.current_source()
     }
     #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_load_generation(owner: u8) -> u16 {
+        REAL_CORE.load_generation(owner)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_call_module(
+        owner: u8,
+        generation: u16,
+        f: dkrt_abi::core_api::ModuleFn,
+        arg: *mut u8,
+        index: u32,
+    ) -> i32 {
+        REAL_CORE.call_module(owner, generation, f, arg, index)
+    }
+    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_job_post(
         owner: u8,
         step: Option<JobStepFn>,

@@ -5,15 +5,17 @@ use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_EN
 use dkrt_abi::provider::{Query, Status};
 use dkrt_sdk::keys::{NO, TRK, YES};
 use dkrt_sdk::records::KIND_SHORTCUT;
-use dkrt_svc_shortcuts::bindings::{Binding, ID_BYTES, LABEL_BYTES};
+use dkrt_svc_shortcuts::bindings::{Binding, LABEL_BYTES};
+use dkrt_svc_shortcuts::key_pair::KeyPair;
+use dkrt_svc_shortcuts::key_range::KeyRange;
 use dkrt_test_support::start_boxed;
 use support::{core_with_table, Owner};
 
-fn binding(owner: u8, keys: [u32; 2], id: &[u8], label: &[u8]) -> Binding {
+fn binding(owner: u8, keys: [u32; 2], action: u32, label: &[u8]) -> Binding {
     let mut b = Binding::free();
     b.owner = owner;
-    b.keys = [keys[0] as u8, keys[1] as u8];
-    b.id[..id.len()].copy_from_slice(id);
+    b.keys = KeyPair::new(keys[0] as u8, KeyRange::single(keys[1] as u8));
+    b.action = action;
     b.label[..label.len()].copy_from_slice(label);
     b
 }
@@ -32,26 +34,25 @@ fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
     s.table_mut()
-        .add(binding(3, [TRK, YES], b"hint", b"TRACK NAME HINT"));
+        .add(binding(3, [TRK, YES], 0x11, b"TRACK NAME HINT"));
     // another owner, the same keys: listed, disabled
-    s.table_mut()
-        .add(binding(5, [TRK, YES], b"hint2", b"ANOTHER"));
-    s.table_mut().add(binding(5, [TRK, NO], b"other", b"OTHER"));
+    s.table_mut().add(binding(5, [TRK, YES], 0x12, b"ANOTHER"));
+    s.table_mut().add(binding(5, [TRK, NO], 0x13, b"OTHER"));
     let reply = list(&s, ANY_KIND, 0, 512).unwrap();
     let items = ListItems::parse(&reply).unwrap();
     assert_eq!(items.next_cursor(), CURSOR_END);
     let got: Vec<_> = items
         .map(|i| {
-            let id = &i.body[..ID_BYTES];
-            let label = &i.body[ID_BYTES..ID_BYTES + LABEL_BYTES];
+            let action = u32::from_be_bytes(i.body[..4].try_into().unwrap());
+            let label = &i.body[4..4 + LABEL_BYTES];
             let end = |b: &[u8]| b.iter().position(|&c| c == 0).unwrap();
             (
                 i.key,
                 i.kind,
                 i.consumer,
-                String::from_utf8(id[..end(id)].to_vec()).unwrap(),
+                action,
                 String::from_utf8(label[..end(label)].to_vec()).unwrap(),
-                i.body[ID_BYTES + LABEL_BYTES],
+                i.body[4 + LABEL_BYTES],
             )
         })
         .collect();
@@ -63,7 +64,7 @@ fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its
                 keys(TRK, YES),
                 KIND_SHORTCUT as u16,
                 3,
-                "hint".into(),
+                0x11,
                 "TRACK NAME HINT".into(),
                 0
             ),
@@ -71,7 +72,7 @@ fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its
                 keys(TRK, YES),
                 KIND_SHORTCUT as u16,
                 5,
-                "hint2".into(),
+                0x12,
                 "ANOTHER".into(),
                 1
             ),
@@ -79,7 +80,7 @@ fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its
                 keys(TRK, NO),
                 KIND_SHORTCUT as u16,
                 5,
-                "other".into(),
+                0x13,
                 "OTHER".into(),
                 0
             ),
@@ -91,8 +92,8 @@ fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its
 fn a_module_that_unloads_leaves_the_list_and_another_kind_lists_nothing() {
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
-    s.table_mut().add(binding(3, [TRK, YES], b"a", b"A"));
-    s.table_mut().add(binding(5, [TRK, NO], b"b", b"B"));
+    s.table_mut().add(binding(3, [TRK, YES], 1, b"A"));
+    s.table_mut().add(binding(5, [TRK, NO], 2, b"B"));
     s.table_mut().remove(3);
     let reply = list(&s, KIND_SHORTCUT as u16, 0, 512).unwrap();
     let consumers: Vec<u8> = ListItems::parse(&reply)
