@@ -119,7 +119,7 @@ fine, the module writes only its own memory, the output is finite). Check kinds:
 synthetic signals. A reference table is the output of the old float32 model of the module (or of the rig, for a new pin) as float32
 words; changing one is a re-pin and needs review like a PCM pin of `tests/scenarios`.
 
-A `same-as` pin comes from the rig itself: a machine case with a `same-as` check names one device (an effect case runs once for the effect and uses the key `fx`), and `DIGI_RIG_PIN=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig <module dir>/tests/`
+A `same-as` pin comes from the rig itself: a machine case with a `same-as` check names one device (an effect case runs on each device its manifest builds DSP for; its pin is one file, key `fx`, taken from the first device), and `DIGI_RIG_PIN=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig <module dir>/tests/`
 runs no checks and writes the words hash of every `same-as` signal into its `sha256` line (`pinRigFile` in `soundcheck.ts`; the n-th `sha256` line belongs to the n-th `same-as` check of the file) and prints `pin CASE [device] HASH`.
 Every machine case runs twice with all module state filled differently: the module's `.PKBSS` and the voice state blocks (the state array is a bss run in the rig's data layout) hold NaN words in the first run and a seeded integer pattern (`FILL_SEED`) in the second (`MachineRigOptions.poison` default true, `fillSeed`). The case fails with kind `initial state` when the two outputs differ in any sample: the output does not depend on the initial state, so a read of state the machine never wrote shows, float or integer, and a NaN output fails the finite rule. That is a machine bug to report, not a value to pin. The adapter's `note_on` clears the first `clear` bytes of the voice state, as on the device. `poison = false` on a case zeroes the memory, skips the second run and needs a `poison_reason`. A `MachineRig` refuses to open a machine whose device is missing from `build/gen/gallery.json` or has no parameter there (`galleryGaps`; `module:check` writes the gallery).
 The machine note pins of analog, bd, pd and pluck are `tests/rig/equiv-note.toml`: note 60, velocity 100, default parameters, 375 blocks (0.25 s) in a friendly context, one case per device (pluck adds a second note, 67, for 375 blocks).
@@ -140,14 +140,14 @@ packed-module policy as other shipped modules. It covers USB upload, persisted b
 reboot, registration and runtime faults.
 The DT2 menu scenario is available through `module:check`
 with the module's host and generic rig conformance checks. The SRC page of a run-time machine (one page) is checked by
-`core/runtime-machines-tests:test-device--src-page-dt2--dt2`.
+`core/services/machines-rows-tests:test-device--src-page-dt2--dt2`.
 
 ```sh
 pnpm nx:pilot run digikit/pluck:test-dsp
 pnpm nx:pilot run digikit/pluck:test-conformance         # shipped load on DT2 and DN2
 pnpm nx:pilot run core/runtime-fixture-tests:test-device # representative fixture loads
 mise run module:check -- digikit/pluck                  # includes the module's DT2 menu scenario
-pnpm nx:pilot run core/runtime-machines-tests:test-device--src-page-dt2--dt2
+pnpm nx:pilot run core/services/machines-rows-tests:test-device--src-page-dt2--dt2
 ```
 
 ## Classifying a changed pin (fingerprint, report, plots)

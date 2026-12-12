@@ -1,0 +1,82 @@
+// Line coverage of the guest code from the per-case profiles: the instructions a case ran (module-relative offsets), placed on source lines by the
+// line table of the module (`patchkit lines`) and on functions by its address map.
+import fs from 'node:fs';
+import path from 'node:path';
+import { isFunction, type MapEntry } from '../../../tests/regression/runtime/coverage-profile.ts';
+import type { CoverageCase } from '../../../tests/regression/runtime/coverage-report.ts';
+import { fileCoverage, type Coverage } from './lcov.ts';
+import { hitLines, instrumentedLines, lineAt, type LinesFile, type LineSets } from './line-table.ts';
+
+export interface DeviceLineInputs {
+  /** Where `patchkit lines` wrote `<module id with / as ->.lines.json`. */
+  linesDir: string;
+  /** The module map `pack --addrmap` wrote for a device (`dist/modules/<device>/<leaf>.addrmap.json`). */
+  mapFile: (device: string, module: string) => string;
+}
+
+export const linesFileOf = (dir: string, module: string) => path.join(dir, `${module.replaceAll('/', '-')}.lines.json`);
+
+export interface DeviceLines {
+  /** Every line that has code in a module with a line table, hit or not (lines with count 0), and the functions among them. */
+  coverage: Coverage;
+  /** The lines each case ran. */
+  perCase: Map<CoverageCase, LineSets>;
+  /** Modules some case ran that have no line table: their lines are missing from the report. */
+  withoutLines: string[];
+}
+
+const readJson = <T>(file: string): T | undefined =>
+  fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as T) : undefined;
+
+/** Lines hit are counted in cases: a line's count is the number of cases that ran it. */
+export function deviceLines(cases: CoverageCase[], inputs: DeviceLineInputs): DeviceLines {
+  const tables = new Map<string, LinesFile | undefined>();
+  const tableOf = (module: string) =>
+    tables.get(module) ?? tables.set(module, readJson<LinesFile>(linesFileOf(inputs.linesDir, module))).get(module);
+  const coverage: Coverage = new Map();
+  const perCase = new Map<CoverageCase, LineSets>();
+  const withoutLines = new Set<string>();
+  const functions = new Map<string, { entry: MapEntry; file: string; line: number }[]>();
+  const functionsOf = (device: string, module: string, table: LinesFile) => {
+    const key = `${device}\0${module}`;
+    if (!functions.has(key)) {
+      const map = readJson<{ entries: MapEntry[] }>(inputs.mapFile(device, module));
+      functions.set(
+        key,
+        (map?.entries ?? []).filter(isFunction).flatMap((entry) => {
+          const at = lineAt(table, entry.addr);
+          return at ? [{ entry, ...at }] : [];
+        }),
+      );
+    }
+    return functions.get(key)!;
+  };
+  for (const c of cases) {
+    const mine: LineSets = new Map();
+    perCase.set(c, mine);
+    for (const [module, offsets] of c.insns) {
+      const table = tableOf(module);
+      if (!table) {
+        withoutLines.add(module);
+        continue;
+      }
+      for (const [file, lines] of instrumentedLines(table)) {
+        const into = fileCoverage(coverage, file).lines;
+        for (const line of lines) if (!into.has(line)) into.set(line, 0);
+      }
+      for (const [file, lines] of hitLines(table, offsets)) {
+        const into = fileCoverage(coverage, file).lines;
+        for (const line of lines) into.set(line, (into.get(line) ?? 0) + 1);
+        const set = mine.get(file) ?? mine.set(file, new Set()).get(file)!;
+        for (const line of lines) set.add(line);
+      }
+      const sorted = offsets;
+      for (const f of functionsOf(c.device, module, table)) {
+        const into = fileCoverage(coverage, f.file).functions;
+        const ran = sorted.some((o) => o >= f.entry.addr && o < f.entry.addr + f.entry.size);
+        into.set(f.entry.name, { line: f.line, count: (into.get(f.entry.name)?.count ?? 0) + (ran ? 1 : 0) });
+      }
+    }
+  }
+  return { coverage, perCase, withoutLines: [...withoutLines].sort() };
+}

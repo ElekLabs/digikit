@@ -155,6 +155,18 @@ export function expansionRegion(device: Device, firmware: string): [number, numb
   return [region.start, region.end];
 }
 
+/**
+ * Everything the firmware does not own: from the end of its flash cave (`cf.flash_cave`, the last of its own image) to the end of `cf.expansion`. The runtime
+ * core is placed in the expansion region; the arena that loads the modules and services is bss of the runtime's image below it. [lo, hi).
+ */
+export function loadedCodeRange(device: Device, firmware: string): [number, number] {
+  const regions = portHead(device, firmware).region ?? [];
+  const cave = regions.find((r) => r.name === 'cf.flash_cave');
+  const expansion = regions.find((r) => r.name === 'cf.expansion');
+  if (!cave || !expansion) throw new Error(`no cf.flash_cave or cf.expansion region in ${device}-${firmware}`);
+  return [cave.end, expansion.end];
+}
+
 /** The address of the port anchor `name` (exactly one must exist). */
 export function portAnchorAddress(device: Device, firmware: string, name: string): number {
   const anchors = (portConcern(device, firmware, portConcernOf(name)).anchor ?? []).filter((a) => a.name === name);
@@ -169,10 +181,13 @@ export function portAnchorAddress(device: Device, firmware: string, name: string
 export const emuBulkAddresses = (device: Device, firmware: string) =>
   usbPortAddresses(portConcern(device, firmware, 'usb').anchor ?? []);
 
+/** Whether the port of `firmware` declares the anchor `name`: a test of a firmware site runs on the devices whose port has it. */
+export const portHasAnchor = (device: Device, firmware: string, name: string): boolean =>
+  (portConcern(device, firmware, portConcernOf(name)).anchor ?? []).some((a) => a.name === name);
+
 /** Whether the port of `firmware` names the FX send slot bus (the devices that sum the send over voice slots). */
 export const hasSlotBus = (device: Device, firmware: string): boolean =>
-  deviceProfile(device).capabilities.dsp === 'sharc' &&
-  (portConcern(device, firmware, 'dsp/fx').anchor ?? []).some((a) => a.name === 'dsp.fx.value.send.slot_bus');
+  deviceProfile(device).capabilities.dsp === 'sharc' && portHasAnchor(device, firmware, 'dsp.fx.value.send.slot_bus');
 
 /** The address of the DN2 FX send slot bus, from its port anchor. */
 export const slotBusAddress = (device: Device, firmware: string): number =>

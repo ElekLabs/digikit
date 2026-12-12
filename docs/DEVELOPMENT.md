@@ -315,6 +315,7 @@ mise run scenario trig1-taps --wav
 Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). fixed waits in device tests (ratchet, `--write` to lower, `--report`): `node tools/nx/fixed-waits.mjs` ([TESTING.md, "Fixed waits"](TESTING.md#cpu-budget-of-the-gate)); measured minutes per device half of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). what the machine is doing for Nx runs (slots, waiters, locks, other load) and task history across lanes: `mise run status` (live page: `mise run status -- --serve`) `node tools/nx/gate-history.mjs --all-lanes`, and per-test records with `node tools/nx/gate-history.mjs --tests` (slowest, flaky, sharc without DSP use; [TESTING.md, "Per-test records and live task bars"](TESTING.md#per-test-records-and-live-task-bars)), the cache key of one task, without running it: `node tools/nx/task-hash.mjs PROJECT:TARGET` ([TESTING.md, "Nx cache"](TESTING.md#nx-cache)); what selected the device halves of a gate run and what they cost with `node tools/nx/gate-history.mjs --selection` ([TESTING.md, "Selection record and report"](TESTING.md#selection-record-and-report)) ([TESTING.md, "Machine status"](TESTING.md#machine-status)); the cap on concurrent heavy jobs, `DIGI_BENCH_SLOTS` and `benchlock status`: [TESTING.md, "Benchlock slots"](TESTING.md#benchlock-slots); each heavy run's core share (no QoS clamp on macOS): [TESTING.md, "CPU budget of the gate"](TESTING.md#cpu-budget-of-the-gate). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md) (the `test` level runs in CI on a clean runner: [TESTING.md, "Test levels"](TESTING.md#test-levels)); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
 
 ```sh
+dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
 mise run test:changed         # while iterating: level test, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
 mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
@@ -322,7 +323,7 @@ mise run test:e2e             # level e2e: the device tests of the changed areas
 pnpm test:host                # host Vitest projects; no device
 pnpm verify:host              # host lint, format, tests and types
 mise run test:all             # the merge gate: every level plus builds and checks of the affected projects
-mise run test:subset -- core/runtime-lfo-tests  # the device tests of a project (and of the projects that name it) plus gate-smoke and gate-pins; add --run to run them (docs/TESTING.md "Named device subset")
+mise run test:subset -- core/services/lfo-shape-tests  # the device tests of a project (and of the projects that name it) plus gate-smoke and gate-pins; add --run to run them (docs/TESTING.md "Named device subset")
 mise run coverage -- --lang rust --project dkupload   # line coverage of the test level per project as lcov and out/coverage/summary.md; a report, no gate (docs/DEVELOPMENT.md "Coverage")
 uv run python -m tools.devtools.sharc_cells A=BIN B=BIN --state dn2-reset --seconds 3,6   # paired counter runs of two coupled-run binaries: DSP and ColdFire host instructions per audio second, B/A ratios, parity (docs/TESTING.md)
 DIGI_TRACE=out/traces/NAME.ndjson pnpm nx:pilot run <device test target>   # records a device test as a semantic trace; DIGI_REPLAY=... replays it offline, tools/devtools/trace_compare.mjs A B compares two (docs/TESTING.md "Semantic traces")
@@ -332,6 +333,7 @@ mise run lfo:report -- digikit/lfo_shapes_1   # output report of an LFO shape mo
 pnpm nx:pilot run-many -t test-dsp-conformance             # cached machine and effect conformance on the SHARC-only rig
 DIGI_RIG_REPORT=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/fadedlimes/analog/tests/   # verdict, plot.png and wav files for the pinned cases (packages/sharc-rig-kit/README.md "Classifying a changed pin")
 node tools/devtools/rig_profile.ts digikit/shot --device dn2 --case sample/stereo-fwd-oneshot/note60   # `wb profile report` of one case on the rig: instructions per function and loop (packages/sharc-rig/README.md "SHARC-only rig")
+DIGI_COVERAGE=1 pnpm nx:pilot run <device test target> && node tools/devtools/coverage_report.ts dist/coverage   # which functions of our loaded code each device test runs, per module and per test (docs/TESTING.md "Guest coverage")
 mise run module:cost -- <author/name> [--device ID] [--run-dir DIR]   # what one voice of a module costs: rig instructions per block and sample, hottest functions and loops, and on the emulator of DIR the DSP rows and tiers (INSTRUMENTATION.md "Module cost")
 ```
 
@@ -535,6 +537,10 @@ Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools
 
 A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a set under the design root (`sdk/design/sets/<set>/`; `default_set` in `sdk/design/design.toml` picks the default, `--set NAME` another). `mise run glyphs:check` validates every set, `glyphs:sheet` writes a contact sheet PNG and `mise run glyphs` (no arguments) opens a live preview, from the worktree you are in, that reloads when a glyph file changes. Details and the file kinds: [packages/dkglyph/README.md](../packages/dkglyph/README.md). The agent skill `.agents/skills/digikit-glyphs/SKILL.md` has the drawing rules and the loop.
 
+## Runtime interface contract
+
+`mise run runtime-abi:check -- --base origin/main` classifies how the runtime's interface to modules and services (`sdk/sdk.toml`, `runtime/core/abi.toml`) changed since a ref: `none`, `additive` or `breaking`, with a reason per declaration. Details: [packages/runtime-abi/README.md](../packages/runtime-abi/README.md).
+
 ## Fast iteration: runtime, UI and modules
 
 One edit and one look take seconds, not a boot. Iterate on the Digitone II (its boot is about half as long), check the Digitakt II at the end, and finish with the owner's check (`module:check` for a content module, the named Nx device target for a fixture).
@@ -590,6 +596,7 @@ Build times: the Rust runtime 2.3 s, a C object under 1 s. `uv run python -m too
 - Never change section 2 (bootstrap), section 4 (updater) or section 8. patchkit refuses.
 - Recovery is the bootstrap's STARTUP menu (hold FUNC at power-on, then the stock OS over MIDI DIN); it has not been rehearsed.
 - Read `docs/findings/01-container-and-patching.md` before you install anything.
+- Checks that only a real device can prove, per change: [HARDWARE-CHECKS.md](HARDWARE-CHECKS.md).
 
 ## Target-bound and local operations
 
@@ -650,6 +657,8 @@ project one line `NAME: covered/total lines P%` and the ten largest uncovered so
 - Python: the tracked `test_*.py` files outside `tests/regression`, one pytest process with `-m "not integration"` (`test`) or
   `-m integration`, `--cov=tools --cov=modules` through `uv run --with coverage --with pytest-cov` (no change to pyproject or uv.lock).
   The `port` marker (conftest.py) names the Python tests of non-Python code (C host harnesses, DSP and firmware checks, device and emulator scenarios): they are to be ported to Rust or TypeScript and then deleted, and `-m port` lists them. It selects nothing; selection stays diff-based.
+
+`mise run coverage:html` puts the lines that the device tests run in our guest code (services and modules) on source pages, next to these lower levels, and audits the device tests against them: [TESTING.md "Lines, lcov and the HTML report"](TESTING.md#lines-lcov-and-the-html-report).
 
 Not covered: the C host harness (`dkui-host` and the C unit tests; a follow-up with `gcov` or `llvm-cov` on the C build), the `e2e`
 level, Rust crates that link the generated SHARC core, and code that runs only in a daemon or on the device. Coverage of an

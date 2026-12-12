@@ -6,6 +6,7 @@
 use crate::error::*;
 use crate::expr::{self, Env};
 use crate::module::*;
+use crate::relocator::Relocator;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -1103,71 +1104,6 @@ pub fn cf_site_bytes(s: &CfSite, to: u64) -> Result<Vec<u8>> {
     Ok(b)
 }
 
-/// Re-encode one displaced instruction to run at `new_addr`. Position independent instructions are copied.
-/// `(d16,PC)` becomes `abs.l` (the same target), branches become the 32-bit form; `(d8,PC,Xn)` is refused.
-fn relocate_insn(d: &DispInsn, new_addr: u64) -> Result<Vec<u8>> {
-    use coldfire::{Ea, Form, Operand};
-    let ops = d.insn.operands();
-    let mut out = d.raw.clone();
-    for op in ops.iter() {
-        match op {
-            Operand::Ea(Ea::PcIdx { .. }) => {
-                return Err(err!(
-                    "displaced instruction at {:#x} ({}) uses (d8,PC,Xn): refused",
-                    d.addr,
-                    d.insn
-                ));
-            }
-            Operand::Ea(Ea::PcDisp { base, d16 }) => {
-                let w0 = u16::from_be_bytes([d.raw[0], d.raw[1]]);
-                let pos = (*base as u64).wrapping_sub(d.addr) as usize;
-                if w0 & 0x3f != 0x3a || pos < 2 || pos + 2 > d.raw.len() {
-                    return Err(err!(
-                        "displaced instruction at {:#x} ({}) has a PC-relative operand in a form patchkit cannot re-encode",
-                        d.addr,
-                        d.insn
-                    ));
-                }
-                let target = (*base as i64 + *d16 as i64) as u32;
-                out[0..2].copy_from_slice(&((w0 & !0x3f) | 0x39).to_be_bytes());
-                out.splice(pos..pos + 2, target.to_be_bytes());
-            }
-            Operand::Target(t) => {
-                if !matches!(d.insn.form, Form::Bra | Form::Bsr | Form::Bcc) {
-                    return Err(err!(
-                        "displaced instruction at {:#x} ({}) is a PC-relative branch patchkit cannot re-encode",
-                        d.addr,
-                        d.insn
-                    ));
-                }
-                let disp = *t as i64 - (new_addr as i64 + 2);
-                if disp < i32::MIN as i64 || disp > i32::MAX as i64 {
-                    return Err(err!(
-                        "displaced branch at {:#x}: target {t:#x} is out of 32-bit range from {new_addr:#x}",
-                        d.addr
-                    ));
-                }
-                out = vec![d.raw[0], 0xff];
-                out.extend_from_slice(&(disp as i32).to_be_bytes());
-            }
-            _ => {}
-        }
-    }
-    Ok(out)
-}
-
-/// `hook.<anchor>.tail`: the displaced instructions as they run at `base`, then `jmp.l ret`.
-pub fn cf_tail(s: &CfSite, base: u64, ret: u64) -> Result<Vec<u8>> {
-    let mut out: Vec<u8> = vec![];
-    for d in &s.insns {
-        let r = relocate_insn(d, base + out.len() as u64)?;
-        out.extend(r);
-    }
-    out.extend_from_slice(&CF_JMP_L.to_be_bytes());
-    out.extend_from_slice(&(ret as u32).to_be_bytes());
-    Ok(out)
-}
-
 // ---- pointer-slot stubs --------------------------------------------------------------------------------------
 
 /// Bytes of the stub prefix (load the slot, test it, branch to the handler); the stock path follows.
@@ -1276,7 +1212,7 @@ fn guarded_parts(s: &CfSite) -> Result<(usize, u8, u32)> {
         (2..=15, Some(t)) => {
             let mut n = 0;
             for d in pre {
-                n += relocate_insn(d, 0)?.len();
+                n += Relocator::insn_at(d, 0)?.len();
             }
             Ok((n, cc, t as u32))
         }
@@ -1310,7 +1246,7 @@ pub fn cf_guarded_stub(
     let (_, cc, target) = guarded_parts(s)?;
     let mut out: Vec<u8> = vec![];
     for d in &s.insns[..s.insns.len() - 1] {
-        out.extend(relocate_insn(d, base + out.len() as u64)?);
+        out.extend(Relocator::insn_at(d, base + out.len() as u64)?);
     }
     // the branch around the slot test and its `jmp.l` skips 12 + 6 bytes
     let skip = (STUB_PREFIX_LEN + CF_JMP_LEN) as u16;
@@ -1413,7 +1349,9 @@ mod tests {
         let b = cf_site_bytes(&s, 0x47e8_b100).unwrap();
         assert_eq!(b, [0x4e, 0xf9, 0x47, 0xe8, 0xb1, 0x00, 0x4e, 0x71]);
         // the tail runs the two instructions unchanged, then jumps back
-        let t = cf_tail(&s, 0x47e8_c000, 0x4000_0008).unwrap();
+        let t = Relocator::new(&s)
+            .bytes_at(0x47e8_c000, 0x4000_0008)
+            .unwrap();
         assert_eq!(&t[..8], &code[..8]);
         assert_eq!(&t[8..], [0x4e, 0xf9, 0x40, 0x00, 0x00, 0x08]);
         // exactly six bytes need no padding
@@ -1433,33 +1371,6 @@ mod tests {
         assert!(site(&code, 0x4000_0006).is_ok());
         // an offset that runs off the image
         assert!(site(&code, 0x4000_0100).is_err());
-    }
-
-    #[test]
-    fn pc_relative_operands_are_re_encoded_or_refused() {
-        // lea (0x10,pc),a0 at 0x40000000: target = 0x40000002 + 0x10; then nop nop
-        let code = [0x41, 0xfa, 0x00, 0x10, 0x4e, 0x71, 0x4e, 0x71];
-        let s = site(&code, 0x4000_0000).unwrap();
-        assert_eq!(s.insns.len(), 2);
-        let t = cf_tail(&s, 0x47e8_c000, 0x4000_0006).unwrap();
-        // lea abs.l,a0 (41f9 + target), nop, jmp.l
-        assert_eq!(&t[..6], [0x41, 0xf9, 0x40, 0x00, 0x00, 0x12]);
-        assert_eq!(&t[6..8], [0x4e, 0x71]);
-        assert_eq!(&t[8..], [0x4e, 0xf9, 0x40, 0x00, 0x00, 0x06]);
-        // a conditional branch (bne.w, 0x20 forward) becomes bne.l
-        let code = [0x66, 0x00, 0x00, 0x20, 0x4e, 0x71, 0x4e, 0x71, 0x4e, 0x71];
-        let s = site(&code, 0x4000_0000).unwrap();
-        assert_eq!(s.insns.len(), 2);
-        let t = cf_tail(&s, 0x4000_1000, 0x4000_0006).unwrap();
-        // target = 0x40000002 + 0x20 = 0x40000022; new pc 0x40001000: disp = 0x40000022 - 0x40001002
-        let disp = (0x4000_0022i64 - 0x4000_1002) as i32;
-        assert_eq!(&t[..2], [0x66, 0xff]);
-        assert_eq!(&t[2..6], disp.to_be_bytes());
-        // (d8,PC,Xn) is refused: move.l (2,pc,d1.l*1),d0 = 203b 1802 ; nop nop
-        let code = [0x20, 0x3b, 0x18, 0x02, 0x4e, 0x71, 0x4e, 0x71];
-        let s = site(&code, 0x4000_0000).unwrap();
-        let e = cf_tail(&s, 0x47e8_c000, 0x4000_0008).unwrap_err();
-        assert!(e.0.contains("refused"), "{e}");
     }
 
     #[test]

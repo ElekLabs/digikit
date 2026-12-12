@@ -28,6 +28,7 @@ import {
   prepareRuntimePlanListedOffline,
   prepareRuntimePlanOffline,
   type PreparedRuntimePlan,
+  type RuntimePlan,
 } from './runtime-plan.ts';
 import { emulatorDk } from './waits.ts';
 import { LIVE_STABLE_BLOCKS } from '../card/live-card.ts';
@@ -298,6 +299,8 @@ export interface RigFixture {
 /** What the caller gives that the package cannot import: the runtime a trace replay serves (tests/regression owns the traces). */
 export interface RigHost {
   replayRuntime?(device: Device): TestRuntime;
+  /** Guest coverage (`DIGI_COVERAGE=1`): at each case end, before the next reload, it takes the window of the case from the daemon. tests/regression owns the address maps. */
+  coverage?: { endCase(session: Session, plan: RuntimePlan): Promise<void> };
 }
 
 export interface RuntimeRig {
@@ -357,6 +360,8 @@ export function runtimeRig(
     const deadline = Date.now() + CASE_END_DEADLINE_MS;
     if (watch && prepared) await withinRuntimeDeadline(deadline, () => watch.endCase(runtime.session, prepared.plan));
     await withinRuntimeDeadline(deadline, async () => resolved.evidence.caseEnd?.(runtime, tag));
+    if (host.coverage && prepared)
+      await withinRuntimeDeadline(deadline, () => host.coverage!.endCase(runtime.session, prepared.plan));
   };
   const cardBaseline = (cardImage: string, o: { deliverExceptions?: boolean } = {}): RuntimeBaseline => {
     if (!current) throw new Error(`${scope}: the rig is not prepared`);

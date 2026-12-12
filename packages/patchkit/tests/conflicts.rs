@@ -353,6 +353,8 @@ fn retarget_of_something_that_is_not_a_call_is_refused() {
             len: None,
             kind: None,
             check: None,
+            tail: None,
+            resume: None,
             fixups: vec![],
         });
     }

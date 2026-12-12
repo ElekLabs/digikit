@@ -1,5 +1,12 @@
 use super::*;
 
+/// The tests share the statics of the stubs (what was declared, the starts and stops of the files, the context `init` stored): one runs at a time.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 // the imports a service file makes are the runtime's; this test binary links none, so each answers OK
 mod stubs {
     /// How many hooks, slot fills and exports were declared, in that order.
@@ -104,6 +111,7 @@ mod unticked {
 
 #[test]
 fn tick_puts_the_entry_in_the_module_record_and_the_context_reaches_start() {
+    let _serial = serial();
     let t = ticked::dk_module.tick.expect("tick = f sets the entry");
     unsafe { t(5 as *mut u8) };
     assert_eq!(ticked::TICKS.load(core::sync::atomic::Ordering::Relaxed), 5);
@@ -115,6 +123,7 @@ fn tick_puts_the_entry_in_the_module_record_and_the_context_reaches_start() {
 
 #[test]
 fn the_module_record_is_four_words_and_a_missing_entry_is_zero() {
+    let _serial = serial();
     // the packer reads `dk_module` as four words (init, fini, tick, menu) and takes a zero word for no entry
     assert_eq!(
         core::mem::size_of::<ModuleDef>(),
@@ -247,6 +256,7 @@ mod patched {
 #[test]
 fn the_patches_of_service_are_declared_with_the_values_start_computed_and_a_filtered_entry_like_any_other(
 ) {
+    let _serial = serial();
     let h = |n: &str| name_hash(n);
     let take = || std::mem::take(&mut *stubs::PATCHES.lock().unwrap());
     take();
@@ -268,6 +278,7 @@ fn whole() -> core::ops::Range<usize> {
 
 #[test]
 fn the_macro_emits_exactly_the_adopted_parts_and_the_lifecycle() {
+    let _serial = serial();
     use dkrt_abi::provider::*;
     // SAFETY: the row and its tables are statics of this binary.
     let row = unsafe { check(provided::row(), whole()) }.unwrap();
@@ -290,6 +301,7 @@ fn the_macro_emits_exactly_the_adopted_parts_and_the_lifecycle() {
 
 #[test]
 fn init_starts_the_instance_before_the_row_and_a_hook_and_the_parts_reach_that_instance() {
+    let _serial = serial();
     use core::sync::atomic::Ordering::SeqCst;
     use dkrt_abi::provider::ProviderHandle;
     assert_eq!(provided::hook(), None, "nothing before start");
@@ -378,6 +390,7 @@ mod exportless {
 #[test]
 fn the_provider_form_without_exports_declares_the_hooks_and_fills_with_their_filters_and_no_export()
 {
+    let _serial = serial();
     use core::sync::atomic::Ordering::SeqCst;
     let before = [0, 1, 2].map(|i| stubs::COUNTS[i].load(SeqCst));
     assert_eq!(exportless::init(0x1234 as *mut u8), 0);
@@ -446,6 +459,7 @@ mod pretick {
 
 #[test]
 fn the_pre_tick_step_runs_before_the_owner_is_entered_so_its_events_come_before_the_tick() {
+    let _serial = serial();
     use core::sync::atomic::Ordering::SeqCst;
     use dkrt_abi::provider::ProviderHandle;
     unsafe { pretick::start() };
@@ -525,6 +539,7 @@ mod described {
 
 #[test]
 fn describe_answers_while_the_owner_is_busy_and_while_there_is_none() {
+    let _serial = serial();
     use dkrt_abi::provider::ProviderHandle;
     let handle = unsafe {
         ProviderHandle::resolve(described::row(), whole(), 0x1234 as *mut core::ffi::c_void)
@@ -606,6 +621,7 @@ mod stateful {
 
 #[test]
 fn the_state_part_exports_and_imports_through_the_owner() {
+    let _serial = serial();
     use dkrt_abi::provider::ProviderHandle;
     let handle = unsafe {
         ProviderHandle::resolve(stateful::row(), whole(), 0x1234 as *mut core::ffi::c_void)

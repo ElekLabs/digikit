@@ -9,6 +9,7 @@
 //! (`extern "C"` and Rust on both sides).
 //!
 //! This file is one of the boundary files `patchkit gen` hashes into `SVC_ABI`: any change here changes the fingerprint.
+pub use crate::core_api::ModuleFn;
 pub use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 pub use dkrt_sdk::DkrtLive;
 
@@ -44,6 +45,9 @@ macro_rules! core_imports {
             // ---- log and source: `args` points at five words
             fn dkc_log(kind: u16, flags: u16, args: *const u32);
             fn dkc_current_source() -> u8;
+            fn dkc_load_generation(owner: u8) -> u16;
+            // `f` is a callback of the module `owner` loaded at `generation`: `OK`, or `E_NOT_FOUND` for an owner that is not loaded or was loaded again since
+            fn dkc_call_module(owner: u8, generation: u16, f: $crate::core_imports::ModuleFn, arg: *mut u8, index: u32) -> i32;
             // ---- jobs
             fn dkc_job_post(owner: u8, step: Option<$crate::core_imports::JobStepFn>, done: Option<$crate::core_imports::JobDoneFn>, ctx: *mut u8) -> i32;
             fn dkc_job_cancel(owner: u8, id: u32) -> i32;

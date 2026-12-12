@@ -5,7 +5,7 @@
 use super::exports::EXPORTS_MAX;
 use super::image::Head;
 use super::install::{
-    Backend, CfItems, DspItems, HookItem, PatchItem, SERVICE_PATCHES_MAX, SITES_MAX,
+    Backend, CfItems, DspItems, HookItem, HookMode, PatchItem, SERVICE_PATCHES_MAX, SITES_MAX,
 };
 use super::{Images, Loader, ProvRec, Registry};
 use dkheader::{tag, PackageHeader, FLAG_ABSENT};
@@ -161,11 +161,9 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(
         }
         let optional = dkheader::hook_is_optional(entry);
         let entry = entry & dkheader::HOOK_ENTRY_MASK;
-        let site = match l.port_keys() {
-            Some((port, ..)) => port.find_site(hash),
-            None => None,
-        };
-        let Some(s) = site else {
+        let port = l.port_keys();
+        let site = port.as_ref().and_then(|p| p.0.find_site(hash));
+        let (Some((keys, _, _)), Some(s)) = (port, site) else {
             l.import_hash = hash;
             return Err(E_IMPORT);
         };
@@ -190,6 +188,7 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(
             check: s.check,
             entry,
             ctx: dkheader::site_context(s.flags),
+            mode: super::port::hook_mode(&keys, &s)?,
         };
         n += 1;
     }
@@ -474,7 +473,11 @@ unsafe fn port_check<P: PackagePlatform, M: Images, R: Registry>(
         if !super::port::site_ok(&s) {
             return E_RANGE;
         }
-        if super::port::copies(&s)
+        // a relay site has its tail recipe in the file: without it the pool entry has nothing to continue through
+        if s.flags & dkheader::FLAG_RELAY != 0 && keys.find_tail(s.hash).is_none() {
+            return E_FORMAT;
+        }
+        if super::port::checks_stock(&s)
             && super::port::site_check(&l.p, s.addr, s.len as usize) != s.check
         {
             return E_HOOK_STOCK;
@@ -484,7 +487,8 @@ unsafe fn port_check<P: PackagePlatform, M: Images, R: Registry>(
 }
 
 /// The port file keeps its whole table in an arena block (the staged file is overwritten while `init` reads from the store, and the imports of the services that load
-/// after it are looked up in it), and fills the copies of its tail and stock sites in the bss of its image: the displaced bytes from flash, then `jmp.l` behind the site.
+/// after it are looked up in it), and fills the copies of its tail and stock sites in the bss of its image: the displaced bytes from flash, then `jmp.l` behind the site (`TailBuild`);
+/// a relay site has none, its pool entry builds its tail at claim.
 /// The check of the file compared those bytes with the check value; the caches are written back at the end.
 unsafe fn port_place<P: PackagePlatform, M: Images, R: Registry>(
     l: &mut Loader<P, M, R>,
@@ -516,15 +520,22 @@ unsafe fn port_place<P: PackagePlatform, M: Images, R: Registry>(
         if s.flags & dkheader::FLAG_ABSENT != 0 || !super::port::copies(&s) {
             continue;
         }
-        let len = s.len as usize;
         let at = a.mem.add(off as usize);
-        l.p.read_code(s.addr, core::slice::from_raw_parts_mut(at, len));
-        core::ptr::copy_nonoverlapping(0x4ef9u16.to_be_bytes().as_ptr(), at.add(len), 2);
-        core::ptr::copy_nonoverlapping(
-            s.addr.wrapping_add(s.len as u32).to_be_bytes().as_ptr(),
-            at.add(len + 2),
-            4,
-        );
+        // the displaced bytes from flash and `jmp.l` behind the site: the tail of the recipe `[Copy { 0, len }]`
+        let len = s.len as usize;
+        let mut stock = [0u8; super::port::SITE_LEN_MAX as usize];
+        l.p.read_code(s.addr, &mut stock[..len]);
+        let built = match super::tail_build::TailBuild::plain(len as u8) {
+            Some(b) => b.build(
+                &stock[..len],
+                s.addr.wrapping_add(s.len as u32),
+                core::slice::from_raw_parts_mut(at, super::port::tail_bytes(&s) as usize),
+            ),
+            None => Err(E_FORMAT),
+        };
+        if let Err(e) = built {
+            return e;
+        }
         off += super::port::tail_bytes(&s);
     }
     l.p.flush(a.base.wrapping_add(a.image_size), off - a.image_size);
@@ -598,6 +609,7 @@ impl ServiceItems {
                 check: [0; 8],
                 entry: 0,
                 ctx: 0,
+                mode: HookMode::Plain,
             }; SITES_MAX],
             nh: 0,
             patches: [PatchItem {
@@ -711,6 +723,7 @@ unsafe fn service_activate<P: PackagePlatform, M: Images, R: Registry>(
         image_size,
         slots: &it.slots[..it.ns],
         gate: parks.gate(l.live()).in_op(l.logging_op()),
+        key: l.provs[index_of(rec)].sort_key(),
     };
     match Backend::install(&mut l.installer, &l.p, rec as u8, &cf) {
         Ok(()) => {
@@ -750,14 +763,14 @@ pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
     // the entries the table has, one bit per tag
     let mut has = 0u32;
     let mut t = tag::NEEDS;
-    while t <= tag::LABELS {
+    while t <= tag::TAILS {
         if keys.count(t) != 0 {
             has |= 1 << t;
         }
         t += 1;
     }
     let bit = |t: u16| 1u32 << t;
-    let port = bit(tag::FWNAMES) | bit(tag::SITES);
+    let port = bit(tag::FWNAMES) | bit(tag::SITES) | bit(tag::TAILS);
     if role == 0 {
         // No packer writes HOOKS, KINDS or SLOTS for a module (patchkit major3.rs writes only USES and KEYS, dkm.rs adds NEEDS): they are a service's (role 1).
         // A content module owns no firmware hook, record kind or plug-in point, so two modules can clash only on keys and capacity.
@@ -821,6 +834,7 @@ mod tests {
         fw: &[],
         names: &[],
         sites: &[],
+        tails: &[],
         callback_order: None,
         service_imports: &[],
         payloads: &[],

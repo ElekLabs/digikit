@@ -203,6 +203,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             None => records::provider_cells(rec),
         };
+        records::bump_load_generation(rec);
         m.used = 1;
         let mut i = 0;
         while i < dkheader::NAME_LEN as usize {

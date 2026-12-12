@@ -1,0 +1,943 @@
+# Digitone II: stock key combinations of OS 1.12, for the shortcuts service's stock-clash checks (docs/plans/shortcuts.md).
+# Sources: the firmware's view key handlers (key_down at <addr>, polled per view; no central combination table) and the public user manual's key combinations section, in our own words.
+# Marks: D read once; O unsure. Nothing is V yet.
+
+[[group]]
+name = "trig"
+keys = ["TRIG 1", "TRIG 2", "TRIG 3", "TRIG 4", "TRIG 5", "TRIG 6", "TRIG 7", "TRIG 8", "TRIG 9", "TRIG 10", "TRIG 11", "TRIG 12", "TRIG 13", "TRIG 14", "TRIG 15", "TRIG 16"]
+
+[[group]]
+name = "track"   # the keys that select a track: the 16 trig keys
+keys = ["TRIG 1", "TRIG 2", "TRIG 3", "TRIG 4", "TRIG 5", "TRIG 6", "TRIG 7", "TRIG 8", "TRIG 9", "TRIG 10", "TRIG 11", "TRIG 12", "TRIG 13", "TRIG 14", "TRIG 15", "TRIG 16"]
+
+[[group]]
+name = "page"
+keys = ["TRIG", "SRC", "FLTR", "AMP", "FX", "MOD"]
+
+[[group]]
+name = "encoder_push"
+keys = ["ENCODER A push", "ENCODER B push", "ENCODER C push", "ENCODER D push", "ENCODER E push", "ENCODER F push", "ENCODER G push", "ENCODER H push"]
+
+[[group]]
+name = "encoder"
+keys = ["ENCODER A", "ENCODER B", "ENCODER C", "ENCODER D", "ENCODER E", "ENCODER F", "ENCODER G", "ENCODER H"]
+
+# global
+
+[[combo]]
+hold = ["FUNC"]
+press = "AMP"
+action = "open the SEQUENCER menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "ARP"
+action = "toggle the track's arpeggiator"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "DOWN"
+action = "quick-scroll a menu one page down; the draft also names a TRIG mode menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; the TRIG mode menu part is unclear in the draft"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "FLTR"
+action = "open the SETUP menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "FX"
+action = "open the SEND FX pages"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "KEYBOARD"
+action = "open the keyboard setup menu"
+context = "global"
+source = "fw"
+evidence = "KeyboardSetup::vfunc_2 and KeyboardView::vfunc_17 at 0x40058d86 test FUNC and KEYBOARD (18)"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "MINUS"
+action = "transpose the current track down in semitones"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; the draft lists FUNC+PLUS and TRK+PLUS with the same action, so one of them may be an octave step"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "MOD"
+action = "open the MIXER pages"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "NO"
+action = "temporarily reload the active pattern"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PAGE"
+action = "open the pattern and track PAGE SETUP menu"
+context = "global"
+source = "fw"
+evidence = "PatternGridView::vfunc_2 at 0x4006b5a6 and FUN_40067470 test keys 17 and 22; MainScreenView::vfunc_17 at 0x400606f2 tests FUNC"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PLAY"
+action = "clear the active pattern"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PLUS"
+action = "transpose the current track up in semitones"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; the draft lists FUNC+PLUS and TRK+PLUS with the same action, so one of them may be an octave step"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RECORD"
+action = "copy the active pattern"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "SETTINGS"
+action = "save the active project"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "SONG"
+action = "open the SONG EDIT menu"
+context = "global"
+source = "fw"
+evidence = "SongEditView::vfunc_17 at 0x4007c4c2 tests FUNC; MainScreenView::vfunc_17 at 0x400606f2 tests FUNC (17)"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "SRC"
+action = "open the MACHINE menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "STOP"
+action = "paste into the active pattern"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "TEMPO"
+action = "tap tempo"
+context = "global"
+source = "fw"
+evidence = "TempoMenuView::vfunc_2 at 0x400b4fb2 tests FUNC"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "TRIG"
+action = "open the QUANTIZE menu"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "TRK"
+action = "enter GLOBAL MUTE mode"
+context = "global"
+source = "fw"
+evidence = "MuteMenuView::vfunc_2 and PermanentMuteMenuView::vfunc_2 at 0x40068a1e test TRK (16)"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "TRK"
+count = 2
+action = "enter PATTERN MUTE mode"
+context = "global"
+source = "fw"
+evidence = "PermanentMuteMenuView::vfunc_2 at 0x40068a1e tests TRK (16)"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "UP"
+action = "quick-scroll a menu one page up"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "VOICE"
+action = "toggle the track's unison mode"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "YES"
+action = "temporarily save the active pattern"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "group:trig"
+action = "mute or unmute one or several tracks"
+context = "global"
+source = "fw"
+evidence = "MuteMenuView::vfunc_17 at 0x400637c0 and vfunc_2 at 0x40063a32 test TRK; MainScreenView::vfunc_17 at 0x400606f2 tests FUNC"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC", "PTN"]
+press = "MINUS"
+action = "transpose the pattern down in octaves"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC", "PTN"]
+press = "PLUS"
+action = "transpose the pattern up in octaves"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC", "PTN"]
+press = "group:trig"
+action = "choose a pattern bank"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; the draft writes FUNC then PTN+TRIG, while the Digitakt II bank choice is PTN with LEFT or RIGHT"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC", "TRK"]
+press = "MINUS"
+action = "transpose the track down by an octave"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC", "TRK"]
+press = "PLUS"
+action = "transpose the track up by an octave"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["PAGE"]
+press = "YES"
+action = "release PAGE first to latch the fill mode; PAGE again unlatches"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["PTN"]
+press = "LEFT"
+action = "pick the previous pattern bank (TRIG key then picks the pattern)"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; note on the PTN+TRIG row of the draft"
+mark = "O"
+
+[[combo]]
+hold = ["PTN"]
+press = "MINUS"
+action = "transpose the pattern down in semitones"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["PTN"]
+press = "PLUS"
+action = "transpose the pattern up in semitones"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["PTN"]
+press = "RIGHT"
+action = "pick the next pattern bank"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; note on the PTN+TRIG row of the draft"
+mark = "O"
+
+[[combo]]
+hold = ["PTN"]
+press = "group:trig"
+action = "select a pattern in the current bank"
+context = "global"
+source = "fw"
+evidence = "MainScreenView::vfunc_2 at 0x4005ed12 and PatternSelectView::vfunc_2 at 0x400fa88a test key 23 (PTN)"
+mark = "D"
+
+[[combo]]
+hold = ["RECORD"]
+press = "PLAY"
+action = "start live recording"
+context = "global"
+source = "fw"
+evidence = "TransportView::vfunc_2 at 0x40072b9e tests RECORD (19) and STOP (21)"
+mark = "D"
+
+[[combo]]
+hold = ["RECORD"]
+press = "PLAY"
+count = 2
+action = "toggle quantized live recording"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["RECORD"]
+press = "STOP"
+action = "activate step recording"
+context = "global"
+source = "fw"
+evidence = "TransportView::vfunc_2 at 0x40072b9e tests RECORD and STOP"
+mark = "D"
+
+[[combo]]
+hold = ["SONG"]
+press = "group:trig"
+action = "select a song and enter SONG mode"
+context = "global"
+source = "fw"
+evidence = "SongModePopup::vfunc_2 at 0x400806e6 tests key 24 (SONG)"
+mark = "D"
+
+[[combo]]
+hold = ["TEMPO"]
+press = "YES"
+action = "toggle the metronome"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["TRK"]
+press = "MINUS"
+action = "transpose the current track down in semitones"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; the draft lists FUNC+PLUS and TRK+PLUS with the same action, so one of them may be an octave step"
+mark = "O"
+
+[[combo]]
+hold = ["TRK"]
+press = "PLAY"
+action = "clear the selected track's preset"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["TRK"]
+press = "PLUS"
+action = "transpose the current track up in semitones"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section; the draft lists FUNC+PLUS and TRK+PLUS with the same action, so one of them may be an octave step"
+mark = "O"
+
+[[combo]]
+hold = ["TRK"]
+press = "RECORD"
+action = "copy the selected track's preset"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["TRK"]
+press = "STOP"
+action = "paste a preset onto the selected track"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["TRK"]
+press = "group:trig"
+action = "select a track"
+context = "global"
+source = "fw"
+evidence = "MainScreenView::vfunc_2 at 0x4005ed12 tests key 16 (TRK); TrackSelectionView::vfunc_2 at 0x40072510 tests 16"
+mark = "D"
+
+[[combo]]
+hold = ["TRK", "group:trig"]
+press = "NO"
+action = "reload the preset from the last saved state"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["YES"]
+press = "PAGE"
+action = "fill mode for one pattern cycle; PAGE again cancels"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:encoder_push"]
+press = "NO"
+action = "reset that parameter to its default"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:page"]
+press = "NO"
+action = "reload all parameters of that page from the last saved state"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:page"]
+press = "PLAY"
+action = "reset all parameters of that page to defaults"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:page"]
+press = "YES"
+action = "randomize the parameters of that page"
+context = "global"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# mode:GRID RECORDING
+
+[[combo]]
+hold = ["FUNC"]
+press = "LEFT"
+action = "shift all trigs one step left"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PLAY"
+action = "clear the track's sequence"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RECORD"
+action = "copy the active track's sequence"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RIGHT"
+action = "shift all trigs one step right"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "STOP"
+action = "paste a track sequence"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["PAGE"]
+press = "LEFT"
+action = "go to the previous sequencer page"
+context = "mode:GRID RECORDING"
+source = "fw"
+evidence = "ParameterPageView::vfunc_2 at 0x4006787c and PatternGridView::vfunc_2 at 0x4006b5a6 test key 22 (PAGE)"
+mark = "D"
+
+[[combo]]
+hold = ["PAGE"]
+press = "PLAY"
+action = "clear the sequencer page"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["PAGE"]
+press = "RECORD"
+action = "copy the active sequencer page"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["PAGE"]
+press = "RIGHT"
+action = "go to the next sequencer page"
+context = "mode:GRID RECORDING"
+source = "fw"
+evidence = "ParameterPageView::vfunc_2 at 0x4006787c and PatternGridView::vfunc_2 at 0x4006b5a6 test key 22 (PAGE)"
+mark = "D"
+
+[[combo]]
+hold = ["PAGE"]
+press = "STOP"
+action = "paste a sequencer page"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["PAGE"]
+press = "group:trig"
+action = "jump to that sequencer page (lit trigs)"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "KEYBOARD"
+action = "jump to that trig in Note Edit (the manual calls the key NOTE EDIT)"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "O"
+
+[[combo]]
+hold = ["group:trig"]
+press = "LEFT"
+action = "open the MICRO TIMING menu for the held trig"
+context = "mode:GRID RECORDING"
+source = "fw"
+evidence = "MicroTimingMenuView::vfunc_4 at 0x401056ca and vfunc_17 at 0x40105c4c test FUNC; the trig hold is from the manual"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "MINUS"
+action = "transpose the current trig down in semitones, destructive"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "PLAY"
+action = "clear the trig"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "PLUS"
+action = "transpose the current trig up in semitones, destructive"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "PRESET"
+action = "save the trig's sound as a preset including p-locks"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "RECORD"
+action = "copy the trig with its p-locks"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "RIGHT"
+action = "open the MICRO TIMING menu for the held trig, other direction"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "STOP"
+action = "paste a trig"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig"]
+press = "YES"
+action = "preview the trig"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["group:trig", "PAGE"]
+press = "turn:group:encoder"
+action = "add a p-lock to every trig on the page"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "O"
+
+[[combo]]
+hold = ["group:trig", "TRK"]
+press = "turn:group:encoder"
+action = "add a p-lock to every trig of the track"
+context = "mode:GRID RECORDING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "O"
+
+# mode:MUTE
+
+[[combo]]
+hold = ["FUNC"]
+press = "group:trig"
+action = "mute or unmute tracks; release FUNC to apply"
+context = "mode:MUTE"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# mode:SONG
+
+[[combo]]
+hold = ["SONG"]
+press = "DOWN"
+action = "move the song pointer down one row"
+context = "mode:SONG"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["SONG"]
+press = "LEFT"
+action = "loop the current row; pressing again stops looping"
+context = "mode:SONG"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["SONG"]
+press = "UP"
+action = "move the song pointer up one row"
+context = "mode:SONG"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# page:NAMING
+
+[[combo]]
+hold = ["FUNC"]
+press = "DOWN"
+action = "choose a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "LEFT"
+action = "choose a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "NO"
+action = "erase a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RIGHT"
+action = "choose a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "UP"
+action = "choose a letter"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "YES"
+action = "insert a blank space"
+context = "page:NAMING"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# page:NOTE EDIT
+
+[[combo]]
+hold = ["FUNC"]
+press = "DOWN"
+action = "add a note"
+context = "page:NOTE EDIT"
+source = "manual"
+evidence = "manual, key combinations section; the view name is inferred from the draft"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "LEFT"
+action = "jump to the previous note trig"
+context = "page:NOTE EDIT"
+source = "manual"
+evidence = "manual, key combinations section; the view name is inferred from the draft"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PAGE"
+action = "go to the next pattern page"
+context = "page:NOTE EDIT"
+source = "manual"
+evidence = "manual, key combinations section; the view name is inferred from the draft"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RIGHT"
+action = "jump to the next note trig"
+context = "page:NOTE EDIT"
+source = "manual"
+evidence = "manual, key combinations section; the view name is inferred from the draft"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "UP"
+action = "delete a note"
+context = "page:NOTE EDIT"
+source = "manual"
+evidence = "manual, key combinations section; the view name is inferred from the draft"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "YES"
+action = "preview the step"
+context = "page:NOTE EDIT"
+source = "manual"
+evidence = "manual, key combinations section; the view name is inferred from the draft"
+mark = "O"
+
+# page:PAGE SETUP
+
+[[combo]]
+hold = ["FUNC"]
+press = "DOWN"
+action = "lower the track length"
+context = "page:PAGE SETUP"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "UP"
+action = "raise the track length"
+context = "page:PAGE SETUP"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# page:PRESET BROWSER
+
+[[combo]]
+hold = ["FUNC"]
+press = "YES"
+action = "preview the highlighted preset"
+context = "page:PRESET BROWSER"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+# page:SONG EDIT
+
+[[combo]]
+hold = ["FUNC"]
+press = "DOWN"
+action = "add a new row"
+context = "page:SONG EDIT"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "PLAY"
+action = "clear the selected row"
+context = "page:SONG EDIT"
+source = "manual"
+evidence = "manual, key combinations section; the draft only gives the general copy, paste and clear row"
+mark = "O"
+
+[[combo]]
+hold = ["FUNC"]
+press = "RECORD"
+action = "copy the selected row"
+context = "page:SONG EDIT"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "STOP"
+action = "paste a row"
+context = "page:SONG EDIT"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"
+
+[[combo]]
+hold = ["FUNC"]
+press = "UP"
+action = "delete the selected row"
+context = "page:SONG EDIT"
+source = "manual"
+evidence = "manual, key combinations section"
+mark = "D"

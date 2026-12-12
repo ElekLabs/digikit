@@ -171,6 +171,8 @@ export const DEVICE_COMMON = [
   { env: 'SHARC_FAST_FALLBACK_REGIONS_2' },
   { env: 'SHARC_FAST_AUTO' },
   { env: 'UPDATE_GOLDENS' },
+  // guest coverage (docs/TESTING.md "Coverage"): a run with it on writes profiles that a run without it does not, so the two never share a result
+  { env: 'DIGI_COVERAGE' },
   '{workspaceRoot}/config/emulator.json',
 ];
 // Full set: what the run consumes is the built bytes (the image hashes, the packs, the tool binaries), not the sources
@@ -226,12 +228,18 @@ export const MERGE_OUTPUTS = outputFiles([...SHARED_BUILT, ...MERGE_BYTES]);
 // through runtime-plan-modules.ts, which imports patchkit.ts.)
 export const PATCHKIT_LIVE = ['tests/regression/runtime/patchkit.ts'].map((file) => `{workspaceRoot}/${file}`);
 export const DEVICE_INPUTS = [...READ_BY_TESTS, ...BUILT_OUTPUTS, ...DEVICE_COMMON];
-// A test whose import closure holds one of these loads apps/web/public/patchkit.wasm: `wb transfer`, or `moduleStorePathOf` (the header decoder; the target
-// depends on `patchkit:wasm` and the key holds the wasm).
+// A test whose import closure holds one of these loads apps/web/public/patchkit.wasm whatever its record declares: `wb transfer`, or the module
+// installer (`nodeHeaderReader`). The target depends on `patchkit:wasm` and the key holds the wasm.
 export const PATCHKIT_WASM_USERS = [
   'tests/regression/runtime/transfer-cli.ts',
-  'packages/test-support/src/module-path.ts',
+  'tests/regression/runtime/module-install.ts',
 ].map((file) => `{workspaceRoot}/${file}`);
+// `moduleStorePathOf` decodes the header of a pack the test puts on a card (the rig's module-artifact, the dev card). The packs of a narrow key are the
+// declared ones (`declaredPackIds`, guarded by DIGI_DECLARED_ARTIFACTS), so a half that declares none never reaches the decoder: it keeps the wasm out of
+// its key and of its dependencies. Full and merge keys, which hold every pack, keep it.
+export const PATCHKIT_WASM_DECODER = ['packages/test-support/src/module-path.ts'].map(
+  (file) => `{workspaceRoot}/${file}`,
+);
 
 export const mergeDeviceInputs = (imports, patchkitLive, python = false) => [
   ...sharedReads(imports, patchkitLive, false, python),
@@ -309,9 +317,12 @@ export const declaredArtifacts = (recs, uploadable, opts = {}) => {
     ...(opts.subjects ?? []).filter((id) => opts.subjectRoots?.[id]?.pack),
   ];
   const leaves = [...new Set(ids.map((id) => id.split('/').at(-1)))].sort();
-  return [...leaves.map((leaf) => `pack:${leaf}`), ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : [])].join(
-    ',',
-  );
+  return [
+    ...leaves.map((leaf) => `pack:${leaf}`),
+    ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : []),
+    // `opts.wasm`: the key holds patchkit.wasm (`deviceInputs` returns it as `patchkitWasm`)
+    ...(opts.wasm ? ['wasm'] : []),
+  ].join(',');
 };
 // Directories of a module project that its objects are built from (see the pack and image outputs).
 export const builtSourceExclusions = (root, base = '.') =>
@@ -487,7 +498,10 @@ export const deviceInputs = (
   // the image bytes: its key follows patchkit.
   const patchkitCompiles = recs.some((rec) => rec.patchModules?.length);
   const patchkitLive = opts.patchkitLive || imports.some((file) => PATCHKIT_LIVE.includes(file)) || patchkitCompiles;
-  const patchkitWasm = imports.some((file) => PATCHKIT_WASM_USERS.includes(file));
+  const placesPacks = !opts.narrow || declaredArtifacts(recs, uploadable, opts).includes('pack:') || patchkitCompiles;
+  const patchkitWasm =
+    imports.some((file) => PATCHKIT_WASM_USERS.includes(file)) ||
+    (placesPacks && imports.some((file) => PATCHKIT_WASM_DECODER.includes(file)));
   // the files the records name in `sources`; driver files named there follow the same rule as the imports
   const sources = [...new Set(recs.flatMap((rec) => (rec.sources ?? []).map((s) => `{workspaceRoot}/${s}`)))];
   const driverless = opts.merge || opts.narrow;

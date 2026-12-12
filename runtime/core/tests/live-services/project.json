@@ -4,14 +4,24 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/runtime-package", "core/services/machines", "test/sine", "dkrt-svc-machines", "dkrt-lifecycle", "sdk"],
+  "implicitDependencies": [
+    "core/runtime",
+    "core/runtime-package",
+    "core/services/machines",
+    "test/sine",
+    "dkrt-svc-machines",
+    "dkrt-lifecycle",
+    "sdk"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
         "files": [
           "live-service-start.device.test.ts"
         ],
-        "patchSets": ["device"],
+        "patchSets": [
+          "device"
+        ],
         "dsp": "link",
         "modules": [
           "digikit/debug",

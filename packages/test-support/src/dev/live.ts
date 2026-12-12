@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readSocket } from '@digi/control-client';
-import { daemonBinary, FIRMWARE, snapshotStore } from '../emulator/devices.ts';
+import { daemonBinary, FIRMWARE, rigPlan, snapshotStore } from '../emulator/devices.ts';
 import { Session, type Device } from '../index.ts';
 import { emulatorDk } from '../rig/waits.ts';
 import { daemonPid } from './emu.ts';
@@ -67,7 +67,7 @@ export async function startLive(device: Device, runDir: string): Promise<{ sessi
   const session = await Session.start({
     device,
     firmware: FIRMWARE[device as keyof typeof FIRMWARE],
-    dsp: 'sharc',
+    dsp: rigPlan(device, { dsp: 'sharc' }).dsp,
     binary,
     runDir: path.join(runDir, 'run'),
     snapshotDir,

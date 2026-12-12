@@ -224,6 +224,10 @@ description = "Write a glyph contact sheet PNG (default out/glyphs/<set>.png)"
 run = "node packages/dkglyph/cli/glyphs.mjs json"
 description = "Print the built glyph set as JSON"
 
+["runtime-abi:check"]
+run = "node packages/runtime-abi/cli/runtime-abi.mjs check"
+description = "Class of the runtime's interface change: none, additive or breaking (mise run runtime-abi:check -- --base REF [--head REF]; packages/runtime-abi/README.md)"
+
 # --- scenarios (tests/scenarios/README.md) ---
 
 ["scenario:build"]
@@ -287,7 +291,7 @@ description = "Gate plans of the last merge commits of origin/main (the selected
 
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
-description = "Device tests of the named Nx projects and of the projects that name them (core/runtime-lfo-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-smoke; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
+description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-smoke; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
 
 ["test:full"]
 run = "node tools/nx/gate.mjs --tier full"
@@ -598,7 +602,7 @@ description = "Press keys through the digikit remote, record the device's USB au
 
 ["services:pack"]
 hide = true
-run = "pnpm nx:pilot run-many -t pack -p core/services/machines,core/services/fx,core/services/lfo,core/services/samples,core/services/project --output-style=stream"
+run = "pnpm nx:pilot run-many -t pack -p core/services/machines,core/services/fx,core/services/lfo,core/services/samples,core/services/project,core/services/sequencer --output-style=stream"
 description = "Pack the services (dist/modules/<device>/*.dks) from the committed objects; Transfer and wb:cli read them there"
 
 [transfer]
@@ -619,3 +623,8 @@ run = "node tools/devtools/coverage.mjs"
 # the coverage tool belongs to this task only: in the global [tools] every `mise run` (CI's `mise run test` too) installed it
 tools = { "github:taiki-e/cargo-llvm-cov" = "0.9.1" }
 description = "Line coverage of the test level (or --level integration) per project as lcov plus out/coverage/summary.md: Rust (cargo llvm-cov + nextest), TypeScript (Vitest v8), Python (coverage.py). -- --lang rust,ts,py --project NAME... narrows it. A report, no gate, no Nx target"
+
+["coverage:html"]
+run = "node tools/devtools/coverage_html.ts"
+tools = { "github:taiki-e/cargo-llvm-cov" = "0.9.1" }
+description = "HTML coverage report with source pages: the guest code lines the device tests ran (profiles of DIGI_COVERAGE=1 runs under dist/coverage) merged with the lower levels as dist/coverage/lcov.info and dist/coverage/html/index.html, plus the test audit (unique lines per device test, overlap with unit and integration). -- --host --level test --lang rust,ts --project NAME... runs the host coverage first; --lcov unit=FILE takes an earlier one"

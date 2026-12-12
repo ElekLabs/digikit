@@ -6,7 +6,7 @@ category = "test"
 type = "raw"
 author = "digikit"
 status = "experimental"
-summary = "Test fixture: binds [TRK]+[YES] with dk_shortcut_add, so it has a hard NEED on the shortcuts service; no firmware effect."
+summary = "Test fixture: binds [TRK]+[YES] with dk_shortcuts_bind, so it has a hard NEED on the shortcuts service; no firmware effect."
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
 conflicts = []
@@ -21,3 +21,8 @@ conflicts = []
 path = "build/shortcut-demo.dko.json"
 sources = ["src/module.c"]
 place = "cf.expansion"
+
+[[shortcut]]
+action = "hint"
+label = "TRACK NAME HINT"
+default = { hold = "TRK", press = "YES" }
