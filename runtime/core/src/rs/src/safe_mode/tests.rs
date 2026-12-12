@@ -235,10 +235,13 @@ fn a_power_cut_between_the_copies_boots_the_valid_copy_with_the_higher_sequence(
             let f = fresh_card();
             f.put(L.sel_a(), a);
             f.put(L.sel_b(), b);
-            let booted = boot(&f, End::Early);
+            let env = FakeBootEnv::new(&f);
+            let booted = boot_with(&f, &env, End::Early);
             assert!(!booted.safe, "a power cut between the copies is no reason for safe mode");
+            assert!(booted.loaded, "the modules load");
             let i = info();
-            assert_eq!((i.count, i.seq, i.copy), want, "paths, sequence number and copy the boot used");
+            assert_eq!((i.count, i.seq, i.copy, i.safe), (want.0, want.1, want.2, 0), "paths, sequence number, copy and no safe mode");
+            assert_eq!(env.selected.get(), Some(want.0 as usize), "the load is given the paths of the copy the boot used");
         }
     }
 }
