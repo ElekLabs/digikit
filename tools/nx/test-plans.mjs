@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS } from './gate.mjs';
+import { DEVICE_AFFECTED_TARGETS, explainedTasks } from './test-subset.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -175,12 +176,23 @@ const planOf = async (base, head, short, seed, level) => {
   mkdirSync(dirname(file), { recursive: true });
   const explain = sh(
     'pnpm',
-    ['exec', 'nx', 'affected', '--base', base, '--head', head, '-t', targets, `--explain=${file}`],
+    [
+      'exec',
+      'nx',
+      'affected',
+      '--base',
+      base,
+      '--head',
+      head,
+      '-t',
+      `${targets},${DEVICE_AFFECTED_TARGETS}`,
+      `--explain=${file}`,
+    ],
     ROOT,
   );
   if (explain.status !== 0)
     throw new Error(`nx affected --explain failed: ${explain.stderr.trim().split('\n').slice(-1)[0]}`);
-  const tasks = Object.keys(JSON.parse(readFileSync(file, 'utf8')).affected ?? {});
+  const tasks = explainedTasks(JSON.parse(readFileSync(file, 'utf8')));
   return planLines(out, tasks);
 };
 

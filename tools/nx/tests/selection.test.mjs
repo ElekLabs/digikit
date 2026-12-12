@@ -18,6 +18,8 @@ import {
   prebuildPairs,
   withSmokeHalves,
   smokeSelected,
+  reachedSmokeHalves,
+  reachedTests,
 } from '../test-subset.mjs';
 
 const areas = loadAreas();
@@ -362,7 +364,7 @@ describe('gate selection files', () => {
     const sel = applyConfinement(auto, [], changed);
     expect(sel.tests).toEqual([]);
     expect(sel.deviceFiles).toEqual([]);
-    expect(smokeSelected(changed, new Set(halves))).toBe(false);
+    expect(smokeSelected(changed, halves)).toBe(false);
   });
 
   it('plans no test and no smoke for a documentation-only diff', () => {
@@ -371,14 +373,14 @@ describe('gate selection files', () => {
     const sel = applyConfinement(auto, [], changed);
     expect(sel.tests).toEqual([]);
     expect(sel.deviceFiles).toEqual([]);
-    expect(smokeSelected(changed, new Set(halves))).toBe(false);
+    expect(smokeSelected(changed, halves)).toBe(false);
   });
 
   it('selects normally when documentation changes with a platform file', () => {
     const changed = ['docs/TESTING.md', 'runtime/platform/lfo/src/cf/lfo.c'];
     expect(confinedToSelection(changed)).toBe(false);
     expect(tests(applyConfinement(auto, [], changed))).toEqual(['core/ui']);
-    expect(smokeSelected(changed, new Set(halves))).toBe(true);
+    expect(smokeSelected(changed, halves)).toBe(true);
   });
 
   it('keeps the tests the user named when the diff is confined', () => {
@@ -396,18 +398,18 @@ describe('gate selection files', () => {
     const sel = applyConfinement(auto, [namedTest, auto.tests[0]], changed);
     expect(tests(sel)).toEqual(['core/ui', 'core/lfo']);
     expect(sel.deviceFiles).toEqual(['devices/x.toml']);
-    expect(smokeSelected(changed, new Set(halves))).toBe(true);
+    expect(smokeSelected(changed, halves)).toBe(true);
   });
 
   it('still selects the area and the smoke set when a platform file changes with a selection file', () => {
     const changed = ['tools/nx/device-owners.mjs', 'runtime/platform/lfo/src/cf/lfo.c'];
     expect(confinedToSelection(changed)).toBe(false);
     expect(areaSelection(projects, changed, lfoArea).tests.map((t) => t.project)).toEqual(['core/ui']);
-    expect(smokeSelected(changed, new Set(halves))).toBe(true);
+    expect(smokeSelected(changed, halves)).toBe(true);
   });
 
-  it('keeps the smoke set off when no device half is affected', () => {
-    expect(smokeSelected(['runtime/platform/lfo/src/cf/lfo.c'], new Set())).toBe(false);
+  it('keeps the smoke set off when affected reaches none of its halves', () => {
+    expect(smokeSelected(['runtime/platform/lfo/src/cf/lfo.c'], [])).toBe(false);
   });
 });
 
@@ -695,24 +697,36 @@ describe('prebuildPairs', () => {
 });
 
 describe('withSmokeHalves', () => {
-  const projects = [
-    {
-      name: 'gate-device-smoke',
-      targets: ['device'],
-      targetDeps: { device: [{ projects: ['a', 'b'], target: 'test-device--x--d1' }] },
-    },
-    { name: 'a', targets: ['test-device--x--d1'] },
-    { name: 'b', targets: ['test-device--x--d1'] },
-  ];
   it('replaces the smoke aggregate by its halves, once each', () => {
     const pairs = [
       { project: 'a', target: 'test-device--x--d1' },
       { project: 'gate-device-smoke', target: 'device' },
     ];
-    expect(withSmokeHalves(pairs, projects)).toEqual([
+    expect(withSmokeHalves(pairs, ['a:test-device--x--d1', 'b:test-device--x--d1'])).toEqual([
       { project: 'a', target: 'test-device--x--d1' },
       { project: 'b', target: 'test-device--x--d1' },
     ]);
+  });
+});
+
+describe('what affected reaches', () => {
+  it('counts the selected files that have a half affected reaches, not the ones Nx finds unchanged', () => {
+    const tests = [
+      { project: 'a', targets: ['test-device--x--d1'] },
+      { project: 'b', targets: ['test-device--y--d1'] },
+    ];
+    expect(reachedTests(tests, new Set(['a:test-device--x--d1']))).toEqual([tests[0]]);
+  });
+
+  it('keeps the smoke halves affected reaches, in the order of the set', () => {
+    const projects = [
+      {
+        name: 'gate-device-smoke',
+        targets: ['device'],
+        targetDeps: { device: [{ projects: ['a', 'b'], target: 'test-device--x--d1' }] },
+      },
+    ];
+    expect(reachedSmokeHalves(projects, new Set(['b:test-device--x--d1']))).toEqual(['b:test-device--x--d1']);
   });
 });
 

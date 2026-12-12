@@ -41,6 +41,17 @@ fn def_flags(env: &Env) -> Vec<String> {
 
 /// One C or assembly file to a relocatable ELF.
 pub fn compile_source(env: &Env, path: &Path, out: &Path, include_dirs: &[PathBuf]) -> Result<()> {
+    compile_source_with(env, path, out, include_dirs, false)
+}
+
+/// [`compile_source`]; with `lines` a C file also gets line tables (`tc::LINES_CFLAGS`, for the side build of `patchkit lines` only).
+fn compile_source_with(
+    env: &Env,
+    path: &Path,
+    out: &Path,
+    include_dirs: &[PathBuf],
+    lines: bool,
+) -> Result<()> {
     let (prog, mut args) = if is_asm(path) {
         (env.m68k("as")?, tc::strs(&tc::ASFLAGS))
     } else {
@@ -49,6 +60,9 @@ pub fn compile_source(env: &Env, path: &Path, out: &Path, include_dirs: &[PathBu
     args.extend(inc_flags(include_dirs));
     if !is_asm(path) {
         args.extend(def_flags(env));
+        if lines {
+            args.extend(tc::strs(&tc::LINES_CFLAGS));
+        }
         args.push("-c".into());
     }
     args.extend([
@@ -343,6 +357,41 @@ pub fn proto_of_sources(
     sdk: bool,
     glyphs: Option<(&Path, &[String])>,
 ) -> Result<Proto> {
+    elf::proto_from_elf(&merged_of_sources(
+        env,
+        sources,
+        include_dirs,
+        sdk,
+        glyphs,
+        false,
+    )?)
+}
+
+/// The prototype of C and assembly sources built with line tables, and the line table of the merged object (`patchkit lines`). The
+/// prototype is the shipped one (the debug sections are not part of it), so the caller can compare it with the object on disk.
+pub fn object_lines(
+    env: &Env,
+    sources: &[PathBuf],
+    include_dirs: &[PathBuf],
+    sdk: bool,
+    glyphs: Option<(&Path, &[String])>,
+) -> Result<(Proto, super::lines::LineTable)> {
+    let merged = merged_of_sources(env, sources, include_dirs, sdk, glyphs, true)?;
+    Ok((
+        elf::proto_from_elf(&merged)?,
+        super::lines::line_table(&merged)?,
+    ))
+}
+
+/// The merged relocatable ELF of the sources (before the prototype is taken from it); `lines` compiles the C sources with line tables.
+fn merged_of_sources(
+    env: &Env,
+    sources: &[PathBuf],
+    include_dirs: &[PathBuf],
+    sdk: bool,
+    glyphs: Option<(&Path, &[String])>,
+    lines: bool,
+) -> Result<Vec<u8>> {
     let tmp = TempDir::new("pk-build-")?;
     let mut objs = vec![];
     for (i, src) in sources.iter().enumerate() {
@@ -351,7 +400,7 @@ pub fn proto_of_sources(
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         let o = tmp.path().join(format!("{i}_{stem}.o"));
-        compile_source(env, src, &o, include_dirs)?;
+        compile_source_with(env, src, &o, include_dirs, lines)?;
         objs.push(o);
     }
     let mut merged = objs[0].clone();
@@ -384,7 +433,7 @@ pub fn proto_of_sources(
     if resolve_helpers(env, &merged, &with_helpers)? {
         merged = with_helpers; // __udivdi3 and friends, from the ColdFire libgcc
     }
-    elf::proto_from_elf(&tc::read(&merged)?)
+    tc::read(&merged)
 }
 
 /// A prototype placed at an address.
