@@ -7,7 +7,6 @@ import { buildProfile, type Part } from '@digi/workbench-core/profile/profile-ar
 import { readLoadTable, resolveAddresses, type ModuleLoad, type Resolved } from './addrmap.ts';
 import { shipMapOf, type RuntimePlan } from './runtime-plan.ts';
 import { serviceMapPath } from './service-files.ts';
-import { generationGroups } from './coverage-generations.ts';
 import { COVERAGE_SERIES, RUNTIME_MODULE, encodeOffsets, isFunction, type MapEntry } from './coverage-profile.ts';
 import { repoRoot } from '@digi/test-support';
 
@@ -26,6 +25,42 @@ export function functionsByModule(shipMap: string, moduleMaps: string[]): Map<st
       (found.get(id) ?? found.set(id, new Set()).get(id)!).add(e.name);
     }
   return new Map([...found].map(([id, names]) => [id, [...names].sort()]));
+}
+
+/** The hits of one load generation with the load table that was current while it ran. */
+export interface GenerationHits {
+  loads: ModuleLoad[];
+  hits: number[];
+}
+
+/** What `coverage.dump` returned (`EmuClient.coverageDump`). */
+export interface Dump {
+  generation: number;
+  hits: number[];
+  retired: { generation: number; hits: number[] }[];
+}
+
+/**
+ * The groups of a window to resolve, each against the load table of its own generation. The running runtime's table is `current`; a replaced
+ * runtime's is the last one read while it ran (`tables`, by generation). A replaced runtime with no table (it lived and died inside one window)
+ * is `lost`: its hits are counted, never resolved against another generation's table.
+ */
+export function generationGroups(
+  dump: Dump,
+  tables: ReadonlyMap<number, ModuleLoad[]>,
+  current: ModuleLoad[],
+): { groups: GenerationHits[]; lost: { generations: number; insns: number } } {
+  const groups: GenerationHits[] = [{ loads: current, hits: dump.hits }];
+  const lost = { generations: 0, insns: 0 };
+  for (const g of dump.retired) {
+    const loads = tables.get(g.generation);
+    if (loads) groups.push({ loads, hits: g.hits });
+    else {
+      lost.generations++;
+      lost.insns += g.hits.length;
+    }
+  }
+  return { groups, lost };
 }
 
 /** `patchkit addr` takes the addresses as arguments: stay far below the limit of the command line. */

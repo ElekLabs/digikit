@@ -1,11 +1,50 @@
 // The per-case `dk.profile/1` files and the `functions.json` lists that `DIGI_COVERAGE=1` device runs write (tests/regression/runtime/coverage-recorder.ts).
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  caseOfProfile,
-  type CoverageCase,
-  type FunctionTotals,
-} from '../../../tests/regression/runtime/coverage-report.ts';
+import { COVERAGE_SERIES, decodeOffsets } from '../../../tests/regression/runtime/coverage-profile.ts';
+
+/** One test's window, read from a `dk.profile/1` that `coverage-recorder.ts` wrote. */
+export interface CoverageCase {
+  device: string;
+  /** The test file (the stem of the profile's file name). */
+  file: string;
+  test: string;
+  /** Function names that ran, per module. */
+  hit: Map<string, string[]>;
+  /** The offsets of the instructions that ran, per module (from its load address; the runtime has none). */
+  insns: Map<string, number[]>;
+  /** The window started from a cold boot: a restored boot skips the runtime's init, so its functions would show as never hit. */
+  cold: boolean;
+  /** Replaced runtimes of the window whose hits had no load table (counted as unresolved): functions only they ran show as never hit. */
+  lostGenerations: number;
+}
+
+/** Totals per device and module: the functions of each, from `functions.json`. */
+export type FunctionTotals = Map<string, Map<string, string[]>>;
+
+/** The case a profile describes, or undefined for a profile that carries no coverage series. */
+export function caseOfProfile(profile: unknown, file: string): CoverageCase | undefined {
+  const p = profile as {
+    run?: { target?: string; case_id?: string };
+    annotations?: { series?: string; module?: string; hit?: string[]; insns?: number[] }[];
+    metrics?: { name?: string; value?: number }[];
+  };
+  const rows = (p.annotations ?? []).filter((a) => a.series === COVERAGE_SERIES && a.module && a.hit);
+  if (!p.run?.target || !p.run.case_id) return undefined;
+  return {
+    device: p.run.target,
+    file,
+    test: p.run.case_id,
+    hit: new Map(rows.map((a) => [a.module!, a.hit!])),
+    insns: new Map(
+      (p.annotations ?? [])
+        .filter((a) => a.series === COVERAGE_SERIES && a.module && a.insns)
+        .map((a) => [a.module!, decodeOffsets(a.insns!)]),
+    ),
+    cold: p.metrics?.find((m) => m.name === 'coverage.cold_boot')?.value === 1,
+    lostGenerations: p.metrics?.find((m) => m.name === 'coverage.lost_generations')?.value ?? 0,
+  };
+}
 
 function* walk(dir: string): Generator<string> {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
