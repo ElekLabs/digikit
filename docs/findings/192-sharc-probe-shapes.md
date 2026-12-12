@@ -172,10 +172,10 @@ Measured 2026-12-09 on DT2 1.17 and DN2 1.12 with `mise run module:cost -- ID --
 
 | state | host insns A | B | B/A | fast M/s A -> B | interp M/s A -> B |
 | --- | --- | --- | --- | --- | --- |
-| dt2-stock | 23.851 G | 23.860 G | 1.0004 | 1.2 -> 1.2 | 1.28 -> 1.28 |
-| dt2 (runtime) | 24.847 G | 24.506 G | **0.9863** | 18.6 -> 21.0 | 1.83 -> 1.69 |
-| dn2-stock | 22.332 G | 22.337 G | 1.0002 | 264.9 -> 264.9 | 0.64 -> 0.64 |
-| dn2 (runtime) | 24.384 G | 24.383 G | 0.9999 | 295.7 -> 295.7 | 1.34 -> 1.34 |
+| dt2-stock | 23.714 G | 23.706 G | 0.9997 | 1.3 -> 1.3 | 1.09 -> 1.09 |
+| dt2 (runtime) | 24.716 G | 24.362 G | **0.9856** | 18.7 -> 21.3 | - |
+| dn2-stock | 22.308 G | 22.335 G | 1.0012 | 264.9 -> 265.0 | - |
+| dn2 (runtime) | 24.400 G | 24.403 G | 1.0001 | 295.8 -> 295.8 | - |
 
   DT2 0x1c4f32: 47,001 stops a second (root 0x1c4ed2, 6.67 M insns in the 3 s window) -> 0; the root now returns at 0x1c4f7c (141,002 returns, 13.86 M insns). DN2 0x1c06fa: 76,730 stops a second in both, the slot is `5a_move: MODE1 write enables a broadcast load` (gap K, not a conditional form). Static stops and refusals in the cov report (DT2 / DN2 runtime): `conditional` 1 / 2 -> 0 / 0; `delay slot` stops 1 / 1 -> 0 / 1; refused roots 46 / 22 -> 46 / 22 (the four DT2 refusals with a slot reason are 20a and register codes). The +0.04 % of dt2-stock is outside the change (no conditional 4a/4b/7a/7b is reached there; host noise of the host instruction counter is 0.02 %).
 
