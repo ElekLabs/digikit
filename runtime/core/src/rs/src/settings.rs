@@ -717,8 +717,11 @@ pub(crate) mod tests {
         unsafe {
             setup(false);
             let dirty = state().dirty;
-            let long = [&[b'k'; 60][..], b"\0"].concat();
-            for key in [&long[..], b"../test/n/k\0", b"a/../b\0", b"/other\0", b"has space\0", b"\0"] {
+            // the stored key is `test/m/` and the key: 47 bytes at most, so 40 are the longest the module has
+            let longest = [&[b'k'; 40][..], b"\0"].concat();
+            let too_long = [&[b'k'; 41][..], b"\0"].concat();
+            let writes = state().writes;
+            for key in [&too_long[..], b"../test/n/k\0", b"a/../b\0", b"/other\0", b"has space\0", b"\0"] {
                 let k = key.as_ptr();
                 assert_eq!(module_put(1, k, b"x".as_ptr(), 1), E_SET_KEY, "put {key:?}");
                 assert_eq!(module_get(1, k, [0u8; 8].as_mut_ptr(), 8), E_SET_KEY, "get {key:?}");
@@ -729,6 +732,12 @@ pub(crate) mod tests {
                 assert_eq!(module_put(handle, b"k\0".as_ptr(), b"x".as_ptr(), 1), E_SET_KEY, "handle {handle}");
             }
             assert_eq!(state().dirty, dirty, "nothing was written to the record");
+            assert_eq!(flush_if_dirty(), OK);
+            assert_eq!(state().writes, writes, "and no sector of the store was written");
+            // the boundary: the longest legal key is taken, one byte more is not
+            assert_eq!(module_put(1, longest.as_ptr(), b"x".as_ptr(), 1), 0, "40 bytes");
+            assert_eq!(module_get(1, longest.as_ptr(), [0u8; 8].as_mut_ptr(), 8), 1);
+            assert_eq!(module_put(1, too_long.as_ptr(), b"x".as_ptr(), 1), E_SET_KEY, "41 bytes");
             teardown();
         }
     }
