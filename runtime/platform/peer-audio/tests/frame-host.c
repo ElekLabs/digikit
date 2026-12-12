@@ -1261,7 +1261,9 @@ static void test_pool_free_is_the_largest_run(void)
     /* no voice type needs to be installed: the heap is shared */
     assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == half);
     pool_install(1);
-    unsigned unit = half / 15; /* the sizes below are multiples of it, whatever the heap */
+    /* the sizes below are multiples of it, whatever the heap; a multiple of 4 frames keeps
+       every size, unit / 2 included, on the pool's 4-byte rounding */
+    unsigned unit = (half / 15) & ~3u;
     unsigned first = 10 * unit, hole = unit + unit / 2, mid = unit;
     unsigned tail = half - first - hole - mid;
     assert(tail > hole);
