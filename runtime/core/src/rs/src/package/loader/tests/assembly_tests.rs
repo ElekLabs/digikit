@@ -114,34 +114,13 @@ fn read(path: &Path, make: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}; run `{make}`", path.display()))
 }
 
-/// What the tests read of `sdk/decl/`: its `[runtime]` table and `import`, the `[[import]]` entries of every provider file (in file name order; the table order is
-/// `imports/order.toml`, which the callers do not need).
+/// What the tests read of `sdk/decl/`: the contract as one document, from the one loader (`dkdecl`).
 fn sdk_decl() -> toml::Table {
-    let dir = repo().join("sdk/decl");
-    let table = |p: &Path| -> toml::Table {
-        String::from_utf8(read(p, "git checkout sdk/decl"))
-            .unwrap()
-            .parse()
-            .unwrap()
-    };
-    let mut out = table(&dir.join("version.toml"));
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join("imports"))
+    dkdecl::Decl::read(&repo())
+        .and_then(|d| d.text())
+        .unwrap_or_else(|e| panic!("{e}; run `git checkout sdk/decl`"))
+        .parse()
         .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.extension().is_some_and(|x| x == "toml") && p.file_name().unwrap() != "order.toml"
-        })
-        .collect();
-    files.sort();
-    let mut imports = vec![];
-    for p in files {
-        if let Some(toml::Value::Array(a)) = table(&p).get("import") {
-            imports.extend(a.iter().cloned());
-        }
-    }
-    out.insert("import".into(), toml::Value::Array(imports));
-    out
 }
 
 // ---- the artifacts ------------------------------------------------------------------------------------------------------------

@@ -13,9 +13,9 @@
 //! (no `sdk/sdk.toml`) it changes nothing, and a file whose text is already as the conversion writes it is left alone. The routing is a function of
 //! the table alone, so the same text always gives the same files, and the conversion checks that the files read back as the same document.
 
-use super::chunk::{Chunk, chunks};
-use super::decl::{DIR, Decl, IMPORT_ORDER};
 use crate::error::*;
+use dkdecl::chunk::{Chunk, chunks};
+use dkdecl::{DIR, Decl, IMPORT_ORDER};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

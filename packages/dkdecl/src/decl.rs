@@ -5,10 +5,16 @@
 //! interleaved in the table's byte layout, so `imports/order.toml` (`order = ["name", ...]`) lists every import name once, in table order. Nothing else depends on the
 //! order of files or tables.
 
-use super::chunk::chunks;
-use crate::error::*;
+use crate::chunk::chunks;
 use std::collections::BTreeMap;
 use std::path::Path;
+
+/// A message for a person; patchkit converts it into its own error.
+type Result<T> = std::result::Result<T, String>;
+
+macro_rules! err {
+    ($($t:tt)*) => { format!($($t)*) };
+}
 
 /// The folder, relative to the repository root.
 pub const DIR: &str = "sdk/decl";

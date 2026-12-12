@@ -8,8 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 mod c_imports;
-mod chunk;
-pub mod decl;
+pub use dkdecl as decl;
 mod gen_sdk;
 mod proto;
 pub mod split;

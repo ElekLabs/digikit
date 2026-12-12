@@ -1,0 +1,18 @@
+[package]
+name = "dkdecl"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/ElekLabs/digikit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "The declaration folder sdk/decl/: the one Rust loader of it (patchkit re-exports it; the runtime's assembly tests read the contract through it)"
+
+[lib]
+name = "dkdecl"
+path = "src/lib.rs"
+
+# Plain data and a reader: no firmware, no toolchain, no patchkit. An rlib only; the runtime crate (outside the workspace) takes it as a dev-dependency.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.9.12"

@@ -1,25 +1,25 @@
 //! The unit of a declaration file: a table header with the comment lines above it and the lines below it up to the next such unit.
 //!
 //! Both users of the folder `sdk/decl/` cut text this way: the loader (`decl.rs`) to put the `[[import]]` entries of the provider files in their declared
-//! order, and the conversion command (`split.rs`) to route each unit to its file. A header is a line that starts in column 0 with `[` or `[[`, a dotted path and
+//! order, and patchkit's conversion command (`sdkgen/split.rs`) to route each unit to its file. A header is a line that starts in column 0 with `[` or `[[`, a dotted path and
 //! the closing bracket(s), and nothing but a comment after them; no other line of the contract looks like one.
 
 /// One table header with its comments and body.
-pub(super) struct Chunk {
+pub struct Chunk {
     /// The dotted path of the header (`protocol.bulk.flags`) as its segments.
-    pub(super) path: Vec<String>,
+    pub path: Vec<String>,
     /// The text from the first comment line above the header to the line before the next unit; every line ends in a newline.
-    pub(super) text: String,
+    pub text: String,
 }
 
 impl Chunk {
     /// The first segment of the header: the contract section the unit belongs to.
-    pub(super) fn top(&self) -> &str {
+    pub fn top(&self) -> &str {
         &self.path[0]
     }
 
     /// The value of the unit's own `name = "..."` line, when it has one.
-    pub(super) fn name(&self) -> Option<&str> {
+    pub fn name(&self) -> Option<&str> {
         self.text.lines().find_map(|l| {
             let rest = l.strip_prefix("name")?.trim_start().strip_prefix('=')?;
             let rest = rest.trim_start().strip_prefix('"')?;
@@ -28,7 +28,7 @@ impl Chunk {
     }
 
     /// The value of the unit's own `key = "..."` line, when it has one.
-    pub(super) fn string(&self, key: &str) -> Option<&str> {
+    pub fn string(&self, key: &str) -> Option<&str> {
         self.text.lines().find_map(|l| {
             let rest = l.strip_prefix(key)?.trim_start().strip_prefix('=')?;
             let rest = rest.trim_start().strip_prefix('"')?;
@@ -70,7 +70,7 @@ fn header(line: &str) -> Option<Vec<String>> {
 }
 
 /// The units of `text`, in order. Lines before the first header (a file's opening comment) belong to the first unit.
-pub(super) fn chunks(text: &str) -> Vec<Chunk> {
+pub fn chunks(text: &str) -> Vec<Chunk> {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let heads: Vec<(usize, Vec<String>)> = lines
         .iter()
