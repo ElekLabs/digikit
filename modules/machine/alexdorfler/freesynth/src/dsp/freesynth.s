@@ -20,9 +20,9 @@
 //   35 the base pitch in octaves   40 sync ratio   41 pulse width   42 fold gain   43 output pointer
 //   44-49 the PCM reader's cursor (start, end, index, fraction, rate Q16.16, done; byte 176)   50 the pool entry's token
 //   (0: none, the PCM types are silent)   51 its plane base   52 its frames   53 its rate in Hz   54 its pool index
-//   64-4159 the comb line (4096 words)
-//   4160 the last pitch, 4161 its valid flag: kept over note-ons for GLIDE
-//   4162-4193 the PCM block (byte 16648), written before it is read in every block
+//   64 .. 63 + W the comb line (W = 4096 words: a machine without a comb type keeps a short one)
+//   64 + W the last pitch, 65 + W its valid flag: kept over note-ons for GLIDE
+//   66 + W .. 97 + W the PCM block (byte FS_PCM_BUF), written before it is read in every block
 // Loop registers: I0 the output, I3 the state, F9 the gain, F11 1.0, F7 0.0; each type's body runs once per sample and
 // returns the sample in F4. Helpers clobber F0-F3, F5, F6, F10, F12 (and F13, F14 in _fs_wf).
 
@@ -1279,7 +1279,7 @@ _fs_comb:
     R4 = TRUNC F2;
     F5 = FLOAT R4;
     F5 = F2 - F5;                         // the fraction
-    R3 = 4095;
+    R3 = 4096 - 1;
     R4 = R4 AND R3;
     R6 = I3;
     R1 = 256;
