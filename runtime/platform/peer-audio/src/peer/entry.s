@@ -10,7 +10,7 @@
 
     .section .text.peer_audio,"ax"
     .balign 2
-    .globl peer_audio_entry, peer_audio_render
+    .globl peer_audio_entry, peer_audio_render, peer_audio_stock_render
 peer_audio_entry:
     lea     -16(%sp),%sp
     movem.l %d0-%d1/%a0-%a1,(%sp)
@@ -40,7 +40,7 @@ peer_audio_render:
     move.l  16(%sp),-(%sp)
     move.l  16(%sp),-(%sp)
     move.l  16(%sp),-(%sp)
-    movea.l #stock_machine_render,%a0
+    movea.l peer_audio_stock_render(%pc),%a0
     jsr     (%a0)
     lea     16(%sp),%sp
     lea     -16(%sp),%sp
@@ -63,6 +63,13 @@ peer_audio_render:
     movem.l (%sp),%d0-%d1/%a0-%a1
     lea     16(%sp),%sp
     rts
+
+    /* The stock machine stage address, stored by dk_peer_image_extend into the image copy (the receiver is copied and
+     * holds no relocation: the copy has no fixup step). */
+    .balign 4,0x4e71
+peer_audio_stock_render:
+    nop                             /* two nops: the ISA check reads the text section as code */
+    nop
 
     .section .rodata
     .balign 4
