@@ -12,7 +12,7 @@ import {
   settingsMailbox,
   settingsRecord,
 } from '@digi/regression/runtime/project-kit.ts';
-import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
+import { ringEvents, ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import { AMOUNTS, byte, DELAY_MS, ROUTE, SECTOR, SEND, settingsCase, suiteName } from './settings-support.ts';
 import { needPool } from '@digi/dk-session';
 
@@ -144,8 +144,10 @@ for (const device of DEVICES) {
       const rt = await kit.load('blank', {});
       const { session } = rt;
       const ci = await cardInfo(session, kit.plan);
+      const watch = await ringWatch(rt, kit.plan);
       await settingsMailbox(session, kit.plan).put(ROUTE, byte(1));
-      await rt.ui.wait({ ms: DELAY_MS + 500, why: SETTLE });
+      const write = await watch.next('SETTINGS_WRITE');
+      expect(write.args[3], 'the write succeeded').toBe(0);
       const w = await written();
       const ci2 = await cardInfo(session, kit.plan);
       expect([ci.stateName, ci2.stateName, ci2.claims]).toEqual(['ours', 'ours', 0]);
