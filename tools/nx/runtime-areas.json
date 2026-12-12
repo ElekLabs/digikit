@@ -40,7 +40,7 @@
       ],
       "tests": [
         "core/runtime-reload-tests:*",
-        "core/runtime-capacity-tests:modules-capacity.device.test.ts",
+        "core/runtime-modules-capacity-tests:modules-capacity.device.test.ts",
         "core/runtime-provider-tests:service-reload.device.test.ts",
         "core/runtime-provider-tests:owner-step.device.test.ts",
         "core/services/lfo-shape-tests:lfo-shape-output.device.test.ts",
@@ -406,7 +406,7 @@
         "machines-contract-tests:*",
         "fx-contract-tests:*",
         "core/fx:tests/patched-dsp-startup.device.test.ts",
-        "core/runtime-capacity-tests:modules-capacity.device.test.ts"
+        "core/runtime-modules-capacity-tests:modules-capacity.device.test.ts"
       ],
       "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
     },

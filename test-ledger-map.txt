@@ -1,8 +1,9 @@
+# device-literals: allow
 # runtime/core/tests: names and locations by owner (delete after the merge)
 vitest|runtime/core/tests/reload.device.test.ts|* -> vitest|runtime/core/tests/reload/reload.device.test.ts|*
 vitest|runtime/core/tests/reload-menus.device.test.ts|* -> vitest|runtime/core/tests/reload/reload-menus.device.test.ts|*
 vitest|runtime/core/tests/missing.device.test.ts|* -> vitest|runtime/core/tests/reload/missing-machine.device.test.ts|*
-vitest|runtime/core/tests/modules-capacity.device.test.ts|* -> vitest|runtime/core/tests/capacity/modules-capacity.device.test.ts|*
+vitest|runtime/core/tests/modules-capacity.device.test.ts|* -> vitest|runtime/core/tests/capacity/modules/modules-capacity.device.test.ts|*
 vitest|runtime/core/tests/entry/entry.device.test.ts|* -> vitest|runtime/core/tests/entry/module-entry-tick.device.test.ts|*
 vitest|runtime/core/tests/ext-facts/task-hook-context.device.test.ts|* -> vitest|runtime/core/tests/ext-facts/site-task-context.device.test.ts|*
 vitest|runtime/core/tests/file-write/file-write-cut-write.device.test.ts|* -> vitest|runtime/core/tests/file-write/write-power-loss.device.test.ts|*
