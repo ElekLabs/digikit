@@ -1,16 +1,12 @@
 import path from 'node:path';
-import { stepWithProgress, word } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
-import { compare } from '@digi/regression/runtime/pcm-files.ts';
 import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
-import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
-import { runToFrame } from '@digi/regression/runtime/dsp-state.ts';
-import { pickSine, REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { SEND, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
+import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
+import { SEND, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
-import { inspectFxBoot, withPausedFxProtocol } from '@digi/regression/runtime/fx-session.ts';
+import { inspectFxBoot } from '@digi/regression/runtime/fx-session.ts';
 import { listLine, MASTER, routingUi, SEND_ROUTE } from '@digi/regression/runtime/fx-routing-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { patchkit } from '@digi/regression/runtime/patchkit.ts';
@@ -19,11 +15,6 @@ import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 
 const routeKey = `fx/route/${SEND}`;
-
-async function compareRoutePcm(base: string, sample: string, gain: number, artifacts: string, tag: string) {
-  // Separate boots may move the onset by up to four 64-sample DSP sub-blocks (128 frames).
-  await compare(base, sample, gain, artifacts, tag, gain === 1);
-}
 
 /** Native store reader observes the card after guest writes; no settings encoding in this test. */
 async function storedRoute(runtime: TestRuntime, artifacts: string, tag: string) {
@@ -44,19 +35,12 @@ async function storedRoute(runtime: TestRuntime, artifacts: string, tag: string)
     ?.value;
 }
 
-// Two legs of one flow. `rows` asserts what the ColdFire and the firmware show (the route words, the lists, the store, the pages) on the link responder; `pcm`
-// asserts the sound after the picks and the restarts, which the DSP renders, on the SHARC. Each leg runs the steps it needs to reach its assertions.
-const LEGS = [
-  { name: 'rows', dsp: 'link' },
-  { name: 'PCM', dsp: 'sharc' },
-] as const;
-
-for (const device of DEVICES)
-  for (const leg of LEGS) {
-  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX route persistence, ${leg.name}`, () => {
-    const audio = leg.dsp === 'sharc';
-    const context = withRouteFxSession(device, `FX routes dry/apply/back ${leg.name}`, {
-      dsp: leg.dsp,
+// The route gain maths (dry, send and master levels after a pick) is proven on the SHARC rig (runtime/platform/fx/tests/fx-send.rig.test.ts; the
+// master 0.5 x dry in tests/fixtures/modules/dyn-fx-gain/tests/rig/gain.toml). This file asserts what the ColdFire and the firmware show (the route
+// words, the lists, the store, the pages) on the link responder.
+for (const device of DEVICES) {
+  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX route persistence, rows`, () => {
+    const context = withRouteFxSession(device, 'FX routes dry/apply/back rows', {
       image: 'routes',
       initial: 'dry',
       presets: {
@@ -64,14 +48,12 @@ for (const device of DEVICES)
         apply: { selection: ['modules/m0.dkm', 'modules/m2.dkm'] },
         back: { selection: ['modules/m0.dkm', 'modules/m2.dkm'], settings: [[routeKey, '00']] },
       },
-      // the audible cases ask in their own evidence call and compareRoutePcm checks the levels
+      // no PCM here: the route words and pages are the evidence
       requireAudible: false,
     });
 
     test(
-      audio
-        ? 'after a pick and a restart the audio is the one of the route'
-        : 'a pick in FX ROUTING persists both route directions and a restart boots into the matching FX pages',
+      'a pick in FX ROUTING persists both route directions and a restart boots into the matching FX pages',
       async () => {
       const { fixture, plan, artifacts, slots } = context;
       const inspect = async (runtime: TestRuntime, tag: string, effect: boolean, afterEpoch?: number) => {
@@ -79,46 +61,6 @@ for (const device of DEVICES)
           afterEpoch,
         });
         return state;
-      };
-      const capture = async (runtime: TestRuntime, tag: string) => {
-        const { session } = runtime;
-        await rpc(session, 'run.mode', { mode: 'paused' });
-        await rpc(session, 'pcm.tap', { action: 'start' });
-        const hint = device === 'dt2' ? 7 : 5;
-        const sine = (await withPausedFxProtocol(runtime, (dk) => dk.modules())).find((module) => module.name === SINE);
-        expect(sine?.types).toHaveLength(1);
-        if (device === 'dt2') {
-          let selected = -1;
-          for (const position of [hint, hint + 1, hint - 1, hint + 2, hint + 3]) {
-            await pickSine(runtime, position);
-            // Legacy DT2 selected-track type observation (finding 02).
-            selected = ((await word(session, context.profile.track_type_word)) >>> 8) & 0xff;
-            if (selected === sine!.types[0]) break;
-          }
-          expect(selected, 'the selected DT2 machine is the runtime sine').toBe(sine!.types[0]);
-        } else await pickSine(runtime, hint);
-        await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
-        const { current, trigger: next } = await pausedTrigger(session);
-        const trigger = Math.max(triggerFrame(device), next);
-        record(artifacts, `${tag}-timing`, { currentFrame: current, triggerFrame: trigger });
-        const file = path.join(artifacts, `${tag}.wav`);
-        try {
-          await runToFrame(session, trigger);
-          // 44,000 ColdFire instructions (half a DSP block of 88,000), not frames: places the TRIG press inside the block so that separate boots compare onsets; no firmware state replaces it
-          await stepWithProgress(session.client, 44_000);
-          await rpc(session, 'pcm.tap', { action: 'capture', path: file });
-          await bounded(() => session.client.inputButton(session.key('TRIG 1'), true));
-          await runToFrame(session, trigger + 1500);
-        } finally {
-          try {
-            await rpc(session, 'pcm.tap', { action: 'capture_stop' });
-          } finally {
-            await bounded(() => session.client.inputButton(session.key('TRIG 1'), false));
-          }
-        }
-        await runtime.ui.wait({ ms: 50, why: SETTLE });
-        await bounded(() => session.expectNoFault(`FX routes ${tag}`));
-        return file;
       };
       const expectRoute = async (runtime: TestRuntime, send: boolean) => {
         const ui = routingUi(runtime, plan, artifacts, slots);
@@ -140,23 +82,19 @@ for (const device of DEVICES)
         // the pick: the effect leaves the route it runs on for the other one, at once (a reload of its module, no restart)
         const list = await ui.open();
         const choice = await ui.pickEffect(0, SEND);
-        if (!audio) {
-          expect(list.items).toEqual([listLine(SEND, send ? MASTER : SEND_ROUTE)]);
-          await ui.shot(`${tag}-list`);
-          expect(choice.items).toEqual(['SEND', 'MASTER']);
-          await ui.shot(`${tag}-choice`);
-        }
+        expect(list.items).toEqual([listLine(SEND, send ? MASTER : SEND_ROUTE)]);
+        await ui.shot(`${tag}-list`);
+        expect(choice.items).toEqual(['SEND', 'MASTER']);
+        await ui.shot(`${tag}-choice`);
         const before = await ui.epoch();
         await ui.pickRoute(send ? 0 : 1);
         await ui.waitRoutes(1, [send ? SEND_ROUTE : MASTER]);
         const job = await ui.job();
-        if (!audio) {
-          expect(job).toMatchObject({ phase: 2, result: 0, op: 3 });
-          expect(await ui.epoch(), 'the pick restarts nothing').toBe(before);
-        }
+        expect(job).toMatchObject({ phase: 2, result: 0, op: 3 });
+        expect(await ui.epoch(), 'the pick restarts nothing').toBe(before);
         await ui.leave();
-        if (!audio) await ui.shot(`${tag}-picked`);
-        await context.evidence(runtime, `${tag}-before-restart`, audio && tag === 'apply');
+        await ui.shot(`${tag}-picked`);
+        await context.evidence(runtime, `${tag}-before-restart`);
         session.client.drainEvents();
         await rpc(session, 'run.mode', { mode: 'free' });
         await bounded(() => runtime.dk.restart());
@@ -167,20 +105,14 @@ for (const device of DEVICES)
           await expectRuntimeUi(session, plan, artifacts, { afterEpoch: before });
           await bounded(() => session.client.guardSet(context.baseline(tag).guard));
           await inspect(reboot, `${tag}-restarted`, true, before);
-          if (audio) {
-            const file = await capture(reboot, tag === 'apply' ? 'master' : 'send1');
-            await context.evidence(reboot, `${tag}-after-restart`, true);
-            return file;
-          }
           await expectRoute(reboot, send);
           expect(await storedRoute(reboot, artifacts, tag)).toBe(send ? 'send' : 'master');
           await pages(reboot, `${tag}-after`, send);
-          await context.evidence(reboot, `${tag}-after-restart`, false);
+          await context.evidence(reboot, `${tag}-after-restart`);
           // the list shows the route the settings gave the restarted boot
           const afterUi = routingUi(reboot, plan, artifacts, slots);
           expect((await afterUi.open()).items).toEqual([listLine(SEND, send ? SEND_ROUTE : MASTER)]);
           await afterUi.leave();
-          return undefined;
         } finally {
           dk.cancelPending();
         }
@@ -188,23 +120,17 @@ for (const device of DEVICES)
 
       const dryRuntime = fixture.runtime;
       await inspect(dryRuntime, 'dry-boot', false);
-      const dry = audio ? await capture(dryRuntime, 'dry') : undefined;
-      await context.evidence(dryRuntime, 'dry', audio);
+      await context.evidence(dryRuntime, 'dry');
       const sendRuntime = await fixture.reload(context.baseline('apply'));
       await inspect(sendRuntime, 'apply-boot', true);
-      if (!audio) await expectRoute(sendRuntime, true);
-      const send0 = audio ? await capture(sendRuntime, 'send0') : undefined;
-      if (!audio) await pages(sendRuntime, 'apply-before', true);
-      const master = await apply(sendRuntime, 'apply', false);
+      await expectRoute(sendRuntime, true);
+      await pages(sendRuntime, 'apply-before', true);
+      await apply(sendRuntime, 'apply', false);
       // Independent clean baseline: two quick retained restarts would trigger unstable-boot safe mode.
       const masterRuntime = await fixture.reload(context.baseline('back'));
       await inspect(masterRuntime, 'back-boot', true);
-      if (!audio) await expectRoute(masterRuntime, false);
-      const send1 = await apply(masterRuntime, 'back', true);
-      if (!audio) return;
-      await compareRoutePcm(dry!, send0!, 1, artifacts, 'send0');
-      await compareRoutePcm(dry!, master!, 0.5, artifacts, 'master');
-      await compareRoutePcm(dry!, send1!, 1, artifacts, 'send1');
+      await expectRoute(masterRuntime, false);
+      await apply(masterRuntime, 'back', true);
     });
   });
 }

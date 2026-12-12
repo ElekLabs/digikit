@@ -12,6 +12,10 @@ ports = ["dt2-1.17", "dn2-1.12"]
 requires = []
 conflicts = []
 
+# The conformance cell of this module uploads it over USB (the one cell that does: tests/conformance/load.ts); the other cells load from a seeded card.
+[conformance]
+upload = true
+
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
