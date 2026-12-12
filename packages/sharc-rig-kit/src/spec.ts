@@ -100,6 +100,8 @@ export interface FxSpec {
   module: string;
   moddir: string;
   sources: string[];
+  /** the devices whose manifest names a DSP object for the effect: the rig runs it on each */
+  devices: Device[];
   process: string;
   desc: string;
   /** always "": the runtime reserves the state of a run-time effect (the rig does the same) */
@@ -341,6 +343,7 @@ export function fxSpec(mid: string): FxSpec | null {
             module: mid,
             moddir,
             sources: s,
+            devices: DEVICES.filter((d) => dspSources(man, moddir, d).length > 0),
             process: fx.process,
             desc: fx.desc,
             state: '',

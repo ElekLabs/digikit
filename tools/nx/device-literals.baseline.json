@@ -732,6 +732,7 @@
   "tests/fixtures/modules/dyn-fx-gain/README.md": 2,
   "tests/fixtures/modules/dyn-fx-gain/build/gen/gallery.json": 2,
   "tests/fixtures/modules/dyn-fx-gain/module.toml": 4,
+  "tests/fixtures/modules/dyn-fx-gain/tests/chain.rig.test.ts": 2,
   "tests/fixtures/modules/dyn-fx-hang/README.md": 3,
   "tests/fixtures/modules/dyn-fx-hang/build/gen/gallery.json": 2,
   "tests/fixtures/modules/dyn-fx-hang/module.toml": 3,
