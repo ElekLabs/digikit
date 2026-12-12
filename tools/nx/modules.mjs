@@ -6,15 +6,7 @@
 // device-test-keys.mjs, and the shape of device, conformance and test-only targets in device-tests.mjs.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob } from 'node:path';
-import {
-  read,
-  records,
-  manifestClosure,
-  packDevices,
-  isUploadable,
-  isFixture,
-  subjectsOf,
-} from './module-manifests.mjs';
+import { read, records, packDevices, isUploadable, isFixture, subjectsOf } from './module-manifests.mjs';
 import {
   buildObjectsTarget,
   packTarget,
@@ -24,7 +16,6 @@ import {
   workbenchTsCheckTarget,
 } from './module-build.mjs';
 import { buildSourcesInput } from './not-build-inputs.mjs';
-import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
   checkRecordsCover,
@@ -34,6 +25,7 @@ import {
   testOnlyNodes,
 } from './device-tests.mjs';
 import { serviceLeaves, serviceIds } from './device-test-keys.mjs';
+import { conformancePatchSet } from '../../tests/conformance/manifests.ts';
 import { standaloneRustTests } from './cargo.mjs';
 import {
   DSP_FINGERPRINT,
@@ -272,20 +264,12 @@ export const createNodesV2 = [
       if (rig) targets[DSP_CONFORMANCE] = rig.target;
       if (uploadable) {
         targets['test-conformance-all'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
-        // The machines and fx contract suites (machines-contract-tests, fx-contract-tests) exercise the shared loader for machines and effects. A change to either
-        // module's private pack inputs schedules its own emulator conformance task.
-        targets['test-conformance'] =
-          (m.type === 'machine' || m.type === 'fx') && m.dynamic === true && m.category !== 'core'
-            ? {
-                executor: 'nx:noop',
-                cache: false,
-                inputs: [
-                  ...packSourceInputs(ctx.workspaceRoot, byId, manifestClosure(byId, [m.id]), { privateOnly: true }),
-                  { externalDependencies: [] }, // runs nothing: no npm package is an input
-                ],
-                dependsOn: [{ target: 'test-conformance-all', params: 'forward' }],
-              }
-            : conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs);
+        targets['test-conformance'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, false, {
+          patchSet: conformancePatchSet(doc, f),
+          services: serviceLeaves(byId),
+          serviceIds: serviceIds(byId),
+          shippedServices: [...serviceIds(byId)].filter((id) => !isFixture(byId.get(id).manifest)),
+        });
       }
       if (Object.keys(targets).length) project.targets = targets;
       return [f, { projects: { [root]: project } }];

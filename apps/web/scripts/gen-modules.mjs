@@ -20,6 +20,7 @@ import { parse } from 'smol-toml';
 import { isShipped, shippedDevices, SHIPPED_KINDS } from '../src/data/shipped.mjs';
 import { SITE_DEVICES } from '../src/data/site-devices.mjs';
 import { loadDevices } from '@digi/devices/node';
+import { portIds, portText } from '@digi/devices/ports';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The devices the site ships modules for: the runtime devices that the site offers (src/data/site-devices.mjs). A module whose targets are all outside the list is not shipped or listed.
@@ -109,27 +110,15 @@ const moduleDevices = (d) => [...(d.module.ports ?? []), ...Object.keys(d.target
 
 /**
  * The ports of `root` (the folders `ports/<device>-<version>/`, the ones of `offered` devices) as one text each: `port.toml` and then every concern file
- * (`dsp/` too) joined, the document the wasm kit parses. The one reader of the folder format in the site build.
+ * (`dsp/` too) joined, the document the wasm kit parses (read through `@digi/devices/ports`).
  * @param {string} root
  * @param {readonly string[]} [offered]
  */
 export function readPortTexts(root, offered = undefined) {
-  const filesOf = (dir) =>
-    readdirSync(dir, { withFileTypes: true })
-      .sort((a, b) => (a.name < b.name ? -1 : 1))
-      .flatMap((e) =>
-        e.isDirectory() ? filesOf(join(dir, e.name)) : e.name.endsWith('.toml') ? [join(dir, e.name)] : [],
-      );
-  return readdirSync(join(root, 'ports'), { withFileTypes: true })
-    .filter((e) => e.isDirectory() && existsSync(join(root, 'ports', e.name, 'port.toml')))
-    .filter((e) => !offered || offered.includes(e.name.split('-')[0]))
-    .map((e) => e.name)
-    .sort()
-    .map((name) => {
-      const dir = join(root, 'ports', name);
-      const head = join(dir, 'port.toml');
-      return [head, ...filesOf(dir).filter((f) => f !== head)].map((f) => readFileSync(f, 'utf8')).join('\n');
-    });
+  const dir = join(root, 'ports');
+  return portIds(dir)
+    .filter((name) => !offered || offered.includes(name.split('-')[0]))
+    .map((name) => portText(name, dir));
 }
 
 /**

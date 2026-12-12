@@ -74,7 +74,6 @@ for (const device of DEVICES)
           await expect(previous.dk.info()).rejects.toThrow();
         }
         const state = await inspectFxBoot(runtime, plan, names, artifacts, `${tag}-boot`);
-        context.rememberEpoch(state.epoch);
         return state;
       };
       const sound = async (tag: string, initial = false) => {

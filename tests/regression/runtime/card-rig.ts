@@ -287,7 +287,6 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       const next = await fixture.reload(baseline(cardImage, extraOptions));
       mode.set(o.hold ? 'paused' : 'free');
       if (parts().prepared?.preparedImage) validateRuntimePlan(plan(), next.session);
-      rt.rememberEpoch(next.epoch);
       image = cardImage;
       cap = undefined;
       return next;

@@ -311,42 +311,67 @@ const fileTargets = (
   return targets;
 };
 
-// The shared conformance suite loads every uploadable module (`isUploadable` in module-manifests.mjs).
-// `full`: the `-all` twin keeps the driver packages in its key; the merge target leaves them out.
-export const conformanceTarget = (workspaceRoot, root, m, f, importInputs, full = false) => {
-  // the run loads the packs of every uploadable module and runs patchkit live (DIGI_PATCHKIT_LIVE): the merge key follows the
-  // packs, the image hashes, the daemon key and the patchkit key of the devices, not the binaries (`-all`: the full key).
-  // Its files: the conformance tests and the manifest it reads, not the module's sources.
-  const { inputs } = deviceInputs(root, [], [{ sources: [f] }], undefined, importInputs, () => [], false, {
-    merge: !full,
-    patchkitLive: true,
-    own: [],
-    base: workspaceRoot,
-    testPaths: globSync('tests/conformance/**/*.device.test.ts', { cwd: workspaceRoot }),
-  });
+// The cell of one uploadable module (`isUploadable` in module-manifests.mjs): tests/conformance loads that module next to the debug module
+// on the shared runtime image and checks the load (`expectModuleLoad`). It is keyed like a narrow device test (deviceInputs, one key
+// policy): the module's own pack, the debug pack, the service packs, the digests of the one patch set it boots (`[conformance] patch_set`,
+// default emulator), the daemon key and the import closure of tests/conformance. Not the patchkit key, the SDK declarations or the core
+// manifests: the packs carry their effect. A service a module needs is known only from its pack (`neededServices` reads the
+// `<leaf>.services.json` that `patchkit services` writes, the NEEDS of the file; `requires` names patched-in core modules, not
+// services), so the key holds the packs of every shipped service: the cell reruns on a service edit, never misses one.
+// `full`: the `-all` twin keeps the full key (every pack, the patchkit binary and the driver packages).
+const DEBUG_MODULE = 'digikit/debug';
+export const conformanceTarget = (
+  workspaceRoot,
+  root,
+  m,
+  f,
+  importInputs,
+  full = false,
+  { patchSet, services, serviceIds: ids, shippedServices } = {},
+) => {
+  const testPaths = globSync('tests/conformance/**/*.device.test.ts', { cwd: workspaceRoot });
+  // the files of the run: the manifest it reads (not the module's sources)
+  const rec = {
+    sources: [f],
+    modules: full ? [] : [DEBUG_MODULE, ...(shippedServices ?? [])],
+    ...(patchSet ? { patchSets: [patchSet] } : {}),
+  };
+  const opts = { own: [], base: workspaceRoot, testPaths, moduleId: m.id, services, serviceIds: ids };
+  if (patchSet) checkPatchSets(rec, patchSetNames(workspaceRoot), `${f}: [conformance] patch_set`);
+  // The two cells differ in key and prerequisites only: the narrow key of deviceTarget, or the full twin with the wide key that waits on the
+  // whole build (DEVICE_IMAGES and patchkit:cli write the image hashes and the patchkit key that the key holds).
+  const parts = full
+    ? {
+        dependsOn: [
+          'pack',
+          'digikit/debug:pack',
+          'digi-control:daemons',
+          'patchkit:cli',
+          IMAGE_BUILD,
+          DEVICE_BYTES,
+          DEVICE_IMAGES,
+          TEST_ASSEMBLY,
+          SYSTEM_PACKAGE,
+        ],
+        inputs: deviceInputs(root, [], [rec], undefined, importInputs, () => [], false, { ...opts, patchkitLive: true })
+          .inputs,
+        env: { DIGI_PATCHKIT_LIVE: '1' },
+      }
+    : (({ dependsOn, inputs, options }) => ({ dependsOn, inputs, env: options.env }))(
+        deviceTarget(root, [], [rec], undefined, importInputs, () => [], true, { ...opts, narrow: true }),
+      );
   return {
     executor: 'nx:run-commands',
     cache: true,
-    inputs: [...forDevice(inputs, null), { env: 'DIGI_DEVICE' }],
-    // DEVICE_IMAGES and patchkit:cli write the image hashes and the patchkit key that the merge key holds
-    dependsOn: [
-      'pack',
-      'digikit/debug:pack',
-      'digi-control:daemons',
-      'patchkit:cli',
-      IMAGE_BUILD,
-      DEVICE_BYTES,
-      DEVICE_IMAGES,
-      TEST_ASSEMBLY,
-      SYSTEM_PACKAGE,
-    ],
     outputs: [],
+    dependsOn: parts.dependsOn,
+    inputs: [...forDevice(parts.inputs, null), { env: 'DIGI_DEVICE' }],
     options: {
       command: `${EMU_SLOT} pnpm --filter @digi/regression test:conformance`,
       env: {
+        ...parts.env,
         DIGI_CONFORMANCE_MODULES: m.id,
         DIGI_CONFORMANCE_MANIFEST: f,
-        DIGI_PATCHKIT_LIVE: '1',
         // as tests/conformance/manifests.ts: a dynamic module that is no service runs with the SHARC
         DIGI_EMU_DSP: m.dynamic === true && m.type !== 'tool' && m.type !== 'lfo-shape' ? 'sharc' : 'zero',
       },

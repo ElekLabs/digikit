@@ -21,6 +21,8 @@
 //   11     _sh_p_ind    an indirect jump and an indirect call per iteration of a register-counted loop
 //   12     _sh_p_den    float products and sums with underflowing results and denormal operands (flush to zero)
 //   13     _sh_p_cond   conditional compute (IF cond) in a loop
+//   14     _sh_p_abss   absolute short-word loads and stores (SW) of the module's bss, one word read back at the end
+//   15     _sh_p_absw   absolute normal-word loads and stores of three symbols of the module's own data window (data page and two bss buffers)
 //
 // Output: every sample of the block is the probe's result times 2^-20 (so a probe never gets near the level bound and a device run is
 // silent to the ear). The result depends on the work the probe does, so the output checks it (tests/shapes.rig.test.ts holds a model of
@@ -103,6 +105,12 @@ _sh_render:
     R3 = 13;
     COMP(R2, R3);
     IF EQ JUMP _sh_p_cond;
+    R3 = 14;
+    COMP(R2, R3);
+    IF EQ JUMP _sh_p_abss;
+    R3 = 15;
+    COMP(R2, R3);
+    IF EQ JUMP _sh_p_absw;
     JUMP _sh_p_idle;                      // 0 and every value past the last probe
 
 // The output of every probe: F0 is the result.
@@ -473,6 +481,53 @@ _sh_p_cond:
 _sh_cond_l: F6 = F6 + F9;
     F7 = F3 + F4;
     F0 = F7 + F5;
+    JUMP _sh_emit;
+
+// 14 abss: 96 x absolute short-word (SW) load and store of the low half of the bss word _sh_fd, adding 7; the word is cleared first and
+//   read back as a normal word. Result: 96 x 7 = 672 (below 2^16: no wrap).
+.PKBSS _sh_fd, 16384;
+_sh_p_abss:
+    R1 = 0;
+    DM(_sh_fd) = R1;
+    R3 = 7;
+    NOP;
+    NOP;
+    LCNTR = 96, DO _sh_abss_l UNTIL LCE;
+        R0 = DM(_sh_fd) (SW);
+        R2 = R0 + R3;
+_sh_abss_l: DM(_sh_fd) = R2 (SW);
+    R0 = DM(_sh_fd);
+    F0 = FLOAT R0;
+    JUMP _sh_emit;
+
+// 15 absw: 96 x absolute normal-word loads and stores of the data page (_sh_ga) and two bss buffers (_sh_fe, _sh_ff): d += e, e ^= d, f += e
+//   (mod 2^32), from d = 1, e = 3, f = 0. Result: the low 12 bits of f + 1.
+.PKBSS _sh_fe, 16384;
+.PKBSS _sh_ff, 16384;
+_sh_p_absw:
+    R1 = 1;
+    DM(_sh_ga) = R1;
+    R1 = 3;
+    DM(_sh_fe) = R1;
+    R1 = 0;
+    DM(_sh_ff) = R1;
+    NOP;
+    NOP;
+    LCNTR = 96, DO _sh_absw_l UNTIL LCE;
+        R0 = DM(_sh_ga);
+        R1 = DM(_sh_fe);
+        R2 = DM(_sh_ff);
+        R0 = R0 + R1;
+        R1 = R1 XOR R0;
+        R2 = R2 + R1;
+        DM(_sh_ga) = R0;
+        DM(_sh_fe) = R1;
+_sh_absw_l: DM(_sh_ff) = R2;
+    R0 = DM(_sh_ff);
+    R1 = 0xfff;
+    R2 = R0 AND R1;
+    R2 = R2 + 1;
+    F0 = FLOAT R2;
     JUMP _sh_emit;
 
 _sh_note_on:

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { portConcern } from '../../packages/devices/src/ports-node.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -154,9 +155,7 @@ async function observeBeforeCapture(
 ) {
   const reader = dt2StockSampleReader(
     // the head (`[port]`) and the samples concern of the port folder: the reader reads the stock sample key anchor
-    ['port', 'samples']
-      .map((f) => readFileSync(path.join(command.root, 'ports', spec.port, `${f}.toml`), 'utf8'))
-      .join('\n'),
+    [portConcern(spec.port, 'port'), portConcern(spec.port, 'samples')].join('\n'),
     firmware.stock_firmware_sha256,
   );
   const expected = identifyNativeSample(await command.loadSample(), renderFixture());
