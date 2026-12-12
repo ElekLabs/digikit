@@ -131,7 +131,7 @@ A header sector with our magic and a version other than 4 (a version 3 store, wh
 card check still calls the card ours, and the first upload writes version 4 headers into both header sectors and reuses the old table and file sectors as free space (the old bytes are overwritten; files of the old store
 are uploaded again). What stays on the card: the **selection record** and the **settings record** are not part of the store structure, so they are kept as they are, and the next boot loads the modules the kept selection names once their files are uploaded again.
 Foreign bytes in a header sector are still refused (`E_NOSTORE` for the upload commands, the area is somebody's data), and a version 4 header that fails its checks is a damaged store, refused as before (`E_NOSTORE`, CLEAR works).
-`patchkit store dump` and `plusdrive store ls` refuse a version 3 store. Test: `runtime/core/tests/store-format.device.test.ts` (both devices), `dkrt_sdk::store` unit test `a_store_of_another_version_is_no_store_a_damaged_current_one_is_refused`.
+`patchkit store dump` and `plusdrive store ls` refuse a version 3 store. Test: `runtime/core/tests/storage/store-format.device.test.ts` (both devices), `dkrt_sdk::store` unit test `a_store_of_another_version_is_no_store_a_damaged_current_one_is_refused`.
 
 ## Who writes and who reads
 

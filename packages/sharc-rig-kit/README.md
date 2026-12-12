@@ -140,14 +140,14 @@ packed-module policy as other shipped modules. It covers USB upload, persisted b
 reboot, registration and runtime faults.
 The DT2 menu scenario is available through `module:check`
 with the module's host and generic rig conformance checks. The SRC page of a run-time machine (one page) is checked by
-`core/runtime-machines-tests:test-device--src-page-dt2--dt2`.
+`core/services/machines-rows-tests:test-device--src-page-dt2--dt2`.
 
 ```sh
 pnpm nx:pilot run digikit/pluck:test-dsp
 pnpm nx:pilot run digikit/pluck:test-conformance         # shipped load on DT2 and DN2
 pnpm nx:pilot run core/runtime-fixture-tests:test-device # representative fixture loads
 mise run module:check -- digikit/pluck                  # includes the module's DT2 menu scenario
-pnpm nx:pilot run core/runtime-machines-tests:test-device--src-page-dt2--dt2
+pnpm nx:pilot run core/services/machines-rows-tests:test-device--src-page-dt2--dt2
 ```
 
 ## Classifying a changed pin (fingerprint, report, plots)

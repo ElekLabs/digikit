@@ -1,10 +1,11 @@
 {
-  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
-  "name": "core/runtime-tests",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/runtime-reload-tests",
   "tags": [
     "test-only"
   ],
   "implicitDependencies": [
+    "core/runtime",
     "core/runtime-package",
     "sdk",
     "core/services/fx",
@@ -89,7 +90,7 @@
       },
       {
         "files": [
-          "missing.device.test.ts"
+          "missing-machine.device.test.ts"
         ],
         "firmwareOnly": "the machine row names, the placeholder voice row and the bookkeeping of a live load and unload that only the firmware shows (the silence the DSP renders for that row is reload.device.test.ts, case b, on sharc)",
         "modules": [
@@ -113,42 +114,6 @@
           "tools/devtools/wb.mjs",
           "tools/devtools/wb_transfer.mjs",
           "packages/workbench-core/src/modules/dktransfer.ts"
-        ]
-      },
-      {
-        "files": [
-          "modules-capacity.device.test.ts"
-        ],
-        "firmwareOnly": "the MODULES and CAPACITY ranges against the real arena and DSP area",
-        "devices": [
-          "dt2"
-        ],
-        "dsp": "link",
-        "modules": [
-          "digikit/debug",
-          "digikit/probe",
-          "digikit/remote",
-          "test/dyn-dn2",
-          "test/sine",
-          "core/services/machines"
-        ],
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
-          },
-          {
-            "module": "digikit/probe",
-            "reason": "loaded as a module that logs in its init; the probe itself is not exercised"
-          },
-          {
-            "module": "digikit/remote",
-            "reason": "loaded as a module that registers early; the remote module itself is not exercised"
-          },
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
         ]
       }
     ]

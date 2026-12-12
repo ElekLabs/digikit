@@ -7,8 +7,8 @@ import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { dynType } from '@digi/regression/runtime/project-kit.ts';
-import { DN2_TX_TYPE_TRACK1_112, expectLoaded, tableSymbols } from '../machines/machines-kit.ts';
-import { armTrace, readTrace } from '../ext-facts/pc-trace.ts';
+import { DN2_TX_TYPE_TRACK1_112, expectLoaded, tableSymbols } from './machines-kit.ts';
+import { armTrace, readTrace } from '../../../../runtime/core/tests/ext-facts/pc-trace.ts';
 
 /**
  * O3 (docs/plans/extensibility.md section 14): a service hook inside `vector_191_handler`, the frame builder's interrupt entry (`cf.machine.hook.frametype`, declared `above_ui`),

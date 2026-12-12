@@ -30,7 +30,7 @@ interface Row {
 
 const contract = parse(fs.readFileSync(path.join(HERE, 'contract.toml'), 'utf8')) as unknown as { check: Row[] };
 
-runtimeTests('platform contract: identity, MIDI output and anchors on the real platform', async (runtime) => {
+runtimeTests('the platform answers its identity, MIDI output and anchors on the real firmware', async (runtime) => {
   const { session, dk } = runtime;
   await expectRuntimeReady(session); // anchors: the runtime links every anchor it needs, and its UI hook ran
 

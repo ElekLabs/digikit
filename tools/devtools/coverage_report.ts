@@ -14,33 +14,24 @@
 // compares the device tests with them. `--maps`: where the module maps are (default `dist/modules`). docs/TESTING.md "Coverage".
 import fs from 'node:fs';
 import path from 'node:path';
-import { readProfiles } from './coverage/profiles.ts';
-import { audit, type AuditCase } from './coverage/audit.ts';
-import { auditHtml, auditMarkdown } from './coverage/audit-render.ts';
+import { aggregate, markdown } from './coverage/function-coverage.ts';
+import { readProfiles, type CoverageCase } from './coverage/profiles.ts';
+import { audit, auditHtml, auditMarkdown, type AuditCase } from './coverage/audit.ts';
+import { CliArgs } from './coverage/cli-args.ts';
 import { deviceLines } from './coverage/device-lines.ts';
-import { readLcov, writeLcov, type Coverage } from './coverage/lcov.ts';
+import { mergeLcov, writeLcov } from './coverage/lcov.ts';
 import type { LineSets } from './coverage/line-table.ts';
-import { aggregate, markdown, type CoverageCase } from '../../tests/regression/runtime/coverage-report.ts';
 
-const args = process.argv.slice(2);
-const option = (name: string, fallback: string) => {
-  const i = args.indexOf(name);
-  return i < 0 ? fallback : args.splice(i, 2)[1]!;
-};
-const options = (name: string): string[] => {
-  const found: string[] = [];
-  for (let i = args.indexOf(name); i >= 0; i = args.indexOf(name)) found.push(args.splice(i, 2)[1]!);
-  return found;
-};
-const out = option('--out', '');
-const minTests = Number(option('--min-tests', '5'));
-const top = Number(option('--top', '30'));
-const linesOption = option('--lines', '');
-const maps = option('--maps', 'dist/modules');
-const hostFiles = options('--host');
-const baselineFiles = option('--baseline', '');
-const minUnique = Number(option('--min-unique', '2'));
-const dirs = args.length ? args : ['out/coverage'];
+const args = new CliArgs(process.argv.slice(2));
+const out = args.option('--out', '');
+const minTests = Number(args.option('--min-tests', '5'));
+const top = Number(args.option('--top', '30'));
+const linesOption = args.option('--lines', '');
+const maps = args.option('--maps', 'dist/modules');
+const hostFiles = args.options('--host');
+const baselineFiles = args.option('--baseline', '');
+const minUnique = Number(args.option('--min-unique', '2'));
+const dirs = args.rest.length ? args.rest : ['out/coverage'];
 
 const { cases, totals } = readProfiles(dirs);
 if (cases.length === 0)
@@ -71,14 +62,11 @@ function lineCoverage(cases: CoverageCase[], linesDir: string, out: string): str
     return rel && !rel.startsWith('node_modules/') ? rel : undefined;
   };
   for (const level of new Set(hostFiles.map((h) => h.split('=')[0]!))) {
-    const merged: Coverage = new Map();
-    for (const spec of hostFiles.filter((h) => h.startsWith(`${level}=`))) {
-      for (const [file, c] of readLcov(fs.readFileSync(spec.slice(level.length + 1), 'utf8'), relative)) {
-        const into = merged.get(file) ?? merged.set(file, { lines: new Map(), functions: new Map() }).get(file)!;
-        for (const [line, n] of c.lines) into.lines.set(line, Math.max(into.lines.get(line) ?? 0, n));
-        for (const [name, f] of c.functions) into.functions.set(name, f);
-      }
-    }
+    const files = hostFiles.filter((h) => h.startsWith(`${level}=`)).map((h) => h.slice(level.length + 1));
+    const merged = mergeLcov(
+      files.map((f) => fs.readFileSync(f, 'utf8')),
+      relative,
+    );
     fs.writeFileSync(path.join(lcovDir, `${level}.info`), writeLcov(level, merged));
     lower.set(
       level,
