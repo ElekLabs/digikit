@@ -3,7 +3,12 @@ import { applyMap, parseMap } from '../test-ledger-map.mjs';
 
 const c = (id, extra = {}) => ({ id, level: 'e2e', dsp: 'zero', ...extra });
 const run = (oldIds, newIds, map, allow) =>
-  applyMap({ cases: oldIds.map((i) => (typeof i === 'string' ? c(i) : i)) }, { cases: newIds.map((i) => (typeof i === 'string' ? c(i) : i)) }, parseMap(map), allow);
+  applyMap(
+    { cases: oldIds.map((i) => (typeof i === 'string' ? c(i) : i)) },
+    { cases: newIds.map((i) => (typeof i === 'string' ? c(i) : i)) },
+    parseMap(map),
+    allow,
+  );
 
 describe('ledger rename map', () => {
   it('accepts a plain rename', () => {

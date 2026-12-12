@@ -100,7 +100,8 @@ export const applyMap = (oldLedger, newLedger, entries, allow = []) => {
     }
   }
 
-  for (const id of removed) if (!handled.has(id) && !isAllowed(id)) errors.push(`removed, not mapped or allowed: ${id}`);
+  for (const id of removed)
+    if (!handled.has(id) && !isAllowed(id)) errors.push(`removed, not mapped or allowed: ${id}`);
   const unexplained = newLedger.cases.filter((c) => !oldBy.has(c.id) && !targets.has(c.id)).map((c) => c.id);
   const lines = [
     `ledger map: ${mapped} renamed, ${dropped} dropped (covered), ${levelMoves} changed level, ${unexplained.length} added without a map line, ${errors.length} errors`,

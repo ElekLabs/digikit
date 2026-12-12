@@ -27,7 +27,8 @@ const TEST_FILE = /\.test\.(?:ts|tsx|mjs)$/;
 
 /** The owner a test project dir sits in: `{ tree, own }` (the owner's project name and the name of its own whole project), or undefined. */
 export function treeOf(dir) {
-  if (dir === 'runtime/core/tests' || dir.startsWith('runtime/core/tests/')) return { tree: 'runtime/core', own: 'core/runtime' };
+  if (dir === 'runtime/core/tests' || dir.startsWith('runtime/core/tests/'))
+    return { tree: 'runtime/core', own: 'core/runtime' };
   let m = /^services\/([^/]+)\/tests(?:\/|$)/.exec(dir);
   if (m) return { tree: `core/services/${m[1]}`, own: `core/services/${m[1]}` };
   m = /^runtime\/platform\/([^/]+)\/tests(?:\/|$)/.exec(dir);
@@ -111,9 +112,16 @@ function main() {
   };
   const found = scan(files, readJson, literalPatterns(loadDevices()).path);
   const sorted = Object.fromEntries(
-    Object.entries(found).map(([r, m]) => [r, Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1)))]),
+    Object.entries(found).map(([r, m]) => [
+      r,
+      Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1))),
+    ]),
   );
-  console.log(`test-names: ${Object.entries(found).map(([r, m]) => `${r} ${Object.keys(m).length}`).join(', ')}`);
+  console.log(
+    `test-names: ${Object.entries(found)
+      .map(([r, m]) => `${r} ${Object.keys(m).length}`)
+      .join(', ')}`,
+  );
   if (args.has('--write')) {
     writeFileSync(BASELINE, JSON.stringify(sorted, null, 2) + '\n');
     console.log('test-names: baseline written');
@@ -125,7 +133,9 @@ function main() {
   if (diffs.length > 0) {
     console.error('test-names: the violations differ from tools/nx/test-names.baseline.json:');
     for (const d of diffs) console.error(`  ${d.rule}: ${d.path} (${d.grew ? 'new' : 'fixed'})`);
-    console.error('See docs/TESTING.md "Test names and locations". A fixed entry: commit the smaller baseline (`node tools/nx/test-names.mjs --write`).');
+    console.error(
+      'See docs/TESTING.md "Test names and locations". A fixed entry: commit the smaller baseline (`node tools/nx/test-names.mjs --write`).',
+    );
     process.exit(1);
   }
 }
