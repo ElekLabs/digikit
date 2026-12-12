@@ -7,8 +7,6 @@
   "implicitDependencies": [
     "core/services/fx",
     "dkrt-svc-fx",
-    "core/services/machines",
-    "dkrt-svc-machines",
     "test/dyn-fx-gain"
   ],
   "metadata": {
@@ -22,17 +20,12 @@
         "modules": [
           "digikit/debug",
           "test/dyn-fx-gain",
-          "core/services/fx",
-          "core/services/machines"
+          "core/services/fx"
         ],
         "incidental": [
           {
             "module": "digikit/debug",
             "reason": "loaded for its debug service (the log, the events and PARAM_CHANGE the test waits on); its own behaviour is not asserted here"
-          },
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
           }
         ]
       }
