@@ -23,6 +23,7 @@ const dk_sample_store_v1 sample_store_info = {
     .write = sample_store_write,
     .publish = sample_store_publish,
     .clear = sample_store_clear,
+    .free = sample_store_free,
 };
 
 _Static_assert(DK_SS_LOADING == PEER_AUDIO_PENDING, "the transport's pending is LOADING");
@@ -167,6 +168,18 @@ int32_t sample_store_clear(void *ctx, uint32_t owner, uint32_t index)
         e->token = e->frames = e->written = 0;
         e->channels = 0;
     }
+    return status;
+}
+
+int32_t sample_store_free(void *ctx, uint32_t *frames_out)
+{
+    SampleStoreState *h = ctx;
+    if (!h || !frames_out)
+        return DK_E_FORMAT;
+    PeerAudioRequest request = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
+    int32_t status = wait_for(&h->query, SS_OP_FREE, 0, &request);
+    if (status == DK_OK)
+        *frames_out = peer_audio_reply_token();
     return status;
 }
 

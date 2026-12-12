@@ -8,12 +8,15 @@
 #include "dk_fw_mem.h"
 #include "dk_fw_string.h"
 #include "dk_fw_window.h"
+#include "dialog_queue.h"
 #include "dialog_slot.h"
 #include "dialog_windows.h"
 #include "fw_block.h"
 #include "fw_view.h"
 #include "label.h"
+#include "message_text.h"
 #include "owner_unload.h"
+#include "poll.h"
 #include "std_fn.h"
 
 #define MAX_CHOICE 32
@@ -21,6 +24,7 @@
 /* ---- dialogs ---------------------------------------------------------------------------------------------------------- */
 
 static ui_dialog_slot g_dialog; /* the one open dialog */
+static ui_dialog_queue g_queue; /* the one message that waits for it */
 static uint32_t g_serial;
 
 /* the answer: the window closed itself first, then the slot frees itself and runs the asker's function if the asker is still loaded */
@@ -80,6 +84,65 @@ int32_t dk_ui_confirm(dk_ui *ui, const char *title, const char *text, dk_ui_conf
         return -1;
     }
     return 0;
+}
+
+/* ---- the message ------------------------------------------------------------------------------------------------------ */
+
+/* The control block, the object (the constructor copies both lines; our strings go right after it), the countdown that would close the window by itself set to 0 (the
+   user closes it: the key handler is the stock one), the detach callback and the push. -1 when a dialog is open or out of memory; the window keeps no pointer into our code. */
+static int32_t message_show(const char *line1, const char *line2)
+{
+    if (ui_dialog_is_open(&g_dialog))
+        return -1;
+    uint8_t *blk = ui_new_block(sizeof(MessageWindow), &fw_message_cb_vt);
+    if (!blk)
+        return -1;
+    char a[UI_MSG_TEXT], b[UI_MSG_TEXT];
+    ui_message_cut(a, sizeof a, line1);
+    ui_message_cut(b, sizeof b, line2);
+    uint8_t alloc = 0;
+    uint32_t sa, sb;
+    dk_fw_string_std_string_ctor(&sa, a, &alloc);
+    dk_fw_string_std_string_ctor(&sb, b, &alloc);
+    uint32_t serial = ++g_serial;
+    dk_fw_window_message_ctor(blk + 0x10, &sa, &sb);
+    ((MessageWindow *)(blk + 0x10))->countdown = 0;
+    dk_fw_string_std_string_dtor(&sb);
+    dk_fw_string_std_string_dtor(&sa);
+    ui_dialog_begin(&g_dialog, serial, 0, 0, 0);
+    if (show(blk, serial) != 0) {
+        ui_dialog_detach(&g_dialog, serial);
+        return -1;
+    }
+    return 0;
+}
+
+int32_t dk_ui_message(dk_ui *ui, const char *line1, const char *line2)
+{
+    (void)ui;
+    if (message_show(line1, line2) == 0)
+        return 0;
+    if (!ui_dialog_is_open(&g_dialog))
+        return -1; /* out of memory */
+    if (ui_poll_start() != 0)
+        return -1;
+    ui_dialog_queue_put(&g_queue, line1, line2);
+    return 0;
+}
+
+/* Once per UI pass (poll.c): the message that waited opens when the dialog before it has gone. */
+void ui_dialog_windows_pass(void)
+{
+    if (!ui_dialog_queue_pass(&g_queue, ui_dialog_is_open(&g_dialog)))
+        return;
+    const ui_dialog_queue *m = ui_dialog_queue_take(&g_queue);
+    if (m)
+        message_show(m->line1, m->line2);
+}
+
+uint32_t ui_dialog_windows_pending(void)
+{
+    return (uint32_t)ui_dialog_queue_pending(&g_queue);
 }
 
 /* The text of a choice item, up to DK_UI_LIST_TEXT - 1 characters. An item "NAME\tREST" has its REST start at pixel `col` (the width of the longest NAME of the

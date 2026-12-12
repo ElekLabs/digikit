@@ -314,11 +314,11 @@ fn a_module_that_does_not_fit_is_refused_with_a_confirm() {
     assert_eq!(unsafe { fk_tick(2) }, 0);
     assert!(render()[2].starts_with("  HUGE"));
     let (kind, title, text, _) = dialog().expect("a dialog");
-    assert_eq!(kind, DialogKind::Confirm);
+    assert_eq!(kind, DialogKind::Message);
     assert_eq!(title, "HUGE DOES NOT FIT");
     assert_eq!(text, "CPU 900K > 412K FREE");
-    // it is a notice: either answer closes it and changes nothing
-    answer_confirm(true);
+    // it is a notice: either key closes it and changes nothing
+    dismiss_message();
     assert!(dialog().is_none());
     press_no();
     assert_eq!(depth(), 1); // no changes pending: NO went back at once
@@ -335,7 +335,7 @@ fn fit_counts_what_is_checked_already() {
     press_yes(1); // 300K + 300K > 512K
     let (_, title, _, _) = dialog().expect("a dialog");
     assert_eq!(title, "B DOES NOT FIT");
-    answer_confirm(false);
+    dismiss_message();
     // unchecking the first makes room
     press_yes(0);
     press_yes(1);
@@ -352,7 +352,7 @@ fn a_module_for_another_runtime_is_not_compatible() {
     assert_eq!(unsafe { fk_tick(0) }, 0);
     let (_, title, text, _) = dialog().expect("a dialog");
     assert_eq!(title, "FOREIGN NOT COMPATIBLE");
-    assert!(text.contains("ANOTHER DEVICE OR RUNTIME"));
+    assert!(text == "WRONG DEVICE OR RUNTIME");
 }
 
 #[test]
@@ -649,7 +649,7 @@ fn leaving_safe_mode_restarts_directly() {
     select("modules/tool.dkm");
     unsafe { fk_boot_safe() };
     open_digikit();
-    answer_confirm(false); // the safe-mode notice
+    dismiss_message(); // the safe-mode notice
     press_yes(MODULES + 1); // the SAFE row comes first
     press_no();
     let (_, title, text, _) = dialog().unwrap();
@@ -807,7 +807,7 @@ fn a_refused_restart_leaving_safe_mode_shows_the_reason() {
     unsafe { fk_boot_safe() };
     unsafe { fk_restart_result(-43) };
     open_digikit();
-    answer_confirm(false); // the safe-mode notice
+    dismiss_message(); // the safe-mode notice
     press_yes(MODULES + 1);
     press_no();
     answer_confirm(true);

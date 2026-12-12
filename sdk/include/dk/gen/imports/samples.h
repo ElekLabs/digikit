@@ -26,6 +26,9 @@ int32_t dk_sample_pool_path(dk_sample_pool *p, uint32_t index, char *buf, uint32
 /* Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_set(dk_sample_pool *p, uint32_t index, const char *path);
 
+/* The largest run of pool memory a load could be given now, in mono frames (a stereo sample needs twice its frames in one run; first fit, so the total free space can be larger). Returns the frames (0 or more), DK_SAMPLE_E_BUSY when the backing has not answered yet (ask again in a later UI pass), or a negative error. Context: ui. Since samples 0.8.4. */
+int32_t dk_sample_pool_free(dk_sample_pool *p);
+
 /* Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t index, uint32_t token, void *out, uint32_t capacity);
 

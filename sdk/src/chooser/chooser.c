@@ -99,7 +99,7 @@ static void finish(int result)
         d->done(d->arg, result);
 }
 
-/* An error never opens a dialog: the flow closes and the page shows the text. */
+/* An error closes the flow and shows its text in a message (the list title and the text); the message waits when a dialog is still closing. */
 static void fail(int code)
 {
     char text[DK_UI_TOAST], num[12];
@@ -112,7 +112,7 @@ static void fail(int code)
         dk_text_utoa(num, (uint32_t)(code < 0 ? -code : code));
         dk_text_cat(text, DK_CHOOSER_TEXT + 1, "ERROR -", num);
     }
-    dk_ui_toast(g_ui, text);
+    dk_ui_message(g_ui, d ? d->title : "", text);
 }
 
 /* NO in the browser at the root: back to the list. The browser is closed here and the list is opened again: a list that opened another
@@ -317,7 +317,7 @@ static void select_file(int at)
     if (dk_path_join(g_path, sizeof g_path, g_dir, g_rows[g_idx[at]].name) == 0)
         rc = DK_CHOOSER_E_PATH;
     else
-        rc = g_d->fill(g_d->arg, g_slot, g_path);
+        rc = g_d->fill(g_d->arg, g_slot, g_path, g_rows[g_idx[at]].size);
     if (rc < 0)
         fail(rc);
     else

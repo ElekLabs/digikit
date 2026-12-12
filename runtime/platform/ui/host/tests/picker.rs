@@ -132,6 +132,16 @@ fn browse_slot(slot: usize, entries: &[(&str, bool, u32)]) {
     unsafe { pf_finish() };
 }
 
+/// The open dialog is the stock Message window with these two lines (an error of the flow); the user closes it.
+fn assert_message(line1: &str, line2: &str) {
+    let (kind, a, b, _) = dialog().expect("a message is open");
+    assert_eq!(
+        (kind, a.as_str(), b.as_str()),
+        (DialogKind::Message, line1, line2)
+    );
+    dismiss_message();
+}
+
 #[test]
 fn nothing_opens_without_a_handle_a_client_or_lists() {
     let _g = session();
@@ -195,17 +205,13 @@ fn row_text_per_state_and_error_code() {
     let cases = [
         (E_NOT_FOUND, "!MISSING", "FILE NOT FOUND"),
         (E_READ, "!READ ERROR", "CARD READ FAILED"),
-        (E_FORMAT, "!BAD FORMAT", "NEEDS PCM16 48K MONO OR STEREO"),
+        (E_FORMAT, "!BAD FORMAT", "NEEDS PCM16 48K WAV"),
         (E_TOO_BIG, "!TOO BIG", "DOES NOT FIT THE POOL"),
-        (E_LOST, "!LOST", "BACKING LOST, RELOAD FAILED"),
-        (E_POOL, "!POOL FULL", "POOL FULL: CLEAR AN ENTRY"),
-        (E_CHANGED, "!CHANGED", "FILE CHANGED SINCE SELECTION"),
+        (E_LOST, "!LOST", "LOST, RELOAD FAILED"),
+        (E_POOL, "!POOL FULL", "POOL FULL: CLEAR ONE"),
+        (E_CHANGED, "!CHANGED", "FILE HAS CHANGED"),
         (E_SEL_PATH, "!BAD PATH", "PATH TOO LONG OR BAD"),
-        (
-            E_CONTRACT,
-            "NO SAMPLE POOL",
-            "NO SAMPLE POOL ON THIS DEVICE",
-        ),
+        (E_CONTRACT, "NO SAMPLE POOL", "NO SAMPLE POOL"),
         (-99, "!ERR -99", "ERR -99"),
     ];
     for (code, tail, info) in cases {
@@ -517,7 +523,7 @@ fn an_add_at_the_path_limit_is_refused_by_the_chooser_without_a_call() {
     assert_eq!(unsafe { pf_sets() }, 0);
     assert_eq!(unsafe { pf_picks() }, 0);
     assert_eq!(depth(), 0, "the flow is closed");
-    assert_eq!(toasts(), vec!["PATH TOO LONG OR BAD"]);
+    assert_message("SAMPLES", "PATH TOO LONG OR BAD");
     // a file that just fits is passed on (the browser reopens in the same folder)
     unsafe { pf_open_pool(0, 1) };
     press_yes(0);
@@ -543,8 +549,7 @@ fn a_refusal_closes_the_flow_shows_the_text_on_the_page_and_picks_nothing() {
     press_yes(1);
     assert_eq!(unsafe { pf_sets() }, 1);
     assert_eq!(depth(), 0, "back on the page");
-    assert!(dialog().is_none(), "no dialog");
-    assert_eq!(toasts(), vec!["PATH TOO LONG OR BAD"]);
+    assert_message("SAMPLES", "PATH TOO LONG OR BAD");
     assert_eq!(unsafe { pf_picks() }, 0);
     // the next list shows the old slot unchanged
     unsafe { pf_open_pool(0, 1) };
@@ -563,7 +568,7 @@ fn a_device_without_a_pool_says_so_on_the_page() {
     unsafe { pf_set_result(E_CONTRACT) };
     browse(&[("A", false, 1024)]);
     press_yes(1);
-    assert_eq!(toasts(), vec!["NO SAMPLE POOL ON THIS DEVICE"]);
+    assert_message("SAMPLES", "NO SAMPLE POOL");
     assert_eq!(depth(), 0);
 }
 
@@ -663,6 +668,9 @@ fn finishing_the_flow_stops_the_timer() {
     browse(&[("A", false, 1024)]);
     press_yes(1);
     assert_eq!(depth(), 0);
+    // the list's timer is gone; the one that watches the pick (below) runs until its load ends
+    unsafe { pf_status(0, READY) };
+    advance_ms(250);
     assert!(tick_periods().is_empty());
 }
 
@@ -853,7 +861,7 @@ fn entry_info_page_shows_index_name_path_format_and_state() {
             "X/BAD",
             "STATE",
             "NEEDS PCM16 48K",
-            "MONO OR STEREO"
+            "WAV"
         ]
     );
     press_no();
@@ -963,9 +971,8 @@ fn an_error_closes_the_flow_and_shows_its_text_on_the_page() {
     unsafe { cf_fill_result(-16) };
     browse(&[("A", false, 1024)]);
     press_yes(1);
-    assert_eq!(depth(), 0, "closed, no dialog");
-    assert!(dialog().is_none());
-    assert_eq!(toasts(), vec!["TOY FAILED"]);
+    assert_eq!(depth(), 0, "closed");
+    assert_message("TOY", "TOY FAILED");
     assert_eq!(unsafe { cf_done_calls() }, 0, "done is for a result only");
 }
 
@@ -975,7 +982,8 @@ fn an_error_without_a_text_callback_shows_the_code() {
     unsafe { cf_fill_result(-7) };
     browse(&[("A", false, 1024)]);
     press_yes(1);
-    assert_eq!((depth(), toasts()), (0, vec!["ERROR -7".to_string()]));
+    assert_eq!(depth(), 0);
+    assert_message("TOY", "ERROR -7");
 }
 
 #[test]
@@ -1097,4 +1105,153 @@ fn path_join_and_parent() {
     assert_eq!(p("A/B/C"), (1, "A/B".into()));
     assert_eq!(p("A"), (1, "".into()));
     assert_eq!(p(""), (0, "".into()));
+}
+
+// ---- the watch of a pick: a load that fails after the flow has closed shows one message ----
+
+extern "C" {
+    fn pf_free(frames: i32, busy_calls: c_int);
+    fn pf_free_calls() -> c_int;
+    fn dk_sample_pool_fail_text(out: *mut c_char, code: c_int, need_bytes: u32, free_frames: i32);
+}
+
+fn fail_text(code: i32, need: u32, free: i32) -> String {
+    let mut out = [0 as c_char; 32];
+    unsafe { dk_sample_pool_fail_text(out.as_mut_ptr(), code, need, free) };
+    unsafe { CStr::from_ptr(out.as_ptr()) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// A pick of `size` bytes into `slot`: the flow closes with the load queued.
+fn pick(slot: usize, size: u32) {
+    if depth() == 0 {
+        unsafe { pf_open_pool(0, 1) };
+    }
+    browse_slot(slot, &[("BIG", false, size)]);
+    press_yes(1);
+    assert_eq!(depth(), 0, "the flow is closed");
+}
+
+#[test]
+fn the_failure_text_names_need_and_largest_free_block_for_too_big_and_the_reason_otherwise() {
+    assert_eq!(
+        fail_text(E_TOO_BIG, 3_250_000, 600_000),
+        "NEED 3.1M MAX 1.1M"
+    );
+    assert_eq!(fail_text(E_TOO_BIG, 3_250_000, 0), "NEED 3.1M MAX 0K");
+    assert_eq!(fail_text(E_TOO_BIG, 3_250_000, -12), "NEED 3.1M");
+    assert_eq!(fail_text(E_TOO_BIG, 0, 600_000), "DOES NOT FIT THE POOL");
+    assert_eq!(
+        fail_text(E_FORMAT, 3_250_000, 600_000),
+        "NEEDS PCM16 48K WAV"
+    );
+    assert_eq!(fail_text(E_READ, 100, 5), "CARD READ FAILED");
+    assert!(fail_text(E_TOO_BIG, 99_999_999, 99_999_999).len() <= 25);
+}
+
+#[test]
+fn a_load_that_fails_after_the_pick_shows_one_message_with_need_and_max() {
+    let _g = start();
+    unsafe { pf_free(600_000, 0) };
+    pick(1, 3_250_000);
+    assert_eq!(unsafe { pf_last_pick() }, 1);
+    assert!(dialog().is_none(), "nothing while the load runs");
+    unsafe { pf_status(1, LOADING) };
+    advance_ms(250);
+    assert!(dialog().is_none());
+    unsafe { pf_status(1, E_TOO_BIG) };
+    advance_ms(250);
+    assert_message("LOAD FAILED", "NEED 3.1M MAX 1.1M");
+    // once: the sticky error stays in the row, the dialog does not come again
+    advance_ms(2000);
+    assert!(dialog().is_none());
+    assert!(tick_periods().is_empty(), "the watch is over");
+    unsafe { pf_open_pool(0, 1) };
+    assert_eq!(entry(1), "01 BIG !TOO BIG");
+    advance_ms(1000);
+    assert!(dialog().is_none());
+}
+
+#[test]
+fn another_error_shows_its_reason_and_a_successful_pick_shows_nothing() {
+    let _g = start();
+    pick(1, 2048);
+    unsafe { pf_status(1, E_FORMAT) };
+    advance_ms(250);
+    assert_message("LOAD FAILED", "NEEDS PCM16 48K WAV");
+    assert_eq!(
+        unsafe { pf_free_calls() },
+        0,
+        "only TOO BIG asks for the free run"
+    );
+    // a later pick that loads clears the watch without a message
+    pick(1, 2048);
+    unsafe { pf_status(1, READY) };
+    advance_ms(250);
+    assert!(dialog().is_none());
+    assert!(tick_periods().is_empty());
+}
+
+#[test]
+fn a_free_run_the_backing_has_not_answered_is_asked_again_and_then_left_out() {
+    let _g = start();
+    unsafe { pf_free(600_000, 2) };
+    pick(1, 3_250_000);
+    unsafe { pf_status(1, E_TOO_BIG) };
+    advance_ms(250);
+    assert!(dialog().is_none(), "the first ask was busy");
+    advance_ms(250);
+    assert!(dialog().is_none());
+    advance_ms(250);
+    assert_message("LOAD FAILED", "NEED 3.1M MAX 1.1M");
+    assert_eq!(unsafe { pf_free_calls() }, 3);
+    // a backing that never answers: the message goes without the free run after 8 asks
+    unsafe { pf_free(600_000, 100) };
+    pick(1, 3_250_000);
+    unsafe { pf_status(1, E_TOO_BIG) };
+    advance_ms(250 * 8);
+    assert_message("LOAD FAILED", "NEED 3.1M");
+    assert!(tick_periods().is_empty());
+}
+
+#[test]
+fn a_pick_whose_load_ends_while_the_list_is_open_shows_the_message_over_it() {
+    let _g = start();
+    unsafe { pf_free(0, 0) };
+    pick(2, 1_000_000);
+    unsafe { pf_open_pool(0, 1) };
+    unsafe { pf_status(2, E_TOO_BIG) };
+    advance_ms(250);
+    assert_message("LOAD FAILED", "NEED 977K MAX 0K");
+    advance_ms(250);
+    assert_eq!(entry(2), "02 BIG !TOO BIG");
+}
+
+#[test]
+fn two_failed_picks_show_two_messages_and_a_clear_ends_the_watch() {
+    let _g = start();
+    unsafe { pf_free(600_000, 0) };
+    pick(1, 3_250_000);
+    pick(2, 1_000_000);
+    unsafe {
+        pf_status(1, E_TOO_BIG);
+        pf_status(2, E_TOO_BIG);
+    }
+    advance_ms(250);
+    let (kind, a, b, _) = dialog().expect("a message");
+    assert_eq!(
+        (kind, a.as_str(), b.as_str()),
+        (DialogKind::Message, "LOAD FAILED", "NEED 3.1M MAX 1.1M")
+    );
+    dismiss_message();
+    assert_message("LOAD FAILED", "NEED 977K MAX 1.1M");
+    // CLEAR on a slot that still loads ends its watch silently
+    pick(3, 5_000_000);
+    unsafe { pf_open_pool(0, 1) };
+    press_right(3);
+    choose_panel_row(0);
+    advance_ms(250);
+    assert!(dialog().is_none());
+    assert!(tick_periods().is_empty());
 }

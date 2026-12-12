@@ -31,6 +31,33 @@ users = ["core/ui"]
 doc = "The 4-byte vtable literal of the `_Sp_counted_ptr_inplace<ConfirmWindow>` control block (the immediate of `move.l #vptr,(a2)` in the stock call site 0x40084d02, \"CLEAR SONG?\"); the anchor is that vtable. A module that builds a ConfirmWindow stores this value in word 0 of its 0x10-byte control block (use count and weak count 1 at +4, +8, object pointer at +0xc)."
 
 [[fn]]
+name = "cf.window.fn.message_ctor"
+cpu = "cf"
+sig = "void (u8 *this, const u32 *line1, const u32 *line2)"
+rule = { kind = "cf_func", hash = "f40636c37594e8ff5dcdbfb81bde238c", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/ui"]
+doc = "`MessageWindow(this, line1, line2)` (OverlayWindow base, 0x70 bytes): `line1` and `line2` point at COW `std::string`s that the constructor copies into +0x5c and +0x60 (the caller destroys its own afterwards). The window shows the two lines centred and is modal: key 10 or 12 (ST 12 or 13) on press closes it, every other key is swallowed. The constructor starts the auto-close countdown at +0x68 (`countdown`, 60 ticks); a store of 0 there leaves the window open until a key closes it. One hash resolves it on DT2 1.17, DN2 1.12 and ST 1.42 (finding 188, 2.4)."
+
+[[site]]
+name = "cf.window.site.message_cb_vptr_lit"
+cpu = "cf"
+rule = { kind = "cf_ptr", hash = "2bc7ae8510219220460fc2679fa8dcf3", offset = 0x2a, len = 4 }
+mark = "D"
+users = ["core/ui"]
+doc = "The 4-byte vtable literal of the `_Sp_counted_ptr_inplace<MessageWindow>` control block (the immediate of `move.l #vptr,(a0)` in the block constructor, DT2 0x401b8a68); the anchor is that vtable. Each make_shared type has its own."
+
+[[struct]]
+name = "cf.window.struct.MessageWindow"
+size = 0x70
+fields = [
+  { name = "countdown", off = 0x68, type = "u32" },
+]
+mark = "D"
+users = ["core/ui"]
+doc = "MessageWindow (OverlayWindow base), 0x70 bytes; the make_shared block is 0x80. countdown: the ticks left until it closes itself (the constructor stores 0x3c); the tick handler counts it down only while it is above 0, so 0 keeps the window open."
+
+[[fn]]
 name = "cf.window.fn.multichoice_ctor"
 cpu = "cf"
 sig = "void (u8 *this, const u32 *items_vector, const u32 *title, const std_function *cb, u8 vertical)"
