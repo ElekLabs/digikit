@@ -4,9 +4,9 @@
       "id": "tube",
       "knobs": [
         {
-          "default": 0.4000000059604645,
+          "default": 0.5,
           "display": 0,
-          "max": 1.2699999809265137,
+          "max": 1,
           "min": 0,
           "name": "Gain",
           "short": "GAIN"

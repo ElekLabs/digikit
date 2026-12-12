@@ -29,7 +29,7 @@ id = "tube"
 "core.arena" = 436
 "fx.param_rows" = 3
 "fx.send_rows" = 1
-"fx.cost" = 2378
+"fx.cost" = 2633
 
 [uses.dn2]
 "machines.param_rows" = 0
