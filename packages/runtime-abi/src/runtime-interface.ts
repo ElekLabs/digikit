@@ -19,6 +19,13 @@ export interface RuntimeInterface {
   entries: Record<string, Entry>;
   /** The structs each struct embeds by value, by id: a change to the embedded one changes the layout of the embedding one. */
   embeds: Record<string, string[]>;
+  /**
+   * The lists whose position is part of the ABI, by name, each the ids in declaration order. The optional imports (`requires`) are
+   * indexed by position: `optional_links!` (the extern list and `ADDRESSES`) and `optional_imports!` (the stub table) are generated
+   * in sdk.toml order, so a module built against one order reads the wrong slot under another. The imports of the runtime's own
+   * table and the provided imports are matched by name (`names_match`, the name-hash header table), so their order is not ABI.
+   */
+  orders: Record<string, string[]>;
 }
 
 // The keys that are words about a declaration, not part of it, and `since` (the runtime version that added an import:
@@ -105,5 +112,13 @@ export function readRuntimeInterface(sdkToml: string, abiToml: string): RuntimeI
   addCodes(out, 'state', load.state);
 
   const runtime = isTable(sdk.runtime) ? sdk.runtime : {};
-  return { version: String(runtime.version), entries: out, embeds: embedsOf(tables(abi.struct)) };
+  const optional = tables(sdk.import)
+    .filter((i) => i.requires !== undefined)
+    .map((i) => `import:${String(i.name)}`);
+  return {
+    version: String(runtime.version),
+    entries: out,
+    embeds: embedsOf(tables(abi.struct)),
+    orders: { 'optional imports': optional },
+  };
 }
