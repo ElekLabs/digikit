@@ -67,6 +67,8 @@
 // [adapter.peer_audio]
 #define PA_KNOB_INVERT_TOP 32512
 // [adapter.peer_audio]
+#define PA_RECORD_LEVEL 32512
+// [adapter.peer_audio]
 #define PA_KNOB_SKIP_LO 0
 // [adapter.peer_audio]
 #define PA_KNOB_SKIP_HI 4128

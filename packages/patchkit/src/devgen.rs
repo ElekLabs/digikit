@@ -221,6 +221,9 @@ struct AdapterPeerAudio {
     knob_invert_word: u32,
     knob_invert_top: u32,
     knob_invert_skip: Vec<u32>,
+    /// The level word that the stock gain stage reads from the record of a track (`PeerRecord.level` of ports/fw/peer.toml): the top of the stock knob range, which the
+    /// stage maps to unity. A digikit voice has no stock level knob, so the voice host writes this word into the record of every track it plays.
+    record_level: u32,
     /// Knob position of the stock TUNE: its frame word is folded into the pitch and is no parameter. `tune_center` is that word at rest.
     tune_slot: u32,
     tune_center: u32,
@@ -347,6 +350,7 @@ impl AdapterPeerAudio {
             ("PA_PARAM_COUNT", self.param_slots.len() as u64),
             ("PA_KNOB_INVERT_WORD", self.knob_invert_word.into()),
             ("PA_KNOB_INVERT_TOP", self.knob_invert_top.into()),
+            ("PA_RECORD_LEVEL", self.record_level.into()),
             ("PA_KNOB_SKIP_LO", skip(true)),
             ("PA_KNOB_SKIP_HI", skip(false)),
             // the run-time machine types (`core/rows` types.toml): a track of one of them plays silence until a voice is installed for it

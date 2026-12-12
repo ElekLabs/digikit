@@ -148,6 +148,9 @@ pub struct ContainerProfile {
     pub main: u32,
     pub dsp: Option<u32>,
     pub cf2: Option<u32>,
+    /// The address the program of `cf2` loads at on its own CPU (patchkit `[container] cf2_base`; the emulator maps it itself).
+    #[serde(default)]
+    pub cf2_base: Option<u32>,
     pub fpga: Option<u32>,
     #[serde(default)]
     pub readonly: Vec<u32>,

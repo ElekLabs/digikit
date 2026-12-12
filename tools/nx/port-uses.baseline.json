@@ -9,8 +9,6 @@
     "cf.filter.site.list_size",
     "cf.filter.site.loader_bound",
     "cf.machine.struct.PeerMachineList",
-    "cf.peer.struct.PeerFrame",
-    "cf.peer.struct.PeerVoiceWords",
     "cf.project.value.slot_byte",
     "cf.storage.fn.file.any_open",
     "cf.string.fn.shared_ptr.move",

@@ -1,6 +1,7 @@
 //! The port of one firmware: its types and the parse of a whole port from text.
 
 use crate::error::*;
+use crate::space::Space;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -57,6 +58,9 @@ fn code() -> String {
 pub struct Anchor {
     pub name: String,
     pub cpu: String,
+    /// The image the bytes are read from; absent for MAIN's.
+    #[serde(default, skip_serializing_if = "Space::is_main")]
+    pub space: Space,
     /// `code` (bytes at `addr`), `data` (likewise) or `value` (`addr` is a number read from the
     /// `len` bytes at `src`, for example the operand of an instruction).
     #[serde(default = "code")]

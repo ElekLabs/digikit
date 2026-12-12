@@ -18,6 +18,7 @@ static PeerAudioState state;
 static int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2];
 static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
 static PeerFrame stock;
+static PeerRecord records[PEER_AUDIO_TRACKS];
 static PeerAudioStats stats;
 static volatile uint32_t timer;
 static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
@@ -65,7 +66,8 @@ static volatile const uint32_t *timer_in_use = &timer;
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena,
+                     records);
 }
 
 /* A frame whose lanes the stock render has filled with STOCK_MARK. */
@@ -73,7 +75,8 @@ static void stock_frame(void)
 {
     for (unsigned i = 0; i < sizeof(audio) / sizeof(audio[0]); ++i)
         audio[i] = STOCK_MARK;
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena,
+                     records);
 }
 
 static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,

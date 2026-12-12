@@ -121,6 +121,10 @@ pub struct Container {
     pub main: u32,
     pub dsp: Option<u32>,
     pub cf2: Option<u32>,
+    /// The address the program of `cf2` is loaded at on its own CPU. The container does not record it (the destination of the section is 0), and the peer
+    /// program shares MAIN's address range, so a port anchor of the peer space (`space = "peer"`) is read from the `cf2` section at this base.
+    #[serde(default)]
+    pub cf2_base: Option<u32>,
     pub fpga: Option<u32>,
     /// Sections patchkit never changes.
     #[serde(default)]
@@ -334,6 +338,9 @@ fn validate(n: &str, f: &File, caps: &Capabilities, c: &Container, short: &str) 
     let has_dsp = caps.dsp == "sharc";
     if caps.dsp == "peer" && c.cf2.is_none() {
         return bad("[capabilities] dsp = \"peer\" needs [container] cf2".into());
+    }
+    if c.cf2_base.is_some() && c.cf2.is_none() {
+        return bad("[container] cf2_base needs cf2".into());
     }
     if !has_dsp {
         let dsp_limits = f

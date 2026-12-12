@@ -31,7 +31,7 @@ What a device file contains decides what the tools do with the device:
 `ddr` | `none`) and `card` (`path-fs` | `slots` | `none` | `unknown`). Code branches on these values, not on device names.
 `[container]` names the role of each syx section (`main`, `dsp`, `cf2`, `fpga`) and lists the `readonly` sections that are never
 written; a section may have a role and be read-only, but `main` may not be read-only. `repack` lists roles of read-only sections that a module may store packed
-when it declares that it unpacks them (`[[repack]]` of its `module.toml`, [PATCHING.md](../PATCHING.md) "Repacking a read-only section"); each must be a role with a read-only section. `devdata.rs` `validate` checks that
+when it declares that it unpacks them (`[[repack]]` of its `module.toml`, [PATCHING.md](../PATCHING.md) "Repacking a read-only section"); each must be a role with a read-only section. `cf2_base` is the address the `cf2` program loads at on its own CPU (the container records 0): the peer program shares MAIN's address range, so a port anchor with `space = "peer"` is read from the `cf2` section at that base (`ports/fw/peer.toml`, rule kind `cf_peer_words`). `devdata.rs` `validate` checks that
 the capabilities agree with the other tables (for example `dsp = "none"` or `"peer"` forbids a `[[firmware]].dsp` image and `container.dsp`).
 `[patch] main_dest`, `main_stage`, `main_margin_min`, `boot_load`: where the bootstrap unpacks MAIN OS to (`main_dest`, 0x40000400), where it first stages the packed MAIN (`main_stage`: 0x40400000
 on the Digitakt II and Digitone II, 0x40200000 on the Syntakt), the least in-place margin an image may have there (`main_margin_min`, bytes of unread stream ahead of the output, default 8192) and the

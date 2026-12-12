@@ -15701,6 +15701,39 @@
       "at": {
         "st-1.42": [
           {
+            "addr": "0x40004324",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_peer_machine_render",
+        "rust": "dkfw::peer::machine_render"
+      },
+      "cpu": "cf",
+      "doc": "st-1.42 0x40004324 (peer program): FUN_40004324(buf, rec, start, release), the stock machine stage. buf is the eight output lanes (0x80003840, 0x80 bytes each), rec the eight records (0x80003c40, 0x8e bytes each), start = start & ~kill, release = release | kill. The four arguments stay on the stack for the caller to pop. The stock gain stage, the pair stage, the filter and the amp run on the lanes after it returns.",
+      "file": "devices/fw/peer.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.peer.fn.machine_render",
+      "rule": {
+        "st": {
+          "kind": "cf_peer_words",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (i32 *buf, u8 *rec, u32 start, u32 release)",
+      "subsystem": "peer",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
             "addr": "0x40116d7a",
             "len": 4
           }
@@ -15759,6 +15792,34 @@
       "subsystem": "peer",
       "users": [
         "core/peer-image"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40000a36",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "st-1.42 0x40000a36 (peer program): the 4-byte absolute operand of the `jsr FUN_40004324.l` at 0x40000a34 in the audio interrupt (arguments pushed from 0x40000a28: record 0x80003c40, lanes 0x80003840). core/peer-audio replaces it with its wrapper, which calls the stock machine stage first.",
+      "file": "devices/fw/peer.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.peer.site.machine_render_operand",
+      "rule": {
+        "st": {
+          "kind": "cf_peer_words",
+          "len": 4,
+          "offset": 14
+        }
+      },
+      "subsystem": "peer",
+      "users": [
+        "core/peer-audio"
       ],
       "was": []
     },
@@ -15868,6 +15929,32 @@
       "mark": "D",
       "name": "cf.peer.struct.PeerFrame",
       "size": 432,
+      "subsystem": "peer",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
+        "c": "PeerRecord",
+        "gas": "PeerRecord_size",
+        "rust": "PeerRecord"
+      },
+      "cpu": "cf",
+      "doc": "The per-voice record of the peer audio interrupt (0x8e bytes, 8 of them from 0x80003c40). `level` is the halfword at +0x50, the copy of frame word 9 (knob position 7, index 26): the stock gain stage FUN_4000112c scales the voice lane by 0.153 + 0.847 * min(1, 2 (level / 32768)^2), so 0 plays the lane at -16.3 dB and the knob top 0x7f00 at -0.1 dB.",
+      "fields": [
+        {
+          "name": "level",
+          "off": 80,
+          "type": "u16"
+        }
+      ],
+      "file": "devices/fw/peer.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.peer.struct.PeerRecord",
+      "size": 142,
       "subsystem": "peer",
       "users": [
         "core/peer-audio"
@@ -30145,7 +30232,7 @@
       "name": "param"
     },
     {
-      "count": 7,
+      "count": 10,
       "cpu": "cf",
       "file": "devices/fw/peer.toml",
       "meaning": "the second ColdFire CPU of a device that has one: the thread that reads its image from the NOR flash and streams it, and the container section depacker",
