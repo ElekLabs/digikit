@@ -56,6 +56,29 @@ function entryReason(id: string, base: Entry, head: Entry): Reason | undefined {
   return { id, class: 'breaking', what: 'the kind of declaration changed' };
 }
 
+// A struct embedded by value in another changes that one's layout: the chain of embedding structs, from the changed one up.
+function embeddingReasons(base: RuntimeInterface, head: RuntimeInterface, changed: Set<string>): Reason[] {
+  const embeds = (id: string): string[] => [...new Set([...(base.embeds[id] ?? []), ...(head.embeds[id] ?? [])])];
+  const ids = [...new Set([...Object.keys(base.embeds), ...Object.keys(head.embeds)])].sort();
+  const via = new Map<string, string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const id of ids) {
+      if (changed.has(id)) continue;
+      const inner = embeds(id).find((e) => changed.has(e));
+      if (inner === undefined) continue;
+      changed.add(id);
+      via.set(id, inner);
+      grew = true;
+    }
+  }
+  return [...via].map(([id, inner]) => {
+    const chain = [id];
+    for (let at: string | undefined = inner; at !== undefined; at = via.get(at)) chain.push(at);
+    return { id, class: 'breaking', what: `embeds a changed struct: ${chain.join(' > ')}` };
+  });
+}
+
 /** Compare two interface snapshots. Reasons are sorted by id. */
 export function classify(base: RuntimeInterface, head: RuntimeInterface): Classification {
   const reasons: Reason[] = [];
@@ -70,8 +93,13 @@ export function classify(base: RuntimeInterface, head: RuntimeInterface): Classi
       if (r) reasons.push(r);
     }
   }
+  const changedStructs = new Set(
+    reasons.filter((r) => r.id.startsWith('struct:') && r.class === 'breaking').map((r) => r.id),
+  );
+  reasons.push(...embeddingReasons(base, head, changedStructs));
   const v = versionReason(base.version, head.version);
   if (v) reasons.push(v);
+  reasons.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   const cls: AbiClass = reasons.some((r) => r.class === 'breaking')
     ? 'breaking'
     : reasons.length > 0

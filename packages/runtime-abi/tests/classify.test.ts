@@ -46,16 +46,38 @@ describe('runtime interface classes', () => {
     expect(fn.reasons).toMatchObject([{ id: 'fn:dkrt_load', class: 'breaking' }]);
   });
 
-  it('is additive when a struct grows at its end and breaking when a field moves or changes', () => {
+  it('is breaking when a struct grows, moves or changes a field', () => {
     const grown = run(
       [sdk('0.17.0', confirm), A],
       [sdk('0.17.0', confirm), abi(['u32 magic', 'u32 runtime', 'u32 extra'])],
     );
-    expect(grown.reasons).toMatchObject([{ id: 'struct:DkrtStatus', class: 'additive' }]);
+    expect(grown.reasons).toMatchObject([{ id: 'struct:DkrtStatus', class: 'breaking' }]);
     const moved = run([sdk('0.17.0', confirm), A], [sdk('0.17.0', confirm), abi(['u32 runtime', 'u32 magic'])]);
     expect(moved.class).toBe('breaking');
     const widened = run([sdk('0.17.0', confirm), A], [sdk('0.17.0', confirm), abi(['u32 magic', 'u16 runtime'])]);
     expect(widened.class).toBe('breaking');
+  });
+
+  it('is breaking for every struct that embeds a grown struct, with the chain, but not for one that holds a pointer', () => {
+    const nested = (inner: string[]): string =>
+      `${abi(inner)}\n[[struct]]\nname = "Mid"\nfields = ["DkrtStatus st", "u32 n"]\n\n[[struct]]\nname = "Top"\nfields = ["Mid m[2]"]\n\n[[struct]]\nname = "Ref"\nfields = ["const DkrtStatus *p"]\n`;
+    const r = run(
+      [sdk('0.17.0', confirm), nested(['u32 magic'])],
+      [sdk('0.17.0', confirm), nested(['u32 magic', 'u32 more'])],
+    );
+    expect(r.class).toBe('breaking');
+    expect(r.reasons.map((x) => x.id)).toEqual(['struct:DkrtStatus', 'struct:Mid', 'struct:Top']);
+    expect(r.reasons.find((x) => x.id === 'struct:Top')?.what).toContain('struct:Top > struct:Mid > struct:DkrtStatus');
+  });
+
+  it('is breaking when a key other than prose changes, known or not', () => {
+    const entry = (extra: string): string => `${A}\n[[host_dir]]\nname = "DSP"\nowner = "package"\n${extra}\n`;
+    const key = (k: string) => run([sdk('0.17.0', confirm), entry('')], [sdk('0.17.0', confirm), entry(k)]);
+    expect(key('size = 8').class).toBe('breaking');
+    expect(key('tombstone = true').class).toBe('breaking');
+    expect(key('doc = "words"').class).toBe('none');
+    const at = (v: string) => abi(['u32 magic']).replace('at = "api"', `at = "${v}"`);
+    expect(run([sdk('0.17.0', confirm), at('api')], [sdk('0.17.0', confirm), at('report')]).class).toBe('breaking');
   });
 
   it('is breaking when the runtime moves by a MINOR with no declared change', () => {
