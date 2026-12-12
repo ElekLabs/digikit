@@ -1,5 +1,5 @@
 /* message_text.h: the width of the stock Message window's text and the cut of a line to its box.
-   The window draws in its own font, wider than the list font of <dk/platform/ui_text.h>. Advances in pixels, measured on rendered frames (DT2 1.17, DN2 1.12): a space 3, '.' 2,
+   The window draws in its own font, wider than the list font of <dk/platform/ui_text.h>. Advances in pixels, measured on rendered frames of both SHARC devices (OS versions per AGENTS.md): a space 3, '.' 2,
    'I' 2 and '1' 4, 'L' and 'T' 4, 'M' and 'X' 6, every other glyph 5. A glyph not measured yet (W, Y, Z, K, Q, V, B, G, P, the other digits) takes the widest, 6, so a cut errs short.
    The box is 111 pixels wide outside, its border at x 9 and 119, so 109 inside; a line gets 104 pixels, 2 or 3 pixels of margin on each side. */
 #ifndef UI_MESSAGE_TEXT_H

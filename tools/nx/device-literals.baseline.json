@@ -582,7 +582,6 @@
   "runtime/platform/sdhc-large/tests/sdhc-large.device.test.ts": 16,
   "runtime/platform/ui/README.md": 2,
   "runtime/platform/ui/module.toml": 8,
-  "runtime/platform/ui/src/message_text.h": 2,
   "runtime/platform/usb-bulk-audio/README.md": 4,
   "runtime/platform/usb-bulk-audio/module.toml": 3,
   "runtime/platform/usb-bulk-audio/src/cf/usb_bulk_audio.c": 2,
