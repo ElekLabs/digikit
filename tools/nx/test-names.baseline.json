@@ -1,20 +1,12 @@
 {
-  "suffix": {
-    "modules/machine/digikit/shot/tests/peer-voice-host.pack.test.ts": 1
-  },
+  "suffix": {},
   "device-id": {
-    "packages/workbench-core/tests/dt2-stock-delay.test.ts": 1,
-    "packages/workbench-core/tests/dt2-stock-sample-reader.test.ts": 1,
-    "packages/workbench-core/tests/project-flow-syntakt.test.ts": 1,
     "runtime/core/tests/diag/fault-trace-dt2.device.test.ts": 1,
     "services/machines/tests/rows/machine-rows-dn2.device.test.ts": 1,
     "services/machines/tests/rows/machine-rows-dt2.device.test.ts": 1,
     "services/machines/tests/rows/src-page-dt2.device.test.ts": 1,
     "tests/conformance/load-dn2.device.test.ts": 1,
-    "tests/conformance/load-dt2.device.test.ts": 1,
-    "tests/regression/scenarios/dn2-sendfx.test.ts": 1,
-    "tests/regression/scenarios/dn2-trackfx.test.ts": 1,
-    "tests/regression/scenarios/dt2-fx.test.ts": 1
+    "tests/conformance/load-dt2.device.test.ts": 1
   },
   "owner": {}
 }
