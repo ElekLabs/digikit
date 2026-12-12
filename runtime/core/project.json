@@ -13,7 +13,7 @@
         "{workspaceRoot}/runtime/core/src/rs/**/*",
         {
           "input": "production",
-          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-svc-*", "dkrt-fixture-local-*", "dkheader", "dkfw"]
+          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-svc-*", "dkrt-fixture-local-*", "dkheader", "dkdecl", "dkfw"]
         },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
@@ -22,6 +22,7 @@
         "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
         "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
+        "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/runtime/core/tests/platform/contract.toml",
         "{workspaceRoot}/runtime/core/tests/storage/contract.toml",

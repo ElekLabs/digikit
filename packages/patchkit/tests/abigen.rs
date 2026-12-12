@@ -11,7 +11,7 @@ fn root() -> PathBuf {
 fn texts() -> (String, String) {
     (
         std::fs::read_to_string(root().join(abigen::SOURCE)).unwrap(),
-        std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap(),
+        sdkgen::decl::Decl::read(&root()).unwrap().text().unwrap(),
     )
 }
 

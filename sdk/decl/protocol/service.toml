@@ -1,0 +1,14 @@
+[protocol.service]  # the commands of run-time service modules, by name; each lies in a range above (a module registers them with dk_host_register)
+REMOTE_KEY = 0x38      # digikit/remote: code (u8), down (u8)
+REMOTE_TURN = 0x39     # encoder (u8), delta (s8); the reply body is the delta taken (s8, at most 30 either way)
+REMOTE_RELEASE = 0x3a  # release every key the module holds
+LOG = 0x20             # digikit/debug: body u32 from_seq; reply u32 oldest, u32 newest, u8 n, then n events of 32 bytes
+PEEK = 0x21            # digikit/debug: body u32 addr, u16 len (1 to 512, inside the device file's `[digikit] peek` ranges); reply u32 addr, u16 len, the bytes
+LOGCFG = 0x22          # digikit/debug: body u8 op (0 get, 1 set: u8 default, 8 module levels); reply u8 default, 8 module levels, u8 debug_on (1 while loaded); op 2 = card log get, op 3 = card log set (u8 on); reply (16 bytes): u8 on, u8 file, u8 state, u8 0, u32 writes, i32 last_status, u32 ms_since_write; op 4 = view observer state, op 5 = set view observation (u8 on); reply (16 bytes): u8 version, u8 supported, u8 enabled, u8 ready, u32 generation, u32 view, u32 class
+PROFILE_STATE = 0x1e   # digikit/debug: profiling start and stop, and its state
+PROFILE_READ = 0x1f    # digikit/debug: read the span records
+PROFILE_DSP = 0x1b     # digikit/debug: the DSP stats window: body u8 op (0 get, 1 start, 2 stop, 3 clear); reply (big-endian) u8 version (1), u8 flags (bit 0 stats on, bit 1 a sweep follows), u8 clear generation, u8 rows (16), u32 sweep number, u32 sweeps, u32 gaps, u32 ignored, then when bit 1 is set the 100 words of the window (4 header words: blocks, largest stock block delta, overruns, spare; 16 rows of 6 words: calls, cycles low, cycles high, largest call, largest block, spare)
+SETUP = 0x0a           # digikit/debug: body u8 op (1 machine type, 2 filter type), u8 track (0 to 15), u8 type; reply u8 seq (the request is queued: the UI task performs it, and the log event SETUP_DONE with this seq reports the result); E_BUSY while one is queued; E_STATE until the module's track watch has its baseline (the project is loaded and scanned)
+USB_FAST_NONCE = 0x36  # usb-fast: body nonce[8]; the module keeps it and returns it in the INFO reply of the bulk link; reply empty
+REMOTE_STATE = 0x3e    # reply: enabled (u8, always 1 while the module is loaded), state format (u8), turn limit (u8)
+

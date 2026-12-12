@@ -1,6 +1,6 @@
 # Module SDK design (history)
 
-Status: history of the 2026-10 module SDK design. The current architecture is `docs/MODULES.md`; the contract is `sdk/sdk.toml`. This file keeps the DSP routine
+Status: history of the 2026-10 module SDK design. The current architecture is `docs/MODULES.md`; the contract is `sdk/decl`. This file keeps the DSP routine
 ABI (section 1.4), the guard and memory design (5, 6), the checks (8), the decisions D4 to D12 (11.5), hot reload (12) and logging (13). Marks as in AGENTS.md: **[D]** read once here, **[O]** open.
 Related: `docs/plans/digikit-runtime.md` (Phase 11), `docs/design/digikit-dkm.md`, `digikit-registry.md`, `digikit-store.md`, `digikit-upload.md`, `device-data.md`, finding 27, finding 51.
 
@@ -131,7 +131,7 @@ sdk/                         the contract, the only thing a content author inclu
   dk_machine.h               C header of the Machine contract (section 4.1); the asm include is generated from it
   dk_machine.inc             generated: .equ / #define for assembly (offsets, status codes, register rules)
   dk_machine.rs              generated: Rust SDK types (manifest, parameter kinds, status, header checks)
-  dk_fx.h                    the FX contract, version DK_FX_V1 (section 4.2); dk_fx.inc is generated from sdk.toml [fx]
+  dk_fx.h                    the FX contract, version DK_FX_V1 (section 4.2); dk_fx.inc is generated from sdk/decl [fx]
   README.md                  the authoring guide (docs/MODULE-AUTHORING.md moves here or is generated from it)
 modules/
   core/<fw>/                 framework modules, as today (runtime, dynreg, dyndsp, dsp-link, machines, params, ...)
@@ -362,7 +362,7 @@ Today the limits are constants in several places: `MAX_MODULES` 8, `ARENA_BYTES`
 The runtime is one image for all devices (`device-data.md:46-49`); a limit that differs by device must be read from the device object, as `dkrt_device_id` is. `gen` already
 refuses a shared constant that differs, which tells the author what to do.
 
-Built (docs/findings/57-capacity-isolation.md): `[limits]` also has `fx_slots`, `param_rows` and `page_rows`; `sdk/sdk.toml` `[limits.max]` holds the contract maxima and `patchkit gen` refuses a device value above
+Built (docs/findings/57-capacity-isolation.md): `[limits]` also has `fx_slots`, `param_rows` and `page_rows`; `sdk/decl` `[limits.max]` holds the contract maxima and `patchkit gen` refuses a device value above
 them. The runtime still reads `modules`, `machine_rows`, `arena_bytes` and `stage_bytes` as shared constants; `modules` can be lower than the selection record's 8 paths only if `E_TABLE_FULL` is reachable (it is not today).
 
 ### 6.3 DSP memory allocated by the runtime at load: feasible today
@@ -453,7 +453,7 @@ These supersede earlier text where they conflict; the passages they change point
 - **D6. Languages and containment.** ColdFire: Rust or C. SHARC: assembly in v1 (no usable SHARC C compiler: docs/findings/20-patch-toolchains.md). Neither CPU has memory protection, so the runtime's Rust does not contain module code. Containment is the build-time checks, the load checks, the adapter guard on both devices and the write-set check in the rig. **ColdFire audit implemented (P4b):** `mise run module:audit` and the `memaudit-*` scenarios arm the emulator's write guard on the free ColdFire regions outside each module's block while the UI is driven, and report any store by module or stock code (docs/TESTING.md); DMA is not covered.
 - **D7. Machine ids.** A machine has a global id `author/name:machine`. The card keeps a sticky map from global id to run-time type number (16 to 23) in the module store: a machine keeps its number while it stays installed, so projects and presets, which store the type byte, keep working. **Implemented 2026-10-20 (P3b-2):** the global id is `<module id>:<machine id>`; its hash is the low 24 bits of FNV-1a 32 of that UTF-8 string (`hash24`); the `.dkm` carries `hash24 << 8` in the machine, page and voice type fields (type byte 0 = assign at load), the runtime assigns the number at the boot load and keeps a map of 8 `hash24 << 8 | type` entries in the selection record's reserved bytes (bytes 28 to 31 and 480 to 507; eviction of the lowest entry of a machine that is not in the boot when the map is full, logged `MACHINE_TYPE_EVICTED`); `[<dev>.dynamic]` is gone from `types.toml` (`digikit-registry.md`, `digikit-store.md`). Later: when a project loads, check that its machines are installed and valid, or load them automatically. This needs a map from project to modules saved with each project, and so a project save and load hook, which is not found yet.
 - **D8. Limits per type.** `[limits]` in the device profile, enforced by the runtime: 8 machine rows (types 16 to 23), 8 modules, the DSP area, the ColdFire arena. The menu shows the slots in use.
-- **D9. Runtime version.** The runtime has a semantic version, packed major<<16 | minor<<8 | patch, starting at 0.1.0 (sdk/sdk.toml). Versions 1 to 5 were plain integers and read as 0.0.1 to 0.0.5. While 0.x, MINOR may break (a contract major, the card store format or the SysEx protocol) and PATCH covers features and fixes; from 1.0.0, MAJOR breaks, MINOR adds, PATCH fixes. The runtime's bump is the largest among the interfaces it carries; the adapter is versioned with the runtime image it is built into. Module compatibility is decided by the contracts (D3), not by this number.
+- **D9. Runtime version.** The runtime has a semantic version, packed major<<16 | minor<<8 | patch, starting at 0.1.0 (sdk/decl). Versions 1 to 5 were plain integers and read as 0.0.1 to 0.0.5. While 0.x, MINOR may break (a contract major, the card store format or the SysEx protocol) and PATCH covers features and fixes; from 1.0.0, MAJOR breaks, MINOR adds, PATCH fixes. The runtime's bump is the largest among the interfaces it carries; the adapter is versioned with the runtime image it is built into. Module compatibility is decided by the contracts (D3), not by this number.
 - **D10. Manifest and ids (2026-10-20, second round).** The manifest has no schema number. `category` stays. `type` also has the internal value `framework`; `module:new` refuses it, and refuses ids under `core/`. The ids `core/` and `test/` are reserved: content is `digikit/*`.
 - **D11. Export.** The export format is `.dkmod`: a deterministic zip without `build/`, plus `package.toml` (id, version, sha256 per file).
 - **D12. Raw path and public module.** The old-form voice row (a row with no `note_on`) stays as the path of a `raw` module (D2): no contract, no guard clamp. The patched-in pluck stays the public browser module until the web flow delivers a `.dkm`.
@@ -527,7 +527,7 @@ Scope: what the SDK contract and the adapter must provide. The tools and the tra
 
 | CPU | API | Rules |
 | --- | --- | --- |
-| ColdFire | the import `dk_log(msg, value)` (`sdk/sdk.toml`) | the runtime stamps the module; no allocation |
+| ColdFire | the import `dk_log(msg, value)` (`sdk/decl`) | the runtime stamps the module; no allocation |
 | SHARC | macro `DK_LOG level, code, value` in `dk_machine.inc`; expands to nothing when `DK_LOG_LEVEL` at assembly time is below `level` (release builds), else to: load the row's level word, compare, branch (about 3 instructions when the level is off), else store one record (`code | level << 16 | voice << 24`, `value`) into a per-row ring | no CALL, no allocation; the ring is owned by the adapter, in the module's reserved range, written only by the DSP; at most 4 records per voice-block, overflow counted; the oldest record is overwritten |
 | declared codes | the manifest lists `[[log]] code = 3, name = "line_clamped", args = ["x"]`; the build generates the constants for the assembly and the table for the decoder | a code not declared fails the build |
 | conformance | the rig runs with `DK_LOG_LEVEL = trace` and with it off: the output block must be bit-identical, and the cost at off is below 10 instructions per block |

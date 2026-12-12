@@ -45,8 +45,8 @@ What goes where (copy this split):
 - `Provider::can_stop(&self, core)` names no consumer: a service refuses a take-down for every module or for none (no shipped service refused per owner before the provider contract).
 - No device facts in the crate: the key codes and flag bits come from the device profile (`DeviceProfile`) that `core.device_id()` names.
 - A builder call that is a thin wrapper over a free function is generated; one that must reach the owner is hand-written in `dks/src/builder.rs` and named with
-  `wrapper = "builder"` in `sdk/sdk.toml`.
-- A service marks its own SDK calls: a `wrapper = "builder"` entry in `sdk/sdk.toml` is allowed in the service's own section (the service writes its export in `dks/src/builder.rs`); no
+  `wrapper = "builder"` in `sdk/decl`.
+- A service marks its own SDK calls: a `wrapper = "builder"` entry in `sdk/decl` is allowed in the service's own section (the service writes its export in `dks/src/builder.rs`); no
   other service or the runtime names it.
 - An owner that needs device-only SDK functions (calls that exist only on the ColdFire) is `Owner<H: Host>` in the service crate: `Host` is a trait of the crate that names those
   calls, the file in `dks/` implements it with the real calls and the crate's tests implement it with a fake. The trait impl for a foreign type has to sit where the type or the trait
@@ -101,7 +101,7 @@ Steps for a new service:
 1. The owner file `src/<name>.rs`: private state, `Provider` (`start_in`, `detach`) and the other parts in one `impl` block each.
 2. The parts the owner adopts (`Records`, `Ticker`, ...), listed once in the `service!` call.
 3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit records --check`.
-4. `src/builder.rs` when modules call a builder function that must reach the owner: `wrapper = "builder"` in `sdk/sdk.toml` and a hand-written export in `dks/src/builder.rs`.
+4. `src/builder.rs` when modules call a builder function that must reach the owner: `wrapper = "builder"` in `sdk/decl` and a hand-written export in `dks/src/builder.rs`.
 5. The service file in `dks/`: `service!`, hooks and exports reach the owner through `DK_SVC_OWNER.with(...)`; answer "no service" on `None`.
 6. The contract test through `provider_contract`, with fixture functions reaching the owner via `dkrt_test_support::subject`; state and records tests beside it.
 7. `patchkit service-check` on the file, then `patchkit objdiff` against the old object (explain every differing function; compare section sizes).
@@ -111,7 +111,7 @@ How it works:
 - A module's `init` opens the service and binds each declared action; the commit writes one `SHORTCUT` record for each (action hash, label, hold key, first press key, press count, `on`, `off`, `arg`).
   The first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log (`SHORTCUT_CLASH`) and its binding is not active.
   A binding counts as one toward the limits (4 per module, the device's total), a group included. The handle `dk_shortcuts_open` gives is the module's: a bind from other code is `E_CONTEXT`, a
-  busy or absent service is `E_BUSY` (codes in `sdk/sdk.toml`).
+  busy or absent service is `E_BUSY` (codes in `sdk/decl/runtime.toml`).
 - A binding whose key the device has no panel code for is kept but inactive (`SHORTCUT_INACTIVE` is logged); it works on a device that has the key.
 - The hook sees every key event before the stock firmware. The hold key is never swallowed (the firmware needs it). When a press key completes a binding, that press,
   its repeats and its release are swallowed, so the stock screen never sees them; every other event passes, so [TRK]+[TRIG] still selects a track. While the hold key stays down, each further

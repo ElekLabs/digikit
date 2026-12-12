@@ -22,7 +22,7 @@ const version = (v: string): [number, number, number] => {
   return [major, minor, patch];
 };
 
-// 0.x: "a MINOR may break" (sdk/sdk.toml), and the formats a snapshot does not hold (the .dkm and service file, the store, SysEx) move with it.
+// 0.x: "a MINOR may break" (sdk/decl), and the formats a snapshot does not hold (the .dkm and service file, the store, SysEx) move with it.
 function versionReason(base: string, head: string): Reason | undefined {
   const [bMajor, bMinor, bPatch] = version(base);
   const [hMajor, hMinor, hPatch] = version(head);

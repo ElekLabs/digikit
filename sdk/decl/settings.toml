@@ -1,0 +1,20 @@
+# The settings store (docs/design/digikit-store.md, "The settings record"): one record in two copies in the store range, next to the selection
+# record. `sectors` is the size of ONE copy; the runtime keeps the record in RAM and writes the copy that is not current. The area is part of the
+# store's tail (`store::TAIL`), and `[card.store] settings_sectors` of the device files must equal `copies * sectors` (patchkit gen refuses another value).
+[settings]
+copies = 2
+sectors = 16        # per copy: 8 KiB
+key_max = 47        # bytes of a key (printable ASCII 0x21 to 0x7e)
+value_max = 1024    # bytes of a value
+
+# The keys by owner. A key that starts with `prefix` is owned by that part of digikit; `value` names the decoding that the host readers
+# (`patchkit store dump`, tools/device/dksettings.py) print: `u8` one byte, `route` one byte (0 master, 1 send), `u8x16` sixteen bytes (one per track).
+# A run-time module will own `<module id>/...` (reserved, not built: no module API yet).
+[[settings.key]]
+prefix = "fx/route/"    # + the module id: where the effect runs
+value = "route"
+
+[[settings.key]]
+prefix = "fx/send/"     # + the module id: the send amounts of the 16 tracks, 0 to 127
+value = "u8x16"
+

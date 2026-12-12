@@ -1,4 +1,4 @@
-// The runtime's interface to modules and services, read from its two declarations: sdk/sdk.toml (the imports with their
+// The runtime's interface to modules and services, read from its two declarations: sdk/decl (the imports with their
 // signatures, the callback types, the machine contract, the result codes, the runtime version) and runtime/core/abi.toml
 // (the exports with signatures, the structs with their layout, the constants, the host directory ids). `patchkit gen`
 // writes every header and binding from these two files, so a change to the interface is a change to them.
@@ -7,13 +7,13 @@
 // carries no marker that says it is allocated by the runtime and reached by pointer only, so every struct change,
 // growth included, is breaking (the caller or an embedding struct may own the memory).
 import { parse } from 'smol-toml';
-import { isTable, readSdk, tables, type Table } from './sdk-toml.ts';
+import { isTable, readSdk, tables, type SdkSource, type Table } from './sdk-decl.ts';
 
 /** One declaration: an item changes as a whole; a list (the host directory ids, the handle names) may grow at its end. */
 export type Entry = { kind: 'item'; value: string } | { kind: 'list'; values: string[] };
 
 export interface RuntimeInterface {
-  /** `[runtime].version` of sdk/sdk.toml, "MAJOR.MINOR.PATCH". */
+  /** `[runtime].version` of sdk/decl, "MAJOR.MINOR.PATCH". */
   version: string;
   /** Declarations by id ("import:dk_ui_confirm", "struct:DkrtStatus"). */
   entries: Record<string, Entry>;
@@ -81,8 +81,8 @@ function embedsOf(structs: Table[]): Record<string, string[]> {
 }
 
 /** The interface of one pair of declaration files' text. */
-export function readRuntimeInterface(sdkToml: string, abiToml: string): RuntimeInterface {
-  const sdk = readSdk(sdkToml);
+export function readRuntimeInterface(sdkSource: SdkSource, abiToml: string): RuntimeInterface {
+  const sdk = readSdk(sdkSource);
   const abi = parse(abiToml) as Table;
   const out: Record<string, Entry> = {};
 

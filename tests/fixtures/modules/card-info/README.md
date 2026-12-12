@@ -2,7 +2,7 @@
 
 Read-only diagnostic of the eMMC card and its controller path. It writes no register and no memory.
 
-It answers two commands of the `file_write_test_b` range of `sdk/sdk.toml` (0x28 to 0x2b). The manifest conflicts with
+It answers two commands of the `file_write_test_b` range of `sdk/decl` (0x28 to 0x2b). The manifest conflicts with
 `test/file-write-b`, which uses the same range: do not load both.
 
 | Command | Reply |

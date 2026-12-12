@@ -29,9 +29,9 @@
         "releaseTag": { "pattern": "runtime@{version}" },
         "changelog": { "file": "{workspaceRoot}/CHANGELOG.md" },
         "version": {
-          "manifestRootsToUpdate": ["sdk"],
+          "manifestRootsToUpdate": ["sdk/decl"],
           "versionActionsOptions": {
-            "manifestFilename": "sdk.toml",
+            "manifestFilename": "version.toml",
             "versionTable": "runtime",
             "mirrorProjectManifest": true
           }

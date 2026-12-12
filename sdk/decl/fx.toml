@@ -1,0 +1,45 @@
+# The FX contract's numbers (sdk/include/dk/gen/fx.h is the generated C view; it includes the generated sdk/include/dk/gen/fx_consts.h).
+# `patchkit gen` writes sdk/dsp/contract/dk_fx.inc and sdk/include/dk/gen/fx_consts.h from this table. Do not include it together with dk_machine.inc (DK_BLOCK and DK_LEVEL_BOUND_BITS are in both).
+[fx]
+consts = [
+    { name = "DK_FX_V1", value = 1, doc = "Contract version." },
+    { name = "DK_BLOCK", value = 32, doc = "Samples per channel and call, 48 kHz, both devices." },
+    { name = "DK_FX_BLOCK", value = 64, doc = "Floats of a block, planar: 32 left, then 32 right." },                  # floats of the master block: 32 left, then 32 right
+    { name = "DK_FX_MAX_PARAMS", value = 8, doc = "Hard cap on parameter words (the 7 knobs of a page are p0 to p6, v1 rows had 4; MIX is not one: the adapter owns it)." },
+    { name = "DK_FX_MAX", value = 4, doc = "Effects in the chain (a device's `[limits] fx_slots` is at most this)." },                     # effects in the chain
+    { name = "DK_FX_OK", value = 0, doc = "Returned by process: out written; a negative number is a fault: the block plays dry." },
+    { name = "DK_LEVEL_BOUND_BITS", value = 1090519040, doc = "|sample| above DK_LEVEL_BOUND is a fault (+18 dB over full scale)." },  # 8.0f
+    { name = "DK_FX_MAGIC", value = 1145783896, doc = "'DKFX', the first word of dk_fx_desc." },          # 'DKFX' = 0x444b4658
+]
+fx_in = ["in", "out", "block"]                             # struct dk_fx_in, DK_FX_IN_*
+desc = [
+    "magic", "contract", "n_params", "state_bytes", "max_call_depth", "stack_bytes",
+]                                                          # struct dk_fx_desc, DK_FX_DESC_*
+
+# The typed C view of sdk/include/dk/gen/fx.h (as [machine.c]).
+[fx.c]
+intro = '''An effect processes the final stereo block of the device (the master, before the USB pack and the DAC converter).
+   The numbers are in sdk/sdk.toml [fx], from which `patchkit gen` writes sdk/include/dk/gen/fx_consts.h (included here) and sdk/dsp/contract/dk_fx.inc for assembly.
+   Do not include dk_fx.inc and dk_machine.inc in one assembly file (DK_BLOCK and DK_LEVEL_BOUND_BITS are in both).'''
+desc_doc = '''One per module in read-only data, found by the module's registry row (patched in) or its DK_FX record (run-time, DSP section version 4
+   of the .dkm). The row holds DK_FX_MAX_PARAMS parameter words, p0 to p7: word i of `params` is p_i, all 0 unless the row says otherwise (a run-time
+   effect's record gives defaults). The adapter passes the words as they are; n_params says how many the effect reads. No function pointers.'''
+rules = '''Entry point. SHARC+ assembly, v1: the adapter enters with `I13 = return address; JUMP (M13, I12)` and the module returns with
+   `JUMP (M13, I13)`. Arguments R4 = state, R8 = in (dk_fx_in), R12 = params; result R0.'''
+fx_in = [
+    "const float *in // the block before this effect, DK_FX_BLOCK floats, read only",
+    "float *out // process writes DK_FX_BLOCK floats here (adapter scratch)",
+    "u32 block // blocks since the start of the DSP, wraps at 2^32",
+]
+desc = [
+    "u32 magic // DK_FX_MAGIC",
+    "u32 contract // DK_FX_V1",
+    "u32 n_params // 0 .. DK_FX_MAX_PARAMS",
+    "u32 state_bytes // one instance, a multiple of 4; zeroed when the effect switches on",
+    "u32 max_call_depth // nested CALLs the module uses",
+    "u32 stack_bytes // data stack the module uses",
+]
+fns = [
+    "i32 process(void *state, const dk_fx_in *in, const i32 *params) // Block entry point. params: DK_FX_MAX_PARAMS words. Returns dk_fx_status; a negative number is a fault: the block plays dry. Entered as note_on of dk_machine.h.",
+]
+

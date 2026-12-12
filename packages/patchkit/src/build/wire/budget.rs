@@ -6,7 +6,7 @@ use super::schema::Schema;
 use crate::error::*;
 
 /// The request bytes a call command carries after its envelope, and the reply bytes of the poll after its header: `[protocol.limits]` of
-/// `sdk/sdk.toml`, the numbers the runtime enforces.
+/// `sdk/decl`, the numbers the runtime enforces.
 pub const REQUEST_MAX: u32 = dkrt_sdk::proto::QUERY_REQUEST_MAX as u32;
 pub const REPLY_MAX: u32 = dkrt_sdk::proto::QUERY_REPLY_MAX as u32;
 /// The request struct and the reply struct together, as the call function keeps them on the stack.

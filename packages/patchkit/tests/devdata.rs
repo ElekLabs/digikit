@@ -291,7 +291,7 @@ fn a_limit_above_the_contract_maximum_is_refused() {
     let (first, second) = device_texts();
     // the device value and the contract maximum of the parameter rows, as the files hold them
     let have = value_of(&first, "[limits]", "param_rows");
-    let sdk = std::fs::read_to_string(root().join("sdk/sdk.toml")).unwrap();
+    let sdk = std::fs::read_to_string(root().join("sdk/decl/limits.toml")).unwrap();
     let max = value_of(&sdk, "[limits.max]", "param_rows");
     let (param_from, param_to) = (
         format!("param_rows = {have}"),
@@ -732,7 +732,7 @@ fn a_key_table_with_a_clash_or_a_bad_name_is_refused() {
             .0;
         assert!(e.contains(want), "{what}: {e}");
     }
-    // a name that is not in `[keys] order` of sdk/sdk.toml
+    // a name that is not in `[keys] order` of sdk/decl
     let bad = dt2.replace("TRK = 16", "TRK = 16\nNOT_A_KEY = 100");
     let e = Facts::from_texts([bad.as_str(), dn2.as_str()])
         .unwrap()

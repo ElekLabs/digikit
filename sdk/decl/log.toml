@@ -1,0 +1,442 @@
+[log]
+f_error = 1        # flags bit 0: error (kept even when debug is off)
+f_keep = 16        # flags bit 4: notable (kept in the small ring even when debug is off, whatever the level and kind): a producer sets it on an event that a test or a late debug module is to find
+level_shift = 1     # flags bits 1-3: level 0 error, 1 warn, 2 info, 3 debug, 4 trace
+level_mask = 7
+source_shift = 8    # flags bits 8-15: source module (0 = runtime, n = module table index + 1)
+source_mask = 255
+
+# Other constants of the Rust `logk` module (u32).
+[log.consts]
+MENU_SELECT = 1     # `MENU` argument 0: what the menu did
+MENU_RESTART = 2
+MENU_DEBUG = 3
+
+# `MACHINE_FAULT` argument 1, low byte: what the DSP guard found.
+[log.guard_kinds]
+1 = "nonfinite"
+2 = "overlevel"
+
+# args: dklog's 5 argument names, "-" = not shown.
+[[log.kind]]
+id = 1
+name = "BOOT_START"
+args = ["runtime", "device", "stable_blocks", "record_seq", "boot_counter"]
+
+[[log.kind]]
+id = 2
+name = "CARD_CHECK"
+args = ["state", "first_nonblank", "hash", "read_errors", "sectors"]
+
+[[log.kind]]
+id = 3
+name = "SAFE"
+args = ["reason", "boot_counter", "record_seq", "-", "-"]
+
+[[log.kind]]
+id = 4
+name = "BOOT_RECORD"
+args = ["seq", "copy", "boot_counter", "selected", "flags"]
+
+# a module file was loaded (the CF part; result 1: the DSP part follows) or refused (a negative result, error level): the selection index, the result and the file name
+# (12 characters in three words). A provider file (a service, `.dks`) has the index 0xfffffffe and other words: [0xfffffffe, result, name4, hash, base], the first four
+# characters of the file name, the service hash and the base address of the loaded file (0 when it did not load). For the result
+# E_DECL_KIND the last two words are the declare-check diagnosis: `hash` is the first word of the first item that the service's `init` and the header table do not both hold
+# (the item's hash or id), `base` its tag (4 KINDS, 5 SLOTS, 6 HOOKS, 7 EXPORTS, 8 RESOURCES) plus 0x100 when only the header table has the item (init did not declare it);
+# tag 1 with hash 0: a difference without a single item (a full collection). dk-session `declDiagnosis` reads them: `EXPORTS 946ae751 not declared`.
+[[log.kind]]
+id = 5
+name = "MOD_LOAD"
+args = ["index", "result", "name0", "name1", "name2"]
+
+[[log.kind]]
+id = 6
+name = "MOD_DSP"
+args = ["index", "result", "-", "-", "-"]
+
+[[log.kind]]
+id = 7
+name = "UPLOAD"
+args = ["cmd", "status", "card_writes", "-", "-"]
+
+[[log.kind]]
+id = 8
+name = "MENU"
+args = ["action", "arg", "-", "-", "-"]
+
+[[log.kind]]
+id = 9
+name = "HEALTH"
+args = ["flags_cpu", "dsp_avg_x10", "dsp_max_x10", "arena_free", "heap_free_kb"]
+
+[[log.kind]]
+id = 10
+name = "DSP_DIAG"
+args = ["count_chunk", "w0", "w1", "w2", "w3"]
+
+[[log.kind]]
+id = 11
+name = "DSP_STOPPED"
+args = ["heartbeat", "voice_beat", "crumb", "dispatches", "resumed"]
+
+[[log.kind]]
+id = 12
+name = "CRASH_FOUND"
+args = ["pc", "vector_format", "sr", "a7", "time"]
+
+[[log.kind]]
+id = 13
+name = "CARD_REFUSED"
+args = ["sector", "bytes", "reason", "card_state", "-"]
+
+[[log.kind]]
+id = 14
+name = "MOD_LOG"
+args = ["msg0", "msg1", "msg2", "msg3", "value"]
+
+[[log.kind]]
+id = 15
+name = "UI_FIRST"
+args = ["blocks", "safe", "loaded", "-", "-"]
+
+[[log.kind]]
+id = 16
+name = "STABLE"
+args = ["blocks", "floor", "-", "-", "-"]
+
+[[log.kind]]
+id = 17
+name = "DEBUG_SET"
+args = ["on", "-", "-", "-", "-"]
+
+[[log.kind]]
+id = 18
+name = "RAM_KEEP"
+args = ["kept", "generation", "-", "-", "-"]
+
+[[log.kind]]
+id = 19
+name = "CRASH_DETAIL"
+args = ["-", "-", "-", "-", "-"]
+
+[[log.kind]]
+id = 20
+name = "DSP_ABSENT"
+args = ["-", "-", "-", "-", "-"]
+
+[[log.kind]]
+id = 21
+name = "MOD_LIST"
+args = ["index", "tick", "name0", "name1", "name2"]
+
+[[log.kind]]
+id = 22
+name = "CRASH_MOD"
+args = ["module", "phase_stable", "name0", "name1", "name2"]
+
+[[log.kind]]
+id = 23
+name = "CRASH_REG"
+args = ["first", "r0", "r1", "r2", "r3"]
+
+[[log.kind]]
+id = 24
+name = "CRASH_STACK"
+args = ["first", "w0", "w1", "w2", "w3"]
+
+[[log.kind]]
+id = 25
+name = "CRASH_TAIL"
+args = ["a", "b", "c", "d", "e"]
+
+[[log.kind]]
+id = 26
+name = "MACHINE_CHANGE"
+args = ["track", "old_type", "new_type", "-", "-"]
+
+[[log.kind]]
+id = 27
+name = "MACHINE_FAULT"
+args = ["type_voice", "kind_faults", "p01", "p23", "p45"]
+
+[[log.kind]]
+id = 28
+name = "MACHINE_DISABLED"
+args = ["type", "disabled", "faults", "-", "-"]
+
+[[log.kind]]
+id = 29
+name = "TABLE_BAD"
+args = ["invariant", "module", "a", "b", "-"]
+
+# a run-time machine got its type number at the boot load (docs/design/module-sdk.md 11.5 D7); `sticky` 1: the number the card remembered; `rule` 0 lowest free, 1 the map
+[[log.kind]]
+id = 30
+name = "MACHINE_TYPE_ASSIGNED"
+args = ["hash", "type", "sticky", "rule", "-"]
+
+# the map of remembered numbers was full and an entry of a module that is not loaded in this boot was dropped (error event). The machines service also logs it, with `arg 3` (`why`),
+# when a number it holds for an absent module has no voice row and so reads as a gap row (the stock sound) instead of MISSING: 1 a real load took the row, 2 no voice row is free,
+# 3 the DSP did not take the write in 3 passes in a row, 4 the DSP loader stayed busy for 1800 passes in a row. The map's own event has `why` 0 (the argument is not set).
+[[log.kind]]
+id = 31
+name = "MACHINE_TYPE_EVICTED"
+args = ["hash", "type", "-", "-", "-"]
+
+# the settings record was read at the boot (`state` 0 none valid, 1 a copy loaded, 2 a copy is damaged and the other one was taken)
+[[log.kind]]
+id = 32
+name = "SETTINGS_LOAD"
+args = ["state", "copy", "seq", "used", "entries"]
+# state 4: the settings store is off (arg 3 holds the store's status: the older store reaches into the settings area, or its headers do not read)
+
+# the settings record was written to the copy that was not current (`result` 0 or a negative code)
+[[log.kind]]
+id = 33
+name = "SETTINGS_WRITE"
+args = ["copy", "seq", "used", "result", "-"]
+
+# an effect row's output failed the check (the DSP guard of core/fx); the event carries the source of the module that owns the row; `faults` counts all effect faults since the start
+[[log.kind]]
+id = 34
+name = "FX_FAULT"
+args = ["row", "faults", "-", "-", "-"]
+
+# the guard switched an effect row off until the next start (8 faults within 1500 blocks)
+[[log.kind]]
+id = 35
+name = "FX_DISABLED"
+args = ["row", "faults", "-", "-", "-"]
+
+# a fault record of the boot before was found (a CPU crash or a DSP stop) and kept as the settings key dk/fault; `step` is the module step, `at` the PC or the DSP site's last word
+[[log.kind]]
+id = 36
+name = "FAULT_FOUND"
+args = ["kind_site_stage", "id", "step", "at", "module"]
+
+# a sample load finished and its handle was seen first; `entry` is client << 8 | pool index, `result` 0 for a usable handle
+[[log.kind]]
+id = 37
+name = "POOL_LOAD"
+args = ["entry", "result", "frames", "base_l", "token"]
+
+# a track record went to the DSP; `entry` is client << 8 | track
+[[log.kind]]
+id = 38
+name = "POOL_PUBLISH"
+args = ["entry", "token", "frames", "base_l", "base_r"]
+
+# the pool backing reported that every handle is lost; `count` counts these calls since the start
+[[log.kind]]
+id = 39
+name = "POOL_LOST"
+args = ["count", "-", "-", "-", "-"]
+
+# a handle was dropped as invalid (`entry` is client << 8 | pool index, client 0xff in the periodic check); `reason` 1 token 0, 2 load check failed, 3 no frames, 4 periodic check failed (the check's result in the high 16 bits); the first 64 drops and then every 64th are logged
+[[log.kind]]
+id = 40
+name = "POOL_INVALID"
+args = ["entry", "reason", "token", "count", "-"]
+
+# the remote module's input reached the firmware decoder (debug level 3): key or turn, which control, and the delta the decoder accepted (a key: 1 down, 0 up)
+[[log.kind]]
+id = 41
+name = "INPUT_TAKEN"
+args = ["what", "control", "delta", "-", "-"]
+
+# a Sound parameter word of the selected track changed (debug level 3, logged by digikit/debug from a poll once per UI pass): the track, the mirror index of the word
+# (a position in the Sound array, not a parameter code), the old and the new s16 value. When the watch takes its snapshot (first pass after the project exists, a new selected track, a kit load) it logs one baseline event with index 0xffffffff and old and new 0: a turn after it is seen.
+# Only writes to that array show: p-lock, sound lock, LFO and MIDI CC take other paths (docs/findings/119-param-change-observer.md).
+[[log.kind]]
+id = 42
+name = "PARAM_CHANGE"
+args = ["track", "index", "old", "new", "-"]
+
+# a module of the boot selection did not load because a module it imports from is not in the image (right after its MOD_LOAD with result E_IMPORT, error level):
+# the selection index and the name of the missing module without the `core/` prefix (usb-bulk), 12 characters in three words. Also in DkrtBootInfo.needs.
+[[log.kind]]
+id = 43
+name = "MOD_NEEDS"
+args = ["index", "name0", "name1", "name2", "-"]
+
+# a module was committed (its builder calls checked and its rows written; info level, kept at boot): the selection index (0xffffffff: not a boot load),
+# `rows` = machine_rows | param_rows << 8 | page_rows << 16 (the rows the module's own declarations use: what `module:check` writes to `[uses]`), the RAM address and the byte
+# size of the module's committed record block (the `register` section format of docs/design/digikit-registry.md, header and records, big-endian; it stays in the module's
+# arena share while the module is loaded).
+[[log.kind]]
+id = 44
+name = "MODULE_COMMIT"
+args = ["index", "rows", "records_addr", "records_size", "name_hash"]
+
+# a machine of a module of api major 3 declared latched parameters (info level, once per such machine, right before its module's MODULE_COMMIT): the selection index
+# (0xffffffff: not a boot load), the machine's ordinal in the module and its latch mask (bit w: the machine's parameter word w, its w-th parameter, is latched at note-on).
+# The record block has no latched flag; `commit_records` reads the masks from these events.
+[[log.kind]]
+id = 45
+name = "MODULE_LATCH"
+args = ["index", "machine", "latched", "-", "-"]
+
+# one event of the DSP link queue (info level; an error is at warn level; none is kept in the small ring): `what` 1 submit (owner, id, kind | steps << 8, bytes), 2 start
+# (owner, id), 3 done (owner, id), 4 error (owner, id, link error code, step), 5 resend of a live word (slot, version, attempt), 6 live word taken (slot, version, window, word).
+# The owner is 0 loader, 1 tracks, 2 core, 0xff a live word (its id is 0x8000 | slot).
+[[log.kind]]
+id = 46
+name = "DSP_LINK"
+args = ["what", "a", "b", "c", "d"]
+
+# the firmware is ready for a host (info level, kept in the small ring; once per boot): logged by the first pass of the firmware's UI loop, which runs only after the boot intro
+# has ended, so the stock MidiRpc service answers from here on. A host waits on it instead of probing: `blocks` is the block counter of that pass.
+[[log.kind]]
+id = 47
+name = "FW_READY"
+args = ["blocks", "-", "-", "-", "-"]
+
+# the ColdFire mirror of the DSP stats window published a complete sweep (info level, not kept in the small ring; logged only while the counters run, once per sweep,
+# about every 50 blocks): `sweep` is the sweep number PROFILE_DSP reports, `generation` the clear generation (an 8-bit counter) the sweep belongs to, `blocks` the block count of the
+# sweep's header. The source is the module that owns the span channel (the debug module). A host waits on it instead of polling PROFILE_DSP.
+[[log.kind]]
+id = 48
+name = "DSP_SWEEP"
+args = ["sweep", "generation", "blocks", "-", "-"]
+
+# a SETUP request of the debug module was performed in the UI task (info level): the op (1 machine, 2 filter), the track, the requested type, the request's seq
+# (the reply of SETUP) and the status: 0; DK_E_RANGE a type no chooser offers; DK_E_STATE the firmware kept the old type (permit refused, settings mode skips the write,
+# read-back differs) or there is no project; DK_E_AGAIN the module was unloaded with the request queued (it never ran).
+[[log.kind]]
+id = 49
+name = "SETUP_DONE"
+args = ["op", "track", "type", "seq", "status"]
+
+# a shortcut was not enabled because an earlier module (the first owner keeps it) binds the same two logical keys (warn level): the module's record index + 1 of the disabled
+# shortcut, the record index + 1 of the owner that keeps the binding, the two logical keys (`dk_key`).
+[[log.kind]]
+id = 52
+name = "SHORTCUT_CLASH"
+args = ["module", "owner", "key0", "key1", "-"]
+
+# a shortcut was added disabled because a key of it has no panel code on this device (warn level; it never keeps its key pair from another module's binding): the module's record
+# index + 1 and the two logical keys (`dk_key`).
+[[log.kind]]
+id = 53
+name = "SHORTCUT_INACTIVE"
+args = ["module", "key0", "key1", "-", "-"]
+
+# core/ui, module screens (docs/plans/track-manager.md): a module's full-screen view or overlay was pushed on the firmware's view stack (after the release of the key
+# that asked for it, when a key callback did), and when it left the stack. `owner` is the module's core/ui handle (its record index + 1: what `dk_ui_open` returns;
+# a core module has no context, its handle is the token of `dk_ui_core_handle`), `flags` the DK_UI_VIEW_* flags of the desc (1: overlay), `slot` the pool slot.
+[[log.kind]]
+id = 54
+name = "VIEW_OPENED"
+args = ["owner", "flags", "slot", "-", "-"]
+
+[[log.kind]]
+id = 55
+name = "VIEW_CLOSED"
+args = ["owner", "slot", "-", "-", "-"]
+
+# the stock naming screen opened for a module by dk_ui_text_input was pushed (after the key release when a key callback asked), and its YES was pressed (`done` is about to be called):
+# `owner` as above, `max_len` the length of the desc.
+[[log.kind]]
+id = 56
+name = "TEXT_INPUT_OPENED"
+args = ["owner", "max_len", "-", "-", "-"]
+
+[[log.kind]]
+id = 57
+name = "TEXT_INPUT_DONE"
+args = ["owner", "-", "-", "-", "-"]
+
+# core/card-guard refused a request to the firmware's eMMC block write or erase (error level; the runtime raises it from its tick, at most one per wait of five seconds, for all refusals since the last event):
+# the sector and the length in sectors of the LAST refused request, its writer class and kind (class | kind << 8: class 0 stock, 1 runtime; kind 0 write, 1 erase) and the totals of
+# refused writes and refused erases since boot. Nothing is shown on the device screen (docs/plans/card-write-guard.md).
+[[log.kind]]
+id = 58
+name = "CARD_GUARD_REFUSED"
+args = ["sector", "sectors", "class_kind", "refused_writes", "refused_erases"]
+
+# the project service (docs/design/digikit-project.md section 6; info level, kept in the small ring). LOADED: the install of the data of the current project ended, also for a slot
+# without a file (bytes 0). SAVED: the write step of a `.dkp` ended (`result` 0 or the status of the step: DK_E_BUSY when it ended deferred, the store's code otherwise).
+# IGNORED: a file of the slot is not used (reason 1 CRC or format, 2 other device, 3 version, 4 save stamp; 5 the store refused the slot's listing or read, status in the third argument; 6 a stock save into the slot whose load failed was skipped; 7 a save was dropped: the firmware's listing had no record of the slot within 2 s). DEFERRED: once after 30 s of a busy store.
+[[log.kind]]
+id = 59
+name = "PROJECT_LOADED"
+args = ["slot", "bytes", "modules", "counter", "-"]
+
+[[log.kind]]
+id = 60
+name = "PROJECT_SAVED"
+args = ["slot", "bytes", "counter", "result", "-"]
+
+[[log.kind]]
+id = 61
+name = "PROJECT_IGNORED"
+args = ["slot", "reason", "status", "-", "-"]
+
+[[log.kind]]
+id = 62
+name = "PROJECT_DEFERRED"
+args = ["slot", "status", "seconds", "-", "-"]
+
+# the project service restores the module list of a project after the install of its data (docs/design/digikit-project.md section 3, "Module list and restore"): one event for each listed module that is not loaded.
+# `what`: 1 the live load was queued, 2 it ended well (`status` is the result of adding the module to the saved selection), 3 the module is not on the card (`status` 0), 4 the load was refused or
+# failed (`status` is the refusal). `index` is the place in the list and `id_hash` the FNV-1a of the module id (the `name_hash` of the SDK).
+[[log.kind]]
+id = 63
+name = "PROJECT_MODULE"
+args = ["slot", "what", "status", "index", "id_hash"]
+
+# The top input view sampled on consecutive UI passes by the opt-in debug observer.
+# A zero object and class mean an empty stack. Class is the firmware vtable, not a dialog's purpose.
+[[log.kind]]
+id = 64
+name = "VIEW_CHANGED"
+args = ["old_view", "view", "old_class", "class", "generation"]
+
+# Opt-in live kit parameter watch. key = track << 8 | word.
+[[log.kind]]
+id = 65
+name = "VALUE_CHANGED"
+args = ["scope", "key", "old", "new", "generation"]
+
+# A step of the package lifecycle (docs/INSTRUMENTATION.md "Lifecycle events"), sent only while a log sink listens and never kept in the small ring.
+# `op`: one number for each boot, load, unload or reload, grouping its events (counts up from 1 for each boot and each live job). `name_hash`: FNV-1a of the file name of the package without its extension.
+# `info` bytes, low to high: phase (0 begin, 1 end, 2 note: a point with no end), step (`Step` of runtime/core/lifecycle: 1 place, 2 link, 3 start, 4 install, 5 activate, 6 attach, 7 detach,
+# 8 deactivate, 9 restore, 10 export_state, 11 import_state, 12 stop, 13 free, 14 dsp_load, 15 can_stop, 16 unbind, 17 park_wait, 18 busy_retry, 32 to 37 the steps of a live job: check, quiesce,
+# unload, load, dsp, done), kind (0 module, 1 service), package (the record number, 0xff when there is none: a load before its file is placed, a park wait). `status`: the status the call answered (0 success), on an end event.
+# `detail`: for a park wait the place of the task that is not parked in the port file's list; on the check end and the done note of a refused live job `rule << 24 | package << 16 | arg` (runtime/core `refusal_detail.rs`: rule 1 need not met, 2 need at another version, 3 need cycle, 4 provider not startable, 5 pool short, 6 store busy, 7 admission refused, 8 boot only, 9 file refused, 10 needed service refused, 11 other, 12 dsp entries have no owner; `arg` the low 16 bits of the service or pool name hash, or a status); else 0. A begin without its end is a step that has not returned.
+[[log.kind]]
+id = 66
+name = "LIFECYCLE"
+args = ["op", "name_hash", "info", "status", "detail"]
+
+# The state a reload of a service handed to its next copy, or did not (docs/INSTRUMENTATION.md "Lifecycle events"; one event for each service of the reload that had bytes). `op`: the operation number of the
+# `LIFECYCLE` events of the same reload. `name_hash`: FNV-1a of the service's name. `outcome`: 0 the bytes went to the new copy, 1 dropped (the new copy has another name), 2 dropped (the
+# old layout is outside what the new copy accepts), 3 dropped (the new copy has no state part); a dropped copy got `import(None)` when it has the part. `version`: the layout of the old bytes.
+# `len`: their length in bytes.
+[[log.kind]]
+id = 67
+name = "STATE_CARRIED"
+args = ["op", "name_hash", "outcome", "version", "len"]
+
+# The firmware heap as the opt-in debug heap monitor samples it (`dk_debug_heap`), logged when a value changes. flags: bit 0 the walk stopped at its bound, bit 1 the free lists looked corrupt.
+[[log.kind]]
+id = 68
+name = "HEAP_CHANGED"
+args = ["flags", "free", "largest", "-", "-"]
+
+# the parameter rows an effect module's builder calls take (info level, once per module that declares an effect with a page, in the `DECLARE` pass of its commit, right before its
+# MODULE_COMMIT): the selection index (0xffffffff: not a boot load), the rows of its effects' knobs and MIX (`fx.param_rows`: the knobs of each page and one MIX row) and the rows of
+# the send knobs of the effects that may run on a send bus (`fx.send_rows`: one for each). The record block has no route flags; `module:check` reads these numbers from the events and
+# writes them to `[uses]`, so the header claims them and the ledger refuses a shortage before the load.
+[[log.kind]]
+id = 69
+name = "MODULE_FX_ROWS"
+args = ["index", "param_rows", "send_rows", "-", "-"]
+
+# The boot met a selection longer than it loads, or a tail file it could not use (info level for the first, error level for the second): `selected` the paths the record names (the head's and
+# the tail's), `loaded` how many of them this boot's rows take (`REC_CEIL`), `tail_status` OK or the code of the tail file's read (E_NOT_FOUND, E_FORMAT: the tail is not the one the head names).
+[[log.kind]]
+id = 70
+name = "SEL_LONG"
+args = ["selected", "loaded", "tail_status", "-", "-"]
+

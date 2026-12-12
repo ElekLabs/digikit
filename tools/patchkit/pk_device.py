@@ -17,6 +17,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from tools.patchkit import pk_sdk_decl
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -66,7 +68,7 @@ class Store:
     header_b: int  # store header copy B (absolute); the store's files end before it
     set_a: int = 0  # settings record copy A (absolute first sector); copy B follows `set_copy_sectors` sectors later
     set_b: int = 0
-    set_copy_sectors: int = 16  # sectors of one settings copy (sdk/sdk.toml [settings])
+    set_copy_sectors: int = 16  # sectors of one settings copy (sdk/decl [settings])
 
     @property
     def limit(self) -> int:
@@ -85,7 +87,7 @@ def store_of(short: str) -> Store:
     sel = s.get("selection_sectors", 2)
     settings = s.get(
         "settings_sectors", 32
-    )  # two copies of sdk/sdk.toml [settings] sectors, before the selection record
+    )  # two copies of sdk/decl [settings] sectors, before the selection record
     set_a = end - sel - settings
     return Store(
         first,
@@ -116,15 +118,15 @@ class Limits:
 
 @cache
 def contract_max() -> dict[str, int]:
-    """`[limits.max]` of `sdk/sdk.toml`: the contract maxima the device limits may not pass."""
-    m = tomllib.loads((ROOT / "sdk" / "sdk.toml").read_text())["limits"]["max"]
+    """`[limits.max]` of `sdk/decl/limits.toml`: the contract maxima the device limits may not pass."""
+    m = pk_sdk_decl.read(ROOT, "limits.toml")["limits"]["max"]
     return dict(m)
 
 
 @cache
 def format_limits() -> dict[str, int]:
-    """`[limits.format]` of `sdk/sdk.toml`: the format limits every tool and the runtime share (the card selection record's `sel_v1_paths`, the old MODULES form's `service_record_base`)."""
-    m = tomllib.loads((ROOT / "sdk" / "sdk.toml").read_text())["limits"]["format"]
+    """`[limits.format]` of `sdk/decl/limits.toml`: the format limits every tool and the runtime share (the card selection record's `sel_v1_paths`, the old MODULES form's `service_record_base`)."""
+    m = pk_sdk_decl.read(ROOT, "limits.toml")["limits"]["format"]
     return dict(m)
 
 
