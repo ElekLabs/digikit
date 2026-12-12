@@ -33,6 +33,8 @@ const PEER = { voiceTypes: 0x1f4, starts: 0x1f8 } as const;
 /** The note a trig key plays is the middle C of the machine contract's pitch word. */
 const MIDI = 60;
 const NOTE_MS = 450;
+/** The stock drive at record level 0x7f00, dB re the fundamental, with the +-band of the pin (finding 197 "Stock drive"). */
+const STOCK_DRIVE = { h3: -17.2, h5: -29.2, band: 2 } as const;
 
 interface Note {
   hz: number;
@@ -47,6 +49,8 @@ interface Note {
 for (const device of selected) {
   const profile = deviceProfile(device);
   const peer = profile.capabilities.dsp === 'peer';
+  // `stock_drive = "stock"`: the peer's stock gain stage saturates every voice; the harmonic expectation follows the capability, never the device id.
+  const stockDrive = profile.capabilities.stock_drive === 'stock';
   describe(`Voice path of ${fixture} on ${device}`, () => {
     const handle = runtimeRig(device, `voice path ${device}`, {
       lifecycle: 'fresh',
@@ -58,6 +62,7 @@ for (const device of selected) {
     const file = { name: moduleStorePath(device, fixture), artifact: moduleArtifact(device, fixture) };
     let events: RuntimeEvents;
     let stock: Note;
+    let fixtureNote: Note | undefined;
     let type: number | undefined;
     let setup: ReturnType<typeof trackSetup> | undefined;
     let stockTrack = 2;
@@ -181,6 +186,7 @@ for (const device of selected) {
 
     test('a trig on the fixture machine plays a sine at the note pitch and the fixed level', async () => {
       const note = await playNote('fixture', 1);
+      fixtureNote = note;
       const text = JSON.stringify(note);
       if (peer) expect(note.starts, `the peer host started the voice (the emulator can count a double start, finding 170) ${text}`).toBeGreaterThanOrEqual(1);
       expect(note.hz, `a periodic signal is captured ${text}`).toBeGreaterThan(20);
@@ -199,8 +205,25 @@ for (const device of selected) {
       expect(Math.abs(cents), `pitch within 5 cents of midi ${MIDI};${tuneText} ${text}`).toBeLessThan(5);
       expect(note.peakDb, `level; ${text}`).toBeGreaterThan(-40);
       expect(note.peakDb, `level; ${text}`).toBeLessThan(0);
-      // a sine: every harmonic far below the fundamental
-      expect(Math.max(...note.harmonicsDb), `harmonics; ${text}`).toBeLessThan(-30);
+      if (!stockDrive) {
+        // a sine: every harmonic far below the fundamental
+        expect(Math.max(...note.harmonicsDb), `harmonics; ${text}`).toBeLessThan(-30);
+      }
+    });
+
+    // Reason (Em's decision): digikit voices keep the device's stock drive; overriding it is a follow-up (finding 197 "Stock drive"). Only the capability
+    // `stock_drive` selects this case. The stock gain stage is a soft saturator, so the record level 0x7f00 the host writes gives the sine odd harmonics.
+    // Band: one fresh run measured h2..h6 = -61.9, -17.2, -70.9, -29.2, -77.1 dB re the fundamental (peak -18.5 dBFS); the pin is that value +-2 dB. The even harmonics (h2, h4, h6) stay below -30.
+    test.runIf(stockDrive)('the stock drive colours the fixture sine with odd harmonics at the host record level 0x7f00', async () => {
+      const note = fixtureNote;
+      if (!note) throw new Error('the fixture note was not captured');
+      const text = JSON.stringify(note);
+      const [h2, h3, h4, h5, h6] = note.harmonicsDb as [number, number, number, number, number];
+      expect(h3, `h3 re the fundamental; ${text}`).toBeGreaterThan(STOCK_DRIVE.h3 - STOCK_DRIVE.band);
+      expect(h3, `h3 re the fundamental; ${text}`).toBeLessThan(STOCK_DRIVE.h3 + STOCK_DRIVE.band);
+      expect(h5, `h5 re the fundamental; ${text}`).toBeGreaterThan(STOCK_DRIVE.h5 - STOCK_DRIVE.band);
+      expect(h5, `h5 re the fundamental; ${text}`).toBeLessThan(STOCK_DRIVE.h5 + STOCK_DRIVE.band);
+      expect(Math.max(h2, h4, h6), `even harmonics; ${text}`).toBeLessThan(-30);
     });
 
     test('a stock machine on another track plays as before with the fixture loaded and after it is unloaded', async () => {
