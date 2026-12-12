@@ -7,7 +7,7 @@ describe('estimate', () => {
     expect(medians([...runs, { id: 'a:t', status: 'failure', ms: 999 }])).toEqual({ 'a:t': 20 });
   });
   it('schedules longest first on the slots', () => {
-    expect(wallClock([60, 30, 30, 20], 2)).toBe(70);
+    expect(wallClock([60, 30, 30, 20], 2)).toBe(80);
     expect(wallClock([], 4)).toBe(0);
   });
   it('lists tasks without history as unknown', () => {
