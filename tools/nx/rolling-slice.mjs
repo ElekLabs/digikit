@@ -1,5 +1,5 @@
 // The rolling slice of the full tier (docs/TESTING.md "Rolling slice"; decision 13 of docs/plans/one-to-one-declarations.md): every
-// normal gate also runs `fullSlice` (config/gate.json, 0: off) device halves of the whole tier, so catch-up by intersection and the
+// normal gate also runs `fullSlice` (config/gate.json, 0: off) device halves of the whole tier, so catch-up and the
 // narrow selections leave no half unrun for long. The halves sit in a ring sorted by the sha1 of their id (`project:target`, which holds the
 // test's stem, not its path: a moved file keeps its place); the gate's position is the number of first-parent commits up to the merge base,
 // so successive merges take successive windows and the ring is covered in total/fullSlice merges.
