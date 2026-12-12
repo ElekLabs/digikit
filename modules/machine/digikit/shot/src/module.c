@@ -52,6 +52,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_page *knobs = dk_machine_add_page(m, "SHOT", "SHT");
     dk_param *smp = dk_machine_page_add_param(knobs, "Sample", "SMP", SHOT_D_SMP);
     dk_machine_param_set_range(smp, 0, 15);
+    dk_machine_param_set_glyph(smp, &dk_glyph_play_sample);
     dk_machine_param_set_latched(smp);
     dk_machine_param_on_click(smp, shot_smp_click, 0);
     dk_param *start = dk_machine_page_add_param(knobs, "Start", "START", SHOT_D_START);
