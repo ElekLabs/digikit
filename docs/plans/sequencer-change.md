@@ -140,7 +140,7 @@ int dk_sequencer_shape_publish(dk_sequencer_t *seq);
 
 ### 8.1 On the device
 
-The firmware draws the trigs that are programmed, so on the stock sequencer page a filled track shows all its trig keys lit while the generator plays only some. The playhead moves as usual. The module therefore has its **own page**, as track-solo has its controls: for each driven track, the current pass's mask as a step row, the generator and its parameters, and density on a knob. A shortcut opens it, through the shortcuts service. Drawing on the trig LEDs means hooking the firmware's LED refresh: later, unscoped. **[O]** whether the firmware lights a trig key for a trig that actually played; if it does, a rested step may already look different (checked in the firmware read of step 1).
+The firmware draws the trigs that are programmed, so on the stock sequencer page a filled track shows all its trig keys lit while the generator plays only some. The playhead moves as usual. The module therefore has its **own page**, as track-solo has its controls: for each driven track, the current pass's mask as a step row, the generator and its parameters, and density on a knob. A shortcut opens it, through the shortcuts service. Drawing on the trig LEDs means hooking the firmware's LED refresh: later, unscoped. The trig LEDs are not tied to playback on DT2 1.17 **[D]** (decompile read, 2026-12-12): the grid refresh (`PatternGridView::vfunc_18`, 0x4006fc6e) lights the programmed trig bits (via 0x400542ca) and the playhead step (0x400f5600) and reads no played-this-tick state, so a rested step looks like any other trig. Showing rested steps would mean hooking the per-key setter call near the end of that loop (about 0x40070384, exact site **[O]**) to pass another colour for steps the mask rests: roughly 30 to 60 bytes of ColdFire plus a mask read. DN2 and Syntakt are **[O]**.
 
 ### 8.2 In the workbench
 
@@ -204,7 +204,7 @@ Decided 2026-12-12:
 
 Open (**[O]**):
 
-- Whether the firmware lights a trig key for a trig that actually played (section 8.1).
+- The LED colour hook for rested steps: its exact site on DT2, and the refresh path on DN2 and Syntakt (section 8.1).
 - The service's memory budget for M2's shape banks (sets `shape_tracks`); M1's masks need about 640 bytes.
 - Syntakt's event layout, and so whether Syntakt edits are possible.
 - Nudge (micro-timing) through the out_time pointer: whether it is in scope, and its site.
