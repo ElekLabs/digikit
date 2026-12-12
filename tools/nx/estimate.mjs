@@ -15,7 +15,7 @@ export const medians = (runs) => {
 
 /** Wall clock in ms of `durations` started longest first on `slots` slots (a greedy schedule). */
 export const wallClock = (durations, slots) => {
-  const free = new Array(Math.max(1, slots)).fill(0);
+  const free = Array.from({ length: Math.max(1, slots) }, () => 0);
   for (const d of [...durations].sort((a, b) => b - a)) {
     const i = free.indexOf(Math.min(...free));
     free[i] += d;

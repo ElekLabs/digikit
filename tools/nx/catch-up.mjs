@@ -4,6 +4,7 @@
 // and reruns the others. No selection rule is involved. Pure: no git, no Nx.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { FILE } from './selection-record.mjs';
 
 /**
@@ -46,7 +47,7 @@ const TASK_LINE = /^>\s+nx run (\S+?)(?:\s+\[(local|remote) cache\])?(?:\s+\[.*\
 export const cacheStatus = (output, ids) => {
   const hit = new Set();
   for (const line of output.split('\n')) {
-    const m = TASK_LINE.exec(line.replace(/\u001b\[[0-9;]*m/g, '').trim());
+    const m = TASK_LINE.exec(stripVTControlCharacters(line).trim());
     if (m?.[2]) hit.add(m[1]);
   }
   return Object.fromEntries(ids.map((id) => [id, hit.has(id) ? 'hit' : 'rerun']));
