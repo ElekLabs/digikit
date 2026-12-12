@@ -6,6 +6,7 @@
 //! written by hand in `cpu.rs`.
 
 pub mod cpu;
+mod coverage;
 pub mod decode;
 pub mod fused;
 #[rustfmt::skip]

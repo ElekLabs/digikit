@@ -37,3 +37,37 @@ impl Controller {
         Ok(json!({"probes": count}))
     }
 }
+
+impl Controller {
+    /// `coverage.start {ranges: [[lo, hi], ...]}`: record which ColdFire instructions run in the `[lo, hi)` ranges from now on
+    /// (integers; hits from an earlier start are dropped). Restart with the same ranges for the next test.
+    pub(super) fn rpc_coverage_start(&mut self, p: &Params) -> RpcResult {
+        let list = p
+            .get("ranges")
+            .and_then(Value::as_array)
+            .ok_or_else(|| RpcError::bad_params("coverage.start: ranges must be an array"))?;
+        let mut ranges = Vec::new();
+        for r in list {
+            let pair = r.as_array().filter(|a| a.len() == 2);
+            let bound = |i: usize| {
+                pair.and_then(|a| a[i].as_u64())
+                    .and_then(|v| u32::try_from(v).ok())
+            };
+            match (bound(0), bound(1)) {
+                (Some(lo), Some(hi)) => ranges.push((lo, hi)),
+                _ => {
+                    return Err(RpcError::bad_params(
+                        "coverage.start: each range is [lo, hi] with u32 integers",
+                    ));
+                }
+            }
+        }
+        self.engine.coverage_start(&ranges)?;
+        Ok(json!({"ranges": ranges.len()}))
+    }
+
+    /// `coverage.dump`: `{hits: [addr, ...]}`, the start addresses of the instructions run in the ranges since `coverage.start`, ascending.
+    pub(super) fn rpc_coverage_dump(&mut self) -> RpcResult {
+        Ok(json!({"hits": self.engine.coverage_hits()?}))
+    }
+}

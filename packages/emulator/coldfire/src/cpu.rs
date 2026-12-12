@@ -410,6 +410,8 @@ pub struct Cpu {
     /// empty -- so `DecodeCache` compares equal to any other; it is cloned
     /// with the rest (no caller clones a `Cpu` mid-run today).
     decode_cache: DecodeCache,
+    /// Guest coverage recording (`coverage`); off unless `coverage_start` ran. Not architectural state.
+    coverage: crate::coverage::Coverage,
     /// Perf step 3's deferred N/Z/V; see `PendingNzv`'s doc comment. Not
     /// architectural state, same reasoning as `decode_cache`: always
     /// `PendingNzv::None` immediately after `resolve_nzv`, and any code
@@ -501,6 +503,7 @@ impl Cpu {
             last_exception: None,
             last_unimplemented: None,
             decode_cache: DecodeCache::default(),
+            coverage: Default::default(),
             pending_nzv: PendingNzv::None,
             native: native::NativeState::default(),
         }
@@ -651,6 +654,25 @@ impl Cpu {
         }
     }
 
+    /// Record which instructions run inside the `[lo, hi)` ranges from now on (`coverage`). Their cached decodes are evicted first, so an
+    /// instruction that runs again is decoded again and noted. Restarts the recording when already on.
+    pub fn coverage_start(&mut self, ranges: &[(u32, u32)]) {
+        self.coverage.start(ranges);
+        for &(lo, hi) in self.coverage.ranges().to_vec().iter() {
+            self.invalidate_external_write(lo, (hi - lo) as usize);
+        }
+    }
+
+    /// Stop recording; the hits stay readable until the next start.
+    pub fn coverage_stop(&mut self) {
+        self.coverage.stop();
+    }
+
+    /// The start addresses of the instructions executed in the ranges since `coverage_start`, ascending.
+    pub fn coverage_hits(&self) -> Vec<u32> {
+        self.coverage.hits()
+    }
+
     /// Fetch and decode at PC. A word that cannot be fetched is replaced by 0
     /// and faults only if the instruction turns out to need it.
     fn fetch(&mut self, bus: &mut impl Bus) -> Result<Option<Insn>, BusError> {
@@ -678,6 +700,9 @@ impl Cpu {
     fn fetch_miss(&mut self, bus: &mut impl Bus, pc: u32) -> Result<Insn, Result<(), Stop>> {
         match self.fetch(bus) {
             Ok(Some(i)) => {
+                if self.coverage.active() {
+                    self.coverage.record(pc);
+                }
                 self.decode_cache.insert(pc, i);
                 Ok(i)
             }

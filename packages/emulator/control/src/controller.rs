@@ -278,6 +278,13 @@ impl Controller {
                 .clear_guards()
                 .map(|()| Some(json!({"cleared": true})))
                 .map_err(Into::into),
+            "coverage.start" => self.rpc_coverage_start(&p).map(Some),
+            "coverage.dump" => self.rpc_coverage_dump().map(Some),
+            "coverage.stop" => self
+                .engine
+                .coverage_stop()
+                .map(|()| Some(json!({"stopped": true})))
+                .map_err(Into::into),
             "card.overlay" => self.rpc_card_overlay(&p).map(Some),
             "midi.in" | "midi.usb.in" => self.rpc_midi_in(method, &p).map(Some),
             "midi.out" | "midi.usb.out" => self.rpc_midi_out(method, &p).map(Some),
