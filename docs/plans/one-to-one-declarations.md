@@ -356,6 +356,49 @@ select broadly after steps 1 to 3.
 - **Not done:** plain `nx affected` over the device targets (a resident-core change runs nearly every half); subject edges in the Nx
   graph (transitive, so over-selecting); a per-commit key ledger (no measured need).
 
+### Step 8. Narrower catch-ups and a runtime contract boundary (proposal, 2026-12-12; for Em)
+
+- **Problem (#1069, 2026-12-11/12).** One feature PR (the site relay, sequencer and shortcuts services, track-solo) spent about
+  15 hours of device runs, mostly re-proving what was already proven:
+  - `test:all --wide`;
+  - a subset (110 ok);
+  - a wide delta (90 ok, 2 h);
+  - the `--base origin/main` catch-up (371 ok, then 98 disk-refused halves rerun, about 6 h plus 3 h);
+  - a delta for main up to #1087 (about 3 h).
+  
+  Two causes:
+  - #1069 changes the runtime core, and every device test boots the runtime, so a runtime change selects almost every device half.
+    Runtime-core changes are the top row of the cascade ranking: 37 changes in 12 days, about 45 halves each.
+  - After a PR merges main, its catch-up selects every target that main's delta reaches, the union, although each of main's PRs was
+    gated on its own. SHARC core and PGO changes (#1085, #1087) and key-only changes (#1092) re-key nearly every half, so the
+    catch-up is wide again.
+- **8a, catch-up by intersection (a selection rule, part of 7b).** After merging main, a PR's catch-up selects the targets reached by
+  both its own diff and main's delta since its gated base. A key-only change, whose rebuilt output has equal bytes, reaches no target.
+  `test-subset` already computes both sets. This replaces the "catch-up when main has moved far" rule in docs/TESTING.md.
+  Owner: digitakt2-31, in 7b.
+- **8b, a runtime contract boundary (a selection rule, not a key change).**
+  - Keys stay on the runtime's real bytes. If device-test keys followed a contract fingerprint instead, a runtime behaviour change
+    that kept the fingerprint would leave every consumer's cached pass valid. The full tier on main would then replay those passes
+    from cache, and the backstop would be gone.
+  - The gate narrows instead:
+    - the runtime's own area and subject tests always run (the owners in `tools/nx/runtime-areas.json`);
+    - consumer halves (modules, services) reached only through the runtime's bytes are dropped from the gate unless the runtime
+      contract fingerprint changed;
+    - the full tier on main, where those consumers' keys did change and so are not cached, catches the rest.
+  - The contract fingerprint is the service and module ABI the build already generates: the SVC ABI fingerprint, DlogFns and
+    `RESIDENT_MAJOR.MINOR`, and the boot summary format.
+  - The contract's behaviour is proven at host and assembly level: boot-effects goldens, module-call rules, and the contract suites of
+    step 4.
+  - This extends step 4's rule (a service-ABI change runs the services' contract suite, not every fx and machine test) from the
+    services to the whole runtime. Owner: digitakt2-31, as the runtime step of the contract-surface work.
+- **Payoff:** most of the 15 hours on PRs like #1069; 8a also on every PR that catches up with a busy main.
+- **Confidence:** high for 8a. Moderate for 8b until the runtime contract tests exist.
+- **Risks:**
+  - 8a: an interaction between two PRs where neither diff alone reaches the test. 8b: a runtime change outside the contract (timing,
+    memory layout) passes a PR's gate.
+  - Both are caught by the full tier on main and recorded in the known-red list. 8b keeps the smoke set per PR.
+- **Order:** 8a with 7b. 8b after step 4's contract suites, and after the runtime's contract tests cover module calls and boot effects.
+
 ## 6. Order, dependencies and expected effect
 
 ```text
@@ -420,3 +463,6 @@ In-flight interactions:
    no reviewer beyond their hand-written readers.
 10. B3 and 5b are held until Em's other sessions settle (released after #1060 and #1069 merge); the static 7b selection fixes come
     first.
+
+11. Open (proposal, 2026-12-12): step 8a, catch-up by intersection.
+12. Open (proposal, 2026-12-12): step 8b, the runtime contract boundary as a selection rule, keys unchanged.
