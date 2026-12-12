@@ -83,9 +83,7 @@ for (const device of DEVICES) {
 
       test(
         audio
-          ? removalPcm
-            ? 'stock audio is unchanged by writes to the free kit indices and after the effect is removed'
-            : 'stock audio is unchanged by writes to the free kit indices'
+          ? 'stock audio is unchanged by writes to the free kit indices'
           : 'preserves stock pixels/audio, maps page knobs, and removes the effect through SELECT/restart',
         async () => {
         const { fixture, plan, profile, artifacts, slots } = context;
