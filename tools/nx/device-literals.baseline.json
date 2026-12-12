@@ -1079,7 +1079,7 @@
   "tools/emulator/led_map.py": 4,
   "tools/emulator/live_audio.py": 3,
   "tools/emulator/native_emu.py": 34,
-  "tools/emulator/native_pgo.py": 312,
+  "tools/emulator/native_pgo.py": 313,
   "tools/emulator/native_target.py": 3,
   "tools/emulator/os_upgrade_rig.py": 11,
   "tools/emulator/panel_sweep.py": 1,
