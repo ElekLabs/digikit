@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Space {
-    /// MAIN's image (every anchor of a port that does not say otherwise).
+    /// The image the anchor's cpu names: MAIN's ColdFire image, or the DSP stream for a SHARC anchor (every anchor of a port that does not say otherwise).
     #[default]
     Main,
-    /// The peer CPU's program, loaded at `[container] cf2_base` of the device file. Read-only: no patch op, hook or write may name such an anchor.
+    /// The peer ColdFire program section, loaded at `[container] cf2_base` of the device file. Read-only: no patch op, hook or write may name such an anchor.
     Peer,
 }
 
