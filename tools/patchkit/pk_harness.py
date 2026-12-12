@@ -491,8 +491,8 @@ def prune_patched_cache(
             max_bytes,
             grace_s=grace_s,
             now=now,
-            dirs_only=True,
             apparent=True,  # the entries' file sizes, as before the move onto size_cap
+            flat=True,  # one level, stat, no own size, dot entries: as before the move
         )
     )
 

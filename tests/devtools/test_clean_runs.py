@@ -47,7 +47,7 @@ def test_symlink_out_of_temp_is_refused(tmp_path):
 
 def test_main_dry_run_keeps_and_yes_deletes(tmp_path, monkeypatch, capsys):
     old = make(tmp_path, "digi-session-a", 30)
-    monkeypatch.setattr(clean_runs, "list_procs", lambda: [])
+    monkeypatch.setattr(clean_runs, "list_procs", lambda: ([], None))
     assert clean_runs.main(["--root", str(tmp_path)]) == 0
     assert old.exists() and "would remove" in capsys.readouterr().out
     assert clean_runs.main(["--root", str(tmp_path), "--yes"]) == 0
@@ -123,3 +123,73 @@ def test_uses_resolves_symlinked_paths(tmp_path):
     procs = [Proc(7, 1, 10, f"/venv/bin/python run.py {via_lane}")]
     assert clean_runs.in_use(real, procs)
     assert not clean_runs.in_use(other, procs)
+
+
+def test_relative_arg_resolves_against_the_process_cwd(tmp_path, monkeypatch):
+    real_out = tmp_path / "real-out"
+    run = real_out / "runs" / "patchkit" / "run-devreload-x"
+    run.mkdir(parents=True)
+    other = real_out / "runs" / "patchkit" / "run-devreload-y"
+    other.mkdir()
+    lane = tmp_path / "lane"
+    lane.mkdir()
+    (lane / "out").symlink_to(real_out, target_is_directory=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    args = "node x.js --dir=out/runs/patchkit/run-devreload-x"
+    assert clean_runs.uses(run, args, str(lane))
+    assert not clean_runs.uses(other, args, str(lane))
+    # unknown cwd: a relative token naming the entry counts (fail safe)
+    assert clean_runs.uses(run, args, "")
+    assert not clean_runs.uses(other, args, "")
+
+
+def test_relevant_executables_by_basename():
+    for args in (
+        "/usr/local/bin/node a.js",
+        "/Library/Frameworks/Python.framework/Resources/Python.app/Contents/MacOS/Python x",
+        "python3.12 -m x",
+        "/x/digi-emud --run-dir y",
+        "/x/coupled-run a",
+        "/x/NODE",
+    ):
+        assert clean_runs._is_relevant(args), args
+    for args in ("vim node.txt", "/bin/zsh -c python", "cat /x/python/file", ""):
+        assert not clean_runs._is_relevant(args), args
+
+
+def test_evidence_problem_decides_refusal():
+    me = Proc(5, 1, 1, "python -m tools.devtools.clean_runs")
+    assert clean_runs.evidence_problem([], True, own_pid=5)
+    assert clean_runs.evidence_problem([Proc(9, 1, 1, "/bin/zsh")], True, own_pid=5)
+    assert clean_runs.evidence_problem([me], False, own_pid=5)
+    assert clean_runs.evidence_problem([me], True, own_pid=5) is None
+
+
+def test_yes_refuses_without_process_evidence(tmp_path, monkeypatch, capsys):
+    old = make(tmp_path, "digi-session-a", 30)
+    monkeypatch.setattr(clean_runs, "list_procs", lambda: ([], "ps failed"))
+    assert clean_runs.main(["--root", str(tmp_path), "--yes"]) == 2
+    assert old.exists() and "refusing" in capsys.readouterr().err
+    assert clean_runs.main(["--root", str(tmp_path)]) == 0  # a dry run still lists
+    assert old.exists()
+
+
+def test_tree_bytes_counts_nested_dirs_files_and_links(tmp_path):
+    tree = tmp_path / "t"
+    (tree / "a" / "b").mkdir(parents=True)
+    (tree / "a" / "b" / "f").write_bytes(b"x" * 100_000)
+    (tree / "g").write_bytes(b"y" * 50_000)
+    (tree / "link").symlink_to(tmp_path)  # not followed
+    want = (
+        sum(
+            os.lstat(os.path.join(d, n)).st_blocks * 512
+            for d, dirs, files in os.walk(tree)
+            for n in dirs + files
+        )
+        + os.lstat(tree).st_blocks * 512
+    )
+    got = clean_runs.tree_bytes(tree)
+    assert got == want
+    assert got >= 150_000

@@ -77,3 +77,18 @@ def test_malformed_cap_warns_and_uses_default(monkeypatch, capsys):
     assert "X_CAP" in capsys.readouterr().err
     monkeypatch.setenv("X_CAP", "0")
     assert size_cap.cap_bytes("X_CAP", 8) == 0
+
+
+def test_flat_scan_sizes_one_level_and_lists_dot_entries(tmp_path):
+    d = tmp_path / ".hidden"
+    (d / "sub").mkdir(parents=True)
+    (d / "f").write_bytes(b"x" * 10)
+    (d / "sub" / "deep").write_bytes(b"y" * 1000)  # below the first level: not counted
+    (tmp_path / "file").write_bytes(b"z")  # not a directory: not an entry
+    got = size_cap.scan(tmp_path, flat=True, apparent=True)
+    assert [(e.path.name, e.size) for e in got] == [
+        (".hidden", 10 + (d / "sub").stat().st_size)
+    ]
+    assert (
+        size_cap.scan(tmp_path, apparent=True) != got
+    )  # the default skips dot entries

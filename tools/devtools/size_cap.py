@@ -44,18 +44,34 @@ def _size(st: os.stat_result, apparent: bool) -> int:
 
 
 def scan(
-    store: Path, pattern: str = "*", dirs_only: bool = False, apparent: bool = False
+    store: Path,
+    pattern: str = "*",
+    dirs_only: bool = False,
+    apparent: bool = False,
+    flat: bool = False,
 ) -> list[Entry]:
-    """The entries directly under STORE that match PATTERN; those that vanish while scanned are left out."""
+    """The entries directly under STORE that match PATTERN; those that vanish while scanned are left out. With
+    FLAT an entry's size and mtime come from its direct children only (stat, links followed; the directory's own
+    size is not counted), and names starting with a dot are listed too."""
     try:
         children = list(store.glob(pattern))
     except OSError:
         return []
     found: list[Entry] = []
     for child in children:
-        if child.name.startswith("."):
+        if child.name.startswith(".") and not flat:
             continue  # a temporary another process is writing
         try:
+            if flat:
+                if not child.is_dir():
+                    continue
+                mtime, size = child.stat().st_mtime, 0
+                for f in child.iterdir():
+                    st = f.stat()
+                    mtime = max(mtime, st.st_mtime)
+                    size += _size(st, apparent)
+                found.append(Entry(child, mtime, size))
+                continue
             if dirs_only and (child.is_symlink() or not child.is_dir()):
                 continue
             st = child.lstat()
@@ -105,10 +121,11 @@ def evict(
     pattern: str = "*",
     dirs_only: bool = False,
     apparent: bool = False,
+    flat: bool = False,
 ) -> list[Entry]:
     """Remove the victims of STORE (nothing when DRY_RUN); returns them."""
     chosen = victims(
-        scan(store, pattern, dirs_only, apparent), max_bytes, grace_s, keep, now
+        scan(store, pattern, dirs_only, apparent, flat), max_bytes, grace_s, keep, now
     )
     if not dry_run:
         for e in chosen:

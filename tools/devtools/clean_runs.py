@@ -54,20 +54,29 @@ def _etime_seconds(text: str) -> int:
     return (int(days or 0) * 24 + h) * 3600 + m * 60 + s
 
 
+RELEVANT = re.compile(
+    r"^(node|python[\d.]*|digi-[\w.-]+|coupled-run|patchkit|digikit[\w-]*)$",
+    re.IGNORECASE,
+)
+
+
 def _is_relevant(args: str) -> bool:
-    return (
-        "digi-emud" in args
-        or re.search(r"(^|/)(node|python[\d.]*)(\s|$)", args) is not None
-    )
+    """A process that can hold paths under out/: node, python, the emulator hosts (digi-emud, digi-coupled,
+    digi-control, coupled-run), the patchkit binary and the app, matched on the executable's basename."""
+    first = args.split(None, 1)[0] if args.strip() else ""
+    return RELEVANT.match(os.path.basename(first)) is not None
 
 
-def list_procs() -> list[Proc]:
-    out = subprocess.run(
-        ["ps", "-axo", "pid=,ppid=,etime=,args="],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+def _run(cmd: list[str]) -> str | None:
+    """Stdout of CMD, or None when it cannot run, fails or prints nothing."""
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 and done.stdout.strip() else None
+
+
+def parse_ps(out: str) -> list[Proc]:
     procs: list[Proc] = []
     for line in out.splitlines():
         fields = line.split(None, 3)
@@ -81,31 +90,51 @@ def list_procs() -> list[Proc]:
             )
         except ValueError:
             continue
-    relevant = [p for p in procs if _is_relevant(p.args)]
-    cwds = _cwds([p.pid for p in relevant])
-    return [Proc(p.pid, p.ppid, p.age_s, p.args, cwds.get(p.pid, "")) for p in procs]
+    return procs
 
 
-def _cwds(pids: list[int]) -> dict[int, str]:
-    if not pids:
-        return {}
-    try:
-        out = subprocess.run(
-            ["lsof", "-a", "-d", "cwd", "-Fpn", "-p", ",".join(map(str, pids))],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout
-    except OSError:
-        return {}
+def parse_lsof(out: str) -> dict[int, str]:
     cwds: dict[int, str] = {}
     pid = 0
     for line in out.splitlines():
-        if line.startswith("p"):
+        if line.startswith("p") and line[1:].isdigit():
             pid = int(line[1:])
         elif line.startswith("n") and pid:
             cwds[pid] = line[1:]
     return cwds
+
+
+def evidence_problem(
+    procs: list[Proc], cwds_ok: bool, own_pid: int | None = None
+) -> str | None:
+    """Why the process list cannot prove that nothing uses a directory, or None. A list without this very process
+    (a python process) or without any relevant process is not a real listing, and a failed working-directory lookup
+    leaves relative arguments unresolved."""
+    own_pid = os.getpid() if own_pid is None else own_pid
+    if not procs:
+        return "ps returned no processes"
+    if not any(p.pid == own_pid for p in procs) and not any(
+        _is_relevant(p.args) for p in procs
+    ):
+        return "ps listed no node, python or emulator process (not even this one)"
+    if not cwds_ok:
+        return "lsof could not read the working directories"
+    return None
+
+
+def list_procs() -> tuple[list[Proc], str | None]:
+    """The processes with their working directories, and the problem that makes the list incomplete, if any."""
+    out = _run(["ps", "-axo", "pid=,ppid=,etime=,args="])
+    if out is None:
+        return [], "ps failed or printed nothing"
+    procs = parse_ps(out)
+    relevant = [p.pid for p in procs if _is_relevant(p.args)]
+    cwd_out = _run(
+        ["lsof", "-a", "-d", "cwd", "-Fpn", "-p", ",".join(map(str, relevant))]
+    )
+    cwds = parse_lsof(cwd_out) if cwd_out else {}
+    procs = [Proc(p.pid, p.ppid, p.age_s, p.args, cwds.get(p.pid, "")) for p in procs]
+    return procs, evidence_problem(procs, cwd_out is not None)
 
 
 def _within(candidate: str, entry: str) -> bool:
@@ -114,15 +143,31 @@ def _within(candidate: str, entry: str) -> bool:
     return real == entry or real.startswith(entry + os.sep)
 
 
+def _names_entry(token: str, entry: Path) -> bool:
+    """Fail-safe match of a relative TOKEN of a process with an unknown working directory: it ends in the entry's
+    name or in a path suffix of the entry."""
+    parts = [x for x in token.split(os.sep) if x not in ("", ".")]
+    return bool(parts) and parts[-1] == entry.name
+
+
 def uses(entry: Path, args: str, cwd: str) -> bool:
     """A process with command line ARGS and working directory CWD uses ENTRY when its cwd or any path-like token
-    of its arguments (`--dir=X` counts as X), resolved through symlinks, is the entry or lies under it. A process
-    started from a lane names the entry through the lane's `out` symlink, so strings are never compared."""
+    of its arguments (`--dir=X` counts as X), resolved through symlinks, is the entry or lies under it. A relative
+    token is resolved against the process's CWD (a lane's `out` symlink then leads to the entry); with an unknown
+    CWD a relative token that names the entry's basename counts."""
     real = os.path.realpath(entry)
     if cwd and _within(cwd, real):
         return True
     for token in re.split(r"[\s=]+", args):
-        if os.sep in token and _within(token, real):
+        if os.sep not in token:
+            continue
+        if os.path.isabs(token):
+            if _within(token, real):
+                return True
+        elif cwd:
+            if _within(os.path.join(cwd, token), real):
+                return True
+        elif _names_entry(token, Path(real)) or _within(token, real):
             return True
     return False
 
@@ -226,12 +271,15 @@ def orphans(procs: list[Proc]) -> list[Proc]:
 
 
 def tree_bytes(path: Path) -> int:
-    """Allocated bytes (st_blocks); APFS clones count as their full size, as `du` does."""
-    if path.is_file():
-        return path.lstat().st_blocks * 512
+    """Allocated bytes as `du` counts them: st_blocks * 512 of the entry, every directory below it and every file
+    or symlink (lstat, links not followed); APFS clones count as their full size."""
     total = 0
-    for dirpath, _dirs, files in os.walk(path):
-        for name in files:
+    with contextlib.suppress(OSError):
+        total += path.lstat().st_blocks * 512
+    if path.is_symlink() or not path.is_dir():
+        return total
+    for dirpath, dirs, files in os.walk(path):
+        for name in dirs + files:
             with contextlib.suppress(OSError):
                 total += os.lstat(os.path.join(dirpath, name)).st_blocks * 512
     return total
@@ -254,27 +302,44 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
 
-    procs = list_procs()
-    found = candidates(args.root, args.hours, procs)
+    procs, problem = list_procs()
+    if problem:
+        print(f"clean_runs: process evidence incomplete: {problem}", file=sys.stderr)
+        if args.yes:
+            print("clean_runs: refusing to delete; nothing removed", file=sys.stderr)
+            return 2
+        print("clean_runs: listing only (cannot tell what is in use)", file=sys.stderr)
+    groups: dict[str, list[Path]] = {
+        "temp dirs": candidates(args.root, args.hours, procs)
+    }
     if args.runs_days is not None:
         for store in RUN_STORES:
-            found += dated_run_dirs(ROOT / store, args.runs_days, procs)
-        found += patchkit_output(ROOT / PATCHKIT, args.runs_days, procs)
-        found += pid_dirs.dead_dirs(ROOT / IMAGES)
-    total = 0
-    for path in found:
-        size = tree_bytes(path)
-        total += size
-        if args.yes:
-            if path.is_dir():
-                shutil.rmtree(path, ignore_errors=True)
-            else:
-                path.unlink(missing_ok=True)
-        print(
-            f"{'removed' if args.yes else 'would remove'} {path} ({size / 1e9:.2f} GB allocated)"
+            groups[f"{store} dated runs"] = dated_run_dirs(
+                ROOT / store, args.runs_days, procs
+            )
+        groups["patchkit output"] = patchkit_output(
+            ROOT / PATCHKIT, args.runs_days, procs
         )
+        groups["dead-pid images"] = pid_dirs.dead_dirs(ROOT / IMAGES)
+    verb = "removed" if args.yes else "would remove"
+    sizes: dict[str, int] = {}
+    count = 0
+    for name, paths in groups.items():
+        sizes[name] = 0
+        for path in paths:
+            size = tree_bytes(path)
+            sizes[name] += size
+            count += 1
+            if args.yes:
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
+            print(f"{verb} {path} ({size / 1e9:.3f} GB allocated)")
+    for name, paths in groups.items():
+        print(f"  {name}: {len(paths)} entries, {sizes[name] / 1e9:.3f} GB")
     print(
-        f"{len(found)} entries, {total / 1e9:.2f} GB allocated"
+        f"{count} entries, {sum(sizes.values()) / 1e9:.3f} GB allocated"
         + ("" if args.yes else " (dry run; --yes deletes)")
     )
 
