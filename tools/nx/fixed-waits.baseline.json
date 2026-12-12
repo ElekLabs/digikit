@@ -44,7 +44,7 @@
     "runtime/core/tests/reload/reload-fx.device.test.ts": 16,
     "runtime/core/tests/reload/reload.device.test.ts": 7,
     "runtime/core/tests/services/providers.device.test.ts": 2,
-    "runtime/core/tests/settings/settings-api.device.test.ts": 6,
+    "runtime/core/tests/settings/settings-api.device.test.ts": 4,
     "runtime/core/tests/settings/settings.device.test.ts": 5,
     "runtime/core/tests/storage/card-guard.device.test.ts": 2,
     "runtime/core/tests/storage/card-images.device.test.ts": 1,
