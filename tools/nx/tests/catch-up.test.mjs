@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cacheStatus, catchUpReport, halvesToRerun, pickRecord } from '../catch-up.mjs';
+import { cacheStatus, catchUpReport, explainStatus, halvesToRerun, pickRecord } from '../catch-up.mjs';
 
 const rec = (commit, extra = {}) => ({
   dir: commit,
@@ -30,5 +30,12 @@ describe('cacheStatus', () => {
   });
   it('lists the record halves in order', () => {
     expect(halvesToRerun({ halves: [{ id: 'p:a' }, { id: 'q:b' }] })).toEqual(['p:a', 'q:b']);
+  });
+});
+
+describe('explainStatus', () => {
+  it('is a hit when the key is cached, a rerun when it is not or no key could be computed', () => {
+    const s = explainStatus(['a:t', 'b:t', 'c:t'], { 'a:t': 'h1', 'b:t': 'h2', 'c:t': null }, (h) => h === 'h1');
+    expect(s).toEqual({ 'a:t': 'hit', 'b:t': 'rerun', 'c:t': 'rerun' });
   });
 });

@@ -3,7 +3,7 @@
 // the catch-up reruns the halves of the PR's last gate selection record on the merged head: Nx replays each half whose key is unchanged
 // and reruns the others. No selection rule is involved. Pure: no git, no Nx.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { FILE } from './selection-record.mjs';
 
 /**
@@ -21,9 +21,9 @@ export const pickRecord = (records, { reaches = () => true } = {}) => {
 };
 
 /** The records under `root/<runs>` (`selection.json` of each run dir), oldest first by dir name. */
-export const readRecords = (runsDir) =>
+export const readRecords = (runsDir, onlyDir) =>
   existsSync(runsDir)
-    ? readdirSync(runsDir)
+    ? (onlyDir ? [basename(onlyDir)] : readdirSync(runsDir))
         .sort()
         .map((d) => join(runsDir, d, FILE))
         .filter(existsSync)
@@ -61,3 +61,7 @@ export const catchUpReport = (status, { from, to }) => {
     `test:subset: catch-up ${from}..${to}: ${hits} cache hits, ${ids.length - hits} reruns of ${ids.length} halves`,
   ];
 };
+
+/** `{ id: 'hit' | 'rerun' }` from the task keys on the head: a half is a hit when its key is in a cache (`inCache(hash)`); no key reads as rerun. */
+export const explainStatus = (ids, hashes, inCache) =>
+  Object.fromEntries(ids.map((id) => [id, hashes[id] && inCache(hashes[id]) ? 'hit' : 'rerun']));

@@ -24,7 +24,7 @@ import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './pri
 import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
 import { estimateLines, medians } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
-import { cacheStatus, catchUpReport, halvesToRerun, pickRecord, readRecords } from './catch-up.mjs';
+import { cacheStatus, catchUpReport, explainStatus, halvesToRerun, pickRecord, readRecords } from './catch-up.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -546,10 +546,10 @@ const graphTaskIds = (root, calls) => {
 
 // Catch-up after a main merge (catch-up.mjs): the halves of the PR's last gate record, rerun on the merged head. Nx replays the ones whose
 // cache key did not change; the report says which. Returns the exit status.
-const runCatchUp = (root, projects, { run }) => {
+const runCatchUp = async (root, projects, { run, explain, recordDir }) => {
   const reaches = (commit) =>
     spawnSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], { cwd: root }).status === 0;
-  const picked = pickRecord(readRecords(resolve(root, 'out/runs/gate')), { reaches });
+  const picked = pickRecord(readRecords(recordDir ? dirname(recordDir) : resolve(root, 'out/runs/gate'), recordDir), { reaches });
   if (picked.error) {
     console.error(`test:subset: catch-up: ${picked.error}`);
     return 2;
@@ -564,6 +564,7 @@ const runCatchUp = (root, projects, { run }) => {
     deviceParallel(budget(workCores(), process.env.DIGI_BUDGET)),
   );
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
+  if (explain) return explainCatchUp(root, ids, picked.record.commit);
   if (!run) return 0;
   let output = '';
   let failed = 0;
@@ -585,6 +586,57 @@ const runCatchUp = (root, projects, { run }) => {
   return failed;
 };
 
+// `--catch-up --explain`: runs nothing. Each half's key on this head against the local Nx cache and the shared remote cache (a read-only
+// GET of /v1/cache/<hash>); the reruns get the time estimate of estimate.mjs. This is what goes to the keeper before `--catch-up --run`.
+const explainCatchUp = async (root, ids, from) => {
+  const done = spawnSync('node', ['tools/nx/task-hash.mjs', '--tasks', ids.join(',')], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 1 << 26,
+  });
+  if (done.status !== 0) {
+    console.error(`test:subset: catch-up: task keys failed\n${`${done.stderr}`.split('\n').slice(-20).join('\n')}`);
+    return 1;
+  }
+  const hashes = JSON.parse(done.stdout.trim().split('\n').at(-1));
+  const local = (h) => existsSync(resolve(root, '.nx/cache', h));
+  const remote = new Set();
+  const st = spawnSync('node', ['tools/nx/remote-cache.mjs', 'status'], { cwd: root, encoding: 'utf8' });
+  const url = /^url: (\S+)/m.exec(st.stdout ?? '')?.[1];
+  const config = JSON.parse(
+    readFileSync(
+      resolve(
+        defaultGit(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')[0],
+        'nx-remote-cache/config.json',
+      ),
+      'utf8',
+    ),
+  );
+  if (url && /healthy: yes/.test(st.stdout))
+    for (const h of Object.values(hashes).filter((h) => h && !local(h))) {
+      const res = await fetch(`${url}/v1/cache/${h}`, {
+        headers: { Authorization: `Bearer ${config.readOnlyToken}` },
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => null);
+      if (res?.ok) remote.add(h);
+      await res?.body?.cancel();
+    }
+  else console.log('test:subset: catch-up: the remote cache is not running; only the local cache is read');
+  const status = explainStatus(ids, hashes, (h) => local(h) || remote.has(h));
+  const head = defaultGit(root, 'rev-parse', '--short=12', 'HEAD')[0];
+  for (const line of catchUpReport(status, { from, to: head })) console.log(line);
+  const reruns = ids.filter((id) => status[id] === 'rerun');
+  const slots = modeSummary([]).slots;
+  console.log(
+    estimateLines(
+      reruns,
+      medians(readRunsFrom(process.env.NX_WORKSPACE_DATA_DIRECTORY || resolve(root, '.nx/workspace-data'))),
+      slots,
+    ).join('\n'),
+  );
+  return 0;
+};
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   // `--limit N` (the safety net's bounded run): only the first N device halves of the selection, the smoke set left out.
@@ -598,6 +650,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args.splice(limitAt, 2);
   }
   // `--level NAME`: the gate level or tier that asked, for selection.json.
+  // `--record DIR`: catch up from this gate run dir instead of the newest fitting record.
+  const recordAt = args.indexOf('--record');
+  const recordDir = recordAt >= 0 ? resolve(args[recordAt + 1]) : undefined;
+  if (recordAt >= 0) args.splice(recordAt, 2);
   const levelAt = args.indexOf('--level');
   const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
   if (levelAt >= 0) args.splice(levelAt, 2);
@@ -626,17 +682,18 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     '--',
     '--base',
     '--catch-up',
+    '--explain',
   ];
   const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
   if ((!names.length && !base && !catchUp) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
     console.error(
-      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--catch-up] [--wide] [--all-devices] [--guard]',
+      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--catch-up [--explain]] [--wide] [--all-devices] [--guard]',
     );
     process.exit(2);
   }
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const projects = loadProjects(root);
-  if (catchUp) process.exit(runCatchUp(root, projects, { run }));
+  if (catchUp) process.exit(await runCatchUp(root, projects, { run, explain: args.includes('--explain'), recordDir }));
   let selection;
   let primary;
   if (base) {
