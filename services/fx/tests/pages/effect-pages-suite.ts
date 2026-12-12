@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
 import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
-import { word } from '@digi/test-support';
+import { word, type Device } from '@digi/test-support';
 import { compare, pcmMetrics } from '@digi/regression/runtime/pcm-files.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
@@ -54,8 +54,8 @@ export interface Leg {
   readonly removalPcm?: boolean;
 }
 
-export function effectPagesSuite(legs: readonly Leg[]): void {
-for (const device of DEVICES) {
+export function effectPagesSuite({ legs, devices }: { legs: readonly Leg[]; devices?: readonly Device[] }): void {
+for (const device of devices ?? DEVICES) {
   for (const leg of legs) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FUNC + FX effect pages${leg.dsp === 'sharc' ? `, ${leg.name}` : ''}`, () => {
     const audio = leg.dsp === 'sharc';

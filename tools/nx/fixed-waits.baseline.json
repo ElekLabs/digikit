@@ -60,7 +60,7 @@
     "runtime/platform/sdhc-large/tests/sdhc-large.device.test.ts": 2,
     "runtime/platform/usb-bulk-audio/tests/usb-bulk-audio.device.test.ts": 3,
     "runtime/platform/usb-bulk/tests/usb-bulk.device.test.ts": 22,
-    "services/fx/tests/pages/effect-pages.device.test.ts": 4,
+    "services/fx/tests/pages/effect-pages-suite.ts": 4,
     "services/fx/tests/pages/kit-persistence.device.test.ts": 16,
     "services/fx/tests/pages/signed-knob.device.test.ts": 3,
     "services/fx/tests/routes/route-persistence.device.test.ts": 2,
