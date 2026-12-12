@@ -678,6 +678,61 @@ pub(crate) mod tests {
         }
     }
 
+    /// A second loaded module `test/n` at record 1 (handle 2).
+    unsafe fn second_module() {
+        let m = crate::module_entries::tests::host_module(1);
+        m.used = 1;
+        m.name = [0; 32];
+        m.name[..6].copy_from_slice(b"test/n");
+    }
+
+    #[test]
+    fn the_same_key_of_two_modules_is_two_records_and_a_remove_leaves_the_other() {
+        let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            setup(false);
+            second_module();
+            assert_eq!(module_put(1, b"k\0".as_ptr(), b"A1".as_ptr(), 2), 0);
+            assert_eq!(module_put(2, b"k\0".as_ptr(), b"B2".as_ptr(), 2), 0);
+            let mut out = [0u8; 8];
+            assert_eq!(get(b"test/m/k", &mut out), 2);
+            assert_eq!(&out[..2], b"A1");
+            assert_eq!(get(b"test/n/k", &mut out), 2);
+            assert_eq!(&out[..2], b"B2");
+            assert_eq!(module_get(1, b"k\0".as_ptr(), out.as_mut_ptr(), 8), 2);
+            assert_eq!(&out[..2], b"A1");
+            assert_eq!(module_get(2, b"k\0".as_ptr(), out.as_mut_ptr(), 8), 2);
+            assert_eq!(&out[..2], b"B2");
+            assert_eq!(module_remove(2, b"k\0".as_ptr()), 0);
+            assert_eq!(get(b"test/m/k", &mut out), 2, "removing the key of B leaves the key of A");
+            assert_eq!(module_get(2, b"k\0".as_ptr(), out.as_mut_ptr(), 8), E_SET_NOKEY);
+            crate::module_entries::tests::host_module(1).used = 0;
+            teardown();
+        }
+    }
+
+    #[test]
+    fn a_module_key_that_breaks_the_rules_or_a_stale_handle_is_refused_and_writes_nothing() {
+        let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            setup(false);
+            let dirty = state().dirty;
+            let long = [&[b'k'; 60][..], b"\0"].concat();
+            for key in [&long[..], b"../test/n/k\0", b"a/../b\0", b"/other\0", b"has space\0", b"\0"] {
+                let k = key.as_ptr();
+                assert_eq!(module_put(1, k, b"x".as_ptr(), 1), E_SET_KEY, "put {key:?}");
+                assert_eq!(module_get(1, k, [0u8; 8].as_mut_ptr(), 8), E_SET_KEY, "get {key:?}");
+                assert_eq!(module_remove(1, k), E_SET_KEY, "remove {key:?}");
+            }
+            // a handle of no loaded module (0, an empty record, past the table) is the same refusal
+            for handle in [0, 2, dkrt_abi::REC_CEIL as u32 + 1] {
+                assert_eq!(module_put(handle, b"k\0".as_ptr(), b"x".as_ptr(), 1), E_SET_KEY, "handle {handle}");
+            }
+            assert_eq!(state().dirty, dirty, "nothing was written to the record");
+            teardown();
+        }
+    }
+
     #[test]
     fn with_an_overlay_a_read_prefers_it_and_a_write_goes_to_both() {
         let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
