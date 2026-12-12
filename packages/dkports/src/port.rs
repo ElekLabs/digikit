@@ -135,6 +135,19 @@ impl Port {
                 w[0].name
             ));
         }
+        // the peer image is a ColdFire program: a peer anchor of another cpu names bytes that cannot exist
+        if let Some(a) = p
+            .anchor
+            .iter()
+            .find(|a| a.space == Space::Peer && a.cpu != "cf")
+        {
+            return Err(err!(
+                "port {}: anchor `{}` is in the peer space but its cpu is `{}`; only a `cf` anchor can be",
+                p.port.version,
+                a.name,
+                a.cpu
+            ));
+        }
         if p.port.dsp_sha256.as_deref().is_some_and(|h| !h.is_empty()) {
             // the field defaults to 0, which would make every DSP image "too big": a port with a DSP has to say its limits
             let raw: toml::Value = toml::from_str(text)?;
