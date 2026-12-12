@@ -70,15 +70,15 @@ describe('lcov', () => {
 describe('audit', () => {
   const lines = (...n: number[]) => new Map([['a.rs', new Set(n)]]);
   const cases = [
-    { device: 'dn2', file: 't1', test: 'boots', lines: lines(1, 2) },
-    { device: 'dn2', file: 't2', test: 'sends', lines: lines(1, 2, 3, 4) },
-    { device: 'dn2', file: 't3', test: 'sends again', lines: lines(1, 2, 3) },
-    { device: 'dn2', file: 't4', test: 'routes', lines: lines(1, 2, 5, 6, 7) },
+    { device: 'devA', file: 't1', test: 'boots', lines: lines(1, 2) },
+    { device: 'devA', file: 't2', test: 'sends', lines: lines(1, 2, 3, 4) },
+    { device: 'devA', file: 't3', test: 'sends again', lines: lines(1, 2, 3) },
+    { device: 'devA', file: 't4', test: 'routes', lines: lines(1, 2, 5, 6, 7) },
   ];
 
   it('leaves out the lines every case ran and counts the lines only one test reaches', () => {
     const result = audit(cases, { minUnique: 0, lower: new Map() });
-    expect(result.baseline).toEqual({ dn2: 2 });
+    expect(result.baseline).toEqual({ devA: 2 });
     const by = Object.fromEntries(result.tests.map((t) => [t.test, t]));
     expect(by['boots']).toMatchObject({ beyondBaseline: 0, unique: 0 });
     expect(by['sends']).toMatchObject({ beyondBaseline: 2, unique: 1 });
@@ -98,6 +98,6 @@ describe('audit', () => {
 
   it('adds the lines of the boot and smoke tests to the baseline', () => {
     const result = audit(cases, { minUnique: 0, lower: new Map(), baselineFiles: /^t2$/ });
-    expect(result.baseline).toEqual({ dn2: 4 });
+    expect(result.baseline).toEqual({ devA: 4 });
   });
 });

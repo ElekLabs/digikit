@@ -758,14 +758,13 @@ pub fn object_proto(
     Ok((proto, source_sha256(&manifest, cargo_flags)?, toolchain))
 }
 
+/// The prototype, line table and staged-to-source directory pairs of [`object_lines`].
+pub type LinesBuild = (Proto, super::lines::LineTable, Vec<(PathBuf, PathBuf)>);
+
 /// The object of a Rust crate built with line tables: its prototype (the shipped one: the debug sections are stripped as always, so the
 /// caller can compare it with the object on disk), the line table of the merged object and the staged-to-source directory pairs that
 /// the file names of the table need.
-pub fn object_lines(
-    env: &Env,
-    manifest: &Path,
-    cargo_flags: &[String],
-) -> Result<(Proto, super::lines::LineTable, Vec<(PathBuf, PathBuf)>)> {
+pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Result<LinesBuild> {
     let manifest = tc::canon(manifest);
     let tmp = TempDir::new("pk-rust-l-")?;
     let (o, kept) = (tmp.path().join("crate.o"), tmp.path().join("crate-lines.o"));
