@@ -713,10 +713,10 @@
   },
   {
    "align": 4,
-   "hex": "000003f0",
+   "hex": "000003f080004704000000340000045000000000",
    "kind": "data",
    "name": ".rodata",
-   "size": 4
+   "size": 20
   },
   {
    "align": 2,
@@ -915,7 +915,7 @@
    "size": 4672
   }
  ],
- "source_sha256": "c121fbec1c1c92caa74b90fffc5737a3bdc2f10a11af0703b034a46e41477444",
+ "source_sha256": "e77463764ddd412326543e2c2d8c80817318f8af31b3c21adbb65b266fbe22c5",
  "symbols": [
   {
    "global": false,
@@ -1310,8 +1310,8 @@
   {
    "global": true,
    "name": "sp_kit_layout",
-   "section": null,
-   "value": 0
+   "section": ".rodata",
+   "value": 4
   },
   {
    "global": true,
@@ -1349,7 +1349,7 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "1627",
-  "isa_check": "e5cf3aa2cb0621ad4ef03a4c31b8b36bbacb46b3eb147be1c5fe572216b42fc3",
+  "isa_check": "7dc1201942c2b73902070f91bdefe089003f27b60d37491025bb194c5d358f1e",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

@@ -433,8 +433,8 @@ i32 dkpool_describe_slot(u32 slot, dkpool_handle *out)
                              (const u32 *)vec[1], stereo_flags(), slot, out);
 }
 
-/* The runtime's stock kit layout (core/runtime device.s, from the device file): the address of the live-kit pointer, the byte offset of
- * Sound 0 in the kit, the stride of a Sound, and one more word. The Sound words start 0x14 into a Sound (runtime stock_kit.rs). */
+/* The stock kit layout (device.s, from [fx] of the device file, as the runtime's stock_kit.rs reads it): the address of the live-kit pointer,
+ * the byte offset of Sound 0 in the kit, the stride of a Sound, and a spare word. The Sound words start 0x14 into a Sound (stock_kit.rs). */
 typedef struct KitLayout {
     u32 kit_ptr, sound_off, sound_stride, tail_off;
 } KitLayout;
