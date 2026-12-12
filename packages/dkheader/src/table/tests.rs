@@ -129,10 +129,10 @@ fn a_table_of_every_entry_of_a_service_round_trips() {
 #[test]
 fn every_tag_of_the_table_is_valid_and_no_other() {
     assert!(!valid_tag(0, 1));
-    for t in tag::NEEDS..=tag::LABELS {
+    for t in tag::NEEDS..=tag::TAILS {
         assert!(valid_tag(t, 1), "tag {t}");
     }
-    assert!(!valid_tag(tag::LABELS + 1, 1));
+    assert!(!valid_tag(tag::TAILS + 1, 1));
     // the callback order is one item
     assert!(!valid_tag(tag::CALLBACK_ORDER, 2));
 }

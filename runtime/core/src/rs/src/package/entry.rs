@@ -8,6 +8,7 @@
 //! (`settings.rs`, `files.rs`, `tracks.rs`) keeps, as a pointer. The imports that need no handle point at the functions of `imports.rs`.
 
 use crate::package::files;
+use crate::package::module_scope::ModuleScope;
 use crate::package::resident::platform::PLATFORM;
 use crate::package::resident::{dlog, settings, store, store_writer};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
@@ -122,11 +123,12 @@ pub unsafe fn tick_all() {
         let t = read_volatile(addr_of!(DKRT_TICKS[rec]));
         if t != 0 {
             let call: unsafe extern "C" fn(*const Ctx) = core::mem::transmute(t as usize);
-            let prev = dlog::enter_module(rec, dlog::PHASE_TICK);
-            let t0 = dlog::span_t0();
-            call(addr_of!(DKRT_CTXS[rec]));
-            dlog::leave_module(prev);
-            // The emit runs after `leave_module`: the sink's own work and faults are not the module's.
+            let t0 = ModuleScope::run(rec, dlog::PHASE_TICK, || {
+                let t0 = dlog::span_t0();
+                call(addr_of!(DKRT_CTXS[rec]));
+                t0
+            });
+            // The emit runs after the scope ended: the sink's own work and faults are not the module's.
             if let Some(t) = t0 {
                 dlog::span_end(rec as u32, t);
             }

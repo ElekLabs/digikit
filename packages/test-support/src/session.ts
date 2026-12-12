@@ -1,3 +1,4 @@
+import { coverageRanges } from './emulator/coverage-ranges.ts';
 import { oledPng } from './oled-png.ts';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -446,6 +447,8 @@ export class Session {
       };
       const c = daemon.client;
       await checked(c.eventsSubscribe());
+      const covered = coverageRanges(options.device, options.firmware);
+      if (covered) await checked(c.coverageStart(covered));
       // Reuse skips the redundant SDK patched boot. Empty startup additionally omits the CLI's stock load.
       // The first runtime identity/card is established by mandatory reloadRuntimeBaseline.
       if (options.runtime?.reuse) {

@@ -77,6 +77,20 @@ place = "cf.expansion"
 [object.externs]
 dkrt_fw_block_write = "cf.storage.fn.block.write"
 
+# The shared stub of the site relay (`relay_shared`, docs/plans/site-relay.md): the loader finds it, and the cell of the runtime's memory (the relay pool's base), through the info table.
+[[object]]
+path = "build/relay.dko.json"
+sources = ["src/cf/relay.s"]
+place = "cf.expansion"
+
+[[info]]
+name = "relay_shared"
+symbol = "relay_shared"
+
+[[info]]
+name = "dkrt_mem"
+symbol = "DKRT_MEM"
+
 [[object]]
 path = "build/device-dt2.dko.json"
 sources = ["src/cf/dt2/device.s", "src/cf/dt2/storage.s"]

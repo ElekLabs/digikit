@@ -5,6 +5,7 @@
 //! the public ColdFire manuals) by `tools/coldfire/cfisa/gen.py`; semantics are
 //! written by hand in `cpu.rs`.
 
+mod coverage;
 pub mod cpu;
 pub mod decode;
 pub mod fused;

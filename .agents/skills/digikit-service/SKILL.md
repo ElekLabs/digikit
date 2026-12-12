@@ -30,6 +30,7 @@ The rule for a firmware site: record its execution context first (task or interr
 
 - **Task-context site with one consumer:** the service hooks it (`[[hook]]`, installed through the `Installer`, reloaded with a guard). A pure service change.
 - **Interrupt-level site, a shared site, or a site whose owner must reload live:** a platform table (a flashed change, so a core change, not a service change).
+- **A site that runs after boot:** mark it `relay = true` in the port, with its `context` (interrupt, above_ui, ui or task) and a `policy` (`single`, `chain` or `all`), and bind it with an ordinary `[[hook]]` in the service; a row answers Continue, Return, Consumed or Retarget, and the rows of a chain or all site run in the services' `callback_order`. Task sites wait for the park gate; interrupt-level and level-7 rules are in `docs/plans/site-relay.md` (3.12 and section 8). It is port data, not a platform change.
 - **A second consumer appears for a hook:** promote the hook to a table then. Do not build tables ahead of need.
 
 Policy (who wins, ordering, conflicts) lives in the service. The platform only gives the site and the slots. The runtime and platform never name a service; device facts come from `devices/*.toml` and `ports/fw`, and code branches on `[capabilities]`, never on a device name.
@@ -84,6 +85,10 @@ Rules from `services/shortcuts/README.md`:
 - **reload refusals:** the generic ones are in `runtime/core/src/rs/src/package/reload/refusal.rs`, in order: safe mode, transport not stopped, open upload, card busy, a menu built for the module. Then each service's `can_stop`. Graph refusals (unmet, incompatible, cycle) are in `runtime/core/lifecycle/src/refusal.rs`.
 - **carried state:** the `State` part (`export_max`, `export`, `import`, `VERSION`, `ACCEPTS_FROM`) keeps state across a reload of the service. Examples: `services/project/src/project.rs`, fixture `local-ping`. `import(None)` must work: it starts clean.
 - **entry context:** a UI-task entry may touch UI-task tables. An interrupt-level entry may not take the owner's busy state or call task services. Subscribe and unsubscribe run in the UI task only (`key_subscribers.h`).
+
+## Calling module code
+
+A service that stores a module's callback (a key handler, a step, a completion) keeps it as a `dkrt_abi::module_callback::ModuleCallback` and fires it with `callback.call(core, index)`; it never calls the function pointer itself. `ModuleCallback::capture(core, f, arg)` takes the running module as the owner (call it from a builder call made in `init`; it refuses outside module code), `ModuleCallback::of(core, owner, f, arg)` is for a record the loader applies. A callback keeps the load generation of its owner's record (`CoreApi::load_generation`) from when it was made; when another file is loaded into that record the core refuses it too. `call` goes to `CoreApi::call_module`: the core makes the module the running source for the call (so `current_source()` and handle checks inside the callback are the module's, and a crash is the module's), restores the earlier source, and refuses an unloaded owner, or a record that took another file since, with `E_NOT_FOUND`. Fire on a task, from a tick: an interrupt hook only queues the call. Drop the module's queued calls in `detach`. Where a record keeps an offset into the image, hide the encoding in one type (shortcuts: `CallbackOffset`). Host tests over `FakeCore` get `call_module` with the owner as `current_source` during the callback, recorded as `ServiceCall::CallModule`; the owner must be loaded (`core.load_module(owner, id)`; `unload_module` and a second `load_module` make an earlier callback stale).
 
 ## Tests, by layer
 

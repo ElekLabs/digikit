@@ -58,7 +58,7 @@ Python tools live in `tools/<owner>/`, one package per owner above. The reposito
 | `tests/sharc/{semantics,trace,generation,analysis,integration}` | SHARC+ semantics, tracer, assembler and generator, loader and sharcdb, firmware-backed harness and golden hashes |
 | `tests/patchkit` | Patchkit's own tests and module primitives. `smoke/` holds the smoke matrix (`matrix.toml`, `tours/`, `goldens.json`). |
 | `tests/test_*.py` under a module | Python tests whose subject is one module (DSP voice rig, FX, sample pool, proofs, PLUCK). An edit to the module selects them. |
-| `tests/` under a module | A module's own tests, including `*.device.test.ts`. See [Module-owned tests](TESTING.md#module-owned-tests). |
+| `<owner>/tests/` | Tests of one owner's behaviour (service, platform module, content module, runtime core), `<owner>/tests/<feature>/` by feature, `<behaviour>.<level>.test.ts`. See [Test names and locations](TESTING.md#test-names-and-locations) and [Module-owned tests](TESTING.md#module-owned-tests). |
 | `tests/coldfire` | ColdFire analysis tools |
 | `tests/emulator` | Launcher, PGO, coupled runner helpers, live audio, bootstrap |
 | `tests/control` | The control-socket client and daemon |

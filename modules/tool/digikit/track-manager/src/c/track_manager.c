@@ -1,5 +1,5 @@
-/* digikit/track-manager: names for the tracks. `init` loads the names, adds the SETTINGS row TRACK MANAGER and the shortcut [TRK]+[YES] that shows the name
- * of the active track while it is held. The names are saved in the module's settings under the key "names". */
+/* digikit/track-manager: names for the tracks. `init` loads the names, adds the SETTINGS row TRACK MANAGER and the action "hint" (declared in module.toml: [TRK]+[YES]) that shows
+ * the name of the active track while it is held. The names are saved in the module's settings under the key "names". */
 
 #include <dk/core/module.h>
 #include <dk/platform/settings.h>
@@ -8,6 +8,7 @@
 
 #include "hint_overlay.h"
 #include "manager_screen.h"
+#include "module_ids.h"
 #include "track_names.h"
 
 #define SETTINGS_ROW_TEXT "TRACK MANAGER"
@@ -35,14 +36,11 @@ static int32_t init(dk_module_ctx *ctx)
     r = dk_ui_settings_row(ui, SETTINGS_ROW_TEXT, manager_screen_open, 0);
     if (r != DK_OK)
         return r;
-    static const dk_shortcut_def hint = {
-        .id = "hint",
-        .label = "TRACK NAME HINT",
-        .keys = {DK_KEY_TRK, DK_KEY_YES},
-        .on = hint_overlay_show,
-        .off = hint_overlay_hide,
-    };
-    return dk_shortcut_add(ctx, &hint);
+    dk_shortcuts *shortcuts = 0;
+    r = dk_shortcuts_open(ctx, &shortcuts);
+    if (r != DK_OK)
+        return r;
+    return dk_shortcuts_bind(shortcuts, &DK_SHORTCUT_HINT, hint_overlay_show, hint_overlay_hide, 0);
 }
 
 /* The runtime closes the module's views when it unloads. */

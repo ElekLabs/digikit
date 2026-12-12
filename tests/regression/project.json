@@ -53,7 +53,7 @@
         "{workspaceRoot}/config/emulator.json",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/runtime/core/vectors/**/*",
-        "{workspaceRoot}/runtime/core/tests/lfo/lfo-fit.ts",
+        "{workspaceRoot}/services/lfo/tests/shapes/lfo-fit.ts",
         "{workspaceRoot}/packages/workbench-core/src/node/card-image.ts",
         "{workspaceRoot}/packages/workbench-core/src/runtime/system-package.ts",
         {

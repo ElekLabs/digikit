@@ -214,7 +214,7 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
     }
   }, 3_600_000);
 
-  // DN2 only (the knob counts the store writer's card writes). Coverage of the other card faults: upload-faults.device.test.ts (core/runtime-tests) flips each of the
+  // DN2 only (the knob counts the store writer's card writes). Coverage of the other card faults: upload-faults.device.test.ts (core/runtime-transfer-tests) flips each of the
   // three data writes of a small upload (E_HASH, nothing committed) and cuts or tears every write of the commit; this test adds the usb-fast geometry (two data writes, with the ring and large commands on and off) and the flipped table commit.
   logic('DN2: a flipped byte in the second data write is E_HASH, and a flipped table-commit write is E_WRITE; nothing of the file is committed either way', async () => {
     if (dt2) return;

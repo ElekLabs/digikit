@@ -21,15 +21,15 @@
         },
         {
           "projects": [
-            "core/runtime-tests"
+            "core/runtime-reload-tests"
           ],
-          "target": "test-device--missing--dt2"
+          "target": "test-device--missing-machine--dt2"
         },
         {
           "projects": [
-            "core/runtime-tests"
+            "core/runtime-reload-tests"
           ],
-          "target": "test-device--missing--dn2"
+          "target": "test-device--missing-machine--dn2"
         },
         {
           "projects": [
@@ -45,15 +45,15 @@
         },
         {
           "projects": [
-            "core/runtime-machines-tests"
+            "core/services/machines-voice-tests"
           ],
-          "target": "test-device--equiv--dt2"
+          "target": "test-device--machine-pcm--dt2"
         },
         {
           "projects": [
-            "core/runtime-machines-tests"
+            "core/services/machines-voice-tests"
           ],
-          "target": "test-device--equiv--dn2"
+          "target": "test-device--machine-pcm--dn2"
         },
         {
           "projects": [

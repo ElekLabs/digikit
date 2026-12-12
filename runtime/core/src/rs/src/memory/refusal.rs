@@ -20,6 +20,10 @@ pub enum MemoryRefusal {
     PackageOverrun = 7,
     /// The package block was asked for before the arena was claimed: a boot whose arena was refused has no package block either.
     NoArena = 8,
+    /// A write ran off the start of the relay pool.
+    RelayUnderrun = 9,
+    /// A write ran off the end of the relay pool.
+    RelayOverrun = 10,
 }
 
 impl MemoryRefusal {

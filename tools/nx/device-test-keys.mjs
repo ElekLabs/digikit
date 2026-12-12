@@ -171,6 +171,8 @@ export const DEVICE_COMMON = [
   { env: 'SHARC_FAST_FALLBACK_REGIONS_2' },
   { env: 'SHARC_FAST_AUTO' },
   { env: 'UPDATE_GOLDENS' },
+  // guest coverage (docs/TESTING.md "Coverage"): a run with it on writes profiles that a run without it does not, so the two never share a result
+  { env: 'DIGI_COVERAGE' },
   '{workspaceRoot}/config/emulator.json',
 ];
 // Full set: what the run consumes is the built bytes (the image hashes, the packs, the tool binaries), not the sources

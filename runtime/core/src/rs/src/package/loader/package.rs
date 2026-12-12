@@ -128,6 +128,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
     }
 
+    /// The owners that the hook site of the platform pool `pool` (`dkrt_abi::plan::site_pool`) takes: more than one only for a relay site of the chain or all policy in the port file the search found; one otherwise.
+    pub(crate) fn site_owners(&self, pool: u32) -> u32 {
+        self.found.site_owners(dkrt_abi::plan::site_of_pool(pool))
+    }
+
     /// How many providers the search found (at most `PROVIDER_MAX`).
     pub(crate) fn provider_count(&self) -> usize {
         self.found.n.min(PROVIDER_MAX)
@@ -537,17 +542,22 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         OK
     }
 
-    /// The length, check value and context of the hook site at `addr` in the loaded port file: what the ColdFire installer needs besides the address and the target of a hook entry.
-    pub(crate) unsafe fn port_site_at(&self, addr: u32) -> Option<(u32, [u8; 8], u8)> {
-        let (keys, ..) = self.port_keys()?;
+    /// The length, check value, context and hook mode of the hook site at `addr` in the loaded port file: what the ColdFire installer needs besides the address and the target of a hook
+    /// entry. `E_IMPORT` when the port file lists no such site, `E_FORMAT` for a relay site with no tail recipe (`port::hook_mode`).
+    pub(crate) unsafe fn port_site_at(
+        &self,
+        addr: u32,
+    ) -> Result<(u32, [u8; 8], u8, install::HookMode), i32> {
+        let (keys, _, _) = self.port_keys().ok_or(E_IMPORT)?;
         let mut i = 0;
         while let Some(s) = keys.site(i) {
             i += 1;
             if s.addr == addr {
-                return Some((s.len as u32, s.check, dkheader::site_context(s.flags)));
+                let mode = super::port::hook_mode(&keys, &s)?;
+                return Ok((s.len as u32, s.check, dkheader::site_context(s.flags), mode));
             }
         }
-        None
+        Err(E_IMPORT)
     }
 
     /// Install the ColdFire entries of `entries` for package `id`: the hook sites and slot words, all or nothing (`Installer::install`). The targets are absolute addresses.
@@ -580,7 +590,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         for e in entries.iter().filter(|e| e.cpu() == Cpu::ColdFire) {
             match *e {
                 Entry::Hook { site, target } => {
-                    let (len, check, ctx) = self.port_site_at(site.addr()).ok_or(E_IMPORT)?;
+                    let (len, check, ctx, mode) = self.port_site_at(site.addr())?;
                     if nh == hooks.len() {
                         return Err(E_PLAN_FIT);
                     }
@@ -590,6 +600,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                         check,
                         entry: target.wrapping_sub(base),
                         ctx,
+                        mode,
                     };
                     nh += 1;
                 }
@@ -602,7 +613,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 }
                 // a table pointer or bound written as bytes: the port file gives the site's length and the check value of its stock bytes; the entry has the bytes
                 Entry::Patch { site, bytes } => {
-                    let (len, check, ctx) = self.port_site_at(site.addr()).ok_or(E_IMPORT)?;
+                    let (len, check, ctx, _) = self.port_site_at(site.addr())?;
                     let b = bytes.as_slice();
                     if b.len() != len as usize || b.len() > 4 {
                         return Err(E_FORMAT);
@@ -634,6 +645,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             image_size,
             slots: &slots[..ns],
             gate,
+            key: if rec >= PROVIDER_BASE {
+                self.provs[rec - PROVIDER_BASE].sort_key()
+            } else {
+                crate::package::provider_rows::sort_key(None, 0)
+            },
         };
         let r = Backend::install(&mut self.installer, &self.p, rec as u8, &cf);
         // a run-time task site with no task facts in the port file answers `E_IMPORT` as a missing import does: the load's log names the cause (`MOD_NEEDS`, "NEEDS port:no-task")
@@ -838,5 +854,6 @@ fn role_hook() -> install::HookItem {
         check: [0; 8],
         entry: 0,
         ctx: 0,
+        mode: install::HookMode::Plain,
     }
 }

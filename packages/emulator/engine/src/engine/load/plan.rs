@@ -87,6 +87,7 @@ impl Engine {
     /// inputs it ran with; `audio` are the inputs of the firmware that follows.
     pub fn forget_firmware(&mut self, audio: Option<AudioOptions>) {
         self.set_audio(audio);
+        self.retire_coverage();
         self.runtime = None;
         self.read_error = None;
         self.loaded = None;

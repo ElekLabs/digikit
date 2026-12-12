@@ -1,56 +1,74 @@
-//! The builder call of the shortcuts service, `dk_shortcut_add`, and its commit. The call collects the module's shortcuts while its `init` runs (`Records::begin` opens the
-//! collection for module record `rec`); `Records::commit` checks them and writes them as the `register` section's SHORTCUT records (`PREPARE` checks and measures, `WRITE`
-//! writes), with the callbacks as offsets into the module image (an address of the loaded module is not valid after a reload). The loader's registry walker then calls
-//! this service's `Records::check` and `Records::apply`.
+//! The builder calls of the shortcuts service, `dk_shortcuts_open` and `dk_shortcuts_bind`, and their commit. `open` gives the module its handle; each `bind` collects one shortcut
+//! while the module's `init` runs (`Records::begin` opens the collection for module record `rec`); `Records::commit` checks them and writes them as the `register` section's SHORTCUT
+//! records (`PREPARE` checks and measures, `WRITE` writes), with the callbacks as offsets into the module image (an address of the loaded module is not valid after a reload). The
+//! loader's registry walker then calls this service's `Records::check` and `Records::apply`.
 //!
-//! One module is in `init` at a time, so the owner `Shortcuts` holds one [`Builder`]. A call outside `init`, with another module's context or with a bad argument returns an
+//! The handle is the calling module's record + 1 (never 0) as a pointer, as the sequencer service does. A `bind` that names a handle checks that the module running now is the
+//! one the handle belongs to (`CoreApi::current_source`), so a module cannot bind for another.
+//!
+//! One module is in `init` at a time, so the owner `Shortcuts` holds one [`Builder`]. A call outside `init`, with another module's handle or with a bad argument returns an
 //! error code and the commit refuses the module with the first error.
-use crate::bindings::{Callback, ID_BYTES, LABEL_BYTES};
+use crate::binding_layers::{BindingLayers, DefaultKeys};
+use crate::bindings::LABEL_BYTES;
+use crate::callback_offset::CallbackOffset;
 use crate::rule::{at, BODY_LEN, MAX_PER_MODULE};
-use core::ffi::c_void;
 use core::ptr::read_volatile;
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::core_api::{CoreApi, ModuleFn};
+use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx};
 use dkrt_sdk::records::{KIND_SHORTCUT, LEN_SHORTCUT, SERVICE_SHORTCUT};
 use dkrt_sdk::*;
 use dkrt_svc_rows::builder::{fail, Gate};
 
-/// The struct a module passes to `dk_shortcut_add` (`dk_shortcut_def` of <dk/platform/shortcuts.h>): the same layout on the ColdFire.
+/// One entry of `dk_shortcut_keys` (<dk/platform/shortcuts.h>): the default keys on one device.
 #[repr(C)]
-pub struct ShortcutDef {
-    pub id: *const u8,
-    pub label: *const u8,
-    pub keys: [u32; 2],
-    pub on: Option<Callback>,
-    pub off: Option<Callback>,
-    pub arg: *mut c_void,
+pub struct ShortcutKeys {
+    pub device: u32,
+    pub hold: u32,
+    pub press: u32,
+    pub count: u32,
 }
 
-/// One collected shortcut: texts copied, the callbacks as the addresses the module gave.
+/// The entries of one definition (`DK_SHORTCUT_DEVICES`).
+pub const DEF_DEVICES: usize = 4;
+
+/// The struct a module passes to `dk_shortcuts_bind` (`dk_shortcut_def` of <dk/platform/shortcuts.h>, which patchkit generates a constant of for each `[[shortcut]]`): the same
+/// layout on the ColdFire.
+#[repr(C)]
+pub struct ShortcutDef {
+    pub action: u32,
+    pub label: *const u8,
+    pub keys: [ShortcutKeys; DEF_DEVICES],
+}
+
+/// One collected shortcut: the label copied, the callbacks the module gave (captured with the module that runs `init` as their owner; both carry the module's argument).
 #[derive(Clone, Copy)]
 struct Item {
-    id: [u8; ID_BYTES],
+    action: u32,
     label: [u8; LABEL_BYTES],
-    keys: [u32; 2],
-    on: usize,
-    off: usize,
-    arg: usize,
+    hold: u32,
+    press: u32,
+    count: u32,
+    on: Option<ModuleCallback>,
+    off: Option<ModuleCallback>,
 }
 
 const ITEM: Item = Item {
-    id: [0; ID_BYTES],
+    action: 0,
     label: [0; LABEL_BYTES],
-    keys: [0; 2],
-    on: 0,
-    off: 0,
-    arg: 0,
+    hold: 0,
+    press: 0,
+    count: 0,
+    on: None,
+    off: None,
 };
 
-/// The builder state of the service: the gate that says which module's `init` is open and the collection of its calls. The empty state has nothing collected and
-/// the gate closed; `begin` writes the collection before the first call of every module.
+/// The builder state of the service: the gate that says which module's `init` is open, whether that module has its handle, and the collection of its calls. The empty state has
+/// nothing collected and the gate closed; `begin` writes the collection before the first call of every module.
 pub struct Builder {
     gate: Gate,
+    opened: bool,
     n: usize,
     err: i32,
     items: [Item; MAX_PER_MODULE],
@@ -60,6 +78,7 @@ impl Builder {
     pub const fn new() -> Builder {
         Builder {
             gate: Gate::new(),
+            opened: false,
             n: 0,
             err: 0,
             items: [ITEM; MAX_PER_MODULE],
@@ -70,6 +89,7 @@ impl Builder {
     pub fn begin(&mut self, rec: usize) {
         self.n = 0;
         self.err = 0;
+        self.opened = false;
         self.items = [ITEM; MAX_PER_MODULE];
         self.gate.begin(rec);
     }
@@ -79,13 +99,49 @@ impl Builder {
         self.gate.end();
     }
 
-    /// The call `dk_shortcut_add(ctx, def)`: returns 0, or the error that the commit will report.
+    /// The call `dk_shortcuts_open(ctx, &sc)`: the module whose `init` is open gets its handle. 0, `E_CONTRACT` for a null `out`, or `E_CONTEXT` when `ctx` is not the context of the
+    /// module whose `init` is open; `*out` is untouched on an error.
     ///
     /// # Safety
-    /// `ctx` is any pointer (the core only compares it); `def` is null or a `dk_shortcut_def` whose `id` and `label` are null or NUL-terminated.
-    pub unsafe fn add<C: CoreApi>(&mut self, core: &C, ctx: *mut u8, def: *const u8) -> i32 {
+    /// `ctx` is any pointer (the core only compares it); `out` is null or writable.
+    pub unsafe fn open<C: CoreApi>(&mut self, core: &C, ctx: *mut u8, out: *mut *mut u8) -> i32 {
+        if out.is_null() {
+            return E_CONTRACT;
+        }
         if !self.gate.open_for(core, ctx) {
             return E_CONTEXT;
+        }
+        let Some(rec) = self.gate.rec() else {
+            return E_CONTEXT;
+        };
+        self.opened = true;
+        *out = (rec + 1) as *mut u8;
+        OK
+    }
+
+    /// The call `dk_shortcuts_bind(sc, def, on, off, arg)`: returns 0, or the error that the commit will report (an error of the handle is returned and not kept: the call changed
+    /// nothing). `E_CONTRACT`: `sc` is not a handle `open` gave out for the module whose `init` is open; `E_CONTEXT`: the module that runs now is not the handle's, or `init` is closed.
+    ///
+    /// # Safety
+    /// `def` is null or a `dk_shortcut_def` whose `label` is null or NUL-terminated.
+    pub unsafe fn bind<C: CoreApi>(
+        &mut self,
+        core: &C,
+        handle: *mut u8,
+        def: *const u8,
+        on: Option<ModuleFn>,
+        off: Option<ModuleFn>,
+        arg: *mut u8,
+    ) -> i32 {
+        let consumer = match u8::try_from(handle as usize) {
+            Ok(c) if c != 0 => c,
+            _ => return E_CONTRACT,
+        };
+        if self.gate.rec() != Some(usize::from(consumer) - 1) || core.current_source() != consumer {
+            return E_CONTEXT;
+        }
+        if !self.opened {
+            return E_CONTRACT;
         }
         if def.is_null() {
             fail(&mut self.err, E_FORMAT);
@@ -97,15 +153,32 @@ impl Builder {
         }
         let d = &*(def as *const ShortcutDef);
         let mut err = 0;
+        // the entry of the device this runtime is for: none, and the module has no binding here (accepted, nothing collected)
+        let mut entries = [DefaultKeys::new(0, 0, 0, 0); DEF_DEVICES];
+        for (e, k) in entries.iter_mut().zip(d.keys.iter()) {
+            *e = DefaultKeys::new(
+                read_volatile(&k.device),
+                read_volatile(&k.hold) as u8,
+                read_volatile(&k.press) as u8,
+                read_volatile(&k.count) as u8,
+            );
+        }
+        let Some(keys) = BindingLayers::new().module_default(core.device_id(), &entries) else {
+            return OK;
+        };
         let mut it = ITEM;
-        put(&mut it.id, d.id, &mut err);
-        put(&mut it.label, d.label, &mut err);
-        it.keys = read_volatile(&d.keys);
-        it.on = d.on.map_or(0, |f| f as usize);
-        it.off = d.off.map_or(0, |f| f as usize);
-        it.arg = d.arg as usize;
+        dkrt_svc_rows::builder::put_text(&mut it.label, read_volatile(&d.label), &mut err);
+        it.action = read_volatile(&d.action);
+        it.hold = u32::from(keys.hold());
+        it.press = u32::from(keys.press().first());
+        it.count = u32::from(keys.press().count());
+        // SAFETY: the callbacks are the running module's own (the handle's owner is the running source, checked above)
+        unsafe {
+            it.on = on.and_then(|f| ModuleCallback::capture(core, f, arg));
+            it.off = off.and_then(|f| ModuleCallback::capture(core, f, arg));
+        }
         if err == 0 {
-            // the keys, the callback and the texts are judged by the commit's rule (`rule::check_set`), on the record bytes: one rule for the load and for `module:check`
+            // the keys, the callback and the label are judged by the commit's rule (`rule::check_set`), on the record bytes: one rule for the load and for `module:check`
             self.items[self.n] = it;
             self.n += 1;
             return OK;
@@ -157,8 +230,9 @@ impl Builder {
             // the callbacks are code of the module's image
             let mut k = 0;
             while k < n {
-                let (on, off) = (rd(&bodies[k], at::ON), rd(&bodies[k], at::OFF));
-                if on >= c.image_size || off >= c.image_size {
+                let on = CallbackOffset::decode(rd(&bodies[k], at::ON));
+                let off = CallbackOffset::decode(rd(&bodies[k], at::OFF));
+                if on.outside(c.image_size) || off.outside(c.image_size) {
                     return Err(E_FORMAT);
                 }
                 k += 1;
@@ -180,11 +254,6 @@ impl Default for Builder {
     }
 }
 
-/// The C string `src` into the NUL padded field `dst`: null, empty or without room for the NUL is `E_FORMAT`.
-unsafe fn put(dst: &mut [u8], src: *const u8, err: &mut i32) {
-    dkrt_svc_rows::builder::put_text(dst, src, err);
-}
-
 fn be(buf: &mut [u8; BODY_LEN], off: usize, v: u32) {
     let b = v.to_be_bytes();
     let mut i = 0;
@@ -197,21 +266,27 @@ fn be(buf: &mut [u8; BODY_LEN], off: usize, v: u32) {
 /// The body of record `i` of the collection (`at::*` layout); the callbacks are offsets from `base`, 0 when absent.
 fn body(it: &Item, base: u32) -> [u8; BODY_LEN] {
     let mut b = [0u8; BODY_LEN];
-    b[at::ID..at::ID + ID_BYTES].copy_from_slice(&it.id);
+    be(&mut b, at::ACTION, it.action);
     b[at::LABEL..at::LABEL + LABEL_BYTES].copy_from_slice(&it.label);
-    be(&mut b, at::KEY0, it.keys[0]);
-    be(&mut b, at::KEY1, it.keys[1]);
-    // offset 0 means no callback: it is the module header, never code
-    let off = |a: usize| {
-        if a == 0 {
-            0
-        } else {
-            (a as u32).wrapping_sub(base)
-        }
-    };
-    be(&mut b, at::ON, off(it.on));
-    be(&mut b, at::OFF, off(it.off));
-    be(&mut b, at::ARG, it.arg as u32);
+    be(&mut b, at::HOLD, it.hold);
+    be(&mut b, at::PRESS, it.press);
+    be(&mut b, at::COUNT, it.count);
+    let address = |c: Option<ModuleCallback>| c.map_or(0, |c| c.address());
+    be(
+        &mut b,
+        at::ON,
+        CallbackOffset::encode(address(it.on), base).word(),
+    );
+    be(
+        &mut b,
+        at::OFF,
+        CallbackOffset::encode(address(it.off), base).word(),
+    );
+    be(
+        &mut b,
+        at::ARG,
+        it.on.or(it.off).map_or(0, |c| c.arg() as u32),
+    );
     b
 }
 

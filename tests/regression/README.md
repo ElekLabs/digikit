@@ -19,7 +19,7 @@ Device tests for a module live in its `tests/` directory as `*.device.test.ts` (
 and DN2 1.12). The owner's `project.json` lists them in `metadata.runtimeAcceptance`, with paths relative
 to that project. A record with `dksampleWasm: true` makes the target depend on `dksample:wasm`, which builds
 `apps/web/public/dksample.wasm`; `dkprofWasm: true` does the same with `dkprof:wasm` and `apps/web/public/dkprof.wasm`. A test whose imports reach `runtime/transfer-cli.ts` (it runs `wb transfer`) or `tests/regression/runtime/module-install.ts`, or whose record declares a pack and whose imports reach `packages/test-support/src/module-path.ts` (`moduleStorePathOf`, which decodes the header with the wasm), depends on `patchkit:wasm` and keys on `apps/web/public/patchkit.wasm` without a flag (`PATCHKIT_WASM_USERS` and `PATCHKIT_WASM_DECODER` in `tools/nx/device-test-keys.mjs`). Python tools a record lists in `sources` are hashed with the `tools.*` files they import (`tools/nx/py-imports.mjs`); a test that runs a new Python tool must list it there. Runtime acceptance belongs to `runtime/core/tests/project.json`
-(`core/runtime-tests`) except CF-only service commands and settings, owned by nested `service-commands/project.json`
+(`core/runtime-reload-tests`) except CF-only service commands and settings, owned by nested `service-commands/project.json`
 and `settings/project.json` (`core/runtime-service-tests` and `core/runtime-settings-tests`). Run an owner's
 `test-device` directly; `module:check core/runtime` discovers all owners. Checks that run over
 every shipped module live in `tests/conformance/`; its load cells (`load-dt2.device.test.ts`, `load-dn2.device.test.ts`) upload each run-time
@@ -81,8 +81,8 @@ Module device tests: `core/runtime` (`service-commands`, `transfer-live`, `sampl
 (`input-adapter`), `modules/tool/digikit/remote` (`remote-input`), `modules/tool/digikit/debug` and `modules/tool/digikit/probe`. Those workflows use a
 fresh runtime daemon for each device case.
 
-FX route acceptance on both devices lives in `services/fx/tests/device/fx-routes-persist.device.test.ts`
-(the SETTINGS row, the stock choice popups, a pick without a restart, its persistence across a restart and PCM; the full send bus is a host test of `services/fx`), and `services/fx/tests/device/fx-track-route*.device.test.ts`
+FX route acceptance on both devices lives in `services/fx/tests/routes/route-persistence.device.test.ts`
+(the SETTINGS row, the stock choice popups, a pick without a restart, its persistence across a restart and PCM; the full send bus is a host test of `services/fx`), and `services/fx/tests/send/track-send-*.device.test.ts`
 (track SEND pages, amounts, kit loads and project-byte controls). These replace the Python `fxroute` and
 `fxroutes` scenarios. Independent cases reload clean card baselines in an owned daemon; apply/restart cases
 preserve the guest's writes. Track SEND's image without the page hook closes before its image with the hook

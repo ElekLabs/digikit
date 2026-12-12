@@ -42,6 +42,7 @@ pub(crate) mod live_cmds;
 #[cfg(feature = "package-image")]
 mod menu_link;
 pub(crate) mod module_cmds;
+mod module_scope;
 mod module_ui;
 mod modules_request;
 pub(crate) mod provider_rows;

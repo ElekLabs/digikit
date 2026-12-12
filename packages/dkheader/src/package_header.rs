@@ -8,7 +8,7 @@ use crate::{
     needs::flags_ok,
     resources::resource_ok,
     table::{item_bytes, tag, valid_tag, ENTRY_HEAD, HEAD, MAGIC, VERSION},
-    HeaderError, Resource,
+    HeaderError, Resource, TailRecipe, TAIL_BYTES,
 };
 
 pub(crate) fn u16_at(b: &[u8], at: usize) -> u16 {
@@ -154,6 +154,8 @@ fn item_ok(tg: u16, body: &[u8], g: usize) -> bool {
             limit_kind: body[g + 11],
             ..Resource::default()
         })
+    } else if tg == tag::TAILS {
+        TailRecipe::read(&body[g + 4..g + TAIL_BYTES]).is_some()
     } else if tg == tag::LABELS {
         label_ok(&[body[g + 4], body[g + 5], body[g + 6], body[g + 7]])
     } else {

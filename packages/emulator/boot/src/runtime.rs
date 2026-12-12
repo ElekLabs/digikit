@@ -1572,6 +1572,20 @@ impl Emulator {
         self.pc_probe.report()
     }
 
+    /// Record which ColdFire instructions run in the `[lo, hi)` ranges from now on (`coldfire::coverage`).
+    pub fn coverage_start(&mut self, ranges: &[(u32, u32)]) {
+        self.cpu.coverage_start(ranges);
+    }
+
+    pub fn coverage_stop(&mut self) {
+        self.cpu.coverage_stop();
+    }
+
+    /// Start addresses of the instructions run in the ranges since `coverage_start`, ascending.
+    pub fn coverage_hits(&self) -> Vec<u32> {
+        self.cpu.coverage_hits()
+    }
+
     /// Forget the PC probe's hits and keep the probe.
     pub fn clear_pc_probe(&mut self) {
         self.pc_probe.clear();

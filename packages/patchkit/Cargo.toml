@@ -35,6 +35,8 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 toml = "0.9.12"
 # `patchkit build`: reads the ELF objects of the ColdFire toolchain. Read-only, no_std features: builds for wasm32.
 object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }
+# `patchkit lines`: the DWARF line program of a ColdFire object (read only, no_std features).
+gimli = { version = "0.33", default-features = false, features = ["read"] }
 # `patchkit build` for SHARC+: the public Selache assembler as a library, at the commit tools/patchkit/pk_toolchains.py pins
 # (SELACHE_REV; a test keeps the two equal). Pure Rust, std only: builds for wasm32.
 selas = { git = "https://github.com/ElekLabs/selache", rev = "967c1d1e4d02e41f483181964f0ba333558a1fa7" }

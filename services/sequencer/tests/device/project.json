@@ -1,0 +1,44 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/sequencer-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/services/sequencer",
+    "dkrt-svc-sequencer"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "sequencer.device.test.ts"
+        ],
+        "devices": "all",
+        "modules": [
+          "test/sequencer-skip",
+          "core/services/sequencer"
+        ]
+      },
+      {
+        "files": [
+          "sequencer-audio.device.test.ts"
+        ],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
+        "dsp": "sharc",
+        "modules": [
+          "test/sequencer-skip",
+          "test/sine",
+          "core/services/machines",
+          "core/services/sequencer"
+        ],
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host test/sine needs; the machines service is not exercised here"
+          }
+        ]
+      }
+    ]
+  }
+}

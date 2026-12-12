@@ -1,15 +1,27 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/runtime-entry-tests",
-  "tags": ["test-only"],
-  "implicitDependencies": ["core/runtime-package", "dkrt-abi", "sdk"],
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/runtime-package",
+    "dkrt-abi",
+    "sdk"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["entry.device.test.ts"],
-        "patchSets": ["sample-tracks"],
+        "files": [
+          "module-entry-tick.device.test.ts"
+        ],
+        "patchSets": [
+          "sample-tracks"
+        ],
         "firmwareOnly": "the UI loop calls tick and a settings write queued by a command runs in tick; the sample-tracks image has no usb-bulk module",
-        "modules": ["test/entry-demo"]
+        "modules": [
+          "test/entry-demo"
+        ]
       }
     ]
   }

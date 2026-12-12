@@ -9,6 +9,7 @@
 //! A consumer that does not poll (and is not notified) for `EXPIRE_BLOCKS` firmware blocks (10 s of emulated time at 1500 blocks a second) has abandoned
 //! its listing: the next tick frees the block and cancels the request, and the client's next `poll` of that ticket gives `E_LOST` (the closest existing
 //! code; there is no timeout code). A request of the same client replaces the expired state. Without a block counter nothing expires.
+use crate::package::module_scope::ModuleScope;
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::storage::{DirEntry, EntryKind, ListStep};
@@ -608,12 +609,11 @@ pub(crate) unsafe fn tick_with<P: PackagePlatform>(p: &P) {
                     EventState::Done => 2,
                     EventState::Error(error) => error,
                 };
-                let prev = crate::package::resident::dlog::enter_module(
+                ModuleScope::run(
                     lease.owner,
                     crate::package::resident::dlog::PHASE_CALLBACK,
+                    || call(lease.handle.id(), lease.ticket.id(), state, context),
                 );
-                call(lease.handle.id(), lease.ticket.id(), state, context);
-                crate::package::resident::dlog::leave_module(prev);
             }
             locked(|jobs| {
                 let _ = jobs.finish_event(lease);

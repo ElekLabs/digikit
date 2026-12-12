@@ -1,14 +1,15 @@
 //! Host tests of the shortcuts service over `FakeCore`: the builder call and its commit, the rule for the records, `Records::check` and `Records::apply`, `Provider::detach`, and
 //! the entry for the key-dispatch hook. Each test starts its own owner object (`Provider::start_in`): nothing is shared between tests.
-use core::ffi::c_void;
+use dkrt_abi::core_api::ModuleFn;
 use dkrt_abi::platform::{DeviceProfile, KEY_SLOTS};
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Ticker};
 use dkrt_abi::service::{check_step, commit_phase, CheckCtx, ModuleCommitCtx, RecordSink};
 use dkrt_sdk::records::{KIND_SHORTCUT, LEN_SHORTCUT};
 use dkrt_sdk::*;
-use dkrt_svc_shortcuts::bindings::Callback;
-use dkrt_svc_shortcuts::builder::ShortcutDef;
+use dkrt_svc_shortcuts::builder::{ShortcutDef, ShortcutKeys, DEF_DEVICES};
+use dkrt_svc_shortcuts::key_pair::KeyPair;
+use dkrt_svc_shortcuts::key_range::KeyRange;
 use dkrt_svc_shortcuts::records::lacks_key;
 use dkrt_svc_shortcuts::rule::{at, check_set, BODY_LEN};
 use dkrt_svc_shortcuts::shortcuts::Verdict;
@@ -26,33 +27,68 @@ mod support;
 use support::Owner as Shortcuts;
 
 /// An address of the module image that stands for a callback (never called here).
-fn code(offset: u32) -> Option<Callback> {
+fn code(offset: u32) -> Option<ModuleFn> {
     // SAFETY: a fake address, only compared and stored
-    Some(unsafe { core::mem::transmute::<usize, Callback>((BASE + offset) as usize) })
+    Some(unsafe { core::mem::transmute::<usize, ModuleFn>((BASE + offset) as usize) })
 }
 
+/// The action id hash of a test id (0 for no id).
+fn action(id: &[u8]) -> u32 {
+    id.iter()
+        .fold(if id.is_empty() { 0 } else { 5381 }, |h, c| {
+            h.wrapping_mul(33) ^ u32::from(*c)
+        })
+}
+
+/// The `keys[]` of a definition with the same keys on each of `devices` (runtime ids); the other entries are unused.
+fn on_devices(devices: &[u32], hold: u32, press: u32, count: u32) -> [ShortcutKeys; DEF_DEVICES] {
+    core::array::from_fn(|i| ShortcutKeys {
+        device: devices.get(i).copied().unwrap_or(0),
+        hold,
+        press,
+        count,
+    })
+}
+
+/// What a module's `init` passes to `dk_shortcuts_bind`: the declared constant and the callbacks.
+struct Bound {
+    def: ShortcutDef,
+    on: Option<ModuleFn>,
+    off: Option<ModuleFn>,
+}
+
+fn group(
+    id: &'static [u8],
+    label: &'static [u8],
+    hold: u32,
+    press: u32,
+    count: u32,
+    on: Option<ModuleFn>,
+    off: Option<ModuleFn>,
+) -> Bound {
+    Bound {
+        def: ShortcutDef {
+            action: action(id),
+            label: label.as_ptr(),
+            keys: on_devices(&[1, 2, 3, 4], hold, press, count),
+        },
+        on,
+        off,
+    }
+}
+
+/// A binding of one press key: hold `keys[0]`, press `keys[1]`.
 fn def(
     id: &'static [u8],
     label: &'static [u8],
     keys: [u32; 2],
-    on: Option<Callback>,
-    off: Option<Callback>,
-) -> ShortcutDef {
-    ShortcutDef {
-        id: if id.is_empty() {
-            core::ptr::null()
-        } else {
-            id.as_ptr()
-        },
-        label: label.as_ptr(),
-        keys,
-        on,
-        off,
-        arg: 0x77 as *mut c_void,
-    }
+    on: Option<ModuleFn>,
+    off: Option<ModuleFn>,
+) -> Bound {
+    group(id, label, keys[0], keys[1], 1, on, off)
 }
 
-fn hint() -> ShortcutDef {
+fn hint() -> Bound {
     def(
         b"hint\0",
         b"TRACK NAME HINT\0",
@@ -65,15 +101,19 @@ fn hint() -> ShortcutDef {
 /// A device id that no profile of `ALL` has.
 const UNKNOWN_DEVICE: u32 = 999;
 
+fn pair(hold: u32, press: u32) -> KeyPair {
+    KeyPair::new(hold as u8, KeyRange::single(press as u8))
+}
+
 #[test]
 fn a_profile_without_key_codes_lacks_every_key() {
     let keyless = DeviceProfile {
         key_codes: [0; KEY_SLOTS],
         ..ALL[0]
     };
-    assert!(lacks_key(Some(&keyless), [TRK as u8, YES as u8]));
-    assert!(lacks_key(None, [TRK as u8, YES as u8]));
-    assert!(!lacks_key(Some(&ALL[0]), [TRK as u8, YES as u8]));
+    assert!(lacks_key(Some(&keyless), pair(TRK, YES)));
+    assert!(lacks_key(None, pair(TRK, YES)));
+    assert!(!lacks_key(Some(&ALL[0]), pair(TRK, YES)));
 }
 
 fn fresh() -> (Shortcuts, FakeCore) {
@@ -84,6 +124,8 @@ fn fresh() -> (Shortcuts, FakeCore) {
         .find(|p| [TRK, YES, OTHER].iter().all(|k| p.key_code(*k) != 0))
         .expect("a profile with key names")
         .id;
+    // the modules the tests bind for are loaded
+    core.load_module(1, b"test/module");
     let s = *dkrt_test_support::start_boxed::<Shortcuts>(&core).unwrap();
     assert_eq!(s.table().len(), 0);
     (s, core)
@@ -98,12 +140,31 @@ fn detach(s: &mut Shortcuts, core: &FakeCore, owner: u8) {
 fn open(s: &mut Shortcuts, core: &FakeCore, rec: usize) {
     Records::begin(s, core, rec, &dkrt_abi::keys::KeysCopy::empty(), &mut []);
     core.running.set(rec as u8 + 1);
+    core.source.set(rec as u8 + 1);
 }
 
-fn add(s: &mut Shortcuts, core: &FakeCore, d: &ShortcutDef) -> i32 {
+/// The module's `init` opens the service (its context is 4) and binds `b`: the result of the bind.
+fn add(s: &mut Shortcuts, core: &FakeCore, b: &Bound) -> i32 {
+    let mut handle: *mut u8 = core::ptr::null_mut();
+    // SAFETY: `handle` is writable, the context is any pointer
+    assert_eq!(
+        unsafe { s.builder().open(core, 4 as *mut u8, &mut handle) },
+        OK
+    );
+    bind(
+        s,
+        core,
+        handle,
+        &b.def as *const ShortcutDef as *const u8,
+        b,
+    )
+}
+
+fn bind(s: &mut Shortcuts, core: &FakeCore, handle: *mut u8, def: *const u8, b: &Bound) -> i32 {
+    // SAFETY: `def` is a `ShortcutDef` of this test or null, its label a NUL terminated literal
     unsafe {
         s.builder()
-            .add(core, 4 as *mut u8, d as *const ShortcutDef as *const u8)
+            .bind(core, handle, def, b.on, b.off, 0x77 as *mut u8)
     }
 }
 
@@ -141,7 +202,25 @@ fn word(b: &[u8], at: usize) -> u32 {
 fn a_call_outside_init_or_from_another_module_is_refused() {
     let (mut s, core) = fresh();
     detach(&mut s, &core, 9);
-    assert_eq!(add(&mut s, &core, &hint()), E_CONTEXT, "no init is open");
+    let h = hint();
+    let mut out: *mut u8 = 0x55 as *mut u8;
+    assert_eq!(
+        unsafe { s.builder().open(&core, 4 as *mut u8, &mut out) },
+        E_CONTEXT,
+        "no init is open"
+    );
+    assert_eq!(out as usize, 0x55, "an error leaves the handle alone");
+    assert_eq!(
+        bind(
+            &mut s,
+            &core,
+            std::ptr::dangling_mut::<u8>(),
+            &h.def as *const _ as *const u8,
+            &h
+        ),
+        E_CONTEXT,
+        "no init is open"
+    );
     Records::begin(
         &mut s,
         &core,
@@ -150,10 +229,86 @@ fn a_call_outside_init_or_from_another_module_is_refused() {
         &mut [],
     );
     core.running.set(2);
+    core.source.set(2);
     assert_eq!(
-        add(&mut s, &core, &hint()),
+        unsafe { s.builder().open(&core, 4 as *mut u8, &mut out) },
         E_CONTEXT,
-        "another module's code runs"
+        "the context is the module's, whatever code runs"
+    );
+    core.running.set(1);
+    core.source.set(1);
+    assert_eq!(
+        unsafe { s.builder().open(&core, 4 as *mut u8, core::ptr::null_mut()) },
+        E_CONTRACT,
+        "no place for the handle"
+    );
+    assert_eq!(
+        unsafe { s.builder().open(&core, 4 as *mut u8, &mut out) },
+        OK
+    );
+    core.running.set(2);
+    core.source.set(2);
+    assert_eq!(
+        bind(&mut s, &core, out, &h.def as *const _ as *const u8, &h),
+        E_CONTEXT,
+        "another module's code runs: a handle is not lent"
+    );
+    core.running.set(1);
+    core.source.set(1);
+    assert_eq!(
+        bind(
+            &mut s,
+            &core,
+            2 as *mut u8,
+            &h.def as *const _ as *const u8,
+            &h
+        ),
+        E_CONTEXT,
+        "the handle of another module"
+    );
+    assert_eq!(
+        bind(
+            &mut s,
+            &core,
+            std::ptr::null_mut::<u8>(),
+            &h.def as *const _ as *const u8,
+            &h
+        ),
+        E_CONTRACT,
+        "no handle"
+    );
+    assert_eq!(
+        bind(
+            &mut s,
+            &core,
+            0x1ff as *mut u8,
+            &h.def as *const _ as *const u8,
+            &h
+        ),
+        E_CONTRACT,
+        "a number that is no handle"
+    );
+    assert_eq!(
+        bind(&mut s, &core, out, &h.def as *const _ as *const u8, &h),
+        OK
+    );
+}
+
+#[test]
+fn a_handle_that_was_not_opened_in_this_init_is_refused() {
+    let (mut s, core) = fresh();
+    open(&mut s, &core, 0);
+    let h = hint();
+    assert_eq!(
+        bind(
+            &mut s,
+            &core,
+            std::ptr::dangling_mut::<u8>(),
+            &h.def as *const _ as *const u8,
+            &h
+        ),
+        E_CONTRACT,
+        "a guess of the handle value"
     );
 }
 
@@ -172,12 +327,30 @@ fn the_commit_writes_the_record_with_the_callbacks_as_image_offsets() {
         )
     );
     let b = &bytes[8..];
-    assert_eq!(&b[at::ID..at::ID + 5], b"hint\0");
+    assert_eq!(word(b, at::ACTION), action(b"hint\0"));
     assert_eq!(&b[at::LABEL..at::LABEL + 16], b"TRACK NAME HINT\0");
-    assert_eq!((word(b, at::KEY0), word(b, at::KEY1)), (TRK, YES));
+    assert_eq!(
+        (word(b, at::HOLD), word(b, at::PRESS), word(b, at::COUNT)),
+        (TRK, YES, 1)
+    );
     assert_eq!(
         (word(b, at::ON), word(b, at::OFF), word(b, at::ARG)),
-        (0x100, 0x110, 0x77)
+        (0x101, 0x111, 0x77)
+    );
+}
+
+#[test]
+fn a_callback_at_the_first_byte_of_the_image_is_a_callback() {
+    let (mut s, core) = fresh();
+    let rec = one_record(
+        &mut s,
+        &core,
+        &def(b"x\0", b"X\0", [TRK, YES], code(0), None),
+    );
+    assert_eq!(apply(&mut s, &core, 1, &rec), OK);
+    assert_eq!(
+        s.table().get(0).unwrap().on.map(|c| c.address()),
+        Some(BASE as usize)
     );
 }
 
@@ -221,20 +394,25 @@ fn the_commit_refuses_a_bad_call_with_the_first_error() {
     }
     assert_eq!(add(&mut s, &core, &hint()), E_DECL_FULL);
     assert_eq!(commit(&mut s, &core, 0), Err(E_DECL_FULL));
-    // no id, no struct
+    // no label, no struct
     open(&mut s, &core, 0);
     assert_eq!(
         add(
             &mut s,
             &core,
-            &def(b"", b"A\0", [TRK, YES], code(0x100), None)
+            &def(b"a\0", b"\0", [TRK, YES], code(0x100), None)
         ),
         E_FORMAT
     );
     assert_eq!(commit(&mut s, &core, 0), Err(E_FORMAT));
     open(&mut s, &core, 0);
     assert_eq!(
-        unsafe { s.builder().add(&core, 4 as *mut u8, core::ptr::null()) },
+        {
+            let b = hint();
+            let mut handle: *mut u8 = core::ptr::null_mut();
+            unsafe { s.builder().open(&core, 4 as *mut u8, &mut handle) };
+            bind(&mut s, &core, handle, core::ptr::null(), &b)
+        },
         E_FORMAT
     );
     assert_eq!(commit(&mut s, &core, 0), Err(E_FORMAT));
@@ -250,6 +428,19 @@ fn the_commit_refuses_a_bad_call_with_the_first_error() {
             "key past the table",
             def(b"a\0", b"A\0", [TRK, 64], code(0x100), None),
         ),
+        (
+            "empty range",
+            group(b"a\0", b"A\0", TRK, YES, 0, code(0x100), None),
+        ),
+        (
+            "range past the table",
+            group(b"a\0", b"A\0", TRK, 60, 16, code(0x100), None),
+        ),
+        (
+            "hold key inside the range",
+            group(b"a\0", b"A\0", 5, 1, 16, code(0x100), None),
+        ),
+        ("no action", def(b"", b"A\0", [TRK, YES], code(0x100), None)),
     ] {
         open(&mut s, &core, 0);
         assert_eq!(
@@ -271,6 +462,34 @@ fn the_commit_refuses_a_bad_call_with_the_first_error() {
         &def(b"b\0", b"B\0", [TRK, YES], code(0x100), None),
     );
     assert_eq!(commit(&mut s, &core, 0), Err(E_FORMAT), "same keys twice");
+    // a group and a single key of it under the same hold key clash; another hold key does not
+    open(&mut s, &core, 0);
+    add(
+        &mut s,
+        &core,
+        &group(b"g\0", b"G\0", TRK, 20, 8, code(0x100), None),
+    );
+    add(
+        &mut s,
+        &core,
+        &def(b"s\0", b"S\0", [TRK, 23], code(0x100), None),
+    );
+    assert_eq!(commit(&mut s, &core, 0), Err(E_FORMAT), "group and single");
+    open(&mut s, &core, 0);
+    add(
+        &mut s,
+        &core,
+        &group(b"g\0", b"G\0", TRK, 20, 8, code(0x100), None),
+    );
+    add(
+        &mut s,
+        &core,
+        &def(b"s\0", b"S\0", [YES, 23], code(0x100), None),
+    );
+    assert_eq!(
+        commit(&mut s, &core, 0).map(|b| b.len()),
+        Ok(2 * LEN_SHORTCUT as usize)
+    );
     open(&mut s, &core, 0);
     add(
         &mut s,
@@ -319,7 +538,7 @@ fn apply(s: &mut Shortcuts, core: &FakeCore, owner: u8, records: &[u8]) -> i32 {
         .unwrap_or(OK)
 }
 
-fn one_record(s: &mut Shortcuts, core: &FakeCore, d: &ShortcutDef) -> Vec<u8> {
+fn one_record(s: &mut Shortcuts, core: &FakeCore, d: &Bound) -> Vec<u8> {
     open(s, core, 0);
     assert_eq!(add(s, core, d), OK);
     commit(s, core, 0).unwrap()
@@ -339,20 +558,16 @@ fn apply_makes_a_binding_with_the_callbacks_resolved_against_the_base_and_detach
     );
     assert_eq!(apply(&mut s, &core, 1, &rec), OK);
     let b = s.table().get(0).unwrap();
+    assert_eq!((b.owner, b.keys, b.disabled), (1, pair(TRK, YES), false));
+    assert_eq!(b.on.map(|c| c.address()), Some((BASE + 0x100) as usize));
+    assert_eq!(b.off.map(|c| c.address()), Some((BASE + 0x110) as usize));
+    assert_eq!(b.on.map(|c| c.arg() as usize), Some(0x77));
     assert_eq!(
-        (b.owner, b.keys, b.disabled),
-        (1, [TRK as u8, YES as u8], false)
+        (b.on.map(|c| c.owner()), b.off.map(|c| c.owner())),
+        (Some(1), Some(1)),
+        "both callbacks belong to the module that the record is applied for"
     );
-    assert_eq!(
-        b.on.map(|f| f as *const () as usize),
-        Some((BASE + 0x100) as usize)
-    );
-    assert_eq!(
-        b.off.map(|f| f as *const () as usize),
-        Some((BASE + 0x110) as usize)
-    );
-    assert_eq!(b.arg as usize, 0x77);
-    assert_eq!(&b.id[..5], b"hint\0");
+    assert_eq!(b.action, action(b"hint\0"));
     detach(&mut s, &core, 1);
     assert_eq!(s.table().len(), 0);
 }
@@ -391,13 +606,13 @@ fn check_refuses_a_record_that_breaks_the_rule_or_points_outside_the_image_and_a
     let (mut s, core) = fresh();
     let rec = one_record(&mut s, &core, &hint());
     let mut bad = rec.clone();
-    bad[8 + at::ON..8 + at::ON + 4].copy_from_slice(&IMAGE.to_be_bytes());
+    bad[8 + at::ON..8 + at::ON + 4].copy_from_slice(&(IMAGE + 1).to_be_bytes());
     assert_eq!(
         check(&mut s, &core, check_step::RECORDS, &section(&bad, 1)),
         E_FORMAT
     );
     let mut bad = rec.clone();
-    bad[8 + at::KEY0..8 + at::KEY0 + 4].copy_from_slice(&0u32.to_be_bytes());
+    bad[8 + at::HOLD..8 + at::HOLD + 4].copy_from_slice(&0u32.to_be_bytes());
     assert_eq!(
         check(&mut s, &core, check_step::RECORDS, &section(&bad, 1)),
         E_FORMAT
@@ -405,7 +620,7 @@ fn check_refuses_a_record_that_breaks_the_rule_or_points_outside_the_image_and_a
     // the table is full: 16 bindings of other owners
     for i in 0..16u32 {
         let mut r = rec.clone();
-        r[8 + at::KEY1..8 + at::KEY1 + 4].copy_from_slice(&(10 + i).to_be_bytes());
+        r[8 + at::PRESS..8 + at::PRESS + 4].copy_from_slice(&(10 + i).to_be_bytes());
         assert_eq!(apply(&mut s, &core, 5, &r), OK);
     }
     assert_eq!(
@@ -437,10 +652,11 @@ fn a_record_of_another_kind_is_ignored() {
 fn the_rule_reports_each_fault_of_a_record_and_judges_only_this_kind() {
     let good = {
         let mut b = vec![0u8; BODY_LEN];
-        b[at::ID..at::ID + 5].copy_from_slice(b"hint\0");
+        b[at::ACTION + 3] = 7;
         b[at::LABEL..at::LABEL + 2].copy_from_slice(b"X\0");
-        b[at::KEY0 + 3] = TRK as u8;
-        b[at::KEY1 + 3] = YES as u8;
+        b[at::HOLD + 3] = TRK as u8;
+        b[at::PRESS + 3] = YES as u8;
+        b[at::COUNT + 3] = 1;
         b[at::ON + 3] = 0x40;
         b
     };
@@ -453,8 +669,14 @@ fn the_rule_reports_each_fault_of_a_record_and_judges_only_this_kind() {
     assert_eq!(faults(&[]), 0);
     assert_eq!(faults(&[&good[..BODY_LEN - 1]]), 1, "a body one byte short");
     let mut bad = good.clone();
-    bad[at::ID] = b' ';
-    assert_eq!(faults(&[&bad]), 1, "a space in an id");
+    bad[at::ACTION + 3] = 0;
+    assert_eq!(faults(&[&bad]), 1, "action 0");
+    let mut bad = good.clone();
+    bad[at::COUNT + 3] = 0;
+    assert_eq!(faults(&[&bad]), 1, "an empty press range");
+    let mut bad = good.clone();
+    bad[at::PRESS + 3] = TRK as u8;
+    assert_eq!(faults(&[&bad]), 1, "the hold key as the press key");
     let mut bad = good.clone();
     bad[at::LABEL..at::LABEL + 24].copy_from_slice(&[b'L'; 24]);
     assert_eq!(faults(&[&bad]), 1, "a label with no room for the NUL");
@@ -479,17 +701,20 @@ fn the_dispatch_entry_translates_the_panel_code_with_the_device_profile() {
     );
     assert!(trk != 0 && yes != 0);
     static CALLS: Mutex<Vec<&str>> = Mutex::new(Vec::new());
-    unsafe extern "C" fn on(_: *mut c_void) {
+    unsafe extern "C" fn on(_: *mut u8, _: u32) {
         CALLS.lock().unwrap().push("on");
     }
-    unsafe extern "C" fn off(_: *mut c_void) {
+    unsafe extern "C" fn off(_: *mut u8, _: u32) {
         CALLS.lock().unwrap().push("off");
     }
     let mut b = dkrt_svc_shortcuts::bindings::Binding::free();
     b.owner = 1;
-    b.keys = [trk as u8, yes as u8];
-    b.on = Some(on);
-    b.off = Some(off);
+    b.keys = pair(trk, yes);
+    // SAFETY: test functions
+    unsafe {
+        b.on = dkrt_abi::module_callback::ModuleCallback::of(&core, 1, on, core::ptr::null_mut());
+        b.off = dkrt_abi::module_callback::ModuleCallback::of(&core, 1, off, core::ptr::null_mut());
+    }
     s.table_mut().add(b);
     let pass = |s: &mut Shortcuts, phase: u32| Ticker::tick(s, &core, phase);
     // the firmware's flags word, read with the device's bits
@@ -579,14 +804,14 @@ fn the_records_of_a_module_become_bindings_in_file_order() {
     assert_eq!(table.len(), 3);
     let at = |i: usize| {
         let b = table.get(i).unwrap();
-        (b.owner, b.keys, b.on.map(|f| f as *const () as usize))
+        (b.owner, b.keys, b.on.map(|c| c.address()))
     };
     assert_eq!(
         [at(0), at(1), at(2)],
         [
-            (2, [TRK as u8, YES as u8], Some((BASE + 0x100) as usize)),
-            (2, [TRK as u8, OTHER as u8], Some((BASE + 0x120) as usize)),
-            (2, [YES as u8, OTHER as u8], Some((BASE + 0x140) as usize)),
+            (2, pair(TRK, YES), Some((BASE + 0x100) as usize)),
+            (2, pair(TRK, OTHER), Some((BASE + 0x120) as usize)),
+            (2, pair(YES, OTHER), Some((BASE + 0x140) as usize)),
         ],
         "the first record is the first binding"
     );
@@ -605,4 +830,37 @@ fn apply_refuses_a_body_shorter_than_a_record() {
         Err(E_FORMAT)
     );
     assert_eq!(s.table().len(), 0, "a refused record binds nothing");
+}
+
+#[test]
+fn a_bind_takes_the_entry_of_the_device_the_service_runs_on_and_none_means_no_binding() {
+    let (mut s, core) = fresh();
+    let dev = core.device;
+    let mut b = group(b"solo\0", b"SOLO\0", TRK, YES, 12, code(0x100), code(0x110));
+    // a larger range on another device, 3 keys on this one
+    b.def.keys = on_devices(&[dev + 100], TRK, YES, 16);
+    b.def.keys[1] = ShortcutKeys {
+        device: dev,
+        hold: TRK,
+        press: YES,
+        count: 3,
+    };
+    let rec = one_record(&mut s, &core, &b);
+    assert_eq!(apply(&mut s, &core, 1, &rec), OK);
+    let keys = s.table().get(0).unwrap().keys;
+    assert_eq!(
+        (
+            keys.hold() as u32,
+            keys.press().first() as u32,
+            keys.press().count()
+        ),
+        (TRK, YES, 3)
+    );
+    // no entry for this device: the bind is accepted and nothing is collected
+    let (mut s, core) = fresh();
+    b.def.keys = on_devices(&[core.device + 100], TRK, YES, 16);
+    open(&mut s, &core, 0);
+    assert_eq!(add(&mut s, &core, &b), OK);
+    assert!(commit(&mut s, &core, 0).map_or(true, |r| r.is_empty()));
+    assert_eq!(s.table().len(), 0);
 }

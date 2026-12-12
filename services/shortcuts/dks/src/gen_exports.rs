@@ -6,11 +6,13 @@
 use dkrt_sdk::api;
 
 // the entries have the types sdk/sdk.toml gives the imports
-const _: api::DkShortcutAddFn = crate::builder::dk_shortcut_add;
+const _: api::DkShortcutsOpenFn = crate::builder::dk_shortcuts_open;
+const _: api::DkShortcutsBindFn = crate::builder::dk_shortcuts_bind;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 1] {
+pub fn exports() -> [(u32, *const u8); 2] {
     [
-        (dkrt_svc_rt::name_hash("dk_shortcut_add"), crate::builder::dk_shortcut_add as *const u8),
+        (dkrt_svc_rt::name_hash("dk_shortcuts_open"), crate::builder::dk_shortcuts_open as *const u8),
+        (dkrt_svc_rt::name_hash("dk_shortcuts_bind"), crate::builder::dk_shortcuts_bind as *const u8),
     ]
 }

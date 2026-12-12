@@ -262,6 +262,74 @@ fn writes_inside_the_blocks_leave_the_guards_whole() {
     });
 }
 
+const RELAY_BYTES: u32 = 512;
+
+/// A memory with the arena, a package block and the relay pool claimed (a pool of 512 bytes).
+unsafe fn claimed_with_relay(ram: &Ram) -> RuntimeMemory<FakeSource> {
+    let mut memory = RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![
+        Some(Span { base: ram.base, len: ARENA_SPAN }),
+        Some(Span { base: ram.base.add(ARENA_SPAN), len: GuardedBlock::span(1008) }),
+        Some(Span { base: ram.base.add(ARENA_SPAN + GuardedBlock::span(1008)), len: GuardedBlock::span(RELAY_BYTES) }),
+    ]));
+    memory.claim_arena().expect("the arena");
+    memory.claim_package(1000).expect("the package block");
+    memory.claim_relay(RELAY_BYTES).expect("the relay pool");
+    memory
+}
+
+#[test]
+fn the_relay_pool_is_claimed_after_the_arena_between_its_own_guards_and_once() {
+    let _lock = lock();
+    let ram = ram();
+    ram.with(|| unsafe {
+        let mut memory = claimed_with_relay(&ram);
+        assert_eq!(memory.source.asked_for, [Block::Arena, Block::Package, Block::Relay]);
+        assert_eq!(memory.relay(), (DevAddr::new(BASE + ARENA_SPAN + GuardedBlock::span(1008) + GUARD), RELAY_BYTES));
+        assert_eq!(memory.check_guards(), Ok(()));
+        let asked = memory.source.asked.len();
+        assert_eq!(memory.claim_relay(RELAY_BYTES), Err(MemoryRefusal::AlreadyClaimed));
+        assert_eq!(memory.source.asked.len(), asked, "the source is not asked again");
+        // no pool beside a missing arena, and a refused claim leaves the pool empty and the rest whole
+        let mut none = RuntimeMemory::new(FakeSource::giving(None));
+        assert_eq!(none.claim_relay(RELAY_BYTES), Err(MemoryRefusal::NoArena));
+        let mut refused = RuntimeMemory::new(FakeSource::giving_in_turn(std::vec![Some(Span { base: ram.base, len: ARENA_SPAN }), None]));
+        refused.claim_arena().unwrap();
+        assert_eq!(refused.claim_relay(RELAY_BYTES), Err(MemoryRefusal::NoBlock));
+        assert_eq!(refused.relay(), (DevAddr::NULL, 0));
+        assert_eq!(refused.check_guards(), Ok(()));
+    });
+}
+
+#[test]
+fn the_relay_pool_starts_16_aligned_so_that_a_line_flush_covers_an_entry() {
+    let _lock = lock();
+    let ram = ram();
+    ram.with(|| unsafe {
+        let memory = claimed_with_relay(&ram);
+        assert_eq!(memory.relay().0.get() & 15, 0);
+    });
+}
+
+#[test]
+fn a_write_past_either_end_of_the_relay_pool_is_named_by_the_guard_check() {
+    let _lock = lock();
+    let ram = ram();
+    ram.with(|| unsafe {
+        let pool = BASE + ARENA_SPAN + GuardedBlock::span(1008) + GUARD;
+        for (stray, named) in [(pool - 4, MemoryRefusal::RelayUnderrun), (pool + RELAY_BYTES, MemoryRefusal::RelayOverrun)] {
+            let mut memory = claimed_with_relay(&ram);
+            write32(DevAddr::new(stray), 0x1234_5678);
+            assert_eq!(memory.check_guards(), Err(named));
+            assert_eq!(memory.broken(), named.code());
+        }
+        // writes inside the pool leave the guards whole
+        let mut memory = claimed_with_relay(&ram);
+        let (at, len) = memory.relay();
+        core::ptr::write_bytes(at.ptr::<u8>(), 0xff, len as usize);
+        assert_eq!(memory.check_guards(), Ok(()));
+    });
+}
+
 /// Host tools read the cell by symbol and offset (`pk_dkrt.py`, `synth.ts`): the layout is their contract, the one description `runtime/core/memory.toml` that they read too.
 #[test]
 fn the_cell_and_the_guard_lie_where_the_shared_layout_says() {
@@ -277,8 +345,10 @@ fn the_cell_and_the_guard_lie_where_the_shared_layout_says() {
         (offset_of!(Memory, package) + BASE_OFFSET, "package_base"),
         (offset_of!(Memory, package) + LEN_OFFSET, "package_len"),
         (offset_of!(Memory, broken), "broken"),
+        (offset_of!(Memory, relay) + BASE_OFFSET, "relay_base"),
+        (offset_of!(Memory, relay) + LEN_OFFSET, "relay_len"),
         // the cell is the words the tools read: the source follows them
-        (offset_of!(Memory, broken) + 4, "bytes"),
+        (offset_of!(Memory, relay) + LEN_OFFSET + 4, "bytes"),
     ];
     for (found, name) in offsets {
         assert_eq!(found, word(&cell[name]), "{name}");

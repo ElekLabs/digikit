@@ -28,7 +28,7 @@ What a device file contains decides what the tools do with the device:
 `[digikit]` without `[patch]` is an error: a runtime target must be patchable. `[panel]` is optional.
 
 `[capabilities]` says what the device has: `dsp` (`sharc` | `peer` | `none`: the backend that renders the audio; `peer` is the secondary ColdFire CPU and needs `[container] cf2`), `seal` (`hmac` | `none`), `sample_pool` (`stock` |
-`ddr` | `none`) and `card` (`path-fs` | `slots` | `none` | `unknown`). Code branches on these values, not on device names.
+`ddr` | `none`) and `card` (`path-fs` | `slots` | `none` | `unknown`) and the optional `stock_drive` (`stock` | `none`; absent = `none`: the stock drive stage colours every voice, as on the Syntakt peer, finding 197). Code branches on these values, not on device names.
 `[container]` names the role of each syx section (`main`, `dsp`, `cf2`, `fpga`) and lists the `readonly` sections that are never
 written; a section may have a role and be read-only, but `main` may not be read-only. `repack` lists roles of read-only sections that a module may store packed
 when it declares that it unpacks them (`[[repack]]` of its `module.toml`, [PATCHING.md](../PATCHING.md) "Repacking a read-only section"); each must be a role with a read-only section. `cf2_base` is the address the `cf2` program loads at on its own CPU (the container records 0): the peer program shares MAIN's address range, so a port anchor with `space = "peer"` is read from the `cf2` section at that base (`ports/fw/peer.toml`, rule kind `cf_peer_words`). `devdata.rs` `validate` checks that

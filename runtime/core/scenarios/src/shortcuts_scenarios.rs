@@ -3,6 +3,8 @@
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
+use dkrt_sdk::key_pair::KeyPair;
+use dkrt_sdk::key_range::KeyRange;
 use dkrt_sdk::records::{KINDS_SHORTCUTS, KIND_SHORTCUT};
 use dkrt_svc_shortcuts::bindings::Binding;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
@@ -54,12 +56,12 @@ fn column(core: &FakeCore) -> Vec<Vec<u8>> {
 fn binding(owner: u8, keys: [u8; 2], id: &str) -> Binding {
     let mut b = Binding::free();
     b.owner = owner;
-    b.keys = keys;
-    b.id[..id.len()].copy_from_slice(id.as_bytes());
+    b.keys = KeyPair::new(keys[0], KeyRange::single(keys[1]));
+    b.label[..id.len()].copy_from_slice(id.as_bytes());
     b
 }
 
-/// `Q_LIST` of the service: (keys, consumer, id).
+/// `Q_LIST` of the service: (keys, consumer, label).
 fn list(d: &Driven, core: &FakeCore) -> Vec<(u32, u8, String)> {
     let mut reply = [0u8; 512];
     let req = ListRequest {
@@ -74,7 +76,7 @@ fn list(d: &Driven, core: &FakeCore) -> Vec<(u32, u8, String)> {
     items
         .map(|i| {
             assert_eq!(i.kind, KIND_SHORTCUT as u16);
-            let id = i.body[..16].split(|&c| c == 0).next().unwrap();
+            let id = i.body[4..28].split(|&c| c == 0).next().unwrap();
             (i.key, i.consumer, String::from_utf8(id.to_vec()).unwrap())
         })
         .collect()

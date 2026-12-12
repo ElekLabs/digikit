@@ -19,6 +19,10 @@ pub const TABLE_VERSION: u32 = 4;
 pub const PROVIDER_MAX: u32 = 12;
 pub const BOOT_TABLE_MAX: u32 = 896;
 pub const INSTALL_SITES: u32 = 48;
+pub const RELAY_ENTRY_BYTES: u32 = 128;
+pub const RELAY_SITES: u32 = 16;
+pub const RELAY_ROW_BYTES: u32 = 16;
+pub const RELAY_ROWS: u32 = 32;
 pub const INSTALL_PATCHES: u32 = 16;
 pub const SERVICE_PATCHES_MAX: u32 = 8;
 pub const SLOTS_MAX: u32 = 16;
@@ -261,7 +265,7 @@ pub const LEN_NATIVE_PAGE_V2: u32 = 0x98;
 pub const KIND_SHORTCUT: u32 = 1;
 /// The `name_hash` of the service that owns `KIND_SHORTCUT`: a record head and a `KEYS` group name it with the kind.
 pub const SERVICE_SHORTCUT: u32 = 0xcc015000;
-pub const LEN_SHORTCUT: u32 = 0x44;
+pub const LEN_SHORTCUT: u32 = 0x3c;
 /// Every record kind, by service and number: (local kind, record length with its header, owning service).
 pub const KINDS: [(u32, u32, &str); 10] = [
     (KIND_EFFECT, LEN_EFFECT, "fx"),
