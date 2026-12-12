@@ -23,7 +23,7 @@ export type Row =
       covered?: Proof[];
     };
 
-const REFUSAL = 'runtime/core/tests/refusal/refusal.device.test.ts';
+const REFUSAL = 'runtime/core/tests/boot/module-selection.device.test.ts';
 const CAPACITY = 'runtime/core/tests/capacity/capacity.device.test.ts';
 const COMMIT = 'runtime/core/tests/capacity/commit.device.test.ts';
 const ASSEMBLY = 'runtime/core/src/rs/src/package/loader/tests/assembly_tests.rs';
@@ -45,7 +45,7 @@ const PROVIDERS = 'runtime/core/tests/services/providers.device.test.ts';
 const prov = (test: string): Proof => ({ file: PROVIDERS, test });
 const mine = (test: string): Proof => ({ file: REFUSAL, test });
 const MANAGER = 'runtime/core/src/rs/src/package/loader/tests/manager_assembly_tests.rs';
-const loads = mine('the good module is ACTIVE');
+const loads = mine('20 selected modules boot ACTIVE');
 
 /** The row of each `[load.status]` name. */
 export const ROWS: Record<string, Row> = {
@@ -105,8 +105,8 @@ export const ROWS: Record<string, Row> = {
   E_CARD_BUSY: { kind: 'open', reason: 'a card transfer in flight while the selection is saved' },
   E_SAFE_MODE: { fail: { file: SAFE, test: 'the safe-once flag gives safe mode' }, pass: { file: CAPACITY, test: 'files: a file of the staging buffer size' } },
   E_BOOT_ONLY: { kind: 'open', reason: 'a load call after the boot hook, or a live load of a service that must start at boot (menu text RESTART TO LOAD): no module or host command makes the first; the second is the live-load case of loader/tests/assembly_tests.rs' },
-  E_RANGE: { kind: 'not-a-load', reason: 'a card write outside the store', covered: [{ file: 'runtime/core/tests/storage/card-safety.device.test.ts', test: 'E_RANGE' }] },
-  E_CARD_RO: { kind: 'not-a-load', reason: 'the card area is not ours', covered: [{ file: 'runtime/core/tests/storage/card-safety.device.test.ts', test: 'E_CARD_RO' }] },
+  E_RANGE: { kind: 'not-a-load', reason: 'a card write outside the store', covered: [{ file: 'runtime/core/tests/storage/card-images.device.test.ts', test: 'E_RANGE' }] },
+  E_CARD_RO: { kind: 'not-a-load', reason: 'the card area is not ours', covered: [{ file: 'runtime/core/tests/storage/card-images.device.test.ts', test: 'E_CARD_RO' }] },
   E_CONTRACT: { fail: { file: IMAGE_RS, test: 'a_need_of_another_major_or_minor_or_a_higher_patch_is_refused' }, pass: loads },
   E_TABLE: { kind: 'open', reason: 'the runtime tables fail their check: needs a corrupted table' },
   E_MISSING: { fail: { file: ASSEMBLY, test: 'a_card_without_the_service_file_refuses_its_user_naming_the_service' }, pass: loads },

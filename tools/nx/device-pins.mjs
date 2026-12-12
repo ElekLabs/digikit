@@ -8,7 +8,8 @@ export const pinned = (source, devices) => {
   const pins = new Set();
   const names = devices.join('|');
   const pin = `devices: \\[(?:'(?:${names})'(?:, )?)+\\]|describeOn\\('(?:${names})'`;
-  for (const m of source.matchAll(new RegExp(pin, 'g'))) for (const d of m[0].match(new RegExp(`'(${names})'`, 'g'))) pins.add(d.slice(1, -1));
+  for (const m of source.matchAll(new RegExp(pin, 'g')))
+    for (const d of m[0].match(new RegExp(`'(${names})'`, 'g'))) pins.add(d.slice(1, -1));
   // the SHOT files of a device run through a helper that pins it (`<device>Tests(`): a whole-file pin
   let helper = false;
   for (const d of devices)
@@ -19,7 +20,9 @@ export const pinned = (source, devices) => {
   const openers = [...source.matchAll(OPENER)];
   const unpinnedSuite = openers.some((m, i) => {
     // `runtimeTests(title, fn, { devices })` takes its options after the callback: its pin sits anywhere up to the next suite
-    const end = m[0].startsWith('runtimeTests') ? (openers[i + 1]?.index ?? source.length) : source.indexOf('=>', m.index);
+    const end = m[0].startsWith('runtimeTests')
+      ? (openers[i + 1]?.index ?? source.length)
+      : source.indexOf('=>', m.index);
     return !new RegExp(pin).test(source.slice(m.index, end === -1 ? undefined : end));
   });
   const partial = /describeOn\(\s*\w+\./.test(source) || (!helper && pins.size > 0 && unpinnedSuite);
