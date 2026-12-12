@@ -92,7 +92,8 @@ sdk/
   decl/                           was sdk/sdk.toml (one file)
     runtime.toml                  [load], [format], [spans]
     version.toml                  [runtime] versions: the release tooling writes it
-    services.toml                 [[service]], [[core_table]], [[core_pool]]; the [handle] services list is derived
+    services.toml                 [[core_table]], [[core_pool]] (they move to runtime/core in step 5e)
+    services/<name>.toml          the [[service]] row of one service: written by `patchkit gen` from the manifest, by hand for a service with none
     records.toml  keys.toml  limits.toml  settings.toml  log.toml
     machine.toml  fx.toml  sample.toml  page.toml  dsp.toml
     imports/<provider>.toml       [[import]] of one providing surface (runtime, ui, machines, usb_bulk, samples, project, fx, input, ...),
@@ -279,9 +280,15 @@ at baseline).
 - **B3, per-module case** (#1107, in progress): each content module's own changes select its rig conformance (integration, exists) and a
   case in its cell of load, param write and unload. Reload is tested only in the fixture suite. The PR also fixes a torn-halfword poke
   race in the fx-track-ui helper.
-- **Step 4 proper** (after 5b): the suites take plain per-surface inputs, `sdk/decl/imports/<provider>.toml` plus the struct file,
-  with the provider as subject. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack
-  sidecar (step 7b).
+- **Step 4 proper** (after 5b; stage 1 of milestone B, 2026-12-13): the suites take plain per-surface inputs: the `sources` of the
+  suite's device record are `sdk/decl/imports/<provider>.toml`, the struct file (`machine.toml`, `fx.toml`) and
+  `sdk/decl/services/<name>.toml`, with the provider as subject. Nine records act as suites: machines, fx, project, shortcuts,
+  sequencer, ui (two), input, usb_bulk and sdhc_large. `sdk` is no longer a subject of any device test project (the loader,
+  package, machines-rows, provider, entry and service tests drop it): an edit to a declaration or a generated header selects the
+  suites that list it and nothing else. `sdk/decl/imports/handles.toml` stays shared and sits in no suite: a new callback comes with
+  its import, and a changed one is breaking. The samples surface gets no suite. The `[[service]]` rows moved from `services.toml`
+  to one file each. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack sidecar
+  (step 7b).
 - **Payoff, corrected:** removing duplicate per-module tests gains about nothing. The real gains are narrow conformance cells and
   suites keyed by their provider.
 - **Decided:** the per-module test is a device run in the surface suite (section 8).
