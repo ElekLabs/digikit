@@ -48,10 +48,10 @@ impl Planner {
             .find(|r| used.rows() & (1 << r) == 0)
             .ok_or(Refusal::NoSlot)?;
         let site = chain.site_index_for(route).ok_or(Refusal::NoSite)?;
-        if let Some(budget) = chain.sites()[site].budget() {
-            if used.cost_at(site).saturating_add(wish.cost()) > budget {
-                return Err(Refusal::Budget);
-            }
+        if let Some(budget) = chain.sites()[site].budget()
+            && used.cost_at(site).saturating_add(wish.cost()) > budget
+        {
+            return Err(Refusal::Budget);
         }
         Ok(Placement::new(
             wish.effect(),
