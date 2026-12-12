@@ -9,7 +9,7 @@ import { LAYOUTS, PAGE, FOLDER, dn2Tests, physOf, plane, planePages, type Dn2, t
 
 // DN2 OS 1.12, the sample pool (core/sample-pool: allocator, LP0 page transport into DDR) through the runtime sample pool (API 1.5/1.6):
 // boot state, load, handle, DDR planes, dedup, peak windows, cached reselect, throughput with dsp-link coexistence, a missing path.
-// The audio checks are in shot-dn2-audio, the supersede and SMP checks in shot-dn2-supersede (setup: shot-dn2-support.ts).
+// The audio checks are in shot-stereo-audio, the supersede and SMP checks in shot-supersede (setup: shot-dn2-support.ts).
 
 // [adapter.sample_pool] ddr_base is 0x80531000 in devices/digitone-ii.toml.
 const NW32_BASE = 0x1014c400; // sp_nw32(DDR_BASE), docs/design/dn2-sample-pool.md section 1
@@ -302,7 +302,7 @@ async function leasePhases(c: Dn2) {
 
 dn2Tests(
   'DN2 sample pool: load, planes, dedup, windows, reselect, throughput, store leases',
-  'shot-dn2-pool',
+  'shot-pool-planes',
   ['a', 'm', 'x', 't', 'q'],
   async (c: Dn2) => {
     await poolPhases(c);

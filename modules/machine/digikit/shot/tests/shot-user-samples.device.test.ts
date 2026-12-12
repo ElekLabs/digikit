@@ -246,7 +246,7 @@ runtimeTests(
   'SHOT plays user-selected stereo samples of its pool, picked by SMP, through the runtime and the borrowed stock pool',
   async (runtime) => {
     const { session, dk } = runtime;
-    const artifacts = liveArtifacts(session, 'shot-dt2');
+    const artifacts = liveArtifacts(session, 'shot-user-samples');
     const api = trackApi(runtime);
     const log: Record<string, unknown> = {};
     try {
@@ -528,7 +528,7 @@ runtimeTests(
       await expectNoRefusedCalls(runtime, tablePlan, 'machines');
     } finally {
       record(artifacts, 'measurements', log);
-      console.info('shot-dt2 measurements', JSON.stringify(log));
+      console.info('shot-user-samples measurements', JSON.stringify(log));
       try {
         record(artifacts, 'runtime-log', await dk.readLog());
       } catch {
