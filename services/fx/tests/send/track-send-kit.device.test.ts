@@ -8,9 +8,9 @@ import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { lockCheck } from '@digi/regression/runtime/project-kit.ts';
-import { sendKey, trackRouteSuite } from './fx-track-route-support.ts';
+import { sendKey, trackRouteSuite } from './track-send-support.ts';
 
-// Track FX send page (setup: fx-track-route-support.ts), kit and lock legs: kit loading keeps the amounts and the project save controls stay ordered. What the host proves is listed in fx-track-route-pcm.device.test.ts.
+// Track FX send page (setup: track-send-support.ts), kit and lock legs: kit loading keeps the amounts and the project save controls stay ordered. What the host proves is listed in track-send-pcm.device.test.ts.
 
 trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, dsp: 'link' }, (t) => {
   const { device, context, locks, sym, chain, amounts, settings, pageTwo } = t;

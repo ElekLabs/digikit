@@ -8,12 +8,12 @@ import { stockPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { setAmount, trackNote } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
-import { trackRouteSuite } from './fx-track-route-support.ts';
+import { trackRouteSuite } from './track-send-support.ts';
 
-// Track FX send page (setup: fx-track-route-support.ts), PCM legs (the send knob words, pages and settings are the link leg in fx-track-route-knobs.device.test.ts): one session per device runs the stock and master cases and the send knob PCM in this order after one base capture, so a boot and a plan are paid once.
+// Track FX send page (setup: track-send-support.ts), PCM legs (the send knob words, pages and settings are the link leg in track-send-knobs.device.test.ts): one session per device runs the stock and master cases and the send knob PCM in this order after one base capture, so a boot and a plan are paid once.
 // What the host proves (not repeated here): which effects get a send cell and the send limit (services/fx/tests/table.rs, contract.rs), the template and
 // send row words of the table (table.rs), the settings value of a send amount and the route byte (services/fx/src/fxsend/tests.rs), and the gain law of
-// the send hook (runtime/platform/fx/tests/fx-send.rig.test.ts). The kit and lock legs are in fx-track-route-kit.device.test.ts, the second send effect in fx-track-route-send2.device.test.ts.
+// the send hook (runtime/platform/fx/tests/fx-send.rig.test.ts). The kit and lock legs are in track-send-kit.device.test.ts, the second send effect in second-send-effect.device.test.ts.
 
 trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'send'], base: true }, (t) => {
   const { context, triggerFrame, base, pcm, chain, amounts, capacity } = t;
@@ -75,7 +75,7 @@ trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'sen
       await capacity(runtime, 1);
       await selectSine(runtime, profile);
       await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
-      // the send page the hook adds is not the stock one (the knob words, pages and settings are the link leg in fx-track-route-knobs.device.test.ts)
+      // the send page the hook adds is not the stock one (the knob words, pages and settings are the link leg in track-send-knobs.device.test.ts)
       expect(await shot(session, artifacts, 'send-page1')).not.toBe(base.hash);
       // the send knob is on page 2: one FX press from page 1 (a page change inside one view: wait until the firmware has taken the press)
       await runtime.ui.tap('FX', { until: { drained: true } });

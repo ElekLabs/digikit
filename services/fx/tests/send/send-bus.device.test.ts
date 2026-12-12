@@ -12,7 +12,7 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { type PatchedSession } from '@digi/regression/test-runtime.ts';
 import { withGainFxSession } from '@digi/regression/runtime/fx-live.ts';
 import { hasSlotBus } from '@digi/regression/runtime/device-data.ts';
-import { chordCase } from './fx-send-chord.ts';
+import { chordCase } from './send-bus-chord.ts';
 
 for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX SEND`, () => {

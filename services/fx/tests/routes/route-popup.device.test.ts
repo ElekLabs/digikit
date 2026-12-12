@@ -6,7 +6,7 @@ import { listLine, MASTER, routingUi, SEND_ROUTE } from '@digi/regression/runtim
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 
-// The FX ROUTING popup in the stock firmware: the stock choice returns the index of a row after the first, and a full send bus offers no SEND. The route legs with PCM are in fx-routes-persist.device.test.ts.
+// The FX ROUTING popup in the stock firmware: the stock choice returns the index of a row after the first, and a full send bus offers no SEND. The route legs with PCM are in route-persistence.device.test.ts.
 
 const routeKey = `fx/route/${SEND}`;
 const selection = (...indices: number[]) => indices.map((index) => `modules/m${index}.dkm`);

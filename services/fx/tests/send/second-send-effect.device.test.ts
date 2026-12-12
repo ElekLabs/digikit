@@ -3,9 +3,9 @@ import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
-import { trackRouteSuite } from './fx-track-route-support.ts';
+import { trackRouteSuite } from './track-send-support.ts';
 
-// Track FX send page (setup: fx-track-route-support.ts), the second send effect on the second send cell. What the host proves is listed in fx-track-route-pcm.device.test.ts.
+// Track FX send page (setup: track-send-support.ts), the second send effect on the second send cell. What the host proves is listed in track-send-pcm.device.test.ts.
 
 trackRouteSuite('route-send2', { initial: 'send2', presets: ['send2'], base: false, dsp: 'link' }, (t) => {
   const { context, amounts, capacity } = t;
