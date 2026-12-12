@@ -433,11 +433,37 @@ i32 dkpool_describe_slot(u32 slot, dkpool_handle *out)
                              (const u32 *)vec[1], stereo_flags(), slot, out);
 }
 
+/* The runtime's stock kit layout (core/runtime device.s, from the device file): the address of the live-kit pointer, the byte offset of
+ * Sound 0 in the kit, the stride of a Sound, and one more word. The Sound words start 0x14 into a Sound (runtime stock_kit.rs). */
+typedef struct KitLayout {
+    u32 kit_ptr, sound_off, sound_stride, tail_off;
+} KitLayout;
+extern const KitLayout sp_kit_layout;
+#define SP_SOUND_WORDS_AT 0x14u
+#define SP_WORD_SAMPLE_SLOT 28u /* [parameter_watches] sampleSlot of devices/digitakt-ii.toml */
+#define SP_TRACKS 16u
+
+/* Optional symbol (dkrt_pool.h): the raw sample-slot word of `track`'s Sound in the live kit (word 28, finding 81), or DKPOOL_E_NOT_FOUND
+ * before a kit is loaded. Reads only; runs in the UI task. */
+i32 dkpool_track_slot(u32 track)
+{
+    u32 kit;
+    if (track >= SP_TRACKS || sp_kit_layout.kit_ptr == 0)
+        return DKPOOL_E_NOT_FOUND;
+    kit = *(const volatile u32 *)sp_kit_layout.kit_ptr;
+    if (kit < 0x40000000u || kit >= 0x60000000u) /* not yet in DDR */
+        return DKPOOL_E_NOT_FOUND;
+    return (i32)(u32) * (const volatile uint16_t *)(kit + sp_kit_layout.sound_off +
+                                                    sp_kit_layout.sound_stride * track +
+                                                    SP_SOUND_WORDS_AT + 2u * SP_WORD_SAMPLE_SLOT);
+}
+
 /* The table the samples service reads (src/cf/pool_events.h). Word 2 is its length in words (0 in tables of 11 words, before it was
  * counted); words 11 on are optional and read only when the length covers them. */
-const void *const sample_pool_info[12] = {
-    (const void *)SP_INFO_MAGIC,      (const void *)DKPOOL_VERSION,     (const void *)12,
+const void *const sample_pool_info[13] = {
+    (const void *)SP_INFO_MAGIC,      (const void *)DKPOOL_VERSION,     (const void *)13,
     (const void *)dkpool_load,        (const void *)dkpool_release,     (const void *)dkpool_check,
     (const void *)dkpool_free_frames, (const void *)dkpool_tick,        (const void *)dkpool_cancel,
     (const void *)dkpool_peaks,       (const void *)dkpool_window_step, (const void *)dkpool_describe_slot,
+    (const void *)dkpool_track_slot,
 };

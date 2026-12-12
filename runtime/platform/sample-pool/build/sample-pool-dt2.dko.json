@@ -82,6 +82,27 @@
   {
    "addend": 0,
    "offset": 14,
+   "section": ".text.dkpool_track_slot",
+   "symbol": "sp_kit_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 8,
+   "offset": 46,
+   "section": ".text.dkpool_track_slot",
+   "symbol": "sp_kit_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 52,
+   "section": ".text.dkpool_track_slot",
+   "symbol": "sp_kit_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
    "section": ".text.post",
    "symbol": ".sec..text.done",
    "type": "cf.32"
@@ -673,6 +694,13 @@
    "section": ".rodata.sample_pool_info",
    "symbol": ".sec..text.dkpool_describe_slot",
    "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".rodata.sample_pool_info",
+   "symbol": ".sec..text.dkpool_track_slot",
+   "type": "cf.32"
   }
  ],
  "sections": [
@@ -731,6 +759,13 @@
    "kind": "text",
    "name": ".text.dkpool_peaks",
    "size": 168
+  },
+  {
+   "align": 2,
+   "hex": "700fb0af0004640470ff4e752079000000004a8867f2201022000681c00000000c811fffffff62e0222f000441f900000000d0b9000000004c101800204071f0184c60c6",
+   "kind": "text",
+   "name": ".text.dkpool_track_slot",
+   "size": 68
   },
   {
    "align": 2,
@@ -811,10 +846,10 @@
   },
   {
    "align": 2,
-   "hex": "444b5350000000010000000c000000000000000000000000000000000000000000000000000000000000000000000000",
+   "hex": "444b5350000000010000000d00000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": ".rodata.sample_pool_info",
-   "size": 48
+   "size": 52
   },
   {
    "align": 2,
@@ -880,7 +915,7 @@
    "size": 4672
   }
  ],
- "source_sha256": "f8aa25af0afc3d15e6228c0899d5dbf71ef607baadd296614be005e3c43943f4",
+ "source_sha256": "c121fbec1c1c92caa74b90fffc5737a3bdc2f10a11af0703b034a46e41477444",
  "symbols": [
   {
    "global": false,
@@ -994,6 +1029,12 @@
    "global": false,
    "name": ".sec..text.dkpool_tick",
    "section": ".text.dkpool_tick",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dkpool_track_slot",
+   "section": ".text.dkpool_track_slot",
    "value": 0
   },
   {
@@ -1160,6 +1201,12 @@
   },
   {
    "global": true,
+   "name": "dkpool_track_slot",
+   "section": ".text.dkpool_track_slot",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "dkpool_version",
    "section": ".text.dkpool_version",
    "value": 0
@@ -1262,6 +1309,12 @@
   },
   {
    "global": true,
+   "name": "sp_kit_layout",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "sp_slot_pool_done",
    "section": null,
    "value": 0
@@ -1295,8 +1348,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "1607",
-  "isa_check": "6d7e8e5abda6748347cf911ceb1a01b45d4db632dab760e19aa9fa381b8b60b1",
+  "instructions_redecoded": "1627",
+  "isa_check": "e5cf3aa2cb0621ad4ef03a4c31b8b36bbacb46b3eb147be1c5fe572216b42fc3",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

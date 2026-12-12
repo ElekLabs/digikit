@@ -5,7 +5,7 @@
 //! `sample_pool_info` (big-endian words, ColdFire): magic `DKSP`, version, a reserved word, then the addresses of `dkpool_load`, `dkpool_release`, `dkpool_check`,
 //! `dkpool_free_frames`, `dkpool_tick` and the optional `dkpool_cancel`, `dkpool_peaks`, `dkpool_window_step` (0: the adapter has no such hook).
 //! Word 2 is the table's length in words (0: 11, a table from before it was counted); the optional `dkpool_describe_slot` (word 11) is read only
-//! when the length covers it.
+//! when the length covers it, as is the optional `dkpool_track_slot` (word 12).
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{FileId, Handle};
 use dkrt_sdk::E_CONTRACT;
@@ -20,6 +20,7 @@ pub type PeaksFn = unsafe extern "C" fn(*const Handle, *mut u8, u32) -> i32;
 pub type WindowStepFn =
     unsafe extern "C" fn(*const Handle, *const u8, u32, u32, u32, *mut i16, *mut u32) -> i32;
 pub type DescribeSlotFn = unsafe extern "C" fn(u32, *mut Handle) -> i32;
+pub type TrackSlotFn = unsafe extern "C" fn(u32) -> i32;
 
 /// The calls of one adapter.
 #[derive(Clone, Copy)]
@@ -33,6 +34,7 @@ pub struct PoolFns {
     pub peaks: Option<PeaksFn>,
     pub window_step: Option<WindowStepFn>,
     pub describe_slot: Option<DescribeSlotFn>,
+    pub track_slot: Option<TrackSlotFn>,
 }
 
 /// The magic word of `sample_pool_info` (`DKSP`) and the plug-in point version the service speaks.
@@ -102,6 +104,20 @@ impl Pool {
     pub(crate) unsafe fn describe_slot(&self, slot: u32, out: *mut Handle) -> i32 {
         match self.fns.and_then(|f| f.describe_slot) {
             Some(f) => f(slot, out),
+            None => E_CONTRACT,
+        }
+    }
+
+    /// Can the adapter name and describe the slot of a track (`dkpool_track_slot` and `dkpool_describe_slot`)?
+    pub(crate) fn stock_present(&self) -> bool {
+        self.fns
+            .is_some_and(|f| f.describe_slot.is_some() && f.track_slot.is_some())
+    }
+
+    /// The raw sample-slot word of `track`'s Sound (`dkpool_track_slot`); `E_CONTRACT` when the adapter has no such call.
+    pub(crate) unsafe fn track_slot(&self, track: u32) -> i32 {
+        match self.fns.and_then(|f| f.track_slot) {
+            Some(f) => f(track),
             None => E_CONTRACT,
         }
     }
@@ -176,6 +192,7 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
             peaks: opt(w(9)).map(|a| core::mem::transmute::<usize, PeaksFn>(a)),
             window_step: opt(w(10)).map(|a| core::mem::transmute::<usize, WindowStepFn>(a)),
             describe_slot: opt(at(11)).map(|a| core::mem::transmute::<usize, DescribeSlotFn>(a)),
+            track_slot: opt(at(12)).map(|a| core::mem::transmute::<usize, TrackSlotFn>(a)),
         })
     }
 }
@@ -206,5 +223,6 @@ pub fn refusing() -> PoolFns {
         peaks: None,
         window_step: None,
         describe_slot: None,
+        track_slot: None,
     }
 }

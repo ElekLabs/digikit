@@ -54,6 +54,7 @@ devices = ["dt2"]
 sp_dsp_pool_base = "dsp.voice.value.sample.pool_base"
 sp_slot_pool_done = "slot.pool_done"
 sp_slot_pool_lost = "slot.pool_lost"
+sp_kit_layout = "dkrt_stock_kit_layout"
 
 # The stock reply copy (LP0, DN2 1.12), the stock short sleep and the SampleLoader worker's getter and queue. The pages go out through our own
 # sender (src/cf/dn2/send.c): the stock sender is not used.

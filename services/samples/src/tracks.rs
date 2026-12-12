@@ -18,6 +18,7 @@
 //! task never interleaves with a step of a track.
 use crate::files::{files_in_store, probe};
 use crate::pool::Pool;
+use crate::stock::StockTracks;
 use crate::table::{PoolCell, Req, Snap};
 use crate::writes::Writes;
 use core::mem::MaybeUninit;
@@ -51,6 +52,8 @@ pub(crate) struct Tracks {
     owner: [usize; CLIENTS],
     local: [u32; CLIENTS],
     writes: Writes,
+    /// The stock-slot track table (no client; its writes share `writes`).
+    stock: StockTracks,
     /// Pool losses since the start (wrapping).
     lost: u32,
 }
@@ -64,6 +67,7 @@ impl Tracks {
             owner: [0; CLIENTS],
             local: [0; CLIENTS],
             writes: Writes::new(),
+            stock: StockTracks::new(),
             lost: 0,
         }
     }
@@ -306,6 +310,8 @@ impl Tracks {
             pool,
             writes: &mut self.writes,
         });
+        // SAFETY: the adapter's calls and the image's info table
+        unsafe { self.stock.step(core, pool, &mut self.writes) };
         // SAFETY: as above
         unsafe { self.writes.pump(core) };
     }

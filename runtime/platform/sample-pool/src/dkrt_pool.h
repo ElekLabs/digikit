@@ -112,4 +112,8 @@ int32_t dkrt_job_cancel(uint32_t id);
    DKPOOL_E_FORMAT. A device without a project pool does not export it. */
 int32_t dkpool_describe_slot(uint32_t slot, dkpool_handle *out);
 
+/* Optional (word 12): the raw sample-slot word of a track's Sound in the live kit (DT2: Sound word 28), or DKPOOL_E_NOT_FOUND before a kit
+   is loaded. Reads only, in the UI task. */
+int32_t dkpool_track_slot(uint32_t track);
+
 #endif

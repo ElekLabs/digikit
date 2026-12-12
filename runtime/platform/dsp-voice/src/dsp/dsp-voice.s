@@ -258,6 +258,11 @@ _dv_frame_sw:
 .PKDATA _dv_c, 64;
 // Per track: nonzero while the even voice has written R into the odd voice's block this block (contract 1.2); the odd voice consumes it.
 .PKDATA _dv_st, 64;
+// The stock-slot track table (docs/plans/stock-slot-tracks.md): per track the dk_sample_pool_entry record (8 words) and the control set
+// (4 words) of the sample the track's own sample slot selects, written by the samples service (close, drain, publish), read by run-time
+// machines with sample/pool.inc. All zero: every track closed (ready 0). On a device without a project pool it stays zero.
+.PKDATA _dv_strk_rec, 512;
+.PKDATA _dv_strk_ctl, 256;
 .VAR _dv_slots = ADM_PARAM_SLOT0;
 .VAR _dv_slots1 = ADM_PARAM_SLOT1;
 .VAR _dv_slots2 = ADM_PARAM_SLOT2;

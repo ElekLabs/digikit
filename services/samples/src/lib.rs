@@ -25,6 +25,7 @@ mod files;
 pub mod peakwin;
 pub mod pool;
 pub mod samples;
+mod stock;
 mod store_pool;
 pub mod table;
 mod tracks;
