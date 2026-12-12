@@ -24,7 +24,7 @@ Filter, amp EG and modulation are the track's own FLTR, AMP and LFO pages (conve
 | 0 | Wave Form | 0 Saw, 1 Pulse, 2 Tri, 3 Sin | shape (saw to square, pulse width to 0, tri and sin fold up) | osc 2 pitch, bipolar; 64 = osc 2 off |
 | 1 | Dual | 20 pairs: 5 x osc 1 (Saw Squ Tri Sin) + osc 2 (Saw Squ Tri Sin Noise) | balance | osc 2 pitch, bipolar |
 | 2 | Chord | 0 Saw, 1 Square, 2 Tri, 3 Sin | chord: value / 8 (Major, 6th, 7th, M7, m7(b5), minor, m6, m7, mMaj7, dim, dim7, m7(b5), aug, aug7, sus4, sus7) | voicing -3 .. +3 (7 steps over 0 .. 127) |
-| 3 | Unison | 4 x waves (Saw Squ Tri Sin) + 3 .. 6 voices | detune | osc 1 pitch, bipolar |
+| 3 | Unison | 4 x waves (Saw Squ Tri Sin) x 3, 4, 4, 4 voices | detune | osc 1 pitch, bipolar |
 | 4 | Ring Mod | 20 pairs as Dual | ring depth | modulator pitch, bipolar |
 | 5 | Osc Sync | 0 Saw, 1 Pulse, 2 Tri, 3 Sin (slave) | slave shape | slave pitch 0 .. +4 octaves |
 | 6 | VPM | 0 Saw, 1 Squ, 2 Tri, 3 Sin (carrier) | depth | modulator harmonic 0.25 .. 32 |
@@ -63,7 +63,8 @@ mise run module:check -- alexdorfler/freesynth --device dt2
 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/alexdorfler/freesynth/tests/
 ```
 
-The worst block (Unison, six squares) costs about 11,980 of the 12,140 instructions a voice may use.
+The worst block costs about 8,900 of the 12,140 instructions a voice may use, so effects fit beside it. Unison stops at four voices:
+five and six cost over 10,000 and left no room for an effect.
 
 ## Samples for PCM+Comb and PCM+WS
 

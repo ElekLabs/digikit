@@ -450,6 +450,8 @@ _fs_s_unison:
     R2 = 3;
     R3 = R0 AND R2;
     R3 = R3 + R2;
+    R2 = 4;                               // at most four voices: five and six cost more than a voice's share of the DSP
+    R3 = MIN(R3, R2);
     DM(34, I3) = R3;
     R6 = 0x3eceec1e;
     R5 = 0x3eb33333;

@@ -44,4 +44,4 @@ extra_services = ["samples"]
 "machines.param_rows" = 4
 "machines.page_rows" = 0
 "core.arena" = 604
-"machines.voice_cost" = 8787
+"machines.voice_cost" = 8789
