@@ -79,7 +79,8 @@ const prepared = (name: string, n: number, salt?: number): Prepared => {
 /** One session that serves both backends and records which side was used. */
 const session = ({ store = new FakeStore() } = {}) => {
   const drive = new FakeDrive();
-  const rpc = new DkSession(drive, { timeoutMs: 50 });
+  // The fake answers a request before `recv` and returns null at once when it has no reply, so the wall limit never bounds a wait here: it only lets a slow `send` (a loaded host) turn into a spurious timeout.
+  const rpc = new DkSession(drive, { timeoutMs: 60_000 });
   const used = { rpc: 0, store: 0 };
   const s: Record<string, (...a: any[]) => unknown> = {
     rpc: (...a: Parameters<DkSession['rpc']>) => (used.rpc++, rpc.rpc(...a)),
