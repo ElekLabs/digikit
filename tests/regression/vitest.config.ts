@@ -92,7 +92,7 @@ export default defineConfig({
       {
         test: {
           name: 'fx-dn2',
-          include: ['scenarios/dn2-*.test.ts'],
+          include: ['scenarios/fx-send-oracles.test.ts', 'scenarios/fx-track-oracles.test.ts'],
           ...serial,
           testTimeout: 30_000,
           hookTimeout: 1_900_000,
@@ -101,7 +101,7 @@ export default defineConfig({
       {
         test: {
           name: 'fx-dt2',
-          include: ['scenarios/dt2-fx.test.ts'],
+          include: ['scenarios/fx-send-track-oracles.test.ts'],
           ...serial,
           testTimeout: 30_000,
           hookTimeout: 1_900_000,
