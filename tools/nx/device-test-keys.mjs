@@ -235,7 +235,9 @@ export const PATCHKIT_WASM_USERS = [
 // `moduleStorePathOf` decodes the header of a pack the test puts on a card (the rig's module-artifact, the dev card). The packs of a narrow key are the
 // declared ones (`declaredPackIds`, guarded by DIGI_DECLARED_ARTIFACTS), so a half that declares none never reaches the decoder: it keeps the wasm out of
 // its key and of its dependencies. Full and merge keys, which hold every pack, keep it.
-export const PATCHKIT_WASM_DECODER = ['packages/test-support/src/module-path.ts'].map((file) => `{workspaceRoot}/${file}`);
+export const PATCHKIT_WASM_DECODER = ['packages/test-support/src/module-path.ts'].map(
+  (file) => `{workspaceRoot}/${file}`,
+);
 
 export const mergeDeviceInputs = (imports, patchkitLive, python = false) => [
   ...sharedReads(imports, patchkitLive, false, python),
@@ -313,9 +315,12 @@ export const declaredArtifacts = (recs, uploadable, opts = {}) => {
     ...(opts.subjects ?? []).filter((id) => opts.subjectRoots?.[id]?.pack),
   ];
   const leaves = [...new Set(ids.map((id) => id.split('/').at(-1)))].sort();
-  return [...leaves.map((leaf) => `pack:${leaf}`), ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : [])].join(
-    ',',
-  );
+  return [
+    ...leaves.map((leaf) => `pack:${leaf}`),
+    ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : []),
+    // `opts.wasm`: the key holds patchkit.wasm (`deviceInputs` returns it as `patchkitWasm`)
+    ...(opts.wasm ? ['wasm'] : []),
+  ].join(',');
 };
 // Directories of a module project that its objects are built from (see the pack and image outputs).
 export const builtSourceExclusions = (root, base = '.') =>
