@@ -528,7 +528,7 @@ def test_a_pgo_library_has_its_own_key_from_the_profile_content(
     plan = core_store.build_plan("dn2", gen=gen, profdata=profile)
     # profile-use flags go through --target, so they skip build scripts, into a target dir of their own
     assert "--target" in plan.argv and "--target" not in plain.argv
-    assert f"-Cprofile-use={profile}" in plan.env["RUSTFLAGS"]
+    assert f"-Cprofile-use={profile.resolve()}" in plan.env["RUSTFLAGS"]
     assert (
         plan.target != plain.target and plan.library.parent.parent.parent == plan.target
     )

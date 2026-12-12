@@ -201,7 +201,9 @@ def key_inputs(
             or name.startswith(("CARGO_PROFILE_", "CARGO_TARGET_"))
         ):
             if plan.profdata:
-                value = value.replace(str(plan.profdata), "<profdata>")
+                value = value.replace(
+                    str(Path(plan.profdata).resolve()), "<profdata>"
+                ).replace(str(plan.profdata), "<profdata>")
             if plan.instrument:
                 value = value.replace(str(plan.instrument), "<raw>")  # a lane path
             flags[f"env:{name}"] = value
