@@ -63,7 +63,9 @@ function checkSnapshot(tools: Tools, shipMap: string, snapshot: Record<string, s
   const reads = JSON.parse(addr(tools, ['--map', shipMap, '--format', 'reads'])) as { symbol: string; len: number }[];
   for (const r of reads)
     if ((snapshot[r.symbol]?.length ?? -1) !== r.len * 2)
-      throw new Error(`coverage: the snapshot lacks ${r.symbol} (${r.len} bytes) that ${shipMap} lists: the recorder's read plan is out of date`);
+      throw new Error(
+        `coverage: the snapshot lacks ${r.symbol} (${r.len} bytes) that ${shipMap} lists: the recorder's read plan is out of date`,
+      );
 }
 
 export function loadTable(tools: Tools, shipMap: string, snapshot: Record<string, string>): Load[] {
@@ -96,7 +98,14 @@ const readEntries = (file: string): MapEntry[] =>
 /** The ColdFire functions of each module of a device: the runtime from the ship map, a module from its map. */
 export function functionsOf(shipMap: string, moduleMaps: Map<string, string>): Map<string, string[]> {
   const found = new Map<string, string[]>();
-  const names = (file: string) => [...new Set(readEntries(file).filter(isFunction).map((e) => e.name))].sort();
+  const names = (file: string) =>
+    [
+      ...new Set(
+        readEntries(file)
+          .filter(isFunction)
+          .map((e) => e.name),
+      ),
+    ].sort();
   found.set(RUNTIME_MODULE, names(shipMap));
   for (const [id, file] of moduleMaps) if (fs.existsSync(file)) found.set(id, names(file));
   return found;

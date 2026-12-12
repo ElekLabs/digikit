@@ -28,7 +28,6 @@ import {
   prepareRuntimePlanListedOffline,
   prepareRuntimePlanOffline,
   type PreparedRuntimePlan,
-  type RuntimePlan,
 } from './runtime-plan.ts';
 import { emulatorDk } from './waits.ts';
 import { LIVE_STABLE_BLOCKS } from '../card/live-card.ts';
