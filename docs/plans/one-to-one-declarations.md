@@ -397,6 +397,8 @@ select broadly after steps 1 to 3.
   - 8a: an interaction between two PRs where neither diff alone reaches the test. 8b: a runtime change outside the contract (timing,
     memory layout) passes a PR's gate.
   - Both are caught by the full tier on main and recorded in the known-red list. 8b keeps the smoke set per PR.
+  - The backstop needs a full-tier schedule on main: for example nightly when the machine is quiet, or at each milestone, with red
+    results going to the known-red list and an owner. Today the full tier runs only when Em asks.
 - **Order:** 8a with 7b. 8b after step 4's contract suites, and after the runtime's contract tests cover module calls and boot effects.
 
 ## 6. Order, dependencies and expected effect
@@ -466,3 +468,4 @@ In-flight interactions:
 
 11. Open (proposal, 2026-12-12): step 8a, catch-up by intersection.
 12. Open (proposal, 2026-12-12): step 8b, the runtime contract boundary as a selection rule, keys unchanged.
+13. Open (proposal, 2026-12-12): the full-tier schedule on main that 8a and 8b rely on.
