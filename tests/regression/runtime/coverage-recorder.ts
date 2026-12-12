@@ -8,29 +8,11 @@ import { readLoadTable, resolveAddresses, type ModuleLoad, type Resolved } from 
 import { shipMapOf, type RuntimePlan } from './runtime-plan.ts';
 import { serviceMapPath } from './service-files.ts';
 import { generationGroups } from './coverage-generations.ts';
-import { COVERAGE_SERIES, RUNTIME_MODULE } from './coverage-profile.ts';
+import { COVERAGE_SERIES, RUNTIME_MODULE, encodeOffsets, isFunction, type MapEntry } from './coverage-profile.ts';
 import { repoRoot } from '@digi/test-support';
 
 /** Where a recorder writes: `DIGI_COVERAGE_OUT` from the repository root (the Nx task's declared output), else `out/coverage`. */
 const outDir = () => path.resolve(repoRoot(), process.env.DIGI_COVERAGE_OUT ?? 'out/coverage');
-
-interface MapEntry {
-  cpu: string;
-  addr: number;
-  size: number;
-  name: string;
-  layer?: string;
-  module?: string;
-}
-
-/** A code symbol of our own ColdFire code: not a section (`.text`), not a static (the statics of a service are upper case: `DKRT_FXP`). */
-const isFunction = (e: MapEntry) =>
-  e.cpu === 'cf' &&
-  e.layer !== 'anchor' &&
-  e.layer !== 'fw' &&
-  e.size > 0 &&
-  !e.name.startsWith('.') &&
-  !/^[A-Z0-9_]+$/.test(e.name);
 
 const readEntries = (file: string): MapEntry[] =>
   (JSON.parse(fs.readFileSync(file, 'utf8')) as { entries: MapEntry[] }).entries;
@@ -88,6 +70,8 @@ export function coverageRecorder(device: Device) {
       const moduleMaps = [...new Set(groups.flatMap((g) => modulesOf(g.loads)))];
       const hits = groups.flatMap((g) => g.hits);
       const byFunction = new Map<string, { module: string; name: string; start: number; insns: number }>();
+      // the instructions that ran, as offsets from the load address of their module (a line table of the module places them); the runtime has none
+      const offsets = new Map<string, Set<number>>();
       let unresolved = lost.insns;
       for (const g of groups) {
         const resolved = g.hits.length ? await resolveAll([shipMap, ...modulesOf(g.loads)], g.loads, g.hits) : [];
@@ -96,7 +80,9 @@ export function coverageRecorder(device: Device) {
             unresolved++;
             continue;
           }
-          const module = g.loads.find((l) => r.addr >= l.base && r.addr < l.base + l.size)?.id ?? RUNTIME_MODULE;
+          const load = g.loads.find((l) => r.addr >= l.base && r.addr < l.base + l.size);
+          const module = load?.id ?? RUNTIME_MODULE;
+          if (load) (offsets.get(module) ?? offsets.set(module, new Set()).get(module)!).add(r.addr - load.base);
           const key = `${module}\0${r.name}`;
           const have = byFunction.get(key) ?? { module, name: r.name, start: r.sym_addr, insns: 0 };
           have.insns++;
@@ -150,6 +136,7 @@ export function coverageRecorder(device: Device) {
           annotations: [
             { series: COVERAGE_SERIES, start_used: startUsed },
             ...[...hit].map(([module, names]) => ({ series: COVERAGE_SERIES, module, hit: names.sort() })),
+            ...[...offsets].map(([module, set]) => ({ series: COVERAGE_SERIES, module, insns: encodeOffsets(set) })),
           ],
           metrics: [],
         },

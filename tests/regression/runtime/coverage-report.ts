@@ -1,4 +1,4 @@
-import { COVERAGE_SERIES } from './coverage-profile.ts';
+import { COVERAGE_SERIES, decodeOffsets } from './coverage-profile.ts';
 
 /** One test's window, read from a `dk.profile/1` that `coverage-recorder.ts` wrote. */
 export interface CoverageCase {
@@ -8,6 +8,8 @@ export interface CoverageCase {
   test: string;
   /** Function names that ran, per module. */
   hit: Map<string, string[]>;
+  /** The offsets of the instructions that ran, per module (from its load address; the runtime has none). */
+  insns: Map<string, number[]>;
   /** The window started from a cold boot: a restored boot skips the runtime's init, so its functions would show as never hit. */
   cold: boolean;
   /** Replaced runtimes of the window whose hits had no load table (counted as unresolved): functions only they ran show as never hit. */
@@ -50,7 +52,7 @@ export interface CoverageReport {
 export function caseOfProfile(profile: unknown, file: string): CoverageCase | undefined {
   const p = profile as {
     run?: { target?: string; case_id?: string };
-    annotations?: { series?: string; module?: string; hit?: string[] }[];
+    annotations?: { series?: string; module?: string; hit?: string[]; insns?: number[] }[];
     metrics?: { name?: string; value?: number }[];
   };
   const rows = (p.annotations ?? []).filter((a) => a.series === COVERAGE_SERIES && a.module && a.hit);
@@ -60,6 +62,11 @@ export function caseOfProfile(profile: unknown, file: string): CoverageCase | un
     file,
     test: p.run.case_id,
     hit: new Map(rows.map((a) => [a.module!, a.hit!])),
+    insns: new Map(
+      (p.annotations ?? [])
+        .filter((a) => a.series === COVERAGE_SERIES && a.module && a.insns)
+        .map((a) => [a.module!, decodeOffsets(a.insns!)]),
+    ),
     cold: p.metrics?.find((m) => m.name === 'coverage.cold_boot')?.value === 1,
     lostGenerations: p.metrics?.find((m) => m.name === 'coverage.lost_generations')?.value ?? 0,
   };

@@ -623,3 +623,8 @@ run = "node tools/devtools/coverage.mjs"
 # the coverage tool belongs to this task only: in the global [tools] every `mise run` (CI's `mise run test` too) installed it
 tools = { "github:taiki-e/cargo-llvm-cov" = "0.9.1" }
 description = "Line coverage of the test level (or --level integration) per project as lcov plus out/coverage/summary.md: Rust (cargo llvm-cov + nextest), TypeScript (Vitest v8), Python (coverage.py). -- --lang rust,ts,py --project NAME... narrows it. A report, no gate, no Nx target"
+
+["coverage:html"]
+run = "node tools/devtools/coverage_html.ts"
+tools = { "github:taiki-e/cargo-llvm-cov" = "0.9.1" }
+description = "HTML coverage report with source pages: the guest code lines the device tests ran (profiles of DIGI_COVERAGE=1 runs under dist/coverage) merged with the lower levels as dist/coverage/lcov.info and dist/coverage/html/index.html, plus the test audit (unique lines per device test, overlap with unit and integration). -- --host --level test --lang rust,ts --project NAME... runs the host coverage first; --lcov unit=FILE takes an earlier one"

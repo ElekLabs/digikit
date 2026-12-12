@@ -1290,6 +1290,23 @@ Nx. `DIGI_COVERAGE` is an environment input of every device test key, so a cover
 
 Limits. A boot restored from a ready snapshot ran its start-up code when the snapshot was made, not in the test: only a cold boot (a miss of the snapshot cache) records it. Functions are named from the maps of the image and of the packs; code the maps do not name counts as `unresolved`. The load table is read at the case end, so a test that reloads a different module set maps the earlier hits through the last table.
 
+### Lines, lcov and the HTML report
+
+`mise run coverage:html` puts the device coverage on source lines and next to the lower levels. It reads the per-case profiles of `DIGI_COVERAGE=1` runs (under `dist/coverage/`, or the directories named after the options) and does not run device tests itself. The recorder also writes, per case and module, the offsets (from the load address) of the instructions that ran (`insns` annotation, delta coded); the runtime image has none, so only services and modules have lines.
+
+```sh
+mise run coverage:html                                         # device profiles under dist/coverage -> dist/coverage/lcov.info and html/index.html
+mise run coverage:html -- --host --level test --lang rust,ts --project dkrt-svc-fx dk-session   # run the host coverage first (a separate instrumented build)
+mise run coverage:html -- --lcov unit=out/coverage/rust.lcov   # use the tracefile of an earlier `mise run coverage`
+node tools/devtools/coverage_report.ts dist/coverage --lines dist/coverage/lines --host unit=out/coverage/ts.lcov   # the report tool alone: Markdown, JSON, lcov/*.info, audit.html
+```
+
+Line tables. `patchkit lines MODULE... --out DIR` writes `DIR/<module id with / as ->.lines.json`: ranges of module-relative addresses (the offset the load table gives) with a repository-relative file and a line. It builds the module's Rust object again with `-Cdebuginfo=line-tables-only` (a rustflag, in a target dir of its own, `<cargo target>-lines`, cloned from the shipped one on its first use) and reads the DWARF line program of the merged object with gimli (`packages/patchkit/src/build/lines.rs`); `coverage:html` runs it for each module that ran and has no file yet. The shipped build is not touched: its flags, objects and packed bytes are those of a build without the command. Line tables nudge the code generator, so the side build is not byte for byte the shipped object: of the 389 code sections of the fx service 12 differ, and only the sections it reproduces exactly are placed (the file says how many are not, `unmapped_sections`; their lines are missing from the report). A line is instrumented when the table has an address for it and hit when one of its instructions ran. Code from other repositories (the standard library) has no file in the repository and is left out. C and assembly sources have no table yet.
+
+Reports. `lcov/device.info` (test name `device`; a count is the number of cases that ran the line), one file per lower level given (`unit`, `integration`; paths made repository-relative), merged with `lcov -a` into `lcov.info`, and `genhtml` over it into `html/` (source pages with hit and missed lines). Host levels come from `mise run coverage` (cargo llvm-cov and Vitest v8); the Rust one is a separate instrumented build with its own target dir (`dist/cargo-llvm-cov`), so its first run pays a cold build of the crates it covers.
+
+Audit (`coverage.md`, `audit.json`, `html/audit.html`). Coverage is a candidate signal, not proof. Per device test: the lines it ran, the lines beyond the baseline (the lines every case of the device ran, i.e. the boot, plus the cases of `--baseline REGEX` on the test file name, e.g. a smoke test), the unique lines (beyond the baseline and run by no other test of the device) and the lines a lower level covers too. A test with at most `--min-unique` (default 2) unique lines is a candidate to merge or drop; a test whose lines beyond the baseline are all covered by a lower level is a candidate to move down. A table lists the source files with the most lines that a device test and a lower level both cover. Function names of guest code (demangled paths) do not match host function names, so the overlap is by line.
+
 ## Semantic traces
 
 Dormant test tooling: nothing runs unless `DIGI_TRACE` or `DIGI_REPLAY` is set (an env check at session start; the hooks are `if (traceEnabled)` guards). No test adopts it yet. It exists to prove helper refactors offline and to compare what a test did before and after a change of its waits.

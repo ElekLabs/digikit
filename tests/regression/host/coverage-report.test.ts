@@ -7,6 +7,7 @@ const run = (file: string, name: string, hit: Record<string, string[]>): Coverag
   file,
   test: name,
   hit: new Map(Object.entries(hit)),
+  insns: new Map(),
   cold: true,
   lostGenerations: 0,
 });

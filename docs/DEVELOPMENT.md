@@ -657,6 +657,8 @@ project one line `NAME: covered/total lines P%` and the ten largest uncovered so
   `-m integration`, `--cov=tools --cov=modules` through `uv run --with coverage --with pytest-cov` (no change to pyproject or uv.lock).
   The `port` marker (conftest.py) names the Python tests of non-Python code (C host harnesses, DSP and firmware checks, device and emulator scenarios): they are to be ported to Rust or TypeScript and then deleted, and `-m port` lists them. It selects nothing; selection stays diff-based.
 
+`mise run coverage:html` puts the lines that the device tests run in our guest code (services and modules) on source pages, next to these lower levels, and audits the device tests against them: [TESTING.md "Lines, lcov and the HTML report"](TESTING.md#lines-lcov-and-the-html-report).
+
 Not covered: the C host harness (`dkui-host` and the C unit tests; a follow-up with `gcov` or `llvm-cov` on the C build), the `e2e`
 level, Rust crates that link the generated SHARC core, and code that runs only in a daemon or on the device. Coverage of an
 `integration` run needs its artifacts (`out/`, `dist/`) as the tests do.
