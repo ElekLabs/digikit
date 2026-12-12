@@ -232,3 +232,27 @@ mark = "V"
 context = "task"
 users = ["core/services/project"]
 doc = "Before the rts of the paste: when D0.b is nonzero it records the destination slot D6 as pasted over (a paste that did not reach the card write records nothing). The routine saves D1, A0, A1 and the flags and keeps D0 and D6."
+
+# The relay's task-context test site (docs/plans/site-relay.md 3.12 "Contexts", finding 194 "Relay test sites"): the entry of the `Project::updateMirror` job body on the BgWorker.
+[[site]]
+name = "cf.project.site.update_mirror.entry"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "d14c0273810d28586c553bb9db6e4d8e", offset = 0x0, len = 8 }
+mark = "D"
+users = ["test/relay-task"]
+doc = "DT2 1.17 0x40041b1c: the entry of the job body that `Project::updateMirror` (vtable slot 17, FUN_400435a0) enqueues on the BgWorker (`lea (-0x1c,SP),SP; movem.l {D2 D3 A2},(SP)`, 8 bytes, no PC dependence). Its only reference is the `move.l #0x40041b1c,D0` at 0x40043638 in FUN_400435a0, which enqueues it through FUN_400f0c1c (getter 0x40198cf2, whose singleton cell is `cf.rtos.value.bgworker.cell`); it has no caller."
+
+[[hook]]
+name = "cf.project.hook.update_mirror.relay"
+site = "cf.project.site.update_mirror.entry"
+cpu = "cf"
+mode = "replace"
+regs = { in = [], clobbers = [] }   # the relay stub saves every register
+relay = true
+devices = ["dt2"]
+mark = "D"
+context = "task"
+readers = ["bgworker"]
+users = ["test/relay-task"]
+doc = "Test only: a relay hook of the BgWorker at the entry of the project mirror job, a single site. The job runs after a panel project save (once) and a project load (three times)."

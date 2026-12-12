@@ -176,7 +176,8 @@ def ported_firmware(root: Path = ROOT) -> list[str]:
 
 
 RULE_TABLES = ("fn", "site", "data", "value", "sites")
-UNRESOLVED_TABLES = ("struct",)
+# a `struct` and a `level7` entry have no rule to resolve; `patchkit gen` reads them (the level-7 handlers and what they reach, fwgen.rs `check_level7`)
+UNRESOLVED_TABLES = ("struct", "level7")
 HOOK_MODES = ("before", "replace", "retarget")
 SUBSYSTEMS = "subsystems.toml"
 NAME_SEGMENT = re.compile(r"[a-z0-9_]+")
@@ -1030,6 +1031,10 @@ def render_hook(h: dict) -> list[str]:
             f'kind = "{h["kind"]}"',
             f'check = "{h["check"]}"',
         ]
+        if h.get("tail"):
+            # a relay hook: the recipe the runtime builds its pool-entry tail from (`Relocator`): offsets and addresses, no firmware bytes
+            steps = ", ".join(f'"{x}"' for x in h["tail"])
+            o += [f"tail = [{steps}]", f"resume = {h['resume']}"]
     return o
 
 
@@ -1084,7 +1089,7 @@ def patchkit_bin(root: Path) -> Path:
 
 
 def site_facts(syx: Path, root: Path, port_text: str) -> dict[str, dict]:
-    """hook name -> {len, kind, check} for the hooks of the port text that a service uses (ports/fw `users`), read from the image by
+    """hook name -> {len, kind, check, tail, resume} (tail and resume only of a relay hook) for the hooks of the port text that a service uses (ports/fw `users`), read from the image by
     `patchkit port facts` (its ColdFire decoder gives the whole instructions the 6-byte jump covers)."""
     r = subprocess.run(
         [

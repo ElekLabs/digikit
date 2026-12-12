@@ -25,6 +25,7 @@ pub mod table;
 #[cfg(test)]
 mod table_fixtures;
 mod table_write;
+mod tail_recipe;
 mod uses;
 
 pub use bytes::Bytes;
@@ -45,4 +46,5 @@ pub use records::{KindDecl, Payload, MAX_PAYLOADS, PAYLOAD_BYTES};
 pub use resources::{aggregate, limit_kind, limit_src, scale_src, Resource, RESOURCE_BYTES};
 pub use table::{table_size, tag, HeaderError, Table, H_KEYS_OFF, H_KEYS_SIZE};
 pub use table_write::{keys_size, set_payload_offsets, write_keys, write_table};
+pub use tail_recipe::*;
 pub use uses::{Claim, TABLE_ROWS_OWNER, USE_BYTES};

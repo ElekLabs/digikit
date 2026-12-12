@@ -19,7 +19,7 @@ pub(crate) mod fake_source;
 pub(crate) mod test_claim;
 
 pub(crate) use audit::audit;
-pub(crate) use claim::claim_for_device;
+pub(crate) use claim::{claim_for_device, claim_relay_pool};
 pub(crate) use firmware_heap::FirmwareHeap;
 #[cfg(test)]
 pub(crate) use guarded_block::GuardedBlock;

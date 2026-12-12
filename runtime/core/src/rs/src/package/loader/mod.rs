@@ -66,6 +66,7 @@ const H_REG_SIZE: usize = dkheader::H_REG_SIZE as usize;
 const H_DSP_OFF: usize = dkheader::H_DSP_OFF as usize;
 const H_DSP_SIZE: usize = dkheader::H_DSP_SIZE as usize;
 
+mod cf_code;
 mod check;
 mod commit;
 pub(crate) mod discover;
@@ -93,10 +94,12 @@ mod port;
 mod provider_reload;
 mod quiesce;
 mod registry;
+pub(crate) mod relay;
 mod release;
 pub(crate) mod role;
 mod row_record;
 mod settle_block;
+mod tail_build;
 #[cfg(test)]
 pub(crate) mod tests;
 mod unload;
@@ -142,6 +145,14 @@ pub(crate) struct ProvRec {
 }
 
 impl ProvRec {
+    /// Where the service stands in the callback order: the key its row in the service table and its rows at the relay sites are sorted by (`provider_rows::sort_key`).
+    pub(crate) fn sort_key(&self) -> crate::package::provider_rows::SortKey {
+        crate::package::provider_rows::sort_key(
+            self.callback_order,
+            self.provides.map_or(0, |p| p.0),
+        )
+    }
+
     pub const EMPTY: ProvRec = ProvRec {
         block: None,
         len: 0,
@@ -301,6 +312,11 @@ pub unsafe fn set_safe() {
     loader().set_safe()
 }
 
+/// Give the installer the relay pool and stub of the resident core, found through its info table. Once, at the package's first-use setup (after the boot's claim of the pool).
+pub(crate) unsafe fn locate() {
+    loader().locate()
+}
+
 /// The module record loaded from the store path `path` (NUL terminated), and its selection index: what a live job names its module by.
 pub unsafe fn rec_of_path(path: *const u8) -> Option<(usize, usize)> {
     loader().rec_of_path(path)
@@ -350,6 +366,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Safe mode: the installer writes nothing.
     pub(crate) fn set_safe(&mut self) {
         self.installer.set_armed(false)
+    }
+
+    /// The relay pool and stub of the resident core go to the installer: a relay hook's check and install both ask it. A pool that is absent is reported by the boot's claim and refuses a
+    /// relay hook with `E_MISSING`; a pool the runtime cannot use is logged here, with its code.
+    pub(crate) unsafe fn locate(&mut self) {
+        match relay::RelayPool::locate(&self.p) {
+            Ok(pool) => self.installer.locate(pool),
+            Err(dkrt_sdk::E_MISSING) => {}
+            Err(code) => crate::package::resident::dlog::warn(b"relay pool bad\0\0", code as u32),
+        }
     }
 
     /// The module record loaded from the store path `path` (NUL terminated), and its selection index: what a live job names its module by.

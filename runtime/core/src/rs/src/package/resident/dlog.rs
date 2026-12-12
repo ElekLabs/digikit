@@ -9,6 +9,17 @@ pub(crate) unsafe fn ev(kind: u16, flags: u16, a: [u32; 5]) {
     (table().dlog.ev)(kind, flags, a.as_ptr())
 }
 
+/// A warning event (`MOD_LOG`) with the text `msg` (16 bytes, NUL padded) and `value`: the event the resident's `log_at` appends to the log, without its text ring.
+#[inline(always)]
+pub(crate) unsafe fn warn(msg: &[u8; 16], value: u32) {
+    let word = |at: usize| u32::from_be_bytes([msg[at], msg[at + 1], msg[at + 2], msg[at + 3]]);
+    ev(
+        dkrt_sdk::logk::MOD_LOG,
+        dkrt_sdk::logk::L_WARN << dkrt_sdk::logk::LEVEL_SHIFT,
+        [word(0), word(4), word(8), word(12), value],
+    )
+}
+
 /// The source index of the module whose code runs now (record index + 1); 0 outside one.
 #[inline(always)]
 pub(crate) fn current_source() -> u8 {
@@ -39,6 +50,17 @@ pub(crate) unsafe fn call_init(
 #[inline(always)]
 pub(crate) unsafe fn call_fini(idx: usize, f: unsafe extern "C" fn(*const Ctx), ctx: *const Ctx) {
     (table().dlog.call_fini)(idx as u32, f, ctx)
+}
+
+/// Run the callback `f(arg, index)` of the module in record `idx` with that module as the source (the resident's `ModuleCall`).
+#[inline(always)]
+pub(crate) unsafe fn call_module(
+    idx: usize,
+    f: dkrt_abi::core_api::ModuleFn,
+    arg: *mut u8,
+    index: u32,
+) {
+    (table().dlog.call_module)(idx as u32, f, arg, index)
 }
 
 #[inline(always)]

@@ -14,6 +14,7 @@
 //!
 //! Rules: no `match` on integers, no `core::fmt`, no slice indexing; a step runs on a 16 KiB stack.
 
+use crate::module_call::ModuleCall;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_sdk::api::{IoDoneFn, IoStepFn};
 use dkrt_sdk::*;
@@ -492,9 +493,7 @@ unsafe fn deliver(job: Job) {
     }
     if let Some(done) = job.done {
         if job.owner != 0 {
-            let prev = crate::dlog::enter_module(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK);
-            done(job.ctx, job.status);
-            crate::dlog::leave_module(prev);
+            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || done(job.ctx, job.status));
         } else {
             done(job.ctx, job.status);
         }
