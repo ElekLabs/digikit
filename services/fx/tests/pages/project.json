@@ -14,11 +14,10 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "firmwareOnly": "the signed FX page words and the MIX endpoints through the firmware pages, the kit save and load reacting to the signed value, and the PCM of the stock FX audio path; the page and row tables exist only in firmware memory (the signed knob range, the page row and the reorder tables are host-tested: services/fx/tests/contract.rs)",
+        "firmwareOnly": "the signed FX page words and the MIX endpoints through the firmware pages and the kit save and load reacting to the signed value; the page and row tables exist only in firmware memory (the signed knob range, the page row and the reorder tables are host-tested: services/fx/tests/contract.rs)",
         "files": [
           "signed-knob.device.test.ts"
         ],
-        "dsp": "sharc",
         "modules": [
           "test/dyn-fx-gain-bipolar",
           "test/sine",
