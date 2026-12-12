@@ -501,7 +501,7 @@
   "runtime/core/tests/transfer/project.json": 1,
   "runtime/core/tests/transfer/transfer-live.device.test.ts": 2,
   "runtime/core/tests/transfer/upload-faults.device.test.ts": 1,
-  "runtime/core/tests/transfer/upload.device.test.ts": 5,
+  "runtime/core/tests/transfer/upload.device.test.ts": 7,
   "runtime/platform/card-guard/build/card-guard-st.dko.json": 1,
   "runtime/platform/card-guard/src/cf/st/device.s": 2,
   "runtime/platform/dsp-link/README.md": 18,

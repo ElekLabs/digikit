@@ -35,13 +35,13 @@
           "projects": [
             "core/runtime-provider-tests"
           ],
-          "target": "test-device--providers--dt2"
+          "target": "test-device--dt2"
         },
         {
           "projects": [
             "core/runtime-provider-tests"
           ],
-          "target": "test-device--providers--dn2"
+          "target": "test-device--dn2"
         },
         {
           "projects": [

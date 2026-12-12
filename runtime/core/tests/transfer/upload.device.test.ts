@@ -798,4 +798,4 @@ uploadTests('upload-depth: two DATA requests in flight on the digikit store', as
     Object.fromEntries(Object.entries(final.files).map(([p, d]) => [p, fileHashHex(d)])),
     'the card holds every file sent and no other',
   ).toEqual(Object.fromEntries(Object.entries(sent).map(([p, d]) => [p, fileHashHex(d)])));
-});
+}, { devices: ['dt2', 'dn2'] });
