@@ -374,13 +374,15 @@ export const conformanceTarget = (
   return {
     executor: 'nx:run-commands',
     cache: true,
-    outputs: [],
+    // coverage raw files (DIGI_COVERAGE=1) of this cell: written to, and restored from, the cache entry of the task
+    outputs: [`{workspaceRoot}/${coverageDir(root, full ? 'test-conformance-all' : 'test-conformance')}`],
     dependsOn: parts.dependsOn,
     inputs: [...forDevice(parts.inputs, null), { env: 'DIGI_DEVICE' }],
     options: {
       command: `${EMU_SLOT} pnpm --filter @digi/regression test:conformance`,
       env: {
         ...parts.env,
+        DIGI_COVERAGE_OUT: coverageDir(root, full ? 'test-conformance-all' : 'test-conformance'),
         DIGI_CONFORMANCE_MODULES: m.id,
         DIGI_CONFORMANCE_MANIFEST: f,
         // as tests/conformance/manifests.ts: a dynamic module that is no service runs with the SHARC

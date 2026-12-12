@@ -299,8 +299,8 @@ export interface RigFixture {
 /** What the caller gives that the package cannot import: the runtime a trace replay serves (tests/regression owns the traces). */
 export interface RigHost {
   replayRuntime?(device: Device): TestRuntime;
-  /** Guest coverage (`DIGI_COVERAGE=1`): at each case end, before the next reload, it takes the window of the case from the daemon. tests/regression owns the address maps. */
-  coverage?: { endCase(session: Session, plan: RuntimePlan): Promise<void> };
+  /** Guest coverage (`DIGI_COVERAGE=1`): at each case end, before the next reload, it takes the window of the case from the daemon and writes the raw facts of it (a fresh rig: at `close`). It resolves nothing; the report does. */
+  coverage?: { endCase(session: Session): Promise<void>; mark(session: Session): Promise<void> };
 }
 
 export interface RuntimeRig {
@@ -360,8 +360,7 @@ export function runtimeRig(
     const deadline = Date.now() + CASE_END_DEADLINE_MS;
     if (watch && prepared) await withinRuntimeDeadline(deadline, () => watch.endCase(runtime.session, prepared.plan));
     await withinRuntimeDeadline(deadline, async () => resolved.evidence.caseEnd?.(runtime, tag));
-    if (host.coverage && prepared)
-      await withinRuntimeDeadline(deadline, () => host.coverage!.endCase(runtime.session, prepared.plan));
+    if (host.coverage) await withinRuntimeDeadline(deadline, () => host.coverage!.endCase(runtime.session));
   };
   const cardBaseline = (cardImage: string, o: { deliverExceptions?: boolean } = {}): RuntimeBaseline => {
     if (!current) throw new Error(`${scope}: the rig is not prepared`);
@@ -388,6 +387,7 @@ export function runtimeRig(
       if (starting) throw new Error(`${scope}: the rig was started already`);
       return (starting = startRig(use, resolved, scope, shared).then((result) => {
         current = result;
+        if (host.coverage) result.session.coverageMark = () => host.coverage!.mark(result.session);
         return (started = result);
       }));
     },
@@ -516,6 +516,13 @@ export function runtimeRig(
         const { session, watch } = started;
         started.watchdog()?.stop();
         const errors: unknown[] = [];
+        // a fresh rig has one case: its window ends here (a reusable rig's end at each `endCase`)
+        if (resolved.lifecycle === 'fresh' && host.coverage)
+          try {
+            await host.coverage.endCase(session);
+          } catch (error) {
+            errors.push(error);
+          }
         try {
           await timePhase(
             'session.shutdown',
