@@ -300,9 +300,10 @@ mirror_base = 18
 
 # Private peer DDR and the uncached FlexBus mailbox. Keep the receiver and
 # renderer slots immediately below the voice arena and the PCM space. The stock stack starts below
-# the reservation. The receiver slot holds the receiver (6 KB at most), the state slot its state: the voice host's tables and the sample pool bookkeeping of
+# the reservation (it grows down from `renderer_base`), and the reservation sits above the stock bss end (0x4404f980) with 1.69 MiB (1,773,184 bytes) of stack room, so the PCM heap runs to `ddr_end`
+# (finding 198). The receiver slot holds the receiver (6 KB at most), the state slot its state: the voice host's tables and the sample pool bookkeeping of
 # every voice type (`voice_types` times `pool_entries` entries). The PCM space (`heap_bytes`) is the SampleStore heap that all voice types share
-# (docs: sdk/README.md "SampleStore v1"); the two 750,000-frame PCM16 banks of the old sample commands (15.6 seconds each at 48 kHz) are the same memory, so `heap_bytes` covers them.
+# (docs: sdk/README.md "SampleStore v1"); `heap_bytes` is 64,931,840 bytes, 11.3 minutes of mono PCM16 at 48 kHz, and covers the two 750,000-frame banks (15.6 seconds each) of the old sample commands, which were 3,000,000 bytes at the top of the DDR.
 # `pool_entries` is the number of sample pool entries of each voice type, as a SHARC module has 16.
 # `voice_budget` is the DSP cost (instructions per block, as `core.dsp_cost`) that one install may take, `cost * voices`; PROVISIONAL: set low from finding 171 (the stock
 # frame handler leaves between 0 and about 36,000 of 126,600 instructions per frame, depending on the CPI) and raised only after the voice counters have been read on hardware.
@@ -315,16 +316,16 @@ mirror_base = 18
 # halfword of parameter n is the one of knob position `param_slots[n]` ([modules.frame]); `tune_slot` is the knob position of TUNE, whose word is folded
 # into the pitch (`tune_center` is its value at rest) and is no parameter, as on the DT2 (`[adapter.machine] tune_slot`).
 [adapter.peer_audio]
-renderer_base = 0x47d10800
-receiver_base = 0x47d11000
-state_base = 0x47d12800
-voice_base = 0x47d13800
+renderer_base = 0x44200800
+receiver_base = 0x44201000
+state_base = 0x44202800
+voice_base = 0x44203800
 voice_types = 4
 voice_stride = 0x4000
 voice_code_bytes = 0x2000
 voice_budget = 8000
-pcm_base = 0x47d23800
-heap_bytes = 3000000
+pcm_base = 0x44213800
+heap_bytes = 64931840
 pool_entries = 16
 ddr_end = 0x48000000
 peer_mailbox = 0x600

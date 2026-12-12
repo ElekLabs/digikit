@@ -1393,6 +1393,16 @@ impl Emulator {
         mem.get(o..o + len).map(<[u8]>::to_vec)
     }
 
+    /// Writes bytes into the peer CPU's private memory (SDRAM or SRAM); false when no peer CPU runs or the range is outside both.
+    pub fn peer_write(&mut self, addr: u32, bytes: &[u8]) -> bool {
+        if !self.peer_started {
+            return false;
+        }
+        self.peer_cpu
+            .as_mut()
+            .is_some_and(|p| p.mem.write_private(addr, bytes))
+    }
+
     /// The window as the board holds it (bytes at `offset`).
     pub fn peer_window(&self, offset: u32, len: u32) -> Vec<u8> {
         (0..len)
