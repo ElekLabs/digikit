@@ -668,15 +668,23 @@ def cond_program(name: str, forms: tuple[str, ...]) -> tuple[list[int], list[int
     return finish(a, ["eq", "ne"], 1)
 
 
-def ctl_cond_forms() -> tuple[list[int], list[int], int]:
-    """4a, 4b (normal and short word) and 7b with conditions that hold and do
-    not, loads and stores, pre and post modify, both DAGs, both flag states."""
-    return cond_program("ctl_cond_forms", ("4a", "4b", "4bs", "7b"))
+def cond_form_program(name: str, form: str):
+    def build() -> tuple[list[int], list[int], int]:
+        return cond_program(name, (form,))
+
+    build.__doc__ = f"Conditional {form} with each condition, both DAGs, both flag states."
+    return build
 
 
-def ctl_cond_modify() -> tuple[list[int], list[int], int]:
-    """7a plain and scaled (sw)/(nw): conditional modifies with a compute."""
-    return cond_program("ctl_cond_modify", ("7a", "7asw", "7anw"))
+COND_FORM_PROGRAMS = {
+    "ctl_cond_4a": "4a",
+    "ctl_cond_4b_normal_word": "4b",
+    "ctl_cond_4b_short_word": "4bs",
+    "ctl_cond_7b": "7b",
+    "ctl_cond_7a_plain": "7a",
+    "ctl_cond_7a_short_word_scale": "7asw",
+    "ctl_cond_7a_normal_word_scale": "7anw",
+}
 
 
 def ctl_cond_slots() -> tuple[list[int], list[int], int]:
@@ -730,6 +738,8 @@ def ctl_cond_lstale() -> tuple[list[int], list[int], int]:
             cond_transfer(a, "7a", EQ if n else NE, n)  # slot 2
             a.label("l%d%d" % (equal, n))
             set_r(a, 11, n)
+    # The setup and both jumps with their slots (a dropped region retires none).
+    MIN_KERNEL["ctl_cond_lstale"] = 16
     return finish(a, ["l11", "l00"], 1)
 
 
@@ -742,8 +752,7 @@ CONTROL = {
     "ctl_indirect_jump": ctl_indirect_jump,
     "ctl_return_rframe_simd": ctl_return_rframe_simd,
     "ctl_return_slots": ctl_return_slots,
-    "ctl_cond_forms": ctl_cond_forms,
-    "ctl_cond_modify": ctl_cond_modify,
+    **{n: cond_form_program(n, f) for n, f in COND_FORM_PROGRAMS.items()},
     "ctl_cond_lstale": ctl_cond_lstale,
     "ctl_cond_slots": ctl_cond_slots,
 }

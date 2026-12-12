@@ -410,13 +410,7 @@ fn gen_control_programs_match_the_interpreter() {
                         e
                     };
                     let (mut plain, mut fast) = (build(false), build(true));
-                    // A program of conditional forms runs to its end (the spin
-                    // after it is a few instructions).
-                    let total = if *min_kernel > 0 {
-                        parcels.len() as u32 / 2
-                    } else {
-                        120
-                    };
+                    let total = 120u32;
                     let mut done = 0;
                     while done < total {
                         let n = chunk.min(total - done);
