@@ -8,7 +8,8 @@ import { systemPackagePlacedBytes } from '@digi/regression/runtime/system-packag
 import { memoryLayout, liveHeapRange, liveMemory } from '@digi/regression/runtime/memory-cell.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
+import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
+import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 
 /**
@@ -33,7 +34,7 @@ cardRigs(
     dsp: 'zero',
     roots: RT,
     patchExec: patchkit,
-    symbols: [...CARD_SYMBOLS, 'DKRT_MEM', ...IDENTITY],
+    symbols: [...CARD_SYMBOLS, 'DKRT_BOOT', 'DKRT_MEM', ...IDENTITY],
     initial: () => ({}),
   },
   (h) => {
@@ -78,7 +79,7 @@ cardRigs(
     test('the platform answers its identity words and MIDI output, and the runtime reached its UI hook', async () => {
       const rt = await h.load('platform-identity', { modules: [], selection: [] });
       const { session } = rt;
-      await expectRuntimeReady(session); // anchors: the runtime links every anchor it needs, and its UI hook ran
+      await expectRuntimeUi(session, h.plan, liveArtifacts(session, 'runtime-ready'), { paused: true }); // anchors: the runtime links every anchor it needs, and its UI hook ran
       const file = deviceProfile(h.device);
       const read = (name: string) => word(session, planSymbol(h.plan, name));
       expect(await read('dkrt_device_id'), 'device id').toBe(file.digikit.id);
