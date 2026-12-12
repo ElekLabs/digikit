@@ -5,7 +5,7 @@ import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
 import { peak } from '@digi/signal';
 import { readFloatWav, compare } from '@digi/regression/runtime/pcm-files.ts';
-import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { word } from '@digi/test-support';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { dspWords, FREE_PC, frames, rows, runFrames } from '@digi/regression/runtime/dsp-state.ts';
@@ -134,16 +134,16 @@ for (const device of DEVICES) {
 
         // Deselect through the protocol and restart. This restart deliberately retains guest writes; it is not a clean load.
         await rpc(wet.session, 'run.mode', { mode: 'free' });
-        await bounded(() => wet.dk.select(['modules/m0.dkm']));
-        const epoch = (await bounded(() => wet.session.status())).epoch;
+        await wet.dk.select(['modules/m0.dkm']);
+        const epoch = (await wet.session.status()).epoch;
         expect(typeof epoch).toBe('number');
-        await bounded(() => wet.dk.restart());
+        await wet.dk.restart();
         wet.dk.cancelPending();
         const rebootDk = emulatorDk(wet.session);
         const reboot = withWaitApi({ session: wet.session, dk: rebootDk, close: wet.close });
         try {
           await rebootDk.waitForBoot(); // 90 s of the session clock: emulated time
-          await bounded(() => wet.session.client.guardSet(context.baseline('wet').guard));
+          await wet.session.client.guardSet(context.baseline('wet').guard);
           await inspect(reboot, plan, slots, false, artifacts, 'deselected-boot', Number(epoch));
           const deselectedPcm = await capture(reboot, context, 'deselected');
           await compare(dryPcm, deselectedPcm, 1, artifacts, 'deselected', true);
@@ -175,7 +175,7 @@ for (const device of DEVICES) {
         record(artifacts, 'full-fit', fit);
         expect(fit.ranges_ok, 'overflow leaves pairwise disjoint DSP ranges').toBe(true);
         expect((await word(full.session, await packageSymbol(full.session, plan, 'TABLE_BAD'))) >>> 24).toBe(0);
-        const events = await bounded(() => readSmallRing(full.session, plan));
+        const events = await readSmallRing(full.session, plan);
         record(artifacts, 'full-events', events);
         expect(events.map((event) => event.kind)).not.toContain(LOG_KIND.TABLE_BAD);
         expect(fit.live.each[0]).toMatchObject({

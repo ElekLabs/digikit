@@ -15,26 +15,21 @@ describe('fixed waits', () => {
     expect(r.out[0]).toMatch(/^a\.device\.test\.ts:1: wall-time wait/);
   });
 
-  it('passes a hang guard with the allow comment on its line or the line above', () => {
-    expect(run('const t = setTimeout(abort, 5000); // wall-time: hang guard\n').fail).toBe(false);
-    expect(run('// wall-time: hang guard\nconst t = setTimeout(abort, 5000);\n').fail).toBe(false);
-  });
-
-  it('passes a wall-time line listed in allowWallTime for that file only', () => {
-    const allow = [{ file: 'a.device.test.ts', match: 'setInterval(', why: 'x' }];
-    const text = 'setInterval(tick, 5);\n';
+  it('fails a timer in a harness file whatever its comment, and passes the same line in an owner file', () => {
+    const text = 'const t = setTimeout(abort, 5000); // wall-time: hang guard\n';
+    expect(run(text).fail).toBe(true);
     expect(
       judge(
-        scan(['a.device.test.ts'], () => text, allow),
+        scan(['packages/control-client/src/supervisor.ts'], () => text),
         {},
       ).fail,
     ).toBe(false);
     expect(
       judge(
-        scan(['b.device.test.ts'], () => text, allow),
+        scan(['packages/test-support/src/emulator/watchdog.ts'], () => 'AbortSignal.timeout(5);\n'),
         {},
       ).fail,
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('fails an added settle, naming the line and the replacement', () => {

@@ -1,7 +1,7 @@
 import { encoder, type Session, word, wordBase } from '@digi/test-support';
 import type { TestRuntime } from '../test-runtime.ts';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
-import { bounded, rpc } from './guest-access.ts';
+import { rpc } from './guest-access.ts';
 import { captureNote, pausedTrigger } from './note-capture.ts';
 import { frames } from './dsp-state.ts';
 import type { FxProfile } from './fx-session.ts';
@@ -81,7 +81,7 @@ export async function setAmount(rt: Rt, profile: FxProfile, enc: string, track: 
     const error = want - got;
     const fast = Math.abs(error) > 12;
     for (let event = 0; event < (fast ? 2 : 1); event++) {
-      await bounded(() => session.client.inputTurn(encoder(enc), (error > 0 ? 1 : -1) * (fast ? 8 : 1)));
+      await session.client.inputTurn(encoder(enc), (error > 0 ? 1 : -1) * (fast ? 8 : 1));
       await rt.ui.wait({ ms: fast ? 2 : 40, why: 'spacing of the encoder events' });
     }
     await rt.ui.wait({ ms: 120, why: SETTLE });

@@ -77,7 +77,7 @@ test('a slow restart whose emulator keeps advancing passes with no wall limit', 
     fake.exec.mockReturnValueOnce(
       new Promise((resolve) => setTimeout(() => resolve({ stdout: '{"event":"restarted"}\n', stderr: '' }), 900_000)),
     );
-    const run = transferCommand(slow, ['restart'], '/artifacts/restart.log', { limitMs: 60_000, intervalMs: 5000 });
+    const run = transferCommand(slow, ['restart'], '/artifacts/restart.log', { stalledPolls: 12, intervalMs: 5000 });
     await vi.advanceTimersByTimeAsync(900_000);
     expect(await run).toEqual([{ event: 'restarted' }]);
   } finally {
@@ -94,7 +94,7 @@ test('a restart whose emulator stops advancing is killed within the window and s
       kill.mockImplementation(() => reject(Object.assign(new Error('killed'), { stdout: '', stderr: '' })));
     });
     fake.exec.mockReturnValueOnce(Object.assign(running, { child: { kill } }));
-    const run = transferCommand(stuck, ['restart'], '/artifacts/restart.log', { limitMs: 60_000, intervalMs: 5000 });
+    const run = transferCommand(stuck, ['restart'], '/artifacts/restart.log', { stalledPolls: 12, intervalMs: 5000 });
     const failed = expect(run).rejects.toThrow(/emulator stopped advancing: no emulated progress/);
     await vi.advanceTimersByTimeAsync(70_000);
     await failed;

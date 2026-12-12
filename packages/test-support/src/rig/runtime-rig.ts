@@ -4,14 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import type { EmuRpcCall } from '@digi/dk-session';
-import {
-  PRE_SOCKET_HANG_MS,
-  Session,
-  button,
-  withinRuntimeDeadline,
-  type Device,
-  type RuntimeBaseline,
-} from '../index.ts';
+import { Session, button, type Device, type RuntimeBaseline } from '../index.ts';
 import { aggregate } from './aggregate-error.ts';
 import { fileTemp } from './file-temp.ts';
 import type { RuntimeCase, TestRuntime } from './test-runtime.ts';
@@ -42,9 +35,6 @@ import { skipWhenStopped } from './setup-only-skip.ts';
 import { reusableLifecycle } from './reusable-lifecycle.ts';
 import { resolveRigOptions, type ResolvedRigOptions } from './rig-defaults.ts';
 import type { RigOptions } from './rig-options.ts';
-
-/** The bound of one case end: its evidence and the claims noted at it. */
-export const CASE_END_DEADLINE_MS = 10_000;
 
 /** What a started rig holds. */
 export interface RigStart {
@@ -179,9 +169,7 @@ async function prepareRigParts(
   shared?: SharedWatchState,
 ): Promise<RigParts & { env: Record<string, string> }> {
   const artifacts = steps.makeArtifacts(scope);
-  const prepared = await withinRuntimeDeadline(Date.now() + PRE_SOCKET_HANG_MS, () =>
-    steps.prepareImage(r.image, artifacts),
-  );
+  const prepared = await steps.prepareImage(r.image, artifacts);
   if (prepared && r.image.hasRuntime) planSymbol(prepared.plan, 'DKRT_BOOT');
   const policy = r.safety.policy;
   const watchOutput = path.join(artifacts, 'writewatch.jsonl');
@@ -356,10 +344,9 @@ export function runtimeRig(
     if (!current) throw new Error(`${scope}: the rig is not started`);
     const { watch, prepared } = current;
     const tag = `case-${++cases}`;
-    const deadline = Date.now() + CASE_END_DEADLINE_MS;
-    if (watch && prepared) await withinRuntimeDeadline(deadline, () => watch.endCase(runtime.session, prepared.plan));
-    await withinRuntimeDeadline(deadline, async () => resolved.evidence.caseEnd?.(runtime, tag));
-    if (host.coverage) await withinRuntimeDeadline(deadline, () => host.coverage!.endCase(runtime.session));
+    if (watch && prepared) await watch.endCase(runtime.session, prepared.plan);
+    await resolved.evidence.caseEnd?.(runtime, tag);
+    if (host.coverage) await host.coverage!.endCase(runtime.session);
   };
   const cardBaseline = (cardImage: string, o: { deliverExceptions?: boolean } = {}): RuntimeBaseline => {
     if (!current) throw new Error(`${scope}: the rig is not prepared`);

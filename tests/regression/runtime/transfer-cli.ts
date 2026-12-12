@@ -21,7 +21,7 @@ export async function transferCommand(
   session: Session,
   args: string[],
   artifactFile: string,
-  watch: { limitMs?: number; intervalMs?: number } = {},
+  watch: { stalledPolls?: number; intervalMs?: number } = {},
 ): Promise<TransferEvent[]> {
   return timePhase(
     `cli.${args[0] ?? 'command'}`,
@@ -82,7 +82,7 @@ export async function cliInstall(
   moduleId: string,
   artifactDirectory: string,
   alongside: string[] = [],
-  watch: { limitMs?: number; intervalMs?: number } = {},
+  watch: { stalledPolls?: number; intervalMs?: number } = {},
 ): Promise<void> {
   await timePhase(
     'cli.install-restart',

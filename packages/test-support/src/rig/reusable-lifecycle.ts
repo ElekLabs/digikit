@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { DkSession, EmuUsbTransport, type EmuRpcCall } from '@digi/dk-session';
-import { Session, withinRuntimeDeadline, type RuntimeBaseline, type SessionOptions } from '../index.ts';
+import { Session, type RuntimeBaseline, type SessionOptions } from '../index.ts';
 import { aggregate } from './aggregate-error.ts';
 import { fileTemp } from './file-temp.ts';
 import { emulatedOptions } from './waits.ts';
@@ -113,18 +113,16 @@ export function reusableLifecycle(
     if (!runtime) return;
     const current = runtime;
     const cancel = invalidate;
-    const deadline = Date.now() + 10_000;
     const errors: unknown[] = [];
     try {
-      await withinRuntimeDeadline(deadline, () => lifecycle.finishCase(current));
+      await lifecycle.finishCase(current);
     } catch (error) {
       errors.push(error);
     }
     try {
       // Without a DSP (zero or cold ColdFire-only) there is no audio capture to stop.
-      if (session!.dsp === 'sharc')
-        await withinRuntimeDeadline(deadline, () => session!.client.call('pcm.tap', { action: 'capture_stop' }));
-      await withinRuntimeDeadline(deadline, () => session!.client.call('run.mode', { mode: 'paused' }));
+      if (session!.dsp === 'sharc') await session!.client.call('pcm.tap', { action: 'capture_stop' });
+      await session!.client.call('run.mode', { mode: 'paused' });
     } catch (error) {
       errors.push(error);
     } finally {

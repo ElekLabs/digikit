@@ -25,7 +25,7 @@ async function gone(pid: number, limitMs = 20_000): Promise<void> {
   const deadline = Date.now() + limitMs;
   while (alive(pid)) {
     assert.ok(Date.now() < deadline, `daemon ${pid} still runs ${limitMs} ms after its parent died`);
-    await new Promise((r) => setTimeout(r, 50)); // wall-time: polling a pid for exit, bounded by the guard above
+    await new Promise((r) => setTimeout(r, 50));
   }
 }
 

@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type PatchedSession } from '@digi/regression/test-runtime.ts';
 import { addedFactorOf, pcmStats } from '@digi/regression/runtime/pcm-files.ts';
-import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { dspBytes, dspWords, runFrames, runToFrame, FREE_PC, rows } from '@digi/regression/runtime/dsp-state.ts';
 import { inspect } from '@digi/regression/runtime/fx-evidence.ts';
@@ -32,7 +32,7 @@ async function captureSend(
 ): Promise<number> {
   const { session } = runtime;
   const until = (target: number) => runToFrame(session, target);
-  const trigger = (down: boolean) => bounded(() => session.client.inputButton(session.key('TRIG 1'), down));
+  const trigger = (down: boolean) => session.client.inputButton(session.key('TRIG 1'), down);
   await rpc(session, 'run.mode', { mode: 'paused' });
   await rpc(session, 'pcm.tap', { action: 'start' });
   await pickSine(withWaitApi(runtime), sineHint);

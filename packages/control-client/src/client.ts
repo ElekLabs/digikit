@@ -307,9 +307,9 @@ export class Client {
     void opening?.then((side) => side.close()).catch(() => {});
   }
 
-  /** Close the socket and the watch connection (does not stop the daemon). */
-  close(): void {
-    this.#onClose(new Error('client closed'));
+  /** Close the socket and the watch connection (does not stop the daemon). `reason` is what every pending call rejects with. */
+  close(reason?: Error): void {
+    this.#onClose(reason ?? new Error('client closed'));
     this.#socket.destroy();
   }
 }
