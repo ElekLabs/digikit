@@ -4,7 +4,9 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/runtime-storage"],
+  "implicitDependencies": [
+    "core/runtime-storage"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -19,9 +21,9 @@
       },
       {
         "files": [
-          "file-write-cut-write.device.test.ts",
-          "file-write-cut-replace.device.test.ts",
-          "file-write-cut-batch.device.test.ts"
+          "write-power-loss.device.test.ts",
+          "replace-power-loss.device.test.ts",
+          "batch-power-loss.device.test.ts"
         ],
         "modules": [
           "test/file-write"
