@@ -102,7 +102,7 @@ function lineCoverage(cases: CoverageCase[], linesDir: string, out: string): str
   fs.writeFileSync(path.join(out, 'audit.json'), JSON.stringify(result, null, 1));
   fs.writeFileSync(path.join(out, 'audit.html'), auditHtml(result));
   const missing = device.withoutLines.length
-    ? `\nNo line table for: ${device.withoutLines.join(', ')} (\`patchkit lines MODULE --out ${linesDir}\`); their code is not in the line coverage. The resident runtime has none yet.\n\n`
+    ? `\nNo line table for: ${device.withoutLines.join(', ')} (\`patchkit lines MODULE --out ${linesDir}\`); their code is not in the line coverage (\`runtime-<image>\` is the resident runtime: \`patchkit lines --plan PLAN --out ${linesDir}\`).\n\n`
     : '\n';
   return missing + auditMarkdown(result, top);
 }

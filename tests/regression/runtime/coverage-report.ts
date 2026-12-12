@@ -8,7 +8,7 @@ export interface CoverageCase {
   test: string;
   /** Function names that ran, per module. */
   hit: Map<string, string[]>;
-  /** The offsets of the instructions that ran, per module (from its load address; the runtime has none). */
+  /** The offsets of the instructions that ran, per module (from its load address; the runtime of an image, `runtime-<image>`, has absolute addresses). */
   insns: Map<string, number[]>;
   /** The window started from a cold boot: a restored boot skips the runtime's init, so its functions would show as never hit. */
   cold: boolean;
