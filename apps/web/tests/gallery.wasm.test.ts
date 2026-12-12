@@ -2,12 +2,12 @@
 // Skips when the wasm, a stock image or the CLI is absent. The rest of the gallery's build step is gallery.test.ts.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { registry } from '@digi/devices/node';
 import { portIds } from '@digi/devices/ports';
 import { parse } from 'smol-toml';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import { isShipped, shippedDevices } from '../src/data/shipped.mjs';
 import { SITE_DEVICES } from '../src/data/site-devices.mjs';
 import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
@@ -175,4 +175,32 @@ test('the site bundle (SITE_DEVICES) holds the ports and modules of the site lis
   );
   assert.ok(site.modules.some((m: { manifest: string }) => m.manifest.includes('"core/runtime"')));
   assert.deepEqual(site.devices, all.devices);
+});
+
+// These read every module through src/data/modules.ts (about a second, several under load): here, with the other tests that do real work, not in the 5 s host project.
+test('the gallery names only the devices the site offers, whatever the modules list in [targets]', async () => {
+  const { modules } = await import('../src/data/modules.ts');
+  const { SITE_DEVICES } = await import('../src/firmware/site-policy.ts');
+  assert.ok(modules.length > 0);
+  for (const m of modules) {
+    for (const d of m.devices) assert.ok(SITE_DEVICES.includes(d), `${m.id} names ${d}`);
+  }
+});
+
+test('adding a device to the site list is the only change the gallery needs', async () => {
+  vi.resetModules();
+  vi.doMock('../src/firmware/site-policy.ts', async (orig) => {
+    const real = await orig<typeof import('../src/firmware/site-policy.ts')>();
+    return { ...real, siteDevices: () => real.siteDevices([...real.SITE_DEVICES, 'st']) };
+  });
+  try {
+    const { modules } = await import('../src/data/modules.ts');
+    assert.ok(
+      modules.some((m) => m.devices.includes('st')),
+      'a module that lists the Syntakt in [targets] shows it',
+    );
+  } finally {
+    vi.doUnmock('../src/firmware/site-policy.ts');
+    vi.resetModules();
+  }
 });
