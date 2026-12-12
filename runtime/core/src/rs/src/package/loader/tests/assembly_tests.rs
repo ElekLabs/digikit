@@ -33,6 +33,7 @@ mod inferred_needs;
 mod lfo_closure_reload;
 mod lifecycle_events;
 mod live_dsp_owner;
+mod lfo_shape_capacity;
 mod local_count;
 mod provider_sites;
 mod payloads;
