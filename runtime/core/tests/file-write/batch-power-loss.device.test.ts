@@ -8,10 +8,10 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { systemPackageFiles } from '@digi/regression/runtime/system-package.ts';
 import { deviceListing } from '@digi/regression/runtime/upload-kit.ts';
-import { BATCH_N, BATCH_SIZE, batchPath, cutRig, oldModule, runBatch, shifted } from './file-write-cut-support.ts';
+import { BATCH_N, BATCH_SIZE, batchPath, cutRig, oldModule, runBatch, shifted } from './power-loss-support.ts';
 import { needPool } from '@digi/dk-session';
 
-// An N-file batch commit cut at sampled card writes: the old store, or the new one with all N files (setup and the host sweep: file-write-cut-support.ts).
+// An N-file batch commit cut at sampled card writes: the old store, or the new one with all N files (setup and the host sweep: power-loss-support.ts).
 
 for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} SDK file batch: power cuts`, () => {

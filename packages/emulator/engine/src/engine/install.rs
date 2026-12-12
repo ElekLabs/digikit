@@ -9,6 +9,7 @@ impl Engine {
         if let Some(spec) = &self.pc_probe {
             runtime.set_pc_probe(spec);
         }
+        self.coverage.arm(runtime);
         // DSP off on a device with a second CPU that runs a program: the mailbox responder answers instead (no peer audio, fast UI).
         if !self.dsp && runtime.has_peer_cpu() {
             runtime.use_peer_responder();
@@ -18,6 +19,7 @@ impl Engine {
 
     /// Arm `runtime`, replace the running one with it (on the card read through `read_error`) and start the session's bookkeeping over.
     pub fn install(&mut self, mut runtime: Runtime, read_error: Option<CardReadError>) {
+        self.retire_coverage();
         self.arm(&mut runtime);
         if let Some(source) = &self.pcm_source {
             runtime.observe_pcm_windows(source);

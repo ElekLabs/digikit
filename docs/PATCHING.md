@@ -1276,7 +1276,7 @@ and a table named like the kind. Kinds:
 | Kind | Checks |
 | --- | --- |
 | `equiv` | Machine, parameter, page and voice rows of a boot with set S equal those of a boot of no module (apart from S's own machines); the note is audible, and the TypeScript cells pin its PCM with a `<case>.pcm.json` fingerprint pin ("PCM pins"; a change in how the note sounds goes to Em). |
-| `upload` | Module upload over USB SysEx: only `rust` is Python. The other parts are in `runtime/core/tests/upload.device.test.ts` and `upload-faults.device.test.ts`. |
+| `upload` | Module upload over USB SysEx: only `rust` is Python. The other parts are in `runtime/core/tests/transfer/upload.device.test.ts` and `upload-faults.device.test.ts`. |
 | `menu` | Ticking a set in SETTINGS > DIGIKIT > MODULES and restarting loads the set: the machine is in the list, claims its voice row and plays an audible note. |
 | `pages` | Parameter pages of a machine on track 1: an added machine has one SRC page (no page dots, no sample view) and the stock sample machines keep two. |
 
@@ -1288,7 +1288,7 @@ Jobs: `DIGI_JOBS`. `DIGIKIT_PROFILE=1` prints the phase table,
 
 The memory audit proves that a loaded module set writes no ColdFire memory outside what each module
 owns while the UI is driven. The clean sets and the negative control (`test/dyn-demo-stray` stores one
-word in the arena) are `runtime/core/tests/memaudit.device.test.ts`; `mise run module:audit NAME`
+word in the arena) are `runtime/core/tests/diag/memaudit.device.test.ts`; `mise run module:audit NAME`
 runs it for one module as `memaudit-module.manual.device.test.ts` (docs/MODULE-AUTHORING.md). The shared code
 is `tests/regression/runtime/memaudit-kit.ts` and `memaudit-suite.ts`. The rig is ColdFire-only. The
 first daemon protects the `cpu = "cf"` regions of `ports/<image>/port.toml` minus each module's

@@ -299,9 +299,9 @@ A new service or runtime mechanism adds an assembly case before its first device
 | Test | Project |
 |---|---|
 | `boot-restart` | `core/runtime-boot-tests` |
-| `missing` (holds the former `live` checks) | `core/runtime-tests` |
+| `missing-machine` (holds the former `live` checks) | `core/runtime-reload-tests` |
 | `providers` | `core/runtime-provider-tests` |
-| machines `equiv` | `core/runtime-machines-tests` |
+| machines `machine-pcm` | `core/services/machines-voice-tests` |
 | `settings/settings-api` | `core/runtime-settings-tests` |
 | `safe-mode` | `core/runtime-boot-tests` |
 | `transfer-live` | `core/runtime-transfer-tests` |
@@ -340,14 +340,14 @@ A changed `.ts` file that more than `FAN_OUT_LIMIT` (25, `fanOutLimit` in `confi
 `mise run test:subset -- <project...> [--base REF] [--why] [--gate]` runs the device tests of the named Nx projects: the project's own tests and the tests of every project that names it in `implicitDependencies`. The merge gate uses it with `--gate` (the ownership selection of "Nx gate"). By hand it is for a change that reaches device tests only through shared inputs (SDK, profiles, patchkit), which the gate leaves to smoke: name the projects whose tests should run. The command reads the Nx project graph, resolves each test file to its leaf targets `test-device--<file>--dt2` and `--dn2` (the devices the file runs on), and adds `gate-smoke:smoke` and `gate-pins:pins` only when Nx `affected` selects those tasks (against `--base`, `DIGI_GATE_BASE` or `origin/main`); otherwise it prints `gate-smoke: not affected`. Without `--run` it prints them. With `--run` it runs them through `pnpm nx:pilot run-many` (cached, with the remote cache); `DIGI_EMU_SLOTS` and the other emulator settings pass through the environment. `--base REF` adds the ownership selection to the names (a union): the tests the changed files select since REF, and `gate-device-smoke:device`; it prints the changed files no project owns, the touched projects no test names, and the skipped halves. `--gate` is `--base $DIGI_GATE_BASE` for the merge gate: it leaves out `gate-smoke` and `gate-pins`, which the gate's `affected` call runs. It sees the tracked diff against REF (commits and working tree); by hand (without `--gate`) it also sees untracked files, and `--gate` (so `test:plan`) leaves them out and prints how many it ignored: a change to untracked inputs needs named targets. It does not see files that tests read by path without importing them. `--why` adds a line to each selected file with the names that selected it and, with `--base`, the changed files. The command fails when nothing changed since the base (not with `--gate`); a change that selects no device test prints "nothing to run". An unknown name fails. It also prints how many tasks are coupled and zero-DSP and how many start at once. `--check-tasks` (with `--base` or names) runs the task-list check of `--run` and stops before any task: it asks Nx for the calls' task graph with `--excludeTaskDependencies` and fails with `the Nx task list differs from the selection: N extra (...), M missing (...)` when a call would run other tasks than the selection, else prints `the Nx task list matches the selection: N tasks, N selected`. A change confined to the gate's own selection files (the list in `tools/nx/selection-files.mjs`: the area map and its code, `test-subset.mjs`, `device-owners.mjs`, `gate-context.mjs`, `port-entries.mjs` and `tools/nx/tests/**`; not `device-test-keys.mjs`, which defines the device test keys) selects no device test and no smoke (named projects still run): the selector unit tests (`workspace:test-host`, nx-selection) and a `mise run test:plan` replay prove it, and a test newly named in an area entry runs with the next change in its area.
 
 ```text
-$ mise run test:subset -- core/runtime-lfo-tests --why   # gate-smoke and gate-pins are listed only when affected selects them
-test:subset: core/runtime-lfo-tests
-  core/runtime-lfo-tests lfo-shape-output.device.test.ts: test-device--lfo-shape-output--dt2 test-device--lfo-shape-output--dn2
-    why: core/runtime-lfo-tests
+$ mise run test:subset -- core/services/lfo-shape-tests --why   # gate-smoke and gate-pins are listed only when affected selects them
+test:subset: core/services/lfo-shape-tests
+  core/services/lfo-shape-tests lfo-shape-output.device.test.ts: test-device--lfo-shape-output--dt2 test-device--lfo-shape-output--dn2
+    why: core/services/lfo-shape-tests
   gate-smoke: smoke
   gate-pins: pins
 test:subset: 0 coupled and 8 zero-DSP tasks; core budget 12, 12 slots: 0 coupled and 8 zero-DSP start at once
-test:subset: pnpm nx:pilot run-many -t test-device--lfo--dt2,test-device--lfo--dn2,test-device--lfo-shape-output--dt2,test-device--lfo-shape-output--dn2,smoke,pins -p core/runtime-lfo-tests,gate-smoke,gate-pins
+test:subset: pnpm nx:pilot run-many -t test-device--lfo--dt2,test-device--lfo--dn2,test-device--lfo-shape-output--dt2,test-device--lfo-shape-output--dn2,smoke,pins -p core/services/lfo-shape-tests,gate-smoke,gate-pins
 ```
 
 The subset does not replace the static checks (`lint,fmt-check,rust-fmt,typecheck,python-checks`). The selection is checked against the repository by `workspace:runtime-areas` and `workspace:device-keys`, and by the graph build, which fails for a device test no record lists.
@@ -446,10 +446,10 @@ stock machine's sound, as after "untick and restart". The boot record then says 
 the numbers it had.
 
 Host tests: the job over a scripted system and the loader's live load and unload (`pnpm nx:pilot run core/runtime:rust-tests`), the selection index rule (`boot::pick_index`), a real packed module loaded, unloaded and loaded
-again (`core/runtime:test-assembly`), `packages/dk-session/tests/live.test.ts`, `packages/workbench-core/tests/reload-modules.test.ts`. Device tests: `runtime/core/tests/missing.device.test.ts`
+again (`core/runtime:test-assembly`), `packages/dk-session/tests/live.test.ts`, `packages/workbench-core/tests/reload-modules.test.ts`. Device tests: `runtime/core/tests/reload/missing-machine.device.test.ts`
 (a code-only module loaded and unloaded outside the boot selection, `test/sine` unloaded with a note held and loaded again through `wb transfer`, silence of the absent machine, the pitch, machine type, voice row, LOADS state and capacity after the load; the host side of the index, state and file bookkeeping is the assembly test; the refusals, counters and soak of the job are unit tests and the service contract suite; a sample-pool module loaded, bound, unloaded and loaded again: `modules/machine/digikit/shot/tests/shot-live-dt2.device.test.ts`, DT2).
 
-Device tests: `runtime/core/tests/reload.device.test.ts` (reload of a code-only module, of a machine with a note held, the one real refusal while the transport plays, and the pitch soak (5 cycles, 20 with `DIGIKIT_TIER=full`): two builds of `test/sine` that differ in the DSP phase increment, made by `packModuleVariant` in `tests/regression/runtime/module-variant.ts` from a temporary copy of the module directory, put on the card alternately and reloaded with a note held). `reload-fx.device.test.ts` does the same for an effect on the master route and a send effect (level, knob value reaching the DSP row, swap windows, page open, send bus: the service's counts, residue and soak are the contract suite's cases 3, 6, 7, 11, 12 and 13), `reload-menus.device.test.ts` (the real core/ui reports the menu object of `test/entry-demo`, then the reload is refused; the counting itself is unit tests in `core/runtime`). The same file (DT2) saves a project with the machine, reloads it and loads the project: the sound is the same. Host tests: `pnpm nx:pilot run core/runtime:rust-tests` (the job over a scripted system, the loader's reload steps, the placeholder rows)
+Device tests: `runtime/core/tests/reload/reload.device.test.ts` (reload of a code-only module, of a machine with a note held, the one real refusal while the transport plays, and the pitch soak (5 cycles, 20 with `DIGIKIT_TIER=full`): two builds of `test/sine` that differ in the DSP phase increment, made by `packModuleVariant` in `tests/regression/runtime/module-variant.ts` from a temporary copy of the module directory, put on the card alternately and reloaded with a note held). `reload-fx.device.test.ts` does the same for an effect on the master route and a send effect (level, knob value reaching the DSP row, swap windows, page open, send bus: the service's counts, residue and soak are the contract suite's cases 3, 6, 7, 11, 12 and 13), `reload-menus.device.test.ts` (the real core/ui reports the menu object of `test/entry-demo`, then the reload is refused; the counting itself is unit tests in `core/runtime`). The same file (DT2) saves a project with the machine, reloads it and loads the project: the sound is the same. Host tests: `pnpm nx:pilot run core/runtime:rust-tests` (the job over a scripted system, the loader's reload steps, the placeholder rows)
 and `core/runtime:test-assembly` (a real packed module reloaded twice), the service contract cases 9 to 12b (a reload takes over the parked row and a failed one leaves the gap row; `cargo test -p dkrt-svc-machines --test contract`; the fx service has its own reload case in `services/fx/tests/contract.rs`).
 
 ## Inputs
@@ -577,7 +577,7 @@ A module keeps its tests in its own `tests/` folder. Content modules use `module
   next to the test is imported by name. Use `Path(__file__).parents[1]` for the module folder.
 - `*.test.ts`: Vitest project `module-tests` (`vitest.host/module-tests.json`) (`pnpm test:host`), found recursively under the module roots.
 - `*.device.test.ts`: device tests, registered in the owner's `project.json` (`metadata.runtimeAcceptance`, files relative to that
-  project root) and run by Vitest's `runtime` project. Runtime acceptance is split by concern: `core/runtime-tests` (the package: reload, live, missing; `runtime/core/tests/project.json`),
+  project root) and run by Vitest's `runtime` project. Runtime acceptance is split by concern: `core/runtime-reload-tests` (reload, live, missing; `runtime/core/tests/reload/project.json`),
   `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`, `core/runtime-platform-tests`,
   `core/runtime-storage-tests` and `core/services/samples-tests` (each in the folder of that name), the emulator checks in
   `emulator-checkpoint-tests`, `emulator-reply-tests` and `emulator-sharc-tests` (`tests/regression/emulator/<concern>/project.json`), with CF-only service commands and settings in nested
@@ -1245,7 +1245,7 @@ the sound within tolerance passes without a re-pin.
 `exact = true` on the check, a v1 file or no file keeps the hash as the gate. The `sha256` line of the toml stays as the record of the last pin.
 `DIGI_RIG_PIN=1` (above) writes the v2 file; a tolerance in the old file stays, and an exact check stores the hash in it.
 
-**Device pins**: `runtime/core/tests/machines/pins/<case>.pcm.json` (`pcmPinFile`), checked by `defineEquiv` over 12000 stereo frames
+**Device pins**: `services/machines/tests/voice/pins/<case>.pcm.json` (`pcmPinFile`), checked by `defineEquiv` over 12000 stereo frames
 from the onset (`checkCapture`). Cases of a plain sine (`sine: { note }`) also assert properties that hold whatever the pin says:
 pitch within 5 cents of the note, crest factor of the second half of the window within 1 % of sqrt(2) (`crest_settled`: the amplitude of the DT2 sine starts 1.7 % high and settles within about 0.15 s, which the whole-window crest includes), harmonics under -60 dB, level steady within 0.5 dB.
 
@@ -1274,6 +1274,38 @@ node packages/sharc-rig-kit/src/pin-cli.ts write --wav CAPTURE.wav --pin PIN.jso
 - `viewStackFacts(device)` and `readViewStack(read, facts)` (`packages/test-support`, `boot-window.ts`) give the firmware's view stack from guest memory, the top view first (object, class
   pointer, opaque byte): compare the identity of the top view, never count views. `readTopMenuItems(read, facts)` gives the item count of the top view's stock menu (SETTINGS).
   `emulatorRead(session)` is the `read`. A screen is never read from pixels.
+
+## Guest coverage
+
+Which ColdFire functions of our loaded code the device tests run, per test. Off by default; `DIGI_COVERAGE=1` turns it on for a device test run:
+
+```sh
+DIGI_COVERAGE=1 pnpm nx:pilot run core/services/fx-tests:test-device--fx-track-route-knobs--dn2   # the profiles land in dist/coverage/<project root>/<target>/
+node tools/devtools/coverage_report.ts dist/coverage --min-tests 5                                 # totals per module, per test, overlaps; writes coverage.json and coverage.md
+```
+
+How it records. `Session.start` sends `coverage.start` with everything above the firmware's own image (`coverageRanges`, `loadedCodeRange`: from the end of `cf.flash_cave` to the end of `cf.expansion`; the runtime core is placed in the expansion region, and the arena that holds the modules and services is bss of the runtime below it) before its first `firmware.load`, so the daemon records from boot. The engine keeps the ranges and arms every runtime it installs, and it keeps the hits of a runtime that a reload replaced, apart by generation (`coverage.dump` returns `hits` of the running runtime and `retired` per replaced one), so recording survives reloads and no hit is resolved against another generation's load table (the recorder keeps the table read at each case end by generation) (`packages/emulator/engine/src/engine/coverage.rs`). A recording boots cold (`start: auto` becomes `cold`): a restored runtime skips the init that coverage is to see; each profile carries `coverage.cold_boot`, and the report flags a device with windows that were not cold. Recording rides on the decode cache miss in `Cpu::fetch_miss` (one decode per first execution; the hit path is untouched). Each case end of the rig (`RigHost.coverage`, in `endCase`) calls `coverage.dump` with `reset`: the window of the case is taken and the next one starts empty (the reset evicts the cached decodes of the ranges, so the next case sees its code run again). `tests/regression/runtime/coverage-recorder.ts` maps the hits to functions with `patchkit addr` (the load table plus the address maps of the image and of each loaded pack) and writes one `dk.profile/1` per case (`<test file>.<test name>.profile.json`): raw rows of series `coverage` (`addr` the function start, `count` the instructions of it that ran), the metrics `coverage.instructions`, `coverage.unresolved` (hits no map names, such as the system package, which has no map file), `coverage.lost_generations` (a runtime a reload replaced inside the window with no load table read while it ran: its hits count as unresolved and the report flags the window; a replaced runtime otherwise resolves with the table read at the case end that saw it) and `coverage.cold_boot`, and an annotation per module with the names of the functions that ran. `functions.json` beside them lists every function of each module.
+
+Nx. `DIGI_COVERAGE` is an environment input of every device test key, so a coverage run never replays a result without profiles, nor the reverse. Each device half declares `dist/coverage/<project root>/<target>` as its output and sets `DIGI_COVERAGE_OUT` to it, so the profiles are restored with a cache hit. Without Nx, `DIGI_COVERAGE=1` writes to `out/coverage` (or `DIGI_COVERAGE_OUT`).
+
+Limits. A boot restored from a ready snapshot ran its start-up code when the snapshot was made, not in the test: only a cold boot (a miss of the snapshot cache) records it. Functions are named from the maps of the image and of the packs; code the maps do not name counts as `unresolved`. The load table is read at the case end, so a test that reloads a different module set maps the earlier hits through the last table.
+
+### Lines, lcov and the HTML report
+
+`mise run coverage:html` puts the device coverage on source lines and next to the lower levels. It reads the per-case profiles of `DIGI_COVERAGE=1` runs (under `dist/coverage/`, or the directories named after the options) and does not run device tests itself. The recorder also writes, per case and module, the offsets (from the load address) of the instructions that ran (`insns` annotation, delta coded); the runtime image has none, so only services and modules have lines.
+
+```sh
+mise run coverage:html                                         # device profiles under dist/coverage -> dist/coverage/lcov.info and html/index.html
+mise run coverage:html -- --host --level test --lang rust,ts --project dkrt-svc-fx dk-session   # run the host coverage first (a separate instrumented build)
+mise run coverage:html -- --lcov unit=out/coverage/rust.lcov   # use the tracefile of an earlier `mise run coverage`
+node tools/devtools/coverage_report.ts dist/coverage --lines dist/coverage/lines --host unit=out/coverage/ts.lcov   # the report tool alone: Markdown, JSON, lcov/*.info, audit.html
+```
+
+Line tables. `patchkit lines MODULE... --out DIR` writes `DIR/<module id with / as ->.lines.json`: ranges of module-relative addresses (the offset the load table gives) with a repository-relative file and a line. It builds the module's Rust object again with `-Cdebuginfo=line-tables-only` (a rustflag, in a target dir of its own, `<cargo target>-lines`, cloned from the shipped one on its first use) and reads the DWARF line program of the merged object with gimli (`packages/patchkit/src/build/lines.rs`); `coverage:html` runs it for each module that ran and has no file yet. The shipped build is not touched: its flags, objects and packed bytes are those of a build without the command. Line tables nudge the code generator, so the side build is not byte for byte the shipped object: of the 389 code sections of the fx service 12 differ, and only the sections it reproduces exactly are placed (the file says how many are not, `unmapped_sections`; their lines are missing from the report). A line is instrumented when the table has an address for it and hit when one of its instructions ran. Code from other repositories (the standard library) has no file in the repository and is left out. C and assembly sources have no table yet.
+
+Reports. `lcov/device.info` (test name `device`; a count is the number of cases that ran the line), one file per lower level given (`unit`, `integration`; paths made repository-relative), merged with `lcov -a` into `lcov.info`, and `genhtml` over it into `html/` (source pages with hit and missed lines). Host levels come from `mise run coverage` (cargo llvm-cov and Vitest v8); the Rust one is a separate instrumented build with its own target dir (`dist/cargo-llvm-cov`), so its first run pays a cold build of the crates it covers.
+
+Audit (`coverage.md`, `audit.json`, `html/audit.html`). Coverage is a candidate signal, not proof. Per device test: the lines it ran, the lines beyond the baseline (the lines every case of the device ran, i.e. the boot, plus the cases of `--baseline REGEX` on the test file name, e.g. a smoke test), the unique lines (beyond the baseline and run by no other test of the device) and the lines a lower level covers too. A test with at most `--min-unique` (default 2) unique lines is a candidate to merge or drop; a test whose lines beyond the baseline are all covered by a lower level is a candidate to move down. A table lists the source files with the most lines that a device test and a lower level both cover. Function names of guest code (demangled paths) do not match host function names, so the overlap is by line.
 
 ## Semantic traces
 
