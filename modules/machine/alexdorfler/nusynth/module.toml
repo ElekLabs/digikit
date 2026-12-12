@@ -6,7 +6,7 @@ category = "machines"
 type = "machine"
 author = "alexdorfler"
 status = "experimental"
-summary = "The synth part of a digital groovebox: 55 oscillator types, 16 pool samples, OSC PITCH EDIT GLIDE in the original ranges."
+summary = "The synth part of a digital groovebox: 55 oscillator types, OSC PITCH EDIT GLIDE in the original ranges."
 dynamic = true
 ports = ["dt2-1.17", "dn2-1.12"]
 requires = []
@@ -33,15 +33,10 @@ path = "build/nusynth-dsp.dko.json"
 sources = ["src/dsp/nusynth.s"]
 place = "dsp.l2"
 
-[conformance]
-fixtures = ["sample-pool"]
-sample_records = "_nusynth_sample_rec"
 
-[workbench_preview]
-extra_services = ["samples"]
 
 [uses.dt2]
 "machines.param_rows" = 4
 "machines.page_rows" = 0
-"core.arena" = 604
+"core.arena" = 588
 "machines.voice_cost" = 8789

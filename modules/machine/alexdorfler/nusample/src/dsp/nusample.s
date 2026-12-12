@@ -791,6 +791,7 @@ _fs_pcm_fault:
     DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
 _fs_pcm_denied:
     DK_SAMPLE_BANK_UNLOCK(R13);
+
 _fs_pcm_silent:
     R0 = I3;
     R1 = FS_PCM_BUF;
@@ -1772,6 +1773,7 @@ _fs_n_denied:
     DK_SAMPLE_BANK_UNLOCK(R13);
     R0 = 0;
     DM(50, I3) = R0;
+
 _fs_n_return:
     R0 = 0;
     JUMP (M13, I13);
@@ -1780,6 +1782,7 @@ _fs_n_return:
 // The pool table (<dk/sample/pool.h>): the runtime fills the records and moves the control words; the module only reads them.
 .PKDATA _nusample_sample_rec, 512;      // 16 dk_sample_pool_entry records of 8 words, one for each pool index
 .PKDATA _nusample_sample_ctl, 256;      // 16 control sets of 4 words: closed, count, fault, reserved
+
 // OSC -> the engine: type, wave, EDIT1 a + b EDIT, EDIT2 a + b EDIT (one row a type, in OSC order)
 //     0 SAW
 //     1 PULSE

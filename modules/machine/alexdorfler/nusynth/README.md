@@ -1,6 +1,6 @@
 # Nusynth
 
-A Digitakt II machine modelled on the synth part of a digital groovebox: its 55 synthesis oscillators, with the module's sample pool in place of the original's PCM waves. Its four own controls have the original's ranges and steps, so a setting copies across
+A Digitakt II machine modelled on the synth part of a digital groovebox: its 55 synthesis oscillators (the original's PCM waves are factory samples and are left out). Its four own controls have the original's ranges and steps, so a setting copies across
 number for number.
 
 ## Controls
@@ -9,15 +9,14 @@ Page 1 is the stock knob page: A stays the stock TUNE, D the firmware's sample s
 
 | Knob | Control | Range | Original |
 | --- | --- | --- | --- |
-| B | OSC | 0 .. 71 | OSC TYPE (see the list) |
+| B | OSC | 0 .. 55 | OSC TYPE (see the list) |
 | C | PTCH | -63 .. +63 | OSC PITCH |
 | E | EDIT | 0 .. 127 | OSC EDIT |
 | F | GLID | 0 .. 127 | GLIDE |
 
-OSC 0 .. 54 are the synthesis types, 55 .. 70 pool entries 0 .. 15 (they loop; MIDI note 60 plays an entry at its own speed), 71 AUDIO IN. A click on OSC opens the pool list; YES on a file loads it and sets OSC to its entry. AUDIO IN is silent: a machine has no
-audio input.
+OSC 0 .. 54 are the synthesis types, 55 AUDIO IN. AUDIO IN is silent: a machine has no audio input.
 
-Page 2 (one page down) shows the oscillator's name, for a pool entry the entry's slot and its waveform, and PTCH, EDIT and GLID.
+Page 2 (one page down) shows the oscillator's number and name, and PTCH, EDIT and GLID.
 Its knobs B C E F are the same controls.
 
 ## Settings that live on the Digitakt II's own pages
@@ -98,23 +97,7 @@ digital, as the original is: no drift, no analog saturation, no noise floor.
 | 52 | LPF NOISE | noise |
 | 53 | LOFI NOISE | noise |
 | 54 | RES NOISE | noise |
-| 55 | POOL 0 | pcm |
-| 56 | POOL 1 | pcm |
-| 57 | POOL 2 | pcm |
-| 58 | POOL 3 | pcm |
-| 59 | POOL 4 | pcm |
-| 60 | POOL 5 | pcm |
-| 61 | POOL 6 | pcm |
-| 62 | POOL 7 | pcm |
-| 63 | POOL 8 | pcm |
-| 64 | POOL 9 | pcm |
-| 65 | POOL 10 | pcm |
-| 66 | POOL 11 | pcm |
-| 67 | POOL 12 | pcm |
-| 68 | POOL 13 | pcm |
-| 69 | POOL 14 | pcm |
-| 70 | POOL 15 | pcm |
-| 71 | AUDIO IN | audioin |
+| 55 | AUDIO IN | audioin |
 
 ## Build
 

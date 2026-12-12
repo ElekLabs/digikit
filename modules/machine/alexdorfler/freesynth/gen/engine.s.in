@@ -38,6 +38,7 @@
 #define FS_PCM_CURSOR 176
 #define FS_PCM_BUF @PCMBUF@
 
+//@pool{
 // I2 = the record and I1 = the control set of pool index R0 (normal-word addresses); ready 3 instructions later. Clobbers R1, R2.
 #define FS_POOL_PTRS \
     R1 = _@ID@_sample_rec; \
@@ -51,6 +52,7 @@
     R1 = R1 + R2; \
     I1 = R1
 
+//@pool}
 .SECTION/PM seg_pmco;
 .GLOBAL _@ID@_render;
 .GLOBAL _@ID@_note_on;
@@ -653,6 +655,7 @@ _fs_pcmread:
 @PCMDIR@
     DM(48, I3) = R0;
 @PCMLOOP@
+//@pool{
     R0 = DM(54, I3);
     FS_POOL_PTRS;
     NOP;
@@ -685,7 +688,8 @@ _fs_pcm_fault:
     DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
 _fs_pcm_denied:
     DK_SAMPLE_BANK_UNLOCK(R13);
-_fs_pcm_silent:
+
+//@pool}_fs_pcm_silent:
     R0 = I3;
     R1 = FS_PCM_BUF;
     R0 = R0 + R1;
@@ -1392,6 +1396,7 @@ _@ID@_note_on:
     DM(5, I3) = R0;
     R0 = @f(1.0);
     DM(21, I3) = R0;
+//@pool{
     // the pool entry of PCM+COMB and PCM+WS: WAVE 0 .. 15, the nearest published one at or below it, else above. Done for
     // every type, so a TYPE turned to a PCM type during the note plays at once. Token 0 (cleared) is no entry.
 @POOLSLOT@
@@ -1468,15 +1473,18 @@ _fs_n_denied:
     DK_SAMPLE_BANK_UNLOCK(R13);
     R0 = 0;
     DM(50, I3) = R0;
-_fs_n_return:
+
+//@pool}_fs_n_return:
     R0 = 0;
     JUMP (M13, I13);
 
 .SECTION/DM seg_dmda;
+//@pool{
 // The pool table (<dk/sample/pool.h>): the runtime fills the records and moves the control words; the module only reads them.
 .PKDATA _@ID@_sample_rec, 512;      // 16 dk_sample_pool_entry records of 8 words, one for each pool index
 .PKDATA _@ID@_sample_ctl, 256;      // 16 control sets of 4 words: closed, count, fault, reserved
-@XLTDATA@.VAR _fs_rng = 0x2545f491;                // the noise generator, shared by the voices (xorshift32, never 0)
+
+//@pool}@XLTDATA@.VAR _fs_rng = 0x2545f491;                // the noise generator, shared by the voices (xorshift32, never 0)
 // dk_machine_desc: magic, contract, n_params, voices, state_bytes, state_clear_bytes, max_call_depth, stack_bytes.
 .GLOBAL _@ID@_desc;
 .VAR _@ID@_desc = DK_MAGIC;
