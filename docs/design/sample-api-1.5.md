@@ -186,7 +186,7 @@ Copies the NUL-terminated, root-relative path of the entry into `buf` and return
 | DT2 | `/` (+Drive) | `/KICKS/K1` | a path that starts with `/` (the 1.5 form) is kept as it is |
 | DN2 | `samples/` (digikit store) | `samples/KICKS/K1` | nothing: always root-relative, so a folder called `samples` works |
 
-The rooted path must stay under 256 bytes (`E_SEL_PATH` otherwise). The stored selections keep the rooted form; `sample_pool_path` cuts the root off again. The shot-dt2 test and the `test/track-select` fixture pass absolute DT2 paths and keep working. The path rule of the add compares the stored (rooted) form: `/KICKS/K1` and `KICKS/K1` on DT2 are the same entry.
+The rooted path must stay under 256 bytes (`E_SEL_PATH` otherwise). The stored selections keep the rooted form; `sample_pool_path` cuts the root off again. The shot-user-samples test and the `test/track-select` fixture pass absolute DT2 paths and keep working. The path rule of the add compares the stored (rooted) form: `/KICKS/K1` and `KICKS/K1` on DT2 are the same entry.
 
 ### 6.3 `dk_ui_tick` (G4, `<dk/platform/ui.h>`, `DK_UI_CAP_TICK`)
 

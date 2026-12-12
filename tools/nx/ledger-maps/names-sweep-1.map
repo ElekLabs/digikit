@@ -1,0 +1,19 @@
+# renames of sweep 1 (device id out of the file name); delete after the merge
+vitest|modules/machine/digikit/shot/tests/shot-dn2-audio.device.test.ts|* -> vitest|modules/machine/digikit/shot/tests/shot-stereo-audio.device.test.ts|*
+vitest|modules/machine/digikit/shot/tests/shot-dn2-link.device.test.ts|* -> vitest|modules/machine/digikit/shot/tests/shot-dsp-link.device.test.ts|*
+vitest|modules/machine/digikit/shot/tests/shot-dn2-pool.device.test.ts|* -> vitest|modules/machine/digikit/shot/tests/shot-pool-planes.device.test.ts|*
+vitest|modules/machine/digikit/shot/tests/shot-dn2-supersede.device.test.ts|* -> vitest|modules/machine/digikit/shot/tests/shot-supersede.device.test.ts|*
+vitest|modules/machine/digikit/shot/tests/shot-dt2.device.test.ts|* -> vitest|modules/machine/digikit/shot/tests/shot-user-samples.device.test.ts|*
+vitest|modules/machine/digikit/shot/tests/shot-live-dt2.device.test.ts|* -> vitest|modules/machine/digikit/shot/tests/shot-pool-unload.device.test.ts|*
+vitest|modules/machine/digikit/shot/tests/voice-syntakt.hostc.test.ts|* -> vitest|modules/machine/digikit/shot/tests/shot-peer-voice.hostc.test.ts|*
+vitest|runtime/platform/dsp-voice/tests/dsp-guard-dn2.rig.test.ts|* -> vitest|runtime/platform/dsp-voice/tests/dsp-guard-dispatch.rig.test.ts|*
+vitest|runtime/platform/dsp-voice/tests/dsp-voice-dn2.rig.test.ts|* -> vitest|runtime/platform/dsp-voice/tests/dsp-voice-render-stub.rig.test.ts|*
+vitest|runtime/platform/sample-pool/tests/pool-dn2.test.ts|* -> vitest|runtime/platform/sample-pool/tests/pool-transport.test.ts|*
+vitest|runtime/platform/sample-pool/tests/sample-pool-dsp-dn2.rig.test.ts|* -> vitest|runtime/platform/sample-pool/tests/sample-pool-dsp-receiver.rig.test.ts|*
+vitest|packages/workbench-core/tests/dt2-stock-delay.test.ts|* -> vitest|packages/workbench-core/tests/stock-delay-reference.test.ts|*
+vitest|packages/workbench-core/tests/dt2-stock-sample-reader.test.ts|* -> vitest|packages/workbench-core/tests/stock-sample-reader.test.ts|*
+vitest|packages/workbench-core/tests/project-flow-syntakt.test.ts|* -> vitest|packages/workbench-core/tests/project-flow-device-facts.test.ts|*
+vitest|tests/regression/scenarios/dn2-sendfx.test.ts|* -> vitest|tests/regression/scenarios/fx-send-oracles.test.ts|*
+vitest|tests/regression/scenarios/dn2-trackfx.test.ts|* -> vitest|tests/regression/scenarios/fx-track-oracles.test.ts|*
+vitest|tests/regression/scenarios/dt2-fx.test.ts|* -> vitest|tests/regression/scenarios/fx-send-track-oracles.test.ts|*
+vitest|modules/machine/digikit/shot/tests/peer-voice-host.pack.test.ts|* -> vitest|modules/machine/digikit/shot/tests/peer-voice-host.integration.test.ts|*
