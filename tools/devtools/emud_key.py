@@ -49,6 +49,7 @@ SOURCE_GLOBS = (
     "packages/dkports/**",
     "packages/dksharc/**",
     "packages/dkheader/**",
+    "packages/chain/**",
     "packages/dkdecl/**",
     "packages/dkprof/**",
     "packages/dksample/**",

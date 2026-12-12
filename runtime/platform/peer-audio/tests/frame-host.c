@@ -1234,20 +1234,23 @@ static void test_pool_heap(void)
     pool_install(1);
     assert(PEER_AUDIO_HEAP_BYTES % 4 == 0);
     unsigned half = PEER_AUDIO_HEAP_BYTES / 2; /* frames */
+    unsigned unit = half / 15; /* the sizes below are multiples of it, whatever the heap */
+    assert(unit >= 100);
     assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, half + 1) == PEER_AUDIO_NO_SPACE);
-    pool_reserve(1, 0, 1000000);
-    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 1, 44100, 0, 600000) == PEER_AUDIO_NO_SPACE);
+    pool_reserve(1, 0, 10 * unit);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 1, 44100, 0, 6 * unit) == PEER_AUDIO_NO_SPACE);
     assert(state.pool.used == 1 && state.pool.entry[1].state == PEER_POOL_FREE);
-    pool_reserve(1, 1, half - 1000000);
+    pool_reserve(1, 1, half - 10 * unit);
     /* the heap is full */
     assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 2, 44100, 0, 1) == PEER_AUDIO_NO_SPACE);
     /* a freed hole is used first-fit, and what does not fit stays refused */
     assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_OK);
-    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 2, 44100, 0, 1000001) == PEER_AUDIO_NO_SPACE);
-    pool_reserve(1, 2, 400000);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 2, 44100, 0, 10 * unit + 1) ==
+           PEER_AUDIO_NO_SPACE);
+    pool_reserve(1, 2, 4 * unit);
     assert(state.pool.entry[2].start == 0);
-    pool_reserve(1, 3, 600000);
-    assert(state.pool.entry[3].start == 800000 && state.pool.used == 3);
+    pool_reserve(1, 3, 6 * unit);
+    assert(state.pool.entry[3].start == 8 * unit && state.pool.used == 3);
 }
 
 /* POOL_FREE answers the largest run first-fit could place, in mono frames, whoever asks and whatever the state. */
@@ -1258,20 +1261,24 @@ static void test_pool_free_is_the_largest_run(void)
     /* no voice type needs to be installed: the heap is shared */
     assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == half);
     pool_install(1);
-    pool_reserve(1, 0, 1000000);
+    unsigned unit = half / 15; /* the sizes below are multiples of it, whatever the heap */
+    unsigned first = 10 * unit, hole = unit + unit / 2, mid = unit;
+    unsigned tail = half - first - hole - mid;
+    assert(tail > hole);
+    pool_reserve(1, 0, first);
     assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK &&
-           wire.generation == half - 1000000);
+           wire.generation == half - first);
     /* a hole in the middle that is smaller than the tail: the tail is the answer */
-    pool_reserve(1, 1, 150000);
-    pool_reserve(1, 2, 100000);
+    pool_reserve(1, 1, hole);
+    pool_reserve(1, 2, mid);
     assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 1, 0, 0, 0) == PEER_AUDIO_OK);
-    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == 250000);
+    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == tail);
     /* the hole is the largest run once the tail is taken */
-    pool_reserve(1, 3, 250000);
-    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == 150000);
+    pool_reserve(1, 3, tail);
+    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == hole);
     /* it changes nothing: the reserve that asks for exactly that run is placed in the hole */
-    pool_reserve(1, 1, 150000);
-    assert(state.pool.entry[1].start == 2000000);
+    pool_reserve(1, 1, hole);
+    assert(state.pool.entry[1].start == 2 * first);
     assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == 0);
 }
 
