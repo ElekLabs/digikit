@@ -17,7 +17,7 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import type { Device } from '@digi/test-support';
 
 // The release-tail chord and the free voice slots on the send route (the voice slot bus exists on the devices whose port names it: `hasSlotBus`).
-// fx-send.device.test.ts runs `chordCase` on the card it already loads.
+// send-bus.device.test.ts runs `chordCase` on the card it already loads.
 
 /** Preserve the legacy release-tail chord and no-note capture timing. */
 async function captureSend(

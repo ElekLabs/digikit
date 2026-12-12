@@ -6,11 +6,11 @@ import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, selectTrack, setAmount, soundImage } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { overlayWrites } from '@digi/regression/runtime/write-safety.ts';
-import { sendKey, trackRouteSuite } from './fx-track-route-support.ts';
+import { sendKey, trackRouteSuite } from './track-send-support.ts';
 
-// Track FX send page (setup: fx-track-route-support.ts), send knob legs on the link responder: a send knob changes only its Sound word, the track DSP amounts in the registry row and the
+// Track FX send page (setup: track-send-support.ts), send knob legs on the link responder: a send knob changes only its Sound word, the track DSP amounts in the registry row and the
 // stored settings; the page reads back the amount per track. Every assertion reads what the ColdFire wrote. That the send is audible with the squared gain, and that the page shows a
-// send knob against the stock image, is the sharc leg in fx-track-route-pcm.device.test.ts. What the host proves is listed there too.
+// send knob against the stock image, is the sharc leg in track-send-pcm.device.test.ts. What the host proves is listed there too.
 
 trackRouteSuite('route-knobs', { initial: 'send', presets: ['send'], base: false, dsp: 'link' }, (t) => {
   const { device, context, chain, amounts, capacity, settings, pageTwo, booter } = t;

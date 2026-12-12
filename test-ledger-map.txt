@@ -1,0 +1,12 @@
+# FX test names and locations (test/fx-names)
+vitest|services/fx/tests/device/fx-routes-persist.device.test.ts|* -> vitest|services/fx/tests/routes/route-persistence.device.test.ts|*
+vitest|services/fx/tests/device/fx-routes-popup.device.test.ts|* -> vitest|services/fx/tests/routes/route-popup.device.test.ts|*
+vitest|services/fx/tests/device/fx-send.device.test.ts|* -> vitest|services/fx/tests/send/send-bus.device.test.ts|*
+vitest|services/fx/tests/device/fx-track-route-kit.device.test.ts|* -> vitest|services/fx/tests/send/track-send-kit.device.test.ts|*
+vitest|services/fx/tests/device/fx-track-route-pcm.device.test.ts|* -> vitest|services/fx/tests/send/track-send-pcm.device.test.ts|*
+vitest|services/fx/tests/device/fx-track-route-knobs.device.test.ts|* -> vitest|services/fx/tests/send/track-send-knobs.device.test.ts|*
+vitest|services/fx/tests/device/fx-track-route-send2.device.test.ts|* -> vitest|services/fx/tests/send/second-send-effect.device.test.ts|*
+vitest|services/fx/tests/device/fx-pages.device.test.ts|* -> vitest|services/fx/tests/pages/effect-pages.device.test.ts|*
+vitest|services/fx/tests/device/fx-bipolar.device.test.ts|* -> vitest|services/fx/tests/pages/signed-knob.device.test.ts|*
+vitest|services/fx/tests/device/fx-kit-persist.device.test.ts|* -> vitest|services/fx/tests/pages/kit-persistence.device.test.ts|*
+vitest|runtime/platform/fx/tests/fx-send-dn2.rig.test.ts|* -> vitest|runtime/platform/fx/tests/fx-send-slots.rig.test.ts|*
