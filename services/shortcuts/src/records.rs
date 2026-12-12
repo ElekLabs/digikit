@@ -1,14 +1,17 @@
 //! `shortcuts` service, the `Records` part (interface B): the SHORTCUT records of the `register` section become bindings in the owner `Shortcuts`. `begin` and `commit` are the
 //! builder call's side (`builder::Builder`), `check` the validation over the block the services wrote, `apply` one record of a consumer that came up. The free [`validate`] is the
 //! rule for the records without a core; `patchkit records --check` calls it too. A consumer that goes down is `Provider::detach` (`shortcuts.rs`).
-use crate::bindings::{Added, Binding, Callback, ID_BYTES, LABEL_BYTES, MAX_BINDINGS};
+use crate::bindings::{Added, Binding, LABEL_BYTES, MAX_BINDINGS};
+use crate::callback_offset::CallbackOffset;
+use crate::key_pair::KeyPair;
+use crate::key_range::KeyRange;
 use crate::rule::{at, BODY_LEN, MAX_PER_MODULE};
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
-use core::ffi::c_void;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::rd32;
+use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::provider::{Consumer, Records, Status};
 
@@ -45,13 +48,19 @@ unsafe fn text<const N: usize>(body: *const u8, off: usize) -> [u8; N] {
     out
 }
 
-/// A callback address of the module at `base`: the record holds an offset, 0 for none (offset 0 is the module header, never code).
-fn callback(base: u32, offset: u32) -> Option<Callback> {
-    if offset == 0 {
-        None
-    } else {
-        // SAFETY: the offset was checked against the image size at the commit; the address is code of the loaded module
-        Some(unsafe { core::mem::transmute::<usize, Callback>(base.wrapping_add(offset) as usize) })
+/// The callback of module `owner`, loaded at `base`, that the record word `offset` names; `arg` is what the module gave.
+fn callback<C: CoreApi>(
+    core: &C,
+    owner: u8,
+    base: u32,
+    offset: CallbackOffset,
+    arg: *mut u8,
+) -> Option<ModuleCallback> {
+    // SAFETY: the offset was checked against the image size at the commit; the address is code of the loaded module `owner`
+    unsafe {
+        offset
+            .function(base)
+            .and_then(|f| ModuleCallback::of(core, owner, f, arg))
     }
 }
 
@@ -83,8 +92,8 @@ impl<C: CoreApi, R: KeyRoutine> Records<C> for Shortcuts<R> {
                             bodies[n] = core::slice::from_raw_parts(b, BODY_LEN);
                         }
                         n += 1;
-                        if rd32(b.add(at::ON)) >= c.image_size
-                            || rd32(b.add(at::OFF)) >= c.image_size
+                        if CallbackOffset::decode(rd32(b.add(at::ON))).outside(c.image_size)
+                            || CallbackOffset::decode(rd32(b.add(at::OFF))).outside(c.image_size)
                         {
                             r = E_FORMAT;
                         }
@@ -143,21 +152,38 @@ impl<C: CoreApi, R: KeyRoutine> Records<C> for Shortcuts<R> {
         let base = consumer.base();
         // SAFETY: the offsets of `at` are inside `BODY_LEN`, which `body` holds.
         let word = |off: usize| unsafe { rd32(body.as_ptr().add(off)) };
-        let keys = [word(at::KEY0) as u8, word(at::KEY1) as u8];
-        // a key the device lacks (no panel code): the binding can never complete, and it must not keep the pair from a later binding that can
+        let action = word(at::ACTION);
+        let arg = word(at::ARG) as usize as *mut u8;
+        let declared = KeyPair::new(
+            word(at::HOLD) as u8,
+            KeyRange::new(word(at::PRESS) as u8, word(at::COUNT) as u8),
+        );
+        // the keys of the action: the layers decide (today the module's default alone)
+        let keys = self.layers().resolve(action, declared);
+        // a key the device lacks (no panel code): the binding can never complete, and it must not keep the keys from a later binding that can
         let inactive = lacks_key(DeviceProfile::by_id(core.device_id()).as_ref(), keys);
         let b = Binding {
             owner,
             keys,
             disabled: false,
             inactive,
-            on: callback(base, word(at::ON)),
-            off: callback(base, word(at::OFF)),
-            arg: word(at::ARG) as usize as *mut c_void,
-            // SAFETY: `body` holds `BODY_LEN` bytes (checked above); `at::ID` and `at::LABEL` end inside it.
-            id: unsafe { text::<ID_BYTES>(body.as_ptr(), at::ID) },
+            on: callback(core, owner, base, CallbackOffset::decode(word(at::ON)), arg),
+            off: callback(
+                core,
+                owner,
+                base,
+                CallbackOffset::decode(word(at::OFF)),
+                arg,
+            ),
+            action,
+            // SAFETY: `body` holds `BODY_LEN` bytes (checked above); `at::LABEL` ends inside it.
             label: unsafe { text::<LABEL_BYTES>(body.as_ptr(), at::LABEL) },
         };
+        let log_keys = [
+            u32::from(keys.hold()),
+            u32::from(keys.press().first()),
+            u32::from(keys.press().count()),
+        ];
         match self.table_mut().add(b) {
             Added::Enabled => Ok(()),
             Added::Disabled { owner: keeper } => {
@@ -170,8 +196,8 @@ impl<C: CoreApi, R: KeyRoutine> Records<C> for Shortcuts<R> {
                         [
                             u32::from(owner),
                             u32::from(keeper),
-                            u32::from(keys[0]),
-                            u32::from(keys[1]),
+                            log_keys[0],
+                            log_keys[1],
                             0,
                         ],
                     )
@@ -184,13 +210,7 @@ impl<C: CoreApi, R: KeyRoutine> Records<C> for Shortcuts<R> {
                     core.log(
                         logk::SHORTCUT_INACTIVE,
                         LOG_WARN,
-                        [
-                            u32::from(owner),
-                            u32::from(keys[0]),
-                            u32::from(keys[1]),
-                            0,
-                            0,
-                        ],
+                        [u32::from(owner), log_keys[0], log_keys[1], 0, 0],
                     )
                 };
                 Ok(())
@@ -200,9 +220,13 @@ impl<C: CoreApi, R: KeyRoutine> Records<C> for Shortcuts<R> {
     }
 }
 
-/// True when the device has no panel code for one of `keys`: the binding can never complete. A device with no profile has no keys.
-pub fn lacks_key(profile: Option<&DeviceProfile>, keys: [u8; 2]) -> bool {
-    profile.map_or(true, |p| {
-        keys.iter().any(|k| p.key_code(u32::from(*k)) == 0)
+/// True when the device has no panel code for the hold key or a press key: the binding can never complete. A device with no profile has no keys.
+pub fn lacks_key(profile: Option<&DeviceProfile>, keys: KeyPair) -> bool {
+    profile.is_none_or(|p| {
+        let missing = |k: u8| p.key_code(u32::from(k)) == 0;
+        missing(keys.hold())
+            || (0..u32::from(keys.press().count()))
+                .filter_map(|i| keys.press().key(i))
+                .any(missing)
     })
 }

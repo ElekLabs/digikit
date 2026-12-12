@@ -16,7 +16,6 @@
     "runtime/core/tests/diag/fault-trace-dt2.device.test.ts": 1,
     "runtime/platform/dsp-voice/tests/dsp-guard-dn2.rig.test.ts": 1,
     "runtime/platform/dsp-voice/tests/dsp-voice-dn2.rig.test.ts": 1,
-    "runtime/platform/fx/tests/fx-send-dn2.rig.test.ts": 1,
     "runtime/platform/sample-pool/tests/pool-dn2.test.ts": 1,
     "runtime/platform/sample-pool/tests/sample-pool-dsp-dn2.rig.test.ts": 1,
     "services/machines/tests/rows/machine-rows-dn2.device.test.ts": 1,

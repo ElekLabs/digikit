@@ -8561,6 +8561,36 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40110760"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Test only: a relay hook of the UI task at the entry of `panel_show`, a chain site. The first row that answers other than Continue ends the walk. At the site `frame + 72` holds the return address and the view at +76.",
+      "file": "devices/fw/menu.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.menu.hook.panel_show.relay",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.menu.site.panel_show.entry",
+      "subsystem": "menu",
+      "users": [
+        "test/relay-chain-first",
+        "test/relay-chain-second"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x401aad94"
@@ -8727,6 +8757,38 @@
       "users": [
         "test/svc-test",
         "test/local-step"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40110760",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x40110760: the entry of `panel_show` (`moveq #1,d1` and `move.l 4(sp),d0`, 6 bytes, no PC dependence). Callers: `popout_set_active` (0x40115f5c) and the key handler `MenuWithPopoutSideBarsView::vfunc_32` (0x401161d4), both in the UI task.",
+      "file": "devices/fw/menu.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.menu.site.panel_show.entry",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 0
+        }
+      },
+      "subsystem": "menu",
+      "users": [
+        "test/relay-chain-first",
+        "test/relay-chain-second"
       ],
       "was": []
     },
@@ -16557,6 +16619,35 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40041b1c"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Test only: a relay hook of the BgWorker at the entry of the project mirror job, a single site. The job runs after a panel project save (once) and a project load (three times).",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.update_mirror.relay",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.project.site.update_mirror.entry",
+      "subsystem": "project",
+      "users": [
+        "test/relay-task"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4009b3f8",
@@ -16832,6 +16923,37 @@
       "subsystem": "project",
       "users": [
         "core/services/project"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40041b1c",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x40041b1c: the entry of the job body that `Project::updateMirror` (vtable slot 17, FUN_400435a0) enqueues on the BgWorker (`lea (-0x1c,SP),SP; movem.l {D2 D3 A2},(SP)`, 8 bytes, no PC dependence). Its only reference is the `move.l #0x40041b1c,D0` at 0x40043638 in FUN_400435a0, which enqueues it through FUN_400f0c1c (getter 0x40198cf2, whose singleton cell is `cf.rtos.value.bgworker.cell`); it has no caller.",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.update_mirror.entry",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "test/relay-task"
       ],
       "was": []
     },
@@ -18398,6 +18520,52 @@
       "subsystem": "samples",
       "users": [
         "core/sample-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400d9f34"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400da098"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400d8200"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4008cf86"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The call of the audio-track trig builder in the vector 121 handler, once per audio track (finding 194 §3). Relay site that consumes the call: a service may answer `Consumed(d0)` to skip the builder, and d0 = 0 drops the trig (the stock code treats a builder result of 0 that way). At the site the handler has pushed the builder's arguments (seven; six on Syntakt) and no return address is on the stack (`SiteFrame::stack_word`). Only the interrupt reaches this call; the other callers of the builder are not relayed.",
+      "file": "devices/fw/sequencer.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.sequencer.hook.isr_build_trig_call",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.sequencer.site.isr_build_trig_call",
+      "subsystem": "sequencer",
+      "users": [
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -29974,7 +30142,7 @@
       "name": "mem"
     },
     {
-      "count": 36,
+      "count": 38,
       "cpu": "cf",
       "file": "devices/fw/menu.toml",
       "meaning": "Menu, MenuItem, menu views, the SETTINGS menu",
@@ -30009,7 +30177,7 @@
       "name": "peer"
     },
     {
-      "count": 17,
+      "count": 19,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",
@@ -30028,6 +30196,13 @@
       "file": "devices/fw/samples.toml",
       "meaning": "the stock sample pool: loader, worker queue, slot tables and records",
       "name": "samples"
+    },
+    {
+      "count": 1,
+      "cpu": "cf",
+      "file": "devices/fw/sequencer.toml",
+      "meaning": "the step sequencer: trig builders, event allocation and scheduling, transport, pattern activation, the per-tick handler",
+      "name": "sequencer"
     },
     {
       "count": 55,

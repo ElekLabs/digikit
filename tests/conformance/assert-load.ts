@@ -1,4 +1,6 @@
-import { emulatorClock, moduleStorePathOf, waitClock, type Device } from '@digi/test-support';
+import { emulatorClock, moduleStorePathOf, nodeHeaderReader, waitClock, type Device } from '@digi/test-support';
+import { nameHash, PORT_NAME, readNeeds } from '@digi/workbench-core/modules/services.ts';
+import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileHashHex, type DkLogEvent } from '@digi/dk-session';
@@ -43,11 +45,19 @@ export async function expectModuleLoad(
   // The debug module is loaded next to every module (the cell reads its LOG); for the debug module itself, once.
   const names = [...new Set([DEBUG_MODULE, module.id])];
   const device = session.options.device as Device;
-  // the service files the module needs (services/<name>.dks) go on the card with it, and a service brings the port file of the device's firmware
-  const services = neededServices([artifact]).map((s) => servicePath(s.service));
+  // the service files the module needs (services/<name>.dks) go on the card with it; the port file of the device's firmware goes with a service that has a hard NEED of `port`
+  // (one that names the firmware by imports or hooks, docs/plans/port-file.md): a service without a firmware reference (shortcuts) brings none
+  const needed = neededServices([artifact]);
+  const services = needed.map((s) => servicePath(s.service));
+  const reader = nodeHeaderReader();
+  const needsPort = needed.some((s) =>
+    readNeeds(reader, new Uint8Array(fs.readFileSync(moduleArtifact(device, s.moduleId)))).some(
+      (n) => n.hard && n.hash32 === nameHash(PORT_NAME),
+    ),
+  );
   // every test card holds the system package
   const paths = [
-    ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(services.length ? [cardPortFile(device).name] : [])]),
+    ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(needsPort ? [cardPortFile(device).name] : [])]),
   ].sort();
   const artifacts = path.join(liveArtifacts(session, 'module-load'), module.id.split('/')[1]!);
   fs.mkdirSync(artifacts, { recursive: true });

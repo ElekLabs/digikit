@@ -17,7 +17,7 @@
 //!     u32 addr   the site address; 0 when absent
 //!     u16 len    bytes of the displaced whole instructions
 //!     u8  kind   0 raw, 1 tail, 2 stock (the last two: the displaced bytes are copied from flash after the check)
-//!     u8  flags  bit 0: absent; bits 1..2: the context of the code at the site (0 task, 1 ui, 2 above_ui, 3 interrupt: `dkheader::site_context`); bits 4..7: number of fixups that follow (reserved, 0 today)
+//!     u8  flags  bit 0: absent; bits 1..2: the context of the code at the site (0 task, 1 ui, 2 above_ui, 3 interrupt: `dkheader::site_context`); bit 3: relay (installed through the core site relay); bits 4..5: the relay policy of a relay site (0 single, 1 chain, 2 all: `dkheader::RelayPolicy`); bits 6..7 reserved, 0
 //!     [u8; 8]    the first 8 bytes of the sha256 of the displaced bytes
 //! ```
 
@@ -27,9 +27,12 @@ use crate::fwgen::{HookDecl, service_decls, service_decls_with};
 use crate::fwnames::{FwRef, eval_exit_with, parse_import};
 use crate::port::{Hook, Port, Registry};
 use crate::prim;
+use crate::relocator::Relocator;
+use crate::tail_text::recipe_of_text;
 use dkheader::{
-    FLAG_ABSENT, FLAG_CTX_SHIFT, NameRec, PackageHeader, Pair, SITE_PATCH, SITE_RAW, SITE_STOCK,
-    SITE_TAIL, SiteRec, Table, name_hash, site_context, table_size, write_table,
+    FLAG_ABSENT, FLAG_CTX_SHIFT, FLAG_RELAY, NameRec, PackageHeader, Pair, RelayPolicy, SITE_PATCH,
+    SITE_RAW, SITE_STOCK, SITE_TAIL, SiteRec, Table, TailRec, TailRecipe, name_hash, site_context,
+    table_size, write_table,
 };
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -85,6 +88,12 @@ pub struct SiteItem {
     pub absent: bool,
     /// `CTX_TASK`, `CTX_UI`, `CTX_ABOVE_UI` or `CTX_IRQ`, packed into flag bits 1 and 2.
     pub context: u8,
+    /// Installed through the core site relay: flag bit 3 (`dkheader::FLAG_RELAY`).
+    pub relay: bool,
+    /// The [`RelayPolicy`] of a relay site: flag bits 4 and 5 (`Single` for every other site).
+    pub policy: RelayPolicy,
+    /// The tail recipe of a relay site (a `TAILS` item); `None` for every other site.
+    pub tail: Option<TailRecipe>,
     pub check: [u8; 8],
 }
 
@@ -123,6 +132,8 @@ pub struct Facts {
     pub len: u32,
     pub kind: SiteKind,
     pub check: [u8; 8],
+    /// The tail recipe of a relay hook (`None` for every other hook).
+    pub tail: Option<TailRecipe>,
     /// The site address and the stock bytes of the displaced instructions, read from the image: for a host test that puts them in a fake firmware. Never written to
     /// a committed file (`port_resolve` takes only `len`, `kind` and `check`).
     pub addr: u32,
@@ -169,28 +180,49 @@ pub fn site_facts(fw: &[u8], port_text: &str, decls: &[&str]) -> Result<Vec<Fact
             Some(n) => crate::apply::resolve_patch_site(fw, &reg, &h.name, n as usize)?,
             None => crate::apply::resolve_hook_site(fw, &reg, &h.name)?,
         };
-        if kind.copies() {
-            let tail = prim::cf_tail(&site.cf, 0, site.ret).map_err(|e| err!("{}: {e}", h.name))?;
-            let mut want = site.old.clone();
-            want.extend_from_slice(&prim::CF_JMP_L.to_be_bytes());
-            want.extend_from_slice(&(site.ret as u32).to_be_bytes());
-            if tail != want {
-                return Err(err!(
-                    "{}: the displaced instructions need a fixup (they are not a plain copy); the runtime has no fixup encoder",
-                    h.name
-                ));
+        let tail = if d.relay {
+            Some(relay_tail(&h.name, &site, d.consumes)?)
+        } else {
+            if kind.copies() {
+                require_plain_copy(&h.name, &site.cf, &site.old, site.ret)?;
             }
-        }
+            None
+        };
         out.push(Facts {
             hook: h.name.clone(),
             len: site.site_len as u32,
             kind,
             check: check_of(&site.old),
+            tail,
             addr: site.site as u32,
             stock: site.old.clone(),
         });
     }
     Ok(out)
+}
+
+/// The tail recipe of the relay hook `name` at `site`. A `consumes` hook must start with a call that the relocator moves: the resume offset is the end of that call.
+fn relay_tail(name: &str, site: &crate::apply::HookSite, consumes: bool) -> Result<TailRecipe> {
+    Relocator::new(&site.cf)
+        .recipe(consumes)
+        .map_err(|e| err!("{name}: {e}"))
+}
+
+/// A copied site (tail or stock, not relay: those have a tail recipe) must be a plain copy: the tail the runtime builds is the displaced bytes as they are and a `jmp.l` back, so an instruction that
+/// patchkit would re-encode to run elsewhere (`(d16,PC)`, a branch) is refused here, and one it cannot re-encode (`(d8,PC,Xn)`) fails in `Relocator`.
+fn require_plain_copy(name: &str, cf: &prim::CfSite, old: &[u8], ret: u64) -> Result<()> {
+    let tail = Relocator::new(cf)
+        .bytes_at(0, ret)
+        .map_err(|e| err!("{name}: {e}"))?;
+    let mut want = old.to_vec();
+    want.extend_from_slice(&prim::CF_JMP_L.to_be_bytes());
+    want.extend_from_slice(&(ret as u32).to_be_bytes());
+    if tail != want {
+        return Err(err!(
+            "{name}: the displaced instructions need a fixup (they are not a plain copy); the runtime has no fixup encoder"
+        ));
+    }
+    Ok(())
 }
 
 fn fw_id_of(port: &Port) -> Result<[u8; 8]> {
@@ -350,6 +382,9 @@ fn build_from(
                 kind: SiteKind::Raw,
                 absent: true,
                 context: 0,
+                relay: false,
+                policy: RelayPolicy::Single,
+                tail: None,
                 check: [0; 8],
             });
             // a patch has no exit names, hooks and their exits do
@@ -455,6 +490,7 @@ fn site_of(port: &Port, h: &Hook, decl: &HookDecl, who: &str) -> Result<(SiteIte
     let check: [u8; 8] = unhex(check)?
         .try_into()
         .map_err(|_| err!("{who}: hook {}: check is not 8 bytes", h.name))?;
+    let tail = site_tail_of(h, decl, who)?;
     Ok((
         SiteItem {
             hash: name_hash(&h.name),
@@ -463,10 +499,43 @@ fn site_of(port: &Port, h: &Hook, decl: &HookDecl, who: &str) -> Result<(SiteIte
             kind,
             absent: false,
             context: decl.context,
+            relay: decl.relay,
+            policy: decl.policy,
+            tail,
             check,
         },
         addr + len,
     ))
+}
+
+/// The tail recipe a relay hook carries in the committed port (`tail`, `resume`), checked against its declaration; a hook that is not a relay hook carries none.
+fn site_tail_of(h: &Hook, decl: &HookDecl, who: &str) -> Result<Option<TailRecipe>> {
+    if !decl.relay {
+        if h.tail.is_some() || h.resume.is_some() {
+            return Err(err!(
+                "{who}: hook {} has a tail recipe but is not a relay hook: run `port_resolve`",
+                h.name
+            ));
+        }
+        return Ok(None);
+    }
+    let Some(tail) = h.tail.as_deref() else {
+        return Err(err!(
+            "{who}: relay hook {} has no tail recipe: run `port_resolve` with the local firmware",
+            h.name
+        ));
+    };
+    let resume = u16::try_from(h.resume.unwrap_or(0))
+        .map_err(|_| err!("{who}: hook {}: resume is not a 16-bit offset", h.name))?;
+    let recipe = recipe_of_text(tail, resume).map_err(|e| err!("{who}: hook {}: {e}", h.name))?;
+    if decl.consumes != (resume != 0) {
+        return Err(err!(
+            "{who}: hook {}: the declaration {} `consumes` but the port resumes at {resume}: run `port_resolve`",
+            h.name,
+            if decl.consumes { "has" } else { "has not" }
+        ));
+    }
+    Ok(Some(recipe))
 }
 
 /// The port file: a role 2 container with no code and the table of `data`.
@@ -495,15 +564,34 @@ pub fn pack(data: &PortData) -> Result<Vec<u8>> {
             addr: x.addr,
             len: x.len,
             kind: x.kind as u8,
-            flags: (if x.absent { FLAG_ABSENT } else { 0 }) | x.context << FLAG_CTX_SHIFT,
+            flags: (if x.absent { FLAG_ABSENT } else { 0 })
+                | x.context << FLAG_CTX_SHIFT
+                | (if x.relay { FLAG_RELAY } else { 0 })
+                | x.policy.flags(),
             check: x.check,
         })
         .collect();
+    let tails: Vec<TailRec> = data
+        .sites
+        .iter()
+        .filter(|x| !x.absent && x.relay)
+        .map(|x| {
+            let t = x
+                .tail
+                .as_ref()
+                .ok_or_else(|| err!("relay site {:#010x} has no tail recipe", x.hash))?;
+            Ok(TailRec {
+                hash: x.hash,
+                recipe: *t,
+            })
+        })
+        .collect::<Result<_>>()?;
     let t = Table {
         provides: &provides,
         fw: &fw,
         names: &names,
         sites: &sites,
+        tails: &tails,
         ..Table::default()
     };
     let mut table = vec![0u8; table_size(&t)];
@@ -513,7 +601,7 @@ pub fn pack(data: &PortData) -> Result<Vec<u8>> {
     let bss: usize = data
         .sites
         .iter()
-        .filter(|x| !x.absent && x.kind.copies())
+        .filter(|x| !x.absent && x.kind.copies() && !x.relay)
         .map(|x| usize::from(x.len) + 6)
         .sum();
     emit(&EmitParts {
@@ -568,6 +656,10 @@ pub fn parse(file: &[u8]) -> Result<PortData> {
             },
             absent: x.flags & FLAG_ABSENT != 0,
             context: site_context(x.flags),
+            relay: x.flags & FLAG_RELAY != 0,
+            policy: RelayPolicy::from_flags(x.flags)
+                .ok_or_else(|| err!("port file: site {:#010x}: policy bits 3", x.hash))?,
+            tail: k.find_tail(x.hash).map(|t| t.recipe),
             check: x.check,
         });
     }
@@ -638,6 +730,7 @@ fn outside_imports(imports: &[String], data: &PortData) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::fwgen::image_hooks;
+    use dkheader::TailStep;
 
     fn data() -> PortData {
         PortData {
@@ -672,6 +765,9 @@ mod tests {
                 kind: SiteKind::Tail,
                 absent: false,
                 context: dkheader::CTX_UI,
+                relay: false,
+                policy: RelayPolicy::Single,
+                tail: None,
                 check: [9; 8],
             }],
         }
@@ -722,6 +818,9 @@ mod tests {
             name: "cf.x.hook.h".into(),
             devices: vec![dev.into()],
             tail: false,
+            relay: false,
+            policy: RelayPolicy::Single,
+            consumes: false,
             stock: false,
             patch: None,
             handler: false,
@@ -775,6 +874,8 @@ mod tests {
             len: None,
             kind: None,
             check: None,
+            tail: None,
+            resume: None,
             fixups: vec![],
         };
         let decl = HookDecl {
@@ -782,6 +883,9 @@ mod tests {
             name: h.name.clone(),
             devices: vec![],
             tail: true,
+            relay: false,
+            policy: RelayPolicy::Single,
+            consumes: false,
             stock: false,
             patch: None,
             exits: vec![],
@@ -817,6 +921,155 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_copied_site_is_refused_unless_its_displaced_instructions_copy_as_they_are() {
+        let check = |code: &[u8]| {
+            let cf = prim::cf_site(code, 0x4000_0000, 0x4000_0000, 0x4000_0000).unwrap();
+            require_plain_copy("h", &cf, &code[..cf.len], 0x4000_0000 + cf.len as u64)
+        };
+        // lea -0x34,sp ; movem.l (the sequencer's builder entry): a plain copy
+        assert!(check(&[0x4f, 0xef, 0xff, 0xcc, 0x48, 0xd7, 0x3c, 0x0c]).is_ok());
+        // lea (0x10,pc),a0 ; nop ; nop: patchkit would re-encode it to abs.l, so the byte copy is wrong
+        let e = check(&[0x41, 0xfa, 0x00, 0x10, 0x4e, 0x71, 0x4e, 0x71])
+            .unwrap_err()
+            .0;
+        assert!(e.contains("need a fixup"), "{e}");
+        // move.l (2,pc,d1.l*1),d0 ; nop ; nop: not re-encodable
+        let e = check(&[0x20, 0x3b, 0x18, 0x02, 0x4e, 0x71, 0x4e, 0x71])
+            .unwrap_err()
+            .0;
+        assert!(e.contains("refused"), "{e}");
+    }
+
+    /// A relay site is a tail site whose flag bit 3 is set; every other site has the bit clear.
+    #[test]
+    fn a_relay_site_flag_survives_pack_and_decode_and_a_plain_site_has_it_clear() {
+        let site = |hash: u32, relay: bool| SiteItem {
+            hash,
+            addr: 0x4000_0100,
+            len: 8,
+            kind: SiteKind::Tail,
+            absent: false,
+            context: dkheader::CTX_IRQ,
+            relay,
+            policy: RelayPolicy::Single,
+            tail: relay.then(|| {
+                TailRecipe::new(
+                    &[TailStep::JsrAbs(0x4000_0010), TailStep::JmpAbs(0x4000_0020)],
+                    6,
+                )
+                .unwrap()
+            }),
+            check: [0; 8],
+        };
+        let data = PortData {
+            fw_id: [1; 8],
+            names: vec![],
+            sites: vec![site(1, true), site(2, false)],
+        };
+        let f = pack(&data).unwrap();
+        assert_eq!(parse(&f).unwrap(), data);
+        let dkm = Dkm::parse(&f).unwrap();
+        let k = dkheader::PackageHeader::parse(&dkm.register).unwrap();
+        let flags = |h: u32| k.find_site(h).unwrap().flags;
+        assert_eq!(flags(1) & dkheader::FLAG_RELAY, dkheader::FLAG_RELAY);
+        assert_eq!(flags(2) & dkheader::FLAG_RELAY, 0);
+        assert_eq!(dkheader::site_context(flags(1)), dkheader::CTX_IRQ);
+        // the tail recipe and its resume offset come back, and a relay site without one is not packed
+        assert_eq!(
+            parse(&f).unwrap().sites[0].tail.as_ref().unwrap().resume(),
+            6
+        );
+        let mut bare = data.clone();
+        bare.sites[0].tail = None;
+        assert!(pack(&bare).unwrap_err().0.contains("no tail recipe"));
+    }
+
+    /// The policy of a relay site is flag bits 4 and 5, next to the context and the relay bit, and survives pack and decode.
+    #[test]
+    fn a_relay_sites_policy_survives_pack_and_decode_beside_its_context() {
+        let site = |hash: u32, policy: RelayPolicy| SiteItem {
+            hash,
+            addr: 0x4000_0100,
+            len: 8,
+            kind: SiteKind::Tail,
+            absent: false,
+            context: dkheader::CTX_UI,
+            relay: true,
+            policy,
+            tail: Some(TailRecipe::new(&[TailStep::Copy { offset: 0, len: 8 }], 0).unwrap()),
+            check: [0; 8],
+        };
+        let data = PortData {
+            fw_id: [1; 8],
+            names: vec![],
+            sites: vec![
+                site(1, RelayPolicy::Single),
+                site(2, RelayPolicy::Chain),
+                site(3, RelayPolicy::All),
+            ],
+        };
+        let f = pack(&data).unwrap();
+        assert_eq!(parse(&f).unwrap(), data);
+        let dkm = Dkm::parse(&f).unwrap();
+        let k = dkheader::PackageHeader::parse(&dkm.register).unwrap();
+        let flags = |h: u32| k.find_site(h).unwrap().flags;
+        assert_eq!(
+            (flags(1) >> 4, flags(2) >> 4, flags(3) >> 4),
+            (0, 1, 2),
+            "bits 4 and 5"
+        );
+        assert_eq!(dkheader::site_context(flags(2)), dkheader::CTX_UI);
+    }
+
+    /// The committed port's tail recipe is checked against the declaration: a relay hook has one, no other hook has, and `resume` is set exactly for a hook that `consumes`.
+    #[test]
+    fn a_relay_hooks_tail_recipe_is_checked_against_its_declaration() {
+        let decl = |relay: bool, consumes: bool| HookDecl {
+            name: "cf.x.hook.h".into(),
+            devices: vec![],
+            tail: relay,
+            relay,
+            policy: RelayPolicy::Single,
+            consumes,
+            stock: false,
+            patch: None,
+            handler: false,
+            exits: vec![],
+            users: vec![],
+            context: dkheader::CTX_IRQ,
+        };
+        let hook = |tail: Option<&[&str]>, resume: Option<u32>| Hook {
+            name: "cf.x.hook.h".into(),
+            site: "cf.x.site.s".into(),
+            offset: 0,
+            mode: "replace".into(),
+            clobbers: vec![],
+            len: Some(6),
+            kind: Some("tail".into()),
+            check: Some("0000000000000000".into()),
+            tail: tail.map(|t| t.iter().map(|s| s.to_string()).collect()),
+            resume,
+            fixups: vec![],
+        };
+        let t: &[&str] = &["jsr 0x40000010", "jmp 0x400000e0"];
+        let ok = site_tail_of(&hook(Some(t), Some(6)), &decl(true, true), "w").unwrap();
+        assert_eq!(ok.unwrap().resume(), 6);
+        assert_eq!(
+            site_tail_of(&hook(Some(t), None), &decl(true, false), "w")
+                .unwrap()
+                .unwrap()
+                .resume(),
+            0
+        );
+        let refused = |h: Hook, d: HookDecl| site_tail_of(&h, &d, "w").unwrap_err().0;
+        assert!(refused(hook(None, None), decl(true, false)).contains("no tail recipe"));
+        assert!(refused(hook(Some(t), Some(6)), decl(false, false)).contains("not a relay hook"));
+        assert!(refused(hook(Some(t), None), decl(true, true)).contains("`consumes`"));
+        assert!(refused(hook(Some(t), Some(6)), decl(true, false)).contains("`consumes`"));
+        assert!(refused(hook(Some(t), Some(13)), decl(true, true)).contains("resumes at 13"));
+    }
+
     /// A patch site is plain bytes: its length is the declaration's `patch = N` (1, 2 or 4), not a whole-instruction length, and the port file keeps no tail or exit name for it.
     #[test]
     fn a_patch_site_has_the_length_of_its_declaration_and_no_copy_or_exit_names() {
@@ -829,6 +1082,8 @@ mod tests {
             len: Some(2),
             kind: Some("patch".into()),
             check: Some("00".repeat(8)),
+            tail: None,
+            resume: None,
             fixups: vec![],
         };
         let decl = HookDecl {
@@ -836,6 +1091,9 @@ mod tests {
             name: h.name.clone(),
             devices: vec![],
             tail: false,
+            relay: false,
+            policy: RelayPolicy::Single,
+            consumes: false,
             stock: false,
             patch: Some(2),
             exits: vec![],
@@ -893,6 +1151,9 @@ mod tests {
             kind,
             absent,
             context: 0,
+            relay: false,
+            policy: RelayPolicy::Single,
+            tail: None,
             check: [0; 8],
         };
         let data = PortData {

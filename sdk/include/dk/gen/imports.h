@@ -16,5 +16,6 @@
 #include <dk/gen/imports/dsp_link.h>
 #include <dk/gen/imports/sdhc_large.h>
 #include <dk/gen/imports/shortcuts.h>
+#include <dk/gen/imports/sequencer.h>
 
 #endif /* DK_GEN_IMPORTS_H */

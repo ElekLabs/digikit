@@ -224,6 +224,10 @@ description = "Write a glyph contact sheet PNG (default out/glyphs/<set>.png)"
 run = "node packages/dkglyph/cli/glyphs.mjs json"
 description = "Print the built glyph set as JSON"
 
+["runtime-abi:check"]
+run = "node packages/runtime-abi/cli/runtime-abi.mjs check"
+description = "Class of the runtime's interface change: none, additive or breaking (mise run runtime-abi:check -- --base REF [--head REF]; packages/runtime-abi/README.md)"
+
 # --- scenarios (tests/scenarios/README.md) ---
 
 ["scenario:build"]
@@ -598,7 +602,7 @@ description = "Press keys through the digikit remote, record the device's USB au
 
 ["services:pack"]
 hide = true
-run = "pnpm nx:pilot run-many -t pack -p core/services/machines,core/services/fx,core/services/lfo,core/services/samples,core/services/project --output-style=stream"
+run = "pnpm nx:pilot run-many -t pack -p core/services/machines,core/services/fx,core/services/lfo,core/services/samples,core/services/project,core/services/sequencer --output-style=stream"
 description = "Pack the services (dist/modules/<device>/*.dks) from the committed objects; Transfer and wb:cli read them there"
 
 [transfer]

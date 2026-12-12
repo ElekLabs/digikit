@@ -95,6 +95,13 @@ pub struct Hook {
     /// The first 8 bytes of the sha256 of the displaced bytes, as 16 hex digits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<String>,
+    /// The tail recipe of a relay hook (`ports/fw` `relay = true`): the steps the runtime builds the tail from at claim (`tail_text`: `"copy <offset> <len>"`, `"jsr <address>"`,
+    /// `"jmp <address>"`), decided by `Relocator` and written by `port_resolve` (`patchkit port facts`) with the other site facts. Offsets and addresses: no firmware bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail: Option<Vec<String>>,
+    /// Where a `Consumed` action resumes in the built tail (a byte offset; 0 for a relay hook that does not `consumes`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<u32>,
     /// Reserved: re-encodings that the displaced bytes need to run elsewhere (a PC-relative operand). Empty today; the port build refuses any.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fixups: Vec<Fixup>,

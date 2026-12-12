@@ -1,0 +1,77 @@
+import path from 'node:path';
+import { hasDsp } from '@digi/test-support';
+import { expect, test } from 'vitest';
+import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { portHasAnchor } from '@digi/regression/runtime/device-data.ts';
+import { bootInfoLoaded } from '@digi/regression/runtime/guest-mailbox.ts';
+import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
+import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
+import { record } from '@digi/regression/runtime/artifacts.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
+import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import { playBars, programTrack } from '@digi/regression/runtime/sequencer-song.ts';
+import { AUDIBLE_RATIO, noteHz, soundsOver, toneLevel } from '@digi/regression/runtime/tone-level.ts';
+
+/**
+ * What only the audio shows: a track skipped through the sequencer service is silent, the others sound, and the unload of the module that skipped it gives the track back
+ * (docs/plans/site-relay.md, finding 194). The pattern has trigs on track 1 (steps 1 and 9, note C) and track 2 (steps 5 and 13, note G, seven semitones up), both played by `test/sine`, so
+ * each track is one tone: the level of the tone of a track is the level of the track. The fixture `test/sequencer-skip` skips track 1 (index 0 of the builder) in `init`. Three phases, each played from a stop: without
+ * the fixture, with it, without it again. Each phase's capture drops its first 2.5 s (the tails of the notes before the change) and reads the tone levels of the rest.
+ */
+const SINE = 'test/sine';
+const SKIPPER = 'test/sequencer-skip';
+const SITE = 'cf.sequencer.site.isr_build_trig_call';
+const NOTE_1 = 60;
+const NOTE_2 = 67;
+const BARS = 3;
+const SKIP_FRAMES = 120_000; // 2.5 s: the tail of a sine note (0.67 s and its release) ends within 2 s of the start of a capture
+const DRAINED = { drained: true } as const;
+
+cardRigs('sequencer: a skipped track is silent', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
+  test('track 1 is silent while the fixture is loaded, track 2 keeps sounding, and track 1 sounds again after the unload', async () => {
+    const rt: TestRuntime = await h.load('sequencer-audio', { modules: [SINE, SKIPPER], selection: [SINE, SKIPPER].map((id) => moduleStorePath(h.device, id)) });
+    const loaded = await bootInfoLoaded(rt.session, h.plan, 2);
+    expect(loaded.results.slice(0, 2), 'the machine and the fixture load').toEqual([0, 0]);
+    const skipper = moduleStorePath(h.device, SKIPPER);
+    expect(await h.usb(rt, (dk) => dk.unloadAndWait(skipper)), 'the fixture is unloaded: both tracks start unskipped').toEqual({ result: 0, unloaded: true });
+
+    await programTrack(rt, h.device, 1, [1, 9], NOTE_1);
+    await programTrack(rt, h.device, 2, [5, 13], NOTE_2);
+
+    // the runtime refuses a load or an unload while the transport plays (E_RELOAD_PLAYING): each phase plays from a stop and stops again
+    const play = async (tag: string) => {
+      await rt.ui.tap('PLAY', { until: DRAINED });
+      const file = path.join(rt.session.runDir, `${tag}.wav`);
+      await rpc(rt.session, 'pcm.tap', { action: 'capture', path: file });
+      await playBars(rt, BARS, `${tag}: the transport did not play ${BARS} bars`);
+      await rpc(rt.session, 'pcm.tap', { action: 'capture_stop' });
+      await rt.ui.tap('STOP', { until: DRAINED });
+      await rt.ui.tap('STOP', { until: DRAINED });
+      const pcm = readPcm(file);
+      const to = pcm.length / 2;
+      return { track1: toneLevel(pcm, noteHz(NOTE_1), SKIP_FRAMES, to), track2: toneLevel(pcm, noteHz(NOTE_2), SKIP_FRAMES, to), frames: to };
+    };
+
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    const before = await play('before');
+    expect(await h.usb(rt, (dk) => dk.loadAndWait(skipper)), 'the fixture loads').toEqual({ result: 0, unloaded: false });
+    const skipped = await play('skipped');
+    expect(await h.usb(rt, (dk) => dk.unloadAndWait(skipper))).toEqual({ result: 0, unloaded: true });
+    const after = await play('after');
+    record(h.artifacts, 'tone-levels', { before, skipped, after });
+    await rt.session.expectNoFault('the skipped track');
+
+    const report = JSON.stringify({ before, skipped, after });
+    console.info(`tone-levels ${report}`);
+    expect(soundsOver(skipped.track2, skipped.track1), `track 2 sounds at least ${AUDIBLE_RATIO} times over the silent track 1 with the fixture loaded; ${report}`).toBe(true);
+    expect(soundsOver(before.track1, skipped.track1), `track 1 sounds before the fixture at least ${AUDIBLE_RATIO} times over its level with it; ${report}`).toBe(true);
+    expect(skipped.track1, `track 1 is silent with the fixture loaded (under 2% of its level before); ${report}`).toBeLessThan(before.track1 * 0.02);
+    expect(skipped.track2 / before.track2, `track 2 keeps its level with the fixture loaded; ${report}`).toBeGreaterThan(0.8);
+    expect(skipped.track2 / before.track2, report).toBeLessThan(1.25);
+    expect(after.track1 / before.track1, `track 1 is back after the unload; ${report}`).toBeGreaterThan(0.8);
+    expect(after.track1 / before.track1, report).toBeLessThan(1.25);
+    expect(after.track2 / before.track2, `track 2 is unchanged after the unload; ${report}`).toBeGreaterThan(0.8);
+  });
+});

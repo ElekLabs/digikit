@@ -62,6 +62,9 @@ pub mod sample_store;
 pub mod files;
 /// Internal fixed-memory listing work/notification lifecycle model.
 pub mod files_job;
+/// The press keys of a shortcut binding and its hold key: the one range and clash rule, shared by the shortcuts service and patchkit (`[[shortcut]]` checks).
+pub mod key_pair;
+pub mod key_range;
 
 /// The sticky machine type assignment (docs/design/module-sdk.md 11.5 D7) as a pure function, tested on the host; the runtime's `assign` calls it.
 pub mod sticky;

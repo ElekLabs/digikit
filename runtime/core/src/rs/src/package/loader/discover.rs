@@ -85,7 +85,14 @@ pub struct Found {
     pub paths: [[u8; PATH_CAP]; PROVIDER_MAX],
     pub table_len: [usize; PROVIDER_MAX],
     pub tables: [[u8; TABLE_MAX]; PROVIDER_MAX],
+    /// The relay sites of the found port file that take many owners (the chain and all policies): the hook name hash and the owners it takes. The planner's copy of the port table has no
+    /// `SITES`, and the ledger needs the capacity of a site's platform pool before the port file is loaded.
+    shared: [(u32, u32); SHARED_MAX],
+    n_shared: usize,
 }
+
+/// Most many-owner relay sites a port file may declare: the relay pool has `RELAY_SITES` entries, so no more could ever be claimed. A port file with more is not usable.
+const SHARED_MAX: usize = dkheader::RELAY_SITES as usize;
 
 impl Found {
     pub const fn new() -> Found {
@@ -100,7 +107,16 @@ impl Found {
             paths: [[0; PATH_CAP]; PROVIDER_MAX],
             table_len: [0; PROVIDER_MAX],
             tables: [[0; TABLE_MAX]; PROVIDER_MAX],
+            shared: [(0, 0); SHARED_MAX],
+            n_shared: 0,
         }
+    }
+    /// How many owners the hook site `hash` takes: the owners the port file's policy gives it, one for any other site.
+    pub fn site_owners(&self, hash: u32) -> u32 {
+        self.shared[..self.n_shared]
+            .iter()
+            .find(|s| s.0 == hash)
+            .map_or(1, |s| s.1)
     }
     /// The store path of provider `k`.
     pub fn path(&self, k: usize) -> &[u8] {
@@ -196,6 +212,31 @@ fn table_of(file: &[u8], k: usize, out: &mut Found, role: u32, fw: Option<[u8; 8
     t[..end].copy_from_slice(&src[..end]);
     t[6..8].copy_from_slice(&(n_entries as u16).to_be_bytes());
     out.table_len[k] = end;
+    if role == 2 {
+        return keep_shared_sites(&full, out);
+    }
+    true
+}
+
+/// Keep the many-owner relay sites of the port file `full` in `out` (`Found::shared`); false when the port file declares more than `SHARED_MAX`.
+fn keep_shared_sites(full: &PackageHeader, out: &mut Found) -> bool {
+    out.n_shared = 0;
+    let mut i = 0;
+    while let Some(s) = full.site(i) {
+        i += 1;
+        let owners = if s.flags & dkheader::FLAG_RELAY == 0 {
+            1
+        } else {
+            dkheader::RelayPolicy::from_flags(s.flags).map_or(1, |p| p.owners())
+        };
+        if owners > 1 {
+            if out.n_shared == SHARED_MAX {
+                return false;
+            }
+            out.shared[out.n_shared] = (s.hash, owners);
+            out.n_shared += 1;
+        }
+    }
     true
 }
 
@@ -516,6 +557,7 @@ mod tests {
         fw: &[],
         names: &[],
         sites: &[],
+        tails: &[],
         callback_order: None,
         service_imports: &[],
         payloads: &[],

@@ -91,7 +91,7 @@ init and fini calls
   init 4
 events
   kind 2 flags 0x0004 args [2, ffffffff, 0, 0, 100000]
-  kind 1 flags 0x0004 args [1100, 1, 0, 1, 0]
+  kind 1 flags 0x0004 args [1101, 1, 0, 1, 0]
   kind 4 flags 0x0004 args [1, 0, 0, 5, 0]
   kind 44 flags 0x0004 args [fffffffe, 0, 0, 0, 7be412a6]
   kind 44 flags 0x0004 args [fffffffe, 0, 0, 0, 55408fa7]
@@ -121,7 +121,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00200000 176 bytes
-  0x00300000 2128 bytes
+  0x00300000 2384 bytes
   0x00500000 100224 bytes
   0x00600000 608 bytes
   0x00800000 57856 bytes
@@ -187,7 +187,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00200000 176 bytes
-  0x00300000 2128 bytes
+  0x00300000 2384 bytes
   0x00500000 100224 bytes
   0x00600000 608 bytes
   0x00800000 57856 bytes
@@ -248,7 +248,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00200000 176 bytes
-  0x00300000 2128 bytes
+  0x00300000 2384 bytes
   0x00500000 100224 bytes
   0x00600000 608 bytes
   0x00800000 57856 bytes
@@ -312,7 +312,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00200000 176 bytes
-  0x00300000 2128 bytes
+  0x00300000 2384 bytes
   0x00500000 100224 bytes
   0x00600000 608 bytes
   0x00800000 57856 bytes
@@ -374,7 +374,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00200000 176 bytes
-  0x00300000 2128 bytes
+  0x00300000 2384 bytes
   0x00500000 100224 bytes
   0x00600000 608 bytes
   0x00800000 57856 bytes

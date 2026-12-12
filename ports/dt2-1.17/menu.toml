@@ -264,6 +264,16 @@ mark = "D"
 rule = "fw/menu:cf_func"
 
 [[anchor]]
+name = "cf.menu.site.panel_show.entry"
+cpu = "cf"
+kind = "code"
+addr = 0x40110760
+len = 6
+sha256 = "04705193ddade0b468a98efe1b10bccc38f27d390cade6abcf3074b176a868a8"
+mark = "D"
+rule = "fw/menu:cf_func"
+
+[[anchor]]
 name = "cf.menu.site.settings_list.system_icon_ref"
 cpu = "cf"
 kind = "code"
@@ -292,6 +302,16 @@ len = 6
 sha256 = "845037e614b3468eb033e5d0bfcda944ea5bd11a5a043216d3ab3a679d70240d"
 mark = "D"
 rule = "fw/menu:cf_func"
+
+[[hook]]
+name = "cf.menu.hook.panel_show.relay"
+site = "cf.menu.site.panel_show.entry"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "04705193ddade0b4"
+tail = ["copy 0 6"]
+resume = 0
 
 [[hook]]
 name = "cf.menu.hook.settings_dtor"

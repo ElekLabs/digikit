@@ -1,5 +1,5 @@
 //! The core imports (`dkc_*`) that the service file's code names, as host functions: this test binary links no runtime. Every one answers zero, except the two that tests
-//! set: the device the file runs as and the module whose code runs.
+//! set: the device the file runs as and the module whose code runs (`dkc_module_of` and `dkc_current_source` both name it).
 use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 
 pub static DEVICE: AtomicU32 = AtomicU32::new(0);
@@ -10,7 +10,7 @@ pub static CONSUMER: AtomicU32 = AtomicU32::new(0);
 fn answer<T: Copy>(name: &str, zero: T) -> T {
     let set = match name {
         "dkc_device_id" => DEVICE.load(SeqCst),
-        "dkc_module_of" => RUNNING.load(SeqCst),
+        "dkc_module_of" | "dkc_current_source" => RUNNING.load(SeqCst),
         "dkc_table_consumer" => CONSUMER.load(SeqCst),
         _ => return zero,
     };

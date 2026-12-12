@@ -22,7 +22,7 @@
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
     "runtime/core/sdk/Cargo.toml",
-    "runtime/core/sdk/src/{command,result_text,sel,sel_tail,sticky}.rs",
+    "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky}.rs",
     "runtime/platform/ui/host/**"
   ],
   "areas": {
@@ -83,9 +83,9 @@
         "core/services/machines-rows-tests:*",
         "core/services/machines-voice-tests:*",
         "core/services/machines-roundtrip-tests:*",
-        "core/services/fx-tests:fx-routes-persist.device.test.ts",
-        "core/services/fx-tests:fx-routes-popup.device.test.ts",
-        "core/services/fx-tests:fx-send.device.test.ts",
+        "core/services/fx-routes-tests:route-persistence.device.test.ts",
+        "core/services/fx-routes-tests:route-popup.device.test.ts",
+        "core/services/fx-send-tests:send-bus.device.test.ts",
         "core/runtime-reload-tests:reload-fx.device.test.ts",
         "core/services/lfo-shape-tests:*"
       ]
@@ -93,14 +93,15 @@
     "services": {
       "bytes": ["runtime/core/build/package.dko.json"],
       "globs": [
-        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,modules_request,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
-        "runtime/core/src/rs/src/package/{handlers,provider_rows,host_dir}/**",
+        "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,modules_request,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
+        "runtime/core/src/rs/src/package/{handlers,provider_rows,host_dir,module_scope}/**",
         "runtime/core/src/rs/src/{hooks,host_dir}.rs",
         "runtime/core/src/rs/src/{hooks,host_dir}/**",
         "runtime/core/svc-rt/**",
         "runtime/core/abi/src/provider.rs",
         "runtime/core/abi/src/provider/**",
-        "runtime/core/abi/src/{service,service_table,record_mask,core_api,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,host_dir}.rs",
+        "runtime/core/abi/src/{service,service_table,record_mask,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir}.rs",
+        "runtime/core/abi/src/site_frame/**",
         "runtime/core/abi/src/host_dir/**",
         "runtime/core/abi/src/service_table/**",
         "runtime/core/abi/src/resident/host_dir.rs",
@@ -112,11 +113,14 @@
         "core/runtime-entry-tests:*",
         "core/services/lfo-shape-tests:*",
         "core/services/project-tests:project.device.test.ts",
-        "core/services/fx-tests:*",
+        "core/services/fx-routes-tests:*",
+        "core/services/fx-send-tests:*",
+        "core/services/fx-pages-tests:*",
         "core/services/machines-rows-tests:*",
         "core/services/machines-voice-tests:*",
         "core/services/machines-roundtrip-tests:*",
-        "core/services/shortcuts-tests:*"
+        "core/services/shortcuts-tests:*",
+        "core/services/sequencer-tests:*"
       ]
     },
     "ui-menu": {
@@ -148,7 +152,7 @@
     },
     "boot": {
       "globs": [
-        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,dlog,fault,tick,report,selection,module_entries}.rs",
+        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,dlog,module_call,fault,tick,report,selection,module_entries}.rs",
         "runtime/core/src/rs/src/{boot,module_entries}/**",
         "runtime/core/src/rs/src/selection/**",
         "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health}/**",
@@ -160,6 +164,8 @@
         "runtime/core/src/cf/*/device.s",
         "runtime/core/src/cf/tramp.s",
         "runtime/core/build/tramp.dko.json",
+        "runtime/core/src/cf/relay.s",
+        "runtime/core/build/relay.dko.json",
         "runtime/core/abi/src/{boot_path,boot_paths,log,state}.rs",
         "runtime/core/abi/src/{boot_path,boot_paths,state}/**",
         "runtime/core/sdk/src/fault.rs"
@@ -255,7 +261,9 @@
       ],
       "tests": [
         "core/dynfx:*",
-        "core/services/fx-tests:*"
+        "core/services/fx-routes-tests:*",
+        "core/services/fx-send-tests:*",
+        "core/services/fx-pages-tests:*"
       ]
     },
     "platform-fx": {
@@ -392,8 +400,8 @@
       "tests": [
         "machines-contract-tests:*",
         "fx-contract-tests:*",
-        "core/services/fx-tests:fx-bipolar.device.test.ts",
-        "core/services/fx-tests:fx-kit-persist.device.test.ts",
+        "core/services/fx-pages-tests:signed-knob.device.test.ts",
+        "core/services/fx-pages-tests:kit-persistence.device.test.ts",
         "core/runtime-diag-tests:addrmap.device.test.ts",
         "core/runtime-capacity-tests:commit.device.test.ts"
       ]

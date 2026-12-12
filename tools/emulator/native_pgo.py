@@ -902,16 +902,7 @@ def resolve(
         default1, default2 = both_generated()
         gen, gen2 = gen or default1, gen2 or default2
     gen = gen or generated_dir()
-    components, _ = compute_components(
-        tree_graph(device),
-        gen,
-        hasher,
-        fast,
-        blocktrans,
-        gen2 if device == BOTH else None,
-    )
-    if device == "dt2":
-        components["workload"] = DT2_WORKLOAD_NAME
+    components, _ = key_components(device, gen, hasher, fast, blocktrans, gen2)
     if device == BOTH:
         components["workload"] = both_workload_name(reset_fixture_present())
     desktop = desktop_digest(hasher)
@@ -931,6 +922,32 @@ def resolve(
     return Resolved(
         manifest, "ok", str(profdata), manifest.get("desktop_sha256") != desktop
     )
+
+
+def key_components(
+    device: str,
+    gen: pathlib.Path,
+    hasher: FileHasher,
+    fast: str = "",
+    blocktrans: str = "",
+    gen2: pathlib.Path | None = None,
+) -> tuple[dict[str, str], int]:
+    """The key components of ``device`` on this tree: the one owner for training and :func:`resolve`.
+
+    The device picks the package graph, so a profile trained for a device is keyed like its check.
+    Device ``both`` sets its workload name at the caller (it depends on the reset fixture).
+    """
+    components, nfiles = compute_components(
+        tree_graph(device),
+        gen,
+        hasher,
+        fast,
+        blocktrans,
+        gen2 if device == BOTH else None,
+    )
+    if device == "dt2":
+        components["workload"] = DT2_WORKLOAD_NAME
+    return components, nfiles
 
 
 def check_state(
@@ -1765,11 +1782,10 @@ def cmd_train(args: argparse.Namespace) -> None:
     require_inputs(gen)
     state = state_dir()
     phases = Phases()
-    graph = tree_graph("dn2")
     hasher = FileHasher(state / "hash-cache.json")
     fast = fast_regions()
     blocktrans = blocktrans_roots()
-    components, nfiles = compute_components(graph, gen, hasher, fast, blocktrans)
+    components, nfiles = key_components("dn2", gen, hasher, fast, blocktrans)
     desktop = desktop_digest(hasher)
     inputs = training_inputs(
         "dn2", hasher, [fast, fallback_regions(), blocktrans], args.runs
@@ -1832,7 +1848,7 @@ def cmd_train(args: argparse.Namespace) -> None:
     manifest = {
         "key": key,
         "components": components,
-        "packages": graph.packages,
+        "packages": tree_graph("dn2").packages,
         "desktop_sha256": desktop,
         "inputs": inputs,
         "generated_dir": str(gen),
@@ -2100,10 +2116,8 @@ def cmd_train_dt2(args: argparse.Namespace) -> None:
     digi_env.check_generated(gen)
     state = state_dir(device="dt2")
     phases = Phases()
-    graph = tree_graph("dn2")
     hasher = FileHasher(state / "hash-cache.json")
-    components, nfiles = compute_components(graph, gen, hasher)
-    components["workload"] = DT2_WORKLOAD_NAME
+    components, nfiles = key_components("dt2", gen, hasher)
     fast_env = dt2_fast_env()
     inputs = training_inputs("dt2", hasher, fast_env, args.runs)
     hasher.save()
@@ -2156,7 +2170,7 @@ def cmd_train_dt2(args: argparse.Namespace) -> None:
     manifest = {
         "key": key,
         "components": components,
-        "packages": graph.packages,
+        "packages": tree_graph("dt2").packages,
         "generated_dir": str(gen),
         "fast_env": fast_env,
         "inputs": inputs,
@@ -2399,9 +2413,8 @@ def cmd_train_both(args: argparse.Namespace) -> None:
     items = both_items(fixtures, reset)
     state = state_dir(device=BOTH)
     phases = Phases()
-    graph = tree_graph(BOTH)
     hasher = FileHasher(state / "hash-cache.json")
-    components, nfiles = compute_components(graph, gen, hasher, gen2=gen2)
+    components, nfiles = key_components(BOTH, gen, hasher, gen2=gen2)
     components["workload"] = both_workload_name(reset is not None)
     fast_env = both_fast_env(items)
     inputs = training_inputs(BOTH, hasher, fast_env, args.runs)
@@ -2472,7 +2485,7 @@ def cmd_train_both(args: argparse.Namespace) -> None:
     manifest = {
         "key": key,
         "components": components,
-        "packages": graph.packages,
+        "packages": tree_graph(BOTH).packages,
         # Device order: generated_dir is the DN2 core, generated_dir_2 the DT2 core.
         "generated_dir": str(gen),
         "generated_dir_2": str(gen2),
