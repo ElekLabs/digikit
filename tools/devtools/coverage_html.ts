@@ -12,39 +12,22 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { CliArgs } from './coverage/cli-args.ts';
 import { linesFileOf } from './coverage/device-lines.ts';
 import { readProfiles } from './coverage/profiles.ts';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
-const args = process.argv.slice(2);
-const flag = (name: string) => {
-  const i = args.indexOf(name);
-  if (i >= 0) args.splice(i, 1);
-  return i >= 0;
-};
-const option = (name: string, fallback: string) => {
-  const i = args.indexOf(name);
-  return i < 0 ? fallback : args.splice(i, 2)[1]!;
-};
-const options = (name: string) => {
-  const found: string[] = [];
-  for (let i = args.indexOf(name); i >= 0; i = args.indexOf(name)) found.push(args.splice(i, 2)[1]!);
-  return found;
-};
+const args = new CliArgs(process.argv.slice(2));
 
-const out = path.resolve(root, option('--out', 'dist/coverage'));
-const host = flag('--host');
-const level = option('--level', 'test');
-const lang = option('--lang', 'rust,ts');
-const projects: string[] = [];
-for (let i = args.indexOf('--project'); i >= 0; i = args.indexOf('--project')) {
-  args.splice(i, 1);
-  while (args[i] && !args[i]!.startsWith('--')) projects.push(args.splice(i, 1)[0]!);
-}
-const lcovs = options('--lcov');
-const baseline = option('--baseline', '');
-const minUnique = option('--min-unique', '2');
-const dirs = args.length ? args : [path.relative(root, out) || '.'];
+const out = path.resolve(root, args.option('--out', 'dist/coverage'));
+const host = args.flag('--host');
+const level = args.option('--level', 'test');
+const lang = args.option('--lang', 'rust,ts');
+const projects = args.list('--project');
+const lcovs = args.options('--lcov');
+const baseline = args.option('--baseline', '');
+const minUnique = args.option('--min-unique', '2');
+const dirs = args.rest.length ? args.rest : [path.relative(root, out) || '.'];
 
 const run = (command: string, argv: string[], env: Record<string, string> = {}) => {
   const r = spawnSync(command, argv, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } });
