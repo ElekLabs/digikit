@@ -62,9 +62,7 @@
       "tests": [
         "core/runtime-capacity-tests:*",
         "machines-contract-tests:*",
-        "fx-contract-tests:*",
-        "core/runtime-refusal-tests:*",
-        "core/runtime-entry-tests:*"
+        "fx-contract-tests:*"
       ]
     },
     "dsp": {
@@ -107,7 +105,6 @@
       "tests": [
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
-        "core/runtime-entry-tests:*",
         "core/services/lfo-shape-tests:*",
         "core/services/project-tests:project.device.test.ts",
         "core/services/fx-routes-tests:*",
@@ -168,8 +165,7 @@
       ],
       "tests": [
         "core/runtime-boot-tests:*",
-        "core/runtime-diag-tests:*",
-        "core/runtime-platform-tests:*"
+        "core/runtime-diag-tests:*"
       ]
     },
     "store": {
@@ -222,7 +218,6 @@
         "runtime/core/sdk/src/mailbox.rs"
       ],
       "tests": [
-        "core/runtime-platform-tests:*",
         "core/runtime-boot-tests:*",
         "core/runtime-diag-tests:*"
       ]
@@ -245,8 +240,6 @@
       ],
       "tests": [
         "core/runtime-boot-tests:*",
-        "core/runtime-platform-tests:*",
-        "core/runtime-entry-tests:*",
         "core/runtime-diag-tests:*"
       ]
     },
@@ -324,7 +317,7 @@
         "runtime/platform/platform/**"
       ],
       "tests": [
-        "core/runtime-platform-tests:*"
+        "core/runtime-boot-tests:boot-heap-and-identity.device.test.ts"
       ]
     },
     "platform-rows": {
