@@ -107,8 +107,7 @@ describe('device inputs that bring other device runs back', () => {
     },
   ];
   it('carries everyDevice from the record to the selected test', () => {
-    const roots = new Map([['core/input:test-device--a--dt2', { direct: new Set(), built: new Set(['core/input/src/x.rs']) }]]);
-    const got = ownershipSelection(projects, { changed: ['core/input/src/x.rs'], roots });
+    const got = ownershipSelection(projects, { changed: ['core/input/src/x.rs'] });
     expect(got.tests.map((t) => t.everyDevice)).toEqual([true]);
   });
 

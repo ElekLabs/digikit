@@ -15,7 +15,7 @@ import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
-import { testImportInputs, trackedImporters } from './ts-imports.mjs';
+import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import {
@@ -23,7 +23,7 @@ import {
   objectGateCandidates,
   objectGated,
   readExplain,
-  reachRoots,
+  reachedTasks,
   reasonFiles,
   reasonsOf,
 } from './explain.mjs';
@@ -247,7 +247,7 @@ export const projectsWithTarget = (tasks, target) =>
 // which misses gate-smoke and gate-pins when only a dependency such as the daemons changed. Cached per base.
 // `--explain` reports the affected tasks without running any: the requested aggregates are under `affected`, their per-file device runs
 // under `upstream`.
-export const DEVICE_AFFECTED_TARGETS = 'test-device,test-device-full,test-conformance,smoke,pins';
+export const DEVICE_AFFECTED_TARGETS = 'test-device,test-conformance,smoke,pins';
 const explainCache = new Map();
 /** The parsed `nx affected --explain` file against `base` (`{}` when Nx wrote none: nothing is affected). Cached per base. */
 export const explainOf = (base) => {
@@ -572,7 +572,7 @@ export const baseSelection = (
     after: head ? gitShow(root, head, file) : readIfExists(resolve(root, file)),
   });
   // The tasks Nx reaches by a live reason: the cut of explain.mjs (what the base already proves unchanged ends the walk).
-  const roots = reachRoots(reasons, projects, {
+  const reached = reachedTasks(reasons, projects, {
     differs: new Set(selectable),
     ignored: new Set([...provenanceOnly, ...unchangedFeeds]),
     configChange: (file) => {
@@ -580,10 +580,9 @@ export const baseSelection = (
       return projectJsonChange(before, after);
     },
   });
-  const reached = new Set(roots.keys());
   const owned = ownershipSelection(projects, {
     changed: changed.filter((f) => !area.governed.has(f)),
-    roots,
+    closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
     importersOf: trackedImporters(root, importInputs),
     allChanged: changed,
     portUsers: ctx.portUsers,
@@ -753,6 +752,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       `  harness group file ${file}: imported outside its group (${leaks.slice(0, 3).join(' ')}${leaks.length > 3 ? ` and ${leaks.length - 3} more` : ''}), today's rules apply`,
     );
+  for (const { file, project } of (selection.quiet ?? []).slice(0, 20))
+    console.log(`  no test names ${project}: ${file} selects none (basicCheck and the full tier cover it)`);
   if (primary && !primary.allDevices)
     console.log(
       `  primary device ${primary.primary}: other device runs run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every device run`,

@@ -96,12 +96,10 @@ export const objectGated = (files, feeds, differs) => {
 };
 
 /**
- * The live reasons of every task, after the cut: `Map(task id -> { direct: Set of changed files, built: Set of changed files })`, the tasks that
- * carry none left out. `direct`: the files the task lists as its own inputs (a project.json counts); `built`: the files that reach it through the
- * producers whose bytes changed (the walk passes a producer by the rules above). `projects`: the nodes of the Nx graph (`name`, `root`, `config`).
- * `differs`: the changed files (an object that differs is itself a root of what it feeds). `ignored`: changed files that select nothing. `configChange(file)`: `projectJsonChange` of a changed project.json.
+ * The tasks that carry a live reason, after the cut. `projects`: the nodes of the Nx graph (`name`, `root`, `config`).
+ * `differs`: the changed files. `ignored`: changed files that select nothing. `configChange(file)`: `projectJsonChange` of a changed project.json.
  */
-export const reachRoots = (reasons, projects, { differs, ignored, configChange }) => {
+export const reachedTasks = (reasons, projects, { differs, ignored, configChange }) => {
   const byName = new Map(projects.map((p) => [p.name, p]));
   const memo = new Map();
   const changes = new Map();
@@ -109,40 +107,26 @@ export const reachRoots = (reasons, projects, { differs, ignored, configChange }
     if (!changes.has(file)) changes.set(file, configChange(file));
     return changes.get(file);
   };
-  // The live files of one reason, as { direct } or { built } sets; empty when the reason is dead.
   const live = (id, r) => {
-    if (r.kind === 'dependent-output') return { built: passes(r.producer) };
-    if (r.kind === 'input-file') return ignored.has(r.file) && outputsOf(id, byName) ? {} : { direct: [r.file] };
-    if (r.kind === 'deleted-project-configuration') return {};
+    if (r.kind === 'dependent-output') return passes(r.producer);
+    if (r.kind === 'input-file') return !(ignored.has(r.file) && outputsOf(id, byName));
+    if (r.kind === 'deleted-project-configuration') return false;
     // any other kind (a lockfile moving the ecosystem, external dependencies) can change what a build makes
-    if (r.kind !== 'project-configuration') return { direct: [r.file ?? r.kind] };
+    if (r.kind !== 'project-configuration') return true;
     const c = change(r.file);
-    return (outputsOf(id, byName) ? c.all : !c.metadataOnly) ? { direct: [r.file] } : {};
+    return outputsOf(id, byName) ? c.all : !c.metadataOnly;
   };
-  const roots = (id) => {
-    if (!memo.has(id)) memo.set(id, { direct: new Set(), built: new Set() });
+  const reached = (id) => {
+    if (!memo.has(id)) memo.set(id, false);
     else return memo.get(id);
-    const own = memo.get(id);
-    for (const r of reasons.get(id) ?? []) {
-      const got = live(id, r);
-      for (const f of got.direct ?? []) own.direct.add(f);
-      for (const f of got.built ?? []) own.built.add(f);
-    }
-    return own;
+    const yes = (reasons.get(id) ?? []).some((r) => live(id, r));
+    memo.set(id, yes);
+    return yes;
   };
-  // The files that reach a producer: its own live reasons and those of its producers; a producer of committed objects only when one differs.
   const passes = (producer) => {
     const outputs = outputsOf(producer, byName);
-    const committed = outputs?.every((o) => COMMITTED_OBJECT.test(o));
-    const moved = committed ? outputs.filter((o) => differs.has(o)) : [];
-    if (committed && !moved.length) return [];
-    const got = roots(producer);
-    return [...moved, ...got.direct, ...got.built];
+    if (outputs?.every((o) => COMMITTED_OBJECT.test(o))) return outputs.some((o) => differs.has(o));
+    return reached(producer);
   };
-  return new Map(
-    [...reasons.keys()].map((id) => [id, roots(id)]).filter(([, r]) => r.direct.size || r.built.size),
-  );
+  return new Set([...reasons.keys()].filter(reached));
 };
-
-/** The tasks that carry a live reason, after the cut (the keys of `reachRoots`). */
-export const reachedTasks = (reasons, projects, ctx) => new Set(reachRoots(reasons, projects, ctx).keys());
