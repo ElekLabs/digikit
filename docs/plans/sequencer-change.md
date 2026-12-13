@@ -209,5 +209,55 @@ Open (**[O]**):
 - Syntakt's event layout, and so whether Syntakt edits are possible.
 - Nudge (micro-timing) through the out_time pointer: whether it is in scope, and its site.
 - Whether skipped trigs may leave the user's neighbour-style condition state un-updated.
-- **A track-length export is deferred** (a `dk_sequencer_track_length` read for mantra instead of its `steps` setting). Finding 196 records a track length u16 at track base +0x48c, and DT2 1.17 and DN2 1.12 read it at matching sites (the per-tick handler and transport start), but it is the length only when the pattern mode byte (pattern +0x1db79) is non-zero; in mode 0 the length is the pattern's u16 at pattern +0x1db74, and a non-zero byte at track +0x5a4 (a step list of up to 128 s16 at +0x5a5, the bake path of finding 196) overrides both for the wrap. The effective length is therefore three fields and two modes, so it needs four port values (the three offsets and the mode) and a decision on the step list, not one value row. Syntakt's record is 0x499 bytes and the field is not located there **[O]**. Until then mantra keeps the `steps` setting.
+- **A track-length export is deferred to 12.1** (a `dk_sequencer_track_length` read for mantra instead of its `steps` setting). Finding 196 records a track length u16 at track base +0x48c, and DT2 1.17 and DN2 1.12 read it at matching sites (the per-tick handler and transport start), but it is the length only when the pattern mode byte (pattern +0x1db79) is non-zero; in mode 0 the length is the pattern's u16 at pattern +0x1db74, and a non-zero byte at track +0x5a4 (a step list of up to 128 s16 at +0x5a5, the bake path of finding 196) overrides both for the wrap. The effective length is therefore three fields and two modes, so it needs four port values (the three offsets and the mode) and a decision on the step list, not one value row. Syntakt's record is 0x499 bytes and the field is not located there **[O]**. Until then mantra keeps the `steps` setting.
 - Whether `TrackOwners` moves into the core's resource ledger once RC3 packs resources, or stays a service check.
+
+## 12. Mantra after M1 (proposal, 2026-12-13; for Em)
+
+M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; this section orders them. Sizes are agent time.
+
+### 12.1 Track length from the firmware (first)
+
+- **Why:** the `steps` setting must match the track's real length by hand. When it does not, steps past it always play and nothing warns.
+- **What:** a sequencer service call `dk_sequencer_track_length(seq, track, *len)`, read in task context, owned by one service owner (`TrackLength`) that applies the firmware's rule: the track's u16 at +0x48c when the pattern mode byte (pattern +0x1db79) is non-zero, else the pattern's u16 at +0x1db74, with the step list at track +0x5a4 overriding both for the wrap. Four port values (the three offsets and the mode). Mantra reads it each pass and the `steps` setting goes away.
+- **Devices:** DT2 1.17 and DN2 1.12 read the same fields **[D]**. Syntakt's record (0x499 bytes) has no located field **[O]**: until it is found, the call returns `E_NOT_FOUND` there and mantra uses 16, noted in docs/HARDWARE-CHECKS.md.
+- **Tests:** unit over `FakeCore` for the rule (both modes, the step-list override); the mantra device test drops its `steps` setting.
+- **Size:** about a day; medium confidence (Syntakt open).
+
+### 12.2 Generated descriptor header for host tests (alongside)
+
+`workbench_descriptor.h` is the last generated file hand-copied into mantra's host tests: patchkit writes it only into a build's temporary folder. Patchkit writes it as a tracked generated file with a freshness check, and the host test includes it. About half a day.
+
+### 12.3 Every voice track, each off by default
+
+- **Why:** mantra drives at most three tracks today, because each driven track takes four typed settings and a module's settings descriptor is capped at 512 bytes. The service and the generators already work on any voice track.
+- **What:** mantra keeps its per-track configuration (on or off, generator, density, offset or map) as its own record, saved with the project, instead of typed settings. Every voice track of the device profile is listed, each **off by default**, so mantra never touches a track until the user turns it on. The device page and the workbench editor (12.4) edit the record through mantra's `mantra.proto`. No runtime change.
+- **Alternative not chosen:** a per-track table kind in the runtime's typed settings: useful to other modules too, but a runtime change; revisit if a second module needs it.
+- **Tests:** host C tests of the record (defaults, round trip, the claims it implies); the device test turns on one track.
+- **Size:** 1 to 2 days; high confidence.
+
+### 12.4 Workbench editor: per-track settings, the generator list and a preview
+
+- **Not a live step view:** what is playing is better heard; the stock grid and the device page already show the pass.
+- **Per-track editor:** each voice track with on or off, its generator and that generator's parameters, with the generator's description.
+- **Generator list:** each generator's name, description and parameters, from the generator table (one source: the device answers a `Generators` query).
+- **Preview:** the pattern a track's settings produce over the next 8 to 16 passes, drawn as a grid, so density and offset can be judged before listening. The page asks the device (`Preview` query); the generators keep one implementation, in the module.
+- **Size:** about 2 days; high confidence.
+
+### 12.5 Rested steps on the trig LEDs
+
+A rested step is a step with a programmed trig that mantra does not play on this pass. The trig LEDs show programmed trigs only, so a rested step lights like a playing one. A hook at the per-key LED setter of the grid refresh (DT2 about 0x40070384, exact site **[O]**) passes another colour for steps the mask rests; DN2 and Syntakt refresh paths are **[O]**. 2 to 3 days; medium confidence.
+
+### 12.6 Later: generators made and uploaded by the user
+
+Generators become their own small loadable units (a generator module kind) that register with mantra through an SDK call, instead of entries compiled into mantra's table. The workbench could then build a generator from a template and upload it, and the editor (12.4) lists it like the built-in ones. Its own milestone, with its own plan.
+
+### 12.7 Order
+
+1. 12.1 track length, with 12.2 alongside.
+2. 12.3 every voice track, off by default.
+3. 12.4 the workbench editor.
+4. 12.5 the LEDs.
+5. 12.6 later, planned separately.
+
+Shortcuts milestone c (the workbench list of every module's shortcuts with clash and stock marks, docs/plans/shortcuts.md) is independent and can go before or after 12.4.
