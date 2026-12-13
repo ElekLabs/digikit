@@ -94,17 +94,19 @@ static void number(const dk_page_canvas_v1 *c, int x, int y, int v)
 
 #define NU_WORD_SAMPLE_SLOT 28u /* the Sound word of the stock sample slot (devices/digitakt-ii.toml [parameter_watches] sampleSlot) */
 
-/* A stock slot id (bank << 7 | index, finding 109) as the sample list shows it: bank letter and three digits ("A001", "B001"); "--" for none. */
+/* A stock slot id (bank << 7 | index, 127 slots a bank, finding 109) as the stock SRC page shows it: bank A three digits ("001"), from bank
+   B on the bank letter first ("B001"); "--" for none. */
 static void slot_text(const dk_page_canvas_v1 *c, int x, int y, int32_t slot)
 {
     char text[5] = "--";
-    unsigned id = slot < 0 ? 0u : (unsigned)slot & 0x3ffu, index = id & 0x7fu;
+    unsigned id = slot < 0 ? 0u : (unsigned)slot & 0x3ffu, index = id & 0x7fu, at = 0;
     if (index != 0) {
-        text[0] = (char)('A' + (id >> 7));
-        text[1] = (char)('0' + index / 100);
-        text[2] = (char)('0' + index / 10 % 10);
-        text[3] = (char)('0' + index % 10);
-        text[4] = 0;
+        if (id >> 7)
+            text[at++] = (char)('A' + (id >> 7));
+        text[at++] = (char)('0' + index / 100);
+        text[at++] = (char)('0' + index / 10 % 10);
+        text[at++] = (char)('0' + index % 10);
+        text[at] = 0;
     }
     c->text(x, y, text);
 }
