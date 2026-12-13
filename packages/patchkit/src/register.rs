@@ -81,11 +81,7 @@ pub fn effect_id(module: &str, effect: &str) -> u32 {
         h = (h ^ b as u32).wrapping_mul(0x0100_0193);
     }
     let f = (h >> 16) ^ (h & 0xffff);
-    if f == 0 {
-        1
-    } else {
-        f
-    }
+    if f == 0 { 1 } else { f }
 }
 
 /// The machine key a `.dkm` carries where a stock machine has its type: the hash in the upper 24 bits and a low byte of 0 ("assign a type
@@ -1162,11 +1158,12 @@ mod tests {
         assert!(r.check().unwrap_err().0.contains("cannot mix"));
         r.native_pages[1].version = 2;
         r.native_pages[1].page = 0;
-        assert!(r
-            .check()
-            .unwrap_err()
-            .0
-            .contains("unique native page indexes"));
+        assert!(
+            r.check()
+                .unwrap_err()
+                .0
+                .contains("unique native page indexes")
+        );
     }
 
     #[test]
@@ -1320,24 +1317,30 @@ mod tests {
         // an effect without a page is an insert: a send route needs the tab that labels it
         let no_tab = |route, routes: Option<&[&str]>| fx_routes("m", &fx_with(route, routes));
         assert_eq!(no_tab(None, None).unwrap(), (M, M));
-        assert!(no_tab(Some("send"), None)
-            .unwrap_err()
-            .0
-            .contains("needs a `tab`"));
-        assert!(no_tab(None, Some(&["master", "send"]))
-            .unwrap_err()
-            .0
-            .contains("needs a `tab`"));
+        assert!(
+            no_tab(Some("send"), None)
+                .unwrap_err()
+                .0
+                .contains("needs a `tab`")
+        );
+        assert!(
+            no_tab(None, Some(&["master", "send"]))
+                .unwrap_err()
+                .0
+                .contains("needs a `tab`")
+        );
         // the TOML form of an effect takes the two keys and no other spelling
         let m: crate::typed::FxDef = toml::from_str(
             "id = \"g\"\nprocess = \"p\"\ndesc = \"d\"\ntab = \"GAN\"\ntitle = \"T\"\nroute = \"send\"\nroutes = [\"send\"]\n",
         )
         .unwrap();
         assert_eq!(fx_routes("t/x", &m).unwrap(), (S, S));
-        assert!(toml::from_str::<crate::typed::FxDef>(
-            "id = \"g\"\nprocess = \"p\"\ndesc = \"d\"\nroutez = \"send\"\n"
-        )
-        .is_err());
+        assert!(
+            toml::from_str::<crate::typed::FxDef>(
+                "id = \"g\"\nprocess = \"p\"\ndesc = \"d\"\nroutez = \"send\"\n"
+            )
+            .is_err()
+        );
     }
 
     #[test]
