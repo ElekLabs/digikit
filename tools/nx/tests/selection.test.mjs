@@ -2,7 +2,7 @@
 // a changed port declaration and the rule for a hand-edited device file.
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
-import { ownershipSelection } from '../device-owners.mjs';
+import { ownedConformance, ownershipSelection } from '../device-owners.mjs';
 import { gateContext, selectableChanges } from '../gate-context.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
@@ -717,5 +717,20 @@ describe('sliceJoins', () => {
   it('adds nothing to a docs-only or static selection', () => {
     expect(sliceJoins({ selected: ['docs:lint', 'p:test'], slice })).toEqual([]);
     expect(sliceJoins({ selected: [], slice })).toEqual([]);
+  });
+});
+
+describe('conformance cells', () => {
+  const cells = ['digikit/ascend:test-conformance', 'digikit/pluck:test-conformance', 'core/ui:test-device'];
+  const owners = [
+    { name: 'conformance', root: 'tests/conformance' },
+    { name: 'digikit/ascend', root: 'modules/digikit/ascend' },
+    { name: 'digikit/pluck', root: 'modules/digikit/pluck' },
+  ];
+  it('runs every cell when a file they all load changes', () => {
+    expect(ownedConformance(cells, owners, ['tests/conformance/load.ts'])).toEqual(cells.slice(0, 2));
+  });
+  it('runs only the cell of the module whose source changed', () => {
+    expect(ownedConformance(cells, owners, ['modules/digikit/pluck/src/lib.rs'])).toEqual([cells[1]]);
   });
 });
