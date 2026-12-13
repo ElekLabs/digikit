@@ -120,7 +120,7 @@ const PROXIES = [
     category: 'proxy:daemon',
     kinds: ['reads'],
     // dist/daemons.json (`verify_build daemons --env-out`, tools/devtools/verify_build.py) names the stored digi-emud of each device, which the run starts.
-    // Its key (dist/bytes/daemon-test-<device>.key, written by the same command from `emud_key.guest_key`) hashes the files that daemon was built from and
+    // Its key (dist/bytes/daemon-test-<device>.key, written by the same command from `guest-key` of tools/nx/emud-key.mjs) hashes the files that daemon was built from and
     // the key of its core library; a device without a DSP follows dist/bytes/daemon-nodsp.sha256, the hash of its binary. The path in daemons.json moves
     // with the build key, which holds more (patchkit sources), so the test key changes whenever the binary a test sees changes.
     match: (path, inputs) =>
@@ -132,7 +132,7 @@ const PROXIES = [
     kinds: ['reads'],
     // Every device record reads dist/bytes/daemon-guest-<device>.key (packages/test-support/src/emulator/snapshot-key.ts names the boot-snapshot store by it) and the key holds
     // dist/bytes/daemon-test-<device>.key. verify_build.py writes both from one run: by default daemon-test-<device>.key holds the guest key itself; under DIGI_DAEMON_KEY=full it
-    // holds the full key, which hashes all the guest key does (emud_key.guest_key_of is the full record minus the PLUMBING files plus the control SCHEMA_VERSION, a constant of
+    // holds the full key, which hashes all the guest key does (guestKeyOf of tools/nx/emud-key.mjs is the full record minus the PLUMBING files plus the control SCHEMA_VERSION, a constant of
     // packages/emulator/control/src/proto.rs, a file the full key hashes). So the key of the device moves whenever its guest key does. Only the same device's key counts.
     match: (path, inputs) => {
       const device = /^dist\/bytes\/daemon-guest-([^/]+)\.key$/.exec(path)?.[1];
@@ -171,7 +171,7 @@ const PROXIES = [
     category: 'proxy:contract-pins',
     kinds: ['reads'],
     // packages/emulator/control/contract-pins.json (the snapshot format that packages/test-support/src/emulator/snapshot-key.ts names the boot-snapshot store by): it
-    // is under packages/emulator/**, in SOURCE_GLOBS of tools/devtools/emud_key.py and in neither PLUMBING nor the test sources, so the guest and the full daemon key hash it.
+    // is under packages/emulator/**, in SOURCE_GLOBS of tools/nx/emud-key.mjs and in neither PLUMBING nor the test sources, so the guest and the full daemon key hash it.
     // The key of the device holds daemon-test-<device>.key, so the read is covered when the device run holds one.
     match: (path, inputs) =>
       path === 'packages/emulator/control/contract-pins.json' && holds(inputs, 'dist/bytes/daemon-test-*.key'),

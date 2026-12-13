@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-device-check-basic",
-  "description": "Fixed basic device check on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST device run) (docs/TESTING.md \"basic device check\"): boot-restart, reload (holds the missing-machine checks and the former live checks), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code. The `harness-device-check` target is the reduced basic device check of a harness edit: boot-restart, transfer-live, machine-pcm and the digikit-menu zero menu test on the primary device (docs/TESTING.md \"Harness edits\").",
+  "description": "Fixed basic device check on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST device run) (docs/TESTING.md \"basic device check\"): boot-restart, reload (holds the missing-machine checks and the former live checks), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code. The `harness-device-check` target is the reduced basic device check of a harness edit: boot-restart, transfer-live, machine-pcm and the digikit-menu zero menu test on the primary device (docs/TESTING.md \"Helper contracts\"). The `fx-track-ui-device-check`, `fx-pages-ui-device-check`, `project-menus-device-check` and `transfer-cli-device-check` targets are the same kind for the other harness groups (2 to 4 device runs each of the primary device; the device runs `affected` reaches).",
   "targets": {
     "device": {
       "executor": "nx:noop",
@@ -138,6 +138,144 @@
             "core/digikit-menu-zero-tests"
           ],
           "target": "test-device--dn2"
+        }
+      ]
+    },
+    "fx-track-ui-device-check": {
+      "executor": "nx:noop",
+      "cache": false,
+      "dependsOn": [
+        {
+          "projects": [
+            "core/services/fx-send-tests"
+          ],
+          "target": "test-device--track-send-kit--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-send-tests"
+          ],
+          "target": "test-device--track-send-knobs--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-pages-tests"
+          ],
+          "target": "test-device--effect-pages--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-settings-tests"
+          ],
+          "target": "test-device--settings-api--dn2"
+        },
+        {
+          "projects": [
+            "tag:gate-fx-cell"
+          ],
+          "target": "test-conformance--dn2"
+        },
+        {
+          "projects": [
+            "core/services/lfo-shape-tests"
+          ],
+          "target": "test-device--lfo-shape-output--dn2"
+        },
+        {
+          "projects": [
+            "core/services/machines-rows-tests"
+          ],
+          "target": "test-device--machine-own-page--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-pages-tests"
+          ],
+          "target": "test-device--kit-persistence--dn2"
+        }
+      ]
+    },
+    "fx-pages-ui-device-check": {
+      "executor": "nx:noop",
+      "cache": false,
+      "dependsOn": [
+        {
+          "projects": [
+            "core/services/fx-pages-tests"
+          ],
+          "target": "test-device--effect-pages--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-pages-tests"
+          ],
+          "target": "test-device--signed-knob--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-pages-tests"
+          ],
+          "target": "test-device--kit-persistence--dn2"
+        },
+        {
+          "projects": [
+            "tag:gate-fx-cell"
+          ],
+          "target": "test-conformance--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-send-tests"
+          ],
+          "target": "test-device--track-send-kit--dn2"
+        }
+      ]
+    },
+    "project-menus-device-check": {
+      "executor": "nx:noop",
+      "cache": false,
+      "dependsOn": [
+        {
+          "projects": [
+            "core/services/project-tests"
+          ],
+          "target": "test-device--project--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-ext-facts-tests"
+          ],
+          "target": "test-device--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-reload-tests"
+          ],
+          "target": "test-device--reload--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-diag-tests"
+          ],
+          "target": "test-device--memaudit--dn2"
+        }
+      ]
+    },
+    "transfer-cli-device-check": {
+      "executor": "nx:noop",
+      "cache": false,
+      "dependsOn": [
+        {
+          "projects": [
+            "core/runtime-transfer-tests"
+          ],
+          "target": "test-device--transfer-live--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-reload-tests"
+          ],
+          "target": "test-device--reload-fx--dn2"
         }
       ]
     }

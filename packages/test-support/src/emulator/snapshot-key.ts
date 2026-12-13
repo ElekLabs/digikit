@@ -6,7 +6,7 @@ import { repoRoot } from '../firmware-inputs.ts';
  * The directory name of a daemon's boot-snapshot store: the guest key plus the snapshot format when both are known, else the daemon build key.
  *
  * A stored snapshot is the state of the guest code (CPU cores, peripherals, timing, the card bytes) saved by the host's snapshot code, so it
- * is valid for any daemon build with the same guest key (`dist/bytes/daemon-guest-<device>.key`, `emud_key.guest_key_of`: the daemon key without
+ * is valid for any daemon build with the same guest key (`dist/bytes/daemon-guest-<device>.key`, `guestKeyOf` of tools/nx/emud-key.mjs: the daemon key without
  * the host plumbing) and the same snapshot container (`SNAPSHOT_FORMAT`, pinned in `packages/emulator/control/contract-pins.json`). A build
  * that changed only host plumbing therefore restores the snapshots of the build before it. When either is missing the store is keyed on the
  * daemon build, as before.

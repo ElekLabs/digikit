@@ -84,6 +84,7 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
               dropResume: async () => {},
               resume: () => undefined,
               coldNotice: () => {},
+              modulesReported: () => {},
             },
           },
           why,

@@ -1705,8 +1705,22 @@ impl Library {
                 if let Some(p) = crate::dko::Provenance::read(&dir.join(rel)) {
                     provenance.borrow_mut().insert(rel.to_string(), p);
                 }
-                std::fs::read_to_string(dir.join(rel))
-                    .map_err(|e| err!("{}: {e}", dir.join(rel).display()))
+                let file = dir.join(rel);
+                match std::fs::read_to_string(&file) {
+                    Ok(t) => Ok(t),
+                    // the objects store (off unless DIGI_OBJECT_STORE=1) supplies an object file the checkout lacks
+                    #[cfg(not(target_arch = "wasm32"))]
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::NotFound
+                            && rel.ends_with(dksharc::dko::OBJECT_SUFFIX) =>
+                    {
+                        match crate::objstore::Store::from_env(&dir) {
+                            Some(store) => store.object_text(&file),
+                            None => Err(err!("{}: {e}", file.display())),
+                        }
+                    }
+                    Err(e) => Err(err!("{}: {e}", file.display())),
+                }
             };
             let skip_missing = lenient || built.as_ref().is_some_and(|(_, _, allow)| !allow);
             let mut m = Module::from_parts_with(&text, &read, skip_missing)

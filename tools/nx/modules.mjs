@@ -1,12 +1,12 @@
 // Nx plugin: one project per module.toml. Edges: [module].requires plus [[object]].sources paths
 // that resolve into another module directory. tools/devtools/nx_graph.py reads them from the graph.
 // Targets: pack (build stale objects and pack to dist/modules/<dev>/<leaf>.dkm), pack-aliases (renamed copies named by
-// metadata.runtimeAcceptance), test-host, test-device and test-conformance (vitest directly, after the packs).
-// This file wires the plugin. Build and pack targets are in module-build.mjs, device-test cache keys in
-// device-test-keys.mjs, and the shape of device, conformance and test-only targets in device-tests.mjs.
-import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, matchesGlob } from 'node:path';
-import { read, records, packDevices, isUploadable, isFixture, modulesUnderTestOf } from './module-manifests.mjs';
+// metadata.runtimeAcceptance), test-host and test-dsp (vitest directly, after the packs).
+// This file wires the plugin. Build and pack targets are in module-build.mjs; the device and conformance targets are inferred by
+// plugins/device-targets.mjs (shape in device-tests.mjs, cache keys in device-test-keys.mjs); the sets both read are in module-index.mjs.
+import { existsSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { records, packDevices, isFixture } from './module-manifests.mjs';
 import {
   buildObjectsTarget,
   packTarget,
@@ -17,17 +17,16 @@ import {
 } from './module-build.mjs';
 import { buildSourcesInput } from './not-build-inputs.mjs';
 import {
-  deviceTargets,
-  checkRecordsCover,
-  checkRecordPatchSets,
-  checkModuleUnderTestCoverage,
-  conformanceDeviceRun,
-  conformanceTarget,
-  testOnlyNodes,
-} from './device-tests.mjs';
-import { serviceLeaves, serviceIds } from './device-test-keys.mjs';
-import { primaryDevice } from './primary-device.mjs';
-import { conformancePatchSet } from '../../tests/conformance/manifests.ts';
+  coreModules,
+  imageModulesOf,
+  manifestFiles,
+  manifestsById,
+  moduleTestFiles,
+  packableModules,
+  projectFilesOf,
+  testOnlyOwners,
+} from './module-index.mjs';
+import { createNodesV2 as deviceTargets } from './plugins/device-targets.mjs';
 import { standaloneRustTests } from './cargo.mjs';
 import {
   DSP_FINGERPRINT,
@@ -40,8 +39,6 @@ import {
   RIG_KIT_ROOT,
   rigTarget,
 } from './rig-tests.mjs';
-import { testImportInputs } from './ts-imports.mjs';
-import { pythonImportInputs } from './py-imports.mjs';
 
 // What a module's host C tests (packages/test-support/src/c-harness.ts) compile besides the module: the SDK and runtime headers, the port
 // bindings, the shared harness of the sample pool, and the helper itself.
@@ -58,82 +55,14 @@ export { createDependencies } from './module-dependencies.mjs';
 export const createNodesV2 = [
   '**/{module.toml,project.json}',
   (matched, _opts, ctx) => {
-    // Lazy for manifests without device targets (including small plugin fixtures).
-    let imports;
-    const importInputs = (files) => (imports ??= testImportInputs(ctx.workspaceRoot, { whole: true }))(files);
-    let py;
-    const pythonInputs = (seeds) => (py ??= pythonImportInputs(ctx.workspaceRoot))(seeds);
-    // Nx supplies the workspace file list, with ignored build trees and dependencies already excluded.
-    const files = matched.filter((f) => f.endsWith('/module.toml') && !f.startsWith('sdk/templates/'));
-    const projectFiles = matched
-      .filter((f) => f.endsWith('/project.json'))
-      .map((f) => [f, JSON.parse(readFileSync(join(ctx.workspaceRoot, f), 'utf8'))]);
-    const testOwners = projectFiles.filter(([, p]) => p.tags?.includes('test-only'));
+    const files = manifestFiles(matched);
+    const projectFiles = projectFilesOf(ctx.workspaceRoot, matched);
+    const testOwners = testOnlyOwners(projectFiles);
     // id -> manifest, so an alias can find the devices of its source module.
-    const byId = new Map();
-    for (const file of files) {
-      const doc = read(ctx.workspaceRoot, file);
-      const { module: manifest, object: objects = [] } = doc;
-      const previous = byId.get(manifest.id);
-      if (previous) throw new Error(`Duplicate module ${manifest.id} in ${previous.file} and ${file}`);
-      byId.set(manifest.id, { file, manifest, objects, doc });
-    }
-    const coreManifests = [...byId.values()]
-      .filter(({ manifest }) => manifest.category === 'core')
-      .map(({ file }) => file)
-      .sort();
-    const coreBuilds = new Set(
-      [...byId]
-        .filter(
-          ([, { manifest, objects, doc }]) =>
-            manifest.category === 'core' && [...objects, doc.package_part].some((o) => o?.sources?.length),
-        )
-        .map(([id]) => id),
-    );
-    // Patch image composition follows module.requires, not acceptance-fixture graph edges.
-    // imageModules: id -> Set of device shorts whose patch-set images hold the module.
-    const imageModules = new Map();
-    const includeImageModule = (id, device) => {
-      const manifest = byId.get(id)?.manifest;
-      if (!manifest) throw new Error(`Unknown acceptance patch-set module ${id}`);
-      if (imageModules.get(id)?.has(device)) return;
-      if (!imageModules.has(id)) imageModules.set(id, new Set());
-      imageModules.get(id).add(device);
-      for (const required of manifest.requires ?? []) includeImageModule(required, device);
-    };
-    // The patch sets of the device profiles; arbitrary overrides need separate input review.
-    for (const profile of globSync('devices/*.toml', { cwd: ctx.workspaceRoot }).sort()) {
-      const doc = read(ctx.workspaceRoot, profile);
-      const sets = doc.patch_sets ?? {};
-      // every set: the device tests hold the objects of each one (as outputs of `build-objects`), so they are built first
-      for (const ids of Object.values(sets)) for (const id of ids) includeImageModule(id, doc.device?.short ?? profile);
-    }
-    // Only the modules the gate packs get a pack target: patched-in core modules and static fixtures
-    // (several ColdFire objects, no dkm_ symbols) cannot be packed as .dkm.
-    const packable = new Set([...byId].filter(([, { manifest }]) => isUploadable(manifest)).map(([id]) => id));
-    for (const [, project] of projectFiles) {
-      const recs = project.metadata?.runtimeAcceptance ?? [];
-      for (const rec of recs) {
-        for (const id of rec.modules ?? []) packable.add(id);
-        for (const source of Object.values(rec.aliases ?? {})) packable.add(source);
-      }
-      // A project that depends on `<module>:pack` (the runtime's assembly tests) needs the target to exist:
-      // Nx skips a dependency on a missing target without a message.
-      for (const target of Object.values(project.targets ?? {})) {
-        for (const dep of target.dependsOn ?? []) {
-          // Nx accepts 'id:pack', { target: 'id:pack' } and { projects: 'id' | ['id'], target: 'pack' }.
-          const entry = typeof dep === 'string' ? { target: dep } : (dep ?? {});
-          const named = typeof entry.target === 'string' ? entry.target : '';
-          const owners = [].concat(entry.projects ?? []);
-          const m = /^(.+):pack$/.exec(named);
-          const ids = m ? [m[1]] : named === 'pack' ? owners : [];
-          // a pattern (`core/services/*`) names every module whose id matches: a new service needs no line in the project
-          for (const id of ids)
-            for (const have of byId.keys())
-              if (have === id || (id.includes('*') && matchesGlob(have, id))) packable.add(have);
-        }
-      }
-    }
+    const byId = manifestsById(ctx.workspaceRoot, files);
+    const { coreManifests, coreBuilds } = coreModules(byId);
+    const imageModules = imageModulesOf(ctx.workspaceRoot, byId);
+    const packable = packableModules(byId, projectFiles);
     const nodes = [...byId.values()].map(({ file: f, manifest: m, objects, doc }) => {
       const root = dirname(f);
       const project = {
@@ -148,11 +77,7 @@ export const createNodesV2 = [
       // every core module with a built object: the objects the device tests hold as outputs of `build-objects` (tracked-objects.mjs, category core)
       if (coreBuilds.has(m.id)) project.tags.push('core-objects');
       if (coreBuilds.has(m.id) && imageModules.has(m.id)) project.tags.push('acceptance-image');
-      const tests = globSync('tests/**/*.test.ts', { cwd: join(ctx.workspaceRoot, root) }).filter(
-        (t) =>
-          !t.endsWith('.manual.device.test.ts') &&
-          !testOwners.some(([pf]) => join(root, t).startsWith(dirname(pf) + '/')),
-      );
+      const tests = moduleTestFiles(ctx.workspaceRoot, root, testOwners);
       const hostTests = tests.filter(
         (t) =>
           !t.endsWith('.device.test.ts') &&
@@ -163,10 +88,8 @@ export const createNodesV2 = [
       // host tests that compile the module's C with `cc` (vitest.host/module-host-c.json): level integration, a 300 s hang guard
       const hostCTests = tests.filter((t) => t.endsWith('.hostc.test.ts'));
       const rigTests = tests.filter((t) => t.endsWith('.rig.test.ts'));
-      const deviceTests = tests.filter((t) => t.endsWith('.device.test.ts')).sort();
       const shipped = !isFixture(m);
       const targets = {};
-      const uploadable = isUploadable(m);
       const recs = records(join(ctx.workspaceRoot, root));
       const devices = packDevices(m);
       if (coreBuilds.has(m.id))
@@ -238,22 +161,6 @@ export const createNodesV2 = [
             cwd: '.',
           },
         };
-      checkRecordsCover(root, recs, deviceTests);
-      checkRecordPatchSets(root, recs);
-      checkModuleUnderTestCoverage(root, recs, modulesUnderTestOf(join(ctx.workspaceRoot, root)), byId, m.id);
-      if (shipped && deviceTests.length)
-        Object.assign(
-          targets,
-          deviceTargets('test-device', root, deviceTests, recs, null, importInputs, pythonInputs, uploadable, {
-            moduleId: m.id,
-            services: serviceLeaves(byId),
-            serviceIds: serviceIds(byId),
-            projectDevices: devices,
-            ownId: m.id,
-            moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
-            base: ctx.workspaceRoot,
-          }),
-        );
       // standalone Rust host tests of the module crate
       const rustTests = standaloneRustTests(ctx.workspaceRoot, root);
       if (rustTests) {
@@ -264,20 +171,6 @@ export const createNodesV2 = [
       const rig = moduleRigConformance(ctx.workspaceRoot, f, doc);
       if (rigTests.length) targets['test-dsp'] = rigTarget(root, rig?.soundInputs, m.id);
       if (rig) targets[DSP_CONFORMANCE] = rig.target;
-      if (uploadable) {
-        targets['test-conformance-all-modules'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
-        targets['test-conformance'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, false, {
-          patchSet: conformancePatchSet(doc, f),
-          services: serviceLeaves(byId),
-          serviceIds: serviceIds(byId),
-          shippedServices: [...serviceIds(byId)].filter((id) => !isFixture(byId.get(id).manifest)),
-        });
-        targets[`test-conformance--${primaryDevice(ctx.workspaceRoot)}`] = conformanceDeviceRun(
-          root,
-          targets['test-conformance'],
-          primaryDevice(ctx.workspaceRoot),
-        );
-      }
       if (Object.keys(targets).length) project.targets = targets;
       return [f, { projects: { [root]: project } }];
     });
@@ -299,7 +192,7 @@ export const createNodesV2 = [
       ]);
     // Every project that a build can list defines `buildSources` (not-build-inputs.mjs).
     for (const [f] of projectFiles) nodes.push([f, { projects: { [dirname(f)]: { ...buildSourcesInput } } }]);
-    testOnlyNodes(ctx.workspaceRoot, testOwners, byId, coreBuilds, importInputs, pythonInputs, nodes, imageModules);
-    return nodes;
+    // The device and conformance nodes of plugins/device-targets.mjs: one registration in nx.json (a new entry there would change the global hash of every task).
+    return [...nodes, ...deviceTargets[1](matched, _opts, ctx)];
   },
 ];

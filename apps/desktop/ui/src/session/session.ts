@@ -36,7 +36,9 @@ import { facts as factsOf, type Hold } from './session-state';
 import { createDeviceTarget } from './target/device';
 import type { CleanStopDeps } from './target/clean-stop';
 import { createEmulatorTarget } from './target/emulator';
+import type { CardModules } from './target/stale-modules';
 import type { NativeDeps } from './target/takeover';
+import { createStaleModulesNotice } from './stale-modules-notice';
 import { createSessionView, NOTICE } from './view';
 import type { NoticeAction, Notices } from '../notices';
 import { createWorkingCopy } from './working-copy';
@@ -79,6 +81,8 @@ export interface SessionDeps {
   runtime: CleanStopDeps;
   /** The native side, which a restart of the page leaves running: its boot, and the session to take over. */
   native: NativeDeps;
+  /** The card against the library, for the modules the runtime refused as stale: what the app's transfer backend gives (`target/stale-modules.ts`). */
+  cardModules: CardModules;
   /** What else holds the workspace's emulator and target (`holds.ts`): jobs, a target switch, a recording. */
   holds(): Hold[];
   /**
@@ -109,7 +113,7 @@ const leaveActionOf = (command: Command): LeaveAction =>
 export function createWorkspaceSession(deps: SessionDeps) {
   const { host, document, workspaces, firmware } = deps;
   const act = (
-    kind: 'locateFirmware' | 'useCurrentFirmware' | 'restoreRecovery' | 'discardRecovery',
+    kind: 'locateFirmware' | 'useCurrentFirmware' | 'restoreRecovery' | 'discardRecovery' | 'updateCardModules',
     label: string,
   ): NoticeAction => ({
     label,
@@ -161,6 +165,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
     firmware,
     runtime: deps.runtime,
     native: deps.native,
+    cardModules: deps.cardModules,
+    log: deps.logJob,
     app: () => ({ path: firmware.source()?.path, runtime: firmware.defaultRuntime(), dsp: firmware.defaultDsp() }),
     // the boot's end is an event of the session: the planner decides what, if anything, it writes
     booted: () => void submit({ kind: 'checkpoint' }),
@@ -266,6 +272,11 @@ export function createWorkspaceSession(deps: SessionDeps) {
   const ran = async (command: Command) => (await submit(command)).kind === 'done';
   const explain = (command: Command) => explainIn(read(true), command);
 
+  createStaleModulesNotice({
+    notices: deps.notices,
+    stale: () => emulator.facts().staleModules,
+    action: act('updateCardModules', 'Update Card Modules'),
+  });
   createAutosaver({ submit, document });
   const { warning } = createWorkspaceTarget({
     target: deps.target,

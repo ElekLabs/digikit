@@ -88,7 +88,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          every entry decoded); `store dump --record FILE` reads one settings record file (docs/design/digikit-store.md)
   build   [MODULE...] [--check] [--force] [--define NAME]... [--out DIR] [--status] [--paths] [--tree DIR]
                                          module sources -> objects: build/*.dko.json for a core/* module (committed), else the cache
-                                         out/cache/dko/<module id>/<src12>/<path> (ColdFire C, asm and Rust, and SHARC+ with Selache as a
+                                         out/cache/dko/v<N>/<module id>/<src12>/<path> (ColdFire C, asm and Rust, and SHARC+ with Selache as a
                                          library: all in this process). MODULE is a directory or a module id; none: every module.
                                          An object whose provenance sidecar (x.dko.prov.json) names the hash of its sources is not compiled
                                          (--force compiles it). --check writes nothing and fails on a stale object.
@@ -370,6 +370,8 @@ fn run(a: Args) -> Result<()> {
         "owners" => {
             patchkit::owners::run(rest)?;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        "objects" => patchkit::objstore::publish::run(&a.root, rest)?,
         "service-check" => patchkit::svccheck::run(rest)?,
         #[cfg(not(target_arch = "wasm32"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "install") => {

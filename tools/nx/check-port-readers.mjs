@@ -26,7 +26,7 @@ export const ALLOW = [
     why: 'Nx input globs and cache-key builders name port files as inputs of a task; they read none through the owners',
   },
   {
-    file: /^tools\/devtools\/emud_key\.py$/,
+    file: /^tools\/nx\/emud-key\.mjs$/,
     why: 'the daemon key names the port files as inputs; it reads none through the owners',
   },
   {
@@ -83,14 +83,9 @@ export const SITES = [
     why: 'the card path of a packed port file in a rig card, not a port folder',
   },
   {
-    file: /^(packages\/workbench-core\/tests\/target-store\.test\.ts|runtime\/core\/src\/rs\/src\/package\/loader\/discover\.rs)$/,
+    file: /^(packages\/workbench-core\/tests\/target-store\.test\.ts|runtime\/core\/src\/rs\/src\/package\/loader\/discover\/tests\.rs)$/,
     line: /ports\/notes\.txt/,
     why: 'a card file name in a fixture',
-  },
-  {
-    file: /^tests\/devtools\/test_emud_key\.py$/,
-    line: /ports/,
-    why: 'builds a scratch tree of port folders to prove the daemon key moves with them; it reads none',
   },
   {
     file: /^tools\/patchkit\/pk_services\.py$/,

@@ -21,14 +21,16 @@ const DEVICE_RUN = /^test-device--(?:.+--)?[a-z0-9]+$/;
 export const rigNeeds = (device, cells) => ({ patchExec: !cells.has(device) });
 
 // The `{ project, target }` tasks a dependsOn entry names (a string `project:target`, a bare `target` of the own project, or `{ target, projects }`).
-const tasksOf = (entry, own) => {
+const tasksOf = (entry, own, tags = new Map()) => {
   if (typeof entry === 'string') {
     const at = entry.indexOf(':');
     return [at < 0 ? { project: own, target: entry } : { project: entry.slice(0, at), target: entry.slice(at + 1) }];
   }
   if (!entry?.target || entry.dependencies) return [];
   const projects = Array.isArray(entry.projects) ? entry.projects : entry.projects ? [entry.projects] : [own];
-  return projects.map((project) => ({ project: project === 'self' ? own : project, target: entry.target }));
+  return projects
+    .flatMap((project) => (project.startsWith?.('tag:') ? (tags.get(project.slice('tag:'.length)) ?? []) : [project]))
+    .map((project) => ({ project: project === 'self' ? own : project, target: entry.target }));
 };
 
 /** The device runs under `ids` (`project:target`): a device run is itself, a no-op parent expands to its dependencies. `missing`
@@ -47,7 +49,7 @@ export const expandDeviceRuns = (ids, configs, missing = []) => {
     if (DEVICE_RUN.test(target) && config.options?.env?.DIGI_DEVICE) out.add(id);
     else if (config.executor === 'nx:noop' && depth < 3)
       for (const dep of config.dependsOn ?? [])
-        for (const t of tasksOf(dep, project)) visit(`${t.project}:${t.target}`, depth + 1, id);
+        for (const t of tasksOf(dep, project, configs.tags)) visit(`${t.project}:${t.target}`, depth + 1, id);
   };
   for (const id of ids) visit(id, 0);
   return [...out];
@@ -145,7 +147,12 @@ export const workspaceFacts = (root, projects = []) => ({
 });
 
 /** Config map from `loadProjects` rows (`{ name, config }`). */
-export const configsOf = (projects) => new Map(projects.map((p) => [p.name, p.config ?? {}]));
+// The tag of a project names it in a `projects: ['tag:x']` of a dependsOn entry (the Nx selector): the map carries `tags`, tag -> project names.
+export const configsOf = (projects) => {
+  const tags = new Map();
+  for (const p of projects) for (const t of p.tags ?? []) tags.set(t, [...(tags.get(t) ?? []), p.name]);
+  return Object.assign(new Map(projects.map((p) => [p.name, p.config ?? {}])), { tags });
+};
 
 /** Every device run in the graph. */
 export const allDeviceRuns = (configs) =>

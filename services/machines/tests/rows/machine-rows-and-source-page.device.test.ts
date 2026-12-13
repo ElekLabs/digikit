@@ -7,7 +7,7 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { dspBytes } from '@digi/regression/runtime/dsp-state.ts';
-import { pickSine, REDRAW, stableFrameHash, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { pickSine, stableFrameHash, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { decodeTables, dynType, selectDt2, trackType } from '@digi/regression/runtime/project-kit.ts';
 import { ENCODERS, expectLoaded, namedKnobs, tableSymbols, turnChangesOneWord } from './machines-kit.ts';
 
@@ -25,7 +25,7 @@ const DSP_TYPE_CACHE = portAnchorAddress('dt2', FIRMWARE.dt2, 'dsp.voice.value.t
 async function stockFrames(rt: Rt, expected?: string[]): Promise<string[]> {
   const frames: string[] = [];
   for (const key of ['SRC', 'SRC', 'FLTR', 'AMP']) {
-    await rt.ui.tap(key, { until: { ms: 300, why: REDRAW } });
+    await rt.ui.tap(key, { until: { drained: true } });
     // stableFrameHash already polls on state (equal frame over two reads) and its result is the compared value, so it stays
     frames.push(await stableFrameHash(rt));
     // with `expected` (the loaded boot): keep the screen of each page that differs from the stock one
@@ -84,7 +84,7 @@ describeOn('dt2', `DT2 ${FIRMWARE.dt2} machines.dks: the SRC page of a run-time 
     });
 
     // the SRC page: the Level knob edits one Sound word (Level starts at its maximum, so it is turned down)
-    await rt.ui.tap('SRC', { until: { ms: 300, why: REDRAW } });
+    await rt.ui.tap('SRC', { until: { drained: true } });
     const edit = await turnChangesOneWord(rt, ENCODERS[knobs[0]!.knob]!, -12);
     expect(edit.index, 'Level edits the Sound word of its mirror index').toBe((tables.params['Level'] as { mirror: number }).mirror);
     expect(edit.after, 'Level moved down').toBeLessThan(edit.before);

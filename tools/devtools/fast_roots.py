@@ -388,13 +388,17 @@ def patched_image_lines(device: str) -> str:
 
 
 def current_key(device: str, state: str = "first-boot") -> str:
-    from tools.devtools import emud_key
     from tools.emulator import coupled
 
     stock = ROOT / "firmware" / STOCK_SYX[device]
     if not stock.is_file():
         raise SystemExit(f"fast_roots: stock firmware {stock} is missing")
-    gen = emud_key.tree_files(coupled.generated(device))
+    gen_dir = coupled.generated(device)
+    if not gen_dir.is_dir():
+        raise SystemExit(f"fast_roots: generated core {gen_dir} is missing")
+    gen = {
+        p.relative_to(gen_dir).as_posix(): p for p in gen_dir.rglob("*") if p.is_file()
+    }
     return fixture_key(
         sha256_file(stock), tracked_files(), gen, state, patched_image_lines(device)
     )

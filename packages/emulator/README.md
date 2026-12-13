@@ -214,7 +214,7 @@ used within the last hour; it renames an entry to `.tmp-evict-*` before it remov
 than an hour. `DIGI_SHARC_CORE_STORE` moves the store (tests only).
 
 Key and build come from one description, `core_store.build_plan` (the argv and environment of the cargo call). The key follows the
-daemon key's scheme (`emud_key.key_of`): the content of the files in `CORE_SOURCE_GLOBS` (the three SHARC library
+daemon key's scheme (`keyOf` of `tools/nx/emud-key.mjs`): the content of the files in `CORE_SOURCE_GLOBS` (the three SHARC library
 crates, `Cargo.toml`, `rust-toolchain*`, and `.cargo`), every file in the gen dir, the toolchain and version, target,
 build flags and PGO profile. The pinned Cargo's `metadata --locked --offline` resolves the library manifest. If all
 reachable crates are already covered by the source key, only their checkout-independent resolution is hashed, not

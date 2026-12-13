@@ -91,6 +91,8 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     booted,
     runtime,
     native,
+    cardModules: { rows: vi.fn().mockResolvedValue([]), update: vi.fn() },
+    log: vi.fn(),
     app: () => ({ path: '/launched.syx', runtime: false, dsp: false }),
     coldNotice: vi.fn(),
     clearCapture,
@@ -394,6 +396,7 @@ test('detach closes the emulator, releases the card and clears what the card sho
     active: false,
     booting: false,
     native: { booting: false },
+    staleModules: { update: [], noSource: [] },
   });
 });
 

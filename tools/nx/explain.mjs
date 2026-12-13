@@ -72,6 +72,13 @@ export const fileFeeds = (reasons, projects) => {
 };
 
 /**
+ * The changed files the object-gated rule may drop. A device test file is never one: the objects it feeds say nothing about the assertions it holds.
+ * `isDocumentation(file)` marks a file that selects nothing at all.
+ */
+export const objectGateCandidates = (files, isDocumentation) =>
+  files.filter((f) => !f.endsWith('.dko.json') && !isDocumentation(f) && !f.endsWith('.device.test.ts'));
+
+/**
  * Splits the changed files by the object-gated rule: a file that feeds only committed objects, none of which differs from the base, selects
  * nothing. Pure. `feeds`: fileFeeds' result. `differs`: the changed files (a new or removed object counts).
  * Returns `{ unchanged: [{ file, objects }], kept }`.

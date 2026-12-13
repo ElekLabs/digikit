@@ -1,0 +1,50 @@
+// The modules of a card that the runtime refused because they were built for another runtime or ABI, and what the workbench can do about each.
+// The runtime is the judge: this reads only the load codes it reports (`E_CONTRACT`, `E_SVC_ABI`) and the card's rows; it holds no acceptance rule of its own.
+import { E_CONTRACT, E_SVC_ABI, type ModuleState } from '@digi/dk-session';
+import type { TransferRow } from './transfer-types.ts';
+
+/** The load codes of a module built for another runtime or ABI: a rebuild from the library can fix them (every other refusal needs another remedy). */
+export const STALE_CODES: readonly number[] = [E_CONTRACT, E_SVC_ABI];
+
+/** The module's load result says the runtime refused it as built for another runtime or ABI. */
+export const isStale = (state: Pick<ModuleState, 'result'>): boolean => STALE_CODES.includes(state.result);
+
+/** The stale modules of a boot: `update` the library ids that can be rebuilt and installed, `noSource` the card paths with no library entry to rebuild from. */
+export interface StaleModules {
+  update: string[];
+  noSource: string[];
+}
+
+export const NO_STALE_MODULES: StaleModules = { update: [], noSource: [] };
+
+/** LOADS keeps 27 characters of the file name at most. */
+const NAME_MAX = 27;
+
+const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+
+/** The card row whose file the LOADS `name` names (a name cut at 27 characters matches by its start). */
+const rowOf = (name: string, rows: readonly TransferRow[]) =>
+  rows.find((r) => {
+    if (r.on_card === 'no') return false;
+    const base = baseName(r.path);
+    return base === name || (name.length >= NAME_MAX && base.startsWith(name));
+  });
+
+/**
+ * The refused-as-stale modules of `loadStates`, sorted by what can be done: a card file that a library module built (`id`) is to be rebuilt and installed; a file with
+ * no library entry (a card-only file, or a name no row has) cannot be rebuilt here and is named by its card path.
+ */
+export function staleModules(loadStates: readonly ModuleState[], cardRows: readonly TransferRow[]): StaleModules {
+  const update: string[] = [];
+  const noSource: string[] = [];
+  for (const state of loadStates.filter(isStale)) {
+    const row = rowOf(state.name, cardRows);
+    if (row?.id) {
+      if (!update.includes(row.id)) update.push(row.id);
+    } else {
+      const path = row?.path ?? `modules/${state.name}`;
+      if (!noSource.includes(path)) noSource.push(path);
+    }
+  }
+  return { update, noSource };
+}

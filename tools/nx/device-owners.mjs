@@ -18,7 +18,9 @@
 //   5. A changed TypeScript file selects the device test files whose import closure holds it (a harness or test-support helper),
 //      unless more than FAN_OUT_LIMIT device test files import it: such a hub file (a dk-session, test-support or devices source) selects
 //      the basic device check and the device tests whose project names the file's owning project in `implicitDependencies`, and the gate
-//      prints it (`hubs`). A changed test file or a file in a record's `sources` selects that record.
+//      prints it (`hubs`). A change confined to the files of harness groups (`harnessGroups` in config/gate.json) takes precedence: the
+//      group's host contract and device check prove it and its files select no importer and are no hub. A changed test file or a file in a
+//      record's `sources` selects that record.
 //      A project.json edit is read as data (`projectJsonChange`): fields that cannot change what runs on the device (METADATA_FIELDS) are
 //      dropped from base and head; an edit that is equal after that selects nothing and is returned in `metadataOnly`; a changed record
 //      selects that record, any other difference (targets, unknown fields, a parse error) selects the whole project.
@@ -42,11 +44,42 @@ const GATE = JSON.parse(
 );
 export const FAN_OUT_LIMIT = GATE.fanOutLimit;
 
-// The files of the device harness (`harnessFiles` in config/gate.json, beside the hub limit): the session, the daemon client and the supervisor, the
-// watchdog and the verbs the host contract covers. A change confined to them is proved by the host contract of the harness and the reduced basic device check
-// (test-subset.mjs `selectedPairs`).
-const HARNESS_FILES = GATE.harnessFiles;
-export const isHarnessFile = (file) => HARNESS_FILES.some((g) => matchesGlob(file, g));
+// The harness groups (`harnessGroups` in config/gate.json): `{ name, files, contract, deviceCheck }`. A shared test helper that a host contract drives (the session and the daemon
+// client, the FX and project panel helpers, the transfer CLI wrapper) is proved by that contract (a host test, selected by Nx `affected` through its own inputs) and by the
+// group's device check, a target of `gate-device-check-basic` with two to four device runs of the primary device; a change confined to them selects none of their importers (test-subset.mjs `selectedPairs`).
+export const HARNESS_GROUPS = GATE.harnessGroups;
+/** The name of the harness group that holds `file`, or undefined. */
+export const harnessGroupOf = (file, groups = HARNESS_GROUPS) =>
+  groups.find((g) => g.files.some((pattern) => matchesGlob(file, pattern)))?.name;
+
+/**
+ * Who imports a group file, and whether the group's check can stand for them: the one owner of the rule that makes a change to a group file group-only.
+ * `importersOf(file)`: the modules that import `file`, transitively and through barrels (ts-imports.mjs `importersIndex`). A test file (`*.test.ts`) is no importer here:
+ * a host test is selected by Nx `affected` through its own inputs, a device test is what the group's device check stands for. Every other importer must be
+ *   - a file of the same group, or matched by `consumers` of the group (helpers the group's check accepts to prove, declared in config/gate.json); or
+ *   - a file of a group named in `dependents` of the group: that group's contract and device check join (`joins`); or
+ *   - nothing of the above, a `leak`: the change falls back to today's rules (the importers' device tests, the basic device check).
+ * A group with `api: true` is a shared API proved by its contract (the session, the daemon client): its importers are not looked at.
+ * Returns `{ group, joins, leaks, undeclared }`: `undeclared` are the importers in another group that `dependents` does not name (the static check fails on them; selection joins them anyway).
+ */
+export const groupImporters = (file, importersOf, groups = HARNESS_GROUPS) => {
+  const own = harnessGroupOf(file, groups);
+  const group = groups.find((g) => g.name === own);
+  const result = { group: own, joins: [], leaks: [], undeclared: [] };
+  if (!group || group.api) return result;
+  for (const importer of importersOf(file)) {
+    if (/\.test\.[cm]?tsx?$/.test(importer)) continue;
+    const theirs = harnessGroupOf(importer, groups);
+    if (theirs === own) continue;
+    if ((group.consumers ?? []).some((pattern) => matchesGlob(importer, pattern))) continue;
+    if (!theirs) result.leaks.push(importer);
+    else {
+      if (!result.joins.includes(theirs)) result.joins.push(theirs);
+      if (!(group.dependents ?? []).includes(theirs)) result.undeclared.push(importer);
+    }
+  }
+  return result;
+};
 
 export const stemOf = (file) =>
   file
@@ -179,6 +212,9 @@ export const ownershipSelection = (
     deviceSets,
     projectJsonOf,
     serviceClass,
+    importersOf,
+    allChanged = changed,
+    groups = HARNESS_GROUPS,
   },
 ) => {
   const byName = new Map(projects.map((p) => [p.name, p]));
@@ -250,7 +286,22 @@ export const ownershipSelection = (
     if (isProduct(file, owner.root)) touch(owner.name, file);
   }
   // A changed TypeScript source imported by more than FAN_OUT_LIMIT device test files is a hub: basicCheck and the tests naming its owner.
-  const tsAll = changed.filter((f) => f.endsWith('.ts') && !f.endsWith('.device.test.ts'));
+  // A change confined to harness group files (documents ride along) takes precedence: its files are no hub and select no importer, the group's contract and device check prove them.
+  // The change is group-only (the one predicate: test-subset.mjs reads it too) when every changed file, governed by an area or not, is a closed group file or a document:
+  // a group file none of whose importers leaves its group (`groupImporters`). A leaking group file keeps today's rules, and so does the rest of the change.
+  const harnessFiles = changed.filter((f) => harnessGroupOf(f, groups));
+  const reach = new Map(
+    allChanged
+      .filter((f) => harnessGroupOf(f, groups))
+      .map((f) => [f, groupImporters(f, importersOf ?? (() => []), groups)]),
+  );
+  const groupOnly =
+    reach.size > 0 && allChanged.every((f) => (reach.has(f) && !reach.get(f).leaks.length) || f.endsWith('.md'));
+  const groupNames = groupOnly ? [...new Set([...reach].flatMap(([, r]) => [r.group, ...r.joins]))] : [];
+  const groupLeaks = [...reach].filter(([, r]) => r.leaks.length).map(([file, r]) => ({ file, leaks: r.leaks }));
+  const tsAll = changed.filter(
+    (f) => f.endsWith('.ts') && !f.endsWith('.device.test.ts') && !(groupOnly && harnessGroupOf(f, groups)),
+  );
   const hubs = [];
   const hubFiles = new Set();
   if (closureOf && tsAll.length) {
@@ -269,7 +320,6 @@ export const ownershipSelection = (
       hubFiles.add(file);
     }
   }
-  const harnessFiles = changed.filter(isHarnessFile);
   const tsChanged = tsAll.filter((f) => !hubFiles.has(f));
   const covered = new Set();
   const tests = [];
@@ -355,6 +405,7 @@ export const ownershipSelection = (
     entries.filter(({ file }) => !covered.has(file)).map(({ file }) => ({ file, project })),
   );
   hubs.forEach((h) => covered.add(h.file));
+  if (groupOnly) harnessFiles.forEach((f) => covered.add(f));
   const hubNotes = hubs.map(
     (h) =>
       `${h.file}: imported by ${h.count} device test files (limit ${FAN_OUT_LIMIT}), a hub: selects the basic device check and the ${tests.filter((t) => t.changed.includes(h.file)).length} device test files of the projects naming ${h.project ?? 'no project'}`,
@@ -373,6 +424,9 @@ export const ownershipSelection = (
     hubs,
     hubNotes,
     harnessFiles,
+    groupOnly,
+    groupNames,
+    groupLeaks,
     serviceNotes: [...serviceNotes.values()],
     breaking,
   };

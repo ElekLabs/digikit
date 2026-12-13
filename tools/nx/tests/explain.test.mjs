@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { fileFeeds, objectGated, reachedTasks, readExplain, reasonFiles } from '../explain.mjs';
+import { fileFeeds, objectGateCandidates, objectGated, reachedTasks, readExplain, reasonFiles } from '../explain.mjs';
 
 const OBJ = 'runtime/core/build/runtime.dko.json';
 const SRC = 'runtime/core/src/a.rs';
@@ -41,6 +41,13 @@ describe('object-gated selection', () => {
     expect(objectGated([SRC], only, new Set())).toEqual({ unchanged: [{ file: SRC, objects: [OBJ] }], kept: [] });
     expect(objectGated([SRC], only, new Set([OBJ]))).toEqual({ unchanged: [], kept: [SRC] });
     expect(objectGated([SRC], feeds, new Set())).toEqual({ unchanged: [], kept: [SRC] });
+  });
+});
+
+describe('object-gate candidates', () => {
+  it('leaves a changed device test file out, so it always selects itself, and keeps the other sources', () => {
+    const files = ['services/x/tests/device/a.device.test.ts', 'services/x/src/lib.rs', 'm/o.dko.json', 'docs/a.md'];
+    expect(objectGateCandidates(files, (f) => f.startsWith('docs/'))).toEqual(['services/x/src/lib.rs']);
   });
 });
 
