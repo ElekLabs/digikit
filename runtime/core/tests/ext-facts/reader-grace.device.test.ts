@@ -11,7 +11,7 @@ import { deviceIds, repoRoot, word } from '@digi/test-support';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
-import { armTrace, readTrace, type TraceHit } from './pc-trace.ts';
+import { armTrace, readTrace, type TraceHit } from '@digi/regression/runtime/pc-trace.ts';
 
 /**
  * O2 (docs/plans/extensibility.md section 14): the grace in UI passes for a platform table that a task below the UI task reads.

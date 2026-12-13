@@ -1,6 +1,5 @@
-// Test names and locations (docs/TESTING.md "Test names and locations"). Three rules, each counted against
-// tools/nx/test-names.baseline.json; the check fails on ANY difference (a rise, a new entry, or a fall that the author did not
-// commit as a smaller baseline). `node tools/nx/test-names.mjs --write` rewrites the baseline; `--report` lists the violations.
+// Test names and locations (docs/TESTING.md "Test names and locations"). Three rules; the check fails on ANY violation
+// (no baseline). `node tools/nx/test-names.mjs --report` lists them.
 //
 //   suffix     a test file `<behaviour>.<level>.test.<ext>` whose level is outside LEVELS (none, integration, wasm, hostc, rig,
 //              device, manual.device, and page: a unit test on a DOM).
@@ -12,14 +11,13 @@
 //              change trigger is another owner's code, so it belongs in that owner's tests/.
 // Only tracked files are read (`git ls-files`).
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDevices } from '../../packages/devices/src/node.ts';
 import { literalPatterns } from './device-literals.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const BASELINE = join(root, 'tools/nx/test-names.baseline.json');
 
 /** The levels a test file name may end in (before `.test.<ext>`); a name with no level suffix is a unit test. */
 export const LEVELS = new Set(['integration', 'wasm', 'hostc', 'rig', 'device', 'manual.device', 'page']);
@@ -87,18 +85,7 @@ export function scan(files, readJson, devicePathRe) {
   return out;
 }
 
-export function compare(found, baseline) {
-  const diffs = [];
-  for (const rule of Object.keys(found)) {
-    const was = baseline[rule] ?? {};
-    for (const p of Object.keys(found[rule])) if (!(p in was)) diffs.push({ rule, path: p, grew: true });
-    for (const p of Object.keys(was)) if (!(p in found[rule])) diffs.push({ rule, path: p, grew: false });
-  }
-  return diffs;
-}
-
 function main() {
-  const args = new Set(process.argv.slice(2));
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 })
     .toString()
     .split('\0')
@@ -111,31 +98,15 @@ function main() {
     }
   };
   const found = scan(files, readJson, literalPatterns(loadDevices()).path);
-  const sorted = Object.fromEntries(
-    Object.entries(found).map(([r, m]) => [
-      r,
-      Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1))),
-    ]),
-  );
+  const sorted = Object.entries(found).flatMap(([rule, m]) => Object.keys(m).map((path) => ({ rule, path })));
   console.log(
     `test-names: ${Object.entries(found)
       .map(([r, m]) => `${r} ${Object.keys(m).length}`)
       .join(', ')}`,
   );
-  if (args.has('--write')) {
-    writeFileSync(BASELINE, JSON.stringify(sorted, null, 2) + '\n');
-    console.log('test-names: baseline written');
-    return;
-  }
-  if (args.has('--report'))
-    for (const [r, m] of Object.entries(sorted)) for (const p of Object.keys(m)) console.log(`  ${r}: ${p}`);
-  const diffs = compare(found, JSON.parse(readFileSync(BASELINE, 'utf8')));
-  if (diffs.length > 0) {
-    console.error('test-names: the violations differ from tools/nx/test-names.baseline.json:');
-    for (const d of diffs) console.error(`  ${d.rule}: ${d.path} (${d.grew ? 'new' : 'fixed'})`);
-    console.error(
-      'See docs/TESTING.md "Test names and locations". A fixed entry: commit the smaller baseline (`node tools/nx/test-names.mjs --write`).',
-    );
+  if (sorted.length > 0) {
+    for (const d of sorted.sort((x, y) => (x.path < y.path ? -1 : 1))) console.error(`  ${d.rule}: ${d.path}`);
+    console.error('test-names: violations. See docs/TESTING.md "Test names and locations".');
     process.exit(1);
   }
 }

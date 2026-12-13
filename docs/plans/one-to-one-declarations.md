@@ -445,6 +445,30 @@ select broadly after steps 1 to 3.
     results going to the known-red list and an owner. Today the full tier runs only when Em asks.
 - **Order:** 8a with 7b. 8b after step 4's contract suites, and after the runtime's contract tests cover module calls and boot effects.
 
+### Step 9. Per-target coverage: absence fails the build (decided by Em, 2026-12-13; about 1.5-2 days; high confidence)
+
+- **Problem.** On Em's real Syntakt three shot gaps passed silently, each a silent degradation:
+  - shot's extra pages were dropped: `devices/syntakt.toml` has `page_rows = 0`, and the machines service keeps native pages only on
+    devices with page rows (services/machines/README.md:71);
+  - the SMP turn never reached our code: `ports/fw/page.toml` declares the page key and turn hook rules for dt2 and dn2 only;
+  - the SMP glyph is cropped in the Syntakt knob cell.
+- **Principle.** Device files and ports state only what exists. Absence is the declaration: no "unsupported" entries, no new TOML
+  schema, and no zero meaning "none" (values like `page_rows = 0` are removed).
+- **Check.** It runs per (module, target device) whenever a module is checked or built for that device (`module:check` and
+  `module:pack --device X`). It resolves the module's SDK calls and `[uses]` to the device keys, port anchors and hooks they need on that
+  device. Anything missing is a hard error naming the device, the call and the missing key or anchor. Other devices are unaffected.
+  Targets default to every device (machines register everywhere); there is no new target field.
+- **Runtime agrees.** An SDK call that cannot be honoured on the running device returns an error and logs an event. It never accepts and
+  drops (for example `dk_machine_add_page`).
+- **Glyphs.** `glyphs:check` measures each glyph against each device's knob cell from the existing screen data; a glyph that does not
+  fit is an error.
+- **Consequence.** The check lands together with the fixes that make shot build for st (turn hook, glyph fit), or with shot guarding its
+  page call for st in its own C code until Syntakt page support exists.
+- **Tests.** A module's flow tests are `everyDevice` records. Emulator-versus-hardware gaps are listed per device, so tests that depend
+  on them are marked as needing a hardware check. Examples: stock sample upload at boot, the 0xBEEF window fill, no peer cache model.
+- **Effort and payoff.** About 1.5-2 days: resolution in `module:check`, the runtime refusals, glyph fit, and removing the
+  zero-means-none values. Payoff: these gaps fail at pack or lint time instead of on hardware. Confidence: high.
+
 ## 6. Order, dependencies and expected effect
 
 ```text
@@ -517,3 +541,5 @@ In-flight interactions:
     unattended runs on Em's machine (Em, 2026-12-12).
 14. The 7b calls, the FX and runtime assertion audits, the test names and locations convention, and coverage are decided as listed under
     step 7 (Em, 2026-12-12).
+15. Step 9, per-target coverage: absence fails the build, the runtime refuses what it cannot honour, and glyphs are checked against
+    each device's knob cell (Em, 2026-12-13).
