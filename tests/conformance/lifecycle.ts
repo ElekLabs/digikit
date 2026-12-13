@@ -9,7 +9,7 @@ import { RUNTIME_FAILURES } from './assert-load.ts';
 import type { RuntimeModule } from './manifests.ts';
 
 /** The phases of a module's life after the load that the machine and fx contract suites share: a live job, the capacity pools it moves, and the health after a note. The surface
- * (what the module registers, which knob it writes) stays in `services/<surface>/tests/contract/case.ts`. */
+ * (what the module registers, which knob it writes) stays in `services/<surface>/tests/lifecycle/case.ts`. */
 
 const NOTE_CHANNEL = 1;
 const NOTE = 57;

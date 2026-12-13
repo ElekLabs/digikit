@@ -1,7 +1,7 @@
 {
   "name": "regression-host",
   "dir": "tests/regression",
-  "include": "host/**/*.test.ts",
+  "include": "{host/**/*.test.ts,runtime/**/*.contract.test.ts}",
   "exclude": [
     "host/card-cache.test.ts",
     "host/card-disk.test.ts",

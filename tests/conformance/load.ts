@@ -11,8 +11,8 @@ import { loadRuntimeModules, scanRuntimeModules as scanManifests, supportsDevice
 
 import { expectModuleLoad, expectSeededCard } from './assert-load.ts';
 import { loadCard } from './load-card.ts';
-import { expectFxCase } from '../../services/fx/tests/contract/case.ts';
-import { expectMachineCase } from '../../services/machines/tests/contract/case.ts';
+import { expectFxCase } from '../../services/fx/tests/lifecycle/case.ts';
+import { expectMachineCase } from '../../services/machines/tests/lifecycle/case.ts';
 
 export { expectModuleLoad } from './assert-load.ts';
 export type { RuntimeModule } from './manifests.ts';
@@ -38,7 +38,7 @@ export function conformanceSuite(device: Device): void {
     return;
   }
   for (const module of modules) {
-    // A machine or effect runs its surface's per-module case (load, parameter write, unload: services/<surface>/tests/contract/case.ts); the fixture suites own the rest of the lifecycle (reload).
+    // A machine or effect runs its surface's per-module case (load, parameter write, unload: services/<surface>/tests/lifecycle/case.ts); the fixture suites own the rest of the lifecycle (reload).
     // Tools and LFO shape packs have no surface case: the load alone.
     const surfaceCase = module.type === 'machine' ? expectMachineCase : module.type === 'fx' ? expectFxCase : undefined;
     const surface = surfaceCase ? `${module.type} module` : 'module file';

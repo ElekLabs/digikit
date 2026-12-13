@@ -31,7 +31,7 @@
     "dt2",
     "runtime",
     "emulator",
-    "../emulator-contract",
+    "../emulator-daemon",
     "host",
     "scenarios",
     "../conformance",

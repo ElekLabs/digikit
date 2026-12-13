@@ -2,7 +2,7 @@
 // fake panel and a stepped clock. The reasons and the view-change wait are plain data. The real screens are left to the basic device check (the file is a hub, docs/TESTING.md "Hub files").
 import { expect, test } from 'vitest';
 import type { Clock } from '@digi/dk-session';
-import { pickSine, stableFrameHash, type Rt } from '../runtime/panel-waits.ts';
+import { pickSine, stableFrameHash, type Rt } from './panel-waits.ts';
 
 /** A clock that moves 100 ms on every pause and counts the readings. */
 const steppedClock = (): Clock => {

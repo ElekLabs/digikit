@@ -16,7 +16,7 @@
         "packages/test-support/src/rig/waits.ts",
         "packages/test-support/src/rig/wait-api.ts"
       ],
-      "contract": "packages/test-support/tests/harness-contract.test.ts",
+      "contract": "packages/test-support/tests/harness.contract.test.ts",
       "deviceCheck": "harness-device-check"
     },
     {
@@ -24,17 +24,17 @@
       "files": [
         "tests/regression/runtime/fx-track-ui.ts"
       ],
-      "contract": "tests/regression/host/fx-track-ui.test.ts",
+      "contract": "tests/regression/runtime/fx-track-ui.contract.test.ts",
       "deviceCheck": "fx-track-ui-device-check",
       "dependents": [
         "fx-pages-ui"
       ],
       "consumers": [
-        "services/fx/tests/contract/case.ts",
+        "services/fx/tests/lifecycle/case.ts",
         "services/fx/tests/pages/effect-pages-suite.ts",
         "services/fx/tests/send/track-send-support.ts",
         "services/lfo/tests/shapes/lfo-rig.ts",
-        "services/machines/tests/contract/case.ts",
+        "services/machines/tests/lifecycle/case.ts",
         "services/machines/tests/rows/machines-kit.ts",
         "tests/conformance/load.ts",
         "tests/regression/runtime/fx-kit-ui.ts"
@@ -45,10 +45,10 @@
       "files": [
         "tests/regression/runtime/fx-pages-ui.ts"
       ],
-      "contract": "tests/regression/host/fx-pages-ui.test.ts",
+      "contract": "tests/regression/runtime/fx-pages-ui.contract.test.ts",
       "deviceCheck": "fx-pages-ui-device-check",
       "consumers": [
-        "services/fx/tests/contract/case.ts",
+        "services/fx/tests/lifecycle/case.ts",
         "services/fx/tests/pages/effect-pages-suite.ts",
         "services/fx/tests/send/track-send-support.ts",
         "tests/conformance/load.ts",
@@ -60,7 +60,7 @@
       "files": [
         "tests/regression/runtime/project-menus.ts"
       ],
-      "contract": "tests/regression/host/project-menus.test.ts",
+      "contract": "tests/regression/runtime/project-menus.contract.test.ts",
       "deviceCheck": "project-menus-device-check",
       "consumers": [
         "tests/regression/runtime/memaudit-kit.ts",
@@ -73,7 +73,7 @@
       "files": [
         "tests/regression/runtime/transfer-cli.ts"
       ],
-      "contract": "tests/regression/host/transfer-cli.test.ts",
+      "contract": "tests/regression/runtime/transfer-cli.contract.test.ts",
       "deviceCheck": "transfer-cli-device-check"
     }
   ]

@@ -10,9 +10,9 @@ time (the stock project may run files in parallel, `REGRESSION_JOBS`, set by the
 | --- | --- | --- |
 | `dt2/` | `stock` | Stock DT2 1.17 UI and transport goldens, zero DSP |
 | `scenarios/` | `fx-dn2`, `fx-dt2` | Stock FX oracles (see [scenarios/README.md](scenarios/README.md)) |
-| `../emulator-contract/` | `emulator-contract-tests` | The controller contract suite with `emulator/checkpoint-resume`: boot and restore, input injection, events, the card mirror (one file per guarantee; [TESTING.md](../../docs/TESTING.md), "contract") |
+| `../emulator-daemon/` | `emulator-daemon-tests` | The emulator daemon's device tests with `emulator/checkpoint-resume`: boot and restore, input injection, events, the card mirror (one file per guarantee; [TESTING.md](../../docs/TESTING.md), "Test files") |
 | `emulator/` | `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | Emulator checks that belong to no module: checkpoint resume, stock-firmware reply record, SHARC instruction semantics (one folder and `project.json` each) |
-| `runtime/` | none | Helpers only (daemon, card, UI and module-install kits) |
+| `runtime/` | none | Helpers (daemon, card, UI and module-install kits) and the `*.contract.test.ts` beside each (project `regression-host`) |
 | `host/` | none (root `regression-host`) | Mocked helper tests, no daemon or firmware |
 
 Device tests for a module live in its `tests/` directory as `*.device.test.ts` (patched runtime on DT2 1.17

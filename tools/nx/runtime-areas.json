@@ -61,8 +61,8 @@
       ],
       "tests": [
         "core/runtime-capacity-tests:*",
-        "machines-contract-tests:*",
-        "fx-contract-tests:*"
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*"
       ]
     },
     "dsp": {
@@ -74,8 +74,8 @@
         "runtime/core/build/package.dko.json"
       ],
       "tests": [
-        "machines-contract-tests:*",
-        "fx-contract-tests:*"
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*"
       ],
       "dependents": [
         "core/services/machines-rows-tests:*",
@@ -110,8 +110,8 @@
       "tests": [
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
-        "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*",
         "core/services/project-tests:project.device.test.ts",
         "core/services/shortcuts-tests:*",
         "core/services/sequencer-tests:*"
@@ -147,8 +147,8 @@
         "runtime/core/src/rs/src/memory/**"
       ],
       "tests": [
-        "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*",
         "core/runtime-boot-tests:*"
       ]
     },
@@ -347,8 +347,8 @@
         "core/services/machines-rows-tests:*",
         "core/services/machines-voice-tests:*",
         "core/services/machines-roundtrip-tests:*",
-        "machines-contract-tests:*",
-        "fx-contract-tests:*"
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*"
       ]
     },
     "platform-expansion": {
@@ -395,8 +395,8 @@
         "runtime/platform/dyndsp/**"
       ],
       "tests": [
-        "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*",
         "core/services/fx-pages-tests:signed-knob.device.test.ts",
         "core/services/fx-pages-tests:kit-persistence.device.test.ts",
         "core/runtime-diag-tests:load-table-names.device.test.ts",
@@ -408,8 +408,8 @@
         "runtime/platform/dsp-link/**"
       ],
       "tests": [
-        "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*",
         "core/fx:tests/patched-dsp-startup.device.test.ts",
         "core/runtime-capacity-tests:capacity.device.test.ts"
       ],

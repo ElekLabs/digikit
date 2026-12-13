@@ -13,8 +13,8 @@ import {
   savePanelProject,
   saveProjectAs,
   sweepMachineList,
-} from '../runtime/project-menus.ts';
-import { panelRig } from './panel-rig.ts';
+} from './project-menus.ts';
+import { panelRig } from '../host/panel-rig.ts';
 
 let rig: Awaited<ReturnType<typeof panelRig>> | undefined;
 afterEach(async () => {

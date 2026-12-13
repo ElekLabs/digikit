@@ -5,7 +5,7 @@ export const include = {
   stock: ['dt2/**/*.test.ts'],
   runtime: [
     'emulator/**/*.test.ts',
-    '../emulator-contract/**/*.device.test.ts',
+    '../emulator-daemon/**/*.device.test.ts',
     '../../{modules,runtime,services}/**/tests/**/*.device.test.ts',
     '../fixtures/modules/**/tests/**/*.device.test.ts',
   ],

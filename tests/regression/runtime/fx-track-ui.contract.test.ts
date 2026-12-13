@@ -14,10 +14,10 @@ import {
   setAmount,
   soundImage,
   soundWordAddress,
-} from '../runtime/fx-track-ui.ts';
-import { panelKey, panelTurn } from '../runtime/panel-ops.ts';
-import type { FxProfile } from '../runtime/fx-session.ts';
-import { panelRig } from './panel-rig.ts';
+} from './fx-track-ui.ts';
+import { panelKey, panelTurn } from './panel-ops.ts';
+import type { FxProfile } from './fx-session.ts';
+import { panelRig } from '../host/panel-rig.ts';
 
 test('Sound halfwords preserve both bytes at odd and cross-word addresses', async () => {
   const memory = new Map([

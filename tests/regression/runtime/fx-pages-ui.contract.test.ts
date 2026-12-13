@@ -4,9 +4,9 @@
 // (docs/TESTING.md "Helper contracts").
 import { afterEach, expect, test } from 'vitest';
 import { encoder } from '@digi/test-support';
-import { bits, changed, cstring, effectPage, knobFloat, mainPage, openPages, pageKit } from '../runtime/fx-pages-ui.ts';
-import type { FxProfile } from '../runtime/fx-session.ts';
-import { panelRig } from './panel-rig.ts';
+import { bits, changed, cstring, effectPage, knobFloat, mainPage, openPages, pageKit } from './fx-pages-ui.ts';
+import type { FxProfile } from './fx-session.ts';
+import { panelRig } from '../host/panel-rig.ts';
 
 // The kit at 0x2000 (the word at 0x1000 points to it); its halfword array starts at +0x200, and knob 0 of row 0 is array index 4 (the high halfword of the word at 0x2208).
 const profile = {

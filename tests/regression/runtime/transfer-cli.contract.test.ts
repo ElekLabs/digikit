@@ -12,7 +12,7 @@ vi.mock('node:fs', async (original) => ({
     writeFileSync: fake.write,
   },
 }));
-import { cliInstall, transferCommand } from '../runtime/transfer-cli.ts';
+import { cliInstall, transferCommand } from './transfer-cli.ts';
 
 const session = {
   runDir: '/run/own-daemon',
