@@ -103,7 +103,7 @@ def inputs(device: str, environ: Mapping[str, str] | None = None) -> Inputs:
     profdata = Path(profile) if profile else None
     if profdata:
         flags["rustflags"] = native_pgo.profile_use_flags(
-            f"<profdata sha256 {_sha256(profdata)}>", resolve=False
+            f"<profdata sha256 {native_pgo.sha256_file(profdata)}>", resolve=False
         )
     else:
         flags["rustflags"] = "plain"
@@ -115,12 +115,6 @@ def inputs(device: str, environ: Mapping[str, str] | None = None) -> Inputs:
         files=files,
         profdata=profdata,
     )
-
-
-def _sha256(path: Path) -> str:
-    import hashlib
-
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def key(device: str) -> str:

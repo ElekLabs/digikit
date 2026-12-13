@@ -69,6 +69,9 @@ export const SOURCE_GLOBS = [
 // The scripts that decide how the build runs (generated core, profile, flags, plain build).
 export const RECIPE_FILES = [
   'tools/nx/emud-key.mjs',
+  // the file filter and the toolchain pin this key reads (config/test-source-patterns.json is in SOURCE_GLOBS)
+  'tools/nx/test-source.mjs',
+  'tools/nx/rust-env.mjs',
   'tools/devtools/daemon_key.py',
   'tools/devtools/verify_build.py',
   'tools/devtools/stablebin.py',
@@ -84,7 +87,12 @@ const MANIFEST = 'packages/emulator/control/Cargo.toml';
 const FEATURES = 'sharc,play';
 const NODSP_FEATURES = 'cf-profile';
 const BIN = 'digi-emud';
-const TRIPLE = 'aarch64-apple-darwin'; // digi_env.TRIPLE
+// The target triple of the daemon builds: tools/emulator/digi_env.py TRIPLE is the one owner (the daemon key takes it from there through the launcher).
+export const tripleOf = (root = ROOT) => {
+  const m = /^TRIPLE\s*=\s*"([^"]+)"/m.exec(readFileSync(join(root, 'tools/emulator/digi_env.py'), 'utf8'));
+  if (!m) throw new Error('emud-key: no TRIPLE in tools/emulator/digi_env.py');
+  return m[1];
+};
 const CONTROL = 'packages/emulator/control/';
 const ENGINE_CRATE = 'digi-engine';
 // The test key leaves out the patchkit sources: a test result follows the patched image bytes (dist/bytes/images.sha256).
@@ -520,18 +528,20 @@ export const engineFiles = (names, root = ROOT, features = FEATURES) => {
 };
 
 /** The key of the no-DSP daemon (Nx `digi-control:daemon-nodsp`) from the dependency file of its build; throws when the engine build read control files. */
+export const nodspFlags = (root = ROOT) => ({
+  manifest: MANIFEST,
+  features: NODSP_FEATURES,
+  triple: tripleOf(root),
+  profile: 'release',
+  locked: '1',
+  bin: BIN,
+  toolchain: TOOLCHAIN,
+  variant: 'nodsp',
+});
+
 export const nodspKey = (depfile, targetDir, root = ROOT) => {
   const names = repoFilesOfDepfile(readFileSync(depfile, 'utf8'), root, targetDir);
-  const flags = {
-    manifest: MANIFEST,
-    features: NODSP_FEATURES,
-    triple: TRIPLE,
-    profile: 'release',
-    locked: '1',
-    bin: BIN,
-    toolchain: TOOLCHAIN,
-    variant: 'nodsp',
-  };
+  const flags = nodspFlags(root);
   const base = { gen: {}, profdata: null, rustc: run(['rustup', 'run', TOOLCHAIN, 'rustc', '-vV'], root), flags };
   const bad = engineAudit(repoFilesOfDepfile(readFileSync(engineDepfile(targetDir), 'utf8'), root, targetDir));
   if (bad.length)

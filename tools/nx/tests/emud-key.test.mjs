@@ -1,5 +1,6 @@
 // The cache key of the daemon and of the core library: the hashes of a fixed input set are the store keys of built binaries, so a change of the record
 // format is a rekey of every cached daemon and core (key stability), and the audit must still catch a file or a crate the key leaves out.
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,8 +10,12 @@ import {
   crateListProblemsOf,
   engineAudit,
   guestKeyOf,
+  isNotBuildInput,
   keyOf,
+  nodspFlags,
   parseDepfile,
+  repoFiles,
+  tripleOf,
   SOURCE_GLOBS,
 } from '../emud-key.mjs';
 
@@ -167,5 +172,44 @@ describe('crate list', () => {
     expect(
       crateListProblemsOf(['packages/emulator/engine'], ['packages/unused/**', 'packages/emulator/**'], root),
     ).toEqual(['packages/unused: named by SOURCE_GLOBS, but the daemon does not link it']);
+  });
+});
+
+describe('file filter', () => {
+  it('leaves out Markdown, project files, provenance and the unit-test sources below a project root', () => {
+    for (const n of [
+      'docs/a.md',
+      'packages/x/project.json',
+      'services/s/surface.toml',
+      'modules/m/a.dko.prov.json',
+      'packages/x/src/store/tests.rs',
+      'packages/x/tests/it.rs',
+    ])
+      expect(isNotBuildInput(n), n).toBe(true);
+    // the top-level tests/ holds fixtures that builds read
+    for (const n of ['packages/x/src/lib.rs', 'tests/scenarios/a.json', 'tools/nx/emud-key.mjs'])
+      expect(isNotBuildInput(n), n).toBe(false);
+  });
+
+  it('lists the tracked and the untracked files that match, but no ignored file, directory or filtered file', () => {
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), 'emud-repo-'));
+    const git = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: dir });
+    git('init', '-q');
+    write(join(dir, '.gitignore'), 'ignored.rs\n');
+    for (const n of ['b.rs', 'a.rs', 'README.md', 'packages/x/tests/t.rs', 'ignored.rs', 'other.txt'])
+      write(join(dir, n), '1');
+    git('add', 'b.rs', 'README.md', 'packages/x/tests/t.rs');
+    git('commit', '-qm', 'x');
+    write(join(dir, 'c.rs'), '1');
+    expect(repoFiles(dir, ['*.rs', '*.md', 'packages/**'])).toEqual(['a.rs', 'b.rs', 'c.rs']);
+  });
+});
+
+describe('no-DSP key', () => {
+  it('takes the target triple from the one owner (digi_env.py), with the no-DSP variant and features', () => {
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), 'emud-triple-'));
+    write(join(dir, 'tools/emulator/digi_env.py'), 'X = 1\nTRIPLE = "riscv64-unknown"\n');
+    expect(tripleOf(dir)).toBe('riscv64-unknown');
+    expect(nodspFlags(dir)).toMatchObject({ triple: 'riscv64-unknown', variant: 'nodsp', features: 'cf-profile' });
   });
 });
