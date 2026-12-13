@@ -402,7 +402,7 @@ const SWEEP_REASON = {
   card: 'card and plusdrive checks run as Python modules: no case list',
   'fast-roots': 'fast_roots check: no case list',
   'dt2-tone': 'dt2_sample_check: no case list',
-  device: 'gate-device-smoke: a fixed selection of device test files (the cases are in the runtime project)',
+  device: 'gate-device-check-basic: a fixed selection of device test files (the cases are in the runtime project)',
   fx: 'listed through Vitest project fx-dn2',
   'fx-no-aot': 'same scenario files as fx without AOT: no case list of its own',
   'tier-quick': 'tier sweep of the fx scenarios: no case list',

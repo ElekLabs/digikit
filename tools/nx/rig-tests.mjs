@@ -15,7 +15,7 @@ import { sourceIncludeInputs } from './pack-inputs.mjs';
 
 export const RIG_KIT_ROOT = 'packages/sharc-rig-kit';
 export const DSP_CONFORMANCE = 'test-dsp-conformance';
-export const DSP_CONFORMANCE_ALL = 'test-dsp-conformance-all';
+export const DSP_CONFORMANCE_ALL_MODULES = 'test-dsp-conformance-all-modules';
 // A rig runs the SHARC DSP: only the profiles of devices with one are its inputs.
 const sharcProfiles = profileFilesOf(sharcShorts()).map((glob) => `{workspaceRoot}/${glob}`);
 const PINS = 'tools/patchkit/toolchain/pins.toml';

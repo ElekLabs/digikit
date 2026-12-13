@@ -1,4 +1,4 @@
-// The selection report (`gate-history.mjs --selection`): minutes of device halves by the rule that selected them, with the headline numbers
+// The selection report (`gate-history.mjs --selection`): minutes of device runs by the rule that selected them, with the headline numbers
 // of docs/plans/test-selection-by-reads.md section 3. The selection comes from selection.json of each gate run dir
 // (tools/nx/selection-record.mjs); the times from the run's nx-profile.json and slots-trace.json (trace-rows.mjs). A run dir without
 // selection.json is "unrecorded". Reports, never gate failures.
@@ -11,30 +11,30 @@ import { readLanes } from './lanes.mjs';
 import { readProfile, readSlots, taskRows } from './trace-rows.mjs';
 
 const LEAF = new RegExp(`^test-device(?:-full)?--(?:.+--)?(?:${DEVICES.join('|')})$`);
-const isHalf = (target) => LEAF.test(target);
-const halfKey = (key) => isHalf(key.slice(key.indexOf(':') + 1));
+const isDeviceRun = (target) => LEAF.test(target);
+const deviceRunKey = (key) => isDeviceRun(key.slice(key.indexOf(':') + 1));
 const minutes = (ms) => ms / 60000;
 
 /** The stamp of a gate run dir (`2026-12-04T17-09-12-683Z[-device]`) as epoch ms; NaN for another name. */
 export const stampMs = (name) => Date.parse(name.replace(/^(.*T\d\d)-(\d\d)-(\d\d)-(\d+Z).*$/, '$1:$2:$3.$4'));
 
 /**
- * Device-half minutes by selection rule. `entries`: `[{ record, rows }]`, one per gate run dir: `record` is its selection.json (or null) and `rows` its
- * taskRows. A run without a record is `unrecorded`; a run of scope `affected` or `all` has no per-half list, so its halves count under that scope; in an
- * owned run a half missing from the record counts as `unlisted`. Returns `[{ rule, halves, taskMin, waitMin, runMin }]`, most task-minutes first.
+ * Device run minutes by selection rule. `entries`: `[{ record, rows }]`, one per gate run dir: `record` is its selection.json (or null) and `rows` its
+ * taskRows. A run without a record is `unrecorded`; a run of scope `affected` or `all` has no per-device run list, so its device runs count under that scope; in an
+ * owned run a device run missing from the record counts as `unlisted`. Returns `[{ rule, deviceRuns, taskMin, waitMin, runMin }]`, most task-minutes first.
  */
 export const minutesByRule = (entries) => {
   const by = new Map();
   for (const { record, rows } of entries) {
-    const ruleOfHalf = new Map((record?.halves ?? []).map((h) => [h.id, h.rule]));
-    for (const row of rows.filter((r) => halfKey(r.key))) {
+    const ruleOfDeviceRun = new Map((record?.deviceRuns ?? []).map((h) => [h.id, h.rule]));
+    for (const row of rows.filter((r) => deviceRunKey(r.key))) {
       const rule = !record
         ? 'unrecorded'
         : record.scope === 'owned'
-          ? (ruleOfHalf.get(row.key) ?? 'unlisted')
+          ? (ruleOfDeviceRun.get(row.key) ?? 'unlisted')
           : record.scope;
-      const at = by.get(rule) ?? { rule, halves: 0, taskMin: 0, waitMin: 0, runMin: 0 };
-      at.halves += 1;
+      const at = by.get(rule) ?? { rule, deviceRuns: 0, taskMin: 0, waitMin: 0, runMin: 0 };
+      at.deviceRuns += 1;
       at.taskMin += row.total / 60;
       at.waitMin += row.wait / 60;
       at.runMin += row.run / 60;
@@ -46,13 +46,13 @@ export const minutesByRule = (entries) => {
 
 /**
  * The section 3 headline numbers from Nx task runs. `executed` and `replays`: runs with Nx statuses success/failure and cache hits (database.mjs).
- * Returns the device task-minutes and their share of all executed task-minutes, the device-half cache-hit rate and the failed halves by
- * count: `{ deviceMin, allMin, share, hits, executedHalves, hitRate, failers: [{ id, n }] }`.
+ * Returns the device task-minutes and their share of all executed task-minutes, the device run cache-hit rate and the failed device runs by
+ * count: `{ deviceMin, allMin, share, hits, executedDeviceRuns, hitRate, failers: [{ id, n }] }`.
  */
 export const headline = (executed, replays, top = 10) => {
-  const half = (run) => isHalf(run.target);
-  const device = executed.filter(half);
-  const hits = replays.filter(half).length;
+  const deviceRun = (run) => isDeviceRun(run.target);
+  const device = executed.filter(deviceRun);
+  const hits = replays.filter(deviceRun).length;
   const failed = new Map();
   for (const run of device.filter((r) => r.code !== 0)) failed.set(run.id, (failed.get(run.id) ?? 0) + 1);
   const allMin = minutes(executed.reduce((t, r) => t + r.ms, 0));
@@ -62,7 +62,7 @@ export const headline = (executed, replays, top = 10) => {
     allMin,
     share: allMin ? deviceMin / allMin : 0,
     hits,
-    executedHalves: device.length,
+    executedDeviceRuns: device.length,
     hitRate: hits + device.length ? hits / (hits + device.length) : 0,
     failers: [...failed]
       .map(([id, n]) => ({ id, n }))
@@ -122,20 +122,20 @@ export const renderSelection = ({ since, rules, head, errors, dirs, recorded, la
     `selection report since ${new Date(since).toISOString().slice(0, 10)}`,
     `headline (Nx task history, ${lanes} worktrees)`,
     `  device task-minutes ${head.deviceMin.toFixed(0)} of ${head.allMin.toFixed(0)} (${(head.share * 100).toFixed(0)}%)`,
-    `  device-half cache-hit rate ${(head.hitRate * 100).toFixed(1)}% (${head.hits} replays, ${head.executedHalves} executions)`,
-    `  top repeat failers (failed device-half executions)`,
+    `  device run cache-hit rate ${(head.hitRate * 100).toFixed(1)}% (${head.hits} replays, ${head.executedDeviceRuns} executions)`,
+    `  top repeat failers (failed device run executions)`,
   ];
   for (const f of head.failers) {
     const text = errors.get(f.id);
     lines.push(`    ${String(f.n).padStart(4)}  ${f.id}${text ? `  last: ${text.split('\n')[0].slice(0, 100)}` : ''}`);
   }
   lines.push(
-    `minutes of device halves by selection rule (${dirs} gate run dirs, ${recorded} with selection.json)`,
-    '  rule          halves  task-min  slot-wait  run-min',
+    `minutes of device runs by selection rule (${dirs} gate run dirs, ${recorded} with selection.json)`,
+    '  rule          device runs  task-min  slot-wait  run-min',
   );
   for (const r of rules)
     lines.push(
-      `  ${r.rule.padEnd(12)}  ${String(r.halves).padStart(6)}  ${fixed(r.taskMin, 8)}  ${fixed(r.waitMin, 9)}  ${fixed(r.runMin, 7)}`,
+      `  ${r.rule.padEnd(12)}  ${String(r.deviceRuns).padStart(6)}  ${fixed(r.taskMin, 8)}  ${fixed(r.waitMin, 9)}  ${fixed(r.runMin, 7)}`,
     );
   return lines.join('\n');
 };

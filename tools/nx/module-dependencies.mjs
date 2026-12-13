@@ -41,7 +41,7 @@ export const createDependencies = (_opts, ctx) => {
         }));
       // Implicit edges: the fixture and content modules that the acceptance records name, the conformance suite and nested projects.
       // A device target needs no edge to the daemon, patchkit or the devices: it depends on their build tasks (tools/nx/device-tests.mjs) and its
-      // key hashes their inputs, and the gate selects device halves by ownership (tools/nx/device-owners.mjs), not by Nx affected.
+      // key hashes their inputs, and the gate selects device runs by ownership (tools/nx/device-owners.mjs), not by Nx affected.
       // A rig target (test-dsp, test-dsp-conformance) runs through `nx affected` and reads the patchkit binary, the dsp fingerprint and
       // devices/cycle-factors.json, so it keeps those two edges.
       const hasRigTargets = !!(p.targets?.['test-dsp'] || p.targets?.['test-dsp-conformance']);

@@ -1,5 +1,5 @@
 {
-  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test beyond the smoke set). A file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'; '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
+  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test beyond the basic device check). A file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'; '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
   "scope": [
     "runtime/core/**",
     "runtime/platform/**"
@@ -355,7 +355,7 @@
         "runtime/platform/health/**"
       ],
       "tests": [],
-      "note": "No device test names this module; the smoke set and the full tier cover it."
+      "note": "No device test names this module; the basic device check and the full tier cover it."
     },
     "platform-card-guard": {
       "globs": [
@@ -370,7 +370,7 @@
         "runtime/platform/peer-image/**"
       ],
       "tests": [],
-      "note": "Used only by the third device (the one the smoke set does not boot), which has no acceptance cell: no device test can boot this module, so a change here is proven by the host tests only; the smoke set cannot cover it."
+      "note": "Used only by the third device (the one the basic device check does not boot), which has no acceptance cell: no device test can boot this module, so a change here is proven by the host tests only; the basic device check cannot cover it."
     },
     "platform-sample-pool": {
       "globs": [
@@ -379,7 +379,7 @@
       "tests": [
         "core/services/samples-tests:*"
       ],
-      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
+      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and the basic device check [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
     },
     "platform-dyndsp": {
       "globs": [
@@ -404,7 +404,7 @@
         "core/fx:tests/patched-dsp-startup.device.test.ts",
         "core/runtime-capacity-tests:capacity.device.test.ts"
       ],
-      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
+      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and the basic device check [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
     },
     "platform-ui": {
       "globs": [

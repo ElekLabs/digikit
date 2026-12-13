@@ -77,9 +77,9 @@ export const TIERS = {
   full: {
     targets: [
       ...MERGE_TARGETS.filter((target) => !['test-conformance', 'test-dsp-conformance', 'stock'].includes(target)),
-      'test-conformance-all',
-      'test-dsp-conformance-all',
-      'stock-all',
+      'test-conformance-all-modules',
+      'test-dsp-conformance-all-modules',
+      'stock-all-modules',
       'test-device-full',
       'tier-sweep',
       'dt2-tier-sweep',
@@ -376,7 +376,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (tier && !tier.runMany && tier.targets?.includes('lint'))
     if (explain) console.log(`gate: nx ${WORKSPACE_LINT.join(' ')} (always, whatever is affected)`);
     else commands.unshift(WORKSPACE_LINT); // first: it is the quickest and fails before the long tasks
-  // The device tests the changed files select by ownership and the fixed smoke set: test-subset.mjs plans the run (it runs it itself, with the
+  // The device tests the changed files select by ownership and the basic device check: test-subset.mjs plans the run (it runs it itself, with the
   // remote cache and the compact output); the plan alone with --explain. Each command has its own trace dir and summary.
   const ownedCommand = deviceByOwnership(tier, allAffected)
     ? [
@@ -442,7 +442,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       env.NX_PROFILE = relative(process.cwd(), `${traceDir}/nx-profile.json`);
       env.DIGI_TRACE_DIR = traceDir;
       say(`gate: trace dir ${traceDir}`);
-      // A run with no ownership selection (the full tier, or Nx affected over every device target) records only its scope; the report reads its halves from Nx.
+      // A run with no ownership selection (the full tier, or Nx affected over every device target) records only its scope; the report reads its device runs from Nx.
       if (!isArea && !deviceByOwnership(tier, allAffected) && tier.targets.some((t) => t.startsWith('test-device')))
         try {
           writeSelection(

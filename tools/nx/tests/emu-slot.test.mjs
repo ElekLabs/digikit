@@ -322,9 +322,9 @@ describe('selectAdmission', () => {
 });
 
 describe('measured charge', () => {
-  it('charges the declared cores without a record, else the largest recorded p90 rounded up, within [half the declared, declared]', () => {
+  it('charges the declared cores without a record, else the largest recorded p90 rounded up, within [device run the declared, declared]', () => {
     expect(chargeCores(6, [])).toBe(6);
-    expect(chargeCores(6, [1])).toBe(3); // the floor: half the declared charge
+    expect(chargeCores(6, [1])).toBe(3); // the floor: device run the declared charge
     expect(chargeCores(6, [4.1, 1, 2])).toBe(5); // the max of the last runs, rounded up
     expect(chargeCores(2, [5])).toBe(2); // never above the declared charge
     expect(chargeCores(1, [0.2])).toBe(1);

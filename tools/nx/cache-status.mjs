@@ -1,5 +1,5 @@
 // The cache status of a gate selection (`test-subset --why`, `gate --explain`): per selected task, whether its task hash on HEAD is in the
-// local Nx cache or the shared remote cache (a hit: Nx replays it, so a catch-up after a main merge is the same gate command rerun), and
+// local Nx cache or the shared remote cache (a hit: Nx replays it, so a rerun after main moved is the same gate command rerun), and
 // the tasks that would rerun. Decision logic only; the hashes come from task-hash.mjs, the remote lookup from cache-probe.mjs.
 
 import { readFileSync } from 'node:fs';

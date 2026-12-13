@@ -12,9 +12,9 @@
 // and listed in a `#` header line of the plan file. Nothing here runs a test: the gate runs with --explain, and `nx affected --explain=FILE`
 // gives the full task list that the gate prints only in part. A plan file `<sha>.txt` has one sorted line per selected unit:
 //   task PROJECT:TARGET                 Nx tasks the affected step selects (the tier targets)
-//   device PROJECT FILE: TARGET         a device test half the ownership selection selects
-//   gate-device-smoke: ...              the fixed smoke set line
-//   slice PROJECT:TARGET                a half of the rolling slice (rolling-slice.mjs)
+//   device PROJECT FILE: TARGET         a device test device run the ownership selection selects
+//   gate-device-check-basic: ...              the basic device check line
+//   rotating PROJECT:TARGET               a device run of the rotating extra runs (rotating-runs.mjs)
 //   test:subset: ...                    the selection and skipped lines of the ownership step
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -53,9 +53,9 @@ export const planLines = (gateOutput, affectedTasks) => {
         lines.add(`device ${device[1]} ${device[2]}: ${target}`);
       continue;
     }
-    const slice = /^ {4}slice (\S+)$/.exec(raw);
-    if (slice) lines.add(`slice ${slice[1]}`);
-    if (/^ {2}gate-device-smoke: /.test(raw)) lines.add(raw.trim());
+    const rotating = /^ {4}rotating (\S+)$/.exec(raw);
+    if (rotating) lines.add(`rotating ${rotating[1]}`);
+    if (/^ {2}gate-device-check-basic: /.test(raw)) lines.add(raw.trim());
     else if (/^test:subset: (\d+ device test files selected|skipped|\d+ coupled)/.test(raw))
       lines.add(
         raw
@@ -276,7 +276,7 @@ const main = async (argv) => {
       writeFileSync(join(out, `${short}.txt`), `${[...header, ...lines].join('\n')}\n`);
       const tasks = lines.filter((l) => l.startsWith('task ')).length;
       const devices = lines.filter((l) => l.startsWith('device ')).length;
-      results[i] = `${short}: ${tasks} tasks, ${devices} device halves, ${Math.round((Date.now() - started) / 1000)}s`;
+      results[i] = `${short}: ${tasks} tasks, ${devices} device runs, ${Math.round((Date.now() - started) / 1000)}s`;
     }
   };
   await Promise.all(Array.from({ length: Math.min(jobs, list.length) }, worker));

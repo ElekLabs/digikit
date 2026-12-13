@@ -6,7 +6,7 @@
 // device-test-keys.mjs, and the shape of device, conformance and test-only targets in device-tests.mjs.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob } from 'node:path';
-import { read, records, packDevices, isUploadable, isFixture, subjectsOf } from './module-manifests.mjs';
+import { read, records, packDevices, isUploadable, isFixture, modulesUnderTestOf } from './module-manifests.mjs';
 import {
   buildObjectsTarget,
   packTarget,
@@ -20,7 +20,7 @@ import {
   deviceTargets,
   checkRecordsCover,
   checkRecordPatchSets,
-  checkSubjectCoverage,
+  checkModuleUnderTestCoverage,
   conformanceTarget,
   testOnlyNodes,
 } from './device-tests.mjs';
@@ -34,7 +34,7 @@ import {
   fxWriteConformance,
   moduleRigConformance,
   DSP_CONFORMANCE,
-  DSP_CONFORMANCE_ALL,
+  DSP_CONFORMANCE_ALL_MODULES,
   RIG_KIT_ROOT,
   rigTarget,
 } from './rig-tests.mjs';
@@ -238,7 +238,7 @@ export const createNodesV2 = [
         };
       checkRecordsCover(root, recs, deviceTests);
       checkRecordPatchSets(root, recs);
-      checkSubjectCoverage(root, recs, subjectsOf(join(ctx.workspaceRoot, root)), byId, m.id);
+      checkModuleUnderTestCoverage(root, recs, modulesUnderTestOf(join(ctx.workspaceRoot, root)), byId, m.id);
       if (shipped && deviceTests.length)
         Object.assign(
           targets,
@@ -263,7 +263,7 @@ export const createNodesV2 = [
       if (rigTests.length) targets['test-dsp'] = rigTarget(root, rig?.soundInputs, m.id);
       if (rig) targets[DSP_CONFORMANCE] = rig.target;
       if (uploadable) {
-        targets['test-conformance-all'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
+        targets['test-conformance-all-modules'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
         targets['test-conformance'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, false, {
           patchSet: conformancePatchSet(doc, f),
           services: serviceLeaves(byId),
@@ -282,7 +282,7 @@ export const createNodesV2 = [
           projects: {
             [RIG_KIT_ROOT]: {
               targets: {
-                [DSP_CONFORMANCE_ALL]: allRigConformance(),
+                [DSP_CONFORMANCE_ALL_MODULES]: allRigConformance(),
                 [DSP_CONFORMANCE]: fxWriteConformance(),
                 [DSP_FINGERPRINT]: dspFingerprint(),
               },

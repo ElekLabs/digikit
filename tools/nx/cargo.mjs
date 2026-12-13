@@ -295,7 +295,7 @@ const GATE = {
         RUST_PIN,
         '{workspaceRoot}/tools/devtools/emud_key.py',
       ],
-      // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of
+      // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP device runs (device-test-keys.mjs, instead of
       // daemon-test-<device>.key): the guest key.
       outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {

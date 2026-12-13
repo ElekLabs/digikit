@@ -91,7 +91,7 @@ try {
 }
 mkdirSync(join(root, 'dist/bytes'), { recursive: true });
 writeFileSync(join(root, 'dist/bytes/images.sha256'), `${lines.join('\n')}\n`);
-// One file per device with a cell: the key of a device half hashes only its own device (device-test-keys.mjs).
+// One file per device with a cell: the key of a device run hashes only its own device (device-test-keys.mjs).
 for (const name of readdirSync(join(root, 'dist/bytes')))
   if (/^images-.*\.sha256$/.test(name)) rmSync(join(root, 'dist/bytes', name));
 for (const dev of devices) {

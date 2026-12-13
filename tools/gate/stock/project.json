@@ -111,7 +111,7 @@
         "cwd": "."
       }
     },
-    "stock-all": {
+    "stock-all-modules": {
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,

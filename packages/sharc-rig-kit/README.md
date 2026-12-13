@@ -14,7 +14,7 @@ use the existing harness resolution/overrides; only resolution holds a shared be
 before the target. The target does not run the broad gate. Its bounded source inputs are conservative affected-selection inputs, not a cache-closure or
 fine-routing claim. This does not replace automatic gate routing.
 `module:check` runs the conformance suite on the SHARC-only rig (reports in `dist/conformance-rig` of the worktree) ("The Vitest kit") and writes `dsp_cost_*` with `patchkit uses set`.
-`pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all` runs it for every module.
+`pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all-modules` runs it for every module.
 
 Machine rules (`packages/sharc-rig-kit/src/spec.ts`, `cases.ts`, `checks.ts`), checked in every block of every case:
 
@@ -34,7 +34,7 @@ The merge gate gives every manifest exercised by the machine or FX suite its own
 sources and includes, generated gallery, shared rig-kit source, and the adapter and suite for
 the module kind. `pnpm nx:pilot run-many -t test-dsp-conformance` runs these cached targets
 and checks the shared FX write-set harness once in the kit project. The kit's explicit
-`test-dsp-conformance-all` target and the full gate run the aggregate suite.
+`test-dsp-conformance-all-modules` target and the full gate run the aggregate suite.
 
 The rig targets do not key on the patchkit binary. `@digi/sharc-rig-kit:dsp-fingerprint` (cached; `node packages/sharc-rig-kit/src/dsp-fingerprint.ts`)
 assembles and links every module's DSP sources the way the kit does (`buildMachine`, `buildFx`) and writes `dist/dsp-fingerprint/<module>.json`
@@ -58,7 +58,7 @@ The machine and effect conformance on the rig (about 45 s for all 30 specs with 
 ```sh
 pnpm nx:pilot run-many -t test-dsp-conformance                    # cached contract checks for all modules
 pnpm nx:pilot run digikit/pluck:test-dsp-conformance               # fixed machine cases on both devices
-pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all     # uncached, accepts selectors and report overrides
+pnpm nx:pilot run @digi/sharc-rig-kit:test-dsp-conformance-all-modules     # uncached, accepts selectors and report overrides
 DIGI_CONFORM_MODULES=fadedlimes/analog DIGI_CONFORM_DEVICE=dt2 DIGI_JOBS=4 DIGI_CONFORM_REPORTS=/tmp/reports \
   pnpm exec vitest run --config vitest.host.config.ts --project sharc-rig-conformance conformance/machine.test.ts
 ```

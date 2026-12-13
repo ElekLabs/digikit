@@ -14,11 +14,11 @@ import {
   invocations,
   taskListProblems,
   prebuildPairs,
-  withSmokeHalves,
-  reachedSmokeHalves,
+  withBasicDeviceRuns,
+  reachedBasicDeviceRuns,
   reachedTests,
   selectedPairs,
-  sliceJoins,
+  rotatingJoins,
 } from '../test-subset.mjs';
 import { reasonFiles } from '../explain.mjs';
 
@@ -110,7 +110,7 @@ describe('users of a changed generated port file', () => {
 const project = (name, root, files) => ({
   name,
   root,
-  subjects: [],
+  modulesUnderTest: [],
   targets: files.map((f) => `test-device--${f}--${DEV}`),
   metadata: { runtimeAcceptance: [{ files: files.map((f) => `${f}.device.test.ts`) }] },
 });
@@ -132,13 +132,13 @@ describe('port bindings and device files', () => {
     expect(got.devices).toEqual([]);
   });
 
-  it('keeps every half of the device for a wide change of a port file', () => {
+  it('keeps every device run of the device for a wide change of a port file', () => {
     const got = select([`ports/${DEV}-1.0.toml`], { users: [], wide: true });
     expect(got.tests).toEqual([]);
     expect(got.devices).toEqual([DEV]);
   });
 
-  it('keeps every half of the device for a hand-edited device file', () => {
+  it('keeps every device run of the device for a hand-edited device file', () => {
     const got = select([`devices/${DEV}.toml`], undefined);
     expect(got.devices).toEqual([DEV]);
   });
@@ -154,11 +154,11 @@ describe('a record reached by a change', () => {
     );
   });
 
-  it('selects the full-tier halves of an edited full-tier-only record, and skips it for a change of its subject', () => {
+  it('selects the full-tier device runs of an edited full-tier-only record, and skips it for a change of its module under test', () => {
     const full = {
       ...project('full', 'tests/full', ['full']),
       targets: ['test-device-full', `test-device-full--${DEV}`],
-      subjects: ['tests/other'],
+      modulesUnderTest: ['tests/other'],
     };
     const file = 'tests/full/full.device.test.ts';
     const got = ownershipSelection([full], { changed: [file] });
@@ -170,7 +170,7 @@ describe('a record reached by a change', () => {
     const two = {
       name: 'two',
       root: 'tests/two',
-      subjects: [],
+      modulesUnderTest: [],
       targets: [`test-device--a--${DEV}`, `test-device-full--b--${DEV}`],
       metadata: { runtimeAcceptance: [{ files: ['a.device.test.ts', 'b.device.test.ts'] }] },
     };
@@ -180,7 +180,7 @@ describe('a record reached by a change', () => {
     const b = ['b.device.test.ts', [`test-device-full--b--${DEV}`]];
     expect(only(['tests/two/a.device.test.ts'])).toEqual([a]);
     expect(only(['tests/two/b.device.test.ts'])).toEqual([a, b]);
-    // a helper only a imports selects the record, but not b's halves
+    // a helper only a imports selects the record, but not b's device runs
     const closureOf = (_root, f) => (f === 'a.device.test.ts' ? ['tests/two/helper.ts'] : []);
     expect(only(['tests/two/helper.ts'], { closureOf })).toEqual([a]);
   });
@@ -393,9 +393,9 @@ describe('committed objects during a gate run', () => {
 describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', () => {
   const many = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
   const hubProjects = [
-    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), subjects: [] },
-    { ...project('named', 'tests/named', ['named']), subjects: ['pkg/driver'] },
-    { name: 'pkg/driver', root: 'packages/driver', subjects: [], targets: [], metadata: {} },
+    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), modulesUnderTest: [] },
+    { ...project('named', 'tests/named', ['named']), modulesUnderTest: ['pkg/driver'] },
+    { name: 'pkg/driver', root: 'packages/driver', modulesUnderTest: [], targets: [], metadata: {} },
   ];
   // Every test of `suite` imports packages/driver/src/a.ts; only `named` and the first suite test import b.ts.
   const closureOf = (root, file) => [
@@ -411,7 +411,7 @@ describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', ()
       ['packages/driver/src/a.ts', FAN_OUT_LIMIT + 2, 'pkg/driver'],
     ]);
     expect(got.hubNotes[0]).toMatch(
-      /a\.ts: imported by 27 device test files \(limit 25\), a hub: selects the smoke set/,
+      /a\.ts: imported by 27 device test files \(limit 25\), a hub: selects the basic device check/,
     );
   });
 
@@ -423,8 +423,8 @@ describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', ()
 
   it('treats a file imported by exactly the limit as no hub', () => {
     const edge = [
-      { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT)), subjects: [] },
-      { name: 'pkg/driver', root: 'packages/driver', subjects: [], targets: [], metadata: {} },
+      { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT)), modulesUnderTest: [] },
+      { name: 'pkg/driver', root: 'packages/driver', modulesUnderTest: [], targets: [], metadata: {} },
     ];
     const got = ownershipSelection(edge, {
       changed: ['packages/driver/src/a.ts'],
@@ -437,7 +437,7 @@ describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', ()
   it('makes a test-support or dk-session file a hub', () => {
     const support = [
       ...hubProjects,
-      { name: 'test-support', root: 'packages/test-support', subjects: [], targets: [], metadata: {} },
+      { name: 'test-support', root: 'packages/test-support', modulesUnderTest: [], targets: [], metadata: {} },
     ];
     for (const file of ['packages/test-support/src/session.ts', 'packages/dk-session/src/waits.ts']) {
       const got = ownershipSelection(support, { changed: [file], closureOf: () => [file] });
@@ -446,21 +446,21 @@ describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', ()
   });
 });
 
-describe('driver subjects of a record', () => {
+describe('driver modules under test of a record', () => {
   const BULK = 'packages/dk-session/src/bulk.ts';
   const SELECT = 'packages/dk-session/src/bulk-select.ts';
   const many = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
   const declarer = project('declarer', 'tests/declarer', ['usb']);
   declarer.metadata.runtimeAcceptance[0].driverSubjects = [BULK];
   const hubProjects = [
-    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), subjects: [] },
+    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), modulesUnderTest: [] },
     declarer,
-    { name: 'dk-session', root: 'packages/dk-session', subjects: [], targets: [], metadata: {} },
+    { name: 'dk-session', root: 'packages/dk-session', modulesUnderTest: [], targets: [], metadata: {} },
   ];
   // every test reaches both files through a barrel: both are hubs
   const sel = (changed) => ownershipSelection(hubProjects, { changed, closureOf: () => [BULK, SELECT] });
 
-  it('selects the record of a declared subject although the file is a hub', () => {
+  it('selects the record of a declared module under test although the file is a hub', () => {
     const got = sel([BULK]);
     expect(got.hubs.map((h) => h.file)).toEqual([BULK]);
     expect(got.tests.map((t) => t.project)).toEqual(['declarer']);
@@ -500,13 +500,13 @@ describe('prebuildPairs', () => {
   });
 });
 
-describe('withSmokeHalves', () => {
-  it('replaces the smoke aggregate by its halves, once each', () => {
+describe('withBasicDeviceRuns', () => {
+  it('replaces the basic device check aggregate by its device runs, once each', () => {
     const pairs = [
       { project: 'a', target: 'test-device--x--d1' },
-      { project: 'gate-device-smoke', target: 'device' },
+      { project: 'gate-device-check-basic', target: 'device' },
     ];
-    expect(withSmokeHalves(pairs, ['a:test-device--x--d1', 'b:test-device--x--d1'])).toEqual([
+    expect(withBasicDeviceRuns(pairs, ['a:test-device--x--d1', 'b:test-device--x--d1'])).toEqual([
       { project: 'a', target: 'test-device--x--d1' },
       { project: 'b', target: 'test-device--x--d1' },
     ]);
@@ -514,7 +514,7 @@ describe('withSmokeHalves', () => {
 });
 
 describe('what affected reaches', () => {
-  it('counts the selected files that have a half affected reaches, not the ones Nx finds unchanged', () => {
+  it('counts the selected files that have a device run affected reaches, not the ones Nx finds unchanged', () => {
     const tests = [
       { project: 'a', targets: ['test-device--x--d1'] },
       { project: 'b', targets: ['test-device--y--d1'] },
@@ -522,15 +522,15 @@ describe('what affected reaches', () => {
     expect(reachedTests(tests, new Set(['a:test-device--x--d1']))).toEqual([tests[0]]);
   });
 
-  it('keeps the smoke halves affected reaches, in the order of the set', () => {
+  it('keeps the basic device check device runs affected reaches, in the order of the set', () => {
     const projects = [
       {
-        name: 'gate-device-smoke',
+        name: 'gate-device-check-basic',
         targets: ['device'],
         targetDeps: { device: [{ projects: ['a', 'b'], target: 'test-device--x--d1' }] },
       },
     ];
-    expect(reachedSmokeHalves(projects, new Set(['b:test-device--x--d1']))).toEqual(['b:test-device--x--d1']);
+    expect(reachedBasicDeviceRuns(projects, new Set(['b:test-device--x--d1']))).toEqual(['b:test-device--x--d1']);
   });
 });
 
@@ -545,7 +545,7 @@ describe('invocations of a device selection', () => {
   ];
   const pair = (project, target) => ({ project, target });
 
-  it('puts per-file halves of several projects in one call', () => {
+  it('puts per-file device runs of several projects in one call', () => {
     const pairs = [
       pair('core/runtime-machines-tests', 'test-device--equiv--dn2'),
       pair('core/services/fx-tests', 'test-device--fx-pages--dn2'),
@@ -617,11 +617,11 @@ describe('taskListProblems on the real graph shape', () => {
   });
 });
 
-describe('smoke for an edit of device patch sets', () => {
-  const half = 'a:test-device--x--d1';
+describe('basic device check for an edit of device patch sets', () => {
+  const deviceRun = 'a:test-device--x--d1';
   const projects = [
     {
-      name: 'gate-device-smoke',
+      name: 'gate-device-check-basic',
       targets: ['device'],
       targetDeps: { device: [{ projects: ['a'], target: 'test-device--x--d1' }] },
     },
@@ -632,34 +632,34 @@ describe('smoke for an edit of device patch sets', () => {
       {
         tests: [],
         deviceFiles: [],
-        reached: new Set([half]),
+        reached: new Set([deviceRun]),
         changed: ['devices/d1.toml', ...reasonFiles(new Map(Object.entries(reasons)))],
         inputs: reasonFiles(new Map(Object.entries(reasons))),
         deviceSetFiles: ['devices/d1.toml'],
         deviceSets: {},
       },
       { base: 'origin/main', gate: true },
-    ).smoke.length;
+    ).basicCheck.length;
 
   it('decides by the sets alone when nothing else changed', () => {
-    expect(decide({ [half]: [{ kind: 'input-file', file: 'devices/d1.toml', pattern: 'devices/**' }] })).toBe(0);
+    expect(decide({ [deviceRun]: [{ kind: 'input-file', file: 'devices/d1.toml', pattern: 'devices/**' }] })).toBe(0);
   });
 
   it('lets Nx decide when a lockfile or a project.json changed with it', () => {
-    expect(decide({ [half]: [{ kind: 'moved-ecosystem', file: 'pnpm-lock.yaml' }] })).toBe(1);
-    expect(decide({ [half]: [{ kind: 'project-configuration', file: 'tests/t/project.json' }] })).toBe(1);
+    expect(decide({ [deviceRun]: [{ kind: 'moved-ecosystem', file: 'pnpm-lock.yaml' }] })).toBe(1);
+    expect(decide({ [deviceRun]: [{ kind: 'project-configuration', file: 'tests/t/project.json' }] })).toBe(1);
   });
 });
 
-describe('sliceJoins', () => {
-  const slice = ['a:test-device--x--' + DEV, 'b:test-device--y--' + DEV];
-  it('adds the slice to a selection that holds a device half, a conformance task or the smoke set', () => {
-    expect(sliceJoins({ selected: ['p:test-device--z--' + DEV], slice })).toEqual(slice);
-    expect(sliceJoins({ selected: ['p:test-conformance'], slice })).toEqual(slice);
-    expect(sliceJoins({ selected: [], smoke: true, slice })).toEqual(slice);
+describe('rotatingJoins', () => {
+  const rotating = ['a:test-device--x--' + DEV, 'b:test-device--y--' + DEV];
+  it('adds the rotating extra runs to a selection that holds a device run, a conformance task or the basic device check', () => {
+    expect(rotatingJoins({ selected: ['p:test-device--z--' + DEV], rotating })).toEqual(rotating);
+    expect(rotatingJoins({ selected: ['p:test-conformance'], rotating })).toEqual(rotating);
+    expect(rotatingJoins({ selected: [], basicCheck: true, rotating })).toEqual(rotating);
   });
   it('adds nothing to a docs-only or static selection', () => {
-    expect(sliceJoins({ selected: ['docs:lint', 'p:test'], slice })).toEqual([]);
-    expect(sliceJoins({ selected: [], slice })).toEqual([]);
+    expect(rotatingJoins({ selected: ['docs:lint', 'p:test'], rotating })).toEqual([]);
+    expect(rotatingJoins({ selected: [], rotating })).toEqual([]);
   });
 });

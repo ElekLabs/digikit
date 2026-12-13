@@ -61,8 +61,8 @@ export const records = (root) => {
   const file = join(root, 'project.json');
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).metadata?.runtimeAcceptance ?? []) : [];
 };
-// The authored `implicitDependencies` of the project at `root` (its subjects).
-export const subjectsOf = (root) => {
+// The authored `implicitDependencies` of the project at `root` (its modules under test).
+export const modulesUnderTestOf = (root) => {
   const file = join(root, 'project.json');
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).implicitDependencies ?? []) : [];
 };
