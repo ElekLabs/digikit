@@ -71,11 +71,5 @@ export const idsOf = (group: CommandGroup) => commandIds.filter((id) => commandT
 /** The session command of `id`, if it is one; `arg` is the root of Open Recent. */
 export const sessionCommandOf = (id: CommandId, arg?: string): Command | undefined => specOf(id).session?.(arg);
 
-/** Where the native menu (macOS) carries commands: in order, with the Open Recent submenu and separators. The rest are in the page. */
-export const menuLayout = {
-  File: ['new', 'open', 'recent', '-', 'save', 'save-as', 'rename', 'close', '-'],
-  View: ['sidebar', 'instruments', 'inspector', '-', 'use-layout-default', 'reset-layout', '-'],
-} as const satisfies Record<string, readonly (CommandId | 'recent' | '-')[]>;
-
-/** The commands the native menu owns on macOS: the page does not handle their keys there. */
-export const nativeIds: ReadonlySet<string> = new Set(Object.values(menuLayout).flat());
+/** The Open Recent submenu, in the Workspace menu and in the native File menu. */
+export const openRecent = { label: 'Open Recent', empty: 'No recent workspaces' } as const;

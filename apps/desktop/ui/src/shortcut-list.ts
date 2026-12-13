@@ -1,11 +1,11 @@
 // The read-only list of Settings › Keyboard Shortcuts: the shortcut table, grouped, with the command labels and the keys as the platform writes them.
 import { formatShortcut } from '@digi/workbench-core/ui/menu/format-shortcut.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
-import { labelOf, specOf, type CommandGroup } from './commands/command-table';
-import { shortcutTable, type ShortcutId } from './commands/shortcuts';
+import { labelOf, specOf, type CommandGroup, type CommandId } from './commands/command-table';
+import { shortcutTable } from './commands/shortcuts';
 
 export interface ShortcutRow {
-  id: ShortcutId;
+  id: CommandId;
   label: string;
   keys: string;
 }

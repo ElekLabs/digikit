@@ -2,7 +2,8 @@
 // show on the controls that have a shortcut. This file is the pure part: when the hints show, which shortcuts the held modifiers narrow them to, and which
 // command a control shows. The DOM listeners are in key-hints-owner.ts, the caps in KeyHints.tsx. Key text comes from the shortcut table.
 import type { Platform } from '@digi/workbench-core/platform.ts';
-import { shortcutTable, type ShortcutId } from './commands/shortcuts';
+import type { CommandId } from './commands/command-table';
+import { shortcutTable } from './commands/shortcuts';
 
 /** How long the modifier is held before the hints show. */
 export const HINT_DELAY_MS = 400;
@@ -139,12 +140,12 @@ const parse = (accelerator: string): Accelerator => {
  * so one control never shows two caps. Returns the command and its accelerator, or nothing.
  */
 export function hintFor(
-  ids: readonly ShortcutId[],
+  ids: readonly CommandId[],
   held: HeldModifiers,
   platform: Platform,
-): { id: ShortcutId; accelerator: string } | undefined {
+): { id: CommandId; accelerator: string } | undefined {
   const table = shortcutTable(platform);
-  let best: { id: ShortcutId; accelerator: string; extra: number } | undefined;
+  let best: { id: CommandId; accelerator: string; extra: number } | undefined;
   for (const id of ids) {
     const entry = table.find((s) => s.id === id);
     if (!entry) continue;
@@ -157,10 +158,10 @@ export function hintFor(
 }
 
 /** The commands a control shows: `data-shortcut` is the one it runs; `data-shortcut-host` lists the ones it holds (a menu), best first. */
-export function idsOf(element: { dataset: DOMStringMap }): ShortcutId[] {
+export function idsOf(element: { dataset: DOMStringMap }): CommandId[] {
   const own = element.dataset.shortcut;
   const hosted = element.dataset.shortcutHost;
-  return [...(own ? [own] : []), ...(hosted ? hosted.split(/\s+/).filter(Boolean) : [])] as ShortcutId[];
+  return [...(own ? [own] : []), ...(hosted ? hosted.split(/\s+/).filter(Boolean) : [])] as CommandId[];
 }
 
 export interface CapBox {

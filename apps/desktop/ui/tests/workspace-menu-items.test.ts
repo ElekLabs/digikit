@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import { createCommandRouter } from '../src/commands/command-router';
-import { renameOwner } from '../src/commands/workspace-owners';
+import { renameAction } from '../src/commands/rename-action';
 import type { Command } from '../src/session/command';
 import { explain } from '../src/session/planner';
 import type { SessionFacts } from '../src/session/session-state';
@@ -21,7 +21,7 @@ const menu = (session: SessionFacts, patch: Partial<WorkspaceMenuState> = {}): W
     explain: planner.explain,
     command: createCommandRouter({
       session: planner,
-      owners: { rename: renameOwner(planner, () => {}) },
+      owners: { rename: renameAction(planner, () => {}) },
       announce: () => {},
     }).state,
     name: 'Demo',

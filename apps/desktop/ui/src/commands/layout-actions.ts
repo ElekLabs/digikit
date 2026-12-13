@@ -10,7 +10,7 @@ const toggle = (shown: () => boolean, flip: () => void): ActionOwner => ({
 });
 const action = (run: () => void): ActionOwner => ({ state: () => ({ enabled: true }), run });
 
-export function layoutOwners(layout: LayoutOwner) {
+export function layoutActions(layout: LayoutOwner) {
   return {
     sidebar: toggle(layout.sidebarOpen, layout.toggleSidebar),
     instruments: toggle(layout.open, layout.toggle),

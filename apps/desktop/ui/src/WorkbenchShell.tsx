@@ -84,10 +84,8 @@ import InstrumentDock from './InstrumentDock';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
 import { bindWorkspaceLayout } from './workspace-layout';
 import { createWorkspaceDocument } from './workspace-document';
-import { createCommandRouter } from './commands/command-router';
-import { layoutOwners } from './commands/layout-owners';
-import { bindNativeMenu } from './commands/native-menu';
-import { renameOwner } from './commands/workspace-owners';
+import { createCommands } from './commands/create-commands';
+import { createPauseControl } from './emulator/pause-control';
 import { underrunRate, type UnderrunReading } from './underrun-rate';
 import type { Instrument } from './dock-layout';
 import DspPage from './dsp/DspPage';
@@ -108,7 +106,6 @@ import { audioProcessorLabel, dspLine } from './dsp-core';
 import { running as flashRunning } from '@digi/workbench-core/firmware/firmware-core.ts';
 import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
 import RunControls from './RunControls';
-import { createKeyHandler } from './commands/key-handler';
 import { keyOf } from './commands/shortcuts';
 import { createPrefs } from './prefs';
 import KeyHints from './KeyHints';
@@ -133,7 +130,6 @@ export interface WorkbenchShellOptions {
   /** The module pages to load. The default is the pages of the modules in this checkout; the preview adds the fixtures'. */
   modulePageLoaders?: ModulePageLoaders;
   initialPage?: Page;
-  browserPreview?: boolean;
   logSources?: Pick<FollowEnv, 'emulator' | 'device'>;
   initialDockHeight?: number;
   /** The preview only: utilization samples the emulator history starts with (a minute of readings without the wait). */
@@ -639,8 +635,6 @@ export default function WorkbenchShell(
   onCleanup(emulatorActions.registerReloadWithRuntime(controls.reloadWithRuntime));
   onMount(() => void startEmulator({ applyLaunch: controls.applyLaunch, pollSource: controls.pollSource }));
   const platform = detectPlatform();
-  // the native menu owns its keys on macOS in the app; the browser preview has none (browserPreview)
-  const nativeMenu = platform === 'macos' && !props.browserPreview;
   let workspaceMenu: WorkspaceMenuApi | undefined;
   // a modal question (the draft dialog, the confirm) is open: the native workspace actions wait behind it
   const modalOpen = () => !!workspace?.draft() || !!workspaceConfirm.question();
@@ -661,31 +655,25 @@ export default function WorkbenchShell(
   const { readPref, writePref } = createPrefs(untrack(() => app.storage));
   const keyHints = createKeyHintsOwner({ platform, readPref, writePref });
   onMount(() => onCleanup(keyHints.listen()));
-  const canPause = () =>
-    isEmulator() && !!status() && !app.target.switching() && !busy('emulator') && !!selected().run.pause;
-  const togglePause = () => void runControl(paused() ? 'resume' : 'pause');
-  // The one route of every command (commands/): the native menu, the menus, the buttons and the keys run and read through it.
-  const router = createCommandRouter({
-    session: workspace,
-    announce: setReloadNote,
-    owners: {
-      ...layoutOwners(layout),
-      pause: { state: () => ({ enabled: canPause() }), run: togglePause },
-      ...(workspace && { rename: renameOwner(workspace, () => workspaceMenu?.rename()) }),
-    },
-  });
-  if (workspace && workspaceHost && untrack(() => props.host.emu.inApp())) {
-    bindNativeMenu({ host: workspaceHost, router, recent: workspace.recent, report: reportError });
-  }
-  const runKey = createKeyHandler({
-    router,
+  // The commands of the workbench (commands/): the native menu, the menus, the buttons and the keys run and read through the router.
+  const { router, onKey: runKey } = createCommands({
     platform,
-    nativeMenu,
+    layout,
+    workspace,
+    nativeMenuHost: untrack(() => props.host.emu.inApp()) ? workspaceHost : undefined,
+    browserHost: !untrack(() => props.host.emu.inApp()),
+    emulatorPage: () => page() === 'run' && isEmulator(),
+    pause: createPauseControl({
+      firmware,
+      run: () => selected().run,
+      switching: app.target.switching,
+      busy: app.jobs.busy,
+      report: reportError,
+    }),
+    openRename: () => workspaceMenu?.rename(),
     blocked: () => modalOpen() || aboutOpen(),
-    declined: (id) =>
-      !!props.browserPreview &&
-      (id === 'reload' || id === 'cold-boot' || id === 'rebuild-modules') &&
-      (page() !== 'run' || !isEmulator()),
+    announce: setReloadNote,
+    report: reportError,
   });
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && screenFocus.focused()) screenFocus.exit();
@@ -708,13 +696,6 @@ export default function WorkbenchShell(
   onMount(() => window.addEventListener('keydown', onKey));
   onCleanup(() => window.removeEventListener('keydown', onKey));
 
-  const runControl = async (op: 'pause' | 'resume') => {
-    try {
-      await selected().run[op]?.();
-    } catch (error) {
-      reportError(error);
-    }
-  };
   const saveDiagnostics = async () => {
     try {
       const r = runtime();

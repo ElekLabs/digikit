@@ -7,7 +7,7 @@ import type { Command } from './session/command';
 import { holdNote } from './hold-note';
 import type { Explained } from './session/planner';
 import type { CommandState } from './commands/command-router';
-import { specOf, type CommandId } from './commands/command-table';
+import { openRecent, specOf, type CommandId } from './commands/command-table';
 
 export interface WorkspaceMenuState {
   platform: Platform;
@@ -111,7 +111,7 @@ export function workspaceMenuItems(input: WorkspaceMenuState, actions: Workspace
     command(state, actions, 'open'),
     {
       kind: 'submenu',
-      label: 'Open Recent',
+      label: openRecent.label,
       items: state.recent.length
         ? state.recent.map((entry): MenuItem => ({
             kind: 'action',
@@ -122,7 +122,7 @@ export function workspaceMenuItems(input: WorkspaceMenuState, actions: Workspace
             ...row(state.command('open', entry.root)),
             run: () => actions.run('open', entry.root),
           }))
-        : [{ kind: 'info', label: 'No recent workspaces' }],
+        : [{ kind: 'info', label: openRecent.empty }],
     },
     { kind: 'separator' },
     command(state, actions, 'save'),

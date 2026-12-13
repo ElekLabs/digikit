@@ -3,13 +3,13 @@ import { render } from 'solid-js/web';
 import { expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createCommandRouter } from '../src/commands/command-router';
-import { layoutOwners } from '../src/commands/layout-owners';
+import { layoutActions } from '../src/commands/layout-actions';
 import { createLayout } from '../src/layout';
 import LayoutSettings from '../src/LayoutSettings';
 
 test('the pane toggles show the layout state and the key, and flip it through the router', () => {
   const layout = createLayout(memoryKeyValue());
-  const router = createCommandRouter({ owners: layoutOwners(layout), announce: () => {} });
+  const router = createCommandRouter({ owners: layoutActions(layout), announce: () => {} });
   const host = document.createElement('div');
   const dispose = render(() => <LayoutSettings platform="macos" router={router} />, host);
   const boxes = () => [...host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];

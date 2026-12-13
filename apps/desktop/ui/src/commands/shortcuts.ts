@@ -3,12 +3,11 @@
 import { matchShortcut, type KeyEventLike } from '@digi/workbench-core/ui/menu/match-shortcut.ts';
 import { formatShortcut } from '@digi/workbench-core/ui/menu/format-shortcut.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
-import { commandIds, nativeIds, specOf, type CommandId } from './command-table';
-
-export type ShortcutId = CommandId;
+import { commandIds, specOf, type CommandId } from './command-table';
+import { nativeIds } from './native-menu-spec';
 
 export interface Shortcut {
-  id: ShortcutId;
+  id: CommandId;
   accelerator: string;
   /** The native menu carries it: the app does not handle the key itself. */
   native: boolean;
@@ -30,7 +29,7 @@ export function resolveShortcut(
   event: KeyEventLike,
   platform: Platform,
   nativeMenu = platform === 'macos',
-): ShortcutId | undefined {
+): CommandId | undefined {
   return shortcutTable(platform, nativeMenu).find((s) => !s.native && matchShortcut(event, s.accelerator, platform))
     ?.id;
 }

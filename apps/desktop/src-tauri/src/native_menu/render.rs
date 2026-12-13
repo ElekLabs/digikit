@@ -1,6 +1,7 @@
-//! Turns the page's menu spec into native items and back: the clicks.
+//! Draws the page's menu spec as native items, keeps them current, and turns a click into the page's event.
 
-use serde::{Deserialize, Serialize};
+use super::spec::{Change, Click, Entry, MenuSpec, Spec, change};
+use serde_json::from_str;
 use std::{collections::HashMap, sync::Mutex};
 use tauri::{
     AppHandle, Emitter, Wry,
@@ -10,82 +11,36 @@ use tauri::{
     },
 };
 
-/// Separates the command id from its argument in a native item's id: a click carries both.
-const ARG: char = '\u{1f}';
-
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-enum Entry {
-    Item {
-        id: String,
-        arg: Option<String>,
-        label: String,
-        accelerator: Option<String>,
-        enabled: bool,
-        checked: Option<bool>,
-    },
-    Separator,
-    Submenu {
-        label: String,
-        enabled: bool,
-        items: Vec<Entry>,
-    },
-}
-
-#[derive(Deserialize)]
-struct MenuSpec {
-    title: String,
-    items: Vec<Entry>,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct Spec {
-    menus: Vec<MenuSpec>,
-}
-
-/// What a click sends back to the page.
-#[derive(Serialize, Clone)]
-struct Click {
-    id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    arg: Option<String>,
-}
-
-/// The items the page put in each menu last time, by menu title: replaced by the next spec.
+/// What the page put in each menu last time, by menu title: the entries and the native items drawn for them.
 #[derive(Default)]
-pub(crate) struct State(Mutex<HashMap<String, Vec<MenuItemKind<Wry>>>>);
+pub(crate) struct State(Mutex<HashMap<String, Drawn>>);
 
-fn click_of(native_id: &str) -> Click {
-    match native_id.split_once(ARG) {
-        Some((id, arg)) => Click {
-            id: id.to_string(),
-            arg: Some(arg.to_string()),
-        },
-        None => Click {
-            id: native_id.to_string(),
-            arg: None,
-        },
-    }
+/// The entries of one menu with the native item drawn for each.
+type Drawn = Vec<(Entry, MenuItemKind<Wry>)>;
+
+/// A native item's id is its click: the command id and argument, as JSON.
+fn native_id(id: &str, arg: &Option<String>) -> Result<String, String> {
+    serde_json::to_string(&Click {
+        id: id.to_string(),
+        arg: arg.clone(),
+    })
+    .map_err(|e| e.to_string())
 }
 
-fn native_id(id: &str, arg: &Option<String>) -> String {
-    match arg {
-        Some(arg) => format!("{id}{ARG}{arg}"),
-        None => id.to_string(),
-    }
-}
-
-fn kind_of(app: &AppHandle, entry: &Entry) -> tauri::Result<MenuItemKind<Wry>> {
+fn kind_of(app: &AppHandle, entry: &Entry) -> Result<MenuItemKind<Wry>, String> {
+    let made = |e: tauri::Error| e.to_string();
     Ok(match entry {
-        Entry::Separator => MenuItemKind::Predefined(PredefinedMenuItem::separator(app)?),
+        Entry::Separator => {
+            MenuItemKind::Predefined(PredefinedMenuItem::separator(app).map_err(made)?)
+        }
         Entry::Submenu {
             label,
             enabled,
             items,
         } => {
-            let submenu = Submenu::new(app, label, *enabled)?;
+            let submenu = Submenu::new(app, label, *enabled).map_err(made)?;
             for item in items {
-                submenu.append(&kind_of(app, item)?)?;
+                submenu.append(&kind_of(app, item)?).map_err(made)?;
             }
             MenuItemKind::Submenu(submenu)
         }
@@ -97,7 +52,7 @@ fn kind_of(app: &AppHandle, entry: &Entry) -> tauri::Result<MenuItemKind<Wry>> {
             enabled,
             checked,
         } => {
-            let native = native_id(id, arg);
+            let native = native_id(id, arg)?;
             match checked {
                 Some(on) => {
                     let builder = CheckMenuItemBuilder::with_id(native, label)
@@ -108,7 +63,8 @@ fn kind_of(app: &AppHandle, entry: &Entry) -> tauri::Result<MenuItemKind<Wry>> {
                             Some(keys) => builder.accelerator(keys),
                             None => builder,
                         }
-                        .build(app)?,
+                        .build(app)
+                        .map_err(made)?,
                     )
                 }
                 None => {
@@ -118,12 +74,41 @@ fn kind_of(app: &AppHandle, entry: &Entry) -> tauri::Result<MenuItemKind<Wry>> {
                             Some(keys) => builder.accelerator(keys),
                             None => builder,
                         }
-                        .build(app)?,
+                        .build(app)
+                        .map_err(made)?,
                     )
                 }
             }
         }
     })
+}
+
+/// Set the state of `entry` on the item drawn for it (same structure: `change` said Patch).
+fn patch(kind: &MenuItemKind<Wry>, entry: &Entry) -> Result<(), String> {
+    let made = |e: tauri::Error| e.to_string();
+    match (kind, entry) {
+        (MenuItemKind::MenuItem(item), Entry::Item { enabled, .. }) => {
+            item.set_enabled(*enabled).map_err(made)
+        }
+        (
+            MenuItemKind::Check(item),
+            Entry::Item {
+                enabled, checked, ..
+            },
+        ) => {
+            item.set_enabled(*enabled).map_err(made)?;
+            item.set_checked(checked.unwrap_or(false)).map_err(made)
+        }
+        (MenuItemKind::Submenu(submenu), Entry::Submenu { enabled, items, .. }) => {
+            submenu.set_enabled(*enabled).map_err(made)?;
+            let drawn = submenu.items().map_err(made)?;
+            for (kind, entry) in drawn.iter().zip(items) {
+                patch(kind, entry)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
 }
 
 fn submenu_titled(menu: &Menu<Wry>, title: &str) -> tauri::Result<Option<Submenu<Wry>>> {
@@ -139,43 +124,66 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     Menu::default(app)
 }
 
-/// Replace the page's items at the top of each menu of `spec`.
+/// Bring the page's items at the top of each menu of `spec` up to date: an entry whose structure is unchanged only has its state set,
+/// the others are drawn again; a menu whose entries changed in number is drawn again whole.
 pub(crate) fn set(app: &AppHandle, state: &State, spec: Spec) -> Result<(), String> {
     let Some(menu) = app.menu() else {
         return Ok(());
     };
+    let made = |e: tauri::Error| e.to_string();
     let mut installed = state.0.lock().map_err(|e| e.to_string())?;
     for MenuSpec { title, items } in spec.menus {
-        let submenu = match submenu_titled(&menu, &title).map_err(|e| e.to_string())? {
+        let submenu = match submenu_titled(&menu, &title).map_err(made)? {
             Some(submenu) => submenu,
             None => {
-                let submenu = Submenu::new(app, &title, true).map_err(|e| e.to_string())?;
-                menu.append(&submenu).map_err(|e| e.to_string())?;
+                let submenu = Submenu::new(app, &title, true).map_err(made)?;
+                menu.append(&submenu).map_err(made)?;
                 submenu
             }
         };
-        for old in installed.remove(&title).unwrap_or_default() {
-            submenu.remove(&old).map_err(|e| e.to_string())?;
+        let mut drawn = installed.remove(&title).unwrap_or_default();
+        if drawn.len() != items.len() {
+            for (_, old) in drawn.drain(..) {
+                submenu.remove(&old).map_err(made)?;
+            }
         }
-        let kinds = items
-            .iter()
-            .map(|entry| kind_of(app, entry))
-            .collect::<tauri::Result<Vec<_>>>()
-            .map_err(|e| e.to_string())?;
-        for (at, kind) in kinds.iter().enumerate() {
-            submenu
-                .insert(kind as &dyn IsMenuItem<Wry>, at)
-                .map_err(|e| e.to_string())?;
+        let mut next = Vec::with_capacity(items.len());
+        let mut old = drawn.into_iter();
+        for (at, entry) in items.into_iter().enumerate() {
+            let kept = match old.next() {
+                Some((was, kind)) => match change(&was, &entry) {
+                    Change::None => Some(kind),
+                    Change::Patch => {
+                        patch(&kind, &entry)?;
+                        Some(kind)
+                    }
+                    Change::Rebuild => {
+                        submenu.remove(&kind).map_err(made)?;
+                        None
+                    }
+                },
+                None => None,
+            };
+            let kind = match kept {
+                Some(kind) => kind,
+                None => {
+                    let kind = kind_of(app, &entry)?;
+                    submenu
+                        .insert(&kind as &dyn IsMenuItem<Wry>, at)
+                        .map_err(made)?;
+                    kind
+                }
+            };
+            next.push((entry, kind));
         }
-        installed.insert(title, kinds);
+        installed.insert(title, next);
     }
     Ok(())
 }
 
 pub(crate) fn dispatch(app: &AppHandle, event: tauri::menu::MenuEvent) {
-    let _ = app.emit_to(
-        "main",
-        "workbench-menu-command",
-        click_of(event.id().as_ref()),
-    );
+    // an item of the standard menus has a plain id, not a click: it is the system's
+    if let Ok(click) = from_str::<Click>(event.id().as_ref()) {
+        let _ = app.emit_to("main", "workbench-menu-command", click);
+    }
 }

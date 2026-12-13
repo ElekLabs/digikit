@@ -1,44 +1,10 @@
-// The native menu (macOS) as data: the items of `menuLayout` with the state the router says of each, and the Open Recent submenu from the
-// recent list. The host draws it and knows no command (src-tauri/src/native_menu.rs); a click comes back as the command id and argument.
-import type { NativeMenuEntry, NativeMenuSpec, WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
+// Binds the native menu (macOS) to the page: the spec goes to the host whenever it changes, and a click runs its command.
+import type { WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import { createEffect, createMemo, onCleanup, onMount, type Accessor } from 'solid-js';
+import type { RecentWorkspace } from '../workspaces';
 import type { CommandRouter } from './command-router';
-import { isCommandId, labelOf, menuLayout, specOf, type CommandId } from './command-table';
-
-export interface RecentWorkspace {
-  name: string;
-  root: string;
-}
-
-export function nativeMenuSpec(
-  router: Pick<CommandRouter, 'state'>,
-  recent: readonly RecentWorkspace[],
-): NativeMenuSpec {
-  const item = (id: CommandId, arg?: string, label: string = labelOf(id)): NativeMenuEntry => {
-    const { enabled, checked } = router.state(id, arg);
-    return {
-      kind: 'item',
-      id,
-      ...(arg !== undefined && { arg }),
-      label,
-      ...(specOf(id).accelerator && { accelerator: specOf(id).accelerator }),
-      enabled,
-      ...(checked !== undefined && { checked }),
-    };
-  };
-  const recents = (): NativeMenuEntry =>
-    ({
-      kind: 'submenu',
-      label: 'Open Recent',
-      enabled: true,
-      items: recent.length
-        ? recent.map((entry) => item('open', entry.root, entry.name))
-        : [{ kind: 'item', id: '', label: 'No recent workspaces', enabled: false }],
-    }) satisfies NativeMenuEntry;
-  const entry = (slot: CommandId | 'recent' | '-'): NativeMenuEntry =>
-    slot === '-' ? { kind: 'separator' } : slot === 'recent' ? recents() : item(slot);
-  return { menus: Object.entries(menuLayout).map(([title, slots]) => ({ title, items: slots.map(entry) })) };
-}
+import { isCommandId } from './command-table';
+import { nativeMenuSpec } from './native-menu-spec';
 
 /**
  * Send the native menu to the host, now and whenever a state, a check or the recent list changes, and run the commands it sends back. A
@@ -47,7 +13,7 @@ export function nativeMenuSpec(
 export function bindNativeMenu(options: {
   host: Pick<WorkspaceHost, 'onMenuCommand' | 'setMenu'>;
   router: CommandRouter;
-  recent: Accessor<readonly RecentWorkspace[]>;
+  recent: Accessor<readonly Pick<RecentWorkspace, 'name' | 'root'>[]>;
   report(message: string): void;
 }) {
   const { host, router, recent, report } = options;

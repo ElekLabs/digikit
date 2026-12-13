@@ -2,8 +2,8 @@ import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import type { NativeMenuCommand, NativeMenuSpec } from '@digi/workbench-core/host/workspace.ts';
 import type { CommandRouter, CommandState } from '../src/commands/command-router';
-import { bindNativeMenu, nativeMenuSpec } from '../src/commands/native-menu';
-import { menuLayout } from '../src/commands/command-table';
+import { bindNativeMenu } from '../src/commands/native-menu';
+import { menuLayout, nativeMenuSpec } from '../src/commands/native-menu-spec';
 
 const router = (states: Record<string, CommandState> = {}): CommandRouter => ({
   state: (id) => states[id] ?? { enabled: true },
@@ -30,7 +30,8 @@ test('the spec carries each item with its state, its check and its accelerator, 
     kind: 'submenu',
     label: 'Open Recent',
     enabled: true,
-    items: [{ kind: 'item', id: 'open', arg: '/work/demo', label: 'Demo', accelerator: 'CmdOrCtrl+O', enabled: true }],
+    // a recent entry has no accelerator: Open's key opens the picker
+    items: [{ kind: 'item', id: 'open', arg: '/work/demo', label: 'Demo', enabled: true }],
   });
   expect(items(spec, 'View')[0]).toMatchObject({ id: 'sidebar', checked: false, enabled: true });
   expect(items(spec, 'View').find((e) => e.kind === 'item' && e.id === 'reset-layout')).not.toHaveProperty('checked');
