@@ -7,7 +7,14 @@ import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
-import { declaredArtifacts, serviceIds, deviceInputs, forDevice, serviceLeaves } from './device-test-keys.mjs';
+import {
+  declaredArtifacts,
+  serviceIds,
+  deviceInputs,
+  forDevice,
+  serviceLeaves,
+  subjectFilesInput,
+} from './device-test-keys.mjs';
 
 export const IMAGE_BUILD = { target: 'build-objects', projects: ['tag:acceptance-image'] };
 
@@ -405,6 +412,7 @@ export const testOnlyNodes = (
   nodes,
   imageModules,
 ) => {
+  const subjectsDefined = new Set();
   for (const [file, config] of testOwners) {
     const root = dirname(file);
     const tests = globSync('**/*.device.test.ts', { cwd: join(workspaceRoot, root) })
@@ -432,6 +440,26 @@ export const testOnlyNodes = (
     // a module that goes on the card as a pack: a service (`role`) or an uploadable module
     const services = serviceIds(byId);
     const packed = (id, manifest) => isUploadable(manifest) || services.has(id);
+    // subjects that are built to objects (`subjectRoots`): their bytes reach the run through the image hashes (`devices`: the devices whose
+    // image holds the subject) or, for a subject that is packed (`pack`: a service or content module), through its pack output. A subject
+    // with neither keeps `production`. The files of the others are the named input `subjectFiles` of the subject, defined here once.
+    const subjectRoots = Object.fromEntries(
+      (config.implicitDependencies ?? [])
+        .filter((id) => byId.has(id))
+        .map((id) => [id, { manifest: byId.get(id).manifest, devices: [...(imageModules.get(id) ?? [])].sort() }])
+        .filter(([id, { manifest, devices }]) => (coreBuilds.has(id) && devices.length) || packed(id, manifest))
+        .map(([id, { manifest, devices }]) => [id, { devices, pack: packed(id, manifest) }]),
+    );
+    for (const id of Object.keys(subjectRoots)) {
+      const subjectFile = byId.get(id).file;
+      if (!subjectsDefined.has(id)) {
+        subjectsDefined.add(id);
+        nodes.push([
+          subjectFile,
+          { projects: { [dirname(subjectFile)]: subjectFilesInput(dirname(subjectFile), workspaceRoot) } },
+        ]);
+      }
+    }
     const targets = deviceTargets(
       targetName,
       root,
@@ -444,19 +472,7 @@ export const testOnlyNodes = (
       {
         moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
         subjects: config.implicitDependencies,
-        // subjects that are built to objects: their root, to leave the built sources out of the key. Their bytes reach the run
-        // through the image hashes (`devices`: the devices whose image holds the subject) or, for a subject that is packed
-        // (`pack`: a service or content module), through its pack output. A subject with neither keeps `production`.
-        subjectRoots: Object.fromEntries(
-          (config.implicitDependencies ?? [])
-            .filter((id) => byId.has(id))
-            .map((id) => [id, { manifest: byId.get(id).manifest, devices: [...(imageModules.get(id) ?? [])].sort() }])
-            .filter(([id, { manifest, devices }]) => (coreBuilds.has(id) && devices.length) || packed(id, manifest))
-            .map(([id, { manifest, devices }]) => [
-              id,
-              { root: dirname(byId.get(id).file), devices, pack: packed(id, manifest) },
-            ]),
-        ),
+        subjectRoots,
         services: serviceLeaves(byId),
         serviceIds: services,
         base: workspaceRoot,

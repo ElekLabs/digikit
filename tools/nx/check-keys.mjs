@@ -6,7 +6,7 @@
 //    file counts only when it holds device facts, like the imports below);
 //  - each file in the relative-import closure of the test file is an input, except the driver packages that only the full key holds
 //    (`withoutDriver` in tools/nx/device-test-keys.mjs; the files that hold device facts stay).
-// It also checks that the devices a runtimeAcceptance record declares are the ones the test source pins, and that the test-source exclusions of nx.json and of `subjectInputs` are the ones the rule derives.
+// It also checks that the devices a runtimeAcceptance record declares are the ones the test source pins, and that the test-source exclusions of nx.json and of the `subjectFiles` input of a module are the ones the rule derives.
 // The closure here is read with a plain regular expression, not with `tools/nx/ts-imports.mjs` that builds the key, so a fault of that
 // reader shows. Run it through its Nx task (`pnpm nx:pilot run workspace:device-keys`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 import { execFileSync } from 'node:child_process';
@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readTaskNodes } from './project-graph.mjs';
-import { subjectInputs, withoutDriver } from './device-test-keys.mjs';
+import { subjectFilesInput, SUBJECT_FILES, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
@@ -59,7 +59,7 @@ const problems = [];
 let checked = 0;
 
 // The static `production` input of nx.json cannot import the test-source rule (config/test-source-patterns.json): its exclusions are the
-// derived list, nothing missing, nothing extra; `subjectInputs` of a device test derives the same list for the files of the subject.
+// derived list, nothing missing, nothing extra; the `subjectFiles` input of a module (the files of a subject of a device test) derives the same list for the files of the subject.
 const same = (what, have, want) => {
   const missing = [...want].filter((g) => !have.includes(g));
   const extra = have.filter((g) => !want.has(g));
@@ -72,11 +72,13 @@ same(
   production.filter((g) => g.startsWith('!')),
   new Set([...notBuildFiles('{projectRoot}'), ...testSourceGlobs('{projectRoot}')]),
 );
-const notBuild = new Set(notBuildFiles('{workspaceRoot}/modules/x'));
+const notBuild = new Set(notBuildFiles('{projectRoot}'));
 same(
-  'subjectInputs',
-  subjectInputs('modules/x', root).filter((g) => g.startsWith('!') && g.includes('/**/') && !notBuild.has(g)),
-  new Set(testSourceGlobs('{workspaceRoot}/modules/x')),
+  'subjectFiles',
+  subjectFilesInput('modules/x', root).namedInputs[SUBJECT_FILES].filter(
+    (g) => g.startsWith('!') && g.includes('/**/') && !notBuild.has(g),
+  ),
+  new Set(testSourceGlobs('{projectRoot}')),
 );
 for (const [name, node] of Object.entries(nodes)) {
   const records = node.data.metadata?.runtimeAcceptance ?? [];

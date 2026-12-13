@@ -8,7 +8,7 @@
 // Builds key on sources, tests key on what they run: no narrow key holds a source file of the project or its subject.
 // Python tool inputs: the import closure (py-imports.mjs) of the `.py` tools a record lists in its `sources`. A test that
 // runs a new Python tool must list it there.
-import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles, otherShorts } from './device-files.mjs';
 import { patchSetsOf } from './device-tables.mjs';
@@ -337,70 +337,44 @@ const nestedProjectDirs = (root, base) =>
     .filter((d) => d !== '.')
     .sort();
 
-// What a test-only project hashes of a module subject that is built into the image: its files without the directories its
-// objects are built from (the image hashes hold those). `{ input: 'production', projects }` cannot take exclusions, so the
-// subject is a plain fileset: Nx evaluates it per hash, a directory added later is in the key without a graph rebuild.
-// The exclusions of nested projects (project.json) and crates (Cargo.toml) are computed here, at graph time: a new project adds a
-// project.json and rebuilds the graph. Tests, Markdown, surface baselines and test-named Rust files stay out like in `production`.
-// The files of another test project below the subject: its code and configuration. Its data files (`runtime/core/tests/fixtures/*.bin`) stay in the
-// fileset, because Nx exclusions are global and would otherwise drop them from the key of the test that reads them (an edit of one selects the tests that
-// share the subject, never fewer).
-const otherTests = (dir) => `!{workspaceRoot}/${dir}/**/*.{ts,tsx,mjs,json,toml,rs}`;
-export const subjectInputs = (root, base = '.', keep = null) => {
+// What a test-only project hashes of a module subject that is built into the image: the named input `subjectFiles` of the subject
+// (`{ input: SUBJECT_FILES, projects: [id] }`, like `buildSources`), its files without the directories its objects are built from
+// (the image hashes hold those). Tests, Markdown, surface baselines, test-named Rust files, nested projects (project.json) and crates
+// (Cargo.toml) stay out like in `production`. A subject that holds test projects (`runtime/core/tests/<x>`) keeps the data files of its
+// `tests/` directories (`runtime/core/tests/fixtures/*.bin`) in the input, because Nx exclusions are global and would drop them from the
+// key of the test that reads them; the code and configuration of those projects stay out, and each test project holds its own files itself (`ownFiles`).
+const TEST_CODE = '{ts,tsx,mjs,json,toml,rs}';
+export const SUBJECT_FILES = 'subjectFiles';
+export const subjectFilesInput = (root, base = '.') => {
   const nested = globSync('**/{project.json,Cargo.toml}', { cwd: join(base, root) })
     .map((f) => dirname(f))
     .filter((d) => d !== '.' && !['src', 'include', 'fit', 'sdk', 'build', 'tests'].includes(d.split('/')[0]));
-  // Exclusions are global in Nx: a negated `tests` glob would also drop the files of a test project that sits inside the
-  // subject (`runtime/core/tests/capacity` in `runtime/core`), its own test files and setup. For such a project the
-  // test directories are excluded entry by entry, leaving the path to `keep` (its root, relative to the subject) out.
-  // Nx cannot re-include a path below a negated glob (checked with `show target inputs --check`: the exclusion wins), so the
-  // listing is a snapshot taken when the graph is built. A plain file or directory added under a test directory of the subject
-  // stays an input of the nested project's key (over-selection, never a missed test) until the graph rebuilds, which any
-  // project.json or module.toml change does, and a new test file is registered in one.
-  const inside = keep?.startsWith(`${root}/`) ? keep.slice(root.length + 1) : null;
-  const around = (dir) => {
-    const here = join(base, root, dir);
-    return readdirSync(here, { withFileTypes: true }).flatMap((e) => {
-      const rel = `${dir}/${e.name}`;
-      if (rel === inside) return [];
-      if (inside.startsWith(`${rel}/`)) return around(rel);
-      return [e.isDirectory() ? otherTests(`${root}/${rel}`) : `!{workspaceRoot}/${root}/${rel}`];
-    });
+  const withTests = nestedProjectDirs(root, base).some((d) => d.startsWith('tests/'));
+  return {
+    namedInputs: {
+      [SUBJECT_FILES]: [
+        '{projectRoot}/**/*',
+        ...['src', 'include', 'fit', 'sdk', 'build', ...(withTests ? [] : ['tests'])].map(
+          (d) => `!{projectRoot}/${d}/**`,
+        ),
+        ...[...new Set(nested)].sort().map((d) => `!{projectRoot}/${d}/**`),
+        ...notBuildFiles('{projectRoot}'),
+        // the Nx project file of the subject: a target edit changes the task's own hash, no test reads the file
+        '!{projectRoot}/project.json',
+        // a pack stages its crate from the patchkit sources; no test reads the manifests
+        '!{projectRoot}/Cargo.{toml,lock}',
+        // the rule's globs, and the code of the test directories (not the directory itself) when the subject holds test projects
+        ...(withTests
+          ? [
+              `!{projectRoot}/**/tests/**/*.${TEST_CODE}`,
+              ...testSourceGlobs('{projectRoot}').filter(
+                (g) => !g.slice('!{projectRoot}/'.length).split('/').includes('tests'),
+              ),
+            ]
+          : testSourceGlobs('{projectRoot}')),
+      ],
+    },
   };
-  const testDirs = inside
-    ? globSync('**/tests', { cwd: join(base, root) }).filter(
-        (d) => !d.startsWith('node_modules/') && !d.includes('/node_modules/'),
-      )
-    : [];
-  const carved = testDirs.flatMap((d) =>
-    d === inside ? [] : inside.startsWith(`${d}/`) ? around(d) : [otherTests(`${root}/${d}`)],
-  );
-  return [
-    `{workspaceRoot}/${root}/**/*`,
-    ...['src', 'include', 'fit', 'sdk', 'build', ...(inside ? [] : ['tests'])].map(
-      (d) => `!{workspaceRoot}/${root}/${d}/**`,
-    ),
-    ...[...new Set(nested)].sort().map((d) => `!{workspaceRoot}/${root}/${d}/**`),
-    // nested test projects below `tests` (not the project itself, nor a directory it sits in)
-    ...(inside
-      ? nestedProjectDirs(root, base)
-          .filter((d) => d.startsWith('tests/') && d !== inside && !inside.startsWith(`${d}/`))
-          .map((d) => otherTests(`${root}/${d}`))
-      : []),
-    ...notBuildFiles(`{workspaceRoot}/${root}`),
-    // the Nx project file of the subject: a target edit changes the task's own hash, no test reads the file
-    `!{workspaceRoot}/${root}/project.json`,
-    // a pack stages its crate from the patchkit sources; no test reads the manifests
-    `!{workspaceRoot}/${root}/Cargo.{toml,lock}`,
-    ...(inside
-      ? [...new Set(carved)].sort().concat(
-          // the rule's globs without the one of the `tests` directory: a path segment of the pattern, not a text match
-          testSourceGlobs(`{workspaceRoot}/${root}`).filter(
-            (g) => !g.slice(`!{workspaceRoot}/${root}/`.length).split('/').includes('tests'),
-          ),
-        )
-      : testSourceGlobs(`{workspaceRoot}/${root}`)),
-  ];
 };
 
 // The leaves of the modules with role "service": they pack to `.dks`, every other module to `.dkm`. `byId`: id -> { manifest }.
@@ -551,7 +525,7 @@ export const deviceInputs = (
             const subject = opts.subjectRoots?.[id];
             const production = { input: BUILD_SOURCES, projects: [id] };
             if (!subject) return production;
-            const files = subjectInputs(subject.root, opts.base, root);
+            const files = [{ input: SUBJECT_FILES, projects: [id] }];
             const pack = subject.pack ? packOutputs([id], opts.services) : [];
             // `forDevice` picks per half: a half whose image holds the subject follows the image hashes; the others follow the
             // pack, or the subject's production files when it has none
