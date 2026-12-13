@@ -20,6 +20,10 @@ const CF_HELPERS: &str = include_str!("cf_rust_helpers.s");
 
 /// Emitted into the object, so identical on every machine: no source paths in panic locations.
 const RUSTFLAGS_EXTRA: &str = "-Zlocation-detail=none -Zfmt-debug=none";
+/// A service file's panic path is a trap, not a message: a crate that uses `dkrt-svc-rt` (its `service!` macro owns the panic handler) is built with
+/// `-Cpanic=immediate-abort`, so no panic formats (`core::fmt`, about 1.6 KB a service). Its panic is then the `trap #7` of the abort, a CPU fault record.
+const SERVICE_PANIC: &str = "-Zunstable-options -Cpanic=immediate-abort";
+const SERVICE_RT_CRATE: &str = "dkrt-svc-rt";
 const CARGO_ARGS: [&str; 3] = [
     "-Zbuild-std=core,compiler_builtins",
     "-Zbuild-std-features=compiler-builtins-mem",
@@ -164,6 +168,19 @@ pub fn crate_files(manifest: &Path) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
+/// The rustflags a crate of `manifest` is built with after the toolchain's: [`RUSTFLAGS_EXTRA`], and [`SERVICE_PANIC`] for a service crate.
+fn rustflags_extra(manifest: &Path) -> Result<String> {
+    let meta = parse_cargo(&tc::read_text(manifest)?, manifest)?;
+    let service = meta
+        .dependencies
+        .is_some_and(|d| d.contains_key(SERVICE_RT_CRATE));
+    Ok(if service {
+        format!("{RUSTFLAGS_EXTRA} {SERVICE_PANIC}")
+    } else {
+        RUSTFLAGS_EXTRA.to_string()
+    })
+}
+
 /// The crate's sources (relative names and bytes) and the toolchain pins: what a build depends on.
 pub fn source_sha256(manifest: &Path, cargo_flags: &[String]) -> Result<String> {
     let manifest = tc::canon(manifest);
@@ -180,7 +197,7 @@ pub fn source_sha256(manifest: &Path, cargo_flags: &[String]) -> Result<String> 
             pins.rust_nightly.as_str(),
             pins.cg_rev.as_str(),
             pins.gcc_jit_rev.as_str(),
-            RUSTFLAGS_EXTRA,
+            rustflags_extra(&manifest)?.as_str(),
         ]
         .join("\0")
         .as_bytes(),
@@ -450,10 +467,11 @@ fn build_staticlib(
     };
     std::fs::create_dir_all(&tdir).map_err(|e| err!("{}: {e}", tdir.display()))?;
     // line tables: a rustflag, not a profile setting, so the host build scripts keep the build they have
+    let flags = rustflags_extra(manifest)?;
     let cg_env = if lines.is_some() {
-        env.codegen_gcc_env(&format!("{RUSTFLAGS_EXTRA} -Cdebuginfo=line-tables-only"))
+        env.codegen_gcc_env(&format!("{flags} -Cdebuginfo=line-tables-only"))
     } else {
-        env.codegen_gcc_env(RUSTFLAGS_EXTRA)
+        env.codegen_gcc_env(&flags)
     };
     let target = env
         .root
