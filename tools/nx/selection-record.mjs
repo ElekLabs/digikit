@@ -3,7 +3,7 @@
 // record and writes it. The report (gate-history/selection.mjs) reads it with the run's slot and task times; docs/TESTING.md "Selection record".
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 export const FILE = 'selection.json';
 
@@ -113,6 +113,14 @@ export const wholeRecord = ({ meta, scope }) => ({
   deviceRuns: [],
   skipped: [],
 });
+
+/**
+ * Where a run writes its record: the gate's trace dir (`DIGI_TRACE_DIR`, which gate.mjs sets) when there is one, otherwise a directory of its own under `out/runs/gate`
+ * for a direct `test-subset --gate --run` (the same place and stamp format as the gate's), and none for a run that is not a gate run.
+ */
+export const recordDir = ({ env, gate, root, now = new Date() }) =>
+  env.DIGI_TRACE_DIR ||
+  (gate ? resolve(root, 'out/runs/gate', `${now.toISOString().replace(/[:.]/g, '-')}-subset`) : undefined);
 
 /** Writes `selection.json` into `dir`; a rerun into the same dir overwrites it. */
 export const writeSelection = (dir, record) => {

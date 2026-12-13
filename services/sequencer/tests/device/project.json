@@ -14,11 +14,12 @@
         "files": [
           "sequencer.device.test.ts"
         ],
-        "devices": "all",
+        "devices": { "where": "capabilities.dsp", "is": "peer" },
         "modules": [
           "test/sequencer-skip",
           "core/services/sequencer"
         ],
+        "firmwareOnly": "the relay site of a device with no SHARC (the peer-audio device): the jmp.l at the real site, the real tail through a played transport, and a reload that reuses the entry; the SHARC devices run the real tail in sequencer-audio",
         "sources": ["sdk/decl/imports/sequencer.toml", "sdk/decl/services/sequencer.toml"]
       },
       {

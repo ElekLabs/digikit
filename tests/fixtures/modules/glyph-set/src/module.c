@@ -1,5 +1,5 @@
 /* test/glyph-set: every knob-size glyph of the default set with more than one frame (all value and states glyphs), one per parameter: 5 machines g0 to g4 of 6 parameters
-   and two effects f0 (7 parameters) and f1 (5). A value glyph is on a range of 0 to 127 (a machine) or on the unit range of the effect, a bipolar one on -64 to 63 (an effect), a states glyph on 0 to
+   and two effects f0 (7 parameters) and f1 (5 with a glyph and one without). A value glyph is on a range of 0 to 127 (a machine) or on the unit range of the effect, a bipolar one on -64 to 63 (an effect), a states glyph on 0 to
    its state count minus one. The DSP routines do nothing. The fixture of services/machines/tests/device/glyph-set.device.test.ts. */
 #include <dk/core/module.h>
 #include <dk/gen/page_consts.h>
@@ -124,6 +124,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_fx_param_set_glyph(q, &dk_glyph_env_decay);
     q = dk_fx_page_add_param(p, "wave/morph", "MORPH", DK_PERCENT, 0.0f, 1.0f, 0.0f);
     dk_fx_param_set_glyph(q, &dk_glyph_wave_morph);
+    /* no glyph: the stock knob keeps its cell, after the glyph of wave/morph (the device test checks it follows its value). A machine page has no room for it: a DT2 page holds 6 parameters */
+    dk_fx_page_add_param(p, "Plain", "PLAIN", DK_PERCENT, 0.0f, 1.0f, 0.0f);
     return DK_OK;
 }
 

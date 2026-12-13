@@ -4,7 +4,9 @@ import { expect, test } from 'vitest';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
-import { pickSine, REDRAW, stableFrameHash, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
+import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
+import { pickSine, stableFrameHash, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { decodeTables, dynType } from '@digi/regression/runtime/project-kit.ts';
 import {
   DN2_AUDIO_MIRROR_112,
@@ -29,10 +31,14 @@ import {
  * With the machine loaded: the rows are in the tables (names, titles, ranges, knob layout, slots), the stock pages show the same frames, the machine is in the list at
  * the first place after MIDI, YES commits its type (audio mirror, TX frame word), the Sound words hold the defaults of its parameters, the SYN key draws its page,
  * a knob edits the Sound word of its parameter (exactly the word of its slot), Gamma stops at its non-zero minimum (the firmware knob editor uses our row limits) and the empty knobs move nothing.
+ * The frame type hook runs in the frame builder's interrupt: a PC probe at its site (`cf.machine.site.frametype`) records the interrupt priority level of every hit, and none is at task level
+ * (O3, docs/plans/extensibility.md section 14; only the firmware shows it, and the TX type check above it was the other half of the former machine-frame-type test).
  * Replaces the patch-time smoke cells of `test/dn2-clone` and `test/dn2-pages` and the parts a to c and e of `pk_proof_pages_dn2.py`,
  * see docs/plans/ledgers/smoke-machines-cells.md. SHARC for the module's DSP part.
  */
 const ID = 'test/dyn-dn2';
+/** The frame builder's interrupt entry (`vector_191_handler`): the site of the service hook `cf.machine.hook.frametype` (declared `above_ui`, so it runs in interrupt context). */
+const FRAMETYPE_SITE = 'cf.machine.site.frametype';
 
 /** The voice slot of the second note since the boot (the TRIG tap of the type check was the first). */
 const HELD_VOICE = 1;
@@ -48,7 +54,7 @@ interface ParamRow {
 async function stockFrames(rt: Rt): Promise<string[]> {
   const frames: string[] = [];
   for (const key of ['SYN', 'SYN', 'SYN', 'SYN', 'FLTR', 'AMP']) {
-    await rt.ui.tap(key, { until: { ms: 300, why: REDRAW } });
+    await rt.ui.tap(key, { until: { drained: true } });
     // stableFrameHash already polls on state (equal frame over two reads) and its result is the compared value, so it stays
     frames.push(await stableFrameHash(rt));
   }
@@ -106,6 +112,11 @@ describeOn('dn2', `DN2 ${FIRMWARE.dn2} machines.dks: the own page of a run-time 
     // a TRIG sends the type to the audio side. The TRIG press is the first note since the boot: it uses voice slot 0 (round robin from 0, finding 06)
     const type = await dynType(session, run.plan, ID, 'dyn_pluck');
     expect(type, 'a run-time type (the range of core/rows)').toBeGreaterThanOrEqual(16);
+    await armTrace(session, {
+      taskPtr: portAnchorAddress(run.device, FIRMWARE[run.device], 'cf.rtos.value.current_tcb'),
+      keep: 4000,
+      probes: [{ pc: portAnchorAddress(run.device, FIRMWARE[run.device], FRAMETYPE_SITE), label: 'frametype' }],
+    });
     await pickSine(rt, 5);
     await rt.ui.tap('TRIG 1', { until: { drained: true } });
     const mirror = await pollUntil(rt.clock, () => word(session, DN2_AUDIO_MIRROR_112), (w) => w >>> 24 === type, {
@@ -121,6 +132,9 @@ describeOn('dn2', `DN2 ${FIRMWARE.dn2} machines.dks: the own page of a run-time 
       intervalMs: 50,
     });
     expect(tx >>> 16, 'the TX frame carries the own type of the run-time machine').toBe(type);
+    const { hits, counts } = await readTrace(session, { allowTruncated: true });
+    expect(counts.frametype, 'the frame builder reached the frame type hook site').toBeGreaterThan(0);
+    expect(hits.filter((h) => h.ipl === 0).length, 'the site is entered from an interrupt: no kept hit (the first 4000) at the task level').toBe(0);
 
     // the selected machine's parameters start at their declared defaults (the engine slots read zero until the first trig)
     const defaults = layout.map((k) => rows[k.name]!.default);
@@ -136,8 +150,13 @@ describeOn('dn2', `DN2 ${FIRMWARE.dn2} machines.dks: the own page of a run-time 
 
     // SYN draws the own page: the screen is not the one before
     const before = await session.frameHash();
-    await rt.ui.tap('SYN', { until: { ms: 400, why: REDRAW } });
-    expect(await session.frameHash(), 'the SYN key shows the page').not.toBe(before);
+    await rt.ui.tap('SYN', { until: { drained: true } });
+    const drawn = await pollUntil(rt.clock, () => session.frameHash(), (h) => h !== before, {
+      withinMs: 3000,
+      intervalMs: 50,
+      message: 'the SYN key shows the page: the frame is not the one before',
+    });
+    expect(drawn, 'the SYN key shows the page').not.toBe(before);
 
     // each knob edits exactly the Sound word of its slot, upward
     for (const k of layout) {

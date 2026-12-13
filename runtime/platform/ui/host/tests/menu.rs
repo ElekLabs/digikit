@@ -68,6 +68,7 @@ const LOADED: u32 = 4;
 const OK: u32 = COMPAT | NEEDS;
 const KB: u32 = 1024;
 // the rows of the DIGIKIT menu
+const MEMORY: usize = 2;
 const MODULES: usize = 3;
 
 fn add(path: &str, flags: u32, arena_kb: u32, fx_slots: u32, machines: u32) {
@@ -126,6 +127,27 @@ fn digikit_menu_rows() {
     open_digikit();
     assert_eq!(title(), "DIGIKIT");
     assert_eq!(render(), ["ABOUT", "HEALTH", "MEMORY", "MODULES"]);
+}
+
+/// The MEMORY page over the fake CAPACITY pools (`menu_fake.c`): the rows are `mem_row` / `fill_mem` of menu.c, written out by hand. The CPU pool is a percent of its limit with a bar of
+/// 8 cells; the heap (no limit) and the staging buffer (no label) have no row; the DSP area is over its limit and reads 100% with a full bar; a count pool shows used/limit; an internal
+/// table shows its count and the free arena (512 K in the fake) with dots for the bar.
+#[test]
+fn memory_page_rows_follow_the_capacity_pools() {
+    let _g = digikit();
+    open_digikit();
+    press_yes(MEMORY);
+    assert_eq!(title(), "MEMORY");
+    assert_eq!(
+        render(),
+        [
+            "CPU  ||...... 25%",
+            "DSP  |||||||| 100%",
+            "MACH |||..... 3/8",
+            "MODS ........ 12",
+            "FREE ........ 512 K",
+        ]
+    );
 }
 
 #[test]

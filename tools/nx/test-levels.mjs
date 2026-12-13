@@ -105,7 +105,23 @@ export const PROJECT_TARGET_LEVELS = {
   },
   'gate-device-check-basic:harness-device-check': {
     level: 'e2e',
-    note: 'reduced basic device check of a harness edit: 4 device runs of the primary device',
+    note: 'reduced basic device check of an edit of the harness group: 4 device runs of the primary device',
+  },
+  'gate-device-check-basic:fx-track-ui-device-check': {
+    level: 'e2e',
+    note: 'device check of an edit of the fx-track-ui harness group: 4 device runs of the primary device',
+  },
+  'gate-device-check-basic:fx-pages-ui-device-check': {
+    level: 'e2e',
+    note: 'device check of an edit of the fx-pages-ui harness group: 3 device runs of the primary device',
+  },
+  'gate-device-check-basic:project-menus-device-check': {
+    level: 'e2e',
+    note: 'device check of an edit of the project-menus harness group: 3 device runs of the primary device',
+  },
+  'gate-device-check-basic:transfer-cli-device-check': {
+    level: 'e2e',
+    note: 'device check of an edit of the transfer-cli harness group: 2 device runs of the primary device',
   },
   'gate-fast-roots:fixtures': { level: 'unknown', reason: 'prepares the fast-roots fixtures, not a test' },
 };
