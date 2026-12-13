@@ -10,7 +10,7 @@ import { landOnPage, peerKnobWord, storedKnobWord, viewWatch, type ViewWatch } f
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { emulatorClock, scheduledTurns, waitClock } from '@digi/test-support';
+import { scheduledTurns } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 
 // A turn of SHOT's SMP encoder steps the sample slot on the Syntakt as on the Digitakt II and Digitone II: SMP is latched (read at note-on) and its range is 0 .. 15, and the
@@ -84,8 +84,6 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'slot 1 again' });
       // The next trigger: the frame the peer voice plays from carries the slot.
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await waitClock(emulatorClock(session), 200);
-      await session.client.inputTap(session.key(`TRIG ${SHOT_TRACK}`), 40);
       await pollEmulated(
         session,
         async () => (await peerKnobWord(rt, device, SHOT_TRACK, smpPosition)) >> 8,
