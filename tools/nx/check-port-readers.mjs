@@ -83,7 +83,7 @@ export const SITES = [
     why: 'the card path of a packed port file in a rig card, not a port folder',
   },
   {
-    file: /^(packages\/workbench-core\/tests\/target-store\.test\.ts|runtime\/core\/src\/rs\/src\/package\/loader\/discover\.rs)$/,
+    file: /^(packages\/workbench-core\/tests\/target-store\.test\.ts|runtime\/core\/src\/rs\/src\/package\/loader\/discover\/tests\.rs)$/,
     line: /ports\/notes\.txt/,
     why: 'a card file name in a fixture',
   },
