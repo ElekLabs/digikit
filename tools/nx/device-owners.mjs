@@ -24,8 +24,8 @@
 //      selects that record, any other difference (targets, unknown fields, a parse error) selects the whole project.
 //   6. A changed path owned by no project, or by a project no test names, selects nothing and is returned in `unowned` / `quiet`,
 //      for the gate to print.
-// Conformance (`ownedConformance`): the modules whose own source changed. Nothing here forces a wide selection; the full tier
-// (`--all-affected`, `test:full`) stays for that.
+// Conformance (`ownedConformance`): the modules whose own source changed, or every conformance task when a file of the shared group
+// (`CONFORMANCE_DIR`) changed. Nothing else here forces a wide selection; the full tier (`--all-affected`, `test:full`) stays for that.
 import { readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
