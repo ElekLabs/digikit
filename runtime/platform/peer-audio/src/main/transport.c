@@ -2,18 +2,16 @@
 #include "pump.h"
 #include <dk/core/status.h>
 #include <stdbool.h>
-#include <dk/core/time.h>
-#include <dk/gen/imports/runtime.h>
 
 extern volatile PeerAudioWire *const peer_audio_mailbox;
 
 static uint32_t outstanding;
 
 /* How long a client may wait for the peer before it hears that the peer is not ready: a peer that restarts, never starts or stops answering would otherwise keep every call at LOADING
- * for ever. The bound is generous, a whole stock upload of a large sample takes tens of seconds (`dk_time_blocks`: 0 when the image has no block counter, so then there is no bound).
+ * for ever. The bound is generous, a whole stock upload of a large sample takes tens of seconds (the blocks of the audio interrupt, `peer_audio_blocks`: with no audio frames there are none to count, and the wait does not end).
  * The transport owns it, so the sample store and the voice host share one rule. The wait starts at the first refusal and ends when a command goes out; an answer to a client that waited
  * out the bound is `DK_E_DSP_XFER` ("the transfer to the DSP timed out") once, and the next call starts a new wait. */
-enum { PEER_WAIT_BLOCKS = 60 * DK_BLOCKS_PER_SECOND };
+enum { PEER_WAIT_BLOCKS = 60 * 1500 };
 static bool refused_since_set;
 static uint32_t refused_since;
 static uint32_t sent_at; /* the time of the outstanding command's post */
@@ -69,7 +67,7 @@ static int32_t status_of(int32_t result)
 /* The submit is refused as BUSY: the caller repeats it, until the wait is out. */
 static int32_t busy(void)
 {
-    uint32_t now = dk_time_blocks();
+    uint32_t now = peer_audio_blocks();
     if (!refused_since_set) {
         refused_since_set = true;
         refused_since = now;
@@ -155,7 +153,7 @@ static int32_t submit_locked(const PeerAudioRequest *request, const uint8_t *dat
 
     uint32_t seq = post(wire, request);
     outstanding = seq;
-    sent_at = dk_time_blocks();
+    sent_at = peer_audio_blocks();
     refused_since_set = false;
     *ticket = seq;
     return 0;
@@ -229,7 +227,7 @@ static int32_t poll(uint32_t ticket)
         return PEER_AUDIO_RESTARTED;
     }
     if (wire->response != ticket) {
-        if (dk_time_blocks() - sent_at > PEER_WAIT_BLOCKS) {
+        if (peer_audio_blocks() - sent_at > PEER_WAIT_BLOCKS) {
             outstanding = 0; /* the peer never answered: the command is given up */
             return DK_E_DSP_XFER;
         }

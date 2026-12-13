@@ -5,6 +5,14 @@ static volatile uint32_t
     head; /* the task's: the next slot to queue (counts up; the slot is head % PUMP_SLOTS) */
 static volatile uint32_t tail; /* the interrupt's: the next slot to post */
 
+/* The interrupt's count of its own calls: the module's only clock (the object is linked into the patched image, which has no runtime import for time). */
+static volatile uint32_t blocks;
+
+uint32_t peer_audio_blocks(void)
+{
+    return blocks;
+}
+
 #define BARRIER() __asm__ volatile("" ::: "memory")
 
 PumpChunk *pump_begin(void)
@@ -48,6 +56,7 @@ void pump_drop_type(uint32_t type)
 
 void peer_audio_pump(void)
 {
+    blocks = blocks + 1;
     uint32_t t = tail;
     uint32_t h = head;
     /* skip what the task cancelled */

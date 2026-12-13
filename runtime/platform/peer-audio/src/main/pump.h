@@ -31,6 +31,8 @@ bool pump_holds(uint32_t bank);
 /* Task: drop the queued chunks of the entry `bank` (`pump_cancel`) or of every entry of a voice type (`pump_drop_type`). */
 void pump_cancel(uint32_t bank);
 void pump_drop_type(uint32_t type);
+/* Task: the blocks the interrupt has run so far (1500 a second while the audio engine runs; wraps). The transport times its waits on it. */
+uint32_t peer_audio_blocks(void);
 /* Interrupt: post the oldest chunk if the mailbox is free. Once for each audio frame. */
 void peer_audio_pump(void);
 

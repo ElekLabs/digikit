@@ -8,10 +8,11 @@
 /* Host test of the pump (src/main/pump.c) over the real transport (transport.c) and a fake mailbox. `peer_answers` stands for the peer's audio frame (response := request), and
  * `peer_audio_pump` for the block interrupt. */
 
-static uint32_t now_blocks;
-uint32_t dk_time_blocks(void)
+/* Time passes with the interrupt: `n` blocks of the pump (nothing is queued in the tests that use it). */
+static void advance(uint32_t n)
 {
-    return now_blocks;
+    for (uint32_t i = 0; i < n; ++i)
+        peer_audio_pump();
 }
 static const uint32_t minute = 60 * 1500;
 
@@ -20,7 +21,6 @@ volatile PeerAudioWire *const peer_audio_mailbox = &wire;
 
 static void reset(void)
 {
-    now_blocks = 1000; /* an earlier test's wait is over, or never started */
     (void)peer_audio_settle_idle();
     memset(&wire, 0, sizeof(wire));
     wire.version = PEER_AUDIO_V8;
@@ -214,9 +214,9 @@ static void test_a_peer_that_never_comes_back_is_reported_after_the_wait(void)
     uint32_t ticket;
     wire.version = 0;
     assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_E_BUSY);
-    now_blocks += minute - 1;
+    advance(minute - 1);
     assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_E_BUSY);
-    now_blocks += 2;
+    advance(2);
     assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_E_DSP_XFER);
     assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_E_BUSY); /* a new wait */
     wire.version = PEER_AUDIO_V8;
@@ -232,9 +232,9 @@ static void test_a_command_the_peer_never_answers_is_given_up(void)
     PeerAudioRequest free_query = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
     uint32_t ticket;
     assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_OK);
-    now_blocks += minute - 1;
+    advance(minute - 1);
     assert(peer_audio_info.poll(ticket) == PEER_AUDIO_PENDING);
-    now_blocks += 2;
+    advance(2);
     assert(peer_audio_info.poll(ticket) == DK_E_DSP_XFER);
     peer_answers(); /* the late answer finds nobody */
 }
@@ -245,7 +245,7 @@ static void test_a_write_hears_that_the_peer_is_away(void)
     reset();
     wire.version = 0;
     assert(peer_audio_settle_idle() == DK_OK);
-    now_blocks += minute + 1;
+    advance(minute + 1);
     assert(peer_audio_settle_idle() == DK_E_DSP_XFER);
     wire.version = PEER_AUDIO_V8;
     assert(peer_audio_settle_idle() == DK_OK);

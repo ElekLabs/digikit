@@ -202,7 +202,7 @@
    "addend": 0,
    "offset": 2,
    "section": ".text.busy",
-   "symbol": "dk_time_blocks",
+   "symbol": "peer_audio_blocks",
    "type": "cf.32"
   },
   {
@@ -286,7 +286,7 @@
    "addend": 0,
    "offset": 126,
    "section": ".text.poll",
-   "symbol": "dk_time_blocks",
+   "symbol": "peer_audio_blocks",
    "type": "cf.32"
   },
   {
@@ -447,7 +447,7 @@
    "addend": 0,
    "offset": 282,
    "section": ".text.submit",
-   "symbol": "dk_time_blocks",
+   "symbol": "peer_audio_blocks",
    "type": "cf.32"
   },
   {
@@ -1426,6 +1426,13 @@
   {
    "addend": 0,
    "offset": 2,
+   "section": ".text.peer_audio_blocks",
+   "symbol": ".sec..bss.blocks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
    "section": ".text.pump_begin",
    "symbol": ".sec..bss.head",
    "type": "cf.32"
@@ -1532,54 +1539,61 @@
    "addend": 0,
    "offset": 14,
    "section": ".text.peer_audio_pump",
-   "symbol": ".sec..bss.tail",
+   "symbol": ".sec..bss.blocks",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 20,
    "section": ".text.peer_audio_pump",
+   "symbol": ".sec..bss.tail",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 26,
+   "section": ".text.peer_audio_pump",
    "symbol": ".sec..bss.head",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 62,
+   "offset": 68,
    "section": ".text.peer_audio_pump",
    "symbol": ".sec..bss.tail",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 70,
+   "offset": 76,
    "section": ".text.peer_audio_pump",
    "symbol": ".sec..bss.tail",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 100,
+   "offset": 106,
    "section": ".text.peer_audio_pump",
    "symbol": ".sec..bss.ring",
    "type": "cf.32"
   },
   {
    "addend": 16,
-   "offset": 140,
+   "offset": 146,
    "section": ".text.peer_audio_pump",
    "symbol": ".sec..bss.ring",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 152,
+   "offset": 158,
    "section": ".text.peer_audio_pump",
    "symbol": "peer_audio_send_chunk",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 170,
+   "offset": 176,
    "section": ".text.peer_audio_pump",
    "symbol": ".sec..bss.tail",
    "type": "cf.32"
@@ -2015,6 +2029,13 @@
   },
   {
    "align": 2,
+   "hex": "2039000000004e75",
+   "kind": "text",
+   "name": ".text.peer_audio_blocks",
+   "size": 8
+  },
+  {
+   "align": 2,
    "hex": "20390000000090b900000000ec886614703fc0b900000000c0fc01d00680000000004e75428060fa",
    "kind": "text",
    "name": ".text.pump_begin",
@@ -2050,10 +2071,17 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffe841f9000000002f022439000000002239000000002d42ffe8b2aeffe86716703fc0aeffe8243c000001d04c0208004ab00800677e242effe8b4b900000000670623c200000000b2aeffe8675e70102d40ffec703fc0aeffe8223c000001d041f9000000004c001800c0fc01d043f018002d51fff02d690004fff42d690008fff82d69000cfffc0680000000002f00486effec4eb900000000508f4a00670c242effe8528223c200000000242effe44e5e4e7552aeffe86000ff60",
+   "hex": "4e56ffe841f9000000002f0252b9000000002439000000002239000000002d42ffe8b2aeffe86716703fc0aeffe8243c000001d04c0208004ab00800677e242effe8b4b900000000670623c200000000b2aeffe8675e70102d40ffec703fc0aeffe8223c000001d041f9000000004c001800c0fc01d043f018002d51fff02d690004fff42d690008fff82d69000cfffc0680000000002f00486effec4eb900000000508f4a00670c242effe8528223c200000000242effe44e5e4e7552aeffe86000ff60",
    "kind": "text",
    "name": ".text.peer_audio_pump",
-   "size": 190
+   "size": 196
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.blocks",
+   "size": 4
   },
   {
    "align": 2,
@@ -2078,6 +2106,12 @@
   }
  ],
  "symbols": [
+  {
+   "global": false,
+   "name": ".sec..bss.blocks",
+   "section": ".bss.blocks",
+   "value": 0
+  },
   {
    "global": false,
    "name": ".sec..bss.done",
@@ -2350,6 +2384,12 @@
   },
   {
    "global": false,
+   "name": "blocks",
+   "section": ".bss.blocks",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "busy",
    "section": ".text.busy",
    "value": 0
@@ -2370,12 +2410,6 @@
    "global": true,
    "name": "dk_peer_image_extend",
    "section": ".text.dk_peer_image_extend",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "dk_time_blocks",
-   "section": null,
    "value": 0
   },
   {
@@ -2508,6 +2542,12 @@
    "global": true,
    "name": "owner_map_resolve",
    "section": ".text.owner_map_resolve",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "peer_audio_blocks",
+   "section": ".text.peer_audio_blocks",
    "value": 0
   },
   {
@@ -2874,8 +2914,8 @@
  "toolchain": {
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "4175",
-  "isa_check": "83e5a20d4a54854d0912259d31f521b3baf6a6dab5ad713b7c77c8e101a8afbb",
+  "instructions_redecoded": "4178",
+  "isa_check": "9e1895204561020629b16a569db2da61b40d7179c411db46eada04cc76e32c36",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
