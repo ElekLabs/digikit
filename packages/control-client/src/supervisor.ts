@@ -60,9 +60,12 @@ export interface Supervisor {
   /**
    * Stop CHILD and resolve on its exit. With `request` (a polite quit RPC) the process gets it first and, once it has answered or failed, the
    * grace to exit; without, it gets SIGTERM. Then SIGKILL. `onKill` runs just before the SIGKILL (drop a connection). A request that never answers
-   * ends at the `exit` backstop with the same SIGKILL.
+   * ends at the `exit` backstop with the same SIGKILL. With `immediate` (a throwaway process with nothing to save) there is no grace: SIGKILL at once.
    */
-  terminate(child: ChildProcess, o?: { request?: () => Promise<unknown>; onKill?: () => void }): Promise<ExitInfo>;
+  terminate(
+    child: ChildProcess,
+    o?: { request?: () => Promise<unknown>; onKill?: () => void; immediate?: boolean },
+  ): Promise<ExitInfo>;
   /**
    * Poll PROBE until it returns a value (not null or undefined), ending when CHILD exits (`onExit` names the failure) or `signal` aborts; the
    * wait of KIND's backstop is the only clock.
@@ -138,7 +141,10 @@ export function createSupervisor(options: SupervisorOptions = {}): Supervisor {
         child.kill('SIGKILL');
       }, ms);
     };
-    if (o.request) {
+    if (o.immediate) {
+      o.onKill?.();
+      child.kill('SIGKILL');
+    } else if (o.request) {
       // the request is answered after the daemon has dropped what it holds; an acknowledged quit leaves only the exit to wait for
       killIn(limit('exit'));
       const answered = () => killIn(grace);

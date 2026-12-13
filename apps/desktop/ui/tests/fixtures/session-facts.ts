@@ -1,6 +1,7 @@
 // Facts and documents for the session planner tests, written by hand: the planner reads plain data, so a test needs no fakes.
 import type { SavedWorkspace, WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import type { Outcome, Plan } from '../../src/session/plan';
+import { NO_STALE_MODULES, type StaleModules } from '@digi/workbench-core/modules/stale-modules.ts';
 import type { NativeFacts } from '../../src/session/target/target';
 import { deviceFacts } from '../../src/session/target/device';
 import { emulatorFacts } from '../../src/session/target/emulator';
@@ -56,8 +57,10 @@ export const run = (patch: Partial<RunFacts> = {}): RunFacts => ({
 });
 
 /** The facts of an open, idle session on a clean saved emulator workspace with no card. */
-export const facts = (patch: Partial<SessionFacts> & { native?: NativeFacts } = {}): SessionFacts => {
-  const { native, ...rest } = patch;
+export const facts = (
+  patch: Partial<SessionFacts> & { native?: NativeFacts; stale?: StaleModules } = {},
+): SessionFacts => {
+  const { native, stale, ...rest } = patch;
   const base = {
     state: { kind: 'open' },
     document: documentFacts(),
@@ -81,6 +84,7 @@ export const facts = (patch: Partial<SessionFacts> & { native?: NativeFacts } = 
         active: base.card !== 'off',
         booting: base.card === 'starting' || !!running?.booting,
         native: native ?? { booting: false },
+        staleModules: stale ?? NO_STALE_MODULES,
       }),
       device: deviceFacts(base.document?.doc, base.appTarget),
     },

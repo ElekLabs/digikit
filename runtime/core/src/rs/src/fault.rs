@@ -115,6 +115,31 @@ static mut IN_EXC: u32 = 0;
 /// Never returns.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_exc(frame: *const u32, saved: *const u32) -> ! {
+    exc(frame, saved, as_panic)
+}
+
+fn as_panic() -> ! {
+    panic()
+}
+
+/// The vector of `trap #7`: what the abort of a service file's panic executes (the services are built with `-Cpanic=immediate-abort`, so no `dkc_panic` call).
+const VEC_ABORT: u32 = 32 + 7;
+/// The bytes of a `trap` instruction; the frame's PC is the one after it.
+const TRAP_BYTES: u32 = 2;
+
+/// Is this exception the abort of a panic in loaded code? `trap #7` with its instruction in the arena, where every module and service file runs. Only a service file's
+/// runtime (`dkrt-svc-rt`) panics by abort, so the arena bounds are the service code ranges for this purpose; a trap anywhere else is a CPU fault as before.
+fn is_service_abort(vec: u32, pc: u32) -> bool {
+    let (lo, hi) = crate::arena::bounds();
+    let at = pc.wrapping_sub(TRAP_BYTES);
+    vec == VEC_ABORT && at >= lo && at < hi
+}
+
+/// `dkrt_exc` with the panic entry given, so a host test sees the routing: a service's abort is the panic record `dkc_panic` wrote before, anything else a CPU fault record.
+unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn() -> !) -> ! {
+    if is_service_abort((*frame >> 18) & 0xff, *frame.add(1)) {
+        on_abort()
+    }
     let r = rec();
     let faults = read_volatile(addr_of!(IN_EXC));
     write_volatile(addr_of_mut!(IN_EXC), faults + 1);
@@ -527,3 +552,6 @@ pub unsafe fn keep_probe() {
     write_volatile(p.add(2), !ngen);
     PLATFORM.flush(PLATFORM.keep_base() + PROBE_AT, 16);
 }
+
+#[cfg(test)]
+mod tests;

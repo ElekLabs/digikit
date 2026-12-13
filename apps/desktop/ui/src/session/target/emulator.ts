@@ -12,11 +12,13 @@ import {
   type WorkspaceDocument,
   type WorkspaceHost,
 } from '@digi/workbench-core/host/workspace.ts';
-import type { JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
+import type { JobHandle, JobLogger } from '@digi/workbench-core/jobs/jobs.ts';
+import type { StaleModules } from '@digi/workbench-core/modules/stale-modules.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { LoadResult, LoadSpec } from '../../emulator/firmware';
 import { resumeFacts } from '../../emulator/resume';
 import { createCleanStop, type CleanStopDeps } from './clean-stop';
+import { createStaleModules, type CardModules } from './stale-modules';
 import { createTakeover, type NativeDeps } from './takeover';
 import { targetKindOf } from '../../workspace-decisions';
 import type { WorkspaceDocumentOwner } from '../../workspace-document';
@@ -30,7 +32,7 @@ import type { EmulatorFacts, NativeFacts, TargetCapture, TargetRun, WorkspaceTar
 export const emulatorFacts = (
   doc: WorkspaceDocument | undefined,
   appTarget: Target,
-  state: { active: boolean; booting: boolean; native: NativeFacts },
+  state: { active: boolean; booting: boolean; native: NativeFacts; staleModules: StaleModules },
 ): EmulatorFacts => ({
   declared: !!doc?.emulator,
   selected: targetKindOf(appTarget) === 'emulator',
@@ -73,6 +75,9 @@ export interface EmulatorTargetDeps {
     /** Stop the emulator as a job of its own, when it runs one. */
     closeWorkspace(): Promise<void>;
   };
+  /** The card against the library (`stale-modules.ts`), and where the Log is written. */
+  cardModules: CardModules;
+  log: JobLogger;
   /** What the clean stop reads of the running boot (`clean-stop.ts`). */
   runtime: CleanStopDeps;
   /** The firmware file and the choices of the app, as they are now: what an adopted emulator loads. */
@@ -114,6 +119,8 @@ export interface EmulatorTarget extends WorkspaceTarget {
   reboot(how: 'reload' | 'cold', why: string, signal: AbortSignal, run: TargetRun): Promise<StepResult>;
   /** The controller builds the stale modules and applies them to the running session. */
   rebuild(): Promise<void>;
+  /** Rebuild the library modules `ids` (the refused ones), install them on the card and restart once; each module's outcome is a line of the run. */
+  updateCardModules(ids: string[], run: TargetRun): Promise<void>;
   /** The card's own state is kept for the next write of the running card. */
   preserve(): Promise<void>;
   /** The unsaved workspace takes its firmware file as it is now; a pinned one is left as it is. */
@@ -129,6 +136,7 @@ const NO_CARD = {
   dropResume: async () => {},
   resume: () => undefined,
   coldNotice: () => {},
+  modulesReported: () => {},
 } satisfies LoadSpec['workspace'];
 
 export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarget {
@@ -149,6 +157,8 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     booted: options.booted,
     holdLauncher,
   });
+  /** The card's modules the runtime refused as stale, and their update (`stale-modules.ts`): read for the open workspace's device, while the emulator is the app's target. */
+  const stale = createStaleModules({ ...options, device: () => document.current()?.device });
   /** The digest of the live card when its workspace started: what "unchanged" means while no checkpoint exists yet. */
   let baseline: string | undefined;
 
@@ -197,6 +207,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
           return current && resumeFacts(current);
         },
         coldNotice: options.coldNotice,
+        modulesReported: stale.begin(),
       },
     };
   }
@@ -261,6 +272,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
         active: !!mount() || !!starting(),
         booting: booting(),
         native: takeover.facts(),
+        staleModules: stale.current(),
       }),
     mount,
     starting: () => !!starting(),
@@ -348,7 +360,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     async rebuild() {
       await firmware.reloadModules(follows() ? () => target.refollow() : undefined);
     },
-
+    updateCardModules: (ids, run) => stale.update(ids, run),
     async preserve() {
       const card = mount();
       if (card) await host.preserve(card);
@@ -377,6 +389,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
         }
         await host.release(card);
       }
+      stale.clear();
       options.clearCapture();
     },
 

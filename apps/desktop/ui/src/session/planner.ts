@@ -9,6 +9,7 @@ import { hidden, type Admit, type Answers, type Outcome, type Refusal } from './
 import type { SessionFacts } from './session-state';
 import { admit, beforeFirst } from './planner/admission';
 import { cardRules } from './planner/card';
+import { cardModulesRules } from './planner/card-modules';
 import { createRules } from './planner/create';
 import { editRules } from './planner/edit';
 import { emulatorRules } from './planner/emulator';
@@ -25,6 +26,7 @@ const rules: Omit<Rules, 'startup'> = {
   ...editRules,
   ...emulatorRules,
   ...cardRules,
+  ...cardModulesRules,
   ...targetRules,
 };
 

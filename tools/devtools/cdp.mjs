@@ -87,8 +87,9 @@ export function launchChrome(port, preferred) {
   return {
     process: proc,
     async stop() {
-      // The supervisor awaits the real exit (TERM, then KILL after its grace): the profile is removed only after Chromium has let go of it.
-      await supervisor.terminate(proc);
+      // A throwaway instance with nothing to save: killed at once (Chromium sometimes ignores TERM for the whole grace). The supervisor
+      // awaits the real exit: the profile is removed only after Chromium has let go of it.
+      await supervisor.terminate(proc, { immediate: true });
       try {
         fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } catch {

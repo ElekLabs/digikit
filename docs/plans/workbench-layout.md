@@ -91,8 +91,7 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 
 ## Follow-ups
 
-- **Step 5 of the [workspace session](../design/workspace-session.md): the emulator session**, the next PR (steps 1 to 4 and 6 are in this one: the session owns Quit as its `quitting` state, Select Target and the device events are commands, `workspace.ts` is gone and `dspWorkspace` reads the document). Until then firmware calls `startup`, `newFromFirmware`, `setRuntime`, `setDsp` and `setRestoreCheckpoint` on the session.
+- **Update Card Modules** (shipped with the workspace session's card lifecycle): after a boot or a resume the runtime reports the modules it refused as built for another runtime or ABI; the workbench offers to rebuild them from the library and install them with one restart (notice and Modules menu item). Step 5 of the [workspace session](../design/workspace-session.md) shipped in #955.
 - **One owner for the emulator session.** `WorkspaceCard` owns the mount, the baseline, start, restart, release and revert. The boot spec is derived from the document each time. Firmware offers `boot(spec)` with a typed result, and `stop()`, with no callbacks. This replaces the six callbacks in `emulator/firmware.ts:32-57` and the four sync setters around 796-815.
 - **One command router** instead of three: `WorkbenchShell`, `workspace-menu-actions.ts` and the hand-copied lists in `workspace_menu.rs`.
 - **The sidebar state into the dock.** One owner for what is shown around the workbench.
-- **Split `commands.rs`** (745 lines) into Tracked, Mounts, the picker and mount.
