@@ -4,16 +4,14 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { DkSession, EmuUsbTransport, type EmuRpcCall } from '@digi/dk-session';
 import { Session, type RuntimeBaseline, type SessionOptions } from '../index.ts';
-import { keptTestClaim, keptTestOn, keptTestRefusal } from '../dev/kept-test.ts';
-import { answers, IDLE_EXIT_SECONDS } from '../dev/kept.ts';
-import { resolveDsp } from '../session.ts';
+import { DaemonOwner } from './daemon-owner.ts';
 import { aggregate } from './aggregate-error.ts';
 import { fileTemp } from './file-temp.ts';
 import { emulatedOptions } from './waits.ts';
 import { removeEntry, type RunDirClaim } from '../emulator/run-claim.ts';
 import type { RuntimeCase } from './test-runtime.ts';
 import { recordPhase, setTimingContext, timePhase } from '../emulator/timing.ts';
-import { inStep, startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
+import { inStep, type Watchdog } from '../emulator/watchdog.ts';
 import { withWaitApi } from './wait-api.ts';
 import { isSetupOnlyStop, SETUP_ONLY_NOTE, setupOnly, SetupOnlyStop } from './setup-only.ts';
 import type { DspMode } from '../session.ts';
@@ -51,8 +49,8 @@ export function reusableLifecycle(
   /** Set when a failed test closed the session: the next test starts a new one. */
   let needsFreshSession = false;
   /** `dk:dev --test`: the daemon is a kept one, so a file's end (and a failed case) lets go of it instead of quitting it. */
-  const kept = keptTestOn();
-  const release = (options?: { preserveDiagnostics?: boolean }) => (kept ? session!.detach() : session!.close(options));
+  const owner = new DaemonOwner();
+  const release = (options?: { preserveDiagnostics?: boolean }) => owner.release(session!, options);
   const releaseClaim = () => {
     // A snapshot of a boot that did not pass its checks is not reused. A verified boot's snapshot stays, whatever failed after it.
     if (failed) for (const entry of session?.unverifiedSnapshots ?? []) removeEntry(entry);
@@ -157,36 +155,23 @@ export function reusableLifecycle(
       if (typeof opts.env === 'function') await opts.env(claim?.dir ?? '');
       throw new SetupOnlyStop(scope);
     }
-    if (kept && sessionOptions.startEmpty) throw new Error(keptTestRefusal(`${scope} (it starts an empty daemon)`));
-    if (kept && claim && (await answers(claim.dir))) {
-      // the daemon of an earlier run: the rig's setup runs as for a new one (its image and cards), the daemon and its caches are reused
-      if (typeof opts.env === 'function') await opts.env(claim.dir);
-      session = await Session.attach(
-        { ...sessionOptions, runtime: { patchSet: opts.patchSet, reuse: true } },
-        claim.dir,
-      );
-      watchdog = startNoProgressWatchdog(session);
-      await session.client.eventsSubscribe();
-      return;
-    }
-    session = await inStep(
-      'session.start',
-      () => watchdog,
-      () =>
-        Session.start({
-          ...sessionOptions,
-          onSession: (started) => {
-            watchdog = startNoProgressWatchdog(started);
-          },
-          ...(claim ? { runDir: claim.dir, snapshotDir: claim.snapshotDir } : {}),
-          ...(kept ? { kept: { idleExitSeconds: IDLE_EXIT_SECONDS } } : {}),
-          runtime: { patchSet: opts.patchSet, reuse: true },
-        }),
-    );
+    session = await owner.start({
+      scope,
+      options: sessionOptions,
+      patchSet: opts.patchSet,
+      claim,
+      setup: async (dir) => {
+        if (typeof opts.env === 'function') await opts.env(dir);
+      },
+      watchdog: () => watchdog,
+      onWatchdog: (next) => {
+        watchdog = next;
+      },
+    });
   };
   let setupStopped = false;
   beforeAll(async () => {
-    claim = kept ? keptTestClaim(opts.device, resolveDsp(opts)) : opts.runDirClaim?.();
+    claim = owner.claim(opts, opts.runDirClaim);
     try {
       await startSession();
     } catch (error) {
