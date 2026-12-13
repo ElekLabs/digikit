@@ -9,7 +9,7 @@
 /* Start with no track driven on a device of `tracks` voice tracks (at most 16). `seq` is the module's sequencer handle. */
 void mantra_init(dk_sequencer *seq, uint32_t tracks);
 
-/* Bring the driven tracks in line with the lanes: drive the tracks a lane names, release the others. Cheap: the module calls it from a timer. */
+/* Bring the driven tracks in line with the lanes: drive the tracks a lane names, release the others. Cheap: the module calls it in each UI pass (its tick). */
 void mantra_sync(void);
 
 /* Drive `track`: claim it from the service. 0 when driven, else the service's refusal (DK_E_CLAIMED: another module owns it). */

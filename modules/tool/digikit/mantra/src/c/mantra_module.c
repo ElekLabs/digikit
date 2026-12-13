@@ -13,12 +13,11 @@
 #include "module_ids.h"
 #include "workbench_descriptor.h"
 
-/* The lanes' settings can change at any time (the Workbench, a project): the module follows them about four times a second. */
-#define SYNC_MS 250u
-
-static void sync(void *arg)
+/* The lanes' settings can change at any time (the Workbench, a project), and the claim of a track is a call of the UI task, not of init: the module follows the lanes in its own tick, which the
+ * runtime calls once each UI pass for every loaded module, whether or not a page is open. */
+static void tick(dk_module_ctx *ctx)
 {
-    (void)arg;
+    (void)ctx;
     mantra_sync();
 }
 
@@ -45,9 +44,7 @@ static int32_t init(dk_module_ctx *ctx)
     r = dk_sequencer_on_pass(sequencer, mantra_on_pass, 0);
     if (r == DK_OK)
         r = dk_shortcuts_bind(shortcuts, &DK_SHORTCUT_MANTRA, mantra_page_open, 0, 0);
-    if (r == DK_OK)
-        r = dk_ui_tick(ui, sync, 0, SYNC_MS);
     return r;
 }
 
-const dk_module_def dk_module = {.init = init};
+const dk_module_def dk_module = {.init = init, .tick = tick};
