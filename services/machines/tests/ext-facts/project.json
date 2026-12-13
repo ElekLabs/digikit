@@ -22,6 +22,7 @@
           "is": "peer"
         },
         "firmwareOnly": "which firmware task executes the two task-context machine hook sites of the peer-CPU device (the O7 fact of docs/plans/extensibility.md)",
+        "dsp": "zero",
         "modules": []
       }
     ]
