@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
@@ -14,14 +15,62 @@ export interface ModuleManifest {
   /** `[module] role`: `service` for a module that packs to a `.dks`. */
   role?: string;
   requires: string[];
+  /** `[module] service`: the name of the service a `role = "service"` module provides. */
+  service?: string;
   /** `[[object]]`: where each object is placed. */
   objects: { place?: string }[];
+  /** The manifest is outside `MODULE_ROOTS` (a fixture service): patchkit does not discover it, the module's Nx `pack` target names it with `--manifest`. */
+  outside?: boolean;
 }
 
 /** Module roots of the repository, as `tools/patchkit/modroots.py` lists them (relative to the repository root). */
 export const MODULE_ROOTS = ['modules', 'runtime', 'services', 'tests/fixtures/modules'] as const;
 
 const cache = new Map<string, Map<string, ModuleManifest>>();
+
+/** The manifest in FILE (a `module.toml`); `undefined` when it names no module id. */
+function manifestOf(file: string): ModuleManifest | undefined {
+  const doc = parse(fs.readFileSync(file, 'utf8')) as {
+    module?: Record<string, unknown>;
+    object?: { place?: string }[];
+  };
+  const m = doc.module ?? {};
+  const id = String(m.id ?? '');
+  if (!id) return undefined;
+  return {
+    id,
+    dir: path.dirname(file),
+    type: m.type as string | undefined,
+    category: m.category as string | undefined,
+    role: m.role as string | undefined,
+    service: m.service as string | undefined,
+    requires: Array.isArray(m.requires) ? m.requires.map(String) : [],
+    objects: (doc.object ?? []).map((o) => ({ place: o.place })),
+  };
+}
+
+/**
+ * A module that no module root holds but Nx knows (a fixture service: `tests/fixtures/services/NAME/dks`): the project of its `pack` target names its folder. Nx is the one
+ * owner of how such a module is built, so dk:dev asks it instead of widening the roots.
+ */
+function viaNx(id: string, root: string): ModuleManifest | undefined {
+  let project: { root?: string; targets?: Record<string, unknown> };
+  try {
+    project = JSON.parse(
+      execFileSync('node', ['tools/nx/nx.mjs', 'show', 'project', id, '--json'], {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    );
+  } catch {
+    return undefined;
+  }
+  const file = project.root ? path.join(root, project.root, 'module.toml') : '';
+  if (!project.targets?.pack || !fs.existsSync(file)) return undefined;
+  const found = manifestOf(file);
+  return found?.id === id ? { ...found, outside: true } : undefined;
+}
 
 /** Every module below ROOT by id (cached per root). Two modules with one id are an error. */
 export function moduleManifests(root: string = repoRoot()): Map<string, ModuleManifest> {
@@ -35,25 +84,11 @@ export function moduleManifests(root: string = repoRoot()): Map<string, ModuleMa
       cwd: base,
       exclude: (name) => name === 'node_modules' || name === 'target' || name === 'build',
     })) {
-      const dir = path.dirname(path.join(base, file));
-      const doc = parse(fs.readFileSync(path.join(base, file), 'utf8')) as {
-        module?: Record<string, unknown>;
-        object?: { place?: string }[];
-      };
-      const m = doc.module ?? {};
-      const id = String(m.id ?? '');
-      if (!id) continue;
-      const other = found.get(id);
-      if (other) throw new Error(`duplicate module id ${id}: ${other.dir} and ${dir}`);
-      found.set(id, {
-        id,
-        dir,
-        type: m.type as string | undefined,
-        category: m.category as string | undefined,
-        role: m.role as string | undefined,
-        requires: Array.isArray(m.requires) ? m.requires.map(String) : [],
-        objects: (doc.object ?? []).map((o) => ({ place: o.place })),
-      });
+      const m = manifestOf(path.join(base, file));
+      if (!m) continue;
+      const other = found.get(m.id);
+      if (other) throw new Error(`duplicate module id ${m.id}: ${other.dir} and ${m.dir}`);
+      found.set(m.id, m);
     }
   }
   cache.set(root, found);
@@ -62,7 +97,12 @@ export function moduleManifests(root: string = repoRoot()): Map<string, ModuleMa
 
 /** The manifest of a module id; throws on an unknown id. */
 export function readManifest(id: string, root?: string): ModuleManifest {
-  const m = moduleManifests(root).get(id);
+  const roots = moduleManifests(root);
+  let m = roots.get(id);
+  if (!m) {
+    m = viaNx(id, root ?? repoRoot());
+    if (m) roots.set(id, m);
+  }
   if (!m) throw new Error(`unknown module ${JSON.stringify(id)}`);
   return m;
 }

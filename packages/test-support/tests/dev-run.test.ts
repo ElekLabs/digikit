@@ -27,6 +27,8 @@ const manifests: Record<string, ModuleManifest> = Object.fromEntries(
       requires: ['core/ui'],
     },
     { id: 'test/sine', category: 'content', type: 'machine', objects: [{ place: 'dsp.l2' }] },
+    // a fixture service that no module root holds: Nx knows it
+    { id: 'test/fixture-svc', category: 'test', role: 'service', service: 'fixture-svc', outside: true, objects: [{ place: 'cf.expansion' }] },
   ].map((m) => [m.id, { dir: `/m/${m.id}`, requires: [], ...m }]),
 );
 const read = (id: string) => manifests[id]!;
@@ -223,4 +225,16 @@ test('--require-fresh refuses before any build, reload or stop when a daemon alr
   // with no daemon the call goes through
   w.running = undefined;
   assert.equal((await runDevice(request(), { ...options(), requireFresh: true }, w.io)).startedDaemon, true);
+});
+
+test('a service outside the module roots is packed from its own manifest, as its Nx pack target does, and goes on the card as a service file', async () => {
+  const w = world();
+  await runDevice(request({ target: 'test/fixture-svc' }), options(), w.io);
+  const pack = w.patchkit.find((a) => a[0] === 'pack')!;
+  assert.deepEqual(pack.slice(0, 4), ['pack', 'test/fixture-svc', '--manifest', '/m/test/fixture-svc/module.toml']);
+  assert.ok(
+    !w.patchkit.some((a) => a[0] === 'services' && a.includes('--module')),
+    'discovery does not know it, so the services call does not name it',
+  );
+  assert.ok(Object.keys(readState(w.boots[0]!.runDir)!.card.modules).length === 0);
 });

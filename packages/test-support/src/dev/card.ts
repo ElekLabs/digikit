@@ -149,12 +149,31 @@ export async function packCard(
       fs.writeFileSync(spec, `name = "${id}"\nbss = ${e.bss}\n`);
       await io.patchkit(['synth-dkm', spec, '--device', device, '-o', file]);
     } else if (io.manifest(e.id).role === 'service') {
-      explicitServices.push(e.id);
+      const m = io.manifest(e.id);
+      if (!m.outside) {
+        explicitServices.push(e.id);
+        continue;
+      }
+      // a service outside the module roots (a fixture): packed as its Nx `pack` target does, and put on the card as it is
+      const file = path.join(dir, `${e.id.split('/').pop()}.dks`);
+      await io.patchkit(['pack', e.id, '--manifest', path.join(m.dir, 'module.toml'), '--device', device, '-o', file]);
+      if (!m.service) throw new Error(`${e.id}: a service module without [module] service`);
+      plan.services.push(entryOf(servicePath(m.service), file));
       continue;
     } else {
       id = e.id;
       file = path.join(dir, `${e.id.split('/').pop()}.dkm`);
-      await io.patchkit(['pack', e.id, '--device', device, '-o', file, ...(o.trace ? ['--trace'] : [])]);
+      const outside = io.manifest(e.id).outside;
+      await io.patchkit([
+        'pack',
+        e.id,
+        ...(outside ? ['--manifest', path.join(io.manifest(e.id).dir, 'module.toml')] : []),
+        '--device',
+        device,
+        '-o',
+        file,
+        ...(o.trace ? ['--trace'] : []),
+      ]);
     }
     const bytes = fs.readFileSync(file);
     plan.modules.push({ ...entryOf(moduleStorePathOf(id, bytes), file), id, select: e.select });
