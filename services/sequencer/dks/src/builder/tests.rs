@@ -264,3 +264,28 @@ fn the_pass_callback_is_the_running_modules_own() {
     );
     Provider::<FakeCore>::stop(&mut s, &core);
 }
+
+/// The C call refuses what it can see without the firmware: a null `len`, a handle nobody was given and a track the device lacks; a host build has no pattern fields, so a valid call is not found.
+#[test]
+fn track_length_call_checks_its_arguments_before_it_reads_the_firmware() {
+    use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(ALL[0].id);
+    let mut s = started(&core);
+    let handle = open_as(&mut s, &core, 3);
+    let mut len = 77u32;
+    // SAFETY: `len` is writable
+    unsafe {
+        assert_eq!(
+            track_length_call(&s, handle, 0, core::ptr::null_mut()),
+            E_CONTRACT
+        );
+        assert_eq!(
+            track_length_call(&s, core::ptr::null(), 0, &mut len),
+            E_CONTRACT
+        );
+        assert_eq!(track_length_call(&s, handle, 16, &mut len), E_RANGE);
+        assert_eq!(track_length_call(&s, handle, 0, &mut len), E_NOT_FOUND);
+    }
+    assert_eq!(len, 77, "untouched on an error");
+}
