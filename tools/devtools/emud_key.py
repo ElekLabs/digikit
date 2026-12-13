@@ -54,6 +54,7 @@ SOURCE_GLOBS = (
     "packages/dksample/**",
     "packages/dkupload/**",
     "packages/patchkit/**",
+    "packages/patchkit-src-id/**",
     # patchkit compiles in the test-source patterns (include_str! in src/build/test_source.rs), and this key reads them
     "config/test-source-patterns.json",
     "runtime/core/abi/Cargo.toml",
