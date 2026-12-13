@@ -84,6 +84,10 @@ int32_t peer_link_acquire(void)
 {
     return link_status;
 }
+uint32_t peer_link_ready_epoch(void)
+{
+    return 42;
+}
 
 static void put32(uint8_t *p, uint32_t v)
 {
@@ -271,19 +275,19 @@ static void test_the_calls_wait_for_the_peer_and_fail_when_it_does_not_come(void
     assert(voice_host_stats(&voice_host_state, 9, &stats) == DK_VH_LOADING);
     assert(voice_host_count(&voice_host_state, 1, 0) == DK_VH_LOADING);
     assert(logged == before && voice_host_state.call.op == VH_OP_NONE);
-    link_status = DK_E_DSP_XFER;
+    link_status = DK_E_PEER_NOT_READY;
     type = 11;
-    assert(voice_host_install(&voice_host_state, &c.req, &type) == DK_E_DSP_XFER);
-    assert(voice_host_retire(&voice_host_state, 9) == DK_E_DSP_XFER);
+    assert(voice_host_install(&voice_host_state, &c.req, &type) == DK_E_PEER_NOT_READY);
+    assert(voice_host_retire(&voice_host_state, 9) == DK_E_PEER_NOT_READY);
     assert(logged == before);
     /* an install in flight when the wait runs out is given up, and its type is free again */
     link_status = DK_OK;
     type = 11;
     assert(voice_host_install(&voice_host_state, &c.req, &type) == DK_VH_LOADING);
     assert(voice_host_state.call.op == VH_OP_INSTALL);
-    link_status = DK_E_DSP_XFER;
+    link_status = DK_E_PEER_NOT_READY;
     type = 11;
-    assert(voice_host_install(&voice_host_state, &silent_req, &type) == DK_E_DSP_XFER);
+    assert(voice_host_install(&voice_host_state, &silent_req, &type) == DK_E_PEER_NOT_READY);
     assert(voice_host_state.call.op == VH_OP_NONE && voice_host_state.type_state[2] == VH_FREE);
 }
 

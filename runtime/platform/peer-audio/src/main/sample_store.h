@@ -49,6 +49,9 @@ int32_t sample_store_clear(void *ctx, uint32_t owner, uint32_t index);
 /* The largest run of heap space a reserve could be placed in now, in mono frames (the heap is shared, so no owner). DK_SS_LOADING until the peer answered: call again. */
 int32_t sample_store_free(void *ctx, uint32_t *frames_out);
 
+/* `dk_sample_store_v1.epoch`: PeerLink's epoch while the peer runs and its state is in sync, else 0. The samples service loads its entries again when it changes. */
+uint32_t sample_store_epoch(void *ctx);
+
 /* The peer restarted (peer_reconcile.h): its pool is empty, so every entry holds nothing here either (the PCM of a published sample is not on MAIN: the caller loads it again) and
  * every call that waited is given up. */
 void sample_store_reconcile_begin(SampleStoreState *state);

@@ -96,6 +96,10 @@ int32_t peer_link_acquire(void)
 {
     return link_status;
 }
+uint32_t peer_link_ready_epoch(void)
+{
+    return 42;
+}
 
 const PeerAudioInfo peer_audio_info = {
     .magic = PEER_AUDIO_INFO_MAGIC,
@@ -515,6 +519,7 @@ static void test_a_peer_restart_makes_the_call_start_again(void)
 static void test_a_peer_that_is_not_ready_makes_every_call_wait_or_fail(void)
 {
     reset();
+    assert(store->epoch(ctx) == 42 && store->size >= sizeof(dk_sample_store_v1)); /* PeerLink's epoch */
     uint32_t token = reserved(1, 0, 8, 1);
     unsigned before = logged;
     int16_t pcm[8] = {0};
@@ -526,12 +531,12 @@ static void test_a_peer_that_is_not_ready_makes_every_call_wait_or_fail(void)
     uint32_t frames;
     assert(store->free(ctx, &frames) == DK_SS_LOADING);
     assert(logged == before);
-    link_status = DK_E_DSP_XFER; /* the wait ran out */
-    assert(reserve(1, 0, 8, 1, &token) == DK_E_DSP_XFER);
-    assert(store->write(ctx, 1, 0, token, 0, pcm, 8) == DK_E_DSP_XFER);
-    assert(store->publish(ctx, 1, 0, token) == DK_E_DSP_XFER);
-    assert(store->clear(ctx, 1, 0) == DK_E_DSP_XFER);
-    assert(store->free(ctx, &frames) == DK_E_DSP_XFER);
+    link_status = DK_E_PEER_NOT_READY; /* the wait ran out */
+    assert(reserve(1, 0, 8, 1, &token) == DK_E_PEER_NOT_READY);
+    assert(store->write(ctx, 1, 0, token, 0, pcm, 8) == DK_E_PEER_NOT_READY);
+    assert(store->publish(ctx, 1, 0, token) == DK_E_PEER_NOT_READY);
+    assert(store->clear(ctx, 1, 0) == DK_E_PEER_NOT_READY);
+    assert(store->free(ctx, &frames) == DK_E_PEER_NOT_READY);
     assert(logged == before);
 }
 

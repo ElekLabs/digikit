@@ -26,6 +26,7 @@ const dk_sample_store_v1 sample_store_info = {
     .publish = sample_store_publish,
     .clear = sample_store_clear,
     .free = sample_store_free,
+    .epoch = sample_store_epoch,
 };
 
 _Static_assert(DK_SS_LOADING == PEER_AUDIO_PENDING, "the transport's pending is LOADING");
@@ -203,6 +204,12 @@ int32_t sample_store_free(void *ctx, uint32_t *frames_out)
     if (status == DK_OK)
         *frames_out = peer_audio_reply_token();
     return status;
+}
+
+uint32_t sample_store_epoch(void *ctx)
+{
+    (void)ctx;
+    return peer_link_ready_epoch();
 }
 
 void sample_store_reconcile_begin(SampleStoreState *state)
