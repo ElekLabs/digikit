@@ -4,6 +4,9 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { DkSession, EmuUsbTransport, type EmuRpcCall } from '@digi/dk-session';
 import { Session, type RuntimeBaseline, type SessionOptions } from '../index.ts';
+import { keptTestClaim, keptTestOn, keptTestRefusal } from '../dev/kept-test.ts';
+import { answers, IDLE_EXIT_SECONDS } from '../dev/kept.ts';
+import { resolveDsp } from '../session.ts';
 import { aggregate } from './aggregate-error.ts';
 import { fileTemp } from './file-temp.ts';
 import { emulatedOptions } from './waits.ts';
@@ -47,6 +50,9 @@ export function reusableLifecycle(
   let failed = false;
   /** Set when a failed test closed the session: the next test starts a new one. */
   let needsFreshSession = false;
+  /** `dk:dev --test`: the daemon is a kept one, so a file's end (and a failed case) lets go of it instead of quitting it. */
+  const kept = keptTestOn();
+  const release = (options?: { preserveDiagnostics?: boolean }) => (kept ? session!.detach() : session!.close(options));
   const releaseClaim = () => {
     // A snapshot of a boot that did not pass its checks is not reused. A verified boot's snapshot stays, whatever failed after it.
     if (failed) for (const entry of session?.unverifiedSnapshots ?? []) removeEntry(entry);
@@ -140,7 +146,7 @@ export function reusableLifecycle(
       } catch {
         /* Preserve evidence/cleanup errors if diagnostics cannot be written. */
       }
-      await session!.close({ preserveDiagnostics: true });
+      await release({ preserveDiagnostics: true });
       throw aggregate(errors, 'runtime case evidence or cleanup failed; owned daemon discarded');
     }
   };
@@ -150,6 +156,18 @@ export function reusableLifecycle(
       // setup-only audit: the env hook of the rig runs its setup (image, preset cards) and stops; Session.start would refuse
       if (typeof opts.env === 'function') await opts.env(claim?.dir ?? '');
       throw new SetupOnlyStop(scope);
+    }
+    if (kept && sessionOptions.startEmpty) throw new Error(keptTestRefusal(`${scope} (it starts an empty daemon)`));
+    if (kept && claim && (await answers(claim.dir))) {
+      // the daemon of an earlier run: the rig's setup runs as for a new one (its image and cards), the daemon and its caches are reused
+      if (typeof opts.env === 'function') await opts.env(claim.dir);
+      session = await Session.attach(
+        { ...sessionOptions, runtime: { patchSet: opts.patchSet, reuse: true } },
+        claim.dir,
+      );
+      watchdog = startNoProgressWatchdog(session);
+      await session.client.eventsSubscribe();
+      return;
     }
     session = await inStep(
       'session.start',
@@ -161,13 +179,14 @@ export function reusableLifecycle(
             watchdog = startNoProgressWatchdog(started);
           },
           ...(claim ? { runDir: claim.dir, snapshotDir: claim.snapshotDir } : {}),
+          ...(kept ? { kept: { idleExitSeconds: IDLE_EXIT_SECONDS } } : {}),
           runtime: { patchSet: opts.patchSet, reuse: true },
         }),
     );
   };
   let setupStopped = false;
   beforeAll(async () => {
-    claim = opts.runDirClaim?.();
+    claim = kept ? keptTestClaim(opts.device, resolveDsp(opts)) : opts.runDirClaim?.();
     try {
       await startSession();
     } catch (error) {
@@ -191,7 +210,7 @@ export function reusableLifecycle(
     } catch (error) {
       watchdog?.stop();
       failed = true;
-      await session!.close({ preserveDiagnostics: true });
+      await release({ preserveDiagnostics: true });
       releaseClaim();
       throw error;
     }
@@ -224,7 +243,7 @@ export function reusableLifecycle(
       // Snapshots of a boot that did not pass its checks must not be reused; releaseClaim only sees the last session.
       // A completed boot is already published and verified: a failed test after it does not take it back.
       for (const entry of session?.unverifiedSnapshots ?? []) removeEntry(entry);
-      await session?.close({ preserveDiagnostics: true });
+      if (session) await release({ preserveDiagnostics: true });
     }
   });
   let checkedClose = false;
@@ -238,7 +257,7 @@ export function reusableLifecycle(
     checkedClose = true;
     const errors: unknown[] = [];
     try {
-      await session.close();
+      await release();
     } catch (error) {
       errors.push(error);
     }

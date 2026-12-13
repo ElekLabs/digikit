@@ -54,6 +54,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 | SHARC core or transpiler | regenerate the cores, then `test` |
 | Emulator crates | `test`; the crates' Rust tests |
 | PCM pins (`tests/scenarios/*.json`, device-test `<case>.pcm.json` pins, rig pins and fingerprints) | from the signal report ([PCM pins](#pcm-pins)); a change in how a module sounds goes to Em |
+| Debugging one device test | `mise run dk:dev -- --test FILE --device dn2` (kept daemon, no fresh boot per run; not a proof, [Debugging a device test](#debugging-a-device-test-dkdev---test)) |
 | Module, UI or runtime by eye | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` writes `out/runs/devreload/<dev>/NAME.png`; iterate on DN2, check DT2 at the end. Not a proof ([Fast iteration](#fast-iteration-dkdev-and-reload)) |
 
 ## test:changed
@@ -433,6 +434,22 @@ C object about 0.3 to 1 s. The first run of a module set starts the daemon and b
 The harness stays the final proof: a swap shows what a change looks like and is not a substitute for `module:check`, the runtime suites or a
 boot of the real image. `tools/emulator/boot_phases.py` measures where a boot of the workbench's patched image spends its time (cold and
 warm `firmware.load`, `state.load`, first run of our runtime).
+
+### Debugging a device test: `dk:dev --test`
+
+Debugging a device test through Nx boots a fresh emulator on every run. `mise run dk:dev -- --test FILE [--device dn2]` (FILE: the path of a `*.device.test.ts` from the
+repository root; the device defaults to `dn2`) runs that one file's vitest against a daemon kept per device and mode (`out/runs/patchkit/run-test-<device>-<mode>-b<key>`), which the
+first run starts and later runs attach to (`Session.attach`; the daemon ends itself after 20 idle minutes, or by `dk:dev --test FILE --stop`). First it runs Nx for the file's half
+target with its command replaced by `true`, so exactly the tasks the half depends on run (builds and packs of the changed modules; cached tasks cost seconds), then the vitest with the
+environment the gate gives the half. Each case still reloads its baseline into the kept daemon, so the changed modules are what the case runs.
+
+It is a debugging path, never proof: gates always start fresh daemons, and the write watch of the rig is off (it needs the daemon's environment at start). A rig that needs a fresh daemon by
+its nature (`lifecycle: 'fresh'`, an empty start) refuses with a message: run it through Nx. It goes through the host-process supervisor and the session watchdog, and sets no timer.
+`DIGI_KEPT_TEST=1` (set by the command) is what makes a reusable rig attach.
+
+The prelude of `dk:dev` itself (the `patchkit`, port files, `plusdrive`, system package and daemons) is one `nx run-many` instead of five Nx runs, and it is skipped when no file it
+builds from changed since it last finished (`out/runs/dk-dev-prelude.json`; edits under `modules/`, `tests/`, `docs/`, `apps/` and the TypeScript packages do not run it; `DK_DEV_PRELUDE=full` forces it).
+The module's own objects are built by `dk:dev`'s `patchkit build`, as before.
 
 ### RELOAD of a content module
 
@@ -907,7 +924,7 @@ Vitest, so it does not count against test timeouts. The emulator gate targets ar
 Formatting an emulator crate or `dkheader` changes the daemon key and the PGO key, so the PGO profile needs a retrain.
 
 - For verbs that run tasks the launcher runs at nice 10 and takes no benchlock slot itself: emulator tasks and cargo builds take one
-  when they start ("Benchlock slots"). `show`, `graph`, `--graph` and `--explain` run no task. Nx has no per-kind limit. No gate task is exclusive: a task with `parallelism: false` scheduled mid-run makes Nx wait for every running task to finish first, so do not add one. The `cli`, `digi-coupled` and `digi-control:daemons` builds run beside other tasks with `CARGO_BUILD_JOBS=DIGI_JOBS`.
+  when they start ("Benchlock slots"). `show`, `graph`, `--graph` and `--explain` run no task. Nx has no per-kind limit. No gate task is exclusive: a task with `parallelism: false` scheduled mid-run makes Nx wait for every running task to finish first, so do not add one. The `cli`, `digi-coupled` and `digi-control:daemons` builds run beside other tasks with the compile-job cap `CARGO_BUILD_JOBS` (the launcher's share, else floor(cores / `DIGI_BENCH_SLOTS`), `compileJobs` in `tools/nx/resources.mjs`).
 - `DIGI_JOBS` is the only job variable. The `fx`, `fx-no-aot` and `fx-dt2` targets and the single-emulator gate targets (`card`, `dt2-tone`, `fast-roots`) run one emulator each (1 job), behind one `emu-slot`, beside device tests. The multi-emulator gate targets (`smoke`, `stock`, `pins`, `tier-quick`, `tier-sweep`, `dt2-tier-quick`, `dt2-tier-sweep`) keep their own `DIGI_JOBS` and run behind one `emu-slot` each like the others. `python-tests` runs with 2 jobs (`DIGI_JOBS=2`) beside other tasks, without a slot.
   `DIGIKIT_PART_JOBS` stays. One coupled emulator process keeps 2 cores busy.
 - A no-progress watchdog (`packages/test-support/src/emulator/watchdog.ts`) is on by default. It starts with the daemon (`Session.start`
@@ -992,8 +1009,8 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   `packages/dk-session/src/waits.ts`; clock and probe in `emu-clock.ts`; the harness constructor `emulatedOptions`/`emulatorDk` in
   `packages/test-support/src/rig/waits.ts`), `rt.ui` waits, `events.until(kind, match, { withinMs })` of `rt.listen()`). A stock MidiRpc request (`DkSession.rpc`, so `RpcFiles`) of a harness session waits `timeoutMs` of emulated time: the harness gives `DkSession` an `emulatedClock` and an `emulatedProbe` (`emulatedOptions`); `dk.waitForBoot()` and `dk.waitForRestart()` run on that clock and every LOG and INFO request of the wait is one 2 s emulated probe, and wall time only guards a dead link. `expectPollEmulated(session, read, assertion, { emulatedMs })` replaces `expect.poll(read, { timeout })` in device tests: a wall `timeout` there is cut by a loaded host. Wall limits that remain are readiness deadlines (`expectRemoteEnabled`, the runtime-menu rows) and polls of host processes. Vitest's `testTimeout` (30 min) and
   `hookTimeout` (about 32 min, above a cold boot at host load 30, which took 629 s) of every device project (`runtime`, `proofs`, `conformance`, `stock`, `fx-*`) are outer safety nets, not hang detectors: the setup hooks of the rigs are bounded by the no-progress watchdog (a stalled step fails after `DIGI_NO_PROGRESS_POLLS` stalled polls, naming the step: `inStep` in `emulator/watchdog.ts`), and hangs are caught by the progress guard and the emulated-time waits above. `runtimeTests` takes no `timeout` option, so a test cannot set a shorter wall budget that host load then cuts. The emulator-slot wait happens in `emu-slot.mjs` before Vitest starts and never counts against them.
-  Hang guards that never fail a healthy slow run: a clock that stands still for 60 s fails a wait (a clock guard per wait, `stuckGuard`). Only the test-support wrappers `pollUntil` and `waitClock` read `DIGI_CLOCK_STUCK_MS` for that limit; dk-session's own `poll`, `waitClock`, `waitForBoot` and `waitForRestart` use `hangMs` (default 60 s) and ignore the variable
-  (a paused daemon, a halted DSP); the phase before the daemon has a socket nothing can be asked: the supervisor's socket wait (its `ready` backstop) is its only judge,
+  Hang guards that never fail a healthy slow run count answered readings, never seconds, with the one rule the session watchdog uses (`StallCounter`, `packages/dk-session/src/stall-counter.ts`): a clock that shows no movement for `DEFAULT_STALLED_POLLS` readings in a row (600, about a minute of 100 ms waits) fails a wait (a clock guard per wait, `stuckGuard`; `poll`, `waitClock`, `waitForBoot`, `waitForRestart` take `stalledPolls`), and a `step` or `run_until` whose status reading (every 2 s, `guardProgress`) is unchanged for 24 readings fails. A slow host or a slow reply adds no reading. The workbench and the audition fixtures use dk-session without a session watchdog (the desktop daemon sits behind Tauri), so these counts are their liveness; a daemon that stops answering is counted too: `emulatedProbe` ends a probe after `unansweredLimit` (M, 1.5 times the stalled count) readings in a row that got no answer or were rejected, and at once when the connection is closed (`closedReason`, as `guardProgress`). dk-session keeps no wall-clock limit of a wait (`DIGI_CLOCK_STUCK_MS` and `DIGI_PROGRESS_HANG_S` are gone).
+  A paused daemon or a halted DSP is the counts' case; in the phase before the daemon has a socket nothing can be asked: the supervisor's socket wait (its `ready` backstop) is its only judge,
   and the watchdog covers the load behind the socket; `waitReset` stops after 200 steps
   of 400k instructions. Host processes (builders, tools) keep their own `timeout`: the emulator watchdog cannot see them.
 - `pnpm nx:pilot run digi-control:daemons` builds the daemons and writes `dist/daemons.json`; helpers

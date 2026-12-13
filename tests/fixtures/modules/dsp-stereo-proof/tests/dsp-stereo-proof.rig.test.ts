@@ -8,8 +8,8 @@
  *
  * Not ported: `test_packaging_retargets_only_the_five_engine_calls` (patches the stock firmware image with `patchkit apply`; it stays in Python).
  */
-import { describe, expect, it } from 'vitest';
-import { DN2_112, assemble, link, stockAvailable, stockSkipReason, type StereoSession } from '@digi/sharc-rig-kit';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DN2_112, assemble, link, stockAvailable, requireStock, type StereoSession } from '@digi/sharc-rig-kit';
 import {
   BACK,
   CALLER,
@@ -45,10 +45,10 @@ const IDENTITY_CASES: [number, number, boolean][] = [0, 1].flatMap((mode): [numb
 ]);
 
 const enabled = stockAvailable(DN2_112);
-const suite = enabled ? describe : describe.skip;
 const title = 'the private first-order stereo proof observer (DN2 1.12)';
 
-suite(enabled ? title : `${title}: ${stockSkipReason(DN2_112)}`, () => {
+describe(title, () => {
+  beforeEach(requireStock(DN2_112));
   const b: ProofBuild = enabled ? buildProof(false) : (undefined as never);
   const syms = enabled ? b.syms : {};
   const pc = (name: string): number => b.pc[name]!;

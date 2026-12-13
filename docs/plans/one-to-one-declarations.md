@@ -543,3 +543,16 @@ In-flight interactions:
     step 7 (Em, 2026-12-12).
 15. Step 9, per-target coverage: absence fails the build, the runtime refuses what it cannot honour, and glyphs are checked against
     each device's knob cell (Em, 2026-12-13).
+
+## Remaining work (backlog)
+
+- **Remove band-aids once their causes are fixed:**
+  - delete the hub rule and the width refusal after the helper contracts land;
+  - drop the rotating extra runs once the key guard is merged and the measurement shows they caught nothing;
+  - convert the fixed settles (353) to event waits, worst files first, ratcheted by the fixed-waits lint.
+- **Keep** the basic device check and the milestone full run: they are real pyramid layers.
+- **Helper contracts:** fx-track-ui, panel-ops, fx-pages-ui, project-menus and transfer-cli as harness groups (design: helper-contracts-design.md).
+- **Assertion moves** for machines, UI, sequencer (after #1122) and sample pool (after #1126), from the four-area audit: about 43 to 32 device runs.
+- **Build cache:** ColdFire compiles via kache `trust_codegen_backends` (after a key check and a coordinated daemon restart); `sharc_gen` adaptive incremental.
+- **Flake steps:** B (measure input timing on a quiet machine) and C (pin inputs to emulated time). Evidence: the `ui.device.test.ts:72` flake from a host-timed key press.
+- **The measurement report.**

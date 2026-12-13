@@ -32,6 +32,7 @@ elektron-native-boot = { path = "../boot" }
 sharc-peer = { path = "../sharc-peer" }
 emmc-card = { path = "../card" }
 patchkit = { path = "../../patchkit" }
+patchkit-src-id = { path = "../../patchkit-src-id" }
 plusdrive-format = { path = "../plusdrive" }
 serde_json = "1"
 sha2 = "0.10"

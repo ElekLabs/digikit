@@ -13,6 +13,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { parse } from 'smol-toml';
 import { sha256Of } from './digest.mjs';
 import { benchlockCommand } from './bench-lock.mjs';
+import { compileJobs } from './resources.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TOOLCHAIN = parse(readFileSync(join(ROOT, 'mise.toml'), 'utf8')).tools.rust;
@@ -142,6 +143,7 @@ const main = (argv) => {
     process.exit(2);
   }
   const env = toolchainEnv();
+  env.CARGO_BUILD_JOBS ??= String(compileJobs());
   if (withGen) {
     const gen = generatedDir(env);
     checkGenerated(gen, env);

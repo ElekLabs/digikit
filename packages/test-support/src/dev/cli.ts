@@ -11,11 +11,17 @@ import { describe, type DeviceReport } from './report.ts';
 import { defaultShotRoot, type DevRequest } from './request.ts';
 import { runDevice, type DevIo } from './run.ts';
 import { loadKeys } from './steps.ts';
+import { realPreludeIo, runPrelude } from './prelude.ts';
+import { realTestRunIo, runTest, type TestRunIo } from './test-run.ts';
 import { watchDirs, watchLoop } from './watch.ts';
 
 /** What the command line does to the world; the tests give fakes. */
 export interface CliDeps {
   io: DevIo;
+  /** Build what dk:dev starts from (skipped when nothing it builds from changed). */
+  prelude(): Promise<void>;
+  /** The effects of `--test`. */
+  testIo: TestRunIo;
   manifests(): ReadonlyMap<string, ModuleManifest>;
   out(line: string): void;
   err(line: string): void;
@@ -75,6 +81,8 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
   }
   try {
     const args = parseDevArgs(argv);
+    if (args.test !== undefined)
+      return await runTest({ file: args.test, device: args.devices[0]!, stop: args.stop }, deps.testIo);
     const { requests, keys } = requestsOf(args, deps);
     if (args.stop) {
       for (const request of requests) {
@@ -85,6 +93,7 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       }
       return 0;
     }
+    await deps.prelude();
     const steps = loadKeys(keys);
     const out = args.out ? path.resolve(args.out) : defaultShotRoot();
     const reports: DeviceReport[] = [];
@@ -129,6 +138,8 @@ function realDeps(): CliDeps {
   const interruptible = () => void process.once('SIGINT', () => controller.abort());
   return {
     io: realIo(),
+    prelude: () => runPrelude(realPreludeIo(), process.env.DK_DEV_PRELUDE === 'full'),
+    testIo: realTestRunIo(),
     manifests: () => moduleManifests(),
     out: (line) => console.log(line),
     err: (line) => console.error(line),

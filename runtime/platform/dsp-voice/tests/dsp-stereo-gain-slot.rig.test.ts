@@ -7,7 +7,7 @@
  * bit-identical to the stock block; a stamped slot has plane A = stock(L).A and plane B = stock(R).B, where stock(X) is the unpatched
  * block run on X: the pan gains, the block ramp and the fade of R are the engine's own. Original firmware is supplied at run time.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DN2_112,
   HEARTBEAT,
@@ -25,7 +25,7 @@ import {
   planes,
   runBlock,
   stockAvailable,
-  stockSkipReason,
+  requireStock,
   value,
   type EngineOptions,
   type StereoSession,
@@ -87,10 +87,10 @@ function check(out: Awaited<ReturnType<typeof runTriple>>, stereo: Set<number>):
 }
 
 const enabled = stockAvailable(DN2_112);
-const suite = enabled ? describe : describe.skip;
 const title = 'the pan hook of core/dsp-voice on the DN2 1.12 image';
 
-suite(enabled ? title : `${title}: ${stockSkipReason(DN2_112)}`, () => {
+describe(title, () => {
+  beforeEach(requireStock(DN2_112));
   const rig = enabled ? StereoRig.build() : (undefined as never);
 
   it('no stamp is bit-identical to the stock block', async () => {

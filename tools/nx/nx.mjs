@@ -91,6 +91,13 @@ export function compactArgs(args, env) {
   return [...args.slice(0, at), '--output-style=static-failures-only', ...args.slice(at)];
 }
 
+// `dk:dev --test` is the one way to run against a kept daemon: it sets DIGI_KEPT_TEST for its own vitest child. A run through this launcher (the gate,
+// test-subset, a device-test target) never inherits it from a shell, so a gate always starts a fresh daemon.
+export function gateEnv(env) {
+  const { DIGI_KEPT_TEST: _kept, ...rest } = env;
+  return rest;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const cwd = process.cwd();
@@ -102,7 +109,7 @@ async function main() {
     process.exit(2);
   }
   const env = {
-    ...process.env,
+    ...gateEnv(process.env),
     NX_CACHE_DIRECTORY: `${cwd}/.nx/cache`,
     NX_WORKSPACE_DATA_DIRECTORY: `${cwd}/.nx/workspace-data`,
     NX_DAEMON: 'false',

@@ -1114,6 +1114,7 @@ dependencies = [
  "elektron-native-boot",
  "emmc-card",
  "patchkit",
+ "patchkit-src-id",
  "plusdrive-format",
  "serde_json",
  "sha2",
@@ -3689,6 +3690,7 @@ dependencies = [
  "machine",
  "midir",
  "object",
+ "patchkit-src-id",
  "plusdrive-format",
  "proc-macro2",
  "prost-reflect",
@@ -3705,6 +3707,10 @@ dependencies = [
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
+
+[[package]]
+name = "patchkit-src-id"
+version = "0.1.0"
 
 [[package]]
 name = "percent-encoding"

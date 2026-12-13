@@ -33,6 +33,7 @@ import { liveSessionFiles } from './live-session.ts';
 import { presetBaselines } from './preset-cards.ts';
 import { isSetupOnlyStop, setupOnly, SetupOnlyStop } from './setup-only.ts';
 import { skipWhenStopped } from './setup-only-skip.ts';
+import { keptTestOn, keptTestRefusal } from '../dev/kept-test.ts';
 import { reusableLifecycle } from './reusable-lifecycle.ts';
 import { resolveRigOptions, type ResolvedRigOptions } from './rig-defaults.ts';
 import type { RigOptions } from './rig-options.ts';
@@ -174,7 +175,8 @@ async function prepareRigParts(
     steps.prepareImage(r.image, artifacts),
   );
   if (prepared && r.image.hasRuntime) planSymbol(prepared.plan, 'DKRT_BOOT');
-  const policy = r.safety.policy;
+  // under `dk:dev --test` the daemon predates this run: the write watch it needs in its environment cannot be put there, so there is none
+  const policy = keptTestOn() ? 'off' : r.safety.policy;
   const watchOutput = path.join(artifacts, 'writewatch.jsonl');
   const watch =
     prepared && r.image.hasRuntime && policy !== 'off'
@@ -220,6 +222,7 @@ export async function startRig(
   shared?: SharedWatchState,
 ): Promise<RigStart & { cleanup(failed: boolean): void; watchdog(): Watchdog | undefined }> {
   refuseReplay(steps, r, scope);
+  if (keptTestOn()) throw new Error(keptTestRefusal(`${scope} (one runtime per daemon)`));
   const claim = r.runDir === 'claimed' ? steps.claimRunDir() : undefined;
   let session: Session | undefined;
   let watchdog: Watchdog | undefined;

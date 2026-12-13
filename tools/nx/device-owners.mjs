@@ -24,8 +24,8 @@
 //      selects that record, any other difference (targets, unknown fields, a parse error) selects the whole project.
 //   6. A changed path owned by no project, or by a project no test names, selects nothing and is returned in `unowned` / `quiet`,
 //      for the gate to print.
-// Conformance (`ownedConformance`): the modules whose own source changed. Nothing here forces a wide selection; the full tier
-// (`--all-affected`, `test:full`) stays for that.
+// Conformance (`ownedConformance`): the modules whose own source changed, or every conformance task when a file of the shared group
+// (`CONFORMANCE_DIR`) changed. Nothing else here forces a wide selection; the full tier (`--all-affected`, `test:full`) stays for that.
 import { readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -378,8 +378,17 @@ export const ownershipSelection = (
   };
 };
 
-/** The `project:test-conformance` tasks among `affected` of the modules whose own source changed (deepest owner, product files). */
+/**
+ * The folder every conformance cell runs (device-tests.mjs `conformanceTarget`: the cell's key holds its import closure). It is the
+ * shared group of the cells: an edit of a file in it (load.ts, the manifests, the lifecycle) selects every conformance task `affected`
+ * reaches, not only the cell of the module the file is owned by.
+ */
+export const CONFORMANCE_DIR = 'tests/conformance/';
+
+/** The `project:test-conformance` tasks among `affected` of the modules whose own source changed (deepest owner, product files), or all of them when the shared conformance files changed. */
 export const ownedConformance = (affected, projects, changed) => {
+  const shared = changed.some((f) => f.startsWith(CONFORMANCE_DIR) && f.endsWith('.ts') && !isNotBuildFile(f));
+  if (shared) return [...affected].filter((id) => id.endsWith(':test-conformance'));
   const roots = new Map(projects.map((p) => [p.name, p.root]));
   const owned = new Set(
     changed

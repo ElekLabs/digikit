@@ -8,7 +8,7 @@
  * for R), starting from equal private state, and the twin's R block is compared with its L block. A twin that shares a history, copies a
  * control after the L call, or lets a reset reach one channel only, fails. Original firmware is supplied at run time.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DN2_112,
   HEARTBEAT,
@@ -20,7 +20,7 @@ import {
   filled,
   newSession,
   stockAvailable,
-  stockSkipReason,
+  requireStock,
 } from '@digi/sharc-rig-kit';
 import {
   LBUF,
@@ -108,10 +108,10 @@ async function identicalRun(rig: StereoRig, name: string, resetPc: number | unde
 }
 
 const enabled = stockAvailable(DN2_112);
-const suite = enabled ? describe : describe.skip;
 const title = 'R equals L bit for bit through every twin (DN2 1.12)';
 
-suite(enabled ? title : `${title}: ${stockSkipReason(DN2_112)}`, () => {
+describe(title, () => {
+  beforeEach(requireStock(DN2_112));
   const rig = enabled ? StereoRig.build() : (undefined as never);
 
   it.each(Object.keys(STAGES))('with equal input R equals L bit for bit: %s', async (name) => {

@@ -204,25 +204,19 @@ export interface RuntimeBaseline {
   paused?: boolean;
 }
 
-/**
- * Wall seconds the emulator may show no progress during one `step` or `run_until` before it counts as a hang (`guardProgress`, the one owner of
- * the rule). A loaded host runs a step several times slower, which never fails it while the count advances. DIGI_PROGRESS_HANG_S overrides it.
- */
-export const PROGRESS_HANG_S = Number(process.env.DIGI_PROGRESS_HANG_S ?? 30);
-
-type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'watchStatus' | 'cancelJob'>;
+type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'watchStatus' | 'cancelJob' | 'closedReason'>;
 
 const guarded = <T>(client: StepClient, run: () => Promise<T>, measure?: (status: EmuStatus) => string) =>
   guardProgress(() => client.watchStatus() as unknown as Promise<EmuStatus>, run, {
-    hangMs: PROGRESS_HANG_S * 1000,
     measure,
     cancel: () => client.cancelJob(),
+    closedReason: () => client.closedReason,
   });
 
 /** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
 export const cancelJob = (client: Pick<StepClient, 'cancelJob'>) => () => client.cancelJob();
 
-/** Step `instructions` and return the daemon's reply; fails only when the emulator makes no progress for PROGRESS_HANG_S. */
+/** Step `instructions` and return the daemon's reply; fails only when the emulator makes no progress (`guardProgress`). */
 export function stepWithProgress(client: StepClient, instructions: number): Promise<Record<string, unknown>> {
   return guarded(client, () => client.step(Math.floor(instructions)));
 }
@@ -230,7 +224,7 @@ export function stepWithProgress(client: StepClient, instructions: number): Prom
 /**
  * Run to the absolute DSP frame `target`, failing only on no progress like `stepWithProgress`. `now` reads the current DSP frame. The daemon stops
  * a `run_until` only at its target (one condition, no elapsed cap beside frames), so the guard's measure is the frame count (`status.dsp_frames`,
- * the count the job compares): with a halted DSP the ColdFire still runs, and the wait fails after PROGRESS_HANG_S instead of hanging.
+ * the count the job compares): with a halted DSP the ColdFire still runs, and the wait fails on the stalled frame count instead of hanging.
  */
 export async function runUntilFramesWithProgress(
   client: StepClient,

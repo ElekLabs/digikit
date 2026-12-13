@@ -5,11 +5,11 @@ export async function hold(
   send: (down: boolean, forPress: boolean) => Promise<unknown>,
   clock: Clock,
   holdMs: number,
-  hangMs?: number,
+  stalledPolls?: number,
 ): Promise<void> {
   try {
     await send(true, true);
-    await waitClock(clock, holdMs, { hangMs });
+    await waitClock(clock, holdMs, { stalledPolls });
   } finally {
     await send(false, false);
   }

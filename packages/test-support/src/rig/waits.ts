@@ -16,14 +16,19 @@ export { emulatedMsOf as emulatedClockMs };
 export { PROBE_EMULATED_MS };
 
 /** The clock and the probe of a DkSession over the emulator: the free emulated clock and probes bounded in emulated time. One constructor for the harness, `wb --emu` and the tools. */
-export function emulatedOptions(session: Pick<Session, 'status'>): Pick<DkSessionOptions, 'clock' | 'emulatedProbe'> {
+export function emulatedOptions(
+  session: Pick<Session, 'status'> & Partial<Pick<Session, 'closedReason'>>,
+): Pick<DkSessionOptions, 'clock' | 'emulatedProbe'> {
   const clock = freeClock(session);
-  return { clock, emulatedProbe: emulatedProbe(clock) };
+  return {
+    clock,
+    emulatedProbe: emulatedProbe(clock, undefined, { closedReason: () => session.closedReason?.() ?? null }),
+  };
 }
 
 /** A DkSession over the emulator's USB with `emulatedOptions`. */
 export function emulatorDk(
-  session: Pick<Session, 'client' | 'status'>,
+  session: Pick<Session, 'client' | 'status'> & Partial<Pick<Session, 'closedReason'>>,
   options: Omit<DkSessionOptions, 'clock' | 'emulatedProbe'> = {},
 ): DkSession {
   return new DkSession(new EmuUsbTransport((method, params) => session.client.call(method, params)), {
@@ -43,7 +48,7 @@ export function withEmulatedProbe<T>(
 
 /**
  * Poll `read` until `done(value)` (`retry` also retries a failing `read`); fail with `message` and the last value after `emulatedMs` of emulated time.
- * A stuck or dead daemon is not this helper's job beyond the clock guard (`DIGI_CLOCK_STUCK_MS`): the no-progress watchdog closes the session and `read` rejects.
+ * A stuck or dead daemon is not this helper's job beyond the clock guard (a count of stalled readings): the no-progress watchdog closes the session and `read` rejects.
  */
 export function pollEmulated<T>(
   session: Pick<Session, 'status'>,
@@ -52,7 +57,13 @@ export function pollEmulated<T>(
   {
     emulatedMs,
     ...rest
-  }: { emulatedMs: number; message: string | (() => string); intervalMs?: number; retry?: boolean; hangMs?: number },
+  }: {
+    emulatedMs: number;
+    message: string | (() => string);
+    intervalMs?: number;
+    retry?: boolean;
+    stalledPolls?: number;
+  },
 ): Promise<T> {
   return pollUntil(freeClock(session), read, done, { withinMs: emulatedMs, ...rest });
 }

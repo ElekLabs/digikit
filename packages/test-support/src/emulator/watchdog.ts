@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { isLoading } from '@digi/dk-session';
+import { isLoading, StallCounter, unansweredLimit } from '@digi/dk-session';
 
 /** The status fields the watchdog reads (the daemon's `status` reply has more). */
 interface WatchedStatus {
@@ -52,9 +52,6 @@ const DEFAULT_STALLED_POLLS = 24;
 /** The poll interval in ms. */
 const DEFAULT_POLL_MS = 5000;
 
-/** The unanswered-poll limit (M) is this many times the stalled-poll limit: a daemon needs longer to be called deadlocked than to be called stalled, because a loaded host answers late but a stalled one answers. */
-const UNANSWERED_FACTOR = 1.5;
-
 /**
  * The liveness of one emulator session, and the only judge of "it stopped": every operation on the session waits with no deadline of its own, and
  * this closes the session, failing each pending call with one error, in four cases:
@@ -82,12 +79,11 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
   const intervalMs = options.intervalMs ?? DEFAULT_POLL_MS;
   const limit = options.stalledPolls ?? Number(process.env.DIGI_NO_PROGRESS_POLLS ?? DEFAULT_STALLED_POLLS);
   if (limit <= 0) return { stop() {}, tripped: undefined };
-  const unansweredLimit = options.unansweredPolls ?? Math.ceil(limit * UNANSWERED_FACTOR);
+  const missedLimit = options.unansweredPolls ?? unansweredLimit(limit);
   const log =
     options.log ?? ((line: string) => console.error(`${line} [${session.runDir ?? 'session'}, limit ${limit} polls]`));
-  let lastKey: string | undefined;
+  const looks = new StallCounter();
   let stalled = 0;
-  let unanswered = 0;
   let stopped = false;
   let busy = false;
   let tripped: string | undefined;
@@ -133,8 +129,8 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
     if (ended) return close(`the control socket closed: ${ended.message}`);
     if (busy) {
       // the last poll is still outstanding at the next one's due time
-      unanswered += 1;
-      if (unanswered >= unansweredLimit)
+      const unanswered = looks.miss();
+      if (unanswered >= missedLimit)
         close(`no reply to ${unanswered} status polls in a row of ${intervalMs} ms (a deadlocked or stopped daemon?)`);
       return;
     }
@@ -142,13 +138,14 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
     try {
       const status = (await (session.watchStatus ? session.watchStatus() : session.status())) as
         WatchedStatus | undefined;
-      unanswered = 0;
+      looks.reply();
       if (stopped || !status) return;
       // A cold boot or card load is a job too: a paused daemon that loads is not idle.
       const loading = isLoading(status);
       const waiting = status.mode === 'paused' && !loading ? session.guestWait?.() : undefined;
       if (status.mode === 'paused' && !loading && waiting === undefined) {
         stalled = 0;
+        looks.idle();
         return;
       }
       // The instruction counts are progress only while a job runs: a firmware that spins after its boot
@@ -161,19 +158,14 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
         loading ? status.cf?.icount : undefined,
         loading ? status.job?.icount : undefined,
       ];
-      const key = parts.join('|');
-      if (key !== lastKey) {
+      stalled = looks.look(parts.join('|'));
+      if (stalled === 0) {
         if (lastParts) parts.forEach((value, i) => value !== lastParts![i] && moved.add(FIELDS[i]!));
         lastParts = parts;
-        lastKey = key;
-        stalled = 0;
-      } else {
-        stalled += 1;
-        if (stalled >= limit) trip(status, parts, waiting);
-      }
+      } else if (stalled >= limit) trip(status, parts, waiting);
     } catch {
       // An error reply shows the socket is alive: not unanswered, and neither a stall nor progress. A closed socket ends the session.
-      unanswered = 0;
+      looks.reply();
       const ended = session.closedReason?.();
       if (ended && !stopped) close(`the control socket closed: ${ended.message}`);
     } finally {
