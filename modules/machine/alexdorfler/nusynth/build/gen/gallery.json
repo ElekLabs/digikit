@@ -17,7 +17,10 @@
               "param": "pitch",
               "slot": 2
             },
-            null,
+            {
+              "slot": 3,
+              "stock": 205
+            },
             {
               "param": "edit",
               "slot": 4
