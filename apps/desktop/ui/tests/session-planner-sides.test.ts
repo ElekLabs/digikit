@@ -70,6 +70,22 @@ describe('Select Target', () => {
   });
 });
 
+describe('a second Save', () => {
+  test('joins the Save that runs, beside it, and is refused by no run of other claims', () => {
+    expect(admission(running({ label: 'Saving workspace' }), save)).toBe('beside');
+    expect(admission(facts({ state: { kind: 'open', sides: [run()] } }), save)).toBe('beside');
+    expect(plan(running({ command: 'open', label: 'Opening workspace', leaves: true }), save, {})).toEqual(
+      wait('Wait for Opening workspace to finish'),
+    );
+  });
+
+  test('waits behind a background write, and a job of another owner that holds the library', () => {
+    const autosaving = running({ command: 'autosave', label: 'Autosaving workspace', background: true });
+    expect(admission(autosaving, save)).toBe('queue');
+    expect(plan(s.savedHeld(), save, {})).toEqual(wait('Wait for Uploading to finish', 'Uploading'));
+  });
+});
+
 describe('Save beside a pick', () => {
   test("waits for the pick, which writes the document's target field; it runs beside the boot alone", () => {
     expect(admission(s.booting(), save)).toBe('beside');

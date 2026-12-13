@@ -92,7 +92,8 @@ A claim is held (nobody else may hold or read it) or read (nobody else may hold 
 A command is admitted beside the runs whose claims do not clash with its own. Where they clash, the class says what happens (`how`):
 
 - `wait`: refused with the reason, or behind the autosave in the one slot.
-- `stop` (leave, Stop Emulator): stops a boot (or a job that holds only the emulator's life, when it can stop) and waits for the runs beside it; any other holder is waited for.
+- `join` (Save, Save As): like `wait`, except behind a run that holds the same claims and is no background write: it runs beside it, and its persist joins the write in flight (the Persister merges what is asked meanwhile into one follow-up that writes the latest document). A second Save is never refused by the first.
+- `stop` (leave, Stop Emulator): stops a boot and cancels a job of the library or the emulator that can be cancelled (an import, a reload), and waits for the runs beside it; a holder that cannot be cancelled (a write, a job on a target) is waited for.
 - `interrupt` (Quit, firmware commands): like `stop`, and takes the slot behind a run that cannot stop.
 - `order` (Select Target): runs after the runs that hold the selection, in the order it arrived, and is refused behind another owner's job. The target already selected is decided when the pick runs, not when it arrives, so a pick back to the target selected before the pick in progress still applies.
 - `latest` (a device event, the checkpoint, the file watcher): kept until the runs it clashes with end; a newer command that needs the same resources replaces it.
@@ -106,7 +107,7 @@ A class whose claims hold nothing (a pure edit) never takes the main slot. A cla
 | Emulator command (Reload, Cold Boot, Rebuild Modules) | runs | refused | refused | refused |
 | Leave (New, Open, Open Recent, Close) | runs | refused | interrupts the boot and runs: its plan stops the card, and the boot step ends `cancelled` (a run that only asks is pre-empted the same way) | waits in `next` |
 | Stop Emulator | runs | refused | interrupts the boot, stops the emulator and releases the card | waits in `next` |
-| Save, Save As | runs | refused | runs beside the boot, in the boot run's job: the document and the card are written, and the capture asks for no running state | waits in `next` |
+| Save, Save As | runs | refused; a Save beside a Save joins it | runs beside the boot, in the boot run's job: the document and the card are written, and the capture asks for no running state | waits in `next` |
 | Pure edit (Rename, toggles) | runs | runs, unless the running command leaves and has not committed yet | runs: the leave has committed, the workspace is the new one | runs |
 | Select Target | runs | runs beside it; after a leave that has not committed, a save or another pick | runs beside the boot; the boot goes on | runs after it (it holds the selection) |
 | Device event | runs | runs beside it, unless the run leaves and has not committed, or holds the device (then the event is kept as the latest) | runs beside the boot | runs beside it |
@@ -118,12 +119,12 @@ A class whose claims hold nothing (a pure edit) never takes the main slot. A cla
 "Refused" means the command ends with the reason and does nothing; the status bar says it, and a menu row that would be refused is grey with the reason.
 
 - The classes are `user`, `emulator`, `leave`, `release`, `save`, `edit`, `interrupt`, `quit`, `autosave`, `checkpoint`, `event`, `target` and `device` (`planner/rule.ts`); a rule names its class and admission has no case for a command. What a class needs and what it does on a clash are in the table above and `planner/admission.ts`.
-- **A job of another owner declares what it holds** (`Hold.claims`, made in `holds.ts`): an emulator-group job (the firmware load or boot, a reload, a rebuild) holds `target:emulator`; a library job and a span recording hold `library`; a job on the selected target holds `library`, `selection` and that target; a target switch holds everything. A leave stops a job that holds only `target:emulator` when it can be stopped (the boot is) and waits for any other; Save, the edits, the autosave and Quit ignore a job that holds none of what they need.
+- **A job of another owner declares what it holds** (`Hold.claims`, made in `holds.ts`): an emulator-group job (the firmware load or boot, a reload, a rebuild) holds `target:emulator`; a library job and a span recording hold `library`; a job on the selected target holds `library`, `selection` and that target; a target switch holds everything. A leave stops a job of the library or the emulator that can be cancelled (the boot is) and waits for any other; Save, the edits, the autosave and Quit ignore a job that holds none of what they need.
 - The session's own run job is the run's state, not a hold: `facts.holds` leaves it out (`RunFacts.job` against `Hold.job`).
 - **The capture asks for what the emulator can give** (`planner/capture.ts`): the card when one is mounted, and its running state only while `capturable` (the emulator is loaded, and no emulator hold, boot run or switch is under way). A booting card is not mounted yet, so a Save writes the document alone; a reloading card gives its overlay. The last good checkpoint stays. (The Rust capture declines a snapshot the controller cannot give and saves the overlay, after waiting for its deadline; asking for none avoids that wait.)
 - A command that interrupts takes the place of what waits in `next`; nothing can wait behind a boot, so no Save queues behind one.
 - A command that waited is planned again on the state as it is when it runs.
-- A second Quit while one runs or waits is acknowledged and dropped.
+- A second Quit while one runs or waits is acknowledged and dropped: the `quit` class declares `once` with that reason, and admission reads no command name.
 - The Persister stays below the queue and does not change.
 - **Menus:** a disabled row carries the planner's reason as a tooltip only; one line over the rows names the hold that greys any of them (`Loading X.syx…`, `Refusal.holder`).
 

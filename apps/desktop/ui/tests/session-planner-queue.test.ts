@@ -52,13 +52,13 @@ describe('what a job holds', () => {
   const hold = (claims: Claims) => ({ label: 'Loading', cancellable: true, claims });
   const held = (claims: Claims) => facts({ ...savedEdited, holds: [hold(claims)] });
   const pick: Command = { kind: 'selectTarget', target: { kind: 'midi', port: 'USB' } };
-  // which jobs hold back each command (a leave stops an emulator job instead of waiting for it, so it is enabled there too)
+  // which jobs hold back each command (a leave stops an emulator or library job that can be cancelled instead of waiting for it, so it is enabled there too)
   const classes: [string, Command, (keyof typeof jobs)[]][] = [
     ['user (Replace Card)', { kind: 'replaceCard', source: 'image' }, ['emulator', 'library', 'target', 'switching']],
     ['emulator (Reload)', { kind: 'reload', cold: false }, ['emulator', 'target', 'switching']],
     ['save (Save)', save, ['library', 'target', 'switching']],
     ['save (Save As)', { kind: 'saveAs' }, ['library', 'target', 'switching']],
-    ['leave (Close)', { kind: 'close' }, ['library', 'target', 'switching']],
+    ['leave (Close)', { kind: 'close' }, ['target', 'switching']],
     ['target (Select Target)', pick, ['target', 'switching']],
   ];
   test.each(classes)('%s waits for the jobs that take what it needs only', (_name, command, blocking) => {
@@ -90,9 +90,14 @@ describe('what a job holds', () => {
     expect(stepsOf(plan(mounted(true), { kind: 'close' }, { leave: 'discard' })).map((step) => step.kind)).toContain(
       'stop',
     );
-    // a job of the library that can be stopped is no boot: a leave waits for it
+  });
+
+  test('a leave cancels a job of the library that can be cancelled, and waits for a write that cannot be', () => {
     const importing = facts({ ...s.savedRunning(), holds: [hold(LIBRARY_JOB)] });
-    expect(plan(importing, { kind: 'close' }, {})).toMatchObject({ why: 'wait', holder: 'Loading' });
+    expect(admission(importing, { kind: 'close' })).toBe('interrupt');
+    expect(admission(importing, { kind: 'open' })).toBe('interrupt');
+    const writing = facts({ ...s.savedRunning(), holds: [{ ...hold(LIBRARY_JOB), cancellable: false }] });
+    expect(plan(writing, { kind: 'close' }, {})).toMatchObject({ why: 'wait', holder: 'Loading' });
   });
 });
 describe('a pure edit', () => {

@@ -3,7 +3,7 @@
 // dropped. The holders are every run in flight (the main run and the runs beside it) and what other owners hold. A command that meets none runs,
 // beside whatever runs. The queue's mechanics (one run, one `next` slot, the 30 s question, ordering behind runs) are in queue.ts.
 import { dropped, wait, type Admit, type Refusal } from '../plan';
-import { claims, clash, EMULATOR, EVERYTHING, type Claims } from '../resources';
+import { claims, clash, EMULATOR, EVERYTHING, sameClaims, takes, type Claims } from '../resources';
 import type { Hold, RunFacts, SessionFacts } from '../session-state';
 import type { CommandKind } from '../command';
 import type { Admission } from './rule';
@@ -12,7 +12,9 @@ import type { Admission } from './rule';
 type How =
   /** Refused with the reason, or behind the autosave in the one slot. */
   | 'wait'
-  /** Stops what can be stopped (a boot) and waits for the runs beside; a holder that cannot be stopped is waited for. */
+  /** Like `wait`, except behind a run of its own claims that is no background write: it runs beside it and joins its write (the Persister). */
+  | 'join'
+  /** Stops what can be stopped (a boot, a job that can be cancelled) and waits for the runs beside; a holder that cannot be stopped is waited for. */
   | 'stop'
   /** Like `stop`, and takes the slot behind a run that cannot be stopped instead of being refused; nothing but a run or a job of its own holds it. */
   | 'interrupt'
@@ -28,6 +30,8 @@ interface Class {
   how: How;
   /** What other owners hold counts: a job of the library, the emulator or a target. Pure edits, events and Quit are held by none. */
   foreign: boolean;
+  /** A second command of the same kind, while one runs or waits, is dropped with this reason. */
+  once?: string;
 }
 
 const WORKSPACE = ['document'] as const;
@@ -42,14 +46,14 @@ const CLASSES: Record<Admission, Class> = {
   user: { claims: claims(['card', 'library', EMULATOR], WORKSPACE), how: 'wait', foreign: true },
   emulator: { claims: EMULATOR_CLAIMS, how: 'wait', foreign: true },
   // a Save runs beside a boot: the boot holds the emulator's life and nothing else
-  save: { claims: WRITE, how: 'wait', foreign: true },
+  save: { claims: WRITE, how: 'join', foreign: true },
   // reads the document alone, so only a leave that has not committed holds it back
   edit: { claims: claims([], WORKSPACE), how: 'wait', foreign: false },
   // replaces the workspace, or lets the card go: stops a boot
   leave: { claims: claims(EVERYTHING), how: 'stop', foreign: true },
   release: { claims: claims(['card', 'library', 'selection', EMULATOR], WORKSPACE), how: 'stop', foreign: true },
   interrupt: { claims: claims(EVERYTHING), how: 'interrupt', foreign: true },
-  quit: { claims: claims(EVERYTHING), how: 'interrupt', foreign: false },
+  quit: { claims: claims(EVERYTHING), how: 'interrupt', foreign: false, once: 'Already quitting.' },
   // selects the app's target and writes the document's target field
   target: { claims: claims(['selection'], WORKSPACE), how: 'order', foreign: true },
   // a device's own event: the device connection, and the document's machine field
@@ -79,9 +83,8 @@ const preemptible = (run: RunFacts) => run.booting || run.asking;
 const waitFor = (label: string, holder?: string) => wait(`Wait for ${label} to finish`, holder);
 const waitOn = (holder: Holder) => waitFor(holder.label, holder.hold && holder.label);
 
-/** A leave stops a job that holds only the emulator's life (a boot, a reload) when that job can be stopped. */
-const stoppable = ({ hold }: Holder) =>
-  !!hold?.cancellable && hold.claims.holds.every((resource) => resource === EMULATOR);
+/** A leave stops a job of the library or the emulator that can be cancelled (a boot, a reload, an import). A write, and a job on a target (it holds the selection), are waited for. */
+const stoppable = ({ hold }: Holder) => !!hold?.cancellable && !takes(hold.claims, 'selection');
 
 /** Behind a run that is no boot: refused, except behind the autosave, which a command waits for in the one slot. */
 const behind = (holder: Holder, next: CommandKind | undefined): Admit | Refusal =>
@@ -90,20 +93,23 @@ const behind = (holder: Holder, next: CommandKind | undefined): Admit | Refusal 
 interface Meeting {
   conflicts: Holder[];
   next: CommandKind | undefined;
-  kind: CommandKind;
   run: RunFacts | undefined;
+  claims: Claims;
 }
 
 const HOWS: Record<How, (meeting: Meeting) => Admit | Refusal> = {
   wait: ({ conflicts, next }) => behind(conflicts[0]!, next),
+  join({ conflicts, next, claims: own }) {
+    const joined = conflicts.every(({ run }) => run && !run.background && sameClaims(own, run.claims));
+    return joined ? 'beside' : behind(conflicts[0]!, next);
+  },
   stop({ conflicts, next }) {
     const stuck = conflicts.find((c) => c.hold && !stoppable(c));
     if (stuck) return waitOn(stuck);
     const blocked = conflicts.find((c) => c.main && !preemptible(c.run!));
     return blocked ? behind(blocked, next) : 'interrupt';
   },
-  interrupt({ conflicts, kind, run, next }) {
-    if (kind === 'quit' && (run?.command === 'quit' || next === 'quit')) return dropped('Already quitting.');
+  interrupt({ conflicts }) {
     const blocked = conflicts.find((c) => (c.main && !preemptible(c.run!)) || (c.hold && !c.hold.cancellable));
     return blocked ? 'queue' : 'interrupt';
   },
@@ -126,13 +132,14 @@ export function admit(facts: SessionFacts, kind: CommandKind, admission: Admissi
   const { state } = facts;
   const cls = CLASSES[admission];
   if (state.kind === 'quitting') {
-    if (kind === 'quit') return dropped('Already quitting.');
+    if (cls.once) return dropped(cls.once);
     if (cls.how === 'drop' || cls.how === 'latest') return dropped('The app is quitting.');
     return wait('The app is quitting.');
   }
   if (state.kind === 'starting') return beforeFirst(admission);
   const { run, next } = state;
   const sides = state.sides ?? [];
+  if (cls.once && (run?.command === kind || next === kind)) return dropped(cls.once);
   // the main run first, then the runs beside it, then what other owners hold: the reason names the first
   const holders: Holder[] = [
     ...(run ? [{ label: run.label, claims: run.claims, run, main: true }] : []),
@@ -142,5 +149,5 @@ export function admit(facts: SessionFacts, kind: CommandKind, admission: Admissi
   const conflicts = holders.filter((holder) => clash(cls.claims, holder.claims));
   // what holds nothing (a pure edit) is never the run: it is done within its step and keeps nothing waiting
   if (!conflicts.length) return run || sides.length || !cls.claims.holds.length ? 'beside' : 'run';
-  return HOWS[cls.how]({ conflicts, next, kind, run });
+  return HOWS[cls.how]({ conflicts, next, run, claims: cls.claims });
 }
