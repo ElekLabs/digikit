@@ -353,6 +353,7 @@ const NO_TESTS = new Set([
   'sharc-core-lib',
   'dk-service-rules',
   'dk-service-declarations',
+  'patchkit-src-id',
 ]);
 
 // The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
