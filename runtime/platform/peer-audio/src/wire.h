@@ -171,7 +171,8 @@ enum PeerBootStep {
 
 /* The codes of a ring record of the receiver. */
 enum PeerEventCode {
-    PEER_EVENT_GUARD = 1, /* the voice guard saw a fault: a = voice type, b = faults in the guard window, c = 1 when it silenced the type */
+    PEER_EVENT_GUARD =
+        1, /* the voice guard saw a fault: a = voice type, b = faults in the guard window, c = 1 when it silenced the type */
 };
 
 typedef struct PeerEventRecord {
@@ -182,8 +183,9 @@ typedef struct PeerEventRecord {
 typedef struct PeerAudioEvents {
     uint32_t magic;       /* PEER_EVENTS_MAGIC, written last by the boot */
     uint32_t version_cpu; /* PEER_EVENTS_VERSION << 16 | the writer's cpu id (PEER_CPU_PEER) */
-    uint32_t generation;  /* counts up at each boot of the peer; a new one restarts the step and the ring */
-    uint32_t enable;      /* MAIN's word: non-zero while a log sink listens */
+    uint32_t
+        generation; /* counts up at each boot of the peer; a new one restarts the step and the ring */
+    uint32_t enable; /* MAIN's word: non-zero while a log sink listens */
     uint32_t step;
     uint32_t detail[PEER_BOOT_STEPS];
     uint32_t head;
@@ -191,10 +193,13 @@ typedef struct PeerAudioEvents {
 } PeerAudioEvents;
 
 _Static_assert(sizeof(PeerAudioEvents) <= PA_EVENTS_BYTES, "the peer events fit their window area");
-_Static_assert(PEER_EVENT_SLOTS >= 1 && (PEER_EVENT_SLOTS & (PEER_EVENT_SLOTS - 1)) == 0, "the ring has a power of two slots");
+_Static_assert(PEER_EVENT_SLOTS >= 1 && (PEER_EVENT_SLOTS & (PEER_EVENT_SLOTS - 1)) == 0,
+               "the ring has a power of two slots");
 /* entry.s writes the boot record by these offsets. */
-_Static_assert(offsetof(PeerAudioEvents, version_cpu) == 4 && offsetof(PeerAudioEvents, generation) == 8 &&
-                   offsetof(PeerAudioEvents, enable) == 12 && offsetof(PeerAudioEvents, step) == 16 &&
+_Static_assert(offsetof(PeerAudioEvents, version_cpu) == 4 &&
+                   offsetof(PeerAudioEvents, generation) == 8 &&
+                   offsetof(PeerAudioEvents, enable) == 12 &&
+                   offsetof(PeerAudioEvents, step) == 16 &&
                    offsetof(PeerAudioEvents, detail) == 20 && offsetof(PeerAudioEvents, head) == 44,
                "entry.s and the receiver agree on the layout of the peer events");
 

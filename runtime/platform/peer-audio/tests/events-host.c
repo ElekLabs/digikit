@@ -63,7 +63,8 @@ static void test_boot_steps_and_records_once_in_order(void)
     boot(3);
     step(1, 0x40009000);
     step(2, 0);
-    assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_STAGE && e.arg[0] == 3 && e.arg[1] == 1 && e.arg[2] == 0x40009000);
+    assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_STAGE && e.arg[0] == 3 && e.arg[1] == 1 &&
+           e.arg[2] == 0x40009000);
     assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_STAGE && e.arg[1] == 2 && e.arg[2] == 0);
     assert(drain(&e) == 0);
     /* the steps the drain has given are not given again, the next one is */
@@ -73,7 +74,8 @@ static void test_boot_steps_and_records_once_in_order(void)
 
     push(PEER_EVENT_GUARD, 1, 5, 0);
     push(PEER_EVENT_GUARD, 2, 6, 1);
-    assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_EVENT && e.arg[0] == 3 && e.arg[1] == PEER_EVENT_GUARD && e.arg[2] == 1 && e.arg[3] == 5);
+    assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_EVENT && e.arg[0] == 3 &&
+           e.arg[1] == PEER_EVENT_GUARD && e.arg[2] == 1 && e.arg[3] == 5);
     assert(drain(&e) == 1 && e.arg[2] == 2 && e.arg[3] == 6 && e.arg[4] == 1);
     assert(drain(&e) == 0 && drain(&e) == 0);
 }
@@ -105,7 +107,8 @@ static void test_the_ring_wraps_and_counts_what_it_lost(void)
     /* the ring holds PEER_EVENT_SLOTS: two more than that, unread, loses two and keeps the newest */
     for (uint32_t i = 0; i < PEER_EVENT_SLOTS + 2; ++i)
         push(PEER_EVENT_GUARD, 10 + i, 0, 0);
-    assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_EVENT && e.arg[1] == PEER_EVENT_LOST && e.arg[2] == 2);
+    assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_EVENT && e.arg[1] == PEER_EVENT_LOST &&
+           e.arg[2] == 2);
     for (uint32_t i = 0; i < PEER_EVENT_SLOTS; ++i) {
         assert(drain(&e) == 1 && e.arg[1] == PEER_EVENT_GUARD && e.arg[2] == 10 + 2 + i);
     }
@@ -121,8 +124,8 @@ static void test_a_window_of_another_format_is_reported_once(void)
     boot(1);
     window.version_cpu = ((PEER_EVENTS_VERSION + 1) << 16) | PEER_CPU_PEER;
     step(1, 1);
-    assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_EVENT && e.arg[1] == PEER_EVENT_BAD_WINDOW && e.arg[2] == PEER_EVENTS_MAGIC &&
-           e.arg[3] == window.version_cpu);
+    assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_EVENT && e.arg[1] == PEER_EVENT_BAD_WINDOW &&
+           e.arg[2] == PEER_EVENTS_MAGIC && e.arg[3] == window.version_cpu);
     assert(drain(&e) == 0 && drain(&e) == 0);
     /* another magic is another report; a window nobody wrote (magic 0) is none */
     window.magic = 0x12345678;

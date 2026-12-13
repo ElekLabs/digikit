@@ -4,11 +4,11 @@
 extern volatile PeerAudioEvents *const peer_audio_events;
 
 static struct {
-    uint32_t on;         /* `enable` is set in the window */
-    uint32_t generation; /* of the boot the counters below belong to */
-    uint32_t step;       /* the last boot step given */
-    uint32_t head;       /* the records given or counted lost, up to this head */
-    uint32_t lost;       /* records overwritten since the last PEER_EVENT_LOST */
+    uint32_t on;                     /* `enable` is set in the window */
+    uint32_t generation;             /* of the boot the counters below belong to */
+    uint32_t step;                   /* the last boot step given */
+    uint32_t head;                   /* the records given or counted lost, up to this head */
+    uint32_t lost;                   /* records overwritten since the last PEER_EVENT_LOST */
     uint32_t bad_magic, bad_version; /* the window reported as not ours */
     uint32_t bad;                    /* non-zero once it was reported */
 } drain;
@@ -23,8 +23,8 @@ static uint32_t stage(PeerLogEvent *out, uint32_t generation, uint32_t step, uin
     return 1;
 }
 
-static uint32_t event(PeerLogEvent *out, uint32_t generation, uint32_t code, uint32_t a,
-                      uint32_t b, uint32_t c)
+static uint32_t event(PeerLogEvent *out, uint32_t generation, uint32_t code, uint32_t a, uint32_t b,
+                      uint32_t c)
 {
     out->kind = DK_LOG_PEER_EVENT;
     out->arg[0] = generation;
@@ -51,8 +51,10 @@ uint32_t peer_audio_events_next(uint32_t listening, PeerLogEvent *out)
     }
     uint32_t magic = w->magic;
     uint32_t version_cpu = w->version_cpu;
-    if (magic != PEER_EVENTS_MAGIC || version_cpu != ((PEER_EVENTS_VERSION << 16) | PEER_CPU_PEER)) {
-        if (magic == 0 || (drain.bad && drain.bad_magic == magic && drain.bad_version == version_cpu))
+    if (magic != PEER_EVENTS_MAGIC ||
+        version_cpu != ((PEER_EVENTS_VERSION << 16) | PEER_CPU_PEER)) {
+        if (magic == 0 ||
+            (drain.bad && drain.bad_magic == magic && drain.bad_version == version_cpu))
             return 0;
         drain.bad = 1;
         drain.bad_magic = magic;

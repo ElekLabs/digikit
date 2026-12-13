@@ -1540,7 +1540,8 @@ static void test_peer_events(void)
     for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT; ++i)
         start_frame(track);
     assert(stats.type[0].faults == PEER_VOICE_FAULT_LIMIT && state.voices.type[0].disabled);
-    assert(events.head == 0 && events.ring[0].code == 0 && events.ring[PEER_EVENT_SLOTS - 1].code == 0);
+    assert(events.head == 0 && events.ring[0].code == 0 &&
+           events.ring[PEER_EVENT_SLOTS - 1].code == 0);
 
     /* enable is set: each fault is a record {guard, type, faults in the window, silenced}; the ring keeps the newest and head counts all. */
     one_voice(track);

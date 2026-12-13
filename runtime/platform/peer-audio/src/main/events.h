@@ -11,8 +11,9 @@ typedef struct PeerLogEvent {
 
 /* Codes of PEER_EVENT that MAIN's drain makes (the receiver's are PeerEventCode of wire.h). */
 enum {
-    PEER_EVENT_BAD_WINDOW = 0x80, /* a = the magic word, b = version and cpu word: the record area is not ours or not a version this drain reads */
-    PEER_EVENT_LOST = 0x81,       /* a = records that the ring overwrote before they were read */
+    PEER_EVENT_BAD_WINDOW =
+        0x80, /* a = the magic word, b = version and cpu word: the record area is not ours or not a version this drain reads */
+    PEER_EVENT_LOST = 0x81, /* a = records that the ring overwrote before they were read */
 };
 
 /* The drain of the peer events (docs/INSTRUMENTATION.md "Peer events"). `listening` is non-zero while a log sink takes events. One call gives at most one event:

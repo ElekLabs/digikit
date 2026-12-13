@@ -8,7 +8,7 @@
 
 /* One word of the boot record: the detail first, then the step, so that a reader that sees a step also sees its detail. Always written (once for each boot). */
 static PEER_TEXT inline void peer_boot_step(volatile PeerAudioEvents *events, uint32_t step,
-                                             uint32_t detail)
+                                            uint32_t detail)
 {
     events->detail[step - 1] = detail;
     events->step = step;
@@ -17,7 +17,7 @@ static PEER_TEXT inline void peer_boot_step(volatile PeerAudioEvents *events, ui
 /* A record of the ring: only while MAIN has set `enable` (a log sink listens); with it clear this is one load. The record goes in before the head moves, so
  * a drain that sees the head sees the record. */
 static PEER_TEXT inline void peer_event(volatile PeerAudioEvents *events, uint32_t code, uint32_t a,
-                                         uint32_t b, uint32_t c)
+                                        uint32_t b, uint32_t c)
 {
     if (!events->enable)
         return;
