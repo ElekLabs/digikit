@@ -12,17 +12,17 @@ type Pack = { name: string; file: string };
 
 /**
  * The card of a SHOT run with one sample in the digikit store (`samples/NAME`): the port file, the services the packs need and the packs, the first two selected.
- * Returns the card and its scratch directory, which the caller removes after the run. No pool entry names the file; a caller that wants one seeds the settings.
+ * `wav` is the sample (a 0.1 s mono tone by default). Returns the card and its scratch directory, which the caller removes after the run. No pool entry names the file; a caller that wants one seeds the settings.
  */
 export async function storeSampleCard(
   device: Parameters<typeof buildCard>[0],
-  { prefix, name, shotPack, debugPack }: { prefix: string; name: string; shotPack: Pack; debugPack: Pack },
+  { prefix, name, shotPack, debugPack, wav = sampleWav(1) }: { prefix: string; name: string; shotPack: Pack; debugPack: Pack; wav?: Uint8Array },
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}-`));
   const wasm = path.join(repoRoot(), 'apps/web/public/dksample.wasm');
   const sample = await Sample.create(Uint8Array.from(fs.readFileSync(wasm)));
   const native = path.join(dir, 'sample.bin');
-  fs.writeFileSync(native, prepareUpload(sample, `${name}.wav`, sampleWav(1)).stored);
+  fs.writeFileSync(native, prepareUpload(sample, `${name}.wav`, wav).stored);
   const services = neededServices([shotPack.file, debugPack.file]).map(({ service, moduleId }) => ({
     name: servicePath(service), file: moduleArtifact(device, moduleId),
   }));
