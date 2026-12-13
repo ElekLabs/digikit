@@ -32,7 +32,8 @@ fn main() {
     // The text itself goes into the generated source: an include path, absolute or built from
     // CARGO_MANIFEST_DIR, would make the crate's cache key differ per worktree.
     for (rel, p) in &files {
-        let text = std::fs::read_to_string(p).unwrap_or_default();
+        let text =
+            std::fs::read_to_string(p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
         let _ = writeln!(s, "    ({rel:?}, {text:?}),");
     }
     s.push_str("];\n");
