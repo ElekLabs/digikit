@@ -81,6 +81,7 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
     host,
     apps: query.has('defmods') ? { ...apps, firmware: previewFirmware(apps) } : apps,
     options: {
+      browserPreview: true,
       moduleChannels: createPreviewChannels(
         previewSettingsSchemas(),
         ({ module, current }) => bindModuleFiles(module.name, apps.app.target.bindSession(), current),

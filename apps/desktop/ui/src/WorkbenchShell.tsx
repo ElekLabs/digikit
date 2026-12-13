@@ -130,6 +130,8 @@ export interface WorkbenchShellOptions {
   /** The module pages to load. The default is the pages of the modules in this checkout; the preview adds the fixtures'. */
   modulePageLoaders?: ModulePageLoaders;
   initialPage?: Page;
+  /** The preview served to a browser: its simulated emulator has no reload of its own, so the browser's reload stays outside the emulator page. */
+  browserPreview?: boolean;
   logSources?: Pick<FollowEnv, 'emulator' | 'device'>;
   initialDockHeight?: number;
   /** The preview only: utilization samples the emulator history starts with (a minute of readings without the wait). */
@@ -661,7 +663,7 @@ export default function WorkbenchShell(
     layout,
     workspace,
     nativeMenuHost: untrack(() => props.host.emu.inApp()) ? workspaceHost : undefined,
-    browserHost: !untrack(() => props.host.emu.inApp()),
+    browserPreview: !!props.browserPreview,
     emulatorPage: () => page() === 'run' && isEmulator(),
     pause: createPauseControl({
       firmware,

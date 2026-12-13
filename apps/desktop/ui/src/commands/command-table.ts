@@ -1,5 +1,5 @@
 // The commands of the workbench, once. Every surface is derived from this table: the shortcuts (shortcuts.ts), the native menu
-// (native-menu.ts), the Workspace and Run menus, Settings › Layout and the title bar. A command is a session command (`session`: what
+// (native-menu-spec.ts), the Workspace and Run menus, Settings › Layout and the title bar. A command is a session command (`session`: what
 // `submit` and `explain` take) or an action of an owner (the layout, the pause owner, the rename popover), which the router finds by id
 // (command-router.ts). Accelerators are in Tauri's format ("CmdOrCtrl+Shift+S"). Close Workspace has no accelerator: Ctrl/Cmd+W stays
 // Close Window.

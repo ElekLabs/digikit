@@ -1,9 +1,9 @@
 //! The page's menu spec and what a change of it needs: the new state set on the items drawn, or the items drawn again. Pure, so it
 //! is built (and tested) on every platform; only macOS draws it.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use serde::{Deserialize, Serialize};
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
 #[derive(Deserialize, Clone, PartialEq, Debug)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub(super) enum Entry {
@@ -23,17 +23,20 @@ pub(super) enum Entry {
     },
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
 #[derive(Deserialize)]
 pub(super) struct MenuSpec {
     pub(super) title: String,
     pub(super) items: Vec<Entry>,
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
 #[derive(Deserialize)]
 pub(crate) struct Spec {
     pub(super) menus: Vec<MenuSpec>,
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
 /// What a click sends back to the page, and what a native item's id holds (as JSON).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub(super) struct Click {
@@ -42,6 +45,7 @@ pub(super) struct Click {
     pub(super) arg: Option<String>,
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
 /// What the entry already drawn needs to become `new`.
 #[derive(Debug, PartialEq)]
 pub(super) enum Change {
@@ -53,6 +57,7 @@ pub(super) enum Change {
     Rebuild,
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
 pub(super) fn change(old: &Entry, new: &Entry) -> Change {
     if old == new {
         return Change::None;
@@ -64,6 +69,7 @@ pub(super) fn change(old: &Entry, new: &Entry) -> Change {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
 fn same_structure(old: &Entry, new: &Entry) -> bool {
     match (old, new) {
         (Entry::Separator, Entry::Separator) => true,

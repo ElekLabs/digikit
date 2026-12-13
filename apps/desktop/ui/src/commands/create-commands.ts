@@ -18,8 +18,8 @@ export function createCommands(options: {
   workspace: WorkspaceSession | undefined;
   /** The host's workspace port, with the native menu where the host is the app (macOS); none otherwise. */
   nativeMenuHost: WorkspaceHost | undefined;
-  /** The host is a browser, not the app: its own keys (reload) stay the browser's outside the emulator page. */
-  browserHost: boolean;
+  /** The preview in a browser (simulated emulator): its own keys (reload) stay the browser's outside the emulator page. */
+  browserPreview: boolean;
   emulatorPage(): boolean;
   pause: ActionOwner;
   /** Open the Workspace menu's Rename popover. */
@@ -29,7 +29,7 @@ export function createCommands(options: {
   announce(text: string): void;
   report(error: unknown): void;
 }) {
-  const { platform, layout, workspace, nativeMenuHost, browserHost, emulatorPage } = options;
+  const { platform, layout, workspace, nativeMenuHost, browserPreview, emulatorPage } = options;
   const router = createCommandRouter({
     session: workspace,
     announce: options.announce,
@@ -43,9 +43,9 @@ export function createCommands(options: {
     bindNativeMenu({ host: nativeMenuHost, router, recent: workspace.recent, report: options.report });
   }
   const nativeMenu = platform === 'macos' && !!nativeMenuHost;
-  // a browser keeps its own reload keys outside the emulator page: the session's Run commands (Reload and the like) wait for it
+  // the browser preview keeps its own reload keys outside the emulator page: the session's Run commands (Reload and the like) wait for it
   const keepsBrowserKey = (id: CommandId) =>
-    browserHost && !emulatorPage() && specOf(id).group === 'run' && !!specOf(id).session;
+    browserPreview && !emulatorPage() && specOf(id).group === 'run' && !!specOf(id).session;
   const onKey = createKeyHandler({ router, platform, nativeMenu, blocked: options.blocked, declined: keepsBrowserKey });
   return { router, onKey };
 }
