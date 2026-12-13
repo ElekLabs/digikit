@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 # The built objects of content modules (every module but category "core"): packages/patchkit/src/build/mod.rs `cache_dir`.
-# An entry is `out/cache/dko/<module id>/<src12>/<object path>`: ask `object_path`, which asks patchkit for the key of the sources now.
+# An entry is `out/cache/dko/v<N>/<module id>/<src12>/<object path>`: ask `object_path`, which asks patchkit for the key of the sources now.
 
 # module roots inside a repository, relative to its root
 CORE_ROOTS = ("runtime", "services")
@@ -80,7 +80,7 @@ def module_id(path: Path | str) -> str | None:
 
 def object_path(manifest: dict, moddir: Path, obj: dict) -> Path:
     """Where the built object `obj` (an `[[object]]` table of the parsed `module.toml` MANIFEST in MODDIR) is. A core module keeps its
-    objects in its tree (committed); any other module's objects are build output in `out/cache/dko/<module id>/<src12>/<path>`
+    objects in its tree (committed); any other module's objects are build output in `out/cache/dko/v<N>/<module id>/<src12>/<path>`
     (`patchkit build` and `patchkit pack` write them there). An object without `sources` is a file of the module."""
     mod = manifest["module"]
     if mod["category"] != "core" and obj.get("sources"):
