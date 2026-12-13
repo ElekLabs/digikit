@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { connect, readSocket } from '@digi/control-client';
+import { BackstopError, connect, readSocket, supervisor, type Supervisor } from '@digi/control-client';
 import { tryLock } from '../emulator/run-claim.ts';
 import type { PlanDigest } from './card.ts';
 import { waitGone } from './emu.ts';
@@ -57,17 +57,26 @@ export async function answers(runDir: string): Promise<boolean> {
   }
 }
 
-/** Serialize the calls on one run directory: wait for the holder (at most LIMITMS) and give the lock back with the returned function. */
-export async function lockRunDir(runDir: string, onWait: () => void, limitMs = 300_000): Promise<() => void> {
+/** Serialize the calls on one run directory: wait for the holder (the supervisor's `held` wait) and give the lock back with the returned function. */
+export async function lockRunDir(
+  runDir: string,
+  onWait: () => void,
+  owner: Supervisor = supervisor,
+): Promise<() => void> {
   fs.mkdirSync(runDir, { recursive: true });
   const lock = path.join(runDir, 'launcher.lock');
-  const deadline = Date.now() + limitMs;
   let waited = false;
-  while (!tryLock(lock)) {
-    if (!waited) onWait();
-    waited = true;
-    if (Date.now() > deadline) throw new Error(`another dk:dev call did not finish in ${runDir} within ${limitMs} ms`);
-    await new Promise((r) => setTimeout(r, 100)); // wall-time: another process holds the lock; it has no event to wait on
+  try {
+    await owner.waitFor('held', `another dk:dev call in ${runDir}`, () => {
+      if (tryLock(lock)) return true;
+      if (!waited) onWait();
+      waited = true;
+      return null;
+    });
+  } catch (error) {
+    if (error instanceof BackstopError)
+      throw new Error(`another dk:dev call did not finish in ${runDir}`, { cause: error });
+    throw error;
   }
   return () => {
     if (fs.existsSync(lock) && fs.readFileSync(lock, 'utf8') === String(process.pid)) fs.rmSync(lock, { force: true });
@@ -98,17 +107,14 @@ export async function stopKept(request: DevRequest, io: KeptIo, root: string | u
   return stopped;
 }
 
-/** The bound on the quit call and on the wait for the process to go. */
-export const QUIT_TIMEOUT_MS = 5000;
-
 /** What `quitDaemon` touches, so the tests give fakes. */
 export interface QuitDeps {
   /** The discovery record of the run directory (`current.json`), or undefined when unreadable. */
   discovery(runDir: string): { pid?: unknown; socket?: unknown } | undefined;
-  /** Send `quit` over SOCKET, giving up after LIMITMS (rejects on timeout). */
-  send(socket: string, limitMs: number): Promise<void>;
-  /** Resolves when the process is gone; rejects after LIMITMS. */
-  gone(pid: number, limitMs: number): Promise<void>;
+  /** Send `quit` over SOCKET (the supervisor's `exit` backstop ends a silent socket). */
+  send(socket: string): Promise<void>;
+  /** Resolves when the process is gone; rejects at the supervisor's `exit` backstop. */
+  gone(pid: number): Promise<void>;
   /** The pid of this process (never a daemon). */
   self: number;
 }
@@ -124,20 +130,15 @@ const realQuit: QuitDeps = {
       return undefined;
     }
   },
-  async send(socket, limitMs) {
-    const client = await connect(socket, { signal: AbortSignal.timeout(limitMs) });
-    let timer: NodeJS.Timeout | undefined;
-    try {
-      await Promise.race([
-        client.quit().catch(() => undefined), // the daemon may close the socket before it answers
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`no answer to quit within ${limitMs} ms`)), limitMs); // wall-time: bound on a socket that stays silent
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-      client.close();
-    }
+  async send(socket) {
+    await supervisor.step('exit', 'the answer to quit', async () => {
+      const client = await connect(socket);
+      try {
+        await client.quit().catch(() => undefined); // the daemon may close the socket before it answers
+      } finally {
+        client.close();
+      }
+    });
   },
   gone: waitGone,
   self: process.pid,
@@ -164,17 +165,15 @@ export async function quitDaemon(runDir: string, deps: QuitDeps = realQuit): Pro
       `cannot identify the daemon in ${runDir}: its discovery record does not name its own pid and socket`,
     );
   try {
-    await deps.send(socket, QUIT_TIMEOUT_MS);
+    await deps.send(socket);
   } catch (error) {
     throw new Error(
       `could not stop the daemon (pid ${pid}) in ${runDir}: ${(error as Error).message}; it was left running`,
     );
   }
   try {
-    await deps.gone(pid, QUIT_TIMEOUT_MS);
+    await deps.gone(pid);
   } catch {
-    throw new Error(
-      `the daemon (pid ${pid}) in ${runDir} did not stop within ${QUIT_TIMEOUT_MS} ms; it was left running`,
-    );
+    throw new Error(`the daemon (pid ${pid}) in ${runDir} did not stop; it was left running`);
   }
 }

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
-import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { REDRAW, SETTLE, viewChange } from '@digi/regression/runtime/panel-waits.ts';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
@@ -43,15 +43,15 @@ trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, 
       await kitSlotOne(runtime);
       const seen: [number, number][] = [];
       try {
-        await bounded(() => session.client.inputButton(session.key('YES'), true));
+        await session.client.inputButton(session.key('YES'), true);
         for (let ms = 0; ms < 700; ms += 2) {
           await runtime.ui.wait({ ms: 2, why: SETTLE });
           const value = (await chain(runtime))[0]![19]!;
           if (!seen.length || seen.at(-1)![1] !== value) seen.push([ms, value]);
-          if (ms === 60) await bounded(() => session.client.inputButton(session.key('YES'), false));
+          if (ms === 60) await session.client.inputButton(session.key('YES'), false);
         }
       } finally {
-        await bounded(() => session.client.inputButton(session.key('YES'), false));
+        await session.client.inputButton(session.key('YES'), false);
       }
       await runtime.ui.wait({ ms: 500, why: SETTLE });
       expect(await word(session, sym('fxp_nload'))).not.toBe(nload);
@@ -97,20 +97,20 @@ trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, 
           if (held) {
             await runtime.ui.tap('RECORD', { until: { ms: 200, why: REDRAW } });
             await runtime.ui.tap('TRIG 1', { until: { ms: 200, why: REDRAW } });
-            await bounded(() => session.client.inputButton(session.key('TRIG 1'), true));
+            await session.client.inputButton(session.key('TRIG 1'), true);
             await runtime.ui.wait({ ms: 100, why: SETTLE });
           }
           await rpc(session, 'midi.out');
           if (turn === 'amount') await setAmount(runtime, profile, 'ENC A', 0, 40);
           else if (turn === 'send') {
-            await bounded(() => session.client.inputTurn(encoder('ENC A'), 11));
+            await session.client.inputTurn(encoder('ENC A'), 11);
             await runtime.ui.wait({ ms: 10, why: SETTLE });
           }
           await runtime.ui.wait({ ms: 300, why: SETTLE });
           await shot(session, artifacts, `lock-${turn}-turned`);
           cc = await rpc<{ hex: string }>(session, 'midi.out');
         } finally {
-          if (held) await bounded(() => session.client.inputButton(session.key('TRIG 1'), false));
+          if (held) await session.client.inputButton(session.key('TRIG 1'), false);
         }
         if (held) {
           await runtime.ui.wait({ ms: 300, why: SETTLE });

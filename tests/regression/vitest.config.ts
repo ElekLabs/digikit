@@ -5,6 +5,11 @@ import { defineConfig } from 'vitest/config';
 // stock, runtime and conformance files run in parallel up to maxWorkers; fx-* run one file at a time.
 const serial = { fileParallelism: false };
 
+// The one per-test backstop of the device projects, against a livelock. Hang detection is the session's no-progress watchdog
+// (DIGI_NO_PROGRESS_POLLS stalled status polls) and the host-process supervisor's backstops; no project sets a tighter limit, so host
+// load cannot fail a slow but healthy test or a cold boot in a setup hook (629 s at host load 30).
+const deviceBackstop = { testTimeout: 1_800_000, hookTimeout: 1_900_000 };
+
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 // Files under modules/ and tests/conformance/ have no node_modules: resolve the workspace packages here.
@@ -50,8 +55,7 @@ export default defineConfig({
         test: {
           name: 'stock',
           include: ['dt2/**/*.test.ts'],
-          testTimeout: 120_000,
-          hookTimeout: 120_000,
+          ...deviceBackstop,
         },
       },
       {
@@ -63,10 +67,7 @@ export default defineConfig({
             '../../{modules,runtime,services}/**/tests/**/*.device.test.ts',
             '../fixtures/modules/**/tests/**/*.device.test.ts',
           ],
-          // Hang detection is the no-progress watchdog (DIGI_NO_PROGRESS_MS, default 120 s). These limits are
-          // backstops, so host load cannot fail a slow but healthy test or a cold boot in a setup hook (629 s at host load 30).
-          testTimeout: 1_800_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
       {
@@ -75,18 +76,14 @@ export default defineConfig({
         test: {
           name: 'proofs',
           include: ['runtime/**/*.test.ts'],
-          // Backstops; see the runtime project.
-          testTimeout: 1_800_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
       {
         test: {
           name: 'conformance',
           include: ['../conformance/**/*.device.test.ts'],
-          // Backstops; see the runtime project.
-          testTimeout: 1_800_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
       {
@@ -94,8 +91,7 @@ export default defineConfig({
           name: 'fx-dn2',
           include: ['scenarios/fx-send-oracles.test.ts', 'scenarios/fx-track-oracles.test.ts'],
           ...serial,
-          testTimeout: 30_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
       {
@@ -103,8 +99,7 @@ export default defineConfig({
           name: 'fx-dt2',
           include: ['scenarios/fx-send-track-oracles.test.ts'],
           ...serial,
-          testTimeout: 30_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
     ],

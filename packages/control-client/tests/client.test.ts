@@ -175,20 +175,6 @@ test('abort closes a connection whose hello handshake never replies', { timeout:
   }
 });
 
-test('spawnDaemon gives up on a daemon that never opens its socket and stops the child', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-ts-'));
-  const binary = path.join(dir, 'silent-daemon');
-  fs.writeFileSync(binary, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
-  try {
-    await assert.rejects(
-      spawnDaemon({ binary, runDir: path.join(dir, 'run'), timeoutMs: 300 }),
-      /did not open its socket .* within 300 ms/,
-    );
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('spawnDaemon ties the daemon to its parent unless told not to', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-ts-'));
   const binary = path.join(dir, 'echo-daemon');
@@ -201,10 +187,10 @@ test('spawnDaemon ties the daemon to its parent unless told not to', async () =>
   try {
     for (const exitWithParent of [undefined, false]) {
       fs.rmSync(`${binary}.args`, { force: true });
-      // no timeout of its own: the spawn is aborted once the daemon has recorded its arguments
+      // the spawn is aborted once the daemon has recorded its arguments
       const controller = new AbortController();
       const spawned = assert.rejects(
-        spawnDaemon({ binary, runDir: path.join(dir, 'run'), timeoutMs: 0, exitWithParent, signal: controller.signal }),
+        spawnDaemon({ binary, runDir: path.join(dir, 'run'), exitWithParent, signal: controller.signal }),
       );
       while (!fs.existsSync(`${binary}.args`)) await new Promise((resolve) => setTimeout(resolve, 5));
       controller.abort();

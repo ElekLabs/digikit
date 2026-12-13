@@ -159,7 +159,7 @@ export const DEVICE_COMMON = [
   'jsToolchain',
   DEVICE_FIRMWARE,
   { env: 'DIGI_EMU_FAST' },
-  { env: 'DIGI_NO_PROGRESS_MS' },
+  { env: 'DIGI_NO_PROGRESS_POLLS' },
   // quick or full tier (tests/regression/runtime/devices.ts FULL_TIER): selects which tests run.
   { env: 'DIGIKIT_TIER' },
   { env: 'DIGI_PK_READY_DT2_117' },

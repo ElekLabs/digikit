@@ -831,7 +831,7 @@ drive `affected`), and `tools/nx/coupled-inputs.mjs`. That digest covers the fir
 `tools/emulator/coupled.py` boots from (`[acceptance] ready_dir` of the device files, and the `DIGI_EMU_SYX*`,
 `DIGI_COUPLED_SYX`, `DIGI_EMU_READY_DIR*` and `DIGI_EMU_DSP_*` overrides by file content). These are not the
 patchkit ready dirs of `device-inputs.mjs`. Env in the key: `DIGI_FX_SWEEP`, `DIGI_FX_NO_AOT_SUBSET`, `DIGI_EMU_FAST`,
-`DIGI_NO_PROGRESS_MS`, `DIGI_DT2_CARD` (its file content too), `DIGI_COUPLED_FEATURES`, `SHARC_AOT`, the `SHARC_FAST_*`
+`DIGI_NO_PROGRESS_POLLS`, `DIGI_DT2_CARD` (its file content too), `DIGI_COUPLED_FEATURES`, `SHARC_AOT`, the `SHARC_FAST_*`
 switches, `SHARC_BLOCKTRANS` and `UPDATE_GOLDENS`. The render cache (`out/cache/renders`) is keyed by content and is safe
 to share. The tier targets write reports under `out/runs/fx-tier/<step>`; nothing reads them back. Not covered:
 `SHARC_GEN_DIR` itself (the generated core enters through the store key of the core library in the identity file) and
@@ -890,16 +890,33 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   `DIGIKIT_PART_JOBS` stays. One coupled emulator process keeps 2 cores busy.
 - A no-progress watchdog (`packages/test-support/src/emulator/watchdog.ts`) is on by default. It starts with the daemon (`Session.start`
   option `onSession`), so it covers `firmware.load`, and it reads `status` over a second connection (`Session.watchStatus`):
-  the status call answers while a load runs. It closes a daemon when none of the DSP frames, main loop hits, audio frames,
-  `cf.icount`, `boot.icount` (the instruction count of a boot inside `firmware.load`) and the epoch changes for 120 s of wall time
-  (`DIGI_NO_PROGRESS_MS`, in ms; 0 turns it off), so the test fails at once. A cold boot, a card-rig load and a
+  the status call answers while a load runs. It is the one owner of "the emulator stopped": it counts stalled polls, not seconds. A poll is
+  stalled only when it was answered and none of the DSP frames, main loop hits, audio frames, `cf.icount`, `boot.icount` (the instruction
+  count of a boot inside `firmware.load`) and the epoch moved; a slow reply that arrives, or a failed one, counts for nothing, so a
+  loaded host never trips it. After 24 stalled polls (`DIGI_NO_PROGRESS_POLLS`; 0 turns it off) it closes the session and every pending
+  call rejects with one error naming the stalled counters and the last pc. Three more cases close it at once or sooner: the control socket
+  closed or failed (at the next poll); no reply to 36 polls in a row (1.5 times the stalled limit: a deadlocked or SIGSTOPped daemon; one late
+  reply resets it); and a paused emulator with no job while a wait that needs the guest to run is pending (an emulated-clock or firmware-event
+  wait, declared by the clock through `Session.awaitingGuest`), counted like a stalled poll, the error saying `waiting on a paused emulator: <wait>`.
+  A memory read on a paused guest declares nothing. A livelock (counters move, the awaited event never comes) is left to the per-test backstop.
+  `DIGI_NO_PROGRESS_MS` is gone and fails the watchdog start when set. Call sites await emulator operations with no timeout argument. A cold boot, a card-rig load and a
   multi-boot chain move the instruction counts; the counts are not monotonic (a soft reset or a snapshot restore lowers them),
   so a change in either direction is progress. A paused daemon without a job or a boot is idle and not counted. Host work (building a card)
-  moves no counter and is not covered: a daemon is not asked to progress then, and only the Vitest limit applies.
+  moves no counter and is not covered: a daemon is not asked to progress then, and only the per-test backstop applies.
+- Host processes (the daemon, Chromium, Vite, dk:dev's helpers) are started, awaited and stopped by one supervisor
+  (`packages/control-client/src/supervisor.ts`): a wait ends on the event (exit, ready line, socket, pid gone), there is one generous
+  backstop per wait kind (`exit`, `ready`, `held`) defined there, and a stop is SIGTERM (or the polite quit RPC), then SIGKILL after a
+  grace. A wait on a process ends the moment it exits, so `ready` covers only a live, silent process; it also bounds the work before the
+  daemon has a socket (environment and image preparation, `supervisor.step`). A backstop error names what hung. The desktop preview's `stop()` and the daemon launcher go through it.
+- One per-test backstop (30 min test, about 32 min hook) in `tests/regression/vitest.config.ts` guards the device and rig projects against a
+  livelock; no project sets a tighter `testTimeout`. Host unit projects keep Vitest's defaults.
 - Fixed waits are ratcheted by `node tools/nx/fixed-waits.mjs` (the `workspace:fixed-waits` gate command, a dependency of `lint`). It scans every
   `*.device.test.ts`, the helpers they import by a relative path (a path with a `tests/` segment) and `tests/regression/runtime/*.ts`.
-  A wall-time wait (`setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `timers/promises`) fails outright; a host-side hang guard says so
-  with `// wall-time: <why>` on its line or the line above, or (a shared helper left unedited) an `allowWallTime` entry `{ file, match, why }` in the baseline. Fixed settles of emulated time are counted per file against
+  It also scans `packages/control-client/src`, `packages/test-support/src/session*.ts` and the dk:dev process helpers. A timer or deadline
+  (`setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `AbortSignal.timeout`, `timers/promises`) fails outright in any scanned file
+  except the two owners of wall time, `packages/test-support/src/emulator/watchdog.ts` (emulator liveness) and
+  `packages/control-client/src/supervisor.ts` (host processes, and `quiet(ms)` for pacing between polls); there is no comment or baseline
+  escape. A test or helper that needs a limit asks the owner. Fixed settles of emulated time are counted per file against
   `tools/nx/fixed-waits.baseline.json`: `waitClock(`, `advanceLong(`, `.settle(N)` and `{ ms: N, why }` (`ui.wait`, `until`). Bounded
   waits (`until: { view | event | state | drained }`, `events.until(..., { withinMs })`) are not counted. A rise fails with the file and line
   and points to `until: { view: 'changed' }` or a runtime event (`packages/dk-session/src/runtime-events.ts`). A fall also fails until the
@@ -952,10 +969,10 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   watchdog catches a stopped emulator; a wait on firmware state uses emulated time (`pollUntil`, `pollEmulated` (thin callers of `poll` in
   `packages/dk-session/src/waits.ts`; clock and probe in `emu-clock.ts`; the harness constructor `emulatedOptions`/`emulatorDk` in
   `packages/test-support/src/rig/waits.ts`), `rt.ui` waits, `events.until(kind, match, { withinMs })` of `rt.listen()`). A stock MidiRpc request (`DkSession.rpc`, so `RpcFiles`) of a harness session waits `timeoutMs` of emulated time: the harness gives `DkSession` an `emulatedClock` and an `emulatedProbe` (`emulatedOptions`); `dk.waitForBoot()` and `dk.waitForRestart()` run on that clock and every LOG and INFO request of the wait is one 2 s emulated probe, and wall time only guards a dead link. `expectPollEmulated(session, read, assertion, { emulatedMs })` replaces `expect.poll(read, { timeout })` in device tests: a wall `timeout` there is cut by a loaded host. Wall limits that remain are readiness deadlines (`expectRemoteEnabled`, the runtime-menu rows) and polls of host processes. Vitest's `testTimeout` (30 min) and
-  `hookTimeout` (about 32 min, above a cold boot at host load 30, which took 629 s) of the `runtime`, `proofs` and `conformance` projects are outer safety nets, not hang detectors: the setup hooks of the rigs are bounded by the no-progress watchdog (a stalled step fails within `DIGI_NO_PROGRESS_MS`, 120 s, naming the step: `inStep` in `emulator/watchdog.ts`), and hangs are caught by the progress guard and the emulated-time waits above. `runtimeTests` takes no `timeout` option, so a test cannot set a shorter wall budget that host load then cuts. The emulator-slot wait happens in `emu-slot.mjs` before Vitest starts and never counts against them.
+  `hookTimeout` (about 32 min, above a cold boot at host load 30, which took 629 s) of every device project (`runtime`, `proofs`, `conformance`, `stock`, `fx-*`) are outer safety nets, not hang detectors: the setup hooks of the rigs are bounded by the no-progress watchdog (a stalled step fails after `DIGI_NO_PROGRESS_POLLS` stalled polls, naming the step: `inStep` in `emulator/watchdog.ts`), and hangs are caught by the progress guard and the emulated-time waits above. `runtimeTests` takes no `timeout` option, so a test cannot set a shorter wall budget that host load then cuts. The emulator-slot wait happens in `emu-slot.mjs` before Vitest starts and never counts against them.
   Hang guards that never fail a healthy slow run: a clock that stands still for 60 s fails a wait (a clock guard per wait, `stuckGuard`). Only the test-support wrappers `pollUntil` and `waitClock` read `DIGI_CLOCK_STUCK_MS` for that limit; dk-session's own `poll`, `waitClock`, `waitForBoot` and `waitForRestart` use `hangMs` (default 60 s) and ignore the variable
-  (a paused daemon, a halted DSP); the phases before the daemon has a socket (environment preparation, the startup load of a
-  non-reused session) nothing can be asked, so each has a 300 s guard (`PRE_SOCKET_HANG_MS`); `waitReset` stops after 200 steps
+  (a paused daemon, a halted DSP); the phase before the daemon has a socket nothing can be asked: the supervisor's socket wait (its `ready` backstop) is its only judge,
+  and the watchdog covers the load behind the socket; `waitReset` stops after 200 steps
   of 400k instructions. Host processes (builders, tools) keep their own `timeout`: the emulator watchdog cannot see them.
 - `pnpm nx:pilot run digi-control:daemons` builds the daemons and writes `dist/daemons.json`; helpers
   read it when `DIGI_EMUD_*` is unset. The builds use the daemon store (`<git common dir>/emud-cache`,
