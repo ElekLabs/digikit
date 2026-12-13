@@ -53,6 +53,8 @@ const DT2: Profile = Profile {
     tune_slot: 0,
     level_code: 0xd1,
     level_knob: 7,
+    sample_code: 0xcd,
+    sample_knob: 3,
     nslots: 6,
     slots: [1, 2, 4, 5, 6, 7, 0, 0],
     tpl: [0xcc, 0xd1, 0x47, 0x32, 0xca, 0xcb],
@@ -68,6 +70,8 @@ const DN2: Profile = Profile {
     tune_slot: 0,
     level_code: 0,
     level_knob: 0,
+    sample_code: 0,
+    sample_knob: 0,
     nslots: 8,
     slots: [1, 2, 4, 5, 6, 0, 3, 7],
     tpl: [0xd5, 0xd7, 0x47, 0xdd, 0xee, 0xd5],
@@ -403,6 +407,25 @@ fn commit_refuses_more_rows_than_uses_an_unknown_id_and_no_free_row() {
 }
 
 #[test]
+fn a_machine_that_plays_its_track_slot_shows_the_stock_sample_knob() {
+    let mut b = analog();
+    let m = b.machines.as_mut_ptr() as *mut u8;
+    b.machine_sample_slot(m);
+    let k = keys(&[KEY], (1, 3, 0));
+    let knobs_of = |p: &Profile| {
+        let (buf, _, _) = lowered(&b, p, &k, 0x1000);
+        let m = 16 + 3 * 0x50;
+        (0..8).map(|j| rd(&buf, m + 8 + 20 + 4 * j)).collect::<std::vec::Vec<u32>>()
+    };
+    assert_eq!(knobs_of(&DT2)[3], 0xcd, "knob D is the stock sample slot row");
+    let none = Profile {
+        sample_code: 0,
+        ..DT2
+    };
+    assert_eq!(knobs_of(&none)[3], 0, "a device without the row leaves the knob empty");
+}
+
+#[test]
 fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
     let b = analog();
     let k = keys(&[KEY], (1, 3, 0));
@@ -656,6 +679,8 @@ fn rows_info(p: &Profile) -> Vec<u32> {
     t[w::P_TUNE_SLOT] = p.tune_slot;
     t[w::P_LEVEL_CODE] = p.level_code;
     t[w::P_LEVEL_KNOB] = p.level_knob;
+    t[w::P_SAMPLE_CODE] = p.sample_code;
+    t[w::P_SAMPLE_KNOB] = p.sample_knob;
     t[w::P_NSLOTS] = p.nslots;
     t[w::P_SLOTS..w::P_SLOTS + 8].copy_from_slice(&p.slots);
     t[w::P_TPL..w::P_TPL + 6].copy_from_slice(&p.tpl);

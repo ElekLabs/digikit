@@ -52,6 +52,12 @@ pub struct KnobModel {
     pub level: Option<i64>,
     #[serde(default)]
     pub level_knob: Option<usize>,
+    /// `machine` devices: stock code of the sample slot row, written to knob `sample_slot_knob` of a run-time machine that asks for it
+    /// (`dk_machine_show_sample_slot`; none: the device has no such row).
+    #[serde(default)]
+    pub sample_slot: Option<i64>,
+    #[serde(default)]
+    pub sample_slot_knob: Option<usize>,
     /// Knob positions for module parameters when there is no DSP frame adapter.
     #[serde(default)]
     pub param_slots: Vec<usize>,

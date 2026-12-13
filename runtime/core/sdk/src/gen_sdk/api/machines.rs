@@ -21,6 +21,9 @@ pub type DkMachineParamSetFn = unsafe extern "C" fn(track: u32, word: u32, raw: 
 /// `dk_machine_add`: Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns.
 pub type DkMachineAddFn = unsafe extern "C" fn(ctx: *mut u8, index: u32, name: *const u8, short_name: *const u8) -> *mut u8;
 
+/// `dk_machine_show_sample_slot`: The machine plays its track's own sample slot (with dk_sample_stock_open): its page shows the stock sample slot knob there, as the stock sample machine does (on the Digitakt II knob D, "A001", banks A on). No module parameter may sit on that knob. Does nothing on a device without the row.
+pub type DkMachineShowSampleSlotFn = unsafe extern "C" fn(m: *mut u8);
+
 /// `dk_machine_add_page`: Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error).
 pub type DkMachineAddPageFn = unsafe extern "C" fn(m: *mut u8, name: *const u8, short_name: *const u8) -> *mut u8;
 

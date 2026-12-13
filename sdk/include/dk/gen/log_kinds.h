@@ -74,5 +74,6 @@
 #define DK_LOG_HEAP_CHANGED 68
 #define DK_LOG_MODULE_FX_ROWS 69
 #define DK_LOG_SEL_LONG 70
+#define DK_LOG_POOL_STOCK 71
 
 #endif /* DK_GEN_LOG_KINDS_H */

@@ -159,6 +159,9 @@ pub fn lower(
             if p.level_code != 0 && (p.level_knob as usize) < KNOBS {
                 knobs[p.level_knob as usize] = p.level_code;
             }
+            if mc.sample_slot && p.sample_code != 0 && (p.sample_knob as usize) < KNOBS {
+                knobs[p.sample_knob as usize] = p.sample_code;
+            }
             let mut i = 0;
             while i < b.nparam {
                 if plan.file[i] != u8::MAX && plan.machine[i] as usize == m {

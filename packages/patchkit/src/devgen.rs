@@ -598,6 +598,8 @@ struct ProfileF {
     tune_slot: u64,
     level_code: u64,
     level_knob: u64,
+    sample_code: u64,
+    sample_knob: u64,
     /// `[modules.frame]` `mirror_base`, `group`, `gap`: the parameter table index of knob position `j` is `mirror_base + j + (j / group) * gap`
     /// (all 0 on a device without a frame).
     mirror: [u64; 3],
@@ -655,6 +657,12 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
             0
         },
         level_knob: kn.level_knob.unwrap_or(0) as u64,
+        sample_code: if to_machine {
+            kn.sample_slot.unwrap_or(0) as u64
+        } else {
+            0
+        },
+        sample_knob: kn.sample_slot_knob.unwrap_or(0) as u64,
         mirror: m.frame.as_ref().map_or([0; 3], |f| {
             [f.mirror_base as u64, f.group as u64, f.gap as u64]
         }),
@@ -2437,6 +2445,16 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "PROFILE_LEVEL_KNOB",
             pf.level_knob,
             "[modules.knobs] level_knob",
+        ),
+        (
+            "PROFILE_SAMPLE_CODE",
+            pf.sample_code,
+            "[modules.knobs] sample_slot on a machine-row device (0: none)",
+        ),
+        (
+            "PROFILE_SAMPLE_KNOB",
+            pf.sample_knob,
+            "[modules.knobs] sample_slot_knob",
         ),
         (
             "PROFILE_MIRROR_BASE",

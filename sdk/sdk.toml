@@ -825,6 +825,16 @@ sig = "dk_machine *(dk_module_ctx *ctx, u32 index, const char *name, const char 
 doc = "Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns."
 
 [[import]]
+name = "dk_machine_show_sample_slot"
+service = "machines"
+provided = true
+wrapper = "builder"
+since = "0.11.1"
+context = "init"
+sig = "void (dk_machine *m)"
+doc = "The machine plays its track's own sample slot (with dk_sample_stock_open): its page shows the stock sample slot knob there, as the stock sample machine does (on the Digitakt II knob D, \"A001\", banks A on). No module parameter may sit on that knob. Does nothing on a device without the row."
+
+[[import]]
 name = "dk_fx_add"
 service = "fx"
 provided = true
@@ -2025,6 +2035,15 @@ args = ["index", "param_rows", "send_rows", "-", "-"]
 id = 70
 name = "SEL_LONG"
 args = ["selected", "loaded", "tail_status", "-", "-"]
+
+# The samples service's stock-slot track table (docs/plans/stock-slot-tracks.md), info level, when what a track sees changes: `track` 0..15 (0xff: the table itself, `raw` then
+# 1 bound, 2 no adapter call, 3 no DSP table, `slot` and `result` the DSP addresses of the records and the controls), `raw` the track's Sound word 28 (negative: no kit), `slot` the
+# slot id it names, `result` what describing it gave (0: a sample). A step of a track's publish has `track` | 0x100 | state << 12 (2 queued, 1 closing, 0 done), `raw` the frames and
+# `result` the publish result when done (1 landed, negative: given up).
+[[log.kind]]
+id = 71
+name = "POOL_STOCK"
+args = ["track", "raw", "slot", "result", "-"]
 
 [spans]             # the owners of the runtime's profiling spans that are not modules (the debug module's span table, docs/plans/profiling.md section 7.2)
 phases = ["early", "late", "last"]   # the service tick phases, owner 0x100 | p, in the order of `tick_phase` (runtime/core/abi/src/service.rs)

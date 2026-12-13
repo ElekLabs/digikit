@@ -21,6 +21,11 @@ pub unsafe extern "C" fn dk_machine_add(
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_machine_show_sample_slot(mach: *mut u8) {
+    crate::DK_SVC_OWNER.with(|m| m.builder().machine_sample_slot(&ImportCore, mach));
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_machine_add_page(
     mach: *mut u8,
     name: *const u8,

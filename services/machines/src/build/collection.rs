@@ -21,6 +21,8 @@ pub struct CMachine {
     pub index: u32,
     pub name: [u8; TEXT],
     pub short: [u8; TEXT],
+    /// the machine shows its track's stock sample slot on the device's sample slot knob (`dk_machine_show_sample_slot`)
+    pub sample_slot: bool,
 }
 #[derive(Clone, Copy)]
 pub struct CPage {
@@ -59,6 +61,7 @@ const M0: CMachine = CMachine {
     index: 0,
     name: [0; TEXT],
     short: [0; TEXT],
+    sample_slot: false,
 };
 const G0: CPage = CPage {
     owner: 0,
@@ -157,6 +160,13 @@ impl Build {
         self.machines[i] = m;
         self.nm += 1;
         &mut self.machines[i] as *mut CMachine as *mut u8
+    }
+
+    /// `dk_machine_show_sample_slot`: a handle that is not a machine of this build does nothing (a placeholder after an earlier error).
+    pub fn machine_sample_slot(&mut self, m: *mut u8) {
+        if let Some(i) = find(&self.machines[..self.nm], m) {
+            self.machines[i].sample_slot = true;
+        }
     }
 
     pub fn machine_add_page(&mut self, m: *mut u8, name: *const u8, short: *const u8) -> *mut u8 {

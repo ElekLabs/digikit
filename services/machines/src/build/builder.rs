@@ -19,6 +19,11 @@ impl Builder {
             self.build.placeholder()
         }
     }
+    pub unsafe fn machine_sample_slot<C: CoreApi>(&mut self, core: &C, m: *mut u8) {
+        if self.build.gate.open_any(core) {
+            self.build.machine_sample_slot(m);
+        }
+    }
     pub unsafe fn machine_add_page<C: CoreApi>(
         &mut self,
         core: &C,

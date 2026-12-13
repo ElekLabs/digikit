@@ -68,6 +68,7 @@ pub const STATE_CARRIED: u16 = 67;
 pub const HEAP_CHANGED: u16 = 68;
 pub const MODULE_FX_ROWS: u16 = 69;
 pub const SEL_LONG: u16 = 70;
+pub const POOL_STOCK: u16 = 71;
 pub const MENU_SELECT: u32 = 1;
 pub const MENU_RESTART: u32 = 2;
 pub const MENU_DEBUG: u32 = 3;

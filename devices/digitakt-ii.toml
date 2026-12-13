@@ -639,6 +639,10 @@ level_default = 10          # 0x0a: the track level code
 tune = 0xca
 level = 0xd1
 level_knob = 7
+# The stock sample slot row (SAMPLE's knob D, `f3`): a machine that plays its track's sample slot (`dk_machine_show_sample_slot`) shows it on
+# the reserved knob `sample_slot_knob`, as the stock SAMPLE does ("A001", banks A .. ). Finding 02 (the SAMPLE row).
+sample_slot = 0xcd
+sample_slot_knob = 3
 
 # Stock parameter rows a module parameter copies by glyph name (dk_glyph in sdk/sdk.toml); `encoder` is the default.
 [modules.templates]

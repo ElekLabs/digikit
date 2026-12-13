@@ -42,6 +42,8 @@
     .equ PROFILE_TUNE_SLOT, 0x0    /* [adapter.machine] tune_slot */
     .equ PROFILE_LEVEL_CODE, 0xd1    /* [modules.knobs] level on a machine-row device (0: none) */
     .equ PROFILE_LEVEL_KNOB, 0x7    /* [modules.knobs] level_knob */
+    .equ PROFILE_SAMPLE_CODE, 0xcd    /* [modules.knobs] sample_slot on a machine-row device (0: none) */
+    .equ PROFILE_SAMPLE_KNOB, 0x3    /* [modules.knobs] sample_slot_knob */
     .equ PROFILE_MIRROR_BASE, 0x19    /* [modules.frame] mirror_base (parameter table index of knob position 0) */
     .equ PROFILE_MIRROR_GROUP, 0x4    /* [modules.frame] group (knob positions per group; 0: no gap) */
     .equ PROFILE_MIRROR_GAP, 0x2    /* [modules.frame] gap (parameter table indices skipped after each group) */

@@ -9,6 +9,7 @@ use dkrt_sdk::api;
 const _: api::DkMachineParamGetFn = crate::fw::dk_machine_param_get;
 const _: api::DkMachineParamSetFn = crate::fw::dk_machine_param_set;
 const _: api::DkMachineAddFn = crate::builder::dk_machine_add;
+const _: api::DkMachineShowSampleSlotFn = crate::builder::dk_machine_show_sample_slot;
 const _: api::DkMachineAddPageFn = crate::builder::dk_machine_add_page;
 const _: api::DkMachinePageAddParamFn = crate::builder::dk_machine_page_add_param;
 const _: api::DkMachineParamSetRangeFn = crate::builder::dk_machine_param_set_range;
@@ -21,11 +22,12 @@ const _: api::DkMachinePageBindFn = crate::builder::dk_machine_page_bind;
 const _: api::DkMachinePageBindLocalFn = crate::builder::dk_machine_page_bind_local;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 13] {
+pub fn exports() -> [(u32, *const u8); 14] {
     [
         (dkrt_svc_rt::name_hash("dk_machine_param_get"), crate::fw::dk_machine_param_get as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_param_set"), crate::fw::dk_machine_param_set as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_add"), crate::builder::dk_machine_add as *const u8),
+        (dkrt_svc_rt::name_hash("dk_machine_show_sample_slot"), crate::builder::dk_machine_show_sample_slot as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_add_page"), crate::builder::dk_machine_add_page as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_page_add_param"), crate::builder::dk_machine_page_add_param as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_param_set_range"), crate::builder::dk_machine_param_set_range as *const u8),
