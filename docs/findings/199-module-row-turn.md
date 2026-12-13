@@ -16,7 +16,7 @@ On the Syntakt the handler runs `ParameterPageView::vfunc_17` (`0x4003b870`), wh
 
 ## The rule
 
-`services/machines/src/steps.rs`: one unit per count, linear in the event's delta (a fast turn moves further), clamped to the range the module declared, stored through the stock setter (`cf.param.fn.set_value`). The value word is a signed halfword in 1/256 units, so a range spans at most 255 units and no wide-range rule is needed. A held mode key (a p-lock) and rows of no module stay with the stock page. The coarse flag is ignored (module rows are whole units). **[D]**
+`services/machines/src/steps.rs`: one unit for an event of 1 to 4 counts and one more per further 4 counts (a fast turn moves further; the stock Digitakt-class step takes 4 counts for a unit, so their feel stays), clamped to the range the module declared, stored through the stock setter (`cf.param.fn.set_value`). The value word is a signed halfword in 1/256 units, so a range spans at most 255 units and no wide-range rule is needed. A held mode key (a p-lock) and rows of no module stay with the stock page. The coarse flag is ignored (module rows are whole units). **[D]**
 
 ## Draw on the Syntakt
 
