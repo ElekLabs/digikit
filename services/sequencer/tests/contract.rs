@@ -5,10 +5,10 @@
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::site_frame::{CONSUMED, CONTINUE, FRAME_BYTES};
-use dkrt_sdk::E_CLAIMED;
+use dkrt_sdk::{E_BUSY, E_CLAIMED, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_sequencer::silence::MASK_BITS;
 use dkrt_svc_sequencer::step_masks::MASK_BYTES;
-use dkrt_svc_sequencer::{Silence, StepMasks, TrigBuild};
+use dkrt_svc_sequencer::{PatternFields, Silence, StepMasks, TrackFields, TrigBuild};
 use dkrt_test_support::contract::{locked, Dsp, Fixture, Init, Lifecycle, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Provided, Recipe, RowBuilder};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -24,7 +24,7 @@ mod stubs;
 #[path = "../dks/src/lib.rs"]
 pub mod file;
 // the file's own paths (`crate::Owner`, `crate::passes`) name the root of this test
-pub use file::{builder, passes, Owner, DK_SVC_OWNER};
+pub use file::{builder, passes, pattern, Owner, DK_SVC_OWNER};
 
 /// The owner as the service file builds it.
 type Sequencer = Owner;
@@ -271,6 +271,42 @@ fn the_track_owner_query_names_the_owner() {
         assert_eq!(owner_of(lc, 0), 0, "an unclaimed track has no owner");
         let core = &lc.core;
         assert!(subject::<Sequencer, _>(|s| s.track_owner(core, 99)).is_err());
+    });
+}
+
+/// A pattern reader the test sets: the owner's track-length query over a seam, as the service file's firmware reader is.
+struct SetPattern;
+
+static SET_PATTERN: Mutex<Result<TrackFields, i32>> = Mutex::new(Err(E_NOT_FOUND));
+
+impl PatternFields for SetPattern {
+    fn read(_track: u32) -> Result<TrackFields, i32> {
+        *SET_PATTERN.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+fn pattern_is(read: Result<TrackFields, i32>) {
+    *SET_PATTERN.lock().unwrap_or_else(|e| e.into_inner()) = read;
+}
+
+/// The track-length query reaches a value through the pattern reader, refuses a track the device lacks, and passes the reader's "ask again" (`E_BUSY`) and "no such field" (`E_NOT_FOUND`) on as they are.
+#[test]
+fn the_track_length_query_gives_the_pattern_length_and_keeps_busy_apart_from_not_found() {
+    ownership(|_, _| {
+        subject::<Sequencer, _>(|s| {
+            pattern_is(Ok(TrackFields {
+                mode: 1,
+                pattern_length: 16,
+                track_length: 12,
+                step_list: 0,
+            }));
+            assert_eq!(s.track_length::<SetPattern>(1), Ok(12));
+            assert_eq!(s.track_length::<SetPattern>(99), Err(E_RANGE));
+            pattern_is(Err(E_BUSY));
+            assert_eq!(s.track_length::<SetPattern>(1), Err(E_BUSY));
+            pattern_is(Err(E_NOT_FOUND));
+            assert_eq!(s.track_length::<SetPattern>(1), Err(E_NOT_FOUND));
+        });
     });
 }
 
