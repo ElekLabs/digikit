@@ -21,7 +21,7 @@ import { gateContext, selectableChanges } from './gate-context.mjs';
 import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasonsOf } from './explain.mjs';
 import { lazyAbi } from './abi-class.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
-import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
+import { breakingConformance, narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
 import { estimateLines, medians } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
@@ -277,7 +277,12 @@ export const deviceHalves = (tasks) =>
 // The slice halves that join a selection: all of them when the selection holds a device half, a conformance task or the smoke set, none
 // otherwise (a docs-only or static change needs no device gate).
 export const sliceJoins = ({ selected, smoke = false, slice }) =>
-  smoke || deviceHalves(selected).length || conformanceTasks(selected).length ? slice : [];
+  smoke ||
+  deviceHalves(selected).length ||
+  conformanceTasks(selected).length ||
+  selected.some((id) => id.includes(':test-conformance--'))
+    ? slice
+    : [];
 
 // The conformance tasks (`project:test-conformance`) among `tasks`.
 export const conformanceTasks = (tasks) => [...tasks].filter((id) => id.endsWith(':test-conformance'));
@@ -297,8 +302,10 @@ export const ranHalves = (chosen, smoke = []) =>
 export const skippedHalves = (affected, chosen, smoke = [], { tests = [], primary } = {}) => {
   const run = ranHalves(chosen, smoke);
   const narrowed = new Set(tests.flatMap((t) => (t.narrowed ?? []).map((x) => `${t.project}:${x}`)));
+  // A conformance cell that ran on the primary device only (breakingConformance) is skipped on the others.
+  const primaryOnly = (id) => conformanceTasks([id]).length && run.has(`${id}--${primary}`);
   const why = (id) =>
-    narrowed.has(id)
+    narrowed.has(id) || primaryOnly(id)
       ? `primary device ${primary}: other-device half of a selected file`
       : 'affected by Nx, no changed file selects it';
   return [...deviceHalves(affected), ...conformanceTasks(affected)]
@@ -416,11 +423,17 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
     ...(deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : []),
     ...halvesOfSets(deviceHalves(affected), selection.deviceSets ?? {}, projects),
   ].filter((id, i, all) => all.indexOf(id) === i);
+  // The breaking-path cells run on the primary device only (breakingConformance); a cell the change owns runs on every device.
+  const owned = base ? ownedConformance(affected, projects, selection.changed) : [];
   const conformance = base
     ? [
         ...new Set([
-          ...ownedConformance(affected, projects, selection.changed),
-          ...(selection.abiBreaking ? conformanceTasks(affected) : []),
+          ...owned,
+          ...(selection.abiBreaking && selection.policy
+            ? breakingConformance(conformanceTasks(affected), owned, selection.policy)
+            : selection.abiBreaking
+              ? conformanceTasks(affected)
+              : []),
         ]),
       ]
     : [];
@@ -540,6 +553,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     areaNotes: [...area.notes, ...declaring.notes, ...owned.serviceNotes],
     // A breaking class also runs the conformance cells Nx reaches (selectedPairs).
     abiBreaking: area.breaking || owned.breaking,
+    policy,
     deviceFiles: owned.devices,
     changed,
     dropped,
