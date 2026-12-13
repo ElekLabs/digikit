@@ -17,8 +17,8 @@ use file::builder::{
     dk_machine_param_set_row,
 };
 use file::fw::{
-    click_tick, dk_machine_param_get, row_turn, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
-    param_get, param_set,
+    click_tick, dk_machine_param_get, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
+    param_get, param_set, row_turn,
 };
 pub use file::{builder, fw, glyph, native, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
@@ -504,7 +504,9 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     let _o = Started::new();
     // the stub image has no registry: the first parameter code is u32::MAX, so the code of encoder 2 (the fake answers the encoder as the code) is row 3
     own_rows(1);
-    DK_SVC_OWNER.with(|m| m.set_range_for_test(3, 0, 15 << 8)).unwrap();
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, 0, 15 << 8))
+        .unwrap();
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
     let ev = |enc: u32, delta: i32| [0u32, 0, 0, enc + 1, delta as u32, 0];
