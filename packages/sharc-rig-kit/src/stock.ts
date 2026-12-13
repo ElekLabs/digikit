@@ -1,6 +1,6 @@
 /**
  * The stock DSP image as the base core of a rig: firmware section 7 (an ADI loader stream) read at run time from `out/sections/<id>/`,
- * never copied into a fixture. A test that needs it skips with `STOCK_SKIP` text when the firmware was not extracted.
+ * never copied into a fixture. A suite that needs it uses `requireStock`: its tests skip with the reason when the firmware was not extracted.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -26,9 +26,15 @@ export const stockPath = (image: StockImage): string => path.join(ROOT, stockRel
 
 export const stockAvailable = (image: StockImage): boolean => existsSync(stockPath(image));
 
-/** Why a test that needs the image is skipped (a describe title). */
-export const stockSkipReason = (image: StockImage): string =>
-  `requires the original ${image.id} section 7 (${stockRelPath(image)})`;
+/**
+ * A `beforeEach` hook of a suite that needs the image: without it each test skips with the reason as its note. The suite and test
+ * names stay the same on every checkout, so the ledger of test ids does not depend on the extracted firmware.
+ */
+export const requireStock =
+  (image: StockImage, available: boolean = stockAvailable(image)) =>
+  (context: { skip: (note?: string) => never }): void => {
+    if (!available) context.skip(`requires the original ${image.id} section 7 (${stockRelPath(image)})`);
+  };
 
 const loaded = new Map<string, string>();
 

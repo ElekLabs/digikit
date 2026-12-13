@@ -336,8 +336,17 @@ export const ownershipSelection = (
   };
 };
 
-/** The `project:test-conformance` tasks among `affected` of the modules whose own source changed (deepest owner, product files). */
+/**
+ * The folder every conformance cell runs (device-tests.mjs `conformanceTarget`: the cell's key holds its import closure). It is the
+ * shared group of the cells: an edit of a file in it (load.ts, the manifests, the lifecycle) selects every conformance task `affected`
+ * reaches, not only the cell of the module the file is owned by.
+ */
+export const CONFORMANCE_DIR = 'tests/conformance/';
+
+/** The `project:test-conformance` tasks among `affected` of the modules whose own source changed (deepest owner, product files), or all of them when the shared conformance files changed. */
 export const ownedConformance = (affected, projects, changed) => {
+  const shared = changed.some((f) => f.startsWith(CONFORMANCE_DIR) && f.endsWith('.ts') && !isNotBuildFile(f));
+  if (shared) return [...affected].filter((id) => id.endsWith(':test-conformance'));
   const roots = new Map(projects.map((p) => [p.name, p.root]));
   const owned = new Set(
     changed

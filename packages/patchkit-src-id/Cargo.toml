@@ -1,0 +1,13 @@
+[package]
+name = "patchkit-src-id"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "The hash of the sources patchkit is built from, in a crate of its own so a dependency edit does not recompile patchkit"
+
+[lib]
+name = "patchkit_src_id"
+path = "src/lib.rs"

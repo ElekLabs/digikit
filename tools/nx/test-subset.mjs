@@ -22,7 +22,7 @@ import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasons
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
-import { estimateLines, medians } from './estimate.mjs';
+import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
 import {
@@ -773,11 +773,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       toRun = reruns(status);
     } else console.log('test:subset: cache status unknown (task keys failed or not JSON); estimating every task');
     console.log(
-      estimateLines(
-        toRun,
-        medians(readRunsFrom(process.env.NX_WORKSPACE_DATA_DIRECTORY || resolve(root, '.nx/workspace-data'))),
-        m.slots,
-      ).join('\n'),
+      (() => {
+        const runs = readRunsFrom(process.env.NX_WORKSPACE_DATA_DIRECTORY || resolve(root, '.nx/workspace-data'));
+        return estimateLines(toRun, medians(runs), m.slots, wallShare(runs)).join('\n');
+      })(),
     );
   }
   // The rig preflight (rig-preflight.mjs): what a selected half needs and lacks is known without booting; --run stops here, the explain prints it.
