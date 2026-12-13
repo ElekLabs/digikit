@@ -20,21 +20,21 @@ import { generatorSteps } from './generator-mask.ts';
 
 /**
  * What only the firmware shows: a step mask the module publishes decides which programmed trigs of a track sound, and unloading the module gives them back. Track 1 has a trig on every
- * one of its 16 steps (note C, `test/sine`); the settings record on the card drives track 1 with gravity at density 1 before the first boot. A hit of `test/sine` rings for about 0.7 s, so
- * the steps after a hit of a pass ring on and the rest of the pass is quiet. The capture is read as windows of 50 ms (`windowRms`); a window sounds when its level is `soundsOver` the level
+ * one of its 16 steps (note C, `test/sine-blip`); the settings record on the card drives track 1 with gravity at density 1 before the first boot. The premise: a hit sounds for less than one step. A step is 125 ms (a pass is 2.0 s of 16 steps) and `test/sine-blip` rings 80 ms (3840 samples at 48 kHz), so every step's hit is separable and a rested step is a silent window. (`test/sine` itself rings 2.0 s on the SHARC, the whole pass, so one hit would fill every window of a pass and no rest could show.) The capture is read as windows of one step, 125 ms (`windowRms`): a window sounds when its level is `soundsOver` the level
  * of a silent capture (the same test as the sequencer's audio test), and an onset is a sounding window after a silent one. Three captures, each from a stop: the silent reference (nothing
  * plays), the gated play, and the play after mantra unloads. The CONTROL comes first: with mantra not driving, every window of every step sounds. Then the gated play: the steps the
  * generator's mask names sound, one onset each in each pass, and a silent stretch in every pass (the mask is the generator's own, `generatorSteps`, for the settings written to the card).
  * The first mask is published in the first pass and takes effect in the second, so the capture starts after two passes. The generators are host tests of the module, and the claim and the
  * pass event over fake services are its lifecycle host test; what only the audio shows is that a rested step makes no sound.
  */
-const SINE = 'test/sine';
+const SINE = 'test/sine-blip';
 const MANTRA = 'digikit/mantra';
 const SITE = 'cf.sequencer.site.isr_build_trig_call';
 const NOTE = 60;
 const STEPS = 16;
 const PASSES = 4;
-const WINDOW_FRAMES = 2400;
+// one window is one step: 2.0 s / 16 steps = 125 ms = 6000 frames at 48 kHz (the capture is not aligned to the steps, so a hit may sound in two neighbouring windows)
+const WINDOW_FRAMES = 6000;
 const SILENT_MS = 1000;
 const DRAINED = { drained: true } as const;
 const SETTING = (id: string) => `${MANTRA}/${id}`;
@@ -67,26 +67,28 @@ const MASK_STEPS = (() => {
   for (let pass = 2; pass <= PASSES + 3; pass++) {
     if (generatorSteps(GENERATOR, DENSITY, VARIANT, pass, STEPS).join() !== first.join()) throw new Error(`gravity's mask changes from pass to pass: the expectation counts one mask`);
   }
-  // a hit rings for about 0.7 s (6 steps of 125 ms): onsets are only countable when the hits are further apart than that
-  if (first.length === 0 || first.some((step, at) => at > 0 && step - first[at - 1]! < 6)) throw new Error(`the mask ${first.join()} has hits too close to count as onsets`);
+  // the capture is not aligned to the steps: a hit may sound in two neighbouring windows, so onsets are countable when the hits are 3 or more steps apart
+  if (first.length === 0 || first.some((step, at) => at > 0 && step - first[at - 1]! < 3)) throw new Error(`the mask ${first.join()} has hits too close to count as onsets`);
   return first;
 })();
 
 /** The windows of a capture (stereo, interleaved) against the silent reference level: which of them sound, and the onsets (a sounding window after a silent one). */
-function shape(pcm: Float32Array, silent: number): { windows: number; quiet: number; onsets: number; sounding: number; pattern: string } {
+function shape(pcm: Float32Array, silent: number): { windows: number; quiet: number; loud: number; onsets: number; sounding: number; levels: number[]; pattern: string } {
   const mono = new Float32Array(pcm.length / 2);
   for (let n = 0; n < mono.length; n++) mono[n] = (pcm[2 * n]! + pcm[2 * n + 1]!) / 2;
   const levels = windowRms(mono, WINDOW_FRAMES);
   let quiet = 0;
+  let loud = 0;
   let onsets = 0;
   let last: boolean | undefined;
   for (const level of levels) {
     const on = soundsOver(level, silent);
     if (!on) quiet++;
-    else if (last === false) onsets++;
+    else loud++;
+    if (on && last === false) onsets++;
     last = on;
   }
-  return { windows: levels.length, quiet, onsets, sounding: Math.max(0, ...levels), pattern: levels.map((l) => (soundsOver(l, silent) ? '#' : '.')).join('') };
+  return { windows: levels.length, quiet, loud, onsets, sounding: Math.max(0, ...levels), levels: levels.map((l) => Number(l.toFixed(5))), pattern: levels.map((l) => (soundsOver(l, silent) ? '#' : '.')).join('') };
 }
 
 /** The level of a capture's silence: the largest window RMS of a capture in which nothing plays. */
@@ -149,6 +151,8 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     const hits = MASK_STEPS.length * PASSES;
     expect(gated.onsets, `one onset for each hit of the mask in each pass played (${hits}, a pass more or less at the ends); ${report}`).toBeGreaterThanOrEqual(hits - MASK_STEPS.length);
     expect(gated.onsets, report).toBeLessThanOrEqual(hits + MASK_STEPS.length);
+    // each hit sounds in at most two neighbouring step windows, the rest of the steps are silent windows
+    expect(gated.loud, `a hit fills at most two step windows (blip < one step); ${report}`).toBeLessThanOrEqual(2 * (hits + MASK_STEPS.length));
     expect(gated.quiet, `the rested steps are silent: a silent stretch in each pass; ${report}`).toBeGreaterThanOrEqual(PASSES - 1);
   });
 });

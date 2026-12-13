@@ -806,6 +806,8 @@
   "tests/fixtures/modules/sharc-shapes/build/gen/gallery.json": 4,
   "tests/fixtures/modules/sharc-shapes/module.toml": 2,
   "tests/fixtures/modules/shortcut-demo/module.toml": 3,
+  "tests/fixtures/modules/sine-blip/build/gen/gallery.json": 4,
+  "tests/fixtures/modules/sine-blip/module.toml": 4,
   "tests/fixtures/modules/sine-hold/build/gen/gallery.json": 4,
   "tests/fixtures/modules/sine-hold/module.toml": 4,
   "tests/fixtures/modules/sine/README.md": 3,
