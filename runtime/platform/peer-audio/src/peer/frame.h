@@ -23,8 +23,7 @@ _Static_assert(sizeof(PeerAudioState) <= PA_STATE_BYTES,
  * stock machine stage's second argument, the per-voice records that the stock gain stage reads next. */
 void peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *state, int32_t *output,
                       int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2], PeerRendererSlots *slots,
-                      const PeerFrame *stock,
-                      volatile const uint32_t *timer, uint8_t *arena, PeerRecord *records,
-                      volatile PeerAudioEvents *events);
+                      const PeerFrame *stock, volatile const uint32_t *timer, uint8_t *arena,
+                      PeerRecord *records, volatile PeerAudioEvents *events);
 
 #endif

@@ -143,7 +143,8 @@ typedef struct PeerAudioStats {
     PeerVoiceCounters type[PEER_AUDIO_VOICE_TYPES];
 } PeerAudioStats;
 
-_Static_assert(sizeof(PeerAudioStats) <= sizeof(((PeerAudioWire *)0)->pcm), "the STATS reply fits pcm[]");
+_Static_assert(sizeof(PeerAudioStats) <= sizeof(((PeerAudioWire *)0)->pcm),
+               "the STATS reply fits pcm[]");
 _Static_assert(sizeof(PeerAudioStats) % 4 == 0, "the STATS reply is whole words");
 
 /* The peer events (docs/INSTRUMENTATION.md "Peer events"): a versioned record area in the link window at PA_EVENTS (the peer's address; MAIN's is PA_MAIN_EVENTS),

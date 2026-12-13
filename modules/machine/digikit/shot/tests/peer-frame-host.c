@@ -47,8 +47,7 @@ const int16_t *shot_host_pcm(uint32_t base)
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &timer, arena, records,
-                     &events);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &timer, arena, records, &events);
 }
 
 static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,
