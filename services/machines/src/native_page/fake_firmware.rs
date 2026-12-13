@@ -72,6 +72,13 @@ impl dkrt_svc_bitmap::glyph::Stock for Clip {
     }
 }
 impl Surface for Clip {
+    fn box_height(&mut self, font: u32) -> i32 {
+        if font == FONT_LARGE {
+            15
+        } else {
+            6
+        }
+    }
     fn text_large(&mut self, x: i32, y: i32, text: &[u8]) {
         self.larges.push((x, y, text.to_vec()));
     }

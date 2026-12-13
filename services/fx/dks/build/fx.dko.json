@@ -9300,7 +9300,7 @@
   },
   {
    "addend": 0,
-   "offset": 226,
+   "offset": 240,
    "section": ".text._RNvMNtNtCsbCbb803DDN6_15dkrt_svc_bitmap5glyph5shapeNtB2_5Shape4read",
    "symbol": ".sec..text._RNvMNtNtCsbCbb803DDN6_15dkrt_svc_bitmap5glyph5shapeNtB2_5Shape3new",
    "type": "cf.32"
@@ -12851,10 +12851,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffe448d7041c2448226f00201f510013102900011f400014142900021f42001573a9000c75a9000d484242427818e9a971a9000ee188d282d2801229000f71a9001077a9001148434243e9a875a90012e18ad083d08210290013204075a90004e18a142900053f42001677a90006e18b162900074a81660e4292200a4cd7041c4fef001c4e754a2f001367ec79af00132f4400187840b8af001865dc75c279af00134c0428004a88674077c3204377a90008e18b162900093f0342672f082f003f2f002242672f022f0171af002d2f0071af00302f0071af00332f00204a4eb9000000004fef00246090700260c0",
+   "hex": "4fefffe048d7041c2448226f00244a89660e4290200a4cd7041c4fef00204e751f510013102900011f400018122900021f41001971a9000c75a9000d484242427618e7a873a9000ee189d082d0811029000f73a9001075a9001148424242e7a979a90012e18cd282d284122900132f41001475a90004e18a1429000530423f48001a75a90006e18a142900074a806604429260804a2f001367f677af00137840b88365ec77c879af00134c04380020434aaf0014674675c22f42001475a90008e18a142900093f0242672f2f00182f013f2f002642672f082f0071af00312f0071af00342f0071af00332f00204a4eb9000000004fef00246000ff1a720260bc",
    "kind": "text",
    "name": ".text._RNvMNtNtCsbCbb803DDN6_15dkrt_svc_bitmap5glyph5shapeNtB2_5Shape4read",
-   "size": 240
+   "size": 256
   },
   {
    "align": 2,
@@ -16966,8 +16966,8 @@
  ],
  "toolchain": {
   "exports": "DKRT_FXP_FW DK_SVC_OWNER dk_fx_add dk_fx_add_page dk_fx_page_add_param dk_fx_param_set_glyph dk_fx_routing_attach dk_fx_set_mix dk_fx_set_routes dk_fx_ui_choice dk_fx_ui_toast dk_module dk_svc_abi fxp_acc fxp_graph fxp_init fxp_keylist fxp_label fxp_list fxp_load fxp_save fxp_sound",
-  "instructions_redecoded": "15147",
-  "isa_check": "93bf7a299c77b988ef3974f161c87be86fb975348ce6f79fe5642eb1b55aadb6",
+  "instructions_redecoded": "15152",
+  "isa_check": "ff764a88f36236f58eb86b7bc68d73d8cdf5b6448ce7c5a6549e9612243a5551",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

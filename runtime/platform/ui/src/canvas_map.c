@@ -4,6 +4,13 @@
 
 static const ui_canvas_fw *g_fw;
 
+/* The largest coordinate a module's call is taken at: anything farther is off the screen by more than a glyph or a frame is wide, and the arithmetic below then cannot overflow. */
+enum { COORD_LIMIT = 1 << 20 };
+static int32_t coord(int32_t v)
+{
+    return v < -COORD_LIMIT ? -COORD_LIMIT : v > COORD_LIMIT ? COORD_LIMIT : v;
+}
+
 /* Orders the corners and cuts them to the screen. 0 when nothing of the rectangle is on the screen. */
 static int clip(const ui_canvas_fw *fw, int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
 {
@@ -64,6 +71,10 @@ static void c_invert(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 static void c_frame(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
 {
     int32_t t;
+    x0 = coord(x0);
+    y0 = coord(y0);
+    x1 = coord(x1);
+    y1 = coord(y1);
     if (x0 > x1) {
         t = x0;
         x0 = x1;
@@ -106,6 +117,8 @@ static void c_text_in(int32_t x, int32_t y, dk_font font, const char *s)
     int32_t w, f = font_of(font), h;
     if (!fw || !s || !*s)
         return;
+    x = coord(x);
+    y = coord(y);
     h = (int32_t)fw->font_h[f];
     w = fw->text_width(f, s);
     if (x >= (int32_t)fw->width || x + w <= 0 || y >= (int32_t)fw->height || y + h <= 0)
@@ -139,6 +152,8 @@ static void c_blit(const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, i
     uint32_t rows;
     if (!fw || !fw->blit || !columns || !w || !h || h > 32)
         return;
+    x = coord(x);
+    y = coord(y);
     first = x < 0 ? -x : 0;
     last = (int32_t)w;
     if (last > (int32_t)fw->width - x)

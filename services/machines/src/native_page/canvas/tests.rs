@@ -18,7 +18,7 @@ fn canvas_clips_and_flips_to_the_bitmap() {
     c.text(0, 53, b"x");
     c.text(3, 4, b"hello\0world");
     assert_eq!(clip.fills, [[5, 52 - 20, 10, 52 - 2, 1], [0, 0, 98, 52, 1]]);
-    assert_eq!(clip.texts, [(3, 48, b"hello".to_vec())]);
+    assert_eq!(clip.texts, [(3, 53 - 4 - 6, b"hello".to_vec())]); // the bottom edge of the 6-row box under the top row 4
 }
 
 #[test]
@@ -93,6 +93,9 @@ impl GlyphStock for Pixels {
     }
 }
 impl Surface for Pixels {
+    fn box_height(&mut self, _: u32) -> i32 {
+        6
+    }
     fn text(&mut self, _: i32, _: i32, _: &[u8]) {}
     fn text_large(&mut self, _: i32, _: i32, _: &[u8]) {}
     fn text_width(&mut self, _: u32, _: &[u8]) -> i32 {
@@ -213,8 +216,8 @@ fn invert_frame_and_fonts_are_clipped_and_flipped_like_text_and_fill() {
             [0, 52 - 3, 3, 52 - 3, 1],
         ]
     );
-    assert_eq!(clip.larges, [(3, 48, b"AB".to_vec())]);
-    assert_eq!(clip.texts, [(3, 48, b"x".to_vec())]);
+    assert_eq!(clip.larges, [(3, 53 - 4 - 15, b"AB".to_vec())]);
+    assert_eq!(clip.texts, [(3, 53 - 4 - 6, b"x".to_vec())]);
 }
 
 /// Draws with `f` on a canvas of 99 x 53 and returns the lit pixels as a sorted list of (x, y), y counted from the top.
@@ -325,6 +328,54 @@ fn text_and_widths_pass_the_bounded_string_and_the_font() {
     c.text_in(0, -1, FONT_LARGE, b"Z");
     assert_eq!(
         clip.larges,
-        [(0, 0, b"Z".to_vec()), (98, 52, b"Z".to_vec())]
+        [
+            (0, 53 - 52 - 15, b"Z".to_vec()),
+            (98, 53 - 15, b"Z".to_vec())
+        ]
     );
+}
+
+#[test]
+fn text_y_is_the_top_row_of_the_glyph_box_in_both_fonts() {
+    let mut clip = Clip::default();
+    let mut mask = [0u32; MASK_WORDS];
+    let mut c = Canvas::new(&mut clip, 99, false, &mut mask);
+    c.text(1, 10, b"s");
+    c.text_in(2, 10, FONT_SMALL, b"s");
+    c.text_in(3, 10, FONT_LARGE, b"L");
+    c.text(4, 0, b"top");
+    c.text_in(5, 52, FONT_LARGE, b"L");
+    // the surface gets the bottom edge as the firmware counts it: the box (6 rows small, 15 large) hangs below the top row
+    assert_eq!(
+        clip.texts,
+        [
+            (1, HEIGHT - 10 - 6, b"s".to_vec()),
+            (2, HEIGHT - 10 - 6, b"s".to_vec()),
+            (4, HEIGHT - 6, b"top".to_vec())
+        ]
+    );
+    assert_eq!(
+        clip.larges,
+        [
+            (3, HEIGHT - 10 - 15, b"L".to_vec()),
+            (5, HEIGHT - 52 - 15, b"L".to_vec())
+        ]
+    );
+}
+
+#[test]
+fn extreme_module_coordinates_do_not_overflow() {
+    let mut clip = Clip::default();
+    let mut mask = [0u32; MASK_WORDS];
+    let mut c = Canvas::new(&mut clip, 99, true, &mut mask);
+    let (lo, hi) = (i32::MIN, i32::MAX);
+    let cols = [u32::MAX; 2];
+    for (x, y) in [(lo, lo), (lo, hi), (hi, lo), (hi, hi), (lo, 0), (0, lo)] {
+        c.blit(&cols, 32, x, y);
+        c.frame_rect(x, y, x, y, 1);
+        c.text_in(x, y, FONT_LARGE, b"A");
+        c.fill_rect(x, y, x, y, 1);
+    }
+    c.frame_rect(lo, lo, hi, hi, 1);
+    assert!(clip.texts.is_empty() && clip.larges.is_empty() && clip.blits.is_empty());
 }

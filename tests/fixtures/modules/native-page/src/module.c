@@ -121,14 +121,14 @@ static void native_draw(void *arg, const dk_canvas *canvas, const dk_page_state 
     native_zoom_seen = zoom[frame->track];
     native_level_seen = frame->level;
     canvas->glyph(&box, frame->level != 0, 80, 0);
-    canvas->text(0, 7, "LEVEL");
-    number(canvas, 32, 7, frame->level);
-    canvas->text(0, 18, "START");
-    canvas->text(38, 18, "ZOOM");
-    canvas->text(76, 18, "END");
-    number(canvas, 0, 27, frame->params[0] >> 8);
-    number(canvas, 42, 27, zoom[frame->track]);
-    number(canvas, 76, 27, frame->params[7] >> 8);
+    canvas->text(0, 2, "LEVEL");
+    number(canvas, 32, 2, frame->level);
+    canvas->text(0, 13, "START");
+    canvas->text(38, 13, "ZOOM");
+    canvas->text(76, 13, "END");
+    number(canvas, 0, 22, frame->params[0] >> 8);
+    number(canvas, 42, 22, zoom[frame->track]);
+    number(canvas, 76, 22, frame->params[7] >> 8);
     /* Deliberately cross the canvas edges: the adapter clips both shapes. */
     canvas->fill_rect(-12, 34, 30, 39, -1);
     canvas->fill_rect(66, 44, (int)canvas->width + 12, (int)canvas->height + 8, -1);

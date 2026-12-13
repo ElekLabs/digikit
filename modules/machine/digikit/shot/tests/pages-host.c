@@ -63,7 +63,7 @@ int32_t dk_sample_pool_peaks_window(dk_sample_pool *pool, uint32_t i, uint32_t t
 }
 static void text(int32_t x, int32_t y, const char *s)
 {
-    if (range_draw && y == 52) {
+    if (range_draw && y == 47) {
         if (!strcmp(s, "START"))
             assert(x == 5);
         if (!strcmp(s, "ZOOM"))
@@ -73,13 +73,13 @@ static void text(int32_t x, int32_t y, const char *s)
     }
     if (!strcmp(s, "EMPTY"))
         empty++;
-    if (y == 46 && !strcmp(s, "0"))
+    if (y == 41 && !strcmp(s, "0"))
         start_x = x;
-    if (y == 46 && !strcmp(s, "127"))
+    if (y == 41 && !strcmp(s, "127"))
         end_x = x;
-    if (y == 46 && !strcmp(s, "10"))
+    if (y == 41 && !strcmp(s, "10"))
         two_digit_x = x;
-    if (y == 46 && s[0] == 'x') {
+    if (y == 41 && s[0] == 'x') {
         assert(strlen(s) < sizeof(zoom_label));
         strcpy(zoom_label, s);
     }
@@ -149,7 +149,7 @@ int main(void)
     current_token = 4;
     shot_range_draw(&canvas, &f);
     assert(queries == 4);
-    /* Zoom is observed in the ZOOM label on the value row (y 46); "x1.0" is 14 wide, left 61. */
+    /* Zoom is observed in the ZOOM label on the value row (y 41); "x1.0" is 14 wide, left 61. */
     dk_page_event event = {
         .version = 1, .size = sizeof(event), .track = 0, .control = 0, .delta = 1, .coarse = 0};
     /* One detent is one step of 2^(1/8); a delta clamps to 16 steps per event. */

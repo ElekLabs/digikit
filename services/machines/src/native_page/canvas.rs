@@ -73,6 +73,13 @@ pub fn mask_rect(mask: &mut [u32], width: i32, height: i32, x0: i32, y0: i32, x1
     }
 }
 
+/// The largest coordinate a module's call is taken at: anything farther is off the canvas by more than a glyph or a frame is wide, and the clipping arithmetic then cannot overflow.
+const COORD_LIMIT: i32 = 1 << 20;
+/// A module's coordinate cut to `COORD_LIMIT` either way (before any arithmetic on it).
+fn coord(v: i32) -> i32 {
+    v.clamp(-COORD_LIMIT, COORD_LIMIT)
+}
+
 /// What the content callback draws on: top-origin local coordinates, clipped to the page canvas, drawn into the bitmap bottom-origin.
 pub struct Canvas<'a, S: Surface> {
     surface: &'a mut S,
@@ -108,11 +115,9 @@ impl<'a, S: Surface> Canvas<'a, S> {
     pub fn height(&self) -> u32 {
         HEIGHT as u32
     }
+    /// `text` in the native font with the top row of its glyph box at `y` (the same for both fonts: a module's y is the top row).
     pub fn text(&mut self, x: i32, y: i32, text: &[u8]) {
-        if x < 0 || x >= self.width as i32 || !(0..HEIGHT).contains(&y) {
-            return;
-        }
-        self.surface.text(x, HEIGHT - 1 - y, Self::bounded(text));
+        self.text_in(x, y, FONT_SMALL, text);
     }
     /// The rectangle with its corners ordered and cut to the canvas; `None` when nothing of it is on the canvas.
     fn clipped(&self, mut x0: i32, mut y0: i32, mut x1: i32, mut y1: i32) -> Option<[i32; 4]> {
@@ -155,7 +160,8 @@ impl<'a, S: Surface> Canvas<'a, S> {
             .invert_rect(x0, HEIGHT - 1 - y1, x1, HEIGHT - 1 - y0);
     }
     /// The one-pixel outline: the four edges as lines, each cut to the canvas on its own (an edge outside it is not drawn); left and right skip the rows of the top and bottom edge.
-    pub fn frame_rect(&mut self, mut x0: i32, mut y0: i32, mut x1: i32, mut y1: i32, color: i32) {
+    pub fn frame_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
+        let (mut x0, mut y0, mut x1, mut y1) = (coord(x0), coord(y0), coord(x1), coord(y1));
         if x0 > x1 {
             core::mem::swap(&mut x0, &mut x1);
         }
@@ -173,16 +179,18 @@ impl<'a, S: Surface> Canvas<'a, S> {
             }
         }
     }
-    /// `text` in `font`: the large font only when the firmware has one (the surface says); the bounds are those of `text`.
+    /// `text` in `font` with the top row of its glyph box at `y`: the large font only when the firmware has one (the surface says); only a text whose left edge and top row are on the canvas is drawn.
     pub fn text_in(&mut self, x: i32, y: i32, font: u32, text: &[u8]) {
-        if font != FONT_LARGE {
-            return self.text(x, y, text);
-        }
         if x < 0 || x >= self.width as i32 || !(0..HEIGHT).contains(&y) {
             return;
         }
-        self.surface
-            .text_large(x, HEIGHT - 1 - y, Self::bounded(text));
+        let large = font == FONT_LARGE;
+        let bottom = HEIGHT - y - self.surface.box_height(font);
+        if large {
+            self.surface.text_large(x, bottom, Self::bounded(text));
+        } else {
+            self.surface.text(x, bottom, Self::bounded(text));
+        }
     }
     /// The width of `text` in the native font; the large font for `FONT_LARGE`.
     pub fn text_width_in(&mut self, font: u32, text: &[u8]) -> i32 {
@@ -198,6 +206,7 @@ impl<'a, S: Surface> Canvas<'a, S> {
         if height == 0 || height > 32 {
             return;
         }
+        let (x, y) = (coord(x), coord(y));
         let first = (-x).max(0) as usize;
         let last = (columns.len() as i32).min(self.width as i32 - x).max(0) as usize;
         let (row0, row1) = (

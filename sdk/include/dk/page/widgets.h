@@ -101,7 +101,8 @@ static inline void dk_page_tune(const dk_canvas *c, int x, int y, int eighths)
         text[at++] = (char)('0' + whole / 10);
     text[at++] = (char)('0' + whole % 10);
     text[at] = 0;
-    c->text(x + (22 - (int)at * 6) / 2, y + (fraction ? 8 : 11), text);
+    /* the 6-row text box tops at y + 3 or y + 6 (its bottom row y + 8 or y + 11) */
+    c->text(x + (22 - (int)at * 6) / 2, y + (fraction ? 3 : 6), text);
     if (fraction) {
         static const uint8_t digits[10][5] = {
             {7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
@@ -151,7 +152,8 @@ static inline void dk_page_sample(const dk_canvas *c, int x, int y, unsigned slo
             text[at++] = (char)('0' + slot / 10);
         text[at++] = (char)('0' + slot % 10);
         text[at] = 0;
-        c->text(x + (22 - (int)at * 6) / 2, y + 11, text);
+        /* the 6-row text box tops at y + 6 (its bottom row y + 11) */
+        c->text(x + (22 - (int)at * 6) / 2, y + 6, text);
     } else if (state == DK_WIDGET_SAMPLE_LOADING) {
         for (int n = 0; n < 3; n++)
             dk_widget_pixel(c, x + 6 + n * 4, y + 9);

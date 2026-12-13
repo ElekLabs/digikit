@@ -299,3 +299,22 @@ fn a_bitmap_is_cut_to_the_screen_by_columns_and_rows() {
     );
     unsafe { cv_end() };
 }
+
+#[test]
+fn extreme_module_coordinates_are_cut_to_the_screen_without_overflow() {
+    let _g = session();
+    unsafe { cv_blit_begin() };
+    let (lo, hi) = (i32::MIN, i32::MAX);
+    let cols = [0x8000_0000u32; 2];
+    for (x, y) in [(lo, lo), (lo, hi), (hi, lo), (hi, hi), (lo, 0), (0, lo)] {
+        unsafe { cv_blit(cols.as_ptr(), 2, 1, x, y) };
+        text(x, y, "A");
+        unsafe { cv_text_in(x, y, 1, c"A".as_ptr()) };
+        unsafe { cv_frame(x, y, x, y, 1) };
+        unsafe { cv_fill(x, y, x, y, 1) };
+        unsafe { cv_glyph(&glyph(), 0, x, y) };
+    }
+    unsafe { cv_frame(lo, lo, hi, hi, 1) }; // the edges are far off the screen
+    assert!(log().is_empty(), "{:?}", log());
+    unsafe { cv_end() };
+}

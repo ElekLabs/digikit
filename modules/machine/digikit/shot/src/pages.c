@@ -31,7 +31,7 @@ static void text_centered(const dk_canvas *canvas, int centre2, int y, const cha
     canvas->text(left, y, s);
 }
 
-/* Canvas row between the value row (text y 46 covers rows 42..46) and the label row (y 52 covers rows 48..52). */
+/* Canvas row between the value row (the 6-row text box at y 41 covers rows 41..46) and the label row (y 47 covers rows 47..52). */
 #define MARK_ROW 47
 
 static void page_number(const dk_canvas *canvas, int centre2, int y, unsigned value, int underline)
@@ -68,10 +68,10 @@ static void region_values(const dk_canvas *c, const dk_page_state *f, int end_ac
 {
     /* Names sit on page 1's label row; values one row above, centred on the names.
        The active marker's value is underlined. */
-    c->text(5, 52, "START");
-    c->text(87, 52, "END");
-    page_number(c, 31, 46, unit(f->word_values[SHOT_P_START]), !end_active);
-    page_number(c, 187, 46, unit(f->word_values[SHOT_P_END]), end_active);
+    c->text(5, 47, "START");
+    c->text(87, 47, "END");
+    page_number(c, 31, 41, unit(f->word_values[SHOT_P_START]), !end_active);
+    page_number(c, 187, 41, unit(f->word_values[SHOT_P_END]), end_active);
 }
 
 static unsigned sample_visual(int ready, int status)
@@ -228,8 +228,8 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
                                pfirst, pspan, pcols, start_frame, end_frame, 2048);
     region_values(c, f, focus_end[f->track]);
-    c->text(58, 52, "ZOOM");
-    zoom_number(c, 135, 46, ratio);
+    c->text(58, 47, "ZOOM");
+    zoom_number(c, 135, 41, ratio);
 }
 
 void shot_range_event(const dk_page_event *event)

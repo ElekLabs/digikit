@@ -103,3 +103,11 @@ fn the_frame_a_value_picks_follows_the_golden_table() {
     }
     assert!(rows > 100);
 }
+
+#[test]
+fn address_zero_is_no_glyph() {
+    assert!(!Shape::is_address(0));
+    assert!(Shape::is_address(0x4000_0000));
+    // the builder calls and the canvas pass a module's NULL through `read`: it must answer `None` before it reads
+    assert!(unsafe { Shape::read(0) }.is_none());
+}

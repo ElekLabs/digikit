@@ -92,14 +92,33 @@ mod fwcall {
     unsafe fn font_height(font: *const u8) -> i32 {
         core::ptr::read_volatile(font.add(6) as *const u16) as i32
     }
-    /// `text` in the large ROM font with the top row of its box at `y` (bottom-up rows, the row of the box's top edge as `text` takes it); the native font where there is none.
+    /// The glyph box height of the native font: the font object is a wrapper with the FontData at +4 (the firmware's own height routine reads it so).
+    pub unsafe fn native_font_height() -> i32 {
+        let wrapper = core::ptr::read_volatile(
+            core::ptr::addr_of!(dkfw::page::NATIVE_FONT_OPERAND) as *const u32
+        ) as *const u8;
+        if wrapper.is_null() {
+            return 0;
+        }
+        font_height(core::ptr::read_volatile(wrapper.add(4) as *const u32) as *const u8)
+    }
+    /// The glyph box height of the large ROM font; that of the native font where the firmware has none (`text_large` draws the native one then).
+    pub unsafe fn large_font_height() -> i32 {
+        let font = large_font();
+        if font.is_null() {
+            native_font_height()
+        } else {
+            font_height(font)
+        }
+    }
+    /// `text` in the large ROM font with the bottom row of its box at `y` (bottom-up rows, as `text` takes it); the native font where there is none.
     pub unsafe fn text_large(bitmap: *mut u8, x: i32, y: i32, text: *const u8) {
         let font = large_font();
         if font.is_null() {
             return self::text(bitmap, x, y, text);
         }
         call_if_bound(dkfw::text::draw as usize, (), || {
-            dkfw::text::draw(bitmap, font, x, y - (font_height(font) - 1), -1, text);
+            dkfw::text::draw(bitmap, font, x, y, -1, text);
         })
     }
     /// The width of `text` (NUL-terminated) in the native or the large font: the width routine reads a COW `std::string`.
@@ -112,12 +131,14 @@ mod fwcall {
             ) as *mut u8
         };
         call_if_bound(dkfw::string::std_string_ctor as usize, 0, || {
-            call_if_bound(dkfw::text::width as usize, 0, || {
-                let (mut s, alloc) = (0u32, 0u8);
-                dkfw::string::std_string_ctor(&mut s, text, &alloc);
-                let w = dkfw::text::width(font, -1, &s);
-                dkfw::string::std_string_dtor(&mut s);
-                w
+            call_if_bound(dkfw::string::std_string_dtor as usize, 0, || {
+                call_if_bound(dkfw::text::width as usize, 0, || {
+                    let (mut s, alloc) = (0u32, 0u8);
+                    dkfw::string::std_string_ctor(&mut s, text, &alloc);
+                    let w = dkfw::text::width(font, -1, &s);
+                    dkfw::string::std_string_dtor(&mut s);
+                    w
+                })
             })
         })
     }
@@ -156,6 +177,12 @@ mod fwcall {
         0
     }
     pub unsafe fn text(_: *mut u8, _: i32, _: i32, _: *const u8) {}
+    pub unsafe fn native_font_height() -> i32 {
+        0
+    }
+    pub unsafe fn large_font_height() -> i32 {
+        0
+    }
 }
 
 /// The machine type of the selected sound of the view, as the image's `mf_native_type` gave it. A device whose type reader is hooked (the image gives the copy of the stock
@@ -238,6 +265,15 @@ impl Surface for FwSurface {
     }
     fn text_large(&mut self, x: i32, y: i32, text: &[u8]) {
         unsafe { fwcall::text_large(bitmap(self.vptr), x, y, c_string(text).as_ptr()) }
+    }
+    fn box_height(&mut self, font: u32) -> i32 {
+        unsafe {
+            if font == FONT_LARGE {
+                fwcall::large_font_height()
+            } else {
+                fwcall::native_font_height()
+            }
+        }
     }
     fn text_width(&mut self, font: u32, text: &[u8]) -> i32 {
         unsafe { fwcall::text_width(font == FONT_LARGE, c_string(text).as_ptr()) }
