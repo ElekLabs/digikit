@@ -50,6 +50,14 @@ export class FakeDevice implements DkTransport {
   pingSilent = false; // the stock Ping gets no answer (the firmware intro), whatever pingName says
   logConfig = [2, 255, 255, 255, 255, 255, 255, 255, 255]; // LOGCFG: the default level, then the 8 module records (0xff: the default)
   logSink = false; // INFO flag bit 3: the debug module set its log sink (RuntimeEvents.listen waits on it)
+  job: { phase: number; result: number; unloaded: boolean; op: number } = {
+    phase: 0,
+    result: 0,
+    unloaded: false,
+    op: 0,
+  }; // the live job RELOAD_STATE reports
+  jobPolls = 1; // RELOAD_STATE answers phase 1 (running) this many times before the finished job
+  jobResult = 0; // the result the next live job ends with (0 ok; else the job fails and the module stays as it was)
   pending = 0; // after a RESTART: requests that are still answered by the old boot before the reset
   reply(cmd: number, seq: number, status: number, body: Uint8Array = new Uint8Array()): Uint8Array {
     const packed = encode8in7(concat(Uint8Array.of(status & 255), body));
@@ -235,6 +243,29 @@ export class FakeDevice implements DkTransport {
         this.pending = 1;
         this.loaded = this.selection.map((p) => `mod:${p}`);
         return ok();
+      case CMD.LOAD:
+      case CMD.UNLOAD:
+      case CMD.RELOAD: {
+        // the live jobs: queued at once, finished after `jobPolls` RELOAD_STATE polls; E_BUSY while one runs, E_LOADED for a load of a loaded path, E_NOT_FOUND for an unload or reload of one that is not
+        if (this.job.phase === 1) return err(ST.E_BUSY);
+        const [path] = this.pathOf(body);
+        const name = `mod:${path}`;
+        const isLoaded = this.loaded.includes(name);
+        if (cmd === CMD.LOAD && isLoaded) return err(-10);
+        if (cmd !== CMD.LOAD && !isLoaded) return err(-1);
+        const ok0 = this.jobResult === 0;
+        if (ok0 && cmd === CMD.LOAD) this.loaded.push(name);
+        if (ok0 && cmd === CMD.UNLOAD) this.loaded = this.loaded.filter((n) => n !== name);
+        const op = cmd === CMD.LOAD ? 1 : cmd === CMD.UNLOAD ? 2 : 3;
+        this.job = { phase: 1, result: this.jobResult, unloaded: cmd !== CMD.LOAD && (ok0 || op === 3), op };
+        this.jobPolls = Math.max(this.jobPolls, 1);
+        return ok();
+      }
+      case CMD.RELOAD_STATE: {
+        if (this.job.phase === 1 && --this.jobPolls <= 0) this.job.phase = 2;
+        const j = this.job;
+        return ok(concat([j.phase], be32(j.result >>> 0), [0, j.unloaded ? 1 : 0, j.op]));
+      }
       case CMD.MODULES: {
         // the second body byte: bit 1 asks for the kinds form (a kind byte after the index; the record number is the index), as a device with PAGED_LISTS answers it
         const kinds = ((body[1] ?? 0) & 2) !== 0;

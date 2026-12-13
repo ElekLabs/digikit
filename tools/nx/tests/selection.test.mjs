@@ -726,7 +726,7 @@ describe('smoke for a change confined to the harness', () => {
     },
   ];
   // `read`: the changed files some task has as an input (a document is read by none)
-  const choose = ({ changed, harnessFiles, read = changed }) => {
+  const choose = ({ changed, harnessFiles, read = changed, mapped = [], areaGoverned = [] }) => {
     const reasons = new Map([
       [full, read.map((file) => ({ kind: 'input-file', file }))],
       [reduced, []],
@@ -741,6 +741,8 @@ describe('smoke for a change confined to the harness', () => {
         inputs: reasonFiles(reasons),
         hubs: [{ file: changed[0] }],
         harnessFiles,
+        mapped,
+        areaGoverned,
       },
       { base: 'origin/main', gate: true },
     );
@@ -757,22 +759,39 @@ describe('smoke for a change confined to the harness', () => {
     expect(choose({ changed: ['h/a.ts'], harnessFiles: [] }).smoke).toEqual([DEVICE_SMOKE]);
   });
 
+  it('keeps the full smoke when a rule-governed file rides with a harness file, though no task reads it', () => {
+    const changed = ['h/a.ts', 'ports/fw/x.toml'];
+    const ported = choose({
+      changed,
+      harnessFiles: ['h/a.ts'],
+      read: ['h/a.ts'],
+      mapped: [{ file: changed[1], project: 'p' }],
+    });
+    expect(ported.smoke).toEqual([DEVICE_SMOKE]);
+    const area = choose({ changed, harnessFiles: ['h/a.ts'], read: ['h/a.ts'], areaGoverned: [changed[1]] });
+    expect(area.smoke).toEqual([DEVICE_SMOKE]);
+  });
+
   it('lets a changed file that no task reads (a document) ride with the harness files', () => {
     const got = choose({ changed: ['h/a.ts', 'docs/x.md'], harnessFiles: ['h/a.ts'], read: ['h/a.ts'] });
     expect(got.smoke).toEqual([HARNESS_SMOKE]);
   });
 });
 
-describe('harness files by project', () => {
+describe('harness files', () => {
   const projects = [
     { name: '@digi/test-support', root: 'packages/test-support', subjects: [], targets: [], metadata: {} },
     { name: 'other', root: 'packages/other', subjects: [], targets: [], metadata: {} },
   ];
-  it('names the changed files that a harness project owns', () => {
+  it('names the changed files of the harness set (config/gate.json): the session, not the card builder', () => {
     const got = ownershipSelection(projects, {
-      changed: ['packages/test-support/src/a.ts', 'packages/other/src/b.ts'],
+      changed: [
+        'packages/test-support/src/session.ts',
+        'packages/test-support/src/card/system-package.ts',
+        'packages/other/src/b.ts',
+      ],
     });
-    expect(got.harnessFiles).toEqual(['packages/test-support/src/a.ts']);
+    expect(got.harnessFiles).toEqual(['packages/test-support/src/session.ts']);
   });
 });
 

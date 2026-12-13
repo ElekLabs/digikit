@@ -37,14 +37,19 @@ export const entriesOf = (area, areas, wide = true) =>
   );
 
 /** How an area treats `file`: { wide, why }. An area with `dependents` narrows to its `tests` when the runtime-abi class (`abi()`, see
- * abi-class.mjs) is none or additive, or the file is in its `contractOnly` set; breaking, a classifier error and no classifier stay wide. */
+ * abi-class.mjs) is none or additive, or the file is in its `contractOnly` set; breaking and no classifier stay wide, and a classifier error is breaking (wide, and the conformance cells run). */
 export const stanceOf = (area, file, areas, abi) => {
   const a = areas.areas[area];
   if (!a.dependents?.length) return { wide: true };
   if (any(file, a.contractOnly)) return { wide: false, why: 'service ABI table: the contract path' };
   const got = abi?.();
   if (!got) return { wide: true, why: 'no runtime-abi class: wide' };
-  if (got.error) return { wide: true, why: `runtime-abi failed (${got.error}): wide` };
+  if (got.error)
+    return {
+      wide: true,
+      why: `runtime-abi failed (${got.error}): treated as breaking (wide, with the conformance cells)`,
+      breaking: true,
+    };
   return { wide: got.runtime === 'breaking', why: `runtime ${got.runtime}`, breaking: got.runtime === 'breaking' };
 };
 

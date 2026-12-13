@@ -150,6 +150,39 @@ test('fault reporting: a CPU fault in the status fails expectNoFault with the er
   await assert.rejects(() => session.expectNoFault(), /cf fault: bus error pc=1000/);
 });
 
+test('live jobs: load, unload and reload queue the job, wait for it and leave the module list as the result says', async () => {
+  const dk = emulatorDk(await attach());
+  daemon.device.loaded = ['mod:a'];
+  assert.deepEqual(await dk.loadAndWait('b'), { result: 0, unloaded: false });
+  assert.deepEqual(
+    (await dk.modules()).map((m) => m.name),
+    ['mod:a', 'mod:b'],
+    'the load added the module',
+  );
+  assert.deepEqual(await dk.reloadAndWait('b'), { result: 0, unloaded: true });
+  assert.deepEqual(await dk.unloadAndWait('a'), { result: 0, unloaded: true });
+  assert.deepEqual(
+    (await dk.modules()).map((m) => m.name),
+    ['mod:b'],
+    'the unload removed it, the reload kept the other',
+  );
+  assert.deepEqual(
+    daemon.device.seen.filter((c) => c.endsWith('LOAD')),
+    ['LOAD', 'RELOAD', 'UNLOAD'],
+  );
+  // refusals before any job: a load of a loaded path, an unload or reload of one that is not
+  await assert.rejects(() => dk.loadAndWait('b'), /E_LOADED/);
+  await assert.rejects(() => dk.unloadAndWait('a'), /E_NOT_FOUND/);
+  await assert.rejects(() => dk.reloadAndWait('a'), /E_NOT_FOUND/);
+  // a failed job reports its result and leaves the module list as it was
+  daemon.device.jobResult = -5;
+  assert.equal((await dk.loadAndWait('c')).result, -5);
+  assert.deepEqual(
+    (await dk.modules()).map((m) => m.name),
+    ['mod:b'],
+  );
+});
+
 test('watchdog: a free emulator whose counters stand still is closed, the pending calls fail with the reason', async () => {
   const session = await attach();
   daemon.mode = 'free';

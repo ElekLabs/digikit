@@ -27,7 +27,7 @@
 // Conformance (`ownedConformance`): the modules whose own source changed. Nothing here forces a wide selection; the full tier
 // (`--all-affected`, `test:full`) stays for that.
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { driverSubjectsOf } from './driver-subjects.mjs';
 import { isNotBuildFile } from './not-build-inputs.mjs';
@@ -42,9 +42,11 @@ const GATE = JSON.parse(
 );
 export const FAN_OUT_LIMIT = GATE.fanOutLimit;
 
-// The projects of the device harness (`harnessProjects` in config/gate.json, beside the hub limit): the session, the daemon client and the
-// supervisor. A change confined to their files is proved by the host contract of the harness and the reduced smoke (test-subset.mjs `selectedPairs`).
-export const HARNESS_PROJECTS = new Set(GATE.harnessProjects);
+// The files of the device harness (`harnessFiles` in config/gate.json, beside the hub limit): the session, the daemon client and the supervisor, the
+// watchdog and the verbs the host contract covers. A change confined to them is proved by the host contract of the harness and the reduced smoke
+// (test-subset.mjs `selectedPairs`).
+const HARNESS_FILES = GATE.harnessFiles;
+export const isHarnessFile = (file) => HARNESS_FILES.some((g) => matchesGlob(file, g));
 
 export const stemOf = (file) =>
   file
@@ -267,7 +269,7 @@ export const ownershipSelection = (
       hubFiles.add(file);
     }
   }
-  const harnessFiles = changed.filter((f) => HARNESS_PROJECTS.has(ownerOf(f, projects)?.name));
+  const harnessFiles = changed.filter(isHarnessFile);
   const tsChanged = tsAll.filter((f) => !hubFiles.has(f));
   const covered = new Set();
   const tests = [];

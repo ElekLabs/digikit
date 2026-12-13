@@ -405,12 +405,15 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
   // `affected` is the reached set (the cut of explain.mjs), the one owner of "affected" here: the fixed projects read it too.
   const fixed = gate ? [] : affectedFixed(affected);
-  // A change confined to harness files (harnessProjects in config/gate.json: every changed file an input of some task is one) is proved by the host
-  // contract of the harness (Nx `affected` selects it by its own inputs) and the reduced smoke `gate-device-smoke:harness`: the halves that the
-  // harness itself drives (launch, USB, the SHARC path, zero-DSP input). Any other changed input keeps the full smoke set.
+  // A change confined to harness files (`harnessFiles` in config/gate.json) is proved by the host contract of the harness (Nx `affected` selects it
+  // by its own inputs) and the reduced smoke `gate-device-smoke:harness`: the halves that the harness itself drives (launch, USB, the SHARC path,
+  // zero-DSP input). Every other changed file keeps the full smoke set: one that a task reads, one that an area or the ownership rules govern
+  // (runtime areas, ports, patch sets: chosen by rules, not by task inputs), and one that is owned by a project; only a file no rule reads rides along.
   const harnessFiles = selection.harnessFiles ?? [];
+  const ruled = new Set([...(selection.areaGoverned ?? []), ...(selection.mapped ?? []).map((m) => m.file)]);
   const harnessOnly =
-    harnessFiles.length > 0 && selection.changed.every((f) => !selection.inputs.has(f) || harnessFiles.includes(f));
+    harnessFiles.length > 0 &&
+    selection.changed.every((f) => harnessFiles.includes(f) || (!selection.inputs.has(f) && !ruled.has(f)));
   const smokeSet = harnessOnly ? HARNESS_SMOKE : DEVICE_SMOKE;
   // The smoke set runs the halves `affected` reaches, when it reaches one.
   const reached = reachedSmokeHalves(projects, affected, smokeSet);
@@ -563,6 +566,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     areaNotes: [...area.notes, ...declaring.notes, ...owned.serviceNotes],
     // A breaking class also runs the conformance cells Nx reaches (selectedPairs).
     abiBreaking: area.breaking || owned.breaking,
+    areaGoverned: [...area.governed],
     policy,
     deviceFiles: owned.devices,
     changed,
