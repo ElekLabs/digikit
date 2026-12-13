@@ -58,7 +58,7 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
   else storage.set(SAMPLE_FOLDER_KEY, SAMPLES_ROOT);
   const apps = createDesktopApps(
     host,
-    await resolveEdition(host, supportsDevice),
+    (await resolveEdition(host, supportsDevice)).edition,
     storage,
     previewSessions(stores, emulator.hasRuntime),
   );
