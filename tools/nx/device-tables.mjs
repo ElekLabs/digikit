@@ -36,8 +36,10 @@ export const profileDigest = (text) =>
  * What an edit of a device file changes: `{ sets: [names], capabilities: [names] }` when every differing table is `patch_sets` or `capabilities` (the
  * names of the sets added, removed or whose list differs, a list compared in order, a reorder is a change of that set; the names of the capabilities
  * added, removed or whose word differs), both empty for a comment-only edit, else `{ wide: true }`. A parse error and an absent base (a new file) are wide.
+ * A changed capability that `readOutsideTs(name)` says non-TypeScript code reads (Rust, C, Python: the device profile of the emulator, patchkit, tools) is wide as well:
+ * only a name read solely through the typed TypeScript reader is selected by the records that declare it. `readOutsideTs` defaults to none; `wideOf` is the one place of the rule.
  */
-export const changedSets = (base, head) => {
+export const changedSets = (base, head, readOutsideTs = () => false) => {
   let a;
   let b;
   try {
@@ -50,7 +52,9 @@ export const changedSets = (base, head) => {
   if (canonical(wideOf(a)) !== canonical(wideOf(b))) return { wide: true };
   const differing = (was = {}, is = {}) =>
     [...new Set([...Object.keys(was), ...Object.keys(is)])].sort().filter((name) => canonical(was[name]) !== canonical(is[name]));
-  return { sets: differing(a.patch_sets, b.patch_sets), capabilities: differing(a.capabilities, b.capabilities) };
+  const capabilities = differing(a.capabilities, b.capabilities);
+  if (capabilities.some(readOutsideTs)) return { wide: true };
+  return { sets: differing(a.patch_sets, b.patch_sets), capabilities };
 };
 
 /** Whether a record that declares `declared` (patch sets, or capabilities) meets a change of the names `changed`. */

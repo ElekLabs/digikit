@@ -878,6 +878,16 @@ describe('harness group importers', () => {
     expect(sel(['u/session.ts'])).toMatchObject({ groupOnly: true, groupNames: ['api'] });
   });
 
+  it('lists no leak for an api group file whose direct importer is a device test or a kit outside every group', () => {
+    const table = { 'u/session.ts': ['u/kit.ts', 'u/x.device.test.ts'] };
+    expect(groupImporters('u/session.ts', (f) => table[f] ?? [], groups)).toEqual({
+      group: 'api',
+      joins: [],
+      leaks: [],
+      undeclared: [],
+    });
+  });
+
   it('reports an importer in another group the config does not name as undeclared, and joins it', () => {
     const table = { 'u/menus.ts': ['u/ops.ts'] };
     expect(groupImporters('u/menus.ts', (f) => table[f] ?? [], groups)).toMatchObject({

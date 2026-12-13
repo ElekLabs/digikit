@@ -17,7 +17,7 @@ import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readTaskGraph } from './project-graph.mjs';
 import { outputPatternProblems } from './output-patterns.mjs';
-import { moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } from './device-test-keys.mjs';
+import { moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, VITEST_SETUP, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES, groupImporters, HARNESS_GROUPS, harnessGroupOf as harnessGroupName } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
@@ -173,11 +173,14 @@ for (const file of testFiles) {
   for (const node of Object.values(nodes)) {
     for (const record of node.data.metadata?.runtimeAcceptance ?? []) {
       const own = new Set();
-      for (const file of record.files ?? []) {
-        for (const f of closureFiles(importInputs, join(node.data.root, file))) {
+      // The test files, the TypeScript files of the record's `sources` globs (the key holds them) and the Vitest setup file every run loads.
+      const sourceFiles = (record.sources ?? []).flatMap((glob) => globSync(glob, { cwd: root }).filter((f) => /\.[cm]?tsx?$/.test(f)));
+      const roots = [...(record.files ?? []).map((file) => join(node.data.root, file)), ...sourceFiles, VITEST_SETUP];
+      for (const file of roots) {
+        for (const f of closureFiles(importInputs, file)) {
           const { names, opaque } = scan(f);
           for (const o of opaque) problems.push(`${f}: reads the capabilities in a form that names none (${o.trim()}); read each as .capabilities.<name>`);
-          for (const name of names) (f.startsWith(HARNESS) ? harnessReads : own).add(name);
+          for (const name of names) (f.startsWith(HARNESS) || file === VITEST_SETUP ? harnessReads : own).add(name);
         }
       }
       const declared = new Set(record.capabilities ?? []);
@@ -239,7 +242,7 @@ for (const group of HARNESS_GROUPS) {
 
 // A consumer a group declares is excused from the group-only change, so its device tests do not run then: the device check of the group must run at least one device test that
 // imports it (a device run of the check, or a conformance cell, whose test files import the consumer), so the consumer's family is exercised on real firmware.
-const consumerGroups = HARNESS_GROUPS.filter((g) => (g.consumers ?? []).length);
+const consumerGroups = HARNESS_GROUPS.filter((g) => (g.consumers ?? []).length || g.api);
 if (consumerGroups.length) {
   const importInputs = testImportInputs(root);
   const checkNode = Object.values(nodes).find((n) => n.name === 'gate-device-check-basic');
@@ -276,7 +279,9 @@ if (consumerGroups.length) {
         .flatMap((d) => testsOf(d))
         .flatMap((f) => closureFiles(importInputs, f)),
     );
-    for (const consumer of group.consumers)
+    // An api group's importers are not looked at (device-owners.mjs `groupImporters`): each of its files must be in the closure of a device run of its check.
+    const needed = group.api ? group.files.filter((f) => !f.includes('*')) : (group.consumers ?? []);
+    for (const consumer of needed)
       if (!reached.has(consumer))
         problems.push(
           `harness group ${group.name}: no device run of ${group.deviceCheck} imports the consumer ${consumer}; add a device run (or a conformance cell) that goes through it`,

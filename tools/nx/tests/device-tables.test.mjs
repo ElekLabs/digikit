@@ -103,3 +103,21 @@ describe('profileDigest', () => {
     expect(profileDigest(file({ emulator: ['a'] }, 'name = "n"'))).not.toBe(a);
   });
 });
+
+describe('changedSets of a capability edit by who reads it', () => {
+  const caps = (words) => file({ emulator: ['a'] }, `[capabilities]\n${Object.entries(words).map(([k, v]) => `${k} = "${v}"`).join('\n')}\n`);
+  // the reader of a table after `[capabilities]` would swallow [patch_sets]; keep the tables apart
+  const text = (words) => `${caps(words).replace(/\[patch_sets\][^]*/, '')}\n[patch_sets]\nemulator = ["a"]\n`;
+  const was = text({ stock_drive: 'none', tsonly: 'a' });
+  const rust = (name) => name === 'stock_drive';
+
+  it('narrows a capability that only the typed TypeScript reader reads', () => {
+    expect(changedSets(was, text({ stock_drive: 'none', tsonly: 'b' }), rust)).toEqual({ sets: [], capabilities: ['tsonly'] });
+  });
+
+  it('keeps a capability that Rust, C or Python code reads wide', () => {
+    expect(changedSets(was, text({ stock_drive: 'stock', tsonly: 'a' }), rust)).toEqual({ wide: true });
+    expect(changedSets(was, text({ stock_drive: 'stock', tsonly: 'b' }), rust)).toEqual({ wide: true });
+  });
+});
+

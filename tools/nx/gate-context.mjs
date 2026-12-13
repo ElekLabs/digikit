@@ -9,6 +9,7 @@ import { canonical, portEntryUsers } from './port-entries.mjs';
 import { indexAt, usesSource } from './port-uses-scan.mjs';
 import { isWide, unionIndex } from './port-uses.mjs';
 import { changedSets } from './device-tables.mjs';
+import { readOutsideTs } from './capability-reads.mjs';
 
 const readIfThere = (path) => {
   try {
@@ -40,6 +41,7 @@ export const gateContext = (root, base, io = {}) => {
     deviceGlobs = () => deviceShorts(root).map((short) => ({ short, globs: filesOf(short, root) })),
   } = io;
   const globs = deviceGlobs();
+  const readOutside = io.readOutsideTs ?? readOutsideTs(root);
   const uniq = (v, i, a) => a.indexOf(v) === i;
   // The use index of the head and of the base united (port-uses.mjs), built when the first entry needs it: name -> { users, wide }. A source
   // that does not parse leaves the index empty: every entry is then wide.
@@ -112,7 +114,7 @@ export const gateContext = (root, base, io = {}) => {
     deviceSets: (file) => {
       if (!globs.some(({ globs: g }) => g[0] === file)) return undefined;
       const head = read(file);
-      return head === undefined ? { wide: true } : changedSets(base === undefined ? undefined : show(file), head);
+      return head === undefined ? { wide: true } : changedSets(base === undefined ? undefined : show(file), head, readOutside);
     },
   };
 };
