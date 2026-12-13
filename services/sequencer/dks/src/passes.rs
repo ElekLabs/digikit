@@ -4,6 +4,9 @@
 //! resolves from the port file. The address is 0 when the port marks the name absent for the firmware; then every track reads pass 0. On a host build there is no firmware: pass 0.
 use dkrt_svc_sequencer::PassCounters;
 
+/// The service's owner over the firmware's pass counters (`FirmwarePasses`).
+pub type Owner = dkrt_svc_sequencer::Sequencer<FirmwarePasses>;
+
 pub struct FirmwarePasses;
 
 #[cfg(target_arch = "m68k")]
