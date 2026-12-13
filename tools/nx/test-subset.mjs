@@ -38,7 +38,7 @@ import {
 } from './device-owners.mjs';
 import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
-import { runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
+import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
 
@@ -761,11 +761,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         : 'test:subset: skipped: no affected device run left out',
     );
   }
-  // The record of what was selected and skipped, in the gate run's trace dir (the gate sets DIGI_TRACE_DIR for the device command).
-  if (run && !prebuild && base && process.env.DIGI_TRACE_DIR)
+  // The record of what was selected and skipped: in the gate run's trace dir (the gate sets DIGI_TRACE_DIR for the device command), or a dir of its own for a direct `--gate --run`.
+  const recordTo = run && !prebuild && base ? recordDir({ env: process.env, gate, root }) : undefined;
+  if (recordTo)
     try {
       writeSelection(
-        process.env.DIGI_TRACE_DIR,
+        recordTo,
         selectionRecord({
           meta: runMeta(root, { base, level, wide, allDevices }),
           selection,
