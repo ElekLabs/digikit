@@ -17408,10 +17408,10 @@
   },
   {
    "align": 2,
-   "hex": "2f032f02202f0010752f000e91c82202d2802602b183b3804683c0834a806d2c4a88662e2041222f0014e081202f0018e080b2806f022001b1c16f022208b2806c022001e188241f261f4e75307c000160ced482958244822042d1fc7fffffff60c4",
+   "hex": "2f02222f000c20014a816d442040568874fdb48053c0710024088082e4884a816d32736f000ae0812041d1c0222f0010e081202f0014e080b2806f022001b1c16f022208b2806c022001e188241f4e75448060b8448060ca",
    "kind": "text",
    "name": ".text._RNvNtCsam3oTyypD5b_17dkrt_svc_machines5steps7stepped",
-   "size": 98
+   "size": 88
   },
   {
    "align": 2,
@@ -18324,7 +18324,7 @@
    "size": 24
   }
  ],
- "source_sha256": "b3fa3d52fe41f4a32d8cbe85e6fabd27afab9bf8030d5fbf80493b6f5b2bd0bd",
+ "source_sha256": "939f9f9711a39525072e49fcb0f5dc23fa19c30112dcc5e746e1aff4af502956",
  "symbols": [
   {
    "global": false,
@@ -23027,8 +23027,8 @@
  ],
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_machine_add dk_machine_add_page dk_machine_page_add_param dk_machine_page_bind dk_machine_page_bind_local dk_machine_page_set_canvas dk_machine_param_get dk_machine_param_on_click dk_machine_param_set dk_machine_param_set_glyph dk_machine_param_set_latched dk_machine_param_set_range dk_machine_param_set_row dk_module dk_svc_abi dks_list_getter dks_native_code dks_native_descriptor dks_native_draw dks_native_overlay dks_native_page_count dks_page_key dks_page_turn mf_clone5 mf_code_hook mf_draw_hook mf_frametype mf_group mf_key_hook mf_list_getter mf_owner mf_reader mf_srcpage mf_turn_hook mf_typearg mf_typemap0 mf_typemap1 mf_typemap2",
-  "instructions_redecoded": "23335",
-  "isa_check": "da68620bfccb3cacb3a819b18d80b4d9ace3b40f07f19f78fbee039146db1943",
+  "instructions_redecoded": "23333",
+  "isa_check": "d0a10c6fc7e447e92b55277e4c938d1cf7d299f9b8b3d0837036cae429ed3c15",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",
