@@ -21,6 +21,8 @@ import { moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } fro
 import { DEVICES, groupImporters, HARNESS_GROUPS, harnessGroupOf as harnessGroupName } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
+import { capabilityReads } from './capability-reads.mjs';
+import { HARNESS_CAPABILITIES } from './device-tables.mjs';
 import { moduleManifests, packDevices } from './module-manifests.mjs';
 import { notBuildFiles } from './not-build-inputs.mjs';
 import { testSourceGlobs } from './test-source.mjs';
@@ -146,6 +148,49 @@ for (const file of testFiles) {
     problems.push(
       `${file}: its source pins ${JSON.stringify([...pins])}, its record declares devices ${JSON.stringify(declared)}`,
     );
+}
+
+// The capabilities a record declares (`capabilities`, device-tables.mjs) are the ones its import closure reads through the typed reader of the device data
+// (`deviceProfile(device).capabilities.<name>`), in both directions: a read nobody declared would leave a change of that capability to the basic device check
+// alone, and a declared name nothing reads would select the test for nothing. The harness (`packages/test-support`) reads the names of HARNESS_CAPABILITIES for
+// every record; the reader of the device files (`packages/devices`) is no read of its own. A read no name can be told from (a destructuring, an index, the table
+// passed on) fails: read it as `.capabilities.<name>`.
+{
+  const HARNESS = 'packages/test-support/';
+  const importInputs = testImportInputs(root);
+  const harnessReads = new Set();
+  const readsOf = new Map(); // file -> { names, opaque }
+  const scan = (file) => {
+    if (!readsOf.has(file))
+      readsOf.set(
+        file,
+        file.startsWith('packages/devices/') || !existsSync(join(root, file))
+          ? { names: new Set(), opaque: [] }
+          : capabilityReads(readFileSync(join(root, file), 'utf8')),
+      );
+    return readsOf.get(file);
+  };
+  for (const node of Object.values(nodes)) {
+    for (const record of node.data.metadata?.runtimeAcceptance ?? []) {
+      const own = new Set();
+      for (const file of record.files ?? []) {
+        for (const f of closureFiles(importInputs, join(node.data.root, file))) {
+          const { names, opaque } = scan(f);
+          for (const o of opaque) problems.push(`${f}: reads the capabilities in a form that names none (${o.trim()}); read each as .capabilities.<name>`);
+          for (const name of names) (f.startsWith(HARNESS) ? harnessReads : own).add(name);
+        }
+      }
+      const declared = new Set(record.capabilities ?? []);
+      const where = `${node.data.root}/project.json runtimeAcceptance ${(record.files ?? []).join(', ')}`;
+      for (const name of own) if (!declared.has(name)) problems.push(`${where}: reads the capability ${name}; add it to \`capabilities\``);
+      for (const name of declared) if (!own.has(name)) problems.push(`${where}: declares the capability ${name}, which its import closure does not read; remove it`);
+    }
+  }
+  for (const name of harnessReads)
+    if (!HARNESS_CAPABILITIES.includes(name))
+      problems.push(`packages/test-support reads the capability ${name}; add it to HARNESS_CAPABILITIES (device-tables.mjs) and re-declare no record`);
+  for (const name of HARNESS_CAPABILITIES)
+    if (!harnessReads.has(name)) problems.push(`HARNESS_CAPABILITIES names ${name}, which packages/test-support does not read; remove it`);
 }
 
 // A record without `devices` runs on the intersection of the pack devices of its modules (defaultDevices): a note per record that

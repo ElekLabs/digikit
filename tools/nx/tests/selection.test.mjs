@@ -21,6 +21,7 @@ import {
   reachedTests,
   selectedPairs,
   rotatingJoins,
+  deviceRunsOfChanges,
 } from '../test-subset.mjs';
 import { reasonFiles } from '../explain.mjs';
 
@@ -507,6 +508,37 @@ describe('driver modules under test of a record', () => {
   });
 });
 
+describe('device runs of an edit of the patch sets and capabilities of a device file', () => {
+  const rec = (files, capabilities) => ({ files, ...(capabilities ? { capabilities } : {}) });
+  const projects = [
+    {
+      name: 'p',
+      root: 'p',
+      targets: [`test-device--a--${DEV}`, `test-device--b--${DEV}`, `test-device--c--${DEV}`],
+      metadata: {
+        runtimeAcceptance: [
+          rec(['a.device.test.ts']),
+          rec(['b.device.test.ts'], ['stock_drive']),
+          { files: ['c.device.test.ts'], patchSets: ['device'] },
+        ],
+      },
+    },
+  ];
+  const runs = ['a', 'b', 'c'].map((f) => `p:test-device--${f}--${DEV}`);
+  const pick = (sets, capabilities) => deviceRunsOfChanges(runs, sets, projects, capabilities).map((id) => id.split('--')[1]);
+
+  it('selects the runs that declare a changed capability, and every run for one the harness reads', () => {
+    expect(pick({}, { [DEV]: ['stock_drive'] })).toEqual(['b']);
+    expect(pick({}, { [DEV]: ['seal'] })).toEqual([]);
+    expect(pick({}, { [DEV]: ['dsp'] })).toEqual(['a', 'b', 'c']);
+  });
+
+  it('joins the runs of a changed patch set with those of a changed capability, for the device that changed', () => {
+    expect(pick({ [DEV]: ['device'] }, { [DEV]: ['stock_drive'] })).toEqual(['b', 'c']);
+    expect(pick({ other: ['device'] }, { other: ['dsp'] })).toEqual([]);
+  });
+});
+
 describe('basic device check for an edit of device patch sets', () => {
   const deviceRun = 'a:test-device--x--d1';
   const projects = [
@@ -516,7 +548,7 @@ describe('basic device check for an edit of device patch sets', () => {
       targetDeps: { device: [{ projects: ['a'], target: 'test-device--x--d1' }] },
     },
   ];
-  const decide = (reasons) =>
+  const decide = (reasons, deviceCapabilities = {}) =>
     selectedPairs(
       projects,
       {
@@ -527,12 +559,19 @@ describe('basic device check for an edit of device patch sets', () => {
         inputs: reasonFiles(new Map(Object.entries(reasons))),
         deviceSetFiles: ['devices/d1.toml'],
         deviceSets: {},
+        deviceCapabilities,
       },
       { base: 'origin/main', gate: true },
     ).basicCheck.length;
 
   it('decides by the sets alone when nothing else changed', () => {
     expect(decide({ [deviceRun]: [{ kind: 'input-file', file: 'devices/d1.toml', pattern: 'devices/**' }] })).toBe(0);
+  });
+
+  it('keeps the basic device check for a changed capability, whichever run declares it', () => {
+    const reasons = { [deviceRun]: [{ kind: 'input-file', file: 'devices/d1.toml', pattern: 'devices/**' }] };
+    expect(decide(reasons, { d1: ['seal'] })).toBe(1);
+    expect(decide(reasons, { d1: [] })).toBe(0);
   });
 
   it('lets Nx decide when a lockfile or a project.json changed with it', () => {

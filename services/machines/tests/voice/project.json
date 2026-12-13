@@ -30,6 +30,7 @@
         "files": [
           "voice-path.device.test.ts"
         ],
+        "capabilities": ["dsp", "stock_drive"],
         "devices": "all",
         "dsp": "sharc",
         "modules": [
