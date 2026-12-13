@@ -1046,6 +1046,13 @@
    "type": "cf.32"
   },
   {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text.sample_store_epoch",
+   "symbol": "peer_link_ready_epoch",
+   "type": "cf.32"
+  },
+  {
    "addend": 72,
    "offset": 32,
    "section": ".text.sample_store_free",
@@ -1260,6 +1267,13 @@
    "offset": 44,
    "section": ".rodata.sample_store_info",
    "symbol": ".sec..text.sample_store_free",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".rodata.sample_store_info",
+   "symbol": ".sec..text.sample_store_epoch",
    "type": "cf.32"
   },
   {
@@ -2076,6 +2090,20 @@
   },
   {
    "addend": 0,
+   "offset": 4,
+   "section": ".text.peer_link_ready_epoch",
+   "symbol": ".sec..bss.link",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 12,
+   "section": ".text.peer_link_ready_epoch",
+   "symbol": ".sec..bss.link",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 2,
    "section": ".text.peer_link_running",
    "symbol": ".sec..bss.link",
@@ -2687,6 +2715,13 @@
   },
   {
    "align": 2,
+   "hex": "4ef900000000",
+   "kind": "text",
+   "name": ".text.sample_store_epoch",
+   "size": 6
+  },
+  {
+   "align": 2,
    "hex": "4e56ffe84aae0008660e70fb2d40ffe8202effe84e5e4e754aae000c67ec4eb9000000002d40ffe84a8066e4486effec7013206e000842a748780004486806002d40ffec42aefff042aefff442aefff842aefffc4eb9000000004fef00102d40ffe84a8066aa4eb900000000206e000c2080609c",
    "kind": "text",
    "name": ".text.sample_store_free",
@@ -2743,10 +2778,10 @@
   },
   {
    "align": 2,
-   "hex": "444b535300010001000000300010000003dec800000000e0000000000000000000000000000000000000000000000000",
+   "hex": "444b535300010002000000340010000003dec800000000e000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": ".rodata.sample_store_info",
-   "size": 48
+   "size": 52
   },
   {
    "align": 2,
@@ -2890,6 +2925,13 @@
   },
   {
    "align": 2,
+   "hex": "7002b0b90000000066082039000000004e75428060fa",
+   "kind": "text",
+   "name": ".text.peer_link_ready_epoch",
+   "size": 22
+  },
+  {
+   "align": 2,
    "hex": "2239000000002f027404b48157c07402b48157c1241f4480448180814e75",
    "kind": "text",
    "name": ".text.peer_link_running",
@@ -2904,7 +2946,7 @@
   },
   {
    "align": 2,
-   "hex": "4eb9000000007002b0b900000000676a4a390000000066664eb9000000004a39000000006612720123c00000000013c10000000070f44e7590b9000000000c8000015f9063ee4a39000000006628700113c0000000004a3900000000671842a742a72f3900000000487800834eb9000000004fef001070dd60bc428060b870d060b4",
+   "hex": "4eb9000000007002b0b900000000676a4a390000000066664eb9000000004a39000000006612720123c00000000013c10000000070f44e7590b9000000000c8000015f9063ee4a39000000006628700113c0000000004a3900000000671842a742a72f3900000000487800834eb9000000004fef001070a160bc428060b870d060b4",
    "kind": "text",
    "name": ".text.peer_link_acquire",
    "size": 130
@@ -3194,6 +3236,12 @@
    "global": false,
    "name": ".sec..text.sample_store_clear",
    "section": ".text.sample_store_clear",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.sample_store_epoch",
+   "section": ".text.sample_store_epoch",
    "value": 0
   },
   {
@@ -3672,6 +3720,12 @@
   },
   {
    "global": true,
+   "name": "peer_link_ready_epoch",
+   "section": ".text.peer_link_ready_epoch",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "peer_link_running",
    "section": ".text.peer_link_running",
    "value": 0
@@ -3800,6 +3854,12 @@
    "global": true,
    "name": "sample_store_clear",
    "section": ".text.sample_store_clear",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "sample_store_epoch",
+   "section": ".text.sample_store_epoch",
    "value": 0
   },
   {
@@ -3998,8 +4058,8 @@
  "toolchain": {
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "4897",
-  "isa_check": "045ee7b44aa3e59cc24a13d7987f56230eaa9c12d3d202381b2d6d752424391d",
+  "instructions_redecoded": "4905",
+  "isa_check": "a59cb9f541b97775ddf97b8ceb6b03c59051365e21f8bc2efc91843e337f0808",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
