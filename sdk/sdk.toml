@@ -1123,6 +1123,16 @@ sig = "i32 (dk_sample_pool *p, u32 index, u32 token, u32 first, u32 frames, u32 
 doc = "Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback."
 
 [[import]]
+name = "dk_sample_stock_open"
+service = "samples"
+provided = true
+wrapper = "glue"
+since = "0.8.4"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx)"
+doc = "Declare that the module's DSP reads the stock-slot track table (`_dv_strk_rec`, `_dv_strk_ctl`: per track the sample the track's own sample slot selects, docs/plans/stock-slot-tracks.md), so the samples service loads and keeps it filled. 0, or DK_E_CONTRACT on a device without a project pool (the table stays closed: the tracks play silence)."
+
+[[import]]
 name = "dk_ui_open"
 service = "ui"
 since = "0.7.0"

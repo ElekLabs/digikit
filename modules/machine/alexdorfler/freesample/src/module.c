@@ -4,6 +4,7 @@
    and the START POINT on a bar, with STRT, REV and GLID along the bottom.
    The parameter words are those of src/freesample.h; the DSP is src/dsp/freesample.s. */
 #include <dk/core/module.h>
+#include <dk/gen/imports/samples.h>
 #include <dk/gen/machine.h>
 #include <dk/gen/page_consts.h>
 #include <dk/platform/param.h>
@@ -84,6 +85,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, start, 4);
     dk_machine_page_bind(view, rev, 5);
     dk_machine_page_bind(view, glide, 6);
+    /* the DSP reads the track's entry of the stock-slot table: the samples service fills it (no table of the module's own) */
+    (void)dk_sample_stock_open(ctx);
     return DK_OK;
 }
 

@@ -127,6 +127,15 @@ impl Samples {
         )
     }
 
+    /// `dk_sample_stock_open`: 0 when the adapter can name and describe each track's slot, else `E_CONTRACT`.
+    pub fn stock_open(&self) -> i32 {
+        if self.pool.stock_present() {
+            0
+        } else {
+            dkrt_sdk::E_CONTRACT
+        }
+    }
+
     /// The pool event `pool_done` (applied by `Reentry::apply`, after the call it arrived in): load `req` finished (`result` 0, E_POOL, E_READ or E_FORMAT).
     pub(crate) fn pool_done(&mut self, req: u32, result: i32) {
         self.tracks.pool_done(req, result);

@@ -53,6 +53,16 @@ pub unsafe extern "C" fn dk_sample_pool_open(ctx: *mut u8, out: *mut *mut u8) ->
     OK
 }
 
+/// `dk_sample_stock_open`: the module reads the stock-slot track table. The import itself makes the service a need of the module; the call says whether the
+/// adapter can fill the table.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_sample_stock_open(ctx: *mut u8) -> i32 {
+    if CORE.module_of(ctx) == 0 {
+        return E_CONTRACT;
+    }
+    owner(|s| s.stock_open())
+}
+
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_sample_pool_add(p: *mut u8, path: *const u8) -> i32 {
     pool(|| table::pool_add(&POOL_TABLE, &CORE, client(p), path))

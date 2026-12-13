@@ -29,3 +29,6 @@ pub type DkSamplePoolPeaksFn = unsafe extern "C" fn(p: *mut u8, index: u32, toke
 
 /// `dk_sample_pool_peaks_window`: Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback.
 pub type DkSamplePoolPeaksWindowFn = unsafe extern "C" fn(p: *mut u8, index: u32, token: u32, first: u32, frames: u32, columns: u32, out: *mut u8, capacity: u32) -> i32;
+
+/// `dk_sample_stock_open`: Declare that the module's DSP reads the stock-slot track table (`_dv_strk_rec`, `_dv_strk_ctl`: per track the sample the track's own sample slot selects, docs/plans/stock-slot-tracks.md), so the samples service loads and keeps it filled. 0, or DK_E_CONTRACT on a device without a project pool (the table stays closed: the tracks play silence).
+pub type DkSampleStockOpenFn = unsafe extern "C" fn(ctx: *mut u8) -> i32;

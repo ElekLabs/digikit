@@ -32,4 +32,7 @@ int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t index, uint32_t token, 
 /* Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback. Context: ui. Since samples 0.8.3. */
 int32_t dk_sample_pool_peaks_window(dk_sample_pool *p, uint32_t index, uint32_t token, uint32_t first, uint32_t frames, uint32_t columns, void *out, uint32_t capacity);
 
+/* Declare that the module's DSP reads the stock-slot track table (`_dv_strk_rec`, `_dv_strk_ctl`: per track the sample the track's own sample slot selects, docs/plans/stock-slot-tracks.md), so the samples service loads and keeps it filled. 0, or DK_E_CONTRACT on a device without a project pool (the table stays closed: the tracks play silence). Context: init. Since samples 0.8.4. */
+int32_t dk_sample_stock_open(dk_module_ctx *ctx);
+
 #endif /* DK_GEN_IMPORTS_SAMPLES_H */
