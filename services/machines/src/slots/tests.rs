@@ -1,5 +1,5 @@
 use super::*;
-use crate::mode_keys::mode_key_held;
+use crate::mode_keys::{mode_key_held, step_key_held};
 use dkrt_abi::fw::Fw;
 
 use dkrt_test_support::FakeCore;
@@ -380,5 +380,23 @@ fn a_turn_on_another_view_neither_opens_a_picker_nor_cancels_a_press_on_the_src_
         s.key_click(src, press.as_ptr() as *const u8);
         s.page_turn_input(src, turn(2).as_ptr() as *const u8);
         assert_eq!(s.key_click(src, release.as_ptr() as *const u8), None);
+    }
+}
+
+/// A held step key of the device (its id of TRIG1 .. TRIG16) is held for the turn; an encoder or a mode key is not a step key.
+#[test]
+fn step_keys_are_the_devices_trigs() {
+    for id in [1, 2, 3] {
+        let mut core = FakeCore::new();
+        core.device = id;
+        let p = crate::device_profile::profile(&core).expect("a profile");
+        for n in 0..16 {
+            let key = p.key_code(dkrt_sdk::keys::TRIG1 + n);
+            assert!(key != 0, "device {id}: TRIG{} has a key", n + 1);
+            assert!(step_key_held(&core, |k| k == key), "device {id}: step {n}");
+            assert!(!mode_key_held(&core, |k| k == key), "a trig is no mode key");
+        }
+        assert!(!step_key_held(&core, |k| k == p.key_code(dkrt_sdk::keys::TRK)));
+        assert!(!step_key_held(&core, |_| false));
     }
 }

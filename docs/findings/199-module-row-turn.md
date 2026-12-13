@@ -16,7 +16,7 @@ On the Syntakt the handler runs `ParameterPageView::vfunc_17` (`0x4003b870`), wh
 
 ## The rule
 
-`services/machines/src/steps.rs`: one unit for an event of 1 to 4 counts and one more per further 4 counts (a fast turn moves further; the stock step of the working pages takes 4 counts for a unit, so their feel stays), clamped to the range the module declared, stored through the stock setter (`cf.param.fn.set_value`). The value word is a signed halfword in 1/256 units, so a range spans at most 255 units and no wide-range rule is needed. A held mode key (a p-lock) and rows of no module stay with the stock page. The coarse flag is ignored (module rows are whole units). **[D]**
+`services/machines/src/steps.rs`: one unit for an event of 1 to 4 counts and one more per further 4 counts (a fast turn moves further; the stock step of the working pages takes 4 counts for a unit, so their feel stays), clamped to the range the module declared, stored through the stock setter (`cf.param.fn.set_value`). The value word is a signed halfword in 1/256 units, so a declared range lies in -128 .. 127 units (256 values; a full sweep is at most 255 detents): the builder, `Machines::validate` and `module:check` refuse a wider one, since it would wrap in the word. The step adds whole units to the stored word as it is (a fraction that a CC or LFO set stays) and a turn of no counts changes nothing. A held mode key (TRK, FUNC, PAGE: the stock page refuses the write), a held step key (TRIG1 .. TRIG16: the turn is a p-lock the stock page records, so the base value stays) and rows of no module stay with the stock page. The coarse flag is ignored (module rows are whole units). **[D]**
 
 ## Draw on the Syntakt
 

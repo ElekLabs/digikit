@@ -8,7 +8,9 @@
 //!
 //! - an event of 1 to 4 counts moves the value one unit, and a larger delta (a fast turn) one unit more for each further 4 counts: the stock encoder of the pages that already work
 //!   takes 4 counts for a unit, so the feel of an already working device stays, while a single detent still steps;
-//! - the word is a signed halfword in units of 1/256, so a range spans at most 255 units: a full sweep is at most 255 detents and no wider-range rule is needed;
+//! - the word is a signed halfword in units of 1/256, so a declared range lies in -128 ..= 127 units (the commit and `module:check` refuse a wider one) and a full sweep is at most
+//!   255 detents;
+//! - the step adds whole units to the stored word as it is (a fraction a CC or LFO set stays), and a turn of no counts changes nothing;
 //! - the coarse flag is ignored (the stock coarse step rounds a value to whole units, and a module row has whole units);
 //! - the result is clamped to the declared range.
 //!
@@ -26,13 +28,16 @@ fn units(counts: i32) -> i32 {
     }
 }
 
-/// The raw value after `counts` detents (signed) from `raw`, in the range `min ..= max` (raw).
+/// The raw value after `counts` detents (signed) from `raw`, in the range `min ..= max` (raw). The step is whole units added to the stored word as it is (a CC or LFO set
+/// may leave a fraction), and no counts leave the word as it is.
 pub fn stepped(raw: i32, counts: i32, min: i32, max: i32) -> i32 {
-    let (min, max) = (min >> 8, max >> 8);
-    let unit = (raw as i16 as i32) >> 8;
-    let next = unit.saturating_add(units(counts));
+    let word = raw as i16 as i32;
+    if counts == 0 {
+        return word;
+    }
+    let next = word.saturating_add(units(counts).saturating_mul(256));
     // no `clamp`: its assertion on the bounds would put a panic path into the service file
-    next.max(min).min(max.max(min)) << 8
+    next.max(min).min(max.max(min))
 }
 
 /// The declared range of each parameter row (raw): set when a module's rows are applied, read by the turn. A row without an owner is never asked (the owner's table says

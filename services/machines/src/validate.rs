@@ -23,7 +23,7 @@ pub mod what {
     pub const COUNT: &str = "more records of this kind than the registry has rows";
     pub const SIZE: &str = "the body has the wrong size";
     pub const PARAM: &str =
-        "a parameter has minimum above maximum, or a name that is not printable ASCII";
+        "a parameter has minimum above maximum, a range outside the stored word (-128 to 127 units), or a name that is not printable ASCII";
     pub const PARAM_INDEX: &str = "the parameter index is not its position";
     pub const PAGE: &str =
         "a page has a level above 0xffff, or a name or title that is not printable ASCII";
@@ -56,7 +56,11 @@ pub unsafe fn text_ok(p: *const u8, field: usize) -> bool {
 
 /// A PARAM record's minimum and maximum, and its two texts.
 pub unsafe fn param_body(b: *const u8) -> bool {
-    (rd32(b.add(12)) as i32) <= (rd32(b.add(16)) as i32)
+    let (min, max) = (rd32(b.add(12)) as i32, rd32(b.add(16)) as i32);
+    // the stored word is a signed halfword: a wider range would wrap in the word the turn and the page read
+    min <= max
+        && min >= i16::MIN as i32
+        && max <= i16::MAX as i32
         && text_ok(b.add(24), 32)
         && text_ok(b.add(56), 16)
 }

@@ -86,6 +86,11 @@ impl Fw for DkFw {
             native::key_down(k) != 0
         })
     }
+    fn step_key_held(&self) -> bool {
+        dkrt_svc_machines::mode_keys::step_key_held(&ImportCore, |k| unsafe {
+            native::key_down(k) != 0
+        })
+    }
     fn page_value(&self, view: usize, code: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32, i32) -> i32 =
@@ -187,7 +192,7 @@ pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
 
 /// The turn of a module's parameter row: the service steps the value by the range the module declared (`dkrt_svc_machines::steps`, the rule on every device) and stores it through
 /// the stock setter, so the stock encoder logic (which on a peer-audio device needs several counts per step) never edits a row of ours. The stock path keeps every other row, and a
-/// turn with a mode key held (the p-lock the stock page records). The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
+/// turn with a mode key or a step key held (the stock page refuses the first and records the second as a p-lock). The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
 /// `true` when the turn was consumed.
 pub unsafe fn row_turn<F: Fw>(
     make: impl Fn(&Outside) -> F,
@@ -204,7 +209,7 @@ pub unsafe fn row_turn<F: Fw>(
         |m, ()| m.has_rows(&ImportCore),
         |has, out| {
             let fw = make(out);
-            if !has || fw.mode_key_held() {
+            if !has || fw.mode_key_held() || fw.step_key_held() {
                 return None;
             }
             u32::try_from(fw.param_code(view as usize, enc)).ok()
@@ -227,13 +232,12 @@ pub unsafe fn row_turn<F: Fw>(
                 if obj == 0 {
                     return false;
                 }
-                let raw = dkrt_svc_machines::steps::stepped(
-                    fw.page_value(view as usize, code),
-                    counts,
-                    min,
-                    max,
-                );
-                fw.store(obj, code, raw, track);
+                let now = fw.page_value(view as usize, code);
+                let raw = dkrt_svc_machines::steps::stepped(now, counts, min, max);
+                // a turn that moves nothing (no counts, or already at the end) stores nothing
+                if raw != now as i16 as i32 {
+                    fw.store(obj, code, raw, track);
+                }
                 true
             },
         )

@@ -11,6 +11,8 @@ pub const MODE_KEYS: [u32; 3] = [0x10, 0x11, 0x16];
 pub trait Fw {
     /// Any of `MODE_KEYS` is held.
     fn mode_key_held(&self) -> bool;
+    /// Any step (trig) key is held: a turn is then a p-lock, which the stock page records.
+    fn step_key_held(&self) -> bool;
     /// The page's own value of `code`, raw (the page's track, no p-lock step).
     fn page_value(&self, view: usize, code: u32) -> i32;
     /// The parameter object of `code` for `track` (0: none).

@@ -226,10 +226,17 @@ impl Build {
         &mut self.params[i] as *mut CParam as *mut u8
     }
 
+    /// `dk_machine_param_set_range`: the range in knob units. The stored word is a signed halfword of 1/256 units, so a range outside -128 ..= 127 is refused at the commit
+    /// (`E_FORMAT`), where it would wrap in the word.
     pub fn param_range(&mut self, h: *mut u8, min: u32, max: u32) {
         if let Some(i) = find(&self.params[..self.nparam], h) {
-            self.params[i].min = (min as i32).wrapping_mul(256);
-            self.params[i].max = (max as i32).wrapping_mul(256);
+            let (min, max) = (min as i32, max as i32);
+            if min < -128 || max > 127 {
+                self.fail(E_FORMAT);
+                return;
+            }
+            self.params[i].min = min * 256;
+            self.params[i].max = max * 256;
         }
     }
 

@@ -1384,3 +1384,24 @@ fn the_collection_is_dropped_when_it_ends_and_its_arrays_are_not_read_again() {
         ph
     );
 }
+
+#[test]
+fn a_range_wider_than_the_stored_word_is_refused_at_commit() {
+    assert_eq!(analog().err, 0, "the plain build declares");
+    let mut edge = analog();
+    let page = &mut edge.pages[0] as *mut _ as *mut u8;
+    let h = edge.page_add_param(page, c(b"Edge\0"), c(b"E\0"), 0);
+    edge.param_range(h, -128i32 as u32, 127);
+    assert_eq!(edge.err, 0, "the ends of the word are a range");
+    for (min, max) in [(0, 128), (0, 1 << 24), (-129i32 as u32, 0), (i32::MIN as u32, 0)] {
+        let mut b = analog();
+        let page = &mut b.pages[0] as *mut _ as *mut u8;
+        let h = b.page_add_param(page, c(b"Wide\0"), c(b"W\0"), 0);
+        b.param_range(h, min, max);
+        assert_eq!(b.err, E_FORMAT, "{min:#x} .. {max:#x}");
+        assert_eq!(
+            check_commit(&b, &DT2, &keys(&[KEY], (1, 0, 0)), &FREE),
+            E_FORMAT
+        );
+    }
+}

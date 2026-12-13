@@ -43,3 +43,23 @@ fn four_counts_are_one_unit_and_a_fast_turn_adds_one_per_four() {
     assert_eq!(units(-9), -3);
     assert_eq!(units(0), 0);
 }
+
+#[test]
+fn a_fractional_word_steps_by_whole_units_from_its_raw_value() {
+    // a CC or LFO set 0x0180 (1.5 units): one unit up is 2.5, one down 0.5, not the floored 1 and 0 steps
+    assert_eq!(stepped(0x0180, 1, 0, R15), 0x0280);
+    assert_eq!(stepped(0x0180, -1, 0, R15), 0x0080);
+}
+
+#[test]
+fn a_zero_count_turn_changes_nothing() {
+    assert_eq!(stepped(0x0180, 0, 0, R15), 0x0180);
+    assert_eq!(stepped(0x0500, 0, 0, R15), 0x0500);
+    assert_eq!(stepped(0xfe80, 0, -5 << 8, 5 << 8), -0x0180);
+}
+
+#[test]
+fn a_range_to_the_ends_of_the_word_steps_without_wrapping() {
+    assert_eq!(stepped(0x7e00, 8, -128 << 8, 127 << 8), 0x7f00);
+    assert_eq!(stepped(-0x7f00, -8, -128 << 8, 127 << 8), -0x8000);
+}
