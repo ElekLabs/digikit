@@ -74,12 +74,12 @@ cardRigs('sequencer: a skipped track is silent', { devices: devicesOf((d) => por
     const row = () => word(rt.session, target + DESC_ROW);
     expect(await row(), 'the entry the site jumps to holds the service callback in its row').not.toBe(0);
     const skipped = await play('skipped');
-    expect(await h.usb(rt, (dk) => dk.unloadAndWait(skipper))).toEqual({ result: 0, unloaded: true });
-    const after = await play('after');
     const patched = await head();
     expect(await h.usb(rt, (dk) => dk.reloadAndWait(servicePath(SERVICE))), 'stopped: the reload goes through').toEqual({ result: 0, unloaded: true });
     expect(await head(), 'the reload reuses the pool entry: the site is not patched again').toEqual(patched);
     expect(await row(), 'the reload filled the row of the same entry again').not.toBe(0);
+    expect(await h.usb(rt, (dk) => dk.unloadAndWait(skipper))).toEqual({ result: 0, unloaded: true });
+    const after = await play('after');
     record(h.artifacts, 'tone-levels', { before, skipped, after });
     await rt.session.expectNoFault('the skipped track');
 
