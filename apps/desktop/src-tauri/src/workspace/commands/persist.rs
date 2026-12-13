@@ -10,7 +10,7 @@ use super::super::{
 use super::{blocking::run, places::paths, tracked::Tracked};
 use crate::state_dirs::StateDirs;
 use digi_control::cards::PRIVATE_CARD_MARKER;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::State;
 
 /// Persist the page's document: into the workspace folder (or the slot) or into its working folder (`target`), with a capture of the working
@@ -55,16 +55,21 @@ pub(crate) async fn workspace_preserve(
     card: PathBuf,
 ) -> Result<(), String> {
     let handle = host.handle.clone();
-    run(move || {
-        let dir = card.parent().ok_or("no working card folder")?;
-        if !dir.join(PRIVATE_CARD_MARKER).is_file() {
-            return Err("not a workspace mount".into());
-        }
-        let bytes = handle.read(&card)?.into_bytes();
-        crate::workspace::blob::atomic(dir, "overlay.bin", &bytes)?;
-        crate::workspace::blob::atomic(dir, PRIVATE_CARD_MARKER, b"used")
-    })
-    .await
+    run(move || preserve(&handle, &card)).await
+}
+
+/// Keep the firmware's `card` bytes in its mount folder as `overlay.bin`, and mark the folder used.
+pub(in crate::workspace) fn preserve(
+    working: &impl WorkingCard,
+    card: &Path,
+) -> Result<(), String> {
+    let dir = card.parent().ok_or("no working card folder")?;
+    if !dir.join(PRIVATE_CARD_MARKER).is_file() {
+        return Err("not a workspace mount".into());
+    }
+    let bytes = working.read(card)?.into_bytes();
+    crate::workspace::blob::atomic(dir, "overlay.bin", &bytes)?;
+    crate::workspace::blob::atomic(dir, PRIVATE_CARD_MARKER, b"used")
 }
 
 /// The working folder's document of the workspace `id` (the page takes it as its live document, marked changed).
@@ -87,5 +92,10 @@ pub(crate) async fn workspace_discard_working(
     let dirs = dirs.inner().clone();
     // first: a quit after this must not write the document again
     tracked.forget(&id)?;
-    run(move || working::discard(&Location::working(&paths(&dirs)?.0, &id)?)).await
+    run(move || discard_working(&paths(&dirs)?.0, &id)).await
+}
+
+/// Delete the working folder of the workspace `id` in `workspaces`.
+pub(in crate::workspace) fn discard_working(workspaces: &Path, id: &str) -> Result<(), String> {
+    working::discard(&Location::working(workspaces, id)?)
 }
