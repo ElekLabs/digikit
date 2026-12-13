@@ -122,6 +122,7 @@ static void no_event(void *arg, const dk_page_event *event)
 static int32_t init(dk_module_ctx *ctx)
 {
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_NUSYNTH, "Nusynth", "NSYN");
+    dk_machine_show_sample_slot(m);
     dk_page *p = dk_machine_add_page(m, "Nusynth", "NSYN");
     dk_param *osc = dk_machine_page_add_param(p, "Oscillator", "OSC", NU_D_OSC);
     dk_machine_param_set_range(osc, 0, NU_OSCS - 1);

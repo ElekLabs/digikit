@@ -68,6 +68,7 @@ static void no_event(void *arg, const dk_page_event *event)
 static int32_t init(dk_module_ctx *ctx)
 {
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_FREESAMPLE, "Freesample", "FSMP");
+    dk_machine_show_sample_slot(m);
     dk_page *p = dk_machine_add_page(m, "Freesample", "FSMP");
     dk_param *pitch = dk_machine_page_add_param(p, "Pitch", "PTCH", FSMP_D_PITCH);
     dk_machine_param_set_range(pitch, 1, 127);
