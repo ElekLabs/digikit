@@ -15,24 +15,6 @@
     "runtimeAcceptance": [
       {
         "files": [
-          "glyph.device.test.ts"
-        ],
-        "firmwareOnly": "the stock cell paint's knob call: a glyph in the cell on the real screen, the stock knob where a parameter has none, and the frame that follows the parameter's value",
-        "dsp": "link",
-        "modules": [
-          "digikit/debug",
-          "test/glyph-params",
-          "core/services/machines"
-        ],
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "loaded for its debug service (the log the test waits on); its own behaviour is not asserted here"
-          }
-        ]
-      },
-      {
-        "files": [
           "glyph-peer.device.test.ts"
         ],
         "devices": {

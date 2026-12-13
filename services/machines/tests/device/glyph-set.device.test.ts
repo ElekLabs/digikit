@@ -10,7 +10,7 @@ import { installModules } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
-import { found, glyphById, H, glyphSet, grid, picture, settledGlyph, type Glyph } from '@digi/regression/runtime/glyph-screen.ts';
+import { area, found, glyphById, H, glyphSet, grid, picture, settledGlyph, type Glyph } from '@digi/regression/runtime/glyph-screen.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 
@@ -104,6 +104,18 @@ runtimeTests('every parameter glyph of the set is drawn in its cell, on every ma
       await turns.burst(encoder, 40, -4, 7.5);
       await settledGlyph(runtime, glyph, `${encoder} turned back`);
     }
+    // the cell after pitch/detune is PLAIN, which has no glyph: the stock knob is drawn there and it follows its value (the former glyph.device case)
+    const detune = glyphById(set, 'pitch/detune');
+    const [cell] = found(screen, detune);
+    const next = cell!.x + CELL;
+    expect(found(screen, detune).filter((h) => h.x > cell!.x + 4), 'no glyph frame in the PLAIN cell').toEqual([]);
+    const plainBefore = area(screen, next, cell!.y, detune.w, detune.h);
+    expect(plainBefore.includes('1'), 'the stock knob is drawn in the PLAIN cell').toBe(true);
+    const plainEncoder = `ENC ${'ABCDEFGH'[Math.round((next - (CELL - detune.w) / 2) / CELL) - 1 + (cell!.y >= H / 2 - 4 ? 4 : 0)]}`;
+    await turns.burst(plainEncoder, 40, 4, 7.5);
+    const last = await settledGlyph(runtime, detune, `${plainEncoder} turned`);
+    expect(area(last, next, cell!.y, detune.w, detune.h), 'the stock knob follows its value').not.toBe(plainBefore);
+    expect(found(last, detune).filter((h) => h.x > cell!.x + 4), 'still no glyph frame there').toEqual([]);
   }
   // the effects: FUNC + FX opens the page list (three stock pages), the effect pages follow in the order of the module
   for (const [k, owner] of [...owners.keys()].filter((o) => o.startsWith('f')).entries()) {

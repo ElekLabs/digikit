@@ -1,4 +1,4 @@
-/* test/glyph-set: every knob-size glyph of the default set with more than one frame (all value and states glyphs), one per parameter: 5 machines g0 to g4 of 6 parameters
+/* test/glyph-set: every knob-size glyph of the default set with more than one frame (all value and states glyphs), one per parameter: 5 machines g0 to g4 of 6 parameters (g0 has a seventh, PLAIN, with no glyph)
    and two effects f0 (7 parameters) and f1 (5). A value glyph is on a range of 0 to 127 (a machine) or on the unit range of the effect, a bipolar one on -64 to 63 (an effect), a states glyph on 0 to
    its state count minus one. The DSP routines do nothing. The fixture of services/machines/tests/device/glyph-set.device.test.ts. */
 #include <dk/core/module.h>
@@ -28,6 +28,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_glyph(q, &dk_glyph_mod_depth);
     q = dk_machine_page_add_param(p, "pitch/detune", "DETUN", 64);
     dk_machine_param_set_glyph(q, &dk_glyph_pitch_detune);
+    /* no glyph: the stock knob keeps its cell, next to the glyph of pitch/detune (the device test checks it follows its value) */
+    dk_machine_page_add_param(p, "Plain", "PLAIN", 64);
 
     m = dk_machine_add(ctx, DK_MACHINE_ID_G1, "Glyphs 1", "GL1");
     p = dk_machine_add_page(m, "Glyphs 1", "GL1");
