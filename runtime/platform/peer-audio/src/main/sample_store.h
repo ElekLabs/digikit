@@ -49,6 +49,10 @@ int32_t sample_store_clear(void *ctx, uint32_t owner, uint32_t index);
 /* The largest run of heap space a reserve could be placed in now, in mono frames (the heap is shared, so no owner). DK_SS_LOADING until the peer answered: call again. */
 int32_t sample_store_free(void *ctx, uint32_t *frames_out);
 
+/* The peer restarted (peer_reconcile.h): its pool is empty, so every entry holds nothing here either (the PCM of a published sample is not on MAIN: the caller loads it again) and
+ * every call that waited is given up. */
+void sample_store_reconcile_begin(SampleStoreState *state);
+
 /* A voice type is installed or retired on the peer, which empties its pool: every entry of the type holds nothing here either, and a call of it that waited is given up. */
 void sample_store_forget_type(SampleStoreState *state, uint32_t type);
 
