@@ -121,4 +121,11 @@ describe('a device event', () => {
     // one beside a boot is held by the next one just the same
     expect(admitted(plan(onDevice({ kind: 'open', run: boot, sides: [same] }), connected, seen))).toBe('latest');
   });
+
+  test('waits for a device pick in progress, and is planned after it on the device the pick selected', () => {
+    // the pick's ask step: the device is not selected yet, so planned beside it the event would not apply and be lost
+    const picked = facts({ ...s.hardwareOnly(), state: { kind: 'open', sides: [picking()] } });
+    expect(admitted(plan(picked, connected, seen))).toBe('latest');
+    expect(admitted(plan(onDevice({ kind: 'open' }), connected, seen))).toBe('run');
+  });
 });

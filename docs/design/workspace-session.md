@@ -87,17 +87,19 @@ Processing is serial: one run, and one `next` slot. The workspace is a document 
 | `library` | what an import or a module build changes | a library job, a recording, user, save, release and leave commands |
 | `target:emulator`, `target:device` | a target's own life: the emulator session, the device connection | a boot, a reload, a stop (emulator); a device event (device) |
 
+A device event holds `target:device` and reads the document and the selection, so it waits for a pick in progress and is planned on the pick's result.
+
 A claim is held (nobody else may hold or read it) or read (nobody else may hold it). Every run in flight holds its claims until it ends: the main run, and every run beside it. The queue keeps them (`RunFacts.claims`, `SessionState.sides`), and another owner's job holds the claims of its group (`holds.ts`). While a run's boot step runs it holds only the emulator's life, so a Save, a pick or a device event is admitted beside the boot.
 
 A command is admitted beside the runs whose claims do not clash with its own. Where they clash, the class says what happens (`how`):
 
 - `wait`: refused with the reason, or behind the autosave in the one slot.
 - `join` (Save, Save As): like `wait`, except behind a run that holds the same claims and is no background write: it runs beside it, and its persist joins the write in flight (the Persister merges what is asked meanwhile into one follow-up that writes the latest document). A second Save is never refused by the first.
-- `stop` (leave, Stop Emulator): stops a boot and cancels a job of the library or the emulator that can be cancelled (an import, a reload), and waits for the runs beside it; a holder that cannot be cancelled (a write, a job on a target) is waited for.
+- `stop` (leave, Stop Emulator): stops a boot and cancels a job of the library or the emulator that can be cancelled (an import, a reload), and waits for the runs beside it; a holder that cannot be cancelled (a write, a job on a target) is waited for. The leave's gate aborts the boot, waits for it to end, then stops the cancellable jobs of other owners (a module build beside the boot), then waits for the runs beside it. The jobs are stopped after the boot because their idle check includes the session's own emulator job.
 - `interrupt` (Quit, firmware commands): like `stop`, and takes the slot behind a run that cannot stop.
 - `order` (Select Target): runs after the runs that hold the selection, in the order it arrived, and is refused behind another owner's job. The target already selected is decided when the pick runs, not when it arrives, so a pick back to the target selected before the pick in progress still applies.
 - `latest` (a device event, the checkpoint, the file watcher): kept until the runs it clashes with end; a newer command that needs the same resources replaces it.
-- `drop` (the autosave): dropped; the timer asks again.
+- `drop` (the autosave): dropped; the timer asks again. The autosave class is also `idle`: it is dropped whenever a run, a run beside it or a job of another owner is in flight, a boot included, because it writes only when nothing else runs.
 
 A class whose claims hold nothing (a pure edit) never takes the main slot. A class that ignores other owners' jobs (`foreign: false`) is held by session runs only.
 
@@ -110,7 +112,7 @@ A class whose claims hold nothing (a pure edit) never takes the main slot. A cla
 | Save, Save As | runs | refused; a Save beside a Save joins it | runs beside the boot, in the boot run's job: the document and the card are written, and the capture asks for no running state | waits in `next` |
 | Pure edit (Rename, toggles) | runs | runs, unless the running command leaves and has not committed yet | runs: the leave has committed, the workspace is the new one | runs |
 | Select Target | runs | runs beside it; after a leave that has not committed, a save or another pick | runs beside the boot; the boot goes on | runs after it (it holds the selection) |
-| Device event | runs | runs beside it, unless the run leaves and has not committed, or holds the device (then the event is kept as the latest) | runs beside the boot | runs beside it |
+| Device event | runs | runs beside it, unless the run leaves and has not committed, or holds the device or the selection (a pick in progress): then the event is kept as the latest | runs beside the boot | runs beside it |
 | Change Firmware, New from firmware | runs | asks its inquiries, then interrupts a boot; otherwise waits in `next` | interrupts | waits |
 | Quit | runs | pre-empts a run that can be cancelled at once (a boot, or a run that only asks a question the app can withdraw: not a native pick); otherwise waits in `next` (Quit takes the slot from any other command) | pre-empts | waits |
 | Autosave tick | runs | dropped (the timer asks again) | dropped | dropped |

@@ -32,8 +32,11 @@ interface Class {
   foreign: boolean;
   /** A second command of the same kind, while one runs or waits, is dropped with this reason. */
   once?: string;
+  /** Dropped, with the same reason, whenever a run of the session, a run beside it or a job of another owner is in flight: it writes only when idle. */
+  idle?: boolean;
 }
 
+const BUSY = 'Something else is running. The timer asks again.';
 const WORKSPACE = ['document'] as const;
 
 /** The claims of Reload, Cold Boot and Rebuild: the emulator's life and its card. */
@@ -56,12 +59,13 @@ const CLASSES: Record<Admission, Class> = {
   quit: { claims: claims(EVERYTHING), how: 'interrupt', foreign: false, once: 'Already quitting.' },
   // selects the app's target and writes the document's target field
   target: { claims: claims(['selection'], WORKSPACE), how: 'order', foreign: true },
-  // a device's own event: the device connection, and the document's machine field
-  device: { claims: claims(['target:device'], WORKSPACE), how: 'latest', foreign: false },
+  // a device's own event: the device connection, and the document's machine field. It reads the selection, so it waits for a pick in progress
+  // and is planned on its result (`onDevice` is false until the pick has selected the device)
+  device: { claims: claims(['target:device'], [...WORKSPACE, 'selection']), how: 'latest', foreign: false },
   // a cold boot finished: it reads the running emulator, so it waits for the boot that raised it
   checkpoint: { claims: claims(WRITE.holds, [...WORKSPACE, EMULATOR]), how: 'latest', foreign: false },
   event: { claims: EMULATOR_CLAIMS, how: 'latest', foreign: false },
-  autosave: { claims: WRITE, how: 'drop', foreign: true },
+  autosave: { claims: WRITE, how: 'drop', foreign: true, idle: true },
 };
 
 /** The claims of a command of this class: what a run of it holds until its boot step starts. */
@@ -118,7 +122,7 @@ const HOWS: Record<How, (meeting: Meeting) => Admit | Refusal> = {
     return other ? waitOn(other) : 'after';
   },
   latest: () => 'latest',
-  drop: () => dropped('Something else is running. The timer asks again.'),
+  drop: () => dropped(BUSY),
 };
 
 /** What a command of any class gets before the app's first workspace is open (the commands `starting` runs have their own entry). */
@@ -141,6 +145,7 @@ export function admit(facts: SessionFacts, kind: CommandKind, admission: Admissi
   const sides = state.sides ?? [];
   if (cls.once && (run?.command === kind || next === kind)) return dropped(cls.once);
   // the main run first, then the runs beside it, then what other owners hold: the reason names the first
+  if (cls.idle && (run || sides.length || facts.holds.length)) return dropped(BUSY);
   const holders: Holder[] = [
     ...(run ? [{ label: run.label, claims: run.claims, run, main: true }] : []),
     ...sides.map((side) => ({ label: side.label, claims: side.claims, run: side })),

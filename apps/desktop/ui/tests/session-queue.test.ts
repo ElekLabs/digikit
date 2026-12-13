@@ -132,7 +132,7 @@ test('an event is kept as the latest of its kind while a run runs, and runs when
   expect(await second).toEqual({ kind: 'done' });
 });
 
-test('a command that interrupts a boot starts at once, and its gate aborts the boot and waits for it to end', async () => {
+test('a command that interrupts a boot starts at once, and its gate aborts the boot, waits for it to end, then stops the holds', async () => {
   const { queue, open, stopHolds } = setup((command) => (command === save ? 'run' : 'interrupt'));
   void queue.submit(save);
   open[0]!.hooks.progress({ booting: true });
@@ -144,9 +144,10 @@ test('a command that interrupts a boot starts at once, and its gate aborts the b
   expect(open[0]!.hooks.signal.aborted).toBe(true);
   await Promise.resolve();
   expect(gated, 'the gate waits for the boot to end').toBe(false);
+  expect(stopHolds, 'the holds are stopped after the boot has ended').not.toHaveBeenCalled();
   open[0]!.end({ kind: 'cancelled' });
   await vi.waitFor(() => expect(gated).toBe(true));
-  expect(stopHolds).not.toHaveBeenCalled();
+  expect(stopHolds).toHaveBeenCalledOnce();
   // the boot's end does not clear the run that replaced it
   expect(queue.run()).toMatchObject({ command: 'close' });
 });
@@ -158,7 +159,7 @@ test('a command that pre-empts a run that only asks starts at once and cancels t
   expect(open).toHaveLength(2);
   await open[1]!.hooks.gate!({} as never);
   expect(open[0]!.hooks.signal.aborted, 'the question is cancelled').toBe(true);
-  expect(stopHolds).not.toHaveBeenCalled();
+  expect(stopHolds).toHaveBeenCalledOnce();
   expect(queue.run()).toMatchObject({ command: 'close' });
 });
 

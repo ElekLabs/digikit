@@ -204,16 +204,19 @@ export function createQueue(deps: QueueDeps) {
   /**
    * The command is made ready while the run it pre-empts goes on (a boot, or a run that only asks) or something else holds the emulator: its
    * questions first, then the run is cancelled. A boot must have ended before the command goes on; a question has nothing to wait for. The side
-   * runs (a Save beside the boot) are waited for, never stopped: a write takes the time it takes.
+   * runs (a Save beside the boot) are waited for, never stopped: a write takes the time it takes. The holds of other owners that can be cancelled are
+   * stopped once the boot has ended.
    */
   function interrupt(command: Command): Promise<Result> {
     const preempted = active;
     return start(command, async () => {
-      if (!preempted) await deps.stopHolds();
-      else {
+      if (preempted) {
         preempted.ctrl.abort();
         if (preempted.facts.booting) await preempted.done;
       }
+      // after the boot: the idle check of the holds includes the session's own emulator job, and a job of another owner (a build) that can be
+      // cancelled is beside the boot just the same. It is a no-op when nothing else runs.
+      await deps.stopHolds();
       await Promise.allSettled([...sides].map((run) => run.done));
     });
   }

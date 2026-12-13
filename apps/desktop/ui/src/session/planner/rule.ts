@@ -17,9 +17,9 @@ export interface Ctx<K extends CommandKind> {
  * `save`: the card, the library and the selection, and it runs beside a boot. `edit`: reads the document alone, so only a leave that has not
  * committed holds it back. `leave`: replaces the workspace, so it takes everything: it stops a boot and waits for the rest. `release`: lets go of the
  * card (Stop Emulator), admitted as a leave is. `interrupt`: like `leave`, and takes the slot behind a run that cannot stop. `quit`: like `interrupt`,
- * and no other owner's job holds it. `autosave`: dropped when anything it needs is held. `checkpoint` and `event`: kept as the latest until what
+ * and no other owner's job holds it. `autosave`: dropped whenever a run or another owner's job is in flight. `checkpoint` and `event`: kept as the latest until what
  * they need is free. `target`: selects the app's target and writes the document's target field; it runs after the runs that hold the selection, in
- * the order of arrival. `device`: a device's own event, kept as the latest behind the device connection and a leave.
+ * the order of arrival. `device`: a device's own event, kept as the latest behind the device connection, a pick and a leave.
  */
 export type Admission =
   | 'user'

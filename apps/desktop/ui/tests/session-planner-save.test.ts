@@ -32,13 +32,14 @@ describe('a write while the card boots keeps the card as it was', () => {
   test.each([
     ['a boot or reload job', facts({ ...mounted, ...edited, holds: loading })],
     ['a card that only starts', facts({ card: 'starting', ...edited, holds: loading })],
-  ])('Save, Save As and the autosave ask for no capture: %s', (_name, state) => {
+  ])('Save and Save As ask for no capture: %s', (_name, state) => {
     const saved = planOf(plan(state, { kind: 'save' }, {}));
     expect(stepsOf(saved)[0]).toMatchObject({ kind: 'persist', capture: 'none' });
     const as = planOf(plan(state, { kind: 'saveAs' }, { destination: '/dest', destinationFor: 'w' }));
     expect(stepsOf(as)[0]).toMatchObject({ kind: 'saveAs', capture: 'none' });
-    const auto = planOf(plan(state, { kind: 'autosave', why: 'edit' }, {}));
-    expect(stepsOf(auto)[0]).toMatchObject({ kind: 'persist', capture: 'none' });
+    expect(plan(state, { kind: 'autosave', why: 'edit' }, {}), 'the autosave writes only when idle').toMatchObject({
+      why: 'dropped',
+    });
     if (state.card === 'mounted') {
       expect(stepsOf(saved).at(-1)).toEqual({
         kind: 'note',

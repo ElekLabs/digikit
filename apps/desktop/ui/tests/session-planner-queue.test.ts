@@ -77,8 +77,8 @@ describe('what a job holds', () => {
     }
   });
 
-  test('the autosave is dropped by a job of the library and not by one of the emulator', () => {
-    expect(admitted(plan(held(EMULATOR_JOB), { kind: 'autosave', why: 'tick' }, {}))).toBe('run');
+  test('the autosave is dropped by a job of the library and by one of the emulator (a boot)', () => {
+    expect(plan(held(EMULATOR_JOB), { kind: 'autosave', why: 'tick' }, {})).toMatchObject({ why: 'dropped' });
     expect(plan(held(LIBRARY_JOB), { kind: 'autosave', why: 'tick' }, {})).toMatchObject({ why: 'dropped' });
   });
 
@@ -124,6 +124,10 @@ describe('the autosave tick', () => {
     ).toMatchObject({
       why: 'dropped',
     });
+  });
+
+  test('is dropped beside a boot of the session, as it is beside any run', () => {
+    expect(plan(s.booting(), autosave, {})).toMatchObject({ why: 'dropped' });
   });
 
   test('is dropped while quitting', () => {
