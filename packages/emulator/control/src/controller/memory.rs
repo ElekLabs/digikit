@@ -37,6 +37,19 @@ impl Controller {
         Ok(json!({"addr": addr, "len": bytes.len()}))
     }
 
+    /// `peer.restart {pattern?, delay_ms?}`: restart the peer CPU as the stock firmware's upload does, for tests. The shared window takes `pattern` (a 32-bit word,
+    /// default 0x55AA55AA, the RAM test) and then the stock fill; the peer program starts `delay_ms` (default 0) of emulated time later and writes its own mailbox words
+    /// again. Not part of the replay record.
+    pub(super) fn rpc_peer_restart(&mut self, p: &Params) -> RpcResult {
+        let pattern = match p.opt_u64("pattern")? {
+            Some(v) => u32::try_from(v).map_err(|_| RpcError::bad_params("pattern is a 32-bit word"))?,
+            None => 0x55AA_55AA,
+        };
+        let delay_ms = p.opt_u64("delay_ms")?.unwrap_or(0);
+        self.engine.peer_restart(pattern, delay_ms)?;
+        Ok(json!({"pattern": pattern, "delay_ms": delay_ms}))
+    }
+
     /// `flash.status`: what the guest wrote to the container area of the flash since the boot (the OS upgrade): `{erases, programs, bytes}`.
     pub(super) fn rpc_flash_status(&mut self) -> RpcResult {
         let w = self.engine.flash_writes()?;

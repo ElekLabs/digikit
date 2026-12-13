@@ -20,6 +20,8 @@ use crate::snap::{Reader, Result as SnapResult, Writer};
 /// MAIN's FlexBus window onto the peer (CS0): base and size.
 pub const WINDOW_BASE: u32 = 0x1000_0000;
 pub const WINDOW_BYTES: usize = 0x2_0000;
+/// The window is a 4 KB RAM repeated through the chip-select space: an offset keeps only these bits (finding 172 [C]).
+pub const WINDOW_REPEAT_MASK: u32 = 0xfff;
 /// The eDMA channel that carries the images (DSPI2 slave transmit).
 pub const STREAM_CHAN: usize = 29;
 /// GPIO port A pin-data/set and clear registers, and the doorbell pin.

@@ -21,6 +21,7 @@ pub mod panel_leds;
 #[cfg(feature = "play")]
 pub mod pcm_play;
 mod pcprobe;
+mod peer_restart;
 mod peer_service;
 mod ram_clear;
 mod runtime;

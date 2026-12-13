@@ -35,6 +35,15 @@ impl Engine {
         })
     }
 
+    /// Restarts the running peer CPU as the stock upload does (see `Runtime::peer_restart`).
+    pub fn peer_restart(&mut self, pattern: u32, delay_ms: u64) -> EngineResult<()> {
+        self.with_runtime(|r| {
+            r.peer_restart(pattern, delay_ms)
+                .then_some(())
+                .ok_or_else(|| EngineError::bad_params("no peer CPU running"))
+        })
+    }
+
     pub fn flash_writes(&mut self) -> EngineResult<FlashWrites> {
         self.with_runtime(|r| {
             let w = r.flash_writes();

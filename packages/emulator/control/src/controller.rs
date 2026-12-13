@@ -260,6 +260,7 @@ impl Controller {
             "mem.cf.poke" => self.rpc_mem_poke(&p).map(Some),
             "mem.peer.peek" => self.rpc_mem_peer_peek(&p).map(Some),
             "mem.peer.write" => self.rpc_mem_peer_write(&p).map(Some),
+            "peer.restart" => self.rpc_peer_restart(&p).map(Some),
             "flash.status" => self.rpc_flash_status().map(Some),
             "flash.read" => self.rpc_flash_read(&p).map(Some),
             "mem.cf.write" => self.rpc_mem_write(&p).map(Some),

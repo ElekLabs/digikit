@@ -550,6 +550,8 @@ pub struct Emulator {
     /// Where those windows sit in the DSP's memory (`set_dsp_window_bases`); `None` until then.
     dsp_window_bases: Option<periph::dsp_shadow::WindowBases>,
     peer_started: bool,
+    /// The start gate of a restarted peer program (`peer_restart`).
+    peer_restart: crate::peer_restart::PeerRestart,
     peer_clock: u64,
     peer_pin_edges: u64,
     peer_wall_ns: u64,
@@ -1089,6 +1091,7 @@ impl Emulator {
             peer_cpu: (device.peer == Some(device_profile::PeerModel::Coldfire))
                 .then(|| Box::new(machine::peer_cpu::PeerCpu::new())),
             peer_started: false,
+            peer_restart: Default::default(),
             peer_clock: 0,
             peer_pin_edges: 0,
             peer_wall_ns: 0,
@@ -1406,6 +1409,29 @@ impl Emulator {
             .is_some_and(|p| p.mem.write_private(addr, bytes))
     }
 
+    /// Restarts the running peer CPU as the stock firmware's upload does (test hook, `peer.restart`): the window takes the RAM-test `pattern` at once, the
+    /// peer's private memory and core are new, and the stock fill follows in the mailbox words, and the program starts `delay_ms` of emulated time later and writes its own. MAIN's requests meanwhile find a peer that does not answer. False when no peer CPU runs.
+    pub fn peer_restart(&mut self, pattern: u32, delay_ms: u64) -> bool {
+        if !self.peer_started {
+            return false;
+        }
+        let Ok(now) = self.oracle_ticks() else {
+            return false;
+        };
+        let words = periph::peer::WINDOW_REPEAT_MASK + 1;
+        let fill: Vec<u8> = (0..words / 4).flat_map(|_| pattern.to_be_bytes()).collect();
+        self.bus.board.peer_window_store(0, &fill);
+        if let Some((offset, words, word)) = self.bus.board.peer().and_then(|m| m.window_fill) {
+            let fill: Vec<u8> = (0..words).flat_map(|_| word.to_be_bytes()).collect();
+            self.bus.board.peer_window_store(offset, &fill);
+        }
+        self.peer_cpu = Some(Box::new(machine::peer_cpu::PeerCpu::new()));
+        self.peer_started = false;
+        let delay = u128::from(self.ips) * u128::from(delay_ms) / 1000;
+        self.peer_restart.arm(now, u64::try_from(delay).unwrap_or(u64::MAX));
+        true
+    }
+
     /// The window as the board holds it (bytes at `offset`).
     pub fn peer_window(&self, offset: u32, len: u32) -> Vec<u8> {
         (0..len)
@@ -1457,6 +1483,11 @@ impl Emulator {
             return;
         }
         let edges = board.peer_mut().map_or(0, |m| m.take_edges());
+        if !self.peer_started && self.peer_restart.holds(now) {
+            // the stock upload is still going: the edges MAIN makes meanwhile are not taken by a program that has not started
+            self.peer_clock = now;
+            return;
+        }
         for _ in 0..edges {
             if self.peer_started {
                 capture_peer_audio(
@@ -1469,6 +1500,7 @@ impl Emulator {
                 );
                 peer.frame_tick(board);
             } else if let Some(program) = board.peer().and_then(|m| m.program()) {
+                self.peer_restart.release();
                 if let Err(error) = peer.start(program) {
                     self.set_error(format!("PeerCpuStart({error})"));
                     return;

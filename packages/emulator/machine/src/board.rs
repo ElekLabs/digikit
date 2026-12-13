@@ -1457,6 +1457,11 @@ impl Board {
     }
     #[inline]
     fn page_offset(addr: u32) -> usize {
+        // The shared FlexBus window is a 4 KB RAM that the 128 KB chip-select space repeats (finding 172 [C]): every address of the window page
+        // folds onto its first 4 KB, for MAIN and for the peer alike.
+        if addr >> PAGE_SHIFT == peer::WINDOW_BASE >> PAGE_SHIFT {
+            return (addr & peer::WINDOW_REPEAT_MASK) as usize;
+        }
         (addr & PAGE_MASK) as usize
     }
     #[inline]
@@ -2664,6 +2669,25 @@ mod tests {
         assert_eq!(bad.read32(t + 0x10).unwrap(), 0x7000_0000);
         assert_eq!(bad.read16(t + 0x14).unwrap(), 1);
         assert_eq!(bad.read16(t + 0x1e).unwrap() & edma::CSR_START, 0);
+    }
+
+    #[test]
+    fn the_peer_window_repeats_every_4_kb_for_main_and_the_peer() {
+        // Hardware (finding 172 [C]): MAIN reads of window 0x40 and 0x1040 return the same RAM, so a slot placed at 0x1000 lands on the stock frame words.
+        let mut b = board(CompletionPolicy::Oracle);
+        b.enable_peer(true).unwrap();
+        let base = peer::WINDOW_BASE;
+        b.write32(base + 0x40, 0x1122_3344).unwrap();
+        assert_eq!(b.read32(base + 0x1040).unwrap(), 0x1122_3344);
+        assert_eq!(b.read32(base + 0x1_f040).unwrap(), 0x1122_3344, "to the top of the 128 KB");
+        b.write8(base + 0x2fff, 0x5a).unwrap();
+        assert_eq!(b.read8(base + 0xfff).unwrap(), 0x5a);
+        // The peer sees the same RAM at its own address 0.
+        assert_eq!(crate::peer_cpu::Window::read(&mut b, 0x3040, 4), Some(0x1122_3344));
+        assert!(crate::peer_cpu::Window::write(&mut b, 0x7100, 4, 0xa5a5_0000));
+        assert_eq!(b.read32(base + 0x100).unwrap(), 0xa5a5_0000);
+        // Host-side window access folds the same way.
+        assert_eq!(b.peer_window_load(0x1_0040, 4), Some(0x1122_3344));
     }
 
     #[test]
