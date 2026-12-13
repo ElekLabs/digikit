@@ -99,6 +99,25 @@ regression config; new code imports `@digi/test-support/<folder>/<file>`.
 
 Use the owner table to find code.
 
+## The objects store
+
+The committed `*.dko.json` objects are large and change with every source edit. The store moves them off `main` without losing the
+patch-without-a-toolchain property: the small sidecar `<name>.dko.prov.json` stays committed and holds `source_sha256`, the key. CI and
+Pages cannot compute that hash (it needs the m68k preprocessor), which is why the sidecar stays.
+
+- Layout: an append-only branch `objects` in this repository, `objects/<source_sha256>/<name>.dko.json` and its sidecar beside it.
+- Read (`packages/patchkit/src/objstore.rs`, the one owner of where an object comes from): with `DIGI_OBJECT_STORE=1`, the module library
+  (`module.rs`, the one seam) takes a `.dko.json` missing from the checkout from `out/cache/objects/<hash>/`, else from
+  `git fetch <remote> objects` (once per process; `DIGI_OBJECT_REMOTE`, default `origin`) and `git show`. The stored sidecar must name
+  the same hash and the object must parse; otherwise the read fails naming the object and the hash. Switch unset: nothing changes.
+- Publish: `patchkit objects publish [--push] [--remote NAME] OBJECT.dko.json...`. Dry run by default (lists what would be added); with
+  `--push` it adds one commit holding only new files on top of the branch and pushes without force. A file already there with other
+  bytes is an error, so publishing never conflicts and never rewrites history.
+
+Migration still to come: run both for a week (commit objects and publish them), then stop committing objects, switch on, and update the
+Nx readers that assume tracked files (`tools/nx/object-state.mjs`, `explain.mjs`, `module-build.mjs` outputs, `device-test-keys.mjs`,
+`byte-manifest.mjs`, `sdk_hashes.mjs`, the web `gen-modules.mjs`, `syspkg.rs`/`size_cli.rs` hardcoded paths).
+
 ## Generated and ignored outputs
 
 Never committed (firmware and anything derived from it):
