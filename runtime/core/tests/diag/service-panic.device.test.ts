@@ -27,8 +27,14 @@ async function expectServicePanic(runtime: TestRuntime): Promise<void> {
     'DKRT_BOOT',
     ...RING_SYMBOLS,
   ]);
-  // the boot that loads the selection panics inside the service, resets and never reaches the debug module's ready event: the install does not return
-  await installWithDebug(runtime, 'test/local-count', 'test/local-count-poison').catch(() => undefined);
+  // the boot that loads the selection panics inside the service, resets and never reaches the debug module's ready event: the install does not finish. A refusal is another
+  // failure (both files were not accepted, so there was nothing to panic) and fails the test with its reason.
+  const install = await installWithDebug(runtime, 'test/local-count', 'test/local-count-poison').then(
+    () => 'installed',
+    (e: unknown) => (e instanceof Error ? e.message : String(e)),
+  );
+  expect(install, 'the install of both files was accepted').not.toMatch(/refused/);
+  expect(install, 'the boot with the poison record must not complete normally').not.toBe('installed');
   await waitForSafeMode(runtime);
   await waitForSafeUi(runtime, plan);
 
