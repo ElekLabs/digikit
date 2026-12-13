@@ -8,20 +8,11 @@
 /* Host test of the pump (src/main/pump.c) over the real transport (transport.c) and a fake mailbox. `peer_answers` stands for the peer's audio frame (response := request), and
  * `peer_audio_pump` for the block interrupt. */
 
-/* Time passes with the interrupt: `n` blocks of the pump (nothing is queued in the tests that use it). */
-static void advance(uint32_t n)
-{
-    for (uint32_t i = 0; i < n; ++i)
-        peer_audio_pump();
-}
-static const uint32_t minute = 60 * 1500;
-
 static PeerAudioWire wire;
 volatile PeerAudioWire *const peer_audio_mailbox = &wire;
 
 static void reset(void)
 {
-    (void)peer_audio_settle_idle();
     memset(&wire, 0, sizeof(wire));
     wire.version = PEER_AUDIO_V8;
     for (uint32_t type = 0; type <= PEER_AUDIO_VOICE_TYPES; ++type)
@@ -154,118 +145,6 @@ static void test_a_peer_that_is_not_there_is_left_alone(void)
     assert(wire.request == 1);
 }
 
-/* An owner that submitted and never polled (an abandoned reserve or clear) holds `outstanding`: a write, which only fills the ring, must still let the pump run, so it settles the
- * answered command (the answer waits under its ticket for a later poll). */
-static void test_a_command_nobody_polls_does_not_stop_the_pump_once_a_write_settles_it(void)
-{
-    reset();
-    uint32_t ticket;
-    PeerAudioRequest reserve = {PEER_AUDIO_POOL_RESERVE, 1u << 16 | 9, 44100, 0, 100};
-    assert(peer_audio_info.submit(&reserve, 0, 0, &ticket) == DK_OK);
-    peer_answers();
-    queue(bank, 0, 4, 5);
-    peer_audio_pump();
-    assert(wire.command == PEER_AUDIO_POOL_RESERVE); /* the answer is not the pump's to settle */
-    peer_audio_settle_idle();                        /* what the next write of the store does */
-    peer_audio_pump();
-    assert(wire.command == PEER_AUDIO_POOL_WRITE && wire.pcm[0] == 5);
-    peer_answers();
-    assert(peer_audio_info.poll(ticket) == DK_OK); /* the owner that comes back still hears it */
-}
-
-/* A STATS that the peer refused has no reply to copy: the poll does not hold the mailbox for one. */
-static void test_a_refused_stats_command_does_not_hold_the_mailbox(void)
-{
-    reset();
-    uint32_t ticket;
-    PeerAudioRequest stats = {PEER_AUDIO_STATS, 0, 0, 0, 0};
-    assert(peer_audio_info.submit(&stats, 0, 0, &ticket) == DK_OK);
-    wire.result = PEER_AUDIO_NO_SPACE;
-    peer_answers();
-    assert(peer_audio_info.poll(ticket) == DK_E_NOMEM);
-    queue(bank, 0, 4, 9);
-    peer_audio_pump();
-    assert(wire.command == PEER_AUDIO_POOL_WRITE && wire.pcm[0] == 9);
-    wire.result = PEER_AUDIO_OK;
-    peer_answers();
-}
-
-/* The peer restarted while a command nobody polled was outstanding: the command is gone, the transport takes commands again. */
-static void test_a_command_lost_to_a_peer_restart_is_dropped_when_a_write_settles(void)
-{
-    reset();
-    uint32_t ticket;
-    PeerAudioRequest free_query = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
-    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_OK);
-    wire.version = 0;
-    peer_audio_settle_idle();
-    wire.version = PEER_AUDIO_V8;
-    wire.request = wire.response = 0;
-    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_OK);
-    peer_answers();
-    assert(peer_audio_info.poll(ticket) == DK_OK);
-}
-
-/* A peer that is not there keeps a client waiting for the bound and then tells it once; the wait starts again after. */
-static void test_a_peer_that_never_comes_back_is_reported_after_the_wait(void)
-{
-    reset();
-    PeerAudioRequest free_query = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
-    uint32_t ticket;
-    wire.version = 0;
-    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_E_BUSY);
-    advance(minute - 1);
-    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_E_BUSY);
-    advance(2);
-    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_E_DSP_XFER);
-    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_E_BUSY); /* a new wait */
-    wire.version = PEER_AUDIO_V8;
-    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_OK);
-    peer_answers();
-    assert(peer_audio_info.poll(ticket) == DK_OK);
-}
-
-/* A command the peer never answers is given up after the wait, so its owner stops polling. */
-static void test_a_command_the_peer_never_answers_is_given_up(void)
-{
-    reset();
-    PeerAudioRequest free_query = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
-    uint32_t ticket;
-    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_OK);
-    advance(minute - 1);
-    assert(peer_audio_info.poll(ticket) == PEER_AUDIO_PENDING);
-    advance(2);
-    assert(peer_audio_info.poll(ticket) == DK_E_DSP_XFER);
-    peer_answers(); /* the late answer finds nobody */
-}
-
-/* Writes hear it too: with the peer away for the wait, the ring would only fill; the settle reports it. */
-static void test_a_write_hears_that_the_peer_is_away(void)
-{
-    reset();
-    wire.version = 0;
-    assert(peer_audio_settle_idle() == DK_OK);
-    advance(minute + 1);
-    assert(peer_audio_settle_idle() == DK_E_DSP_XFER);
-    wire.version = PEER_AUDIO_V8;
-    assert(peer_audio_settle_idle() == DK_OK);
-}
-
-/* The chunks queued for a peer that restarted are not sent to the new one: its pool is empty and a token of the new boot may equal an old one. */
-static void test_the_queue_of_a_peer_that_restarted_is_dropped(void)
-{
-    reset();
-    peer_audio_pump();
-    (void)peer_audio_settle_idle(); /* the peer is up */
-    queue(bank, 0, 4, 1);
-    wire.version = 0;
-    (void)peer_audio_settle_idle();
-    wire.version = PEER_AUDIO_V8;
-    wire.request = wire.response = 0;
-    peer_audio_pump();
-    assert(wire.request == 0 && !pump_holds(bank));
-}
-
 int main(void)
 {
     test_the_interrupt_posts_one_chunk_when_the_peer_has_answered();
@@ -274,12 +153,5 @@ int main(void)
     test_the_reply_words_of_a_command_are_safe_until_they_are_copied();
     test_cancelled_chunks_are_skipped_and_a_full_ring_refuses();
     test_a_peer_that_is_not_there_is_left_alone();
-    test_a_command_nobody_polls_does_not_stop_the_pump_once_a_write_settles_it();
-    test_a_refused_stats_command_does_not_hold_the_mailbox();
-    test_a_command_lost_to_a_peer_restart_is_dropped_when_a_write_settles();
-    test_a_peer_that_never_comes_back_is_reported_after_the_wait();
-    test_a_command_the_peer_never_answers_is_given_up();
-    test_a_write_hears_that_the_peer_is_away();
-    test_the_queue_of_a_peer_that_restarted_is_dropped();
     return 0;
 }

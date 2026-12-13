@@ -120,14 +120,6 @@ bool peer_audio_send_chunk(const PeerAudioRequest *r, const int16_t *words)
     return true;
 }
 
-static unsigned settles;
-static int32_t settle_status;
-int32_t peer_audio_settle_idle(void)
-{
-    ++settles;
-    return settle_status;
-}
-
 uint32_t peer_audio_reply_token(void)
 {
     return polled_token;
@@ -252,9 +244,7 @@ static void test_write_folds_into_the_ring_and_the_interrupt_posts_the_chunks(vo
     for (unsigned i = 0; i < PEER_AUDIO_CHUNK_FRAMES; ++i)
         pcm[i] = (int16_t)(i * 3 - 100);
     unsigned before = logged;
-    unsigned settled = settles;
     assert(store->write(ctx, 1, 0, token, 0, pcm, PEER_AUDIO_CHUNK_FRAMES) == DK_OK);
-    assert(settles == settled + 1 && "a write lets go of a command nobody polls");
     assert(logged == before && sample_store_state.entry[0][0].written == PEER_AUDIO_CHUNK_FRAMES);
     /* the words were copied before the call returned: change the caller's buffer */
     memset(pcm, 0x55, sizeof(pcm));
@@ -330,18 +320,6 @@ static void test_a_full_ring_answers_loading_and_a_clear_or_reserve_drops_the_qu
     sample_store_forget_type(&sample_store_state, 1);
     drain_pump();
     assert(logged == 1); /* only the reserve */
-}
-
-static void test_a_write_reports_a_peer_that_is_away(void)
-{
-    reset();
-    uint32_t token = reserved(1, 0, 600, 1);
-    int16_t pcm[16] = {0};
-    settle_status = DK_E_DSP_XFER; /* the transport has waited out the peer */
-    assert(store->write(ctx, 1, 0, token, 0, pcm, 16) == DK_E_DSP_XFER);
-    assert(sample_store_state.entry[0][0].written == 0 && "nothing was queued");
-    settle_status = DK_OK;
-    assert(store->write(ctx, 1, 0, token, 0, pcm, 16) == DK_OK);
 }
 
 static void test_stereo_folds_to_mono_as_it_is_copied(void)
@@ -532,7 +510,6 @@ int main(void)
     test_the_peers_refusals_come_back();
     test_write_folds_into_the_ring_and_the_interrupt_posts_the_chunks();
     test_a_full_ring_answers_loading_and_a_clear_or_reserve_drops_the_queued_chunks();
-    test_a_write_reports_a_peer_that_is_away();
     test_stereo_folds_to_mono_as_it_is_copied();
     test_publish_and_clear_wait_for_the_peer();
     test_free_waits_for_the_peer_and_reads_its_answer();

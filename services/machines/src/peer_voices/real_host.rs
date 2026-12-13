@@ -38,7 +38,6 @@ fn tables() -> (VoiceHost, SampleStore) {
         .arg(main.join("voice_host.c"))
         .arg(main.join("owner_map.c"))
         .arg(main.join("sample_store.c"))
-        .arg(main.join("pump.c"))
         .arg("-o")
         .arg(&lib)
         .status()

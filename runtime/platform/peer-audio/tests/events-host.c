@@ -139,21 +139,6 @@ static void test_a_window_of_another_format_is_reported_once(void)
     assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_STAGE && e.arg[2] == 7);
 }
 
-/* The peer's entry clears `enable` when it starts without the window's magic (a first boot, a restart): a drain that sits listening sets it again when the generation changes. */
-static void test_a_restart_that_cleared_enable_is_enabled_again(void)
-{
-    PeerLogEvent e;
-    boot(7);
-    step(1, 5);
-    assert(drain(&e) == 1 && window.enable == 1);
-    boot(8); /* the new boot zeroes the window, enable with it */
-    assert(window.enable == 0);
-    step(1, 6);
-    assert(drain(&e) == 1 && e.arg[0] == 8 && window.enable == 1);
-    /* a listener that went away stays disabled across the same generation's reads */
-    assert(peer_audio_events_next(0, &e) == 0 && window.enable == 0);
-}
-
 int main(void)
 {
     test_nothing_without_a_listener();
@@ -161,6 +146,5 @@ int main(void)
     test_a_new_generation_starts_again();
     test_the_ring_wraps_and_counts_what_it_lost();
     test_a_window_of_another_format_is_reported_once();
-    test_a_restart_that_cleared_enable_is_enabled_again();
     return 0;
 }

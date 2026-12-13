@@ -7,16 +7,6 @@ extern volatile PeerAudioWire *const peer_audio_mailbox;
 
 static uint32_t outstanding;
 
-/* How long a client may wait for the peer before it hears that the peer is not ready: a peer that restarts, never starts or stops answering would otherwise keep every call at LOADING
- * for ever. The bound is generous, a whole stock upload of a large sample takes tens of seconds (the blocks of the audio interrupt, `peer_audio_blocks`: with no audio frames there are none to count, and the wait does not end).
- * The transport owns it, so the sample store and the voice host share one rule. The wait starts at the first refusal and ends when a command goes out; an answer to a client that waited
- * out the bound is `DK_E_DSP_XFER` ("the transfer to the DSP timed out") once, and the next call starts a new wait. */
-enum { PEER_WAIT_BLOCKS = 60 * 1500 };
-static bool refused_since_set;
-static uint32_t refused_since;
-static uint32_t sent_at; /* the time of the outstanding command's post */
-static bool peer_up;     /* the version word was ours at the last look */
-
 /* The two flags the pump (pump.c, in the block interrupt) reads to leave the mailbox to the task. `in_submit`: the task is inside `submit`, which checks and writes the mailbox in several steps.
  * `reply_held`: a poll answered a command whose reply is in the mailbox's pcm[] and the owner has not copied it (`peer_audio_reply_words`). The interrupt preempts the task and never the other
  * way round, so a flag the task sets before it reads or writes is seen by every later interrupt. */
@@ -64,21 +54,6 @@ static int32_t status_of(int32_t result)
     }
 }
 
-/* The submit is refused as BUSY: the caller repeats it, until the wait is out. */
-static int32_t busy(void)
-{
-    uint32_t now = peer_audio_blocks();
-    if (!refused_since_set) {
-        refused_since_set = true;
-        refused_since = now;
-        return DK_E_BUSY;
-    }
-    if (now - refused_since <= PEER_WAIT_BLOCKS)
-        return DK_E_BUSY;
-    refused_since_set = false;
-    return DK_E_DSP_XFER;
-}
-
 /* The outstanding command was answered but its owner has not polled: keep the answer for it and free the mailbox. */
 static void settle(volatile PeerAudioWire *wire)
 {
@@ -112,19 +87,17 @@ static int32_t submit_locked(const PeerAudioRequest *request, const uint8_t *dat
 {
     volatile PeerAudioWire *wire = peer_audio_mailbox;
     int32_t ready = check_version(wire);
-    if (ready == DK_E_BUSY)
-        return busy();
     if (ready != 0)
         return ready;
     settle(wire);
     if (outstanding || wire->request != wire->response)
-        return busy();
+        return DK_E_BUSY;
     if (request->command < PEER_AUDIO_WRITE_RENDERER || request->command > PEER_AUDIO_STATS)
         return DK_E_FORMAT;
     /* A command about an entry waits for the chunks of that entry that the pump still holds: they were queued before it. */
     if (request->command >= PEER_AUDIO_POOL_RESERVE && request->command <= PEER_AUDIO_POOL_CLEAR &&
         pump_holds(request->bank))
-        return busy();
+        return DK_E_BUSY;
     reply_held = 0;
 
     /* The data words go into pcm[]: a renderer, voice or pool chunk as many as
@@ -153,8 +126,6 @@ static int32_t submit_locked(const PeerAudioRequest *request, const uint8_t *dat
 
     uint32_t seq = post(wire, request);
     outstanding = seq;
-    sent_at = peer_audio_blocks();
-    refused_since_set = false;
     *ticket = seq;
     return 0;
 }
@@ -184,31 +155,6 @@ bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words
     return true;
 }
 
-int32_t peer_audio_settle_idle(void)
-{
-    volatile PeerAudioWire *wire = peer_audio_mailbox;
-    int32_t status = 0;
-    in_submit = 1;
-    if (wire->version != PEER_AUDIO_V8) {
-        if (peer_up) {
-            /* the peer restarted: it holds nothing of what was queued for it (its pool is empty, and a token of the new boot may equal an old one), and the command in flight is gone */
-            peer_up = false;
-            outstanding = 0;
-            for (uint32_t type = 1; type <= PEER_AUDIO_VOICE_TYPES; ++type)
-                pump_drop_type(type);
-        }
-        status = busy();
-    } else {
-        peer_up = true;
-        refused_since_set = false;
-    }
-    settle(wire);
-    reply_held = 0;
-    reply_in_mailbox = false;
-    in_submit = 0;
-    return status == DK_E_BUSY ? 0 : status;
-}
-
 static int32_t poll(uint32_t ticket)
 {
     volatile PeerAudioWire *wire = peer_audio_mailbox;
@@ -226,19 +172,13 @@ static int32_t poll(uint32_t ticket)
         outstanding = 0;
         return PEER_AUDIO_RESTARTED;
     }
-    if (wire->response != ticket) {
-        if (peer_audio_blocks() - sent_at > PEER_WAIT_BLOCKS) {
-            outstanding = 0; /* the peer never answered: the command is given up */
-            return DK_E_DSP_XFER;
-        }
+    if (wire->response != ticket)
         return PEER_AUDIO_PENDING;
-    }
     reply_token = wire->generation;
     reply_in_mailbox = true;
     /* the reply of STATS is read from pcm[] after this call: keep the pump out until it is copied */
+    reply_held = wire->command == PEER_AUDIO_STATS;
     int32_t status = status_of(wire->result);
-    /* a refused command has no reply to copy, and its owner does not ask for one */
-    reply_held = status == 0 && wire->command == PEER_AUDIO_STATS;
     outstanding = 0; /* from here the pump may post, and the peer may write the reply words again */
     return status;
 }

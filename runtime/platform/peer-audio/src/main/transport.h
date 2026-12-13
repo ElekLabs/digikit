@@ -37,12 +37,6 @@ extern const PeerAudioInfo peer_audio_info;
  * and the task is not inside a call that uses it. False: not now, nothing written. Not for the task: it submits. */
 bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words);
 
-/* Task: let the pump past what an owner who is not coming back leaves in the mailbox. The sample store calls it on every write, which only fills the ring and so never submits: the
- * answered command nobody polled is settled for its ticket (as the next submit does), a reply nobody copied is released (a copy is made in the call of the poll), and a command that a
- * peer restart lost is dropped, with the chunks queued for the peer that was there. Returns `DK_E_DSP_XFER` once when the peer has been away for the bound of the wait (about a minute; the wait of
- * `submit` is the same), else 0. */
-int32_t peer_audio_settle_idle(void);
-
 /* The token that the peer answered to the POOL_RESERVE whose ticket the last `poll` completed (it comes back in `generation`, wire.h; a poll of a command that submit settled
  * gives the token it saved). For the sample store of this module (sample_store.c); not part of PeerAudioInfo. */
 uint32_t peer_audio_reply_token(void);

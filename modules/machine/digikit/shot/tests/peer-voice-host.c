@@ -89,19 +89,6 @@ uint32_t peer_audio_reply_token(void)
     return 0;
 }
 
-/* The pump's ring is the real one; nothing posts from it here. */
-bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words)
-{
-    (void)request;
-    (void)words;
-    return false;
-}
-
-int32_t peer_audio_settle_idle(void)
-{
-    return DK_OK;
-}
-
 /* The peer's counters: what a STATS reply carries. `reply_lost` is a reply that the mailbox no longer holds. */
 static PeerAudioStats window;
 static bool reply_lost;

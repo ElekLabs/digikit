@@ -29,7 +29,7 @@
 #define DK_SAMPLE_E_CONTRACT DK_E_CONTRACT
 
 /* States are DK_SAMPLE_UNUSED/QUEUED/LOADING/READY/UNAVAILABLE (0..4); errors are negative.
-   Reused errors: NOT_FOUND -1, READ -3, FORMAT -5, TOO_BIG -13, CONTRACT -48, DSP_XFER -35 (a peer-audio device whose peer did not answer for about a minute: not ready or restarted).
+   Reused errors: NOT_FOUND -1, READ -3, FORMAT -5, TOO_BIG -13, CONTRACT -48.
    In this family TOO_BIG means "does not fit the live pool". */
 #define DK_SAMPLE_E_LOST                                                                           \
     DK_E_LOST /* the backing was lost (DT2 stock reset) and the reload failed */
