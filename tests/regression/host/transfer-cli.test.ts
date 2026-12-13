@@ -35,6 +35,39 @@ test('service install uses its own module and artifact directory, with no wall l
   expect(fake.write.mock.calls[0]?.[0]).toBe('/artifacts/service-command/dt2/install.log');
 });
 
+test('the command runs wb transfer against this daemon and the checkout library, and makes the artifact directory', async () => {
+  fake.exec.mockResolvedValue({ stdout: '{"event":"restarted"}\n', stderr: '' });
+  await transferCommand(session, ['restart'], '/artifacts/deep/restart.log');
+  expect(fake.mkdir).toHaveBeenCalledWith('/artifacts/deep', { recursive: true });
+  expect(fake.exec.mock.calls[0]?.[1]).toEqual([
+    'tools/devtools/wb.mjs',
+    '--emu',
+    '--run-dir',
+    '/run/own-daemon',
+    '--library',
+    'dist/modules',
+    'transfer',
+    'restart',
+  ]);
+  vi.stubEnv('DIGI_RUNTIME_MODULES', '/prepared/modules');
+  await transferCommand(session, ['restart'], '/artifacts/restart.log');
+  vi.unstubAllEnvs();
+  expect(fake.exec.mock.calls[1]?.[1].slice(4, 6)).toEqual(['--library', '/prepared/modules']);
+});
+
+test('modules installed alongside are installed with it and must all be reported loaded', async () => {
+  fake.exec.mockResolvedValueOnce({
+    stdout: '{"event":"loaded","loaded":["test/svc-echo","digikit/debug"]}\n',
+    stderr: '',
+  });
+  await cliInstall(session, 'test/svc-echo', '/artifacts/a', ['digikit/debug']);
+  expect(fake.exec.mock.calls[0]?.[1].slice(-4)).toEqual(['install', 'test/svc-echo', 'digikit/debug', '--restart']);
+  fake.exec.mockResolvedValueOnce({ stdout: '{"event":"loaded","loaded":["test/svc-echo"]}\n', stderr: '' });
+  await expect(cliInstall(session, 'test/svc-echo', '/artifacts/a', ['digikit/debug'])).rejects.toThrow(
+    'install --restart did not load test/svc-echo',
+  );
+});
+
 test.each(['', '{"event":"progress"}\n', '{"event":"loaded","loaded":["digikit/remote"]}\n'])(
   'service install rejects missing or unrelated loaded results: %j',
   async (stdout) => {
