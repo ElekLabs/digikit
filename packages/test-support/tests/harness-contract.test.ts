@@ -12,6 +12,7 @@ import { RpcError, spawnDaemon, supervisor } from '@digi/control-client';
 import { FakeDaemon } from '../src/fakes/fake-daemon.ts';
 import { Session, MS, word } from '../src/index.ts';
 import { startNoProgressWatchdog } from '../src/emulator/watchdog.ts';
+import { rpc } from '../src/guest/guest-access.ts';
 import { emulatorDk, pollEmulated } from '../src/rig/waits.ts';
 import { withWaitApi } from '../src/rig/wait-api.ts';
 
@@ -227,4 +228,12 @@ net.createServer((c) => {
   await polite.close();
   assert.equal(supervisor.running(polite.process), false);
   assert.equal(polite.process.exitCode, 0, 'it left on its own after the quit');
+});
+
+test('rpc: a guest-access call sends the method and its params to the daemon and returns the answer; an error answer rejects', async () => {
+  const session = await attach();
+  assert.equal((await rpc<{ mode: string }>(session, 'status')).mode, 'paused');
+  daemon.errors.set('mem.cf.peek', { code: -32000, message: 'unmapped' });
+  await assert.rejects(() => rpc(session, 'mem.cf.peek', { address: 4 }), RpcError);
+  assert.deepEqual(daemon.of('mem.cf.peek')[0]?.params, { address: 4 });
 });

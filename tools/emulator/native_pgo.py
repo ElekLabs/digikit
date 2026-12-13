@@ -1638,7 +1638,7 @@ def instrumented_library(
     run loads it through DIGI_SHARC_CORE_LIB_<DEV>; the profile then holds the counters of the DSP hot loop."""
     import functools
 
-    from tools.devtools import core_store, emud_key
+    from tools.devtools import core_store
 
     digi_env.check_generated(gen)
 
@@ -1647,7 +1647,7 @@ def instrumented_library(
             device, gen=gen, instrument=library_raw_dir(device, gen)
         )
         return plan, core_store.key_inputs(
-            plan, digi_env.TRIPLE, emud_key.rustc_version()
+            plan, digi_env.TRIPLE, digi_env.rustc_version()
         )
 
     try:

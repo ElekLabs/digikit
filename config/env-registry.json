@@ -497,6 +497,14 @@
    "owner": "python:tests/patchkit",
    "purpose": "Directory of the ready inputs for DT2 OS 1.17 used by patchkit proofs and module checks."
   },
+  "DIGI_OBJECT_REMOTE": {
+   "owner": "rust:packages/patchkit",
+   "purpose": "Git remote that holds the `objects` branch of the objects store (default origin)."
+  },
+  "DIGI_OBJECT_STORE": {
+   "owner": "rust:packages/patchkit",
+   "purpose": "1 lets the module library read a missing committed object from the objects store (git branch `objects`) by the source hash of its sidecar. Unset: off."
+  },
   "DIGI_PK_ROOT": {
    "owner": "ts:tests/regression",
    "purpose": "Repository or module variant root passed to patchkit as --root in device tests (default repo root)."
@@ -660,6 +668,10 @@
   "DIGI_TRACE": {
    "owner": "ts:packages/dk-session",
    "purpose": "Record a semantic trace: a file path is appended to; a path ending in / is a folder with one file per test file and device (docs/TESTING.md \"Semantic traces\")"
+  },
+  "DIGI_TRACE_DIR": {
+   "owner": "js:tools/nx",
+   "purpose": "The trace dir of a gate run (out/runs/gate/STAMP): the gate sets it, and test-subset writes selection.json there; a direct test-subset --gate --run uses a dir of its own"
   },
   "DIGI_USB_TRACE": {
    "owner": "rust:packages/emulator",

@@ -28,6 +28,7 @@ export const projectsOfNodes = (nodes) =>
   Object.values(nodes).map((n) => ({
     name: n.name,
     root: n.data.root,
+    tags: n.data.tags ?? [],
     modulesUnderTest: n.data.implicitDependencies ?? [],
     targets: Object.keys(n.data.targets ?? {}),
     targetDeps: Object.fromEntries(Object.entries(n.data.targets ?? {}).map(([t, v]) => [t, v.dependsOn ?? []])),

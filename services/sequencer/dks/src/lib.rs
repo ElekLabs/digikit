@@ -8,8 +8,7 @@ mod gen_exports;
 pub mod hooks;
 pub mod passes;
 
-/// The service's owner over the firmware's pass counters (`passes::FirmwarePasses`).
-pub type Owner = dkrt_svc_sequencer::Sequencer<passes::FirmwarePasses>;
+pub use passes::Owner;
 
 dkrt_svc_rt::service!(
     Owner,

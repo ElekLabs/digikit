@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.devtools import core_store, emud_key, store
+from tools.devtools import core_store, daemon_key, store
 
 LOCKFILE = """
 version = 4
@@ -114,7 +114,7 @@ def make_plan(tmp_path: Path, **env: str) -> core_store.Plan:
 
 
 def key(repo: Path, plan: core_store.Plan, rustc: str = "rustc 1") -> str:
-    return emud_key.key_of(core_store.key_inputs(plan, "t", rustc, repo))
+    return daemon_key.key_of(core_store.key_inputs(plan, "t", rustc, repo))
 
 
 def test_key_follows_every_input(tmp_path: Path) -> None:
@@ -255,13 +255,13 @@ class Stand:
     def device(self) -> str:
         return core_store.gen_image(self.plan.gen).partition("-")[0]
 
-    def resolve(self) -> tuple[core_store.Plan, emud_key.EmudInputs]:
+    def resolve(self) -> tuple[core_store.Plan, daemon_key.Inputs]:
         return self.plan, core_store.key_inputs(self.plan, "t", "rustc 1", self.repo)
 
     def key(self) -> str:
-        return emud_key.key_of(self.resolve()[1])
+        return daemon_key.key_of(self.resolve()[1])
 
-    def build(self, _plan: core_store.Plan, _inputs: emud_key.EmudInputs) -> Path:
+    def build(self, _plan: core_store.Plan, _inputs: daemon_key.Inputs) -> Path:
         self.builds += 1
         library = self.tmp_path / "built" / core_store.lib_name()
         library.parent.mkdir(exist_ok=True)
@@ -304,7 +304,7 @@ def test_exact_legacy_hit_seeds_a_hit_for_another_worktree(tmp_path: Path) -> No
         files={**inputs.files, "Cargo.lock": stand.repo / "Cargo.lock"},
         flags={k: v for k, v in inputs.flags.items() if k != core_store.LOCK_CLOSURE},
     )
-    old_key = emud_key.key_of(legacy)
+    old_key = daemon_key.key_of(legacy)
     group = root / stand.device
     make_entry(group, old_key, time.time())
     assert stand.ensure(root).read_bytes() == b"x"
@@ -522,7 +522,7 @@ def test_a_pgo_library_has_its_own_key_from_the_profile_content(
 
     def pgo_key() -> str:
         plan = core_store.build_plan("dn2", gen=gen, profdata=profile)
-        return emud_key.key_of(core_store.key_inputs(plan, "t", "rustc 1", repo))
+        return daemon_key.key_of(core_store.key_inputs(plan, "t", "rustc 1", repo))
 
     plain = core_store.build_plan("dn2", gen=gen)
     plan = core_store.build_plan("dn2", gen=gen, profdata=profile)
@@ -532,7 +532,7 @@ def test_a_pgo_library_has_its_own_key_from_the_profile_content(
     assert (
         plan.target != plain.target and plan.library.parent.parent.parent == plan.target
     )
-    plain_key = emud_key.key_of(core_store.key_inputs(plain, "t", "rustc 1", repo))
+    plain_key = daemon_key.key_of(core_store.key_inputs(plain, "t", "rustc 1", repo))
     first = pgo_key()
     assert first != plain_key
     # the key holds the profile's content, not its path

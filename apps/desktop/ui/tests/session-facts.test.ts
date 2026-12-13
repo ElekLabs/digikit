@@ -5,6 +5,7 @@ import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import { createWorkspaceDocument } from '../src/workspace-document';
 import { holds } from '../src/session/holds';
 import { SESSION } from '../src/session/jobs';
+import { NO_STALE_MODULES } from '@digi/workbench-core/modules/stale-modules.ts';
 import { facts, type FactsDeps } from '../src/session/session-state';
 import { savedDoc, workspace } from './fixtures/session-facts';
 
@@ -15,7 +16,14 @@ function deps(patch: Partial<FactsDeps> = {}) {
     document,
     queue: { run: () => undefined, next: () => undefined, sides: () => [] },
     targets: () => ({
-      emulator: { declared: false, selected: true, active: false, booting: false, native: { booting: false } },
+      emulator: {
+        declared: false,
+        selected: true,
+        active: false,
+        booting: false,
+        native: { booting: false },
+        staleModules: NO_STALE_MODULES,
+      },
       device: { declared: false, selected: false, active: false, booting: false },
     }),
     quitting: () => false,

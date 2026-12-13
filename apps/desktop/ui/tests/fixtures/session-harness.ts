@@ -276,6 +276,7 @@ export function setup(
         debug: () => {},
       },
       native: { status: async () => undefined, cancel: async () => {}, join: async () => {}, next: async () => {} },
+      cardModules: { rows: async () => [], update: async () => ({ outcomes: [] }) },
       now: () => new Date('2026-12-04T10:00:00.000Z'),
       confirm,
       decide,

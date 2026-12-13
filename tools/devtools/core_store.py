@@ -15,7 +15,7 @@ resolution when it can prove the core depends only on the local crates already c
 the whole workspace lockfile remains an input. The tooling scripts are not in the key: what they decide
 (argv, environment, flags, target) is in the plan. The key is known before the first build, so a lookup
 does not compile anything.
-After a build, `build_core` audits cargo's dependency file against the key (`emud_key.audit`): a file the build
+After a build, `build_core` audits cargo's dependency file against the key (`tools/nx/emud-key.mjs audit`): a file the build
 read that the key does not cover fails the build and nothing is stored. Add the path to CORE_SOURCE_GLOBS.
 
 The last 4 used keys per image stay, plus every key that `dist/daemons.json` of any worktree names and every
@@ -37,7 +37,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
-from tools.devtools import emud_key, store  # noqa: E402
+from tools.devtools import daemon_key, store  # noqa: E402
 
 CRATE = "packages/emulator/sharc-core-lib"
 CRATE_NAME = "sharc-core-lib"
@@ -185,7 +185,7 @@ def key_inputs(
     triple: str,
     rustc: str,
     root: Path = ROOT,
-) -> emud_key.EmudInputs:
+) -> daemon_key.Inputs:
     """What the library depends on, in the daemon key's form: the argv without the target dir, the rustc flag and cargo
     profile variables of the plan's environment (the profile path replaced by its content hash), the repository files, the gen
     dir, the Cargo resolution, the PGO profile, `rustc -vV`."""
@@ -210,12 +210,20 @@ def key_inputs(
     flags["pgo"] = (
         "profdata" if plan.profdata else "instrument" if plan.instrument else "plain"
     )
-    names = emud_key.repo_files(root, CORE_SOURCE_GLOBS)
+    files: dict[str, Path] = {}
     if (resolution := local_core_resolution(plan, triple, root)) is None:
-        names["Cargo.lock"] = root / "Cargo.lock"
+        files["Cargo.lock"] = root / "Cargo.lock"
     else:
         flags[LOCK_CLOSURE] = resolution
-    return emud_key.EmudInputs(names, {"gen": plan.gen}, plan.profdata, rustc, flags)
+    return daemon_key.Inputs(
+        rustc,
+        flags,
+        root=root,
+        globs=CORE_SOURCE_GLOBS,
+        files=files,
+        gen_dirs={"gen": plan.gen},
+        profdata=plan.profdata,
+    )
 
 
 def cargo_metadata(plan: Plan, triple: str, root: Path) -> dict:
@@ -278,39 +286,35 @@ def local_core_resolution(plan: Plan, triple: str, root: Path) -> str | None:
     return json.dumps(resolved, sort_keys=True, separators=(",", ":"))
 
 
-def legacy_library(group: Path, inputs: emud_key.EmudInputs) -> Path | None:
+def legacy_library(group: Path, inputs: daemon_key.Inputs) -> Path | None:
     """Adopt a pre-projection entry only for an exact match of the old inputs."""
-    manifest = inputs.files.get("Cargo.toml")
-    if manifest is None or LOCK_CLOSURE not in inputs.flags:
+    if LOCK_CLOSURE not in inputs.flags:
         return None
-    lockfile = manifest.with_name("Cargo.lock")
     legacy = replace(
         inputs,
-        files={**inputs.files, "Cargo.lock": lockfile},
+        files={**inputs.files, "Cargo.lock": inputs.root / "Cargo.lock"},
         flags={
             name: value for name, value in inputs.flags.items() if name != LOCK_CLOSURE
         },
     )
-    entry = group / emud_key.key_of(legacy)
+    entry = group / daemon_key.key_of(legacy)
     return entry / lib_name() if whole(entry) else None
 
 
 def current(
     device: str, gen: Path | None = None, profdata: Path | None = None
-) -> tuple[Plan, emud_key.EmudInputs]:
+) -> tuple[Plan, daemon_key.Inputs]:
     from tools.emulator import digi_env
 
     plan = build_plan(device, gen=gen, profdata=profdata)
-    return plan, key_inputs(plan, digi_env.TRIPLE, emud_key.rustc_version())
+    return plan, key_inputs(plan, digi_env.TRIPLE, digi_env.rustc_version())
 
 
 def core_key(device: str, profdata: Path | None = None) -> str:
-    return emud_key.key_of(current(device, profdata=profdata)[1])
+    return daemon_key.key_of(current(device, profdata=profdata)[1])
 
 
-def build_core(
-    plan: Plan, inputs: emud_key.EmudInputs, log: Path | None = None
-) -> Path:
+def build_core(plan: Plan, inputs: daemon_key.Inputs, log: Path | None = None) -> Path:
     """Run PLAN's cargo call, audit the dependency file against the key; the built file (cargo's own path, never stored).
     With LOG the output of cargo goes to that file, and a failure carries its last 30 lines."""
     if not (ROOT / CRATE / "Cargo.toml").is_file():
@@ -347,9 +351,9 @@ def build_core(
     depfile = plan.library.with_suffix(".d")
     if not depfile.is_file():
         raise CoreStoreError(f"cargo wrote no {depfile}")
-    missing = emud_key.audit(
-        inputs, depfile.read_text(), plan.target or plan.library.parent.parent
-    )
+    missing = daemon_key.audit(
+        inputs, depfile, plan.target or plan.library.parent.parent
+    )["missing"]
     if missing:
         lines = "".join(f"\n  {p}" for p in missing)
         raise CoreStoreError(
@@ -400,8 +404,8 @@ def ensure_core(
     device: str,
     root: Path,
     *,
-    resolve: Callable[[], tuple[Plan, emud_key.EmudInputs]] | None = None,
-    build: Callable[[Plan, emud_key.EmudInputs], Path] = build_core,
+    resolve: Callable[[], tuple[Plan, daemon_key.Inputs]] | None = None,
+    build: Callable[[Plan, daemon_key.Inputs], Path] = build_core,
     header: Callable[[Path], tuple[dict[str, object] | None, str | None]] = read_header,
     worktrees: list[Path] | None = None,
 ) -> Path:
@@ -411,7 +415,7 @@ def ensure_core(
     `dist/daemons.json` pin keys against eviction (default: every worktree of the clone)."""
     resolve = resolve or (lambda: current(device))
     plan, inputs = resolve()
-    key = emud_key.key_of(inputs)
+    key = daemon_key.key_of(inputs)
     group = root / device
     final = group / key
     kind = " (profile-guided)" if plan.profdata else ""
@@ -424,7 +428,7 @@ def ensure_core(
     if legacy is not None and not store.mark_used(legacy.parent):
         legacy = None
     built = legacy or build(plan, inputs)
-    if emud_key.key_of(resolve()[1]) != key:
+    if daemon_key.key_of(resolve()[1]) != key:
         raise CoreStoreError(f"the inputs of {device} changed during the build")
 
     def fill(tmp: Path) -> None:
@@ -506,7 +510,7 @@ def restored_library(
     try:
         _, inputs = current(device, profdata=profdata)
         group = (store_root() if root is None else root) / device
-        entry = group / emud_key.key_of(inputs)
+        entry = group / daemon_key.key_of(inputs)
         return entry / lib_name() if whole(entry) else legacy_library(group, inputs)
     except (CoreStoreError, OSError, SystemExit):
         return None

@@ -1,0 +1,58 @@
+// The card against the library, for the modules the runtime refused as built for another runtime (`modules/stale-modules.ts`): the rows to match a
+// refused file with its library module, and the update (install from the library, then ONE restart). Both go through the transfer backend: its install
+// builds the module from source, uploads it with the services and port file it needs and verifies it; `addToBootSelection` restarts and reads the verdict.
+import type { ModuleState } from '@digi/dk-session';
+import type { TransferEvent, TransferRow } from '../modules/transfer-types.ts';
+import type { TransferBackendApp } from './transfer-backend.ts';
+
+/** What the update asks of the transfer backend. */
+export type StaleBackend = Pick<TransferBackendApp['transferBackend'], 'list' | 'install' | 'addToBootSelection'>;
+
+/** The files of the card as the Transfer list has them: the library's modules and the card-only files. */
+export async function cardRows(backend: StaleBackend, device: string): Promise<TransferRow[]> {
+  const view = await backend.list(device, () => {});
+  return [...view.modules, ...view.card_only];
+}
+
+/** What came of one module: it loads now, or why not. */
+export interface UpdateOutcome {
+  id: string;
+  ok: boolean;
+  reason?: string;
+}
+
+export interface StaleUpdate {
+  outcomes: UpdateOutcome[];
+  /** The runtime's load codes after the restart; none when nothing was installed and so nothing restarted. */
+  states?: ModuleState[];
+}
+
+/**
+ * Install the library modules `ids` on the card and restart once. A module that does not build, or that the service check refuses, is left out and told;
+ * the rest go on. The runtime's own verdict after the restart is each module's outcome.
+ */
+export async function updateStaleModules(
+  backend: StaleBackend,
+  device: string,
+  ids: string[],
+  emit: (e: TransferEvent) => void = () => {},
+): Promise<StaleUpdate> {
+  const rows = await cardRows(backend, device);
+  const pathOf = (id: string) => rows.find((r) => r.id === id && r.on_card !== 'no')?.path;
+  const installed = await backend.install(ids, emit);
+  const left = new Map<string, string>();
+  for (const id of installed.failed) left.set(id, 'did not build');
+  for (const r of installed.refused) left.set(r.module, `refused by the service check (${r.kind}: ${r.service})`);
+  const going = ids.filter((id) => !left.has(id));
+  for (const id of going) if (!pathOf(id)) left.set(id, 'is not on the card');
+  const paths = going.flatMap((id) => pathOf(id) ?? []);
+  const outcomes = (failed: Map<string, string>): UpdateOutcome[] =>
+    ids.map((id) => ({ id, ok: !failed.has(id), ...(failed.has(id) && { reason: failed.get(id) }) }));
+  if (paths.length === 0) return { outcomes: outcomes(left) };
+  const restarted = await backend.addToBootSelection(paths, emit);
+  for (const f of restarted.failed) {
+    const id = going.find((i) => pathOf(i) === f.path);
+    if (id) left.set(id, f.reason);
+  }
+  return { outcomes: outcomes(left), states: restarted.loads };
+}

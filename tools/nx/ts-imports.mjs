@@ -7,6 +7,7 @@
 // Device suites share the regression aliases/TypeScript options. Follow their local source imports
 // instead of making every runtime helper an input of every device task. Package/toolchain inputs
 // remain declared by the caller; node_modules are deliberately outside this source closure.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire, isBuiltin } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -273,3 +274,39 @@ export const testImportInputs = (workspaceRoot, { whole = false } = {}) => {
 // The import closure of one file as repository-relative paths (the file included), from the function `testImportInputs` returns.
 // The one walker: device-test cache keys and `test:subset --base` read the same closure.
 export const closureFiles = (importInputs, file) => importInputs([file]).map((p) => p.replace('{workspaceRoot}/', ''));
+
+/**
+ * The reverse of the import closure over `files` (repository-relative TypeScript sources): `importersOf(file)` lists the files whose closure holds `file`
+ * (the file itself left out), transitively and through barrels, followed per name as the ownership selection does. Built on the first call, once per index.
+ * A file whose imports cannot be resolved (an asset import of a web app) has no closure here and is no importer.
+ */
+export const importersIndex = (importInputs, files) => {
+  let index;
+  return (file) => {
+    if (!index) {
+      index = new Map();
+      for (const f of files) {
+        let closure;
+        try {
+          closure = closureFiles(importInputs, f);
+        } catch {
+          continue;
+        }
+        for (const c of closure) if (c !== f) index.set(c, [...(index.get(c) ?? []), f]);
+      }
+    }
+    return index.get(file) ?? [];
+  };
+};
+
+/** `importersIndex` over the tracked TypeScript sources that are no test file (a test file imports, nothing imports it), with the importInputs given or the ownership selection's own. */
+export const trackedImporters = (workspaceRoot, importInputs = testImportInputs(workspaceRoot)) => {
+  const files = execFileSync('git', ['ls-files', '*.ts', '*.tsx'], {
+    cwd: workspaceRoot,
+    encoding: 'utf8',
+    maxBuffer: 1 << 26,
+  })
+    .split('\n')
+    .filter((f) => f && !/\.test\.[cm]?tsx?$/.test(f) && existsSync(join(workspaceRoot, f)));
+  return importersIndex(importInputs, files);
+};

@@ -53,6 +53,8 @@ pub mod modgen;
 pub mod module;
 pub mod module_summary;
 pub mod objdiff;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod objstore;
 pub mod owners;
 pub mod pack;
 pub mod peer_voice;

@@ -277,3 +277,39 @@ describe('devices that connect and leave', () => {
     expect(plan(s.saved(), connected, {})).toEqual(hidden);
   });
 });
+
+describe('Update Card Modules', () => {
+  const update = { kind: 'updateCardModules' } as const;
+  const stale = { update: ['a/pluck'], noSource: ['modules/fx/b-gone.dkm'] };
+  const running = (patch: Parameters<typeof facts>[0] = {}) => facts({ ...s.savedRunning(), stale, ...patch });
+
+  test('installs the library modules the runtime refused, in one step', () => {
+    expect(stepsOf(plan(running(), update, {}))).toEqual([
+      { kind: 'installModules', ids: ['a/pluck'], text: 'Updating card modules…' },
+    ]);
+  });
+
+  test('waits, with a reason, when nothing was refused as stale or only files with no library entry were', () => {
+    expect(explain(s.savedRunning(), update)).toMatchObject({
+      enabled: false,
+      reason: expect.stringContaining('No card module'),
+    });
+    expect(explain(running({ stale: { update: [], noSource: ['modules/fx/b-gone.dkm'] } }), update).enabled).toBe(
+      false,
+    );
+  });
+
+  test('waits while the card boots or another emulator job holds it', () => {
+    expect(explain(facts({ ...s.booting(), stale }), update).enabled).toBe(false);
+    const held = running({ holds: [{ label: 'Reloading emulator', cancellable: true, blocks: 'emulator' }] });
+    expect(explain(held, update)).toMatchObject({ enabled: false, holder: 'Reloading emulator' });
+    // a library job leaves the emulator alone
+    expect(
+      explain(running({ holds: [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }] }), update).enabled,
+    ).toBe(true);
+  });
+
+  test('applies only while the emulator is the target', () => {
+    expect(plan(running({ appTarget: { kind: 'midi', port: 'USB' } }), update, {})).toEqual(hidden);
+  });
+});

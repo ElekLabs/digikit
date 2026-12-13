@@ -55,6 +55,7 @@ export default function RunControls(props: {
   const rebuild = () => explain({ kind: 'rebuildModules' });
   const doReload = () => void props.session.submit({ kind: 'reload', cold: false });
   const doRebuild = () => void props.session.submit({ kind: 'rebuildModules' });
+  const doUpdateCard = () => void props.session.submit({ kind: 'updateCardModules' });
   const pauseLabel = () => (f.paused() ? 'Run' : 'Pause');
 
   // a boolean memo: the status object is new on every poll, and the menu rebuilds only when this flips
@@ -89,10 +90,11 @@ export default function RunControls(props: {
       {
         platform: props.platform,
         rebuild: rebuild(),
+        updateCard: explain({ kind: 'updateCardModules' }),
         loaded: props.loaded,
         canEditDefaults: !!env.defaultModules && !!props.device,
       },
-      { rebuild: doRebuild, defaults: props.onEditDefaults },
+      { rebuild: doRebuild, updateCard: doUpdateCard, defaults: props.onEditDefaults },
     );
 
   return (

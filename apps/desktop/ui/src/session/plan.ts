@@ -84,6 +84,8 @@ export type Step = { text?: string } &
     | { kind: 'reboot'; how: 'reload' | 'cold'; why: string }
     /** The controller builds the stale modules and applies them to the running session (Rebuild Modules). */
     | { kind: 'rebuild' }
+    /** The library modules `ids` are built, installed on the card and the emulator restarts once (Update Card Modules). */
+    | { kind: 'installModules'; ids: string[] }
     /** The unsaved workspace takes its firmware file as it is now (the file watcher's reload, before the boot). */
     | { kind: 'refollow' }
     | { kind: 'preserve' }
@@ -182,7 +184,14 @@ export const isBoot = (step: Step) => step.kind === 'boot' || step.kind === 'reb
 export type Scope = 'workspace' | 'emulator';
 
 /** The steps of the emulator's scope. */
-const EMULATOR_STEPS: ReadonlySet<Step['kind']> = new Set(['boot', 'reboot', 'rebuild', 'refollow', 'preserve']);
+const EMULATOR_STEPS: ReadonlySet<Step['kind']> = new Set([
+  'boot',
+  'reboot',
+  'rebuild',
+  'installModules',
+  'refollow',
+  'preserve',
+]);
 /** The steps that take the job of their neighbour: they touch nothing that needs a job of its own. */
 const NEUTRAL_STEPS: ReadonlySet<Step['kind']> = new Set([
   'clearNotice',

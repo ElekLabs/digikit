@@ -1,6 +1,15 @@
 import { RuntimeEvents, traceBind, type WaitRecord } from '@digi/dk-session';
 import { expect } from 'vitest';
-import { emulatorClock, emulatorRead, deviceKeys, MS, readViewStack, viewStackFacts, type Device } from '../index.ts';
+import {
+  emulatorClock,
+  emulatorRead,
+  deviceKeys,
+  MS,
+  readViewStack,
+  viewStackFacts,
+  type Device,
+  type StackView,
+} from '../index.ts';
 import { Input } from '@digi/target';
 import { Ui } from './ui.ts';
 import type { PatchedSession, TestRuntime } from './test-runtime.ts';
@@ -11,8 +20,8 @@ const recordWait = (r: WaitRecord): void => {
   recordPhase(`wait.${r.kind}`, r.wallMs, { what: r.what, clockMs: r.clockMs, ok: r.ok });
 };
 
-/** A patched session with the clock, `listen` and `ui` added (also for one built by hand). */
-export function withWaitApi(ps: PatchedSession): TestRuntime {
+/** A patched session with the clock, `listen` and `ui` added (also for one built by hand). `readStack`: the view stack reader of a host test whose fake daemon has no guest memory for it (by default the firmware's stack is read from guest memory). */
+export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackView[]>): TestRuntime {
   const { session, dk } = ps;
   const clock = emulatorClock(session);
   let current: RuntimeEvents | undefined;
@@ -43,7 +52,7 @@ export function withWaitApi(ps: PatchedSession): TestRuntime {
       () => current,
       recordWait,
       session,
-      views,
+      readStack ?? views,
     ),
   };
 }

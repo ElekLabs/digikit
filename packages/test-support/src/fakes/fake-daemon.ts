@@ -41,6 +41,8 @@ export class FakeDaemon {
   readonly errors = new Map<string, { code: number; message: string; data?: unknown }>();
   /** Methods that get no answer at all (a daemon that is busy or stopped). */
   readonly silent = new Set<string>();
+  /** What the guest does on a request, by method name: runs after the request is recorded and before it is answered (a knob that moves on `input.turn`). */
+  readonly on = new Map<string, (params: Record<string, any>) => void>();
   #server: net.Server;
   #sockets = new Set<net.Socket>();
 
@@ -124,6 +126,7 @@ export class FakeDaemon {
     if (this.silent.has(method)) return;
     const failure = this.errors.get(method);
     if (failure) return send({ error: failure });
+    this.on.get(method)?.(params);
     switch (method) {
       case 'hello':
         return send({ result: { schema_version: 1 } });
@@ -139,6 +142,9 @@ export class FakeDaemon {
         return send({ result: { release_at: (this.elapsed + Number(params.hold)) / INSNS_PER_MS } });
       case 'mem.cf.peek':
         return send({ result: { value: this.words.get(Number(params.addr)) ?? null } });
+      case 'mem.cf.poke':
+        this.words.set(Number(params.addr), Number(params.value) >>> 0);
+        return send({ result: {} });
       case 'midi.usb.in':
         this.device.send(bytesOfHex(String(params.bytes)));
         return send({ result: {} });

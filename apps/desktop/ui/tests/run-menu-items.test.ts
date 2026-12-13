@@ -50,12 +50,12 @@ test('the reload menu lists the boot options, the pending note only when pending
 });
 
 test('the modules menu leaves out ON CARD when nothing is loaded', () => {
-  const base = { platform: 'macos' as const, rebuild: enabled, canEditDefaults: true };
-  const none = modulesMenuItems({ ...base, loaded: [] }, { rebuild: noop, defaults: noop });
+  const base = { platform: 'macos' as const, rebuild: enabled, updateCard: enabled, canEditDefaults: true };
+  const none = modulesMenuItems({ ...base, loaded: [] }, { rebuild: noop, updateCard: noop, defaults: noop });
   expect(none.some((i) => i.kind === 'header')).toBe(false);
   const some = modulesMenuItems(
     { ...base, loaded: [{ name: 'osc', types: [1], effects: [] }] },
-    { rebuild: noop, defaults: noop },
+    { rebuild: noop, updateCard: noop, defaults: noop },
   );
   expect(some).toContainEqual({ kind: 'info', label: 'osc', detail: 'machine' });
   expect(moduleKind({ types: [], effects: [] })).toBe('module');
@@ -70,8 +70,8 @@ test('Reload, Cold Boot and Rebuild are grey with the planner reason when it ref
   });
   expect(items.find((i) => i.kind === 'action' && i.id === 'cold-boot')).toMatchObject({ disabled: true });
   const rebuild = modulesMenuItems(
-    { platform: 'macos', rebuild: grey, loaded: [], canEditDefaults: true },
-    { rebuild: noop, defaults: noop },
+    { platform: 'macos', rebuild: grey, updateCard: grey, loaded: [], canEditDefaults: true },
+    { rebuild: noop, updateCard: noop, defaults: noop },
   );
   expect(rebuild.find((i) => i.kind === 'action' && i.id === 'rebuild-modules')).toMatchObject({ disabled: true });
 });
