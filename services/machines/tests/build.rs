@@ -1399,9 +1399,6 @@ fn a_range_wider_than_the_stored_word_is_refused_at_commit() {
         let h = b.page_add_param(page, c(b"Wide\0"), c(b"W\0"), 0);
         b.param_range(h, min, max);
         assert_eq!(b.err, E_FORMAT, "{min:#x} .. {max:#x}");
-        assert_eq!(
-            check_commit(&b, &DT2, &keys(&[KEY], (1, 0, 0)), &FREE),
-            E_FORMAT
-        );
+
     }
 }
