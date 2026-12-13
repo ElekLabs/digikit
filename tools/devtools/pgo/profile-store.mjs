@@ -50,7 +50,11 @@ export class ProfileStore {
       const path = join(dir, 'by-key', name);
       const record = this.#files.readJson(path);
       if (!record?.profdata || !this.#files.isFile(this.profilePath(device, record))) continue;
-      candidates.push({ record, trainedAt: typeof record.trained_at === 'number' ? record.trained_at : 0, fileTime: this.#fileTime(path) });
+      candidates.push({
+        record,
+        trainedAt: typeof record.trained_at === 'number' ? record.trained_at : 0,
+        fileTime: this.#fileTime(path),
+      });
     }
     return pickNewest(manifest, candidates);
   }

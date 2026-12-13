@@ -23,7 +23,12 @@ const make = ({ rustc = 'rustc 1', reset = false, lock = 'L', sources = 'S', cor
     workloads: { dt2: [['s.json', ['x', 'y']]] },
     resetFixture: () => reset,
     desktopDir: 'apps/d',
-    cores: { select: (device, given) => ({ gen: given.gen ?? cores.dn2, gen2: device === 'both' ? (given.gen2 ?? cores.dt2) : undefined }) },
+    cores: {
+      select: (device, given) => ({
+        gen: given.gen ?? cores.dn2,
+        gen2: device === 'both' ? (given.gen2 ?? cores.dt2) : undefined,
+      }),
+    },
   });
 
 const keyFor = (key, device = 'dn2', cores) => key.compute(device, cores).key;

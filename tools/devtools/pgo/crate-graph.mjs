@@ -31,11 +31,20 @@ export const graphOfMetadata = (doc, root) => {
     for (const dep of nodes.get(current).deps) if (dep.dep_kinds.some((k) => k.kind !== 'dev')) todo.push(dep.pkg);
   }
   const dirs = new Set(LIBRARY_CRATES);
-  for (const id of seen) if (info.get(id).source === null) dirs.add(relative(root, dirname(info.get(id).manifest_path)));
+  for (const id of seen)
+    if (info.get(id).source === null) dirs.add(relative(root, dirname(info.get(id).manifest_path)));
   const entries = [...seen]
-    .map((id) => [info.get(id).name, info.get(id).version, info.get(id).source ?? '', [...nodes.get(id).features].sort(cmp).join(',')])
+    .map((id) => [
+      info.get(id).name,
+      info.get(id).version,
+      info.get(id).source ?? '',
+      [...nodes.get(id).features].sort(cmp).join(','),
+    ])
     .sort((a, b) => a.reduce((r, v, i) => r || cmp(v, b[i]), 0));
-  return { packages: [...dirs].filter((d) => d.split('/')[0] !== 'apps').sort(cmp), locked: sha256Text(pythonJson(entries)) };
+  return {
+    packages: [...dirs].filter((d) => d.split('/')[0] !== 'apps').sort(cmp),
+    locked: sha256Text(pythonJson(entries)),
+  };
 };
 
 export class CrateGraph {

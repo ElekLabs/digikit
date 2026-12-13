@@ -56,7 +56,9 @@ export class Pgo {
       files,
       run,
       listManifests: () =>
-        run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*Cargo.toml']).stdout.split('\0').filter(Boolean),
+        run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*Cargo.toml'])
+          .stdout.split('\0')
+          .filter(Boolean),
     });
     const digests = new TreeDigest({ files, cachePath: join(root, 'out', 'native', 'pgo', 'hash-cache.json') });
     this.keys = new ProfileKey({
@@ -66,11 +68,19 @@ export class Pgo {
       digests,
       toolchain: this.toolchain,
       workloads: files.readJson(join(root, 'tests', 'scenarios', 'pgo-train.json')),
-      resetFixture: () => files.readJson(join(root, 'out', 'fixtures', 'runtime', 'dn2-reset', 'provenance.json'))?.state === 'reset',
+      resetFixture: () =>
+        files.readJson(join(root, 'out', 'fixtures', 'runtime', 'dn2-reset', 'provenance.json'))?.state === 'reset',
       desktopDir: dirname(DESKTOP_MANIFEST),
       cores: this.cores,
     });
-    this.resolver = new ProfileResolver({ store: this.store, keys: this.keys, cores: this.cores, toolchain: this.toolchain, files, env });
+    this.resolver = new ProfileResolver({
+      store: this.store,
+      keys: this.keys,
+      cores: this.cores,
+      toolchain: this.toolchain,
+      files,
+      env,
+    });
   }
 
   #storeRoot(run) {

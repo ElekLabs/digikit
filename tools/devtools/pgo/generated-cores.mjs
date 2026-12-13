@@ -34,7 +34,9 @@ export class GeneratedCores {
   /** @returns {string | undefined} the core registered for a packed DSP image (by the image's sha256), if its directory exists */
   registered(image) {
     try {
-      const found = this.#files.readJson(join(this.#root, 'out', 'native', 'gen-index.json'))?.[this.#files.sha256(image)];
+      const found = this.#files.readJson(join(this.#root, 'out', 'native', 'gen-index.json'))?.[
+        this.#files.sha256(image)
+      ];
       return found && this.#files.isDir(found) ? found : undefined;
     } catch {
       return undefined;
@@ -53,10 +55,17 @@ export class GeneratedCores {
 
   /** @returns {[string, string]} the DN2 and DT2 cores of `both` @throws {MissingCore} when one is missing */
   both() {
-    const gen1 = this.#env.SHARC_GEN_DIR_DN2 || this.#env.SHARC_GEN_DIR || this.registered(this.#imageOf('dn2')) || this.#defaultDir;
+    const gen1 =
+      this.#env.SHARC_GEN_DIR_DN2 ||
+      this.#env.SHARC_GEN_DIR ||
+      this.registered(this.#imageOf('dn2')) ||
+      this.#defaultDir;
     const gen2 = this.#dt2();
     if (!gen2) throw new MissingCore(NO_DT2_CORE);
-    for (const [name, gen] of [['DN2', gen1], ['DT2', gen2]])
+    for (const [name, gen] of [
+      ['DN2', gen1],
+      ['DT2', gen2],
+    ])
       if (!this.#files.isDir(gen)) throw new MissingCore(`generated ${name} core not found: ${gen}`);
     return [gen1, gen2];
   }

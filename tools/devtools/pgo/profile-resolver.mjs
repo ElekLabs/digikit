@@ -22,7 +22,8 @@ export const missingMessage = (detail, device) =>
 export const staleNotice = (detail, device) =>
   `WARNING: native PGO: the ${device} profile is stale (${detail}); using the newest stored profile (slightly less tuned). Retrain with ${RETRAIN}`;
 
-export const skippedNotice = (detail) => `WARNING: native PGO: skipped (${detail}); building without PGO (about 30% slower DSP)`;
+export const skippedNotice = (detail) =>
+  `WARNING: native PGO: skipped (${detail}); building without PGO (about 30% slower DSP)`;
 
 /** @typedef {{ status: 'ok' | 'stale' | 'missing', detail: string, profile?: string, desktopChanged?: boolean }} Found */
 /** @typedef {{ state: string, detail: string, profile: string, warning: string, error: string, info: string }} Decision */
@@ -42,14 +43,20 @@ export const decide = (device, facts) => {
   if (!facts.host) return out('off', { detail: 'no PGO on this host (macOS arm64 only)' });
   if (!facts.pgo) return out('off', { detail: `no PGO for target ${device}` });
   if (!facts.explicitCore) {
-    if (facts.rustflags) return out('skipped', { detail: 'RUSTFLAGS is set', warning: skippedNotice('RUSTFLAGS is set') });
+    if (facts.rustflags)
+      return out('skipped', { detail: 'RUSTFLAGS is set', warning: skippedNotice('RUSTFLAGS is set') });
     if (facts.core) return out('no-core', { detail: facts.core, error: facts.core });
   }
   const found = facts.found();
-  if (found.status === 'missing' || !found.profile) return out('missing', { detail: found.detail, error: missingMessage(found.detail, device) });
+  if (found.status === 'missing' || !found.profile)
+    return out('missing', { detail: found.detail, error: missingMessage(found.detail, device) });
   if (found.status === 'ok') {
     const label = device === 'dn2' ? '' : `${device.toUpperCase()} `;
-    return out('ok', { detail: found.detail, profile: found.profile, info: `native PGO: using ${label}profile ${basename(found.profile)}` });
+    return out('ok', {
+      detail: found.detail,
+      profile: found.profile,
+      info: `native PGO: using ${label}profile ${basename(found.profile)}`,
+    });
   }
   return out('stale', { detail: found.detail, profile: found.profile, warning: staleNotice(found.detail, device) });
 };
@@ -101,7 +108,12 @@ export class ProfileResolver {
     const exact = this.#store.findByKey(device, key);
     const exactProfile = exact?.profdata && this.#store.profilePath(device, exact);
     if (exactProfile && this.#files.isFile(exactProfile))
-      return { status: 'ok', detail: exactProfile, profile: exactProfile, desktopChanged: exact.desktop_sha256 !== desktop };
+      return {
+        status: 'ok',
+        detail: exactProfile,
+        profile: exactProfile,
+        desktopChanged: exact.desktop_sha256 !== desktop,
+      };
     const changed = changedComponents(components, record.components);
     if (changed.length) return { status: 'stale', detail: `changed: ${changed.join(', ')}`, profile };
     return { status: 'ok', detail: profile, profile, desktopChanged: record.desktop_sha256 !== desktop };

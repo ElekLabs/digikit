@@ -40,7 +40,8 @@ const parse = (args) => {
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}\n${pgoUsage}`);
     else words.push(a);
   }
-  if (opts.format && !['json', 'text', 'flags'].includes(opts.format)) throw new Error('--format is json, text or flags');
+  if (opts.format && !['json', 'text', 'flags'].includes(opts.format))
+    throw new Error('--format is json, text or flags');
   return { opts, words };
 };
 
@@ -76,7 +77,14 @@ export const pgoMain = (args, { env = process.env, out = console } = {}) => {
     const found = devices(opts).map((device) => [device, resolver.check(device, cores(opts))]);
     if (json) {
       const [, first] = found[0];
-      out.log(JSON.stringify({ status: first.status, detail: first.detail, profile: first.profile ?? null, desktopChanged: Boolean(first.desktopChanged) }));
+      out.log(
+        JSON.stringify({
+          status: first.status,
+          detail: first.detail,
+          profile: first.profile ?? null,
+          desktopChanged: Boolean(first.desktopChanged),
+        }),
+      );
     } else for (const [device, f] of found) out.log(found.length > 1 ? `${device}: ${describe(f)}` : describe(f));
     return found.every(([, f]) => f.status === 'ok') ? 0 : 1;
   }
@@ -94,7 +102,11 @@ export const pgoMain = (args, { env = process.env, out = console } = {}) => {
       };
     });
     if (json) out.log(JSON.stringify(rows, null, 2));
-    else for (const r of rows) out.log(`${r.device}: ${r.state}${r.detail ? ` ${r.detail}` : ''}${r.trained_at ? ` (trained ${new Date(r.trained_at * 1000).toISOString()})` : ''}`);
+    else
+      for (const r of rows)
+        out.log(
+          `${r.device}: ${r.state}${r.detail ? ` ${r.detail}` : ''}${r.trained_at ? ` (trained ${new Date(r.trained_at * 1000).toISOString()})` : ''}`,
+        );
     return 0;
   }
   if (sub === 'resolve') {
@@ -103,7 +115,9 @@ export const pgoMain = (args, { env = process.env, out = console } = {}) => {
     else {
       if (decision.warning) out.error(decision.warning);
       if (decision.error) out.error(decision.error);
-      out.log(opts.format === 'flags' ? decision.flags : `${decision.state}${decision.detail ? ` ${decision.detail}` : ''}`);
+      out.log(
+        opts.format === 'flags' ? decision.flags : `${decision.state}${decision.detail ? ` ${decision.detail}` : ''}`,
+      );
     }
     return decision.error ? 1 : 0;
   }
@@ -121,7 +135,9 @@ export const pgoMain = (args, { env = process.env, out = console } = {}) => {
   if (sub === 'link-current') {
     const device = target(opts);
     const linked = store.linkCurrent(device, resolver.usableProfile(device));
-    out.log(linked ? `native PGO ${device}: ${linked.link} -> ${linked.target}` : `native PGO off for ${device}: no profile`);
+    out.log(
+      linked ? `native PGO ${device}: ${linked.link} -> ${linked.target}` : `native PGO off for ${device}: no profile`,
+    );
     return 0;
   }
   throw new Error(`usage: ${pgoUsage}`);

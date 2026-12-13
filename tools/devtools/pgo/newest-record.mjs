@@ -10,7 +10,8 @@
 export const pickNewest = (manifest, candidates) => {
   let newest;
   for (const c of candidates) {
-    if (!newest || c.trainedAt > newest.trainedAt || (c.trainedAt === newest.trainedAt && c.fileTime > newest.fileTime)) newest = c;
+    if (!newest || c.trainedAt > newest.trainedAt || (c.trainedAt === newest.trainedAt && c.fileTime > newest.fileTime))
+      newest = c;
   }
   if (!manifest) return newest?.record;
   return newest && newest.trainedAt > manifest.time ? newest.record : manifest.record;

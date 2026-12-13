@@ -16,7 +16,15 @@ export class Toolchain {
    * @param {{ name: string, triple: string, files: import('./node-files.mjs').NodeFiles, env?: Record<string, string | undefined>,
    *   spawn?: typeof spawnSync, platform?: string, arch?: string }} options  `name`: the rustup toolchain (mise.toml), `triple`: the host triple of the PGO builds
    */
-  constructor({ name, triple, files, env = process.env, spawn = spawnSync, platform = process.platform, arch = process.arch }) {
+  constructor({
+    name,
+    triple,
+    files,
+    env = process.env,
+    spawn = spawnSync,
+    platform = process.platform,
+    arch = process.arch,
+  }) {
     this.#name = name;
     this.#triple = triple;
     this.#files = files;

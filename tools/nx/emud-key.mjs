@@ -582,10 +582,17 @@ export const daemonSpec = (device, { pgo = new Pgo(), env = process.env, root = 
     ? useFlags(`<profdata sha256 ${sha256File(profdata)}>`, { realpath: (p) => p, standIn: true })
     : 'plain';
   // The developer guide is also excluded from the Nx daemon and gate inputs.
-  return { drop: ['packages/emulator/README.md'], files, profdata, rustc: run(['rustup', 'run', TOOLCHAIN, 'rustc', '-vV'], root), flags };
+  return {
+    drop: ['packages/emulator/README.md'],
+    files,
+    profdata,
+    rustc: run(['rustup', 'run', TOOLCHAIN, 'rustc', '-vV'], root),
+    flags,
+  };
 };
 
-const readSpec = (args) => (flag(args, 'device') ? daemonSpec(flag(args, 'device')) : JSON.parse(readFileSync(0, 'utf8')));
+const readSpec = (args) =>
+  flag(args, 'device') ? daemonSpec(flag(args, 'device')) : JSON.parse(readFileSync(0, 'utf8'));
 const flag = (args, name) => {
   const at = args.indexOf(`--${name}`);
   return at < 0 ? undefined : args[at + 1];

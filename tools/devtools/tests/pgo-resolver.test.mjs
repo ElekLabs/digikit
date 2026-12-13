@@ -19,7 +19,10 @@ describe('decide: the one policy for a build', () => {
   });
 
   it('uses the newest profile of a drifted key with one warning that names the change and the retrain command', () => {
-    const d = decide('dt2', facts({ found: () => ({ status: 'stale', detail: 'changed: sources', profile: '/s/old.profdata' }) }));
+    const d = decide(
+      'dt2',
+      facts({ found: () => ({ status: 'stale', detail: 'changed: sources', profile: '/s/old.profdata' }) }),
+    );
     expect(d.state).toBe('stale');
     expect(d.profile).toBe('/s/old.profdata');
     expect(d.warning).toContain('changed: sources');
