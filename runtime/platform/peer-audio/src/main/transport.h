@@ -7,6 +7,9 @@ enum {
     PEER_AUDIO_INFO_MAGIC = 0x444b5054, /* DKPT */
     PEER_AUDIO_INFO_VERSION = 4,
     PEER_AUDIO_PENDING = 1,
+    /* poll: the peer restarted while the command was outstanding (the version word stopped being the wire version). The command is gone; the owner submits it again once the
+     * peer is back (submit answers DK_E_BUSY until then). */
+    PEER_AUDIO_RESTARTED = 2,
 };
 
 typedef struct PeerAudioRequest {

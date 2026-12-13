@@ -53,6 +53,8 @@ static void put16(uint8_t *p, uint16_t v)
     p[1] = v;
 }
 
+enum { PH_RETIRE_OLD = 0, PH_WRITE, PH_INSTALL };
+
 /* One mailbox command of the call in progress: submit it, then poll its ticket on later calls.
  * DK_OK: the peer acknowledged it. DK_VH_LOADING: not yet (or the mailbox is another client's).
  * Anything else is the refusal; the call is over. */
@@ -64,6 +66,14 @@ static int32_t exchange(VoiceHostState *h, const PeerAudioRequest *request, cons
         if (status == PEER_AUDIO_PENDING)
             return DK_VH_LOADING;
         h->have_ticket = 0;
+        if (status == PEER_AUDIO_RESTARTED) {
+            /* The peer restarted and holds nothing of this call: the words staged so far are gone. The call starts its commands again once the peer is back. */
+            if (h->op == VH_OP_INSTALL) {
+                h->sent = 0;
+                h->phase = h->words ? PH_WRITE : PH_INSTALL;
+            }
+            return DK_VH_LOADING;
+        }
         if (status == DK_OK)
             return DK_OK;
         /* The peer says IN_USE for an installed type; every other refusal is a bad command. */
@@ -116,8 +126,6 @@ static uint32_t slot_of(const VoiceHostState *h, uint32_t kit)
             return t;
     return 0;
 }
-
-enum { PH_RETIRE_OLD = 0, PH_WRITE, PH_INSTALL };
 
 /* The install in progress, from the step it is at. */
 static int32_t install_steps(VoiceHostState *h)

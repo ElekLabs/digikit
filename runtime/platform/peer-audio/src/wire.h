@@ -5,6 +5,10 @@
 #include "../build/gen/layout.h"
 
 enum {
+    /* The version word is 'DPA' in its high three bytes and the wire version in the low byte. Any other word (0, the stock firmware's 0xBEEF fill of the shared window, a RAM-test
+     * pattern) is a peer that has not started this protocol yet, not an incompatible one. */
+    PEER_AUDIO_MAGIC = 0x44504100,
+    PEER_AUDIO_MAGIC_MASK = 0xffffff00,
     PEER_AUDIO_V7 = 0x44504107,
     PEER_AUDIO_CHUNK_FRAMES = 224,
     PEER_AUDIO_BLOCK_FRAMES = 32,

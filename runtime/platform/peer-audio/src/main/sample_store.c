@@ -54,7 +54,8 @@ static int32_t wait_for(SampleStoreEntry *e, uint32_t op, uint32_t arg,
                 return DK_SS_LOADING;
             e->have_ticket = 0;
             e->op = SS_OP_NONE;
-            return status;
+            /* The peer restarted: the caller's repeat submits the command again. */
+            return status == PEER_AUDIO_RESTARTED ? DK_SS_LOADING : status;
         }
         peer_audio_info.abandon(e->ticket);
         e->have_ticket = 0;

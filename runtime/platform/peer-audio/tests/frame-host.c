@@ -1017,6 +1017,54 @@ static void test_transport(void)
     assert(peer->poll(ticket) == DK_E_FORMAT);
 }
 
+/* The version word of a window the peer has not started yet is "not started" (the caller tries again); only another version of this protocol is incompatible. */
+static void test_a_window_that_is_not_ours_yet_is_busy_not_incompatible(void)
+{
+    const PeerAudioInfo *peer = &peer_audio_info;
+    PeerAudioRequest count = {.command = PEER_AUDIO_VOICE_COUNT};
+    uint32_t ticket = 0;
+    const uint32_t not_ours[] = {0,           0xBEEFBEEFu, 0xAAAAAAAAu,
+                                 0x55555555u, 0x44504000u, 0x45504107u};
+    for (size_t i = 0; i < sizeof(not_ours) / sizeof(not_ours[0]); ++i) {
+        memset(&wire, 0, sizeof(wire));
+        wire.version = not_ours[i];
+        assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_BUSY);
+    }
+    const uint32_t other_versions[] = {PEER_AUDIO_V7 - 1, PEER_AUDIO_V7 + 1, PEER_AUDIO_MAGIC};
+    for (size_t i = 0; i < sizeof(other_versions) / sizeof(other_versions[0]); ++i) {
+        memset(&wire, 0, sizeof(wire));
+        wire.version = other_versions[i];
+        assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_CONTRACT);
+    }
+    memset(&wire, 0, sizeof(wire));
+    memset(&state, 0, sizeof(state));
+    frame();
+    assert(peer->submit(&count, NULL, 0, &ticket) == 0);
+    frame();
+    assert(peer->poll(ticket) == PEER_AUDIO_OK);
+}
+
+/* The peer restarts with a request outstanding: the poll says so (the owner submits again), the window is busy until the peer is back, and the next command goes through. */
+static void test_a_request_outstanding_across_a_peer_restart_is_retryable(void)
+{
+    const PeerAudioInfo *peer = &peer_audio_info;
+    PeerAudioRequest count = {.command = PEER_AUDIO_VOICE_COUNT};
+    uint32_t ticket = 0;
+    memset(&wire, 0, sizeof(wire));
+    memset(&state, 0, sizeof(state));
+    frame();
+    assert(peer->submit(&count, NULL, 0, &ticket) == 0);
+    wire.version = 0xBEEFBEEFu; /* the peer restarts; the stock firmware fills the window */
+    assert(peer->poll(ticket) == PEER_AUDIO_RESTARTED);
+    assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_BUSY);
+    memset(&wire, 0, sizeof(wire));
+    memset(&state, 0, sizeof(state));
+    frame(); /* the peer is back and writes the version */
+    assert(peer->submit(&count, NULL, 0, &ticket) == 0);
+    frame();
+    assert(peer->poll(ticket) == PEER_AUDIO_OK);
+}
+
 static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
 {
     const PeerAudioInfo *peer = &peer_audio_info;
@@ -1539,6 +1587,8 @@ int main(void)
     test_an_unbound_run_time_type_plays_silence();
     test_only_a_run_time_kit_mutes_after_a_retire();
     test_transport();
+    test_a_window_that_is_not_ours_yet_is_busy_not_incompatible();
+    test_a_request_outstanding_across_a_peer_restart_is_retryable();
     test_abandoned_reply_does_not_wedge_the_mailbox();
     test_an_unpolled_answer_does_not_hold_the_mailbox();
     test_pool_lifecycle();

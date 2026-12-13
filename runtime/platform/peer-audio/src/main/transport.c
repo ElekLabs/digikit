@@ -23,8 +23,11 @@ static uint32_t reply_token;
 static int32_t check_version(volatile PeerAudioWire *wire)
 {
     uint32_t version = wire->version;
-    /* No frames yet is not an incompatible peer. Leave the request queued. */
-    return version == PEER_AUDIO_V7 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
+    if (version == PEER_AUDIO_V7)
+        return 0;
+    /* Only another version of this protocol is incompatible. A window that is not ours yet (0, the stock fill, a test pattern, or the peer restarting) is not started: the
+     * caller tries again. */
+    return (version & PEER_AUDIO_MAGIC_MASK) == PEER_AUDIO_MAGIC ? DK_E_CONTRACT : DK_E_BUSY;
 }
 
 /* The status a poll gives for the result word the peer answered. */
@@ -119,7 +122,7 @@ static int32_t poll(uint32_t ticket)
         return DK_E_NOT_FOUND;
     if (wire->version != PEER_AUDIO_V7) {
         outstanding = 0;
-        return DK_E_LOST;
+        return PEER_AUDIO_RESTARTED;
     }
     if (wire->response != ticket)
         return PEER_AUDIO_PENDING;
