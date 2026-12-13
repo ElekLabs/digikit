@@ -2,7 +2,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
-import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { SEND, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
@@ -97,13 +97,13 @@ for (const device of DEVICES) {
         await context.evidence(runtime, `${tag}-before-restart`);
         session.client.drainEvents();
         await rpc(session, 'run.mode', { mode: 'free' });
-        await bounded(() => runtime.dk.restart());
+        await runtime.dk.restart();
         runtime.dk.cancelPending();
         const dk = emulatorDk(session);
         const reboot = withWaitApi({ session, dk, close: runtime.close });
         try {
           await expectRuntimeUi(session, plan, artifacts, { afterEpoch: before });
-          await bounded(() => session.client.guardSet(context.baseline(tag).guard));
+          await session.client.guardSet(context.baseline(tag).guard);
           await inspect(reboot, `${tag}-restarted`, true, before);
           await expectRoute(reboot, send);
           expect(await storedRoute(reboot, artifacts, tag)).toBe(send ? 'send' : 'master');

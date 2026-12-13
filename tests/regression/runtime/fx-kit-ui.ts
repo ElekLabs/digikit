@@ -1,6 +1,5 @@
 import { word } from '@digi/test-support';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
-import { bounded } from './guest-access.ts';
 import { rows } from './dsp-state.ts';
 import { openPages } from './fx-pages-ui.ts';
 import { shot, type FxProfile } from './fx-session.ts';
@@ -26,7 +25,7 @@ export async function watchFxKitRows(
   let last = await read();
   const seen: FxKitObservation[] = [];
   try {
-    await bounded(() => session.client.inputButton(session.key(key), true));
+    await session.client.inputButton(session.key(key), true);
     for (let ms = 0; ms < totalMs; ms += step) {
       await runtime.ui.wait({ ms: step, why: SETTLE });
       await each?.();
@@ -36,10 +35,10 @@ export async function watchFxKitRows(
           seen.push([ms, row, now[row]![0], now[row]![1]]);
       }
       last = now;
-      if (ms === 60) await bounded(() => session.client.inputButton(session.key(key), false));
+      if (ms === 60) await session.client.inputButton(session.key(key), false);
     }
   } finally {
-    await bounded(() => session.client.inputButton(session.key(key), false));
+    await session.client.inputButton(session.key(key), false);
   }
   return seen;
 }

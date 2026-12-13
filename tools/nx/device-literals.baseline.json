@@ -893,7 +893,7 @@
   "tests/regression/host/remote-helpers.test.ts": 13,
   "tests/regression/host/reusable-runtime.test.ts": 2,
   "tests/regression/host/run-claim.test.ts": 13,
-  "tests/regression/host/runtime.test.ts": 23,
+  "tests/regression/host/runtime.test.ts": 22,
   "tests/regression/host/service-files.test.ts": 14,
   "tests/regression/host/timing.test.ts": 4,
   "tests/regression/host/transfer-cli.test.ts": 4,

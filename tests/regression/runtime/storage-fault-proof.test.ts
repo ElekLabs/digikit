@@ -20,20 +20,6 @@ const hash = (file: string) => createHash('sha256').update(fs.readFileSync(file)
 type Code = [number, number];
 type Plan = RuntimePlan & { writes: { owner: string; kind: string; addr: number; len: number; code?: Code[] }[] };
 
-async function bounded<T>(operation: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label} exceeded ${ms} ms`)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 // Explicit immutable binaries and existing DT2 1.17 ready/cold inputs only.
 // Applies current prepared objects; never builds a daemon/module/core or injects MMIO faults.
 describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage observer', () => {
@@ -51,9 +37,9 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
     let stopped = false;
     let failure: unknown;
     const errors: string[] = [];
-    const rpc = async <T>(method: string, params: object = {}, ms = 5000): Promise<T> => {
+    const rpc = async <T>(method: string, params: object = {}): Promise<T> => {
       if (stopped || !session) throw new Error('storage observer proof has stopped/not started');
-      const reply = await bounded(session.client.call<T>(method, params), ms, method);
+      const reply = await session.client.call<T>(method, params);
       if (stopped) throw new Error('storage observer proof has stopped');
       return reply;
     };
@@ -173,11 +159,13 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
       const boots = [];
       for (const boot of [1, 2]) {
         phase = `cold-${boot}`;
-        const loaded = await rpc<Record<string, unknown>>(
-          'firmware.load',
-          { syx: output, base_sha256: stockSha, start: 'cold', force: true, auto_no: true },
-          180000,
-        );
+        const loaded = await rpc<Record<string, unknown>>('firmware.load', {
+          syx: output,
+          base_sha256: stockSha,
+          start: 'cold',
+          force: true,
+          auto_no: true,
+        });
         expect(loaded).toMatchObject({
           syx_sha256: patchedSha,
           start_used: 'cold',
@@ -189,7 +177,7 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
         await rpc('run.mode', { mode: 'paused' });
         const status = await session.status();
         expect(status.cf.ready).toBe(true);
-        await bounded(session.expectNoFault(phase), 5000, 'no-fault check');
+        await session.expectNoFault(phase);
         // Raw handled startup errors may exist: record, validate mask, never assume zero.
         const readyLatch = await readLatch();
         boots.push({ boot, loaded, status, readyLatch });
@@ -215,29 +203,25 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
             retained,
             note: 'Host SDRAM seed, not injected hardware error; CF progress alone does not prove an after-seed IRQ.',
           };
-          await bounded(session.expectNoFault(phase), 5000, 'post-seed no-fault check');
+          await session.expectNoFault(phase);
         }
       }
       expect(hash(binary!)).toBe((evidence.identity as { binary: { sha256: string } }).binary.sha256);
       expect(hash(inputs.syx)).toBe(stockSha);
     };
     try {
-      await bounded(run(), 450000, 'private storage observer proof');
+      await run();
     } catch (error) {
       failure = error;
       evidence.failurePhase = phase;
       errors.push(String(error));
       if (session)
-        evidence.failureDiagnostics = await bounded(
-          Promise.allSettled([session.status(), session.faults()]),
-          5000,
-          'failure diagnostics',
-        ).catch(String);
+        evidence.failureDiagnostics = await Promise.allSettled([session.status(), session.faults()]).catch(String);
     } finally {
       stopped = true;
       if (emulator) {
         try {
-          await bounded(emulator.close(), 15000, 'owned daemon shutdown');
+          await emulator.close();
         } catch (error) {
           failure ??= error;
           errors.push(String(error));

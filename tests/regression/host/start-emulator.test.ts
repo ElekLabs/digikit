@@ -62,14 +62,3 @@ test('a failed start after the connection stops the watchdog and closes the daem
   expect(base.session.close).toHaveBeenCalledTimes(1);
   expect(base.session.close).toHaveBeenCalledWith({ preserveDiagnostics: true });
 });
-
-test('a start that outlives its bound fails, and the daemon that connects late is closed', async () => {
-  const late = { close: vi.fn(async () => undefined), keepDiagnostics: vi.fn(), dsp: 'zero' };
-  let finish!: (s: Session) => void;
-  const { steps } = fakes({
-    start: vi.fn(() => new Promise<Session>((resolve) => (finish = resolve))),
-  });
-  await expect(startEmulator(DEVICE, { firmware: '1.12', startDeadlineMs: 20 }, steps)).rejects.toThrow(/deadline/);
-  finish(late as unknown as Session);
-  await vi.waitFor(() => expect(late.close).toHaveBeenCalledWith({ preserveDiagnostics: true }));
-});

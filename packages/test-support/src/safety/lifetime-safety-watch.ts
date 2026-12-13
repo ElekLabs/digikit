@@ -1,6 +1,5 @@
 import { type Device, type Session } from '../index.ts';
 import { record } from '../rig/artifacts.ts';
-import { bounded } from '../guest/guest-access.ts';
 import { RuntimeClaims } from './runtime-claims.ts';
 import type { RuntimePlan } from '../rig/runtime-plan.ts';
 import { runtimeSafety, type SafetyPolicy } from './write-safety.ts';
@@ -78,7 +77,7 @@ export class LifetimeSafetyWatch {
 
   /** At a case end, before the session's state is discarded: the emulator of this boot and its claimed spans. */
   async endCase(session: Session, plan: RuntimePlan): Promise<void> {
-    this.rememberEmulator(await bounded(() => session.status()));
+    this.rememberEmulator(await session.status());
     await this.#claims.note(session, plan);
   }
 
