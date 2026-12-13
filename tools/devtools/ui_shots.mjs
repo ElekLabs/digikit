@@ -184,6 +184,10 @@ async function waitForAnalyzer(p, condition, description) {
 }
 
 const remoteModel = 'Digitone II';
+// The preview's sample device is the stock-slot device, which has no storage bar (the bar belongs to the digikit store):
+// the samples are ready when the library rows can be ticked.
+const samplesReady = (p) =>
+  p.until('document.querySelector(\'.transfer-page input[type=checkbox][aria-label^="Upload "]\')', 'No sample rows');
 const analyzerScenes = ['Scope', 'Spectrum'].map((mode) => ({
   name: 'analyzer-' + mode.toLowerCase(),
   q: 'page=run',
@@ -641,7 +645,7 @@ const SCENES = [
         extra
       )
         throw new Error('Map did not remain a single, independently listed source');
-      await p.eval('document.querySelector(\'button[aria-label$="coldfire.sqlite"]\').focus()');
+      await p.eval('document.querySelector(\'button[aria-label^="Remove "][aria-label$="coldfire.sqlite"]\').focus()');
       await p.key(' ', { code: 'Space', vk: 32 });
       if (!(await view()).includes('No matching symbols') || (await rows()).length !== 2)
         throw new Error('Removing the matching source changed the wrong entries or left a match');
@@ -813,7 +817,7 @@ const SCENES = [
     q: 'mode=samples',
     size: WIDE,
     steps: async (p) => {
-      await p.until("document.querySelector('.transfer-page .storage-bar')", 'No storage bar');
+      await samplesReady(p);
     },
   },
   {
@@ -821,7 +825,7 @@ const SCENES = [
     q: 'mode=samples',
     size: WIDE,
     steps: async (p) => {
-      await p.until("document.querySelector('.transfer-page .storage-bar')", 'No storage bar');
+      await samplesReady(p);
       await p.tick('^Upload (pad_warm_swell|loop_dub_chords_90)');
     },
   },
