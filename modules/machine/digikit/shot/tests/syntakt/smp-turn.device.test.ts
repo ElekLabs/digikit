@@ -5,7 +5,7 @@ import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
-import { storeSampleCard } from './store-sample-card.ts';
+import { storeSampleCard } from '../store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
@@ -92,8 +92,9 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       await pollEmulated(session, smpOf, (n) => n === 0, { emulatedMs: 4000, message: 'a turn of -1 on SMP moves it back to slot 0' });
       await turns.burst(smpEnc, 1, 1);
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'slot 1 again' });
-      // a turn with a step key held is a p-lock the stock page records: the service leaves it to the page, so the base slot stays where it was
-      const stepKey = session.key('TRIG 1');
+      // a turn with a step key held is a p-lock the stock page records: the service leaves it to the page, so the base slot stays where it was. The step key is the selected
+      // track's own TRIG key: on the Syntakt the TRIG keys also select the track, so another track's key would move the page off SHOT and prove nothing.
+      const stepKey = session.key(`TRIG ${SHOT_TRACK}`);
       await session.client.inputButton(stepKey, true);
       await turns.burst(smpEnc, 1, 1);
       await session.client.inputButton(stepKey, false);
