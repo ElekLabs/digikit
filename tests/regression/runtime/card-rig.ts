@@ -17,7 +17,7 @@ import type { CardRig, CardRigOptions } from './card-rig-api.ts';
 import type { CardSpec } from './card-spec.ts';
 import { cachedCard, cachedCardId, cardSpecKey, fileSha } from './card-cache.ts';
 import { uploadStore } from './device-data.ts';
-import { refuseFreshBoot } from '@digi/test-support/dev/kept-test.ts';
+import { refuseFreshBoot } from '@digi/test-support/dev/kept-test';
 import { rpc } from './guest-access.ts';
 import { SETTLE } from './panel-waits.ts';
 import { drainInputs } from './input-drain.ts';
