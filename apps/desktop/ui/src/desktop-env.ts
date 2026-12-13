@@ -19,11 +19,10 @@ import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { BlobStore } from '@digi/workbench-core/blob-store.ts';
 import { importedSource } from '@digi/workbench-core/library/imported-source.ts';
 import { modulesTransferLibrary } from '@digi/workbench-core/library/modules-transfer-library.ts';
-import { toolchainInputsId, wasmModuleCompilerIfAvailable } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
-import { waitingCompiler } from '@digi/workbench-core/library/wasm/waiting-compiler.ts';
+import { toolchainInputsId } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
+import type { CompilerProvider } from '@digi/workbench-core/library/module-compiler.ts';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import type { TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
-import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { MidiPortTransport } from '@digi/workbench-core/host/midi-transport.ts';
 export const PAUSED = 'The emulator is paused, so the transfer cannot run. Press Run, then try again.';
 
@@ -36,9 +35,9 @@ export async function portsOfStatus(
   return cf ? lookup(cf.device, cf.version) : undefined;
 }
 
-/** What the build of imported packages needs from the app: the worker factory of the compile worker and a store for the build cache. */
+/** What the build of imported packages needs from the app: the compiler (given the note that shows a wait) and a store for the build cache. */
 export interface ModuleBuildDeps {
-  workers: WorkerFactory<'compile'>;
+  compiler: (note: (text: string | undefined) => void) => CompilerProvider;
   blobs: BlobStore;
 }
 
@@ -108,17 +107,11 @@ export function createDesktopEnv(
     blobs: modules.blobs,
     async load(note) {
       const needs = await DkNeeds.create(await wasm.bytes('patchkit.wasm'));
-      // the toolchain may still be building in the background (`mise run wb`): the first build asks for the compiler, and waits for it
-      const compiler = waitingCompiler({
-        resolve: () => wasmModuleCompilerIfAvailable({ workers: modules.workers, wasm }),
-        building: () => host.firmware.assetsBuilding(),
-        note,
-      });
       return {
         dkmod: { read: (bytes) => needs.dkmod(bytes), page: (bytes) => needs.dkmodPage(bytes) },
         headers: needs,
         needsOf: (bytes) => needs.of(bytes),
-        compiler,
+        compiler: modules.compiler(note),
       };
     },
     pages: windowPageEnv,

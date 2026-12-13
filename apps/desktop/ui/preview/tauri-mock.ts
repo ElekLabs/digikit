@@ -112,6 +112,8 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       return { path: '', custom: false } as T;
     case 'imported_scan':
       return [] as T;
+    case 'assets_building':
+      return false as T;
     case 'app_edition':
       return { listsRepoModules: true } as T;
     case 'dkprof_wasm':

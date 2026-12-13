@@ -146,19 +146,9 @@ const openMenu = async (p, selector, label) => {
   );
 };
 const pickTarget = async (p, label) => {
-  // the title bar's Target menu: a device is a row of the menu. The preview's workspace has no emulator section, so the menu offers
-  // "Set Up Emulator" instead of an Emulator row: the emulator is switched to through the preview's own control (`window.__sim`).
+  // the title bar's Target menu: the emulator and each device are rows of the menu
   const here = () =>
     p.eval(`document.querySelector('.target-trigger')?.textContent.includes(${JSON.stringify(label)})`);
-  if (label === 'Emulator') {
-    await p.until("document.querySelector('.target-trigger')", 'The title bar has no Target menu');
-    if (!(await here())) await p.eval("window.__sim.selectTarget({ kind: 'emulator' })");
-    await p.until(
-      `document.querySelector('.target-trigger')?.textContent.includes('Emulator')`,
-      'Target did not become Emulator',
-    );
-    return;
-  }
   for (let n = 0; n < 40; n++) {
     if (await here()) return;
     const clicked = await p.eval(`(() => {
@@ -358,7 +348,7 @@ const SCENES = [
   },
   {
     name: 'performance-timeline',
-    q: 'page=run&runtimeOnly&history&prof=stopped',
+    q: 'page=run&runtimeOnly&history&prof=stopped&setup',
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
@@ -507,7 +497,7 @@ const SCENES = [
   },
   {
     name: 'performance-spans',
-    q: 'page=run&runtimeOnly&history&prof=stopped',
+    q: 'page=run&runtimeOnly&history&prof=stopped&setup',
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
@@ -565,7 +555,7 @@ const SCENES = [
   },
   {
     name: 'performance-history',
-    q: 'page=run&runtimeOnly&history',
+    q: 'page=run&runtimeOnly&history&setup',
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
@@ -605,7 +595,7 @@ const SCENES = [
       await move(0.91);
       if (
         !(await p.eval(
-          "document.querySelectorAll('.performance-marker').length === 2 && /CF .*%DSP .*%/.test(document.querySelector('.performance-tooltip')?.textContent)",
+          "document.querySelectorAll('.performance-marker').length === 2 && /Main CPU .*%DSP .*%/.test(document.querySelector('.performance-tooltip')?.textContent)",
         ))
       )
         throw new Error('Hover did not show both processor readings');
@@ -676,7 +666,7 @@ const SCENES = [
         return document.querySelector('.remote-page .stage')?.getAttribute('aria-label')?.includes(${JSON.stringify(remoteModel)})
           && document.querySelector('nav [aria-current="page"]')?.textContent.trim() === 'Device'
           && document.querySelector('.dock-pick[aria-pressed="true"]')?.textContent === 'Performance'
-          && footer.includes('Preview headphones') && /CF 21%/.test(footer) && /DSP 35%/.test(footer)
+          && document.querySelector('footer .remote-audio')?.title === 'Preview headphones' && /CF 21%/.test(footer) && /DSP 35%/.test(footer)
           && !/underruns.min|× real time|DSP est/.test(footer);
       })()`);
       for (let n = 0; !(await check()); n++) {
@@ -2100,7 +2090,7 @@ const SCENES = [
   {
     // the Workspace menu with its Firmware submenu opened from the keyboard
     name: 'titlebar-workspace-menu',
-    q: 'page=emulator',
+    q: 'page=emulator&setup',
     size: WIDE,
     steps: async (p) => {
       await openMenu(p, '.workspace-trigger', 'Workspace');
@@ -2211,7 +2201,7 @@ const SCENES = [
   {
     // an emulator workspace (Change Firmware opens the unsaved one) with the Card submenu of the Workspace menu open
     name: 'workspace-card-menu',
-    q: 'page=emulator',
+    q: 'page=emulator&setup',
     size: WIDE,
     steps: async (p) => {
       await openMenu(p, '.workspace-trigger', 'Workspace');

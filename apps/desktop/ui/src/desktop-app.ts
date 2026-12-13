@@ -13,6 +13,8 @@ import { createSessionHub } from '@digi/workbench-core/transfer/session-core.ts'
 import { createEmulatorActions } from './emulator-actions';
 import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
 import { createCompileWorkers } from './workers';
+import { hostWasmSource } from './desktop-wasm';
+import { realCompiler } from './real-compiler';
 import { indexedDbBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createDesktopFirmwareEnv } from './desktop-firmware';
 import { createDock, type Dock } from './dock';
@@ -38,7 +40,7 @@ export function createDesktopApps(
   storage: KeyValue = localStorageKeyValue(),
   sessions = createSessionHub((transport, opts) => new DkSession(transport, { timeoutMs: 6000, ...opts })),
   modules: ModuleBuildDeps = {
-    workers: createCompileWorkers(),
+    compiler: realCompiler(host, hostWasmSource(host), createCompileWorkers()),
     blobs: indexedDbBlobStore('digikit-desktop', 'module-builds'),
   },
 ): DesktopApps {

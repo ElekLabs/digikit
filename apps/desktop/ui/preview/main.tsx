@@ -14,10 +14,12 @@ import { resolveEdition } from '@digi/workbench-core/edition/host-edition.ts';
 import { previewHome } from './preview-home';
 import { createTauriHost } from '../src/host/tauri-host';
 import type { WorkbenchEnvironment } from '../src/workbench-environment';
+import { memoryBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import { SAMPLE_FOLDER_KEY } from '@digi/workbench-core/transfer/samples/source.ts';
 import { createPreviewAnalyzer } from './analyzer-mock';
 import { previewFirmware } from './default-modules-mock';
+import { previewCompiler } from './module-compiler-mock';
 import { createPreviewLibrary } from './module-library';
 import { previewSessions } from './remote-mock';
 import { previewUtilizationSeed } from './emulator-mock';
@@ -61,6 +63,7 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
     await resolveEdition(host, supportsDevice),
     storage,
     previewSessions(stores, emulator.hasRuntime),
+    { blobs: memoryBlobStore(), compiler: () => previewCompiler(fixture) },
   );
   bindSimApp(apps.app);
   if (page === 'firmware') {
