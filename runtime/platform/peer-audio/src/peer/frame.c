@@ -50,15 +50,19 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
         peer_boot_step(events, PEER_STEP_FIRST_RENDER, (uint32_t)(uintptr_t)wire);
         wire->request = 0;
         wire->response = 0;
-        for (uint32_t i = 0; i < 4; ++i)
+        wire->heartbeat = 0;
+        for (uint32_t i = 0; i < 2; ++i)
             wire->reserved[i] = 0;
         wire->voice_types = 0;
         wire->voice_starts = 0;
         wire->renderer_generation = 0;
-        wire->version = PEER_AUDIO_V8;
+        /* The epoch goes in before the version word: a reader that sees the version sees the epoch of this boot (the events generation, which entry.s counts up at each boot). */
+        wire->epoch = events->generation;
+        wire->version = PEER_AUDIO_V9;
         state->ready = 1;
         peer_boot_step(events, PEER_STEP_READY, wire->version);
     }
+    wire->heartbeat = wire->heartbeat + 1; /* MAIN's PeerLink reads it as the proof of life */
     uint32_t request = wire->request;
     uint32_t response = wire->response;
     if (request != response)
