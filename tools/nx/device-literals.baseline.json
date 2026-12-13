@@ -118,6 +118,7 @@
   "modules/machine/digikit/shot/tests/shot-support.ts": 8,
   "modules/machine/digikit/shot/tests/shot-user-samples.device.test.ts": 3,
   "modules/machine/digikit/shot/tests/shot_model.py": 3,
+  "modules/machine/digikit/shot/tests/smp-turn.device.test.ts": 3,
   "modules/machine/digikit/shot/tests/test_shot_playback.py": 2,
   "modules/machine/fadedlimes/analog/NOTES.md": 4,
   "modules/machine/fadedlimes/analog/README.md": 3,

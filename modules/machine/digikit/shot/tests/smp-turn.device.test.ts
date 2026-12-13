@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { describeOn } from '@digi/regression/runtime/devices.ts';
+import { DEVICES } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
@@ -12,9 +12,9 @@ import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { pollUntil, scheduledTurns } from '@digi/test-support';
 import { area, grid } from '@digi/regression/runtime/glyph-screen.ts';
-import { afterAll, expect, test } from 'vitest';
+import { afterAll, describe, expect, test } from 'vitest';
 
-// A turn of SHOT's SMP encoder steps the sample slot on the devices that draw SHOT's own controls over the stock page (the Digitakt II and the Digitone II), as it does on the
+// A turn of SHOT's SMP encoder steps the sample slot on the devices that draw SHOT's own controls over the stock page (the devices of the default run), as it does on the
 // Syntakt (syntakt/smp-turn.device.test.ts, which reads our glyph where these read the overlay's boxes). The service owns the turn and the draw of its rows; only the firmware shows
 // that the turn reaches the sound object, so the test turns the encoder, reads SMP as the sound object stores it and checks that the slot box repaints. A turn under the selected
 // track's own TRIG key is a p-lock the stock page records: the base slot stays. Where the device has a stock TUNE knob (`[adapter.machine] tune_slot`), a turn of it moves the tune box
@@ -25,7 +25,8 @@ const debug = 'digikit/debug';
 const SHOT_TRACK = 3;
 const tap = { holdMs: 40, until: { drained: true } } as const;
 const samplePath = 'turn-fixture';
-const PAGE_KEY = { dt2: 'SRC', dn2: 'SYN' } as const;
+// the machine page's logical key; the panel of the Digitone II prints it SYN
+const PAGE_KEY = 'SRC';
 // The overlay's boxes (sdk/include/dk/page/widgets.h): the tune box at the canvas origin, the slot box 76 px right of it, both 22 x 17.
 const BOX = { w: 22, h: 17, slotDx: 76, pointX: 3, pointY: 14 } as const;
 
@@ -42,8 +43,8 @@ function tuneBox(screen: boolean[][]): { x: number; y: number } {
   return hits[0]!;
 }
 
-for (const device of ['dt2', 'dn2'] as const)
-  describeOn(device, `SHOT SMP turn on the ${device} overlay`, () => {
+for (const device of DEVICES)
+  describe(`SHOT SMP turn on the ${device} overlay`, () => {
     const profile = deviceProfile(device);
     let dir: string | undefined;
     afterAll(() => {
@@ -92,7 +93,7 @@ for (const device of ['dt2', 'dn2'] as const)
       await withViewObserver(dk, events, async (base, generation) => {
         const watch: ViewWatch = viewWatch(dk, generation);
         await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-        await landOnPage(rt, watch, PAGE_KEY[device], base);
+        await landOnPage(rt, watch, PAGE_KEY, base);
         const turns = scheduledTurns(session, rt.clock);
         const settled = (find: (screen: boolean[][]) => boolean, message: string) =>
           pollUntil(rt.clock, () => grid(session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
