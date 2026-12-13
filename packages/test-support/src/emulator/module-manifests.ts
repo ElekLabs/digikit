@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
@@ -49,28 +49,35 @@ function manifestOf(file: string): ModuleManifest | undefined {
   };
 }
 
+/** What `nx show project ID --json` prints, or the failure: Nx's own message. */
+export type ShowProject = (id: string, root: string) => { json: string } | { failed: string };
+
+const showProject: ShowProject = (id, root) => {
+  const run = spawnSync('node', ['tools/nx/nx.mjs', 'show', 'project', id, '--json'], { cwd: root, encoding: 'utf8' });
+  if (run.status === 0) return { json: run.stdout };
+  return { failed: `${run.stderr}${run.stdout}`.trim() || String(run.error ?? `exit ${run.status}`) };
+};
+
 /**
  * A module that no module root holds but Nx knows (a fixture service: `tests/fixtures/services/NAME/dks`): the project of its `pack` target names its folder. Nx is the one
- * owner of how such a module is built, so dk:dev asks it instead of widening the roots.
+ * owner of how such a module is built, so dk:dev asks it instead of widening the roots. `undefined`: Nx has no such project, or the project is no module; any other failure of
+ * Nx is an error with its message.
  */
-function viaNx(id: string, root: string): ModuleManifest | undefined {
-  let project: { root?: string; targets?: Record<string, unknown> };
-  try {
-    project = JSON.parse(
-      execFileSync('node', ['tools/nx/nx.mjs', 'show', 'project', id, '--json'], {
-        cwd: root,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }),
-    );
-  } catch {
-    return undefined;
+function viaNx(id: string, root: string, show: ShowProject): ModuleManifest | undefined {
+  const shown = show(id, root);
+  if ('failed' in shown) {
+    if (/Could not find project/.test(shown.failed)) return undefined;
+    throw new Error(`nx show project ${id} failed: ${shown.failed}`);
   }
+  const project = JSON.parse(shown.json) as { root?: string; targets?: Record<string, unknown> };
   const file = project.root ? path.join(root, project.root, 'module.toml') : '';
   if (!project.targets?.pack || !fs.existsSync(file)) return undefined;
   const found = manifestOf(file);
   return found?.id === id ? { ...found, outside: true } : undefined;
 }
+
+/** The modules that Nx named, per root: kept apart from the modules of the roots, which `moduleManifests` lists for every caller. */
+const outsideCache = new Map<string, Map<string, ModuleManifest>>();
 
 /** Every module below ROOT by id (cached per root). Two modules with one id are an error. */
 export function moduleManifests(root: string = repoRoot()): Map<string, ModuleManifest> {
@@ -95,13 +102,12 @@ export function moduleManifests(root: string = repoRoot()): Map<string, ModuleMa
   return found;
 }
 
-/** The manifest of a module id; throws on an unknown id. */
-export function readManifest(id: string, root?: string): ModuleManifest {
-  const roots = moduleManifests(root);
-  let m = roots.get(id);
+/** The manifest of a module id; throws on an unknown id. `show` is how Nx is asked for a module outside the roots. */
+export function readManifest(id: string, root: string = repoRoot(), show: ShowProject = showProject): ModuleManifest {
+  let m = moduleManifests(root).get(id) ?? outsideCache.get(root)?.get(id);
   if (!m) {
-    m = viaNx(id, root ?? repoRoot());
-    if (m) roots.set(id, m);
+    m = viaNx(id, root, show);
+    if (m) outsideCache.set(root, (outsideCache.get(root) ?? new Map()).set(id, m));
   }
   if (!m) throw new Error(`unknown module ${JSON.stringify(id)}`);
   return m;
