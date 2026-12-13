@@ -428,8 +428,26 @@ export const withoutDriver = (imports) =>
       !DRIVER_ROOTS.some((root) => p.startsWith(`{workspaceRoot}/${root}`)),
   );
 
+// The TypeScript a key holds as its type-stripped build (`device-js`, tools/nx/device-js.mjs), not as sources: every `.ts` file of the import closure
+// except a test file, which is what the run executes and stays a source. An edit that leaves the JavaScript alone (a type, a comment, formatting) moves no key.
+export const isStripped = (path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path);
+/** The output of the `device-js` task `id` of project `root`: the one file the keys hold. */
+export const stripOutput = (root, id) => `dist/device-js/${root}/${id}.js`;
+// The strip task of the files a key holds as stripped: its sources are its inputs, its one output is what the key follows.
+export const stripTarget = (files, out) => ({
+  executor: 'nx:run-commands',
+  cache: true,
+  inputs: [
+    ...files.map(workspaceFile),
+    '{workspaceRoot}/tools/nx/device-js.mjs',
+    { externalDependencies: ['typescript'] },
+  ],
+  outputs: [`{workspaceRoot}/${out}`],
+  options: { command: `node tools/nx/device-js.mjs --out ${out} ${files.join(' ')}`, cwd: '.' },
+});
+
 // The cache inputs of one device test target, and whether its key follows patchkit (`patchkitLive`).
-// `opts`: `testPaths` (workspace paths) replaces the test files of the project; `own` replaces its own files; `siblingTests` lists the other test files of the project (names relative to its root), which a project-wide set leaves out (the own test file stays in); `narrow` selects the narrow input set; `moduleId` is the project's module id (its pack is loaded when
+// `opts`: `stripOut` (a path, or a list for the parent of several files) is the build output the stripped imports are held as; `testPaths` (workspace paths) replaces the test files of the project; `own` replaces its own files; `siblingTests` lists the other test files of the project (names relative to its root), which a project-wide set leaves out (the own test file stays in); `narrow` selects the narrow input set; `moduleId` is the project's module id (its pack is loaded when
 // `uploadable`); `modules under test` are the projects a test-only project tests; `services` is the set of service leaves
 // (`serviceLeaves`): a narrow key follows the `.dks` pack of those, the `.dkm` pack of every other leaf.
 export const deviceInputs = (
@@ -482,6 +500,10 @@ export const deviceInputs = (
   // a test whose closure imports the card cache hashes the plusdrive binary and the builder sources into every card key
   const cardCache = imports.includes(CARD_CACHE_USER);
   const needsPlusdrive = cardCache && opts.narrow && !recs.some((r) => r.plusdrive);
+  // the imports the key holds: the driver packages only a full key keeps are out; the TypeScript among them is held by its stripped build
+  const held = driverless ? withoutDriver(imports) : imports;
+  const stripping = !!opts.stripOut;
+  const stripped = held.filter((p) => stripping && isStripped(p)).map((p) => p.slice('{workspaceRoot}/'.length));
   const inputs = [
     ...(cardCache ? cardBuilderSources(opts.base) : []),
     // card-cache.ts names a card by a hash of devices/*.toml and the acceptance ports (`toolIdentity`): the key holds the same files, from
@@ -567,7 +589,8 @@ export const deviceInputs = (
     ...(driverless
       ? (opts.own ?? ownFiles(root, opts.base))
       : [BUILD_SOURCES, ...builtSourceExclusions(root, opts.base)]),
-    ...(driverless ? withoutDriver(imports) : imports),
+    ...held.filter((p) => !stripping || !isStripped(p)),
+    ...outputFiles(stripping ? [].concat(opts.stripOut) : []),
     // a record that compiles at run time (`compiles`) keeps the SDK and the toolchain in every key, the narrow one included
     ...(recs.some((rec) => rec.compiles) || (!opts.narrow && (patchkitCompiles || seeds.length)) ? COMPILE_INPUTS : []),
     ...(driverless ? withoutDriver(sources) : sources),
@@ -576,5 +599,5 @@ export const deviceInputs = (
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),
   ];
-  return { inputs, patchkitLive, patchkitWasm, needsPlusdrive };
+  return { inputs, patchkitLive, patchkitWasm, needsPlusdrive, stripped };
 };

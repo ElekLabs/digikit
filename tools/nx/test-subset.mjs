@@ -28,6 +28,7 @@ import {
   reasonsOf,
 } from './explain.mjs';
 import { lazyAbi } from './abi-class.mjs';
+import { isTestCode } from './test-source.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
@@ -433,7 +434,9 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
   const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
-  const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
+  // Test code (`isTestCode`) never adds it: its own unit and contract tests and the device test files that changed prove it.
+  const product = selection.changed.some((f) => !isTestCode(f) && !f.endsWith('.md'));
+  const basicCheck = base && product && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
   // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
   const basicWhy = hubBasic
     ? selection.hubs.map((h) => ({ rule: 'basic-check', file: h.file, detail: harnessOnly ? 'hub, harness' : 'hub' }))
