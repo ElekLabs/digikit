@@ -326,22 +326,33 @@ function runtimeCardPolicy(sectors: number[], device: Device, areas: [number, nu
   };
 }
 
-/** The stores of a watch log (the file of SUMMARY) whose writer lies outside CODE; the log must hold every store the summary counted. */
+/** The log lines that are reported events: the watch counts each of them in the summary's `events`. */
+const EVENT_LINES = new Set(['w', 'r', 'card', 'dma']);
+
+/**
+ * The stores of a watch log (the file of SUMMARY) whose writer lies outside CODE. The log must hold every event the summary counted (stores and
+ * also DMA, loads and card commands, which have no `pc`); only the stores are checked for their writer.
+ */
 function strayStores(
   summary: string,
   data: Record<string, unknown>,
   code: readonly (readonly [number, number])[],
 ): number {
   const log = summary.replace(/\.summary\.json$/, '.jsonl');
-  const stores = fs
+  const lines = fs
     .readFileSync(log, 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line) as { t: string; pc: string })
-    .filter((e) => e.t === 'w');
-  if (stores.length !== data.events)
-    throw new Error(`${log}: ${stores.length} logged stores of ${String(data.events)} counted: raise WATCH_LOG_LIMIT`);
-  return stores.filter((e) => !code.some(([lo, hi]) => lo <= Number(e.pc) && Number(e.pc) < hi)).length;
+    .filter((e) => EVENT_LINES.has(e.t));
+  if (lines.length !== data.events) {
+    const cause =
+      data.logged === WATCH_LOG_LIMIT
+        ? `the log reached DIGI_WRITE_WATCH_LIMIT (${WATCH_LOG_LIMIT}): raise WATCH_LOG_LIMIT`
+        : 'the log is incomplete or inconsistent with the summary';
+    throw new Error(`${log}: ${lines.length} logged events of ${String(data.events)} counted: ${cause}`);
+  }
+  return lines.filter((e) => e.t === 'w' && !code.some(([lo, hi]) => lo <= Number(e.pc) && Number(e.pc) < hi)).length;
 }
 
 /** After the owned processes exit: every sequenced watch log needs a complete clean summary, and every overlay a clean card policy. */

@@ -3,6 +3,7 @@
 Status: draft for Em's decision, 2026-12-03 (updated 2026-12-05). Written by the workbench-lifecycle session
 (digitakt2-f3) from three read-only investigations and the test-architecture session's own issue list. A fresh
 session actions it; read this file, AGENTS.md "Checks", and docs/TESTING.md before changing anything.
+Note, deleted 2026-12-14 (chore/test-plan-finish): the rotation slice and the rotating extra runs mentioned below no longer exist; the milestone full run is the safety net.
 Updated 2026-12-05 by the test-speed session (digitakt2-e1), which actions it. Em agreed the order in section 7a.
 
 ## 1. Goal
