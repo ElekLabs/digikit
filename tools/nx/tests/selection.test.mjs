@@ -715,13 +715,13 @@ describe('smoke for a change confined to the harness', () => {
   const projects = [
     {
       name: 'gate-device-smoke',
-      targets: ['device', 'harness'],
+      targets: ['device', 'harness-device-check'],
       targetDeps: {
         device: [
           { projects: ['a'], target: 'test-device--x--d1' },
           { projects: ['a'], target: 'test-device--y--d1' },
         ],
-        harness: [{ projects: ['a'], target: 'test-device--y--d1' }],
+        'harness-device-check': [{ projects: ['a'], target: 'test-device--y--d1' }],
       },
     },
   ];

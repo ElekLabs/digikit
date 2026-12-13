@@ -100,7 +100,7 @@ export const TARGET_PATTERNS = [
 /** Targets of a gate project that are tests although the name is generic: `project:target`. */
 export const PROJECT_TARGET_LEVELS = {
   'gate-device-smoke:device': { level: 'e2e', note: 'fixed cross-service smoke set (gate-device-smoke)' },
-  'gate-device-smoke:harness': {
+  'gate-device-smoke:harness-device-check': {
     level: 'e2e',
     note: 'reduced smoke of a harness edit: 4 halves of the primary device',
   },

@@ -48,8 +48,8 @@ export const FIXED = [
 
 // The fixed cross-service smoke set of the gate (tools/gate/device-smoke, docs/TESTING.md "Device smoke set").
 export const DEVICE_SMOKE = { project: 'gate-device-smoke', target: 'device' };
-// The reduced smoke of a harness edit (the four halves of the primary device, `gate-device-smoke:harness`); the same project, so every pair of it is smoke.
-export const HARNESS_SMOKE = { project: DEVICE_SMOKE.project, target: 'harness' };
+// The reduced smoke of a harness edit (the four halves of the primary device, `gate-device-smoke:harness-device-check`); the same project, so every pair of it is smoke.
+export const HARNESS_SMOKE = { project: DEVICE_SMOKE.project, target: 'harness-device-check' };
 
 // FAN_OUT_LIMIT (device-owners.mjs): the most device test files one gate run selects before it asks for `--wide`. A shared input (a
 // toolchain pin, a build recipe) can select every device test; a run that wide is a decision, not an accident.
@@ -406,7 +406,7 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   // `affected` is the reached set (the cut of explain.mjs), the one owner of "affected" here: the fixed projects read it too.
   const fixed = gate ? [] : affectedFixed(affected);
   // A change confined to harness files (`harnessFiles` in config/gate.json) is proved by the host contract of the harness (Nx `affected` selects it
-  // by its own inputs) and the reduced smoke `gate-device-smoke:harness`: the halves that the harness itself drives (launch, USB, the SHARC path,
+  // by its own inputs) and the reduced smoke `gate-device-smoke:harness-device-check`: the halves that the harness itself drives (launch, USB, the SHARC path,
   // zero-DSP input). Every other changed file keeps the full smoke set: one that a task reads, one that an area or the ownership rules govern
   // (runtime areas, ports, patch sets: chosen by rules, not by task inputs), and one that is owned by a project; only a file no rule reads rides along.
   const harnessFiles = selection.harnessFiles ?? [];
