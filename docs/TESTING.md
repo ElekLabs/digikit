@@ -299,7 +299,7 @@ A new service or runtime mechanism adds an assembly case before its first device
 | Test | Project |
 |---|---|
 | `boot-restart` | `core/runtime-boot-tests` |
-| `missing-machine` (holds the former `live` checks) | `core/runtime-reload-tests` |
+| `reload` (holds the missing-machine and the former `live` checks) | `core/runtime-reload-tests` |
 | `providers` | `core/runtime-provider-tests` |
 | machines `machine-pcm` | `core/services/machines-voice-tests` |
 | `settings/settings-api` | `core/runtime-settings-tests` |
@@ -455,7 +455,7 @@ stock machine's sound, as after "untick and restart". The boot record then says 
 the numbers it had.
 
 Host tests: the job over a scripted system and the loader's live load and unload (`pnpm nx:pilot run core/runtime:rust-tests`), the selection index rule (`boot::pick_index`), a real packed module loaded, unloaded and loaded
-again (`core/runtime:test-assembly`), `packages/dk-session/tests/live.test.ts`, `packages/workbench-core/tests/reload-modules.test.ts`. Device tests: `runtime/core/tests/reload/missing-machine.device.test.ts`
+again (`core/runtime:test-assembly`), `packages/dk-session/tests/live.test.ts`, `packages/workbench-core/tests/reload-modules.test.ts`. Device tests: `runtime/core/tests/reload/reload.device.test.ts`
 (a code-only module loaded and unloaded outside the boot selection, `test/sine` unloaded with a note held and loaded again through `wb transfer`, silence of the absent machine, the pitch, machine type, voice row, LOADS state and capacity after the load; the host side of the index, state and file bookkeeping is the assembly test; the refusals, counters and soak of the job are unit tests and the service contract suite; a sample-pool module loaded, bound, unloaded and loaded again: `modules/machine/digikit/shot/tests/shot-pool-unload.device.test.ts`, DT2).
 
 Device tests: `runtime/core/tests/reload/reload.device.test.ts` (reload of a code-only module, of a machine with a note held, the one real refusal while the transport plays, and the pitch soak (5 cycles, 20 with `DIGIKIT_TIER=full`): two builds of `test/sine` that differ in the DSP phase increment, made by `packModuleVariant` in `tests/regression/runtime/module-variant.ts` from a temporary copy of the module directory, put on the card alternately and reloaded with a note held). `reload-fx.device.test.ts` does the same for an effect on the master route and a send effect (level, knob value reaching the DSP row, swap windows, page open, send bus: the service's counts, residue and soak are the contract suite's cases 3, 6, 7, 11, 12 and 13), `reload-menus.device.test.ts` (the real core/ui reports the menu object of `test/entry-demo`, then the reload is refused; the counting itself is unit tests in `core/runtime`). The same file (DT2) saves a project with the machine, reloads it and loads the project: the sound is the same. Host tests: `pnpm nx:pilot run core/runtime:rust-tests` (the job over a scripted system, the loader's reload steps, the placeholder rows)
@@ -587,7 +587,7 @@ A module keeps its tests in its own `tests/` folder. Content modules use `module
 - `*.test.ts`: Vitest project `module-tests` (`vitest.host/module-tests.json`) (`pnpm test:host`), found recursively under the module roots.
 - `*.device.test.ts`: device tests, registered in the owner's `project.json` (`metadata.runtimeAcceptance`, files relative to that
   project root) and run by Vitest's `runtime` project. Runtime acceptance is split by concern: `core/runtime-reload-tests` (reload, live, missing; `runtime/core/tests/reload/project.json`),
-  `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`, `core/runtime-platform-tests`,
+  `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`,
   `core/runtime-storage-tests` and `core/services/samples-tests` (each in the folder of that name), the emulator checks in
   `emulator-checkpoint-tests`, `emulator-reply-tests` and `emulator-sharc-tests` (`tests/regression/emulator/<concern>/project.json`), with CF-only service commands and settings in nested
   `core/runtime-service-tests` and `core/runtime-settings-tests` (`service-commands/project.json` and

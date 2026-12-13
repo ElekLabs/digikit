@@ -31,12 +31,14 @@ use std::vec::Vec;
 mod block_clock;
 mod inferred_needs;
 mod lfo_closure_reload;
+mod lfo_shape_capacity;
 mod lifecycle_events;
 mod live_dsp_owner;
 mod local_count;
 mod payloads;
 mod platform_tables;
 mod processor;
+mod provider_sites;
 mod relay;
 mod settings_page;
 mod workbench;
@@ -4279,6 +4281,24 @@ fn a_boot_records_a_file_with_a_wrong_hash_as_failed_with_e_sha() {
                 dev.name
             );
             assert_eq!(b.loaded, 1, "{}: only the good module", dev.name);
+            // the LOADS reply shows the same state and code for the failed module as the boot rows
+            let mut out = [0u8; dkrt_abi::state::loads_len(dkrt_sdk::SEL_V1_PATHS)];
+            crate::boot::loads_reply(&mut out);
+            let entry = |k: usize| {
+                &out[2 + k * dkrt_abi::state::LOADS_ENTRY..][..dkrt_abi::state::LOADS_ENTRY]
+            };
+            assert_eq!(
+                (entry(0)[..4].to_vec(), entry(0)[4]),
+                (0u32.to_be_bytes().to_vec(), STATE_ACTIVE),
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                (entry(1)[..4].to_vec(), entry(1)[4]),
+                ((E_SHA as u32).to_be_bytes().to_vec(), STATE_FAILED),
+                "{}",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -4355,6 +4375,19 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
                 *crate::boot::rows().results.first().unwrap(),
                 E_MISSING,
                 "{}: the user is refused too",
+                dev.name
+            );
+            // the site of the hook was never written: it holds the stock bytes the fake firmware was given
+            let (addr, stock) = stock_sites(*dev)[&hook].clone();
+            let mut live = std::vec![0u8; stock.len()];
+            l.p.read_code(addr, &mut live);
+            assert_eq!(live, stock, "{}: the site was never written", dev.name);
+            assert!(
+                !l.p.calls
+                    .borrow()
+                    .iter()
+                    .any(|c| matches!(c, PlatformCall::Write { .. } | PlatformCall::Word { .. })),
+                "{}: no site is written",
                 dev.name
             );
         }
