@@ -4,6 +4,7 @@
 //    ones known today; the check fails on a new one and on a listed one that is now used or gone (`--write` regenerates the baseline);
 //  - `--report` prints, without failing, where the derived artifact users differ from the hand-kept `users` of ports/fw (which `patchkit gen` reads as the
 //    service-membership input: `core/services/*` users), and the entries whose service membership would change.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -58,6 +59,26 @@ for (const n of unsourced.filter((x) => !known.has(x)))
   problems.push(`${n} is named by nothing or read by a file no project owns: declare a use or delete it`);
 for (const n of [...known].filter((x) => !unsourced.includes(x)))
   problems.push(`${n} is in tools/nx/port-uses.baseline.json but is used or gone (run --write)`);
+// a service module that names a firmware entry in `[object.externs]` must be in that entry's `users`: the port file lists only the names whose users include a service, so a
+// service that names another one is refused at load with E_IMPORT ("an import is unknown")
+const listed = new Map();
+for (const { text } of source.declarations) for (const [name, users] of writtenUsers(text)) listed.set(name, users);
+const manifests = execFileSync('git', ['ls-files', 'services/*/module.toml', 'services/**/module.toml'], {
+  cwd: root,
+  encoding: 'utf8',
+})
+  .split('\n')
+  .filter(Boolean);
+for (const file of manifests) {
+  const text = readFileSync(join(root, file), 'utf8');
+  const id = /^id\s*=\s*"([^"]+)"/m.exec(text)?.[1];
+  const externs = /^\[object\.externs\]\n((?:(?!\[)[^\n]*\n?)*)/m.exec(text)?.[1] ?? '';
+  for (const [, target] of externs.matchAll(/=\s*"(cf\.[^"]+)"/g))
+    if (id && !(listed.get(target) ?? []).includes(id))
+      problems.push(
+        `${file}: ${target} is an extern of ${id} but its \`users\` in ports/fw does not list it: the port file leaves the name out and the service is refused with E_IMPORT`,
+      );
+}
 for (const p of problems.slice(0, 40)) console.error(`port-users: ${p}`);
 if (problems.length) {
   console.error(

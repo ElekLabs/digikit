@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/mantra",
+  "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts", "core/services/sequencer", "dkrt-svc-sequencer"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/rested-steps-silent.device.test.ts"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
+        "dsp": "sharc",
+        "modules": ["test/sine-blip", "core/services/machines", "core/services/shortcuts", "core/services/sequencer"],
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host test/sine-blip needs; the machines service is not exercised here"
+          }
+        ]
+      }
+    ]
+  }
+}

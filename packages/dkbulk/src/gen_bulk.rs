@@ -109,3 +109,4 @@ pub const L_E_RELOAD_KEYS: i16 = -86;
 pub const L_E_RELOAD_RETAINED: i16 = -87;
 pub const L_E_MEMORY_DAMAGED: i16 = -92;
 pub const L_E_PTR_RANGE: i16 = -93;
+pub const L_E_CLAIMED: i16 = -94;

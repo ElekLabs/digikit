@@ -440,3 +440,17 @@ id = 70
 name = "SEL_LONG"
 args = ["selected", "loaded", "tail_status", "-", "-"]
 
+# Trig shaping (the sequencer service, task context): a module asked for a track that another module owns (`dk_sequencer_shape_claim` answered E_CLAIMED; error level, the source is the module that asked): the track, the
+# owner's module record + 1 and the first 12 characters of its id in three words.
+[[log.kind]]
+id = 71
+name = "SEQ_CLAIM_REFUSED"
+args = ["track", "owner", "name0", "name1", "name2"]
+
+# A step mask the owner of a track published came after the pass it was for had begun, so that pass played the mask before (warn level, the source is the owner; logged when the track's count rises, with the count since the service started):
+# the track, the count and the first 12 characters of the owner's id in three words.
+[[log.kind]]
+id = 72
+name = "SEQ_MASK_LATE"
+args = ["track", "late", "name0", "name1", "name2"]
+

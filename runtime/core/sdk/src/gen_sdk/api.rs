@@ -29,7 +29,7 @@ pub use ui::*;
 pub use usb_bulk::*;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 150] = [
+pub const IMPORT_NAMES: [&str; 155] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -180,6 +180,11 @@ pub const IMPORT_NAMES: [&str; 150] = [
     "dk_selected_track",
     "dk_debug_log_sink_set",
     "dk_debug_speed_flags",
+    "dk_sequencer_on_pass",
+    "dk_sequencer_shape_claim",
+    "dk_sequencer_shape_mask",
+    "dk_sequencer_shape_release",
+    "dk_sequencer_track_owner",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
@@ -256,7 +261,7 @@ pub const BUILTIN_NAMES: [&str; 69] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 40] = [
+pub const PROVIDED: [(&str, &str); 45] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -297,4 +302,9 @@ pub const PROVIDED: [(&str, &str); 40] = [
     ("shortcuts", "dk_shortcuts_bind"),
     ("sequencer", "dk_sequencer_open"),
     ("sequencer", "dk_sequencer_skip_tracks"),
+    ("sequencer", "dk_sequencer_on_pass"),
+    ("sequencer", "dk_sequencer_shape_claim"),
+    ("sequencer", "dk_sequencer_shape_mask"),
+    ("sequencer", "dk_sequencer_shape_release"),
+    ("sequencer", "dk_sequencer_track_owner"),
 ];

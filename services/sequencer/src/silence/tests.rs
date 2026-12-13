@@ -1,9 +1,6 @@
 use super::*;
+use crate::TURN;
 use dkrt_test_support::FakeCore;
-use std::sync::Mutex;
-
-/// The mask is one static per process: the tests take turns.
-static TURN: Mutex<()> = Mutex::new(());
 
 #[test]
 fn a_published_mask_silences_exactly_its_tracks() {

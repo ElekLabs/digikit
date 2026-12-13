@@ -47711,7 +47711,7 @@
   },
   {
    "align": 2,
-   "hex": "518f2f2f000c41ef00064eb900000000588f71ef00027201b28067064280508f4e75203c0000110160f4",
+   "hex": "518f2f2f000c41ef00064eb900000000588f71ef00027201b28067064280508f4e75203c0000110260f4",
    "kind": "text",
    "name": ".text._RNvNtNtCsaGyAOSQtMqv_4dkrt7package5entry29dk_module_ctx_runtime_version",
    "size": 42
@@ -48446,7 +48446,7 @@
   },
   {
    "align": 2,
-   "hex": "4e56fc3848d70c1c240843eefcbc220e0681fffffdbc429142a900045089b28966f448780100486efcbc486efdbc4eb90000000042aefebc41f9000000002d50ffcc41f9000000002d50ffd041f9000000002d50ffd441f9000000002d50ffd841f9000000002d50ffdc41f9000000002d50ffe041f9000000002d50ffe441f9000000002d50ffe841f9000000002d50ffec41f9000000002d50fff041f9000000002d50fff441f9000000002d50fff842aeffc470062d40ffc841eefc8c20eeffcc20eeffd020eeffd420eeffd820eeffdc20eeffe020eeffe420eeffe820eeffec20eefff020eefff420aefff842aefc842d40fc8843eefc4c429922fc0000000641eefc8c22d822d822d822d822d822d822d822d822d822d822d822904fef000c260e598345f90000000047f90000000041eefc4c2d48fffc2f034e92588f4a806748206efffc221052812081e78941eefc4cd1c12010222800044a80672c2f012f004e93222efebc508f781fb88165c0e78941eefdbcd1c12080203c000011012140000452aefebc60a648780104486efdbc486efec04eb9000000004878000c4879000000004eb9000000002079000000002f00206800244e904fef00184a806734204026504a8b672c588093c9222effc0761fb681651e20402618e78945eefec0d5c124832550000452aeffc052895080b3cb66d848780104486efec02f024eb9000000004fef000c20024cee0c1cfc384e5e4e75",
+   "hex": "4e56fc3848d70c1c240843eefcbc220e0681fffffdbc429142a900045089b28966f448780100486efcbc486efdbc4eb90000000042aefebc41f9000000002d50ffcc41f9000000002d50ffd041f9000000002d50ffd441f9000000002d50ffd841f9000000002d50ffdc41f9000000002d50ffe041f9000000002d50ffe441f9000000002d50ffe841f9000000002d50ffec41f9000000002d50fff041f9000000002d50fff441f9000000002d50fff842aeffc470062d40ffc841eefc8c20eeffcc20eeffd020eeffd420eeffd820eeffdc20eeffe020eeffe420eeffe820eeffec20eefff020eefff420aefff842aefc842d40fc8843eefc4c429922fc0000000641eefc8c22d822d822d822d822d822d822d822d822d822d822d822904fef000c260e598345f90000000047f90000000041eefc4c2d48fffc2f034e92588f4a806748206efffc221052812081e78941eefc4cd1c12010222800044a80672c2f012f004e93222efebc508f781fb88165c0e78941eefdbcd1c12080203c000011022140000452aefebc60a648780104486efdbc486efec04eb9000000004878000c4879000000004eb9000000002079000000002f00206800244e904fef00184a806734204026504a8b672c588093c9222effc0761fb681651e20402618e78945eefec0d5c124832550000452aeffc052895080b3cb66d848780104486efec02f024eb9000000004fef000c20024cee0c1cfc384e5e4e75",
    "kind": "text",
    "name": ".text._RINvMNtNtNtCsaGyAOSQtMqv_4dkrt7package9lifecycle12platform_setNtB3_11PlatformSet4readNtNtNtB7_8resident8platform13TablePlatformEB9_",
    "size": 536
@@ -53563,10 +53563,10 @@
   },
   {
    "align": 2,
-   "hex": "202f000422000881001f4a816714220002817fffff000c8100001100670c4200600270017201c0814e750280000000fe4a8057c0448060ec",
+   "hex": "202f000422000881001f4a816714220002817fffff000c8100001100670c4200600270017201c0814e7571807202b28054c0448060ee",
    "kind": "text",
    "name": ".text._RNvNtCsa8DwK9TWDwU_8dkrt_abi13runtime_state15runtime_accepts",
-   "size": 56
+   "size": 54
   },
   {
    "align": 2,
@@ -55046,7 +55046,7 @@
    "size": 24
   }
  ],
- "source_sha256": "979a43a143423adec23c9e0c4d927c420451b474a2070f8b266e80a7d1794c51",
+ "source_sha256": "741ea6d3410014ee6275bc1b8ad419b1e0b6b4d0b42d6b2312c89d9657ef4998",
  "symbols": [
   {
    "global": false,
@@ -63685,8 +63685,8 @@
  ],
  "toolchain": {
   "exports": "DKPKG_TABLE DKRT_CTXS DKRT_DSP DKRT_DSP_RANGES DKRT_PROVIDERS DKRT_TABLE_BAD DKRT_TICKS dk_dsp_stats_ctl dk_dsp_stats_read dk_ui_choice dk_ui_confirm dk_ui_core_handle dk_ui_menu_add_action dk_ui_menu_add_submenu dk_ui_menu_add_text dk_ui_menu_check dk_ui_menu_close dk_ui_menu_is_open dk_ui_menu_new dk_ui_menu_open dk_ui_menu_refresh dk_ui_menu_select dk_ui_message dk_ui_stock_row dkpkg_entry dkrt_blocks dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_diag dkrt_dsp_stats_feed dkrt_fit dkrt_fx dkrt_health dkrt_heap_refresh dkrt_live dkrt_live_state dkrt_menu_built dkrt_menu_release dkrt_module dkrt_module_header dkrt_poll_add dkrt_poll_remove dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_add dkrt_selection_begin dkrt_selection_commit dkrt_selection_count dkrt_selection_get dkrt_selection_path dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_put dkrt_status",
-  "instructions_redecoded": "83408",
-  "isa_check": "8d7d8c3b2148593e486756cc04914bb25a3b8a61c8e98238aa5e0890c25a7d25",
+  "instructions_redecoded": "83409",
+  "isa_check": "1d9fb1cd7dd342a4e1ec54eac59f5547612427ce952cc91b6a9f4de75dd95b19",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

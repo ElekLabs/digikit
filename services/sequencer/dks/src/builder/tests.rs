@@ -1,9 +1,9 @@
 use super::*;
-use dkrt_sdk::{E_DECL_FULL, E_RANGE};
-use dkrt_svc_rt::dkrt_abi::profiles::DT2;
+use dkrt_sdk::{E_CLAIMED, E_DECL_FULL, E_RANGE};
+use dkrt_svc_rt::dkrt_abi::profiles::{ALL, DT2};
 use dkrt_svc_rt::dkrt_abi::provider::{ConsumerId, Provider};
 use dkrt_svc_sequencer::skip_claims::HOLDERS;
-use dkrt_svc_sequencer::Silence;
+use dkrt_svc_sequencer::{Silence, StepMasks};
 use dkrt_test_support::FakeCore;
 use std::mem::MaybeUninit;
 use std::sync::Mutex;
@@ -163,5 +163,104 @@ fn a_module_that_opens_after_its_detach_starts_with_no_tracks_skipped() {
     assert_eq!(silenced(&core), [], "the new row has no old mask");
     assert_eq!(skip_tracks_call(&mut s, &core, again, 0b10), 0);
     assert_eq!(silenced(&core), [1]);
+    Provider::<FakeCore>::stop(&mut s, &core);
+}
+
+unsafe extern "C" fn heard(_arg: *mut u8, _event: u32) {}
+
+#[test]
+fn the_shaping_calls_belong_to_the_module_of_the_handle() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(ALL[0].id);
+    let mut s = started(&core);
+    let first = open_as(&mut s, &core, 1);
+    let second = open_as(&mut s, &core, 2);
+    let mut mask = [0u8; 16];
+    mask[0] = 1;
+    run_as(&core, 1);
+    assert_eq!(shape_claim_call(&mut s, &core, first, 0b10), 0);
+    // SAFETY: `mask` is 16 bytes
+    unsafe {
+        assert_eq!(
+            shape_mask_call(&mut s, &core, first, 1, 5, mask.as_ptr()),
+            0
+        );
+        assert_eq!(
+            shape_mask_call(&mut s, &core, first, 1, 5, core::ptr::null()),
+            E_FORMAT
+        );
+        assert_eq!(
+            shape_mask_call(&mut s, &core, first, 16, 5, mask.as_ptr()),
+            E_RANGE
+        );
+    }
+    assert!(StepMasks::admits(&core, 1, 0, 5));
+    assert!(
+        !StepMasks::admits(&core, 1, 1, 5),
+        "the published mask is in force"
+    );
+    assert_eq!(
+        shape_claim_call(&mut s, &core, second, 0b10),
+        E_CONTEXT,
+        "module 2 does not run"
+    );
+    run_as(&core, 2);
+    assert_eq!(shape_claim_call(&mut s, &core, second, 0b10), E_CLAIMED);
+    // SAFETY: `mask` is 16 bytes
+    assert_eq!(
+        unsafe { shape_mask_call(&mut s, &core, second, 1, 6, mask.as_ptr()) },
+        E_CLAIMED
+    );
+    let mut owner = 99u32;
+    // SAFETY: `owner` is writable
+    unsafe {
+        assert_eq!(track_owner_call(&s, &core, second, 1, &mut owner), 0);
+        assert_eq!(owner, 1, "module 2 sees who owns the track");
+        assert_eq!(track_owner_call(&s, &core, second, 16, &mut owner), E_RANGE);
+        assert_eq!(
+            track_owner_call(&s, &core, second, 1, core::ptr::null_mut()),
+            E_CONTRACT
+        );
+    }
+    assert_eq!(
+        shape_release_call(&mut s, &core, second, 1),
+        0,
+        "not its track: left alone"
+    );
+    assert!(!StepMasks::admits(&core, 1, 1, 5));
+    run_as(&core, 1);
+    assert_eq!(shape_release_call(&mut s, &core, first, 1), 0);
+    assert!(
+        StepMasks::admits(&core, 1, 1, 5),
+        "released: every step plays"
+    );
+    Provider::<FakeCore>::stop(&mut s, &core);
+}
+
+#[test]
+fn the_pass_callback_is_the_running_modules_own() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(ALL[0].id);
+    let mut s = started(&core);
+    let handle = open_as(&mut s, &core, 3);
+    core.load_module(3, b"test/mantra");
+    assert_eq!(
+        on_pass_call(&mut s, &core, handle, None, core::ptr::null_mut()),
+        E_FORMAT
+    );
+    assert_eq!(
+        on_pass_call(&mut s, &core, handle, Some(heard), core::ptr::null_mut()),
+        0
+    );
+    assert_eq!(
+        on_pass_call(&mut s, &core, handle, Some(heard), core::ptr::null_mut()),
+        0,
+        "a second call replaces it"
+    );
+    run_as(&core, 4);
+    assert_eq!(
+        on_pass_call(&mut s, &core, handle, Some(heard), core::ptr::null_mut()),
+        E_CONTEXT
+    );
     Provider::<FakeCore>::stop(&mut s, &core);
 }
