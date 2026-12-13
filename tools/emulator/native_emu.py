@@ -444,7 +444,6 @@ def pgo_plan(args: list[str]) -> object | None:
 
 def mismatch_warning(device: str, lines: str) -> str:
     """The loud line for a profile that applies to nothing in this build: the crates and how to retrain."""
-    from tools.emulator import native_pgo
 
     crates = ", ".join(
         part.split()[2].rstrip(":")

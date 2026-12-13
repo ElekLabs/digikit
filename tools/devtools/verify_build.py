@@ -86,7 +86,8 @@ evict = store.evict
 
 def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
     """The stored daemon of DEVICE: restored when its key is in ROOT, else built, audited and inserted."""
-    key = daemon_key.key(device)
+    inputs = daemon_key.Inputs(device=device)
+    key = daemon_key.key_of(inputs)
     device_dir = root / device
     final = device_dir / key
     binary = final / "digi-emud"
@@ -94,7 +95,6 @@ def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
         print(f"{device} daemon: restored {key[:12]}", flush=True)
         return binary
     built, target = build_one(device, syx)
-    inputs = daemon_key.inputs(device)
     after = daemon_key.key_of(inputs)
     if after != key:
         raise pk_harness.HarnessError(
@@ -222,7 +222,7 @@ def build_daemons(
         binary = ensure_daemon(device, syx, root)
         env[f"DIGI_EMUD_{device.upper()}"] = str(binary)
         guest_key = daemon_key.guest_key(
-            daemon_key.inputs(device), binary.parent, device
+            daemon_key.Inputs(device=device), binary.parent, device
         )
         core, keys = core_env([device])
         env.update(core)

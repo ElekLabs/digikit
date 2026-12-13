@@ -1,12 +1,13 @@
 // Cache key and input audit of the coupled PGO `digi-emud` daemon (the Nx `daemon-<dev>` targets) and of the SHARC core library.
 //
-//   node tools/nx/emud-key.mjs key                                 < SPEC
+//   node tools/nx/emud-key.mjs key (--device DEV | < SPEC)
+//   node tools/nx/emud-key.mjs spec --device DEV                    prints the SPEC of the daemon build of DEV
 //   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT   < SPEC
 //   node tools/nx/emud-key.mjs audit --depfile FILE --target-dir DIR [--daemon] < SPEC
 //   node tools/nx/emud-key.mjs nodsp-key --depfile FILE --target-dir DIR --out FILE
 //
-// SPEC is the JSON the launcher builds (tools/devtools/daemon_key.py): `{ root?, globs?, drop?, files?, gen?, profdata?, rustc, flags }`. The launcher resolves
-// what only it knows (the PGO profile, the generated core, `rustc -vV`, the build flags); this file lists the repository files and hashes them.
+// SPEC is `{ root?, globs?, drop?, files?, gen?, profdata?, rustc, flags }`. `--device DEV` builds the spec of the daemon of DEV here (`daemonSpec`: the PGO
+// profile through tools/devtools/pgo, `rustc -vV`, the build flags); the core library keys (tools/devtools/core_store.py) pass their own spec on stdin.
 // `key` is a sha256 over the source files (SOURCE_GLOBS, content), the recipe scripts (RECIPE_FILES), the PGO profile (content), `rustc -vV` and the flags
 // (including the toolchain pin). The daemon holds no generated core (it loads the core library of each device, whose key is in the test key).
 // `guest-key` is the key of a device test that does not run patchkit: the files of digi-engine only, without the files of the other devices, plus the RPC
@@ -25,6 +26,8 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 import { isTestSource } from './test-source.mjs';
 import { TOOLCHAIN } from './rust-env.mjs';
+import { Pgo } from '../devtools/pgo/pgo.mjs';
+import { useFlags } from '../devtools/pgo/profile-flags.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -72,12 +75,12 @@ export const RECIPE_FILES = [
   // the file filter and the toolchain pin this key reads (config/test-source-patterns.json is in SOURCE_GLOBS)
   'tools/nx/test-source.mjs',
   'tools/nx/rust-env.mjs',
-  'tools/devtools/daemon_key.py',
   'tools/devtools/verify_build.py',
   'tools/devtools/stablebin.py',
   'tools/devtools/store.py',
   'tools/emulator/digi_env.py',
   'tools/emulator/native_pgo.py',
+  'tools/devtools/pgo/*.mjs',
   'tools/emulator/native_target.py',
   'tools/emulator/native_emu.py',
   'tools/patchkit/pk_emud_pgo.py',
@@ -555,7 +558,34 @@ export const nodspKey = (depfile, targetDir, root = ROOT) => {
   });
 };
 
-const readStdin = () => JSON.parse(readFileSync(0, 'utf8'));
+/**
+ * The spec of the daemon build of `device`: the flags that decide how it builds, the PGO profile (the newest of the device, as `wb pgo` resolves it for the
+ * daemon's core) and `rustc -vV`. The flag text names the profile by its content (`<profdata sha256 ...>`), so the key is the same in every lane.
+ * @param {string} device
+ * @param {{ pgo?: Pgo, env?: Record<string, string | undefined>, root?: string }} [options]
+ */
+export const daemonSpec = (device, { pgo = new Pgo(), env = process.env, root = ROOT } = {}) => {
+  const flags = {
+    device,
+    manifest: MANIFEST,
+    features: FEATURES,
+    triple: pgo.toolchain.triple,
+    profile: 'release',
+    locked: '1',
+    bin: BIN,
+    toolchain: TOOLCHAIN,
+    SHARC_REGIONBENCH_SOL: env.SHARC_REGIONBENCH_SOL ?? '',
+  };
+  const files = env.SHARC_REGIONBENCH_SOL ? { 'env:SHARC_REGIONBENCH_SOL': env.SHARC_REGIONBENCH_SOL } : {};
+  const profdata = pgo.resolver.check(device, { gen: pgo.daemonCore(device) }).profile ?? null;
+  flags.rustflags = profdata
+    ? useFlags(`<profdata sha256 ${sha256File(profdata)}>`, { realpath: (p) => p, standIn: true })
+    : 'plain';
+  // The developer guide is also excluded from the Nx daemon and gate inputs.
+  return { drop: ['packages/emulator/README.md'], files, profdata, rustc: run(['rustup', 'run', TOOLCHAIN, 'rustc', '-vV'], root), flags };
+};
+
+const readSpec = (args) => (flag(args, 'device') ? daemonSpec(flag(args, 'device')) : JSON.parse(readFileSync(0, 'utf8')));
 const flag = (args, name) => {
   const at = args.indexOf(`--${name}`);
   return at < 0 ? undefined : args[at + 1];
@@ -563,9 +593,10 @@ const flag = (args, name) => {
 
 export const main = (argv) => {
   const [cmd, ...args] = argv;
-  if (cmd === 'key') return keyOf(resolveInputs(readStdin()));
+  if (cmd === 'spec') return JSON.stringify(daemonSpec(flag(args, 'device')));
+  if (cmd === 'key') return keyOf(resolveInputs(readSpec(args)));
   if (cmd === 'guest-key') {
-    const spec = readStdin();
+    const spec = readSpec(args);
     const inputs = resolveInputs(spec);
     const names = readFileSync(join(flag(args, 'entry'), 'engine-files.txt'), 'utf8')
       .split(/\s+/)
@@ -577,7 +608,7 @@ export const main = (argv) => {
     });
   }
   if (cmd === 'audit') {
-    const inputs = resolveInputs(readStdin());
+    const inputs = resolveInputs(readSpec(args));
     const target = flag(args, 'target-dir');
     const text = readFileSync(flag(args, 'depfile'), 'utf8');
     const daemon = args.includes('--daemon');
@@ -597,7 +628,7 @@ export const main = (argv) => {
     writeFileSync(flag(args, 'out'), `${nodspKey(flag(args, 'depfile'), flag(args, 'target-dir'))}\n`);
     return null;
   }
-  throw new Error(`usage: emud-key.mjs key|guest-key|audit|nodsp-key (got ${cmd})`);
+  throw new Error(`usage: emud-key.mjs spec|key|guest-key|audit|nodsp-key (got ${cmd})`);
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

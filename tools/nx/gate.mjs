@@ -8,6 +8,7 @@ import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { levelNameOf } from './test-levels.mjs';
+import { Pgo } from '../devtools/pgo/pgo.mjs';
 import { runMeta, wholeRecord, writeSelection } from './selection-record.mjs';
 
 const MERGE_TARGETS = [
@@ -122,17 +123,9 @@ export const deviceByOwnership = (tier, allAffected) => Boolean(tier?.ownedDevic
 
 // The gate's emulators (daemons and coupled-run) use the per-device PGO profile of DN2 and DT2.
 export function pgoRead(device) {
-  const result = spawnSync('uv', ['run', 'python', '-m', 'tools.emulator.native_pgo', 'check', '--device', device], {
-    encoding: 'utf8',
-    timeout: 60000,
-  });
-  const out = (result.stdout || '').trim().split('\n').filter(Boolean).at(-1) || '';
-  if (out.startsWith('ok')) return { state: 'ok', detail: '' };
-  const stale = out.match(/^stale (?:changed: )?(.*)/);
-  if (stale) return { state: 'stale', detail: stale[1] };
-  if (out.startsWith('missing'))
-    return { state: 'missing', detail: out.replace(/^missing\s*\(?/, '').replace(/\)$/, '') };
-  return { state: 'unknown', detail: out || `check exited with ${result.status}` };
+  const found = new Pgo().resolver.check(device);
+  if (found.status === 'ok') return { state: 'ok', detail: '' };
+  return { state: found.status, detail: found.detail.replace(/^changed: /, '') };
 }
 
 // Prints one line per device before the first task; returns the warning lines to repeat at the end.

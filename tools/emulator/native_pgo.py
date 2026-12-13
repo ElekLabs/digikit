@@ -341,33 +341,6 @@ def tree_files(top: pathlib.Path) -> list[pathlib.Path]:
     return found
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def _pgo_tiers(environ: dict[str, str] | os._Environ[str] | None):
     environ = os.environ if environ is None else environ
     return digi_env.resolve_tiers("pgo", digi_env.firmware(environ), "", environ)
@@ -390,10 +363,6 @@ def fallback_regions(environ: dict[str, str] | os._Environ[str] | None = None) -
 def blocktrans_roots(environ: dict[str, str] | os._Environ[str] | None = None) -> str:
     """The SHARC_BLOCKTRANS cluster roots a coupled run uses ("" when none)."""
     return _pgo_tiers(environ).effective("SHARC_BLOCKTRANS")
-
-
-
-
 
 
 PROFILE_STORE_NAME = "pgo-profiles"
@@ -467,14 +436,8 @@ def evict_store(device: str, keep_key: str, now: float | None = None) -> list[st
     return removed
 
 
-
-
-
-
 def by_key_dir(device: str = "dn2") -> pathlib.Path:
     return store_dir(device) / "by-key"
-
-
 
 
 def write_json_atomic(path: pathlib.Path, data: dict[str, object]) -> None:
@@ -553,26 +516,6 @@ def save_manifest(
     link_current(device)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 @dataclasses.dataclass
 class LaunchPlan:
     prefix: list[str]
@@ -580,12 +523,6 @@ class LaunchPlan:
     env: dict[str, str]
     profdata: str = ""  # the profile of the plan: the core libraries of its devices are built with it too
     device: str = "dn2"  # the training target of the profile: dn2, dt2 or both
-
-
-
-
-
-
 
 
 def pgo_variant(
@@ -764,8 +701,6 @@ def training_blocker(
     except SystemExit as exc:
         return str(exc)
     return ""
-
-
 
 
 # --- crate-hash guard ------------------------------------------------------------
@@ -1373,8 +1308,6 @@ def cmd_train(args: argparse.Namespace) -> None:
     auto_clean()
 
 
-
-
 # `verify` exit code for a crate mismatch; any other non-zero exit (1, SystemExit) is an error, not a mismatch.
 VERIFY_MISMATCH = 3
 
@@ -1405,6 +1338,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 # --- DT2: instrumented coupled-run on the one-sample card -----------------------
+
 
 def coupled_module():
     from tools.emulator import coupled as module
@@ -1655,8 +1589,6 @@ def cmd_train_dt2(args: argparse.Namespace) -> None:
     auto_clean()
 
 
-
-
 # --- both: the two-core build, instrumented coupled-run -------------------------
 
 FIXTURE_ROOT = ROOT / "out" / "fixtures" / "runtime"
@@ -1756,8 +1688,6 @@ def load_reset_fixture(directory: pathlib.Path | None = None) -> Fixture | None:
         )
         return None
     return load_fixture("dn2", directory)
-
-
 
 
 def both_items(
@@ -1948,8 +1878,6 @@ def cmd_train_both(args: argparse.Namespace) -> None:
         f"in {phases.total()} s"
     )
     auto_clean()
-
-
 
 
 def cmd_coupled_build(args: argparse.Namespace) -> None:

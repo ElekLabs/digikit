@@ -1056,7 +1056,7 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   read it when `DIGI_EMUD_*` is unset. The builds use the daemon store (`<git common dir>/emud-cache`,
   `tools/devtools/verify_build.py`).
 
-Test builds of `digi-emud` and `coupled-run` use the current PGO profile (`native_pgo.profile_for_tests`); a stale profile (its key drifted: a crate of the binary graph, the core, rustc) is used anyway and prints one warning naming what changed and the retrain command, and a device with PGO and no profile at all is an error (`DIGI_EMU_PGO=0` is the one opt-out). The key covers the local crates and the locked dependencies of the binary the profile is trained on (`native_pgo.binary_graph`: the desktop app for DN2, `coupled-run` for DT2 and `both`), so an edit elsewhere does not move it. A host without PGO (anything but macOS arm64, CI included) and a target without a profile (Syntakt) build plain without a message. `mise run test:all` and `test:plan` print the DN2 and DT2 profile state before the first task and at the end. `DIGI_EMU_PGO=0` turns PGO off; `uv run python -m tools.emulator.native_pgo clean [--dry-run] [--days N]` removes old PGO outputs ([packages/emulator/README.md](../packages/emulator/README.md#profile-guided-libraries)).
+Test builds of `digi-emud` and `coupled-run` use the current PGO profile (`wb pgo resolve --gen`, tools/devtools/pgo/profile-resolver.mjs); a stale profile (its key drifted: a crate of the binary graph, the core, rustc) is used anyway and prints one warning naming what changed and the retrain command, and a device with PGO and no profile at all is an error (`DIGI_EMU_PGO=0` is the one opt-out). The key covers the local crates and the locked dependencies of the binary the profile is trained on (tools/devtools/pgo/crate-graph.mjs: the desktop app for DN2, `coupled-run` for DT2 and `both`), so an edit elsewhere does not move it. A host without PGO (anything but macOS arm64, CI included) and a target without a profile (Syntakt) build plain without a message. `mise run test:all` and `test:plan` print the DN2 and DT2 profile state before the first task and at the end. `DIGI_EMU_PGO=0` turns PGO off; `uv run python -m tools.emulator.native_pgo clean [--dry-run] [--days N]` removes old PGO outputs ([packages/emulator/README.md](../packages/emulator/README.md#profile-guided-libraries)).
 
 
 
@@ -1283,9 +1283,9 @@ nothing; a stored file is never rewritten. The last 4 used keys per device stay 
 and so does every key that `dist/daemons.json` of any worktree of the clone points at: the store holds at most 4 plus one per active lane.
 `digi-control:daemons` has `cache: false`, so every run restores or rebuilds the entry. `DIGI_EMUD_STORE` moves the store (tests only).
 
-The key is printed by `uv run python -m tools.devtools.daemon_key key --device DEV` (the key itself is `tools/nx/emud-key.mjs`, which the Python launchers call): a sha256 over the
+The key is printed by `node tools/nx/emud-key.mjs key --device DEV` (the Python launchers call it through `tools/devtools/daemon_key.py`): a sha256 over the
 content of the repository files in `SOURCE_GLOBS` and `RECIPE_FILES`, every file of the generated core
-directory (resolved as `pk_emud_pgo` does), the PGO profile, the `tools.rust` pin from `mise.toml`,
+directory, the PGO profile (the newest of the device, as `wb pgo` resolves it), the `tools.rust` pin from `mise.toml`,
 `rustc -vV` of that toolchain, and the build flags. Task definitions in `mise-tasks.toml` are excluded.
 Narrowing this input changes the key once, so existing stored daemons miss on the next request.
 A device without its stock firmware or ready directory is skipped (`SKIP` on stderr); the command fails when no daemon is built.
@@ -1293,7 +1293,7 @@ A device without its stock firmware or ready directory is skipped (`SKIP` on std
 Each build audits itself: `verify_build` compares the dependency file cargo wrote (`digi-emud.d`) with
 the key. A dependency that the key does not cover (and that is not under the cargo target dir) fails the
 build, so nothing is stored with an incomplete key. Add the missing path to `SOURCE_GLOBS` in
-`tools/nx/emud-key.mjs`. `uv run python -m tools.devtools.daemon_key audit --device DEV --depfile FILE`
+`tools/nx/emud-key.mjs`. `node tools/nx/emud-key.mjs audit --device DEV --depfile FILE --target-dir DIR --daemon`
 repeats the check on a kept file.
 
 The generated SHARC core library store (`verify_build cores`): [Core library store](../packages/emulator/README.md#core-library-store).

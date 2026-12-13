@@ -142,6 +142,27 @@ device is accepted, and the engine interprets what its blocks do not cover. Exam
 the host does not have: `DIGI_SHARC_CORE_LIB_DT2: /path/dt2.dylib: core library refused: sharc-rt source sha256: library
 ..., host ...`. The loader is `sharc_native::core_lib::load`; the library is never unloaded.
 
+### Profile key, store and resolution (`wb pgo`)
+
+One TypeScript owner (`tools/devtools/pgo/`, the CLI is `tools/devtools/wb_pgo.mjs`, also reachable as `node tools/devtools/wb.mjs pgo ...`)
+computes the key of a profile, reads the store and decides which profile a build uses; the Python launchers, the daemon key
+(`tools/nx/emud-key.mjs`) and `mise run wb` ask it. From a clean checkout:
+
+```sh
+node tools/devtools/wb.mjs pgo check                      # dn2: stale changed: sources, locked   (ok <profile>, stale <what changed>, or missing (<why>))
+node tools/devtools/wb.mjs pgo status                     # per device: state, profile in use, when it was trained
+node tools/devtools/wb.mjs pgo resolve --device both --format json    # {state, detail, profile, flags, warning, error, info}
+node tools/devtools/wb.mjs pgo key --device dt2           # the key a training of dt2 would record, and its components
+node tools/devtools/wb.mjs pgo link-current --device both # current.profdata -> the newest usable profile
+```
+
+The policy is the same for every consumer: a key match is used silently; a drifted key uses the newest stored profile of the device with one warning
+naming the changed components and `mise run perf:pgo`; no profile at all is an error naming that command and `DIGI_EMU_PGO=0`; `DIGI_EMU_PGO=0`, a host
+that is not macOS arm64 (CI) and a target without a profile (Syntakt) build plain; a stale `Cargo.lock` is an error naming `cargo update -w`; a missing
+generated core is its own error with its fix. `resolve` returns the flag text with the content-named profile file (never the `current.profdata` link: the
+build cache keys on the flag text); `--format flags` prints only that text for a shell. Training and the build commands are still
+`tools/emulator/native_pgo.py` and call this for the key.
+
 ### Profile-guided libraries
 
 The DSP hot loop (the generated blocks and the interpreter) runs in the library, so PGO covers it only when the library
