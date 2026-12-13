@@ -29,11 +29,12 @@ fn main() {
     walk(&dir, "", &mut files);
     files.sort();
     let mut s = String::from("const EMBEDDED: &[(&str, &str)] = &[\n");
-    for (rel, p) in &files {
+    // Relative to the manifest dir, never absolute: an absolute path would make the crate's cache key differ
+    // per worktree.
+    for (rel, _) in &files {
         let _ = writeln!(
             s,
-            "    ({rel:?}, include_str!({:?})),",
-            p.canonicalize().unwrap_or(p.clone()).to_string_lossy()
+            "    ({rel:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../sdk/decl/{rel}\"))),"
         );
     }
     s.push_str("];\n");

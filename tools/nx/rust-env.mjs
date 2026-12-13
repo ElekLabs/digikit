@@ -6,7 +6,7 @@
 // native_target.target_dir: the Python tools still build into the same dirs. targetDir uses an
 // explicit gen, where native_target falls back to $SHARC_GEN_DIR.
 import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { constants as osConstants } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
@@ -99,7 +99,11 @@ export const targetDir = (gen, variant = '') => {
     const resolved = real(gen);
     if (resolved === real(DEFAULT_GENERATED)) key = 'prod';
     else if (!existsSync(join(resolved, 'image.rs'))) key = 'generic';
-    else key = 'g-' + sha256Of(resolved).slice(0, 8);
+    else {
+      // A gen dir inside the checkout hashes by its path from the root, so every lane names it alike.
+      const inside = relative(real(ROOT), resolved);
+      key = 'g-' + sha256Of(inside.startsWith('..') || isAbsolute(inside) ? resolved : inside).slice(0, 8);
+    }
   }
   const path = join(root, key);
   return variant ? join(path, variant) : path;

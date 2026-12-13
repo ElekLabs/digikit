@@ -22,11 +22,12 @@ fn main() {
     let mut s = String::from("pub const DEVICE_FILES: &[(&str, &str)] = &[\n");
     for n in &names {
         let p = dir.join(n);
+        // The generated source names the file relative to the manifest dir, never absolute: an absolute
+        // path would make the crate's cache key differ per worktree.
         println!("cargo:rerun-if-changed={}", p.display());
         let _ = writeln!(
             s,
-            "    ({n:?}, include_str!({:?})),",
-            p.canonicalize().unwrap_or(p).to_string_lossy()
+            "    ({n:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../devices/{n}\"))),"
         );
     }
     s.push_str("];\n");

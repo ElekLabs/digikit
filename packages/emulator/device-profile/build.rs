@@ -25,11 +25,11 @@ fn main() {
         if !text.lines().any(device_header::is_device_header) {
             continue;
         }
-        let path = path.canonicalize().unwrap();
+        // Relative to the manifest dir, never absolute: an absolute path would make the crate's cache
+        // key differ per worktree.
         let _ = writeln!(
             out,
-            "    ({name:?}, include_str!({:?})),",
-            path.to_string_lossy()
+            "    ({name:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../../devices/{name}\"))),"
         );
     }
     out.push_str("];\n");
