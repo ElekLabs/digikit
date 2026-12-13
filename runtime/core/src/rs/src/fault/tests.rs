@@ -7,13 +7,30 @@ fn frame(vec: u32, pc: u32) -> [u32; 2] {
     [(vec << 18) | 0x2000, pc]
 }
 
-fn routed() -> ! {
-    panic!("routed to the panic entry")
+fn routed(vec: u32, pc: u32) -> ! {
+    panic!("routed to the panic entry {vec} {pc:#x}")
+}
+
+/// What `exc` does with the exception: the panic entry is taken (the unwind carries the vector and the PC) or the CPU fault path runs. `exc` gets a complete saved frame: the
+/// four words below the exception frame (d0, d1, a0, a1) and the saved registers, as the platform hook builds them, so the fault path reads valid memory and stops at the
+/// first thing it needs from a device (the unwind of the fake platform), not in a segfault.
+fn run_exc(vec: u32, pc: u32) -> Result<(), String> {
+    let mut stack = [0u32; 6];
+    stack[4..].copy_from_slice(&frame(vec, pc));
+    let saved = [0u32; 11];
+    let r = catch_unwind(AssertUnwindSafe(|| unsafe { exc(stack.as_ptr().add(4), saved.as_ptr(), routed) }));
+    match r {
+        Ok(()) => unreachable!("exc never returns"),
+        Err(e) => Err(e
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| e.downcast_ref::<&str>().map(|m| m.to_string()))
+            .unwrap_or_default()),
+    }
 }
 
 fn routed_to_panic(vec: u32, pc: u32) -> bool {
-    let f = frame(vec, pc);
-    catch_unwind(AssertUnwindSafe(|| unsafe { exc(f.as_ptr(), core::ptr::null(), routed) })).is_err()
+    run_exc(vec, pc).is_err_and(|m| m.starts_with("routed to the panic entry"))
 }
 
 #[test]
@@ -36,4 +53,21 @@ fn a_trap_elsewhere_or_another_fault_in_service_code_stays_a_cpu_fault() {
     assert!(!is_service_abort(VEC_ABORT, 0x0040_0000), "in the firmware");
     assert!(!is_service_abort(VEC_ABORT - 1, lo + 0x100), "trap #6");
     assert!(!is_service_abort(2, lo + 0x100), "an access error in service code");
+}
+
+#[test]
+fn a_trap_outside_the_arena_takes_the_cpu_fault_path() {
+    let _arena = TestArena::lock();
+    let (_, hi) = crate::arena::bounds();
+    let err = run_exc(VEC_ABORT, hi + 0x1000).unwrap_err();
+    unsafe { write_volatile(addr_of_mut!(IN_EXC), 0) };
+    assert!(!err.starts_with("routed to the panic entry"), "not the panic entry: {err}");
+    assert_eq!(err, "soft reset", "the CPU fault record is written and the device resets");
+    // a CPU fault record: the PC of the frame, no panic kind
+    let r = rec();
+    unsafe {
+        assert_eq!(read_volatile(r.add(W_MAGIC)), MAGIC);
+        assert_eq!(read_volatile(r.add(W_PC)), hi + 0x1000);
+        assert_eq!(read_volatile(r.add(W_HKIND)), 1, "a CPU crash record, not a panic record");
+    }
 }

@@ -40,7 +40,11 @@ async function expectServicePanic(runtime: TestRuntime): Promise<void> {
 
   const fault = decodeFault(settingsValue(await readSettingsRecord(dk), 'dk/fault') ?? new Uint8Array());
   expect(fault, 'dk/fault is in the settings record').not.toBeNull();
-  expect(fault, 'the panic record, not a CPU fault').toMatchObject({ kind: 'panic', module: 'runtime', at: 0 });
+  expect(fault, 'the panic record, not a CPU fault').toMatchObject({ kind: 'panic', module: 'runtime' });
+  // the abort's own address (`trap #7`, an even address in loaded code) is in the record: the panic record of the runtime has none. The loaded range of local-count is not readable
+  // from the safe boot (nothing is loaded), so the address is only known to be one.
+  expect(fault?.at, 'the PC of the abort').toBeGreaterThan(0);
+  expect(fault!.at % 2, 'a trap sits at an even address').toBe(0);
 
   const log = await expectNoDebugModule(runtime, plan);
   const found = log.filter((e) => e.kind === LOG_KIND.FAULT_FOUND);
