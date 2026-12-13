@@ -56,7 +56,7 @@ export async function frames(session: Session): Promise<number> {
   return frame;
 }
 
-/** Run to absolute DSP frame `target`; fails only when a half emulated second makes no progress for PROGRESS_HANG_S. */
+/** Run to absolute DSP frame `target`; fails only when a half emulated second makes no progress (`guardProgress`). */
 export async function runToFrame(session: Session, target: number): Promise<void> {
   await runUntilFramesWithProgress(session.client, () => frames(session), target);
 }

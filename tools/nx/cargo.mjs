@@ -275,7 +275,7 @@ const GATE = {
       options: {
         commands: [
           'mkdir -p dist',
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} uv run python -m tools.devtools.verify_build daemons --env-out dist/daemons.json',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.devtools.verify_build daemons --env-out dist/daemons.json',
         ],
         parallel: false,
         cwd: '.',
@@ -301,7 +301,7 @@ const GATE = {
       options: {
         commands: [
           // the no-core target dir and the cf-profile variant of the daemon (every workbench daemon has the run-time ColdFire profile)
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
           `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp.$$ && mv -f dist/bin/digi-emud-nodsp.tmp.$$ dist/bin/digi-emud-nodsp'`,
           // the key comes from the files the build read (its dep-info), see tools/devtools/emud_key.py `nodsp-key`
           `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'uv run python -m tools.devtools.emud_key nodsp-key --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out dist/bytes/daemon-nodsp.sha256'`,
@@ -321,7 +321,7 @@ const GATE = {
       outputs: ['{workspaceRoot}/dist/coupled-dn2.json'],
       options: {
         command:
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} uv run python -m tools.emulator.coupled build --id-out dist/coupled-dn2.json',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.emulator.coupled build --id-out dist/coupled-dn2.json',
         cwd: '.',
       },
     },
@@ -333,7 +333,7 @@ const GATE = {
       outputs: ['{workspaceRoot}/dist/coupled-dt2.json'],
       options: {
         command:
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} uv run python -m tools.emulator.coupled build --device dt2 --id-out dist/coupled-dt2.json',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.emulator.coupled build --device dt2 --id-out dist/coupled-dt2.json',
         cwd: '.',
       },
     },

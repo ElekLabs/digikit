@@ -1,5 +1,6 @@
 // One wait for every host: a Clock (a source of time and a pause), `poll` on it, `waitClock` and the stuck guard.
 // The wall clock serves hardware and the workbench; emu-clock.ts has the emulated one. No test, app or node-only imports.
+import { StallCounter } from './stall-counter.ts';
 
 /** Clock ms between rounds of a wait on an emulated clock: emulated time costs nothing extra. */
 export const EMULATED_POLL_MS = 100;
@@ -10,14 +11,16 @@ export const WALL_POLL_MS = 500;
 export interface Clock {
   now(): Promise<number>;
   pause(ms: number): Promise<void>;
-  /** Waits until `ms` of emulated time have passed (a clock that has none lacks it); `hangMs`: the wall ms the clock may stand still before it throws. */
-  pauseEmulated?(ms: number, hangMs?: number): Promise<void>;
+  /** Waits until `ms` of emulated time have passed (a clock that has none lacks it); `stalledPolls`: the readings in a row the clock may stand still before it throws. */
+  pauseEmulated?(ms: number, stalledPolls?: number): Promise<void>;
   /** What the source reports (mode, CPU state, ...): added to the message of a stuck clock. */
   describe?(): Promise<string>;
   /** Movement other than `now` (a cold boot moves counters while `now` stands still), as a token of the last reading; a changed token counts as movement. */
   progress?(): string | undefined;
   /** Clock ms between rounds of a wait on this clock when the caller gives none (default WALL_POLL_MS). */
   pollMs?: number;
+  /** The clock is real time (hardware, tests of a link): it never stands still, and two readings within one ms are not a stall. No stuck guard. */
+  wall?: true;
 }
 
 /**
@@ -38,6 +41,7 @@ export const wallClock: Clock = {
   now: async () => Date.now(),
   pause: (ms) => new Promise((r) => setTimeout(r, ms)),
   pollMs: WALL_POLL_MS,
+  wall: true,
 };
 
 /** What one wait reports; the test harness turns it into a timing record. */
@@ -49,30 +53,26 @@ export interface WaitRecord {
   ok: boolean;
 }
 
-/** Wall ms a clock may stand still before a wait fails (a halted or paused guest). */
-export const DEFAULT_HANG_MS = 60_000;
+/**
+ * How many readings of a clock in a row may show it standing still (no emulated ms, no job progress) before a wait fails: a halted or paused
+ * guest. A count of looks, never seconds, so a slow host or a slow reply adds none (`StallCounter`, the rule the session watchdog uses too).
+ * A wait reads about every 100 ms (`EMULATED_POLL_MS`), so the default is about a minute on a fast host.
+ */
+export const DEFAULT_STALLED_POLLS = 600;
 
 /** Default failure bound of a boot or restart wait (ms of session time). A reboot with the DSP coupled and modules loading takes about 60-90 s; the bound leaves room for a slower host. A wait still ends as soon as the device is ready. */
 export const BOOT_WAIT_MS = 180_000;
 
-/** Throws when neither `clock.now` nor `clock.progress` moved for `hangMs` of wall time: a wait on a clock that never moves would end only at the test timeout. One guard per wait. */
-export function stuckGuard(what: string, hangMs: number, clock: Clock): (now: number) => Promise<void> {
-  let last: number | undefined;
-  let lastProgress: string | undefined;
-  let lastAdvance = Date.now();
+/** Throws when neither `clock.now` nor `clock.progress` moved for `stalledPolls` readings in a row: a wait on a clock that never moves would end only at the test timeout. One guard per wait. */
+export function stuckGuard(what: string, stalledPolls: number, clock: Clock): (now: number) => Promise<void> {
+  const looks = new StallCounter();
   return async (now) => {
-    const progress = clock.progress?.();
-    const moved = last === undefined || now !== last || (lastProgress !== undefined && progress !== lastProgress);
-    last = now;
-    lastProgress = progress;
-    if (moved) {
-      lastAdvance = Date.now();
-      return;
-    }
-    if (Date.now() - lastAdvance >= hangMs) {
+    if (clock.wall) return;
+    const stalled = looks.look(`${now}|${clock.progress?.()}`);
+    if (stalled >= stalledPolls) {
       const detail = await clock.describe?.().catch((e: unknown) => `status failed: ${String(e)}`);
       throw new Error(
-        `${what}: emulated clock stuck at ${now} ms for ${hangMs} ms (a halted or stopped guest?)${detail ? ` ${detail}` : ''}`,
+        `${what}: emulated clock stuck at ${now} ms for ${stalled} readings in a row (a halted or stopped guest?)${detail ? ` ${detail}` : ''}`,
       );
     }
   };
@@ -93,8 +93,8 @@ export interface PollOptions {
   /** A throwing read counts as a miss; a function decides per error (false rethrows). */
   retry?: boolean | ((error: unknown) => boolean);
   onWait?: (r: WaitRecord) => void;
-  /** Wall time the clock may stand still (default DEFAULT_HANG_MS). */
-  hangMs?: number;
+  /** Readings in a row the clock may stand still (default DEFAULT_STALLED_POLLS). */
+  stalledPolls?: number;
 }
 
 /**
@@ -108,9 +108,9 @@ export async function poll<T>(
   done: (v: T) => boolean,
   opts: PollOptions,
 ): Promise<T> {
-  const { withinMs, message, intervalMs = 200, retry = false, onWait, hangMs = DEFAULT_HANG_MS } = opts;
+  const { withinMs, message, intervalMs = 200, retry = false, onWait, stalledPolls = DEFAULT_STALLED_POLLS } = opts;
   const what = typeof message === 'string' ? message : 'poll';
-  const stuck = stuckGuard(what, hangMs, clock);
+  const stuck = stuckGuard(what, stalledPolls, clock);
   const wallStart = Date.now();
   let lastMs: number | undefined;
   let elapsed = 0;
@@ -144,14 +144,14 @@ export async function poll<T>(
   }
 }
 
-/** Let `ms` of clock time pass (an explicit fixed wait): pause in steps of at most 50 ms until now - start >= ms. Fails when the clock stands still for `hangMs` of wall time. */
+/** Let `ms` of clock time pass (an explicit fixed wait): pause in steps of at most 50 ms until now - start >= ms. Fails when the clock stands still for `stalledPolls` readings in a row. */
 export async function waitClock(
   clock: Clock,
   ms: number,
-  { hangMs = DEFAULT_HANG_MS }: { hangMs?: number } = {},
+  { stalledPolls = DEFAULT_STALLED_POLLS }: { stalledPolls?: number } = {},
 ): Promise<void> {
   const start = await clock.now();
-  const stuck = stuckGuard(`wait of ${ms} ms`, hangMs, clock);
+  const stuck = stuckGuard(`wait of ${ms} ms`, stalledPolls, clock);
   for (let now = start; now - start < ms;) {
     await clock.pause(Math.min(50, ms - (now - start)));
     now = await clock.now();

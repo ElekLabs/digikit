@@ -7,8 +7,8 @@
  * instructions. The ceilings are the measured extras rounded up by about 10 %; a twin that grows past them changes the budget of
  * section 3 and the cap of eight stereo slots. Original firmware is supplied at run time.
  */
-import { describe, expect, it } from 'vitest';
-import { DN2_112, HEARTBEAT, PyRandom, StereoRig, call, newSession, stockAvailable, stockSkipReason } from '@digi/sharc-rig-kit';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DN2_112, HEARTBEAT, PyRandom, StereoRig, call, newSession, stockAvailable, requireStock } from '@digi/sharc-rig-kit';
 import {
   LBUF,
   R_RING,
@@ -67,10 +67,10 @@ async function instructions(rig: StereoRig, name: string, stamped: boolean): Pro
 }
 
 const enabled = stockAvailable(DN2_112);
-const suite = enabled ? describe : describe.skip;
 const title = 'the cost of the R twins (DN2 1.12)';
 
-suite(enabled ? title : `${title}: ${stockSkipReason(DN2_112)}`, () => {
+describe(title, () => {
+  beforeEach(requireStock(DN2_112));
   const rig = enabled ? StereoRig.build() : (undefined as never);
 
   it.each(Object.keys(CEILING))('a twin costs the stock call again within its ceiling: %s', async (name) => {

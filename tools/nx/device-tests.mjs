@@ -3,6 +3,7 @@
 import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { deviceShortsWhere, noDspShorts, patchSetNames } from './device-files.mjs';
+import { CONFORMANCE_DIR } from './device-owners.mjs';
 import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
 import { packAliasesTarget } from './module-build.mjs';
@@ -354,7 +355,7 @@ export const conformanceTarget = (
   full = false,
   { patchSet, services, serviceIds: ids, shippedServices } = {},
 ) => {
-  const testPaths = globSync('tests/conformance/**/*.device.test.ts', { cwd: workspaceRoot });
+  const testPaths = globSync(`${CONFORMANCE_DIR}**/*.device.test.ts`, { cwd: workspaceRoot });
   // the files of the run: the manifest it reads (not the module's sources)
   const rec = {
     sources: [f],
