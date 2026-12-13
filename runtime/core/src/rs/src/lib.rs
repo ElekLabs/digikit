@@ -46,6 +46,7 @@ mod hash32;
 pub mod aux;
 pub mod speed;
 mod intro;
+mod peer_events;
 mod module_call;
 mod safe_screen;
 mod io;

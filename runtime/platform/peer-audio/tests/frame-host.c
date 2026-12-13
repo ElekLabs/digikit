@@ -19,6 +19,7 @@ static int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2];
 static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
 static PeerFrame stock;
 static PeerRecord records[PEER_AUDIO_TRACKS];
+static PeerAudioEvents events;
 static volatile uint32_t timer;
 static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
 
@@ -65,8 +66,8 @@ static volatile const uint32_t *timer_in_use = &timer;
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena,
-                     records);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena, records,
+                     &events);
 }
 
 /* A frame whose lanes the stock render has filled with STOCK_MARK. */
@@ -74,8 +75,8 @@ static void stock_frame(void)
 {
     for (unsigned i = 0; i < sizeof(audio) / sizeof(audio[0]); ++i)
         audio[i] = STOCK_MARK;
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena,
-                     records);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena, records,
+                     &events);
 }
 
 static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,
@@ -97,6 +98,7 @@ static void reset(void)
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
     memset(&stock, 0, sizeof(stock));
+    memset(&events, 0, sizeof(events));
     memset(arena, 0, sizeof(arena));
     memset(seen_params, 0, sizeof(seen_params));
     timer = 0;
@@ -818,7 +820,8 @@ static void test_guard(void)
     stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
     for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT - 1; ++i)
         start_frame(track);
-    assert(state.stats.type[0].faults == PEER_VOICE_FAULT_LIMIT - 1 && !state.voices.type[0].disabled);
+    assert(state.stats.type[0].faults == PEER_VOICE_FAULT_LIMIT - 1 &&
+           !state.voices.type[0].disabled);
     for (unsigned i = 0; i <= PEER_VOICE_FAULT_WINDOW; ++i)
         stock_frame();
     for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT - 1; ++i) {
@@ -826,7 +829,8 @@ static void test_guard(void)
         assert(!state.voices.type[0].disabled);
     }
     start_frame(track);
-    assert(state.voices.type[0].disabled && state.stats.type[0].faults == 2 * PEER_VOICE_FAULT_LIMIT - 1);
+    assert(state.voices.type[0].disabled &&
+           state.stats.type[0].faults == 2 * PEER_VOICE_FAULT_LIMIT - 1);
 }
 
 static void test_counters(void)
@@ -843,7 +847,8 @@ static void test_counters(void)
     start_frame(track);
     stock_frame();
     assert(calls_note_on == 1 && calls_render == 2);
-    assert(state.stats.frames == 0 && state.stats.type[0].calls == 0 && state.stats.type[0].sum == 0);
+    assert(state.stats.frames == 0 && state.stats.type[0].calls == 0 &&
+           state.stats.type[0].sum == 0);
     stock.kill = 3; /* no voice runs when the counters start */
     timer_in_use = 0;
     stock_frame();
@@ -856,13 +861,16 @@ static void test_counters(void)
     uint32_t frames = state.stats.frames;
     start_frame(track);
     assert(state.stats.frames == frames + 1);
-    assert(state.stats.type[0].calls == 2 && state.stats.type[0].sum == TIMED_NOTE_ON + TIMED_RENDER);
+    assert(state.stats.type[0].calls == 2 &&
+           state.stats.type[0].sum == TIMED_NOTE_ON + TIMED_RENDER);
     assert(state.stats.type[0].max_call == TIMED_RENDER);
     assert(state.stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER);
     assert(state.stats.type[0].overruns == 1 && state.stats.type[0].faults == 0);
     stock_frame();
-    assert(state.stats.type[0].calls == 3 && state.stats.type[0].sum == TIMED_NOTE_ON + 2 * TIMED_RENDER);
-    assert(state.stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER && state.stats.type[0].overruns == 1);
+    assert(state.stats.type[0].calls == 3 &&
+           state.stats.type[0].sum == TIMED_NOTE_ON + 2 * TIMED_RENDER);
+    assert(state.stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER &&
+           state.stats.type[0].overruns == 1);
     assert(state.stats.type[1].calls == 0);
 
     /* Two voices of a type in one frame add up to the block. */
@@ -883,7 +891,8 @@ static void test_counters(void)
     stock.kill = 0;
     timer_in_use = &timer;
     assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 1) == PEER_AUDIO_OK);
-    assert(state.stats.type[0].calls == 0 && state.stats.type[0].sum == 0 && state.stats.type[0].max_block == 0);
+    assert(state.stats.type[0].calls == 0 && state.stats.type[0].sum == 0 &&
+           state.stats.type[0].max_block == 0);
 
     /* Faults count with the counters off, and retire clears them. */
     assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 0) == PEER_AUDIO_OK);
@@ -1578,6 +1587,41 @@ static void test_pool_needs_a_voice_with_a_pool(void)
     assert(pool_send(PEER_AUDIO_POOL_RESERVE, 2, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
 }
 
+/* The peer events (wire.h): the receiver's boot steps are written once, whatever `enable` says; its ring records only while MAIN has set `enable`. */
+static void test_peer_events(void)
+{
+    reset(); /* runs the first frame: steps 5 and 6 are in, with the mailbox address and the version read back */
+    assert(events.step == PEER_STEP_READY);
+    assert(events.detail[PEER_STEP_FIRST_RENDER - 1] == (uint32_t)(uintptr_t)&wire);
+    assert(events.detail[PEER_STEP_READY - 1] == PEER_AUDIO_V8);
+    frame();
+    assert(events.step == PEER_STEP_READY && events.head == 0);
+
+    /* enable is 0: the guard counts its faults and writes no record. */
+    const unsigned track = 0;
+    one_voice(track);
+    stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
+    for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT; ++i)
+        start_frame(track);
+    assert(state.stats.type[0].faults == PEER_VOICE_FAULT_LIMIT && state.voices.type[0].disabled);
+    assert(events.head == 0 && events.ring[0].code == 0 &&
+           events.ring[PEER_EVENT_SLOTS - 1].code == 0);
+
+    /* enable is set: each fault is a record {guard, type, faults in the window, silenced}; the ring keeps the newest and head counts all. */
+    one_voice(track);
+    events.enable = 1;
+    stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
+    for (unsigned i = 1; i <= PEER_VOICE_FAULT_LIMIT; ++i) {
+        start_frame(track);
+        assert(events.head == i);
+        volatile const PeerEventRecord *r = &events.ring[(i - 1) & (PEER_EVENT_SLOTS - 1)];
+        assert(r->code == PEER_EVENT_GUARD && r->arg[0] == 1 && r->arg[1] == i);
+        assert(r->arg[2] == (i == PEER_VOICE_FAULT_LIMIT));
+    }
+    /* the boot record is not touched by the ring */
+    assert(events.step == PEER_STEP_READY);
+}
+
 int main(void)
 {
     test_removed_commands();
@@ -1591,6 +1635,7 @@ int main(void)
     test_each_track_plays_the_voice_of_its_machine_type();
     test_pitch_and_velocity();
     test_guard();
+    test_peer_events();
     test_counters();
     test_retire_returns_tracks_to_the_stock_machine();
     test_an_unbound_run_time_type_plays_silence();

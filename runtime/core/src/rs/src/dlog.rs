@@ -293,6 +293,11 @@ pub fn span_owner() -> u8 {
     unsafe { read_volatile(addr_of!((*addr_of!(CHAN))[SINK_SPAN as usize].owner)) }
 }
 
+/// Does anything take the log's events (the legacy sink or the `SINK_LOG` channel)? A producer of an optional stream asks this first and builds nothing when not.
+pub fn log_on() -> bool {
+    sink_present() || sink_on(SINK_LOG)
+}
+
 /// Is a sink set on `channel`? (The one flag test of a producer.)
 #[inline]
 pub extern "C" fn sink_on(channel: u32) -> bool {

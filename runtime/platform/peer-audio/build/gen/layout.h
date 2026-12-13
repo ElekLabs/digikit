@@ -5,9 +5,9 @@
 // [adapter.peer_audio]
 #define PA_RECEIVER 1142951936
 // [adapter.peer_audio]
-#define PA_STATE 1142958080
+#define PA_STATE 1142959104
 // [adapter.peer_audio]
-#define PA_STATE_BYTES 4096
+#define PA_STATE_BYTES 3072
 // [adapter.peer_audio]
 #define PA_VOICE_BASE 1142962176
 // [adapter.peer_audio]
@@ -26,6 +26,18 @@
 #define PA_PEER_MAILBOX 1536
 // [adapter.peer_audio]
 #define PA_MAIN_MAILBOX 268436992
+// [adapter.peer_audio]
+#define PA_EVENTS 1456
+// [adapter.peer_audio]
+#define PA_MAIN_EVENTS 268436912
+// [adapter.peer_audio]
+#define PA_EVENTS_BYTES 80
+// [adapter.peer_audio]
+#define PA_EVENTS_MAGIC 1346721364
+// [adapter.peer_audio]
+#define PA_EVENTS_VERSION 1
+// [adapter.peer_audio]
+#define PA_EVENTS_CPU_PEER 1
 // [adapter.peer_audio]
 #define PA_STOCK_FRAME 2147516416
 // [adapter.peer_audio]

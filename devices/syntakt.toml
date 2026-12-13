@@ -302,7 +302,7 @@ mirror_base = 18
 # Private peer DDR and the uncached FlexBus mailbox. Keep the receiver and
 # renderer slots immediately below the voice arena and the PCM space. The stock stack starts below
 # the reservation (it grows down from `renderer_base`), and the reservation sits above the stock bss end (0x4404f980) with 1.69 MiB (1,773,184 bytes) of stack room, so the PCM heap runs to `ddr_end`
-# (finding 198). The receiver slot holds the receiver (6 KB at most), the state slot its state: the voice host's tables and the sample pool bookkeeping of
+# (finding 198). The receiver slot holds the receiver (7 KB at most; it was 6 KB until the peer events), the state slot its state: the voice host's tables and the sample pool bookkeeping of
 # every voice type (`voice_types` times `pool_entries` entries). The PCM space (`heap_bytes`) is the SampleStore heap that all voice types share
 # (docs: sdk/README.md "SampleStore v1"); `heap_bytes` is 64,931,840 bytes, 11.3 minutes of mono PCM16 at 48 kHz, and covers the two 750,000-frame banks (15.6 seconds each) of the old sample commands, which were 3,000,000 bytes at the top of the DDR.
 # `pool_entries` is the number of sample pool entries of each voice type, as a SHARC module has 16.
@@ -318,7 +318,7 @@ mirror_base = 18
 [adapter.peer_audio]
 renderer_base = 0x44200800
 receiver_base = 0x44201000
-state_base = 0x44202800
+state_base = 0x44202c00
 voice_base = 0x44203800
 voice_types = 4
 voice_stride = 0x4000
@@ -330,6 +330,11 @@ pool_entries = 16
 ddr_end = 0x48000000
 peer_mailbox = 0x600
 main_mailbox = 0x10000600
+# The record area of the peer events (docs/INSTRUMENTATION.md "Peer events"), 80 bytes in the free gap 0x5b0..0x5ff of the link window (finding 172). It is the
+# one range that a 4 KB mirror of the window (a hardware peek at MAIN 0x10001000 returned the handshake words of 0x0) would not overlap.
+events_base = 0x5b0
+main_events = 0x100005b0
+events_bytes = 0x50
 stock_frame = 0x80008000
 # MAIN's copy of the MAIN-to-peer frame (finding 173).
 main_frame = 0x80002000

@@ -21,6 +21,7 @@ static PeerAudioState state;
 static int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2];
 static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
 static PeerFrame stock;
+static PeerAudioEvents events;
 static volatile uint32_t timer;
 static PeerRecord records[PEER_AUDIO_TRACKS];
 static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
@@ -46,7 +47,7 @@ const int16_t *shot_host_pcm(uint32_t base)
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &timer, arena, records);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &timer, arena, records, &events);
 }
 
 static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,
@@ -68,6 +69,7 @@ static void reset(void)
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
     memset(&stock, 0, sizeof(stock));
+    memset(&events, 0, sizeof(events));
     memset(arena, 0, sizeof(arena));
     timer = 0;
     frame();

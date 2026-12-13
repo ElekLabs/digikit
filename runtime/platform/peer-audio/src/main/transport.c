@@ -19,7 +19,8 @@ typedef struct Done {
 static Done done[DONE_SLOTS];
 static uint32_t done_next;
 static uint32_t reply_token;
-static bool reply_in_mailbox; /* the last poll answered from the mailbox itself, so its pcm[] still holds the reply */
+static bool
+    reply_in_mailbox; /* the last poll answered from the mailbox itself, so its pcm[] still holds the reply */
 
 static int32_t check_version(volatile PeerAudioWire *wire)
 {

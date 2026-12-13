@@ -1,6 +1,7 @@
 #ifndef DK_PEER_AUDIO_WIRE_H
 #define DK_PEER_AUDIO_WIRE_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include "../build/gen/layout.h"
 
@@ -142,7 +143,74 @@ typedef struct PeerAudioStats {
     PeerVoiceCounters type[PEER_AUDIO_VOICE_TYPES];
 } PeerAudioStats;
 
-_Static_assert(sizeof(PeerAudioStats) <= sizeof(((PeerAudioWire *)0)->pcm), "the STATS reply fits pcm[]");
+_Static_assert(sizeof(PeerAudioStats) <= sizeof(((PeerAudioWire *)0)->pcm),
+               "the STATS reply fits pcm[]");
 _Static_assert(sizeof(PeerAudioStats) % 4 == 0, "the STATS reply is whole words");
+
+/* The peer events (docs/INSTRUMENTATION.md "Peer events"): a versioned record area in the link window at PA_EVENTS (the peer's address; MAIN's is PA_MAIN_EVENTS),
+ * 80 bytes in the gap below the mailbox that the stock code leaves alone (finding 172). The peer writes everything but `enable`, which MAIN writes: MAIN sets it while a log sink
+ * listens and clears it when none does. The boot record is written by `peer_audio_entry` (entry.s) and the receiver once for each boot, always, whatever `enable` says (a boot
+ * that fails does so before any debug module can turn the events on); the ring is written by the receiver only while `enable` is set. MAIN's drain
+ * (src/main/events.c) turns new steps and records into PEER_STAGE and PEER_EVENT events of the runtime's log.
+ *
+ * The boot steps; the word `step` is the last one reached and `detail[step - 1]` holds what the step records:
+ *   1 ENTERED       the entry's own program counter (the receiver runs in place until step 2)
+ *   2 COPIED        the receiver is copied to PA_RECEIVER and read back: 0, or the address of the first halfword that does not read back as written
+ *   3 CLEARED       the state area PA_STATE .. PA_PCM is cleared and read back: 0, or the address of the first word that is not zero
+ *   4 JUMPING       the stack pointer the stock entry will see
+ *   5 FIRST_RENDER  the receiver's first call from the stock audio interrupt: the mailbox address it was given
+ *   6 READY         the mailbox version word written (PEER_AUDIO_V8) and read back from the window
+ * A record is {code, a, b, c}; `head` counts the records ever written (the slot of record n is n mod PEER_EVENT_SLOTS, a power of two). */
+enum {
+    PEER_EVENTS_MAGIC = PA_EVENTS_MAGIC,
+    PEER_EVENTS_VERSION = PA_EVENTS_VERSION,
+    PEER_CPU_PEER = PA_EVENTS_CPU_PEER,
+    PEER_CPU_SHARC = 2, /* reserved for the SHARC's own record area */
+    PEER_BOOT_STEPS = 6,
+    PEER_EVENT_SLOTS = (PA_EVENTS_BYTES - 48) / 16,
+};
+
+enum PeerBootStep {
+    PEER_STEP_ENTERED = 1,
+    PEER_STEP_COPIED = 2,
+    PEER_STEP_CLEARED = 3,
+    PEER_STEP_JUMPING = 4,
+    PEER_STEP_FIRST_RENDER = 5,
+    PEER_STEP_READY = 6,
+};
+
+/* The codes of a ring record of the receiver. */
+enum PeerEventCode {
+    PEER_EVENT_GUARD =
+        1, /* the voice guard saw a fault: a = voice type, b = faults in the guard window, c = 1 when it silenced the type */
+};
+
+typedef struct PeerEventRecord {
+    uint32_t code;
+    uint32_t arg[3];
+} PeerEventRecord;
+
+typedef struct PeerAudioEvents {
+    uint32_t magic;       /* PEER_EVENTS_MAGIC, written last by the boot */
+    uint32_t version_cpu; /* PEER_EVENTS_VERSION << 16 | the writer's cpu id (PEER_CPU_PEER) */
+    uint32_t
+        generation; /* counts up at each boot of the peer; a new one restarts the step and the ring */
+    uint32_t enable; /* MAIN's word: non-zero while a log sink listens */
+    uint32_t step;
+    uint32_t detail[PEER_BOOT_STEPS];
+    uint32_t head;
+    PeerEventRecord ring[PEER_EVENT_SLOTS];
+} PeerAudioEvents;
+
+_Static_assert(sizeof(PeerAudioEvents) <= PA_EVENTS_BYTES, "the peer events fit their window area");
+_Static_assert(PEER_EVENT_SLOTS >= 1 && (PEER_EVENT_SLOTS & (PEER_EVENT_SLOTS - 1)) == 0,
+               "the ring has a power of two slots");
+/* entry.s writes the boot record by these offsets. */
+_Static_assert(offsetof(PeerAudioEvents, version_cpu) == 4 &&
+                   offsetof(PeerAudioEvents, generation) == 8 &&
+                   offsetof(PeerAudioEvents, enable) == 12 &&
+                   offsetof(PeerAudioEvents, step) == 16 &&
+                   offsetof(PeerAudioEvents, detail) == 20 && offsetof(PeerAudioEvents, head) == 44,
+               "entry.s and the receiver agree on the layout of the peer events");
 
 #endif
