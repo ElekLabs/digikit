@@ -168,6 +168,30 @@
             "core/runtime-settings-tests"
           ],
           "target": "test-device--settings-api--dn2"
+        },
+        {
+          "projects": [
+            "digikit/freqshift"
+          ],
+          "target": "test-conformance--dn2"
+        },
+        {
+          "projects": [
+            "core/services/lfo-shape-tests"
+          ],
+          "target": "test-device--lfo-shape-output--dn2"
+        },
+        {
+          "projects": [
+            "core/services/machines-rows-tests"
+          ],
+          "target": "test-device--machine-own-page--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-pages-tests"
+          ],
+          "target": "test-device--kit-persistence--dn2"
         }
       ]
     },
@@ -192,6 +216,18 @@
             "core/services/fx-pages-tests"
           ],
           "target": "test-device--kit-persistence--dn2"
+        },
+        {
+          "projects": [
+            "digikit/freqshift"
+          ],
+          "target": "test-conformance--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-send-tests"
+          ],
+          "target": "test-device--track-send-kit--dn2"
         }
       ]
     },
@@ -216,6 +252,12 @@
             "core/runtime-reload-tests"
           ],
           "target": "test-device--reload--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-diag-tests"
+          ],
+          "target": "test-device--memaudit--dn2"
         }
       ]
     },

@@ -12,7 +12,7 @@
 // The closure here is read with a plain regular expression, not with `tools/nx/ts-imports.mjs` that builds the key, so a fault of that
 // reader shows. Run it through its Nx task (`pnpm nx:pilot run workspace:device-keys`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readTaskGraph } from './project-graph.mjs';
@@ -24,7 +24,7 @@ import { defaultDevices, recordDevices } from './device-tests.mjs';
 import { moduleManifests, packDevices } from './module-manifests.mjs';
 import { notBuildFiles } from './not-build-inputs.mjs';
 import { testSourceGlobs } from './test-source.mjs';
-import { trackedImporters } from './ts-imports.mjs';
+import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = '{workspaceRoot}/';
@@ -190,6 +190,48 @@ for (const group of HARNESS_GROUPS) {
   for (const consumer of group.consumers ?? [])
     if (!group.files.some((f) => importersOf(f).includes(consumer)))
       problems.push(`harness group ${group.name}: consumer ${consumer} imports no file of the group; remove it`);
+}
+
+// A consumer a group declares is excused from the group-only change, so its device tests do not run then: the device check of the group must run at least one device test that
+// imports it (a device run of the check, or a conformance cell, whose test files import the consumer), so the consumer's family is exercised on real firmware.
+const consumerGroups = HARNESS_GROUPS.filter((g) => (g.consumers ?? []).length);
+if (consumerGroups.length) {
+  const importInputs = testImportInputs(root);
+  const checkNode = Object.values(nodes).find((n) => n.name === 'gate-device-check-basic');
+  const testsOf = (dep) => {
+    if (/^test-conformance(--|$)/.test(dep.target))
+      return globSync('tests/conformance/**/*.device.test.ts', { cwd: root });
+    const stem = /^test-device--(.+)--[a-z0-9]+$/.exec(dep.target)?.[1];
+    return dep.projects.flatMap((name) => {
+      const node = nodes[name];
+      return (node?.data.metadata?.runtimeAcceptance ?? [])
+        .flatMap((rec) => rec.files ?? [])
+        .filter(
+          (f) =>
+            !stem ||
+            f.replace(/\.device\.test\.ts$/, '') === stem ||
+            f
+              .split('/')
+              .at(-1)
+              .replace(/\.device\.test\.ts$/, '') === stem,
+        )
+        .map((f) => `${node.data.root}/${f}`);
+    });
+  };
+  for (const group of consumerGroups) {
+    const deps = checkNode?.data.targets[group.deviceCheck]?.dependsOn ?? [];
+    const reached = new Set(
+      deps
+        .filter((d) => typeof d === 'object')
+        .flatMap((d) => testsOf(d))
+        .flatMap((f) => closureFiles(importInputs, f)),
+    );
+    for (const consumer of group.consumers)
+      if (!reached.has(consumer))
+        problems.push(
+          `harness group ${group.name}: no device run of ${group.deviceCheck} imports the consumer ${consumer}; add a device run (or a conformance cell) that goes through it`,
+        );
+  }
 }
 
 if (problems.length) {
