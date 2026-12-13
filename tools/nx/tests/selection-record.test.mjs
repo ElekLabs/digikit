@@ -138,6 +138,7 @@ describe('headline numbers', () => {
 
   it('reads the stamp of a gate run dir', () => {
     expect(stampMs('2026-12-04T17-09-12-683Z-device')).toBe(Date.parse('2026-12-04T17:09:12.683Z'));
+    expect(stampMs('2026-12-04T17-09-12-683Z-subset')).toBe(Date.parse('2026-12-04T17:09:12.683Z'));
   });
 });
 

@@ -18,12 +18,13 @@ import { fileURLToPath } from 'node:url';
 import { readTaskGraph } from './project-graph.mjs';
 import { outputPatternProblems } from './output-patterns.mjs';
 import { moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } from './device-test-keys.mjs';
-import { DEVICES } from './device-owners.mjs';
+import { DEVICES, groupImporters, HARNESS_GROUPS, harnessGroupOf as harnessGroupName } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
 import { moduleManifests, packDevices } from './module-manifests.mjs';
 import { notBuildFiles } from './not-build-inputs.mjs';
 import { testSourceGlobs } from './test-source.mjs';
+import { trackedImporters } from './ts-imports.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = '{workspaceRoot}/';
@@ -163,6 +164,32 @@ for (const node of Object.values(nodes)) {
         `note: ${node.data.root} ${(record.files ?? []).join(', ')}: no ${dropped.map((d) => `${d.device} (${d.module})`).join(', ')} device run, a module it declares does not pack there`,
       );
   }
+}
+
+// The importers of a harness group file (config/gate.json `harnessGroups`): a change confined to group files selects none of the importers' device tests, so a module that imports a
+// group file from outside its group must be declared (a group in `dependents`, a helper in `consumers`), or the change falls back to today's rules (device-owners.mjs `groupImporters`).
+// Here the fall-back is a failure: a group file that always falls back is no group file, and a new importer must be declared before it hides.
+const importersOf = HARNESS_GROUPS.some((g) => !g.api) ? trackedImporters(root) : () => [];
+for (const group of HARNESS_GROUPS) {
+  for (const pattern of group.files) {
+    if (!group.api && pattern.includes('*'))
+      problems.push(`harness group ${group.name}: ${pattern}: a group that lists importers holds files, not globs`);
+    if (!pattern.includes('*') && !existsSync(join(root, pattern)))
+      problems.push(`harness group ${group.name}: ${pattern} does not exist`);
+    if (pattern.includes('*')) continue;
+    const { leaks, undeclared } = groupImporters(pattern, importersOf);
+    for (const f of leaks)
+      problems.push(
+        `harness group ${group.name}: ${pattern} is imported by ${f}, outside any group; add it to \`consumers\` of the group, put it in a group, or take ${pattern} out of the group`,
+      );
+    for (const f of undeclared)
+      problems.push(
+        `harness group ${group.name}: ${pattern} is imported by ${f} of group ${harnessGroupName(f)}; name the group in \`dependents\``,
+      );
+  }
+  for (const consumer of group.consumers ?? [])
+    if (!group.files.some((f) => importersOf(f).includes(consumer)))
+      problems.push(`harness group ${group.name}: consumer ${consumer} imports no file of the group; remove it`);
 }
 
 if (problems.length) {

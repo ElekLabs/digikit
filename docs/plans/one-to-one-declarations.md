@@ -553,7 +553,7 @@ In-flight interactions:
 - **Harness groups, next:** `panel-waits.ts` and `guest-access` (docs/TESTING.md "How device-test selection narrows").
 - **Coverage-based selection for the foundations** (`dk-session`, the rig and emulator internals, `gen_proto.ts`, `target`): a design on the raw coverage recorder (#1118), after the "selection on Nx affected" work. The hub rule and the width refusal are deleted when both the groups and this exist.
 - **Keep** the basic device check and the milestone full run: they are real pyramid layers.
-- **Helper contracts:** fx-track-ui, panel-ops, fx-pages-ui, project-menus and transfer-cli are harness groups (done, docs/TESTING.md "Helper contracts"). Next: groups for the remaining shared files listed under the hub rule item; that is the trigger for deleting the rule.
+- **Helper contracts:** fx-track-ui, fx-pages-ui, project-menus and transfer-cli are harness groups (done, docs/TESTING.md "Helper contracts"). Next: groups for the remaining shared files listed under the hub rule item; that is the trigger for deleting the rule.
 - **Assertion moves** for machines, UI, sequencer (after #1122) and sample pool (after #1126), from the four-area audit: about 43 to 32 device runs.
 - **Build cache:** ColdFire compiles via kache `trust_codegen_backends` (after a key check and a coordinated daemon restart); `sharc_gen` adaptive incremental.
 - **Committed objects:** check every consumer of the committed `.dko.json` (web build, CI, module tooling); then a short design, leaning to a store keyed by the sidecar's source hash, so PRs stop committing objects.

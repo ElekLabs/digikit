@@ -6,6 +6,7 @@
   "harnessGroups": [
     {
       "name": "harness",
+      "api": true,
       "files": [
         "packages/control-client/src/**",
         "packages/test-support/src/session.ts",
@@ -20,25 +21,58 @@
     },
     {
       "name": "fx-track-ui",
-      "files": ["tests/regression/runtime/fx-track-ui.ts", "tests/regression/runtime/panel-ops.ts"],
+      "files": [
+        "tests/regression/runtime/fx-track-ui.ts"
+      ],
       "contract": "tests/regression/host/fx-track-ui.test.ts",
-      "deviceCheck": "fx-track-ui-device-check"
+      "deviceCheck": "fx-track-ui-device-check",
+      "dependents": [
+        "fx-pages-ui"
+      ],
+      "consumers": [
+        "services/fx/tests/contract/case.ts",
+        "services/fx/tests/pages/effect-pages-suite.ts",
+        "services/fx/tests/send/track-send-support.ts",
+        "services/lfo/tests/shapes/lfo-rig.ts",
+        "services/machines/tests/contract/case.ts",
+        "services/machines/tests/rows/machines-kit.ts",
+        "tests/conformance/load.ts",
+        "tests/regression/runtime/fx-kit-ui.ts"
+      ]
     },
     {
       "name": "fx-pages-ui",
-      "files": ["tests/regression/runtime/fx-pages-ui.ts"],
+      "files": [
+        "tests/regression/runtime/fx-pages-ui.ts"
+      ],
       "contract": "tests/regression/host/fx-pages-ui.test.ts",
-      "deviceCheck": "fx-pages-ui-device-check"
+      "deviceCheck": "fx-pages-ui-device-check",
+      "consumers": [
+        "services/fx/tests/contract/case.ts",
+        "services/fx/tests/pages/effect-pages-suite.ts",
+        "services/fx/tests/send/track-send-support.ts",
+        "tests/conformance/load.ts",
+        "tests/regression/runtime/fx-kit-ui.ts"
+      ]
     },
     {
       "name": "project-menus",
-      "files": ["tests/regression/runtime/project-menus.ts"],
+      "files": [
+        "tests/regression/runtime/project-menus.ts"
+      ],
       "contract": "tests/regression/host/project-menus.test.ts",
-      "deviceCheck": "project-menus-device-check"
+      "deviceCheck": "project-menus-device-check",
+      "consumers": [
+        "tests/regression/runtime/memaudit-kit.ts",
+        "tests/regression/runtime/memaudit-suite.ts",
+        "tests/regression/runtime/project-kit.ts"
+      ]
     },
     {
       "name": "transfer-cli",
-      "files": ["tests/regression/runtime/transfer-cli.ts"],
+      "files": [
+        "tests/regression/runtime/transfer-cli.ts"
+      ],
       "contract": "tests/regression/host/transfer-cli.test.ts",
       "deviceCheck": "transfer-cli-device-check"
     }

@@ -2,7 +2,7 @@
 // a changed port declaration and the rule for a hand-edited device file.
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
-import { harnessGroupOf, ownedConformance, ownershipSelection } from '../device-owners.mjs';
+import { groupImporters, harnessGroupOf, ownedConformance, ownershipSelection } from '../device-owners.mjs';
 import { gateContext } from '../gate-context.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
@@ -688,6 +688,11 @@ describe('device check for a change confined to harness groups (config/gate.json
       [harness, []],
       [pageRun, []],
     ]);
+    // the one predicate of the ownership selection, as baseSelection feeds it: the files an area governs are left out of `changed`, not of `allChanged`
+    const owned = ownershipSelection([], {
+      changed: changed.filter((f) => !areaGoverned.includes(f)),
+      allChanged: changed,
+    });
     return selectedPairs(
       projects,
       {
@@ -696,7 +701,9 @@ describe('device check for a change confined to harness groups (config/gate.json
         reached: new Set([full, harness, pageRun]),
         changed,
         inputs: reasonFiles(reasons),
-        harnessFiles: changed.filter(harnessGroupOf),
+        harnessFiles: owned.harnessFiles,
+        groupOnly: owned.groupOnly,
+        groupNames: owned.groupNames,
         mapped,
         areaGoverned,
       },
@@ -733,6 +740,12 @@ describe('device check for a change confined to harness groups (config/gate.json
     const got = choose({ changed: [pages, 'docs/x.md'], read: [pages] });
     expect(got.basicCheck).toEqual([groupDeviceCheck('fx-pages-ui')]);
   });
+
+  it('keeps the full basic device check for a group file with a file no rule reads (one predicate, not a looser one in the hub)', () => {
+    const got = choose({ changed: [pages, 'tools/x/unread.txt'], read: [pages] });
+    expect(got.basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+    expect(got.basicDeviceRuns).toEqual([full, harness, pageRun]);
+  });
 });
 
 describe('harness groups', () => {
@@ -751,10 +764,13 @@ describe('harness groups', () => {
       'packages/test-support/src/session.ts',
       'packages/test-support/src/card/system-package.ts',
       'packages/other/src/b.ts',
-      'tests/regression/runtime/panel-ops.ts',
+      'tests/regression/runtime/fx-track-ui.ts',
     ]);
-    expect(got.harnessFiles).toEqual(['packages/test-support/src/session.ts', 'tests/regression/runtime/panel-ops.ts']);
-    expect(harnessGroupOf('tests/regression/runtime/panel-ops.ts')).toBe('fx-track-ui');
+    expect(got.harnessFiles).toEqual([
+      'packages/test-support/src/session.ts',
+      'tests/regression/runtime/fx-track-ui.ts',
+    ]);
+    expect(harnessGroupOf('tests/regression/runtime/fx-track-ui.ts')).toBe('fx-track-ui');
     expect(harnessGroupOf('packages/test-support/src/card/system-package.ts')).toBeUndefined();
   });
   it('selects no importer for a group file of a group-only change and keeps the importers of any other file', () => {
@@ -765,6 +781,72 @@ describe('harness groups', () => {
       sel(['packages/test-support/src/session.ts', 'packages/other/src/b.ts']).tests.map((t) => t.project),
     ).toEqual(['suite']);
     expect(sel(['packages/test-support/src/card/system-package.ts']).tests.map((t) => t.project)).toEqual(['suite']);
+  });
+});
+
+describe('harness group importers', () => {
+  const groups = [
+    { name: 'ops', files: ['u/ops.ts'], contract: 'u/ops.test.ts', deviceCheck: 'ops-check', dependents: ['menus'] },
+    { name: 'menus', files: ['u/menus.ts'], contract: 'u/menus.test.ts', deviceCheck: 'menus-check' },
+    {
+      name: 'pages',
+      files: ['u/pages.ts'],
+      contract: 'u/pages.test.ts',
+      deviceCheck: 'pages-check',
+      consumers: ['u/suite.ts'],
+    },
+    { name: 'api', api: true, files: ['u/session.ts'], contract: 'u/api.test.ts', deviceCheck: 'api-check' },
+  ];
+  const projects = [project('suite', 'tests/suite', ['t'])];
+  const importers = {
+    'u/ops.ts': ['u/menus.ts', 'u/ops.test.ts', 'tests/suite/t.device.test.ts'],
+    'u/pages.ts': ['u/suite.ts'],
+    'u/session.ts': ['u/anything.ts', 'u/menus.ts'],
+  };
+  const sel = (changed, table = importers) =>
+    ownershipSelection(projects, {
+      changed,
+      groups,
+      importersOf: (f) => table[f] ?? [],
+      closureOf: () => ['u/ops.ts', 'u/pages.ts', 'u/session.ts'],
+    });
+
+  it('keeps a change to a group file group-only when its importers are its group, a declared dependent group, a declared consumer or a test', () => {
+    expect(sel(['u/pages.ts'])).toMatchObject({ groupOnly: true, groupNames: ['pages'], groupLeaks: [] });
+    expect(sel(['u/pages.ts']).tests).toEqual([]);
+  });
+
+  it('joins the group of an importer: a panel-ops edit selects its own group and the dependent group, and no importer test', () => {
+    const got = sel(['u/ops.ts']);
+    expect(got).toMatchObject({ groupOnly: true, groupNames: ['ops', 'menus'] });
+    expect(got.tests).toEqual([]);
+  });
+
+  it("falls back to today's rules for a group file imported outside every group: the importers' tests, no group check", () => {
+    const got = sel(['u/ops.ts'], { 'u/ops.ts': ['u/menus.ts', 'u/kit.ts'] });
+    expect(got.groupOnly).toBe(false);
+    expect(got.groupNames).toEqual([]);
+    expect(got.groupLeaks).toEqual([{ file: 'u/ops.ts', leaks: ['u/kit.ts'] }]);
+    expect(got.tests.map((t) => t.project)).toEqual(['suite']);
+  });
+
+  it('falls back for the whole change when one of its group files leaks', () => {
+    const got = sel(['u/pages.ts', 'u/ops.ts'], { 'u/ops.ts': ['u/kit.ts'] });
+    expect(got.groupOnly).toBe(false);
+  });
+
+  it('does not look at the importers of an api group', () => {
+    expect(sel(['u/session.ts'])).toMatchObject({ groupOnly: true, groupNames: ['api'] });
+  });
+
+  it('reports an importer in another group the config does not name as undeclared, and joins it', () => {
+    const table = { 'u/menus.ts': ['u/ops.ts'] };
+    expect(groupImporters('u/menus.ts', (f) => table[f] ?? [], groups)).toMatchObject({
+      joins: ['ops'],
+      undeclared: ['u/ops.ts'],
+      leaks: [],
+    });
+    expect(groupImporters('u/ops.ts', (f) => importers[f] ?? [], groups).undeclared).toEqual([]);
   });
 });
 
