@@ -68,9 +68,9 @@ runtimeTests(
     await press('YES');
     const initial = await frame('menu');
     const events = await read('events');
-    await press('YES');
-    expect(await read('events')).toBe(events + 1);
-    expect(await frame('toggle-off')).not.toBe(initial);
+    // the row's event and its redraw are what the press waits on, not a fixed redraw time
+    await rt.ui.tap('YES', { until: { state: () => read('events'), done: (n: number) => n === events + 1, withinMs: 10_000, what: 'the toggle event' } });
+    await pollEmulated(session, () => frame('toggle-off'), (hash) => hash !== initial, { emulatedMs: 10_000, message: 'the toggle did not redraw' });
     await press('YES');
     expect(await frame('toggle-on')).toBe(initial);
     await go(1);
@@ -81,9 +81,8 @@ runtimeTests(
       await session.client.inputTurn(encoder('ENC A'), 1);
       await rt.ui.wait({ ms: 2, why: SETTLE });
     }
-    await rt.ui.wait({ ms: 300, why: SETTLE });
-    expect(await read('value')).toBeGreaterThan(value);
-    expect(await frame('value-after')).not.toBe(valueFrame);
+    await pollEmulated(session, () => read('value'), (n) => n > value, { emulatedMs: 10_000, message: 'the value did not rise' });
+    await pollEmulated(session, () => frame('value-after'), (hash) => hash !== valueFrame, { emulatedMs: 10_000, message: 'the value did not redraw' });
 
     await go(5);
     await press('YES');
