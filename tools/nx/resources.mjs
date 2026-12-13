@@ -178,5 +178,8 @@ export const benchSlots = (env = process.env) => {
   const n = Number.parseInt(env.DIGI_BENCH_SLOTS ?? '', 10);
   return Number.isFinite(n) ? Math.max(1, n) : DEFAULT_BENCH_SLOTS;
 };
-export const compileJobs = (cores = availableParallelism(), env = process.env) =>
-  Math.max(1, Math.floor(cores / benchSlots(env)));
+// `DIGI_JOBS` (the launcher sets it from its budget, or the user) wins; without it a build takes its slot's share of the cores.
+export const compileJobs = (cores = availableParallelism(), env = process.env) => {
+  const set = Number.parseInt(env.DIGI_JOBS ?? '', 10);
+  return Number.isFinite(set) && set >= 1 ? set : Math.max(1, Math.floor(cores / benchSlots(env)));
+};
