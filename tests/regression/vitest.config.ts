@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { include } from './vitest.include.ts';
 
 // Each worker runs one coupled daemon (two cores); the Nx launcher sets REGRESSION_JOBS from its budget.
 // stock, runtime and conformance files run in parallel up to maxWorkers; fx-* run one file at a time.
@@ -49,7 +50,7 @@ export default defineConfig({
       {
         test: {
           name: 'stock',
-          include: ['dt2/**/*.test.ts'],
+          include: include.stock,
           testTimeout: 120_000,
           hookTimeout: 120_000,
         },
@@ -57,12 +58,7 @@ export default defineConfig({
       {
         test: {
           name: 'runtime',
-          include: [
-            'emulator/**/*.test.ts',
-            '../emulator-contract/**/*.device.test.ts',
-            '../../{modules,runtime,services}/**/tests/**/*.device.test.ts',
-            '../fixtures/modules/**/tests/**/*.device.test.ts',
-          ],
+          include: include.runtime,
           // Hang detection is the no-progress watchdog (DIGI_NO_PROGRESS_MS, default 120 s). These limits are
           // backstops, so host load cannot fail a slow but healthy test or a cold boot in a setup hook (629 s at host load 30).
           testTimeout: 1_800_000,
@@ -74,7 +70,7 @@ export default defineConfig({
         // `pnpm exec vitest run --project proofs runtime/FILE.test.ts`. New device tests live in their module (`*.device.test.ts`).
         test: {
           name: 'proofs',
-          include: ['runtime/**/*.test.ts'],
+          include: include.proofs,
           // Backstops; see the runtime project.
           testTimeout: 1_800_000,
           hookTimeout: 1_900_000,
@@ -83,7 +79,7 @@ export default defineConfig({
       {
         test: {
           name: 'conformance',
-          include: ['../conformance/**/*.device.test.ts'],
+          include: include.conformance,
           // Backstops; see the runtime project.
           testTimeout: 1_800_000,
           hookTimeout: 1_900_000,
@@ -92,7 +88,7 @@ export default defineConfig({
       {
         test: {
           name: 'fx-dn2',
-          include: ['scenarios/fx-send-oracles.test.ts', 'scenarios/fx-track-oracles.test.ts'],
+          include: include.fxDn2,
           ...serial,
           testTimeout: 30_000,
           hookTimeout: 1_900_000,
@@ -101,7 +97,7 @@ export default defineConfig({
       {
         test: {
           name: 'fx-dt2',
-          include: ['scenarios/fx-send-track-oracles.test.ts'],
+          include: include.fxDt2,
           ...serial,
           testTimeout: 30_000,
           hookTimeout: 1_900_000,

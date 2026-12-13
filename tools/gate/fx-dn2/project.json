@@ -42,6 +42,7 @@
       "{workspaceRoot}/Cargo.lock",
       "{workspaceRoot}/tests/regression/scenarios/fx-support.ts",
       "{workspaceRoot}/tests/regression/vitest.config.ts",
+      { "runtime": "node tools/nx/include-list.mjs fxDn2" },
       "{workspaceRoot}/tests/regression/package.json",
       "{workspaceRoot}/packages/test-support/**/*",
       "{workspaceRoot}/packages/devices/src/**/*",
