@@ -1,3 +1,4 @@
+#include "../src/main/peer_link.h"
 #include "../src/main/pump.h"
 #include "../src/main/transport.h"
 #include <dk/core/status.h>
@@ -11,10 +12,42 @@
 static PeerAudioWire wire;
 volatile PeerAudioWire *const peer_audio_mailbox = &wire;
 
+/* MAIN's link (peer_link.c) is real; the clock is a counter and the reconcile of the owners a stub (it has tests of its own). A "beat" is one audio frame of the peer plus one UI pass. */
+static uint32_t blocks;
+uint32_t dkrt_blocks(void)
+{
+    return blocks;
+}
+static unsigned reconciles;
+void peer_reconcile_begin(void)
+{
+    ++reconciles;
+}
+int32_t peer_reconcile_step(void)
+{
+    return 0;
+}
+
+static void beat(void)
+{
+    ++wire.heartbeat;
+    ++blocks;
+    peer_link_poll();
+}
+
+static void link_up(void)
+{
+    for (unsigned i = 0; i < 6 && peer_link_state() != PEER_LINK_RUNNING; ++i)
+        beat();
+    assert(peer_link_state() == PEER_LINK_RUNNING);
+}
+
 static void reset(void)
 {
     memset(&wire, 0, sizeof(wire));
-    wire.version = PEER_AUDIO_V8;
+    wire.version = PEER_AUDIO_V9;
+    wire.epoch = 1;
+    link_up();
     for (uint32_t type = 0; type <= PEER_AUDIO_VOICE_TYPES; ++type)
         pump_drop_type(type);
     wire.request = wire.response = 0;
@@ -138,11 +171,74 @@ static void test_a_peer_that_is_not_there_is_left_alone(void)
     reset();
     queue(bank, 0, 4, 1);
     wire.version = 0; /* the peer restarted or has not started */
+    peer_link_poll();
     peer_audio_pump();
     assert(wire.request == 0);
-    wire.version = PEER_AUDIO_V8;
+    wire.version = PEER_AUDIO_V9;
+    link_up(); /* the same epoch moves again: the peer kept its state */
     peer_audio_pump();
     assert(wire.request == 1);
+}
+
+/* An owner that never comes back must not stall the pump: the service of the UI pass settles its answered command, keeps the answer for a later poll and frees the mailbox. */
+static void test_an_answered_command_that_nobody_polls_is_settled_by_the_service(void)
+{
+    reset();
+    uint32_t ticket;
+    PeerAudioRequest free_query = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
+    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_OK);
+    peer_answers();
+    wire.generation = 99;
+    queue(bank, 0, 4, 0);
+    peer_audio_service(); /* the first pass gives the owner its chance */
+    peer_audio_pump();
+    assert(wire.command == PEER_AUDIO_POOL_FREE);
+    peer_audio_service(); /* a whole pass and no poll */
+    peer_audio_pump();
+    assert(wire.command == PEER_AUDIO_POOL_WRITE);
+    assert(peer_audio_info.poll(ticket) == DK_OK && peer_audio_reply_token() == 99);
+}
+
+/* A reply that is polled and not copied (the owner got an error and left) does not hold the pump for ever. */
+static void test_a_held_reply_that_nobody_copies_is_released_by_the_service(void)
+{
+    reset();
+    uint32_t ticket;
+    PeerAudioRequest stats = {PEER_AUDIO_STATS, 0, 0, 0, 0};
+    assert(peer_audio_info.submit(&stats, 0, 0, &ticket) == DK_OK);
+    peer_answers();
+    assert(peer_audio_info.poll(ticket) == DK_OK);
+    queue(bank, 0, 4, 5);
+    peer_audio_pump();
+    assert(wire.command == PEER_AUDIO_STATS); /* held for the copy */
+    peer_audio_service();
+    peer_audio_pump();
+    assert(wire.command == PEER_AUDIO_POOL_WRITE);
+}
+
+/* A command is stamped with the epoch it was sent under: after the peer restarts, neither its pending ticket nor an answer that was kept for its owner is an answer. */
+static void test_an_answer_of_another_epoch_is_dropped(void)
+{
+    reset();
+    uint32_t pending, kept;
+    PeerAudioRequest request = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
+    assert(peer_audio_info.submit(&request, 0, 0, &kept) == DK_OK);
+    peer_answers();
+    assert(peer_audio_info.submit(&request, 0, 0, &pending) == DK_OK); /* settles `kept` */
+    assert(kept != pending);
+    /* the peer restarts: new epoch, request and response words start again */
+    memset(&wire, 0, sizeof(wire));
+    wire.epoch = 2;
+    peer_link_poll();
+    assert(peer_link_state() == PEER_LINK_LOST);
+    wire.version = PEER_AUDIO_V9;
+    link_up();
+    assert(peer_link_state() == PEER_LINK_RUNNING && peer_link_epoch() == 2);
+    wire.request = wire.response = pending; /* even a word that looks like its answer */
+    assert(peer_audio_info.poll(pending) == PEER_AUDIO_RESTARTED);
+    assert(peer_audio_info.poll(kept) == PEER_AUDIO_RESTARTED);
+    assert(peer_audio_info.poll(kept) == DK_E_NOT_FOUND);
+    assert(peer_audio_info.submit(&request, 0, 0, &pending) == DK_OK);
 }
 
 int main(void)
@@ -153,5 +249,8 @@ int main(void)
     test_the_reply_words_of_a_command_are_safe_until_they_are_copied();
     test_cancelled_chunks_are_skipped_and_a_full_ring_refuses();
     test_a_peer_that_is_not_there_is_left_alone();
+    test_an_answered_command_that_nobody_polls_is_settled_by_the_service();
+    test_a_held_reply_that_nobody_copies_is_released_by_the_service();
+    test_an_answer_of_another_epoch_is_dropped();
     return 0;
 }
