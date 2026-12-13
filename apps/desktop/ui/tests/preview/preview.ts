@@ -191,6 +191,9 @@ export async function startPreview(): Promise<Preview> {
     logLevel: 'error',
     server: { host: '127.0.0.1', port: await freePort(), strictPort: false },
   });
+  // The tests never edit a source: end the file watcher before it has watched anything. Closing a live fsevents watcher over the workspace
+  // was the slow step of the stop (1 to 17 s, Vite's close waits for it), and `server.watch: null` is dropped by the merge with the config file.
+  await server.watcher.close();
   await server.listen();
   const base = server.resolvedUrls?.local[0];
   if (!base) throw new Error('the preview server has no address');
