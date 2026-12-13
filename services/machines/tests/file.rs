@@ -214,7 +214,7 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
     fn mode_key_held(&self) -> bool {
         false
     }
-    fn step_key_held(&self) -> bool {
+    fn leaves_turn_to_stock(&self) -> bool {
         self.step_held.get()
     }
     fn page_value(&self, _: usize, _: u32) -> i32 {

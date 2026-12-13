@@ -983,7 +983,7 @@ impl Fw for FakeFw {
     fn mode_key_held(&self) -> bool {
         self.held
     }
-    fn step_key_held(&self) -> bool {
+    fn leaves_turn_to_stock(&self) -> bool {
         false
     }
     fn page_value(&self, view: usize, code: u32) -> i32 {

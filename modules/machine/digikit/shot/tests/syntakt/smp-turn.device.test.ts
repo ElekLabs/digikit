@@ -92,6 +92,13 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       await pollEmulated(session, smpOf, (n) => n === 0, { emulatedMs: 4000, message: 'a turn of -1 on SMP moves it back to slot 0' });
       await turns.burst(smpEnc, 1, 1);
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'slot 1 again' });
+      // a turn with a step key held is a p-lock the stock page records: the service leaves it to the page, so the base slot stays where it was
+      const stepKey = session.key('TRIG 1');
+      await session.client.inputButton(stepKey, true);
+      await turns.burst(smpEnc, 1, 1);
+      await session.client.inputButton(stepKey, false);
+      await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 1500, message: 'the base slot stays 1 after a turn under a step key' });
+      expect(await smpOf(), 'a p-lock turn leaves the base slot at 1').toBe(1);
       // TUNE is on the page once: SHOT's pitch parameter is mapped onto the stock TUNE knob (position tune_slot), not shown beside it. The stock knob's word is the
       // pitch the peer folds into the note, and a turn of it moves the knob the page draws (device data decides the position, never the device name).
       const tuneGlyph = glyphById(glyphSet(), 'widget/tune');

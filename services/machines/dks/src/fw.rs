@@ -4,6 +4,7 @@
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
 use dkrt_abi::fw::Fw;
+use dkrt_svc_machines::held_keys::HeldKeys;
 use dkrt_svc_machines::paramapi;
 use dkrt_svc_machines::slots::{Click, Slots};
 use dkrt_svc_rt::{ImportCore, Outside};
@@ -82,14 +83,10 @@ unsafe fn vcall(obj: usize, off: usize) -> usize {
 
 impl Fw for DkFw {
     fn mode_key_held(&self) -> bool {
-        dkrt_svc_machines::mode_keys::mode_key_held(&ImportCore, |k| unsafe {
-            native::key_down(k) != 0
-        })
+        HeldKeys::new(&ImportCore, |k| unsafe { native::key_down(k) != 0 }).holds_mode()
     }
-    fn step_key_held(&self) -> bool {
-        dkrt_svc_machines::mode_keys::step_key_held(&ImportCore, |k| unsafe {
-            native::key_down(k) != 0
-        })
+    fn leaves_turn_to_stock(&self) -> bool {
+        HeldKeys::new(&ImportCore, |k| unsafe { native::key_down(k) != 0 }).leaves_turn_to_stock()
     }
     fn page_value(&self, view: usize, code: u32) -> i32 {
         unsafe {
@@ -209,7 +206,7 @@ pub unsafe fn row_turn<F: Fw>(
         |m, ()| m.has_rows(&ImportCore),
         |has, out| {
             let fw = make(out);
-            if !has || fw.mode_key_held() || fw.step_key_held() {
+            if !has || fw.leaves_turn_to_stock() {
                 return None;
             }
             u32::try_from(fw.param_code(view as usize, enc)).ok()

@@ -1,5 +1,5 @@
 use super::*;
-use crate::mode_keys::{mode_key_held, step_key_held};
+use crate::held_keys::HeldKeys;
 use dkrt_abi::fw::Fw;
 
 use dkrt_test_support::FakeCore;
@@ -303,16 +303,16 @@ fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
         // the firmware answers for one key id only: a wrong id would not be held
         for mode in modes {
             assert!(
-                mode_key_held(&core, |k| k == mode),
+                HeldKeys::new(&core, |k| k == mode).holds_mode(),
                 "device {id}: mode key {mode} held"
             );
         }
         assert!(
-            !mode_key_held(&core, |k| k == base),
+            !HeldKeys::new(&core, |k| k == base).holds_mode(),
             "an encoder click is no mode key"
         );
-        assert!(!mode_key_held(&core, |k| k == 0));
-        assert!(!mode_key_held(&core, |_| false));
+        assert!(!HeldKeys::new(&core, |k| k == 0).holds_mode());
+        assert!(!HeldKeys::new(&core, |_| false).holds_mode());
 
         // a mode key pressed between a press and its release cancels the click
         let v = [0u32; 64];
@@ -342,7 +342,7 @@ fn a_device_without_a_profile_resolves_no_keys() {
     core.device = 0xdead;
     let mut s = Slots::new();
     s.bind_device(&core);
-    assert!(!mode_key_held(&core, |_| true));
+    assert!(!HeldKeys::new(&core, |_| true).holds_mode());
     assert_eq!(s.first_encoder(), 0);
 }
 
@@ -393,10 +393,16 @@ fn step_keys_are_the_devices_trigs() {
         for n in 0..16 {
             let key = p.key_code(dkrt_sdk::keys::TRIG1 + n);
             assert!(key != 0, "device {id}: TRIG{} has a key", n + 1);
-            assert!(step_key_held(&core, |k| k == key), "device {id}: step {n}");
-            assert!(!mode_key_held(&core, |k| k == key), "a trig is no mode key");
+            assert!(
+                HeldKeys::new(&core, |k| k == key).holds_step(),
+                "device {id}: step {n}"
+            );
+            assert!(
+                !HeldKeys::new(&core, |k| k == key).holds_mode(),
+                "a trig is no mode key"
+            );
         }
-        assert!(!step_key_held(&core, |k| k == p.key_code(dkrt_sdk::keys::TRK)));
-        assert!(!step_key_held(&core, |_| false));
+        assert!(!HeldKeys::new(&core, |k| k == p.key_code(dkrt_sdk::keys::TRK)).holds_step());
+        assert!(!HeldKeys::new(&core, |_| false).holds_step());
     }
 }
