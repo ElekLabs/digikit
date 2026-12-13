@@ -1875,8 +1875,9 @@ impl Library {
 
     /// The modules `ids` name, what they require and the expansion module `apply` adds by itself, from the committed module roots, lowered with `devices/`.
     /// The roots are walked for manifests, but only the manifests of that closure are read (and their objects built when
-    /// stale): the rest of the repository is not loaded. A selection that needs a module outside its requires (a generation
-    /// that wants an allocation provider) uses [`Library::scan_repo_for`].
+    /// stale): the rest of the repository is not loaded. The closure follows `requires` only: the service that owns a record kind or provides an import is not in it
+    /// (those needs come from the kind tables when a module is packed, and [`Library::lower`] resolves nothing). A selection that needs a module outside its requires
+    /// (a generation that wants an allocation provider) uses [`Library::scan_repo_for`].
     pub fn scan_repo_selected(root: &std::path::Path, ids: &[String]) -> Result<Library> {
         let paths: Vec<_> = REPO_MODULE_ROOTS
             .iter()

@@ -578,3 +578,22 @@ fn the_source_hash_of_a_crate_covers_the_sources_of_its_path_dependencies() {
         assert_eq!(rust::source_sha256(&manifest, &rust::CrateBuild::default()).unwrap(), before);
     }
 }
+
+/// A selection is its modules and their `requires` (plus the expansion module): the service that owns a record kind a module uses is no part of it. Lowering has nothing to
+/// resolve there (it marks the typed sections), and the module's needs on the owning service come from the static kind tables when it is packed, so a module with a record
+/// of `local-count`'s kind loads and lowers without `local-count` in the library.
+#[test]
+fn a_selection_does_not_pull_in_the_service_that_owns_its_record_kinds() {
+    let root = root();
+    let Some(lib) = patchkit::module::Library::scan_repo_selected_or_skip(
+        &root,
+        &["test/local-count-poison".to_string()],
+    ) else {
+        return;
+    };
+    assert!(lib.get("test/local-count-poison").is_some());
+    assert!(
+        lib.get("test/local-count").is_none(),
+        "the owner of the record kind is not in the closure"
+    );
+}
