@@ -186,11 +186,10 @@ const SHARED_BUILT = [
   // the sidecars of a pack (`<leaf>.services.json`, `<leaf>.addrmap.json`): tests read them besides the pack
   'dist/modules/*/*.services.json',
   'dist/modules/*/*.addrmap.json',
-  // per device: `forDevice` takes a half's own ports and every device's in a full key
+  // per device: `forDevice` takes a half's own ports and every device's in a full key. Only the production port file: the full key is the conformance
+  // twin's, which loads the card's `ports/<device>-<version>.dkport` and never the port file of the test image (`ports-test`), nor dksample.wasm.
   'dist/ports/{device}-*.dkport',
-  'dist/ports-test/{device}-*.dkport',
   'dist/plusdrive/plusdrive',
-  'apps/web/public/dksample.wasm',
   // the system package on every test card (the full key; a narrow key adds it when it imports system-package.ts)
   SYSTEM_PACKAGE_FILE,
 ];
@@ -280,18 +279,22 @@ export const forDevice = (inputs, device) => {
 // Tests that run `patchkit build` or `pack` at run time, or patch with explicit fixture modules, compile sources:
 // they keep the SDK and the toolchain as inputs (record flag `compiles`, `patchModules`, or any Python tool the test names: the Python devtools may build or pack).
 export const COMPILE_INPUTS = [...SHARED_SDK_INPUTS, '{workspaceRoot}/tools/patchkit/toolchain/**/*'];
-// The pack outputs of module ids (`.dks` for a service leaf, else `.dkm`; `services`: the set of `serviceLeaves`).
-export const packOutputs = (ids, services) =>
+// The pack outputs of module ids (`.dks` for a service leaf, else `.dkm`; `services`: the set of `serviceLeaves`). `sidecars`: the files besides the
+// pack; a pack alias (`pack-aliases`) writes the pack and `services.json` only, no address map.
+export const PACK_SIDECARS = ['services.json', 'addrmap.json'];
+export const packOutputs = (ids, services, sidecars = PACK_SIDECARS) =>
   [...new Set(ids.map((id) => id.split('/').at(-1)))].flatMap((leaf) =>
-    [services?.has(leaf) ? 'dks' : 'dkm', 'services.json', 'addrmap.json'].map((ext) => ({
+    [services?.has(leaf) ? 'dks' : 'dkm', ...sidecars].map((ext) => ({
       dependentTasksOutputFiles: `dist/modules/*/${leaf}.${ext}`,
       transitive: true,
     })),
   );
 // The module ids whose packs a narrow key holds: the project's own module (when uploadable), the records' modules and their alias packs.
+export const aliasPackIds = (recs) => recs.flatMap((r) => Object.keys(r.aliases ?? {}));
 export const declaredPackIds = (recs, uploadable, opts = {}) => [
   ...(uploadable && opts.moduleId ? [opts.moduleId] : []),
-  ...recs.flatMap((r) => [...(r.modules ?? []), ...Object.keys(r.aliases ?? {})]),
+  ...recs.flatMap((r) => r.modules ?? []),
+  ...aliasPackIds(recs),
 ];
 // A narrow key holds the port files (dist/ports, dist/ports-test) when a record loads a service.
 export const declaresPorts = (recs, opts = {}) =>
@@ -498,7 +501,11 @@ export const deviceInputs = (
           ...TEST_READS,
           // the packs the test loads, not every pack output
           // (the own module, the records' modules and their alias packs)
-          ...packOutputs(declaredPackIds(recs, uploadable, opts), opts.services),
+          ...packOutputs(
+            declaredPackIds(recs, uploadable, opts).filter((id) => !aliasPackIds(recs).includes(id)),
+            opts.services,
+          ),
+          ...packOutputs(aliasPackIds(recs), opts.services, ['services.json']),
           // the daemon key of the half and its image bytes: a patchkit-live test follows the patchkit key and keeps the device's whole image hashes; any other
           // holds the digests of the device files and of the patch sets its record declares (`patchSets`)
           ...outputFiles(patchkitLive ? PATCHKIT_LIVE_BYTES : narrowBytes(recs)),

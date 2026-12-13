@@ -359,11 +359,20 @@ export const conformanceTarget = (
   if (patchSet) checkPatchSets(rec, patchSetNames(workspaceRoot), `${f}: [conformance] patch_set`);
   // The two cells differ in key and prerequisites only: the narrow key of deviceTarget, or the full twin with the wide key that waits on the
   // whole build (DEVICE_IMAGES and patchkit:cli write the image hashes and the patchkit key that the key holds).
+  const twin = full
+    ? deviceInputs(root, [], [rec], undefined, importInputs, () => [], false, { ...opts, patchkitLive: true })
+    : null;
   const parts = full
     ? {
+        // what the full key holds is what the run reads: the packs of the module and the debug module, the production port files (the card
+        // carries one), the plusdrive binary of the card cache, the `needs` verdicts of the pack reader (pack-needs.ts) and patchkit.wasm (the header decoder)
         dependsOn: [
           'pack',
           'digikit/debug:pack',
+          'patchkit:ports',
+          'plusdrive-format:cli',
+          PACK_VERDICTS,
+          ...(twin.patchkitWasm ? ['patchkit:wasm'] : []),
           'digi-control:daemons',
           'patchkit:cli',
           IMAGE_BUILD,
@@ -372,8 +381,7 @@ export const conformanceTarget = (
           TEST_ASSEMBLY,
           SYSTEM_PACKAGE,
         ],
-        inputs: deviceInputs(root, [], [rec], undefined, importInputs, () => [], false, { ...opts, patchkitLive: true })
-          .inputs,
+        inputs: twin.inputs,
         env: { DIGI_PATCHKIT_LIVE: '1' },
       }
     : (({ dependsOn, inputs, options }) => ({ dependsOn, inputs, env: options.env }))(
