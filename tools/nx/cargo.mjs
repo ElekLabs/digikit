@@ -426,7 +426,11 @@ export const HERMETIC = {
   'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
   'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
   'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
-  'dkrt-svc-sequencer': [],
+  // the surface the host contract stands for: an edit to its declaration runs it
+  'dkrt-svc-sequencer': [
+    '{workspaceRoot}/sdk/decl/imports/sequencer.toml',
+    '{workspaceRoot}/sdk/decl/services/sequencer.toml',
+  ],
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
   'dkrt-svc-bitmap': [],

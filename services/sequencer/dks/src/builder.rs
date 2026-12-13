@@ -163,6 +163,8 @@ fn on_pass_call<C: CoreApi>(
     })
 }
 
+/// # Safety
+/// `ctx` is any pointer (the core only compares it); `out` is null or writable.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_sequencer_open(ctx: *mut u8, out: *mut *mut u8) -> i32 {
     // no owner (before `init` made it or after `fini`) or it is busy: the module may call again
@@ -171,6 +173,8 @@ pub unsafe extern "C" fn dk_sequencer_open(ctx: *mut u8, out: *mut *mut u8) -> i
         .unwrap_or(E_BUSY)
 }
 
+/// # Safety
+/// `seq` is a handle `dk_sequencer_open` gave out, or any value (the call checks it).
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_sequencer_skip_tracks(seq: *mut u8, mask: u32) -> i32 {
     crate::DK_SVC_OWNER

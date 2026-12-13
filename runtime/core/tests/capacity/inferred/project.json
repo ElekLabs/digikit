@@ -8,7 +8,6 @@
   "implicitDependencies": [
     "core/runtime",
     "core/runtime-package",
-    "sdk",
     "dkheader",
     "core/services/machines",
     "core/services/fx",
