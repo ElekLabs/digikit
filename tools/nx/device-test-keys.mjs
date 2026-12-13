@@ -9,7 +9,7 @@
 // Python tool inputs: the import closure (py-imports.mjs) of the `.py` tools a record lists in its `sources`. A test that
 // runs a new Python tool must list it there.
 import { existsSync, globSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, posix } from 'node:path';
+import { basename, dirname, join, matchesGlob, posix } from 'node:path';
 import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles, otherShorts } from './device-files.mjs';
 import { patchSetsOf } from './device-tables.mjs';
 import { loadDevices } from '../../packages/devices/src/node.ts';
@@ -128,6 +128,14 @@ const sharedReads = (imports = null, patchkitLive = false, split = false, python
   return registry ? files : [...files, ...NON_CELL.map((glob) => `!{workspaceRoot}/${glob}`)];
 };
 export const READ_BY_TESTS = [...sharedReads(), ...TEST_READS];
+
+// Whether a changed file is a shared read of every device test (SHARED_READS, TEST_READS, the common inputs): a file the key holds for the environment, which no
+// test names as its subject. The gate selects a device run by such a file only when the record lists it (`files`, `sources`), never by the key alone.
+const sharedGlobs = () =>
+  [...SHARED_READS.map(({ file }) => file), ...[...TEST_READS, ...DEVICE_COMMON].filter((g) => typeof g === 'string')].map((g) =>
+    g.replace('{workspaceRoot}/', ''),
+  );
+export const isSharedRead = (file) => sharedGlobs().some((glob) => matchesGlob(file, glob));
 
 // Core-change policy. A change runs all device tests of the projects it edits. Every device test file has a narrow key
 // (its own folder, test code and loaded packs), so a change that reaches it only through shared inputs (other core modules,

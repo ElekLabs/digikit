@@ -19,7 +19,12 @@ describe('the rule of a selected test', () => {
   const projects = [proj('core/input', 'core/input', ['a']), proj('core/ui', 'core/ui', ['b'], ['core/input'])];
 
   it('names the owner rule and the changed file for a source of the owning project', () => {
-    const got = ownershipSelection(projects, { changed: ['core/input/src/x.rs'] });
+    const built = (...files) => ({ direct: new Set(), built: new Set(files) });
+    const roots = new Map([
+      ['core/input:test-device--a--dt2', built('core/input/src/x.rs')],
+      ['core/ui:test-device--b--dt2', built('core/input/src/x.rs')],
+    ]);
+    const got = ownershipSelection(projects, { changed: ['core/input/src/x.rs'], roots });
     const a = got.tests.find((t) => t.project === 'core/input');
     expect(a.why).toEqual([{ rule: 'owner', file: 'core/input/src/x.rs', detail: 'core/input' }]);
     // core/ui names core/input as its module under test: the same file selects it by the owner rule too
@@ -30,7 +35,12 @@ describe('the rule of a selected test', () => {
     const got = ownershipSelection(projects, {
       changed: ['ports/fw/input.toml', 'core/ui/tests/b.device.test.ts', 'core/input/tests/helper.ts'],
       portUsers: () => ['core/input'],
-      closureOf: (root, file) => (root === 'core/ui' ? [`${root}/${file}`, 'core/input/tests/helper.ts'] : []),
+      roots: new Map([
+        [
+          'core/ui:test-device--b--dt2',
+          { direct: new Set(['core/ui/tests/b.device.test.ts', 'core/input/tests/helper.ts']), built: new Set() },
+        ],
+      ]),
     });
     const rules = (name) => got.tests.find((t) => t.project === name).why.map((w) => `${w.rule} ${w.file}`);
     expect(rules('core/input')).toContain('ports ports/fw/input.toml');

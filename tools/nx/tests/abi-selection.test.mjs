@@ -65,7 +65,11 @@ describe('an edit of a service', () => {
     proj('own-suite', 'services/m/tests/contract', ['svc-crate']),
     proj('namer', 'tests/n', ['svc-crate']),
   ];
-  const run = (serviceClass) => ownershipSelection(projects, { changed: ['services/m/src/x.rs'], serviceClass });
+  // every project's run is reached through the pack the edit changes
+  const roots = new Map(
+    projects.map((p) => [`${p.name}:test-device--${DEVICES[0]}`, { direct: new Set(), built: new Set(['services/m/src/x.rs']) }]),
+  );
+  const run = (serviceClass) => ownershipSelection(projects, { changed: ['services/m/src/x.rs'], serviceClass, roots });
 
   it('selects its own projects for none and additive', () => {
     for (const cls of ['none', 'additive'])
