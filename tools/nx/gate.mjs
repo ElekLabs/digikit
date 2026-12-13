@@ -287,7 +287,6 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let args = process.argv.slice(2);
   let allAffected = false;
-  let wide = false;
   let allDevices = false;
   // The last --level wins, so `mise run test:plan -- --level test` overrides the task's own.
   let levelName;
@@ -320,8 +319,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     }
     allAffected = args.includes('--all-affected');
     args = args.filter((arg) => arg !== '--all-affected');
-    wide = args.includes('--wide');
-    args = args.filter((arg) => arg !== '--wide');
     allDevices = args.includes('--all-devices');
     args = args.filter((arg) => arg !== '--all-devices');
     process.env.DIGI_GATE_BASE ||= 'origin/main'; // the local main branch is stale in lanes; origin/main is what a PR merges into
@@ -386,7 +383,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           '--gate',
           '--base',
           process.env.DIGI_GATE_BASE,
-          ...(wide ? ['--wide'] : []),
           ...(allDevices ? ['--all-devices'] : []),
           '--level',
           tierName,
@@ -394,26 +390,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         ],
       ]
     : undefined;
-  // The fan-out guard first: a change that selects too many device tests fails in seconds, before any Nx target runs.
-  if (ownedCommand && !explain) {
-    const guard = spawnSync(
-      'node',
-      [
-        'tools/nx/test-subset.mjs',
-        '--gate',
-        '--base',
-        process.env.DIGI_GATE_BASE,
-        '--guard',
-        ...(wide ? ['--wide'] : []),
-      ],
-      { stdio: 'inherit' },
-    );
-    if (guard.status !== 0) process.exit(guard.status ?? 1);
-  }
   // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
   const objectsAtStart = tier && !explain ? objectState('.') : undefined;
   const objectsMoved = () => (objectsAtStart ? changedObjects(objectsAtStart, objectState('.')) : []);
-  // The host commands run one after the other. The device command (guard and rig preflight first, inside it) runs at
+  // The host commands run one after the other. The device command (the rig preflight first, inside it) runs at
   // the same time as that chain, so the emulators fill the machine while the host tasks wind down; the emulator slots
   // (emu-slot.mjs) admit one only when its cores are idle, so the two never oversubscribe the machine. Both always run
   // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
@@ -448,7 +428,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           writeSelection(
             traceDir,
             wholeRecord({
-              meta: runMeta(resolve('.'), { base: process.env.DIGI_GATE_BASE, level: tierName, wide, allDevices }),
+              meta: runMeta(resolve('.'), { base: process.env.DIGI_GATE_BASE, level: tierName, allDevices }),
               scope: tier.runMany ? 'all' : 'affected',
             }),
           );

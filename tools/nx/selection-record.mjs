@@ -75,14 +75,13 @@ export const deviceRunsOf = ({
 };
 
 /** The commit and branch facts of a run: lane (worktree name), commit, base, level and flags. */
-export const runMeta = (root, { base, level, wide = false, allDevices = false, head = process.env.DIGI_GATE_HEAD }) => {
+export const runMeta = (root, { base, level, allDevices = false, head = process.env.DIGI_GATE_HEAD }) => {
   const done = spawnSync('git', ['rev-parse', '--short=12', head || 'HEAD'], { cwd: root, encoding: 'utf8' });
   return {
     lane: basename(root),
     commit: done.status === 0 ? done.stdout.trim() : undefined,
     base,
     level,
-    wide,
     allDevices,
     at: new Date().toISOString(),
   };
