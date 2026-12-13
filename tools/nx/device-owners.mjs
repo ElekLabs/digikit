@@ -37,9 +37,14 @@ export const DEVICES = ['dt2', 'dn2', 'st'];
 
 // The most device test files one gate run selects before it asks for `--wide`; also the most device test files that may import a changed
 // TypeScript file before it is a hub (rule 5). `fanOutLimit` in config/gate.json, beside the primary device.
-export const FAN_OUT_LIMIT = JSON.parse(
+const GATE = JSON.parse(
   readFileSync(join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'), 'config/gate.json'), 'utf8'),
-).fanOutLimit;
+);
+export const FAN_OUT_LIMIT = GATE.fanOutLimit;
+
+// The projects of the device harness (`harnessProjects` in config/gate.json, beside the hub limit): the session, the daemon client and the
+// supervisor. A change confined to their files is proved by the host contract of the harness and the reduced smoke (test-subset.mjs `selectedPairs`).
+export const HARNESS_PROJECTS = new Set(GATE.harnessProjects);
 
 export const stemOf = (file) =>
   file
@@ -262,6 +267,7 @@ export const ownershipSelection = (
       hubFiles.add(file);
     }
   }
+  const harnessFiles = changed.filter((f) => HARNESS_PROJECTS.has(ownerOf(f, projects)?.name));
   const tsChanged = tsAll.filter((f) => !hubFiles.has(f));
   const covered = new Set();
   const tests = [];
@@ -364,6 +370,7 @@ export const ownershipSelection = (
     covered,
     hubs,
     hubNotes,
+    harnessFiles,
     serviceNotes: [...serviceNotes.values()],
     breaking,
   };

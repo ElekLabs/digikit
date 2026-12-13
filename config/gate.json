@@ -2,5 +2,9 @@
   "primaryDevice": "dn2",
   "rotation": 4,
   "fanOutLimit": 25,
-  "fullSlice": 6
+  "fullSlice": 6,
+  "harnessProjects": [
+    "@digi/test-support",
+    "control-client"
+  ]
 }
