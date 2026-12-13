@@ -119,7 +119,9 @@ fn path_dependencies(dir: &std::path::Path) -> Vec<PathBuf> {
     let mut live = false;
     // optional dependencies (patchkit's `record-rules` services) are sources of this build only with the feature: this crate's feature of that name,
     // which patchkit's `record-rules` forwards to; patchkit's own optional edge to this crate is no source
-    let own = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).canonicalize().ok();
+    let own = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
+        .canonicalize()
+        .ok();
     let optional_deps_built = std::env::var_os("CARGO_FEATURE_RECORD_RULES").is_some();
     let mut out = vec![];
     for line in text.lines() {
