@@ -13,9 +13,10 @@ const _: api::DkSequencerShapeClaimFn = crate::builder::dk_sequencer_shape_claim
 const _: api::DkSequencerShapeMaskFn = crate::builder::dk_sequencer_shape_mask;
 const _: api::DkSequencerShapeReleaseFn = crate::builder::dk_sequencer_shape_release;
 const _: api::DkSequencerTrackOwnerFn = crate::builder::dk_sequencer_track_owner;
+const _: api::DkSequencerTrackLengthFn = crate::builder::dk_sequencer_track_length;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 7] {
+pub fn exports() -> [(u32, *const u8); 8] {
     [
         (dkrt_svc_rt::name_hash("dk_sequencer_open"), crate::builder::dk_sequencer_open as *const u8),
         (dkrt_svc_rt::name_hash("dk_sequencer_skip_tracks"), crate::builder::dk_sequencer_skip_tracks as *const u8),
@@ -24,5 +25,6 @@ pub fn exports() -> [(u32, *const u8); 7] {
         (dkrt_svc_rt::name_hash("dk_sequencer_shape_mask"), crate::builder::dk_sequencer_shape_mask as *const u8),
         (dkrt_svc_rt::name_hash("dk_sequencer_shape_release"), crate::builder::dk_sequencer_shape_release as *const u8),
         (dkrt_svc_rt::name_hash("dk_sequencer_track_owner"), crate::builder::dk_sequencer_track_owner as *const u8),
+        (dkrt_svc_rt::name_hash("dk_sequencer_track_length"), crate::builder::dk_sequencer_track_length as *const u8),
     ]
 }

@@ -2,16 +2,7 @@
 version = 1
 
 # A fixed set of three lanes (the descriptor of a module is at most 512 bytes): a lane drives one track with one generator. `track` 0 leaves the lane off. `var` is the offset of spiral and the
-# weight map of gravity (0 four-on-the-floor, 1 offbeat-led, 2 broken). `steps` is the number of steps of the driven tracks: the module cannot read a pattern's length.
-[[setting]]
-id = "steps"
-label = "Steps"
-type = "integer"
-min = 1
-max = 128
-default = 16
-apply = "immediate"
-
+# weight map of gravity (0 four-on-the-floor, 1 offbeat-led, 2 broken).
 [[setting]]
 id = "track1"
 label = "Track 1"

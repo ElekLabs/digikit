@@ -3,6 +3,8 @@
 //! A module opens the service (`open`: its row) and asks for tracks to be skipped through `skip_tracks`; the owner records the claim and publishes the union (`Silence::publish`), a masked write the interrupt's
 //! `TrigPipeline` reads. The interrupt never enters the owner.
 //!
+//! `track_length` answers how long a track's pass is, read from the firmware (a verb over `TrackLength`).
+//!
 //! The same owner runs trig shaping: `shape_claim` (`TrackOwners`), `shape_mask` (`StepMasks`), `shape_release`, `on_pass` (`PassClock`). Each is a verb over its own owner type; the owner checks the track against the
 //! device and that the caller owns it. The pass clock runs in `Ticker::pre_tick`, before the owner is entered, so a module's pass callback may call these verbs.
 //!
@@ -11,10 +13,12 @@
 //! every service (`E_RELOAD_PLAYING`), so the service has no `can_stop`. The C calls are glue over these verbs (`dks/src/builder.rs`).
 use crate::pass_clock::PassClock;
 use crate::pass_counters::PassCounters;
+use crate::pattern_fields::PatternFields;
 use crate::shape_log::ShapeLog;
 use crate::silence::Silence;
 use crate::skip_claims::SkipClaims;
 use crate::step_masks::{StepMasks, MASK_BYTES};
+use crate::track_length::TrackLength;
 use crate::track_owners::TrackOwners;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
@@ -116,6 +120,13 @@ impl<P: PassCounters> Sequencer<P> {
     pub fn track_owner<C: CoreApi>(&self, core: &C, track: u32) -> Result<u8, Status> {
         self.check_track(track)?;
         Ok(TrackOwners::owner(core, track))
+    }
+
+    /// The steps `track` plays before it wraps (`TrackLength`), read from the firmware's pattern through `F`. `E_RANGE` for a track the device lacks, `E_NOT_FOUND` when the device's port has no such field, `E_BUSY` when no pattern is
+    /// live now (ask again).
+    pub fn track_length<F: PatternFields>(&self, track: u32) -> Result<u32, Status> {
+        self.check_track(track)?;
+        TrackLength::<F>::of(track)
     }
 
     /// `consumer`'s callback for the passes of its tracks (a module's `init` gives it).

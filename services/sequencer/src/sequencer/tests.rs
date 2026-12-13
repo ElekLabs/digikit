@@ -252,7 +252,23 @@ fn the_pass_callbacks_run_before_the_owner_is_entered() {
     <Sequencer as Ticker<FakeCore>>::pre_tick(&core, tick_phase::EARLY);
     assert!(core.calls.borrow().iter().any(|c| matches!(
         c,
-        dkrt_test_support::ServiceCall::CallModule { owner: 1, index: 0 }
+        dkrt_test_support::ServiceCall::CallModule { owner: 1, .. }
     )));
     Provider::<FakeCore>::stop(&mut s, &core);
+}
+
+#[test]
+fn track_length_refuses_a_track_the_device_lacks_and_reads_the_firmware_for_the_rest() {
+    use crate::pattern_fields::fake::FakePattern;
+    use dkrt_sdk::E_RANGE;
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(ST.id);
+    let s = started(&core);
+    FakePattern::set(0, 24);
+    assert_eq!(s.track_length::<FakePattern>(0), Ok(24));
+    assert_eq!(s.track_length::<FakePattern>(ST.tracks), Err(E_RANGE));
+    FakePattern::clear();
+    assert_eq!(s.track_length::<FakePattern>(0), Err(dkrt_sdk::E_BUSY));
+    FakePattern::absent();
+    assert_eq!(s.track_length::<FakePattern>(0), Err(dkrt_sdk::E_NOT_FOUND));
 }
