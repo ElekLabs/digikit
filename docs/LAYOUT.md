@@ -67,7 +67,7 @@ Python tools live in `tools/<owner>/`, one package per owner above. The reposito
 | `tests/devtools` | Benchlock, agent guard, render-cache audit, test outcomes |
 | `tests/digikit` | Digikit boot scenarios (below); data in `scenarios/*.toml`, plus `modules/*/*/tests/scenarios/` |
 | `tests/regression` | Native Vitest: `dt2/` (stock), `emulator/` (emulator oracles), `runtime/` (helpers only), `scenarios/` (FX), `host/` (no device) |
-| `tests/conformance` | The shared module-load suite (`load-dt2.device.test.ts`, `load-dn2.device.test.ts`, `load.ts`) |
+| `tests/conformance` | The shared module-load suite (`load.device.test.ts`, `load.ts`) |
 | `tests/scenarios` | Stock scenario inputs and PCM pins |
 | `tests/support` | Shared helpers, not collected; `paths.py` gives `REPO_ROOT`, `TESTS`, `TOOLS` |
 | `tests/golden`, `tests/fixtures` | Reference hashes and small fixtures |
