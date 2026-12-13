@@ -13,17 +13,12 @@
 static const uint8_t dk_workbench_descriptor[1] = {0};
 
 struct dk_settings {
-    int32_t steps;
     int32_t track[3];
     uint8_t gen[3];
     int32_t dens[3];
     int32_t var[3];
 };
 
-static inline int32_t wb_setting_steps_get(dk_settings *s)
-{
-    return s->steps;
-}
 static inline int32_t wb_setting_track1_get(dk_settings *s)
 {
     return s->track[0];
