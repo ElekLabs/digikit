@@ -104,7 +104,11 @@ export class ProfileStore {
       if (!name.endsWith('.json')) continue;
       const path = join(dir, 'by-key', name);
       const record = this.#files.readJson(path);
-      if (!record?.profdata || (mainOnly && !this.#onMain(record)) || !this.#files.isFile(this.profilePath(device, record)))
+      if (
+        !record?.profdata ||
+        (mainOnly && !this.#onMain(record)) ||
+        !this.#files.isFile(this.profilePath(device, record))
+      )
         continue;
       candidates.push({
         record,

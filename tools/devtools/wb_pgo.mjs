@@ -76,7 +76,8 @@ export const pgoMain = (
   const runs = {
     check: () => workspace().report.check(devices(opts), { cores: cores(opts), json }),
     status: () => workspace().report.status(devices(opts), { json }),
-    resolve: () => workspace().report.resolve(target(opts), { cores: cores(opts), format: opts.format, launch: opts.launch }),
+    resolve: () =>
+      workspace().report.resolve(target(opts), { cores: cores(opts), format: opts.format, launch: opts.launch }),
     cores: () => workspace().report.cores(target(opts)),
     key: () => workspace().report.key(target(opts), { cores: cores(opts) }),
     record: () => workspace().report.record(target(opts), opts.key),

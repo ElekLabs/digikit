@@ -90,11 +90,23 @@ export class CrateGraph {
     const cache = join(this.#root, 'dist', `pgo-graph-${device}.json`);
     const saved = this.#files.readJson(cache);
     if (saved?.inputs === inputs) return { packages: saved.packages, locked: saved.locked };
+    // The toolchain's own cargo, not the `rustup` proxy: a timeout kills the process that does the work, not a parent that leaves it running.
+    const bin = join(this.#toolchain.directory(), 'bin');
     const done = this.#run([
-      'rustup', 'run', this.#toolchain.name, 'cargo', 'metadata', '--format-version', '1', '--locked',
+      'env', `RUSTC=${join(bin, 'rustc')}`, join(bin, 'cargo'), 'metadata', '--format-version', '1', '--locked',
       '--manifest-path', binary.manifest, '--features', binary.features, '--filter-platform', this.#toolchain.triple,
     ]); // prettier-ignore
-    if (done.status !== 0) throw new Error(lockedFailure(binary.manifest, done.stderr ?? ''));
+    if (done.status === null) {
+      const seconds = done.timeoutMs === undefined ? '' : ` after ${Math.round(done.timeoutMs / 1000)}s`;
+      throw new Error(`native PGO: cargo metadata timed out${seconds} for ${binary.manifest}`);
+    }
+    if (done.status !== 0) {
+      const stderr = done.stderr ?? '';
+      if (/lock/i.test(stderr)) throw new Error(lockedFailure(binary.manifest, stderr));
+      throw new Error(
+        `native PGO: cargo metadata failed for ${binary.manifest}: ${stderr.trim() || `exit ${done.status}`}`,
+      );
+    }
     const graph = graphOfMetadata(JSON.parse(done.stdout), this.#root);
     try {
       this.#files.writeAtomic(cache, JSON.stringify({ inputs, ...graph }));

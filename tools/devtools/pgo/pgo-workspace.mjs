@@ -51,7 +51,7 @@ export class PgoWorkspace {
       root: () => this.#storeRoot(run),
       triple,
       files,
-      ancestry: (commit) => run(['git', 'merge-base', '--is-ancestor', commit, 'origin/main']).status !== 1,
+      ancestry: (commit) => run(['git', 'merge-base', '--is-ancestor', commit, 'origin/main']).status === 0,
     });
     const graphs = new CrateGraph({
       root,
@@ -107,7 +107,10 @@ export class PgoWorkspace {
       run: (argv) => {
         const timeout = end === undefined ? undefined : end - Date.now();
         if (timeout !== undefined && timeout <= 0) throw new Error(`timed out after ${deadlineMs} ms (${argv[0]})`);
-        return spawnSync(argv[0], argv.slice(1), { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30, timeout });
+        return {
+          ...spawnSync(argv[0], argv.slice(1), { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30, timeout }),
+          timeoutMs: timeout,
+        };
       },
       triple: TRIPLE,
       toolchainName: TOOLCHAIN,
