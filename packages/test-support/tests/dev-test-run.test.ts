@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { parseDevArgs } from '../src/dev/args.ts';
 import { changedSince, preludeDecision, runPrelude, type PreludeIo, type PreludeStamp } from '../src/dev/prelude.ts';
+import { refuseFreshBoot } from '../src/dev/kept-test.ts';
 import { halfOf, runTest, type NxTarget, type TestRunIo } from '../src/dev/test-run.ts';
 
 /** Two placeholder device ids: the code under test only matches them against target names. */
@@ -130,4 +131,9 @@ test('a failed prelude stamps nothing and fails the call', async () => {
   t.io.nx = async () => 1;
   await assert.rejects(runPrelude(t.io), /prelude failed/);
   assert.deepEqual(t.calls, []);
+});
+
+test('under --test a restart or reset of the guest refuses; a normal run does not', () => {
+  assert.throws(() => refuseFreshBoot('rig.restart', { DIGI_KEPT_TEST: '1' }), /needs a fresh daemon by its nature/);
+  refuseFreshBoot('rig.restart', {});
 });

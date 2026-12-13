@@ -17,6 +17,7 @@ import type { CardRig, CardRigOptions } from './card-rig-api.ts';
 import type { CardSpec } from './card-spec.ts';
 import { cachedCard, cachedCardId, cardSpecKey, fileSha } from './card-cache.ts';
 import { uploadStore } from './device-data.ts';
+import { refuseFreshBoot } from '@digi/test-support/dev/kept-test.ts';
 import { rpc } from './guest-access.ts';
 import { SETTLE } from './panel-waits.ts';
 import { drainInputs } from './input-drain.ts';
@@ -304,6 +305,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       return bootInfo(session, plan());
     },
     async restart(runtime, { coreOnly = false } = {}) {
+      refuseFreshBoot('rig.restart');
       const { session } = runtime;
       const before = Number((await session.status()).epoch);
       await rpc(session, 'run.mode', { mode: 'free' });
@@ -358,6 +360,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       parts().watch?.allowStoreWrites(sectors);
     },
     async waitReset(maxSteps = WAIT_RESET_STEPS) {
+      refuseFreshBoot('rig.waitReset');
       const { session } = fixture.runtime;
       const { client } = session;
       client.drainEvents();

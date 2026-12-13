@@ -19,6 +19,11 @@ export const keptTestOn = (env: NodeJS.ProcessEnv = process.env): boolean => env
 export const keptTestRefusal = (what: string): string =>
   `dk:dev --test keeps one daemon for the cases of a file: ${what} needs a fresh daemon by its nature. Run it through nx (pnpm nx:pilot run <project>:test-device--<file>--<device>).`;
 
+/** Under `--test`, a rig operation that restarts or resets the guest (a protocol restart, a wait for a reset: a fresh boot of the kept daemon) refuses; no-op otherwise. */
+export function refuseFreshBoot(what: string, env: NodeJS.ProcessEnv = process.env): void {
+  if (keptTestOn(env)) throw new Error(keptTestRefusal(`${what} (it boots the guest again)`));
+}
+
 /** The run directory name of the kept test daemon of a device in a DSP mode; the key of the daemon binary and core library is part of it, so another build never reuses it. */
 export const keptTestDirName = (device: string, dsp: string, key: string): string =>
   `run-test-${device}-${dsp}${key ? `-b${key}` : ''}`;
