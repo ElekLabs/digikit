@@ -16,7 +16,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const primaryDevice = (root = ROOT) =>
   JSON.parse(readFileSync(join(root, 'config/gate.json'), 'utf8')).primaryDevice;
 
-
 /** The device of a leaf target (`test-device--<file>--<dev>`), or undefined. */
 export const deviceOfLeaf = (target) => DEVICES.find((d) => target.endsWith(`--${d}`));
 

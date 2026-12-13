@@ -38,19 +38,10 @@ const idOf = ({ project, target }) => `${project}:${target}`;
  * `--limit` may cut `picked.pairs`); `basicDeviceRuns`: ids of the basic device check; `mapped`/`deviceFiles`: the changed device files;
  * `skipped`: `{ id, why }` of what `affected` selects and does not run (skippedDeviceRuns).
  */
-export const deviceRunsOf = ({
-  tests,
-  picked,
-  ran,
-  basicDeviceRuns,
-  mapped = [],
-  deviceFiles = [],
-  skipped,
-}) => {
+export const deviceRunsOf = ({ tests, picked, ran, basicDeviceRuns, mapped = [], deviceFiles = [], skipped }) => {
   const reasons = new Map();
   const add = (id, list) => reasons.set(id, [...(reasons.get(id) ?? []), ...list]);
-  for (const t of tests)
-    for (const target of t.targets) add(`${t.project}:${target}`, t.why ?? []);
+  for (const t of tests) for (const target of t.targets) add(`${t.project}:${target}`, t.why ?? []);
   const deviceReasons = mapped
     .filter((m) => deviceFiles.some((d) => m.project === `device ${d}`))
     .map((m) => ({ rule: 'devices', file: m.file, detail: m.project.slice('device '.length) }));

@@ -859,7 +859,6 @@ describe('harness group importers', () => {
   });
 });
 
-
 describe('conformance cells', () => {
   const cells = ['cell/one:test-conformance', 'cell/two:test-conformance', 'core/ui:test-device'];
   const owners = [

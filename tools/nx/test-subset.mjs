@@ -482,11 +482,7 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
 
 // The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
 // gate); `allDevices`: keep every device run (no primary-device narrowing). `names`: named projects that join as a union.
-export const baseSelection = (
-  root,
-  projects,
-  { base, names = [], gate = false, allDevices = false },
-) => {
+export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false }) => {
   const head = process.env.DIGI_GATE_HEAD || undefined;
   const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
   if (ignoredUntracked)
