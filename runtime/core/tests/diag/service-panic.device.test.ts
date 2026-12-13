@@ -54,8 +54,11 @@ async function expectServicePanic(runtime: TestRuntime): Promise<void> {
   const rows = await openSafeAbout(runtime, plan);
   expect(rows).toEqual(expect.arrayContaining(['SAFE: CPU PANIC', 'FAULT: CPU PANIC', 'IN RUNTIME']));
   for (const row of rows) expect(row.length, row).toBeLessThanOrEqual(22);
-  await session.expectNoFault('service panic');
 }
 
 // no audio, PCM or DSP path: the panic and the safe boot are ColdFire side only
-runtimeTests('a panic in a service file gives safe mode and the panic record, as a panic of the runtime does', expectServicePanic);
+runtimeTests('a panic in a service file gives safe mode and the panic record, as a panic of the runtime does', expectServicePanic, {
+  // the abort is a CPU exception: the emulator hands it to the firmware's vector as the device does (by default it halts), and the session's fault is the scenario
+  faults: true,
+  deliverExceptions: true,
+});
