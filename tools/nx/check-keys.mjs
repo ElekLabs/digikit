@@ -202,7 +202,12 @@ if (consumerGroups.length) {
     if (/^test-conformance(--|$)/.test(dep.target))
       return globSync('tests/conformance/**/*.device.test.ts', { cwd: root });
     const stem = /^test-device--(.+)--[a-z0-9]+$/.exec(dep.target)?.[1];
-    return dep.projects.flatMap((name) => {
+    const named = dep.projects.flatMap((name) =>
+      name.startsWith('tag:')
+        ? Object.keys(nodes).filter((n) => nodes[n].data.tags?.includes(name.slice('tag:'.length)))
+        : [name],
+    );
+    return named.flatMap((name) => {
       const node = nodes[name];
       return (node?.data.metadata?.runtimeAcceptance ?? [])
         .flatMap((rec) => rec.files ?? [])

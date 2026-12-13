@@ -299,7 +299,13 @@ export const conformanceTasks = (tasks) => [...tasks].filter((id) => id.endsWith
 // The device runs of the basic device check, from the dependencies of its target in the graph nodes (`projects[].targetDeps`).
 export const basicDeviceRuns = (projects, check = DEVICE_CHECK_BASIC) =>
   (projects.find((p) => p.name === check.project)?.targetDeps?.[check.target] ?? []).flatMap((d) =>
-    (d.projects ?? []).map((project) => `${project}:${d.target}`),
+    (d.projects ?? [])
+      .flatMap((project) =>
+        project.startsWith('tag:')
+          ? projects.filter((p) => p.tags?.includes(project.slice('tag:'.length))).map((p) => p.name)
+          : [project],
+      )
+      .map((project) => `${project}:${d.target}`),
   );
 
 // The ids of the device runs a selection runs: `chosen`'s `{ project, target }` pairs, the basic device check pair standing for the device runs of the basic device check.
