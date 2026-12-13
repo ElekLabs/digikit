@@ -10,8 +10,6 @@
  * the last step is acknowledged. The payload is copied into `staging` by the first install call, so
  * nothing refers to the caller's memory afterwards. */
 
-extern volatile const PeerAudioStats *const peer_audio_stats;
-
 VoiceHostState voice_host_state;
 
 /* Provisional: see PA_VOICE_BUDGET in the device file. */
@@ -53,6 +51,8 @@ static void put16(uint8_t *p, uint16_t v)
     p[1] = v;
 }
 
+enum { PH_RETIRE_OLD = 0, PH_WRITE, PH_INSTALL };
+
 /* One mailbox command of the call in progress: submit it, then poll its ticket on later calls.
  * DK_OK: the peer acknowledged it. DK_VH_LOADING: not yet (or the mailbox is another client's).
  * Anything else is the refusal; the call is over. */
@@ -64,6 +64,14 @@ static int32_t exchange(VoiceHostState *h, const PeerAudioRequest *request, cons
         if (status == PEER_AUDIO_PENDING)
             return DK_VH_LOADING;
         h->have_ticket = 0;
+        if (status == PEER_AUDIO_RESTARTED) {
+            /* The peer restarted and holds nothing of this call: the words staged so far are gone. The call starts its commands again once the peer is back. */
+            if (h->op == VH_OP_INSTALL) {
+                h->sent = 0;
+                h->phase = h->words ? PH_WRITE : PH_INSTALL;
+            }
+            return DK_VH_LOADING;
+        }
         if (status == DK_OK)
             return DK_OK;
         /* The peer says IN_USE for an installed type; every other refusal is a bad command. */
@@ -116,8 +124,6 @@ static uint32_t slot_of(const VoiceHostState *h, uint32_t kit)
             return t;
     return 0;
 }
-
-enum { PH_RETIRE_OLD = 0, PH_WRITE, PH_INSTALL };
 
 /* The install in progress, from the step it is at. */
 static int32_t install_steps(VoiceHostState *h)
@@ -425,13 +431,23 @@ int32_t voice_host_stats(void *ctx, uint32_t kit, dk_voice_stats *out)
     const uint32_t type = slot_of(h, kit);
     if (type == 0)
         return DK_E_NOT_FOUND;
-    /* The peer writes the block while it runs: read the words of the type, once each. */
-    volatile const PeerVoiceCounters *c = &peer_audio_stats->type[type - 1];
-    out->calls = c->calls;
-    out->sum = c->sum;
-    out->max_call = c->max_call;
-    out->max_block = c->max_block;
-    out->overruns = c->overruns;
-    out->faults = c->faults;
-    return DK_OK;
+    /* The counters live in the peer's own memory: ask for the block with STATS and read it from the reply (DK_VH_LOADING until the peer has answered). */
+    if (h->op != VH_OP_NONE && h->op != VH_OP_STATS)
+        return DK_VH_LOADING;
+    h->op = VH_OP_STATS;
+    int32_t status = command(h, PEER_AUDIO_STATS, 0, 0, 0, 0, 0, 0);
+    if (status == DK_OK) {
+        PeerAudioStats block;
+        if (!peer_audio_reply_words((uint32_t *)&block, sizeof(block) / 4))
+            return DK_VH_LOADING; /* the reply was reused: ask again on the next call */
+        out->calls = block.type[type - 1].calls;
+        out->sum = block.type[type - 1].sum;
+        out->max_call = block.type[type - 1].max_call;
+        out->max_block = block.type[type - 1].max_block;
+        out->overruns = block.type[type - 1].overruns;
+        out->faults = block.type[type - 1].faults;
+    }
+    if (status != DK_VH_LOADING)
+        finish(h);
+    return status;
 }

@@ -46,8 +46,11 @@ uint32_t peer_audio_reply_token(void)
     return 77;
 }
 
-static PeerAudioStats window;
-volatile const PeerAudioStats *const peer_audio_stats = &window;
+bool peer_audio_reply_words(uint32_t *out, uint32_t words)
+{
+    memset(out, 0, words * 4);
+    return true;
+}
 
 const void *shim_dsp_host_table(void)
 {

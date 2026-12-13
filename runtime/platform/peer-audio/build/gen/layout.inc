@@ -12,8 +12,6 @@
     .equ PA_PCM, 0x44213800    /* [adapter.peer_audio] */
     .equ PA_PEER_MAILBOX, 0x600    /* [adapter.peer_audio] */
     .equ PA_MAIN_MAILBOX, 0x10000600    /* [adapter.peer_audio] */
-    .equ PA_PEER_STATS, 0x1000    /* [adapter.peer_audio] */
-    .equ PA_MAIN_STATS, 0x10001000    /* [adapter.peer_audio] */
     .equ PA_EVENTS, 0x5b0    /* [adapter.peer_audio] */
     .equ PA_MAIN_EVENTS, 0x100005b0    /* [adapter.peer_audio] */
     .equ PA_EVENTS_BYTES, 0x50    /* [adapter.peer_audio] */

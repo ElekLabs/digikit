@@ -19,12 +19,16 @@ typedef struct Done {
 static Done done[DONE_SLOTS];
 static uint32_t done_next;
 static uint32_t reply_token;
+static bool reply_in_mailbox; /* the last poll answered from the mailbox itself, so its pcm[] still holds the reply */
 
 static int32_t check_version(volatile PeerAudioWire *wire)
 {
     uint32_t version = wire->version;
-    /* No frames yet is not an incompatible peer. Leave the request queued. */
-    return version == PEER_AUDIO_V7 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
+    if (version == PEER_AUDIO_V8)
+        return 0;
+    /* Only another version of this protocol is incompatible. A window that is not ours yet (0, the stock fill, a test pattern, or the peer restarting) is not started: the
+     * caller tries again. */
+    return (version & PEER_AUDIO_MAGIC_MASK) == PEER_AUDIO_MAGIC ? DK_E_CONTRACT : DK_E_BUSY;
 }
 
 /* The status a poll gives for the result word the peer answered. */
@@ -45,7 +49,7 @@ static int32_t status_of(int32_t result)
 /* The outstanding command was answered but its owner has not polled: keep the answer for it and free the mailbox. */
 static void settle(volatile PeerAudioWire *wire)
 {
-    if (!outstanding || wire->version != PEER_AUDIO_V7 || wire->response != outstanding)
+    if (!outstanding || wire->version != PEER_AUDIO_V8 || wire->response != outstanding)
         return;
     Done *slot = &done[done_next++ % DONE_SLOTS];
     slot->ticket = outstanding;
@@ -64,7 +68,7 @@ static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint
     settle(wire);
     if (outstanding || wire->request != wire->response)
         return DK_E_BUSY;
-    if (request->command < PEER_AUDIO_WRITE_RENDERER || request->command > PEER_AUDIO_POOL_FREE)
+    if (request->command < PEER_AUDIO_WRITE_RENDERER || request->command > PEER_AUDIO_STATS)
         return DK_E_FORMAT;
 
     /* The data words go into pcm[]: a renderer, voice or pool chunk as many as
@@ -112,18 +116,20 @@ static int32_t poll(uint32_t ticket)
         if (ticket && done[i].ticket == ticket) {
             done[i].ticket = 0;
             reply_token = done[i].token;
+            reply_in_mailbox = false;
             return done[i].status;
         }
     }
     if (!outstanding || outstanding != ticket)
         return DK_E_NOT_FOUND;
-    if (wire->version != PEER_AUDIO_V7) {
+    if (wire->version != PEER_AUDIO_V8) {
         outstanding = 0;
-        return DK_E_LOST;
+        return PEER_AUDIO_RESTARTED;
     }
     if (wire->response != ticket)
         return PEER_AUDIO_PENDING;
     reply_token = wire->generation;
+    reply_in_mailbox = true;
     outstanding = 0;
     return status_of(wire->result);
 }
@@ -131,6 +137,16 @@ static int32_t poll(uint32_t ticket)
 uint32_t peer_audio_reply_token(void)
 {
     return reply_token;
+}
+
+bool peer_audio_reply_words(uint32_t *out, uint32_t words)
+{
+    if (!reply_in_mailbox || words > PEER_AUDIO_CHUNK_FRAMES / 2)
+        return false;
+    volatile const uint32_t *from = (volatile const uint32_t *)peer_audio_mailbox->pcm;
+    for (uint32_t i = 0; i < words; ++i)
+        out[i] = from[i];
+    return true;
 }
 
 static void abandon(uint32_t ticket)

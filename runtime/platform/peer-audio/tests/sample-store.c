@@ -420,6 +420,24 @@ static void test_the_calls_name_the_type_by_its_owner(void)
     assert(reserve(71, 0, 10, 1, &token) == DK_SS_LOADING && log_[logged - 1].bank == (3u << 16));
 }
 
+static void test_a_peer_restart_makes_the_call_start_again(void)
+{
+    reset();
+    uint32_t token = 0;
+    assert(reserve(1, 2, 3000, 1, &token) == DK_SS_LOADING && logged == 1);
+    /* the peer restarted with the reserve in flight: the call is not a failure, the repeat submits it again */
+    peer_acks = true;
+    reply = PEER_AUDIO_RESTARTED;
+    assert(reserve(1, 2, 3000, 1, &token) == DK_SS_LOADING && logged == 1);
+    reply = DK_OK;
+    reply_token = 55;
+    peer_acks = false;
+    assert(reserve(1, 2, 3000, 1, &token) == DK_SS_LOADING && logged == 2);
+    assert(log_[1].command == PEER_AUDIO_POOL_RESERVE);
+    peer_acks = true;
+    assert(reserve(1, 2, 3000, 1, &token) == DK_OK && token == 55);
+}
+
 int main(void)
 {
     test_the_table_states_the_store();
@@ -433,5 +451,6 @@ int main(void)
     test_a_call_in_flight_holds_the_mailbox_until_the_peer_answers();
     test_an_abandoned_call_blocks_no_other_entry_and_its_owner_sees_the_answer();
     test_another_call_of_the_entry_replaces_the_one_in_flight();
+    test_a_peer_restart_makes_the_call_start_again();
     return 0;
 }

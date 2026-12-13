@@ -42,3 +42,9 @@ All **[V]**, static, except the rows marked otherwise.
 The digikit per-track parameter block goes at window 0x1000..0x10ff (MAIN 0x10001000, peer 0x1000). Before this scan nothing in the repo showed 0x600..0x7ff free. This scan is the first evidence.
 
 **[C]** Finding 178: the frame words are the working copy of a knob (slewed, plus mod matrix and LFOs, every tick), not the stored knob value; the stored value is in the sound object.
+
+## Correction 2026-12-13: the window repeats every 4 KB
+
+**[C]** The "0x1000..0x1ffff Free" row above is wrong. On Em's Syntakt (image 4094f63ad92da4ce) MAIN reads of 0x10000040 and 0x10001040, and of 0x100000f0 and 0x100010f0, return byte-identical live frame data, so the window is a 4 KB RAM repeated through the 128 KB FlexBus space. Window 0x1000..0x10ff is window 0x000..0x0ff: `[adapter.peer_audio] stats_base = 0x1000` (`main_stats = 0x10001000`) aliases the stock frame words that MAIN writes and the peer ISR copies (0x0..0x1af). The static scan could not see this: no instruction names an address above 0xfff because the stock code never needs one. The usable window is the first 4 KB: 0x0..0x5af stock frame and voices, 0x5b0..0x5ff free (80 bytes), 0x600..0x7ff the digikit mailbox, 0x800..0xfff the stock sample chunk stream (finding 136: 2 KB chunks at +0x800, used at run time by the stock sample upload, so not free). The emulator maps the window as 128 KB of plain RAM and does not repeat it **[O]**, so an overlapping slot does not show there.
+
+**[D]** Resolved: the voice counters left the window. The peer keeps `PeerAudioStats` in its own state and MAIN reads it with the `STATS` mailbox command (wire version 8); `stats_base` and `main_stats` are gone from `[adapter.peer_audio]`. The first 4 KB has no free 104-byte range (0x5b0..0x5ff is the peer event record, 0x600..0x7ff the mailbox, 0x800..0xfff the stock chunk stream).

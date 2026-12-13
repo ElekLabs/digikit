@@ -207,9 +207,6 @@ struct AdapterPeerAudio {
     main_mailbox: u32,
     /// MAIN's copy of the MAIN-to-peer frame (the peer's copy is `stock_frame`).
     main_frame: u32,
-    /// The statistics block in the link window (the peer's address and MAIN's address of the same bytes).
-    stats_base: u32,
-    main_stats: u32,
     /// The peer event record area in the link window (the peer's address, MAIN's address of the same bytes, and its size in bytes).
     events_base: u32,
     main_events: u32,
@@ -279,9 +276,6 @@ impl AdapterPeerAudio {
             || slot_used >= u64::from(self.voice_stride)
             || self.peer_mailbox % 512 != 0
             || self.main_mailbox % 512 != 0
-            || self.stats_base % 16 != 0
-            || u64::from(self.main_stats).wrapping_sub(u64::from(self.stats_base))
-                != u64::from(self.main_mailbox).wrapping_sub(u64::from(self.peer_mailbox))
             || !self.events_base.is_multiple_of(16)
             || u64::from(self.main_events).wrapping_sub(u64::from(self.events_base))
                 != u64::from(self.main_mailbox).wrapping_sub(u64::from(self.peer_mailbox))
@@ -344,8 +338,6 @@ impl AdapterPeerAudio {
             ("PA_PCM", self.pcm_base.into()),
             ("PA_PEER_MAILBOX", self.peer_mailbox.into()),
             ("PA_MAIN_MAILBOX", self.main_mailbox.into()),
-            ("PA_PEER_STATS", self.stats_base.into()),
-            ("PA_MAIN_STATS", self.main_stats.into()),
             ("PA_EVENTS", self.events_base.into()),
             ("PA_MAIN_EVENTS", self.main_events.into()),
             ("PA_EVENTS_BYTES", self.events_bytes.into()),

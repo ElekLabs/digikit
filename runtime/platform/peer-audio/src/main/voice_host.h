@@ -18,7 +18,7 @@ enum {
 };
 
 enum { VH_FREE = 0, VH_SILENT = 1, VH_VOICE = 2 }; /* what a type holds */
-enum { VH_OP_NONE = 0, VH_OP_INSTALL, VH_OP_RETIRE, VH_OP_COUNT };
+enum { VH_OP_NONE = 0, VH_OP_INSTALL, VH_OP_RETIRE, VH_OP_COUNT, VH_OP_STATS };
 
 typedef struct VoiceHostState {
     /* What the peer holds, as MAIN knows it. */

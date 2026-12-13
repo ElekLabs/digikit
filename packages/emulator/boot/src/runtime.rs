@@ -928,6 +928,9 @@ impl Emulator {
             board
                 .enable_peer(model == device_profile::PeerModel::Coldfire)
                 .map_err(|e| format!("peer window: {e:?}"))?;
+            if let (Some(fill), Some(peer)) = (&device.peer_window_fill, board.peer_mut()) {
+                peer.window_fill = Some((fill.offset, fill.words, fill.word));
+            }
             // The audio frame is the half-way interrupt of the audio channel: INTC1, vector 120 + channel.
             if let (Some(audio), Some(peer)) = (&device.peer_audio, board.peer_mut()) {
                 peer.frame_vector = 120 + u16::from(audio.dma_channel);
