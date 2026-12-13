@@ -78,6 +78,10 @@ pub(crate) fn offer_peer_irq<const TRACE: bool>(
     {
         return Err(format!("PeerInterruptFrameUnavailable({frame:#010x})"));
     }
+    if let Some((offset, words, word)) = bus.board.peer().and_then(|peer| peer.fill_before(irq)) {
+        let fill: Vec<u8> = (0..words).flat_map(|_| word.to_be_bytes()).collect();
+        bus.board.peer_window_store(offset, &fill);
+    }
     if let Some(hello) = bus.board.peer().and_then(|peer| peer.window_before(irq)) {
         bus.board.peer_window_store(0, &hello);
     }

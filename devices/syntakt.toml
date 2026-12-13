@@ -220,7 +220,8 @@ sample_path_max = 151
 keep_base = 0x47bf0000
 keep_bytes = 0x1000
 # RAM the PEEK command may read: image, data, bss and heap up to the first DMA arena, then the runtime's region with the keep area.
-peek = [[0x40000000, 0x45570000], [0x478c0000, 0x47bf1000]]
+# The FlexBus range [0x10000000, 0x10001100] is the shared peer window (read-only RAM); a peek over time shows the peer's boot states (finding 198).
+peek = [[0x40000000, 0x45570000], [0x478c0000, 0x47bf1000], [0x10000000, 0x10001100]]
 # The profiling clock: DTIM2 DTCN2 (not DTIM0 as on the DT2 and DN2), started by the boot loader; MAIN only reads it (6 reads, no write to
 # 0xfc078000..0xfc07800f) and stamps it per audio frame itself (0x400a2058, 0x40101d30). Bus clock 132 MHz with prescale 1 assumed **[D]**.
 span_clock = 0xfc07800c
@@ -441,6 +442,9 @@ calibration_record = "synthetic"
 # model only streams the image and stands in for the stage-1 loader (finding 136 "Peer CPU model"). "mailbox-responder": no peer code; hello,
 # 0xA5A5, IRQ4 and the DSPI2 image stream answer MAIN's handshake (finding 70 "Mailbox responder"), the fallback.
 peer = "coldfire"
+# peer_window_fill: the stock firmware leaves 0xBEEFBEEF in the mailbox area (peer_mailbox, 0x600) from the peer's boot until our peer program writes its words (finding 198); the
+# model stores it when the peer has booted (IRQ4 #1), so MAIN-side code sees a word that is not the peer-audio version first.
+peer_window_fill = { offset = 0x600, words = 8, word = 0xBEEFBEEF }
 # instructions_per_second: the core clock 264 MHz over the busy CPI of MAIN, 1.39 (devices/cycle-factors.json). The other devices run the
 # base rate of one instruction per 132 MHz bus tick (CPI 2.0), which is too slow for the Syntakt's MAIN: its frame needs about 117,000
 # instructions in 1/1500 s (finding 136). `DIGI_CF_IPS` overrides it.
