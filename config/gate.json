@@ -1,8 +1,6 @@
 {
   "primaryDevice": "dn2",
-  "rotation": 4,
   "fanOutLimit": 25,
-  "rotatingRuns": 6,
   "harnessGroups": [
     {
       "name": "harness",
@@ -77,6 +75,56 @@
       ],
       "contract": "tests/regression/host/transfer-cli.test.ts",
       "deviceCheck": "transfer-cli-device-check"
+    },
+    {
+      "name": "panel-waits",
+      "files": [
+        "tests/regression/runtime/panel-waits.ts"
+      ],
+      "contract": "tests/regression/host/panel-waits.test.ts",
+      "deviceCheck": "panel-waits-device-check",
+      "dependents": [
+        "fx-track-ui",
+        "fx-pages-ui",
+        "project-menus"
+      ],
+      "consumers": [
+        "modules/tool/digikit/usb-fast/tests/usb-fast-support.ts",
+        "runtime/core/tests/file-write/power-loss-support.ts",
+        "runtime/core/tests/settings/settings-support.ts",
+        "runtime/platform/plusdrive-write/tests/plusdrive-write-support.ts",
+        "services/fx/tests/contract/case.ts",
+        "services/fx/tests/pages/effect-pages-suite.ts",
+        "services/fx/tests/send/send-bus-chord.ts",
+        "services/fx/tests/send/track-send-support.ts",
+        "services/lfo/tests/shapes/lfo-rig.ts",
+        "services/machines/tests/contract/case.ts",
+        "services/machines/tests/rows/machines-kit.ts",
+        "tests/conformance/lifecycle.ts",
+        "tests/conformance/load.ts",
+        "tests/regression/runtime/card-rig.ts",
+        "tests/regression/runtime/debug-kit.ts",
+        "tests/regression/runtime/equiv.ts",
+        "tests/regression/runtime/fx-evidence.ts",
+        "tests/regression/runtime/fx-kit-ui.ts",
+        "tests/regression/runtime/fx-live.ts",
+        "tests/regression/runtime/fx-route-live.ts",
+        "tests/regression/runtime/fx-routing-ui.ts",
+        "tests/regression/runtime/fx-session.ts",
+        "tests/regression/runtime/machine-list.ts",
+        "tests/regression/runtime/memaudit-kit.ts",
+        "tests/regression/runtime/memaudit-suite.ts",
+        "tests/regression/runtime/midi.ts",
+        "tests/regression/runtime/note-capture.ts",
+        "tests/regression/runtime/panel-ops.ts",
+        "tests/regression/runtime/panel-project.ts",
+        "tests/regression/runtime/project-kit.ts",
+        "tests/regression/runtime/sequencer-song.ts",
+        "tests/regression/runtime/sine-selection.ts",
+        "tests/regression/runtime/sound-init.ts",
+        "tests/regression/runtime/unload-live.ts",
+        "tests/regression/runtime/upload-kit.ts"
+      ]
     }
   ]
 }

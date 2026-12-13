@@ -547,17 +547,17 @@ In-flight interactions:
 ## Remaining work (backlog)
 
 - **Remove band-aids once their causes are fixed:**
-  - delete the hub rule and the width refusal once the remaining shared files (dk-session, gen_proto.ts, panel-waits.ts, guest-access, the test-support rig and emulator internals, target) have harness groups too (the groups for the five busiest helpers are in; they take precedence, docs/TESTING.md "Helper contracts");
-  - drop the rotating extra runs once the key guard is merged and the measurement shows they caught nothing;
-  - convert the fixed settles (353) to event waits, worst files first, ratcheted by the fixed-waits lint.
-- **Harness groups, next:** `panel-waits.ts` and `guest-access` (docs/TESTING.md "How device-test selection narrows").
-- **Coverage-based selection for the foundations** (`dk-session`, the rig and emulator internals, `gen_proto.ts`, `target`): a design on the raw coverage recorder (#1118), after the "selection on Nx affected" work. The hub rule and the width refusal are deleted when both the groups and this exist.
+  - the hub rule and the width refusal stay for the foundations (`dk-session`, `gen_proto.ts`, the rig and emulator internals, `target`), see the next item; they go only for the shared files that can get helper groups, and those all have one now (the five busiest helpers, then `panel-waits.ts`; `guest-access` is in the `harness` group; docs/TESTING.md "Helper contracts");
+  - the rotating extra runs and the rotation slice are deleted (done; no measurement: the milestone full run is the designed safety net).
+- **Coverage-based selection for the foundations: measured and stopped (2026-12-14).** The replay of the last 30 merges would select nearly all device tests on 27 of 30 foundation merges, because the edits land in boot or module-level code that every test runs. So the hub rule and the width refusal stay by design for those files, and the layers are the basic device check plus the milestone full run.
 - **Keep** the basic device check and the milestone full run: they are real pyramid layers.
-- **Helper contracts:** fx-track-ui, fx-pages-ui, project-menus and transfer-cli are harness groups (done, docs/TESTING.md "Helper contracts"). Next: groups for the remaining shared files listed under the hub rule item; that is the trigger for deleting the rule.
+- **Ratchets, not plan steps:** the 353 fixed settles (fixed-waits lint) and the about 149 remaining files with inline tests (test-source lint, `config/inline-tests-baseline.json`). Each file fixed lowers its baseline; nothing is scheduled.
+- **Not pursued: selection for rebuilt service objects.** An additive service change still selects every device test that loads the rebuilt object (#1155: 47 tasks). That is correct Nx `affected` behaviour, and the ABI class does not make a rebuilt object's behaviour safe. Trimming such a selection stays a call at gate time, recorded in the PR.
+- **Done since the last update:** the build cache with kache (#1135), the emulator-daemon key in TypeScript (#1147), inline tests out of the runtime and the services (#1150, #1154), the helper groups (#1140), `panel-waits.ts` as the sixth group, and the deletion of the rotating extra runs and the rotation slice.
+- **Build cache, open part:** `sharc_gen` adaptive incremental.
+- **Contract tests at the edges of the shared foundations** (dk-session, the rig and emulator internals, gen_proto.ts, target), so a change there is proven on the host plus the basic device check, the same pattern as helper groups.
 - **Assertion moves** for machines, UI, sequencer (after #1122) and sample pool (after #1126), from the four-area audit: about 43 to 32 device runs.
-- **Build cache:** ColdFire compiles via kache `trust_codegen_backends` (after a key check and a coordinated daemon restart); `sharc_gen` adaptive incremental.
 - **Committed objects:** check every consumer of the committed `.dko.json` (web build, CI, module tooling); then a short design, leaning to a store keyed by the sidecar's source hash, so PRs stop committing objects.
 - **Flake steps:** B (measure input timing on a quiet machine) and C (pin inputs to emulated time). Evidence: the `ui.device.test.ts:72` flake from a host-timed key press.
-- **The measurement report.**
-- **Nx affected step 2 not pursued:** keys and import closure see dependencies differently, so it added a second path beside the closure; revisit with coverage-based selection.
+- **Nx affected step 2 not pursued:** keys and import closure see dependencies differently, so it added a second path beside the closure; coverage-based selection is stopped, so this stays closed.
 - **Capability narrowing** needs Rust/C capability reads declared or confined first; not useful while the Rust side reads every capability.

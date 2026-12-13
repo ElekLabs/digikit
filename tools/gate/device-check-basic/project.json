@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-device-check-basic",
-  "description": "Fixed basic device check on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST device run) (docs/TESTING.md \"basic device check\"): boot-restart, reload (holds the missing-machine checks and the former live checks), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code. The `harness-device-check` target is the reduced basic device check of a harness edit: boot-restart, transfer-live, machine-pcm and the digikit-menu zero menu test on the primary device (docs/TESTING.md \"Helper contracts\"). The `fx-track-ui-device-check`, `fx-pages-ui-device-check`, `project-menus-device-check` and `transfer-cli-device-check` targets are the same kind for the other harness groups (2 to 4 device runs each of the primary device; the device runs `affected` reaches).",
+  "description": "Fixed basic device check on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST device run) (docs/TESTING.md \"basic device check\"): boot-restart, reload (holds the missing-machine checks and the former live checks), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code. The `harness-device-check` target is the reduced basic device check of a harness edit: boot-restart, transfer-live, machine-pcm and the digikit-menu zero menu test on the primary device (docs/TESTING.md \"Helper contracts\"). The `fx-track-ui-device-check`, `fx-pages-ui-device-check`, `project-menus-device-check` and `transfer-cli-device-check` targets are the same kind for the other harness groups, and `panel-waits-device-check` (17 device runs, one for each family of consumers of `panel-waits.ts`; the plusdrive-write run exists on DT2 only) (2 to 4 device runs each of the primary device; the device runs `affected` reaches).",
   "targets": {
     "device": {
       "executor": "nx:noop",
@@ -276,6 +276,114 @@
             "core/runtime-reload-tests"
           ],
           "target": "test-device--reload-fx--dn2"
+        }
+      ]
+    },
+    "panel-waits-device-check": {
+      "executor": "nx:noop",
+      "cache": false,
+      "dependsOn": [
+        {
+          "projects": [
+            "core/runtime-diag-tests"
+          ],
+          "target": "test-device--memaudit--dn2"
+        },
+        {
+          "projects": [
+            "tag:gate-fx-cell"
+          ],
+          "target": "test-conformance--dn2"
+        },
+        {
+          "projects": [
+            "core/services/machines-voice-tests"
+          ],
+          "target": "test-device--voice-path--dn2"
+        },
+        {
+          "projects": [
+            "core/services/machines-voice-tests"
+          ],
+          "target": "test-device--machine-pcm--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-send-tests"
+          ],
+          "target": "test-device--second-send-effect--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-send-tests"
+          ],
+          "target": "test-device--send-bus--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-file-write-tests"
+          ],
+          "target": "test-device--file-write-power-loss--dn2"
+        },
+        {
+          "projects": [
+            "core/services/sequencer-tests"
+          ],
+          "target": "test-device--sequencer-audio--dn2"
+        },
+        {
+          "projects": [
+            "core/services/project-tests"
+          ],
+          "target": "test-device--project--dn2"
+        },
+        {
+          "projects": [
+            "core/services/machines-rows-tests"
+          ],
+          "target": "test-device--machine-own-page--dn2"
+        },
+        {
+          "projects": [
+            "core/services/lfo-shape-tests"
+          ],
+          "target": "test-device--lfo-shape-output--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-routes-tests"
+          ],
+          "target": "test-device--route-persistence--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-pages-tests"
+          ],
+          "target": "test-device--effect-pages-pcm-removal--dn2"
+        },
+        {
+          "projects": [
+            "core/services/fx-pages-tests"
+          ],
+          "target": "test-device--kit-persistence--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-storage-tests"
+          ],
+          "target": "test-device--card-images--dn2"
+        },
+        {
+          "projects": [
+            "digikit/usb-fast"
+          ],
+          "target": "test-device--usb-fast-bench--dn2"
+        },
+        {
+          "projects": [
+            "core/plusdrive-write"
+          ],
+          "target": "test-device--plusdrive-write-cuts--dt2"
         }
       ]
     }
