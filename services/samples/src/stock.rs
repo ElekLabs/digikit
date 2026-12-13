@@ -10,7 +10,8 @@
 //! All-zero bytes are the initial state: nothing bound, every track idle with nothing published (the DSP table starts all zero, ready 0).
 use crate::pool::Pool;
 use crate::writes::{Writes, STOCK};
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::core_api::{CoreApi, LOG_INFO};
+use dkrt_sdk::logk;
 use dkrt_abi::mem::iw;
 use dkrt_sdk::sample_tracks::{Handle, Strack, FMT_PCM16, TRACKS};
 
@@ -44,6 +45,8 @@ pub(crate) struct StockTracks {
     /// 0: not looked up yet; 1: bound (the table's addresses are reserved in `Writes`); 2: no table in this image.
     bound: u8,
     tracks: [Track; TRACKS],
+    /// What each track saw last (raw word, describe result), for the POOL_STOCK log.
+    seen: [(i32, i32); TRACKS],
 }
 
 /// The name of the DSP address table of core/dyndsp and its import entries (runtime/platform/dyndsp/src/cf, the device objects): word 9 is the count,
@@ -61,6 +64,7 @@ impl StockTracks {
         StockTracks {
             bound: 0,
             tracks: [TRACK0; TRACKS],
+            seen: [(i32::MIN, 0); TRACKS],
         }
     }
 
@@ -70,15 +74,25 @@ impl StockTracks {
     /// The adapter's calls and the image's info table.
     pub(crate) unsafe fn step<C: CoreApi>(&mut self, core: &C, pool: &Pool, writes: &mut Writes) {
         if self.bound == 0 {
-            self.bound = match (pool.stock_present(), find(core, NAME_REC), find(core, NAME_CTL)) {
+            let (present, rec, ctl) = (pool.stock_present(), find(core, NAME_REC), find(core, NAME_CTL));
+            self.bound = match (present, rec, ctl) {
                 (true, Some(rec), Some(ctl)) => {
                     writes.reserve(STOCK, rec, ctl);
                     // core/dsp-voice's data is in the DSP from boot: writes may go out at once
                     writes.ready(STOCK);
+                    // the table is bss nobody zeroes: clear every track before the first publish (CLOSING waits for it)
+                    let mut k = 0;
+                    while k < TRACKS {
+                        writes.clear(STOCK, k);
+                        self.tracks[k].state = CLOSING;
+                        k += 1;
+                    }
                     1
                 }
                 _ => 2,
             };
+            let why = if self.bound == 1 { 1 } else if !present { 2 } else { 3 };
+            core.log(logk::POOL_STOCK, LOG_INFO, [0xff, why, rec.unwrap_or(0), ctl.unwrap_or(0), 0]);
         }
         if self.bound != 1 {
             return;
@@ -86,8 +100,24 @@ impl StockTracks {
         let mut k = 0;
         while k < TRACKS {
             let mut h = HANDLE0;
-            let key = wanted(pool, k as u32, &mut h);
+            let (key, raw, rc) = wanted(pool, k as u32, &mut h);
+            if self.seen[k] != (raw, rc) {
+                self.seen[k] = (raw, rc);
+                let slot = if raw < 0 { 0 } else { slot_of(raw as u32) };
+                core.log(logk::POOL_STOCK, LOG_INFO, [k as u32, raw as u32, slot, rc as u32, 0]);
+            }
+            let before = self.tracks[k].state;
             self.step_track(k, key, &h, writes);
+            let after = self.tracks[k].state;
+            if after != before {
+                // a step of the publish (track | 0x100 | state << 12): 2 queued, 0 landed or given up (result: `published`), 1 closing
+                let r = if after == IDLE { writes.published(STOCK, k) } else { 0 };
+                core.log(
+                    logk::POOL_STOCK,
+                    LOG_INFO,
+                    [k as u32 | 0x100 | (after as u32) << 12, h.frames, key.slot, r as u32, 0],
+                );
+            }
             k += 1;
         }
     }
@@ -140,19 +170,28 @@ const HANDLE0: Handle = Handle {
 };
 
 /// The key the track should show, with its handle filled in; NONE for no sample (no kit yet, an empty slot, a free or reset slot).
-unsafe fn wanted(pool: &Pool, track: u32, h: &mut Handle) -> Key {
+/// Also the raw word and the describe result (for the log).
+unsafe fn wanted(pool: &Pool, track: u32, h: &mut Handle) -> (Key, i32, i32) {
     let raw = pool.track_slot(track);
     if raw < 0 {
-        return NONE;
+        return (NONE, raw, 0);
     }
     let slot = slot_of(raw as u32);
-    if slot == 0 || pool.describe_slot(slot, h) != 0 || h.token == 0 {
-        return NONE;
+    if slot == 0 {
+        return (NONE, raw, 0);
     }
-    Key {
-        slot,
-        token: h.token,
+    let rc = pool.describe_slot(slot, h);
+    if rc != 0 || h.token == 0 {
+        return (NONE, raw, rc);
     }
+    (
+        Key {
+            slot,
+            token: h.token,
+        },
+        raw,
+        0,
+    )
 }
 
 /// The stock slot id of a raw Sound word 28. [O] the encoding is read in the emulator (docs/plans/stock-slot-tracks.md); until then the word

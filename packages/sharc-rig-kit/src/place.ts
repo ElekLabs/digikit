@@ -17,12 +17,15 @@ export const DATA_END = 0x20100000;
 
 /** The adapter's sources of a device, assembled as separate objects that see each other's data symbols. */
 const DSP = path.join(ROOT, 'runtime/platform/dsp-voice/src/dsp');
+/** The stock-slot track table, which the device keeps at the end of core/dsp-link's area (core/dyndsp names it). */
+const STOCK_SLOT = path.join(DSP, 'stock-slot-rig.s');
 const WRAPPER: Record<string, string[]> = {
-  dt2: [path.join(DSP, 'dsp-voice.s'), path.join(ROOT, 'services/machines/dks/dsp/dispatch-dt2.s')],
+  dt2: [path.join(DSP, 'dsp-voice.s'), path.join(ROOT, 'services/machines/dks/dsp/dispatch-dt2.s'), STOCK_SLOT],
   dn2: [
     path.join(DSP, 'dsp-voice-dn2.s'),
     path.join(DSP, 'dsp-voice-dn2-stereo.s'),
     path.join(ROOT, 'services/machines/dks/dsp/dispatch-dn2.s'),
+    STOCK_SLOT,
   ],
 };
 const FX_DSP = path.join(ROOT, 'runtime/platform/fx/src/dsp');

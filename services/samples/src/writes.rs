@@ -28,6 +28,9 @@ const OP_NONE: u8 = 0;
 const OP_CLOSE: u8 = 1;
 const OP_PUBLISH: u8 = 2;
 const OP_FAILED: u8 = 3;
+/// Zero a track's record and control set (a table whose memory starts undefined: the stock-slot table in core/dsp-link's area, which is bss
+/// that nothing zeroes): `ready` first, then the rest of the record, then the control set.
+const OP_CLEAR: u8 = 4;
 /// Refusals of one write before the op is given up.
 const TRIES: u8 = 8;
 
@@ -48,7 +51,7 @@ const OP0: Op = Op {
 
 /// Has the op written everything?
 fn complete(op: &Op) -> bool {
-    (op.kind == OP_CLOSE && op.step >= 2) || (op.kind == OP_PUBLISH && op.step >= 3)
+    (op.kind == OP_CLOSE && op.step >= 2) || ((op.kind == OP_PUBLISH || op.kind == OP_CLEAR) && op.step >= 3)
 }
 
 pub(crate) struct Writes {
@@ -128,6 +131,13 @@ impl Writes {
         }
     }
 
+    /// CLEAR the track's record and control set (nothing reads it yet: before the table is announced to any voice). `drained` says when it landed.
+    pub(crate) fn clear(&mut self, client: usize, track: usize) {
+        let op = &mut self.ops[client][track];
+        *op = OP0;
+        op.kind = OP_CLEAR;
+    }
+
     /// The close has landed (or the module is taken down).
     pub(crate) fn drained(&self, client: usize, track: usize) -> bool {
         self.force == client + 1 || self.ops[client][track].kind == OP_NONE
@@ -180,6 +190,16 @@ impl Writes {
             if op.step == 1 {
                 return Some((rec, w, 1));
             }
+        } else if op.kind == OP_CLEAR {
+            if op.step == 0 {
+                return Some((rec, w, 1));
+            }
+            if op.step == 1 {
+                return Some((rec + 4, w, 7));
+            }
+            if op.step == 2 {
+                return Some((ctl, w, 4));
+            }
         } else if op.kind == OP_PUBLISH {
             if op.step == 0 {
                 let mut i = 0;
@@ -228,7 +248,7 @@ impl Writes {
             let mut k = 0;
             while k < TRACKS {
                 let op = &mut self.ops[c][k];
-                if op.kind == OP_CLOSE || op.kind == OP_PUBLISH {
+                if op.kind == OP_CLOSE || op.kind == OP_PUBLISH || op.kind == OP_CLEAR {
                     if op.tries >= TRIES {
                         op.kind = OP_FAILED;
                     } else if complete(op) {
@@ -249,7 +269,7 @@ impl Writes {
             let mut k = 0;
             while k < TRACKS {
                 let op = self.ops[c][k];
-                if (op.kind == OP_CLOSE || op.kind == OP_PUBLISH) && self.live[c] {
+                if (op.kind == OP_CLOSE || op.kind == OP_PUBLISH || op.kind == OP_CLEAR) && self.live[c] {
                     if let Some((dst, words, n)) = self.next_write(c, k, &op) {
                         if let Some(stream) = Stream::owned(0, dst, &words[..n]) {
                             if let Some(t) = api.link_submit(Owner::Tracks, &stream) {

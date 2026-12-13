@@ -5,7 +5,8 @@
 |
 |  0 'DDSP'   4 version   8 device ([digikit] id: 1 = dt2)
 | 12 area base (the DSP byte address of core/dsp-link's reserved area = window 0)
-| 16 area bytes (DL_AREA_BYTES - DL_SLOT_BYTES: window 0 starts with the slot block `_dl_slots`, which is no part of the area; dt2.s of core/dsp-link)
+| 16 area bytes (DL_AREA_BYTES - DL_SLOT_BYTES - STRK_BYTES: window 0 starts with the slot block `_dl_slots`, which is no part of the area, and the stock-slot track
+|    table takes the end of the area, below)
 | 20 voice rows base (the voices registry = window 1)   24 index of the first free row   28 number of free rows
 | 32 number of rows in the registry (window 1 is 2 words per row)
 | 36 import count N; then N entries of 32 bytes: a NUL padded name of 28 bytes and its value
@@ -13,6 +14,21 @@
     .include "device-dt2.inc"
 
 | One import: the name in a 28 byte NUL padded field, then the value (a DSP symbol, or a firmware anchor that the object's externs name).
+| The stock-slot track table (docs/plans/stock-slot-tracks.md): per track the dk_sample_pool_entry record (8 words, `_dv_strk_rec`) and the control set (4 words,
+| `_dv_strk_ctl`) of the sample the track's own sample slot selects. It is the last STRK_BYTES of core/dsp-link's area, which the runtime places no module in (word 16 above),
+| so the samples service reaches it through window 0 like a module's table. The area is bss that nothing zeroes: the service clears every track before it publishes one.
+    .equ STRK_BYTES, 768
+    .equ STRK_REC, _dl_area + DL_AREA_BYTES - DL_SLOT_BYTES - STRK_BYTES
+    .equ STRK_CTL, STRK_REC + 512
+
+| One import with its value given: the name, then the value.
+    .macro DSP_IMPORT_AT sym, value
+    .Lstart\@ = .
+    .asciz  "\sym"
+    .space  28 - (. - .Lstart\@)
+    .long   \value
+    .endm
+
     .macro DSP_IMPORT sym
     .Lstart\@ = .
     .asciz  "\sym"
@@ -28,7 +44,7 @@ dyndsp_info:
     .long   1
     .long   DEVICE_ID
     .long   _dl_area
-    .long   DL_AREA_BYTES - DL_SLOT_BYTES
+    .long   DL_AREA_BYTES - DL_SLOT_BYTES - STRK_BYTES
     .long   _dd_vrows
     .long   _dd_vfirst
     .long   DYN_TYPES
@@ -48,8 +64,8 @@ dyndsp_info:
     DSP_IMPORT _dv_gate
     DSP_IMPORT _dv_idle
     DSP_IMPORT _dv_in
-    DSP_IMPORT _dv_strk_rec
-    DSP_IMPORT _dv_strk_ctl
+    DSP_IMPORT_AT _dv_strk_rec, STRK_REC
+    DSP_IMPORT_AT _dv_strk_ctl, STRK_CTL
     DSP_IMPORT _dv_mask
     DSP_IMPORT _dv_active
     DSP_IMPORT _dv_params

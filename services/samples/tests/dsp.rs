@@ -151,8 +151,11 @@ fn the_tick_needs_the_pool_adapter_and_runs_no_adapter_call_itself() {
     Ticker::<FakeCore>::tick(&mut s, &core, tick_phase::EARLY);
     Ticker::<FakeCore>::tick(&mut s, &core, tick_phase::LATE);
     assert_eq!(ADAPTER_TICKS.with(|n| n.get()), 0);
-    // with no track table a pass writes nothing to the DSP
-    assert!(core.calls().is_empty());
+    // with no track table a pass writes nothing to the DSP: it only logs that the stock-slot table is not there
+    assert!(core
+        .calls()
+        .iter()
+        .all(|c| matches!(c, dkrt_test_support::ServiceCall::Log { kind, args, .. } if *kind == logk::POOL_STOCK && args[0] == 0xff)));
     assert!(core.link.borrow().t.wire.is_empty());
 }
 

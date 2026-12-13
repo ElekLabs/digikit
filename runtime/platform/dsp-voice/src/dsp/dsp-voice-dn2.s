@@ -241,11 +241,6 @@ _dv_frame_sw:
 // Adapter-private snapshots: DT2 track / DN2 physical voice slot, never firmware-owned state.
 .PKDATA _dv_trig_params, 512;
 .PKDATA _dv_c, 64;
-// The stock-slot track table (docs/plans/stock-slot-tracks.md): per track the dk_sample_pool_entry record (8 words) and the control set
-// (4 words) of the sample the track's own sample slot selects, written by the samples service (close, drain, publish), read by run-time
-// machines with sample/pool.inc. All zero: every track closed (ready 0). On a device without a project pool it stays zero.
-.PKDATA _dv_strk_rec, 512;
-.PKDATA _dv_strk_ctl, 256;
 .PKDATA _dv_cst, 256;
 .VAR _dv_slots = ADM_PARAM_SLOT0;
 .VAR _dv_slots1 = ADM_PARAM_SLOT1;
