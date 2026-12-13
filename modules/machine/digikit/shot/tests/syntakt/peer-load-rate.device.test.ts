@@ -6,7 +6,7 @@ import { seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { emulatorClock } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
-import { storeSampleCard } from './store-sample-card.ts';
+import { toneWav, storeSampleCard } from './store-sample-card.ts';
 
 // How fast the Syntakt's peer takes a store sample into its pool. The samples service reads the card file and the platform's pump hands the chunks to the peer at its frame rate;
 // only the firmware's peer shows how many chunks it accepts a second, so this is a device test. The sample is 80 s of mono at 48 kHz, generated here (3,840,000 frames), and the
@@ -16,29 +16,8 @@ const shot = 'digikit/shot';
 const debug = 'digikit/debug';
 const samplePath = 'load-rate-fixture';
 const FRAMES = 3_840_000;
-const RATE = 48_000;
 const BUDGET_MS = 30_000;
 const tap = { holdMs: 40, until: { drained: true } } as const;
-
-/** A mono 16-bit WAV of `frames` frames of a tone at 48 kHz. */
-function longWav(frames: number): Uint8Array {
-  const pcm = Buffer.alloc(frames * 2);
-  for (let i = 0; i < frames; i++) pcm.writeInt16LE(Math.round(12000 * Math.sin((2 * Math.PI * 440 * i) / RATE)), i * 2);
-  const h = Buffer.alloc(44);
-  h.write('RIFF', 0);
-  h.writeUInt32LE(36 + pcm.length, 4);
-  h.write('WAVEfmt ', 8);
-  h.writeUInt32LE(16, 16);
-  h.writeUInt16LE(1, 20);
-  h.writeUInt16LE(1, 22);
-  h.writeUInt32LE(RATE, 24);
-  h.writeUInt32LE(RATE * 2, 28);
-  h.writeUInt16LE(2, 32);
-  h.writeUInt16LE(16, 34);
-  h.write('data', 36);
-  h.writeUInt32LE(pcm.length, 40);
-  return Uint8Array.from(Buffer.concat([h, pcm]));
-}
 
 describeOn('st', 'a long store sample loads into the Syntakt peer at the peer frame rate', () => {
   const device = 'st' as const;
@@ -57,7 +36,7 @@ describeOn('st', 'a long store sample loads into the Syntakt peer at the peer fr
     dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
-      const made = await storeSampleCard(device, { prefix: 'peer-load-rate', name: samplePath, shotPack, debugPack, wav: longWav(FRAMES) });
+      const made = await storeSampleCard(device, { prefix: 'peer-load-rate', name: samplePath, shotPack, debugPack, wav: toneWav(FRAMES) });
       dir = made.dir;
       seedSettingsCard(made.card, device, [[`${shot}/pool.0`, Buffer.from(samplePath).toString('hex')]]);
       return made.card;

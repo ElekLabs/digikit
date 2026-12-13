@@ -1428,7 +1428,8 @@ impl Emulator {
         self.peer_cpu = Some(Box::new(machine::peer_cpu::PeerCpu::new()));
         self.peer_started = false;
         let delay = u128::from(self.ips) * u128::from(delay_ms) / 1000;
-        self.peer_restart.arm(now, u64::try_from(delay).unwrap_or(u64::MAX));
+        self.peer_restart
+            .arm(now, u64::try_from(delay).unwrap_or(u64::MAX));
         true
     }
 

@@ -2679,12 +2679,24 @@ mod tests {
         let base = peer::WINDOW_BASE;
         b.write32(base + 0x40, 0x1122_3344).unwrap();
         assert_eq!(b.read32(base + 0x1040).unwrap(), 0x1122_3344);
-        assert_eq!(b.read32(base + 0x1_f040).unwrap(), 0x1122_3344, "to the top of the 128 KB");
+        assert_eq!(
+            b.read32(base + 0x1_f040).unwrap(),
+            0x1122_3344,
+            "to the top of the 128 KB"
+        );
         b.write8(base + 0x2fff, 0x5a).unwrap();
         assert_eq!(b.read8(base + 0xfff).unwrap(), 0x5a);
         // The peer sees the same RAM at its own address 0.
-        assert_eq!(crate::peer_cpu::Window::read(&mut b, 0x3040, 4), Some(0x1122_3344));
-        assert!(crate::peer_cpu::Window::write(&mut b, 0x7100, 4, 0xa5a5_0000));
+        assert_eq!(
+            crate::peer_cpu::Window::read(&mut b, 0x3040, 4),
+            Some(0x1122_3344)
+        );
+        assert!(crate::peer_cpu::Window::write(
+            &mut b,
+            0x7100,
+            4,
+            0xa5a5_0000
+        ));
         assert_eq!(b.read32(base + 0x100).unwrap(), 0xa5a5_0000);
         // Host-side window access folds the same way.
         assert_eq!(b.peer_window_load(0x1_0040, 4), Some(0x1122_3344));

@@ -5,7 +5,9 @@ import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
-import { storeSampleCard } from './store-sample-card.ts';
+import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
+import { playNote } from './play-note.ts';
+import { storeSampleCard, toneWav } from './store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
@@ -16,13 +18,17 @@ import { afterAll, expect, test } from 'vitest';
 
 // A turn of SHOT's SMP encoder steps the sample slot on the Syntakt as on the Digitakt II and Digitone II: SMP is latched (read at note-on) and its range is 0 .. 15, and the
 // pool holds samples in slots 0 and 1. The Syntakt's stock turn handler maps the encoder to a parameter code and the firmware's setter stores the word: only the firmware
-// shows that the turn reaches the sound object (finding 170), so the test turns the encoder, reads SMP as the sound object stores it, and checks that the knob cell draws our glyph with the slot as its frame (the service owns the turn and the draw of its rows).
+// shows that the turn reaches the sound object (finding 170), so the test turns the encoder, reads SMP as the sound object stores it, checks that the knob cell draws our glyph with the slot as its frame (the service owns the turn and the draw of its rows), and that the next trig plays the sample of the new slot (the peer reads SMP at the note-on: the pitch of the captured note names the slot).
 
 const shot = 'digikit/shot';
 const debug = 'digikit/debug';
 const SHOT_TRACK = 3;
 const tap = { holdMs: 40, until: { drained: true } } as const;
 const samplePath = 'turn-fixture';
+const secondPath = 'turn-fixture-b';
+// slot 0 holds the default store tone (440 Hz), slot 1 a tone a fifth above: the pitch of the next trig names the slot that played
+const slotHz = [440, 660];
+const cents = (hz: number, expected: number) => 1200 * Math.log2(hz / expected);
 
 describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
   const device = 'st' as const;
@@ -42,11 +48,11 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
     dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
-      const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack });
+      const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack, more: [{ name: secondPath, wav: toneWav(4_800, slotHz[1]) }] });
       dir = made.dir;
-      // Pool slots 0 and 1 both name the store file.
-      const hex = Buffer.from(samplePath).toString('hex');
-      seedSettingsCard(made.card, device, [[`${shot}/pool.0`, hex], [`${shot}/pool.1`, hex]]);
+      // Pool slot 0 names the first store file, slot 1 the second.
+      const hex = (name: string) => Buffer.from(name).toString('hex');
+      seedSettingsCard(made.card, device, [[`${shot}/pool.0`, hex(samplePath)], [`${shot}/pool.1`, hex(secondPath)]]);
       return made.card;
     } },
   }).fresh();
@@ -64,6 +70,18 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
     const setup = trackSetup(dk, events, {
       ready: { clock: rt.clock, withinMs: 30_000 },
       runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
+    });
+    // The peer audio path starts with the first transport run; the samples service then publishes both pool entries to the peer.
+    await ui.tap('TRIG 1', tap);
+    await ui.tap('PLAY', tap);
+    await ui.tap('STOP', tap);
+    for (let entry = 0; entry < 2; entry++) {
+      const load = await events.until('POOL_LOAD', undefined, { withinMs: 20_000 });
+      expect(load.args[1]! | 0, `the peer acknowledged pool entry ${entry}`).toBe(0);
+    }
+    // A known starting sound: the factory sounds carry LFOs on machine knobs that would move SMP by themselves.
+    await withViewObserver(dk, events, async (base, generation) => {
+      await initTrackSounds(rt, device, viewWatch(dk, generation), base, [SHOT_TRACK]);
     });
     await setup.setMachine(SHOT_TRACK - 1, assigned.args[1]!);
     const smpPosition = profile.modules!.knobs!.param_slots![0]!;
@@ -92,9 +110,14 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       await pollEmulated(session, smpOf, (n) => n === 0, { emulatedMs: 4000, message: 'a turn of -1 on SMP moves it back to slot 0' });
       await turns.burst(smpEnc, 1, 1);
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'slot 1 again' });
-      // a trigger leaves the slot where the turns put it
-      await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
+      // the next trig plays slot 1, and a turn back plays slot 0 again
+      const second = await playNote(rt, 'smp-turn-slot1', SHOT_TRACK);
+      expect(Math.abs(cents(second.hz, slotHz[1]!)), `the trig after the turn plays slot 1 (${second.hz.toFixed(1)} Hz)`).toBeLessThan(100);
       expect(await smpOf(), 'the trigger leaves the stored slot at 1').toBe(1);
+      await turns.burst(smpEnc, 1, -1);
+      await pollEmulated(session, smpOf, (n) => n === 0, { emulatedMs: 4000, message: 'a turn of -1 on SMP moves it back to slot 0' });
+      const first = await playNote(rt, 'smp-turn-slot0', SHOT_TRACK);
+      expect(Math.abs(cents(first.hz, slotHz[0]!)), `the trig after the turn back plays slot 0 (${first.hz.toFixed(1)} Hz)`).toBeLessThan(100);
     });
     await session.expectNoFault('SMP turn on the Syntakt');
   });

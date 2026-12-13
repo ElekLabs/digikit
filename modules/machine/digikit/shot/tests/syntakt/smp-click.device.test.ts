@@ -5,6 +5,8 @@ import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
+import { playNote } from './play-note.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewChanged, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -16,7 +18,7 @@ import { afterAll, expect, test } from 'vitest';
 // A click on SHOT's SMP encoder (B on the Syntakt) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
 // service's: the peer-audio file takes the key hook of SourcePageView and the turn hook of its handler, and the click detector (services/machines/src/slots) ends the flow on a
 // turn, a mode key or a release. Only the firmware shows that the hooks reach the page: which view is on top comes from the view observer (VIEW_CHANGED), never from a screen hash,
-// and SMP is the sound object's stored word. The pool is empty on this card: the list opens with 16 unused slots, and a pick fills slot 1 from a file of the store.
+// and SMP is the sound object's stored word. The pool is empty on this card: the list opens with 16 unused slots, and a pick fills slot 1 from a file of the store, and the next trig plays it (the pitch of the captured note is the file's 440 Hz).
 
 const shot = 'digikit/shot';
 const debug = 'digikit/debug';
@@ -64,6 +66,14 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
     const setup = trackSetup(dk, events, {
       ready: { clock: rt.clock, withinMs: 30_000 },
       runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
+    });
+    // The peer audio path starts with the first transport run: the pick's pool load needs it.
+    await ui.tap('TRIG 1', tap);
+    await ui.tap('PLAY', tap);
+    await ui.tap('STOP', tap);
+    // A known starting sound: the factory sounds carry LFOs on machine knobs that would move SMP by themselves.
+    await withViewObserver(dk, events, async (base, generation) => {
+      await initTrackSounds(rt, device, viewWatch(dk, generation), base, [SHOT_TRACK]);
     });
     await setup.setMachine(SHOT_TRACK - 1, shotType);
     const smpPosition = profile.modules!.knobs!.param_slots![0]!;
@@ -119,6 +129,12 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       await ui.tap('YES', tap);
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 8000, message: 'SMP follows the picked slot (finding 178: dk_param_set on st)' });
       expect(await top(), 'the picker closed to the page').toBe(base.object);
+      // The picked file reaches the peer's pool and the next trig plays it.
+      const load = await events.until('POOL_LOAD', undefined, { withinMs: 20_000 });
+      expect(load.args[1]! | 0, 'the peer acknowledged the picked sample').toBe(0);
+      const note = await playNote(rt, 'smp-click-pick', SHOT_TRACK);
+      expect(note.peakDb, `the trig after the pick is audible (${note.peakDb.toFixed(1)} dBFS)`).toBeGreaterThan(-40);
+      expect(Math.abs(1200 * Math.log2(note.hz / 440)), `the trig after the pick plays the picked tone (${note.hz.toFixed(1)} Hz)`).toBeLessThan(100);
     });
     for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);
     await session.expectNoFault('SMP click on the Syntakt');

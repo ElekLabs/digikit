@@ -42,7 +42,9 @@ impl Controller {
     /// again. Not part of the replay record.
     pub(super) fn rpc_peer_restart(&mut self, p: &Params) -> RpcResult {
         let pattern = match p.opt_u64("pattern")? {
-            Some(v) => u32::try_from(v).map_err(|_| RpcError::bad_params("pattern is a 32-bit word"))?,
+            Some(v) => {
+                u32::try_from(v).map_err(|_| RpcError::bad_params("pattern is a 32-bit word"))?
+            }
             None => 0x55AA_55AA,
         };
         let delay_ms = p.opt_u64("delay_ms")?.unwrap_or(0);

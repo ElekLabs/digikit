@@ -6,15 +6,15 @@ import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
+import { playNote as playNoteOf } from './play-note.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { landOnPage, peerKnobWord, soundWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { parseFloatWav, rms, windowRms } from '@digi/signal';
-import { measure } from '../../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
-import { MS, emulatorClock, scheduledTurns, repoRoot, waitClock, word } from '@digi/test-support';
+import { rms, windowRms } from '@digi/signal';
+import { scheduledTurns, repoRoot, word } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 
 // SHOT plays a sample of the digikit store on the Syntakt: the samples service publishes the pool entry to the peer, SHOT's voice renders it,
@@ -94,31 +94,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       return `frame words [${words}] stored positions 0..7 [${stored}] peerFrame voice${track - 1} word0 0x${lane(peerFrame, track - 1)} main word0 0x${(mainWord0 >>> 16).toString(16)} installed ${types.join(' ')} bound ${bound} voice ${voice} pool entries state/start/frames/written/rate/epoch ${entries.join(' | ')} pool used/pending/releasing ${u32(pool, 0)}/${u32(pool, 4)}/${u32(pool, 8)} MAIN type ${shotType}`;
     }
 
-    async function playNote(name: string, track: number) {
-      const { session } = handle.runtime;
-      const { client } = session;
-      await waitClock(emulatorClock(session), 800); // the tail of an earlier note ends
-      const wav = path.join(session.runDir, `${name}.wav`);
-      // The clock runs free: a paused run that steps MAIN alone leaves the peer and the converter out of step.
-      let diag = '';
-      const missingBefore = (await session.status()).audio?.missing_blocks ?? 0;
-      await client.call('pcm.tap', { action: 'capture', path: wav });
-      try {
-        await client.inputTap(session.key(`TRIG ${track}`), 200 * MS);
-        await waitClock(emulatorClock(session), 120);
-        diag = await peerDiag(track);
-        await waitClock(emulatorClock(session), noteMs - 120);
-      } finally {
-        await client.call('pcm.tap', { action: 'capture_stop' });
-      }
-      const { audio } = await session.status();
-      const missing = (audio?.missing_blocks ?? 0) - missingBefore;
-      expect(missing, `${missing} audio blocks missing during ${name}: ${JSON.stringify(audio?.continuity)}`).toBe(0);
-      const { samples, rate, channels } = parseFloatWav(fs.readFileSync(wav));
-      const { fp } = measure(samples, { rate, channels, windowFrames: 4096 });
-      const mono = Array.from({ length: Math.floor(samples.length / channels) }, (_, i) => samples[i * channels]!);
-      return { hz: fp.periodic?.pitch.hz ?? 0, peakDb: fp.peak_db, onset: fp.onset, wav, diag, mono, rate };
-    }
+    const playNote = (name: string, track: number) => playNoteOf(handle.runtime, name, track, { noteMs, during: () => peerDiag(track) });
 
     const cents = (hz: number, expected: number) => 1200 * Math.log2(hz / expected);
     let stock: Awaited<ReturnType<typeof playNote>>;
