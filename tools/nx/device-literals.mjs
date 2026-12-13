@@ -27,7 +27,6 @@ const BASELINE = join(root, 'tools/nx/device-literals.baseline.json');
 const SKIP = new Set([
   'tools/nx/device-literals.mjs',
   'tools/nx/device-literals.baseline.json',
-  'tools/nx/test-names.baseline.json',
   'pnpm-lock.yaml',
   'Cargo.lock',
   'uv.lock',

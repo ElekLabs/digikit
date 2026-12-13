@@ -1,0 +1,5 @@
+# names sweep 2: the conformance load cells of both devices in one file; the DN2 own-page test renamed; site-task-context to the machines owner
+vitest|tests/conformance/load-dn2.device.test.ts|* -> vitest|tests/conformance/load.device.test.ts|*
+vitest|tests/conformance/load-dt2.device.test.ts|* -> vitest|tests/conformance/load.device.test.ts|*
+vitest|services/machines/tests/rows/machine-rows-dn2.device.test.ts|* -> vitest|services/machines/tests/rows/machine-own-page.device.test.ts|*
+vitest|runtime/core/tests/ext-facts/site-task-context.device.test.ts|* -> vitest|services/machines/tests/ext-facts/site-task-context.device.test.ts|*

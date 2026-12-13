@@ -519,7 +519,7 @@ The test directories and the device-test harness folders (`packages/test-support
 
 **Case names.** `describe('<feature>')` and `it('<present-tense claim>')`, so a failure reads as a broken claim: "boot selection > picks the newest runtime on the card". Nx target names follow the file names.
 
-**Enforcement.** `node tools/nx/test-names.mjs` (a `lint` dependency, a gate command, no test) counts three violations against `tools/nx/test-names.baseline.json`: a suffix outside the set, a device id in a test file name (ids read from `devices/*.toml`), and an owner mismatch (a test project under `runtime/core/tests`, `services/<x>/tests` or `runtime/platform/<x>/tests` whose `implicitDependencies` name a service or platform module other than its tree and not the tree's own project). Any difference from the baseline fails, as in `device-literals`: a move or rename PR commits the smaller baseline (`--write`); `--report` lists the violations.
+**Enforcement.** `node tools/nx/test-names.mjs` (a `lint` dependency, a gate command, no test) fails on any of three violations (no baseline): a suffix outside the set, a device id in a test file name (ids read from `devices/*.toml`), and an owner mismatch (a test project under `runtime/core/tests`, `services/<x>/tests` or `runtime/platform/<x>/tests` whose `implicitDependencies` name a service or platform module other than its tree and not the tree's own project). Each finding is listed with its rule and path.
 
 **Move and rename PRs.** A PR that moves or renames tests changes no assertion, and an assertion (content) PR moves nothing: never mix the two in one commit. Procedure of a move PR:
 
@@ -529,7 +529,7 @@ The test directories and the device-test harness folders (`packages/test-support
 4. `mise run test:ledger -- --diff --map FILE`: no error, and the printed counts match the PR. Commit the map in the PR; delete it after the merge.
 5. `node tools/nx/moved-lines.mjs --strict`.
 6. `mise run test:plans`, then diff against the base plans (`--diff OLD_DIR NEW_DIR`): the PR lists the expected selection differences (a moved test selected by its new owner).
-7. Commit the smaller `tools/nx/test-names.baseline.json` (`node tools/nx/test-names.mjs --write`).
+7. `node tools/nx/test-names.mjs` passes (it has no baseline).
 
 **Pins and renames.** A pin is keyed by its own name, not by the test file's name:
 
