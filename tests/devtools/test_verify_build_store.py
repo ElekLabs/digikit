@@ -20,15 +20,23 @@ class Fake:
         self.missing: list[str] = []
         self.builds = 0
         self.on_build = lambda: None
-        monkeypatch.setattr(verify_build.emud_key, "key", lambda _dev: self.key)
-        monkeypatch.setattr(verify_build.emud_key, "inputs", lambda _dev: "inputs")
-        monkeypatch.setattr(verify_build.emud_key, "key_of", lambda _in: self.key_after)
-        monkeypatch.setattr(
-            verify_build.emud_key, "audit", lambda _in, _text, _dir: self.missing
-        )
-        monkeypatch.setattr(verify_build.emud_key, "check_engine", lambda _dir: None)
-        monkeypatch.setattr(verify_build.emud_key, "engine_files", lambda names: names)
+        key = verify_build.daemon_key
+        monkeypatch.setattr(key, "key", lambda _dev: self.key)
+        monkeypatch.setattr(key, "inputs", lambda _dev: "inputs")
+        monkeypatch.setattr(key, "key_of", lambda _in: self.key_after)
+        monkeypatch.setattr(key, "audit", self.audit)
         monkeypatch.setattr(verify_build, "build_one", self.build_one)
+
+    def audit(
+        self, _inputs: object, _depfile: Path, _target: Path, daemon: bool = False
+    ) -> dict:
+        return {
+            "missing": self.missing,
+            "control": [],
+            "crates": [],
+            "files": ["a.rs"],
+            "engineFiles": ["a.rs"],
+        }
 
     def build_one(self, _device: str, _syx: Path) -> tuple[Path, Path]:
         self.builds += 1

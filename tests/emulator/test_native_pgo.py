@@ -692,7 +692,7 @@ def test_the_dt2_core_override_wins_over_the_launcher_core():
 def test_an_instrumented_library_is_restored_by_key_and_built_when_missing(
     tmp_path, monkeypatch
 ):
-    from tools.devtools import core_store, emud_key
+    from tools.devtools import core_store
 
     gen = tmp_path / "gen"
     gen.mkdir()
@@ -709,7 +709,7 @@ def test_an_instrumented_library_is_restored_by_key_and_built_when_missing(
 
     monkeypatch.setenv("DIGI_SHARC_PGO_INSTRUMENT_STORE", str(tmp_path / "store"))
     monkeypatch.setattr(digi_env, "check_generated", lambda gen: None)
-    monkeypatch.setattr(emud_key, "rustc_version", lambda: "rustc 1")
+    monkeypatch.setattr(digi_env, "rustc_version", lambda: "rustc 1")
     monkeypatch.setattr(core_store, "build_core", build)
     log = tmp_path / "lib.log"
     first = native_pgo.instrumented_library("dn2", gen, log)
