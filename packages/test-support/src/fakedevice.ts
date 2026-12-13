@@ -48,6 +48,8 @@ export class FakeDevice implements DkTransport {
   infoStatus: number | null = null; // INFO answers this error status (null: INFO is answered)
   infoBusy = 0; // INFO answers E_BUSY this many times, then normally
   pingSilent = false; // the stock Ping gets no answer (the firmware intro), whatever pingName says
+  logConfig = [2, 255, 255, 255, 255, 255, 255, 255, 255]; // LOGCFG: the default level, then the 8 module records (0xff: the default)
+  logSink = false; // INFO flag bit 3: the debug module set its log sink (RuntimeEvents.listen waits on it)
   pending = 0; // after a RESTART: requests that are still answered by the old boot before the reset
   reply(cmd: number, seq: number, status: number, body: Uint8Array = new Uint8Array()): Uint8Array {
     const packed = encode8in7(concat(Uint8Array.of(status & 255), body));
@@ -107,7 +109,7 @@ export class FakeDevice implements DkTransport {
           this.infoBusy--;
           return err(ST.E_BUSY);
         }
-        const flags = this.staged ? 2 : 0;
+        const flags = (this.staged ? 2 : 0) | (this.logSink ? 8 : 0);
         return ok(
           concat(
             Uint8Array.of(0, 1, 0x02, 0x04),
@@ -304,6 +306,11 @@ export class FakeDevice implements DkTransport {
         ];
         const u16 = (n: number) => [n >> 8, n & 255];
         return ok(concat(u16(pools.length), u16(0), u16(pools.length), ...pools));
+      }
+      case SERVICE_CMD.LOGCFG: {
+        // op 0 reads, op 1 sets the default level and the 8 module records; the reply is the state after it
+        if (body[0] === 1) this.logConfig = [...body.subarray(1, 10)];
+        return ok(Uint8Array.from([...this.logConfig, 1]));
       }
       case SERVICE_CMD.LOG: {
         const from = new DataView(body.buffer, body.byteOffset).getUint32(0);
