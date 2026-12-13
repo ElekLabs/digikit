@@ -88,6 +88,8 @@ pub struct Packed {
     pub dkm: crate::dkm::Dkm,
     name: String,
     cf: Option<crate::dko::Dko>,
+    /// The hash of the sources of the ColdFire object (its provenance sidecar); None for a module with no sidecar (built from parts, in a browser).
+    cf_source_sha256: Option<String>,
     dsp: Option<crate::dko::Dko>,
 }
 
@@ -96,6 +98,7 @@ impl Packed {
     pub fn addrmap(&self) -> Result<dkaddrmap::AddrMap> {
         crate::addrmap::module_map(
             self.cf.as_ref(),
+            self.cf_source_sha256.as_deref(),
             self.dsp.as_ref(),
             &self.name,
             &self.dkm.sha256,
@@ -467,6 +470,10 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         dkm,
         name: opts.name,
         cf: service_obj.or(cf.first().map(|c| c.0.clone())),
+        cf_source_sha256: cf
+            .first()
+            .and_then(|(_, r)| m.provenance.get(&r.path))
+            .map(|p| p.source_sha256.clone()),
         dsp: dsp_obj,
     })
 }
@@ -624,7 +631,6 @@ mod tests {
         let o = Dko {
             format: FORMAT,
             arch: arch.into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![],
             symbols: vec![],
@@ -766,7 +772,6 @@ mod tests {
         let o = Dko {
             format: FORMAT,
             arch: "cf".into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![crate::dko::DkoSection {
                 name: ".text".into(),

@@ -1120,7 +1120,6 @@ mod tests {
         Dko {
             format: crate::dko::FORMAT,
             arch: "sharc".into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![
                 sec("t", "text", 8, &text),

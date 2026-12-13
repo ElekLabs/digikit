@@ -73,7 +73,7 @@ export interface PatchkitTools {
   /** A SHARC+ object (`.dko.json` text) from source texts and the include files by name. */
   sharcObject(input: { sources: string[]; includes: Record<string, string>; defines: string[] }): string;
   /** A ColdFire object (`.dko.json` text) from a merged ELF. */
-  cfObject(elf: Uint8Array, meta: { source_sha256: string; toolchain: Record<string, never> }): string;
+  cfObject(elf: Uint8Array, meta: { toolchain: Record<string, never> }): string;
   /** The module of the bundle as a `.dkm` for the device, and its address map (the JSON text of `patchkit pack --addrmap`). */
   pack(
     bundle: {

@@ -78,7 +78,6 @@ fn object(sections: Vec<DkoSection>, relocs: Vec<DkoReloc>) -> Dko {
     Dko {
         format: 1,
         arch: "cf".into(),
-        source_sha256: String::new(),
         toolchain: BTreeMap::new(),
         sections,
         symbols,

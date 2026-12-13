@@ -3,7 +3,7 @@
 
 use super::elf::{self, PSection, PSymbol, Proto, R_68K, RelocTo};
 use super::toolchain::{self as tc, Env, TempDir};
-use crate::dko::{Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, ISA_CHECK_KEY};
+use crate::dko::{Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, ISA_CHECK_KEY, Provenance};
 use crate::error::*;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -620,11 +620,7 @@ pub fn check_text(sections: &[(String, Vec<u8>)], label: &str) -> Result<BTreeMa
 
 /// The object a finished prototype becomes: linked once at `BASE` with placeholder externs (so PC16 and PC8 calls reach), checked, and
 /// stamped with the ISA record `patchkit pack` verifies.
-pub fn dko_from_proto(
-    proto: &Proto,
-    source_sha256: String,
-    mut toolchain: BTreeMap<String, String>,
-) -> Result<Dko> {
+pub fn dko_from_proto(proto: &Proto, mut toolchain: BTreeMap<String, String>) -> Result<Dko> {
     let undefined: Vec<&str> = proto
         .symbols
         .iter()
@@ -715,7 +711,6 @@ pub fn dko_from_proto(
     let mut d = Dko {
         format: FORMAT,
         arch: "cf".into(),
-        source_sha256,
         toolchain,
         sections,
         symbols,
@@ -736,7 +731,7 @@ pub fn cf_object(
     include_dirs: &[PathBuf],
     sdk: bool,
 ) -> Result<Dko> {
-    cf_object_with_workbench(env, sources, include_dirs, sdk, None, None)
+    Ok(cf_object_with_workbench(env, sources, include_dirs, sdk, None, None)?.0)
 }
 
 pub(super) fn cf_object_with_workbench(
@@ -746,11 +741,17 @@ pub(super) fn cf_object_with_workbench(
     sdk: bool,
     header: Option<&super::workbench::Header>,
     glyphs: Option<(&Path, &[String])>,
-) -> Result<Dko> {
+) -> Result<(Dko, Provenance)> {
     let proto = proto_of_sources(env, sources, include_dirs, sdk, glyphs)?;
     let source_sha256 = source_digest_with_workbench(env, sources, include_dirs, sdk, header)?;
-    let toolchain: BTreeMap<String, String> = env.toolchain_version()?.into_iter().collect();
-    dko_from_proto(&proto, source_sha256, toolchain)
+    let mut toolchain: BTreeMap<String, String> = env.toolchain_version()?.into_iter().collect();
+    // the flags are provenance (the sidecar), not part of the object
+    let cflags = toolchain.remove("cflags");
+    let provenance = Provenance {
+        source_sha256,
+        cflags,
+    };
+    Ok((dko_from_proto(&proto, toolchain)?, provenance))
 }
 
 /// The SDK's C sources, `sdk/src/**/*.c`, sorted by path.

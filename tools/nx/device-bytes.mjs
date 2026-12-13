@@ -1,6 +1,6 @@
 // Writes dist/bytes/core-objects.sha256: one line per committed core object (tracked build/*.dko.json) with the
-// SHA-256 of its content without `source_sha256` and `toolchain.cflags`, the fields that follow the source text and the flag list
-// (a comment edit changes the first and no other field; checked for Rust, C and assembly sources; a flag that changes code changes the sections). The patched image is a function of these objects, the core
+// SHA-256 of its file. An object holds only content (the hash of the sources and the compiler flags are its provenance sidecar `.dko.prov.json`), so a comment edit
+// that changes no code leaves the object's bytes alone. The patched image is a function of these objects, the core
 // manifests, the device files and ports, the patchkit binary and the firmware; device tasks hash all of them, so every
 // `--modules` combination of core roots is covered and a rebuild with the same object bytes changes no key.
 import { mkdirSync, writeFileSync } from 'node:fs';

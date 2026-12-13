@@ -1328,6 +1328,8 @@ pub struct Module {
     pub digest: String,
     /// The directory of the manifest (empty for a module built from parts)
     pub dir: std::path::PathBuf,
+    /// The provenance sidecar of each object, by the object's path in the manifest. Empty for a module built from parts (no files).
+    pub provenance: BTreeMap<String, crate::dko::Provenance>,
 }
 
 impl Module {
@@ -1430,6 +1432,7 @@ impl Module {
             alloc,
             digest: sha256_hex(all.as_bytes()),
             dir: Default::default(),
+            provenance: BTreeMap::new(),
         })
     }
 
@@ -1684,6 +1687,7 @@ impl Library {
                 }
                 None => None,
             };
+            let provenance = std::cell::RefCell::new(BTreeMap::new());
             let read = |rel: &str| -> Result<String> {
                 if let Some((env, m, allow)) = &built
                     && m.builds(rel)
@@ -1694,7 +1698,12 @@ impl Library {
                         }
                         return Err(err!("{rel}: not loaded"));
                     }
-                    return crate::build::load_object(env, &dir, m, rel);
+                    let (text, p) = crate::build::load_object(env, &dir, m, rel)?;
+                    provenance.borrow_mut().insert(rel.to_string(), p);
+                    return Ok(text);
+                }
+                if let Some(p) = crate::dko::Provenance::read(&dir.join(rel)) {
+                    provenance.borrow_mut().insert(rel.to_string(), p);
                 }
                 std::fs::read_to_string(dir.join(rel))
                     .map_err(|e| err!("{}: {e}", dir.join(rel).display()))
@@ -1703,6 +1712,7 @@ impl Library {
             let mut m = Module::from_parts_with(&text, &read, skip_missing)
                 .map_err(|e| err!("{}: {e}", p.display()))?;
             m.dir = dir;
+            m.provenance = provenance.into_inner();
             modules.push(m);
         }
         Ok(modules)
@@ -1723,6 +1733,7 @@ impl Library {
                 alloc: BTreeMap::new(),
                 digest: String::new(),
                 dir: path.parent().unwrap().to_path_buf(),
+                provenance: BTreeMap::new(),
             }])?;
         }
         Ok(headers)

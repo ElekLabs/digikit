@@ -3,7 +3,7 @@
 // and `deleted-project-configuration` (a project.json), and `dependent-output` (a task it depends on is affected: the producer).
 // Raw, the file says "everything" for almost any change: every card-based half depends on the module packs, the CLI and the committed
 // objects. The cut below ends the walk at a producer whose bytes did not change, with facts already known to the gate:
-//   - a producer whose outputs are all committed objects (`build/*.dko.json`) passes the walk on when one of them differs from the base
+//   - a producer whose outputs are all committed objects (`build/*.dko.json`, with their `.dko.prov.json` sidecars) passes the walk on when one of them differs from the base
 //     beyond provenance (`differs`), else ends it: with `objects-check` green, an unchanged object means the edit is invisible to the device;
 //   - any other producer (a pack, a CLI, a daemon) passes it on when one of its own reasons is live, or one of its producers is;
 //   - a changed file is live unless it selects nothing (`ignored`: provenance-only objects, files that feed only unchanged objects); the
@@ -15,7 +15,7 @@
 
 import { readFileSync } from 'node:fs';
 
-export const COMMITTED_OBJECT = /\/build\/[^/]+\.dko\.json$/;
+export const COMMITTED_OBJECT = /\/build\/[^/]+\.dko\.(prov\.)?json$/;
 
 /** The task ids of an explain file: the requested tasks and their affected dependencies (the device halves). */
 export const explainedTasks = (explain) => [

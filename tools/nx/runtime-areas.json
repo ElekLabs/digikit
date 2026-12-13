@@ -16,6 +16,7 @@
   "hostProven": [
     "**/*.md",
     "**/project.json",
+    "**/*.dko.prov.json",
     "runtime/core/owners.toml",
     "runtime/core/{test-support,table-fakes,scenarios,vectors}/**",
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",

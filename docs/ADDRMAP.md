@@ -35,7 +35,7 @@ JSON, one object. `kind` is `ship`, `module` or `dev`.
   table. A module that is not in the load table has no names. For a `sharc` entry `addr` is the offset in words from the start of the module's DSP
   image and the lookup adds the module's `dsp_base` (below); a module without `dsp_base` has no DSP names.
 - `key` of a ship map: the stock image (`image_sha256`), the patched image (`output_sha256`), the modules the patch placed and the `loader` header (below). A module map has
-  `module` (the name the runtime reports), `source_sha256` (its object) and `dkm_sha256`. The dev map has the stock image hash from the port file.
+  `module` (the name the runtime reports), `source_sha256` (the sources of its object, from the provenance sidecar `x.dko.prov.json`; none when the module has no sidecar) and `dkm_sha256`. The dev map has the stock image hash from the port file.
   The lookup refuses maps that name different stock images.
 - Entries are sorted by (cpu, layer, module, addr, name): equal inputs give equal files.
 - Sizes of our code: the `.dko` objects hold no symbol sizes. With one function per section (`-ffunction-sections`) the section size is the

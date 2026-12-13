@@ -1171,7 +1171,6 @@ pub fn object_from_text(source: &str) -> Result<Dko> {
     Ok(Dko {
         format: FORMAT,
         arch: "sharc".into(),
-        source_sha256: obj.source_sha256,
         toolchain: BTreeMap::from([
             ("selache_rev".to_string(), SELACHE_REV.to_string()),
             (
@@ -1505,7 +1504,6 @@ mod tests {
             (d.arch.as_str(), d.sections[0].name.as_str()),
             ("sharc", "seg_pmco")
         );
-        assert_eq!(d.source_sha256, sha256_hex(src.as_bytes()));
         assert_eq!(d.toolchain["instructions_redecoded"], "2");
         assert_eq!(d.toolchain["selache_rev"], SELACHE_REV);
         let undefined: Vec<_> = d

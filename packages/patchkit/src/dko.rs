@@ -7,4 +7,6 @@
 //! parcels; data sections and their symbols count bytes. A SHARC relocation writes the target's natural
 //! address: the short-word pc for a text symbol, the byte address for a data symbol or an extern value.
 
-pub use dksharc::dko::{Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, ISA_CHECK_KEY};
+pub use dksharc::dko::{
+    Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, ISA_CHECK_KEY, Provenance, provenance_path,
+};

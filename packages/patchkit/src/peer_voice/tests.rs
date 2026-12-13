@@ -28,7 +28,6 @@ fn object(desc_words: [u32; 8]) -> Dko {
     Dko {
         format: crate::dko::FORMAT,
         arch: "cf".into(),
-        source_sha256: "0".repeat(64),
         toolchain: Default::default(),
         sections: vec![
             section(".text", "text", "4e754e75".into()),

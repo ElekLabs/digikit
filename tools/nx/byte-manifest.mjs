@@ -43,15 +43,12 @@ const checkedPath = (path) => {
   return path;
 };
 
+/** The hash of an object file and the hash of the sources in its provenance sidecar (`x.dko.prov.json`, next to the object). */
 export const strictObjectHash = (bytes, file) => {
-  const text = decoder.decode(bytes);
-  const { source_sha256: source } = JSON.parse(text);
-  // Patchkit's object encoder emits top-level properties at one-space indentation.
-  const fields = [...text.matchAll(/^ "source_sha256": "([a-f0-9]{64})",?$/gm)];
-  if (fields.length !== 1 || fields[0][1] !== source) throw new Error(`${file}: invalid source_sha256 field`);
-  const field = fields[0];
-  const start = field.index + ' "source_sha256": "'.length;
-  return { source, sha256: sha(text.slice(0, start) + '0'.repeat(64) + text.slice(start + 64)) };
+  const sidecar = file.replace(/\.dko\.json$/, '.dko.prov.json');
+  const { source_sha256: source } = JSON.parse(readFileSync(sidecar, 'utf8'));
+  if (!/^[a-f0-9]{64}$/.test(source)) throw new Error(`${sidecar}: invalid source_sha256 field`);
+  return { source, sha256: sha(bytes) };
 };
 
 const exactKeys = (label, expected, actual) => {
@@ -275,7 +272,7 @@ const collectObjects = (root, scratch, projects, tracked) => {
     ...[...objects].map(([path, { sha256, source }]) => {
       const file = join(scratch, 'objects', path);
       const built = strictObjectHash(fileBytes(file), file);
-      if (built.source !== source) throw new Error(`${path}: tracked object has a stale source_sha256`);
+      if (built.source !== source) throw new Error(`${path}: tracked object has a stale provenance sidecar`);
       return { kind: 'object', path, sha256, builtSha256: built.sha256 };
     }),
     ...[...core].map(([path, sha256]) => ({ kind: 'core-object-list', path, sha256 })),

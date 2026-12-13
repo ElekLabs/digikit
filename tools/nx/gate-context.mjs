@@ -5,7 +5,6 @@ import { join, matchesGlob } from 'node:path';
 import { parse } from 'smol-toml';
 import { fileAtRef as gitShow } from './file-at-ref.mjs';
 import { deviceShorts, filesOf } from './device-files.mjs';
-import { withoutProvenance } from './object-hash.mjs';
 import { canonical, portEntryUsers } from './port-entries.mjs';
 import { indexAt, usesSource } from './port-uses-scan.mjs';
 import { isWide, unionIndex } from './port-uses.mjs';
@@ -105,18 +104,8 @@ export const gateContext = (root, base, io = {}) => {
         return { users: [], wide: true };
       }
     },
-    // A committed built object (`*.dko.json`) whose diff against `base` is only provenance (object-hash.mjs): it selects nothing.
-    provenanceOnly: (file) => {
-      if (!file.endsWith('.dko.json') || !base) return false;
-      const head = read(file);
-      const before = show(file);
-      if (head === undefined || before === undefined) return false;
-      try {
-        return withoutProvenance(head) === withoutProvenance(before);
-      } catch {
-        return false;
-      }
-    },
+    // The provenance sidecar of a built object (`*.dko.prov.json`: the hash of the sources and the compiler flags) selects nothing; the object's own file holds only content.
+    provenanceOnly: (file) => file.endsWith('.dko.prov.json'),
     deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
     // What an edit of a device's own file changes: `{ sets: [names] }` when only `[patch_sets]` lists differ (none for a comment-only edit),
     // `{ wide: true }` for any other table, a parse error or a new file (device-tables.mjs); undefined for a companion or any other file.
