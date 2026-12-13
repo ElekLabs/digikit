@@ -34,7 +34,11 @@ export async function armTrace(session: Session, spec: TraceSpec): Promise<void>
 export async function readTrace(
   session: Session,
   { allowTruncated = false }: { allowTruncated?: boolean } = {},
-): Promise<{ hits: TraceHit[]; counts: Record<string, number>; byTask: Record<string, { task: number | null; ipl: number; count: number }[]> }> {
+): Promise<{
+  hits: TraceHit[];
+  counts: Record<string, number>;
+  byTask: Record<string, { task: number | null; ipl: number; count: number }[]>;
+}> {
   const report: PcProbeReport = await session.client.pcProbeReport();
   const hits: TraceHit[] = [];
   const counts: Record<string, number> = {};
@@ -42,8 +46,10 @@ export async function readTrace(
   for (const p of report.probes) {
     counts[p.label] = p.count;
     byTask[p.label] = p.by_task_ipl.map((e) => ({ task: num(e.task), ipl: e.ipl, count: e.count }));
-    if (!allowTruncated && p.hits.length !== p.count) throw new Error(`probe ${p.label}: kept ${p.hits.length} of ${p.count} hits; raise keep or shorten the run`);
-    for (const h of p.hits) hits.push({ label: p.label, icount: h.icount, task: num(h.task), ipl: h.ipl, words: h.words.map(num) });
+    if (!allowTruncated && p.hits.length !== p.count)
+      throw new Error(`probe ${p.label}: kept ${p.hits.length} of ${p.count} hits; raise keep or shorten the run`);
+    for (const h of p.hits)
+      hits.push({ label: p.label, icount: h.icount, task: num(h.task), ipl: h.ipl, words: h.words.map(num) });
   }
   hits.sort((a, b) => a.icount - b.icount);
   return { hits, counts, byTask };
