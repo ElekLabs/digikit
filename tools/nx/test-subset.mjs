@@ -434,8 +434,9 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
   const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
-  // Test code (`isTestCode`) never adds it: its own unit and contract tests and the device test files that changed prove it.
-  const product = selection.changed.some((f) => !isTestCode(f) && !f.endsWith('.md'));
+  // Test code (`isTestCode`) never adds the basic device check: its own unit and contract tests and the device test files that changed prove it.
+  // The device check of a harness group is the group's own, narrower check (`harnessOnly`), and stays.
+  const product = harnessOnly || selection.changed.some((f) => !isTestCode(f) && !f.endsWith('.md'));
   const basicCheck = base && product && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
   // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
   const basicWhy = hubBasic
