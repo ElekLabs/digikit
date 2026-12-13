@@ -665,7 +665,7 @@
   "services/machines/tests/device/glyph-peer.device.test.ts": 2,
   "services/machines/tests/guard.rs": 1,
   "services/machines/tests/records.rs": 2,
-  "services/machines/tests/roundtrip/project-roundtrip.device.test.ts": 29,
+  "services/machines/tests/roundtrip/project-roundtrip.device.test.ts": 23,
   "services/machines/tests/roundtrip/project.json": 1,
   "services/machines/tests/rows/machine-own-page.device.test.ts": 16,
   "services/machines/tests/rows/machine-rows-and-source-page.device.test.ts": 18,
