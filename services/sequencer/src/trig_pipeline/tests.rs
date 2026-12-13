@@ -12,7 +12,6 @@ fn trig(track: u32) -> TrigBuild {
 #[test]
 fn the_empty_stages_pass_the_trig_on() {
     let t = trig(0);
-    assert_eq!(Change::apply(&t), Verdict::Play);
     assert_eq!(Repeat::apply(&t), Verdict::Play);
     assert_eq!(Create::apply(&t), Verdict::Play);
 }

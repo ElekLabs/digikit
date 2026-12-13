@@ -5,10 +5,13 @@
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::site_frame::{CONSUMED, CONTINUE, FRAME_BYTES};
+use dkrt_sdk::E_CLAIMED;
 use dkrt_svc_sequencer::silence::MASK_BITS;
-use dkrt_svc_sequencer::{Sequencer, Silence, TrigBuild};
-use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
-use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
+use dkrt_svc_sequencer::step_masks::MASK_BYTES;
+use dkrt_svc_sequencer::{Silence, StepMasks, TrigBuild};
+use dkrt_test_support::contract::{locked, Dsp, Fixture, Init, Lifecycle, Module, Rows};
+use dkrt_test_support::{provider_contract, subject, FakeCore, Provided, Recipe, RowBuilder};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Mutex;
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
@@ -16,9 +19,15 @@ use std::sync::Mutex;
 mod stubs;
 
 // the service file's source: its `service!` call is the one place that lists the parts
+// (the file is compiled as its own workspace, where its export docs are not linted for `# Safety`)
+#[allow(clippy::missing_safety_doc)]
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-pub use file::{builder, DK_SVC_OWNER};
+// the file's own paths (`crate::Owner`, `crate::passes`) name the root of this test
+pub use file::{builder, passes, Owner, DK_SVC_OWNER};
+
+/// The owner as the service file builds it.
+type Sequencer = Owner;
 
 /// The silence mask is one static per process: the tests take turns.
 static TURN: Mutex<()> = Mutex::new(());
@@ -182,4 +191,147 @@ fn a_claimed_track_is_consumed_at_the_builder_call_and_the_others_continue() {
     assert_eq!(relay(3), (CONTINUE, 0));
     stubs::RUNNING.store(0, std::sync::atomic::Ordering::SeqCst);
     stubs::DEVICE.store(0, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// What the last `shape_*` call of a module's `init` answered (`i32::MIN` before any call).
+static ANSWER: AtomicI32 = AtomicI32::new(i32::MIN);
+
+fn answered(
+    init: &mut Init,
+    call: impl FnOnce(&mut Sequencer, &FakeCore, u8) -> Result<(), dkrt_abi::provider::Status>,
+) {
+    let consumer = init.rec as u8 + 1;
+    let core = init.core;
+    let r = subject::<Sequencer, _>(|s| {
+        let _ = s.open(consumer);
+        call(s, core, consumer)
+    });
+    ANSWER.store(r.err().unwrap_or(0), Ordering::SeqCst);
+}
+/// The module that owns track 1 for trig shaping.
+fn owns_track_1(init: &mut Init) {
+    answered(init, |s, c, me| s.shape_claim(c, me, 0b10));
+}
+/// The module that publishes the step mask of track 1 for pass 5 (steps 0 plays, 1 rests).
+fn rests_step_1(init: &mut Init) {
+    answered(init, |s, c, me| {
+        let mut mask = [0u8; MASK_BYTES];
+        mask[0] = 1;
+        s.shape_mask(c, me, 1, 5, mask)
+    });
+}
+/// The module that publishes a step mask for a track it does not own.
+fn masks_a_track_it_lacks(init: &mut Init) {
+    answered(init, |s, c, me| s.shape_mask(c, me, 1, 5, [0; MASK_BYTES]));
+}
+
+/// The ownership cases run on the first profile that has track 1.
+fn ownership<R>(case: impl FnOnce(&Fixture, &Lifecycle<'_, Provided<SequencerRecipe>>) -> R) -> R {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _g = locked();
+    let mut f = fixture(with_tracks());
+    f.a = module(0, owns_track_1);
+    f.b = module(1, masks_a_track_it_lacks);
+    let lc = Lifecycle::<Provided<SequencerRecipe>>::new(&f);
+    ANSWER.store(i32::MIN, Ordering::SeqCst);
+    case(&f, &lc)
+}
+
+fn owner_of(lc: &Lifecycle<'_, Provided<SequencerRecipe>>, track: u32) -> u8 {
+    let core = &lc.core;
+    subject::<Sequencer, _>(|s| s.track_owner(core, track)).expect("track in range")
+}
+
+/// A second module's claim of an owned track is refused with `E_CLAIMED`, and the first owner keeps the track.
+#[test]
+fn a_second_claim_of_an_owned_track_is_refused_and_the_first_owner_keeps_it() {
+    ownership(|f, lc| {
+        assert_eq!(lc.load(0, &f.a), 0);
+        assert_eq!(ANSWER.load(Ordering::SeqCst), 0, "the first claim succeeds");
+        let rival = module(1, |init| {
+            answered(init, |s, c, me| s.shape_claim(c, me, 0b10))
+        });
+        assert_eq!(
+            lc.load(1, &rival),
+            0,
+            "a refused claim does not fail the load"
+        );
+        assert_eq!(ANSWER.load(Ordering::SeqCst), E_CLAIMED);
+        assert_eq!(owner_of(lc, 1), 1, "the first module still owns it");
+    });
+}
+
+/// The track-owner query names the module (record + 1) that owns a track, 0 for a track nobody owns, and `E_RANGE` for a track the device lacks.
+#[test]
+fn the_track_owner_query_names_the_owner() {
+    ownership(|f, lc| {
+        assert_eq!(owner_of(lc, 1), 0, "before any claim");
+        assert_eq!(lc.load(0, &f.a), 0);
+        assert_eq!(owner_of(lc, 1), 1);
+        assert_eq!(owner_of(lc, 0), 0, "an unclaimed track has no owner");
+        let core = &lc.core;
+        assert!(subject::<Sequencer, _>(|s| s.track_owner(core, 99)).is_err());
+    });
+}
+
+/// Unloading the owner releases its tracks: the track has no owner, a later claim by another module succeeds, and the step masks and the trig hook admit the track again.
+#[test]
+fn unloading_the_owner_releases_its_tracks_so_a_later_claim_succeeds() {
+    ownership(|_, lc| {
+        // the owner claims the track and publishes its mask in one load
+        let both = module(0, |init| {
+            owns_track_1(init);
+            rests_step_1(init);
+        });
+        assert_eq!(lc.load(0, &both), 0);
+        assert_eq!(ANSWER.load(Ordering::SeqCst), 0);
+        assert!(
+            !StepMasks::admits(&lc.core, 1, 1, 5),
+            "the mask rests step 1"
+        );
+        lc.unload(0);
+        assert_eq!(owner_of(lc, 1), 0, "the track has no owner");
+        assert!(
+            StepMasks::admits(&lc.core, 1, 1, 5),
+            "every step plays again"
+        );
+        assert!(
+            Silence::admits(&lc.core, 1),
+            "the trig hook admits the track"
+        );
+        assert_eq!(lc.load(1, &module(1, owns_track_1)), 0);
+        assert_eq!(ANSWER.load(Ordering::SeqCst), 0, "a later claim succeeds");
+        assert_eq!(owner_of(lc, 1), 2);
+    });
+}
+
+/// A published step mask rests a step on its pass and only on that pass.
+#[test]
+fn a_published_step_mask_rests_its_step_on_its_pass() {
+    ownership(|_, lc| {
+        let both = module(0, |init| {
+            owns_track_1(init);
+            rests_step_1(init);
+        });
+        assert_eq!(lc.load(0, &both), 0);
+        assert!(StepMasks::admits(&lc.core, 1, 0, 5), "step 0 plays");
+        assert!(
+            !StepMasks::admits(&lc.core, 1, 1, 5),
+            "step 1 rests on pass 5"
+        );
+        assert!(
+            StepMasks::admits(&lc.core, 2, 1, 5),
+            "another track is untouched"
+        );
+    });
+}
+
+/// A module that does not own a track cannot publish its step mask: `E_CLAIMED`, and the steps keep playing.
+#[test]
+fn a_mask_for_a_track_the_module_does_not_own_is_refused() {
+    ownership(|f, lc| {
+        assert_eq!(lc.load(1, &f.b), 0);
+        assert_eq!(ANSWER.load(Ordering::SeqCst), E_CLAIMED);
+        assert!(StepMasks::admits(&lc.core, 1, 1, 5));
+    });
 }

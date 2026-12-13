@@ -176,4 +176,8 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "E_PTR_RANGE",
         "a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory",
     ),
+    -94: (
+        "E_CLAIMED",
+        "the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it",
+    ),
 }

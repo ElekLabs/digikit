@@ -38,3 +38,7 @@ export const AUDIBLE_RATIO = 100;
 /** Whether the tone level `sounding` is above zero and at least `AUDIBLE_RATIO` times `silent`, the loudest of the tracks expected silent in the same capture. A zero `silent` alone never makes a near-zero `sounding` pass. */
 export const soundsOver = (sounding: number, silent: number): boolean =>
   sounding > 0 && sounding >= AUDIBLE_RATIO * silent;
+
+/** Whether `level` is within `db` decibels of `peak` (the loudest level of the same capture): `level >= peak * 10^(-db/20)`. For a capture whose silence is exactly zero, where a ratio against the silent level cannot tell a hit from its release tail. */
+export const withinDbOfPeak = (level: number, peak: number, db: number): boolean =>
+  peak > 0 && level >= peak * 10 ** (-db / 20);

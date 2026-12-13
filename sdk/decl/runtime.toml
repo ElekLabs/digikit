@@ -158,6 +158,7 @@ E_RELOAD_RETAINED = { code = -87, text = "reload refused: the DSP loader holds a
 E_MEMORY_DAMAGED = { code = -92, text = "the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts" }
 E_RELOAD_KEYS = { code = -86, text = "reload refused: the new file lacks a key of the file it replaces" }
 E_PTR_RANGE = { code = -93, text = "a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory" }
+E_CLAIMED = { code = -94, text = "the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it" }
 
 [load.state]        # the state of a module of the boot selection (LOADS v2, `DkrtBootInfo.states`); never renumber
 SELECTED = { code = 0, text = "in the selection, not planned yet" }

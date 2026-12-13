@@ -1,0 +1,47 @@
+[module]
+id = "test/sine-blip"
+version = "0.1.0"
+name = "SINE-BLIP"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Blip probe: the pitched sine of test/sine ending after 80 ms (3840 samples at 48 kHz), shorter than a step of a 2 s pass, so every hit of a sequenced note is separable. For tests that count the steps that sound."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# `patchkit pack test/sine-blip --device dt2|dn2 -o sine-blip.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
+# publishes the voice row and the machine row.
+# The machine is declared by builder calls in init (src/module.c). The id `sine_blip` is what the keys hash; the DSP symbols of src/dsp/sine-blip.s start with `sn`
+# (shared with other fixtures), so `dsp` names the prefix. `[uses.<device>]` is written by `mise run module:check`.
+[[machine]]
+id = "sine_blip"
+dsp = "sn"
+
+[uses.dt2]
+"machines.param_rows" = 1
+"machines.page_rows" = 0
+"core.arena" = 204
+"machines.voice_cost" = 1759
+
+[uses.dn2]
+"machines.param_rows" = 1
+"machines.page_rows" = 1
+"core.arena" = 300
+"machines.voice_cost" = 1925
+
+[[object]]
+path = "build/sine-blip-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/sine-blip-dsp.dko.json"
+sources = ["src/dsp/sine-blip.s"]
+place = "dsp.l2"
