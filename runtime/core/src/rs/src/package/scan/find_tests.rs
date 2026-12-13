@@ -7,8 +7,7 @@ fn only_a_module_record_that_is_in_use_has_a_path() {
         .unwrap_or_else(|e| e.into_inner());
     unsafe {
         records::test_module(1);
-        records::index().get(1).unwrap().entry_mut().path_mut()[..9]
-            .copy_from_slice(b"modules/a");
+        records::index().get(1).unwrap().entry_mut().path_mut()[..9].copy_from_slice(b"modules/a");
         records::test_module(1).used = 0;
         assert!(module_path(2).is_null(), "a record that holds no module");
         records::test_module(1).used = 1;

@@ -32,8 +32,7 @@ fn raw_file(role: u32, table: &[u8]) -> Vec<u8> {
     let mut f = vec![0u8; off];
     f[dkheader::H_ROLE as usize..][..4].copy_from_slice(&role.to_be_bytes());
     f[dkheader::H_REG_OFF as usize..][..4].copy_from_slice(&(off as u32).to_be_bytes());
-    f[dkheader::H_REG_SIZE as usize..][..4]
-        .copy_from_slice(&(table.len() as u32).to_be_bytes());
+    f[dkheader::H_REG_SIZE as usize..][..4].copy_from_slice(&(table.len() as u32).to_be_bytes());
     f.extend_from_slice(table);
     f
 }
@@ -130,8 +129,7 @@ fn run_fw(c: &mut FakeCards, want: &[&str], fw: Option<[u8; 8]>) -> Found {
 }
 
 #[test]
-fn the_port_file_whose_fw_is_the_images_is_found_whatever_its_name_and_the_others_are_ignored()
-{
+fn the_port_file_whose_fw_is_the_images_is_found_whatever_its_name_and_the_others_are_ignored() {
     let mut fs = cards(vec![
         ("ports/p-1.16.dkport".into(), port_file(FW_B)),
         ("ports/z-any-name.dkport".into(), port_file(FW_A)),
@@ -189,8 +187,7 @@ fn a_full_provider_table_sets_truncated_for_a_service_and_for_the_port_file() {
     let names: Vec<std::string::String> = (0..PROVIDER_MAX + 1)
         .map(|i| std::format!("s{i}"))
         .collect();
-    let files: Vec<(&str, u32, &[&str])> =
-        names.iter().map(|n| (n.as_str(), 1, &[][..])).collect();
+    let files: Vec<(&str, u32, &[&str])> = names.iter().map(|n| (n.as_str(), 1, &[][..])).collect();
     let want: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
     let out = run(&mut store_with(&files), &want);
     assert_eq!(
@@ -311,8 +308,8 @@ fn big_port_file(n: usize) -> Vec<u8> {
 #[test]
 fn a_port_file_whose_full_table_is_over_the_table_limit_is_found_and_its_need_is_met() {
     let f = big_port_file(80);
-    let full = u32::from_be_bytes(f[dkheader::H_REG_SIZE as usize..][..4].try_into().unwrap())
-        as usize;
+    let full =
+        u32::from_be_bytes(f[dkheader::H_REG_SIZE as usize..][..4].try_into().unwrap()) as usize;
     assert!(full > TABLE_MAX, "{full}");
     let mut fs = cards(vec![("ports/big.dkport".into(), f)]);
     let out = run_fw(&mut fs, &["port"], Some(FW_A));
@@ -435,8 +432,7 @@ fn a_provider_with_a_malformed_or_wrong_table_is_skipped() {
 
 #[test]
 fn a_folder_with_more_files_than_the_search_remembers_sets_truncated() {
-    let names: Vec<std::string::String> =
-        (0..CAND_MAX + 1).map(|k| std::format!("c{k}")).collect();
+    let names: Vec<std::string::String> = (0..CAND_MAX + 1).map(|k| std::format!("c{k}")).collect();
     let files: Vec<(&str, u32, &[&str])> =
         names.iter().map(|n| (n.as_str(), 1u32, &[][..])).collect();
     assert_eq!(run(&mut store_with(&files), &["c0"]).truncated, TRUNC_FILES);

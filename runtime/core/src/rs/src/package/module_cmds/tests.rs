@@ -226,9 +226,8 @@ mod fixture {
             std::fs::write(&path, &want).unwrap();
         }
         assert_eq!(
-            std::fs::read_to_string(&path).expect(
-                "tests/fixtures/protocol/modules-reply.json (UPDATE_GOLDENS=1 writes it)"
-            ),
+            std::fs::read_to_string(&path)
+                .expect("tests/fixtures/protocol/modules-reply.json (UPDATE_GOLDENS=1 writes it)"),
             want
         );
     }

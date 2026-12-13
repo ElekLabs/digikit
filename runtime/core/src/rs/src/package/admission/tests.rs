@@ -182,8 +182,7 @@ fn a_provider_that_is_there_is_not_judged_again() {
 }
 
 #[test]
-fn keys_for_a_kind_nobody_owns_are_refused_and_a_provider_of_the_service_makes_the_kind_owned()
-{
+fn keys_for_a_kind_nobody_owns_are_refused_and_a_provider_of_the_service_makes_the_kind_owned() {
     let ks = [5u32];
     let unowned = Table {
         groups: &[grp_of("a", 90, &ks)],

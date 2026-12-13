@@ -28,23 +28,16 @@ fn needing(service: &str, min_version: u32, hard: bool) -> Vec<u8> {
 }
 
 /// The code of the refusal of a module that has the one need, in a graph of the core's APIs and nothing else (`None`: it comes up).
-fn refused_with(
-    core: &PlatformSet,
-    service: &str,
-    min_version: u32,
-    hard: bool,
-) -> Option<i32> {
+fn refused_with(core: &PlatformSet, service: &str, min_version: u32, hard: bool) -> Option<i32> {
     let table = needing(service, min_version, hard);
-    let g =
-        PackageGraph::from_tables(&[(PackageId(0), table.as_slice())], core.apis()).unwrap();
+    let g = PackageGraph::from_tables(&[(PackageId(0), table.as_slice())], core.apis()).unwrap();
     g.bring_up_order(&[PackageId(0)], &LiveSet::new())
         .err()
         .map(|e| code_of(&LifecycleError::Graph(e)))
 }
 
 #[test]
-fn a_service_file_or_a_loaded_row_is_never_the_cores_and_the_runtime_floor_follows_the_old_rule(
-) {
+fn a_service_file_or_a_loaded_row_is_never_the_cores_and_the_runtime_floor_follows_the_old_rule() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     // `machines` is a loaded row in the host tests, as it is a `.dks` on the device
     crate::package::provider_rows::test_machines();

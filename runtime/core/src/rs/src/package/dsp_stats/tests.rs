@@ -123,8 +123,7 @@ fn hook() -> usize {
 }
 
 #[test]
-fn the_feed_is_hooked_only_while_the_counters_run_and_a_page_of_another_generation_is_ignored()
-{
+fn the_feed_is_hooked_only_while_the_counters_run_and_a_page_of_another_generation_is_ignored() {
     let _g = LOCK.lock_with_package().unwrap();
     unsafe {
         reset();

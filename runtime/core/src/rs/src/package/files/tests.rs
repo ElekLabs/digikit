@@ -49,14 +49,7 @@ unsafe fn rows(p: &FakePlatform, client: u32, ticket: i32) -> Vec<FileEntry> {
     }
     panic!("the listing did not end")
 }
-fn row(
-    path: &[u8],
-    kind: u32,
-    flags: u32,
-    size: u32,
-    hash_kind: u32,
-    hash: [u8; 32],
-) -> FileEntry {
+fn row(path: &[u8], kind: u32, flags: u32, size: u32, hash_kind: u32, hash: [u8; 32]) -> FileEntry {
     let mut r = FileEntry::empty();
     r.path[..path.len()].copy_from_slice(path);
     r.kind = kind;
