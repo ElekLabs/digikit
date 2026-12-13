@@ -198,3 +198,7 @@ MAIN mixes the 8 voices of the peer itself; the emulator reads MAIN's output, so
 `out/ghidra/st-1.42-peer-emac` (132 functions), cfdb
 `out/cfdb/st-1.42-peer-emac.sqlite`. Use `fw.py -i st-1.42-peer`. The command
 that builds it is in finding 70, "Analysis databases".
+
+## Known emulator-vs-hardware gap: a peer restart
+
+**[D]** On Em's Syntakt (2026-12-13) a peer restart shows the window going AAAA/5555 (RAM test, state 4), then the stock upload (state 0xA), then our peer program writes its version (V8) again: stock MAIN re-streams the peer image and re-runs the handshake. **[O]** The emulator does not: `peer.restart` (test hook) restarts the peer core and holds the program for a delay, but nothing runs MAIN's stock re-stream, so the restarted stock entry waits at boot step 4 for a handshake that never comes and V8 stays absent. The faithful fix is to find the stock MAIN trigger that restarts and re-streams the peer on hardware and let the stock code run it, not to impersonate MAIN host-side. `peer-restart.device.test.ts` keeps the V8 half as `test.fails` until then.
