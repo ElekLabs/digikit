@@ -2563,6 +2563,47 @@
     },
     {
       "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a54be"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_link_block_isr_pump_hook",
+        "gas": "dk_fw_link_block_isr_pump_hook",
+        "rust": "dkfw::link::BlockIsrPumpHook"
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Interrupt context (vector 191, the audio frame). The handler copies words into the mailbox and moves a ring index: no call out, no card I/O, no module code.",
+      "file": "devices/fw/link.toml",
+      "handler": {
+        "args": [],
+        "sig": "void ()"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.link.hook.block_isr.pump",
+      "regs": {
+        "clobbers": [
+          "ccr"
+        ],
+        "in": []
+      },
+      "sig": "void ()",
+      "site": "cf.link.site.block_isr.pump",
+      "subsystem": "link",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400cef28"
@@ -2768,6 +2809,34 @@
         "cf.link.site.frame_call",
         "dl.cf.frame_call"
       ]
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a54be",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "st-1.42 0x400a54be: the six-byte `move.l (0x43bdd4cc).l,d0` at the tail of the block interrupt handler vector_191_handler (once for each 32-sample audio frame, 1500 a second), after the engine work and before the block counter. The hook point for the sample pump of core/peer-audio, which posts one queued PCM chunk to the peer's mailbox when the peer has answered the previous command.",
+      "file": "devices/fw/link.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.link.site.block_isr.pump",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 7152
+        }
+      },
+      "subsystem": "link",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -30351,7 +30420,7 @@
       "name": "lfo"
     },
     {
-      "count": 13,
+      "count": 15,
       "cpu": "cf",
       "file": "devices/fw/link.toml",
       "meaning": "the ColdFire side of the DSP link: block interrupt, frame call, records",

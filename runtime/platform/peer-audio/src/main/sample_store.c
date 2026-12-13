@@ -1,10 +1,11 @@
 #include "sample_store.h"
 #include "owner_map.h"
+#include "pump.h"
 #include <dk/core/status.h>
 
 /* SampleStore 1.0 of the peer (see sample_store.h). reserve, publish and clear are small state machines like the voice host's: the first call submits one mailbox command, a repeat of the
- * same call polls its ticket, and the call answers DK_SS_LOADING until the peer answered. The ticket belongs to the entry: a caller that stops repeating does not block another entry (the transport keeps the answer, transport.c). A write copies its frames into the mailbox, answers DK_OK and abandons its ticket, so the
- * next call of any client finds the mailbox busy (DK_SS_LOADING) until the peer has taken the chunk. A peer that refused a chunk is only heard at publish: the peer holds the number of frames it
+ * same call polls its ticket, and the call answers DK_SS_LOADING until the peer answered. The ticket belongs to the entry: a caller that stops repeating does not block another entry (the transport keeps the answer, transport.c). A write folds its frames into a slot of the pump's ring (pump.c) and answers DK_OK; the block interrupt posts the slots to the peer, one for each audio frame,
+ * and the ring answers DK_SS_LOADING while it is full. A command about the entry (publish, clear, reserve) waits in the transport until the entry's chunks are on the wire. A peer that refused a chunk is only heard at publish: the peer holds the number of frames it
  * took, so the publish of an entry with a lost chunk is refused. */
 
 SampleStoreState sample_store_state;
@@ -88,6 +89,7 @@ int32_t sample_store_reserve(void *ctx, uint32_t owner, uint32_t index, uint32_t
         return DK_E_NOMEM;
     PeerAudioRequest request = {PEER_AUDIO_POOL_RESERVE, type << 16 | index, rate, 0, frames};
     SampleStoreEntry *e = &h->entry[type - 1][index];
+    pump_cancel(request.bank); /* chunks of an older load of the entry never reach the peer */
     status = wait_for(e, SS_OP_RESERVE, frames, &request);
     if (status != DK_OK)
         return status;
@@ -114,24 +116,19 @@ int32_t sample_store_write(void *ctx, uint32_t owner, uint32_t index, uint32_t t
         frames > PEER_AUDIO_CHUNK_FRAMES || frame_offset != e->written ||
         frames > e->frames - e->written)
         return DK_E_FORMAT;
-    /* The words are copied (and folded to mono) before anything else: no pointer is kept. */
+    PumpChunk *slot = pump_begin();
+    if (!slot)
+        return DK_SS_LOADING;
+    /* The words are copied (and folded to mono) into the slot before anything else: no pointer is kept. */
     for (uint32_t i = 0; i < frames; ++i) {
         int32_t sample = pcm[i];
         if (e->channels == 2)
             sample = (pcm[2 * i] + pcm[2 * i + 1]) >> 1;
-        h->staging[2 * i] = (uint8_t)((uint32_t)sample >> 8);
-        h->staging[2 * i + 1] = (uint8_t)sample;
+        slot->pcm[i] = (int16_t)sample;
     }
-    PeerAudioRequest request = {PEER_AUDIO_POOL_WRITE, type << 16 | index, token, frame_offset,
-                                frames};
-    uint32_t ticket;
-    status = peer_audio_info.submit(&request, h->staging, 2 * frames, &ticket);
-    if (status == DK_E_BUSY)
-        return DK_SS_LOADING;
-    if (status != DK_OK)
-        return status;
-    peer_audio_info.abandon(
-        ticket); /* the peer takes the chunk in its next frame; the mailbox stays busy until then */
+    if (frames & 1)
+        slot->pcm[frames] = 0; /* the interrupt copies whole 32-bit words */
+    pump_commit(slot, type << 16 | index, token, frame_offset, frames);
     e->written += frames;
     return DK_OK;
 }
@@ -163,6 +160,7 @@ int32_t sample_store_clear(void *ctx, uint32_t owner, uint32_t index)
         return status;
     SampleStoreEntry *e = &h->entry[type - 1][index];
     PeerAudioRequest request = {PEER_AUDIO_POOL_CLEAR, type << 16 | index, 0, 0, 0};
+    pump_cancel(request.bank);
     status = wait_for(e, SS_OP_CLEAR, 0, &request);
     if (status == DK_OK) {
         /* field by field: a struct copy of zeros would call memset, which the image does not link */
@@ -188,6 +186,7 @@ void sample_store_forget_type(SampleStoreState *state, uint32_t type)
 {
     if (!state || type == 0 || type > PEER_AUDIO_VOICE_TYPES)
         return;
+    pump_drop_type(type);
     for (uint32_t index = 0; index < PEER_AUDIO_POOL_ENTRIES; ++index) {
         SampleStoreEntry *e = &state->entry[type - 1][index];
         if (e->have_ticket)

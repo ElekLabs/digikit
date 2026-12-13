@@ -1,11 +1,13 @@
 #include "../src/main/owner_map.h"
+#include "../src/main/pump.h"
 #include "../src/main/sample_store.h"
 #include <dk/core/status.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <string.h>
 
-/* Host test of the MAIN side of the sample store (src/main/sample_store.c) over a fake transport. The fake keeps a log of the commands it was given, holds a command until the peer
+/* Host test of the MAIN side of the sample store (src/main/sample_store.c) over a fake transport and the real pump ring (pump.c): `peer_audio_pump` stands for the block interrupt, and the fake
+ * `peer_audio_send_chunk` logs what the interrupt would post to the mailbox. The fake keeps a log of the commands it was given, holds a command until the peer
  * "answers" it (`peer_acks`) and gives one canned reply per command: what `poll` says and the token the peer would put in `generation`. */
 
 typedef struct Logged {
@@ -98,14 +100,45 @@ const PeerAudioInfo peer_audio_info = {
     .abandon = fake_abandon,
 };
 
+/* The interrupt's side of the fake mailbox: posts when the peer is not holding a command and no other client has one in flight. */
+static bool chunk_posted_ok = true;
+bool peer_audio_send_chunk(const PeerAudioRequest *r, const int16_t *words)
+{
+    if (!chunk_posted_ok || foreign_ticket || outstanding)
+        return false;
+    Logged *l = &log_[logged++];
+    l->command = r->command;
+    l->bank = r->bank;
+    l->generation = r->generation;
+    l->offset = r->offset;
+    l->count = r->count;
+    l->bytes = 2 * r->count;
+    for (uint32_t i = 0; i < r->count; ++i) {
+        l->data[2 * i] = (uint8_t)((uint16_t)words[i] >> 8);
+        l->data[2 * i + 1] = (uint8_t)words[i];
+    }
+    return true;
+}
+
 uint32_t peer_audio_reply_token(void)
 {
     return polled_token;
 }
 
+/* The ring holds `n` queued chunks: drain it the way the interrupt does, one post for each call. */
+static void drain_pump(void)
+{
+    for (unsigned i = 0; i < 2 * PUMP_SLOTS; ++i)
+        peer_audio_pump();
+}
+
 static void reset(void)
 {
     memset(&sample_store_state, 0, sizeof(sample_store_state));
+    chunk_posted_ok = true;
+    for (uint32_t type = 0; type <= PEER_AUDIO_VOICE_TYPES; ++type)
+        pump_drop_type(type); /* the chunks an earlier test left in the ring */
+    peer_audio_pump();
     memset(&owner_map, 0, sizeof(owner_map));
     /* Owners 1 and 2 hold the types 1 and 2, so most calls below read as `type, index`; the owner tests use other ids. */
     owner_map.owner[0] = 1;
@@ -203,7 +236,7 @@ static void put16be(const uint8_t *p, int16_t *out)
     *out = (int16_t)((unsigned)p[0] << 8 | p[1]);
 }
 
-static void test_write_copies_chunks_and_never_keeps_the_pointer(void)
+static void test_write_folds_into_the_ring_and_the_interrupt_posts_the_chunks(void)
 {
     reset();
     uint32_t token = reserved(1, 0, 600, 1);
@@ -212,35 +245,33 @@ static void test_write_copies_chunks_and_never_keeps_the_pointer(void)
         pcm[i] = (int16_t)(i * 3 - 100);
     unsigned before = logged;
     assert(store->write(ctx, 1, 0, token, 0, pcm, PEER_AUDIO_CHUNK_FRAMES) == DK_OK);
+    assert(logged == before && sample_store_state.entry[0][0].written == PEER_AUDIO_CHUNK_FRAMES);
+    /* the words were copied before the call returned: change the caller's buffer */
+    memset(pcm, 0x55, sizeof(pcm));
+    assert(store->write(ctx, 1, 0, token, PEER_AUDIO_CHUNK_FRAMES, pcm, 100) == DK_OK);
+    assert(sample_store_state.entry[0][0].written == PEER_AUDIO_CHUNK_FRAMES + 100);
+
+    /* the interrupt posts them one after the other, in order, when the mailbox is free */
+    chunk_posted_ok = false;
+    peer_audio_pump();
+    assert(logged == before);
+    chunk_posted_ok = true;
+    peer_audio_pump();
     assert(logged == before + 1 && log_[before].command == PEER_AUDIO_POOL_WRITE);
     assert(log_[before].bank == (1u << 16) && log_[before].generation == token);
     assert(log_[before].offset == 0 && log_[before].count == PEER_AUDIO_CHUNK_FRAMES);
-    assert(log_[before].bytes == 2 * PEER_AUDIO_CHUNK_FRAMES);
-    assert(abandons == 1); /* the ticket is not kept: the peer takes the chunk by itself */
-    /* the words were copied before the call returned: change the caller's buffer */
-    memset(pcm, 0x55, sizeof(pcm));
     for (unsigned i = 0; i < PEER_AUDIO_CHUNK_FRAMES; ++i) {
         int16_t v;
         put16be(log_[before].data + 2 * i, &v);
         assert(v == (int16_t)(i * 3 - 100));
     }
+    peer_audio_pump();
+    assert(logged == before + 2 && log_[before + 1].offset == PEER_AUDIO_CHUNK_FRAMES &&
+           log_[before + 1].count == 100);
+    peer_audio_pump();
+    assert(logged == before + 2); /* nothing queued */
 
-    /* the mailbox is busy until the peer took the chunk: LOADING, nothing is copied or counted */
-    assert(store->write(ctx, 1, 0, token, PEER_AUDIO_CHUNK_FRAMES, pcm, 100) == DK_SS_LOADING);
-    assert(logged == before + 1 &&
-           sample_store_state.entry[0][0].written == PEER_AUDIO_CHUNK_FRAMES);
-    peer_acks = true;
-    assert(store->write(ctx, 1, 0, token, PEER_AUDIO_CHUNK_FRAMES, pcm, 100) == DK_OK);
-    assert(logged == before + 2 && log_[before + 1].offset == PEER_AUDIO_CHUNK_FRAMES);
-    assert(sample_store_state.entry[0][0].written == PEER_AUDIO_CHUNK_FRAMES + 100);
-
-    /* another client's command in flight: LOADING too */
-    peer_acks = true;
-    foreign_ticket = 9;
-    assert(store->write(ctx, 1, 0, token, 324, pcm, 10) == DK_SS_LOADING);
-    foreign_ticket = 0;
-
-    /* what MAIN can see is wrong never reaches the mailbox */
+    /* what MAIN can see is wrong never reaches the ring */
     before = logged;
     assert(store->write(ctx, 1, 0, token, 0, pcm, 10) == DK_E_FORMAT);       /* not in order */
     assert(store->write(ctx, 1, 0, token + 1, 324, pcm, 10) == DK_E_FORMAT); /* stale token */
@@ -252,12 +283,43 @@ static void test_write_copies_chunks_and_never_keeps_the_pointer(void)
     assert(store->write(ctx, 1, 1, token, 0, pcm, 10) ==
            DK_E_FORMAT); /* an entry that holds nothing */
     assert(store->write(ctx, 1, 0, token, 324, 0, 10) == DK_E_FORMAT);
+    drain_pump();
     assert(logged == before);
     assert(store->write(ctx, 1, 0, token, 324, pcm, 224) == DK_OK);
     assert(store->write(ctx, 1, 0, token, 548, pcm, 53) == DK_E_FORMAT); /* past the 600 */
-    peer_acks = false;
-    assert(store->write(ctx, 1, 0, token, 548, pcm, 52) == DK_SS_LOADING); /* the mailbox is busy */
-    assert(sample_store_state.entry[0][0].written == 548);
+}
+
+static void test_a_full_ring_answers_loading_and_a_clear_or_reserve_drops_the_queued_chunks(void)
+{
+    reset();
+    uint32_t token = reserved(1, 0, 100 * PUMP_SLOTS, 1);
+    int16_t pcm[100] = {0};
+    for (unsigned i = 0; i < PUMP_SLOTS; ++i)
+        assert(store->write(ctx, 1, 0, token, 100 * i, pcm, 100) == DK_OK);
+    /* every slot is queued: the next chunk waits for the interrupt to post one */
+    int16_t more[1] = {0};
+    uint32_t frames = sample_store_state.entry[0][0].frames;
+    sample_store_state.entry[0][0].frames = frames + 1;
+    assert(store->write(ctx, 1, 0, token, 100 * PUMP_SLOTS, more, 1) == DK_SS_LOADING);
+    assert(sample_store_state.entry[0][0].written == 100 * PUMP_SLOTS);
+    unsigned before = logged;
+    peer_audio_pump();
+    assert(logged == before + 1);
+    assert(store->write(ctx, 1, 0, token, 100 * PUMP_SLOTS, more, 1) == DK_OK);
+
+    /* a clear gives the entry's queued chunks up: they never reach the mailbox */
+    assert(store->clear(ctx, 1, 0) == DK_SS_LOADING);
+    before = logged;
+    drain_pump();
+    assert(logged == before);
+
+    /* the same for another load of the entry (reserve) and for a type that is installed again */
+    reset();
+    token = reserved(1, 0, 10, 1);
+    assert(store->write(ctx, 1, 0, token, 0, pcm, 10) == DK_OK);
+    sample_store_forget_type(&sample_store_state, 1);
+    drain_pump();
+    assert(logged == 1); /* only the reserve */
 }
 
 static void test_stereo_folds_to_mono_as_it_is_copied(void)
@@ -266,6 +328,8 @@ static void test_stereo_folds_to_mono_as_it_is_copied(void)
     uint32_t token = reserved(1, 4, 3, 2);
     int16_t pcm[6] = {1000, 3000, -5, 2, 32767, 32767};
     assert(store->write(ctx, 1, 4, token, 0, pcm, 3) == DK_OK);
+    assert(logged == 1); /* the reserve; the chunk waits in the ring for the interrupt */
+    peer_audio_pump();
     assert(log_[1].count == 3 && log_[1].bytes == 6);
     int16_t v[3];
     for (unsigned i = 0; i < 3; ++i)
@@ -285,8 +349,9 @@ static void test_publish_and_clear_wait_for_the_peer(void)
     unsigned before = logged;
     assert(store->publish(ctx, 2, 1, token) == DK_E_FORMAT && logged == before);
     assert(store->write(ctx, 2, 1, token, 2, pcm + 2, 2) == DK_OK);
+    drain_pump();
     assert(store->publish(ctx, 2, 1, token + 1) == DK_E_FORMAT &&
-           logged == before + 1 /* the write */);
+           logged == before + 2 /* the two writes */);
     assert(store->publish(ctx, 2, 1, token) == DK_SS_LOADING);
     assert(log_[logged - 1].command == PEER_AUDIO_POOL_PUBLISH &&
            log_[logged - 1].generation == token);
@@ -443,7 +508,8 @@ int main(void)
     test_the_table_states_the_store();
     test_reserve_waits_for_the_peer_and_gives_its_token();
     test_the_peers_refusals_come_back();
-    test_write_copies_chunks_and_never_keeps_the_pointer();
+    test_write_folds_into_the_ring_and_the_interrupt_posts_the_chunks();
+    test_a_full_ring_answers_loading_and_a_clear_or_reserve_drops_the_queued_chunks();
     test_stereo_folds_to_mono_as_it_is_copied();
     test_publish_and_clear_wait_for_the_peer();
     test_free_waits_for_the_peer_and_reads_its_answer();

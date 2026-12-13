@@ -1,10 +1,17 @@
 #include "transport.h"
+#include "pump.h"
 #include <dk/core/status.h>
 #include <stdbool.h>
 
 extern volatile PeerAudioWire *const peer_audio_mailbox;
 
 static uint32_t outstanding;
+
+/* The two flags the pump (pump.c, in the block interrupt) reads to leave the mailbox to the task. `in_submit`: the task is inside `submit`, which checks and writes the mailbox in several steps.
+ * `reply_held`: a poll answered a command whose reply is in the mailbox's pcm[] and the owner has not copied it (`peer_audio_reply_words`). The interrupt preempts the task and never the other
+ * way round, so a flag the task sets before it reads or writes is seen by every later interrupt. */
+static volatile uint32_t in_submit;
+static volatile uint32_t reply_held;
 
 /* The answers of commands whose owner did not poll them. A command stays `outstanding` until its owner polls it, and the mailbox is reused only after that, so an owner that never
  * comes back would block every other client. Instead, the next submit settles an answered command: its status and reply token wait here under its ticket for the owner's poll. The
@@ -59,8 +66,24 @@ static void settle(volatile PeerAudioWire *wire)
     outstanding = 0;
 }
 
-static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint32_t bytes,
-                      uint32_t *ticket)
+/* Write the command words and then `request`, which hands the mailbox to the peer. Returns the sequence number. */
+static uint32_t post(volatile PeerAudioWire *wire, const PeerAudioRequest *request)
+{
+    uint32_t seq = wire->request + 1;
+    if (!seq)
+        seq = 1;
+    wire->command = request->command;
+    wire->bank = request->bank;
+    wire->generation = request->generation;
+    wire->offset = request->offset;
+    wire->count = request->count;
+    wire->request = seq;
+    return seq;
+}
+
+/* The task's submit; the mailbox is the task's alone while `in_submit` is set (the pump stays out). */
+static int32_t submit_locked(const PeerAudioRequest *request, const uint8_t *data, uint32_t bytes,
+                             uint32_t *ticket)
 {
     volatile PeerAudioWire *wire = peer_audio_mailbox;
     int32_t ready = check_version(wire);
@@ -71,6 +94,11 @@ static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint
         return DK_E_BUSY;
     if (request->command < PEER_AUDIO_WRITE_RENDERER || request->command > PEER_AUDIO_STATS)
         return DK_E_FORMAT;
+    /* A command about an entry waits for the chunks of that entry that the pump still holds: they were queued before it. */
+    if (request->command >= PEER_AUDIO_POOL_RESERVE && request->command <= PEER_AUDIO_POOL_CLEAR &&
+        pump_holds(request->bank))
+        return DK_E_BUSY;
+    reply_held = 0;
 
     /* The data words go into pcm[]: a renderer, voice or pool chunk as many as
      * `count`, the install of a voice the 16 range words (`count` is then the words of the voice). */
@@ -96,18 +124,34 @@ static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint
     for (uint32_t i = 0; i < words; ++i)
         wire->pcm[i] = (int16_t)((uint16_t)data[2 * i] << 8 | data[2 * i + 1]);
 
-    uint32_t seq = wire->request + 1;
-    if (!seq)
-        seq = 1;
-    wire->command = request->command;
-    wire->bank = request->bank;
-    wire->generation = request->generation;
-    wire->offset = request->offset;
-    wire->count = request->count;
-    wire->request = seq;
+    uint32_t seq = post(wire, request);
     outstanding = seq;
     *ticket = seq;
     return 0;
+}
+
+static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint32_t bytes,
+                      uint32_t *ticket)
+{
+    in_submit = 1;
+    int32_t status = submit_locked(request, data, bytes, ticket);
+    in_submit = 0;
+    return status;
+}
+
+bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words)
+{
+    volatile PeerAudioWire *wire = peer_audio_mailbox;
+    if (in_submit || outstanding || reply_held || wire->version != PEER_AUDIO_V8 ||
+        wire->request != wire->response)
+        return false;
+    volatile uint32_t *to = (volatile uint32_t *)wire->pcm;
+    const uint32_t *from = (const uint32_t *)words;
+    uint32_t pairs = (request->count + 1) / 2; /* the chunk buffer is word aligned and padded to whole words */
+    for (uint32_t i = 0; i < pairs; ++i)
+        to[i] = from[i];
+    post(wire, request);
+    return true;
 }
 
 static int32_t poll(uint32_t ticket)
@@ -131,8 +175,11 @@ static int32_t poll(uint32_t ticket)
         return PEER_AUDIO_PENDING;
     reply_token = wire->generation;
     reply_in_mailbox = true;
-    outstanding = 0;
-    return status_of(wire->result);
+    /* the reply of STATS is read from pcm[] after this call: keep the pump out until it is copied */
+    reply_held = wire->command == PEER_AUDIO_STATS;
+    int32_t status = status_of(wire->result);
+    outstanding = 0; /* from here the pump may post, and the peer may write the reply words again */
+    return status;
 }
 
 uint32_t peer_audio_reply_token(void)
@@ -142,11 +189,14 @@ uint32_t peer_audio_reply_token(void)
 
 bool peer_audio_reply_words(uint32_t *out, uint32_t words)
 {
-    if (!reply_in_mailbox || words > PEER_AUDIO_CHUNK_FRAMES / 2)
+    if (!reply_in_mailbox || words > PEER_AUDIO_CHUNK_FRAMES / 2) {
+        reply_held = 0;
         return false;
+    }
     volatile const uint32_t *from = (volatile const uint32_t *)peer_audio_mailbox->pcm;
     for (uint32_t i = 0; i < words; ++i)
         out[i] = from[i];
+    reply_held = 0;
     return true;
 }
 

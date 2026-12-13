@@ -33,6 +33,10 @@ typedef struct PeerAudioInfo {
 
 extern const PeerAudioInfo peer_audio_info;
 
+/* From the block interrupt, for the pump (pump.c): post a POOL_WRITE of `request->count` words (`words` is word aligned, padded to whole 32-bit words) when the mailbox is idle
+ * and the task is not inside a call that uses it. False: not now, nothing written. Not for the task: it submits. */
+bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words);
+
 /* The token that the peer answered to the POOL_RESERVE whose ticket the last `poll` completed (it comes back in `generation`, wire.h; a poll of a command that submit settled
  * gives the token it saved). For the sample store of this module (sample_store.c); not part of PeerAudioInfo. */
 uint32_t peer_audio_reply_token(void);

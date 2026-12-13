@@ -33,7 +33,6 @@ typedef struct SampleStoreState {
     SampleStoreEntry entry[PEER_AUDIO_VOICE_TYPES][PEER_AUDIO_POOL_ENTRIES];
     SampleStoreEntry
         query; /* the free query: no entry, only the call that waits for the peer's answer */
-    uint8_t staging[2 * PEER_AUDIO_CHUNK_FRAMES]; /* the folded mono words of a write, big-endian */
 } SampleStoreState;
 
 extern const dk_sample_store_v1 sample_store_info;
