@@ -39,6 +39,20 @@ function declared(set: Glyph[]): Map<string, Glyph[]> {
   return out;
 }
 
+/** The labels of the parameters of the first page of a machine or effect of the fixture, in order (the encoder of the page that turns a parameter is the one at its index). */
+function pageParams(owner: string): string[] {
+  const source = fs.readFileSync(path.join(FIXTURE, 'src/module.c'), 'utf8');
+  const out: string[] = [];
+  let current = '';
+  for (const line of source.split('\n')) {
+    const add = /DK_(?:MACHINE|FX)_ID_(\w+),/.exec(line);
+    if (add) current = add[1]!.toLowerCase();
+    const param = /add_param\(p, "[^"]*", "(\w+)"/.exec(line);
+    if (param && current === owner) out.push(param[1]!);
+  }
+  return out;
+}
+
 // Runs in the default link mode: the DSP parts of the services are acknowledged by the link responder; nothing here reads audio or DSP state.
 // A device test because only the firmware's own knob draw call shows each glyph drawn in its cell; the table and blit have unit tests.
 runtimeTests('every parameter glyph of the set is drawn in its cell, on every machine page and effect page of the fixture', async (runtime) => {
@@ -81,6 +95,22 @@ runtimeTests('every parameter glyph of the set is drawn in its cell, on every ma
     for (const g of owners.get(owner)!) if (found(screen, g).length === 0) missing.push(`${owner} ${g.id}\n${picture(screen)}`);
     return screen;
   };
+  // PLAIN is a parameter of the effect page with no glyph (a machine page of the fixture has no room for it): its encoder is the one at its index in the fixture's parameter order, and its cell sits that many cells after the cell of a glyph parameter of the same page, found by its label (the former glyph.device case)
+  const stockKnobFollows = async (screen: boolean[][], owner: string, reference: string, glyph: Glyph) => {
+    const params = pageParams(owner);
+    const plainIndex = params.indexOf('PLAIN');
+    const [cell] = found(screen, glyph);
+    expect(cell, `${reference} is drawn on the ${owner} page`).toBeDefined();
+    const next = cell!.x + (plainIndex - params.indexOf(reference)) * CELL;
+    expect(found(screen, glyph).filter((h) => h.x > cell!.x + 4), 'no glyph frame in the PLAIN cell').toEqual([]);
+    const before = area(screen, next, cell!.y, glyph.w, glyph.h);
+    expect(before.includes('1'), 'the stock knob is drawn in the PLAIN cell').toBe(true);
+    const encoder = `ENC ${'ABCDEFGH'[plainIndex]}`;
+    await turns.burst(encoder, 40, 4, 7.5);
+    const last = await settledGlyph(runtime, glyph, `${encoder} turned`);
+    expect(area(last, next, cell!.y, glyph.w, glyph.h), 'the stock knob follows its value').not.toBe(before);
+    expect(found(last, glyph).filter((h) => h.x > cell!.x + 4), 'still no glyph frame there').toEqual([]);
+  };
   for (const [owner, type] of types) {
     await setup.setMachine(0, type);
     await withViewObserver(dk, events, async (base, generation) => {
@@ -104,25 +134,14 @@ runtimeTests('every parameter glyph of the set is drawn in its cell, on every ma
       await turns.burst(encoder, 40, -4, 7.5);
       await settledGlyph(runtime, glyph, `${encoder} turned back`);
     }
-    // the cell after pitch/detune is PLAIN, which has no glyph: the stock knob is drawn there and it follows its value (the former glyph.device case)
-    const detune = glyphById(set, 'pitch/detune');
-    const [cell] = found(screen, detune);
-    const next = cell!.x + CELL;
-    expect(found(screen, detune).filter((h) => h.x > cell!.x + 4), 'no glyph frame in the PLAIN cell').toEqual([]);
-    const plainBefore = area(screen, next, cell!.y, detune.w, detune.h);
-    expect(plainBefore.includes('1'), 'the stock knob is drawn in the PLAIN cell').toBe(true);
-    const plainEncoder = `ENC ${'ABCDEFGH'[Math.round((next - (CELL - detune.w) / 2) / CELL) - 1 + (cell!.y >= H / 2 - 4 ? 4 : 0)]}`;
-    await turns.burst(plainEncoder, 40, 4, 7.5);
-    const last = await settledGlyph(runtime, detune, `${plainEncoder} turned`);
-    expect(area(last, next, cell!.y, detune.w, detune.h), 'the stock knob follows its value').not.toBe(plainBefore);
-    expect(found(last, detune).filter((h) => h.x > cell!.x + 4), 'still no glyph frame there').toEqual([]);
   }
   // the effects: FUNC + FX opens the page list (three stock pages), the effect pages follow in the order of the module
   for (const [k, owner] of [...owners.keys()].filter((o) => o.startsWith('f')).entries()) {
     await runtime.ui.tap('FX', { until: { drained: true }, held: 'FUNC' });
     for (let i = 0; i < 3 + k; i++) await runtime.ui.tap('DOWN', { until: { drained: true } });
     await stableFrameHash(runtime);
-    await check(owner, `${owner}-fx`);
+    const screen = await check(owner, `${owner}-fx`);
+    if (owner === 'f1') await stockKnobFollows(screen, 'f1', 'MORPH', glyphById(set, 'wave/morph'));
     await runtime.ui.tap('NO', { until: { drained: true } });
   }
   expect(missing, 'glyphs not drawn in their cell').toEqual([]);
