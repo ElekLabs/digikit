@@ -80,18 +80,14 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 ## Follow-ups
 
 - Live "Edited" tracking: the dot and header follow real card changes, not only a rename.
-- Native Open Recent on macOS.
 - Only the Tauri host implements `revealFirmware`.
 - Scenes that still fail (they also fail on main): `workbench-card-roundtrip` (the installed module is missing from the device listing: the preview has no compiler, so installing a manifest-listed module builds nothing), `modules-device-deps` (the installed shot services are missing from the destination tooltip) and `run-stock-remote` (the stock device never displays its screenshot: the preview emulator boots stock firmware without finishing). The preview now lists the library from manifests made from the pack fixtures and reports the developer edition, so `transfer-live`, `transfer-live-ticked` and the samples scenes pass.
 - In the preview's Transfer page the device pane is narrower than its container (the right column stops near 60% of the width).
 - The preview has no Emulator row in the Target menu (its workspace has no emulator section); a scene returns to the emulator through `window.__sim.selectTarget`.
 - The stock-firmware scene (`run-stock-remote`) never leaves "Identifying the device…": the preview emulator boots stock firmware without finishing.
-- The `PREPARE_STEPS` and `RECOVERY_STEPS` text in `packages/workbench-core/src` still needs the words pass.
 - Pointer drags of the dock separators are tested by keyboard: a synthetic pointer from the DevTools protocol does not keep its capture on the separator.
 
 ## Follow-ups
 
 - **Update Card Modules** (shipped with the workspace session's card lifecycle): after a boot or a resume the runtime reports the modules it refused as built for another runtime or ABI; the workbench offers to rebuild them from the library and install them with one restart (notice and Modules menu item). Step 5 of the [workspace session](../design/workspace-session.md) shipped in #955.
 - **One owner for the emulator session.** `WorkspaceCard` owns the mount, the baseline, start, restart, release and revert. The boot spec is derived from the document each time. Firmware offers `boot(spec)` with a typed result, and `stop()`, with no callbacks. This replaces the six callbacks in `emulator/firmware.ts:32-57` and the four sync setters around 796-815.
-- **One command router** instead of three: `WorkbenchShell`, `workspace-menu-actions.ts` and the hand-copied lists in `workspace_menu.rs`.
-- **The sidebar state into the dock.** One owner for what is shown around the workbench.
