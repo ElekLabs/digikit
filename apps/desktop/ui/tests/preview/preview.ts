@@ -37,6 +37,11 @@ export class PreviewPage {
     private readonly base: string,
   ) {}
 
+  /** The DevTools session of the tab, for what the page cannot see of itself (a screenshot of a clip). */
+  get cdp() {
+    return this.tab.cdp;
+  }
+
   eval<T = any>(js: string): Promise<T> {
     return evaluate(this.tab.cdp, js);
   }
