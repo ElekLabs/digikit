@@ -501,7 +501,8 @@ export const baseSelection = (
   for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
   // A source file that feeds only committed objects, none of which differs from the base, selects none (explain.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
-  const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f));
+  // A device test file always selects itself: the objects it feeds say nothing about the assertions it holds.
+  const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f) && !/\.device\.test\.ts$/.test(f));
   const gated = objectGated(candidates, fileFeeds(reasons, projects), new Set(selectable));
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
