@@ -1,7 +1,8 @@
 #include "pump.h"
 
 static PumpChunk ring[PUMP_SLOTS];
-static volatile uint32_t head; /* the task's: the next slot to queue (counts up; the slot is head % PUMP_SLOTS) */
+static volatile uint32_t
+    head; /* the task's: the next slot to queue (counts up; the slot is head % PUMP_SLOTS) */
 static volatile uint32_t tail; /* the interrupt's: the next slot to post */
 
 #define BARRIER() __asm__ volatile("" ::: "memory")

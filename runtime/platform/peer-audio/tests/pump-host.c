@@ -73,7 +73,8 @@ static void test_a_command_about_the_entry_waits_for_its_chunks_and_others_do_no
     peer_audio_pump();
     assert(wire.command == PEER_AUDIO_POOL_WRITE);
     peer_answers();
-    assert(peer_audio_info.submit(&publish, 0, 0, &ticket) == DK_OK); /* the chunks are on the wire */
+    assert(peer_audio_info.submit(&publish, 0, 0, &ticket) ==
+           DK_OK); /* the chunks are on the wire */
     assert(wire.command == PEER_AUDIO_POOL_PUBLISH);
     peer_answers();
     assert(peer_audio_info.poll(ticket) == DK_OK);
@@ -111,7 +112,8 @@ static void test_the_reply_words_of_a_command_are_safe_until_they_are_copied(voi
     uint32_t words[1];
     assert(peer_audio_reply_words(words, 1));
     int16_t halves[2];
-    memcpy(halves, words, sizeof(halves)); /* the words are the mailbox's halfwords, copied as they are */
+    memcpy(halves, words,
+           sizeof(halves)); /* the words are the mailbox's halfwords, copied as they are */
     assert(halves[0] == 1234 && halves[1] == 0);
     peer_audio_pump();
     assert(wire.command == PEER_AUDIO_POOL_WRITE && wire.pcm[0] == 77);
@@ -128,7 +130,7 @@ static void test_cancelled_chunks_are_skipped_and_a_full_ring_refuses(void)
     assert(!pump_holds(1u << 16 | 5));
     peer_audio_pump();
     assert(wire.bank == bank && wire.offset == 1); /* slot 0 was cancelled */
-    assert(pump_begin() != 0); /* slots are free again */
+    assert(pump_begin() != 0);                     /* slots are free again */
 }
 
 static void test_a_peer_that_is_not_there_is_left_alone(void)

@@ -147,7 +147,8 @@ bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words
         return false;
     volatile uint32_t *to = (volatile uint32_t *)wire->pcm;
     const uint32_t *from = (const uint32_t *)words;
-    uint32_t pairs = (request->count + 1) / 2; /* the chunk buffer is word aligned and padded to whole words */
+    uint32_t pairs =
+        (request->count + 1) / 2; /* the chunk buffer is word aligned and padded to whole words */
     for (uint32_t i = 0; i < pairs; ++i)
         to[i] = from[i];
     post(wire, request);
