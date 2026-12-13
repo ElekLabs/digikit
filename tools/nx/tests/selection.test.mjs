@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { ownedConformance, ownershipSelection } from '../device-owners.mjs';
-import { gateContext, selectableChanges } from '../gate-context.mjs';
+import { gateContext } from '../gate-context.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
 import { checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
