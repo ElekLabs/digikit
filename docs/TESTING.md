@@ -341,6 +341,20 @@ A changed file that feeds only committed objects selects its area or owner only 
 
 Soundness: the rule trusts that a committed object is current. `objects-check` (patchkit) fails when an object is older than its sources and runs in the gate's first command, before the selection of device tests. With a current object, "unchanged" means the edit did not change what the object contains, so no device test can see the edit through it. The check does not depend on `build-objects`, so a stale object rebuilt during the run would pass it on a dirty tree: the gate records the hash of every tracked committed object (`**/build/*.dko.json`, `tools/nx/object-state.mjs`) at its start and fails after any command when one changed, naming the files and the fix (rebuild with `patchkit build --tree runtime|services` and commit). `--explain` runs nothing and records nothing.
 
+#### How device-test selection narrows
+
+A change should run the device tests that can see it, and no more. The pattern we follow has three layers:
+
+1. **The shared library's own thorough tests.** A helper or library is tested on its own, in depth, with no firmware (for a harness group, its host contract).
+2. **A few representative consumer runs on every change.** A small device check (two to four device runs of the primary device) shows that real consumers still work.
+3. **The milestone full run** (and the basic device check at merge) is the safety net for what the first two cannot see.
+
+**Groups** (`harnessGroups` in `config/gate.json`, "Helper contracts") fit small, well-defined shared helpers whose behaviour a host contract can cover fully. The current groups are `harness`, `fx-track-ui` (with `panel-ops`), `fx-pages-ui`, `project-menus` and `transfer-cli`. To add one: write the host contract over the existing fakes and show each case fails on a deliberate break, add a `<name>-device-check` target to `tools/gate/device-check-basic/project.json` with two to four representative device runs of the primary device, list it in `tools/nx/test-levels.mjs`, and add the record (`name`, `files`, `contract`, `deviceCheck`) to `config/gate.json`.
+
+**Large foundations** (the `dk-session` library, the rig and emulator internals, generated constants such as `gen_proto.ts`) are the wrong place for groups: no host contract covers them, and their consumers are most of the device tests. The planned approach is coverage-based selection: the raw coverage recorder (#1118) records which functions each test executes, so a change reruns only the tests that ran the changed code.
+
+The hub rule and the width refusal stay until groups and coverage-based selection both exist, and are then deleted. The basic device check and the milestone full run always stay.
+
 #### Hub files
 
 A changed `.ts` file that more than `FAN_OUT_LIMIT` (25, `fanOutLimit` in `config/gate.json`) device test files import, through the import closure of `tools/nx/ts-imports.mjs`, is a hub (a `packages/devices`, `packages/dk-session` or `packages/test-support` source, a widely shared harness helper). A hub does not select its importers: it selects the basic device check `gate-device-check-basic` (the device check of the group when the change is confined to harness group files, "Helper contracts") (also when `affected` selects no device run) and the device tests whose project names the file's owning project in `implicitDependencies`. A file imported by 25 or fewer keeps the importers rule. The gate prints one line per hub: `hub FILE: imported by N device test files (limit 25), a hub: selects the basic device check and the K device test files of the projects naming PROJECT`. The hub rule replaces the old selection lists `DRIVER_ROOTS` and `DRIVER_SUBJECT_FILES`, which still shape the cache keys. The host tests of the driver package prove the change itself. Example: a one-line edit in `packages/dk-session/src/gen_proto.ts` selected 103 device test files before and selects the basic device check plus 2 tests now.
