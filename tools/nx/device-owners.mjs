@@ -1,17 +1,6 @@
-// Device test selection of the merge gate (`test-subset.mjs --gate`, docs/TESTING.md "Nx gate"), by the reasons of `nx affected`.
-// Every device run is a target with declared inputs (device-test-keys.mjs: the test, its import closure, its fixtures, the packs it loads), and
-// `nx affected --explain` names the changed files that reach each one (explain.mjs `reachRoots`: `direct`, the files its key lists, and `built`, the
-// files whose built bytes it loads). A record is selected by a reached file when
-//   - the record lists it (its test files, `sources`, `driverSubjects`), or it is a changed test file or record entry of the record's project.json;
-//   - its key holds it and it is no shared read of every key (device-test-keys.mjs `isSharedRead`: the environment, the SDK of a compiling test);
-//   - its owner (the deepest project root containing it, ownerOf) is a module under test of the record: the project itself, a project named in its
-//     `implicitDependencies`, or a fixture module (tests/fixtures/modules/**) it loads; a service the record only loads is none, and a service's own edit
-//     narrows by the runtime-abi class (`serviceClass`).
-// A changed TypeScript file is read through the import closures of the device test files instead of the key: a key holds the files of the driver packages
-// only for the tests that name them, and more than the imports otherwise. A file imported by more than FAN_OUT_LIMIT device test files is a hub:
-// it selects the basic device check and the tests naming its owner. A change confined to the files of harness groups (config/gate.json) is proved by the
-// group's host contract and device check and selects no importer.
-// Besides, by what no key holds:
+// Ownership-based device test selection of the merge gate (`test-subset.mjs --gate`, docs/TESTING.md "Nx gate").
+// A device test is a mechanism test on fixtures (owned by the mechanism's project) or a behaviour test (owned by its service or module).
+// A changed file selects tests by what owns it, with no tags and no list of ours:
 //   1. A device file (devices/<stem>.toml, its companions) names a device: the device runs of that device only (`devices` of the result).
 //      An edit of the device's own file that changes only `[patch_sets]` lists and `[capabilities]` words (`deviceSets`, device-tables.mjs) does not select the
 //      device: it returns the changed set and capability names per device, and the device runs of that device whose record declares one of them
@@ -20,11 +9,24 @@
 //      A generated port file (a file of `ports/<dev>-<version>/`) is the exception: the entries that differ from the base select the projects that use
 //      them (rule 2), unless the change is outside the named entries or in an entry nothing names (`wide`, port-entries.mjs).
 //   2. A firmware declaration `ports/fw/<point>.toml` touches the projects that use its changed entries (the use index of port-uses.mjs,
-//      from objects, manifests and files, never the `users` lines); a service a port entry reaches selects only the records that also load it (`modules`).
-//   3. A project.json edit is read as data (`projectJsonChange`): fields that cannot change what runs on the device (METADATA_FIELDS) are
+//      from objects, manifests and files, never the `users` lines).
+//   3. Any other file belongs to the project with the deepest root containing it (Nx's own rule, from the `nx graph` nodes: nested
+//      projects win over their parents). Markdown, surface baselines (isNotBuildFile) and project.json files select nothing; a test source (config/test-source-patterns.json)
+//      does not touch its project, it selects the tests that import it (rule 5).
+//   4. A touched project P selects the device tests of P itself, of every project whose authored `implicitDependencies` name P (a test
+//      project names its module under test there) and of every record whose `modules` list P when P is a fixture project (tests/fixtures/modules/**); a loaded service or real module is not a module under test.
+//      A service touched through a port entry or declaration (rule `ports`) selects only the records that also load it (`modules`).
+//   5. A changed TypeScript file selects the device test files whose import closure holds it (a harness or test-support helper),
+//      unless more than FAN_OUT_LIMIT device test files import it: such a hub file (a dk-session, test-support or devices source) selects
+//      the basic device check and the device tests whose project names the file's owning project in `implicitDependencies`, and the gate
+//      prints it (`hubs`). A change confined to the files of harness groups (`harnessGroups` in config/gate.json) takes precedence: the
+//      group's host contract and device check prove it and its files select no importer and are no hub. A changed test file or a file in a
+//      record's `sources` selects that record.
+//      A project.json edit is read as data (`projectJsonChange`): fields that cannot change what runs on the device (METADATA_FIELDS) are
 //      dropped from base and head; an edit that is equal after that selects nothing and is returned in `metadataOnly`; a changed record
 //      selects that record, any other difference (targets, unknown fields, a parse error) selects the whole project.
-// A changed path owned by no project selects nothing and is returned in `unowned`, for the gate to print. Markdown and surface baselines select nothing.
+//   6. A changed path owned by no project, or by a project no test names, selects nothing and is returned in `unowned` / `quiet`,
+//      for the gate to print.
 // Conformance (`ownedConformance`): the modules whose own source changed, or every conformance task when a file of the shared group
 // (`CONFORMANCE_DIR`) changed. Nothing else here forces a wide selection; the full tier (`--all-affected`, `test:full`) stays for that.
 import { readFileSync } from 'node:fs';
@@ -193,7 +195,7 @@ const moduleUnderTestNames = (project, rec, byName) =>
 
 /** Changed paths -> the device tests they select.
  * `projects`: [{ name, root, modules under test (authored implicitDependencies), targets, metadata }] (the nodes of the Nx graph).
- * `opts.changed`: repository-relative changed files. `opts.roots`: the live changed files of each reached device run (explain.mjs `reachRoots`: `Map(task id -> { direct, built })`). `opts.closureOf(projectRoot, file)`: the import closure of a test file, read for the changed TypeScript files (the hub count and the importers a narrow key leaves out).
+ * `opts.changed`: repository-relative changed files. `opts.roots`: the live changed files of each reached device run (explain.mjs `reachRoots`: `Map(task id -> { direct, built })`).
  * `opts.projectJsonOf(file)`: { before, after } texts of a changed project.json (null when absent); without it a project.json selects nothing.
  * `opts.portDevices(file)`: devices named by the changed entries of a firmware declaration file (`devices = [...]`; none for an entry of every device).
  * `opts.portUsers(file)`: project names of a firmware declaration file; `opts.portWide(file)`: true for one that was deleted or does not parse. `opts.portEntries(file)`: { users, wide } of a generated port file, or undefined. `opts.deviceOf(file)`: the device a device file names.
@@ -204,7 +206,6 @@ export const ownershipSelection = (
   {
     changed,
     roots,
-    closureOf,
     portUsers,
     portEntries,
     portDevices,
@@ -314,13 +315,7 @@ export const ownershipSelection = (
     (groupOnly && harnessGroupOf(f, groups));
   const serviceNotes = new Map(); // service dir -> the line the gate prints
   let breaking = false;
-  // A changed TypeScript file is held by the import closure of a device test file: a key holds more (setup, `sources` globs) and, for the driver packages
-  // (DRIVER_ROOTS), less (the host tests of the package prove an edit of its own). The hub rule counts the closures, as it always did, so a file the key holds
-  // for 32 tests and the imports for 20 still selects those 20; the closures also select the importers a narrow key leaves out. A group-only change has none.
-  const tsChanged = closureOf
-    ? changed.filter((f) => f.endsWith('.ts') && !f.endsWith('.device.test.ts') && !handled(f))
-    : [];
-  const candidates = []; // { project, rec, file, why: [{ rule, file, detail }], keyOnly: [files] }
+  const candidates = []; // { project, rec, file, why: [{ rule, file, detail }], direct: [files] }
   const hubCount = new Map(); // file -> Set of `project file` of the device test files it reaches by its key alone
   for (const project of projects) {
     const { name, root, targets } = project;
@@ -332,12 +327,6 @@ export const ownershipSelection = (
         ...driverSubjectsOf([rec]),
       ]);
       const edited = changedRecords.get(name);
-      // The reasons of a record are the record's: any of its files selects all of them (a full-tier-only file keeps its own, below).
-      const why = [];
-      const holders = new Map(); // changed file -> the files of the record that hold it
-      const hold = (f, file) => holders.set(f, (holders.get(f) ?? new Set()).add(file));
-      // A file the record lists as its own (the test files, `sources`, `driverSubjects`) selects it, reached by its key or not.
-      for (const f of changed) if (own.has(f)) why.push({ rule: 'record', file: f, detail: name });
       for (const file of rec.files ?? []) {
         let leaves = leavesOf(file, targets);
         // A full-tier-only file (tag tier:full) has test-device-full--<dev> targets and no merge leaves: Nx reaches them like any run.
@@ -353,16 +342,17 @@ export const ownershipSelection = (
           got?.direct.forEach((f) => direct.add(f));
           got?.built.forEach((f) => built.add(f));
         }
-        const closure = tsChanged.length ? new Set(closureOf(root, file)) : new Set();
-        for (const f of tsChanged.filter((c) => closure.has(c))) {
-          hubCount.set(f, (hubCount.get(f) ?? new Set()).add(`${name} ${file}`));
-          if (!own.has(f)) hold(f, file);
-        }
+        const why = [];
+        const keyOnly = [];
         for (const f of [...direct, ...built]) {
-          if (handled(f) || own.has(f)) continue;
-          if (closureOf && f.endsWith('.ts')) continue; // a TypeScript file is read through the closure above
+          if (handled(f)) continue;
+          if (direct.has(f) && !isSharedRead(f)) hubCount.set(f, (hubCount.get(f) ?? new Set()).add(`${name} ${file}`));
           if (f === `${root}/project.json`) {
             if (edited?.records.has(recordKey(rec))) why.push({ rule: 'record', file: f, detail: name });
+            continue;
+          }
+          if (own.has(f)) {
+            why.push({ rule: 'record', file: f, detail: name });
             continue;
           }
           const owner = ownerOf(f, projects);
@@ -383,20 +373,16 @@ export const ownershipSelection = (
               if (cls === 'breaking') breaking = true;
             }
             why.push({ rule: 'owner', file: f, detail: owner.name });
-          } else if (direct.has(f) && !isSharedRead(f)) {
-            hold(f, file);
-            hubCount.set(f, (hubCount.get(f) ?? new Set()).add(`${name} ${file}`));
-          }
+          } else if (direct.has(f) && !isSharedRead(f)) keyOnly.push(f);
         }
+        // A service a port entry reaches selects the records that load it and name it as a module under test, not every record naming it.
+        for (const [p, entries] of touched)
+          if (modulesUnderTest.has(p))
+            for (const { file: f, rule } of entries)
+              if (rule !== 'ports' || p === name || !isService(byName.get(p)) || mayLoad(project, rec, byName.get(p)))
+                why.push({ rule, file: f, detail: p });
+        candidates.push({ project, rec, file, why, keyOnly, fullTier: !leavesOf(file, targets).length });
       }
-      // A service a port entry reaches selects the records that load it and name it as a module under test, not every record naming it.
-      for (const [p, entries] of touched)
-        if (modulesUnderTest.has(p))
-          for (const { file: f, rule } of entries)
-            if (rule !== 'ports' || p === name || !isService(byName.get(p)) || mayLoad(project, rec, byName.get(p)))
-              why.push({ rule, file: f, detail: p });
-      for (const file of rec.files ?? [])
-        candidates.push({ project, rec, file, why: [...why], holders, fullTier: !leavesOf(file, targets).length });
     }
   }
   // A file the keys of more than FAN_OUT_LIMIT device test files hold is a hub: it selects the basic device check and the device tests whose project names the
@@ -415,15 +401,10 @@ export const ownershipSelection = (
     for (const c of candidates)
       if (hub.namers.includes(c.project.name)) c.why.push({ rule: 'hub', file: hub.file, detail: hub.project });
   const tests = [];
-  for (const { project, rec, file, why, holders, fullTier } of candidates) {
-    // A file that holds a changed file selects its record (and a full-tier-only file only when it is the holder); a hub selects no holder.
-    for (const [f, files] of holders)
-      if (!hubFiles.has(f) && (!fullTier || files.has(file))) why.push({ rule: 'imports', file: f, detail: [...files][0] });
-    // A full-tier-only file runs in the merge gate for its own files and imports only (a record entry edit counts for a one-file record), not for a module under test, port or hub change.
-    const mine = (w) =>
-      w.rule === 'imports' ||
-      (w.rule === 'record' && ((rec.files ?? []).length === 1 || w.file === `${project.root}/${file}`));
-    const reasons = fullTier ? why.filter(mine) : why;
+  for (const { project, rec, file, why, keyOnly, fullTier } of candidates) {
+    for (const f of keyOnly) if (!hubFiles.has(f)) why.push({ rule: 'imports', file: f, detail: file });
+    // A full-tier-only file runs in the merge gate for its own files and imports only, not for a module under test, port or hub change.
+    const reasons = fullTier ? why.filter((w) => w.rule === 'record' || w.rule === 'imports') : why;
     if (!reasons.length) continue;
     tests.push({
       project: project.name,
@@ -438,7 +419,7 @@ export const ownershipSelection = (
   }
   const hubNotes = hubs.map(
     (h) =>
-      `${h.file}: imported by ${h.count} device test files (limit ${FAN_OUT_LIMIT}), a hub: selects the basic device check and the ${tests.filter((t) => t.changed.includes(h.file)).length} device test files of the projects naming ${h.project ?? 'no project'}`,
+      `${h.file}: reaches ${h.count} device test files by its key (limit ${FAN_OUT_LIMIT}), a hub: selects the basic device check and the ${tests.filter((t) => t.changed.includes(h.file)).length} device test files of the projects naming ${h.project ?? 'no project'}`,
   );
   return {
     tests,
