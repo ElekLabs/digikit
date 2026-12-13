@@ -49,8 +49,9 @@ bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words
     return false;
 }
 
-void peer_audio_settle_idle(void)
+int32_t peer_audio_settle_idle(void)
 {
+    return DK_OK;
 }
 
 uint32_t peer_audio_reply_token(void)
