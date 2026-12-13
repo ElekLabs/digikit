@@ -1,0 +1,23 @@
+# 199: the turn of a module's parameter row
+
+Marks: **[D]** measured or read once here; **[O]** open.
+
+The machines service takes the turn of its module rows on every device; the stock row keeps only storage, p-locks, LFO and CC routing and saving.
+
+## The stock turn path
+
+| Item | DT2 1.17 | DN2 1.12 | ST 1.42 |
+| --- | --- | --- | --- |
+| `cf.page.fn.source_turn` (hook entry) **[D]** | `0x400184ea` | `0x4001704e` | `0x40030070` (`MachineParameterPageView`, shared with the MIDI page) |
+| `cf.page.fn.source_key` **[D]** | `0x400181fe` | `0x40016480` | `0x4004488e` (thunk) |
+| Slot-24 knob word, `SoundParameterSet` **[D]** | `0x401f2ec8` | `0x401dbc6c` | `0x401c3dac` |
+
+On the Syntakt the handler runs `ParameterPageView::vfunc_17` (`0x4003b870`), whose step function `FUN_400f6a96` accumulates the encoder counts and holds a lockout, so one detent of a row whose value class is the stock Decay row (`0xd5`, the template of every module row on this device) does not step: SHOT's SMP did not move on one detent. **[D]** (read from the decompile; the exact count per step was not isolated, the red test `smp-turn` shows that one count steps nothing.) The setter is vtable slot `0x58` `FUN_40037f9a`, which reaches `FUN_4000d94a` / `FUN_4000da32`. **[D]**
+
+## The rule
+
+`services/machines/src/steps.rs`: one unit per count, linear in the event's delta (a fast turn moves further), clamped to the range the module declared, stored through the stock setter (`cf.param.fn.set_value`). The value word is a signed halfword in 1/256 units, so a range spans at most 255 units and no wide-range rule is needed. A held mode key (a p-lock) and rows of no module stay with the stock page. The coarse flag is ignored (module rows are whole units). **[D]**
+
+## Draw on the Syntakt
+
+No `source_draw` hook is needed: that hook serves native callback pages. A module's knob glyph is drawn by the slot-24 knob method patch (`cf.page.hook.sound_param_set.knob`, finding 189), which the Syntakt already has (`0x401c3dac`). **[D]**

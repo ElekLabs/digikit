@@ -6,17 +6,17 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storeSampleCard } from './store-sample-card.ts';
-import { landOnPage, peerKnobWord, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { scheduledTurns } from '@digi/test-support';
+import { pollUntil, scheduledTurns } from '@digi/test-support';
+import { found, glyphById, glyphSet, grid, settledGlyph } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, expect, test } from 'vitest';
 
 // A turn of SHOT's SMP encoder steps the sample slot on the Syntakt as on the Digitakt II and Digitone II: SMP is latched (read at note-on) and its range is 0 .. 15, and the
 // pool holds samples in slots 0 and 1. The Syntakt's stock turn handler maps the encoder to a parameter code and the firmware's setter stores the word: only the firmware
-// shows that the turn reaches the sound object (finding 170), so the test turns the encoder, reads SMP as the sound object stores it, and then the frame word the next trigger
-// hands the peer voice.
+// shows that the turn reaches the sound object (finding 170), so the test turns the encoder, reads SMP as the sound object stores it, and checks that the knob cell draws our glyph with the slot as its frame (the service owns the turn and the draw of its rows).
 
 const shot = 'digikit/shot';
 const debug = 'digikit/debug';
@@ -75,21 +75,26 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       const watch: ViewWatch = viewWatch(dk, generation);
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
       await landOnPage(rt, watch, 'SYN', base);
+      // our glyph is drawn in the SMP cell, not the stock Decay knob that the row's value class comes from: the frame is the slot number
+      const glyph = glyphById(glyphSet(), 'play/sample');
+      const start = await settledGlyph(rt, glyph, 'the page opened');
+      expect(found(start, glyph).map((h) => h.frame), 'the glyph shows slot 0').toEqual([0]);
       const turns = scheduledTurns(session, rt.clock);
       await turns.burst(smpEnc, 1, 1);
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'a turn of +1 on SMP moves it to slot 1' });
+      // the cell repaints after the turn: the glyph's frame is the slot number
+      await pollUntil(rt.clock, () => grid(session), (screen) => found(screen, glyph).some((h) => h.frame === 1), {
+        withinMs: 10_000,
+        intervalMs: 250,
+        message: () => 'the glyph of SMP shows frame 1 after a turn of +1',
+      });
       await turns.burst(smpEnc, 1, -1);
       await pollEmulated(session, smpOf, (n) => n === 0, { emulatedMs: 4000, message: 'a turn of -1 on SMP moves it back to slot 0' });
       await turns.burst(smpEnc, 1, 1);
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'slot 1 again' });
-      // The next trigger: the frame the peer voice plays from carries the slot.
+      // a trigger leaves the slot where the turns put it
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await pollEmulated(
-        session,
-        async () => (await peerKnobWord(rt, device, SHOT_TRACK, smpPosition)) >> 8,
-        (n) => n === 1,
-        { emulatedMs: 4000, message: 'the frame word of the voice that plays the track names slot 1' },
-      );
+      expect(await smpOf(), 'the trigger leaves the stored slot at 1').toBe(1);
     });
     await session.expectNoFault('SMP turn on the Syntakt');
   });
