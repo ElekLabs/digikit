@@ -6,7 +6,7 @@ use patchkit::apply::{self, Applied, Options};
 use patchkit::dsp::Stream;
 use patchkit::firmware::Firmware;
 use patchkit::module::{Library, Module};
-use patchkit::port::{Anchor, Hook, Registry};
+use patchkit::port::{Anchor, Hook, Region, Registry};
 use patchkit::verify::read_segments;
 use serde_json::json;
 use std::path::PathBuf;
@@ -1810,4 +1810,60 @@ fn a_patch_time_effect_row_of_any_module_but_core_dynfx_is_refused() {
         ),
         "core/fx: registry fx takes no patch-time entry (an effect is a run-time module (builder calls in init, packed as a .dkm); a row is filled through core/dsp-link by core/dynfx); t/fxrow adds `gain`",
     );
+}
+
+#[test]
+fn a_sharc_reservation_without_bytes_is_placed_in_its_region_and_loads_nothing() {
+    need_image!(DN2);
+    // a `.PKBSS` reservation: a bss section, no bytes (and the empty code section the object format asks for)
+    let dsp_obj = json!({
+        "format": 1, "arch": "sharc", "source_sha256": "0".repeat(64),
+        "sections": [
+            {"name": "seg_pmco", "kind": "text", "align": 8, "size": 0, "hex": ""},
+            {"name": "pkbss__l1", "kind": "bss", "align": 4, "size": 4, "hex": ""}
+        ],
+        "symbols": [{"name": "_l1", "section": "pkbss__l1", "value": 0, "global": true}],
+        "relocs": []
+    });
+    let body = "[[object]]\npath = \"x.json\"\nplace = \"dsp.l1.test\"\n";
+    let lib = library(vec![module("t/l1", "", body, Some(dsp_obj))]);
+    // a region of free L1 that no boot stream loads (block 1, finding 100), declared here: the stock ports name no L1 region
+    let mut reg = registry();
+    let fw = Firmware::parse(&image(DN2).unwrap()).unwrap();
+    for p in reg
+        .ports
+        .iter_mut()
+        .filter(|p| p.port.syx_sha256 == fw.syx_sha256)
+    {
+        p.region.push(Region {
+            name: "dsp.l1.test".into(),
+            cpu: "sharc".into(),
+            start: 0x2D_E000,
+            end: 0x2E_C000,
+            excludes: vec![],
+            mark: "D".into(),
+        });
+    }
+    let out = run_on(DN2, &reg, &lib, &["t/l1"]).unwrap();
+    assert_eq!(
+        sym(&out, "t/l1", "_l1"),
+        0x2D_E000,
+        "the start of the port region"
+    );
+    let so = Stream::parse(
+        Firmware::parse(&out.syx)
+            .unwrap()
+            .section(7)
+            .unwrap()
+            .data
+            .clone(),
+    )
+    .unwrap();
+    // the stream addresses L1 through the multiprocessor alias 0x28000000 above the core's addresses
+    for a in [0x2D_E000u32, 0x2D_E004, 0x2E_BFFC] {
+        assert!(
+            !so.present(a) && !so.present(0x2800_0000 + a),
+            "the boot stream loads {a:#x}"
+        );
+    }
 }

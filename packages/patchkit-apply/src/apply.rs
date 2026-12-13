@@ -2688,6 +2688,9 @@ pub fn apply_with(
     }
     for c in &chunks {
         match (c.cpu, c.region.as_str()) {
+            // a SHARC chunk without bytes (a `.PKBSS` reservation): its room is placed in the region, the boot stream loads nothing there, so
+            // it is not zeroed, and it may lie in a region the stream cannot load (free L1)
+            (SHARC, _) if c.image.is_empty() => {}
             (SHARC, _) => {
                 mem.stream
                     .as_mut()
