@@ -5,9 +5,9 @@
 // [adapter.peer_audio]
 #define PA_RECEIVER 1142951936
 // [adapter.peer_audio]
-#define PA_STATE 1142958080
+#define PA_STATE 1142959104
 // [adapter.peer_audio]
-#define PA_STATE_BYTES 4096
+#define PA_STATE_BYTES 3072
 // [adapter.peer_audio]
 #define PA_VOICE_BASE 1142962176
 // [adapter.peer_audio]
