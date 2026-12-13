@@ -200,7 +200,11 @@ pub fn peer_entries(stock: Option<(u64, u64)>, regions: &[(&'static str, u64, u6
     stock
         .iter()
         .map(|(base, len)| region("peer.stock", Layer::Anchor, *base, *len))
-        .chain(regions.iter().map(|(name, lo, hi)| region(name, Layer::Our, *lo, hi - lo)))
+        .chain(
+            regions
+                .iter()
+                .map(|(name, lo, hi)| region(name, Layer::Our, *lo, hi - lo)),
+        )
         .collect()
 }
 

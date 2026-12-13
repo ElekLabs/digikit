@@ -282,11 +282,11 @@ impl AdapterPeerAudio {
             || self.stats_base % 16 != 0
             || u64::from(self.main_stats).wrapping_sub(u64::from(self.stats_base))
                 != u64::from(self.main_mailbox).wrapping_sub(u64::from(self.peer_mailbox))
-            || self.events_base % 16 != 0
+            || !self.events_base.is_multiple_of(16)
             || u64::from(self.main_events).wrapping_sub(u64::from(self.events_base))
                 != u64::from(self.main_mailbox).wrapping_sub(u64::from(self.peer_mailbox))
             || self.events_bytes < PEER_EVENTS_MIN
-            || self.events_bytes % 16 != 0
+            || !self.events_bytes.is_multiple_of(16)
             || u64::from(self.events_base) + u64::from(self.events_bytes)
                 > u64::from(self.peer_mailbox)
             || !(1..=32).contains(&self.digital_tracks)

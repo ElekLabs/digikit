@@ -30,5 +30,11 @@ export function peerStageFields(a: readonly number[]): Record<string, FieldValue
 /** The fields of a PEER_EVENT: its code by name and the three arguments. */
 export function peerEventFields(a: readonly number[]): Record<string, FieldValue> {
   const code = a[1] ?? 0;
-  return { generation: a[0] ?? 0, code: PEER_EVENT_CODES[code] ?? String(code), a: a[2] ?? 0, b: a[3] ?? 0, c: a[4] ?? 0 };
+  return {
+    generation: a[0] ?? 0,
+    code: PEER_EVENT_CODES[code] ?? String(code),
+    a: a[2] ?? 0,
+    b: a[3] ?? 0,
+    c: a[4] ?? 0,
+  };
 }
