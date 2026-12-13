@@ -6,7 +6,7 @@
 //!
 //! The rule (the same on every device; the firmware's delta of one turn event counts detents, and a fast turn arrives as a larger delta):
 //!
-//! - an event of 1 to 4 counts moves the value one unit, and a larger delta (a fast turn) one unit more for each further 4 counts: the stock encoder of Digitakt-class pages
+//! - an event of 1 to 4 counts moves the value one unit, and a larger delta (a fast turn) one unit more for each further 4 counts: the stock encoder of the pages that already work
 //!   takes 4 counts for a unit, so the feel of an already working device stays, while a single detent still steps;
 //! - the word is a signed halfword in units of 1/256, so a range spans at most 255 units: a full sweep is at most 255 detents and no wider-range rule is needed;
 //! - the coarse flag is ignored (the stock coarse step rounds a value to whole units, and a module row has whole units);
