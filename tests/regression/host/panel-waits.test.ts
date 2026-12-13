@@ -1,6 +1,5 @@
 // The host contract of the panel wait helpers (`tests/regression/runtime/panel-waits.ts`): the frame that holds still and the SRC list pick, over a fake session, a
-// fake panel and a stepped clock. The reasons and the view-change wait are plain data. The real screens are left to the device check of the
-// `panel-waits` group (docs/TESTING.md "Helper contracts").
+// fake panel and a stepped clock. The reasons and the view-change wait are plain data. The real screens are left to the basic device check (the file is a hub, docs/TESTING.md "Hub files").
 import { expect, test } from 'vitest';
 import type { Clock } from '@digi/dk-session';
 import { pickSine, stableFrameHash, type Rt } from '../runtime/panel-waits.ts';

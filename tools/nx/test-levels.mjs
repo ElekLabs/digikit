@@ -123,10 +123,6 @@ export const PROJECT_TARGET_LEVELS = {
     level: 'e2e',
     note: 'device check of an edit of the transfer-cli harness group: 2 device runs of the primary device',
   },
-  'gate-device-check-basic:panel-waits-device-check': {
-    level: 'e2e',
-    note: 'device check of an edit of the panel-waits harness group: one device run for each family of its consumers (17 device runs)',
-  },
   'gate-fast-roots:fixtures': { level: 'unknown', reason: 'prepares the fast-roots fixtures, not a test' },
 };
 
