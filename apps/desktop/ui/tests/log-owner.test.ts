@@ -1,4 +1,3 @@
-import { createSignal } from 'solid-js';
 import { describe, expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createLayout } from '../src/layout.ts';
@@ -10,31 +9,11 @@ const workbench = (storage = memoryKeyValue()) => {
   const dock = createLayout(storage);
   return {
     dock,
-    ...createLog(
-      storage,
-      createLogView(dock, () => true),
-    ),
+    ...createLog(storage, createLogView(dock)),
   };
 };
 
 describe('Workbench log', () => {
-  test('while the dock is not on screen an error stays unread, the Log is not marked seen and nothing opens', () => {
-    const dock = createLayout(memoryKeyValue());
-    const [visible, setVisible] = createSignal(false);
-    const { log, logWriter } = createLog(memoryKeyValue(), createLogView(dock, visible));
-    dock.show('Log');
-    logWriter.logEvent('transfer', 'error', 'Upload failed');
-    expect(log.unread()).toBe(1);
-    dock.hide('Log');
-    logWriter.logEvent('transfer', 'error', 'Upload failed again');
-    expect(log.unread()).toBe(2);
-    expect(dock.shows('Log')).toBe(false);
-    setVisible(true);
-    logWriter.logInput({ source: 'build', level: 'error', text: 'Build failed' });
-    expect(dock.shows('Log')).toBe(true);
-    expect(log.unread()).toBe(0);
-  });
-
   test('a finished or failed Transfer run (Add of a package) is an entry of the Transfer source and an error counts as unread', () => {
     const { dock, log, logWriter } = workbench();
     const line = { group: 'target', level: 'info', text: 'Adding: done in 0.1 s' } as const;

@@ -146,7 +146,7 @@ export default function WorkbenchShell(
     appearance: Appearance;
     host: Host;
     analyzerWorkers: WorkerFactory<'analyzer'>;
-    tools: Pick<DesktopApps, 'layout' | 'log' | 'logWriter' | 'emulatorActions' | 'setDockVisible'>;
+    tools: Pick<DesktopApps, 'layout' | 'log' | 'logWriter' | 'emulatorActions'>;
   },
 ) {
   const app = useTransferApp();
@@ -159,7 +159,7 @@ export default function WorkbenchShell(
   });
   onCleanup(app.connection.dispose);
   const fw = useFirmwareApp();
-  const { layout, log, logWriter, emulatorActions, setDockVisible } = untrack(() => props.tools);
+  const { layout, log, logWriter, emulatorActions } = untrack(() => props.tools);
   const { logEvent, logInput } = logWriter;
   const notices = createNotices({
     log: (level, text, detail) => logEvent('app', level, text, detail),
@@ -301,11 +301,10 @@ export default function WorkbenchShell(
 
   // a memo: `status` is set once per display frame, and the panels must hear of a change of this value only
   const sidePanelsShown = createMemo(() => page() === 'run');
-  // the dock and the inspector belong to the workspace pages: the device and the DSP checks
+  // the inspector belongs to the workspace pages: the device and the DSP checks; the dock sits under every page
   const workspacePage = createMemo(() => page() === 'run' || page() === 'dsp');
-  createEffect(() => setDockVisible(workspacePage()));
-  const logOpen = () => workspacePage() && layout.shows('Log');
-  const performanceOpen = () => workspacePage() && layout.shows('Performance');
+  const logOpen = () => layout.shows('Log');
+  const performanceOpen = () => layout.shows('Performance');
   // the Log on screen: what arrives is seen
   createEffect(() => logOpen() && log.markSeen());
   const selected = createMemo(() =>
@@ -323,7 +322,7 @@ export default function WorkbenchShell(
       host: props.host.analyzer,
       workers: props.analyzerWorkers,
       target: () => selected().target,
-      active: () => workspacePage() && (layout.shows('Scope') || layout.shows('Spectrum')),
+      active: () => layout.shows('Scope') || layout.shows('Spectrum'),
     });
   const targetBusy = createMemo(() => busy('target'));
   const emulatorBusy = createMemo(() => busy('emulator') || !!booting());
@@ -525,11 +524,8 @@ export default function WorkbenchShell(
 
   const [performanceView, setPerformanceView] = createSignal<PerformanceView>('Utilization');
   const [spanRecording, setSpanRecording] = createSignal<SpanRecording>();
-  // an instrument is asked for from another page: the dock shows it on the device page
-  const showInDock = (instrument: Instrument) => {
-    if (!workspacePage()) setPage('run');
-    layout.show(instrument);
-  };
+  // an instrument is asked for from any page: the dock shows it and the page stays
+  const showInDock = (instrument: Instrument) => layout.show(instrument);
   const showPerformance = (view: PerformanceView) => {
     setPerformanceView(view);
     showInDock('Performance');
@@ -1140,7 +1136,6 @@ export default function WorkbenchShell(
 
       <InstrumentDock
         dock={layout}
-        visible={workspacePage()}
         available={(instrument) => (instrument === 'Scope' || instrument === 'Spectrum' ? !!analyzerFeed : true)}
         onDragging={setDockDrag}
         render={(instrument) => (

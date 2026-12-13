@@ -1,6 +1,5 @@
 // The desktop workbench's apps: the Transfer app (target, connection, jobs, page state) and the Firmware app on it, built once at startup from
 // the Host (host/host.ts) and the webview's storage. main.tsx gives them to the pages (packages/workbench-core/ui/transfer/AppProvider.tsx).
-import { createSignal } from 'solid-js';
 import { DkSession } from '@digi/dk-session';
 import type { Edition } from '@digi/workbench-core/edition/edition.ts';
 import { createFirmwareApp, type FirmwareApp } from '@digi/workbench-core/firmware/app.ts';
@@ -25,8 +24,6 @@ export interface DesktopApps {
   firmware: FirmwareApp;
   /** What is shown around the workbench: the dock, the inspector, the sidebar. */
   layout: LayoutOwner;
-  /** The shell says whether the dock is on screen (a workspace page): the Log marks errors seen only then. */
-  setDockVisible(visible: boolean): void;
   log: LogReader;
   logWriter: LogWriter;
   emulatorActions: ReturnType<typeof createEmulatorActions>;
@@ -44,8 +41,7 @@ export function createDesktopApps(
   },
 ): DesktopApps {
   const layout = createLayout(storage, { wide: window.innerWidth >= WIDE_PX });
-  const [dockVisible, setDockVisible] = createSignal(false);
-  const tools = createLog(storage, createLogView(layout, dockVisible));
+  const tools = createLog(storage, createLogView(layout));
   const emulatorActions = createEmulatorActions();
   let app!: TransferApp;
   const getApp = () => app;
@@ -74,7 +70,6 @@ export function createDesktopApps(
   return {
     ...tools,
     layout,
-    setDockVisible,
     emulatorActions,
     app,
     firmware: createFirmwareApp(createDesktopFirmwareEnv(host, getApp, tools.logWriter, emulatorActions, edition), app),
