@@ -1,6 +1,6 @@
 /* Host driver for the lifecycle of digikit/mantra: the module's own C (mantra_module.c, mantra.c, lanes.c, the generators) over fake imports of the SDK. It checks what the module does
  * with the sequencer service and the settings, with no firmware: a lane in the settings makes the module claim its track, the pass event makes it publish the next pass's mask (the
- * generator's, for those settings), a lane taken away releases the track. The fake UI timer never fires: the module must not depend on it (a headless device runs no page). The fake
+ * generator's, for those settings), a lane taken away releases the track. A UI timer callback runs as the UI module, not as mantra, so the fake service refuses the calls made from one (DK_E_CONTEXT, as the firmware does): the claim must come from the module's own tick. The fake
  * service has the contract of sdk/decl/imports/sequencer.toml: a claim is refused for a track the device lacks or another owner holds, a mask only for an owned track. Aborts on the first failure. */
 #undef NDEBUG
 #include <assert.h>
@@ -30,7 +30,10 @@ static uint32_t mask_calls;
 static uint32_t mask_track;
 static uint32_t mask_pass;
 static uint8_t mask_seen[GENERATOR_MASK_BYTES];
-static uint32_t ui_ticks_set;
+static dk_ui_tick_fn *timer_fn;
+static void *timer_arg;
+/* Whose code runs: 1 while the module's own code runs (init, its tick, its pass callback), 0 in a UI timer callback, which the runtime runs as the UI module. */
+static int as_module;
 static int owner_other;
 
 int32_t dk_ui_open(dk_module_ctx *ctx, dk_ui **out)
@@ -42,10 +45,9 @@ int32_t dk_ui_open(dk_module_ctx *ctx, dk_ui **out)
 int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms)
 {
     (void)ui;
-    (void)fn;
-    (void)arg;
     (void)period_ms;
-    ++ui_ticks_set; /* recorded, never run */
+    timer_fn = fn;
+    timer_arg = arg;
     return 0;
 }
 int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out);
@@ -92,6 +94,8 @@ int32_t dk_sequencer_on_pass(dk_sequencer *seq, dk_sequencer_pass_fn *fn, void *
 int32_t dk_sequencer_shape_claim(dk_sequencer *seq, uint32_t tracks)
 {
     (void)seq;
+    if (!as_module)
+        return DK_E_CONTEXT; /* the module that runs now is not the one `seq` belongs to */
     if (tracks & ~((1u << TRACKS) - 1u))
         return DK_E_RANGE;
     if (owner_other)
@@ -103,6 +107,8 @@ int32_t dk_sequencer_shape_claim(dk_sequencer *seq, uint32_t tracks)
 int32_t dk_sequencer_shape_release(dk_sequencer *seq, uint32_t track)
 {
     (void)seq;
+    if (!as_module)
+        return DK_E_CONTEXT;
     owned &= ~(1u << track);
     ++releases;
     return 0;
@@ -111,6 +117,8 @@ int32_t dk_sequencer_shape_mask(dk_sequencer *seq, uint32_t track, uint32_t pass
                                 const uint8_t *mask)
 {
     (void)seq;
+    if (!as_module)
+        return DK_E_CONTEXT;
     if (!(owned >> track & 1u))
         return DK_E_CLAIMED;
     ++mask_calls;
@@ -142,7 +150,9 @@ static void reset(void)
 {
     memset(&settings, 0, sizeof settings);
     settings.steps = 16;
-    owned = claims = releases = mask_calls = ui_ticks_set = 0;
+    owned = claims = releases = mask_calls = 0;
+    timer_fn = 0;
+    as_module = 1;
     owner_other = 0;
     pass_fn = 0;
 }
@@ -150,16 +160,23 @@ static void reset(void)
 static void load(void)
 {
     assert(dk_module.init);
+    as_module = 1;
     assert(dk_module.init((dk_module_ctx *)1) == DK_OK);
     assert(pass_fn && "the module hears the passes of its tracks");
 }
 
-/* The UI task runs the module's tick once each pass (<dk/core/module.h>). */
+/* The UI task runs the module's tick once each pass (<dk/core/module.h>) and the timers of dk_ui_tick, which run as the UI module. */
 static void ui_passes(uint32_t n)
 {
-    for (uint32_t i = 0; i < n; ++i)
+    for (uint32_t i = 0; i < n; ++i) {
+        if (timer_fn) {
+            as_module = 0;
+            timer_fn(timer_arg);
+            as_module = 1;
+        }
         if (dk_module.tick)
             dk_module.tick((dk_module_ctx *)1);
+    }
 }
 
 static void lane_one(uint32_t track, uint32_t generator, uint32_t density)

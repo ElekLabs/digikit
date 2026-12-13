@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
 
-/** The module's own C over fake SDK imports (the fake UI timer never fires): a lane in the settings makes mantra own its track, the pass event publishes the generator's mask, a lane taken away releases the track. */
+/** The module's own C over fake SDK imports (a UI timer callback runs as the UI module, which the service refuses): a lane in the settings makes mantra own its track, the pass event publishes the generator's mask, a lane taken away releases the track. */
 test('mantra owns the tracks its lanes name from its own lifecycle, and publishes the generator mask in each pass', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mantra-'));
   try {

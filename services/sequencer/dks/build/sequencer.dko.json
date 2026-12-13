@@ -2811,6 +2811,13 @@
   },
   {
    "addend": 0,
+   "offset": 104,
+   "section": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer10step_masksNtB2_5Table7publish",
+   "symbol": ".sec..text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer11pass_numberNtB2_10PassNumber6behind",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 92,
    "section": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer12track_ownersNtB2_5Table5claim",
    "symbol": ".sec..text._RNvXs1_NtNtNtCs6uNbiqmv1Ak_4core3ops8function5implsQNCNvMNtCsp2aURoE52V_18dkrt_svc_sequencer12track_ownersNtBT_5Table5claim0INtB7_5FnMutTRjEE8call_mutBV_",
@@ -4206,13 +4213,6 @@
   },
   {
    "align": 2,
-   "hex": "4fefffe8202f0020720fb2806550222f002402810fffffff2f410002206f00282f5800062f58000a2f58000e2f50001272164c010800204041e8016070011f400016d1ef001c20ef000220ef000620ef000a20ef000e20ef001230af00164fef00184e75",
-   "kind": "text",
-   "name": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer10step_masksNtB2_5Table7publish",
-   "size": 100
-  },
-  {
-   "align": 2,
    "hex": "598f2f0b2f0a244842a72f2f001447f9000000004e932f400010487800032f2f001c4e9324af001871802540000442aa00084fef0010200a245f265f588f4e75",
    "kind": "text",
    "name": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer10trig_buildNtB2_9TrigBuild10from_frame",
@@ -4238,6 +4238,13 @@
    "kind": "text",
    "name": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer10step_masksNtB2_5Table6admits",
    "size": 242
+  },
+  {
+   "align": 2,
+   "hex": "4fefffc42f0e202f0048720fb280650000bc222f004c02810fffffff2f41000672164c0018002f41000a204141e801602c6f0044ddc8204e2f5800142f5800182f58001c2f5800202f5800243f500028102e00141f40000f67402f5600102f2f00062f2f00144eb900000000508f4a006728122f000f1f410028206f0044d1ef000a20ef001020ef001820ef001c20ef002020ef002430af0028206f00502f58002e2f5800322f5800362f50003a70011f40003e2cef00062cef002e2cef00322cef00362cef003a3caf003e2c5f4fef003c4e75",
+   "kind": "text",
+   "name": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer10step_masksNtB2_5Table7publish",
+   "size": 212
   },
   {
    "align": 2,
@@ -4667,7 +4674,7 @@
    "size": 28
   }
  ],
- "source_sha256": "be6c743c59641f106d29467bddc2e03c49491628b8d8025f2ece21efcde81c43",
+ "source_sha256": "9abb6be98c0a11ffad4ec0e5143f5e6ce7018457bed40932f65d8b1a2aee46cf",
  "symbols": [
   {
    "global": false,
@@ -6010,8 +6017,8 @@
  ],
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_sequencer_on_pass dk_sequencer_open dk_sequencer_shape_claim dk_sequencer_shape_mask dk_sequencer_shape_release dk_sequencer_skip_tracks dk_sequencer_track_owner dk_svc_abi isr_build_trig_call",
-  "instructions_redecoded": "4757",
-  "isa_check": "ee61b61580f6b2ffb0472883a266d5539aad9bd429fe99743878ef545cc059df",
+  "instructions_redecoded": "4788",
+  "isa_check": "741ba1c53c5a80060d8e378bf11e5b232c0491f9fbda8f98c571860caf3cb70c",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

@@ -94,3 +94,14 @@ fn passes_compare_in_28_bits_across_the_wrap_at_2_pow_28() {
     );
     assert_eq!(t.late[0], 1);
 }
+
+#[test]
+fn a_mask_published_for_the_pass_after_comes_in_force_when_the_first_one_was_not_taken_yet() {
+    let mut t = Table::new();
+    // the module hears pass 3 begin and publishes the mask of pass 4; pass 4 is heard before the interrupt built a trig of it, so the mask of pass 5 follows at once
+    t.publish(0, 4, mask(&[0]));
+    t.publish(0, 5, mask(&[8]));
+    assert_eq!(played(&mut t, 0, 4), [0], "pass 4 plays the mask tagged 4");
+    assert_eq!(played(&mut t, 0, 5), [8], "pass 5 plays the mask tagged 5");
+    assert_eq!(t.late[0], 0, "neither was late");
+}

@@ -13,8 +13,8 @@
 #include "module_ids.h"
 #include "workbench_descriptor.h"
 
-/* The lanes' settings can change at any time (the Workbench, a project), and the claim of a track is a call of the UI task, not of init: the module follows the lanes in its own tick, which the
- * runtime calls once each UI pass for every loaded module, whether or not a page is open. */
+/* The lanes' settings can change at any time (the Workbench, a project), so the module follows them in its own `tick`, which the runtime calls in each UI pass as this module. A `dk_ui_tick`
+ * timer would not do: its callback runs as the UI module, and the sequencer service refuses a claim from it (DK_E_CONTEXT). */
 static void tick(dk_module_ctx *ctx)
 {
     (void)ctx;

@@ -46,10 +46,19 @@ impl Table {
     }
 
     fn publish(&mut self, track: usize, pass: u32, bits: [u8; MASK_BYTES]) {
+        let pass = PassNumber::of(pass);
+        if track < TRACKS {
+            // A module publishes the mask of pass N + 1 as soon as it hears pass N begin, which can be before the interrupt has built the first trig of N (and so before `admits` took
+            // the mask tagged N out of `pending`). A pending mask of an earlier pass is that mask of N: it comes in force now, so the new one does not replace it.
+            let waiting = self.pending[track];
+            if waiting.held && PassNumber::behind(waiting.pass, pass) {
+                self.in_force[track] = waiting;
+            }
+        }
         if let Some(slot) = self.pending.get_mut(track) {
             *slot = Mask {
                 held: true,
-                pass: PassNumber::of(pass),
+                pass,
                 bits,
             };
         }
