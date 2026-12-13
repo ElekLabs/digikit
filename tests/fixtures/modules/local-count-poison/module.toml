@@ -1,0 +1,36 @@
+[module]
+id = "test/local-count-poison"
+version = "0.1.0"
+name = "Local count poison client"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Fixture: a module with the one record of the kind `local_count_item` whose key makes the test service local-count panic on purpose (the device test of a service panic)"
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# The records the module emits: their keys derive from the module id and these ids (`DK_KEY_A` in build/gen/module_ids.h). Each record claims one unit of `local-count.counts`
+# (`claims` of the kind in the service's manifest), so the module claims one.
+[[record]]
+kind = "local_count_item"
+id = "a"
+
+# The record block `init` commits: the register section header (16 bytes) and one record (12 bytes).
+[uses.dt2]
+"core.arena" = 28
+
+[uses.dn2]
+"core.arena" = 28
+
+# C, built by `patchkit build`; the runtime loads it from the card store.
+[[object]]
+path = "build/local-count-poison.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
