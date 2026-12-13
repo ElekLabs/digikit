@@ -407,6 +407,15 @@ def toolchain_rustc() -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
+def rustc_version() -> str:
+    """`rustc -vV` of the pinned toolchain: part of the build keys."""
+    done = subprocess.run(
+        ["rustup", "run", TOOLCHAIN, "rustc", "-vV"],
+        check=True, capture_output=True, text=True,
+    )  # fmt: skip
+    return done.stdout
+
+
 def rust_env(environ: Environ | None = None) -> dict[str, str]:
     """A copy of the environment with RUSTC/RUSTDOC pinned to the toolchain."""
     environ = os.environ if environ is None else environ

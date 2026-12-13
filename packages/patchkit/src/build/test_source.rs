@@ -1,6 +1,6 @@
 //! What counts as a Rust unit-test source: a `#[cfg(test)]` module that a release build does not compile. It is no part of the
 //! object, so the source hash leaves it out. The rule is data, `config/test-source-patterns.json`, which `tools/nx/test-source.mjs` and
-//! `tools/devtools/emud_key.py` read too; `tools/nx/test-source.mjs` owns the cfg(test) guard and the Nx globs.
+//! `tools/nx/emud-key.mjs` read too; `tools/nx/test-source.mjs` owns the cfg(test) guard and the Nx globs.
 
 use serde::Deserialize;
 use std::sync::OnceLock;
