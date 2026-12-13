@@ -17,7 +17,7 @@ use file::builder::{
     dk_machine_param_set_row,
 };
 use file::fw::{
-    click_tick, dk_machine_param_get, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
+    click_tick, dk_machine_param_get, row_turn, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
     param_get, param_set,
 };
 pub use file::{builder, fw, glyph, native, DK_SVC_OWNER};
@@ -495,4 +495,34 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
             "no callback runs (action cleared: {clear_action})"
         );
     }
+}
+
+/// A turn of the encoder under a module's parameter row steps the value by the row's range and stores it through the stock setter; a page with no module row loaded leaves the turn to the stock page.
+#[test]
+fn a_turn_of_a_module_row_is_stepped_by_the_service() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    // the stub image has no registry: the first parameter code is u32::MAX, so the code of encoder 2 (the fake answers the encoder as the code) is row 3
+    own_rows(1);
+    DK_SVC_OWNER.with(|m| m.set_range_for_test(3, 0, 15 << 8)).unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let ev = |enc: u32, delta: i32| [0u32, 0, 0, enc + 1, delta as u32, 0];
+    let fw = ReentrantFw::new();
+    let turn = ev(2, 1);
+    // SAFETY: the view and the event are zeroed words of the size the hook reads
+    let consumed = unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) };
+    assert!(consumed, "one detent on a module row is the service's");
+    assert_eq!(
+        fw.stored.get(),
+        Some((0x77, 2, 0x0f00, 5)),
+        "the page's value (18) plus one unit is above the range 0 to 15: the range clamps it; stored for the page's track"
+    );
+    assert_eq!(fw.refused.get(), 0, "the page never found the owner busy");
+    // with no module row loaded the stock page edits
+    own_rows(0);
+    fw.stored.set(None);
+    let other = ev(2, 1);
+    assert!(!unsafe { row_turn(|_| fw.clone(), v, other.as_ptr() as *const u8) });
+    assert_eq!(fw.stored.get(), None);
 }

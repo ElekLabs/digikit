@@ -168,18 +168,76 @@ pub unsafe fn click_tick(run: impl FnOnce(Click)) {
     );
 }
 
-/// The hook entry of the machine page's turn: the turn ends the click flow (the owner), then the native handler of the page runs outside the owner: nonzero when a native page
-/// consumed the turn. Without an owner nothing is consumed.
+/// The hook entry of the machine page's turn: the turn ends the click flow (the owner), then the native handler of the page runs outside the owner, and a turn that no native page
+/// consumed on a module's parameter row is stepped by the service (`row_turn`). Nonzero when one of them consumed the turn. Without an owner nothing is consumed.
 #[no_mangle]
 pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
     match crate::DK_SVC_OWNER.with(|m| m.clicks().page_turn_input(view, ev)) {
-        // the peer-audio file has no native pages (the click is its only page hook): it never consumes a turn. `mf_ret_turn` is then only an import that the hook ABI requires.
-        #[cfg(feature = "peer-audio")]
-        Some(()) => 0,
-        #[cfg(not(feature = "peer-audio"))]
-        Some(()) => crate::native::turn(view, ev),
+        Some(()) => {
+            // the peer-audio file has no native pages (the click is its only page hook)
+            #[cfg(not(feature = "peer-audio"))]
+            if crate::native::turn(view, ev) != 0 {
+                return 1;
+            }
+            row_turn(DkFw::new, view, ev) as u32
+        }
         None => 0,
     }
+}
+
+/// The turn of a module's parameter row: the service steps the value by the range the module declared (`dkrt_svc_machines::steps`, the rule on every device) and stores it through
+/// the stock setter, so the stock encoder logic (which on a peer-audio device needs several counts per step) never edits a row of ours. The stock path keeps every other row, and a
+/// turn with a mode key held (the p-lock the stock page records). The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
+/// `true` when the turn was consumed.
+pub unsafe fn row_turn<F: Fw>(
+    make: impl Fn(&Outside) -> F,
+    view: *const u8,
+    ev: *const u8,
+) -> bool {
+    let enc = word(ev as usize, 0xc).wrapping_sub(1) as u32;
+    let counts = word(ev as usize, 0x10) as u32 as i32;
+    if enc >= 8 {
+        return false;
+    }
+    let code = crate::DK_SVC_OWNER.step(
+        (),
+        |m, ()| m.has_rows(&ImportCore),
+        |has, out| {
+            let fw = make(out);
+            if !has || fw.mode_key_held() {
+                return None;
+            }
+            u32::try_from(fw.param_code(view as usize, enc)).ok()
+        },
+    );
+    let Some(Some(code)) = code else {
+        return false;
+    };
+    crate::DK_SVC_OWNER
+        .step(
+            code,
+            |m, code| m.row_range(&ImportCore, code),
+            |range, out| {
+                let Some((min, max)) = range else {
+                    return false;
+                };
+                let fw = make(out);
+                let track = fw.view_track(Slots::track_ref(view));
+                let obj = fw.object(view as usize, code, track);
+                if obj == 0 {
+                    return false;
+                }
+                let raw = dkrt_svc_machines::steps::stepped(
+                    fw.page_value(view as usize, code),
+                    counts,
+                    min,
+                    max,
+                );
+                fw.store(obj, code, raw, track);
+                true
+            },
+        )
+        .unwrap_or(false)
 }
 
 /// The machine list getter (`cf.machine.hook.list.getter`, `mf_list_getter`): the firmware's getter returns a `std::vector<int>` through the pointer it was given (the hidden result of

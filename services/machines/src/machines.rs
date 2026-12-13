@@ -9,6 +9,7 @@ use crate::carry::Carry;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
 use crate::slots::Slots;
+use crate::steps::Steps;
 use crate::{assign, dsp, info, registry, selection_view, unload};
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
@@ -41,6 +42,8 @@ pub struct Machines {
     clicks: Slots,
     /// The glyph each parameter code draws in its cell (`dkrt-svc-bitmap::glyph`): the knob method of the Sound class reads it.
     glyphs: Glyphs,
+    /// The declared range of each parameter row: the turn of a module's row steps by it (`steps`).
+    steps: Steps,
     parking: Parking,
     applied: Applied,
     /// The sticky map the copy before a reload handed over, until the first plan of numbers takes it.
@@ -62,6 +65,7 @@ impl Machines {
             builder: Builder::new(),
             clicks: Slots::new(),
             glyphs: Glyphs::new(),
+            steps: Steps::new(),
             parking: Parking::new(),
             applied: Applied::new(),
             carry: Carry::new(),
@@ -163,6 +167,40 @@ impl Machines {
     /// The glyph of each parameter code: the knob method of the Sound class reads it, `apply` writes it.
     pub fn glyphs(&mut self) -> &mut Glyphs {
         &mut self.glyphs
+    }
+
+    /// The declared range of parameter row `k`: the host test of the service file has no loaded module whose records `apply` reads.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_range_for_test(&mut self, k: usize, min: i32, max: i32) {
+        self.steps.set(k, min, max);
+    }
+
+    /// Whether any loaded module owns a parameter row: the turn of the machine page asks the firmware only then.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn has_rows<C: CoreApi>(&self, core: &C) -> bool {
+        self.reg
+            .params
+            .consumers::<_, { crate::registry::MAX_PARAM }>(core)
+            .iter()
+            .any(|o| *o != 0)
+    }
+
+    /// The range of the module parameter row with code `code`, or `None` when no loaded module owns that row: the turn of the machine page steps such a row itself.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn row_range<C: CoreApi>(&self, core: &C, code: u32) -> Option<(i32, i32)> {
+        let k = code.wrapping_sub(crate::records::param_first(core)) as usize;
+        let owners = self
+            .reg
+            .params
+            .consumers::<_, { crate::registry::MAX_PARAM }>(core);
+        if *owners.get(k)? == 0 {
+            return None;
+        }
+        self.steps.range(k)
     }
 
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
@@ -326,6 +364,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 &mut self.parking,
                 &mut self.clicks,
                 &mut self.glyphs,
+                &mut self.steps,
             )
         })
     }
