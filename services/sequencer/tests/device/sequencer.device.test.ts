@@ -1,4 +1,4 @@
-import { word } from '@digi/test-support';
+import { hasDsp, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress, portHasAnchor } from '@digi/regression/runtime/device-data.ts';
@@ -11,7 +11,7 @@ import { servicePath } from '@digi/regression/runtime/service-files.ts';
 import { playBars } from '@digi/regression/runtime/sequencer-song.ts';
 
 /**
- * The `sequencer` service on the device, on the devices whose port declares the builder's relay site (`devicesOf(portHasAnchor ...)`; the record leaves `devices` to the `ports` of the service module, which `patchkit port check` holds to the same
+ * The `sequencer` service on a device with a relay site and no SHARC DSP (the peer-audio device). The devices with a SHARC run the same real tail in `sequencer-audio.device.test.ts` (it loads the fixture, plays three bars three times and ends on `expectNoFault`; a track is silent only if the relay site is installed and its row is set), and the install, the row and the reload that reuses the entry are host cases of the installer (`relay_tests.rs`: a claim writes the entry, patches the site to `jmp.l` into the pool and sets the row; a reinstall after a stop reuses the entry). The devices whose port declares the builder's relay site (`devicesOf(portHasAnchor ...)`; the record leaves `devices` to the `ports` of the service module, which `patchkit port check` holds to the same
  * declaration) (docs/plans/site-relay.md, finding 194). The service loads because a selected module needs it:
  * the fixture `test/sequencer-skip` opens the service and calls `dk_sequencer_skip_tracks` in `init`. The service binds the relay hook `cf.sequencer.hook.isr_build_trig_call`, the call of the audio-track trig
  * builder in the per-tick interrupt handler. Only what the firmware shows is asserted: the relay installs the site (the stock `jsr` of the builder and the `bra.b` after it become a `jmp.l` to a pool entry), the
@@ -28,7 +28,7 @@ const DESC_ROW = 32; // the offset of the row word in a pool entry (the descript
 const BARS = 2;
 const DRAINED = { drained: true } as const;
 
-cardRigs('sequencer: the trig builder relay', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE)), dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
+cardRigs('sequencer: the trig builder relay', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && !hasDsp(d)), dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   test('the relay site is installed, the transport plays with no fault, its row is set while the service runs, and a reload stopped reuses the entry', async () => {
     const rt = await h.load('sequencer', { modules: [FIXTURE], selection: [moduleStorePath(h.device, FIXTURE)] });
     const loaded = await bootInfo(rt.session, h.plan);
