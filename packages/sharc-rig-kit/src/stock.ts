@@ -19,13 +19,16 @@ export const DN2_112: StockImage = {
   sha256: '336e340aa0cdcd34e314cfa44849f709a3134f6bd4cd57dfc7e15702c83115e2',
 };
 
-export const stockPath = (image: StockImage): string => path.join(ROOT, 'out/sections', image.id, 'section_7_BLOB.bin');
+/** The image's place relative to the checkout: a describe title must not carry the checkout path (test ids are compared across worktrees). */
+export const stockRelPath = (image: StockImage): string => path.join('out/sections', image.id, 'section_7_BLOB.bin');
+
+export const stockPath = (image: StockImage): string => path.join(ROOT, stockRelPath(image));
 
 export const stockAvailable = (image: StockImage): boolean => existsSync(stockPath(image));
 
 /** Why a test that needs the image is skipped (a describe title). */
 export const stockSkipReason = (image: StockImage): string =>
-  `requires the original ${image.id} section 7 (${stockPath(image)})`;
+  `requires the original ${image.id} section 7 (${stockRelPath(image)})`;
 
 const loaded = new Map<string, string>();
 

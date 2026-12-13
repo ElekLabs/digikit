@@ -46,14 +46,19 @@ unsafe extern "C" fn sink(e: *const crate::dlog::Ev) {
         return;
     }
     // the time is the host's block counter and the sequence number the ring's: neither belongs to the runtime's behaviour
+    // the first argument of the boot's start is the runtime version: a version bump changes no behaviour, so it is masked (the other arguments are kept)
+    let mut args = std::format!("{:x?}", e.a);
+    if e.kind == dkrt_sdk::logk::BOOT_START {
+        let rest = args.split_once(',').expect("five arguments").1.to_owned();
+        args = std::format!("[*,{rest}");
+    }
     EVENTS
         .lock()
         .unwrap_or_else(|x| x.into_inner())
         .push(std::format!(
-            "kind {} flags {:#06x} args {:x?}",
+            "kind {} flags {:#06x} args {args}",
             e.kind,
-            e.flags,
-            e.a
+            e.flags
         ));
 }
 
