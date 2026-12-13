@@ -83,8 +83,8 @@ describe('the device runs a selection runs and skips', () => {
     ]);
   });
 
-  it('adds the basic device check device runs with the hub that asked for them and drops device runs cut by --limit', () => {
-    const basicWhy = [{ rule: 'basic-check', file: 'hub.ts', detail: 'hub' }];
+  it('adds the basic device check device runs with the change that asked for them and drops device runs cut by --limit', () => {
+    const basicWhy = [{ rule: 'basic-check', file: 'a.ts', detail: 'affected' }];
     const got = deviceRunsOf({
       ...base,
       tests: [test],

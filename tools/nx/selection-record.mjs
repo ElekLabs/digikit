@@ -10,7 +10,7 @@ export const FILE = 'selection.json';
 // The rules a device run can be selected by, strongest first: a device run chosen by several keeps the first as its `rule`. `named` is a project the
 // caller named, `devices` a changed device file, `ports` a firmware declaration or port file, `area` a runtime area, `owner` the project
 // owning a changed file, `record` an edit of the test's own file, sources or project.json record, `imports` a changed file in the test's
-// import closure, `hub` a hub file, `basic-check` the basic device check, `conformance` an owned module's conformance task, `rotation` the rotating
+// import closure, `basic-check` the basic device check, `conformance` an owned module's conformance task, `rotation` the rotating
 // slice of other-device runs, `rotating` the rotating extra runs of the full tier, `affected` and `all`: the full tier (Nx affected, every target).
 export const RULES = [
   'named',
@@ -20,7 +20,6 @@ export const RULES = [
   'owner',
   'record',
   'imports',
-  'hub',
   'basic-check',
   'conformance',
   'rotation',
