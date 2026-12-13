@@ -52,7 +52,7 @@
       {
         "default": 0,
         "id": "oscillator",
-        "max": 18176,
+        "max": 14336,
         "min": 0,
         "name": "Oscillator",
         "short": "OSC",

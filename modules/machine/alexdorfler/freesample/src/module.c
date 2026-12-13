@@ -37,6 +37,21 @@ static void number(const dk_page_canvas_v1 *c, int x, int y, int v)
     c->text(x, y, text);
 }
 
+/* A stock slot id (bank << 7 | index, finding 109) as the sample list shows it: bank letter and three digits ("A001", "B001"); "--" for none. */
+static void slot_text(const dk_page_canvas_v1 *c, int x, int y, int32_t slot)
+{
+    char text[5] = "--";
+    unsigned id = slot < 0 ? 0u : (unsigned)slot & 0x3ffu, index = id & 0x7fu;
+    if (index != 0) {
+        text[0] = (char)('A' + (id >> 7));
+        text[1] = (char)('0' + index / 100);
+        text[2] = (char)('0' + index / 10 % 10);
+        text[3] = (char)('0' + index % 10);
+        text[4] = 0;
+    }
+    c->text(x, y, text);
+}
+
 /* Page 2: the track's sample slot (knob D of the SRC page, read from the live kit; "--" before a kit is loaded), PITCH as the original shows
    it (-63 .. +63), the START POINT as a mark on a bar over the whole sample (REVERSE plays from the end down to it), and STRT, REV, GLID. */
 static void sample_draw(void *arg, const dk_page_frame *f)
@@ -50,10 +65,7 @@ static void sample_draw(void *arg, const dk_page_frame *f)
     if (dk_debug_read_parameter(1, f->track, FSMP_WORD_SAMPLE_SLOT, &slot) != 0)
         slot = -1;
     c->text(2, 6, "SLOT");
-    if (slot < 0)
-        c->text(4, 14, "--");
-    else
-        number(c, 4, 14, (int)(slot & 0x3ff));
+    slot_text(c, 4, 14, slot);
     c->text(52, 6, "PTCH");
     number(c, 54, 14, (int)unit(f->word_values[FSMP_P_PITCH]) - 64);
     start = unit(f->word_values[FSMP_P_START]);

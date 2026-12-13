@@ -2129,3 +2129,28 @@ blocks = 32
 kind = "peak"
 blocks = [4, 32]
 max = 0.0001
+
+[[case]]
+name = "SAMPLE: note 60 loops the track's sample at its own speed"
+devices = ["dt2"]
+pool_ctl = "_dv_strk_ctl"
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+[[case.step]]
+note = 60
+vel = 127
+params = { oscillator = 14336, pitch = 16384, edit = 0, glide = 0 }
+blocks = 120
+[[case.check]]
+kind = "pitch-hz"
+expect = 300
+cents = 5.0
+[[case.check]]
+kind = "peak"
+blocks = [100, 120]
+min = 0.1

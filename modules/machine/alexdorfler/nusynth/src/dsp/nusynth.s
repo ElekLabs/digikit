@@ -39,10 +39,25 @@
 #define FS_PCM_CURSOR 176
 #define FS_PCM_BUF 328
 
+// I2 = the record and I1 = the control set of pool index R0 (normal-word addresses); ready 3 instructions later. Clobbers R1, R2.
+#define FS_POOL_PTRS \
+    R1 = _dv_strk_rec; \
+    R1 = LSHIFT R1 BY -2; \
+    R2 = LSHIFT R0 BY 3; \
+    R1 = R1 + R2; \
+    I2 = R1; \
+    R1 = _dv_strk_ctl; \
+    R1 = LSHIFT R1 BY -2; \
+    R2 = LSHIFT R0 BY 2; \
+    R1 = R1 + R2; \
+    I1 = R1
+
 .SECTION/PM seg_pmco;
 .GLOBAL _nusynth_render;
 .GLOBAL _nusynth_note_on;
 .EXTERN _dv_exp2;
+.EXTERN _dv_strk_rec;
+.EXTERN _dv_strk_ctl;
 
 _nusynth_render:
     I3 = R4;                              // the state
@@ -74,7 +89,7 @@ _nusynth_render:
     // ---- OSC and EDIT, translated to the engine's TYPE, WAVE, EDIT1 and EDIT2 through the table _fs_xlt (six words a row) ----
     R0 = DM(0, I1);
     R0 = LSHIFT R0 BY -8;
-    R1 = 55;
+    R1 = 56;
     R0 = MIN(R0, R1);
     R1 = R0 + R0;
     R1 = R1 + R0;
@@ -747,6 +762,39 @@ _fs_pcmread:
     R1 = 2;
     R0 = R0 OR R1;
     DM(49, I3) = R0;                      // the loop option, set again for every block
+    R0 = DM(54, I3);
+    FS_POOL_PTRS;
+    NOP;
+    NOP;
+    NOP;
+    DK_SAMPLE_BANK_LOCK(R13);
+    DK_SAMPLE_POOL_CHECK_ADMISSION(I2, I1, R0, R1, _fs_pcm_denied, _fs_pcm_fault);
+    DK_SAMPLE_POOL_CHECK_EPOCH(I2, I3, 50, R0, R1, _fs_pcm_denied);
+    DK_SAMPLE_POOL_ACQUIRE(I1, R0);
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    R4 = DM(51, I3);                      // the plane (a stereo entry plays its left plane)
+    R0 = I3;
+    R1 = FS_PCM_BUF;
+    R8 = R0 + R1;
+    R1 = FS_PCM_CURSOR;
+    R12 = R0 + R1;
+    MODIFY(I7, -1) (NW);                  // one word for DK_CALL's second store
+    DK_CALL(_dk_sample_pcm16_linear, _fs_pcm_after);
+    MODIFY(I7, 1) (NW);
+    DK_SAMPLE_BANK_LOCK(R13);
+    DK_SAMPLE_POOL_RELEASE(I1, R0, _fs_pcm_rfault, _fs_pcm_released);
+_fs_pcm_rfault:
+    DK_SAMPLE_POOL_FAIL_CLOSED(I2, I1, R0);
+    DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
+_fs_pcm_released:
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    JUMP _fs_pcm_ptr;
+_fs_pcm_fault:
+    DK_SAMPLE_POOL_FAIL_CLOSED(I2, I1, R0);
+    DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
+_fs_pcm_denied:
+    DK_SAMPLE_BANK_UNLOCK(R13);
+
 _fs_pcm_silent:
     R0 = I3;
     R1 = FS_PCM_BUF;
@@ -1624,11 +1672,96 @@ _nusynth_note_on:
     DM(5, I3) = R0;
     R0 = 0x3f800000;
     DM(21, I3) = R0;
+    // the pool entry of PCM+COMB and PCM+WS: WAVE 0 .. 15, the nearest published one at or below it, else above. Done for
+    // every type, so a TYPE turned to a PCM type during the note plays at once. Token 0 (cleared) is no entry.
+    R5 = DM(DK_IN_W_TRACK, I2);           // the track's own entry of the stock-slot table, nothing else
+    R1 = 15;
+    R5 = MIN(R5, R1);
+    R1 = 0;
+    R5 = MAX(R5, R1);
+    R6 = PASS R5;
+    JUMP _fs_n_picked;
+    R6 = PASS R5;
+_fs_n_below:
+    R0 = PASS R6;
+    FS_POOL_PTRS;
+    NOP;
+    NOP;
+    NOP;
+    R0 = DM(DK_SAMPLE_POOL_W_READY, I2);
+    R0 = PASS R0;
+    IF NE JUMP _fs_n_picked;
+    R6 = R6 - 1;
+    IF GE JUMP _fs_n_below;
+    R6 = R5 + 1;
+_fs_n_above:
+    R1 = 16;
+    COMP(R6, R1);
+    IF GE JUMP _fs_n_return;
+    R0 = PASS R6;
+    FS_POOL_PTRS;
+    NOP;
+    NOP;
+    NOP;
+    R0 = DM(DK_SAMPLE_POOL_W_READY, I2);
+    R0 = PASS R0;
+    IF NE JUMP _fs_n_picked;
+    R6 = R6 + 1;
+    JUMP _fs_n_above;
+_fs_n_picked:
+    R0 = PASS R6;
+    DM(54, I3) = R0;
+    FS_POOL_PTRS;
+    NOP;
+    NOP;
+    NOP;
+    DK_SAMPLE_BANK_LOCK(R13);
+    DK_SAMPLE_POOL_CHECK_ADMISSION(I2, I1, R0, R1, _fs_n_denied, _fs_n_fault);
+    DK_SAMPLE_POOL_LATCH_EPOCH(I2, I3, 50, R0, R1, _fs_n_denied);
+    DK_SAMPLE_POOL_ACQUIRE(I1, R0);
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    R0 = DM(DK_SAMPLE_POOL_W_FRAMES, I2);
+    R1 = DM(DK_SAMPLE_POOL_W_RATE, I2);
+    R3 = DM(DK_SAMPLE_POOL_W_FMT, I2);
+    R9 = DM(DK_SAMPLE_POOL_W_BASE_L, I2);
+    DM(52, I3) = R0;
+    DM(53, I3) = R1;
+    DM(51, I3) = R9;
+    DM(45, I3) = R0;                      // the cursor: [0, frames), index 0, fraction 0, done 0 (cleared)
+
+    R4 = 0;
+    R2 = 2;
+    COMP(R0, R2);
+    IF LT JUMP _fs_n_bad;                 // under two frames: no loop
+    R2 = 1;                               // DK_SAMPLE_POOL_FMT_PCM16
+    COMP(R3, R2);
+    IF EQ JUMP _fs_n_release;
+_fs_n_bad:
+    DM(50, I3) = R4;                      // not playable: no entry
+_fs_n_release:
+    DK_SAMPLE_BANK_LOCK(R13);
+    DK_SAMPLE_POOL_RELEASE(I1, R0, _fs_n_rfault, _fs_n_released);
+_fs_n_rfault:
+    DK_SAMPLE_POOL_FAIL_CLOSED(I2, I1, R0);
+    DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
+_fs_n_released:
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    JUMP _fs_n_return;
+_fs_n_fault:
+    DK_SAMPLE_POOL_FAIL_CLOSED(I2, I1, R0);
+    DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
+_fs_n_denied:
+    DK_SAMPLE_BANK_UNLOCK(R13);
+    R0 = 0;
+    DM(50, I3) = R0;
+
 _fs_n_return:
     R0 = 0;
     JUMP (M13, I13);
 
 .SECTION/DM seg_dmda;
+// The pool table (<dk/sample/pool.h>): the runtime fills the records and moves the control words; the module only reads them.
+
 // OSC -> the engine: type, wave, EDIT1 a + b EDIT, EDIT2 a + b EDIT (one row a type, in OSC order)
 //     0 SAW
 //     1 BOOST-SAW
@@ -1686,7 +1819,8 @@ _fs_n_return:
 //    53 LOFI NOISE
 //    54 RES NOISE
 //    55 AUDIO IN
-.VAR _fs_xlt[336] = 0, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 1, 0, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 0, 1, 0x00000000, 0x3be836d4, 0x42800000, 0x00000000, 0, 2, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 3, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 1, 0, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 6, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 12, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 18, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 0, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 1, 6, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 1, 12, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 1, 18, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 3, 1, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 5, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 9, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 13, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 5, 0, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 1, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 2, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 3, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 0, 2, 0x00000000, 0x3b810204, 0x42800000, 0x00000000, 0, 2, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 1, 0x00000000, 0x3bc18306, 0x42800000, 0x00000000, 12, 0, 0x3e99999a, 0x3bb49c6c, 0x42800000, 0x00000000, 4, 3, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 4, 8, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 4, 13, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 4, 18, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 8, 3, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 0, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 8, 8, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 6, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 8, 13, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 12, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 8, 18, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 18, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 6, 0, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 1, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 2, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x4259b6db, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x4282153b, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x42912492, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x4259b6db, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x4282153b, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42912492, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x429cd302, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42a65e5f, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42ae7035, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42b56db7, 0x00000000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x3efdfbf8, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0xbefdfbf8, 12, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 14, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000;
+//    56 SAMPLE
+.VAR _fs_xlt[342] = 0, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 1, 0, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 0, 1, 0x00000000, 0x3be836d4, 0x42800000, 0x00000000, 0, 2, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 3, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 1, 0, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 6, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 12, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 18, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 0, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 1, 6, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 1, 12, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 1, 18, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 3, 1, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 5, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 9, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 13, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 5, 0, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 1, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 2, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 3, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 0, 2, 0x00000000, 0x3b810204, 0x42800000, 0x00000000, 0, 2, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 1, 0x00000000, 0x3bc18306, 0x42800000, 0x00000000, 12, 0, 0x3e99999a, 0x3bb49c6c, 0x42800000, 0x00000000, 4, 3, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 4, 8, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 4, 13, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 4, 18, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 8, 3, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 0, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 8, 8, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 6, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 8, 13, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 12, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 8, 18, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 18, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 6, 0, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 1, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 2, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x4259b6db, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x4282153b, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x42912492, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x4259b6db, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x4282153b, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42912492, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x429cd302, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42a65e5f, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42ae7035, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42b56db7, 0x00000000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x3efdfbf8, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0xbefdfbf8, 12, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 14, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000;
 
 .VAR _fs_rng = 0x2545f491;                // the noise generator, shared by the voices (xorshift32, never 0)
 // dk_machine_desc: magic, contract, n_params, voices, state_bytes, state_clear_bytes, max_call_depth, stack_bytes.

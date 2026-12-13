@@ -23,6 +23,10 @@ conflicts = []
 [[machine]]
 id = "nusynth"
 
+[conformance]
+fixtures = ["sample-pool"]
+sample_records = "_dv_strk_rec"
+
 [[object]]
 path = "build/nusynth-cf.dko.json"
 sources = ["src/module.c"]
@@ -39,4 +43,4 @@ place = "dsp.l2"
 "machines.param_rows" = 4
 "machines.page_rows" = 0
 "core.arena" = 588
-"machines.voice_cost" = 8789
+"machines.voice_cost" = 8786

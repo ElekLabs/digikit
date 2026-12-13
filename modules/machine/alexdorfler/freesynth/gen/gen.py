@@ -1,7 +1,7 @@
 """Writes the DSP of the three groovebox synth machines from one engine (gen/engine.s.in):
 
   alexdorfler/freesynth  src/dsp/freesynth.s   the engine's own sixteen types, TYPE WAVE EDIT1 EDIT2 GLIDE LEVEL
-  alexdorfler/nusynth    src/dsp/nusynth.s     OSC PITCH EDIT GLIDE: 55 synthesis types, 16 pool entries, audio in
+  alexdorfler/nusynth    src/dsp/nusynth.s     OSC PITCH EDIT GLIDE: 55 synthesis types, audio in, the track's sample slot (looped)
   alexdorfler/nusample   src/dsp/nusample.s    OSC PITCH EDIT GLIDE: 16 analog types, audio in, the track's sample slot (one-shot)
 
 Nusynth and nusample translate OSC and EDIT to the engine's TYPE, WAVE, EDIT1 and EDIT2 through a table (_fs_xlt, six words a row:
@@ -117,7 +117,7 @@ STOCK_SLOT = [row("SAMPLE", "pcm", 0)]
 AUDIO_IN = [row("AUDIO IN", "audioin")]
 
 TABLES = {
-    "nusynth": synth_rows(E2_SYNTH) + AUDIO_IN,  # no pool: the original's PCM waves are factory samples
+    "nusynth": synth_rows(E2_SYNTH) + AUDIO_IN + STOCK_SLOT,  # the original's PCM waves are factory samples: the project's pool plays them
     "nusample": synth_rows(E2S_ANALOG) + [row("AUDIO IN MN", "audioin"), row("AUDIO IN ST", "audioin")] + STOCK_SLOT,
 }
 
@@ -176,7 +176,7 @@ FREESYNTH = {
 
 
 # The modules that play their track's stock-slot entry instead of an own pool (no client slot, no table of their own).
-STOCK = {"nusample"}
+STOCK = {"nusynth", "nusample"}
 
 
 def nu(rows, oneshot, stock=False):

@@ -14,7 +14,7 @@ Page 1 is the stock knob page: A stays the stock TUNE, D the firmware's sample s
 | E | EDIT | 0 .. 127 | OSC EDIT |
 | F | GLID | 0 .. 127 | GLIDE |
 
-OSC 0 .. 54 are the synthesis types, 55 AUDIO IN. AUDIO IN is silent: a machine has no audio input.
+OSC 0 .. 54 are the synthesis types, 55 AUDIO IN, 56 SAMPLE: the sample knob D of the SRC page selects from the project's pool, looped (load one of your PCM waves there). AUDIO IN is silent: a machine has no audio input.
 
 Page 2 (one page down) shows the oscillator's number and name, and PTCH, EDIT and GLID.
 Its knobs B C E F are the same controls.
@@ -98,6 +98,7 @@ digital, as the original is: no drift, no analog saturation, no noise floor.
 | 53 | LOFI NOISE | noise |
 | 54 | RES NOISE | noise |
 | 55 | AUDIO IN | audioin |
+| 56 | SAMPLE | pcm |
 
 ## Build
 

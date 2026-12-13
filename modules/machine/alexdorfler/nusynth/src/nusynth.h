@@ -4,13 +4,14 @@
 #define NUSYNTH_H
 
 /* Words 0 .. 3 sit on knobs B C E F; A stays the stock TUNE, D the firmware's sample slot, H the stock LEV (the part's LEVEL). */
-#define NU_P_OSC 0   /* oscillator 0 .. NU_OSCS - 1: the 55 synthesis types, then AUDIO IN (see the README) */
+#define NU_P_OSC 0   /* oscillator 0 .. NU_OSCS - 1: the synthesis types, AUDIO IN, then SAMPLE (NU_OSC_SAMPLE: the track's sample slot, knob D; see the README) */
 #define NU_P_PITCH 1 /* -63 .. +63 (stored + 64): one semitone a step */
 #define NU_P_EDIT 2  /* 0 .. 127: the type's own control */
 #define NU_P_GLIDE 3 /* 0 .. 127: the time a new note's pitch takes to arrive; 0 is none */
 #define NU_P_COUNT 4
 
-#define NU_OSCS 72
+#define NU_OSCS 57
+#define NU_OSC_SAMPLE 56
 
 #define NU_D_OSC 0
 #define NU_D_PITCH 64
