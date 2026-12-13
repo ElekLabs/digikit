@@ -179,7 +179,8 @@ export const DEVICE_COMMON = [
 // they are made from. A source edit that leaves these bytes alone changes no key.
 export const outputFiles = (globs) => globs.map((glob) => ({ dependentTasksOutputFiles: glob, transitive: true }));
 const SHARED_BUILT = [
-  'dist/bytes/core-objects.sha256',
+  // the committed core objects (content only; their provenance is the `.dko.prov.json` sidecar, which this glob leaves out)
+  '**/build/*.dko.json',
   'dist/modules/*/*.dkm',
   'dist/modules/*/*.dks',
   // the sidecars of a pack (`<leaf>.services.json`, `<leaf>.addrmap.json`): tests read them besides the pack

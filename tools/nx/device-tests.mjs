@@ -11,7 +11,8 @@ import { declaredArtifacts, serviceIds, deviceInputs, forDevice, serviceLeaves }
 
 export const IMAGE_BUILD = { target: 'build-objects', projects: ['tag:acceptance-image'] };
 
-export const DEVICE_BYTES = 'patchkit:device-bytes';
+// every committed core object, built (checked) first: the full key holds them as outputs of these tasks
+export const CORE_OBJECTS = { target: 'build-objects', projects: ['tag:core-objects'] };
 // Writes the hash of the image, plan and address map that `patchkit apply` makes for each acceptance firmware and patch set
 // (tools/nx/device-images.mjs).
 export const DEVICE_IMAGES = 'patchkit:device-images';
@@ -54,7 +55,7 @@ export const deviceTarget = (
   uploadable = false,
   opts = {},
 ) => {
-  const dependsOn = [...SHARED_TASKS, IMAGE_BUILD, DEVICE_BYTES, DEVICE_IMAGES, PACK_VERDICTS, SYSTEM_PACKAGE];
+  const dependsOn = [...SHARED_TASKS, IMAGE_BUILD, CORE_OBJECTS, DEVICE_IMAGES, PACK_VERDICTS, SYSTEM_PACKAGE];
   if (uploadable) dependsOn.push('pack');
   for (const rec of recs) {
     for (const id of rec.modules ?? []) {
@@ -359,7 +360,7 @@ export const conformanceTarget = (
           'digi-control:daemons',
           'patchkit:cli',
           IMAGE_BUILD,
-          DEVICE_BYTES,
+          CORE_OBJECTS,
           DEVICE_IMAGES,
           TEST_ASSEMBLY,
           SYSTEM_PACKAGE,

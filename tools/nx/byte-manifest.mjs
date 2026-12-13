@@ -9,7 +9,6 @@ import { sha256Of } from './digest.mjs';
 import { CELLS } from './device-inputs.mjs';
 import { imageJobs } from './image-jobs.mjs';
 import { moduleManifests, packsFor, read } from './module-manifests.mjs';
-import { objectHash } from './object-hash.mjs';
 import { trackedObjects } from './tracked-objects.mjs';
 
 const DEVICES = CELLS.map(({ dev }) => dev);
@@ -237,17 +236,6 @@ const collectObjects = (root, scratch, projects, tracked) => {
       throw new Error(`${path}: expected a declared, source-backed tracked object`);
     addUnique(objects, path, { ...decl, ...strictObjectHash(fileBytes(join(root, path)), path) }, 'Tracked objects');
   }
-  const coreFile = 'dist/bytes/core-objects.sha256';
-  const core = new Map();
-  for (const line of lines(join(root, coreFile))) {
-    const match = /^(.+) ([a-f0-9]{64})$/.exec(line);
-    if (!match) throw new Error(`${coreFile}: invalid object record ${line}`);
-    const [, path, sha256] = match;
-    addUnique(core, checkedPath(path), sha256, coreFile);
-  }
-  exactKeys(coreFile, declaredCoreObjects, new Set(core.keys()));
-  for (const [path, hash] of core)
-    if (objectHash(join(root, path)) !== hash) throw new Error(`${coreFile}: stale hash for ${path}`);
   const dirs = new Set([...objects.values()].map(({ project }) => project.root));
   execFileSync(
     'uv',
@@ -393,7 +381,7 @@ const main = () => {
   const objectHashes = trackedObjectHashes(root, tracked.keys());
   // Service packs can read tracked core objects. Finish their producers before starting any pack or image task.
   // Nx owns both preparation locks. The scratch build takes its own lock after preparation exits.
-  for (const targets of ['build-objects', 'pack,pack-aliases,device-images,device-bytes,pack-verdicts']) {
+  for (const targets of ['build-objects', 'pack,pack-aliases,device-images,pack-verdicts']) {
     execFileSync(process.execPath, ['tools/nx/nx.mjs', 'run-many', '-t', targets], { cwd: root, stdio: 'inherit' });
     assertTrackedObjectsUnchanged(objectHashes, trackedObjectHashes(root, tracked.keys()));
   }

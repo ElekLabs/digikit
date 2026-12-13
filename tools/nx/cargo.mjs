@@ -116,26 +116,6 @@ const CRATE_TARGETS = {
     },
   },
   patchkit: {
-    'device-bytes': {
-      executor: 'nx:run-commands',
-      cache: true, // a hit restores the file the device tasks hash; the committed objects arrive as outputs of build-objects
-      parallelism: true,
-      description:
-        'Writes dist/bytes/core-objects.sha256: the hash of each committed core object without its source hash.',
-      inputs: [
-        '{workspaceRoot}/tools/nx/device-bytes.mjs',
-        '{workspaceRoot}/tools/nx/tracked-objects.mjs',
-        '{workspaceRoot}/tools/nx/module-manifests.mjs',
-        '{workspaceRoot}/tools/nx/object-hash.mjs',
-        '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
-        '{workspaceRoot}/tests/fixtures/modules/**/module.toml',
-        { dependentTasksOutputFiles: '**/*', transitive: true },
-        { externalDependencies: ['smol-toml'] },
-      ],
-      dependsOn: [{ target: 'build-objects', projects: ['tag:core-objects'] }],
-      outputs: ['{workspaceRoot}/dist/bytes/core-objects.sha256'],
-      options: { command: 'node tools/nx/device-bytes.mjs', cwd: '.' },
-    },
     'pack-verdicts': {
       executor: 'nx:run-commands',
       cache: false, // under a second: the file it writes is part of the key of the device tasks that read it
