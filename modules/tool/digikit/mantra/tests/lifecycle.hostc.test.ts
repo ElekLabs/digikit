@@ -14,7 +14,7 @@ test('mantra owns the tracks its lanes name from its own lifecycle, and publishe
     const c = (name: string) => path.join(here, '../src/c', name);
     execFileSync('cc', [
       '-std=c11', '-Wall', '-Wextra', '-Werror',
-      `-I${path.join(here, 'host')}`, `-I${path.join(root, 'sdk/include')}`,
+      `-I${path.join(here, 'host')}`, `-I${path.join(here, '../build/gen')}`, `-I${path.join(root, 'sdk/include')}`,
       path.join(here, 'lifecycle-driver.c'),
       c('mantra_module.c'), c('mantra.c'), c('lanes.c'),
       c('generators/generators.c'), c('generators/spiral.c'), c('generators/gravity.c'),

@@ -18,8 +18,6 @@
 
 #define TRACKS 16u
 
-const dk_shortcut_def DK_SHORTCUT_MANTRA = {1, "Mantra page", {{0}}};
-
 /* ---- the fake service */
 static uint32_t owned;
 static uint32_t claims;

@@ -73,7 +73,7 @@ const MASK_STEPS = (() => {
 })();
 
 /** The windows of a capture (stereo, interleaved) against the silent reference level: which of them sound, and the onsets (a sounding window after a silent one). */
-function shape(pcm: Float32Array, silent: number): { windows: number; quiet: number; onsets: number; sounding: number } {
+function shape(pcm: Float32Array, silent: number): { windows: number; quiet: number; onsets: number; sounding: number; pattern: string } {
   const mono = new Float32Array(pcm.length / 2);
   for (let n = 0; n < mono.length; n++) mono[n] = (pcm[2 * n]! + pcm[2 * n + 1]!) / 2;
   const levels = windowRms(mono, WINDOW_FRAMES);
@@ -86,7 +86,7 @@ function shape(pcm: Float32Array, silent: number): { windows: number; quiet: num
     else if (last === false) onsets++;
     last = on;
   }
-  return { windows: levels.length, quiet, onsets, sounding: Math.max(0, ...levels) };
+  return { windows: levels.length, quiet, onsets, sounding: Math.max(0, ...levels), pattern: levels.map((l) => (soundsOver(l, silent) ? '#' : '.')).join('') };
 }
 
 /** The level of a capture's silence: the largest window RMS of a capture in which nothing plays. */
