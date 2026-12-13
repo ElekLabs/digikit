@@ -39,9 +39,8 @@
       ],
       "tests": [
         "core/runtime-reload-tests:*",
-        "core/runtime-modules-capacity-tests:modules-capacity.device.test.ts",
-        "core/runtime-provider-tests:service-reload.device.test.ts",
-        "core/runtime-provider-tests:owner-step.device.test.ts",
+        "core/runtime-capacity-tests:capacity.device.test.ts",
+        "core/runtime-provider-tests:providers.device.test.ts",
         "core/services/lfo-shape-tests:lfo-shape-output.device.test.ts",
         "core/services/project-tests:project-reload.device.test.ts"
       ]
@@ -62,9 +61,7 @@
       "tests": [
         "core/runtime-capacity-tests:*",
         "machines-contract-tests:*",
-        "fx-contract-tests:*",
-        "core/runtime-refusal-tests:*",
-        "core/runtime-entry-tests:*"
+        "fx-contract-tests:*"
       ]
     },
     "dsp": {
@@ -107,7 +104,6 @@
       "tests": [
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
-        "core/runtime-entry-tests:*",
         "core/services/lfo-shape-tests:*",
         "core/services/project-tests:project.device.test.ts",
         "core/services/fx-routes-tests:*",
@@ -168,8 +164,7 @@
       ],
       "tests": [
         "core/runtime-boot-tests:*",
-        "core/runtime-diag-tests:*",
-        "core/runtime-platform-tests:*"
+        "core/runtime-diag-tests:*"
       ]
     },
     "store": {
@@ -222,7 +217,6 @@
         "runtime/core/sdk/src/mailbox.rs"
       ],
       "tests": [
-        "core/runtime-platform-tests:*",
         "core/runtime-boot-tests:*",
         "core/runtime-diag-tests:*"
       ]
@@ -245,8 +239,6 @@
       ],
       "tests": [
         "core/runtime-boot-tests:*",
-        "core/runtime-platform-tests:*",
-        "core/runtime-entry-tests:*",
         "core/runtime-diag-tests:*"
       ]
     },
@@ -324,7 +316,7 @@
         "runtime/platform/platform/**"
       ],
       "tests": [
-        "core/runtime-platform-tests:*"
+        "core/runtime-boot-tests:boot-heap-and-identity.device.test.ts"
       ]
     },
     "platform-rows": {
@@ -397,7 +389,7 @@
         "fx-contract-tests:*",
         "core/services/fx-pages-tests:signed-knob.device.test.ts",
         "core/services/fx-pages-tests:kit-persistence.device.test.ts",
-        "core/runtime-diag-tests:addrmap.device.test.ts",
+        "core/runtime-diag-tests:load-table-names.device.test.ts",
         "core/runtime-capacity-tests:commit.device.test.ts"
       ]
     },
@@ -409,7 +401,7 @@
         "machines-contract-tests:*",
         "fx-contract-tests:*",
         "core/fx:tests/patched-dsp-startup.device.test.ts",
-        "core/runtime-modules-capacity-tests:modules-capacity.device.test.ts"
+        "core/runtime-capacity-tests:capacity.device.test.ts"
       ],
       "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
     },

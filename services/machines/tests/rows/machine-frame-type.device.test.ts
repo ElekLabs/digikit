@@ -8,13 +8,13 @@ import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { dynType } from '@digi/regression/runtime/project-kit.ts';
 import { DN2_TX_TYPE_TRACK1_112, expectLoaded, tableSymbols } from './machines-kit.ts';
-import { armTrace, readTrace } from '../../../../runtime/core/tests/ext-facts/pc-trace.ts';
+import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
 
 /**
  * O3 (docs/plans/extensibility.md section 14): a service hook inside `vector_191_handler`, the frame builder's interrupt entry (`cf.machine.hook.frametype`, declared `above_ui`),
  * runs as the frame type needs. Two facts the firmware shows: the hook site is entered from interrupt context (the PC probe at the site records the interrupt priority level of every
  * hit: above zero, so no task), and with the machines service loaded the TX frame word of the track carries the run-time machine's own type, where the stock code sends FM TONE's type 0.
- * The device is DN2, the one whose port file names the site; its fixture is the one of machine-rows-dn2, whose record this test shares.
+ * The device is DN2, the one whose port file names the site; its fixture is the one of machine-own-page, whose record this test shares.
  */
 const SITE = 'cf.machine.site.frametype';
 const ID = 'test/dyn-dn2';

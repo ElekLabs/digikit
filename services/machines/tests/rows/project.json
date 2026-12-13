@@ -17,7 +17,7 @@
     "runtimeAcceptance": [
       {
         "files": [
-          "machine-rows-dn2.device.test.ts",
+          "machine-own-page.device.test.ts",
           "machine-frame-type.device.test.ts"
         ],
         "devices": [
@@ -32,7 +32,7 @@
       },
       {
         "files": [
-          "machine-rows-dt2.device.test.ts"
+          "machine-rows-and-source-page.device.test.ts"
         ],
         "devices": [
           "dt2"
@@ -42,22 +42,8 @@
           "test/sine",
           "core/services/machines"
         ],
-        "plusdrive": true
-      },
-      {
-        "files": [
-          "src-page-dt2.device.test.ts"
-        ],
-        "devices": [
-          "dt2"
-        ],
-        "dsp": "link",
-        "modules": [
-          "test/sine",
-          "core/services/machines"
-        ],
         "plusdrive": true,
-        "firmwareOnly": "the firmware's SourcePageView page vector, page index and page keys for an added type against the stock sample machines"
+        "firmwareOnly": "the firmware's tables, list, commit and SRC knob for a run-time machine, and the SourcePageView page vector, page index and page keys for an added type against the stock sample machines"
       }
     ]
   }

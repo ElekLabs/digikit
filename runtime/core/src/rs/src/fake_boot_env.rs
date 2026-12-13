@@ -30,6 +30,8 @@ pub(crate) struct FakeBootEnv<'a> {
     pub start_fails: Cell<bool>,
     /// The boot counter the card held when the package started (what a fault in its entry leaves behind); `None` before it started or without a record.
     pub counter_at_start: Cell<Option<u32>>,
+    /// The number of paths the package manager's load was given.
+    pub selected: Cell<Option<usize>>,
     /// The steps that ran, in order.
     pub steps: RefCell<Vec<&'static str>>,
 }
@@ -47,6 +49,7 @@ impl<'a> FakeBootEnv<'a> {
             dir_at_start: Cell::new(None),
             start_fails: Cell::new(false),
             counter_at_start: Cell::new(None),
+            selected: Cell::new(None),
             steps: RefCell::new(Vec::new()),
         }
     }
@@ -128,7 +131,8 @@ impl BootEnv for FakeBootEnv<'_> {
     unsafe fn find_providers(&self, _count: usize) {
         self.note("providers");
     }
-    unsafe fn load(&self, _rec: &Record, _selection: &BootPaths) {
+    unsafe fn load(&self, _rec: &Record, selection: &BootPaths) {
+        self.selected.set(Some(selection.count()));
         self.note("load");
     }
 }

@@ -21,7 +21,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mainWorktree, placement, placementLines, serverScript } from './remote-cache-home.mjs';
+import { findServer, mainWorktree, placement, placementLines, serverScript } from './remote-cache-home.mjs';
 import { walkFiles } from './tree.mjs';
 
 const checkout = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -113,6 +113,14 @@ const ensure = async () => {
   return null;
 };
 
+const commandOf = (pid) => spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).stdout ?? '';
+const listeners = (port) =>
+  (spawnSync('lsof', ['-t', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout ?? '')
+    .split('\n')
+    .filter(Boolean);
+const runningServer = (port) =>
+  findServer({ pidText: existsSync(pidPath) ? readFileSync(pidPath, 'utf8') : null, port, commandOf, listeners });
+
 const dirStats = (dir) => {
   const files = existsSync(dir) ? walkFiles(dir, { strict: true }) : [];
   return { count: files.length, bytes: files.reduce((sum, file) => sum + statSync(file).size, 0) };
@@ -163,26 +171,21 @@ if (cmd === 'exec') {
   console.log(`url: http://127.0.0.1:${config.port}`);
   console.log(`store: ${config.store}`);
   console.log(`entries: ${count}, bytes: ${bytes}`);
-  if (up && existsSync(pidPath)) {
-    const pid = readFileSync(pidPath, 'utf8').trim();
-    const ps = /^\d+$/.test(pid) ? spawnSync('ps', ['-p', pid, '-o', 'command='], { encoding: 'utf8' }) : null;
-    const script = ps && serverScript(ps.stdout ?? '');
-    if (script) for (const line of placementLines(placement(script, root))) console.log(line);
-    else console.log('server script: unknown (no live process for the pid file)');
-  }
+  const server = up ? runningServer(config.port) : null;
+  if (server) {
+    const script = serverScript(commandOf(server.pid));
+    for (const line of placementLines(placement(script, root))) console.log(line);
+    if (server.source !== 'pid file')
+      console.log(`pid: ${server.pid} (found by ${server.source}; the pid file is stale)`);
+  } else if (up) console.log('server script: unknown (no process of ours listens on the port)');
 } else if (cmd === 'stop') {
-  let stopped = false;
-  if (existsSync(pidPath)) {
-    const pid = readFileSync(pidPath, 'utf8').trim();
-    const ps = spawnSync('ps', ['-p', pid, '-o', 'command='], { encoding: 'utf8' });
-    if (/^\d+$/.test(pid) && ps.stdout.includes('cache-server/server.mjs')) {
-      process.kill(Number(pid), 'SIGTERM');
-      unlinkSync(pidPath);
-      stopped = true;
-      console.log(`stopped server ${pid}`);
-    }
+  const server = runningServer(readConfig().port);
+  if (!server) console.log('no server of ours runs (no live pid file entry, and nothing of ours listens on the port)');
+  else {
+    process.kill(Number(server.pid), 'SIGTERM');
+    console.log(`stopped server ${server.pid} (found by ${server.source})`);
   }
-  if (!stopped) console.log('no server of ours runs');
+  if (existsSync(pidPath)) unlinkSync(pidPath);
 } else {
   console.error('usage: remote-cache.mjs exec|start|status|stop');
   process.exit(2);

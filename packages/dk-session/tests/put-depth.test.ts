@@ -5,6 +5,7 @@ import { DkError, DkSession, decode8in7, encode8in7, fileHash } from '../src/ind
 
 const E_OFFSET = -54;
 const E_WRITE = -57;
+const E_HASH = -56;
 const CMD = { INFO: 0x01, BEGIN: 0x10, DATA: 0x11, END: 0x12, ABORT: 0x15 };
 const concat = (...p: Uint8Array[]) => Uint8Array.from(Buffer.concat(p.map((x) => Buffer.from(x))));
 const reply = (cmd: number, seq: number, status: number, body: Uint8Array = new Uint8Array()) =>
@@ -43,6 +44,8 @@ class FakeDevice {
   /** reply ordinals (counting DATA requests from 0) to drop, and offsets that answer an error */
   dropReply = new Set<number>();
   failAt = new Map<number, number>();
+  /** DATA ordinal whose first payload byte is flipped on the way in (the device then holds a different hash at END). */
+  flipAt = -1;
   /** Never deliver replies (a stalled link). */
   mute = false;
   private dataWaits: { n: number; resolve: () => void }[] = [];
@@ -86,7 +89,7 @@ class FakeDevice {
       const ok = this.next === this.size && fileHash(Uint8Array.from(this.got)).every((x, i) => x === this.hash[i]);
       this.ended = ok;
       this.open = false;
-      return this.out(cmd, seq, ok ? 0 : -53);
+      return this.out(cmd, seq, ok ? 0 : E_HASH);
     }
     assert.equal(cmd, CMD.DATA);
     const ordinal = this.dataSent++;
@@ -104,7 +107,7 @@ class FakeDevice {
     else if (off === this.lastOff && data.length === this.lastLen) status = 0;
     else if (off !== this.next) status = E_OFFSET;
     else {
-      this.got.push(...data);
+      this.got.push(...(ordinal === this.flipAt ? [data[0]! ^ 1, ...data.subarray(1)] : data));
       this.next = off + data.length;
       this.lastOff = off;
       this.lastLen = data.length;
@@ -276,4 +279,18 @@ test('another request waits for one window of the upload, not for the whole file
     `INFO waited for ${after - before} DATA requests: one window of 8, plus the two in flight`,
   );
   assert.equal(d.ended, true);
+});
+
+test('a flipped bit in one chunk: END answers E_HASH, the upload ends with it, and the session goes on and sends the file whole', async () => {
+  const d = new FakeDevice();
+  d.flipAt = 4;
+  const s = session(d, 2);
+  const data = bytes(CH * 12);
+  await assert.rejects(s.put('f', data), (e) => e instanceof DkError && e.kind === 'device' && e.status === 'E_HASH');
+  assert.equal(d.ended, false, 'the device refused the END');
+  assert.equal(d.open, false);
+  d.flipAt = -1;
+  await s.put('f', data);
+  assert.equal(d.ended, true);
+  assert.equal(Buffer.compare(Buffer.from(d.got), Buffer.from(data)), 0, 'the retry is stored whole');
 });

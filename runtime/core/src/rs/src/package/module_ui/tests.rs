@@ -292,7 +292,7 @@ fn workbench_file_edits_require_an_ascii_leaf_in_the_modules_own_data_directory(
         locked(|_| ui(0).descriptor = Descriptor::parse(b"test/m", FILE_SCHEMA).unwrap());
         publish(0);
         let token = instance(0);
-        let (_, rev, _) = perform(token, 1, GET, 0, b"");
+        let (status, rev, stored) = perform(token, 1, GET, 0, b"");
         for value in [
             &b""[..],
             b".dkbs",
@@ -311,6 +311,11 @@ fn workbench_file_edits_require_an_ascii_leaf_in_the_modules_own_data_directory(
                 Err(E_SET_VALUE)
             );
         }
+        assert_eq!(
+            perform(token, 2, GET, 0, b""),
+            (status, rev, stored),
+            "the refused puts left the revision and the value as they were"
+        );
         assert_eq!(
             perform(token, 3, PUT, rev, b"foreign.dkbs"),
             (E_NOT_FOUND, rev, None)

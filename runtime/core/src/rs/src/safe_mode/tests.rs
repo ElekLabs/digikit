@@ -209,6 +209,43 @@ fn an_existing_selection_keeps_its_paths_and_counts_into_the_copy_that_is_not_cu
     }
 }
 
+/// A selection record of `seq` naming `paths`, as the card's copy sector holds it.
+fn copy_sector(seq: u32, paths: &[&[u8]]) -> [u8; 512] {
+    let mut r = Record::empty();
+    r.seq = seq;
+    r.count = paths.len() as u32;
+    for (k, p) in paths.iter().enumerate() {
+        r.paths[k][..p.len()].copy_from_slice(p);
+    }
+    let mut b = [0u8; 512];
+    sel::encode(&r, &mut b);
+    b
+}
+
+#[test]
+fn a_power_cut_between_the_copies_boots_the_valid_copy_with_the_higher_sequence() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let new = copy_sector(2, &[b"a.dkm", b"b.dkm"]);
+        let old = copy_sector(1, &[]);
+        let mut torn = new;
+        torn[100] ^= 0xff;
+        // (copy A, copy B, paths the boot takes, its sequence number and copy): the two cases of the device test
+        for (a, b, want) in [(torn, old, (0, 1, 1)), (old, new, (2, 2, 1)), (new, old, (2, 2, 0))] {
+            let f = fresh_card();
+            f.put(L.sel_a(), a);
+            f.put(L.sel_b(), b);
+            let env = FakeBootEnv::new(&f);
+            let booted = boot_with(&f, &env, End::Early);
+            assert!(!booted.safe, "a power cut between the copies is no reason for safe mode");
+            assert!(booted.loaded, "the modules load");
+            let i = info();
+            assert_eq!((i.count, i.seq, i.copy, i.safe), (want.0, want.1, want.2, 0), "paths, sequence number, copy and no safe mode");
+            assert_eq!(env.selected.get(), Some(want.0 as usize), "the load is given the paths of the copy the boot used");
+        }
+    }
+}
+
 #[test]
 fn a_record_that_could_not_be_read_keeps_its_counter_at_the_stable_period() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());

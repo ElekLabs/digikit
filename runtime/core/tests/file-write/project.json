@@ -21,9 +21,7 @@
       },
       {
         "files": [
-          "write-power-loss.device.test.ts",
-          "replace-power-loss.device.test.ts",
-          "batch-power-loss.device.test.ts"
+          "file-write-power-loss.device.test.ts"
         ],
         "modules": [
           "test/file-write"

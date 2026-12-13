@@ -6,7 +6,7 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
-import { armTrace, readTrace } from './pc-trace.ts';
+import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
 
 /**
  * O7 (docs/plans/extensibility.md section 14): which task runs the two hooks that ports/fw/machine.toml declares `context = "task"` for the device whose port file has them
