@@ -16,7 +16,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { moduleResultsNote } from '@digi/regression/runtime/runtime-menu.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { frames, runToFrame } from '@digi/regression/runtime/dsp-state.ts';
 import { peak } from '@digi/signal';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
@@ -88,13 +88,13 @@ async function playNote(session: Session, file: string, trigFrame: number): Prom
   await runToFrame(session, trigFrame);
   await stepWithProgress(session.client, PRESS_OFFSET);
   await rpc(session, 'pcm.tap', { action: 'capture', path: file });
-  await bounded(() => session.client.inputButton(session.key('TRIG 1'), true));
+  await session.client.inputButton(session.key('TRIG 1'), true);
   // the key stays down for the whole capture: nothing time-dependent is left in the comparison
   await runToFrame(session, trigFrame + NOTE_FRAMES);
   await rpc(session, 'pcm.tap', { action: 'capture_stop' });
-  await bounded(() => session.client.inputButton(session.key('TRIG 1'), false));
+  await session.client.inputButton(session.key('TRIG 1'), false);
   await stepWithProgress(session.client, 50 * MS);
-  await bounded(() => session.expectNoFault('note'));
+  await session.expectNoFault('note');
   return readFloatWav(file);
 }
 

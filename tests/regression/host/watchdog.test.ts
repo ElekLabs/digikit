@@ -25,7 +25,7 @@ const free = (frames: number, mainloop = 1): Status => ({
   audio: { frames },
 });
 
-const options = { intervalMs: 5000, limitMs: 60_000, log: () => {} };
+const options = { intervalMs: 5000, stalledPolls: 12, log: () => {} };
 
 test('a session that makes progress is not closed', async () => {
   const { session, close } = fake((n) => free(n * 100));
@@ -46,23 +46,165 @@ test('a paused session without a job is idle on purpose', async () => {
 
 test('a free-running session without progress is closed after the limit', async () => {
   const lines: string[] = [];
-  const { session, close, clientClose } = fake(() => ({ ...free(7, 9), cf: { mainloop_hits: 9, icount: 5 } }));
+  const { session, close, clientClose } = fake(() => ({
+    ...free(7, 9),
+    cf: { mainloop_hits: 9, icount: 5, pc: 0x1234 },
+  }));
   const dog = startNoProgressWatchdog(session, { ...options, log: (line) => lines.push(line) });
   await vi.advanceTimersByTimeAsync(50_000);
   expect(close).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(20_000);
   expect(close).toHaveBeenCalledTimes(1);
   expect(clientClose).toHaveBeenCalledTimes(1);
-  expect(lines.join('\n')).toMatch(/no emulated progress for \d+ s \(frames 7, mainloop 9, icount 5, job undefined\)/);
+  expect(lines.join('\n')).toMatch(
+    /no emulated progress in 12 answered status polls \(stalled counters: .*frames 7, mainloop 9, icount 5, job undefined, last pc 0x1234\)/,
+  );
   expect(dog.tripped).toMatch(/no emulated progress/);
 });
 
-test('a status call that never answers counts as no progress', async () => {
+test('a daemon that never answers a poll trips after the unanswered limit, not before', async () => {
+  const close = vi.fn(async () => {});
+  const calls = vi.fn();
+  const session: WatchedSession = { status: () => (calls(), new Promise(() => {})), close };
+  const dog = startNoProgressWatchdog(session, { ...options, unansweredPolls: 18 });
+  await vi.advanceTimersByTimeAsync(80_000);
+  expect(close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(calls).toHaveBeenCalledTimes(1);
+  expect(dog.tripped).toMatch(/no reply to 18 status polls in a row/);
+});
+
+test('the unanswered limit is larger than the stalled limit by default', async () => {
   const close = vi.fn(async () => {});
   const session: WatchedSession = { status: () => new Promise(() => {}), close };
-  startNoProgressWatchdog(session, options);
+  const dog = startNoProgressWatchdog(session, options);
+  // 12 stalled polls would be 60 s; 18 unanswered ones are 90 s
+  await vi.advanceTimersByTimeAsync(85_000);
+  expect(close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(dog.tripped).toMatch(/no reply to 18 status polls/);
+});
+
+test('a closed control socket trips at the next poll, whatever it answered', async () => {
+  let reason: Error | null = null;
+  const close = vi.fn(async () => {});
+  const clientClose = vi.fn();
+  const session: WatchedSession = {
+    status: async () => free(1),
+    close,
+    client: { close: clientClose },
+    closedReason: () => reason,
+  };
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(close).not.toHaveBeenCalled();
+  reason = new Error('emulator closed the connection');
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(dog.tripped).toMatch(/control socket closed: emulator closed the connection/);
+});
+
+test('a poll that fails because the socket closed trips', async () => {
+  let reason: Error | null = null;
+  const close = vi.fn(async () => {});
+  const session: WatchedSession = {
+    status: async () => {
+      reason = new Error('read ECONNRESET');
+      throw reason;
+    },
+    close,
+    closedReason: () => reason,
+  };
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(dog.tripped).toMatch(/control socket closed: read ECONNRESET/);
+});
+
+test('a wait that needs the guest, pending on a paused emulator with no job, trips and names the wait', async () => {
+  const { session, close } = fake(() => ({ mode: 'paused', job: null, dsp_frames: 5, cf: { mainloop_hits: 5 } }));
+  session.guestWait = () => 'emulated-clock wait';
+  const dog = startNoProgressWatchdog(session, options);
   await vi.advanceTimersByTimeAsync(80_000);
   expect(close).toHaveBeenCalledTimes(1);
+  expect(dog.tripped).toMatch(/^waiting on a paused emulator: emulated-clock wait; no emulated progress/);
+});
+
+test('a paused emulator whose wait is stepped (counters move) is not stalled', async () => {
+  const { session, close } = fake((n) => ({ mode: 'paused', job: null, dsp_frames: n, cf: { mainloop_hits: n } }));
+  session.guestWait = () => 'emulated-clock wait';
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(300_000);
+  dog.stop();
+  expect(close).not.toHaveBeenCalled();
+});
+
+test('DIGI_NO_PROGRESS_MS fails loudly and names its replacement', () => {
+  process.env.DIGI_NO_PROGRESS_MS = '1000';
+  try {
+    expect(() => startNoProgressWatchdog(fake(() => free(1)).session, options)).toThrow(
+      /DIGI_NO_PROGRESS_MS is replaced by DIGI_NO_PROGRESS_POLLS \(N polls of 5000 ms\)/,
+    );
+  } finally {
+    delete process.env.DIGI_NO_PROGRESS_MS;
+  }
+});
+
+test('a failed status call is unknown too', async () => {
+  const close = vi.fn(async () => {});
+  const session: WatchedSession = { status: () => Promise.reject(new Error('socket hiccup')), close };
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(600_000);
+  dog.stop();
+  expect(close).not.toHaveBeenCalled();
+});
+
+test('a slow but progressing emulator never trips: replies slower than the poll interval, counters moving', async () => {
+  let n = 0;
+  const close = vi.fn(async () => {});
+  const session: WatchedSession = {
+    status: () => new Promise((resolve) => setTimeout(() => resolve(free(n++ * 100)), 12_000)),
+    close,
+  };
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  dog.stop();
+  expect(n).toBeGreaterThan(100);
+  expect(close).not.toHaveBeenCalled();
+});
+
+test('a frozen emulator trips after the stalled polls it answered, however slow each reply is', async () => {
+  let calls = 0;
+  const close = vi.fn(async () => {});
+  const clientClose = vi.fn();
+  const session: WatchedSession = {
+    status: () =>
+      new Promise((resolve) => setTimeout(() => resolve({ ...free(7, 9), cf: { mainloop_hits: 9 } }), 12_000, calls++)),
+    close,
+    client: { close: clientClose },
+  };
+  const dog = startNoProgressWatchdog(session, { ...options, stalledPolls: 3 });
+  await vi.advanceTimersByTimeAsync(600_000);
+  // the first answer sets the baseline, three more are stalled; no poll after the trip
+  expect(calls).toBe(4);
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(dog.tripped).toMatch(/in 3 answered status polls/);
+});
+
+test('a trip rejects every pending wait with one error naming the stalled counters', async () => {
+  const reject: Array<(reason: Error) => void> = [];
+  const waits = [1, 2, 3].map(() => new Promise<number>((_, no) => reject.push(no)));
+  const session: WatchedSession = {
+    status: async () => ({ ...free(7, 9), cf: { mainloop_hits: 9, pc: 0xbeef } }),
+    close: async () => {},
+    client: { close: (reason) => reject.forEach((no) => no(reason ?? new Error('client closed'))) },
+  };
+  startNoProgressWatchdog(session, options);
+  const outcomes = Promise.all(waits.map((w) => w.catch((error: Error) => error.message)));
+  await vi.advanceTimersByTimeAsync(80_000);
+  const messages = await outcomes;
+  expect(new Set(messages).size).toBe(1);
+  expect(messages[0]).toMatch(/stalled counters: .*dsp_frames=7.*cf\.mainloop_hits=9.*last pc 0xbeef/);
 });
 
 test('a cold load moves only the instruction counts: that is progress, also when the count drops', async () => {

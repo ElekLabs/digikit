@@ -1,5 +1,6 @@
 import type { DkSession } from '@digi/dk-session';
 import { describe, expect, test } from 'vitest';
+import { cardInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { statusOf } from '@digi/regression/runtime/upload-bytes.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { DEVICES } from '@digi/regression/runtime/devices.ts';
@@ -14,6 +15,7 @@ import {
 import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { AMOUNTS, byte, DELAY_MS, ROUTE, SECTOR, SEND, settingsCase, suiteName } from './settings-support.ts';
 import { needPool } from '@digi/dk-session';
+import { pollUntil } from '@digi/test-support';
 
 /**
  * The settings store of the runtime on the firmware (docs/design/digikit-store.md "The settings record"; port of 6a5bb1ed:tools/patchkit/pk_digikit_settings.py).
@@ -22,7 +24,7 @@ import { needPool } from '@digi/dk-session';
  * The logic is in host tests: the put/get flow, the delay and its restart, the copy choice, the mailbox answers, a torn copy and a store that reaches into the
  * settings area are `settings_tests.rs` of the runtime; the format and the copy choice are `dkrt_sdk::settings`' tests; `patchkit store dump` decoding is
  * `storedump.rs`' tests. Route key persistence, error mapping with mocks and kit persistence are covered by fx-routes-persist, fault.test.ts and fx-kit-persist.
- * This file: the main flow and the restart. The blank card is in settings-copies, the older and overlapping stores in settings-cards.
+ * This file: the main flow, the restart and the claim of a blank card. The older header B is in storage/card-images.
  */
 
 for (const device of DEVICES) {
@@ -136,6 +138,25 @@ for (const device of DEVICES) {
       expect(await mb.get(ROUTE), 'the value is there').toEqual([1, byte(1)]);
       const only = (await written()).filter((x) => x !== s.selA && x !== s.selB);
       expect(only, 'the only store sector written besides the selection record is settings copy A').toEqual([s.setA]);
+    });
+
+    // The boot of a blank card writes its selection record (copy A), which marks the area ours: the settings write needs no claim of the header pair.
+    test('blank: the boot marks the area ours with its record, so the first settings write needs no claim and writes copy A', async () => {
+      const rt = await kit.load('blank', {});
+      const { session } = rt;
+      const ci = await cardInfo(session, kit.plan);
+      await settingsMailbox(session, kit.plan).put(ROUTE, byte(1));
+      // the runtime's small ring does not keep a successful SETTINGS_WRITE once the UI is up, so the wait is on the card: the write lands in emulated time
+      const w = await pollUntil(rt.clock, written, (sectors) => sectors.length > 0, {
+        withinMs: 10_000,
+        intervalMs: 100,
+        message: 'the first settings write reaches the card',
+      });
+      const ci2 = await cardInfo(session, kit.plan);
+      expect([ci.stateName, ci2.stateName, ci2.claims]).toEqual(['ours', 'ours', 0]);
+      expect(w, 'copy A only: no header pair was claimed').toEqual([s.setA]);
+      const after = await kit.after('blank', session.cardPath!);
+      expect(decodeSettings(sectorOf(after, s.setA))?.entries[0]?.[0], 'the key in copy A on the card').toBe(ROUTE);
     });
   });
 }

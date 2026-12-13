@@ -5,11 +5,10 @@
     "test-only"
   ],
   "implicitDependencies": [
-    "core/runtime",
+    "dkports",
+    "dkfw",
     "core/platform",
-    "core/rows",
-    "core/services/machines",
-    "dkrt-svc-machines"
+    "core/rows"
   ],
   "metadata": {
     "runtimeAcceptance": [
@@ -24,17 +23,6 @@
           "runtime/platform/rows/module.toml",
           "runtime/core/tests/ext-facts/tasks-*.json"
         ]
-      },
-      {
-        "files": [
-          "site-task-context.device.test.ts"
-        ],
-        "devices": {
-          "where": "capabilities.dsp",
-          "is": "peer"
-        },
-        "firmwareOnly": "which firmware task executes the two task-context machine hook sites of the peer-CPU device (the O7 fact of docs/plans/extensibility.md)",
-        "modules": []
       }
     ]
   }

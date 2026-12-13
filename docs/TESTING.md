@@ -299,7 +299,7 @@ A new service or runtime mechanism adds an assembly case before its first device
 | Test | Project |
 |---|---|
 | `boot-restart` | `core/runtime-boot-tests` |
-| `missing-machine` (holds the former `live` checks) | `core/runtime-reload-tests` |
+| `reload` (holds the missing-machine and the former `live` checks) | `core/runtime-reload-tests` |
 | `providers` | `core/runtime-provider-tests` |
 | machines `machine-pcm` | `core/services/machines-voice-tests` |
 | `settings/settings-api` | `core/runtime-settings-tests` |
@@ -442,8 +442,8 @@ stock machine's sound, as after "untick and restart". The boot record then says 
 the numbers it had.
 
 Host tests: the job over a scripted system and the loader's live load and unload (`pnpm nx:pilot run core/runtime:rust-tests`), the selection index rule (`boot::pick_index`), a real packed module loaded, unloaded and loaded
-again (`core/runtime:test-assembly`), `packages/dk-session/tests/live.test.ts`, `packages/workbench-core/tests/reload-modules.test.ts`. Device tests: `runtime/core/tests/reload/missing-machine.device.test.ts`
-(a code-only module loaded and unloaded outside the boot selection, `test/sine` unloaded with a note held and loaded again through `wb transfer`, silence of the absent machine, the pitch, machine type, voice row, LOADS state and capacity after the load; the host side of the index, state and file bookkeeping is the assembly test; the refusals, counters and soak of the job are unit tests and the service contract suite; a sample-pool module loaded, bound, unloaded and loaded again: `modules/machine/digikit/shot/tests/shot-live-dt2.device.test.ts`, DT2).
+again (`core/runtime:test-assembly`), `packages/dk-session/tests/live.test.ts`, `packages/workbench-core/tests/reload-modules.test.ts`. Device tests: `runtime/core/tests/reload/reload.device.test.ts`
+(a code-only module loaded and unloaded outside the boot selection, `test/sine` unloaded with a note held and loaded again through `wb transfer`, silence of the absent machine, the pitch, machine type, voice row, LOADS state and capacity after the load; the host side of the index, state and file bookkeeping is the assembly test; the refusals, counters and soak of the job are unit tests and the service contract suite; a sample-pool module loaded, bound, unloaded and loaded again: `modules/machine/digikit/shot/tests/shot-pool-unload.device.test.ts`, DT2).
 
 Device tests: `runtime/core/tests/reload/reload.device.test.ts` (reload of a code-only module, of a machine with a note held, the one real refusal while the transport plays, and the pitch soak (5 cycles, 20 with `DIGIKIT_TIER=full`): two builds of `test/sine` that differ in the DSP phase increment, made by `packModuleVariant` in `tests/regression/runtime/module-variant.ts` from a temporary copy of the module directory, put on the card alternately and reloaded with a note held). `reload-fx.device.test.ts` does the same for an effect on the master route and a send effect (level, knob value reaching the DSP row, swap windows, page open, send bus: the service's counts, residue and soak are the contract suite's cases 3, 6, 7, 11, 12 and 13), `reload-menus.device.test.ts` (the real core/ui reports the menu object of `test/entry-demo`, then the reload is refused; the counting itself is unit tests in `core/runtime`). The same file (DT2) saves a project with the machine, reloads it and loads the project: the sound is the same. Host tests: `pnpm nx:pilot run core/runtime:rust-tests` (the job over a scripted system, the loader's reload steps, the placeholder rows)
 and `core/runtime:test-assembly` (a real packed module reloaded twice), the service contract cases 9 to 12b (a reload takes over the parked row and a failed one leaves the gap row; `cargo test -p dkrt-svc-machines --test contract`; the fx service has its own reload case in `services/fx/tests/contract.rs`).
@@ -509,7 +509,7 @@ The test directories and the device-test harness folders (`packages/test-support
 
 **Folders: by feature, not by level.** `<owner>/tests/<feature>/` is one Nx project per feature; an owner with about five test files or fewer keeps a single `tests/` folder. No level folders (`tests/device/`): the level is in the file suffix. Rust unit tests stay beside their code.
 
-**File names: the behaviour, seen from outside.** `<behaviour>.<level>.test.ts`, the level one of: none (unit), `integration`, `wasm`, `hostc`, `rig`, `device`, `manual.device`, and `page` (a unit test on a DOM; it fits the set as a unit test and is allowed as is). `.pack` (`peer-voice-host.pack.test.ts`, needs a built pack) is an integration test and is renamed `.integration` when its owner moves. A device id is not in the name: a one-device fact says so in its record (`capabilities`, `devices`). No mechanism words (hook, cut), bug, phase or PR names, or vague nouns (`equiv`, `entry`, `misc`).
+**File names: the behaviour, seen from outside.** `<behaviour>.<level>.test.ts`, the level one of: none (unit), `integration`, `wasm`, `hostc`, `rig`, `device`, `manual.device`, and `page` (a unit test on a DOM; it fits the set as a unit test and is allowed as is). An integration test that needs a built pack (`peer-voice-host.integration.test.ts`) is selected by the `.integration` suffix under `modules/`. A device id is not in the name: a one-device fact says so in its record (`capabilities`, `devices`). No mechanism words (hook, cut), bug, phase or PR names, or vague nouns (`equiv`, `entry`, `misc`).
 
 | Good | Not |
 | --- | --- |
@@ -519,7 +519,7 @@ The test directories and the device-test harness folders (`packages/test-support
 
 **Case names.** `describe('<feature>')` and `it('<present-tense claim>')`, so a failure reads as a broken claim: "boot selection > picks the newest runtime on the card". Nx target names follow the file names.
 
-**Enforcement.** `node tools/nx/test-names.mjs` (a `lint` dependency, a gate command, no test) counts three violations against `tools/nx/test-names.baseline.json`: a suffix outside the set, a device id in a test file name (ids read from `devices/*.toml`), and an owner mismatch (a test project under `runtime/core/tests`, `services/<x>/tests` or `runtime/platform/<x>/tests` whose `implicitDependencies` name a service or platform module other than its tree and not the tree's own project). Any difference from the baseline fails, as in `device-literals`: a move or rename PR commits the smaller baseline (`--write`); `--report` lists the violations.
+**Enforcement.** `node tools/nx/test-names.mjs` (a `lint` dependency, a gate command, no test) fails on any of three violations (no baseline): a suffix outside the set, a device id in a test file name (ids read from `devices/*.toml`), and an owner mismatch (a test project under `runtime/core/tests`, `services/<x>/tests` or `runtime/platform/<x>/tests` whose `implicitDependencies` name a service or platform module other than its tree and not the tree's own project). Each finding is listed with its rule and path.
 
 **Move and rename PRs.** A PR that moves or renames tests changes no assertion, and an assertion (content) PR moves nothing: never mix the two in one commit. Procedure of a move PR:
 
@@ -529,7 +529,7 @@ The test directories and the device-test harness folders (`packages/test-support
 4. `mise run test:ledger -- --diff --map FILE`: no error, and the printed counts match the PR. Commit the map in the PR; delete it after the merge.
 5. `node tools/nx/moved-lines.mjs --strict`.
 6. `mise run test:plans`, then diff against the base plans (`--diff OLD_DIR NEW_DIR`): the PR lists the expected selection differences (a moved test selected by its new owner).
-7. Commit the smaller `tools/nx/test-names.baseline.json` (`node tools/nx/test-names.mjs --write`).
+7. `node tools/nx/test-names.mjs` passes (it has no baseline).
 
 **Pins and renames.** A pin is keyed by its own name, not by the test file's name:
 
@@ -562,7 +562,7 @@ program is a `tests/*-host.c` file). `buildCHarness` from `@digi/test-support/c-
 paths and defines into `$TMPDIR/digikit-c-harness/<hash>` (the hash covers the flags and every file the compiler reads, so an unchanged
 program is not built again) and `run({ args, input })` returns `{ status, stdout, lines }`. Have the program print one line per fact
 (`name key=value ...`; `keyValues` parses a line) and assert on the values; a program that only asserts in C needs no parsing and fails on
-its exit status. Examples: `runtime/platform/sample-pool/tests/pool-dn2.test.ts`, `modules/tool/digikit/debug/tests/debug.test.ts`,
+its exit status. Examples: `runtime/platform/sample-pool/tests/pool-transport.test.ts`, `modules/tool/digikit/debug/tests/debug.test.ts`,
 `sdk/tests/host-c.test.ts`. These sit at level `test` (the compiler builds the code under test; no built artifact, no firmware).
 
 ## Module-owned tests
@@ -574,7 +574,7 @@ A module keeps its tests in its own `tests/` folder. Content modules use `module
 - `*.test.ts`: Vitest project `module-tests` (`vitest.host/module-tests.json`) (`pnpm test:host`), found recursively under the module roots.
 - `*.device.test.ts`: device tests, registered in the owner's `project.json` (`metadata.runtimeAcceptance`, files relative to that
   project root) and run by Vitest's `runtime` project. Runtime acceptance is split by concern: `core/runtime-reload-tests` (reload, live, missing; `runtime/core/tests/reload/project.json`),
-  `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`, `core/runtime-platform-tests`,
+  `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`,
   `core/runtime-storage-tests` and `core/services/samples-tests` (each in the folder of that name), the emulator checks in
   `emulator-checkpoint-tests`, `emulator-reply-tests` and `emulator-sharc-tests` (`tests/regression/emulator/<concern>/project.json`), with CF-only service commands and settings in nested
   `core/runtime-service-tests` and `core/runtime-settings-tests` (`service-commands/project.json` and
@@ -715,13 +715,19 @@ PRs to `main` merge one at a time in queue order; the slot in `<git common dir>/
 1. A ready PR gates at once in its own lane: `mise run test:all` on main plus the PR. At most two gates run at once; with more ready, queue order decides who gates first. The PR's Gate section records the selected and skipped lines and the `main` commit the gate ran on.
 2. At its turn the PR takes the slot (holder, pr, branch, since). The slot means "merging next" and gives the lane the benchlock and emulator priority.
 3. If `main` has not moved since the gate's base, merge on green (`gh pr merge N --merge`, without `--delete-branch`) and free the slot.
-4. If `main` moved, merge `main` into the branch and run `node tools/nx/test-subset.mjs --gate --base <the main the gate ran on> --run` on the merged head, in the same lane: the Nx cache is per worktree, so another lane reruns everything. Tasks that main's new commits do not reach replay from the cache; the rest rerun. Green: merge. Red: fix, then rerun the failed target plus `test-subset --base <red head> --run`; when the fix takes more than about 20 minutes, requeue behind the next PR.
-   - Catch-up when main has moved far: when `test-subset --gate --base <the main the gate ran on>` would select more than `fanOutLimit` (`config/gate.json`) device test files, or main's delta since the gated sha is large, merge `origin/main` in and run `node tools/nx/test-subset.mjs --gate --base origin/main --run` instead. That checks the PR's own change against current main; main's own changes were gated by their own PRs. Also rerun every target that was red at the gate. The small-delta rule above stays for smaller moves.
+4. If `main` moved, merge `main` into the branch and run the catch-up below on the merged head, in the same lane: the Nx cache is per worktree, so another lane reruns everything. Tasks that main's new commits do not reach replay from the cache; the rest rerun. Green: merge. Red: fix, then rerun the failed target plus `test-subset --base <red head> --run`; when the fix takes more than about 20 minutes, requeue behind the next PR.
+   - Catch-up is the same gate command rerun on the merged head, in the lane that gated: the gate recomputes the selection on HEAD, Nx replays every half whose task key did not change (local or remote cache), and only the changed halves run. No record is read. After merging `origin/main`, first run the gate command with `--why` (`node tools/nx/gate.mjs --tier merge --explain`, or `node tools/nx/test-subset.mjs --gate --why`): it runs nothing and prints, per selected task, `cache hit` or `cache rerun` (its task key on HEAD, from `tools/nx/task-hash.mjs --tasks`, found in the local Nx cache or, read-only, in the shared remote cache; a missing or unhealthy remote cache reads as empty), the totals, and the estimate of the reruns only. Send the hits, reruns and minutes to the keeper; rerun the command with `--run` (the gate: `mise run test:all`) after the OK. A cache hit is proof for that half: the same key means the same inputs (code, firmware, tool binaries, device data). An all-hit catch-up needs no further run: merge. The rolling slice is keyed on the merge base, so a catch-up after a main merge can add up to `fullSlice` (6) slice halves that the first gate did not run. Code: `tools/nx/cache-status.mjs`.
    - When main's new commits touch neither the PR's files nor their inputs, merge without another subset run. A key-only change (cache keys, not behaviour) is no reason to rerun.
    - A re-gate after a red gate whose fixes are host-only may be a delta: `test-subset --gate --base <red gated sha> --run`, on the keeper's call.
 5. Merge trains: with 3 or more PRs waiting, small PRs that touch separate files gate together. Check file overlap first; a non-doc conflict means the PR leaves the train. Merge them into one local train branch from `origin/main` and run one `node tools/nx/test-subset.mjs --gate --base origin/main --run`, plus any proof a PR names (smoke, pins). Then merge each PR in order, each with its head unchanged and CI green, and a Gate section that names the train. When the train goes red, split it and rerun only the PR that reaches the red target. A pure move or rename merges on static proof without a device gate ("Code moves and renames" in AGENTS.md); a docs-only PR needs no device gate.
 6. A disk-guard refusal ("refusing to start: N GB free") is not a failure: rerun just those halves after freeing space; that completes the gate. When the disk fills, check Time Machine local snapshots first (`tmutil listlocalsnapshots /`); only the user deletes them.
 7. While the queue drains, heavy work outside the queue pauses on the keeper's request. Instruction-count and parity checks (load-independent) may continue.
+
+Run `node tools/nx/gate.mjs --tier merge --explain` (or `test-subset --gate`) first and check its estimate before any device run (the estimate covers the reruns only): it prints each rerunning device task's median past duration from Nx's local task history, the wall clock on the emulator slots, and the tasks with no history as unknown.
+
+### Rolling slice
+
+Every gate (`test-subset --gate`, not `--all-devices`) also runs `fullSlice` device halves of the whole tier (`fullSlice` in `config/gate.json`, 6; 0 turns it off), so narrow selections and catch-ups leave no half unrun for long (decision 13 of the one-to-one plan; no nightly runs). Code: `tools/nx/rolling-slice.mjs`. The halves of the graph (`<project>:test-device--<stem>--<dev>`, the smoke project left out) sit in a ring sorted by the sha1 of that id, which names the test's stem and not its path, so a moved file keeps its place (case-level ledger ids need a Vitest listing and are not used). The gate's position is the number of first-parent commits up to the merge base (`DIGI_ROTATION_SEED` replaces it in plan replays), so successive merges take successive windows and the ring is covered in total/`fullSlice` merges. The gate prints `rolling slice: N halves` and each `slice <id>`; `selection.json` gives them the rule `slice`. A slice half runs like any selected half: Nx replays it from the cache when its key did not change. `node tools/nx/rolling-slice.mjs` lists the next window and `--coverage [N]` prints how many halves the last N gates covered and which none did. The rotation slice above is separate: it adds other-device halves of the files a change selected.
 
 ### Gate device parallelism
 
@@ -825,7 +831,7 @@ drive `affected`), and `tools/nx/coupled-inputs.mjs`. That digest covers the fir
 `tools/emulator/coupled.py` boots from (`[acceptance] ready_dir` of the device files, and the `DIGI_EMU_SYX*`,
 `DIGI_COUPLED_SYX`, `DIGI_EMU_READY_DIR*` and `DIGI_EMU_DSP_*` overrides by file content). These are not the
 patchkit ready dirs of `device-inputs.mjs`. Env in the key: `DIGI_FX_SWEEP`, `DIGI_FX_NO_AOT_SUBSET`, `DIGI_EMU_FAST`,
-`DIGI_NO_PROGRESS_MS`, `DIGI_DT2_CARD` (its file content too), `DIGI_COUPLED_FEATURES`, `SHARC_AOT`, the `SHARC_FAST_*`
+`DIGI_NO_PROGRESS_POLLS`, `DIGI_DT2_CARD` (its file content too), `DIGI_COUPLED_FEATURES`, `SHARC_AOT`, the `SHARC_FAST_*`
 switches, `SHARC_BLOCKTRANS` and `UPDATE_GOLDENS`. The render cache (`out/cache/renders`) is keyed by content and is safe
 to share. The tier targets write reports under `out/runs/fx-tier/<step>`; nothing reads them back. Not covered:
 `SHARC_GEN_DIR` itself (the generated core enters through the store key of the core library in the identity file) and
@@ -884,16 +890,33 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   `DIGIKIT_PART_JOBS` stays. One coupled emulator process keeps 2 cores busy.
 - A no-progress watchdog (`packages/test-support/src/emulator/watchdog.ts`) is on by default. It starts with the daemon (`Session.start`
   option `onSession`), so it covers `firmware.load`, and it reads `status` over a second connection (`Session.watchStatus`):
-  the status call answers while a load runs. It closes a daemon when none of the DSP frames, main loop hits, audio frames,
-  `cf.icount`, `boot.icount` (the instruction count of a boot inside `firmware.load`) and the epoch changes for 120 s of wall time
-  (`DIGI_NO_PROGRESS_MS`, in ms; 0 turns it off), so the test fails at once. A cold boot, a card-rig load and a
+  the status call answers while a load runs. It is the one owner of "the emulator stopped": it counts stalled polls, not seconds. A poll is
+  stalled only when it was answered and none of the DSP frames, main loop hits, audio frames, `cf.icount`, `boot.icount` (the instruction
+  count of a boot inside `firmware.load`) and the epoch moved; a slow reply that arrives, or a failed one, counts for nothing, so a
+  loaded host never trips it. After 24 stalled polls (`DIGI_NO_PROGRESS_POLLS`; 0 turns it off) it closes the session and every pending
+  call rejects with one error naming the stalled counters and the last pc. Three more cases close it at once or sooner: the control socket
+  closed or failed (at the next poll); no reply to 36 polls in a row (1.5 times the stalled limit: a deadlocked or SIGSTOPped daemon; one late
+  reply resets it); and a paused emulator with no job while a wait that needs the guest to run is pending (an emulated-clock or firmware-event
+  wait, declared by the clock through `Session.awaitingGuest`), counted like a stalled poll, the error saying `waiting on a paused emulator: <wait>`.
+  A memory read on a paused guest declares nothing. A livelock (counters move, the awaited event never comes) is left to the per-test backstop.
+  `DIGI_NO_PROGRESS_MS` is gone and fails the watchdog start when set. Call sites await emulator operations with no timeout argument. A cold boot, a card-rig load and a
   multi-boot chain move the instruction counts; the counts are not monotonic (a soft reset or a snapshot restore lowers them),
   so a change in either direction is progress. A paused daemon without a job or a boot is idle and not counted. Host work (building a card)
-  moves no counter and is not covered: a daemon is not asked to progress then, and only the Vitest limit applies.
+  moves no counter and is not covered: a daemon is not asked to progress then, and only the per-test backstop applies.
+- Host processes (the daemon, Chromium, Vite, dk:dev's helpers) are started, awaited and stopped by one supervisor
+  (`packages/control-client/src/supervisor.ts`): a wait ends on the event (exit, ready line, socket, pid gone), there is one generous
+  backstop per wait kind (`exit`, `ready`, `held`) defined there, and a stop is SIGTERM (or the polite quit RPC), then SIGKILL after a
+  grace. A wait on a process ends the moment it exits, so `ready` covers only a live, silent process; it also bounds the work before the
+  daemon has a socket (environment and image preparation, `supervisor.step`). A backstop error names what hung. The desktop preview's `stop()` and the daemon launcher go through it.
+- One per-test backstop (30 min test, about 32 min hook) in `tests/regression/vitest.config.ts` guards the device and rig projects against a
+  livelock; no project sets a tighter `testTimeout`. Host unit projects keep Vitest's defaults.
 - Fixed waits are ratcheted by `node tools/nx/fixed-waits.mjs` (the `workspace:fixed-waits` gate command, a dependency of `lint`). It scans every
   `*.device.test.ts`, the helpers they import by a relative path (a path with a `tests/` segment) and `tests/regression/runtime/*.ts`.
-  A wall-time wait (`setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `timers/promises`) fails outright; a host-side hang guard says so
-  with `// wall-time: <why>` on its line or the line above, or (a shared helper left unedited) an `allowWallTime` entry `{ file, match, why }` in the baseline. Fixed settles of emulated time are counted per file against
+  It also scans `packages/control-client/src`, `packages/test-support/src/session*.ts` and the dk:dev process helpers. A timer or deadline
+  (`setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `AbortSignal.timeout`, `timers/promises`) fails outright in any scanned file
+  except the two owners of wall time, `packages/test-support/src/emulator/watchdog.ts` (emulator liveness) and
+  `packages/control-client/src/supervisor.ts` (host processes, and `quiet(ms)` for pacing between polls); there is no comment or baseline
+  escape. A test or helper that needs a limit asks the owner. Fixed settles of emulated time are counted per file against
   `tools/nx/fixed-waits.baseline.json`: `waitClock(`, `advanceLong(`, `.settle(N)` and `{ ms: N, why }` (`ui.wait`, `until`). Bounded
   waits (`until: { view | event | state | drained }`, `events.until(..., { withinMs })`) are not counted. A rise fails with the file and line
   and points to `until: { view: 'changed' }` or a runtime event (`packages/dk-session/src/runtime-events.ts`). A fall also fails until the
@@ -946,10 +969,10 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   watchdog catches a stopped emulator; a wait on firmware state uses emulated time (`pollUntil`, `pollEmulated` (thin callers of `poll` in
   `packages/dk-session/src/waits.ts`; clock and probe in `emu-clock.ts`; the harness constructor `emulatedOptions`/`emulatorDk` in
   `packages/test-support/src/rig/waits.ts`), `rt.ui` waits, `events.until(kind, match, { withinMs })` of `rt.listen()`). A stock MidiRpc request (`DkSession.rpc`, so `RpcFiles`) of a harness session waits `timeoutMs` of emulated time: the harness gives `DkSession` an `emulatedClock` and an `emulatedProbe` (`emulatedOptions`); `dk.waitForBoot()` and `dk.waitForRestart()` run on that clock and every LOG and INFO request of the wait is one 2 s emulated probe, and wall time only guards a dead link. `expectPollEmulated(session, read, assertion, { emulatedMs })` replaces `expect.poll(read, { timeout })` in device tests: a wall `timeout` there is cut by a loaded host. Wall limits that remain are readiness deadlines (`expectRemoteEnabled`, the runtime-menu rows) and polls of host processes. Vitest's `testTimeout` (30 min) and
-  `hookTimeout` (about 32 min, above a cold boot at host load 30, which took 629 s) of the `runtime`, `proofs` and `conformance` projects are outer safety nets, not hang detectors: the setup hooks of the rigs are bounded by the no-progress watchdog (a stalled step fails within `DIGI_NO_PROGRESS_MS`, 120 s, naming the step: `inStep` in `emulator/watchdog.ts`), and hangs are caught by the progress guard and the emulated-time waits above. `runtimeTests` takes no `timeout` option, so a test cannot set a shorter wall budget that host load then cuts. The emulator-slot wait happens in `emu-slot.mjs` before Vitest starts and never counts against them.
+  `hookTimeout` (about 32 min, above a cold boot at host load 30, which took 629 s) of every device project (`runtime`, `proofs`, `conformance`, `stock`, `fx-*`) are outer safety nets, not hang detectors: the setup hooks of the rigs are bounded by the no-progress watchdog (a stalled step fails after `DIGI_NO_PROGRESS_POLLS` stalled polls, naming the step: `inStep` in `emulator/watchdog.ts`), and hangs are caught by the progress guard and the emulated-time waits above. `runtimeTests` takes no `timeout` option, so a test cannot set a shorter wall budget that host load then cuts. The emulator-slot wait happens in `emu-slot.mjs` before Vitest starts and never counts against them.
   Hang guards that never fail a healthy slow run: a clock that stands still for 60 s fails a wait (a clock guard per wait, `stuckGuard`). Only the test-support wrappers `pollUntil` and `waitClock` read `DIGI_CLOCK_STUCK_MS` for that limit; dk-session's own `poll`, `waitClock`, `waitForBoot` and `waitForRestart` use `hangMs` (default 60 s) and ignore the variable
-  (a paused daemon, a halted DSP); the phases before the daemon has a socket (environment preparation, the startup load of a
-  non-reused session) nothing can be asked, so each has a 300 s guard (`PRE_SOCKET_HANG_MS`); `waitReset` stops after 200 steps
+  (a paused daemon, a halted DSP); the phase before the daemon has a socket nothing can be asked: the supervisor's socket wait (its `ready` backstop) is its only judge,
+  and the watchdog covers the load behind the socket; `waitReset` stops after 200 steps
   of 400k instructions. Host processes (builders, tools) keep their own `timeout`: the emulator watchdog cannot see them.
 - `pnpm nx:pilot run digi-control:daemons` builds the daemons and writes `dist/daemons.json`; helpers
   read it when `DIGI_EMUD_*` is unset. The builds use the daemon store (`<git common dir>/emud-cache`,

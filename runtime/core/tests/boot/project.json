@@ -39,7 +39,7 @@
         "files": [
           "core-only.device.test.ts"
         ],
-        "firmwareOnly": "a core-only boot of the real firmware: the reported cause, the core-only frame in place of the intro, the resident store answering, and the counter cleared on the card by an upload of the package or by RETRY",
+        "firmwareOnly": "a core-only boot of the real firmware: the reported cause, the core-only frame in place of the intro, the resident store answering, and the counter cleared on the card by an upload of the package or by RETRY, and the firmware's own restart after the Workbench installs the package into the store (the card boots again with the package and the runtime reports module support; a restored boot from before the install would not)",
         "modules": [],
         "plusdrive": true,
         "sources": [
@@ -68,10 +68,10 @@
       },
       {
         "files": [
-          "select-usb.device.test.ts"
+          "module-selection.device.test.ts"
         ],
         "dsp": "zero",
-        "firmwareOnly": "the USB SELECT writes the record the next boot of the real firmware reads, and that boot reports every module of the selection loaded (MOD_LOAD)",
+        "firmwareOnly": "the USB SELECT writes the record the next boot of the real firmware reads and that boot reports every module of the selection loaded (MOD_LOAD); a selection of more than 8 paths on the real firmware's card (the head record keeps the first 8, the tail file is in the store, the next boot reads it and has a row for every path, a path not on the card is absent, E_NOT_FOUND, the same in DKRT_BOOT and LOADS, and a short SELECT writes the record without the tail bit); twenty selected modules, LOADS (version 3) and MODULES paged through every one, and a live load past memory refused with the loaded modules and the arena unchanged; the copy choice, the write order, the paging, masks and ledger at this size are unit and assembly tests of the runtime",
         "modules": [
           "digikit/debug",
           "test/c-demo"
@@ -86,33 +86,7 @@
       },
       {
         "files": [
-          "select-long.device.test.ts"
-        ],
-        "dsp": "zero",
-        "firmwareOnly": "a selection of more than 8 paths on the real firmware's card: the head record keeps the first 8, the tail file is in the store, the next boot reads it and has a row for every path (LOADS) and a short SELECT writes the record without the tail bit; the copy choice and the write order are unit tests of the selection",
-        "modules": [
-          "digikit/debug"
-        ],
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "the card's one loaded module (the others are paths of the selection whose files are not on the card); its own behaviour is not asserted here"
-          }
-        ],
-        "plusdrive": true
-      },
-      {
-        "files": [
-          "select-many.device.test.ts"
-        ],
-        "dsp": "zero",
-        "firmwareOnly": "twenty selected modules on the real firmware's card: the boot reads the tail file and loads all of them, LOADS (version 3) and MODULES (the kinds form) page through every one, and a live load past memory is refused for want of memory with the loaded modules and the arena unchanged; the paging, masks and ledger at this size are unit and assembly tests of the runtime",
-        "modules": [],
-        "plusdrive": true
-      },
-      {
-        "files": [
-          "heap-claim.device.test.ts"
+          "boot-heap-and-identity.device.test.ts"
         ],
         "devices": {
           "where": "patch_sets.emulator",
@@ -120,17 +94,11 @@
         },
         "dsp": "zero",
         "modules": [],
-        "plusdrive": true,
-        "firmwareOnly": "the firmware's heap allocator is initialised at the claim hook and answers the runtime's one request with a block that lies in its heap range: shown on every device; the claim's logic and the guard layout are unit tests (memory), the package at the claimed base an assembly test"
-      },
-      {
-        "files": [
-          "system-package-restart.device.test.ts"
+        "sources": [
+          "runtime/core/tests/platform/contract.toml"
         ],
-        "dsp": "zero",
-        "modules": [],
         "plusdrive": true,
-        "firmwareOnly": "the firmware's own restart after a system package install: the card boots again with the package in its store and the runtime reports module support (a restored boot from before the install would not)"
+        "firmwareOnly": "the firmware's heap allocator is initialised at the claim hook and answers the runtime's one request with a block that lies in its heap range: shown on every device; the claim's logic and the guard layout are unit tests (memory), the package at the claimed base an assembly test; the same boot shows the platform's identity words, a USB MIDI reply and the runtime's UI hook reached (the contract rows only a real platform answers)"
       }
     ]
   }

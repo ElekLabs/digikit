@@ -54,7 +54,7 @@
         "env": "DIGI_EMU_FAST"
       },
       {
-        "env": "DIGI_NO_PROGRESS_MS"
+        "env": "DIGI_NO_PROGRESS_POLLS"
       },
       {
         "env": "DIGI_PK_READY_DT2_117"

@@ -58,3 +58,15 @@ modules = ["core/digikit-menu"]
 device = "dn2"
 firmware = "1.12"
 modules = ["core/digikit-menu"]
+
+# The image of the `sample-tracks` patch set (devices/*.toml [patch_sets]): the one set without core/usb-bulk, which no device test boots any more. It must boot to its
+# main screen and stay healthy on both devices.
+[[cell]]
+device = "dt2"
+firmware = "1.17"
+modules = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool"]
+
+[[cell]]
+device = "dn2"
+firmware = "1.12"
+modules = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/dsp-link", "core/dsp-voice"]

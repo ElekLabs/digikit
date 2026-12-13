@@ -101,7 +101,7 @@ max = 0.5
 
 An effect case has `[case.input]` (`kind` = `sine` with `freq` and `amp`, `table` with a `file` of float32 words (64 per block: left,
 then right), `square-noise`, or a test signal of the conformance cases), `observe = "scratch"` (the effect's own block, the default) or
-`"master"`, `mix` (a float32 word) and steps with `params_f32 = [..]` (the effect's float parameters), `blocks` and `mix` (a float32 word written to the row before the step's first block: a MIX change during the run, which the adapter ramps over the next block).
+`"master"`, `mix` (a float32 word) and steps with `params_f32 = [..]` (the effect's float parameters), `blocks`, `ramp_f32 = [from, to]` (parameter 0 takes a new value in every block, evenly from `from` in the step's first block to `to` in its last) and `mix` (a float32 word written to the row before the step's first block: a MIX change during the run, which the adapter ramps over the next block).
 
 A machine that plays a sample has `[[case.pool]]` tables (`index`, `frames`, `rate`, `channels`, `token`, `planes` = a file of int16 words, left then right;
 the kit publishes the planes and the record before the first block), `pool_ctl` (the data symbol of the control sets: the count word must be 0 after every
@@ -140,14 +140,14 @@ packed-module policy as other shipped modules. It covers USB upload, persisted b
 reboot, registration and runtime faults.
 The DT2 menu scenario is available through `module:check`
 with the module's host and generic rig conformance checks. The SRC page of a run-time machine (one page) is checked by
-`core/services/machines-rows-tests:test-device--src-page-dt2--dt2`.
+`core/services/machines-rows-tests:test-device--machine-rows-and-source-page--dt2`.
 
 ```sh
 pnpm nx:pilot run digikit/pluck:test-dsp
 pnpm nx:pilot run digikit/pluck:test-conformance         # shipped load on DT2 and DN2
 pnpm nx:pilot run core/runtime-fixture-tests:test-device # representative fixture loads
 mise run module:check -- digikit/pluck                  # includes the module's DT2 menu scenario
-pnpm nx:pilot run core/services/machines-rows-tests:test-device--src-page-dt2--dt2
+pnpm nx:pilot run core/services/machines-rows-tests:test-device--machine-rows-and-source-page--dt2
 ```
 
 ## Classifying a changed pin (fingerprint, report, plots)

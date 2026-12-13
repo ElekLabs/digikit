@@ -22,7 +22,7 @@
         "command": "node tools/nx/test-names.mjs",
         "cwd": "."
       },
-      "description": "Test file suffixes, device ids in test file names and tests that sit under another owner than their dependencies name may not grow beyond tools/nx/test-names.baseline.json (reads every tracked file: not cached; `lint` depends on it)."
+      "description": "Test file suffixes, device ids in test file names and tests that sit under another owner than their dependencies name fail the check (reads every tracked file: not cached; `lint` depends on it)."
     },
     "env-registry": {
       "executor": "nx:run-commands",

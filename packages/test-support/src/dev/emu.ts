@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { supervisor } from '@digi/control-client';
 import { fileHashHex, type LogKindName } from '@digi/dk-session';
 import { reloadModules } from '@digi/workbench-core/modules/dktransfer.ts';
 import { emulatorRead, type Device, type Session } from '../index.ts';
@@ -72,13 +73,9 @@ const alive = (pid: number): boolean => {
   }
 };
 
-/** Resolves when the process PID is gone. A process is no event source, so this polls, bounded by the hang guard. */
-export async function waitGone(pid: number, limitMs = 10_000): Promise<void> {
-  const deadline = Date.now() + limitMs;
-  while (alive(pid)) {
-    if (Date.now() > deadline) throw new Error(`daemon ${pid} did not exit within ${limitMs} ms`);
-    await new Promise((r) => setTimeout(r, 50)); // wall-time: polling a pid for exit, bounded by the guard above
-  }
+/** Resolves when the process PID is gone. A foreign process is no event source: the supervisor polls it, under its `exit` backstop. */
+export async function waitGone(pid: number): Promise<void> {
+  await supervisor.waitFor('exit', `daemon ${pid} exiting`, () => (alive(pid) ? null : true));
 }
 
 /** A `DevEmu` over a session on a runtime daemon (started or attached). */

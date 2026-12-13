@@ -1,5 +1,6 @@
 {
   "primaryDevice": "dn2",
   "rotation": 4,
-  "fanOutLimit": 25
+  "fanOutLimit": 25,
+  "fullSlice": 6
 }

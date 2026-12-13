@@ -18,6 +18,7 @@ import {
   reachedSmokeHalves,
   reachedTests,
   selectedPairs,
+  sliceJoins,
 } from '../test-subset.mjs';
 import { reasonFiles } from '../explain.mjs';
 
@@ -703,5 +704,18 @@ describe('smoke for an edit of device patch sets', () => {
   it('lets Nx decide when a lockfile or a project.json changed with it', () => {
     expect(decide({ [half]: [{ kind: 'moved-ecosystem', file: 'pnpm-lock.yaml' }] })).toBe(1);
     expect(decide({ [half]: [{ kind: 'project-configuration', file: 'tests/t/project.json' }] })).toBe(1);
+  });
+});
+
+describe('sliceJoins', () => {
+  const slice = ['a:test-device--x--' + DEV, 'b:test-device--y--' + DEV];
+  it('adds the slice to a selection that holds a device half, a conformance task or the smoke set', () => {
+    expect(sliceJoins({ selected: ['p:test-device--z--' + DEV], slice })).toEqual(slice);
+    expect(sliceJoins({ selected: ['p:test-conformance'], slice })).toEqual(slice);
+    expect(sliceJoins({ selected: [], smoke: true, slice })).toEqual(slice);
+  });
+  it('adds nothing to a docs-only or static selection', () => {
+    expect(sliceJoins({ selected: ['docs:lint', 'p:test'], slice })).toEqual([]);
+    expect(sliceJoins({ selected: [], slice })).toEqual([]);
   });
 });

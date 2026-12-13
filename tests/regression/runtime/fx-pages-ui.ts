@@ -2,7 +2,6 @@ import { encoder, type Session, word, wordBase } from '@digi/test-support';
 import { expect } from 'vitest';
 import type { TestRuntime } from '../test-runtime.ts';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
-import { bounded } from './guest-access.ts';
 import { shot, type FxProfile } from './fx-session.ts';
 import { halfword, pokeHalfword } from './fx-track-ui.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
@@ -19,11 +18,11 @@ export const knobFloat = (raw: number) =>
 /** The original FXPAGE fast-event bursts, including their 100 ms trailing settle. */
 async function burst(rt: Rt, enc: string, detents: number, events: number) {
   for (let event = 0; event < events; event++) {
-    await bounded(() => rt.session.client.inputTurn(encoder(enc), detents));
+    await rt.session.client.inputTurn(encoder(enc), detents);
     await rt.ui.wait({ ms: 2, why: 'fast encoder events: the legacy burst spacing' });
   }
   await rt.ui.wait({ ms: 100, why: 'trailing settle after an encoder burst' });
-  await bounded(() => rt.session.expectNoFault(`FX page burst ${enc}`));
+  await rt.session.expectNoFault(`FX page burst ${enc}`);
 }
 
 export function pageKit(rt: Rt, profile: FxProfile, row = 0) {

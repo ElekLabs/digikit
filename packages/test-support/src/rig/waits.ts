@@ -7,13 +7,7 @@ import {
   PROBE_EMULATED_MS,
   type DkSessionOptions,
 } from '@digi/dk-session';
-import {
-  deadlineExpired,
-  freeClock,
-  pollUntil,
-  withinRuntimeDeadline as beforeReadinessDeadline,
-  type Session,
-} from '../index.ts';
+import { freeClock, pollUntil, type Session } from '../index.ts';
 
 /** Emulated milliseconds of a status reply. */
 export { emulatedMsOf as emulatedClockMs };
@@ -88,6 +82,3 @@ export function expectPollEmulated<T>(
     { emulatedMs, message, intervalMs, retry: true },
   );
 }
-
-/** Shared lifecycle deadline; preserve the existing readiness-helper export for its callers. */
-export { beforeReadinessDeadline, deadlineExpired };

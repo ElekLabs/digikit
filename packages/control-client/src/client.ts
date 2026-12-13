@@ -64,6 +64,11 @@ export class Client {
   /** Events dropped because the buffer was full. */
   dropped = 0;
 
+  /** Why the connection ended (the peer closed it, the socket failed, or `close` was called); null while it is open. */
+  get closedReason(): Error | null {
+    return this.#closed;
+  }
+
   constructor(socket: net.Socket, options: ConnectOptions = {}) {
     this.#socket = socket;
     this.#max = options.maxBufferedEvents ?? 10000;
@@ -307,9 +312,9 @@ export class Client {
     void opening?.then((side) => side.close()).catch(() => {});
   }
 
-  /** Close the socket and the watch connection (does not stop the daemon). */
-  close(): void {
-    this.#onClose(new Error('client closed'));
+  /** Close the socket and the watch connection (does not stop the daemon). `reason` is what every pending call rejects with. */
+  close(reason?: Error): void {
+    this.#onClose(reason ?? new Error('client closed'));
     this.#socket.destroy();
   }
 }

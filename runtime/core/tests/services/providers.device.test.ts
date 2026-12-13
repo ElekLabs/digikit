@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { emulatorClock, MS, repoRoot, waitClock } from '@digi/test-support';
+import { emulatorClock, MS, pollUntil, repoRoot, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import type { PatchedSession } from '@digi/regression/test-runtime.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -10,10 +10,11 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import { derivedModule, cardPortTestFile } from '@digi/regression/runtime/service-files.ts';
-import { loadCode } from '@digi/regression/runtime/load-states.ts';
+import { cardPortTestFile, servicePath } from '@digi/regression/runtime/service-files.ts';
+import { packModuleVariant } from '@digi/regression/runtime/module-variant.ts';
+import { refusedCalls, serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
-import { entry, nameHash, patched, rehash } from '../refusal/dkm-patch.ts';
+import { entry, nameHash } from '../refusal/dkm-patch.ts';
 
 /**
  * Providers (docs/plans/runtime-and-services.md section 13.2, R12-3; docs/plans/port-file.md): the selection [debug, svc-test-user] needs the service `svc-test`, which
@@ -24,11 +25,11 @@ import { entry, nameHash, patched, rehash } from '../refusal/dkm-patch.ts';
  *
  * The log is the evidence: a provider has no module record, so MODULES and LOADS do not list it. Its result is the `MOD_LOAD` event with the provider index
  * `0xfffffffe`: [index, result, first four characters of the file name, service hash, base]. The tests need `digikit/debug` first in the selection.
+ *
+ * The loads and refusals of providers are assembly tests (`assembly_tests.rs`, `manager_assembly_tests.rs`, `assembly_tests/provider_sites.rs`): a selected or live-loaded client of a service
+ * outside the SDK, a port file whose check value differs, two providers of one hook site. What only the firmware shows is the bytes at the site.
  */
 const PROVIDER_IDX = 0xfffffffe;
-const E_PLAN_FIT = loadCode('E_PLAN_FIT');
-const E_HOOK_STOCK = loadCode('E_HOOK_STOCK');
-const E_MISSING = loadCode('E_MISSING');
 /** The hook the fixture takes, and what the stock site holds (the displaced `movea.l (a2),a0` and `pea (2).w`). */
 const HOOK = 'cf.menu.hook.settings_list.test';
 const STOCK_SITE = [0x2052, 0x4878, 0x0002];
@@ -40,13 +41,10 @@ const PATCHED_BOUND = 0xfffe;
 /** The kind of a patch site in the port file (`SITE_PATCH`). */
 const KIND_PATCH = 3;
 /** The tags of the header table. */
-const TAG_NEEDS = 1;
 const TAG_HOOKS = 6;
-const TAG_PROVIDES = 9;
 const TAG_SITES = 13;
-/** Bytes of a SITES item (hash, address, length, kind, flags, check value) and the offset of its check value. */
+/** Bytes of a SITES item: hash, address, length, kind, flags, check value. */
 const SITE_BYTES = 20;
-const SITE_CHECK = 12;
 
 const text = (words: number[]) =>
   String.fromCharCode(...words.flatMap((w) => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]).filter(Boolean));
@@ -58,8 +56,6 @@ interface Bound {
   port: string;
   /** The site of the hook on this firmware, from the port file. */
   site: number;
-  /** Where in the port file the SITES item of the hook starts (an offset in the file). */
-  siteItem: number;
   /** The image offset of the entry the hook jumps to, from the HOOKS item of the service file. */
   entryOff: number;
 }
@@ -80,7 +76,7 @@ function bind(rig: CardRig): Bound {
   let item = -1;
   for (let k = 0; k < sites.count; k++) if (pf.readUInt32BE(sites.at + SITE_BYTES * k) === nameHash(HOOK)) item = sites.at + SITE_BYTES * k;
   expect(item, 'the port file lists the hook').toBeGreaterThanOrEqual(0);
-  return { file, port, site: pf.readUInt32BE(item + 4), siteItem: item, entryOff };
+  return { file, port, site: pf.readUInt32BE(item + 4), entryOff };
 }
 
 /** The first six bytes at `site` as three words. */
@@ -114,39 +110,8 @@ const logged = (log: Log, message: string) =>
 /** The events of the provider with the service hash `hash`. */
 const providerOf = (log: Log, hash: number) => providers(log).filter((p) => p.hash === hash);
 
-/** A folder under dist/ for the files the tests derive. */
-function scratch(device: string): string {
-  const dir = path.join(repoRoot(), 'dist/svc-providers', device);
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
 cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS }, (h) => {
   const modules = () => ({ debug: h.mod('digikit/debug', 'debug'), user: h.mod('test/svc-test-user', 'user') });
-
-  test('a selected client calls a service declared outside the SDK', async () => {
-    const { debug } = modules();
-    const client = h.mod('test/local-ping-user', 'local-ping-user');
-    const provider = { name: 'services/local-ping.dks', file: moduleArtifact(h.device, 'test/local-ping') };
-    const rt = await h.load('local-ping', { modules: [debug, client, provider], selection: [debug.name, client.name] });
-    const log = await h.usb(rt, (dk) => dk.readLog());
-    expect(providers(log).map((p) => [p.hash, p.result])).toEqual([[nameHash('local-ping'), 0]]);
-    expect(logged(log, 'local-ping')).toEqual([42]);
-  });
-
-  test('a module whose service the boot selection did not need loads live after the transfer: the live job finds the service on the card', async () => {
-    const { debug } = modules();
-    const client = h.mod('test/local-ping-user', 'local-ping-user');
-    // the card holds the client and its service (the card builder adds `services/local-ping.dks` and the port file), the boot selection holds the debug module only
-    const rt = await h.load('local-ping-live', { modules: [debug, client], selection: [debug.name] });
-    const before = await h.usb(rt, (dk) => dk.readLog());
-    expect(providerOf(before, nameHash('local-ping')), 'the boot looked for no service').toEqual([]);
-    const live = await h.usb(rt, (dk) => dk.loadAndWait(client.name));
-    expect(live, 'the live load finds the service on the card and brings it up').toEqual({ result: 0, unloaded: false });
-    const log = await h.usb(rt, (dk) => dk.readLog());
-    expect(logged(log, 'local-ping'), 'the service is up and the module called it').toEqual([42]);
-    await rt.session.expectNoFault('live load of a module with a service from the card');
-  });
 
   test('a provider installs its hook and the consumer calls it; a safe boot leaves the site stock', async () => {
     const bound = bind(h);
@@ -198,78 +163,6 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect(await siteBytes(safe, bound.site), 'safe mode leaves the site stock').toEqual(STOCK_SITE);
   });
 
-  test('a port file whose check value differs is E_HOOK_STOCK and the service that needs it and its dependent are refused', async () => {
-    const bound = bind(h);
-    const f = Buffer.from(fs.readFileSync(bound.port));
-    // one byte of the check value of the hook's SITES item: the live site bytes no longer hash to it
-    f[bound.siteItem + SITE_CHECK]! ^= 1;
-    const tampered = path.join(scratch(h.device), 'tampered.dkport');
-    fs.writeFileSync(tampered, rehash(f));
-    const { debug, user } = modules();
-    const rt = await h.load('hook-stock', {
-      modules: [debug, user, { name: 'services/svc-test.dks', file: bound.file }, { name: 'ports/tampered.dkport', file: tampered }],
-      selection: [debug.name, user.name],
-    });
-    const log = await h.usb(rt, (dk) => dk.readLog());
-    // the port file is refused before anything is placed; the service needs it, so the manager refuses the service for the failed need without placing it (RC2b). Before, the
-    // loader placed it and its hook import failed (E_IMPORT, naming the hook). The log line of a refused service names the need that failed (the root cause: the port file's hash,
-    // `lifecycle/rt.rs` report_boot), so both lines are under the port file's hash: its own refusal first, then the service's E_MISSING. The user's refusal below is the same.
-    expect(providerOf(log, nameHash('port')).map((p) => [p.result, p.base]), 'the port file is refused before it is placed, and the service that needs it is refused for it, not placed').toEqual([
-      [E_HOOK_STOCK, 0],
-      [E_MISSING, 0],
-    ]);
-    expect(await siteBytes(rt, bound.site), 'the site was never written').toEqual(STOCK_SITE);
-    const states = await h.usb(rt, (dk) => dk.loadStates());
-    expect([states[1]!.state, states[1]!.result, states[1]!.detail], 'the user is REFUSED, with the hash of its service').toEqual([
-      'REFUSED',
-      E_MISSING,
-      [nameHash('svc-test'), 0],
-    ]);
-    expect(logged(log, 'svctest-ping'), 'the user never ran').toEqual([]);
-  });
-
-  test('two providers of one hook site: the second is short of the site pool (E_PLAN_FIT, the first named as holder) and its dependent is REFUSED', async () => {
-    const bound = bind(h);
-    const { debug, user } = modules();
-    // a second provider, `svc-test-b`: the packed file with another service name in PROVIDES, so it takes the hook site that the first owns
-    const b = Buffer.from(fs.readFileSync(bound.file));
-    b.writeUInt32BE(nameHash('svc-test-b'), entry(b, TAG_PROVIDES).at);
-    const second = path.join(scratch(h.device), 'svc-test-b.dks');
-    fs.writeFileSync(second, rehash(b));
-    // and a second user that needs it: the user file with its need of svc-test changed to svc-test-b (it never loads)
-    const userB = patched(fs.readFileSync(moduleArtifact(h.device, 'test/svc-test-user')), 'svc-test-user-b', (f) => {
-      const { at, count } = entry(f, TAG_NEEDS);
-      for (let k = 0; k < count; k++) if (f.readUInt32BE(at + 12 * k) === nameHash('svc-test')) f.writeUInt32BE(nameHash('svc-test-b'), at + 12 * k);
-    });
-    const userBFile = path.join(scratch(h.device), 'svc-test-user-b.dkm');
-    fs.writeFileSync(userBFile, userB);
-    derivedModule(moduleArtifact(h.device, 'test/svc-test-user'), userBFile);
-    const rt = await h.load('plan-owner', {
-      modules: [
-        debug,
-        user,
-        { name: 'modules/userb.dkm', file: userBFile },
-        { name: 'services/svc-test.dks', file: bound.file },
-        { name: 'services/svc-test-b.dks', file: second },
-        { name: `ports/${h.device}-${FIRMWARE[h.device]}.dkport`, file: bound.port },
-      ],
-      selection: [debug.name, user.name, 'modules/userb.dkm'],
-    });
-    const log = await h.usb(rt, (dk) => dk.readLog());
-    const prov = providers(log).map((p) => [p.hash, p.result]);
-    expect(prov, 'the port file and the first provider load, the second takes a site that the first owns').toHaveLength(3);
-    expect(prov).toContainEqual([nameHash('port'), 0]);
-    expect(prov).toContainEqual([nameHash('svc-test'), 0]);
-    expect(prov).toContainEqual([nameHash('svc-test-b'), E_PLAN_FIT]);
-    const states = await h.usb(rt, (dk) => dk.loadStates());
-    expect(states[1]!.state, 'the user of the first provider loads').toBe('ACTIVE');
-    expect([states[2]!.state, states[2]!.result, states[2]!.detail], 'the user of the second is REFUSED with its hash').toEqual([
-      'REFUSED',
-      E_MISSING,
-      [nameHash('svc-test-b'), 0],
-    ]);
-    expect(logged(log, 'svctest-ping'), 'dk_svctest_ping() ran once, for the first user').toEqual([42]);
-  });
   test('a service with a patch writes its bytes at the site when it loads; the live unload of its user keeps them and a safe boot leaves the site stock', async () => {
     const { debug } = modules();
     const client = h.mod('test/local-patch-user', 'local-patch-user');
@@ -306,5 +199,125 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect(await h.ready(true), 'safe mode by the flag').toMatchObject({ safe: 1, loaded: 0 });
     await safe.session.client.call('run.mode', { mode: 'paused' });
     expect(await halfwordAt(safe, site), 'safe mode leaves the patch site stock').toBe(STOCK_BOUND);
+  });
+});
+
+// ---- Hot reload of a service (was service-reload.device.test.ts) ----
+
+/**
+ * Hot reload of a service (docs/plans, hot reload slice 1): `RELOAD services/svc-test.dks` takes `svc-test-user` and the service down, brings the service up from the new file and
+ * the consumer back. The service is `test/svc-test` (it takes a hook site, `cf.menu.hook.settings_list.test`, and exports `dk_svctest_ping`); the second file is the same module
+ * built again from a temporary copy with `return 42;` changed to `return 43;` (`packModuleVariant`), put on the card over the first.
+ *
+ * What only the firmware shows, one case:
+ * - DF1: the hook site holds `jmp.l` to the entry of the provider before and after the reload (the installer restored the stock bytes under the mask and wrote the new jump), and the
+ *   hook keeps running after it (the SETTINGS rebuild after a tap runs the new owner object's hook);
+ * - DF2: the consumer reads the second version's value without a restart: its `init` logs 42 at the boot and 43 after the reload, and the runtime logs no fault.
+ * The job's result and `unloaded` come from RELOAD_STATE; the wait is the job's own end on the session clock (no timer of ours). The order of the steps, the refusals and the boot record are
+ * host tests (`core/runtime:test-assembly`, `reload/tests/service.rs`).
+ */
+/** The values a module logged under `message` with the event's sequence number. */
+const loggedWithSeq = (log: Log, message: string) =>
+  ofKind(log, LOG_KIND.MOD_LOG)
+    .filter((e) => text(e.args.slice(0, 4)).startsWith(message))
+    .map((e) => ({ seq: e.seq, value: e.args[4]! }));
+
+cardRigs('service reload', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS, uploads: true, relaxFs: true }, (h) => {
+  test('RELOAD of a service file swaps the hook jump and the consumer reads the new export without a restart', async () => {
+    const debug = h.mod('digikit/debug', 'debug');
+    const user = h.mod('test/svc-test-user', 'user');
+    const v1 = moduleArtifact(h.device, 'test/svc-test');
+    const port = cardPortTestFile(h.device).file;
+    const out = path.join(repoRoot(), 'dist/svc-reload', h.device);
+    const v2 = await packModuleVariant({
+      moduleDir: 'tests/fixtures/modules/svc-test',
+      id: 'test/svc-test',
+      device: h.device as Parameters<typeof packModuleVariant>[0]['device'],
+      edits: [{ file: 'src/c/svc_test.c', from: 'return 42;', to: 'return 43;' }],
+      out: path.join(out, 'svc-test-v2.dks'),
+    });
+    // the site of the hook and the entry offset, from the port file and the service file
+    const svc = fs.readFileSync(v1);
+    const hooks = entry(svc, TAG_HOOKS);
+    const entryOff = svc.readUInt32BE(hooks.at + 4) & 0xffffff;
+    const pf = fs.readFileSync(port);
+    const sites = entry(pf, TAG_SITES);
+    let site = -1;
+    for (let k = 0; k < sites.count; k++)
+      if (pf.readUInt32BE(sites.at + SITE_BYTES * k) === nameHash(HOOK)) site = pf.readUInt32BE(sites.at + SITE_BYTES * k + 4);
+    expect(site, 'the port file lists the hook').toBeGreaterThan(0);
+
+    const provider = { name: 'services/svc-test.dks', file: v1 };
+    const cardPortFile = { name: `ports/${h.device}-${FIRMWARE[h.device]}.dkport`, file: port };
+    const rt = await h.load('service-reload', { modules: [debug, user, provider, cardPortFile], selection: [debug.name, user.name] });
+    const before = await h.usb(rt, (dk) => dk.readLog());
+    expect(loggedWithSeq(before, 'svctest-ping').map((e) => e.value), 'the consumer read the first version').toEqual([42]);
+    const base = ofKind(before, LOG_KIND.MOD_LOAD).find((e) => e.args[0] === PROVIDER_IDX && e.args[3] === nameHash('svc-test'))!.args[4]!;
+    const entryAt = base + entryOff;
+    expect(await siteBytes(rt, site), 'DF1: the site jumps to the entry of the first copy').toEqual([0x4ef9, entryAt >>> 16, entryAt & 0xffff]);
+
+    // the new file is on the card: the job takes the consumer and the service down and brings both back
+    await h.usb(rt, (dk) => dk.put('services/svc-test.dks', fs.readFileSync(v2)));
+    const mark = Math.max(...ofKind(before, LOG_KIND.MOD_LOG).map((e) => e.seq));
+    const end = await h.usb(rt, (dk) => dk.reloadAndWait('services/svc-test.dks'));
+    expect(end, 'the reload of the service ran to its end').toEqual({ result: 0, unloaded: true });
+
+    const after = await h.usb(rt, (dk) => dk.readLog());
+    const pings = loggedWithSeq(after, 'svctest-ping');
+    expect(pings.map((e) => e.value), 'DF2: the consumer reads 43 after the reload, with no restart').toEqual([42, 43]);
+    expect(pings[1]!.seq, 'the new value was logged after the reload began').toBeGreaterThan(mark);
+    expect(ofKind(after, LOG_KIND.BOOT_START).length, 'no second boot').toBe(ofKind(before, LOG_KIND.BOOT_START).length);
+    const jump = await siteBytes(rt, site);
+    const target = ((jump[1]! << 16) | jump[2]!) >>> 0;
+    expect([jump[0], target >= base - 0x100000 && target < base + 0x100000], 'DF1: the site holds jmp.l into the arena after the reload').toEqual([0x4ef9, true]);
+    console.info(`DF1 ${h.device}: site ${site.toString(16)} jmp.l ${entryAt.toString(16)} before, ${target.toString(16)} after (same base: ${target === entryAt})`);
+    expect(jump, 'the site is not stock').not.toEqual(STOCK_SITE);
+
+    // the hook runs with the new owner object: a tap on SETTINGS rebuilds the list, the consumer logs the hook count
+    await rt.session.client.inputTap(rt.session.key('SETTINGS'), 100 * MS);
+    // the consumer's own MOD_LOG event marks the rebuild: wait for it in emulated time
+    const hits = await pollUntil(
+      emulatorClock(rt.session),
+      async () => loggedWithSeq(await h.usb(rt, (dk) => dk.readLog()), 'svctest-hits').filter((e) => e.seq > pings[1]!.seq),
+      (v) => v.length > 0,
+      { withinMs: 30_000, message: 'the hook of the new copy logs a hit after the SETTINGS tap' },
+    );
+    expect(hits.length, 'the new copy of the hook ran after the reload').toBeGreaterThan(0);
+    await rt.session.expectNoFault('service reload');
+  }, 900_000);
+});
+
+// ---- The owner's two-phase call (was owner-step.device.test.ts) ----
+
+/**
+ * The owner's two-phase call on the firmware (`Owner::step`): the fixture `test/local-step` takes the test hook of the SETTINGS list build, which runs once per boot. The first
+ * step enters the owner: `decide` counts it and makes one nested call inside the owner, which the owner refuses and counts; `act`, with the owner idle, calls the service's own
+ * export, which enters the owner again (a firmware function that calls back into the service does the same). Firmware fact: an act outside the owner re-enters the service;
+ * a nested call inside the owner is refused and counted. What the host shows (`provider_step_assembly_tests.rs`) is not repeated: this test owns that the hook runs in the UI
+ * task and finds the owner idle in `act`.
+ */
+const STATS = 'LOCAL_STEP_STATS';
+
+cardRigs('owner step', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS }, (h) => {
+  test('a hook that runs Owner::step finds the owner idle in act; a nested call is the one that is refused', async () => {
+    const debug = h.mod('digikit/debug', 'debug');
+    // a provider loads only when a selected client imports it: the client imports local-step's export
+    const client = h.mod('test/local-step-user', 'local-step-user');
+    const provider = { name: servicePath('local-step'), file: moduleArtifact(h.device, 'test/local-step') };
+    // the test hook is listed by the port file of the test image (patchkit:ports-test), as in the providers test
+    const port = cardPortTestFile(h.device);
+    const rt = await h.load('owner-step', { modules: [debug, client, provider, port], selection: [debug.name, client.name] });
+    const { session } = rt as PatchedSession;
+    const stats = await serviceSymbol(rt, h.plan, 'local-step', STATS);
+    const read = async (index: number) =>
+      ((await session.client.call('mem.cf.peek', { addr: stats + 4 * index })) as { value: number }).value >>> 0;
+    const counts = async () => ({ steps: await read(0), reentries: await read(1) });
+
+    const seen = await counts();
+    expect(seen.steps, 'the hook ran the step').toBe(1);
+    // two re-entries: the client's init calls the export once, and the hook's act re-enters the owner outside it
+    expect(seen.reentries, 'the client init call and the act re-entered the owner').toBe(2);
+    expect(await refusedCalls(rt, h.plan, 'local-step'), 'the nested call inside the owner was refused once').toBe(1);
+    await session.expectNoFault('owner step');
   });
 });
