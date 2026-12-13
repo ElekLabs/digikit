@@ -19,15 +19,15 @@ const NEEDS_PACKS = JSON.parse(
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
 // The host plumbing of the daemon is the digi-control crate: digi-engine (the guest) does not depend on it, and the guest key
-// (tools/devtools/emud_key.py `guest_key_of`) follows only what the engine reaches. The `daemons` target leaves the crate out of its inputs,
+// (tools/nx/emud-key.mjs `guestKeyOf`) follows only what the engine reaches. The `daemons` target leaves the crate out of its inputs,
 // so a control-only edit does not select the device tests that follow its key files. Its task never caches (every run takes the binary from
-// the store by content), so the omission cannot serve a stale binary. `emud_key.py` `engine_audit` fails a build in which the engine reads
+// the store by content), so the omission cannot serve a stale binary. `emud-key.mjs` `engineAudit` fails a build in which the engine reads
 // a file below it.
 export const DAEMON_PLUMBING = ['!{workspaceRoot}/packages/emulator/control/**/*'];
 
 // Files no build reads: test sources, Markdown and the Nx project files (tools/nx/not-build-inputs.mjs). A `project.json` edit changes
 // the task's own hash, never a binary. Without this exclusion an edit of a test file or a README selects every suite that consumes a build.
-// emud_key.py (`is_not_build_input`) leaves the same files out of the daemon key.
+// emud-key.mjs (`isNotBuildInput`) leaves the same files out of the daemon key.
 export const NOT_COMPILED = NOT_BUILD_INPUTS;
 
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
@@ -187,9 +187,9 @@ const CRATE_TARGETS = {
   },
 };
 
-// The sources the daemon is built from (SOURCE_GLOBS of tools/devtools/emud_key.py, without the Python tools that run the build).
+// The sources the daemon is built from (SOURCE_GLOBS of tools/nx/emud-key.mjs, without the Python tools that run the build).
 // The store keys the binary by content; these inputs make a source edit select the task, and so every task that consumes the binary.
-// This is the one hand list, for the `daemons` target, whose Python recipe (emud_key.py SOURCE_GLOBS) hashes the same files: change both
+// This is the one hand list, for the `daemons` target, whose key (emud-key.mjs SOURCE_GLOBS) hashes the same files: change both
 // together. `daemon-nodsp` uses it too, with DAEMON_NODSP_EXTRA for the files outside the crates (checked against the files cargo read,
 // `node tools/nx/cargo-depfiles.mjs`).
 const DAEMON_BUILD_SOURCES = [
@@ -261,7 +261,8 @@ const GATE = {
       inputs: [
         ...DAEMON_BUILD_SOURCES,
         ...DAEMON_PLUMBING,
-        '{workspaceRoot}/tools/devtools/emud_key.py',
+        '{workspaceRoot}/tools/nx/emud-key.mjs',
+        '{workspaceRoot}/tools/devtools/daemon_key.py',
         '{workspaceRoot}/tools/devtools/verify_build.py',
         '{workspaceRoot}/tools/devtools/stablebin.py',
         '{workspaceRoot}/tools/devtools/store.py',
@@ -293,7 +294,7 @@ const GATE = {
         RUST_ENV_NPM,
         ...DAEMON_NODSP_EXTRA,
         RUST_PIN,
-        '{workspaceRoot}/tools/devtools/emud_key.py',
+        '{workspaceRoot}/tools/nx/emud-key.mjs',
       ],
       // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP device runs (device-test-keys.mjs, instead of
       // daemon-test-<device>.key): the guest key.
@@ -303,8 +304,8 @@ const GATE = {
           // the no-core target dir and the cf-profile variant of the daemon (every workbench daemon has the run-time ColdFire profile)
           'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
           `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp.$$ && mv -f dist/bin/digi-emud-nodsp.tmp.$$ dist/bin/digi-emud-nodsp'`,
-          // the key comes from the files the build read (its dep-info), see tools/devtools/emud_key.py `nodsp-key`
-          `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'uv run python -m tools.devtools.emud_key nodsp-key --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out dist/bytes/daemon-nodsp.sha256'`,
+          // the key comes from the files the build read (its dep-info), see tools/nx/emud-key.mjs `nodsp-key`
+          `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'node tools/nx/emud-key.mjs nodsp-key --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out dist/bytes/daemon-nodsp.sha256'`,
         ],
         parallel: false,
         cwd: '.',

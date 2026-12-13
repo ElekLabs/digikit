@@ -84,8 +84,8 @@ uses (the same check as rule 5, without stopping an Nx daemon), `--prune`:
 - **Deletes a stray top-level `target/`**. Real builds go to
   `dist/native-target` (`node tools/nx/rust-env.mjs`); run plain `cargo`
   through it or with `--target-dir`. A stray `.nx/target/` (an old
-  `check-desktop-clean` build dir; that target now builds into
-  `dist/native-target/check-desktop-clean`) is deleted the same way.
+  `check-desktop-clean` build dir; that target now builds into the
+  shared `prod` dir of `rust-env.mjs --gen`) is deleted the same way.
 
 `--dry-run` prints each step with its size and deletes nothing; a lane in use is
 reported and skipped. The last line totals the space per category:

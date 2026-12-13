@@ -3,7 +3,7 @@
 // file re-keys no build and selects no device or emulator suite. Proof of what a build reads: the cargo dep-info check
 // (`node tools/nx/cargo-depfiles.mjs`), packages/patchkit/build.rs (its source hash skips `tests`), and the patchkit build,
 // which takes its sources from `module.toml` and `#include` (tools/nx/pack-inputs.mjs).
-// tools/devtools/emud_key.py (`is_not_build_input`) leaves out the same files from the daemon content key.
+// tools/nx/emud-key.mjs (`isNotBuildInput`) leaves out the same files from the daemon content key.
 import { testSourceGlobs } from './test-source.mjs';
 
 // Where a test directory is a unit-test source. The top-level `tests/` holds fixtures that builds do read (path dependencies of

@@ -61,7 +61,7 @@ const SHARED_READS = [
   { file: 'ports/*-*/**/*.toml', readers: ['packages/test-support/src/emulator/device-data.ts'], python: true },
   // The firmware declarations (ports/fw) are read at run time by two test helpers (one file each) and by the Python tools a record lists
   // in `sources` (pk_services.py runs `patchkit port build`: `python`). The patchkit commands the tests run live (pack, synth-dkm, apply, ...)
-  // read only the port folders (ports/<device>-<version>/) (`live: false`: patchkit live is no reason), the daemon never reads them (test_emud_key.py), and the built bytes
+  // read only the port folders (ports/<device>-<version>/) (`live: false`: patchkit live is no reason), the daemon never reads them (tools/nx/emud-key.mjs), and the built bytes
   // carry their effect: a comment or `users` edit moves no other test's key.
   { file: 'ports/fw/**/*.toml', readers: [], python: true, live: false },
   { file: 'ports/fw/menu.toml', readers: ['packages/test-support/src/boot-window.ts'], live: false },
@@ -207,7 +207,7 @@ const SHARED_BUILT = [
 const DAEMONS_FILE = 'dist/daemons.json';
 const PATCHKIT_BINARIES = ['dist/patchkit/patchkit', DAEMONS_FILE];
 // What a test result follows when it does not run patchkit itself: the patched images, plans and address maps, and the daemon's guest key
-// (`emud_key.guest_key_of`, written by `verify_build daemons`: the daemon key without the sources that only patchkit reads, without the files of
+// (`guestKeyOf` of emud-key.mjs, written by `verify_build daemons`: the daemon key without the sources that only patchkit reads, without the files of
 // the other devices and without the host plumbing, plus SCHEMA_VERSION and SNAPSHOT_FORMAT). Both files are per device: `{device}` is replaced for each device run by `forDevice`.
 const DAEMON_TEST_KEY = 'dist/bytes/daemon-test-{device}.key';
 const DAEMON_NODSP_HASH = 'dist/bytes/daemon-nodsp.sha256';
@@ -474,7 +474,12 @@ export const deviceInputs = (
   // the image bytes: its key follows patchkit.
   const patchkitCompiles = recs.some((rec) => rec.patchModules?.length);
   const patchkitLive = opts.patchkitLive || imports.some((file) => PATCHKIT_LIVE.includes(file)) || patchkitCompiles;
-  const placesPacks = !opts.narrow || declaredArtifacts(recs, uploadable, opts).includes('pack:') || patchkitCompiles;
+  // a record with `patchkitWasm` packs modules the test synthesises (`packSynth`) and decodes their headers with the wasm, though it declares no pack of dist/
+  const placesPacks =
+    !opts.narrow ||
+    declaredArtifacts(recs, uploadable, opts).includes('pack:') ||
+    patchkitCompiles ||
+    recs.some((rec) => rec.patchkitWasm);
   const patchkitWasm =
     imports.some((file) => PATCHKIT_WASM_USERS.includes(file)) ||
     (placesPacks && imports.some((file) => PATCHKIT_WASM_DECODER.includes(file)));
