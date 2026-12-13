@@ -15,7 +15,7 @@ import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
-import { testImportInputs, trackedImporters } from './ts-imports.mjs';
+import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import { fileFeeds, objectGated, readExplain, reachRoots, reasonFiles, reasonsOf } from './explain.mjs';
@@ -552,6 +552,7 @@ export const baseSelection = (
   const owned = ownershipSelection(projects, {
     changed: changed.filter((f) => !area.governed.has(f)),
     roots,
+    closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
     importersOf: trackedImporters(root, importInputs),
     allChanged: changed,
     portUsers: ctx.portUsers,
