@@ -119,6 +119,38 @@ describe('shortcuts', () => {
     expect(await dockChanges(p)).toBe(2);
   });
 
+  test('the sidebar runs once per click of its button, its fold arrow and its shortcut, and is one state', async () => {
+    const p = await page();
+    const button = 'button[aria-label="Sidebar"]';
+    const pressed = () => p.eval<string>(`document.querySelector('${button}').getAttribute('aria-pressed')`);
+    const closed = () => p.eval<boolean>(`document.querySelector('.sidebar').classList.contains('closed')`);
+    expect(await pressed()).toBe('true');
+    await p.click(button);
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'false'`);
+    expect(await closed()).toBe(true);
+    await p.click('.side-fold');
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'true'`);
+    expect(await closed()).toBe(false);
+    await p.key('0', { shortcut: true });
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'false'`);
+    // one press, one flip: the next press brings it back rather than leaving it where two flips would
+    await p.key('0', { shortcut: true });
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'true'`);
+    expect(await closed()).toBe(false);
+  });
+
+  test('Open… asks the host once from its menu row and once from its shortcut', async () => {
+    const p = await page();
+    await p.click(WORKSPACE_BUTTON);
+    await p.until(`document.querySelector('${WORKSPACE_MENU}').matches(':popover-open')`);
+    await p.eval(`[...document.querySelectorAll('.menu-row')].find((r) => r.textContent.startsWith('Open…')).click()`);
+    await p.until(`window.__hostCalls.some((c) => c.cmd === 'workspace_pick')`);
+    expect(await p.calls('workspace_pick')).toHaveLength(1);
+    await p.key('o', { shortcut: true });
+    await p.until(`window.__hostCalls.filter((c) => c.cmd === 'workspace_pick').length === 2`);
+    expect(await p.calls('workspace_pick')).toHaveLength(2);
+  });
+
   test('the in-app shortcut does not fire while a text field has focus or a menu is open', async () => {
     const p = await page();
     const before = await dockShown(p);

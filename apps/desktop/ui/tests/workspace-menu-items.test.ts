@@ -1,5 +1,8 @@
 import { expect, test, vi } from 'vitest';
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
+import { createCommandRouter } from '../src/commands/command-router';
+import { renameOwner } from '../src/commands/workspace-owners';
+import type { Command } from '../src/session/command';
 import { explain } from '../src/session/planner';
 import type { SessionFacts } from '../src/session/session-state';
 import { documentFacts, facts, savedDoc, situations as s } from './fixtures/session-facts';
@@ -11,22 +14,30 @@ import {
 } from '../src/workspace-menu-items';
 
 /** The menu state of the session as the planner sees it: every row's visibility, enabled state and reason are `explain` of these facts. */
-const menu = (session: SessionFacts, patch: Partial<WorkspaceMenuState> = {}): WorkspaceMenuState => ({
-  platform: 'windows',
-  explain: (command) => explain(session, command),
-  name: 'Demo',
-  empty: false,
-  saved: {
-    device: 'dev1',
-    target: 'emulator',
-    firmwarePath: '/fw/dev1_1.12.syx',
-    hasCheckpoint: true,
-  },
-  edited: false,
-  watching: true,
-  recent: [],
-  ...patch,
-});
+const menu = (session: SessionFacts, patch: Partial<WorkspaceMenuState> = {}): WorkspaceMenuState => {
+  const planner = { explain: (command: Command) => explain(session, command), submit: async () => ({}) };
+  return {
+    platform: 'windows',
+    explain: planner.explain,
+    command: createCommandRouter({
+      session: planner,
+      owners: { rename: renameOwner(planner, () => {}) },
+      announce: () => {},
+    }).state,
+    name: 'Demo',
+    empty: false,
+    saved: {
+      device: 'dev1',
+      target: 'emulator',
+      firmwarePath: '/fw/dev1_1.12.syx',
+      hasCheckpoint: true,
+    },
+    edited: false,
+    watching: true,
+    recent: [],
+    ...patch,
+  };
+};
 // the app always has a workspace open: a fresh start has the empty one (no device, no target, no emulator section)
 const empty = menu(s.emptySlot(), {
   name: 'Untitled Workspace',
@@ -42,7 +53,6 @@ const bench = facts({ document: documentFacts({ doc: savedDoc({ emulator: undefi
 const onDevice = (session: SessionFacts) => facts({ ...session, appTarget: { kind: 'midi', port: 'USB' } });
 const actions = (): WorkspaceMenuActions => ({
   run: vi.fn(),
-  openRecent: vi.fn(),
   revert: vi.fn(),
   start: vi.fn(),
   toggleWatching: vi.fn(),
@@ -102,7 +112,7 @@ test('a holder greys every user command with a tooltip and no description, names
   if (recent?.kind !== 'submenu') throw new Error('no submenu');
   expect(recent.items[0]).toMatchObject({ label: 'Old', shortcut: 'DEV2' });
   if (recent.items[0]?.kind === 'action') recent.items[0].run();
-  expect(a.openRecent).toHaveBeenCalledWith('/o');
+  expect(a.run).toHaveBeenCalledWith('open', '/o');
   const firmware = find(items, 'Firmware');
   if (firmware?.kind !== 'submenu') throw new Error('no submenu');
   expect(firmware.items[0]).toMatchObject({ kind: 'check', label: 'Reload on Change', checked: true });

@@ -1,5 +1,5 @@
 // The in-memory workbench log: its entries, the errors not seen yet and the Follow choice. The Log instrument (LogPanel.tsx) shows it; the dock
-// (dock.ts) says whether it is showing, and an entry that needs attention asks it to show the Log (`view`).
+// (layout.ts) says whether it is showing, and an entry that needs attention asks it to show the Log (`view`).
 import { batch, createSignal, untrack } from 'solid-js';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import {

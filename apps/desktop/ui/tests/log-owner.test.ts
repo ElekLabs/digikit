@@ -1,13 +1,13 @@
 import { createSignal } from 'solid-js';
 import { describe, expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
-import { createDock } from '../src/dock.ts';
+import { createLayout } from '../src/layout.ts';
 import { createLog, createLogView } from '../src/log.ts';
 import { filterEntries, transferEntry } from '../src/log-core.ts';
 
 /** A log on the dock the app gives it: the Log is showing when a pane has it, and an error that needs attention shows it. */
 const workbench = (storage = memoryKeyValue()) => {
-  const dock = createDock(storage);
+  const dock = createLayout(storage);
   return {
     dock,
     ...createLog(
@@ -19,7 +19,7 @@ const workbench = (storage = memoryKeyValue()) => {
 
 describe('Workbench log', () => {
   test('while the dock is not on screen an error stays unread, the Log is not marked seen and nothing opens', () => {
-    const dock = createDock(memoryKeyValue());
+    const dock = createLayout(memoryKeyValue());
     const [visible, setVisible] = createSignal(false);
     const { log, logWriter } = createLog(memoryKeyValue(), createLogView(dock, visible));
     dock.show('Log');

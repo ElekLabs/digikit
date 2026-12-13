@@ -1,10 +1,10 @@
-// The layout of the open workspace (what the dock and the inspector hold): page storage per workspace id, `digikit.layout.<id>`, through the
+// The layout of the open workspace (what the dock and the inspector hold, not the sidebar): page storage per workspace id, `digikit.layout.<id>`, through the
 // injected KeyValue. It is not part of the document and never marks the workspace changed; the saved folder is not touched by it. When a
-// workspace opens its layout is applied, else the app default (dock.ts); every change of the dock is stored under the open workspace's id.
+// workspace opens its layout is applied, else the app default (layout.ts); every change of the dock is stored under the open workspace's id.
 // A Save As gives the copy a new id: `adopt` hands the layout over. Host tests: tests/workspace-layout.test.ts.
 import { createEffect, createMemo, on, type Accessor } from 'solid-js';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
-import type { Dock } from './dock';
+import type { LayoutOwner } from './layout';
 
 /** The storage key of the layout of workspace `id`. */
 export const layoutKey = (id: string) => `digikit.layout.${id}`;
@@ -17,11 +17,11 @@ export interface WorkspaceLayout {
 
 export function bindWorkspaceLayout(options: {
   storage: KeyValue;
-  dock: Dock;
+  layout: LayoutOwner;
   /** The id of the open workspace (the unsaved slot has its own); none while no workspace is open. */
   id: Accessor<string | undefined>;
 }): WorkspaceLayout {
-  const { storage, dock } = options;
+  const { storage, layout } = options;
   // a memo: the workspace changes with every edit of its document, and only a new id is a new workspace
   const id = createMemo(options.id);
   /** The workspace the dock is showing, and the layout text that storage holds or the default gave (a default is stored only once changed). */
@@ -41,13 +41,13 @@ export function bindWorkspaceLayout(options: {
     on(id, (next) => {
       shown = undefined;
       if (next === undefined) return;
-      if (!dock.apply(stored(next))) dock.reset();
-      shown = { id: next, text: JSON.stringify(dock.layout()) };
+      if (!layout.apply(stored(next))) layout.reset();
+      shown = { id: next, text: JSON.stringify(layout.layout()) };
     }),
   );
   createEffect(
     on(
-      () => JSON.stringify(dock.layout()),
+      () => JSON.stringify(layout.layout()),
       (text) => {
         if (!shown || text === shown.text) return;
         storage.set(layoutKey(shown.id), text);

@@ -15,7 +15,7 @@ import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
 import { createCompileWorkers } from './workers';
 import { indexedDbBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createDesktopFirmwareEnv } from './desktop-firmware';
-import { createDock, type Dock } from './dock';
+import { createLayout, type LayoutOwner } from './layout';
 import { WIDE_PX } from './dock-layout';
 import { createLog, createLogView, type LogReader, type LogWriter } from './log';
 import type { Host } from '@digi/workbench-core/host/host.ts';
@@ -23,7 +23,8 @@ import type { Host } from '@digi/workbench-core/host/host.ts';
 export interface DesktopApps {
   app: TransferApp;
   firmware: FirmwareApp;
-  dock: Dock;
+  /** What is shown around the workbench: the dock, the inspector, the sidebar. */
+  layout: LayoutOwner;
   /** The shell says whether the dock is on screen (a workspace page): the Log marks errors seen only then. */
   setDockVisible(visible: boolean): void;
   log: LogReader;
@@ -42,9 +43,9 @@ export function createDesktopApps(
     blobs: indexedDbBlobStore('digikit-desktop', 'module-builds'),
   },
 ): DesktopApps {
-  const dock = createDock(storage, { wide: window.innerWidth >= WIDE_PX });
+  const layout = createLayout(storage, { wide: window.innerWidth >= WIDE_PX });
   const [dockVisible, setDockVisible] = createSignal(false);
-  const tools = createLog(storage, createLogView(dock, dockVisible));
+  const tools = createLog(storage, createLogView(layout, dockVisible));
   const emulatorActions = createEmulatorActions();
   let app!: TransferApp;
   const getApp = () => app;
@@ -72,7 +73,7 @@ export function createDesktopApps(
   );
   return {
     ...tools,
-    dock,
+    layout,
     setDockVisible,
     emulatorActions,
     app,

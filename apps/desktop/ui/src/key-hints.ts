@@ -2,7 +2,7 @@
 // show on the controls that have a shortcut. This file is the pure part: when the hints show, which shortcuts the held modifiers narrow them to, and which
 // command a control shows. The DOM listeners are in key-hints-owner.ts, the caps in KeyHints.tsx. Key text comes from the shortcut table.
 import type { Platform } from '@digi/workbench-core/platform.ts';
-import { shortcutTable, type ShortcutId } from './shortcuts';
+import { shortcutTable, type ShortcutId } from './commands/shortcuts';
 
 /** How long the modifier is held before the hints show. */
 export const HINT_DELAY_MS = 400;

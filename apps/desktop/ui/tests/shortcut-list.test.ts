@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { shortcutGroups } from '../src/shortcut-list';
-import { shortcutTable } from '../src/shortcuts';
+import { shortcutTable } from '../src/commands/shortcuts';
 
 test('every keyed command is listed once, in its group, with the keys of the platform', () => {
   for (const platform of ['macos', 'windows', 'linux'] as const) {

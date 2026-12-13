@@ -2,7 +2,7 @@
 // panes are the dock owner's (dock.ts); a drag sets them as it goes and saves at the end. The instruments are drawn by the shell (`render`).
 import { Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { DOCK_KEY_STEP, DOCK_MIN_PX, clampDock, dockAt, dockMax, startDock } from './dock-core';
-import type { Dock as DockOwner } from './dock';
+import type { LayoutOwner as DockOwner } from './layout';
 import DockPane from './DockPane';
 import { SPLIT_MAX, SPLIT_MIN, type Instrument } from './dock-layout';
 

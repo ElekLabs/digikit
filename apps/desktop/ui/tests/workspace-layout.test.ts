@@ -2,23 +2,23 @@
 import { createRoot, createSignal } from 'solid-js';
 import { expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
-import { createDock } from '../src/dock.ts';
+import { createLayout } from '../src/layout.ts';
 import { bindWorkspaceLayout, layoutKey } from '../src/workspace-layout.ts';
 
 function setup() {
   const storage = memoryKeyValue();
-  const dock = createDock(memoryKeyValue());
+  const dock = createLayout(memoryKeyValue());
   const [id, setId] = createSignal<string | undefined>(undefined);
   let owner!: ReturnType<typeof bindWorkspaceLayout>;
   const dispose = createRoot((dispose) => {
-    owner = bindWorkspaceLayout({ storage, dock, id });
+    owner = bindWorkspaceLayout({ storage, layout: dock, id });
     return dispose;
   });
   return { storage, dock, setId, owner, dispose };
 }
 
 const layoutWith = (instrument: 'Scope' | 'Performance') => {
-  const dock = createDock(memoryKeyValue());
+  const dock = createLayout(memoryKeyValue());
   dock.show(instrument);
   return JSON.stringify(dock.layout());
 };
@@ -82,5 +82,18 @@ test('adopt gives the new id the layout of the old one, and repeating it changes
   expect(JSON.stringify(dock.layout())).toBe(mine);
   owner.adopt('none', 'c');
   expect(storage.get(layoutKey('c'))).toBeNull();
+  dispose();
+});
+
+test('the sidebar is not part of a workspace layout: switching workspaces leaves it, and nothing of it is stored per workspace', () => {
+  const { storage, dock, setId, owner, dispose } = setup();
+  setId('a');
+  dock.toggleSidebar();
+  dock.show('Scope');
+  setId('b');
+  expect(dock.sidebarOpen()).toBe(false);
+  owner.adopt('a', 'c');
+  expect(storage.get(layoutKey('a'))).not.toContain('sidebar');
+  expect(storage.get(layoutKey('c'))).toBe(storage.get(layoutKey('a')));
   dispose();
 });

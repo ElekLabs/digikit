@@ -1,18 +1,21 @@
-// What the Workspace menu shows, from the workspace's state: pure, so a test reads the list without a DOM. The commands and their
-// shortcuts come from workspace-commands.ts, the same ones the native File menu carries.
+// What the Workspace menu shows, from the workspace's state: pure, so a test reads the list without a DOM. The commands of the command table
+// (commands/command-table.ts: labels, shortcuts, state) are the same ones the native File menu carries.
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import { formatShortcut } from '@digi/workbench-core/ui/menu/format-shortcut.ts';
 import { fileManagerName, type Platform } from '@digi/workbench-core/platform.ts';
 import type { Command } from './session/command';
 import { holdNote } from './hold-note';
 import type { Explained } from './session/planner';
-import { commandOf, workspaceCommands, type WorkspaceCommandId } from './workspace-commands';
+import type { CommandState } from './commands/command-router';
+import { specOf, type CommandId } from './commands/command-table';
 
 export interface WorkspaceMenuState {
   platform: Platform;
   name: string;
   /** What the planner says of a command now (`session/planner.ts`): every row's visibility, enabled state and reason come from it. */
   explain(command: Command): Explained;
+  /** What the router says of a command of the table now (`arg`: the root of Open Recent). */
+  command(id: CommandId, arg?: string): CommandState;
   /** The workspace has no target yet (`isEmpty`): the header says Empty. */
   empty: boolean;
   saved?: {
@@ -30,8 +33,8 @@ export interface WorkspaceMenuState {
 }
 
 export interface WorkspaceMenuActions {
-  run(id: WorkspaceCommandId): void;
-  openRecent(root: string): void;
+  /** Run a command of the table through the router (`arg`: the root of Open Recent). */
+  run(id: CommandId, arg?: string): void;
   revert(): void;
   start(): void;
   toggleWatching(): void;
@@ -47,7 +50,7 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 /** A row of a command: grey while the planner does not enable it, and then its tooltip says why. */
 function row(
-  explained: Explained,
+  explained: { enabled: boolean; reason?: string },
   detail?: string,
 ): { disabled: boolean; detail: string | undefined; title: string | undefined } {
   return {
@@ -57,14 +60,14 @@ function row(
   };
 }
 
-function command(state: WorkspaceMenuState, actions: WorkspaceMenuActions, id: WorkspaceCommandId): MenuItem {
-  const spec: { label: string; accelerator?: string } = workspaceCommands[id];
+function command(state: WorkspaceMenuState, actions: WorkspaceMenuActions, id: CommandId): MenuItem {
+  const spec: { label: string; accelerator?: string } = specOf(id);
   return {
     kind: 'action',
     id,
     label: spec.label,
     shortcut: spec.accelerator ? formatShortcut(spec.accelerator, state.platform) : undefined,
-    ...row(state.explain(commandOf(id))),
+    ...row(state.command(id)),
     run: () => actions.run(id),
   };
 }
@@ -87,6 +90,11 @@ export function workspaceMenuItems(input: WorkspaceMenuState, actions: Workspace
       const explained = input.explain(command);
       if (explained.visible && !explained.enabled) holders.push(explained.holder);
       return explained;
+    },
+    command(id, arg) {
+      const now = input.command(id, arg);
+      if (!now.enabled) holders.push(now.holder);
+      return now;
     },
   };
   const { saved, explain } = state;
@@ -111,8 +119,8 @@ export function workspaceMenuItems(input: WorkspaceMenuState, actions: Workspace
             label: entry.name,
             // the muted right column of a row: the device here
             shortcut: entry.device?.toUpperCase(),
-            ...row(explain({ kind: 'open', root: entry.root })),
-            run: () => actions.openRecent(entry.root),
+            ...row(state.command('open', entry.root)),
+            run: () => actions.run('open', entry.root),
           }))
         : [{ kind: 'info', label: 'No recent workspaces' }],
     },

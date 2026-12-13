@@ -1,12 +1,11 @@
 // What the run controls of the title bar say and offer, from the emulator's state: pure, so a test reads the decisions without a DOM.
-// Shortcuts come from shortcuts.ts. Reopen last workspace at start and the default modules are on the Settings page. Restore checkpoint stays an app preference until the workspace takes it over.
+// Labels and shortcuts come from the command table (commands/). Reopen last workspace at start and the default modules are on the Settings page. Restore checkpoint stays an app preference until the workspace takes it over.
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
-import { formatShortcut } from '@digi/workbench-core/ui/menu/format-shortcut.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
+import type { CommandState } from './commands/command-router';
 import type { Explained } from './session/planner';
-import { appCommands, type KeyedCommandId } from './shortcuts';
-
-export const keyOf = (id: KeyedCommandId, platform: Platform) => formatShortcut(appCommands[id].accelerator, platform);
+import { labelOf } from './commands/command-table';
+import { keyOf } from './commands/shortcuts';
 
 /** The Reload button: what it does at the moment, as a short detail and a tooltip. */
 export function reloadSummary(input: { restoreOn: boolean; hasCheckpoint: boolean; platform: Platform }) {
@@ -20,9 +19,9 @@ export function reloadSummary(input: { restoreOn: boolean; hasCheckpoint: boolea
 
 export interface ReloadMenuState {
   platform: Platform;
-  /** What the planner says of Reload and Cold Boot now (`session/planner.ts`): grey with the reason when it refuses. */
-  reload: Explained;
-  coldBoot: Explained;
+  /** What the router says of Reload and Cold Boot now (the planner's answer, `session/planner.ts`): grey with the reason when it refuses. */
+  reload: CommandState;
+  coldBoot: CommandState;
   restoreOn: boolean;
   /** Whether the workspace's restore choice can change now: a hold (an automatic checkpoint) refuses it, and the item says why. */
   restore: Explained;
@@ -50,7 +49,7 @@ export function reloadMenuItems(s: ReloadMenuState, a: ReloadMenuActions): MenuI
     {
       kind: 'action',
       id: 'reload',
-      label: 'Reload',
+      label: labelOf('reload'),
       shortcut: keyOf('reload', s.platform),
       disabled: !s.reload.enabled,
       detail: s.reload.reason,
@@ -59,7 +58,7 @@ export function reloadMenuItems(s: ReloadMenuState, a: ReloadMenuActions): MenuI
     {
       kind: 'action',
       id: 'cold-boot',
-      label: 'Cold Boot',
+      label: labelOf('cold-boot'),
       shortcut: keyOf('cold-boot', s.platform),
       disabled: !s.coldBoot.enabled,
       detail: s.coldBoot.reason,
@@ -110,8 +109,8 @@ export function moduleKind(m: { types: readonly unknown[]; effects: readonly unk
 
 export interface ModulesMenuState {
   platform: Platform;
-  /** What the planner says of Rebuild Modules now. */
-  rebuild: Explained;
+  /** What the router says of Rebuild Modules now. */
+  rebuild: CommandState;
   /** What the planner says of Update Card Modules now. */
   updateCard: Explained;
   loaded: readonly { name: string; types: readonly unknown[]; effects: readonly unknown[] }[];
@@ -126,7 +125,7 @@ export function modulesMenuItems(
     {
       kind: 'action',
       id: 'rebuild-modules',
-      label: 'Rebuild Modules',
+      label: labelOf('rebuild-modules'),
       shortcut: keyOf('rebuild-modules', s.platform),
       disabled: !s.rebuild.enabled,
       detail: s.rebuild.reason,

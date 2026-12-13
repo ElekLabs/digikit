@@ -11,7 +11,7 @@ import CalibrationPanel from './CalibrationPanel';
 import { createCalibrationHub } from './calibration-hub';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { TAB_LABEL, inspectorNote, shownTab, type InspectorTab } from './inspector-core';
-import type { Dock } from './dock';
+import type { LayoutOwner } from './layout';
 import { INSPECTOR_MIN_PX, clampInspectorIn, inspectorMax } from './dock-layout';
 import './card-panel.css';
 
@@ -32,7 +32,7 @@ export default function SidePanels(props: {
   onSpanRecording?(recording?: SpanRecording): void;
   openCatalog?(path: string, sha256: string, entry: number): void;
   /** The layout owner: whether the column is open, its tab and width. */
-  dock: Dock;
+  dock: LayoutOwner;
   source: TargetBinding;
 }): JSX.Element {
   const { dock } = props;

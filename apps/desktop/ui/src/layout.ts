@@ -1,7 +1,9 @@
-// The dock owner: the layout of the workbench's instruments. The bottom dock (open or closed, its height, one or two panes, each showing Scope,
-// Spectrum, Performance or Log, and the split between them) and the inspector (open or folded, its tab and width). It is one value,
+// The layout owner: what is shown around the workbench. The bottom dock (open or closed, its height, one or two panes, each showing Scope,
+// Spectrum, Performance or Log, and the split between them) and the inspector (open or folded, its tab and width) are one value,
 // `layout()`, that a workspace saves in its own file (workspace-layout.ts) and `apply` takes back. The current layout is kept in the profile's
-// storage, and so is the app default (`digikit.layoutDefault`). Pure steps: dock-layout.ts. Host tests: tests/dock-owner.test.ts.
+// storage, and so is the app default (`digikit.layoutDefault`). The sidebar (folded to icons or open) is the owner's too, but global: one
+// value for the profile, outside `layout()`, so no workspace saves it and Reset Layout leaves it. Pure steps: dock-layout.ts.
+// Host tests: tests/layout-owner.test.ts.
 import { createSignal } from 'solid-js';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import {
@@ -21,8 +23,9 @@ import type { InspectorTab } from './inspector-core';
 
 const LAYOUT_KEY = 'digikit.layout';
 const DEFAULT_KEY = 'digikit.layoutDefault';
+const SIDEBAR_KEY = 'digikit.sidebar';
 
-export function createDock(storage: KeyValue, options: { wide?: boolean } = {}) {
+export function createLayout(storage: KeyValue, options: { wide?: boolean } = {}) {
   const builtIn = builtInLayout(options.wide ?? true);
   const stored = (key: string) => {
     const text = storage.get(key);
@@ -34,6 +37,7 @@ export function createDock(storage: KeyValue, options: { wide?: boolean } = {}) 
     }
   };
   const [state, setState] = createSignal<Layout>(stored(LAYOUT_KEY) ?? stored(DEFAULT_KEY) ?? builtIn);
+  const [sidebar, setSidebar] = createSignal(storage.get(SIDEBAR_KEY) !== 'closed');
   const change = (layout: Layout) => {
     // through the check: an unset field is gone, not undefined
     const next = parseLayout(layout) ?? layout;
@@ -44,10 +48,17 @@ export function createDock(storage: KeyValue, options: { wide?: boolean } = {}) 
   const dock = (patch: Partial<Layout['dock']>) => edit((l) => ({ ...l, dock: { ...l.dock, ...patch } }));
   const inspector = (patch: Partial<Layout['inspector']>) =>
     edit((l) => ({ ...l, inspector: { ...l.inspector, ...patch } }));
+  const setSidebarOpen = (open: boolean) => {
+    setSidebar(open);
+    storage.set(SIDEBAR_KEY, open ? 'open' : 'closed');
+  };
   /** The layout a new or reset workspace starts with: the app default, else the built-in one. */
   const defaultLayout = () => stored(DEFAULT_KEY) ?? builtIn;
 
   return {
+    sidebarOpen: sidebar,
+    setSidebarOpen,
+    toggleSidebar: () => setSidebarOpen(!sidebar()),
     open: () => state().dock.open,
     height: () => state().dock.height,
     panes: () => state().dock.panes,
@@ -92,4 +103,4 @@ export function createDock(storage: KeyValue, options: { wide?: boolean } = {}) 
   };
 }
 
-export type Dock = ReturnType<typeof createDock>;
+export type LayoutOwner = ReturnType<typeof createLayout>;
