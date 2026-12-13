@@ -78,3 +78,14 @@ fn layout_header_matches_the_constants() {
         assert_eq!(defined(name), want, "{name}");
     }
 }
+
+#[test]
+fn a_word_on_the_stock_tune_slot_is_read_in_the_declared_units() {
+    let mut t = table(0, 1);
+    t.scale_word(41, crate::tune_scale::TuneScale::new(0, 127 << 8));
+    let page = t.page(3, 1).unwrap();
+    // word 0 is a stock TUNE word one semitone up: 8/3 declared units; word 1 is another parameter and stays as stored
+    let v = FakeView::new().set(41, 65 << 8).set(42, -6);
+    let f = Frame::read(&v, page, 0, 99);
+    assert_eq!(*f.word_values(), [64 * 256 + 683, -6, 0, 0, 0, 0, 0, 0]);
+}

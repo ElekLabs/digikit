@@ -9,6 +9,7 @@ use crate::parking::Parking;
 use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
 use crate::slots::Slots;
 use crate::steps::Steps;
+use crate::tune_scale::TuneScale;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Consumer;
@@ -340,6 +341,16 @@ impl Applied {
                 &words[..count],
                 args.map(|a| a.native[ni % 8]),
             );
+            if rc == OK {
+                // a tune-role word is read in the module's own units, not the stock TUNE row's (the page is registered, so it is found)
+                if let Some(a) = args {
+                    for (index, code) in codes[..np].iter().enumerate() {
+                        if let Some((min, max)) = a.tune.get(index).copied().flatten() {
+                            pages.scale_word(*code, TuneScale::new(min, max));
+                        }
+                    }
+                }
+            }
         }
         self.ni += 1;
         rc

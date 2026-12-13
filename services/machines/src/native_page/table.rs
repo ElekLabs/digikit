@@ -57,6 +57,15 @@ impl PageTable {
         let at = ty.checked_sub(self.first)? as usize;
         (at < TYPES).then_some(at)
     }
+    /// Parameter `code` is read in the declared units `scale` on every page of the table that holds it as a word.
+    pub fn scale_word(&mut self, code: u32, scale: crate::tune_scale::TuneScale) {
+        for pages in self.pages.iter_mut() {
+            for page in pages.iter_mut() {
+                page.scale_word(code, scale);
+            }
+        }
+    }
+
     /// Registers a page. `Err(())` is the C adapter's -1.
     #[allow(clippy::too_many_arguments)]
     pub fn register(

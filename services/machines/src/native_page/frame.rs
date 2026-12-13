@@ -49,7 +49,7 @@ impl Frame {
         }
         f.level = view.value(page.level_code());
         for (i, &code) in page.word_codes().iter().enumerate() {
-            f.word_values[i] = view.value(code);
+            f.word_values[i] = page.word_value(i, view.value(code));
         }
         f
     }

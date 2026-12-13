@@ -21,3 +21,7 @@ On the Syntakt the handler runs `ParameterPageView::vfunc_17` (`0x4003b870`), wh
 ## Draw on the Syntakt
 
 No `source_draw` hook is needed: that hook serves native callback pages. A module's knob glyph is drawn by the slot-24 knob method patch (`cf.page.hook.sound_param_set.knob`, finding 189), which the Syntakt already has (`0x401c3dac`). **[D]**
+
+## A tune-role parameter on the stock TUNE slot
+
+A module sees a `DK_ROLE_TUNE` parameter in its own declared units, whatever the device stores. On a device with a stock TUNE knob the service lowers the parameter onto it (stock row, one semitone for each unit around 64), so the page frame of a module's overlay gets the stock word converted into the declared range (`tune_scale.rs`: 3/8 of a semitone for each declared unit around 64, for display, clamped to the declared range). The voice side: the peer-CPU voice host clamps each word to the range of its install request, which now carries the commit's word ranges (`declared.rs`), the tune-role word pinned to its default; before, the request carried the widest range, the pinned range reached no clamp and the voice read the pitch word as 0 (24 semitones down). **[D]** (host tests; the Syntakt run is still to confirm)

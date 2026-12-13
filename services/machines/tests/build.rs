@@ -552,6 +552,20 @@ fn the_voice_word_ranges_pin_a_tune_role_word_to_its_default() {
     );
 }
 
+/// The commit hands `apply` the declared range of a parameter on the stock TUNE slot, so the frame a module reads is in its own units; an ordinary knob has none.
+#[test]
+fn the_apply_args_name_a_tune_slot_param_with_its_declared_range() {
+    let b = tuned();
+    let k = keys(&[KEY], (1, 2, 0));
+    let (_, _, plan) = lowered(&b, &DT2, &k, 0x1000);
+    let args = apply_args(&b, &DT2, &plan);
+    assert_eq!((args.tune[0], args.tune[1]), (None, Some((0, 127 * 256))));
+    let mut no_tune = DT2;
+    no_tune.tune_code = 0;
+    let (_, _, plan) = lowered(&b, &no_tune, &k, 0x1000);
+    assert_eq!(apply_args(&b, &no_tune, &plan).tune[1], None);
+}
+
 fn shot() -> Box<Build> {
     let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"Shot\0"), c(b"SHOT\0"));
@@ -626,7 +640,7 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
         (2, 0, 6),
         "local 0 on encoder 6"
     );
-    let args = apply_args(&b, &plan);
+    let args = apply_args(&b, &DN2, &plan);
     assert_eq!(
         (args.click[0], args.native[0], args.native[1]),
         (0x77, 0x88, 0x99)
@@ -1043,7 +1057,7 @@ fn golden_case(name: &str, b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> s
         )
         .unwrap();
     }
-    let args = apply_args(b, &plan);
+    let args = apply_args(b, p, &plan);
     let clicks = (0..b.nparam)
         .filter(|&i| b.params[i].click != 0 && plan.file[i] != u8::MAX)
         .count();

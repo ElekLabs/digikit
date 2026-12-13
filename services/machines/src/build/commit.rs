@@ -54,7 +54,7 @@ impl Builder {
             if let Err(e) = lower(b, &p, c.keys, &voice, c.base, sink, &mut plan) {
                 return e;
             }
-            self.args = Some(apply_args(b, &plan));
+            self.args = Some(apply_args(b, &p, &plan));
             let (mr, pr, pg) = counts_of(b, &p);
             sink.rows[0] += mr;
             sink.rows[1] += pr;
