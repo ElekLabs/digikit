@@ -10,7 +10,7 @@ export const FILE = 'selection.json';
 // The rules a device run can be selected by, strongest first: a device run chosen by several keeps the first as its `rule`. `named` is a project the
 // caller named, `devices` a changed device file, `ports` a firmware declaration or port file, `area` a runtime area, `owner` the project
 // owning a changed file, `record` an edit of the test's own file, sources or project.json record, `imports` a changed file in the test's
-// import closure, `basic-check` the basic device check, `conformance` an owned module's conformance task, `rotation` the rotating
+// import closure, `hub` a hub file, `basic-check` the basic device check, `conformance` an owned module's conformance task, `rotation` the rotating
 // slice of other-device runs, `rotating` the rotating extra runs of the full tier, `affected` and `all`: the full tier (Nx affected, every target).
 export const RULES = [
   'named',
@@ -20,6 +20,7 @@ export const RULES = [
   'owner',
   'record',
   'imports',
+  'hub',
   'basic-check',
   'conformance',
   'rotation',
@@ -74,13 +75,14 @@ export const deviceRunsOf = ({
 };
 
 /** The commit and branch facts of a run: lane (worktree name), commit, base, level and flags. */
-export const runMeta = (root, { base, level, allDevices = false, head = process.env.DIGI_GATE_HEAD }) => {
+export const runMeta = (root, { base, level, wide = false, allDevices = false, head = process.env.DIGI_GATE_HEAD }) => {
   const done = spawnSync('git', ['rev-parse', '--short=12', head || 'HEAD'], { cwd: root, encoding: 'utf8' });
   return {
     lane: basename(root),
     commit: done.status === 0 ? done.stdout.trim() : undefined,
     base,
     level,
+    wide,
     allDevices,
     at: new Date().toISOString(),
   };

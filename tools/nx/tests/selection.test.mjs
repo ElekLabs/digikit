@@ -11,12 +11,14 @@ import {
   changedFiles,
   DEVICE_CHECK_BASIC,
   excludingDependencies,
+  FAN_OUT_LIMIT,
   groupDeviceCheck,
   invocations,
   taskListProblems,
   prebuildPairs,
   withBasicDeviceRuns,
   reachedBasicDeviceRuns,
+  reachedTests,
   selectedPairs,
   rotatingJoins,
 } from '../test-subset.mjs';
@@ -390,24 +392,89 @@ describe('committed objects during a gate run', () => {
   });
 });
 
+describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
+  const hubProjects = [
+    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), modulesUnderTest: [] },
+    { ...project('named', 'tests/named', ['named']), modulesUnderTest: ['pkg/driver'] },
+    { name: 'pkg/driver', root: 'packages/driver', modulesUnderTest: [], targets: [], metadata: {} },
+  ];
+  // Every test of `suite` imports packages/driver/src/a.ts; only `named` and the first suite test import b.ts.
+  const closureOf = (root, file) => [
+    'packages/driver/src/a.ts',
+    ...(root === 'tests/named' || file === 't0.device.test.ts' ? ['packages/driver/src/b.ts'] : []),
+  ];
+  const sel = (changed) => ownershipSelection(hubProjects, { changed, closureOf });
+
+  it('selects the tests naming the owner, not the importers, and reports the hub', () => {
+    const got = sel(['packages/driver/src/a.ts']);
+    expect(got.tests.map((t) => t.project)).toEqual(['named']);
+    expect(got.hubs.map((h) => [h.file, h.count, h.project])).toEqual([
+      ['packages/driver/src/a.ts', FAN_OUT_LIMIT + 2, 'pkg/driver'],
+    ]);
+    expect(got.hubNotes[0]).toMatch(
+      /a\.ts: imported by 27 device test files \(limit 25\), a hub: selects the basic device check/,
+    );
+  });
+
+  it('keeps the importers of a file below the limit', () => {
+    const got = sel(['packages/driver/src/b.ts']);
+    expect([...new Set(got.tests.map((t) => t.project))].sort()).toEqual(['named', 'suite']);
+    expect(got.hubs).toEqual([]);
+  });
+
+  it('treats a file imported by exactly the limit as no hub', () => {
+    const edge = [
+      { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT)), modulesUnderTest: [] },
+      { name: 'pkg/driver', root: 'packages/driver', modulesUnderTest: [], targets: [], metadata: {} },
+    ];
+    const got = ownershipSelection(edge, {
+      changed: ['packages/driver/src/a.ts'],
+      closureOf: () => ['packages/driver/src/a.ts'],
+    });
+    expect(got.hubs).toEqual([]);
+    expect(got.tests).toHaveLength(FAN_OUT_LIMIT);
+  });
+
+  it('makes a test-support or dk-session file a hub', () => {
+    const support = [
+      ...hubProjects,
+      { name: 'test-support', root: 'packages/test-support', modulesUnderTest: [], targets: [], metadata: {} },
+    ];
+    for (const file of ['packages/test-support/src/rig/runtime-rig.ts', 'packages/dk-session/src/waits.ts']) {
+      const got = ownershipSelection(support, { changed: [file], closureOf: () => [file] });
+      expect(got.hubs.map((h) => h.file)).toEqual([file]);
+    }
+    // a change confined to a harness group takes precedence over the hub rule
+    const session = 'packages/test-support/src/session.ts';
+    expect(ownershipSelection(support, { changed: [session], closureOf: () => [session] }).hubs).toEqual([]);
+  });
+});
+
 describe('driver modules under test of a record', () => {
   const BULK = 'packages/dk-session/src/bulk.ts';
   const SELECT = 'packages/dk-session/src/bulk-select.ts';
+  const many = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
   const declarer = project('declarer', 'tests/declarer', ['usb']);
   declarer.metadata.runtimeAcceptance[0].driverSubjects = [BULK];
-  const projects = [
+  const hubProjects = [
+    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), modulesUnderTest: [] },
     declarer,
     { name: 'dk-session', root: 'packages/dk-session', modulesUnderTest: [], targets: [], metadata: {} },
   ];
-  // no test imports either file: a barrel hides them from the import closure
-  const sel = (changed) => ownershipSelection(projects, { changed, closureOf: () => [] });
+  // every test reaches both files through a barrel: both are hubs
+  const sel = (changed) => ownershipSelection(hubProjects, { changed, closureOf: () => [BULK, SELECT] });
 
-  it('selects the record of a declared module under test although no import reaches the file', () => {
-    expect(sel([BULK]).tests.map((t) => t.project)).toEqual(['declarer']);
+  it('selects the record of a declared module under test although the file is a hub', () => {
+    const got = sel([BULK]);
+    expect(got.hubs.map((h) => h.file)).toEqual([BULK]);
+    expect(got.tests.map((t) => t.project)).toEqual(['declarer']);
   });
 
-  it('selects nothing for an undeclared file no import reaches', () => {
-    expect(sel([SELECT]).tests).toEqual([]);
+  it('selects nothing for an undeclared hub', () => {
+    const got = sel([SELECT]);
+    expect(got.hubs.map((h) => h.file)).toEqual([SELECT]);
+    expect(got.tests).toEqual([]);
   });
 });
 
@@ -452,6 +519,14 @@ describe('withBasicDeviceRuns', () => {
 });
 
 describe('what affected reaches', () => {
+  it('counts the selected files that have a device run affected reaches, not the ones Nx finds unchanged', () => {
+    const tests = [
+      { project: 'a', targets: ['test-device--x--d1'] },
+      { project: 'b', targets: ['test-device--y--d1'] },
+    ];
+    expect(reachedTests(tests, new Set(['a:test-device--x--d1']))).toEqual([tests[0]]);
+  });
+
   it('keeps the basic device check device runs affected reaches, in the order of the set', () => {
     const projects = [
       {
@@ -682,8 +757,13 @@ describe('harness groups', () => {
     expect(harnessGroupOf('tests/regression/runtime/panel-ops.ts')).toBe('fx-track-ui');
     expect(harnessGroupOf('packages/test-support/src/card/system-package.ts')).toBeUndefined();
   });
-  it('selects no importer for a group file and keeps the importers of any other file', () => {
+  it('selects no importer for a group file of a group-only change and keeps the importers of any other file', () => {
     expect(sel(['packages/test-support/src/session.ts']).tests).toEqual([]);
+    expect(sel(['packages/test-support/src/session.ts', 'docs/x.md']).tests).toEqual([]);
+    // with another changed file today's rules apply to the group file too
+    expect(
+      sel(['packages/test-support/src/session.ts', 'packages/other/src/b.ts']).tests.map((t) => t.project),
+    ).toEqual(['suite']);
     expect(sel(['packages/test-support/src/card/system-package.ts']).tests.map((t) => t.project)).toEqual(['suite']);
   });
 });

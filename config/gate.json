@@ -1,6 +1,7 @@
 {
   "primaryDevice": "dn2",
   "rotation": 4,
+  "fanOutLimit": 25,
   "rotatingRuns": 6,
   "harnessGroups": [
     {

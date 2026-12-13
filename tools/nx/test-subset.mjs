@@ -28,6 +28,7 @@ import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
 import {
   DEVICES,
+  FAN_OUT_LIMIT,
   harnessGroupOf,
   HARNESS_GROUPS,
   leavesOf,
@@ -39,7 +40,7 @@ import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
-export { DEVICES };
+export { DEVICES, FAN_OUT_LIMIT };
 
 // Gate projects whose suites join a subset when `affected` selects them: the patchkit basicCheck matrix and the PCM pins.
 export const FIXED = [
@@ -56,6 +57,9 @@ export const groupDeviceCheck = (name) => ({
   target: HARNESS_GROUPS.find((g) => g.name === name).deviceCheck,
 });
 
+// FAN_OUT_LIMIT (device-owners.mjs): the most device test files one gate run selects before it asks for `--wide`. A shared input (a
+// toolchain pin, a build recipe) can select every device test; a run that wide is a decision, not an accident.
+
 // Documentation: no device or conformance test has it in its Nx inputs, so it selects no test and no basicCheck. `AGENTS.md` is the root
 // instruction file, documentation by the same rule; READMEs and skills keep the ordinary rule.
 export const isDocumentationFile = (file) => file.startsWith('docs/') || file === 'AGENTS.md';
@@ -68,6 +72,26 @@ export const mergeTests = (tests) => {
     byKey.set(k, byKey.has(k) ? { ...byKey.get(k), why: [...(byKey.get(k).why ?? []), ...(t.why ?? [])] } : t);
   }
   return [...byKey.values()];
+};
+
+// The tests among `tests` with a device run `affected` reaches: a selected file whose device runs Nx finds unaffected runs nothing.
+export const reachedTests = (tests, affected) =>
+  tests.filter((t) => t.targets.some((target) => affected.has(`${t.project}:${target}`)));
+
+// The fan-out decision: `{ count, limit, top }` when the selected device test files exceed `limit`, else undefined. `top` lists the
+// changed files that selected the most files, `[{ file, selects }]`, largest first (at most `shown`).
+export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
+  if (tests.length <= limit) return undefined;
+  const per = new Map();
+  // A test selected by a name (`named`) and no changed file counts for that name.
+  for (const t of tests) {
+    const by = t.changed?.length ? t.changed : (t.named ?? []).map((n) => `named ${n}`);
+    for (const file of by) per.set(file, (per.get(file) ?? 0) + 1);
+  }
+  const top = [...per]
+    .map(([file, selects]) => ({ file, selects }))
+    .sort((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
+  return { count: tests.length, limit, top: top.slice(0, shown) };
 };
 
 // `projects`: [{ name, root, modules under test, targets: string[], metadata }] (the nodes of the Nx project graph).
@@ -402,20 +426,24 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const checkSets = harnessOnly ? groups.map(groupDeviceCheck) : [DEVICE_CHECK_BASIC];
   // The basic device check runs the device runs `affected` reaches, when it reaches one.
   const reached = [...new Set(checkSets.flatMap((check) => reachedBasicDeviceRuns(projects, affected, check)))];
+  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the basic device check; the hubs of a change confined to group files are none.
+  const hubBasic = (selection.hubs ?? []).length > 0;
   // An edit of device patch sets alone (every other changed file is named by no reason of a task Nx reaches) selects the basic device check device runs by the
   // same sets rule as other device runs; with any other change (an input, a project.json, a lockfile) Nx decides.
   const setFiles = selection.deviceSetFiles ?? [];
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
   const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
-  const basicCheck = base && reached.length && (!bySets || basicBySets) ? checkSets : [];
-  // Why the basic device check joined, for selection.json: `affected` selecting a device run of it.
-  const basicWhy = [
-    {
-      rule: 'basic-check',
-      detail: bySets ? 'patch sets' : harnessOnly ? `affected, harness group ${groups.join(' ')}` : 'affected',
-    },
-  ];
+  const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
+  // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
+  const basicWhy = hubBasic
+    ? selection.hubs.map((h) => ({ rule: 'basic-check', file: h.file, detail: harnessOnly ? 'hub, harness' : 'hub' }))
+    : [
+        {
+          rule: 'basic-check',
+          detail: bySets ? 'patch sets' : harnessOnly ? `affected, harness group ${groups.join(' ')}` : 'affected',
+        },
+      ];
   // A changed device file runs every device run `affected` selects of that device; the conformance tasks are those of ownedConformance.
   // A changed device file runs every device run `affected` selects of that device; an edit of patch sets alone runs the device runs whose record declares one.
   const deviceRunsOf = [
@@ -591,7 +619,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
   const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'origin/main') : undefined;
+  const wide = args.includes('--wide');
   const allDevices = args.includes('--all-devices');
+  const guardOnly = args.includes('--guard');
   const prebuild = args.includes('--prebuild');
   const excludeDeps = args.includes('--exclude-deps');
   const flags = [
@@ -601,14 +631,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     '--check-tasks',
     '--why',
     '--gate',
+    '--wide',
     '--all-devices',
+    '--guard',
     '--',
     '--base',
   ];
   const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
   if ((!names.length && !base) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
     console.error(
-      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--all-devices]',
+      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide] [--all-devices] [--guard]',
     );
     process.exit(2);
   }
@@ -643,6 +675,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     process.exit(2);
   }
+  // The fan-out guard counts the selected device test files (those Nx reaches); `--guard` stops after it.
+  const wideRun = base && !wide ? fanOut(reachedTests(tests, selection.reached ?? new Set())) : undefined;
+  if (wideRun) {
+    console.error(
+      `test:subset: ${wideRun.count} device test files selected (limit ${wideRun.limit}). Changed files that select the most:\n` +
+        wideRun.top.map((t) => `  ${t.file}: ${t.selects} files`).join('\n') +
+        '\ntest:subset: narrow the change or its inputs, or pass --wide (mise run test:all -- --wide) to run them all.',
+    );
+    if (run || guardOnly) process.exit(2);
+  }
+  if (guardOnly) process.exit(0);
   let picked = selectedPairs(projects, selection, { base, gate });
   const { fixed, basicCheck, conformance } = picked;
   const pairs = limit
@@ -663,6 +706,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(`  ${docs[0]}${docs.length > 1 ? ` and ${docs.length - 1} more` : ''}: documentation selects none`);
   for (const { file, project } of (selection.metadataOnly ?? []).slice(0, 20))
     console.log(`  metadata only ${project}: ${file} selects none (tags, modules under test or reasons changed)`);
+  for (const note of selection.hubNotes ?? []) console.log(`  hub ${note}`);
   for (const f of selection.harnessFiles ?? [])
     console.log(
       `  harness group ${harnessGroupOf(f)}: ${f} is proved by the contract and the device check of its group`,
@@ -723,7 +767,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       writeSelection(
         process.env.DIGI_TRACE_DIR,
         selectionRecord({
-          meta: runMeta(root, { base, level, allDevices }),
+          meta: runMeta(root, { base, level, wide, allDevices }),
           selection,
           picked,
           ran: ranDeviceRuns(pairs, picked.basicDeviceRuns),

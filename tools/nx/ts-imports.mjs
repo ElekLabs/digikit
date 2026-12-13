@@ -1,5 +1,5 @@
 // `whole` (the cache keys): every import is followed, a barrel's too, because Vitest loads every module a barrel re-exports whichever names the
-// importer uses. Without it (the ownership selection, `test:subset`) a barrel is followed per name, so a changed file does not select every test.
+// importer uses. Without it (the ownership selection, `test:subset`) a barrel is followed per name, so a changed file is not a hub of every test.
 // A barrel (a file of only `export ... from` statements, such as packages/dk-session/src/index.ts) is followed per name:
 // `import { A } from '@digi/dk-session'` reaches the file that exports A, not every file the barrel re-exports. A namespace,
 // default, side-effect, dynamic or `require` import of a file takes all of it. Limit: a re-exported file that a test loads
