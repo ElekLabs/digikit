@@ -74,5 +74,7 @@
 #define DK_LOG_HEAP_CHANGED 68
 #define DK_LOG_MODULE_FX_ROWS 69
 #define DK_LOG_SEL_LONG 70
+#define DK_LOG_PEER_STAGE 71
+#define DK_LOG_PEER_EVENT 72
 
 #endif /* DK_GEN_LOG_KINDS_H */

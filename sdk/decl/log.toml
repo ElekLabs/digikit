@@ -440,3 +440,19 @@ id = 70
 name = "SEL_LONG"
 args = ["selected", "loaded", "tail_status", "-", "-"]
 
+# A step of the peer CPU's boot (docs/INSTRUMENTATION.md "Peer events"), sent by the runtime's drain of the peer's record area while a log sink listens. `generation`: counts up at each boot of
+# the peer. `step`: 1 the entry ran (`detail` its program counter), 2 the receiver was copied (0, or the first address that does not read back), 3 the state area was cleared (0, or the first
+# address that is not zero), 4 the entry jumps to the stock code (`detail` the stack pointer), 5 the receiver's first call from the audio interrupt (`detail` the mailbox address it was given), 6 the receiver is
+# ready (`detail` the mailbox version it wrote, read back). The last step seen is where the boot stopped. Each step is given once.
+[[log.kind]]
+id = 71
+name = "PEER_STAGE"
+args = ["generation", "step", "detail", "-", "-"]
+
+# An event of the peer CPU's receiver, from the ring of the peer's record area (written only while a log sink listens). `code`: 1 the voice guard saw a fault (`a` the voice type, `b` the faults in
+# its window, `c` 1 when it silenced the type); 0x80 the record area is not in a format the drain reads (`a` its magic word, `b` its version and cpu word; generation 0); 0x81 the ring overwrote `a` records
+# before they were read.
+[[log.kind]]
+id = 72
+name = "PEER_EVENT"
+args = ["generation", "code", "a", "b", "c"]

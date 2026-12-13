@@ -42,6 +42,10 @@ The receiver is also the peer side of the machine voice host (`src/peer/host_bod
 
 The host tests (`pnpm nx:pilot run core/peer-audio:test-host`) run the native square-wave voice `tests/square-voice.c` natively through the host.
 
+## Peer events
+
+A versioned 80-byte record area in the link window (`events_base` of `[adapter.peer_audio]`, 0x5b0) holds the peer's boot steps (written by `peer_audio_entry` before any C and by the receiver) and a small ring that the receiver writes while MAIN has set `enable`; `src/main/events.c` drains it into `PEER_STAGE` and `PEER_EVENT` events of the runtime's log while a log sink listens. The format, the gating and the reason the boot steps are always written are in [INSTRUMENTATION.md](../../../docs/INSTRUMENTATION.md) "Peer events"; the layout is `PeerAudioEvents` in `src/wire.h` and the receiver's writers are `src/peer/events.h`. The host tests are `tests/events-host.c` (the drain: once, in order, wrap, new generation, unknown window, no listener) and `test_peer_events` of `tests/frame-host.c` (the boot steps 5 and 6, and no ring record with `enable` clear).
+
 ## Sample pool (SampleStore 1.0)
 
 The peer keeps sample PCM for the voices in a heap and one pool table for each installed voice type; MAIN offers the API as the `samples` part of the `dsp_host` table (`src/main/sample_store.c`, [`sdk/include/dk/host/sample_store.h`](../../../sdk/include/dk/host/sample_store.h), rules in [sdk/README.md](../../../sdk/README.md) "SampleStore v1"). The samples service owns which file goes into which entry.

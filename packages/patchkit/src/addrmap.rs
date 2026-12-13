@@ -8,7 +8,7 @@
 use crate::dko::Dko;
 use crate::error::*;
 use crate::link::Linked;
-use crate::port::Port;
+use crate::port::{Port, Space};
 use dkaddrmap::{AddrMap, Cpu, Entry, Key, Layer, LoadTable, Resolver};
 use std::collections::BTreeMap;
 
@@ -164,19 +164,43 @@ fn code_entries(obj: &Dko, l: &Linked, module: Option<&str>, cpu: Cpu) -> Vec<En
 /// would hide every firmware name under them.
 pub const MAX_ANCHOR: u64 = 4096;
 
-/// The code anchors of a port that sit on the ColdFire.
+/// The code anchors of a port that sit on the ColdFire: MAIN's (`cpu: cf`) and those of the peer CPU's program (`space = "peer"`, `cpu: peer`), which shares MAIN's address
+/// range and would otherwise name MAIN's code.
 pub fn anchor_entries(port: &Port) -> Vec<Entry> {
     port.anchor
         .iter()
         .filter(|a| a.cpu == "cf" && a.kind == "code" && a.len <= MAX_ANCHOR)
         .map(|a| Entry {
-            cpu: Cpu::Cf,
+            cpu: match a.space {
+                Space::Main => Cpu::Cf,
+                Space::Peer => Cpu::Peer,
+            },
             addr: a.addr,
             size: a.len,
             name: a.name.clone(),
             layer: Layer::Anchor,
             module: None,
         })
+        .collect()
+}
+
+/// The regions of the peer CPU's address space: its stock program (`peer.stock`: the `cf2` section at `cf2_base`, where the entry that `core/peer-audio` adds is found
+/// in the same range after it) and the regions a device reserves for the receiver (`regions` of the device file, `[adapter.peer_audio]`). A region is no function:
+/// it names an owner for a program counter that no anchor holds.
+pub fn peer_entries(stock: Option<(u64, u64)>, regions: &[(&'static str, u64, u64)]) -> Vec<Entry> {
+    let region = |name: &str, layer: Layer, lo: u64, size: u64| Entry {
+        cpu: Cpu::Peer,
+        addr: lo,
+        size,
+        name: name.to_string(),
+        layer,
+        module: None,
+    };
+    // the stock region is in the anchor layer, so that the smaller anchors inside it (the stock functions the port names) are found first
+    stock
+        .iter()
+        .map(|(base, len)| region("peer.stock", Layer::Anchor, *base, *len))
+        .chain(regions.iter().map(|(name, lo, hi)| region(name, Layer::Our, *lo, hi - lo)))
         .collect()
 }
 

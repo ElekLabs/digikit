@@ -85,6 +85,7 @@ typedef struct PeerVoice {
 } PeerVoice;
 
 typedef struct PeerVoiceHost {
+    volatile PeerAudioEvents *events; /* the record area of wire.h, set by the frame hook before each frame's work */
     uint32_t frame;         /* frames since the receiver started, for the guard window */
     uint32_t counting;      /* VOICE_COUNT */
     uint32_t overrun_ticks; /* VOICE_COUNT threshold */

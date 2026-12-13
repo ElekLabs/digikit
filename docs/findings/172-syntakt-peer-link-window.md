@@ -27,6 +27,10 @@ All **[V]**, static, except the rows marked otherwise.
 
 **[V]** Two more MAIN references to 0x10000000 are not window accesses. 0x40082510 sets up FlexBus CS0 (CSAR0 0x10000000, CSMR 0x10001, CSCR 0x100780). 0x4009b1e6 loads #0x10000000 into d6/d7 in an EMAC routine as a fixed-point constant (inference). No other absolute, immediate or PC-relative reference was found in either sweep (lower bounds).
 
+## A peek that does not fit the table
+
+**[D]** A hardware peek of MAIN 0x10001000 (the digikit statistics slot, `PeerAudioStats`) returned `42 30 00 02 a5 a5 00 00 00 0a 00 00 06 a6`: the stock handshake of window 0x0 (finding 136: 0x4230 at +0, 0xA5A5 at +4, state 0xa at +8, chunk sequence at +0xc), not zeros and not our counters. Either the window mirrors every 4 KB (the stock use ends at 0x1000, 0x0..0x7ff handshake and frames, 0x800..0xfff the chunk stream) or MAIN's window is not what the table says above 0x1000. **[O]** Which one is not settled; the free rows `0x1000..` of the table are therefore suspect, and the peer event area was put in the gap 0x5b0..0x5ff (`events_base`), which is outside the stock ranges either way.
+
 ## Open
 
 - **[O]** An access through a pointer computed at run time cannot be excluded statically.

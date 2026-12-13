@@ -31,6 +31,18 @@
 // [adapter.peer_audio]
 #define PA_MAIN_STATS 268439552
 // [adapter.peer_audio]
+#define PA_EVENTS 1456
+// [adapter.peer_audio]
+#define PA_MAIN_EVENTS 268436912
+// [adapter.peer_audio]
+#define PA_EVENTS_BYTES 80
+// [adapter.peer_audio]
+#define PA_EVENTS_MAGIC 1346721364
+// [adapter.peer_audio]
+#define PA_EVENTS_VERSION 1
+// [adapter.peer_audio]
+#define PA_EVENTS_CPU_PEER 1
+// [adapter.peer_audio]
 #define PA_STOCK_FRAME 2147516416
 // [adapter.peer_audio]
 #define PA_MAIN_FRAME 2147491840

@@ -25,7 +25,7 @@ interface Exports {
   dp_out_len(): number;
 }
 
-export type Cpu = 'cf' | 'sharc';
+export type Cpu = 'cf' | 'sharc' | 'peer';
 
 /** An address map (docs/ADDRMAP.md) and a load table are passed through as the JSON the tools write. */
 export type AddrMapJson = Record<string, unknown>;

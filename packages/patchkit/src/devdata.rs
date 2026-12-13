@@ -52,6 +52,9 @@ pub struct DeviceInfo {
     pub machine_voices: Option<u64>,
     /// `[adapter.peer_audio] pool_entries`: sample pool entries of each voice type of a peer device.
     pub peer_pool_entries: Option<u64>,
+    /// The peer's program regions that `[adapter.peer_audio]` reserves, as `(name, lo, hi)` of the peer's address space: the renderer slots, the copied receiver and its
+    /// state. They name the peer addresses of the ship map (docs/ADDRMAP.md "Peer CPU"). Empty on a device without them.
+    pub peer_regions: Vec<(&'static str, u64, u64)>,
     /// `[protect] windows`: address windows `[lo, hi)` that only the firmware and `core/*` drive (flash, FPGA and peer buses, flash controller
     /// registers). The packer refuses a content module that holds an address in one of them (`crate::protect`).
     pub protect: Vec<[u64; 2]>,
@@ -253,6 +256,9 @@ struct AdapterDoc {
 #[derive(Deserialize)]
 struct PeerAudioDoc {
     pool_entries: Option<u64>,
+    renderer_base: Option<u64>,
+    receiver_base: Option<u64>,
+    state_base: Option<u64>,
 }
 #[derive(Deserialize)]
 struct MachineDoc {
@@ -565,11 +571,29 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                 .as_ref()
                 .and_then(|a| a.peer_audio.as_ref())
                 .and_then(|p| p.pool_entries),
+            peer_regions: peer_regions(f.adapter.as_ref().and_then(|a| a.peer_audio.as_ref())),
             protect: f.protect.map(|p| p.windows).unwrap_or_default(),
             switches: bool_switches(&raw),
         });
     }
     Ok((ids, out))
+}
+
+/// The regions of `[adapter.peer_audio]` in the peer's address space: renderer slots, then the receiver, then its state.
+fn peer_regions(doc: Option<&PeerAudioDoc>) -> Vec<(&'static str, u64, u64)> {
+    let Some(PeerAudioDoc {
+        renderer_base: Some(renderers),
+        receiver_base: Some(receiver),
+        state_base: Some(state),
+        ..
+    }) = doc
+    else {
+        return vec![];
+    };
+    vec![
+        ("peer_audio.renderers", *renderers, *receiver),
+        ("peer_audio.receiver", *receiver, *state),
+    ]
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
 #include "frame.h"
+#include "events.h"
 #include "host_body.h"
 
 /* The mailbox commands that stage renderer code, then the voice host and the sample pool. */
@@ -32,9 +33,11 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
                                 int32_t *output, int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2],
                                 PeerRendererSlots *slots, const PeerFrame *stock,
                                 volatile PeerAudioStats *stats, volatile const uint32_t *timer,
-                                uint8_t *arena, PeerRecord *records)
+                                uint8_t *arena, PeerRecord *records, volatile PeerAudioEvents *events)
 {
+    state->voices.events = events;
     if (!state->ready) {
+        peer_boot_step(events, PEER_STEP_FIRST_RENDER, (uint32_t)(uintptr_t)wire);
         wire->request = 0;
         wire->response = 0;
         for (uint32_t i = 0; i < 4; ++i)
@@ -44,6 +47,7 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
         wire->renderer_generation = 0;
         wire->version = PEER_AUDIO_V7;
         state->ready = 1;
+        peer_boot_step(events, PEER_STEP_READY, wire->version);
     }
     uint32_t request = wire->request;
     uint32_t response = wire->response;

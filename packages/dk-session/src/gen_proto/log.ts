@@ -70,6 +70,8 @@ export const LOG_KIND = {
   HEAP_CHANGED: 68,
   MODULE_FX_ROWS: 69,
   SEL_LONG: 70,
+  PEER_STAGE: 71,
+  PEER_EVENT: 72,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -142,6 +144,8 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   68: ['HEAP_CHANGED', ['flags', 'free', 'largest', '-', '-']],
   69: ['MODULE_FX_ROWS', ['index', 'param_rows', 'send_rows', '-', '-']],
   70: ['SEL_LONG', ['selected', 'loaded', 'tail_status', '-', '-']],
+  71: ['PEER_STAGE', ['generation', 'step', 'detail', '-', '-']],
+  72: ['PEER_EVENT', ['generation', 'code', 'a', 'b', 'c']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */
