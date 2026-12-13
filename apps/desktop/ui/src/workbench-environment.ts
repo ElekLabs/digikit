@@ -9,13 +9,11 @@ export interface WorkbenchEnvironment {
   host: Host;
   apps: DesktopApps;
   options?: WorkbenchShellOptions;
-  /** The host could not name its edition: the app runs as the user edition, and tells the user with an error notice once mounted. */
-  editionFailure?: Error;
 }
 
 /** Async: the edition is asked of the host before the apps exist, so nothing boots before the lists are known. */
 export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment> {
   const host = createTauriHost();
   const { edition, failure } = await resolveEdition(host, supportsDevice);
-  return { host, apps: createDesktopApps(host, edition), editionFailure: failure };
+  return { host, apps: createDesktopApps(host, edition), options: { editionFailure: failure } };
 }

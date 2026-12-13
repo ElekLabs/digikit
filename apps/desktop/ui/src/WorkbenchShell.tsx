@@ -47,6 +47,7 @@ import WorkspaceMenu, { type WorkspaceMenuApi } from './WorkspaceMenu';
 import WorkspaceDraftDialog from './WorkspaceDraftDialog';
 import Notices from './Notice';
 import { createNotices } from './notices';
+import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
 import { cardRows, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { modulesLoaded } from './emulator/modules-loaded';
@@ -136,6 +137,8 @@ export interface WorkbenchShellOptions {
   initialDockHeight?: number;
   /** The preview only: utilization samples the emulator history starts with (a minute of readings without the wait). */
   utilizationSeed?: (now: number) => UtilizationPoint[];
+  /** The host could not name its edition: the app runs as the user edition and says so in an error notice. */
+  editionFailure?: Error;
 }
 
 export default function WorkbenchShell(
@@ -162,6 +165,8 @@ export default function WorkbenchShell(
     log: (level, text, detail) => logEvent('app', level, text, detail),
     showLog: () => showInDock('Log'),
   });
+  const editionFailure = untrack(() => props.editionFailure);
+  if (editionFailure) notices.post({ tone: 'error', text: editionFailureText(editionFailure) });
   /** A failure to tell the user: a notice, which writes the Log line unless a job or the executor wrote it (`cause`). */
   const reportError = (cause: unknown) => notices.post({ tone: 'error', text: message(cause) }, cause);
   /** The emulator's own error line: it replaces the one before, and '' ends it. */
