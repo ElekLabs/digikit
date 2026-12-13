@@ -451,7 +451,7 @@ i32 dkpool_track_slot(u32 track)
     if (track >= SP_TRACKS || sp_kit_layout.kit_ptr == 0)
         return DKPOOL_E_NOT_FOUND;
     kit = *(const volatile u32 *)sp_kit_layout.kit_ptr;
-    if (kit < 0x40000000u || kit >= 0x60000000u) /* not yet in DDR */
+    if (kit < 0x40000000u || kit >= 0x48000000u) /* not yet in the cached DDR window */
         return DKPOOL_E_NOT_FOUND;
     return (i32)(u32) * (const volatile uint16_t *)(kit + sp_kit_layout.sound_off +
                                                     sp_kit_layout.sound_stride * track +

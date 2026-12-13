@@ -762,7 +762,7 @@
   },
   {
    "align": 2,
-   "hex": "700fb0af0004640470ff4e752079000000004a8867f2201022000681c00000000c811fffffff62e0222f000441f900000000d0b9000000004c101800204071f0184c60c6",
+   "hex": "700fb0af0004640470ff4e752079000000004a8867f2201022000681c00000000c8107ffffff62e0222f000441f900000000d0b9000000004c101800204071f0184c60c6",
    "kind": "text",
    "name": ".text.dkpool_track_slot",
    "size": 68
@@ -915,7 +915,7 @@
    "size": 4672
   }
  ],
- "source_sha256": "e77463764ddd412326543e2c2d8c80817318f8af31b3c21adbb65b266fbe22c5",
+ "source_sha256": "35eebdca7828fd6692043fe6c7b0ae2e14e957aee2f53265ed37ac364724ed42",
  "symbols": [
   {
    "global": false,
@@ -1349,7 +1349,7 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "1627",
-  "isa_check": "7dc1201942c2b73902070f91bdefe089003f27b60d37491025bb194c5d358f1e",
+  "isa_check": "46b2126764093cfa4f4bc90b6146181260933447f7b1d19487bb5dd5d416b2fe",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
