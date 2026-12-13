@@ -638,6 +638,9 @@ pub(crate) mod tests {
         let s = state();
         s.loaded = 1;
         s.off = 0;
+        // a test before this one may leave the record dirty; a flush would write to the card, whose layout this thread has not set
+        s.dirty = 0;
+        s.fails = 0;
         set::init(&mut area()[..], 0);
         ENTRIES.lock().unwrap().clear();
         *PUT_ANSWER.lock().unwrap() = None;
