@@ -4,8 +4,7 @@ import { CAP } from '@digi/dk-session/gen_proto';
 import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
 import type { EmuSource } from '@digi/workbench-core/host/host.ts';
 import type { FirmwareInfo, LoadedResume, RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
-import { expect, onTestFinished, test, vi } from 'vitest';
-import { createEmulatorFirmware } from '../src/emulator/firmware';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { createEmulatorActions } from '../src/emulator-actions';
 import { device, file, mountFirmware, pin, plain, snapshot } from './fixtures/firmware-harness';
 
@@ -67,34 +66,32 @@ test('a failed install records no setup, so the card is set up again at its next
   expect(setUpDone).not.toHaveBeenCalled();
 });
 
-test('a used card with a module built for another runtime logs one line naming it once the runtime reports its modules loaded; a fresh card does not look', async () => {
-  let reportLoaded!: (
-    states: Awaited<ReturnType<NonNullable<Parameters<typeof createEmulatorFirmware>[0]['modulesLoaded']>>>,
-  ) => void;
-  const modulesLoaded = vi.fn(
-    () =>
-      new Promise<Awaited<ReturnType<NonNullable<Parameters<typeof createEmulatorFirmware>[0]['modulesLoaded']>>>>(
-        (resolve) => (reportLoaded = resolve),
-      ),
-  );
-  const { logWriter, boot } = mountFirmware({}, undefined, undefined, { modulesLoaded });
-  const contractLines = () =>
-    logWriter.logInput.mock.calls.map(([e]) => e.text).filter((t) => t.includes('another runtime'));
-  await boot(pin({ path: '/tmp/a.syx', needsSetUp: true }));
-  expect(modulesLoaded).not.toHaveBeenCalled();
-  await boot(pin({ path: '/tmp/a.syx', needsSetUp: false }));
-  // the boot is through but the runtime has not said its modules are loaded: no line yet
-  expect(modulesLoaded).toHaveBeenCalledOnce();
-  expect(contractLines()).toEqual([]);
-  reportLoaded([
+describe("the runtime's verdict on the modules of a boot", () => {
+  const refused = [
     { index: 0, name: 'pluck.dkm', state: 'REFUSED' as const, result: -48, detail: [0, 0] as [number, number] },
-    { index: 1, name: 'ok.dkm', state: 'ACTIVE' as const, result: 0, detail: [0, 0] as [number, number] },
-  ]);
-  await vi.waitFor(() =>
-    expect(contractLines()).toEqual([
-      'pluck is built for another runtime: Rebuild modules on this card (Transfer, Modules).',
-    ]),
-  );
+  ];
+  const modules = () => ({ loaded: vi.fn(async () => refused), states: vi.fn(async () => refused) });
+
+  test('a used card is told what the runtime refused once the runtime says its modules are loaded; a fresh card is not', async () => {
+    const reading = modules();
+    const { boot } = mountFirmware({}, undefined, undefined, { modules: reading });
+    const modulesReported = vi.fn();
+    await boot(pin({ path: '/tmp/a.syx', needsSetUp: true, modulesReported }));
+    expect(reading.loaded).not.toHaveBeenCalled();
+    await boot(pin({ path: '/tmp/a.syx', needsSetUp: false, modulesReported }));
+    await vi.waitFor(() => expect(modulesReported).toHaveBeenCalledExactlyOnceWith(refused));
+    expect(reading.states).not.toHaveBeenCalled();
+  });
+
+  test('a resume of the checkpoint has no module-load event to wait for: the codes are read at once', async () => {
+    const reading = modules();
+    const { boot, runtime } = mountFirmware({}, undefined, undefined, { modules: reading });
+    runtime.firmwareInfo.mockResolvedValue(coupled(checkpointHit));
+    const modulesReported = vi.fn();
+    await boot(pin({ needsSetUp: false, modulesReported, resume: () => ({ resume: null }) as never }));
+    await vi.waitFor(() => expect(modulesReported).toHaveBeenCalledExactlyOnceWith(refused));
+    expect(reading.loaded).not.toHaveBeenCalled();
+  });
 });
 
 test('a changed source file is reported once per changed timestamp, and not while a boot owns the file; module reload takes the follow only when it boots a new image', async () => {

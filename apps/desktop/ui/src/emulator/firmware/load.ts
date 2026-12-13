@@ -2,6 +2,7 @@
 // starts an emulator image. The run's signal is honoured at every phase: an abort ends the load `cancelled`, before the load is issued (nothing
 // started), by the controller's cancel once it is, and after it has run (the emulator then runs what loaded, and the caller lets it go).
 import { untrack } from 'solid-js';
+import type { ModuleState } from '@digi/dk-session';
 import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuSource, Host } from '@digi/workbench-core/host/host.ts';
 import type { WorkspaceResumePair } from '@digi/workbench-core/host/workspace.ts';
@@ -49,6 +50,8 @@ export interface LoadSpec {
     resume(): ResumeFacts | undefined;
     /** A line for the notice strip when a workspace that saved its running state started cold (and why); none clears it. */
     coldNotice(text: string | undefined): void;
+    /** The runtime's load codes of the boot, read once it ran: the workspace sees what it refused. Never called for a boot that was replaced. */
+    modulesReported(states: ModuleState[]): void;
   };
 }
 
@@ -75,7 +78,6 @@ export interface LoadDeps {
   buildInfo: Pick<FirmwareBuildInfo, 'info' | 'refresh' | 'forgetFlash' | 'unknown'>;
   provisioning: {
     setup(setup: Setup, run: AbortSignal, job: JobHandle): Promise<Provisioned>;
-    contractCheck(generation: number): Promise<void>;
   };
   /** The image that boots, and the one whose load failed (the header shows them in place of a status). */
   setBooting(booting: Booting | undefined): void;
@@ -90,8 +92,13 @@ export interface LoadDeps {
   /** The package needs the system package source; the defaults need the ticked ids. */
   hasPackageSource: boolean;
   ticked(device: string): string[];
-  /** The runtime can report its modules loaded: a used card's refused modules get their Log line. */
-  reportsModules: boolean;
+  /** The runtime can report its modules loaded (`modulesLoaded`, `loadStates`): the workspace is told what the runtime refused. Absent: it is not told. */
+  modules?: {
+    /** The modules of the boot and their load codes, answered when the runtime says its boot is through (a firmware event: a cold boot has one). */
+    loaded(): Promise<ModuleState[]>;
+    /** The load codes now, for a boot with no such event (a resume of a checkpoint). */
+    states(): Promise<ModuleState[]>;
+  };
   releaseHeldKeys(): void;
   setError(error: string): void;
   setReloadNote(note: string): void;
@@ -200,6 +207,24 @@ export function createFirmwareLoad(deps: LoadDeps) {
     return afterBoot(spec, why, run, rBeforeLoad);
   }
 
+  /** The load codes of the boot, read when the runtime says its boot is through, or at once for a resume: told to the workspace unless another boot began or the run ended. */
+  async function reportModules(workspace: LoadSpec['workspace'], resumed: boolean) {
+    const generation = deps.generation();
+    try {
+      const states = await (resumed ? deps.modules!.states() : deps.modules!.loaded());
+      if (!signal.aborted && generation === deps.generation()) workspace.modulesReported(states);
+    } catch (e) {
+      // an aborted or superseded boot has nothing to tell; anything else (no debug module, a failed read) is logged
+      if (!signal.aborted && generation === deps.generation()) {
+        logInput({
+          source: 'firmware',
+          level: 'warn',
+          text: `the modules' load codes could not be read: ${message(e)}`,
+        });
+      }
+    }
+  }
+
   /**
    * What follows a boot that ended in a running emulator, whoever started it: the resume line and notice, the Provisioner (the package, the defaults
    * of a card not yet set up), the contract check. `load` runs it after its own boot, `takeOver` after one an earlier page left. `runtime`: the
@@ -249,8 +274,8 @@ export function createFirmwareLoad(deps: LoadDeps) {
         if (done === 'failed') return { kind: 'refused', reason: undefined };
       }
     }
-    // a used card keeps the modules it has: one built for another runtime stays refused, so say how to fix it
-    if (!workspace.needsSetUp && deps.reportsModules && !stopped()) void provisioning.contractCheck(deps.generation());
+    // a used card keeps the modules it has: the runtime's verdict on each goes to the workspace (a module built for another runtime stays refused)
+    if (!workspace.needsSetUp && deps.modules && !stopped()) void reportModules(workspace, outcome.kind === 'resumed');
     return stopped() ? cancelled(true) : { kind: 'running', resumed: outcome.kind === 'resumed' };
   }
 
