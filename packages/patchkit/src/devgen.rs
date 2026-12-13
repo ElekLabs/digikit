@@ -207,9 +207,6 @@ struct AdapterPeerAudio {
     main_mailbox: u32,
     /// MAIN's copy of the MAIN-to-peer frame (the peer's copy is `stock_frame`).
     main_frame: u32,
-    /// The statistics block in the link window (the peer's address and MAIN's address of the same bytes).
-    stats_base: u32,
-    main_stats: u32,
     /// Where the peer holds its copy of the MAIN-to-peer frame (the layout is `PeerFrame` of ports/fw/peer.toml).
     stock_frame: u32,
     /// The peer's free-running counter that the voice counters read.
@@ -272,9 +269,6 @@ impl AdapterPeerAudio {
             || slot_used >= u64::from(self.voice_stride)
             || self.peer_mailbox % 512 != 0
             || self.main_mailbox % 512 != 0
-            || self.stats_base % 16 != 0
-            || u64::from(self.main_stats).wrapping_sub(u64::from(self.stats_base))
-                != u64::from(self.main_mailbox).wrapping_sub(u64::from(self.peer_mailbox))
             || !(1..=32).contains(&self.digital_tracks)
             || self.stock_frame % 16 != 0
             || self.main_frame % 16 != 0
@@ -330,8 +324,6 @@ impl AdapterPeerAudio {
             ("PA_PCM", self.pcm_base.into()),
             ("PA_PEER_MAILBOX", self.peer_mailbox.into()),
             ("PA_MAIN_MAILBOX", self.main_mailbox.into()),
-            ("PA_PEER_STATS", self.stats_base.into()),
-            ("PA_MAIN_STATS", self.main_stats.into()),
             ("PA_STOCK_FRAME", self.stock_frame.into()),
             ("PA_MAIN_FRAME", self.main_frame.into()),
             ("PA_TIMER", self.timer.into()),

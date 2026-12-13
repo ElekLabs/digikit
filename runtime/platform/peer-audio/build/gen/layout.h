@@ -27,10 +27,6 @@
 // [adapter.peer_audio]
 #define PA_MAIN_MAILBOX 268436992
 // [adapter.peer_audio]
-#define PA_PEER_STATS 4096
-// [adapter.peer_audio]
-#define PA_MAIN_STATS 268439552
-// [adapter.peer_audio]
 #define PA_STOCK_FRAME 2147516416
 // [adapter.peer_audio]
 #define PA_MAIN_FRAME 2147491840

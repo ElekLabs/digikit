@@ -309,8 +309,7 @@ mirror_base = 18
 # `voice_budget` is the DSP cost (instructions per block, as `core.dsp_cost`) that one install may take, `cost * voices`; PROVISIONAL: set low from finding 171 (the stock
 # frame handler leaves between 0 and about 36,000 of 126,600 instructions per frame, depending on the CPI) and raised only after the voice counters have been read on hardware.
 # The voice arena holds `voice_types` slots of `voice_stride` bytes: the packed voice (a 48-byte header and at most `voice_code_bytes` of
-# code) and the states of its voices. `stats_base` is the voice counter block in the link window (finding 172: 0x1000..0x10ff is free;
-# `main_stats` is the same bytes on MAIN). `stock_frame` is where the peer holds its copy of the MAIN-to-peer frame (layout: `PeerFrame` in
+# code) and the states of its voices. The voice counters are the peer's own (in its state); MAIN reads them with the STATS command (finding 172: the link window repeats every 4 KB, so it has no free block). `stock_frame` is where the peer holds its copy of the MAIN-to-peer frame (layout: `PeerFrame` in
 # ports/fw/peer.toml, finding 173). `timer` is the peer's DTIM0 counter DTCN (finding 136: the stock peer runs DTIM0); that it free-runs
 # and counts at the core clock is [O] until a hardware run reads it. MAIN sends the frame halfword `knob_invert_word` as
 # `knob_invert_top - value` for every machine type except those in `knob_invert_skip` (finding 173: word 5; types 0x25 and 0x2c). The knob
@@ -331,8 +330,6 @@ pool_entries = 16
 ddr_end = 0x48000000
 peer_mailbox = 0x600
 main_mailbox = 0x10000600
-stats_base = 0x1000
-main_stats = 0x10001000
 stock_frame = 0x80008000
 # MAIN's copy of the MAIN-to-peer frame (finding 173).
 main_frame = 0x80002000

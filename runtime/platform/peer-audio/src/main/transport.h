@@ -2,6 +2,7 @@
 #define DK_PEER_AUDIO_TRANSPORT_H
 
 #include "../wire.h"
+#include <stdbool.h>
 
 enum {
     PEER_AUDIO_INFO_MAGIC = 0x444b5054, /* DKPT */
@@ -35,5 +36,9 @@ extern const PeerAudioInfo peer_audio_info;
 /* The token that the peer answered to the POOL_RESERVE whose ticket the last `poll` completed (it comes back in `generation`, wire.h; a poll of a command that submit settled
  * gives the token it saved). For the sample store of this module (sample_store.c); not part of PeerAudioInfo. */
 uint32_t peer_audio_reply_token(void);
+
+/* Copy the first `words` 32-bit words of the reply to the command whose ticket the last `poll` completed (the pcm[] of the mailbox, as the peer wrote them). False when that reply is
+ * gone: the answer was settled for an owner that was away and the mailbox has been reused since; the owner asks again. Read it right after the poll, in the same call. */
+bool peer_audio_reply_words(uint32_t *out, uint32_t words);
 
 #endif

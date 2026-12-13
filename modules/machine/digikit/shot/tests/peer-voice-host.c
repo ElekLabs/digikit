@@ -89,8 +89,17 @@ uint32_t peer_audio_reply_token(void)
     return 0;
 }
 
+/* The peer's counters: what a STATS reply carries. `reply_lost` is a reply that the mailbox no longer holds. */
 static PeerAudioStats window;
-volatile const PeerAudioStats *const peer_audio_stats = &window;
+static bool reply_lost;
+
+bool peer_audio_reply_words(uint32_t *out, uint32_t words)
+{
+    if (reply_lost)
+        return false;
+    memcpy(out, &window, words * 4);
+    return true;
+}
 
 static VoiceHostState *const host = &voice_host_state;
 
@@ -106,6 +115,7 @@ static void reset(void)
     memset(log_, 0, sizeof(log_));
     memset(&window, 0, sizeof(window));
     logged = abandons = polled_foreign = 0;
+    reply_lost = false;
     outstanding = abandoned_ticket = foreign_ticket = 0;
     peer_acks = false;
     reply = DK_OK;
@@ -585,6 +595,14 @@ static void test_bind_checks_and_sends_nothing(void)
     assert(logged == 0 && host->op == VH_OP_NONE);
 }
 
+static int32_t until_stats(uint32_t kit, dk_voice_stats *out)
+{
+    int32_t status = DK_VH_LOADING;
+    for (int i = 0; i < 8 && status == DK_VH_LOADING; ++i)
+        status = voice_host_stats(host, kit, out);
+    return status;
+}
+
 static void test_stats_and_counting(void)
 {
     reset();
@@ -595,12 +613,29 @@ static void test_stats_and_counting(void)
     window.type[1] = (PeerVoiceCounters){11, 22, 33, 44, 55, 66};
     window.type[0] = (PeerVoiceCounters){1, 2, 3, 4, 5, 6};
     dk_voice_stats stats;
-    assert(voice_host_stats(host, K(2), &stats) == DK_OK);
+    /* The counters come from the peer in a STATS reply: LOADING until it answers, then the type's row. */
+    logged = 0;
+    peer_acks = false;
+    assert(voice_host_stats(host, K(2), &stats) == DK_VH_LOADING);
+    assert(logged == 1 && log_[0].command == PEER_AUDIO_STATS && host->op == VH_OP_STATS);
+    assert(voice_host_stats(host, K(2), &stats) == DK_VH_LOADING && logged == 1);
+    peer_acks = true;
+    assert(voice_host_stats(host, K(2), &stats) == DK_OK && host->op == VH_OP_NONE);
     assert(stats.calls == 11 && stats.sum == 22 && stats.max_call == 33);
     assert(stats.max_block == 44 && stats.overruns == 55 && stats.faults == 66);
     assert(voice_host_stats(host, K(3), &stats) == DK_E_NOT_FOUND);
     assert(voice_host_stats(host, 0, &stats) == DK_E_TYPE_RANGE);
-    assert(voice_host_stats(host, K(1), &stats) == DK_OK && stats.calls == 1 && stats.faults == 6);
+    assert(until_stats(K(1), &stats) == DK_OK && stats.calls == 1 && stats.faults == 6);
+    /* A reply that the mailbox no longer holds is asked for again. */
+    reply_lost = true;
+    assert(voice_host_stats(host, K(1), &stats) == DK_VH_LOADING);
+    assert(voice_host_stats(host, K(1), &stats) == DK_VH_LOADING && host->op == VH_OP_STATS);
+    reply_lost = false;
+    assert(until_stats(K(1), &stats) == DK_OK && stats.calls == 1);
+    /* Another call in progress keeps the mailbox: stats waits. */
+    host->op = VH_OP_RETIRE;
+    assert(voice_host_stats(host, K(1), &stats) == DK_VH_LOADING);
+    host->op = VH_OP_NONE;
 
     logged = 0;
     assert(until_done(voice_host_count, 1, 5000) == DK_OK);
