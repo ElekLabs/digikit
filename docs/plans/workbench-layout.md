@@ -95,4 +95,3 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 - **One owner for the emulator session.** `WorkspaceCard` owns the mount, the baseline, start, restart, release and revert. The boot spec is derived from the document each time. Firmware offers `boot(spec)` with a typed result, and `stop()`, with no callbacks. This replaces the six callbacks in `emulator/firmware.ts:32-57` and the four sync setters around 796-815.
 - **One command router** instead of three: `WorkbenchShell`, `workspace-menu-actions.ts` and the hand-copied lists in `workspace_menu.rs`.
 - **The sidebar state into the dock.** One owner for what is shown around the workbench.
-- **Split `commands.rs`** (745 lines) into Tracked, Mounts, the picker and mount.
