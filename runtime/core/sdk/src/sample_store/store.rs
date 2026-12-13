@@ -1,5 +1,6 @@
 use super::table::{
-    ClearFn, EpochFn, FreeFn, PublishFn, ReserveFn, Table, WriteFn, FLAG_STEREO, MAGIC, MAJOR, MINOR,
+    ClearFn, EpochFn, FreeFn, PublishFn, ReserveFn, Table, WriteFn, FLAG_STEREO, MAGIC, MAJOR,
+    MINOR,
 };
 use crate::voice_host::Step;
 use crate::{E_CONTRACT, E_FORMAT, E_MISSING};
@@ -54,19 +55,21 @@ impl SampleStore {
             return Err(E_FORMAT);
         }
         match (t.reserve, t.write, t.publish, t.clear, t.free, t.epoch) {
-            (Some(reserve), Some(write), Some(publish), Some(clear), Some(free), Some(epoch)) => Ok(Self {
-                entries: t.entries,
-                flags: t.flags,
-                heap_bytes: t.heap_bytes,
-                chunk_frames: t.chunk_frames,
-                ctx: t.ctx,
-                reserve,
-                write,
-                publish,
-                clear,
-                free,
-                epoch,
-            }),
+            (Some(reserve), Some(write), Some(publish), Some(clear), Some(free), Some(epoch)) => {
+                Ok(Self {
+                    entries: t.entries,
+                    flags: t.flags,
+                    heap_bytes: t.heap_bytes,
+                    chunk_frames: t.chunk_frames,
+                    ctx: t.ctx,
+                    reserve,
+                    write,
+                    publish,
+                    clear,
+                    free,
+                    epoch,
+                })
+            }
             _ => Err(E_FORMAT),
         }
     }

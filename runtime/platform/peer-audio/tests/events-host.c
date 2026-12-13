@@ -192,11 +192,12 @@ static void test_a_new_generation_sets_enable_again(void)
     PeerLogEvent e;
     boot(41);
     assert(drain(&e) == 0 && window.enable == 1);
-    window.enable = 0; /* the first boot of the peer cleared it */
+    window.enable = 0;                            /* the first boot of the peer cleared it */
     assert(drain(&e) == 0 && window.enable == 0); /* the same generation: left alone */
     window.generation = 42;
     assert(drain(&e) == 0 && window.enable == 1);
-    assert(peer_audio_events_next(0, &e) == 0 && window.enable == 0); /* a sink that goes clears it */
+    assert(peer_audio_events_next(0, &e) == 0 &&
+           window.enable == 0); /* a sink that goes clears it */
 }
 
 int main(void)

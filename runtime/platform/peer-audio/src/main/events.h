@@ -14,8 +14,10 @@ enum {
     PEER_EVENT_BAD_WINDOW =
         0x80, /* a = the magic word, b = version and cpu word: the record area is not ours or not a version this drain reads */
     PEER_EVENT_LOST = 0x81, /* a = records that the ring overwrote before they were read */
-    PEER_EVENT_LINK = 0x82, /* PeerLink changed state (peer_link.h): generation = the link's epoch, a = the new state, b = the old state, c = the cause (PeerLinkCause) */
-    PEER_EVENT_NOT_READY = 0x83, /* a request waited for the peer past PEER_LINK_WAIT_BLOCKS and was refused: a = the state of the link */
+    PEER_EVENT_LINK =
+        0x82, /* PeerLink changed state (peer_link.h): generation = the link's epoch, a = the new state, b = the old state, c = the cause (PeerLinkCause) */
+    PEER_EVENT_NOT_READY =
+        0x83, /* a request waited for the peer past PEER_LINK_WAIT_BLOCKS and was refused: a = the state of the link */
 };
 
 /* The drain of the peer events (docs/INSTRUMENTATION.md "Peer events"). `listening` is non-zero while a log sink takes events. One call gives at most one event:

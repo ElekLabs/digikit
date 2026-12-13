@@ -519,7 +519,8 @@ static void test_a_peer_restart_makes_the_call_start_again(void)
 static void test_a_peer_that_is_not_ready_makes_every_call_wait_or_fail(void)
 {
     reset();
-    assert(store->epoch(ctx) == 42 && store->size >= sizeof(dk_sample_store_v1)); /* PeerLink's epoch */
+    assert(store->epoch(ctx) == 42 &&
+           store->size >= sizeof(dk_sample_store_v1)); /* PeerLink's epoch */
     uint32_t token = reserved(1, 0, 8, 1);
     unsigned before = logged;
     int16_t pcm[8] = {0};
@@ -558,8 +559,10 @@ static void test_a_restarted_peer_has_no_entries_and_no_chunks_of_the_old_epoch(
     drain_pump();
     for (unsigned i = 0; i < logged; ++i)
         assert(log_[i].command != PEER_AUDIO_POOL_WRITE); /* the ring was dropped */
-    assert(sample_store_state.entry[0][0].token == 0 && sample_store_state.entry[0][0].channels == 0);
-    assert(store->write(ctx, 1, 0, token, 448, pcm, 152) == DK_E_FORMAT); /* the old token is no token */
+    assert(sample_store_state.entry[0][0].token == 0 &&
+           sample_store_state.entry[0][0].channels == 0);
+    assert(store->write(ctx, 1, 0, token, 448, pcm, 152) ==
+           DK_E_FORMAT); /* the old token is no token */
     assert(store->publish(ctx, 1, 0, token) == DK_E_FORMAT);
     sample_store_reconcile_begin(&sample_store_state); /* idempotent */
     assert(sample_store_state.entry[0][0].token == 0);

@@ -1116,7 +1116,7 @@ static void test_a_request_outstanding_across_a_peer_restart_is_retryable(void)
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
     events.generation = 8; /* entry.s counts the next boot */
-    frame(); /* the peer is back and writes the version and a new epoch */
+    frame();               /* the peer is back and writes the version and a new epoch */
     link_up();
     assert(peer->poll(ticket) == PEER_AUDIO_RESTARTED);
     assert(peer->submit(&count, NULL, 0, &ticket) == 0);

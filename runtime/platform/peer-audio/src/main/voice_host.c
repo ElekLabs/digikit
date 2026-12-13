@@ -85,7 +85,8 @@ static void commit_install(VoiceHostState *h, const VoiceJob *job)
 {
     const uint32_t type = job->type;
     if (!job->keep_pool)
-        sample_store_forget_type(&sample_store_state, type); /* the install empties the pool on the peer */
+        sample_store_forget_type(&sample_store_state,
+                                 type); /* the install empties the pool on the peer */
     if (job->words) {
         h->pool_entries[type - 1] = job->target_pool_entries;
         h->pool_offset[type - 1] = job->target_pool_offset;
@@ -243,13 +244,16 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
         return owned;
 
     /* The pool stays when the owner of the type installs it again (a parked type is taken over, or a voice is parked) and the new voice has the pool the type holds. */
-    h->call.keep_pool = held != VH_FREE && req->owner != 0 && owner_map.owner[type - 1] == req->owner;
+    h->call.keep_pool =
+        held != VH_FREE && req->owner != 0 && owner_map.owner[type - 1] == req->owner;
     h->call.target_pool_entries = 0;
     h->call.target_pool_offset = 0;
     if (!silent) {
-        h->call.target_pool_entries = (uint8_t)voice_payload_word(req->payload, PEER_VOICE_W_POOL_ENTRIES);
+        h->call.target_pool_entries =
+            (uint8_t)voice_payload_word(req->payload, PEER_VOICE_W_POOL_ENTRIES);
         h->call.target_pool_offset = voice_payload_word(req->payload, PEER_VOICE_W_POOL_OFFSET);
-        if (h->call.target_pool_entries == 0 || h->call.target_pool_entries != h->pool_entries[type - 1] ||
+        if (h->call.target_pool_entries == 0 ||
+            h->call.target_pool_entries != h->pool_entries[type - 1] ||
             h->call.target_pool_offset != h->pool_offset[type - 1])
             h->call.keep_pool = 0;
     }
@@ -303,7 +307,8 @@ int32_t voice_host_retire(void *ctx, uint32_t kit)
         type = h->call.type;
         finish(h);
         forced = 1;
-    } else if (h->call.op != VH_OP_NONE && !(h->call.op == VH_OP_RETIRE && h->call.target_kit == kit)) {
+    } else if (h->call.op != VH_OP_NONE &&
+               !(h->call.op == VH_OP_RETIRE && h->call.target_kit == kit)) {
         return DK_VH_LOADING;
     } else if (h->call.op == VH_OP_RETIRE) {
         type = h->call.type;

@@ -735,7 +735,7 @@ static void test_identical_calls_of_two_clients_do_not_share_an_install(void)
     assert(install_first(&v.req, &second) == DK_VH_LOADING);
     assert(second == 0 && logged == commands &&
            host->call.type == 1); /* it does not get the type in flight */
-    second = K(1);           /* the same type, with a payload: still not the install in progress */
+    second = K(1); /* the same type, with a payload: still not the install in progress */
     assert(install_first(&v.req, &second) == DK_VH_LOADING && second == 0 && logged == commands);
     second = K(2); /* a payload-less call of another type waits too */
     dk_voice_install silent = {0};

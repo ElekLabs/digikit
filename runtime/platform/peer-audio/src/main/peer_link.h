@@ -28,20 +28,22 @@ typedef enum PeerLinkState {
 } PeerLinkState;
 
 typedef enum PeerLinkCause {
-    PEER_LINK_SEEN = 1,         /* a valid version word and epoch appeared */
-    PEER_LINK_ALIVE,            /* the frame counter moved */
-    PEER_LINK_STALLED,          /* the frame counter did not move for PEER_LINK_STALL_BLOCKS */
-    PEER_LINK_GONE,             /* the version word is not a valid one any more */
-    PEER_LINK_NEW_EPOCH,        /* the epoch changed */
-    PEER_LINK_RESUMED,          /* the same epoch moves again after a stall: the peer kept its state */
-    PEER_LINK_RECONCILED,       /* the owners re-applied their state */
+    PEER_LINK_SEEN = 1,   /* a valid version word and epoch appeared */
+    PEER_LINK_ALIVE,      /* the frame counter moved */
+    PEER_LINK_STALLED,    /* the frame counter did not move for PEER_LINK_STALL_BLOCKS */
+    PEER_LINK_GONE,       /* the version word is not a valid one any more */
+    PEER_LINK_NEW_EPOCH,  /* the epoch changed */
+    PEER_LINK_RESUMED,    /* the same epoch moves again after a stall: the peer kept its state */
+    PEER_LINK_RECONCILED, /* the owners re-applied their state */
     PEER_LINK_RECONCILE_FAILED, /* a reconcile step was refused: the next epoch seen, or the next sign of life, starts it again */
-    PEER_LINK_MARKED,           /* peer_link_mark_lost */
+    PEER_LINK_MARKED, /* peer_link_mark_lost */
 } PeerLinkCause;
 
 enum {
-    PEER_LINK_STALL_BLOCKS = 1500,    /* one second of the 1500 Hz block clock without a frame */
-    PEER_LINK_WAIT_BLOCKS = 60 * 1500, /* how long a request waits for the peer before it is refused (a long stock upload fits) */
+    PEER_LINK_STALL_BLOCKS = 1500, /* one second of the 1500 Hz block clock without a frame */
+    PEER_LINK_WAIT_BLOCKS =
+        60 *
+        1500, /* how long a request waits for the peer before it is refused (a long stock upload fits) */
 };
 
 /* Read the window and the clock and move the state. Task context, once for each UI pass (the events drain calls it), and from `peer_link_acquire`. */

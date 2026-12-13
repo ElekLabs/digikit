@@ -140,7 +140,7 @@ static void test_a_new_epoch_is_reconciled_and_only_then_running(void)
     reconcile_status = DK_OK;
     pass(1);
     assert(peer_link_state() == PEER_LINK_RUNNING && peer_link_acquire() == 0);
-    assert(begins == before + 1); /* reconcile ran once for the epoch */
+    assert(begins == before + 1);         /* reconcile ran once for the epoch */
     assert(peer_link_ready_epoch() == 5); /* what the SampleStore table reports */
 }
 

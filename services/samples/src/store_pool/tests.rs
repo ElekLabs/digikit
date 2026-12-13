@@ -844,8 +844,11 @@ fn a_new_store_epoch_loads_each_published_entry_again_once() {
     assert_eq!(r.set(h, 2, "b.nat"), 0);
     assert_eq!(r.set(h, 3, "c.nat"), 0);
     r.run(40);
-    assert_eq!((r.status(h, 0), r.status(h, 2), r.status(h, 3)), (READY, READY, READY));
-    assert_eq!(unsafe { pool_clear(r.table, &r.core, h, 3) }, 0);
+    assert_eq!(
+        (r.status(h, 0), r.status(h, 2), r.status(h, 3)),
+        (READY, READY, READY)
+    );
+    assert_eq!(pool_clear(r.table, &r.core, h, 3), 0);
     r.run(10);
     let before = calls().len();
     // not ready (epoch 0) decides nothing; the same epoch decides nothing
@@ -865,9 +868,16 @@ fn a_new_store_epoch_loads_each_published_entry_again_once() {
             _ => None,
         })
         .collect();
-    assert_eq!(reserves, [(5, 0), (5, 2)], "each published entry once, in index order");
     assert_eq!(
-        again.iter().filter(|c| matches!(c, Call::Publish { .. })).count(),
+        reserves,
+        [(5, 0), (5, 2)],
+        "each published entry once, in index order"
+    );
+    assert_eq!(
+        again
+            .iter()
+            .filter(|c| matches!(c, Call::Publish { .. }))
+            .count(),
         2
     );
     assert_eq!((r.status(h, 0), r.status(h, 2)), (READY, READY));

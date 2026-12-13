@@ -7,8 +7,9 @@
 extern volatile PeerAudioWire *const peer_audio_mailbox;
 
 static uint32_t outstanding;
-static uint32_t outstanding_epoch; /* the epoch the outstanding command was sent under (peer_link.h): an answer of another epoch is not an answer */
-static uint32_t aged;              /* the answered ticket that the last `peer_audio_service` found unpolled */
+static uint32_t
+    outstanding_epoch; /* the epoch the outstanding command was sent under (peer_link.h): an answer of another epoch is not an answer */
+static uint32_t aged;  /* the answered ticket that the last `peer_audio_service` found unpolled */
 
 /* The two flags the pump (pump.c, in the block interrupt) reads to leave the mailbox to the task. `in_submit`: the task is inside `submit`, which checks and writes the mailbox in several steps.
  * `reply_held`: a poll answered a command whose reply is in the mailbox's pcm[] and the owner has not copied it (`peer_audio_reply_words`). The interrupt preempts the task and never the other

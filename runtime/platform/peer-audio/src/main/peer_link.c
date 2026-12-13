@@ -6,7 +6,8 @@
 #include <dk/gen/log_kinds.h>
 
 extern volatile PeerAudioWire *const peer_audio_mailbox;
-extern uint32_t dkrt_blocks(void); /* the runtime's 1500 Hz block clock (0 when the image has none: then nothing ever stalls or times out) */
+extern uint32_t dkrt_blocks(
+    void); /* the runtime's 1500 Hz block clock (0 when the image has none: then nothing ever stalls or times out) */
 
 enum { EVENT_SLOTS = 8 };
 
@@ -70,7 +71,8 @@ static Reading read_window(void)
     r.beat = wire->heartbeat;
     r.now = dkrt_blocks();
     r.up = version == PEER_AUDIO_V9 && r.epoch != 0;
-    link.incompatible = version != PEER_AUDIO_V9 && (version & PEER_AUDIO_MAGIC_MASK) == PEER_AUDIO_MAGIC;
+    link.incompatible =
+        version != PEER_AUDIO_V9 && (version & PEER_AUDIO_MAGIC_MASK) == PEER_AUDIO_MAGIC;
     return r;
 }
 

@@ -61,4 +61,3 @@ int32_t voice_payload_check(const dk_voice_install *req)
         return DK_E_NOMEM;
     return DK_OK;
 }
-

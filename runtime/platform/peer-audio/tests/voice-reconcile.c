@@ -184,15 +184,18 @@ static void test_every_held_type_is_installed_again_once_from_what_the_host_kept
     const Logged *s = &log_[before];
     assert(s[0].command == PEER_AUDIO_VOICE_INSTALL && s[0].bank == 1 && s[0].count == 0);
     assert((s[0].offset >> 8) == 5 && (s[0].offset & 1) == 1);
-    assert(s[1].command == PEER_AUDIO_VOICE_WRITE && s[1].bank == 2 && s[1].count == sizeof(b.bytes) / 2);
+    assert(s[1].command == PEER_AUDIO_VOICE_WRITE && s[1].bank == 2 &&
+           s[1].count == sizeof(b.bytes) / 2);
     assert(memcmp(s[1].data, b.bytes, sizeof(b.bytes)) == 0);
-    assert(s[2].command == PEER_AUDIO_VOICE_INSTALL && s[2].bank == 2 && s[2].count == sizeof(b.bytes) / 2);
+    assert(s[2].command == PEER_AUDIO_VOICE_INSTALL && s[2].bank == 2 &&
+           s[2].count == sizeof(b.bytes) / 2);
     assert((s[2].offset >> 8) == 9 && s[2].generation == s[1].generation);
     for (unsigned i = 0; i < DK_VH_RANGES; ++i) { /* the ranges are the machine's, big endian */
         assert(s[2].data[2 * i + 1] == i && s[2].data[2 * (DK_VH_RANGES + i) + 1] == 100 + i);
     }
     /* what MAIN holds did not change, and a step after the end gives nothing more */
-    assert(voice_host_state.type_state[0] == VH_SILENT && voice_host_state.type_state[1] == VH_VOICE);
+    assert(voice_host_state.type_state[0] == VH_SILENT &&
+           voice_host_state.type_state[1] == VH_VOICE);
     assert(voice_host_reconcile_step(&voice_host_state) == DK_OK && logged == before + 3);
     /* the next restart installs them again, once */
     voice_host_reconcile_begin(&voice_host_state);
@@ -206,7 +209,8 @@ static void test_a_call_in_flight_starts_again_after_the_held_types(void)
     Voice c;
     make_voice(&c, 0x33);
     uint32_t type = 7;
-    assert(voice_host_install(&voice_host_state, &c.req, &type) == DK_VH_LOADING); /* the first write is in flight */
+    assert(voice_host_install(&voice_host_state, &c.req, &type) ==
+           DK_VH_LOADING); /* the first write is in flight */
     assert(voice_host_state.call.have_ticket && voice_host_state.call.phase == PH_WRITE);
     unsigned before = logged;
     voice_host_reconcile_begin(&voice_host_state);
@@ -236,7 +240,8 @@ static void test_a_call_that_replaces_a_held_type_retires_it_again_first(void)
     }
     assert(voice_host_state.call.phase == PH_WRITE);
     voice_host_reconcile_begin(&voice_host_state);
-    assert(voice_host_state.call.phase == PH_RETIRE_OLD); /* the type is held (silent) and installed again below */
+    assert(voice_host_state.call.phase ==
+           PH_RETIRE_OLD); /* the type is held (silent) and installed again below */
     assert(reconcile_until_done() == DK_OK);
     unsigned before = logged;
     assert(install_until_done(&silent_req, 5) == DK_OK);

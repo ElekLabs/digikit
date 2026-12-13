@@ -119,8 +119,10 @@ typedef struct PeerAudioWire {
     uint32_t offset;
     uint32_t count;
     int32_t result;
-    uint32_t epoch;     /* the boot epoch (version 9): the receiver writes it before the version word at each start; the peer events generation, never 0 */
-    uint32_t heartbeat; /* the receiver's frame counter (version 9): advances once for each audio frame while the receiver runs */
+    uint32_t
+        epoch; /* the boot epoch (version 9): the receiver writes it before the version word at each start; the peer events generation, never 0 */
+    uint32_t
+        heartbeat; /* the receiver's frame counter (version 9): advances once for each audio frame while the receiver runs */
     uint32_t reserved[2]; /* the playing bank's generation and frames before version 6; zero */
     int16_t pcm[PEER_AUDIO_CHUNK_FRAMES];
     uint32_t voice_types;  /* bit n - 1 is set while voice type n is installed */
