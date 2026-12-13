@@ -62,10 +62,7 @@ export const wallShare = (runs) => {
 
 /** The expected wall clock in ms: the calibrated share of the task time, never below the perfect schedule on `slots` slots. */
 export const expectedWall = (durations, slots, share = DEFAULT_WALL_SHARE) =>
-  Math.max(
-    wallClock(durations, slots),
-    share * durations.reduce((a, d) => a + d, 0),
-  );
+  Math.max(wallClock(durations, slots), share * durations.reduce((a, d) => a + d, 0));
 
 /** The report lines for `ids` against the history `med` on `slots` slots; `share` is `wallShare` of the past runs. */
 export const estimateLines = (ids, med, slots, share = DEFAULT_WALL_SHARE) => {
