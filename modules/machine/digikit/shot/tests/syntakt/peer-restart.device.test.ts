@@ -69,9 +69,9 @@ describeOn('st', 'the Syntakt peer restarts in the middle of a pool load', () =>
     expect(await peek(MAILBOX), 'the stock fill stands where the version was').toBe(FILL);
   });
 
-  // The emulator's restarted peer reaches the stock entry (boot record step 4) and waits there for the handshake that MAIN's stock code makes once at boot: nothing replays it, so
-  // the program never writes its version. Until the restart models that handshake this is the known gap, expected to fail (the hardware question is whether MAIN's platform
-  // recovers from a peer that forgot its pool).
+  // Known gap (finding 136, "Known emulator-vs-hardware gap"): on hardware stock MAIN re-streams the peer image after a restart (window AAAA/5555 state 4, upload state 0xA, then our
+  // V8). The emulator does not run that re-stream: the restarted stock entry waits at boot step 4 for MAIN's handshake, so the version never returns. Flip to a plain `test` when
+  // the stock MAIN trigger is found and the stock code runs it.
   test.fails('the peer writes its version again and the pool load in flight still publishes in full', async () => {
     const rt = handle.runtime;
     const { session } = rt;
