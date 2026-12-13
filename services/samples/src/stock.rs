@@ -46,7 +46,7 @@ pub(crate) struct StockTracks {
     tracks: [Track; TRACKS],
 }
 
-/// The name of the DSP address table of core/dyndsp and its import entries (runtime/platform/dyndsp/src/cf/dyndsp-dt2.s): word 9 is the count,
+/// The name of the DSP address table of core/dyndsp and its import entries (runtime/platform/dyndsp/src/cf, the device objects): word 9 is the count,
 /// then 32-byte entries of a 28-byte NUL padded name and the value (a DSP byte address for data).
 const DYNDSP: &str = "dyndsp_info";
 const DYNDSP_MAGIC: u32 = 0x4444_5350;
