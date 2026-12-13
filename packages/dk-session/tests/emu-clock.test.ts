@@ -153,6 +153,42 @@ test('emulatedProbe ends a lost probe after its emulated bound, however slow the
   assert.equal(out, 'aborted');
 });
 
+test('a probe whose every clock reading rejects is cut after M readings, not before', async () => {
+  vi.useFakeTimers();
+  const probe = emulatedProbe({ now: () => Promise.reject(new Error('gone')) });
+  let cut = false;
+  const out = probe(
+    ({ signal }) =>
+      new Promise<string>((resolve) =>
+        signal.addEventListener(
+          'abort',
+          () => {
+            cut = true;
+            resolve('aborted');
+          },
+          { once: true },
+        ),
+      ),
+    1e9,
+  );
+  await vi.advanceTimersByTimeAsync(100 * 2000);
+  assert.equal(cut, false, 'fewer than M rejected readings do not cut it');
+  await vi.advanceTimersByTimeAsync(100 * 800);
+  assert.equal(await out, 'aborted');
+  vi.useRealTimers();
+});
+
+test('a probe is cut at once when the connection is closed', async () => {
+  vi.useRealTimers();
+  const probe = emulatedProbe({ now: async () => 0 }, undefined, { closedReason: () => new Error('socket closed') });
+  const out = await probe(
+    ({ signal }) =>
+      new Promise<string>((resolve) => signal.addEventListener('abort', () => resolve('aborted'), { once: true })),
+    1e9,
+  );
+  assert.equal(out, 'aborted');
+});
+
 test('a probe that answers is not cut', async () => {
   vi.useRealTimers();
   let t = 0;

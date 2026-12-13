@@ -206,9 +206,14 @@ export function steppedClock(
 /**
  * Bound one probe (`dk.info`, `dk.logPage`, ...) in emulated time: `run` gets `{ signal, ms }`; the signal fires `emulatedMs` of clock time after the
  * probe started (the clock only counts forward; a restart that lowers it starts the count again) and the probe then fails like a lost request.
+ * A probe also ends when `closedReason` reports a closed connection, or after `unansweredLimit` readings in a row that got no answer or were rejected.
  * Give the result to `DkSessionOptions.emulatedProbe`.
  */
-export function emulatedProbe(clock: Pick<Clock, 'now'>, defaultMs = PROBE_EMULATED_MS): EmulatedProbe {
+export function emulatedProbe(
+  clock: Pick<Clock, 'now'>,
+  defaultMs = PROBE_EMULATED_MS,
+  { closedReason }: Pick<GuardOptions, 'closedReason'> = {},
+): EmulatedProbe {
   return async <T>(
     run: (limit: { signal: AbortSignal; ms: number }) => Promise<T>,
     emulatedMs: number = defaultMs,
@@ -223,6 +228,8 @@ export function emulatedProbe(clock: Pick<Clock, 'now'>, defaultMs = PROBE_EMULA
       while (live) {
         await new Promise<void>((r) => setTimeout(r, PROBE_READ_MS));
         if (!live) break;
+        // the same rule as `guardProgress`: a closed status connection ends the probe at once
+        if (closedReason?.()) return ctl.abort();
         if (outstanding) {
           // the last reading has no reply at the next one's due time: a dead link ends the probe like a lost request
           if (looks.miss() >= missedLimit) return ctl.abort();
@@ -237,8 +244,9 @@ export function emulatedProbe(clock: Pick<Clock, 'now'>, defaultMs = PROBE_EMULA
             if (moved(now) >= emulatedMs || looks.look(String(now)) >= PROBE_STALLED_READINGS) ctl.abort();
           },
           () => {
+            // a rejected reading is no answer: it counts towards the unanswered limit like a reading that never returns
             outstanding = false;
-            looks.reply();
+            if (live && looks.miss() >= missedLimit) ctl.abort();
           },
         );
       }
