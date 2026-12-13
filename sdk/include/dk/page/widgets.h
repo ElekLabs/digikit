@@ -1,5 +1,5 @@
 /* Small code-native page widgets; no firmware assets or Bitmap access.
- * Coordinates use the clipped dk_page_canvas_v1 top-left origin. Encoder is
+ * Coordinates use the clipped dk_canvas top-left origin. Encoder is
  * 17x17 pixels and level is 9x17. Values clamp to 0..127. Both are display-only:
  * bindings decide input behavior (a level readout does not bind an encoder).
  * Geometry and drawing internals may change while these function contracts stay.
@@ -8,12 +8,12 @@
 #ifndef DK_WIDGETS_H
 #define DK_WIDGETS_H
 #include <dk/page/page.h>
-static inline void dk_widget_pixel(const dk_page_canvas_v1 *c, int x, int y)
+static inline void dk_widget_pixel(const dk_canvas *c, int x, int y)
 {
     if (x >= 0 && y >= 0 && (unsigned)x < c->width && (unsigned)y < c->height)
         c->fill_rect(x, y, x, y, 1);
 }
-static inline void dk_page_encoder(const dk_page_canvas_v1 *c, int x, int y, unsigned value)
+static inline void dk_page_encoder(const dk_canvas *c, int x, int y, unsigned value)
 {
     if (!c || !c->fill_rect)
         return;
@@ -52,7 +52,7 @@ static inline void dk_page_encoder(const dk_page_canvas_v1 *c, int x, int y, uns
     for (int n = 0; n <= steps; n++)
         dk_widget_pixel(c, cx + ex * n / steps, cy + ey * n / steps);
 }
-static inline void dk_page_level(const dk_page_canvas_v1 *c, int x, int y, unsigned value)
+static inline void dk_page_level(const dk_canvas *c, int x, int y, unsigned value)
 {
     if (!c || !c->fill_rect)
         return;
@@ -75,7 +75,7 @@ static inline void dk_page_level(const dk_page_canvas_v1 *c, int x, int y, unsig
 /* 22x17 tune box. eighths is a signed number of 1/8 semitone, clamped to
  * +/-24 semitones. Whole semitones use the native canvas font; nonzero exact
  * fractions (.125..875) use our 3x5 numerals below. No parameter editing/scaling. */
-static inline void dk_page_tune(const dk_page_canvas_v1 *c, int x, int y, int eighths)
+static inline void dk_page_tune(const dk_canvas *c, int x, int y, int eighths)
 {
     if (!c || !c->fill_rect || !c->text)
         return;
@@ -128,8 +128,7 @@ enum {
 /* 22x17 slot box: empty is dotted; READY shows a local slot number 0..99.
  * Loading uses three dots and missing uses a cross. These states are display
  * conventions only, independent of firmware sample banks and parameter codes. */
-static inline void dk_page_sample(const dk_page_canvas_v1 *c, int x, int y, unsigned slot,
-                                  unsigned state)
+static inline void dk_page_sample(const dk_canvas *c, int x, int y, unsigned slot, unsigned state)
 {
     if (!c || !c->fill_rect || !c->text)
         return;

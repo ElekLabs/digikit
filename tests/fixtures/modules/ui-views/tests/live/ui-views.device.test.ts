@@ -1,5 +1,5 @@
 import { RANGES } from '@digi/dk-session/gen_proto';
-import { emulatorRead, emulatorSetHas, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { litPixels, emulatorRead, emulatorSetHas, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
 import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
@@ -147,6 +147,9 @@ async function expectUiViews(rt: TestRuntime): Promise<void> {
   expect(withView[0], 'the top view is not the SETTINGS menu below it').not.toBe(withView[1]);
   const grown = await until(rt, (r) => r.drawsFull > open.drawsFull, 'the view is drawn on every frame, not once');
   expect(grown.drawsFull).toBeGreaterThan(open.drawsFull);
+  // the canvas `glyph` call reaches the screen: the fixture's 9 x 9 box outline (32 lit pixels) is at x 100, y 4 of the full-screen view, and its inside is dark
+  const screen = await session.frameBytes();
+  expect([litPixels(screen, 100, 109, 4, 13), litPixels(screen, 101, 108, 5, 12)], 'the view\'s glyph is on screen').toEqual([32, 0]);
 
   // YES in the view opens the stock text input (another top view); NO leaves it without a call of `done`.
   await tap('YES');
