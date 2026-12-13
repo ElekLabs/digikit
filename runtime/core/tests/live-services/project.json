@@ -10,8 +10,7 @@
     "core/services/machines",
     "test/sine",
     "dkrt-svc-machines",
-    "dkrt-lifecycle",
-    "sdk"
+    "dkrt-lifecycle"
   ],
   "metadata": {
     "runtimeAcceptance": [

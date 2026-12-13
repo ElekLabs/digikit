@@ -21,10 +21,12 @@ import {
   checkRecordsCover,
   checkRecordPatchSets,
   checkSubjectCoverage,
+  conformanceHalf,
   conformanceTarget,
   testOnlyNodes,
 } from './device-tests.mjs';
 import { serviceLeaves, serviceIds } from './device-test-keys.mjs';
+import { primaryDevice } from './primary-device.mjs';
 import { conformancePatchSet } from '../../tests/conformance/manifests.ts';
 import { standaloneRustTests } from './cargo.mjs';
 import {
@@ -270,6 +272,11 @@ export const createNodesV2 = [
           serviceIds: serviceIds(byId),
           shippedServices: [...serviceIds(byId)].filter((id) => !isFixture(byId.get(id).manifest)),
         });
+        targets[`test-conformance--${primaryDevice(ctx.workspaceRoot)}`] = conformanceHalf(
+          root,
+          targets['test-conformance'],
+          primaryDevice(ctx.workspaceRoot),
+        );
       }
       if (Object.keys(targets).length) project.targets = targets;
       return [f, { projects: { [root]: project } }];

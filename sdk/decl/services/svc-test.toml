@@ -1,0 +1,5 @@
+# Every `[[service]]` is provided by a `.dks` provider (a module with `role = "service"`); the runtime has no service row of its own.
+# `test = true`: a test-only service; it and its `[[import]]` rows (also `test = true`) are left out of the public SDK headers, docs and templates.
+[[service]]
+name = "svc-test"
+test = true

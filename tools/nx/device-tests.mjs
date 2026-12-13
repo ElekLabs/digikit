@@ -393,6 +393,22 @@ export const conformanceTarget = (
   };
 };
 
+// The cell of the primary device alone, `test-conformance--<dev>` (the half naming of the device tests, so `deviceOfLeaf` and the
+// primary-device policy read it): the target of a cell with `DIGI_DEVICE` fixed. The gate's breaking-path addition runs it in place of the
+// cell of both devices (tools/nx/test-subset.mjs); the key is the cell's, with the device in the env.
+export const conformanceHalf = (root, cell, device) => ({
+  ...cell,
+  outputs: [`{workspaceRoot}/${coverageDir(root, `test-conformance--${device}`)}`],
+  options: {
+    ...cell.options,
+    env: {
+      ...cell.options.env,
+      DIGI_DEVICE: device,
+      DIGI_COVERAGE_OUT: coverageDir(root, `test-conformance--${device}`),
+    },
+  },
+});
+
 // Nodes of the test-only projects (their device targets); appended to `nodes`.
 export const testOnlyNodes = (
   workspaceRoot,

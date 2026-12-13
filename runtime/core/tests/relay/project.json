@@ -4,7 +4,7 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/runtime-package", "dkrt-svc-rt", "dkrt-abi", "sdk"],
+  "implicitDependencies": ["core/runtime-package", "dkrt-svc-rt", "dkrt-abi"],
   "metadata": {
     "runtimeAcceptance": [
       {

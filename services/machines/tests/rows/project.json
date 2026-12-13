@@ -8,7 +8,6 @@
     "core/services/machines",
     "core/rows",
     "core/dsp-voice",
-    "sdk",
     "core/runtime-package",
     "dkrt-svc-machines",
     "dkrt-svc-rows"

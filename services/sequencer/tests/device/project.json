@@ -18,7 +18,8 @@
         "modules": [
           "test/sequencer-skip",
           "core/services/sequencer"
-        ]
+        ],
+        "sources": ["sdk/decl/imports/sequencer.toml", "sdk/decl/services/sequencer.toml"]
       },
       {
         "files": [
