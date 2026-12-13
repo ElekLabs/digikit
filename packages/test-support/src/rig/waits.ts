@@ -20,7 +20,10 @@ export function emulatedOptions(
   session: Pick<Session, 'status'> & Partial<Pick<Session, 'closedReason'>>,
 ): Pick<DkSessionOptions, 'clock' | 'emulatedProbe'> {
   const clock = freeClock(session);
-  return { clock, emulatedProbe: emulatedProbe(clock, undefined, { closedReason: () => session.closedReason?.() ?? null }) };
+  return {
+    clock,
+    emulatedProbe: emulatedProbe(clock, undefined, { closedReason: () => session.closedReason?.() ?? null }),
+  };
 }
 
 /** A DkSession over the emulator's USB with `emulatedOptions`. */
