@@ -194,7 +194,7 @@ for (const group of HARNESS_GROUPS) {
 
 // A consumer a group declares is excused from the group-only change, so its device tests do not run then: the device check of the group must run at least one device test that
 // imports it (a device run of the check, or a conformance cell, whose test files import the consumer), so the consumer's family is exercised on real firmware.
-const consumerGroups = HARNESS_GROUPS.filter((g) => (g.consumers ?? []).length);
+const consumerGroups = HARNESS_GROUPS.filter((g) => (g.consumers ?? []).length || g.api);
 if (consumerGroups.length) {
   const importInputs = testImportInputs(root);
   const checkNode = Object.values(nodes).find((n) => n.name === 'gate-device-check-basic');
@@ -231,7 +231,9 @@ if (consumerGroups.length) {
         .flatMap((d) => testsOf(d))
         .flatMap((f) => closureFiles(importInputs, f)),
     );
-    for (const consumer of group.consumers)
+    // An api group's importers are not looked at (device-owners.mjs `groupImporters`): each of its files must be in the closure of a device run of its check.
+    const needed = group.api ? group.files.filter((f) => !f.includes('*')) : group.consumers;
+    for (const consumer of needed)
       if (!reached.has(consumer))
         problems.push(
           `harness group ${group.name}: no device run of ${group.deviceCheck} imports the consumer ${consumer}; add a device run (or a conformance cell) that goes through it`,

@@ -897,6 +897,7 @@
   "tests/regression/host/fx-live.test.ts": 2,
   "tests/regression/host/fx-route-live.test.ts": 13,
   "tests/regression/host/panel-rig.ts": 2,
+  "tests/regression/host/panel-waits.test.ts": 14,
   "tests/regression/host/remote-helpers.test.ts": 13,
   "tests/regression/host/reusable-runtime.test.ts": 2,
   "tests/regression/host/run-claim.test.ts": 13,
