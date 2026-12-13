@@ -14,6 +14,7 @@
 //   task PROJECT:TARGET                 Nx tasks the affected step selects (the tier targets)
 //   device PROJECT FILE: TARGET         a device test half the ownership selection selects
 //   gate-device-smoke: ...              the fixed smoke set line
+//   slice PROJECT:TARGET                a half of the rolling slice (rolling-slice.mjs)
 //   test:subset: ...                    the selection and skipped lines of the ownership step
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -52,6 +53,8 @@ export const planLines = (gateOutput, affectedTasks) => {
         lines.add(`device ${device[1]} ${device[2]}: ${target}`);
       continue;
     }
+    const slice = /^ {4}slice (\S+)$/.exec(raw);
+    if (slice) lines.add(`slice ${slice[1]}`);
     if (/^ {2}gate-device-smoke: /.test(raw)) lines.add(raw.trim());
     else if (/^test:subset: (\d+ device test files selected|skipped|\d+ coupled)/.test(raw))
       lines.add(
