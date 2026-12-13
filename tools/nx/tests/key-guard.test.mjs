@@ -210,7 +210,7 @@ describe('declared artifacts of a target', () => {
     expect(declaredArtifacts([{ modules: ['digikit/debug'] }], false, opts)).toBe('pack:debug');
   });
 
-  it('declares everything for a full or merge key', () => {
+  it('declares everything for a full key', () => {
     expect(declaredArtifacts(recs, true, { ...opts, narrow: false })).toBe('*');
   });
 

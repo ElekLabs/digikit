@@ -47,13 +47,12 @@ describe('deviceInputs', () => {
       },
     ).inputs.filter((i) => i === BULK_INPUT);
 
-  it('holds a declared file exactly once in narrow, merge and full keys', () => {
+  it('holds a declared file exactly once in narrow and full keys', () => {
     expect(inputsOf({ narrow: true })).toHaveLength(1);
-    expect(inputsOf({ merge: true })).toHaveLength(1);
     expect(inputsOf({})).toHaveLength(1);
   });
 
-  it('holds an undeclared driver file in no merge or narrow key', () => {
+  it('holds an undeclared driver file in no narrow key', () => {
     const none = deviceInputs(
       'tests/usb',
       ['a.device.test.ts'],

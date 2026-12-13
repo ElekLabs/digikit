@@ -426,7 +426,7 @@ export const testOnlyNodes = (
     const targetName = config.tags.includes('tier:full') ? 'test-device-full' : 'test-device';
     if (targetName === 'test-device' && !config.implicitDependencies?.length && !patchRoots.length)
       throw new Error(
-        `Test-only project ${config.name}: the narrow merge key needs the subject module; name it in implicitDependencies`,
+        `Test-only project ${config.name}: the narrow key needs the subject module; name it in implicitDependencies`,
       );
     // a module that goes on the card as a pack: a service (`role`) or an uploadable module
     const services = serviceIds(byId);

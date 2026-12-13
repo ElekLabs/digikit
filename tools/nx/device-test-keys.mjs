@@ -1,12 +1,11 @@
 // What a device test's cache key contains. It does not hold the shape of the targets (device-tests.mjs).
-// Three keys exist:
+// Two keys exist:
 // - full key (DEVICE_INPUTS): all shared reads plus the built outputs, including the patchkit binary (the `-all` conformance targets);
-// - merge key: only the bytes the test loads (the image hashes and the daemon key of its device, its packs) plus the reads its
-//   import closure needs, without the files of the other devices (test-conformance);
-// - narrow key: the same bytes (image hashes, daemon key), the packs the test loads, and its imports (every device test file).
-// Merge and narrow keys hold only the artifacts the test loads, its own test files and setup (`ownFiles`), its records' `sources`,
-// its import closure and DRIVER_SUBJECT_FILES; the conformance merge key is built by the same function (`deviceInputs`).
-// Builds key on sources, tests key on what they run: no merge or narrow key holds a source file of the project or its subject.
+// - narrow key: only the bytes the test loads (the image hashes and the daemon key of its device, the packs it loads) plus the reads its
+//   imports need, without the files of the other devices (every device test file, and the `test-conformance` cell).
+// A narrow key holds only the artifacts the test loads, its own test files and setup (`ownFiles`), its records' `sources`,
+// its import closure and DRIVER_SUBJECT_FILES.
+// Builds key on sources, tests key on what they run: no narrow key holds a source file of the project or its subject.
 // Python tool inputs: the import closure (py-imports.mjs) of the `.py` tools a record lists in its `sources`. A test that
 // runs a new Python tool must list it there.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
@@ -56,7 +55,7 @@ const SHARED_READS = [
   // tests/regression/runtime/device-data.ts reads the profiles and the generated port files
   DEVICE_FILE,
   // The port folders: a card-cache closure holds exactly the files the card cache hashes (`cardIdentityPorts`), not this glob. The glob is an
-  // input of a key that runs patchkit live (it reads the folder of the firmware it patches), of a Python-tool record and of the full and merge keys.
+  // input of a key that runs patchkit live (it reads the folder of the firmware it patches), of a Python-tool record and of the full key.
   // `readers`: the one test-support module that reads a port by name (the anchors, regions and bulk addresses of any firmware it is asked for;
   // memory-cell.ts reaches it by import). A half keeps only its own device's folders (`OTHER_DEVICE_PORTS`). The card cache's ports are the marker `CARD_PORTS`.
   { file: 'ports/*-*/**/*.toml', readers: ['packages/test-support/src/emulator/device-data.ts'], python: true },
@@ -91,7 +90,7 @@ export const TEST_READS = [
   '{workspaceRoot}/tests/regression/runtime/image-roots.json',
   '{workspaceRoot}/tests/regression/runtime/needs-packs.json',
 ];
-// Full keys list every shared file. A merge key lists a file only when the test (its import closure) reads it, or runs patchkit
+// Full keys list every shared file. A narrow key lists a file only when the test (its import closure) reads it, or runs patchkit
 // live: the other effects of the file are in the bytes the key hashes.
 const NON_CELL = nonCellGlobs();
 const NODE_REGISTRY = workspaceFile('packages/devices/src/node.ts');
@@ -191,7 +190,7 @@ const SHARED_BUILT = [
   'dist/ports-test/{device}-*.dkport',
   'dist/plusdrive/plusdrive',
   'apps/web/public/dksample.wasm',
-  // the system package on every test card (the full and merge keys; a narrow key adds it when it imports system-package.ts)
+  // the system package on every test card (the full key; a narrow key adds it when it imports system-package.ts)
   SYSTEM_PACKAGE_FILE,
 ];
 // The binaries that move with every edit of the patchkit sources, whatever bytes the edit packs: the patchkit CLI, and the daemon
@@ -203,14 +202,13 @@ const PATCHKIT_BINARIES = ['dist/patchkit/patchkit', DAEMONS_FILE];
 // the other devices and without the host plumbing, plus SCHEMA_VERSION and SNAPSHOT_FORMAT). Both files are per device: `{device}` is replaced for each half by `forDevice`.
 const DAEMON_TEST_KEY = 'dist/bytes/daemon-test-{device}.key';
 const DAEMON_NODSP_HASH = 'dist/bytes/daemon-nodsp.sha256';
-const MERGE_BYTES = ['dist/bytes/images-{device}.sha256', DAEMON_TEST_KEY];
+const PATCHKIT_LIVE_BYTES = ['dist/bytes/images-{device}.sha256', DAEMON_TEST_KEY];
 // A full key holds no per-device file: the aggregate image hashes of all devices (`patchkit:device-images`) stand for the patched images a test reads
 // through dist/bytes/images/ (the plan and address map files and `images.sha256` itself).
 const IMAGE_HASHES = 'dist/bytes/images.sha256';
 export const BUILT_OUTPUTS = outputFiles([...SHARED_BUILT, ...PATCHKIT_BINARIES, IMAGE_HASHES]);
-// Merge keys: the same without the binaries; a test that runs patchkit live (PATCHKIT_LIVE) follows the patchkit key of its device instead
-// (tools/nx/patchkit-key.mjs, written by `patchkit:cli`): the sources patchkit was built from, without the other devices' files.
-// `{device}` is replaced for each half by `forDevice`.
+// A narrow key of a test that runs patchkit live (PATCHKIT_LIVE) follows the patchkit key of its device (tools/nx/patchkit-key.mjs, written
+// by `patchkit:cli`): the sources patchkit was built from, without the other devices' files. `{device}` is replaced for each half by `forDevice`.
 export const PATCHKIT_TEST_KEY = 'dist/bytes/patchkit-test-{device}.key';
 // Stands for a subject built into the device images: `forDevice` takes its fileset and image hashes on the halves whose image holds it.
 const IMAGE_SUBJECT = Symbol('image-subject');
@@ -222,7 +220,6 @@ export const OTHER_DEVICE_FILES = '!{workspaceRoot}/{other-device-files}';
 // Stands for the negative globs of the port folders of the other devices; `forDevice` expands it. A half keeps the ports of its own device
 // whether or not its closure loads the whole registry (node.ts reads devices/*.toml, never a port).
 export const OTHER_DEVICE_PORTS = '!{workspaceRoot}/{other-device-ports}';
-export const MERGE_OUTPUTS = outputFiles([...SHARED_BUILT, ...MERGE_BYTES]);
 // A test whose import closure holds one of these runs patchkit (every module that executes it imports patchkit.ts, or is listed):
 // its key follows patchkit (the patchkit key of the half; the binary only in a full key). Only runtime-plan.ts does not count: it runs
 // `apply --set`, and its image, plan and address map are hashed in dist/bytes/images-<device>.sha256. (An explicit module list goes
@@ -237,21 +234,10 @@ export const PATCHKIT_WASM_USERS = [
 ].map((file) => `{workspaceRoot}/${file}`);
 // `moduleStorePathOf` decodes the header of a pack the test puts on a card (the rig's module-artifact, the dev card). The packs of a narrow key are the
 // declared ones (`declaredPackIds`, guarded by DIGI_DECLARED_ARTIFACTS), so a half that declares none never reaches the decoder: it keeps the wasm out of
-// its key and of its dependencies. Full and merge keys, which hold every pack, keep it.
+// its key and of its dependencies. The full key, which holds every pack, keeps it.
 export const PATCHKIT_WASM_DECODER = ['packages/test-support/src/module-path.ts'].map(
   (file) => `{workspaceRoot}/${file}`,
 );
-
-export const mergeDeviceInputs = (imports, patchkitLive, python = false) => [
-  ...sharedReads(imports, patchkitLive, false, python),
-  ...TEST_READS,
-  ...MERGE_OUTPUTS,
-  ...(patchkitLive ? outputFiles([PATCHKIT_TEST_KEY]) : []),
-  // a half reads the files of its own device; a test that loads the whole registry (node.ts) reads them all
-  ...(imports?.includes(NODE_REGISTRY) ? [] : [OTHER_DEVICE_FILES]),
-  OTHER_DEVICE_PORTS,
-  ...DEVICE_COMMON,
-];
 
 // The inputs of one half: `device` (a device short) fills the placeholders of the per-device files and expands the other devices' files
 // into negative globs; null (the no-op parent of the halves) takes the files of every device and no exclusion. A full key holds no
@@ -310,7 +296,7 @@ export const declaredPackIds = (recs, uploadable, opts = {}) => [
 export const declaresPorts = (recs, opts = {}) =>
   recs.some((r) => (r.modules ?? []).some((id) => opts.services?.has(id.split('/').at(-1))));
 // The artifacts a task may load, for tests/regression/runtime/declared-artifacts.ts (DIGI_DECLARED_ARTIFACTS): `*` when the key holds every
-// pack and port file (full and merge keys), else the packs, subject packs and ports of the narrow key. Keep in step with `deviceInputs`.
+// pack and port file (the full key), else the packs, subject packs and ports of the narrow key. Keep in step with `deviceInputs`.
 export const declaredArtifacts = (recs, uploadable, opts = {}) => {
   if (!opts.narrow) return '*';
   const ids = [
@@ -425,10 +411,10 @@ export const serviceLeaves = (byId) =>
 export const serviceIds = (byId) =>
   new Set([...byId].filter(([, { manifest }]) => manifest.role === 'service').map(([id]) => id));
 
-// The code a device test drives the device with. Its own host tests cover it: merge and narrow keys leave it out;
+// The code a device test drives the device with. Its own host tests cover it: the narrow key leaves it out;
 // full keys (the conformance twins) keep it. Exception: DRIVER_SUBJECT_FILES.
 export { DRIVER_ROOTS, driverSubjectsOf };
-// Files under the driver roots that stay in every key (merge, narrow, full): the protocol and log layout, the stock
+// Files under the driver roots that stay in every key (narrow, full): the protocol and log layout, the stock
 // MidiRpc protocol, the emulator launch and its settings, the panel key codes. A change here changes what a device test sends or reads.
 export const DRIVER_SUBJECT_FILES = [
   'packages/dk-session/src/gen_proto.ts',
@@ -505,7 +491,7 @@ export const deviceInputs = (
     (placesPacks && imports.some((file) => PATCHKIT_WASM_DECODER.includes(file)));
   // the files the records name in `sources`; driver files named there follow the same rule as the imports
   const sources = [...new Set(recs.flatMap((rec) => (rec.sources ?? []).map((s) => `{workspaceRoot}/${s}`)))];
-  const driverless = opts.merge || opts.narrow;
+  const driverless = !!opts.narrow;
   const own = driverless ? (opts.own ?? ownFiles(root, opts.base)) : null;
   const wideProject = !driverless || own.length > 0;
   // a test whose closure imports the card cache hashes the plusdrive binary and the builder sources into every card key
@@ -540,7 +526,7 @@ export const deviceInputs = (
           ...packOutputs(declaredPackIds(recs, uploadable, opts), opts.services),
           // the daemon key of the half and its image bytes: a patchkit-live test follows the patchkit key and keeps the device's whole image hashes; any other
           // holds the digests of the device files and of the patch sets its record declares (`patchSets`)
-          ...outputFiles(patchkitLive ? MERGE_BYTES : narrowBytes(recs)),
+          ...outputFiles(patchkitLive ? PATCHKIT_LIVE_BYTES : narrowBytes(recs)),
           // the port files that go on the card with a service (the fixture service takes the port file of the test image)
           ...(declaresPorts(recs, opts)
             ? [
@@ -582,13 +568,12 @@ export const deviceInputs = (
             : []),
         ]
       : [
-          // merge key: the image bytes and the daemon key instead of the binaries
-          ...(opts.merge ? mergeDeviceInputs(imports, patchkitLive, seeds.length > 0) : DEVICE_INPUTS),
+          ...DEVICE_INPUTS,
           // an explicit fixture image is built from the sources of its modules at run time
           ...(imageInput ? [imageInput] : []),
         ]),
     // a full key holds the module itself (its files without tests/ and docs, and without the directories its objects are built
-    // from); a merge or narrow key holds the test's own files and setup (`ownFiles`): the objects reach the run through the
+    // from); a narrow key holds the test's own files and setup (`ownFiles`): the objects reach the run through the
     // pack outputs and the image hashes, no other source file is an input
     ...(driverless
       ? (opts.own ?? ownFiles(root, opts.base))
