@@ -51,18 +51,24 @@ export default function LogPanel(props: LogPanelProps) {
     origin === 'emulator'
       ? followable(props.emulatorRunning(), props.follow.status().emulator)
       : followable(!!props.devicePort(), props.follow.status().device);
+  // The menu is rebuilt only when what it shows changes, not on every entry: the browser drops the choice of an open Source list
+  // whose options are replaced under it. A memo per input passes on only a changed value.
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((name, i) => name === b[i]);
+  const moduleNames = (origin: Origin) => createMemo(() => props.follow.modules()[origin], undefined, { equals: same });
+  const emulatorLogged = createMemo(() => entries().some((e) => e.source === 'emulator' && e.rt));
+  const deviceLogged = createMemo(() => entries().some((e) => e.source === 'device'));
+  const emulatorLive = createMemo(() => live('emulator'));
+  const deviceLive = createMemo(() => live('device'));
+  const emulatorModules = moduleNames('emulator');
+  const deviceModules = moduleNames('device');
   const menu = createMemo(() =>
     sourceMenu({
-      emulator: {
-        live: live('emulator'),
-        logged: entries().some((e) => e.source === 'emulator' && e.rt),
-        modules: props.follow.modules().emulator,
-      },
+      emulator: { live: emulatorLive(), logged: emulatorLogged(), modules: emulatorModules() },
       device: {
         port: props.devicePort(),
-        live: live('device'),
-        logged: entries().some((e) => e.source === 'device'),
-        modules: props.follow.modules().device,
+        live: deviceLive(),
+        logged: deviceLogged(),
+        modules: deviceModules(),
       },
     }),
   );
