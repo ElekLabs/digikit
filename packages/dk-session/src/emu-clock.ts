@@ -4,7 +4,7 @@
 // still rises after a deliberate DSP stop and a wait ends by emulated time instead of hanging.
 import type { EmulatedProbe } from './dkupload-core.ts';
 import { guardProgress, type GuardOptions } from './progress-guard.ts';
-import { StallCounter } from './stall-counter.ts';
+import { StallCounter, unansweredLimit } from './stall-counter.ts';
 import { DEFAULT_STALLED_POLLS, EMULATED_POLL_MS, forwardMeter, type Clock } from './waits.ts';
 
 /** Base-rate instructions per emulated ms (132 M a second): the unit of the daemon's `elapsed` on every device. */
@@ -13,8 +13,10 @@ export const INSNS_PER_MS = 132_000;
 export const FRAMES_PER_MS = 1.5;
 /** Emulated ms one probe may take. A probe lost while the device restarts ends after this much emulated time (a slow host slows the clock too). */
 export const PROBE_EMULATED_MS = 2000;
-/** Wall ms after which a probe fails whatever the clock says: a guard for a dead link, never the limit of a healthy wait. */
-const PROBE_WALL_GUARD_MS = 180_000;
+/** The longest wait of one receive of a probe (the largest timer delay): the probe's own end is its emulated bound or a stalled clock, never this. */
+const PROBE_RECV_MS = 2 ** 31 - 1;
+/** Clock readings (one every `PROBE_READ_MS`) a probe may see with no movement of the emulated clock, or unanswered, before it fails: a probe on a stopped emulator or a dead link. */
+const PROBE_STALLED_READINGS = 1800;
 /** Wall ms between clock readings while a probe waits. */
 const PROBE_READ_MS = 100;
 /** Wall ms between status readings while `pauseEmulated` waits for emulated time (a reading only observes progress). */
@@ -215,15 +217,34 @@ export function emulatedProbe(clock: Pick<Clock, 'now'>, defaultMs = PROBE_EMULA
     let live = true;
     const watch = (async () => {
       const moved = forwardMeter();
+      const looks = new StallCounter();
+      const missedLimit = unansweredLimit(PROBE_STALLED_READINGS);
+      let outstanding = false;
       while (live) {
         await new Promise<void>((r) => setTimeout(r, PROBE_READ_MS));
         if (!live) break;
-        const now = await clock.now();
-        if (moved(now) >= emulatedMs) return ctl.abort();
+        if (outstanding) {
+          // the last reading has no reply at the next one's due time: a dead link ends the probe like a lost request
+          if (looks.miss() >= missedLimit) return ctl.abort();
+          continue;
+        }
+        outstanding = true;
+        clock.now().then(
+          (now) => {
+            outstanding = false;
+            looks.reply();
+            if (!live) return;
+            if (moved(now) >= emulatedMs || looks.look(String(now)) >= PROBE_STALLED_READINGS) ctl.abort();
+          },
+          () => {
+            outstanding = false;
+            looks.reply();
+          },
+        );
       }
     })().catch(() => {});
     try {
-      return await run({ signal: ctl.signal, ms: PROBE_WALL_GUARD_MS });
+      return await run({ signal: ctl.signal, ms: PROBE_RECV_MS });
     } finally {
       live = false;
       await watch;

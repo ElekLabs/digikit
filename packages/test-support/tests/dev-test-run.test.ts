@@ -4,31 +4,34 @@ import { parseDevArgs } from '../src/dev/args.ts';
 import { changedSince, preludeDecision, runPrelude, type PreludeIo, type PreludeStamp } from '../src/dev/prelude.ts';
 import { halfOf, runTest, type NxTarget, type TestRunIo } from '../src/dev/test-run.ts';
 
+/** Two placeholder device ids: the code under test only matches them against target names. */
+const A = 'dev-a';
+const B = 'dev-b';
 const FILE = 'modules/tool/digikit/usb-fast/tests/usb-fast-mode.device.test.ts';
 const half = (name: string, file = FILE): Record<string, NxTarget> => ({
   [name]: {
     options: {
       command: `node tools/devtools/emu-slot.mjs -- pnpm --filter @digi/regression test:runtime ../../${file}`,
-      env: { DIGI_DEVICE: 'dn2', DIGI_COVERAGE_OUT: 'dist/coverage/x', DIGI_EMU_DSP: 'zero' },
+      env: { DIGI_DEVICE: A, DIGI_COVERAGE_OUT: 'dist/coverage/x', DIGI_EMU_DSP: 'zero' },
     },
   },
 });
 
 test('the half of a test file is the target whose command runs that file; the coverage output is not carried', () => {
-  const found = halfOf(half('test-device--usb-fast-mode--dn2'), FILE, 'dn2');
+  const found = halfOf(half(`test-device--usb-fast-mode--${A}`), FILE, A);
   assert.deepEqual(found, {
-    target: 'test-device--usb-fast-mode--dn2',
+    target: `test-device--usb-fast-mode--${A}`,
     script: 'test:runtime',
-    env: { DIGI_DEVICE: 'dn2', DIGI_EMU_DSP: 'zero' },
+    env: { DIGI_DEVICE: A, DIGI_EMU_DSP: 'zero' },
   });
   // a project with one test file has no file suffix in its targets
-  assert.equal(halfOf(half('test-device--dn2'), FILE, 'dn2').target, 'test-device--dn2');
+  assert.equal(halfOf(half(`test-device--${A}`), FILE, A).target, `test-device--${A}`);
   // the half of another file is not this file's
   assert.throws(
-    () => halfOf(half('test-device--usb-fast-mode--dn2', 'other.device.test.ts'), FILE, 'dn2'),
-    /no dn2 half/,
+    () => halfOf(half(`test-device--usb-fast-mode--${A}`, 'other.device.test.ts'), FILE, A),
+    new RegExp(`no ${A} half`),
   );
-  assert.throws(() => halfOf({}, FILE, 'dt2'), /no dt2 half/);
+  assert.throws(() => halfOf({}, FILE, B), new RegExp(`no ${B} half`));
 });
 
 function fakeTestIo() {
@@ -36,7 +39,7 @@ function fakeTestIo() {
   let locked = false;
   const io: TestRunIo = {
     projectOf: () => 'digikit/usb-fast',
-    targets: async () => half('test-device--usb-fast-mode--dn2'),
+    targets: async () => half(`test-device--usb-fast-mode--${A}`),
     build: async (p, t) => (calls.push(`build ${p}:${t}`), 0),
     vitest: async (script, file, env) => (calls.push(`vitest ${script} ${file} kept=${env.DIGI_KEPT_TEST}`), 0),
     lock: async () => ((locked = true), () => (locked = false)),
@@ -48,9 +51,9 @@ function fakeTestIo() {
 
 test('--test builds the half first, then runs its vitest on the kept daemon and gives the lock back', async () => {
   const t = fakeTestIo();
-  assert.equal(await runTest({ file: FILE, device: 'dn2', stop: false }, t.io), 0);
+  assert.equal(await runTest({ file: FILE, device: A, stop: false }, t.io), 0);
   assert.deepEqual(t.calls, [
-    'build digikit/usb-fast:test-device--usb-fast-mode--dn2',
+    `build digikit/usb-fast:test-device--usb-fast-mode--${A}`,
     `vitest test:runtime ${FILE} kept=1`,
   ]);
   assert.equal(t.locked(), false);
@@ -59,14 +62,14 @@ test('--test builds the half first, then runs its vitest on the kept daemon and 
 test('--test runs nothing when the dependencies fail to build', async () => {
   const t = fakeTestIo();
   t.io.build = async () => 1;
-  await assert.rejects(runTest({ file: FILE, device: 'dn2', stop: false }, t.io), /failed to build/);
+  await assert.rejects(runTest({ file: FILE, device: A, stop: false }, t.io), /failed to build/);
   assert.deepEqual(t.calls, []);
 });
 
 test('--test takes a file and a device only', () => {
   assert.equal(parseDevArgs(['--test', FILE]).test, FILE);
   assert.throws(() => parseDevArgs(['--test', FILE, '--keys', 'tap:NO']), /file and --device only/);
-  assert.throws(() => parseDevArgs(['--test', FILE, '--device', 'dn2,dt2']), /one device/);
+  assert.throws(() => parseDevArgs(['--test', FILE, '--device', `${A},${B}`]), /one device/);
 });
 
 const stamp = (head: string, dirty: Record<string, string> = {}): PreludeStamp => ({ head, dirty });
@@ -82,7 +85,7 @@ test('the files that changed since the stamp: commits, and dirty files whose sig
 test('the prelude runs unless every changed file is one it cannot build from', () => {
   assert.equal(preludeDecision(undefined, [], true).run, true);
   assert.equal(preludeDecision(stamp('a'), [], false).run, true);
-  const oneC = preludeDecision(stamp('a'), ['modules/machine/digikit/pluck/src/module.c'], true);
+  const oneC = preludeDecision(stamp('a'), ['modules/m/a/src/module.c'], true);
   assert.equal(oneC.run, false);
   assert.equal(
     preludeDecision(stamp('a'), ['modules/m/a.c', 'docs/TESTING.md', 'packages/test-support/src/dev/cli.ts'], true).run,

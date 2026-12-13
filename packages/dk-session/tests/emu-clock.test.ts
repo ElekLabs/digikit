@@ -237,9 +237,9 @@ test('steppedClock: a step whose count stays frozen fails after the stalled read
   assert.match((error as Error).message, /99/);
 });
 
-test('steppedClock: a status that never answers counts for nothing (the session watchdog judges a silent daemon)', async () => {
+test('steppedClock: a status that never answers fails the step after M unanswered readings', async () => {
   const error = await frozenStep(() => new Promise<never>(() => {}), 60_000);
-  assert.equal(error, 'pending');
+  assert.ok(error instanceof Error && /no reply to 5 status readings/.test(error.message), String(error)); // unansweredLimit(3)
 });
 
 test('steppedClock: a slow step that keeps advancing never fails, however long it takes', async () => {
@@ -325,6 +325,51 @@ test('guardProgress: a stall cancels the job; the DSP frame measure sees a halte
     await vi.advanceTimersByTimeAsync(10_000);
     await failed;
     assert.equal(cancelled, 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('guardProgress: a status that never answers fails the run after the unanswered limit; a slow one that answers never does', async () => {
+  vi.useFakeTimers();
+  try {
+    const dead = guardProgress(
+      () => new Promise<never>(() => {}),
+      () => new Promise<never>(() => {}),
+      { stalledPolls: 2 },
+    );
+    const failed = assert.rejects(dead, /no reply to 3 status readings/); // unansweredLimit(2)
+    await vi.advanceTimersByTimeAsync(20_000);
+    await failed;
+
+    // each reply takes longer than the pacing and shows movement: slow, never stalled or unanswered
+    let n = 0;
+    let finish!: (v: string) => void;
+    const run = new Promise<string>((r) => (finish = r));
+    const slow = guardProgress(
+      () => new Promise((r) => setTimeout(() => r({ elapsed: (n += 1) * INSNS_PER_MS }), 3000)),
+      () => run,
+      { stalledPolls: 2 },
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    finish('done');
+    assert.equal(await slow, 'done');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('guardProgress: a closed status connection fails the run at the next reading', async () => {
+  vi.useFakeTimers();
+  try {
+    const guarded = guardProgress(
+      async () => ({ elapsed: 0 }),
+      () => new Promise<never>(() => {}),
+      { stalledPolls: 50, closedReason: () => new Error('socket closed') },
+    );
+    const failed = assert.rejects(guarded, /socket closed/);
+    await vi.advanceTimersByTimeAsync(2500);
+    await failed;
   } finally {
     vi.useRealTimers();
   }

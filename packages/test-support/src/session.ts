@@ -204,12 +204,13 @@ export interface RuntimeBaseline {
   paused?: boolean;
 }
 
-type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'watchStatus' | 'cancelJob'>;
+type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'watchStatus' | 'cancelJob' | 'closedReason'>;
 
 const guarded = <T>(client: StepClient, run: () => Promise<T>, measure?: (status: EmuStatus) => string) =>
   guardProgress(() => client.watchStatus() as unknown as Promise<EmuStatus>, run, {
     measure,
     cancel: () => client.cancelJob(),
+    closedReason: () => client.closedReason,
   });
 
 /** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
