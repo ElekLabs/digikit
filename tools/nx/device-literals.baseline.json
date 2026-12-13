@@ -792,6 +792,7 @@
   "tests/fixtures/modules/glyph-params/module.toml": 3,
   "tests/fixtures/modules/glyph-set/build/gen/gallery.json": 12,
   "tests/fixtures/modules/glyph-set/module.toml": 2,
+  "tests/fixtures/modules/glyph-set/src/module.c": 1,
   "tests/fixtures/modules/input-probe/module.toml": 2,
   "tests/fixtures/modules/intro-ticks/module.toml": 2,
   "tests/fixtures/modules/lfo-shape-b/module.toml": 2,
