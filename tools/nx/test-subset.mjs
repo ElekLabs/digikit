@@ -11,11 +11,11 @@
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
-import { closureFiles, testImportInputs } from './ts-imports.mjs';
+import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasonsOf } from './explain.mjs';
@@ -29,6 +29,8 @@ import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cach
 import {
   DEVICES,
   FAN_OUT_LIMIT,
+  harnessGroupOf,
+  HARNESS_GROUPS,
   leavesOf,
   ownedConformance,
   ownershipSelection,
@@ -36,7 +38,7 @@ import {
 } from './device-owners.mjs';
 import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
-import { runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
+import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
 
@@ -48,8 +50,12 @@ export const FIXED = [
 
 // The fixed cross-service basic device check of the gate (tools/gate/device-check-basic, docs/TESTING.md "Basic device check").
 export const DEVICE_CHECK_BASIC = { project: 'gate-device-check-basic', target: 'device' };
-// The reduced basic device check of a harness edit (the four device runs of the primary device, `gate-device-check-basic:harness-device-check`); the same project, so every pair of it is the basic device check.
-export const HARNESS_DEVICE_CHECK = { project: DEVICE_CHECK_BASIC.project, target: 'harness-device-check' };
+// The device check of a harness group (`deviceCheck` of the group in config/gate.json: two to four device runs of the primary device, a target of `gate-device-check-basic`); the same
+// project, so every pair of it is the basic device check.
+export const groupDeviceCheck = (name) => ({
+  project: DEVICE_CHECK_BASIC.project,
+  target: HARNESS_GROUPS.find((g) => g.name === name).deviceCheck,
+});
 
 // FAN_OUT_LIMIT (device-owners.mjs): the most device test files one gate run selects before it asks for `--wide`. A shared input (a
 // toolchain pin, a build recipe) can select every device test; a run that wide is a decision, not an accident.
@@ -293,7 +299,13 @@ export const conformanceTasks = (tasks) => [...tasks].filter((id) => id.endsWith
 // The device runs of the basic device check, from the dependencies of its target in the graph nodes (`projects[].targetDeps`).
 export const basicDeviceRuns = (projects, check = DEVICE_CHECK_BASIC) =>
   (projects.find((p) => p.name === check.project)?.targetDeps?.[check.target] ?? []).flatMap((d) =>
-    (d.projects ?? []).map((project) => `${project}:${d.target}`),
+    (d.projects ?? [])
+      .flatMap((project) =>
+        project.startsWith('tag:')
+          ? projects.filter((p) => p.tags?.includes(project.slice('tag:'.length))).map((p) => p.name)
+          : [project],
+      )
+      .map((project) => `${project}:${d.target}`),
   );
 
 // The ids of the device runs a selection runs: `chosen`'s `{ project, target }` pairs, the basic device check pair standing for the device runs of the basic device check.
@@ -407,19 +419,16 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
   // `affected` is the reached set (the cut of explain.mjs), the one owner of "affected" here: the fixed projects read it too.
   const fixed = gate ? [] : affectedFixed(affected);
-  // A change confined to harness files (`harnessFiles` in config/gate.json) is proved by the host contract of the harness (Nx `affected` selects it
-  // by its own inputs) and the reduced basic device check `gate-device-check-basic:harness-device-check`: the device runs that the harness itself drives (launch, USB, the SHARC path,
-  // zero-DSP input). Every other changed file keeps the full basic device check: one that a task reads, one that an area or the ownership rules govern
-  // (runtime areas, ports, patch sets: chosen by rules, not by task inputs), and one that is owned by a project; only a file no rule reads rides along.
-  const harnessFiles = selection.harnessFiles ?? [];
-  const ruled = new Set([...(selection.areaGoverned ?? []), ...(selection.mapped ?? []).map((m) => m.file)]);
-  const harnessOnly =
-    harnessFiles.length > 0 &&
-    selection.changed.every((f) => harnessFiles.includes(f) || (!selection.inputs.has(f) && !ruled.has(f)));
-  const checkSet = harnessOnly ? HARNESS_DEVICE_CHECK : DEVICE_CHECK_BASIC;
+  // A change confined to the files of harness groups (`harnessGroups` in config/gate.json) is proved by the host contract of each group (Nx `affected` selects it by its own
+  // inputs) and the group's device check, a target of `gate-device-check-basic` (two to four device runs of the primary device): the union of the checks when the change spans
+  // two groups or a group file is imported by a group that its group names as a dependent. The one predicate is `groupOnly` of the ownership selection (device-owners.mjs
+  // `groupImporters`): any other changed file, or a group file with an importer outside its group, keeps the full basic device check.
+  const harnessOnly = selection.groupOnly === true;
+  const groups = harnessOnly ? selection.groupNames : [];
+  const checkSets = harnessOnly ? groups.map(groupDeviceCheck) : [DEVICE_CHECK_BASIC];
   // The basic device check runs the device runs `affected` reaches, when it reaches one.
-  const reached = reachedBasicDeviceRuns(projects, affected, checkSet);
-  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the basic device check.
+  const reached = [...new Set(checkSets.flatMap((check) => reachedBasicDeviceRuns(projects, affected, check)))];
+  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the basic device check; the hubs of a change confined to group files are none.
   const hubBasic = (selection.hubs ?? []).length > 0;
   // An edit of device patch sets alone (every other changed file is named by no reason of a task Nx reaches) selects the basic device check device runs by the
   // same sets rule as other device runs; with any other change (an input, a project.json, a lockfile) Nx decides.
@@ -427,11 +436,16 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
   const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
-  const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? [checkSet] : [];
+  const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
   // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
   const basicWhy = hubBasic
     ? selection.hubs.map((h) => ({ rule: 'basic-check', file: h.file, detail: harnessOnly ? 'hub, harness' : 'hub' }))
-    : [{ rule: 'basic-check', detail: bySets ? 'patch sets' : harnessOnly ? 'affected, harness' : 'affected' }];
+    : [
+        {
+          rule: 'basic-check',
+          detail: bySets ? 'patch sets' : harnessOnly ? `affected, harness group ${groups.join(' ')}` : 'affected',
+        },
+      ];
   // A changed device file runs every device run `affected` selects of that device; the conformance tasks are those of ownedConformance.
   // A changed device file runs every device run `affected` selects of that device; an edit of patch sets alone runs the device runs whose record declares one.
   const deviceRunsOf = [
@@ -537,6 +551,8 @@ export const baseSelection = (
   const owned = ownershipSelection(projects, {
     changed: changed.filter((f) => !area.governed.has(f)),
     closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
+    importersOf: trackedImporters(root, importInputs),
+    allChanged: changed,
     portUsers: ctx.portUsers,
     portWide: ctx.portWide,
     portEntries: ctx.portEntries,
@@ -695,6 +711,15 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   for (const { file, project } of (selection.metadataOnly ?? []).slice(0, 20))
     console.log(`  metadata only ${project}: ${file} selects none (tags, modules under test or reasons changed)`);
   for (const note of selection.hubNotes ?? []) console.log(`  hub ${note}`);
+  if (selection.groupOnly)
+    for (const f of selection.harnessFiles ?? [])
+      console.log(
+        `  harness group ${harnessGroupOf(f)}: ${f} is proved by the contract and the device check of its group${selection.groupNames.length > 1 ? ` (groups ${selection.groupNames.join(' ')})` : ''}`,
+      );
+  for (const { file, leaks } of selection.groupLeaks ?? [])
+    console.log(
+      `  harness group file ${file}: imported outside its group (${leaks.slice(0, 3).join(' ')}${leaks.length > 3 ? ` and ${leaks.length - 3} more` : ''}), today's rules apply`,
+    );
   for (const { file, project } of (selection.quiet ?? []).slice(0, 20))
     console.log(`  no test names ${project}: ${file} selects none (basicCheck and the full tier cover it)`);
   if (primary && !primary.allDevices)
@@ -729,7 +754,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (base)
     console.log(
       basicCheck.length
-        ? `  ${DEVICE_CHECK_BASIC.project}: ${basicCheck[0].target} (${picked.basicDeviceRuns.length} device runs)`
+        ? `  ${DEVICE_CHECK_BASIC.project}: ${basicCheck.map((c) => c.target).join(' ')} (${picked.basicDeviceRuns.length} device runs)`
         : `  ${DEVICE_CHECK_BASIC.project}: not selected (no device input changed)`,
     );
   const skipped = base
@@ -745,11 +770,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         : 'test:subset: skipped: no affected device run left out',
     );
   }
-  // The record of what was selected and skipped, in the gate run's trace dir (the gate sets DIGI_TRACE_DIR for the device command).
-  if (run && !prebuild && base && process.env.DIGI_TRACE_DIR)
+  // The record of what was selected and skipped: in the gate run's trace dir (the gate sets DIGI_TRACE_DIR for the device command), or a dir of its own for a direct `--gate --run`.
+  const recordTo = run && !prebuild && base ? recordDir({ env: process.env, gate, root }) : undefined;
+  if (recordTo)
     try {
       writeSelection(
-        process.env.DIGI_TRACE_DIR,
+        recordTo,
         selectionRecord({
           meta: runMeta(root, { base, level, wide, allDevices }),
           selection,
@@ -913,6 +939,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
+  // A direct gate run keeps its trace in the dir of its record, as the gate does (Nx's task profile and the emulator slot waits): the gate history reads the record with the
+  // run's task times, and a record without them would count the run and none of its minutes. NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
+  const env = { ...process.env };
+  if (recordTo && !env.DIGI_TRACE_DIR) {
+    env.NX_PROFILE = relative(root, resolve(recordTo, 'nx-profile.json'));
+    env.DIGI_TRACE_DIR = recordTo;
+  }
   // Every call runs; the first failure's status is the exit, so one failure does not hide the others.
   let failed = 0;
   for (const c of calls) {
@@ -929,7 +962,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         ...c,
         '--output-style=static-failures-only',
       ],
-      { cwd: root, stdio: 'inherit', env: process.env },
+      { cwd: root, stdio: 'inherit', env },
     );
     if (done.status !== 0) failed ||= done.status ?? 1;
   }

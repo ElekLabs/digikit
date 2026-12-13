@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { ownershipSelection } from '../device-owners.mjs';
 import { narrowToPrimary } from '../primary-device.mjs';
-import { deviceRunsOf, ruleOf } from '../selection-record.mjs';
+import { deviceRunsOf, recordDir, ruleOf } from '../selection-record.mjs';
 import { mergeTests, ranDeviceRuns, skippedDeviceRuns } from '../test-subset.mjs';
 import { headline, minutesByRule, stampMs } from '../gate-history/selection.mjs';
 
@@ -138,5 +138,19 @@ describe('headline numbers', () => {
 
   it('reads the stamp of a gate run dir', () => {
     expect(stampMs('2026-12-04T17-09-12-683Z-device')).toBe(Date.parse('2026-12-04T17:09:12.683Z'));
+    expect(stampMs('2026-12-04T17-09-12-683Z-subset')).toBe(Date.parse('2026-12-04T17:09:12.683Z'));
+  });
+});
+
+describe('where a run writes its selection record', () => {
+  const now = new Date('2026-12-13T10:00:00.000Z');
+  it('uses the gate trace dir when there is one, and a dir of its own for a direct gate run', () => {
+    expect(recordDir({ env: { DIGI_TRACE_DIR: '/t/x' }, gate: true, root: '/r', now })).toBe('/t/x');
+    expect(recordDir({ env: {}, gate: true, root: '/r', now })).toBe(
+      '/r/out/runs/gate/2026-12-13T10-00-00-000Z-subset',
+    );
+  });
+  it('writes nothing for a run that is no gate run and has no trace dir', () => {
+    expect(recordDir({ env: {}, gate: false, root: '/r', now })).toBeUndefined();
   });
 });

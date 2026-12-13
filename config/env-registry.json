@@ -661,6 +661,10 @@
    "owner": "ts:packages/dk-session",
    "purpose": "Record a semantic trace: a file path is appended to; a path ending in / is a folder with one file per test file and device (docs/TESTING.md \"Semantic traces\")"
   },
+  "DIGI_TRACE_DIR": {
+   "owner": "js:tools/nx",
+   "purpose": "The trace dir of a gate run (out/runs/gate/STAMP): the gate sets it, and test-subset writes selection.json there; a direct test-subset --gate --run uses a dir of its own"
+  },
   "DIGI_USB_TRACE": {
    "owner": "rust:packages/emulator",
    "purpose": "Any non-empty value except 0: log every USB MIDI hand-over to the guest callback and every call of its transmit function (instruction count, length, payload hash, caller) to stderr"
