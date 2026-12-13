@@ -13,7 +13,7 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack } from '@digi/regression/runtime/sequencer-song.ts';
 import { encodeSettings } from '@digi/regression/runtime/project-kit.ts';
-import { AUDIBLE_RATIO, soundsOver } from '@digi/regression/runtime/tone-level.ts';
+import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 import { schema } from '../workbench/gen/settings.ts';
 import { generatorSteps } from './generator-mask.ts';
@@ -33,7 +33,10 @@ const SITE = 'cf.sequencer.site.isr_build_trig_call';
 const NOTE = 60;
 const STEPS = 16;
 const PASSES = 4;
-// one window is one step: 2.0 s / 16 steps = 125 ms = 6000 frames at 48 kHz (the capture is not aligned to the steps, so a hit may sound in two neighbouring windows)
+// one window is one step: 2.0 s / 16 steps = 125 ms = 6000 frames at 48 kHz; the capture starts on the step clock's wrap (`playBars`, polled every ALIGN_MS), so the windows are the steps and an 80 ms blip fills one
+const ALIGN_MS = 5;
+// a window sounds when it is within 40 dB of the capture's hit peak: well below the 0.016-0.031 hits, well above the 1e-5 release tail
+const AUDIBLE_DB = 40;
 const WINDOW_FRAMES = 6000;
 const SILENT_MS = 1000;
 const DRAINED = { drained: true } as const;
@@ -67,28 +70,30 @@ const MASK_STEPS = (() => {
   for (let pass = 2; pass <= PASSES + 3; pass++) {
     if (generatorSteps(GENERATOR, DENSITY, VARIANT, pass, STEPS).join() !== first.join()) throw new Error(`gravity's mask changes from pass to pass: the expectation counts one mask`);
   }
-  // the capture is not aligned to the steps: a hit may sound in two neighbouring windows, so onsets are countable when the hits are 3 or more steps apart
-  if (first.length === 0 || first.some((step, at) => at > 0 && step - first[at - 1]! < 3)) throw new Error(`the mask ${first.join()} has hits too close to count as onsets`);
+  // onsets are countable when the hits are 2 or more steps apart
+  if (first.length === 0 || first.some((step, at) => at > 0 && step - first[at - 1]! < 2)) throw new Error(`the mask ${first.join()} has hits too close to count as onsets`);
   return first;
 })();
 
-/** The windows of a capture (stereo, interleaved) against the silent reference level: which of them sound, and the onsets (a sounding window after a silent one). */
-function shape(pcm: Float32Array, silent: number): { windows: number; quiet: number; loud: number; onsets: number; sounding: number; levels: number[]; pattern: string } {
+/** The windows of a capture (stereo, interleaved): which of them sound (within `AUDIBLE_DB` of the capture's loudest window), and the onsets (a sounding window after a silent one). */
+function shape(pcm: Float32Array): { windows: number; quiet: number; loud: number; onsets: number; sounding: number; levels: number[]; pattern: string } {
   const mono = new Float32Array(pcm.length / 2);
   for (let n = 0; n < mono.length; n++) mono[n] = (pcm[2 * n]! + pcm[2 * n + 1]!) / 2;
   const levels = windowRms(mono, WINDOW_FRAMES);
+  const peak = Math.max(0, ...levels);
+  const sounds = (level: number) => withinDbOfPeak(level, peak, AUDIBLE_DB);
   let quiet = 0;
   let loud = 0;
   let onsets = 0;
   let last: boolean | undefined;
   for (const level of levels) {
-    const on = soundsOver(level, silent);
+    const on = sounds(level);
     if (!on) quiet++;
     else loud++;
     if (on && last === false) onsets++;
     last = on;
   }
-  return { windows: levels.length, quiet, loud, onsets, sounding: Math.max(0, ...levels), levels: levels.map((l) => Number(l.toFixed(5))), pattern: levels.map((l) => (soundsOver(l, silent) ? '#' : '.')).join('') };
+  return { windows: levels.length, quiet, loud, onsets, sounding: peak, levels: levels.map((l) => Number(l.toFixed(5))), pattern: levels.map((l) => (sounds(l) ? '#' : '.')).join('') };
 }
 
 /** The level of a capture's silence: the largest window RMS of a capture in which nothing plays. */
@@ -125,14 +130,14 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     // the runtime refuses an unload while the transport plays (E_RELOAD_PLAYING): each phase plays from a stop and stops again
     const play = async (tag: string) => {
       await rt.ui.tap('PLAY', { until: DRAINED });
-      await playBars(rt, 2, `${tag}: the transport did not play two passes`);
+      await playBars(rt, 2, `${tag}: the transport did not play two passes`, ALIGN_MS);
       const file = path.join(rt.session.runDir, `${tag}.wav`);
       await rpc(rt.session, 'pcm.tap', { action: 'capture', path: file });
       await playBars(rt, PASSES, `${tag}: the transport did not play ${PASSES} passes`);
       await rpc(rt.session, 'pcm.tap', { action: 'capture_stop' });
       await rt.ui.tap('STOP', { until: DRAINED });
       await rt.ui.tap('STOP', { until: DRAINED });
-      return shape(readPcm(file), silent);
+      return shape(readPcm(file));
     };
 
     const gated = await play('gated');
@@ -151,8 +156,8 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     const hits = MASK_STEPS.length * PASSES;
     expect(gated.onsets, `one onset for each hit of the mask in each pass played (${hits}, a pass more or less at the ends); ${report}`).toBeGreaterThanOrEqual(hits - MASK_STEPS.length);
     expect(gated.onsets, report).toBeLessThanOrEqual(hits + MASK_STEPS.length);
-    // each hit sounds in at most two neighbouring step windows, the rest of the steps are silent windows
-    expect(gated.loud, `a hit fills at most two step windows (blip < one step); ${report}`).toBeLessThanOrEqual(2 * (hits + MASK_STEPS.length));
+    // each hit sounds in one step window (blip < one step, windows aligned to the steps), the rest of the steps are silent windows
+    expect(gated.loud, `a hit fills one step window; ${report}`).toBeLessThanOrEqual(hits + MASK_STEPS.length);
     expect(gated.quiet, `the rested steps are silent: a silent stretch in each pass; ${report}`).toBeGreaterThanOrEqual(PASSES - 1);
   });
 });

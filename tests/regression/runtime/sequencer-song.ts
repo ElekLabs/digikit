@@ -13,11 +13,12 @@ const DRAINED = { drained: true } as const;
 const STEP = 'cf.sequencer.value.current_step'; // u8[16], the current step of each track
 const WITHIN = { withinMs: 30_000, intervalMs: 100 } as const;
 
-/** Wait on emulated time until the transport, already playing, has wrapped the step of track 1 `bars` times (a step smaller than the one before): `bars` bars played. */
+/** Wait on emulated time until the transport, already playing, has wrapped the step of track 1 `bars` times (a step smaller than the one before): `bars` bars played. It returns within `intervalMs` of the wrap, the start of step 1 on the step clock (`current_step`), so a capture started after it is aligned to the steps to that interval. */
 export async function playBars(
   rt: TestRuntime,
   bars: number,
   message = `the transport did not play ${bars} bars`,
+  intervalMs: number = WITHIN.intervalMs,
 ): Promise<void> {
   const device = rt.session.options.device as Device;
   const stepAt = portAnchorAddress(device, FIRMWARE[device], STEP);
@@ -32,7 +33,7 @@ export async function playBars(
       return wraps;
     },
     (n) => n >= bars,
-    { ...WITHIN, message },
+    { ...WITHIN, intervalMs, message },
   );
 }
 
