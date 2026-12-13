@@ -51,10 +51,13 @@ PeerLinkState peer_link_state(void);
 /* The boot epoch the link is in (0 while OFFLINE). */
 uint32_t peer_link_epoch(void);
 
+/* The epoch the owners are in sync with, for the SampleStore table (`dk_sample_store_v1.epoch`): the link's epoch while RUNNING, 0 in every other state. */
+uint32_t peer_link_ready_epoch(void);
+
 /* The transport's question: may a command go to the mailbox now? 0 in RUNNING and RECOVERING; DK_E_CONTRACT for another wire version; DK_E_BUSY otherwise. No time bound. */
 int32_t peer_link_admit(void);
 /* A client's question (the voice host, the sample store): 0 only in RUNNING. DK_E_BUSY while the peer is not ready (the call answers LOADING and is repeated), DK_E_CONTRACT for another wire
- * version, DK_E_DSP_XFER once the wait passed PEER_LINK_WAIT_BLOCKS: the peer is not ready, and the call fails with a message instead of loading for ever. */
+ * version, DK_E_PEER_NOT_READY once the wait passed PEER_LINK_WAIT_BLOCKS: the peer is not ready, and the call fails with a message instead of loading for ever. */
 int32_t peer_link_acquire(void);
 /* Interrupt-safe: RUNNING or RECOVERING, as of the last poll. For the pump only. */
 bool peer_link_running(void);

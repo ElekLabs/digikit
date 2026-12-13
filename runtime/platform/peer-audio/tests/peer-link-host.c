@@ -129,6 +129,7 @@ static void test_a_new_epoch_is_reconciled_and_only_then_running(void)
     reconcile_status = 1; /* LOADING */
     pass(1);
     assert(peer_link_state() == PEER_LINK_RECOVERING && peer_link_epoch() == 5);
+    assert(peer_link_ready_epoch() == 0); /* the samples service waits for the reconcile */
     assert(begins == before + 1);
     assert(peer_link_running() && peer_link_admit() == 0); /* the transport admits the reconcile */
     assert(peer_link_acquire() == DK_E_BUSY);              /* the clients wait */
@@ -140,6 +141,7 @@ static void test_a_new_epoch_is_reconciled_and_only_then_running(void)
     pass(1);
     assert(peer_link_state() == PEER_LINK_RUNNING && peer_link_acquire() == 0);
     assert(begins == before + 1); /* reconcile ran once for the epoch */
+    assert(peer_link_ready_epoch() == 5); /* what the SampleStore table reports */
 }
 
 static void test_a_refused_reconcile_starts_again_with_the_next_sign_of_life(void)
@@ -212,8 +214,8 @@ static void test_the_wait_for_the_peer_is_bounded(void)
     blocks += PEER_LINK_WAIT_BLOCKS;
     assert(peer_link_acquire() == DK_E_BUSY); /* up to the bound */
     blocks += 1;
-    assert(peer_link_acquire() == DK_E_DSP_XFER);
-    assert(peer_link_acquire() == DK_E_DSP_XFER); /* it stays failed while the peer is away */
+    assert(peer_link_acquire() == DK_E_PEER_NOT_READY);
+    assert(peer_link_acquire() == DK_E_PEER_NOT_READY); /* it stays failed while the peer is away */
     boot(10);
     run_to(PEER_LINK_RECOVERING);
     run_to(PEER_LINK_RUNNING);

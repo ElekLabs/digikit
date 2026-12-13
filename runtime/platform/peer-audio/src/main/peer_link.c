@@ -187,6 +187,11 @@ uint32_t peer_link_epoch(void)
     return link.state == PEER_LINK_OFFLINE ? 0 : link.epoch;
 }
 
+uint32_t peer_link_ready_epoch(void)
+{
+    return link.state == PEER_LINK_RUNNING ? link.epoch : 0;
+}
+
 bool peer_link_running(void)
 {
     return link.state == PEER_LINK_RUNNING || link.state == PEER_LINK_RECOVERING;
@@ -218,7 +223,7 @@ int32_t peer_link_acquire(void)
         link.refused = true;
         emit(PEER_EVENT_NOT_READY, link.state, 0, 0);
     }
-    return DK_E_DSP_XFER;
+    return DK_E_PEER_NOT_READY;
 }
 
 void peer_link_listen(bool listening)

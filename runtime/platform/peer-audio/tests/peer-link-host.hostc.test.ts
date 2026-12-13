@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 
 const directory = import.meta.dirname;
 
-test("PeerLink moves through offline, booting, running, lost and recovering, fences epochs, watches the heartbeat and bounds the wait", () => {
+test("PeerLink moves through offline, booting, running, lost and recovering, watches the heartbeat and bounds the wait", () => {
   const build = mkdtempSync(join(tmpdir(), "peer-audio-peer-link-host-"));
   try {
     const binary = join(build, "peer-link-host");
