@@ -7,7 +7,7 @@
 //!
 //! Where an object is written: a `core/*` module (`category = "core"`) keeps its objects in the module (`build/x.dko.json`, committed: the
 //! workbench and the browser patch without a toolchain). Every other module (content modules, test fixtures, imported modules) is
-//! build output: its objects go to the cache `out/cache/dko/<module id>/<src12>/<object path>`, where `<src12>` is the first 12 digits of the
+//! build output: its objects go to the cache `out/cache/dko/v<DKO_CACHE_FORMAT>/<module id>/<src12>/<object path>`, where `<src12>` is the first 12 digits of the
 //! object's `source_sha256` (so builds of other commits sit beside this one). [`object_file_at`] names the file.
 //!
 //! An object whose `source_sha256` equals the hash of its sources now, and, for a SHARC+ object, whose `selache_rev` is the pinned one,
@@ -251,9 +251,15 @@ pub fn workbench_descriptor(moddir: &Path) -> Result<Option<Vec<u8>>> {
     workbench::descriptor(moddir, manifest.id(), manifest.module.name.as_deref())
 }
 
-/// The object cache of a repository: `out/cache/dko`.
+/// The format of the objects the cache stores: the object JSON and its `.prov.json` sidecar. `out/` is shared by every worktree, and
+/// a patchkit that reads an entry written in another format fails on it ("missing field"). Raise this number whenever the stored
+/// object or sidecar format changes (a field moved, added without a default, or renamed): the new path starts empty, and entries of
+/// other formats stay where they are, unread, for the lanes still on that format.
+pub const DKO_CACHE_FORMAT: u32 = 2;
+
+/// The object cache of a repository: `out/cache/dko/v<DKO_CACHE_FORMAT>`.
 pub fn cache_dir(root: &Path) -> PathBuf {
-    root.join("out/cache/dko")
+    root.join(format!("out/cache/dko/v{DKO_CACHE_FORMAT}"))
 }
 
 /// Entries of one object kept in the cache (the newest by modification time; a use touches its entry).
