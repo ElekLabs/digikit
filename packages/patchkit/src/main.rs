@@ -370,6 +370,8 @@ fn run(a: Args) -> Result<()> {
         "owners" => {
             patchkit::owners::run(rest)?;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        "objects" => patchkit::objstore::publish::run(&a.root, rest)?,
         "service-check" => patchkit::svccheck::run(rest)?,
         #[cfg(not(target_arch = "wasm32"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "install") => {

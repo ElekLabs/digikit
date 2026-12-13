@@ -1,0 +1,182 @@
+//! The objects store over a scratch git repository: publish adds files and never changes one; a reader gets a missing object by the hash
+//! in its committed sidecar; the module library reads through the store only when the switch is on.
+use patchkit::module::Library;
+use patchkit::objstore::{Store, publish::Outcome};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let o = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    String::from_utf8_lossy(&o.stdout).trim().to_string()
+}
+
+/// A work repository with a remote `origin` (bare) and the fixture module `storage-fault-proof` under `mods/`.
+struct Scratch {
+    _dir: tempfile::TempDir,
+    origin: PathBuf,
+    work: PathBuf,
+}
+
+impl Scratch {
+    fn new() -> Scratch {
+        let dir = tempfile::tempdir().unwrap();
+        let origin = dir.path().join("origin.git");
+        let work = dir.path().join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        git(
+            dir.path(),
+            &["init", "--bare", "--quiet", origin.to_str().unwrap()],
+        );
+        git(&work, &["init", "--quiet"]);
+        git(
+            &work,
+            &["remote", "add", "origin", origin.to_str().unwrap()],
+        );
+        let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/modules/storage-fault-proof");
+        let dst = work.join("mods/storage-fault-proof");
+        copy_dir(&src, &dst);
+        Scratch {
+            _dir: dir,
+            origin,
+            work,
+        }
+    }
+    fn module(&self) -> PathBuf {
+        self.work.join("mods")
+    }
+    fn object(&self) -> PathBuf {
+        self.work
+            .join("mods/storage-fault-proof/build/storage-fault.dko.json")
+    }
+    fn store(&self) -> Store {
+        Store::open(&self.work, "origin").unwrap()
+    }
+    fn branch_commits(&self) -> usize {
+        git(&self.origin, &["rev-list", "--count", "objects"])
+            .parse()
+            .unwrap()
+    }
+}
+
+fn copy_dir(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for e in std::fs::read_dir(src).unwrap() {
+        let e = e.unwrap();
+        let to = dst.join(e.file_name());
+        if e.path().is_dir() {
+            copy_dir(&e.path(), &to);
+        } else {
+            std::fs::copy(e.path(), to).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_missing_object_is_fetched_by_the_hash_of_its_sidecar() {
+    let s = Scratch::new();
+    let text = std::fs::read_to_string(s.object()).unwrap();
+    s.store().publish(&[s.object()], true).unwrap();
+    std::fs::remove_file(s.object()).unwrap();
+    assert_eq!(s.store().object_text(&s.object()).unwrap(), text);
+    // the second read comes from the local cache, with the remote gone
+    git(&s.work, &["remote", "remove", "origin"]);
+    assert_eq!(s.store().object_text(&s.object()).unwrap(), text);
+}
+
+#[test]
+fn an_object_the_sidecar_does_not_name_fails_clearly() {
+    let s = Scratch::new();
+    s.store().publish(&[s.object()], true).unwrap();
+    std::fs::remove_file(s.object()).unwrap();
+    let side = s
+        .work
+        .join("mods/storage-fault-proof/build/storage-fault.dko.prov.json");
+    let t = std::fs::read_to_string(&side).unwrap();
+    let hash = serde_json::from_str::<serde_json::Value>(&t).unwrap()["source_sha256"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    std::fs::write(&side, t.replace(&hash, &"0".repeat(64))).unwrap();
+    let e = s.store().object_text(&s.object()).unwrap_err().to_string();
+    assert!(
+        e.contains("not in the object store") && e.contains(&"0".repeat(64)),
+        "{e}"
+    );
+}
+
+#[test]
+fn the_module_library_reads_through_the_store_only_when_the_switch_is_on() {
+    let s = Scratch::new();
+    s.store().publish(&[s.object()], true).unwrap();
+    std::fs::remove_file(s.object()).unwrap();
+    // off: today's behaviour, the missing file is an error
+    assert!(Library::scan_in(None, &s.module(), false).is_err());
+    // SAFETY: this is the only test of the binary that reads or sets the variable
+    unsafe { std::env::set_var(patchkit::objstore::SWITCH, "1") };
+    let lib = Library::scan_in(None, &s.module(), false).unwrap();
+    unsafe { std::env::remove_var(patchkit::objstore::SWITCH) };
+    assert_eq!(
+        lib.get("core/storage-fault-proof").unwrap().objects.len(),
+        1
+    );
+}
+
+#[test]
+fn publish_only_adds_and_refuses_to_overwrite() {
+    let s = Scratch::new();
+    // a dry run writes nothing
+    let r = s.store().publish(&[s.object()], false).unwrap();
+    assert_eq!(r[0].1, Outcome::New);
+    assert!(
+        Command::new("git")
+            .arg("-C")
+            .arg(&s.origin)
+            .args(["rev-parse", "--verify", "--quiet", "objects"])
+            .status()
+            .unwrap()
+            .code()
+            == Some(1)
+    );
+    // the first publish makes the branch; the same files again add nothing
+    s.store().publish(&[s.object()], true).unwrap();
+    assert_eq!(s.branch_commits(), 1);
+    let again = s.store().publish(&[s.object()], true).unwrap();
+    assert_eq!(again[0].1, Outcome::Present);
+    assert_eq!(s.branch_commits(), 1);
+    // other bytes under the same hash are refused, and the branch is unchanged
+    let head = git(&s.origin, &["rev-parse", "objects"]);
+    let mut t = std::fs::read_to_string(s.object()).unwrap();
+    t.push('\n');
+    std::fs::write(s.object(), t).unwrap();
+    let e = s
+        .store()
+        .publish(&[s.object()], true)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("only adds"), "{e}");
+    assert_eq!(git(&s.origin, &["rev-parse", "objects"]), head);
+    // a new hash is a new commit on top of the old one
+    let side = s
+        .work
+        .join("mods/storage-fault-proof/build/storage-fault.dko.prov.json");
+    let p = std::fs::read_to_string(&side).unwrap();
+    let hash = serde_json::from_str::<serde_json::Value>(&p).unwrap()["source_sha256"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    std::fs::write(&side, p.replace(&hash, &"1".repeat(64))).unwrap();
+    s.store().publish(&[s.object()], true).unwrap();
+    assert_eq!(s.branch_commits(), 2);
+    assert_eq!(git(&s.origin, &["rev-parse", "objects~1"]), head);
+}
