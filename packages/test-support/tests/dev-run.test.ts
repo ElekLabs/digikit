@@ -28,7 +28,14 @@ const manifests: Record<string, ModuleManifest> = Object.fromEntries(
     },
     { id: 'test/sine', category: 'content', type: 'machine', objects: [{ place: 'dsp.l2' }] },
     // a fixture service that no module root holds: Nx knows it
-    { id: 'test/fixture-svc', category: 'test', role: 'service', service: 'fixture-svc', outside: true, objects: [{ place: 'cf.expansion' }] },
+    {
+      id: 'test/fixture-svc',
+      category: 'test',
+      role: 'service',
+      service: 'fixture-svc',
+      outside: true,
+      objects: [{ place: 'cf.expansion' }],
+    },
   ].map((m) => [m.id, { dir: `/m/${m.id}`, requires: [], ...m }]),
 );
 const read = (id: string) => manifests[id]!;
