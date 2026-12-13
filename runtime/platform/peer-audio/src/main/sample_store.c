@@ -116,6 +116,8 @@ int32_t sample_store_write(void *ctx, uint32_t owner, uint32_t index, uint32_t t
         frames > PEER_AUDIO_CHUNK_FRAMES || frame_offset != e->written ||
         frames > e->frames - e->written)
         return DK_E_FORMAT;
+    /* A write submits nothing, so it is where an owner that left a command unpolled is let go of: the pump must not wait for it forever. */
+    peer_audio_settle_idle();
     PumpChunk *slot = pump_begin();
     if (!slot)
         return DK_SS_LOADING;

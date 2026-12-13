@@ -120,6 +120,12 @@ bool peer_audio_send_chunk(const PeerAudioRequest *r, const int16_t *words)
     return true;
 }
 
+static unsigned settles;
+void peer_audio_settle_idle(void)
+{
+    ++settles;
+}
+
 uint32_t peer_audio_reply_token(void)
 {
     return polled_token;
@@ -244,7 +250,9 @@ static void test_write_folds_into_the_ring_and_the_interrupt_posts_the_chunks(vo
     for (unsigned i = 0; i < PEER_AUDIO_CHUNK_FRAMES; ++i)
         pcm[i] = (int16_t)(i * 3 - 100);
     unsigned before = logged;
+    unsigned settled = settles;
     assert(store->write(ctx, 1, 0, token, 0, pcm, PEER_AUDIO_CHUNK_FRAMES) == DK_OK);
+    assert(settles == settled + 1 && "a write lets go of a command nobody polls");
     assert(logged == before && sample_store_state.entry[0][0].written == PEER_AUDIO_CHUNK_FRAMES);
     /* the words were copied before the call returned: change the caller's buffer */
     memset(pcm, 0x55, sizeof(pcm));

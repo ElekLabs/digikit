@@ -155,6 +155,18 @@ bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words
     return true;
 }
 
+void peer_audio_settle_idle(void)
+{
+    volatile PeerAudioWire *wire = peer_audio_mailbox;
+    in_submit = 1;
+    if (outstanding && wire->version != PEER_AUDIO_V8)
+        outstanding = 0; /* the peer restarted: the command is gone, its owner's poll finds nothing */
+    settle(wire);
+    reply_held = 0;
+    reply_in_mailbox = false;
+    in_submit = 0;
+}
+
 static int32_t poll(uint32_t ticket)
 {
     volatile PeerAudioWire *wire = peer_audio_mailbox;
@@ -177,8 +189,9 @@ static int32_t poll(uint32_t ticket)
     reply_token = wire->generation;
     reply_in_mailbox = true;
     /* the reply of STATS is read from pcm[] after this call: keep the pump out until it is copied */
-    reply_held = wire->command == PEER_AUDIO_STATS;
     int32_t status = status_of(wire->result);
+    /* a refused command has no reply to copy, and its owner does not ask for one */
+    reply_held = status == 0 && wire->command == PEER_AUDIO_STATS;
     outstanding = 0; /* from here the pump may post, and the peer may write the reply words again */
     return status;
 }

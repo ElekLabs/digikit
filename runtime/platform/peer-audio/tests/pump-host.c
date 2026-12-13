@@ -145,6 +145,58 @@ static void test_a_peer_that_is_not_there_is_left_alone(void)
     assert(wire.request == 1);
 }
 
+/* An owner that submitted and never polled (an abandoned reserve or clear) holds `outstanding`: a write, which only fills the ring, must still let the pump run, so it settles the
+ * answered command (the answer waits under its ticket for a later poll). */
+static void test_a_command_nobody_polls_does_not_stop_the_pump_once_a_write_settles_it(void)
+{
+    reset();
+    uint32_t ticket;
+    PeerAudioRequest reserve = {PEER_AUDIO_POOL_RESERVE, 1u << 16 | 9, 44100, 0, 100};
+    assert(peer_audio_info.submit(&reserve, 0, 0, &ticket) == DK_OK);
+    peer_answers();
+    queue(bank, 0, 4, 5);
+    peer_audio_pump();
+    assert(wire.command == PEER_AUDIO_POOL_RESERVE); /* the answer is not the pump's to settle */
+    peer_audio_settle_idle();                        /* what the next write of the store does */
+    peer_audio_pump();
+    assert(wire.command == PEER_AUDIO_POOL_WRITE && wire.pcm[0] == 5);
+    peer_answers();
+    assert(peer_audio_info.poll(ticket) == DK_OK); /* the owner that comes back still hears it */
+}
+
+/* A STATS that the peer refused has no reply to copy: the poll does not hold the mailbox for one. */
+static void test_a_refused_stats_command_does_not_hold_the_mailbox(void)
+{
+    reset();
+    uint32_t ticket;
+    PeerAudioRequest stats = {PEER_AUDIO_STATS, 0, 0, 0, 0};
+    assert(peer_audio_info.submit(&stats, 0, 0, &ticket) == DK_OK);
+    wire.result = PEER_AUDIO_NO_SPACE;
+    peer_answers();
+    assert(peer_audio_info.poll(ticket) == DK_E_NOMEM);
+    queue(bank, 0, 4, 9);
+    peer_audio_pump();
+    assert(wire.command == PEER_AUDIO_POOL_WRITE && wire.pcm[0] == 9);
+    wire.result = PEER_AUDIO_OK;
+    peer_answers();
+}
+
+/* The peer restarted while a command nobody polled was outstanding: the command is gone, the transport takes commands again. */
+static void test_a_command_lost_to_a_peer_restart_is_dropped_when_a_write_settles(void)
+{
+    reset();
+    uint32_t ticket;
+    PeerAudioRequest free_query = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
+    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_OK);
+    wire.version = 0;
+    peer_audio_settle_idle();
+    wire.version = PEER_AUDIO_V8;
+    wire.request = wire.response = 0;
+    assert(peer_audio_info.submit(&free_query, 0, 0, &ticket) == DK_OK);
+    peer_answers();
+    assert(peer_audio_info.poll(ticket) == DK_OK);
+}
+
 int main(void)
 {
     test_the_interrupt_posts_one_chunk_when_the_peer_has_answered();
@@ -153,5 +205,8 @@ int main(void)
     test_the_reply_words_of_a_command_are_safe_until_they_are_copied();
     test_cancelled_chunks_are_skipped_and_a_full_ring_refuses();
     test_a_peer_that_is_not_there_is_left_alone();
+    test_a_command_nobody_polls_does_not_stop_the_pump_once_a_write_settles_it();
+    test_a_refused_stats_command_does_not_hold_the_mailbox();
+    test_a_command_lost_to_a_peer_restart_is_dropped_when_a_write_settles();
     return 0;
 }
