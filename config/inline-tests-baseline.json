@@ -7,7 +7,6 @@
     "apps/desktop/src-tauri/src/local.rs",
     "apps/desktop/src-tauri/src/main.rs",
     "apps/desktop/src-tauri/src/symbols/catalog.rs",
-    "apps/desktop/src-tauri/src/workspace/commands.rs",
     "packages/dkbulk/src/client.rs",
     "packages/dkbulk/src/link.rs",
     "packages/dkbulk/src/msos.rs",
