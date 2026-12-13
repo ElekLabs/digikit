@@ -72,7 +72,7 @@
     "services/lfo/tests/shapes/lfo-shape-project.device.test.ts": 1,
     "services/machines/tests/roundtrip/project-roundtrip.device.test.ts": 12,
     "services/machines/tests/rows/machine-rows-and-source-page.device.test.ts": 2,
-    "services/machines/tests/rows/machine-rows-dn2.device.test.ts": 2,
+    "services/machines/tests/rows/machine-own-page.device.test.ts": 2,
     "services/machines/tests/rows/machines-kit.ts": 3,
     "services/machines/tests/voice/voice-path.device.test.ts": 2,
     "tests/conformance/assert-load.ts": 1,

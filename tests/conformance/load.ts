@@ -30,9 +30,8 @@ export const runtimeModules: readonly RuntimeModule[] = loadRuntimeModules(repoR
 // Each cell starts its own daemon. Sessions of a worker reuse one cached run dir (fast boot);
 // a cell starts on its seeded card (`expectSeededCard` checks its listing and hashes) or, for the upload cell, on an empty store.
 export function conformanceSuite(device: Device): void {
-  const modules = selectDevices([device]).length
-    ? runtimeModules.filter((module) => supportsDevice(module, device))
-    : [];
+  if (selectDevices([device]).length === 0) return; // the other device of the file's two suites
+  const modules = runtimeModules.filter((module) => supportsDevice(module, device));
   if (modules.length === 0) {
     // a module without a port for this device (e.g. a DT2-only machine): nothing to load, but the file must hold a test
     test.skip(`${device}: no module of this run has a ${device} port`, () => {});

@@ -17,7 +17,7 @@
     "runtimeAcceptance": [
       {
         "files": [
-          "machine-rows-dn2.device.test.ts",
+          "machine-own-page.device.test.ts",
           "machine-frame-type.device.test.ts"
         ],
         "devices": [

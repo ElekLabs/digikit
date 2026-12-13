@@ -13,7 +13,6 @@ const SC_ALLOWED_PREFIXES = ['docs/', '.agents/', 'tests/fixtures/modules/'];
 const SC_PATH_LISTS = [
   'tools/nx/device-literals.baseline.json',
   'tools/nx/fixed-waits.baseline.json',
-  'tools/nx/test-names.baseline.json',
 ];
 // Generated lockfiles list every workspace package by path (generated file).
 const SC_GENERATED = ['pnpm-lock.yaml'];
