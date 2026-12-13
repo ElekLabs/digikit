@@ -148,12 +148,18 @@ export const deviceTargets = (
   const split = {};
   for (const [key, target] of Object.entries(targets)) {
     if (!target.options?.command) {
-      split[key] = target.inputs ? { ...target, inputs: forDevice(target.inputs, null) } : target;
+      // a parent of file targets stands for the device runs of all of them
+      const runs = [
+        ...new Set(
+          (target.dependsOn ?? []).flatMap((child) => (targets[child]?.options?.command ? devicesOf(child) : [])),
+        ),
+      ];
+      split[key] = target.inputs ? { ...target, inputs: forDevice(target.inputs, null, runs) } : target;
       continue;
     }
     const devices = devicesOf(key);
     const deviceRuns = devices.map((device) => `${key}--${device}`);
-    split[key] = { executor: 'nx:noop', inputs: forDevice(target.inputs, null), dependsOn: deviceRuns };
+    split[key] = { executor: 'nx:noop', inputs: forDevice(target.inputs, null, devices), dependsOn: deviceRuns };
     devices.forEach((device, i) => {
       split[deviceRuns[i]] = {
         ...target,
@@ -408,6 +414,22 @@ export const conformanceTarget = (
     },
   };
 };
+
+// The cell of the primary device alone, `test-conformance--<dev>` (the device-run naming of the device tests, so `deviceOfLeaf` and the
+// primary-device policy read it): the target of a cell with `DIGI_DEVICE` fixed. The gate's breaking-path addition runs it in place of the
+// cell of both devices (tools/nx/test-subset.mjs); the key is the cell's, with the device in the env.
+export const conformanceDeviceRun = (root, cell, device) => ({
+  ...cell,
+  outputs: [`{workspaceRoot}/${coverageDir(root, `test-conformance--${device}`)}`],
+  options: {
+    ...cell.options,
+    env: {
+      ...cell.options.env,
+      DIGI_DEVICE: device,
+      DIGI_COVERAGE_OUT: coverageDir(root, `test-conformance--${device}`),
+    },
+  },
+});
 
 // Nodes of the test-only projects (their device targets); appended to `nodes`.
 export const testOnlyNodes = (

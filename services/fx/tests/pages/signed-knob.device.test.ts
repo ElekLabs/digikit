@@ -1,6 +1,5 @@
 import { encoder } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
-import { bounded } from '@digi/regression/runtime/guest-access.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { SINE } from '@digi/regression/runtime/fixtures.ts';
 import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
@@ -89,7 +88,7 @@ for (const device of DEVICES) {
         await ui.fxPage(3);
         await kit.setRaw('LEVEL', 7, near);
         for (let i = 0; i < 60; i++) {
-          await bounded(() => runtime.session.client.inputTurn(encoder('LEVEL'), direction * 8));
+          await runtime.session.client.inputTurn(encoder('LEVEL'), direction * 8);
           await runtime.ui.wait({ ms: 2, why: 'fast encoder events: the legacy burst spacing' });
         }
         await runtime.ui.wait({

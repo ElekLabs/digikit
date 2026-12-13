@@ -1,0 +1,4 @@
+# Written by `patchkit gen` from the manifest of the service (tests/fixtures/services/local-count/dks/module.toml); do not edit.
+[[service]]
+name = "local-count"
+test = true

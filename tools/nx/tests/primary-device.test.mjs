@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ownershipSelection } from '../device-owners.mjs';
 import { gateContext } from '../gate-context.mjs';
 import { fileDevices, recordDevices } from '../device-tests.mjs';
-import { narrowToPrimary, primaryDevice, sliceOfBase, sliceOfFile } from '../primary-device.mjs';
+import { breakingConformance, narrowToPrimary, primaryDevice, sliceOfBase, sliceOfFile } from '../primary-device.mjs';
 
 const test = (file, devs, extra = {}) => ({
   project: 'p',
@@ -169,5 +169,19 @@ describe('capability-selected record devices', () => {
     expect(devs).toEqual(['dt2', 'dn2', 'st']);
     const got = narrowToPrimary([test('a', devs)], { primary });
     expect(deviceRuns(got)).toEqual([[primary]]);
+  });
+});
+
+describe('breaking-path conformance cells', () => {
+  const ids = ['a:test-conformance', 'b:test-conformance'];
+  it('run on the primary device only, except the cell the change owns', () => {
+    expect(breakingConformance(ids, ['a:test-conformance'], { primary })).toEqual([
+      'a:test-conformance',
+      `b:test-conformance--${primary}`,
+    ]);
+  });
+  it('keep both devices with --all-devices or a changed device-specific input', () => {
+    expect(breakingConformance(ids, [], { primary, allDevices: true })).toEqual(ids);
+    expect(breakingConformance(ids, [], { primary, extra: ['dt2'] })).toEqual(ids);
   });
 });

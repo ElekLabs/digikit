@@ -12,19 +12,8 @@ import { moduleManifests, packsFor, read } from './module-manifests.mjs';
 import { trackedObjects } from './tracked-objects.mjs';
 
 const DEVICES = CELLS.map(({ dev }) => dev);
-const KINDS = [
-  'image',
-  'plan',
-  'addrmap',
-  'roots',
-  'dksp',
-  'pack',
-  'verdicts',
-  'generated',
-  'object',
-  'core-object-list',
-];
-const RELOCATABLE = ['generated', 'object', 'core-object-list'];
+const KINDS = ['image', 'plan', 'addrmap', 'roots', 'dksp', 'pack', 'verdicts', 'generated', 'object'];
+const RELOCATABLE = ['generated', 'object'];
 const SHA = /^[a-f0-9]{64}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const sha = sha256Of;
@@ -256,15 +245,12 @@ const collectObjects = (root, scratch, projects, tracked) => {
     ],
     { cwd: root, stdio: 'inherit' },
   );
-  return [
-    ...[...objects].map(([path, { sha256, source }]) => {
-      const file = join(scratch, 'objects', path);
-      const built = strictObjectHash(fileBytes(file), file);
-      if (built.source !== source) throw new Error(`${path}: tracked object has a stale provenance sidecar`);
-      return { kind: 'object', path, sha256, builtSha256: built.sha256 };
-    }),
-    ...[...core].map(([path, sha256]) => ({ kind: 'core-object-list', path, sha256 })),
-  ];
+  return [...objects].map(([path, { sha256, source }]) => {
+    const file = join(scratch, 'objects', path);
+    const built = strictObjectHash(fileBytes(file), file);
+    if (built.source !== source) throw new Error(`${path}: tracked object has a stale provenance sidecar`);
+    return { kind: 'object', path, sha256, builtSha256: built.sha256 };
+  });
 };
 
 const manifestIndex = (manifest, device, rename = (path) => path) => {

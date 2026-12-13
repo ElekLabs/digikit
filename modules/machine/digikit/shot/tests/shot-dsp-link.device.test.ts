@@ -1,6 +1,5 @@
 import { encoder, word } from '@digi/test-support';
 import { expect } from 'vitest';
-import { bounded } from '@digi/regression/runtime/guest-access.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { slotsFor } from '@digi/regression/runtime/device-data.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
@@ -39,7 +38,7 @@ dn2Tests(
     const gain = async () => (await rows(session, plan, slots))[0]![4]!;
     const burst = async (detents: number, events: number) => {
       for (let i = 0; i < events; i++) {
-        await bounded(() => session.client.inputTurn(encoder('ENC A'), detents));
+        await session.client.inputTurn(encoder('ENC A'), detents);
         await runtime.ui.wait({ ms: 2, why: SETTLE });
       }
     };

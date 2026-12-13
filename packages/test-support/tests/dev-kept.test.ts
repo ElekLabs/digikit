@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
+import { createSupervisor } from '@digi/control-client';
 import {
   lockRunDir,
   quitDaemon,
@@ -67,7 +68,7 @@ test('calls on one run directory wait for each other; another directory does not
     // the same directory held by a live process: a second call waits, then gives up and leaves the holder intact
     let waited = 0;
     await assert.rejects(
-      lockRunDir(path.join(dir, 'a'), () => waited++, 250),
+      lockRunDir(path.join(dir, 'a'), () => waited++, createSupervisor({ backstopMs: { held: 250 } })),
       /did not finish/,
     );
     assert.equal(waited, 1);
@@ -141,15 +142,12 @@ test('quit refuses a record that does not name this directory daemon, and signal
 });
 
 test('a quit that gets no answer is bounded, reported, and leaves the daemon running', async () => {
-  let limit = 0;
   const d = quitDeps({
-    send: async (_s, ms) => {
-      limit = ms;
-      throw new Error(`no answer to quit within ${ms} ms`);
+    send: async () => {
+      throw new Error('no answer to the quit');
     },
   });
   await assert.rejects(quitDaemon('/r', d), /could not stop the daemon \(pid 4242\).*left running/);
-  assert.ok(limit > 0 && limit <= 10_000);
   assert.deepEqual(d.waited, []);
 });
 
@@ -159,5 +157,5 @@ test('a daemon that does not exit in time is reported, never killed or replaced'
       throw new Error('did not exit');
     },
   });
-  await assert.rejects(quitDaemon('/r', d), /did not stop within \d+ ms; it was left running/);
+  await assert.rejects(quitDaemon('/r', d), /did not stop; it was left running/);
 });

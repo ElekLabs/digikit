@@ -18,3 +18,14 @@ export const fileAtRef = (root, ref, file) => {
   if (done.status !== null && ABSENT.test(stderr)) return undefined;
   throw new Error(`git show ${ref}:${file} failed: ${done.error?.message ?? stderr.trim()}`);
 };
+
+/** A git ref as a `Source` of packages/runtime-abi: `files(dir)` lists the committed paths under `dir`, `read` is `fileAtRef`. */
+export const gitSource = (root, ref) => ({
+  label: ref,
+  files: (dir) => {
+    const done = spawnSync('git', ['ls-tree', '-r', '--name-only', ref, dir], { cwd: root, encoding: 'utf8' });
+    if (done.status !== 0) throw new Error(`git ls-tree ${ref} failed: ${done.stderr.trim()}`);
+    return done.stdout.split('\n').filter(Boolean);
+  },
+  read: (file) => fileAtRef(root, ref, file),
+});

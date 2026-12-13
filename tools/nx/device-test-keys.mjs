@@ -158,7 +158,7 @@ export const DEVICE_COMMON = [
   'jsToolchain',
   DEVICE_FIRMWARE,
   { env: 'DIGI_EMU_FAST' },
-  { env: 'DIGI_NO_PROGRESS_MS' },
+  { env: 'DIGI_NO_PROGRESS_POLLS' },
   // quick or full tier (tests/regression/runtime/devices.ts FULL_TIER): selects which tests run.
   { env: 'DIGIKIT_TIER' },
   { env: 'DIGI_PK_READY_DT2_117' },
@@ -241,13 +241,15 @@ export const PATCHKIT_WASM_DECODER = ['packages/test-support/src/module-path.ts'
 
 // The inputs of one device run: `device` (a device short) fills the placeholders of the per-device files and expands the other devices' files
 // into negative globs; null (the no-op parent of the device runs) takes the files of every device and no exclusion. A full key holds no
-// placeholder: unchanged.
-export const forDevice = (inputs, device) => {
+// placeholder: unchanged. `runs` are the devices of the device runs the no-op parent stands for: a parent whose runs are all without a SHARC DSP holds the
+// no-DSP daemon hash like they do (it holds no daemon key to match).
+export const forDevice = (inputs, device, runs = undefined) => {
   const noDsp = new Set(noDspShorts());
   const cells = new Set(cellShorts());
+  const withoutDsp = device ? noDsp.has(device) : !!runs?.length && runs.every((d) => noDsp.has(d));
   return inputs.flatMap((input) => {
     if (input === PATCHKIT_IF_NO_IMAGES)
-      return device === null || !cells.has(device) ? forDevice(outputFiles([PATCHKIT_TEST_KEY]), device) : [];
+      return device === null || !cells.has(device) ? forDevice(outputFiles([PATCHKIT_TEST_KEY]), device, runs) : [];
     const moduleUnderTest = input?.[IMAGE_MODULE_UNDER_TEST];
     if (moduleUnderTest)
       return forDevice(
@@ -255,6 +257,7 @@ export const forDevice = (inputs, device) => {
           ? [...moduleUnderTest.inImage, ...(device === null ? moduleUnderTest.built : [])]
           : moduleUnderTest.built,
         device,
+        runs,
       );
     if (input === DEVICE_FIRMWARE)
       return [{ runtime: device ? `${FIRMWARE_COMMAND} --device ${device}` : FIRMWARE_COMMAND }];
@@ -265,12 +268,11 @@ export const forDevice = (inputs, device) => {
       return device ? otherPortGlobs(device).map((glob) => `!{workspaceRoot}/${glob}`) : [];
     const pattern = input?.dependentTasksOutputFiles;
     // the full key holds dist/daemons.json, which has no entry for a device without a DSP: its device run holds the no-DSP daemon hash
-    if (pattern === DAEMONS_FILE && device && noDsp.has(device))
-      return [{ ...input, dependentTasksOutputFiles: DAEMON_NODSP_HASH }];
+    if (pattern === DAEMONS_FILE && withoutDsp) return [{ ...input, dependentTasksOutputFiles: DAEMON_NODSP_HASH }];
     if (typeof pattern === 'string' && pattern.includes('{device}')) {
       // a device without a SHARC DSP has no daemon-test-<device>.key (`verify_build daemons` builds the DSP devices): its daemon is the
       // build of `digi-control:daemon-nodsp`, and the device run follows the hash of that binary
-      const file = device && noDsp.has(device) && pattern === DAEMON_TEST_KEY ? DAEMON_NODSP_HASH : pattern;
+      const file = withoutDsp && pattern === DAEMON_TEST_KEY ? DAEMON_NODSP_HASH : pattern;
       return [{ ...input, dependentTasksOutputFiles: file.replaceAll('{device}', device ?? '*') }];
     }
     return [input];

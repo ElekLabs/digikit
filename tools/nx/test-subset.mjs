@@ -19,8 +19,9 @@ import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasonsOf } from './explain.mjs';
+import { lazyAbi } from './abi-class.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
-import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
+import { breakingConformance, narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { positionOf, ringOf, rotatingSize, windowOf } from './rotating-runs.mjs';
 import { estimateLines, medians } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
@@ -47,6 +48,8 @@ export const FIXED = [
 
 // The fixed cross-service basic device check of the gate (tools/gate/device-check-basic, docs/TESTING.md "Basic device check").
 export const DEVICE_CHECK_BASIC = { project: 'gate-device-check-basic', target: 'device' };
+// The reduced basic device check of a harness edit (the four device runs of the primary device, `gate-device-check-basic:harness-device-check`); the same project, so every pair of it is the basic device check.
+export const HARNESS_DEVICE_CHECK = { project: DEVICE_CHECK_BASIC.project, target: 'harness-device-check' };
 
 // FAN_OUT_LIMIT (device-owners.mjs): the most device test files one gate run selects before it asks for `--wide`. A shared input (a
 // toolchain pin, a build recipe) can select every device test; a run that wide is a decision, not an accident.
@@ -125,8 +128,8 @@ export const whyText = (t) =>
 
 // The tasks of a selection by DSP mode, and how many start at once with the machine's core budget and slots.
 // The device runs of the basic device check that `affected` reaches: the basic device check runs those only.
-export const reachedBasicDeviceRuns = (projects, affected) =>
-  basicDeviceRuns(projects).filter((id) => affected.has(id));
+export const reachedBasicDeviceRuns = (projects, affected, check = DEVICE_CHECK_BASIC) =>
+  basicDeviceRuns(projects, check).filter((id) => affected.has(id));
 
 export const modeSummary = (tests, work = workCores()) => {
   const count = { sharc: 0, zero: 0 };
@@ -197,7 +200,7 @@ export const withBasicDeviceRuns = (pairs, deviceRuns) => {
   const out = [];
   const seen = new Set();
   for (const p of pairs) {
-    const own = p.project === DEVICE_CHECK_BASIC.project && p.target === DEVICE_CHECK_BASIC.target;
+    const own = p.project === DEVICE_CHECK_BASIC.project;
     for (const q of own ? deviceRuns.map(splitId) : [p]) {
       const id = `${q.project}:${q.target}`;
       if (!seen.has(id)) out.push(q);
@@ -277,15 +280,20 @@ export const deviceRuns = (tasks) =>
 // The rotating extra runs that join a selection: all of them when the selection holds a device run, a conformance task or the basic device check, none
 // otherwise (a docs-only or static change needs no device gate).
 export const rotatingJoins = ({ selected, basicCheck = false, rotating }) =>
-  basicCheck || deviceRuns(selected).length || conformanceTasks(selected).length ? rotating : [];
+  basicCheck ||
+  deviceRuns(selected).length ||
+  conformanceTasks(selected).length ||
+  selected.some((id) => id.includes(':test-conformance--'))
+    ? rotating
+    : [];
 
 // The conformance tasks (`project:test-conformance`) among `tasks`.
 export const conformanceTasks = (tasks) => [...tasks].filter((id) => id.endsWith(':test-conformance'));
 
 // The device runs of the basic device check, from the dependencies of its target in the graph nodes (`projects[].targetDeps`).
-export const basicDeviceRuns = (projects) =>
-  (projects.find((p) => p.name === DEVICE_CHECK_BASIC.project)?.targetDeps?.[DEVICE_CHECK_BASIC.target] ?? []).flatMap(
-    (d) => (d.projects ?? []).map((project) => `${project}:${d.target}`),
+export const basicDeviceRuns = (projects, check = DEVICE_CHECK_BASIC) =>
+  (projects.find((p) => p.name === check.project)?.targetDeps?.[check.target] ?? []).flatMap((d) =>
+    (d.projects ?? []).map((project) => `${project}:${d.target}`),
   );
 
 // The ids of the device runs a selection runs: `chosen`'s `{ project, target }` pairs, the basic device check pair standing for the device runs of the basic device check.
@@ -299,8 +307,10 @@ export const ranDeviceRuns = (chosen, basicCheck = []) =>
 export const skippedDeviceRuns = (affected, chosen, basicCheck = [], { tests = [], primary } = {}) => {
   const run = ranDeviceRuns(chosen, basicCheck);
   const narrowed = new Set(tests.flatMap((t) => (t.narrowed ?? []).map((x) => `${t.project}:${x}`)));
+  // A conformance cell that ran on the primary device only (breakingConformance) is skipped on the others.
+  const primaryOnly = (id) => conformanceTasks([id]).length && run.has(`${id}--${primary}`);
   const why = (id) =>
-    narrowed.has(id)
+    narrowed.has(id) || primaryOnly(id)
       ? `primary device ${primary}: other-device run of a selected file`
       : 'affected by Nx, no changed file selects it';
   return [...deviceRuns(affected), ...conformanceTasks(affected)]
@@ -397,8 +407,18 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
   // `affected` is the reached set (the cut of explain.mjs), the one owner of "affected" here: the fixed projects read it too.
   const fixed = gate ? [] : affectedFixed(affected);
+  // A change confined to harness files (`harnessFiles` in config/gate.json) is proved by the host contract of the harness (Nx `affected` selects it
+  // by its own inputs) and the reduced basic device check `gate-device-check-basic:harness-device-check`: the device runs that the harness itself drives (launch, USB, the SHARC path,
+  // zero-DSP input). Every other changed file keeps the full basic device check: one that a task reads, one that an area or the ownership rules govern
+  // (runtime areas, ports, patch sets: chosen by rules, not by task inputs), and one that is owned by a project; only a file no rule reads rides along.
+  const harnessFiles = selection.harnessFiles ?? [];
+  const ruled = new Set([...(selection.areaGoverned ?? []), ...(selection.mapped ?? []).map((m) => m.file)]);
+  const harnessOnly =
+    harnessFiles.length > 0 &&
+    selection.changed.every((f) => harnessFiles.includes(f) || (!selection.inputs.has(f) && !ruled.has(f)));
+  const checkSet = harnessOnly ? HARNESS_DEVICE_CHECK : DEVICE_CHECK_BASIC;
   // The basic device check runs the device runs `affected` reaches, when it reaches one.
-  const reached = reachedBasicDeviceRuns(projects, affected);
+  const reached = reachedBasicDeviceRuns(projects, affected, checkSet);
   // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the basic device check.
   const hubBasic = (selection.hubs ?? []).length > 0;
   // An edit of device patch sets alone (every other changed file is named by no reason of a task Nx reaches) selects the basic device check device runs by the
@@ -407,18 +427,31 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
   const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
-  const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? [DEVICE_CHECK_BASIC] : [];
+  const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? [checkSet] : [];
   // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
   const basicWhy = hubBasic
-    ? selection.hubs.map((h) => ({ rule: 'basic-check', file: h.file, detail: 'hub' }))
-    : [{ rule: 'basic-check', detail: bySets ? 'patch sets' : 'affected' }];
+    ? selection.hubs.map((h) => ({ rule: 'basic-check', file: h.file, detail: harnessOnly ? 'hub, harness' : 'hub' }))
+    : [{ rule: 'basic-check', detail: bySets ? 'patch sets' : harnessOnly ? 'affected, harness' : 'affected' }];
   // A changed device file runs every device run `affected` selects of that device; the conformance tasks are those of ownedConformance.
   // A changed device file runs every device run `affected` selects of that device; an edit of patch sets alone runs the device runs whose record declares one.
   const deviceRunsOf = [
     ...(deviceFiles.length ? deviceRunsOfDevices(deviceRuns(affected), deviceFiles) : []),
     ...deviceRunsOfSets(deviceRuns(affected), selection.deviceSets ?? {}, projects),
   ].filter((id, i, all) => all.indexOf(id) === i);
-  const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
+  // The breaking-path cells run on the primary device only (breakingConformance); a cell the change owns runs on every device.
+  const owned = base ? ownedConformance(affected, projects, selection.changed) : [];
+  const conformance = base
+    ? [
+        ...new Set([
+          ...owned,
+          ...(selection.abiBreaking && selection.policy
+            ? breakingConformance(conformanceTasks(affected), owned, selection.policy)
+            : selection.abiBreaking
+              ? conformanceTasks(affected)
+              : []),
+        ]),
+      ]
+    : [];
   const idPair = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
   const chosen = [
     ...selectionPairs(tests, projects, [...fixed, ...basicCheck]),
@@ -478,7 +511,10 @@ export const baseSelection = (
   const changed = selectable.filter((f) => !unchangedFeeds.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
-  const area = areaSelection(projects, changed);
+  // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.
+  const [abiBase] = defaultGit(root, 'merge-base', base, head ?? 'HEAD');
+  const abi = lazyAbi(root, abiBase ?? base, head);
+  const area = areaSelection(projects, changed, undefined, abi);
   if (area.unclassified.length) {
     console.error(
       `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
@@ -507,6 +543,10 @@ export const baseSelection = (
     deviceOf: ctx.deviceOf,
     deviceSets: ctx.deviceSets,
     projectJsonOf,
+    serviceClass: (name) => {
+      const got = abi();
+      return got.error ? undefined : got.services[name];
+    },
   });
   // A changed port binding also selects the area of the platform module that declares it.
   const declaring = portAreaSelection(projects, owned.mapped);
@@ -529,7 +569,11 @@ export const baseSelection = (
     ...owned,
     tests: mergeTests([...narrow([...area.tests, ...declaring.tests, ...owned.tests]), ...named.tests]),
     unknown: named.unknown,
-    areaNotes: [...area.notes, ...declaring.notes],
+    areaNotes: [...area.notes, ...declaring.notes, ...owned.serviceNotes],
+    // A breaking class also runs the conformance cells Nx reaches (selectedPairs).
+    abiBreaking: area.breaking || owned.breaking,
+    areaGoverned: [...area.governed],
+    policy,
     deviceFiles: owned.devices,
     changed,
     dropped,
@@ -685,7 +729,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (base)
     console.log(
       basicCheck.length
-        ? `  ${DEVICE_CHECK_BASIC.project}: ${DEVICE_CHECK_BASIC.target} (${picked.basicDeviceRuns.length} device runs)`
+        ? `  ${DEVICE_CHECK_BASIC.project}: ${basicCheck[0].target} (${picked.basicDeviceRuns.length} device runs)`
         : `  ${DEVICE_CHECK_BASIC.project}: not selected (no device input changed)`,
     );
   const skipped = base

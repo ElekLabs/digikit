@@ -6,8 +6,8 @@
 //    file counts only when it holds device facts, like the imports below);
 //  - each file in the relative-import closure of the test file is an input, except the driver packages that only the full key holds
 //    (`withoutDriver` in tools/nx/device-test-keys.mjs; the files that hold device facts stay).
-// Every `dependentTasksOutputFiles` pattern in the inputs of a device-test target (a device run, the no-op parent, a conformance cell) matches an output
-// a task of its dependency closure declares: Nx hashes nothing for a pattern that matches no output, so a mistyped glob leaves the key silently without the bytes.
+// Every `dependentTasksOutputFiles` pattern in the inputs of a device-test target (a device run, the no-op parent, a conformance cell) matches a file output
+// a task of its dependency closure declares (tools/nx/output-patterns.mjs): Nx hashes nothing for a pattern that matches no output, so a mistyped glob leaves the key silently without the bytes.
 // It also checks that the devices a runtimeAcceptance record declares are the ones the test source pins, and that the test-source exclusions of nx.json and of the `moduleUnderTestFiles` input of a module are the ones the rule derives.
 // The closure here is read with a plain regular expression, not with `tools/nx/ts-imports.mjs` that builds the key, so a fault of that
 // reader shows. Run it through its Nx task (`pnpm nx:pilot run workspace:device-keys`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readTaskGraph } from './project-graph.mjs';
+import { outputPatternProblems } from './output-patterns.mjs';
 import { moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
@@ -60,74 +61,7 @@ const covers = (inputs, project, rel) => {
 const problems = [];
 let checked = 0;
 
-// The tasks `project:target` reaches through `dependsOn`, itself excluded (a project name may hold `:` only before the target, so the last `:` splits).
-const projectNames = Object.keys(nodes);
-const dependencyTasks = (name, target) => {
-  const seen = new Set();
-  const visit = (project, tgt) => {
-    const entries = nodes[project]?.data.targets?.[tgt]?.dependsOn ?? [];
-    for (const entry of entries) {
-      const spec = typeof entry === 'string' ? { target: entry } : entry;
-      let [dep, depTarget] = [undefined, spec.target];
-      if (depTarget.startsWith('^')) [depTarget, dep] = [depTarget.slice(1), 'dependencies'];
-      else if (depTarget.includes(':')) {
-        const at = depTarget.lastIndexOf(':');
-        [dep, depTarget] = [[depTarget.slice(0, at)], depTarget.slice(at + 1)];
-      }
-      const projects = spec.projects ?? (spec.dependencies ? 'dependencies' : (dep ?? 'self'));
-      const named = (Array.isArray(projects) ? projects : [projects]).flatMap((p) =>
-        p === 'self'
-          ? [project]
-          : p === 'dependencies'
-            ? (dependencies[project] ?? []).map((d) => d.target)
-            : p.startsWith('tag:')
-              ? projectNames.filter((n) => nodes[n].data.tags?.includes(p.slice(4)))
-              : p.includes('*')
-                ? projectNames.filter((n) => matchesGlob(n, p))
-                : [p],
-      );
-      for (const next of named) {
-        const id = `${next}:${depTarget}`;
-        if (seen.has(id) || !nodes[next]?.data.targets?.[depTarget]) continue;
-        seen.add(id);
-        visit(next, depTarget);
-      }
-    }
-  };
-  visit(name, target);
-  return [...seen].map((id) => {
-    const at = id.lastIndexOf(':');
-    return nodes[id.slice(0, at)].data.targets[id.slice(at + 1)].outputs ?? [];
-  });
-};
-// Two path globs that can name one file: segment by segment, `**` takes any rest, an output that is a directory holds everything below it.
-const overlap = (a, b) => {
-  const [x, y] = [a.split('/'), b.split('/')];
-  const go = (i, j) => {
-    if (x[i] === '**' || y[j] === '**') return true;
-    if (j === y.length) return true;
-    if (i === x.length) return false;
-    return (matchesGlob(x[i], y[j]) || matchesGlob(y[j], x[i])) && go(i + 1, j + 1);
-  };
-  return go(0, 0);
-};
-const outputGlobs = (outputs, project) =>
-  outputs.map((o) =>
-    o.replace(WS, '').replace('{projectRoot}', project.data.root).replace('{projectName}', project.name),
-  );
-for (const [name, node] of Object.entries(nodes)) {
-  for (const [target, config] of Object.entries(node.data.targets ?? {})) {
-    if (!/^test-(device|conformance)/.test(target) || config.executor === 'nx:noop') continue;
-    const patterns = (config.inputs ?? [])
-      .map((i) => i?.dependentTasksOutputFiles)
-      .filter((p) => typeof p === 'string');
-    if (!patterns.length) continue;
-    const declared = dependencyTasks(name, target).flatMap((outputs) => outputGlobs(outputs, node));
-    for (const pattern of new Set(patterns))
-      if (!declared.some((o) => overlap(pattern, o)))
-        problems.push(`${name}:${target}: no task it depends on declares an output that matches ${pattern}`);
-  }
-}
+for (const problem of outputPatternProblems(nodes, dependencies)) problems.push(problem);
 
 // The static `production` input of nx.json cannot import the test-source rule (config/test-source-patterns.json): its exclusions are the
 // derived list, nothing missing, nothing extra; the `moduleUnderTestFiles` input of a module (the files of a module under test of a device test) derives the same list for the files of the module under test.

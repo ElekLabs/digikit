@@ -321,6 +321,19 @@ Policy: a change runs the unit, assembly and host checks, the device tests of th
 
 The provenance of a committed built object (`source_sha256`, the hash of its sources, and `toolchain.cflags`) is its sidecar `x.dko.prov.json` next to `x.dko.json`, never part of the object, so the object's bytes change when its content does. A changed sidecar selects no area and no owner (the gate prints `<file>: provenance only, selects none`), is no input of any key (`*.dko.prov.json` is in `NOT_BUILD_NAMES`, `nx.json` `production` and `tools/devtools/emud_key.py`), and the edited source file still selects its own area.
 
+#### The runtime-abi class
+
+The gate reads the class of the change from `packages/runtime-abi` (`checkAbi`, the one classifier; `tools/nx/abi-class.mjs` hands it the merge base and the head, or the working tree when iterating) once per run, and only when a rule asks. It narrows the `services` and `dsp` areas and a service's own edit; the rest of the runtime (`live-reload`, `store`, boot and the other areas) keeps today's selection, until the runtime's contract tests cover module calls and boot effects.
+
+| Class | Area `services` / `dsp` (runtime source) | An edit of `services/<name>/` |
+| --- | --- | --- |
+| none, additive | the area's `tests` (the runtime's own tests and the contract suites) | the records of that service's own projects (its tests and contract suite) |
+| breaking | `tests` and `dependents` (the behaviour tests of the services and modules), plus every conformance cell Nx reaches, on the primary device | its own projects and every project that names it, plus the conformance cells |
+| the service ABI table (`gen_svc_abi.rs`, listed in the area's `contractOnly`) | the `tests` path whatever the class: `runtime-abi` does not read the table, so "breaking" never fires for it | n/a |
+| the classifier fails or the service is unknown | `tests` and `dependents` (fail closed), with the reason printed | its own projects and every project that names it |
+
+The gate prints one line per area (`area services: runtime additive: its tests only, its dependents are left to the full tier`) and per service (`service fx none: its own tests only`). The dependents a narrowed gate leaves out run in the full tier on main, whose keys changed and are not cached. A runtime change outside the contract (timing, memory layout) that keeps the class passes the gate this way; the full tier is its backstop.
+
 #### Object-gated selection
 
 A changed file that feeds only committed objects selects its area or owner only when one of those objects differs from the base beyond provenance. The gate prints `<file>: feeds only committed objects, unchanged (N): selects none` and drops the file from the selection. "Feeds" is read from `nx affected --explain` (`tools/nx/explain.mjs`), not from a list: the file is a changed input of a task whose declared `outputs` are committed objects (`build/*.dko.json`) and of no task that declares other outputs (a module `pack`, a daemon, a CLI, an export, a bundle: the uncommitted artifacts). A file that also feeds one of those keeps the ordinary rule, because no committed object shows what the artifact became. A file no reached task lists (a deleted file) and a file that feeds no object keep the ordinary rule too. The same facts cut the walk of the explain file itself: Nx reaches almost every device run through the module packs, the CLI and the committed objects, so a reach through an object counts only when the object differs from the base, a reach through another producer (a pack, a CLI, a daemon) only when that producer has a live reason of its own, a project.json edit only when it is more than metadata (for a build: more than test records), and a deleted project.json never. The selected tests are those Nx reaches this way; a diff of the gate's own selection files or of documentation reaches none, so it selects no device test and no basic device check (named projects still run). A formatting-only edit of a runtime source therefore selects none only when its objects are unchanged and no pack, daemon or CLI reads it; the graph, not the diff, decides the second part.
@@ -329,7 +342,16 @@ Soundness: the rule trusts that a committed object is current. `objects-check` (
 
 #### Hub files
 
-A changed `.ts` file that more than `FAN_OUT_LIMIT` (25, `fanOutLimit` in `config/gate.json`) device test files import, through the import closure of `tools/nx/ts-imports.mjs`, is a hub (a `packages/devices`, `packages/dk-session` or `packages/test-support` source, a widely shared harness helper). A hub does not select its importers: it selects the basic device check `gate-device-check-basic` (also when `affected` selects no device run) and the device tests whose project names the file's owning project in `implicitDependencies`. A file imported by 25 or fewer keeps the importers rule. The gate prints one line per hub: `hub FILE: imported by N device test files (limit 25), a hub: selects the basic device check and the K device test files of the projects naming PROJECT`. The hub rule replaces the old selection lists `DRIVER_ROOTS` and `DRIVER_SUBJECT_FILES`, which still shape the cache keys. The host tests of the driver package prove the change itself. Example: a one-line edit in `packages/dk-session/src/gen_proto.ts` selected 103 device test files before and selects the basic device check plus 2 tests now.
+A changed `.ts` file that more than `FAN_OUT_LIMIT` (25, `fanOutLimit` in `config/gate.json`) device test files import, through the import closure of `tools/nx/ts-imports.mjs`, is a hub (a `packages/devices`, `packages/dk-session` or `packages/test-support` source, a widely shared harness helper). A hub does not select its importers: it selects the basic device check `gate-device-check-basic` (the reduced `harness-device-check` set when the change is confined to harness files, "Harness edits") (also when `affected` selects no device run) and the device tests whose project names the file's owning project in `implicitDependencies`. A file imported by 25 or fewer keeps the importers rule. The gate prints one line per hub: `hub FILE: imported by N device test files (limit 25), a hub: selects the basic device check and the K device test files of the projects naming PROJECT`. The hub rule replaces the old selection lists `DRIVER_ROOTS` and `DRIVER_SUBJECT_FILES`, which still shape the cache keys. The host tests of the driver package prove the change itself. Example: a one-line edit in `packages/dk-session/src/gen_proto.ts` selected 103 device test files before and selects the basic device check plus 2 tests now.
+
+#### Harness edits
+
+The harness is the session, the daemon client and the supervisor, the watchdog and the verbs the contract covers: the files in `harnessFiles` of `config/gate.json` (the card builder, the rig artifacts, patchkit and SDK helpers are not: they change what a device test loads). A change whose every changed file is a harness file is proved by two things, not by the full basic device check:
+
+- **The host contract** (`packages/test-support/tests/harness-contract.test.ts`, level `test`): every verb a device test calls, driven against `FakeDaemon` (`src/fakes/fake-daemon.ts`), a daemon that speaks the control protocol over a unix socket and carries a `FakeDevice` behind the emulator USB. It runs the real `Session`, `Ui`, `RuntimeEvents`, `pollEmulated`, `startNoProgressWatchdog` and `spawnDaemon` in about two seconds, with no firmware: restart; the boot-log wait and an event that never comes (fails in emulated time); panel taps, turns and each `until` kind; the press chord; guest word reads and polls; the module list and capacity pools through the USB; the live load, unload and reload jobs (the fake device answers LOAD, UNLOAD, RELOAD and RELOAD_STATE as the runtime does); a guest fault and a CPU fault; the watchdog trip; the supervised quit. Nx `affected` selects it through its own inputs (test-support and its dependencies), so the gate has no rule for it.
+- **The reduced basic device check** `gate-device-check-basic:harness-device-check` (4 device runs, the primary device): `boot-restart`, `transfer-live`, `machine-pcm` and the zero-DSP digikit menu. They cover what a fake cannot: the emulator launch, the card build and write safety, the USB upload, the SHARC and PCM path, and the panel input into a real screen.
+
+`selectedPairs` (`tools/nx/test-subset.mjs`) picks `harness` instead of `device` when `selection.harnessFiles` (`device-owners.mjs`, the changed files in `harnessFiles`) is not empty and every other changed file is read by no task, governed by no runtime area and mapped to no project or port rule. Any other changed file (a runtime file, a device test, a port, a patch set, a card-builder file) keeps the full basic device check and today's rules. A hub in the harness set still selects the namers of its project.
 
 ### Named device subset
 
@@ -831,7 +853,7 @@ drive `affected`), and `tools/nx/coupled-inputs.mjs`. That digest covers the fir
 `tools/emulator/coupled.py` boots from (`[acceptance] ready_dir` of the device files, and the `DIGI_EMU_SYX*`,
 `DIGI_COUPLED_SYX`, `DIGI_EMU_READY_DIR*` and `DIGI_EMU_DSP_*` overrides by file content). These are not the
 patchkit ready dirs of `device-inputs.mjs`. Env in the key: `DIGI_FX_SWEEP`, `DIGI_FX_NO_AOT_SUBSET`, `DIGI_EMU_FAST`,
-`DIGI_NO_PROGRESS_MS`, `DIGI_DT2_CARD` (its file content too), `DIGI_COUPLED_FEATURES`, `SHARC_AOT`, the `SHARC_FAST_*`
+`DIGI_NO_PROGRESS_POLLS`, `DIGI_DT2_CARD` (its file content too), `DIGI_COUPLED_FEATURES`, `SHARC_AOT`, the `SHARC_FAST_*`
 switches, `SHARC_BLOCKTRANS` and `UPDATE_GOLDENS`. The render cache (`out/cache/renders`) is keyed by content and is safe
 to share. The tier targets write reports under `out/runs/fx-tier/<step>`; nothing reads them back. Not covered:
 `SHARC_GEN_DIR` itself (the generated core enters through the store key of the core library in the identity file) and
@@ -890,16 +912,33 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   `DIGIKIT_PART_JOBS` stays. One coupled emulator process keeps 2 cores busy.
 - A no-progress watchdog (`packages/test-support/src/emulator/watchdog.ts`) is on by default. It starts with the daemon (`Session.start`
   option `onSession`), so it covers `firmware.load`, and it reads `status` over a second connection (`Session.watchStatus`):
-  the status call answers while a load runs. It closes a daemon when none of the DSP frames, main loop hits, audio frames,
-  `cf.icount`, `boot.icount` (the instruction count of a boot inside `firmware.load`) and the epoch changes for 120 s of wall time
-  (`DIGI_NO_PROGRESS_MS`, in ms; 0 turns it off), so the test fails at once. A cold boot, a card-rig load and a
+  the status call answers while a load runs. It is the one owner of "the emulator stopped": it counts stalled polls, not seconds. A poll is
+  stalled only when it was answered and none of the DSP frames, main loop hits, audio frames, `cf.icount`, `boot.icount` (the instruction
+  count of a boot inside `firmware.load`) and the epoch moved; a slow reply that arrives, or a failed one, counts for nothing, so a
+  loaded host never trips it. After 24 stalled polls (`DIGI_NO_PROGRESS_POLLS`; 0 turns it off) it closes the session and every pending
+  call rejects with one error naming the stalled counters and the last pc. Three more cases close it at once or sooner: the control socket
+  closed or failed (at the next poll); no reply to 36 polls in a row (1.5 times the stalled limit: a deadlocked or SIGSTOPped daemon; one late
+  reply resets it); and a paused emulator with no job while a wait that needs the guest to run is pending (an emulated-clock or firmware-event
+  wait, declared by the clock through `Session.awaitingGuest`), counted like a stalled poll, the error saying `waiting on a paused emulator: <wait>`.
+  A memory read on a paused guest declares nothing. A livelock (counters move, the awaited event never comes) is left to the per-test backstop.
+  `DIGI_NO_PROGRESS_MS` is gone and fails the watchdog start when set. Call sites await emulator operations with no timeout argument. A cold boot, a card-rig load and a
   multi-boot chain move the instruction counts; the counts are not monotonic (a soft reset or a snapshot restore lowers them),
   so a change in either direction is progress. A paused daemon without a job or a boot is idle and not counted. Host work (building a card)
-  moves no counter and is not covered: a daemon is not asked to progress then, and only the Vitest limit applies.
+  moves no counter and is not covered: a daemon is not asked to progress then, and only the per-test backstop applies.
+- Host processes (the daemon, Chromium, Vite, dk:dev's helpers) are started, awaited and stopped by one supervisor
+  (`packages/control-client/src/supervisor.ts`): a wait ends on the event (exit, ready line, socket, pid gone), there is one generous
+  backstop per wait kind (`exit`, `ready`, `held`) defined there, and a stop is SIGTERM (or the polite quit RPC), then SIGKILL after a
+  grace. A wait on a process ends the moment it exits, so `ready` covers only a live, silent process; it also bounds the work before the
+  daemon has a socket (environment and image preparation, `supervisor.step`). A backstop error names what hung. The desktop preview's `stop()` and the daemon launcher go through it.
+- One per-test backstop (30 min test, about 32 min hook) in `tests/regression/vitest.config.ts` guards the device and rig projects against a
+  livelock; no project sets a tighter `testTimeout`. Host unit projects keep Vitest's defaults.
 - Fixed waits are ratcheted by `node tools/nx/fixed-waits.mjs` (the `workspace:fixed-waits` gate command, a dependency of `lint`). It scans every
   `*.device.test.ts`, the helpers they import by a relative path (a path with a `tests/` segment) and `tests/regression/runtime/*.ts`.
-  A wall-time wait (`setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `timers/promises`) fails outright; a host-side hang guard says so
-  with `// wall-time: <why>` on its line or the line above, or (a shared helper left unedited) an `allowWallTime` entry `{ file, match, why }` in the baseline. Fixed settles of emulated time are counted per file against
+  It also scans `packages/control-client/src`, `packages/test-support/src/session*.ts` and the dk:dev process helpers. A timer or deadline
+  (`setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `AbortSignal.timeout`, `timers/promises`) fails outright in any scanned file
+  except the two owners of wall time, `packages/test-support/src/emulator/watchdog.ts` (emulator liveness) and
+  `packages/control-client/src/supervisor.ts` (host processes, and `quiet(ms)` for pacing between polls); there is no comment or baseline
+  escape. A test or helper that needs a limit asks the owner. Fixed settles of emulated time are counted per file against
   `tools/nx/fixed-waits.baseline.json`: `waitClock(`, `advanceLong(`, `.settle(N)` and `{ ms: N, why }` (`ui.wait`, `until`). Bounded
   waits (`until: { view | event | state | drained }`, `events.until(..., { withinMs })`) are not counted. A rise fails with the file and line
   and points to `until: { view: 'changed' }` or a runtime event (`packages/dk-session/src/runtime-events.ts`). A fall also fails until the
@@ -952,10 +991,10 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   watchdog catches a stopped emulator; a wait on firmware state uses emulated time (`pollUntil`, `pollEmulated` (thin callers of `poll` in
   `packages/dk-session/src/waits.ts`; clock and probe in `emu-clock.ts`; the harness constructor `emulatedOptions`/`emulatorDk` in
   `packages/test-support/src/rig/waits.ts`), `rt.ui` waits, `events.until(kind, match, { withinMs })` of `rt.listen()`). A stock MidiRpc request (`DkSession.rpc`, so `RpcFiles`) of a harness session waits `timeoutMs` of emulated time: the harness gives `DkSession` an `emulatedClock` and an `emulatedProbe` (`emulatedOptions`); `dk.waitForBoot()` and `dk.waitForRestart()` run on that clock and every LOG and INFO request of the wait is one 2 s emulated probe, and wall time only guards a dead link. `expectPollEmulated(session, read, assertion, { emulatedMs })` replaces `expect.poll(read, { timeout })` in device tests: a wall `timeout` there is cut by a loaded host. Wall limits that remain are readiness deadlines (`expectRemoteEnabled`, the runtime-menu rows) and polls of host processes. Vitest's `testTimeout` (30 min) and
-  `hookTimeout` (about 32 min, above a cold boot at host load 30, which took 629 s) of the `runtime`, `proofs` and `conformance` projects are outer safety nets, not hang detectors: the setup hooks of the rigs are bounded by the no-progress watchdog (a stalled step fails within `DIGI_NO_PROGRESS_MS`, 120 s, naming the step: `inStep` in `emulator/watchdog.ts`), and hangs are caught by the progress guard and the emulated-time waits above. `runtimeTests` takes no `timeout` option, so a test cannot set a shorter wall budget that host load then cuts. The emulator-slot wait happens in `emu-slot.mjs` before Vitest starts and never counts against them.
+  `hookTimeout` (about 32 min, above a cold boot at host load 30, which took 629 s) of every device project (`runtime`, `proofs`, `conformance`, `stock`, `fx-*`) are outer safety nets, not hang detectors: the setup hooks of the rigs are bounded by the no-progress watchdog (a stalled step fails after `DIGI_NO_PROGRESS_POLLS` stalled polls, naming the step: `inStep` in `emulator/watchdog.ts`), and hangs are caught by the progress guard and the emulated-time waits above. `runtimeTests` takes no `timeout` option, so a test cannot set a shorter wall budget that host load then cuts. The emulator-slot wait happens in `emu-slot.mjs` before Vitest starts and never counts against them.
   Hang guards that never fail a healthy slow run: a clock that stands still for 60 s fails a wait (a clock guard per wait, `stuckGuard`). Only the test-support wrappers `pollUntil` and `waitClock` read `DIGI_CLOCK_STUCK_MS` for that limit; dk-session's own `poll`, `waitClock`, `waitForBoot` and `waitForRestart` use `hangMs` (default 60 s) and ignore the variable
-  (a paused daemon, a halted DSP); the phases before the daemon has a socket (environment preparation, the startup load of a
-  non-reused session) nothing can be asked, so each has a 300 s guard (`PRE_SOCKET_HANG_MS`); `waitReset` stops after 200 steps
+  (a paused daemon, a halted DSP); the phase before the daemon has a socket nothing can be asked: the supervisor's socket wait (its `ready` backstop) is its only judge,
+  and the watchdog covers the load behind the socket; `waitReset` stops after 200 steps
   of 400k instructions. Host processes (builders, tools) keep their own `timeout`: the emulator watchdog cannot see them.
 - `pnpm nx:pilot run digi-control:daemons` builds the daemons and writes `dist/daemons.json`; helpers
   read it when `DIGI_EMUD_*` is unset. The builds use the daemon store (`<git common dir>/emud-cache`,

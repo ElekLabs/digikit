@@ -9,6 +9,8 @@ import { portEntryUsers } from '../port-entries.mjs';
 import { checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import {
   changedFiles,
+  DEVICE_CHECK_BASIC,
+  HARNESS_DEVICE_CHECK,
   excludingDependencies,
   FAN_OUT_LIMIT,
   invocations,
@@ -648,6 +650,94 @@ describe('basic device check for an edit of device patch sets', () => {
   it('lets Nx decide when a lockfile or a project.json changed with it', () => {
     expect(decide({ [deviceRun]: [{ kind: 'moved-ecosystem', file: 'pnpm-lock.yaml' }] })).toBe(1);
     expect(decide({ [deviceRun]: [{ kind: 'project-configuration', file: 'tests/t/project.json' }] })).toBe(1);
+  });
+});
+
+describe('basic device check for a change confined to the harness', () => {
+  const full = 'a:test-device--x--d1';
+  const reduced = 'a:test-device--y--d1';
+  const projects = [
+    {
+      name: 'gate-device-check-basic',
+      targets: ['device', 'harness-device-check'],
+      targetDeps: {
+        device: [
+          { projects: ['a'], target: 'test-device--x--d1' },
+          { projects: ['a'], target: 'test-device--y--d1' },
+        ],
+        'harness-device-check': [{ projects: ['a'], target: 'test-device--y--d1' }],
+      },
+    },
+  ];
+  // `read`: the changed files some task has as an input (a document is read by none)
+  const choose = ({ changed, harnessFiles, read = changed, mapped = [], areaGoverned = [] }) => {
+    const reasons = new Map([
+      [full, read.map((file) => ({ kind: 'input-file', file }))],
+      [reduced, []],
+    ]);
+    return selectedPairs(
+      projects,
+      {
+        tests: [],
+        deviceFiles: [],
+        reached: new Set([full, reduced]),
+        changed,
+        inputs: reasonFiles(reasons),
+        hubs: [{ file: changed[0] }],
+        harnessFiles,
+        mapped,
+        areaGoverned,
+      },
+      { base: 'origin/main', gate: true },
+    );
+  };
+
+  it('runs the reduced basic device check when every changed input is a harness file', () => {
+    const got = choose({ changed: ['h/a.ts', 'h/b.ts'], harnessFiles: ['h/a.ts', 'h/b.ts'] });
+    expect(got.basicCheck).toEqual([HARNESS_DEVICE_CHECK]);
+    expect(got.basicDeviceRuns).toEqual([reduced]);
+  });
+
+  it('keeps the full basic device check when one changed input is no harness file, and when no harness file changed', () => {
+    expect(choose({ changed: ['h/a.ts', 'r/x.rs'], harnessFiles: ['h/a.ts'] }).basicCheck).toEqual([
+      DEVICE_CHECK_BASIC,
+    ]);
+    expect(choose({ changed: ['h/a.ts'], harnessFiles: [] }).basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+  });
+
+  it('keeps the full basic device check when a rule-governed file rides with a harness file, though no task reads it', () => {
+    const changed = ['h/a.ts', 'ports/fw/x.toml'];
+    const ported = choose({
+      changed,
+      harnessFiles: ['h/a.ts'],
+      read: ['h/a.ts'],
+      mapped: [{ file: changed[1], project: 'p' }],
+    });
+    expect(ported.basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+    const area = choose({ changed, harnessFiles: ['h/a.ts'], read: ['h/a.ts'], areaGoverned: [changed[1]] });
+    expect(area.basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+  });
+
+  it('lets a changed file that no task reads (a document) ride with the harness files', () => {
+    const got = choose({ changed: ['h/a.ts', 'docs/x.md'], harnessFiles: ['h/a.ts'], read: ['h/a.ts'] });
+    expect(got.basicCheck).toEqual([HARNESS_DEVICE_CHECK]);
+  });
+});
+
+describe('harness files', () => {
+  const projects = [
+    { name: '@digi/test-support', root: 'packages/test-support', modulesUnderTest: [], targets: [], metadata: {} },
+    { name: 'other', root: 'packages/other', modulesUnderTest: [], targets: [], metadata: {} },
+  ];
+  it('names the changed files of the harness set (config/gate.json): the session, not the card builder', () => {
+    const got = ownershipSelection(projects, {
+      changed: [
+        'packages/test-support/src/session.ts',
+        'packages/test-support/src/card/system-package.ts',
+        'packages/other/src/b.ts',
+      ],
+    });
+    expect(got.harnessFiles).toEqual(['packages/test-support/src/session.ts']);
   });
 });
 

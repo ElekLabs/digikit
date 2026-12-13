@@ -103,6 +103,10 @@ export const PROJECT_TARGET_LEVELS = {
     level: 'e2e',
     note: 'fixed cross-service basic device check (gate-device-check-basic)',
   },
+  'gate-device-check-basic:harness-device-check': {
+    level: 'e2e',
+    note: 'reduced basic device check of a harness edit: 4 device runs of the primary device',
+  },
   'gate-fast-roots:fixtures': { level: 'unknown', reason: 'prepares the fast-roots fixtures, not a test' },
 };
 

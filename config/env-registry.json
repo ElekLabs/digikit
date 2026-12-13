@@ -429,9 +429,9 @@
    "owner": "ts:tools/nx",
    "purpose": "Run directory the Nx launcher sets (out/runs/nx/<stamp>-<pid>); the per-test reporter writes tests-<pid>.jsonl there, else out/test-events/<pid>.jsonl."
   },
-  "DIGI_NO_PROGRESS_MS": {
+  "DIGI_NO_PROGRESS_POLLS": {
    "owner": "ts:tools/nx",
-   "purpose": "Wall-time limit in ms of the no-progress watchdog in device tests (default 120000; 0 turns it off)."
+   "purpose": "Stalled status polls (answered, no counter moved) the no-progress watchdog of a device-test session allows (default 24; 0 turns it off)."
   },
   "DIGI_PHASE_LOG": {
    "owner": "ts:packages/test-support",

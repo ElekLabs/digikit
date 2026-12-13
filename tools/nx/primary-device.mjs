@@ -51,3 +51,9 @@ export const narrowToPrimary = (tests, { primary, extra = [], allDevices = false
     return left.length ? { ...t, targets: t.targets, rotated: left } : { ...t, targets: kept };
   });
 };
+
+/** The conformance cells a breaking runtime-abi class adds (`project:test-conformance` ids), run on the primary device only: each becomes
+ * its `test-conformance--<primary>` cell. Unchanged (both devices): a cell the change owns (`owned`), a change that touches the
+ * device-specific input of another device (`extra`, rule b) and `allDevices`. */
+export const breakingConformance = (ids, owned, { primary, extra = [], allDevices = false }) =>
+  allDevices || extra.length ? ids : ids.map((id) => (owned.includes(id) ? id : `${id}--${primary}`));

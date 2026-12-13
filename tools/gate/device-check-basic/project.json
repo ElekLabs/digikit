@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-device-check-basic",
-  "description": "Fixed basic device check on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST device run) (docs/TESTING.md \"basic device check\"): boot-restart, reload (holds the missing-machine checks and the former live checks), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code.",
+  "description": "Fixed basic device check on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST device run) (docs/TESTING.md \"basic device check\"): boot-restart, reload (holds the missing-machine checks and the former live checks), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code. The `harness-device-check` target is the reduced basic device check of a harness edit: boot-restart, transfer-live, machine-pcm and the digikit-menu zero menu test on the primary device (docs/TESTING.md \"Harness edits\").",
   "targets": {
     "device": {
       "executor": "nx:noop",
@@ -108,6 +108,36 @@
             "core/runtime-storage-tests"
           ],
           "target": "test-device--card-guard--st"
+        }
+      ]
+    },
+    "harness-device-check": {
+      "executor": "nx:noop",
+      "cache": false,
+      "dependsOn": [
+        {
+          "projects": [
+            "core/runtime-boot-tests"
+          ],
+          "target": "test-device--boot-restart--dn2"
+        },
+        {
+          "projects": [
+            "core/runtime-transfer-tests"
+          ],
+          "target": "test-device--transfer-live--dn2"
+        },
+        {
+          "projects": [
+            "core/services/machines-voice-tests"
+          ],
+          "target": "test-device--machine-pcm--dn2"
+        },
+        {
+          "projects": [
+            "core/digikit-menu-zero-tests"
+          ],
+          "target": "test-device--dn2"
         }
       ]
     }

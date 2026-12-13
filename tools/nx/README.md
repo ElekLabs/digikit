@@ -16,7 +16,7 @@ The command writes `out/e8/manifest-dt2.json` and `out/e8/manifest-dn2.json`. Ke
 node tools/nx/byte-manifest.mjs compare --baseline DIR --move-map moves.json
 ```
 
-Omit `--baseline DIR` to read `out/e8` in the current checkout. The move map is a JSON object from old to new repository-relative file or directory paths, for example `{"modules/core/runtime":"runtime/core"}`. The most specific source path wins. It applies to baseline keys for generated files, tracked objects and entries in the core object checksum list. It does not rewrite paths embedded in artifacts.
+Omit `--baseline DIR` to read `out/e8` in the current checkout. The move map is a JSON object from old to new repository-relative file or directory paths, for example `{"modules/core/runtime":"runtime/core"}`. The most specific source path wins. It applies to baseline keys for generated files and tracked objects. It does not rewrite paths embedded in artifacts.
 
 For E8, write the baseline at `54529ca54`, the parent of the rename-only commit `7fc7827b5`. Use the [E8 directory map](../../docs/plans/e8-moves.json) from the comparison checkout.
 

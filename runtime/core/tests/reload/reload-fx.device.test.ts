@@ -6,7 +6,7 @@ import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { REDRAW, SETTLE, pickSine, stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
-import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { frames } from '@digi/regression/runtime/dsp-state.ts';
 import { peakWithin } from '@digi/signal';
@@ -235,11 +235,11 @@ async function loadKitSlot(rt: TestRuntime, n: number): Promise<void> {
   await kitSlotOne(rt);
   for (let i = 1; i < n; i++) await rt.ui.tap('DOWN', { until: { ms: 80, why: REDRAW } });
   try {
-    await bounded(() => rt.session.client.inputButton(rt.session.key('YES'), true));
+    await rt.session.client.inputButton(rt.session.key('YES'), true);
     await rt.ui.wait({ ms: 60, why: SETTLE });
-    await bounded(() => rt.session.client.inputButton(rt.session.key('YES'), false));
+    await rt.session.client.inputButton(rt.session.key('YES'), false);
   } finally {
-    await bounded(() => rt.session.client.inputButton(rt.session.key('YES'), false));
+    await rt.session.client.inputButton(rt.session.key('YES'), false);
   }
   await rt.ui.wait({ ms: 600, why: 'the kit loader runs and the firmware redraws (the load counter is read after)' });
 }

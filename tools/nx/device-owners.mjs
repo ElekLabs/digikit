@@ -27,7 +27,7 @@
 // Conformance (`ownedConformance`): the modules whose own source changed. Nothing here forces a wide selection; the full tier
 // (`--all-affected`, `test:full`) stays for that.
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { driverSubjectsOf } from './driver-subjects.mjs';
 import { isNotBuildFile } from './not-build-inputs.mjs';
@@ -37,9 +37,16 @@ export const DEVICES = ['dt2', 'dn2', 'st'];
 
 // The most device test files one gate run selects before it asks for `--wide`; also the most device test files that may import a changed
 // TypeScript file before it is a hub (rule 5). `fanOutLimit` in config/gate.json, beside the primary device.
-export const FAN_OUT_LIMIT = JSON.parse(
+const GATE = JSON.parse(
   readFileSync(join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'), 'config/gate.json'), 'utf8'),
-).fanOutLimit;
+);
+export const FAN_OUT_LIMIT = GATE.fanOutLimit;
+
+// The files of the device harness (`harnessFiles` in config/gate.json, beside the hub limit): the session, the daemon client and the supervisor, the
+// watchdog and the verbs the host contract covers. A change confined to them is proved by the host contract of the harness and the reduced basic device check
+// (test-subset.mjs `selectedPairs`).
+const HARNESS_FILES = GATE.harnessFiles;
+export const isHarnessFile = (file) => HARNESS_FILES.some((g) => matchesGlob(file, g));
 
 export const stemOf = (file) =>
   file
@@ -132,6 +139,8 @@ export const projectJsonChange = (before, after) => {
 const FIXTURE_ROOT = 'tests/fixtures/modules/';
 const SERVICE_ROOT = 'services/';
 const isService = (project) => project?.root?.startsWith(SERVICE_ROOT) === true;
+// The service directory (`services/<name>`) a project root is in, or undefined.
+const serviceDirOf = (root) => (root?.startsWith(SERVICE_ROOT) ? root.split('/').slice(0, 2).join('/') : undefined);
 // Whether a record may load the service `service`: by `modules`, by the members of its patch sets, by a file or source of the record inside the
 // service, or by a target dependency of the project. A record whose load route cannot be told is kept: only a record that has a `modules` list,
 // no patch sets and no other route is dropped.
@@ -159,7 +168,18 @@ const moduleUnderTestNames = (project, rec, byName) =>
  * [{ file, why }], deviceSets: { <device>: [changed patch set names] }, quiet: [{ file, project }] (owned by a project no test names), metadataOnly: [{ file, project }], covered: Set }. */
 export const ownershipSelection = (
   projects,
-  { changed, closureOf, portUsers, portEntries, portDevices, portWide, deviceOf, deviceSets, projectJsonOf },
+  {
+    changed,
+    closureOf,
+    portUsers,
+    portEntries,
+    portDevices,
+    portWide,
+    deviceOf,
+    deviceSets,
+    projectJsonOf,
+    serviceClass,
+  },
 ) => {
   const byName = new Map(projects.map((p) => [p.name, p]));
   const touched = new Map(); // project name -> files
@@ -249,9 +269,12 @@ export const ownershipSelection = (
       hubFiles.add(file);
     }
   }
+  const harnessFiles = changed.filter(isHarnessFile);
   const tsChanged = tsAll.filter((f) => !hubFiles.has(f));
   const covered = new Set();
   const tests = [];
+  const serviceNotes = new Map(); // service dir -> the line the gate prints
+  let breaking = false;
   for (const project of projects) {
     const { name, root, targets } = project;
     for (const rec of project.metadata?.runtimeAcceptance ?? []) {
@@ -264,6 +287,22 @@ export const ownershipSelection = (
             // A service a port entry reaches selects the records that load it and name it as a module under test, not every record naming it.
             if (rule === 'ports' && p !== name && isService(byName.get(p)) && !mayLoad(project, rec, byName.get(p)))
               continue;
+            // A service's own edit selects the records of its own projects (its tests and contract suite) when its surface class is none or
+            // additive; the projects that name it join when the class is breaking or unknown (`serviceClass(name)`: the runtime-abi class).
+            const dir =
+              rule === 'owner' && p !== name && isService(byName.get(p)) ? serviceDirOf(byName.get(p).root) : undefined;
+            if (dir && !root.startsWith(`${dir}/`)) {
+              const cls = serviceClass?.(dir.slice(SERVICE_ROOT.length));
+              if (cls === 'none' || cls === 'additive') {
+                serviceNotes.set(dir, `service ${dir.slice(SERVICE_ROOT.length)} ${cls}: its own tests only`);
+                continue;
+              }
+              serviceNotes.set(
+                dir,
+                `service ${dir.slice(SERVICE_ROOT.length)} ${cls ?? 'class unknown'}: the tests that name it run too`,
+              );
+              if (cls === 'breaking') breaking = true;
+            }
             why.push({ rule, file, detail: p });
           }
       const edited = changedRecords.get(name);
@@ -333,6 +372,9 @@ export const ownershipSelection = (
     covered,
     hubs,
     hubNotes,
+    harnessFiles,
+    serviceNotes: [...serviceNotes.values()],
+    breaking,
   };
 };
 
