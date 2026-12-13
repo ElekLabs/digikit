@@ -165,6 +165,7 @@ impl StorePool {
         table: &PoolCell,
         overviews: &mut Overviews,
     ) {
+        table.with(core, |t| t.next_epoch());
         if self.job.is_some() {
             self.supersede(core, table);
             self.step(core, table, overviews);

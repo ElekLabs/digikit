@@ -442,6 +442,53 @@ fn stereo_goes_to_the_host_unfolded_and_the_entry_reports_what_the_host_keeps() 
 }
 
 #[test]
+fn a_step_hands_the_store_many_chunks_and_a_chunk_spans_sectors() {
+    let mut r = rig(224, 0);
+    add_file("a.nat", 1000, 1);
+    let h = r.open(5);
+    r.add(h, "a.nat");
+    // one tick opens the load, one reserves, the next writes every chunk of the file; sectors hold 256 mono frames, and a chunk does not stop at a sector end
+    r.run(3);
+    let sizes: Vec<usize> = calls()
+        .iter()
+        .filter_map(|c| match c {
+            Call::Write { pcm, .. } => Some(pcm.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sizes, [224, 224, 224, 224, 104]);
+    let all: Vec<i16> = calls()
+        .into_iter()
+        .flat_map(|c| match c {
+            Call::Write { pcm, .. } => pcm,
+            _ => Vec::new(),
+        })
+        .collect();
+    assert_eq!(all, (0..1000).map(value).collect::<Vec<_>>());
+    r.run(2);
+    assert_eq!(r.status(h, 0), READY);
+}
+
+#[test]
+fn a_request_made_in_a_later_pass_is_taken_before_the_ones_that_wait() {
+    let r = rig(224, 0);
+    add_file("a.nat", 10, 1);
+    let mut r = r;
+    let h = r.open(5);
+    // two entries asked for in one pass (a module restoring its pool) go in index order; one asked for after a tick (the user's pick) goes first
+    r.set(h, 2, "a.nat");
+    r.set(h, 1, "a.nat");
+    r.table.with(&r.core, |t| t.next_epoch());
+    r.set(h, 3, "a.nat");
+    let mut taken = Vec::new();
+    let mut path = [0u8; dkrt_sdk::sample_tracks::PATH];
+    while let Some((_, k, _, _)) = r.table.with(&r.core, |t| t.take_request(&mut path)) {
+        taken.push(k);
+    }
+    assert_eq!(taken, [3, 1, 2]);
+}
+
+#[test]
 fn a_call_that_answers_loading_is_repeated_with_the_same_arguments() {
     let mut r = rig(224, 0);
     add_file("a.nat", 100, 1);
@@ -499,7 +546,7 @@ fn replacing_an_entry_clears_it_and_publishes_the_new_sample_with_a_new_token() 
 #[test]
 fn a_newer_request_replaces_a_load_in_flight() {
     let mut r = rig(10, 0);
-    add_file("a.nat", 400, 1);
+    add_file("a.nat", 4000, 1);
     add_file("b.nat", 40, 1);
     let h = r.open(5);
     r.set(h, 0, "a.nat");
@@ -513,7 +560,7 @@ fn a_newer_request_replaces_a_load_in_flight() {
         .iter()
         .filter(|c| matches!(c, Call::Write { .. }))
         .count();
-    assert!(writes < 20, "the first file was not written to its end");
+    assert!(writes < 200, "the first file was not written to its end");
 }
 
 #[test]
