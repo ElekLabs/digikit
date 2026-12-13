@@ -1,5 +1,5 @@
 {
-  "_comment": "Product Rust files that still hold an inline test module body (mod tests { .. }). Tests live in <file>/tests.rs behind #[cfg(test)] mod tests; (tools/nx/test-source.mjs --check). A file leaves this list when its tests move; no file joins it. runtime/core and services have none.",
+  "_comment": "Product Rust files that still hold an inline test module body (mod tests { .. }). Tests live in <file>/tests.rs behind #[cfg(test)] mod tests; (tools/nx/test-source.mjs --check). A file leaves this list when its tests move; no file joins it. runtime/core/abi/src/{service,link,platform}.rs stay: they are boundary files hashed into SVC_ABI (patchkit::sdkgen::SVC_ABI_FILES), so moving their tests would change the service ABI. The rest of runtime/core and services have none.",
   "files": [
     "apps/desktop/src-tauri/src/desktop_runtime.rs",
     "apps/desktop/src-tauri/src/firmware.rs",
@@ -160,6 +160,9 @@
     "packages/patchkit/src/syspkg/install_plan.rs",
     "packages/patchkit/src/typed.rs",
     "packages/patchkit/src/uses.rs",
-    "packages/sharc-rig/src/lib.rs"
+    "packages/sharc-rig/src/lib.rs",
+    "runtime/core/abi/src/link.rs",
+    "runtime/core/abi/src/platform.rs",
+    "runtime/core/abi/src/service.rs"
   ]
 }

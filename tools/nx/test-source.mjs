@@ -141,8 +141,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes(
   const fresh = inline.filter((f) => !baseline.includes(f));
   const stale = baseline.filter((f) => !inline.includes(f));
   if (fresh.length > 0 || stale.length > 0) {
-    for (const f of fresh) console.error(`  ${f}: inline test module: move it to <file>/tests.rs behind #[cfg(test)] mod tests;`);
-    for (const f of stale) console.error(`  ${f}: no inline test module any more: remove it from config/inline-tests-baseline.json`);
+    for (const f of fresh)
+      console.error(`  ${f}: inline test module: move it to <file>/tests.rs behind #[cfg(test)] mod tests;`);
+    for (const f of stale)
+      console.error(`  ${f}: no inline test module any more: remove it from config/inline-tests-baseline.json`);
     console.error('test-source: inline test modules in product files (they change the object source hash)');
     process.exit(1);
   }
