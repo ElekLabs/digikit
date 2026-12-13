@@ -18,7 +18,15 @@ import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs'
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
-import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasonsOf } from './explain.mjs';
+import {
+  fileFeeds,
+  objectGateCandidates,
+  objectGated,
+  readExplain,
+  reachedTasks,
+  reasonFiles,
+  reasonsOf,
+} from './explain.mjs';
 import { lazyAbi } from './abi-class.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
@@ -501,8 +509,7 @@ export const baseSelection = (
   for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
   // A source file that feeds only committed objects, none of which differs from the base, selects none (explain.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
-  // A device test file always selects itself: the objects it feeds say nothing about the assertions it holds.
-  const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f) && !/\.device\.test\.ts$/.test(f));
+  const candidates = objectGateCandidates(selectable, isDocumentationFile);
   const gated = objectGated(candidates, fileFeeds(reasons, projects), new Set(selectable));
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
