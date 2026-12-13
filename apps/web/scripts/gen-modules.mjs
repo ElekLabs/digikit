@@ -3,7 +3,7 @@
 // words). This is the one implementation of the module bundle: the site, `apps/web/tests` and the wasm tests build it with `buildModuleData`.
 //
 // The objects of content modules (every module but category "core") are build output, not committed: `patchkit build` (the Rust CLI, run through cargo) makes them
-// first (it needs the m68k-elf toolchain; nothing is built when they are current) and they are read from the cache out/cache/dko/<id>/<src12>/ (`patchkit build MODDIR... --paths` names the files).
+// first (it needs the m68k-elf toolchain; nothing is built when they are current) and they are read from the cache out/cache/dko/v<N>/<id>/<src12>/ (`patchkit build MODDIR... --paths` names the files).
 // It also writes what the Transfer page ships (see shipModules): per device the prebuilt .dkm of each run-time content module
 // (public/modules/<dev>/<leaf>.dkm, the bytes of `patchkit pack` for the device), public/modules/index.json and the sources of the
 // modules (public/modules/src/<id>/: module.toml, README.md, src/**; nothing of build/ or out/).
