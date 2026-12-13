@@ -25,12 +25,9 @@ fn main() {
         if !text.lines().any(device_header::is_device_header) {
             continue;
         }
-        // Relative to the manifest dir, never absolute: an absolute path would make the crate's cache
-        // key differ per worktree.
-        let _ = writeln!(
-            out,
-            "    ({name:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../../devices/{name}\"))),"
-        );
+        // The text itself goes into the generated source: an include path, absolute or built from
+        // CARGO_MANIFEST_DIR, would make the crate's cache key differ per worktree.
+        let _ = writeln!(out, "    ({name:?}, {text:?}),");
     }
     out.push_str("];\n");
     let file = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("device_files.rs");

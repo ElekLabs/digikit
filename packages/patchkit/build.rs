@@ -22,13 +22,11 @@ fn main() {
     let mut s = String::from("pub const DEVICE_FILES: &[(&str, &str)] = &[\n");
     for n in &names {
         let p = dir.join(n);
-        // The generated source names the file relative to the manifest dir, never absolute: an absolute
-        // path would make the crate's cache key differ per worktree.
+        // The text itself goes into the generated source: an include path, absolute or built from
+        // CARGO_MANIFEST_DIR, would make the crate's cache key differ per worktree.
+        let text = std::fs::read_to_string(&p).unwrap_or_default();
         println!("cargo:rerun-if-changed={}", p.display());
-        let _ = writeln!(
-            s,
-            "    ({n:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../devices/{n}\"))),"
-        );
+        let _ = writeln!(s, "    ({n:?}, {text:?}),");
     }
     s.push_str("];\n");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("device_files.rs");
