@@ -66,6 +66,8 @@ uint32_t peer_audio_events_next(uint32_t listening, PeerLogEvent *out)
     uint32_t generation = w->generation;
     if (generation != drain.generation) {
         drain.generation = generation;
+        /* the peer's entry clears `enable` when it starts without the window's magic: ask again */
+        w->enable = 1;
         drain.step = 0;
         drain.head = 0;
         drain.lost = 0;
