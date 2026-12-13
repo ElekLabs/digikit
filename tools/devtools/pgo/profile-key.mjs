@@ -6,7 +6,7 @@
 //   rustc, triple, features, workload, flags_template
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { pythonJson, sha256Text } from './json-digest.mjs';
+import { pythonJson, sha256Text } from './python-json.mjs';
 
 export const FLAGS_TEMPLATE = '-Cprofile-use={profdata}';
 const WORKLOAD = 'desktop-bin';
@@ -16,7 +16,7 @@ const BOTH = 'both';
 const DESKTOP_NON_CODE = new Set(['gen', 'icons', 'project.json']);
 
 /** @returns {string} the key of a set of components */
-export const keyOf = (components) => sha256Text(pythonJson(components, true));
+export const keyOf = (components) => sha256Text(pythonJson(components, { sortKeys: true }));
 
 /** @returns {string[]} the names of the components of `now` that `recorded` lacks or holds with another value */
 export const changedComponents = (now, recorded) =>

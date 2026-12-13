@@ -25,8 +25,9 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 import { isTestSource } from './test-source.mjs';
-import { TOOLCHAIN } from './rust-env.mjs';
-import { Pgo } from '../devtools/pgo/pgo.mjs';
+import { TOOLCHAIN, TRIPLE } from './rust-env.mjs';
+import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
+import { pythonJson, sha256Text } from '../devtools/pgo/python-json.mjs';
 import { useFlags } from '../devtools/pgo/profile-flags.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -90,12 +91,6 @@ const MANIFEST = 'packages/emulator/control/Cargo.toml';
 const FEATURES = 'sharc,play';
 const NODSP_FEATURES = 'cf-profile';
 const BIN = 'digi-emud';
-// The target triple of the daemon builds: tools/emulator/digi_env.py TRIPLE is the one owner (the daemon key takes it from there through the launcher).
-export const tripleOf = (root = ROOT) => {
-  const m = /^TRIPLE\s*=\s*"([^"]+)"/m.exec(readFileSync(join(root, 'tools/emulator/digi_env.py'), 'utf8'));
-  if (!m) throw new Error('emud-key: no TRIPLE in tools/emulator/digi_env.py');
-  return m[1];
-};
 const CONTROL = 'packages/emulator/control/';
 const ENGINE_CRATE = 'digi-engine';
 // The test key leaves out the patchkit sources: a test result follows the patched image bytes (dist/bytes/images.sha256).
@@ -108,24 +103,8 @@ const TEST_ROOT_PREFIXES = ['packages/', 'modules/', 'runtime/', 'services/', 'p
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const sha256File = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-/** json.dumps(sort_keys=True, separators=(',', ':')) of Python: keys sorted at every level, every non-printable-ASCII character as \uXXXX. */
-export const canonical = (value) => {
-  const sorted = (v) =>
-    Array.isArray(v)
-      ? v.map(sorted)
-      : v && typeof v === 'object'
-        ? Object.fromEntries(
-            Object.keys(v)
-              .sort(cmp)
-              .map((k) => [k, sorted(v[k])]),
-          )
-        : v;
-  return JSON.stringify(sorted(value)).replace(
-    /[^\x20-\x7e]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-};
-const sha256Text = (text) => createHash('sha256').update(text).digest('hex');
+/** json.dumps(sort_keys=True, separators=(',', ':')) of Python (tools/devtools/pgo/python-json.mjs, the one owner of that text). */
+export const canonical = (value) => pythonJson(value, { sortKeys: true, compact: true });
 
 /** Whether no build reads the repository file `name`: a unit-test source below a project root, Markdown, an Nx project file or a service surface baseline.
  * The same files tools/nx/not-build-inputs.mjs leaves out of the Nx build inputs, so the Nx task and the store key agree. */
@@ -531,10 +510,10 @@ export const engineFiles = (names, root = ROOT, features = FEATURES) => {
 };
 
 /** The key of the no-DSP daemon (Nx `digi-control:daemon-nodsp`) from the dependency file of its build; throws when the engine build read control files. */
-export const nodspFlags = (root = ROOT) => ({
+export const nodspFlags = () => ({
   manifest: MANIFEST,
   features: NODSP_FEATURES,
-  triple: tripleOf(root),
+  triple: TRIPLE,
   profile: 'release',
   locked: '1',
   bin: BIN,
@@ -544,7 +523,7 @@ export const nodspFlags = (root = ROOT) => ({
 
 export const nodspKey = (depfile, targetDir, root = ROOT) => {
   const names = repoFilesOfDepfile(readFileSync(depfile, 'utf8'), root, targetDir);
-  const flags = nodspFlags(root);
+  const flags = nodspFlags();
   const base = { gen: {}, profdata: null, rustc: run(['rustup', 'run', TOOLCHAIN, 'rustc', '-vV'], root), flags };
   const bad = engineAudit(repoFilesOfDepfile(readFileSync(engineDepfile(targetDir), 'utf8'), root, targetDir));
   if (bad.length)
@@ -562,9 +541,9 @@ export const nodspKey = (depfile, targetDir, root = ROOT) => {
  * The spec of the daemon build of `device`: the flags that decide how it builds, the PGO profile (the newest of the device, as `wb pgo` resolves it for the
  * daemon's core) and `rustc -vV`. The flag text names the profile by its content (`<profdata sha256 ...>`), so the key is the same in every lane.
  * @param {string} device
- * @param {{ pgo?: Pgo, env?: Record<string, string | undefined>, root?: string }} [options]
+ * @param {{ pgo?: PgoWorkspace, env?: Record<string, string | undefined>, root?: string }} [options]
  */
-export const daemonSpec = (device, { pgo = new Pgo(), env = process.env, root = ROOT } = {}) => {
+export const daemonSpec = (device, { env = process.env, pgo = PgoWorkspace.forHost({ env }), root = ROOT } = {}) => {
   const flags = {
     device,
     manifest: MANIFEST,

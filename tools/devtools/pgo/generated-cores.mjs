@@ -20,7 +20,7 @@ export class GeneratedCores {
   #imageOf;
 
   /**
-   * @param {{ root: string, env: Record<string, string | undefined>, files: import('./node-files.mjs').NodeFiles, defaultDir: string,
+   * @param {{ root: string, env: Record<string, string | undefined>, files: import('./node-file-system.mjs').NodeFileSystem, defaultDir: string,
    *   imageOf: (device: string) => string }} options  `imageOf`: the packed DSP image of the ready state of a device
    */
   constructor({ root, env, files, defaultDir, imageOf }) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProfileResolver, decide } from '../pgo/profile-resolver.mjs';
+import { ProfileResolver, decide, failedDecision, launchDecision } from '../pgo/profile-resolver.mjs';
 
 const facts = (over = {}) => ({
   optOut: false,
@@ -91,7 +91,46 @@ describe('ProfileResolver.check', () => {
     expect(make({ newest: record({}), files: [] }).check('dn2').status).toBe('missing');
   });
 
+  it('uses a record of this key trained on a branch, though the main-only fallback has no record', () => {
+    const r = make({ newest: undefined, exact: record({ a: '2' }, { on_main: false }), components: { a: '2' } });
+    expect(r.check('dn2').status).toBe('ok');
+  });
+
   it('is stale, not missing, when the toolchain is not installed', () => {
     expect(make({ newest: record({}), installed: false }).check('dn2').status).toBe('stale');
+  });
+});
+
+describe('launchDecision: the workbench dev launch never blocks', () => {
+  const mine = (over) => decide('both', facts(over));
+
+  it('turns a missing profile into one warning naming the fix, and a plain build', () => {
+    const d = launchDecision(mine({ found: () => ({ status: 'missing', detail: 'no manifest' }) }));
+    expect(d).toMatchObject({ state: 'off', profile: '', error: '' });
+    expect(d.warning).toContain('mise run perf:pgo');
+    expect(d.warning.split('\n')).toHaveLength(1);
+  });
+
+  it('turns a missing generated core and a key that cannot be computed into a warning too', () => {
+    const noCore = launchDecision(mine({ core: 'no generated DT2 core registered (set SHARC_GEN_DIR_DT2)' }));
+    expect(noCore).toMatchObject({ state: 'off', error: '' });
+    expect(noCore.warning).toContain('SHARC_GEN_DIR_DT2');
+    const failed = launchDecision({
+      device: 'both',
+      flags: '',
+      ...failedDecision('both', new Error('Cargo.lock needs cargo update -w')),
+    });
+    expect(failed).toMatchObject({ state: 'off', error: '' });
+    expect(failed.warning).toContain('cargo update -w');
+  });
+
+  it('keeps a usable profile, a stale one with its warning, and the opt-outs', () => {
+    expect(launchDecision(mine())).toMatchObject({ state: 'ok', profile: '/s/p1.profdata', warning: '' });
+    const stale = launchDecision(
+      mine({ found: () => ({ status: 'stale', detail: 'changed: sources', profile: '/s/o.profdata' }) }),
+    );
+    expect(stale).toMatchObject({ state: 'stale', profile: '/s/o.profdata' });
+    expect(stale.warning).toContain('stale');
+    expect(launchDecision(mine({ optOut: true }))).toMatchObject({ state: 'off', warning: '', error: '' });
   });
 });

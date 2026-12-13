@@ -13,7 +13,7 @@ export class Toolchain {
   #arch;
 
   /**
-   * @param {{ name: string, triple: string, files: import('./node-files.mjs').NodeFiles, env?: Record<string, string | undefined>,
+   * @param {{ name: string, triple: string, files: import('./node-file-system.mjs').NodeFileSystem, env?: Record<string, string | undefined>,
    *   spawn?: typeof spawnSync, platform?: string, arch?: string }} options  `name`: the rustup toolchain (mise.toml), `triple`: the host triple of the PGO builds
    */
   constructor({

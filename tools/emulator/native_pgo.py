@@ -148,7 +148,7 @@ EXPECTED_FRAMES = 1139
 # The workload is deterministic: one pass gave host instruction counts within 0.03% of four
 # on dn2-reset, dn2 and dt2 (sharc_cells, 2026-11-07), so training runs it once.
 TRAIN_RUNS = 1
-# The workload lists of the trainings (also read by the key of tools/devtools/pgo/key.mjs): (scenario file, scenario names) per device;
+# The workload lists of the trainings (also read by the key of tools/devtools/pgo/profile-key.mjs): (scenario file, scenario names) per device;
 # the DN2 half is the `coupled_ready_exactness` workload as a coupled-run scenario. REPLAYS: one runtime replay per device (scenario file,
 # scenario, seconds or None for the scenario's own); instrumented runs are 2 to 3 times slower than plain ones: keep them short.
 _WORKLOADS = json.loads((ROOT / "tests" / "scenarios" / "pgo-train.json").read_text())
@@ -207,77 +207,22 @@ def generated_dir(
     return digi_env.generated_dir(environ)
 
 
-NO_CORE = "no generated"  # the start of the error of a missing generated core (not a missing profile)
-
-
 def device_generated(
     device: str, environ: dict[str, str] | os._Environ[str] | None = None
 ) -> pathlib.Path:
     """The generated core a profile of DEVICE is keyed with: the one resolution of training, lookup and `coupled-build`
-    (a pure lookup: no card build, no ready state).
-
-    dn2: :func:`generated_dir`. both: its DN2 core (:func:`both_generated`, which also takes SHARC_GEN_DIR_DN2 and the
-    registered core). dt2: SHARC_GEN_DIR_DT2, else the core registered for the DT2 ready DSP image (the card-ready state
-    holds the same image). The launcher's SHARC_GEN_DIR is the DN2 core and never decides for dt2. Raises SystemExit when
-    no DT2 core is known."""
-    environ = os.environ if environ is None else environ
-    if device == BOTH:
-        return both_generated(environ)[0]
-    if device == "dt2":
-        found = second_generated(environ)
-        if found is None:
-            raise SystemExit(
-                f"{NO_CORE} DT2 core registered for the DT2 DSP image "
-                "(mise run perf:aot -- dt2 --card-image IMG, or set SHARC_GEN_DIR_DT2)"
-            )
-        return found
-    return generated_dir(environ)
-
-
-def second_generated(
-    environ: dict[str, str] | os._Environ[str] | None = None,
-) -> pathlib.Path | None:
-    """The DT2 core of the profile of device ``both``: SHARC_GEN_DIR_DT2, else the one registered for the DT2 ready DSP image,
-    None when there is none."""
-    environ = os.environ if environ is None else environ
-    value = environ.get("SHARC_GEN_DIR_DT2")
-    if value:
-        return pathlib.Path(value)
-    return digi_env.gen_for_image(
-        digi_env.ready_inputs(environ, device="dt2")["DSP image"]
-    )
+    (`wb pgo cores`, tools/devtools/pgo/generated-cores.mjs, is the one owner). both: its DN2 core. Raises SystemExit
+    with the fix when no core is known."""
+    return wb_pgo.cores(device, environ)[0]
 
 
 def both_generated(
     environ: dict[str, str] | os._Environ[str] | None = None,
 ) -> tuple[pathlib.Path, pathlib.Path]:
-    """The cores of the profile of device ``both``: (DN2 core, DT2 core).
-
-    SHARC_GEN_DIR_DN2 (else SHARC_GEN_DIR) and SHARC_GEN_DIR_DT2 name them; without them the
-    core registered for each device's ready DSP image is used (DN2: the default
-    core), as the launcher finds them (native_emu.other_core).
-    """
-    environ = os.environ if environ is None else environ
-    dn2 = digi_env.gen_for_image(
-        digi_env.ready_inputs(environ, device="dn2")["DSP image"]
-    )
-    gen1 = (
-        pathlib.Path(environ["SHARC_GEN_DIR_DN2"])
-        if environ.get("SHARC_GEN_DIR_DN2")
-        else pathlib.Path(environ["SHARC_GEN_DIR"])
-        if environ.get("SHARC_GEN_DIR")
-        else (dn2 or DEFAULT_GENERATED)
-    )
-    gen2 = second_generated(environ)
-    if gen2 is None:
-        raise SystemExit(
-            "no generated DT2 core registered for the DT2 DSP image "
-            "(mise run perf:aot -- dt2 --card-image IMG, or set SHARC_GEN_DIR_DT2)"
-        )
-    for name, gen in (("DN2", gen1), ("DT2", gen2)):
-        if not gen.is_dir():
-            raise SystemExit(f"generated {name} core not found: {gen}")
-    return gen1, gen2
+    """The cores of the profile of device ``both``: (DN2 core, DT2 core). Raises SystemExit when one is missing."""
+    gen, gen2 = wb_pgo.cores(BOTH, environ)
+    assert gen2 is not None
+    return gen, gen2
 
 
 def rustc_version() -> str:
@@ -565,7 +510,7 @@ def pgo_state(
     environ: dict[str, str] | os._Environ[str] | None = None,
     device: str = "dn2",
 ) -> tuple[str, str]:
-    """The launcher's view of the profile: (state, detail), from `wb pgo resolve` (the policy is tools/devtools/pgo/resolve.mjs).
+    """The launcher's view of the profile: (state, detail), from `wb pgo resolve` (the policy is tools/devtools/pgo/profile-resolver.mjs).
 
     State is off (DIGI_EMU_PGO=0, a host without PGO or a target without a profile: stay silent), skipped (RUSTFLAGS is set), no-core,
     ok, stale or missing."""

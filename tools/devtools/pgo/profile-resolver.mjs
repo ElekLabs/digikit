@@ -8,6 +8,8 @@
 //   a host or target without PGO   -> off: plain build, never an error (macOS arm64 only; Syntakt has no profile)
 //   RUSTFLAGS already set          -> skipped: plain build with a warning
 //   no generated core              -> no-core: an error with its own fix
+// The workbench dev launch (`launchDecision`) never blocks: every error of the policy, and a key that cannot be computed, becomes one loud warning
+// and a plain build.
 import { basename } from 'node:path';
 import { MissingCore } from './generated-cores.mjs';
 import { useFlags } from './profile-flags.mjs';
@@ -61,6 +63,34 @@ export const decide = (device, facts) => {
   return out('stale', { detail: found.detail, profile: found.profile, warning: staleNotice(found.detail, device) });
 };
 
+/**
+ * The decision of the workbench dev launch from the decision of the build policy: an error (no profile, no generated core, a key that cannot be
+ * computed) turns into ONE warning naming it and its fix, and a plain build. A usable profile (ok, stale) and the opt-outs pass unchanged.
+ * @param {Decision} decision
+ * @returns {Decision}
+ */
+export const launchDecision = (decision) =>
+  decision.error
+    ? {
+        ...decision,
+        state: 'off',
+        profile: '',
+        error: '',
+        info: '',
+        warning: `WARNING: ${decision.error}; building without PGO (about 30% slower DSP)`,
+      }
+    : decision;
+
+/** @returns {Decision} what the policy says when the key of `device` cannot be computed (a stale Cargo.lock, a vanished tree) */
+export const failedDecision = (device, error) => ({
+  state: 'error',
+  detail: error.message,
+  profile: '',
+  warning: '',
+  error: `native PGO: cannot decide the ${device} profile (${error.message})`,
+  info: '',
+});
+
 /** @returns {string} the one line `wb pgo check` prints for a profile of this tree */
 export const describe = (found) => {
   if (found.status === 'ok' && found.desktopChanged) return 'ok (desktop crate changed; profile reused)';
@@ -78,7 +108,7 @@ export class ProfileResolver {
   /**
    * @param {{ store: import('./profile-store.mjs').ProfileStore, keys: import('./profile-key.mjs').ProfileKey,
    *   cores: import('./generated-cores.mjs').GeneratedCores, toolchain: import('./toolchain.mjs').Toolchain,
-   *   files: import('./node-files.mjs').NodeFiles, env: Record<string, string | undefined> }} options
+   *   files: import('./node-file-system.mjs').NodeFileSystem, env: Record<string, string | undefined> }} options
    */
   constructor({ store, keys, cores, toolchain, files, env }) {
     this.#store = store;
@@ -98,11 +128,14 @@ export class ProfileResolver {
    */
   check(device, { gen, gen2 } = {}) {
     const record = this.#store.findNewest(device);
-    if (!record) return { status: 'missing', detail: 'no manifest' };
-    const profile = this.#store.profilePath(device, record);
-    if (!this.#files.isFile(profile)) return { status: 'missing', detail: `profile file ${profile} is gone` };
-    if (!this.#toolchain.installed())
-      return { status: 'stale', detail: `rustup toolchain ${this.#toolchain.name} is not installed`, profile };
+    const profile = record && this.#store.profilePath(device, record);
+    if (profile && !this.#files.isFile(profile))
+      return { status: 'missing', detail: `profile file ${profile} is gone` };
+    if (!this.#toolchain.installed()) {
+      return profile
+        ? { status: 'stale', detail: `rustup toolchain ${this.#toolchain.name} is not installed`, profile }
+        : { status: 'missing', detail: 'no manifest' };
+    }
     const { components, key } = this.#keys.compute(device, { gen, gen2 });
     const desktop = this.#keys.desktopDigest();
     const exact = this.#store.findByKey(device, key);
@@ -114,6 +147,7 @@ export class ProfileResolver {
         profile: exactProfile,
         desktopChanged: exact.desktop_sha256 !== desktop,
       };
+    if (!record) return { status: 'missing', detail: 'no manifest' };
     const changed = changedComponents(components, record.components);
     if (changed.length) return { status: 'stale', detail: `changed: ${changed.join(', ')}`, profile };
     return { status: 'ok', detail: profile, profile, desktopChanged: record.desktop_sha256 !== desktop };
@@ -146,9 +180,18 @@ export class ProfileResolver {
     return { device, ...decision, flags: decision.profile ? useFlags(decision.profile, { realpath }) : '' };
   }
 
-  /** @returns {string | undefined} the profile a build of `device` uses, whatever its state (ok or stale) */
-  usableProfile(device) {
-    const decision = this.resolve(device);
-    return decision.state === 'ok' || decision.state === 'stale' ? decision.profile : undefined;
+  /**
+   * The decision for the workbench dev launch of `device`: `resolve` through `launchDecision`, so nothing blocks it.
+   * @returns {Decision & { device: string, flags: string }}
+   */
+  resolveForLaunch(device) {
+    let decision;
+    try {
+      decision = this.resolve(device);
+    } catch (error) {
+      decision = { device, flags: '', ...failedDecision(device, error) };
+    }
+    const launch = launchDecision(decision);
+    return { ...launch, flags: launch.profile ? launch.flags : '' };
   }
 }

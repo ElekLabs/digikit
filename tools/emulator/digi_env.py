@@ -55,7 +55,7 @@ SHARED_GENERATED = ROOT / "out" / "native" / "shared-core" / "gen"
 DEFAULT_SYX = config.stock("Digitone_II_OS1.12.syx")
 FAST_TABLE = ROOT / "config" / "emulator.json"
 TOOLCHAIN: str = tomllib.loads((ROOT / "mise.toml").read_text())["tools"]["rust"]
-TRIPLE = "aarch64-apple-darwin"
+TRIPLE: str = json.loads((ROOT / "config" / "rust-host.json").read_text())["triple"]
 
 Environ = dict[str, str] | os._Environ[str]
 

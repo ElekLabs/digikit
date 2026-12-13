@@ -54,8 +54,16 @@ def resolve(
     gen: Path | str | None = None,
     gen2: Path | str | None = None,
 ) -> dict:
-    """The decision for a build of DEVICE: `{state, detail, profile, flags, warning, error, info}` (tools/devtools/pgo/resolve.mjs)."""
+    """The decision for a build of DEVICE: `{state, detail, profile, flags, warning, error, info}` (tools/devtools/pgo/profile-resolver.mjs)."""
     return _json(["resolve", "--device", device, *_gens(gen, gen2)], environ)
+
+
+def cores(
+    device: str, environ: Mapping[str, str] | None = None
+) -> tuple[Path, Path | None]:
+    """The generated core(s) a profile of DEVICE is keyed with: (core, second core of `both` or None). SystemExit names the fix of a missing core."""
+    found = _json(["cores", "--device", device], environ)
+    return Path(found["gen"]), Path(found["gen2"]) if found.get("gen2") else None
 
 
 def check(

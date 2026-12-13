@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 /** @typedef {{ name: string, kind: 'file' | 'dir' | 'skip' }} Entry  `skip`: a symlink to a directory, which a tree walk does not follow */
 /** @typedef {{ size: string, mtimeNs: string, mtimeMs: number }} Stamp */
 
-export class NodeFiles {
+export class NodeFileSystem {
   /** @param {string} path @returns {string | undefined} the text, or undefined when it cannot be read */
   readText(path) {
     try {

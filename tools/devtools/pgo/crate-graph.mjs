@@ -3,7 +3,7 @@
 // the binary, so it does not move the key. The answer is kept per worktree in `dist/pgo-graph-<device>.json` under the digest of what it reads.
 import { createHash } from 'node:crypto';
 import { dirname, join, relative } from 'node:path';
-import { pythonJson, sha256Text } from './json-digest.mjs';
+import { pythonJson, sha256Text } from './python-json.mjs';
 
 // The core libraries are built apart from the host and trained with it: their crates shape the profile too.
 const LIBRARY_CRATES = ['packages/emulator/sharc-gen', 'packages/emulator/sharc-core-lib'];
@@ -55,7 +55,7 @@ export class CrateGraph {
   #listManifests;
 
   /**
-   * @param {{ root: string, toolchain: import('./toolchain.mjs').Toolchain, files: import('./node-files.mjs').NodeFiles,
+   * @param {{ root: string, toolchain: import('./toolchain.mjs').Toolchain, files: import('./node-file-system.mjs').NodeFileSystem,
    *   run: (argv: string[]) => { status: number | null, stdout: string, stderr: string },
    *   listManifests: () => string[] }} options  `run`: a command in the repository root; `listManifests`: the Cargo.toml files of the tree (git)
    */

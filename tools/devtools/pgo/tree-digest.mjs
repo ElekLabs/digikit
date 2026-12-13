@@ -14,7 +14,7 @@ export class TreeDigest {
   #old;
   #fresh = {};
 
-  /** @param {{ files: import('./node-files.mjs').NodeFiles, cachePath: string }} options */
+  /** @param {{ files: import('./node-file-system.mjs').NodeFileSystem, cachePath: string }} options */
   constructor({ files, cachePath }) {
     this.#files = files;
     this.#cachePath = cachePath;
