@@ -19,6 +19,7 @@ import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import { fileFeeds, objectGated, readExplain, reachedTasks, reasonFiles, reasonsOf } from './explain.mjs';
+import { lazyAbi } from './abi-class.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { positionOf, ringOf, sliceSize, windowOf } from './rolling-slice.mjs';
@@ -415,7 +416,14 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
     ...(deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : []),
     ...halvesOfSets(deviceHalves(affected), selection.deviceSets ?? {}, projects),
   ].filter((id, i, all) => all.indexOf(id) === i);
-  const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
+  const conformance = base
+    ? [
+        ...new Set([
+          ...ownedConformance(affected, projects, selection.changed),
+          ...(selection.abiBreaking ? conformanceTasks(affected) : []),
+        ]),
+      ]
+    : [];
   const idPair = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
   const chosen = [
     ...selectionPairs(tests, projects, [...fixed, ...smoke]),
@@ -471,7 +479,10 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const changed = selectable.filter((f) => !unchangedFeeds.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
-  const area = areaSelection(projects, changed);
+  // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.
+  const [abiBase] = defaultGit(root, 'merge-base', base, head ?? 'HEAD');
+  const abi = lazyAbi(root, abiBase ?? base, head);
+  const area = areaSelection(projects, changed, undefined, abi);
   if (area.unclassified.length) {
     console.error(
       `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
@@ -500,6 +511,10 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     deviceOf: ctx.deviceOf,
     deviceSets: ctx.deviceSets,
     projectJsonOf,
+    serviceClass: (name) => {
+      const got = abi();
+      return got.error ? undefined : got.services[name];
+    },
   });
   // A changed port binding also selects the area of the platform module that declares it.
   const declaring = portAreaSelection(projects, owned.mapped);
@@ -522,7 +537,9 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     ...owned,
     tests: mergeTests([...narrow([...area.tests, ...declaring.tests, ...owned.tests]), ...named.tests]),
     unknown: named.unknown,
-    areaNotes: [...area.notes, ...declaring.notes],
+    areaNotes: [...area.notes, ...declaring.notes, ...owned.serviceNotes],
+    // A breaking class also runs the conformance cells Nx reaches (selectedPairs).
+    abiBreaking: area.breaking || owned.breaking,
     deviceFiles: owned.devices,
     changed,
     dropped,

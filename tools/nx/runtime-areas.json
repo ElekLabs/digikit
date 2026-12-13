@@ -1,5 +1,5 @@
 {
-  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test beyond the smoke set). A file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'; '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
+  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test beyond the smoke set). A file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'. An area may add 'dependents' (the behaviour tests of the services and modules it reaches): they run only when the runtime-abi class of the change is breaking or cannot be read (docs/TESTING.md 'The runtime-abi class'); 'contractOnly' globs name the files of the area that never add them (the service ABI table); '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
   "scope": [
     "runtime/core/**",
     "runtime/platform/**"
@@ -77,7 +77,9 @@
       ],
       "tests": [
         "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "fx-contract-tests:*"
+      ],
+      "dependents": [
         "core/services/machines-rows-tests:*",
         "core/services/machines-voice-tests:*",
         "core/services/machines-roundtrip-tests:*",
@@ -104,20 +106,27 @@
         "runtime/core/abi/src/resident/host_dir.rs",
         "runtime/core/build/package.dko.json"
       ],
+      "contractOnly": [
+        "runtime/core/abi/src/gen_svc_abi.rs"
+      ],
       "tests": [
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
         "core/runtime-entry-tests:*",
-        "core/services/lfo-shape-tests:*",
+        "machines-contract-tests:*",
+        "fx-contract-tests:*",
         "core/services/project-tests:project.device.test.ts",
+        "core/services/shortcuts-tests:*",
+        "core/services/sequencer-tests:*"
+      ],
+      "dependents": [
+        "core/services/lfo-shape-tests:*",
         "core/services/fx-routes-tests:*",
         "core/services/fx-send-tests:*",
         "core/services/fx-pages-tests:*",
         "core/services/machines-rows-tests:*",
         "core/services/machines-voice-tests:*",
-        "core/services/machines-roundtrip-tests:*",
-        "core/services/shortcuts-tests:*",
-        "core/services/sequencer-tests:*"
+        "core/services/machines-roundtrip-tests:*"
       ]
     },
     "ui-menu": {
