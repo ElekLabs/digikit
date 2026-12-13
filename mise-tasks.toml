@@ -25,10 +25,11 @@ ORIG="${MISE_ORIGINAL_CWD:-$PWD}"
 cd "$MISE_PROJECT_ROOT"
 VARIANT=cfprof
 TARGET=""
-P="${DIGI_PGO_PROFILE_STORE:-$(git rev-parse --path-format=absolute --git-common-dir)/pgo-profiles}/both/aarch64-apple-darwin/current.profdata"
-PROFDATA="$(realpath "$P" 2>/dev/null || echo "$P")"
-if [ "$(uname -sm)" = "Darwin arm64" ] && [ -e "$PROFDATA" ]; then
-  export RUSTFLAGS="-Cprofile-use=$PROFDATA -Cllvm-args=-no-pgo-warn-mismatch"
+# the profile of the two-core build: one policy for every launcher (key match, else the newest stored profile with a warning, no profile an error,
+# DIGI_EMU_PGO=0 or a host without PGO builds plain); the flag text names the content-named profile file, which the build cache keys on
+PGO_FLAGS="$(node tools/devtools/wb.mjs pgo resolve --device both --format flags)" || exit 1
+if [ -n "$PGO_FLAGS" ]; then
+  export RUSTFLAGS="$PGO_FLAGS"
   VARIANT=pgo-use-both
   TARGET="--target aarch64-apple-darwin"
 fi
@@ -54,7 +55,7 @@ if [ "$ASSETS" = 1 ]; then
 fi
 exec node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
 '''
-description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists (<git common dir>/pgo-profiles/both/<triple>/current.profdata, the store shared by all worktrees, a stale profile is still used), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, a cache hit in the core store when nothing changed, so it always runs) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services and the module toolchain) build in the background; the first module build waits for them (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
+description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO on macOS arm64 (`wb pgo resolve --device both`: the profile of the shared store `<git common dir>/pgo-profiles`, a stale one is used with a warning, none is an error; DIGI_EMU_PGO=0 builds plain), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, a cache hit in the core store when nothing changed, so it always runs) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services and the module toolchain) build in the background; the first module build waits for them (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
 
 ["icons"]
 run = '''
@@ -67,7 +68,7 @@ description = "Regenerate the desktop app icons (apps/desktop/src-tauri/icons) f
 ["emu:cores"]
 run = [
   "uv run python -m tools.devtools.verify_build cores --pgo --env-out out/native/run/cores.json",
-  "uv run python -m tools.emulator.native_pgo link-current --device both",
+  "node tools/devtools/wb.mjs pgo link-current --device both",
 ]
 description = "Build or restore each device's SHARC core library from the core store and record the paths in out/native/run/cores.json; also point the PGO profile link. It always runs; an unchanged core is a store hit."
 

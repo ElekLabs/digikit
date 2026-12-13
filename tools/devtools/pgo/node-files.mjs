@@ -1,0 +1,127 @@
+// The file system the PGO code reads and writes, over node:fs. Every other module takes one as an argument (`files`), so its decisions can be tested
+// with a fake that implements the same methods.
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+
+/** @typedef {{ name: string, kind: 'file' | 'dir' | 'skip' }} Entry  `skip`: a symlink to a directory, which a tree walk does not follow */
+/** @typedef {{ size: string, mtimeNs: string, mtimeMs: number }} Stamp */
+
+export class NodeFiles {
+  /** @param {string} path @returns {string | undefined} the text, or undefined when it cannot be read */
+  readText(path) {
+    try {
+      return readFileSync(path, 'utf8');
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** @param {string} path @returns {any} the parsed JSON, or undefined when the file is missing or not JSON */
+  readJson(path) {
+    const text = this.readText(path);
+    if (text === undefined) return undefined;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** @param {string} dir @returns {string[]} the names in a directory, sorted; empty when it cannot be listed */
+  list(dir) {
+    try {
+      return readdirSync(dir).sort();
+    } catch {
+      return [];
+    }
+  }
+
+  /** @param {string} dir @returns {Entry[]} the entries of a directory with the kind a tree walk needs */
+  entries(dir) {
+    let found;
+    try {
+      found = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    return found.map((e) => {
+      if (e.isSymbolicLink()) return { name: e.name, kind: this.isDir(join(dir, e.name)) ? 'skip' : 'file' };
+      return { name: e.name, kind: e.isDirectory() ? 'dir' : 'file' };
+    });
+  }
+
+  isFile(path) {
+    try {
+      return statSync(path).isFile();
+    } catch {
+      return false;
+    }
+  }
+
+  isDir(path) {
+    try {
+      return statSync(path).isDirectory();
+    } catch {
+      return false;
+    }
+  }
+
+  exists(path) {
+    return existsSync(path);
+  }
+
+  /** @param {string} path @returns {Stamp} size and modification time; throws ENOENT when the file is gone */
+  stamp(path) {
+    const st = statSync(path, { bigint: true });
+    return { size: String(st.size), mtimeNs: String(st.mtimeNs), mtimeMs: Number(st.mtimeNs / 1000n) / 1000 };
+  }
+
+  /** @param {string} path @returns {string} the sha256 hex of the content; throws ENOENT when the file is gone */
+  sha256(path) {
+    return createHash('sha256').update(readFileSync(path)).digest('hex');
+  }
+
+  realpath(path) {
+    return realpathSync(path);
+  }
+
+  /** Write `text` under its final name by one rename in the same directory: a reader sees the whole file or none. */
+  writeAtomic(path, text) {
+    mkdirSync(dirname(path), { recursive: true });
+    const tmp = `${path}.${process.pid}.tmp`;
+    try {
+      writeFileSync(tmp, text);
+      renameSync(tmp, path);
+    } catch (error) {
+      this.remove(tmp);
+      throw error;
+    }
+  }
+
+  /** Point the symlink `link` at `target` by one rename. */
+  linkAtomic(target, link) {
+    mkdirSync(dirname(link), { recursive: true });
+    const tmp = `${link}.${process.pid}.tmp`;
+    this.remove(tmp);
+    symlinkSync(target, tmp);
+    renameSync(tmp, link);
+  }
+
+  remove(path) {
+    try {
+      unlinkSync(path);
+    } catch {}
+  }
+}
