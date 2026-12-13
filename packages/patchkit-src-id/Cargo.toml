@@ -11,3 +11,7 @@ description = "The hash of the sources patchkit is built from, in a crate of its
 [lib]
 name = "patchkit_src_id"
 path = "src/lib.rs"
+
+[features]
+# The services of patchkit's `record-rules` are sources of the hash (build.rs reads `CARGO_FEATURE_RECORD_RULES`). Forwarded from patchkit's feature of the same name.
+record-rules = []
