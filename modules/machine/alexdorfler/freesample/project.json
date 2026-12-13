@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "alexdorfler/freesample",
+  "implicitDependencies": [
+    "core/services/machines",
+    "core/services/samples",
+    "dkrt-svc-machines",
+    "dkrt-svc-samples",
+    "test/stock-pool"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "tests/stock-slot-dt2.device.test.ts"
+        ],
+        "firmwareOnly": "the audio of a run-time machine playing the sample of its track's stock sample slot, loaded by the stock loader, in bank A and bank B",
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "alexdorfler/freesample",
+          "digikit/debug",
+          "test/stock-pool",
+          "core/services/machines",
+          "core/services/samples"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      }
+    ]
+  }
+}
