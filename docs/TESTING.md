@@ -54,6 +54,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 | SHARC core or transpiler | regenerate the cores, then `test` |
 | Emulator crates | `test`; the crates' Rust tests |
 | PCM pins (`tests/scenarios/*.json`, device-test `<case>.pcm.json` pins, rig pins and fingerprints) | from the signal report ([PCM pins](#pcm-pins)); a change in how a module sounds goes to Em |
+| Debugging one device test | `mise run dk:dev -- --test FILE --device dn2` (kept daemon, no fresh boot per run; not a proof, [Debugging a device test](#debugging-a-device-test-dkdev---test)) |
 | Module, UI or runtime by eye | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` writes `out/runs/devreload/<dev>/NAME.png`; iterate on DN2, check DT2 at the end. Not a proof ([Fast iteration](#fast-iteration-dkdev-and-reload)) |
 
 ## test:changed
@@ -411,6 +412,22 @@ C object about 0.3 to 1 s. The first run of a module set starts the daemon and b
 The harness stays the final proof: a swap shows what a change looks like and is not a substitute for `module:check`, the runtime suites or a
 boot of the real image. `tools/emulator/boot_phases.py` measures where a boot of the workbench's patched image spends its time (cold and
 warm `firmware.load`, `state.load`, first run of our runtime).
+
+### Debugging a device test: `dk:dev --test`
+
+Debugging a device test through Nx boots a fresh emulator on every run. `mise run dk:dev -- --test FILE [--device dn2]` (FILE: the path of a `*.device.test.ts` from the
+repository root; the device defaults to `dn2`) runs that one file's vitest against a daemon kept per device and mode (`out/runs/patchkit/run-test-<device>-<mode>-b<key>`), which the
+first run starts and later runs attach to (`Session.attach`; the daemon ends itself after 20 idle minutes, or by `dk:dev --test FILE --stop`). First it runs Nx for the file's half
+target with its command replaced by `true`, so exactly the tasks the half depends on run (builds and packs of the changed modules; cached tasks cost seconds), then the vitest with the
+environment the gate gives the half. Each case still reloads its baseline into the kept daemon, so the changed modules are what the case runs.
+
+It is a debugging path, never proof: gates always start fresh daemons, and the write watch of the rig is off (it needs the daemon's environment at start). A rig that needs a fresh daemon by
+its nature (`lifecycle: 'fresh'`, an empty start) refuses with a message: run it through Nx. It goes through the host-process supervisor and the session watchdog, and sets no timer.
+`DIGI_KEPT_TEST=1` (set by the command) is what makes a reusable rig attach.
+
+The prelude of `dk:dev` itself (the `patchkit`, port files, `plusdrive`, system package and daemons) is one `nx run-many` instead of five Nx runs, and it is skipped when no file it
+builds from changed since it last finished (`out/runs/dk-dev-prelude.json`; edits under `modules/`, `tests/`, `docs/`, `apps/` and the TypeScript packages do not run it; `DK_DEV_PRELUDE=full` forces it).
+The module's own objects are built by `dk:dev`'s `patchkit build`, as before.
 
 ### RELOAD of a content module
 

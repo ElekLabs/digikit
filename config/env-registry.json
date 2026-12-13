@@ -81,6 +81,10 @@
    "owner": "python:tools/patchkit",
    "purpose": "0 disables the cached ColdFire boot-state snapshots in the patchkit boot harness (flag)"
   },
+  "DIGI_KEPT_TEST": {
+   "owner": "typescript:packages/test-support",
+   "purpose": "Set to 1 by dk:dev --test: a reusable rig attaches to the kept daemon of its device instead of starting one (a debugging path, the write watch is off)"
+  },
   "DIGI_COLD_RELAX_FS": {
    "owner": "rust:packages/emulator",
    "purpose": "Set (any value) relaxes the DT2 filesystem check that the readiness wait expects on a used card"

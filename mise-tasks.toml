@@ -500,32 +500,22 @@ description = "Import a .dkmod: mise run module:import -- FILE [--dir DIR] [--re
 
 ["dk:dev-inputs"]
 hide = true
-run = [
-  "pnpm nx:pilot run patchkit:cli",
-  "pnpm nx:pilot run patchkit:ports",
-  "pnpm nx:pilot run plusdrive-format:cli",
-  "pnpm nx:pilot run core/runtime:package",
-  "pnpm nx:pilot run digi-control:daemons",
-]
-description = "Build what dk:dev needs: patchkit, the port files, plusdrive, the system package and the emulator daemons (cached: seconds when current)"
+run = "pnpm nx:pilot run-many -t cli,ports,package,daemons -p patchkit,plusdrive-format,core/runtime,digi-control"
+description = "Build what dk:dev needs in one Nx run: patchkit and its port files, plusdrive, the system package and the emulator daemons (cached: seconds when current). dk:dev itself runs it only when a file it builds from changed (DK_DEV_PRELUDE=full forces it)"
 
 ["dk:dev"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs"
-description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop]; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step"
+description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop] | --test FILE [--device ID] [--stop]; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step. --test FILE runs one device test file against the kept daemon (a debugging path, gates start fresh daemons)"
 
 ["dk:menu"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs --menu"
 description = "dk:dev preset: the DIGIKIT menu in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
 
 ["dk:module"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs --module"
 description = "dk:dev preset: a runtime module in the browser faceplate: mise run dk:module ID [--device dn2|dt2] [--stop]; packs the full module with its DSP, selects its card .dkm, opens DIGIKIT MODULES (a machine: its source row) and reloads it without a boot when it changes"
 
 ["dk:ui-demo"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs --ui-demo"
 description = "dk:dev preset: the SDK UI component demo in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
 
