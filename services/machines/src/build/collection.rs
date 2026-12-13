@@ -49,6 +49,8 @@ pub struct CParam {
     pub def: i32,
     pub row: u32,
     pub latched: bool,
+    /// `DK_ROLE_*` (`dk_machine_param_set_role`)
+    pub role: u32,
     pub click: u32,
     pub click_arg: u32,
     /// the module's `dk_glyph` of the parameter (an address in its image, 0: none; `dk_machine_param_set_glyph`)
@@ -82,6 +84,7 @@ const P0: CParam = CParam {
     def: 0,
     row: 0,
     latched: false,
+    role: 0,
     click: 0,
     click_arg: 0,
     glyph: 0,
@@ -245,6 +248,12 @@ impl Build {
                     self.fail(E_FORMAT);
                 }
             }
+        }
+    }
+
+    pub fn param_role(&mut self, h: *mut u8, role: u32) {
+        if let Some(i) = find(&self.params[..self.nparam], h) {
+            self.params[i].role = role;
         }
     }
 

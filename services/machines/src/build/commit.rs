@@ -77,7 +77,7 @@ impl Builder {
         while m < b.nm {
             let t = assign::resolve(core, machine_key(keys_of(c), &b.machines[m]));
             if let Some(row) = dsp::voice_row(core, rec, t) {
-                let (rng, latched) = voice_declared(b, &plan, m);
+                let (rng, latched) = voice_declared(b, &p, &plan, m);
                 if latched != 0 {
                     core.log(
                         logk::MODULE_LATCH,

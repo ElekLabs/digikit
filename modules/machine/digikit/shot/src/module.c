@@ -65,6 +65,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_row(play, DK_ROW_PLAY);
     dk_param *pitch = dk_machine_page_add_param(knobs, "Pitch", "TUNE", SHOT_D_PITCH);
     dk_machine_param_set_glyph(pitch, &dk_glyph_widget_tune);
+    /* A device with a stock TUNE knob shows this param on it, once; the voice then reads PITCH neutral and the stock TUNE is folded into the note. */
+    dk_machine_param_set_role(pitch, DK_ROLE_TUNE);
 
     dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");
     dk_machine_page_set_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);

@@ -92,6 +92,22 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       await pollEmulated(session, smpOf, (n) => n === 0, { emulatedMs: 4000, message: 'a turn of -1 on SMP moves it back to slot 0' });
       await turns.burst(smpEnc, 1, 1);
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'slot 1 again' });
+      // TUNE is on the page once: SHOT's pitch parameter is mapped onto the stock TUNE knob (position tune_slot), not shown beside it. The stock knob's word is the
+      // pitch the peer folds into the note, and a turn of it moves the knob the page draws (device data decides the position, never the device name).
+      const tuneGlyph = glyphById(glyphSet(), 'widget/tune');
+      const tunePosition = profile.adapter!.peer_audio!.tune_slot!;
+      const tuneEnc = `ENC ${'ABCDEFGH'[tunePosition]}`;
+      const tuneOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, tunePosition)) >> 8;
+      const places = (screen: boolean[][]) => new Set(found(screen, tuneGlyph).map((h) => `${h.x},${h.y}`)).size;
+      expect(places(await grid(session)), 'one pitch knob on the page').toBe(1);
+      const tune0 = await tuneOf();
+      await turns.burst(tuneEnc, 1, 1);
+      await pollEmulated(session, tuneOf, (n) => n === tune0 + 1, { emulatedMs: 4000, message: 'a turn of the stock TUNE knob moves its word, which the peer folds into SHOT\'s pitch' });
+      await pollUntil(rt.clock, () => grid(session), (screen) => places(screen) === 1, {
+        withinMs: 10_000,
+        intervalMs: 250,
+        message: () => 'one pitch knob on the page after the turn',
+      });
       // a trigger leaves the slot where the turns put it
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
       expect(await smpOf(), 'the trigger leaves the stored slot at 1').toBe(1);

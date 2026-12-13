@@ -450,7 +450,7 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
         ]
     );
     // the voice row: the range of each knob position and the latch of word 1
-    let (rng, latched) = voice_declared(&b, &plan, 0);
+    let (rng, latched) = voice_declared(&b, &DT2, &plan, 0);
     assert_eq!(
         rng,
         [
@@ -465,6 +465,70 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
         ]
     );
     assert_eq!(latched, 0b10);
+}
+
+/// A machine whose second param (word 1, default 64) is the tune role.
+fn tuned() -> Box<Build> {
+    let mut b = Box::new(pools_build());
+    let m = b.add_machine(0, c(b"Tuned\0"), c(b"TUND\0"));
+    let p = b.machine_add_page(m, c(b"Tuned\0"), c(b"T\0"));
+    b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0);
+    let pitch = b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64);
+    b.param_role(pitch, 1);
+    assert_eq!(b.err, 0);
+    b
+}
+
+/// The knob words of the one machine record of a lowering of `tuned`, and the PARAM record of word 1: (template, slot, min, max, def).
+fn tuned_lowered(p: &Profile) -> (Vec<u32>, (u32, u32, u32, u32, u32), ([u32; 8], u32)) {
+    let b = tuned();
+    let k = keys(&[KEY], (1, 2, 0));
+    let (buf, _, plan) = lowered(&b, p, &k, 0x1000);
+    let q = 16 + 0x50;
+    let param = (
+        rd(&buf, q + 12),
+        rd(&buf, q + 16),
+        rd(&buf, q + 20),
+        rd(&buf, q + 24),
+        rd(&buf, q + 28),
+    );
+    let m = 16 + 2 * 0x50;
+    let knobs = (0..8).map(|j| rd(&buf, m + 8 + 20 + 4 * j)).collect();
+    (knobs, param, voice_declared(&b, p, &plan, 0))
+}
+
+#[test]
+fn a_tune_role_param_takes_the_stock_tune_knob_when_the_device_has_one() {
+    let (knobs, param, (rng, _)) = tuned_lowered(&DT2);
+    // the stock TUNE knob (position 0) is the param's: no knob of its own, no second TUNE
+    assert_eq!(
+        knobs,
+        [KNOB_PARAM | 1, KNOB_PARAM, 0, 0, 0, 0, 0, 0xd1],
+        "param 1 on knob 0 in place of the stock tune code; word 0 on position 1; nothing on position 2 (the voice's word 1)"
+    );
+    assert_eq!(
+        param,
+        (0xca, 0, 4 * 256, 124 * 256, 64 * 256),
+        "the stock tune row template, its slot, its range"
+    );
+    // the voice reads word 1 at position 2: pinned to its default, the neutral pitch word; the tune word is folded into the pitch
+    assert_eq!(rng[2], 64 * 256 | 64 * 256 << 16);
+    assert_eq!(rng[0], 0, "the tune slot holds no voice word");
+}
+
+#[test]
+fn a_tune_role_param_is_an_ordinary_knob_without_a_stock_tune_slot() {
+    // a machine-row device without a stock tune row
+    let mut no_tune = DT2;
+    no_tune.tune_code = 0;
+    let (knobs, param, (rng, _)) = tuned_lowered(&no_tune);
+    assert_eq!(knobs, [0, KNOB_PARAM, KNOB_PARAM | 1, 0, 0, 0, 0, 0xd1]);
+    assert_eq!(param, (0xcc, 2, 0, 127 * 256, 64 * 256));
+    assert_eq!(rng[2], 127 * 256 << 16);
+    // a page device has no tune slot either
+    let (knobs, param, _) = tuned_lowered(&DN2);
+    assert_eq!(knobs[1], 0, "page devices keep knobs in page records");
+    assert_eq!(param, (0xd5, 25 + 2, 0, 127 * 256, 64 * 256));
 }
 
 fn shot() -> Box<Build> {
@@ -947,7 +1011,7 @@ fn golden_case(name: &str, b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> s
     }
     assert_eq!(recs, count);
     for m in 0..b.nm {
-        let (rng, latched) = voice_declared(b, &plan, m);
+        let (rng, latched) = voice_declared(b, p, &plan, m);
         writeln!(
             s,
             "voice {m} {} {latched:08x}",

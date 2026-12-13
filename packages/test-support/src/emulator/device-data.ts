@@ -26,6 +26,7 @@ export interface DeviceProfile {
       main_frame: number;
       stock_frame: number;
       tune_center: number;
+      tune_slot: number;
     };
   };
   modules?: {

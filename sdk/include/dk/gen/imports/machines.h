@@ -32,6 +32,9 @@ void dk_machine_param_set_glyph(dk_param *prm, const dk_glyph *glyph);
 /* Latch the parameter at note_on (machines 0.8.2). Context: init. Since machines 0.11.0. */
 void dk_machine_param_set_latched(dk_param *prm);
 
+/* Declare the role of a machine parameter (DK_ROLE_*). DK_ROLE_TUNE: the parameter is the machine's pitch offset; a device whose machine page has a stock TUNE knob (`tune_slot` in its device data) shows the parameter on that knob and gives it no knob of its own, any other device shows an ordinary knob. The module's parameter keeps its word in the voice either way. Context: init. Since machines 0.11.0. */
+void dk_machine_param_set_role(dk_param *prm, uint32_t role);
+
 /* Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page. Context: init. Since machines 0.11.0. */
 void dk_machine_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
 
