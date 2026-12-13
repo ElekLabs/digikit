@@ -45,7 +45,7 @@ import {
   projectJsonChange,
 } from './device-owners.mjs';
 import { projectsOfNodes } from './project-graph.mjs';
-import { capabilitiesOf, meetsSets, patchSetsOf } from './device-tables.mjs';
+import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
@@ -363,32 +363,13 @@ export const setsOfDeviceRuns = (projects) => {
   return sets;
 };
 
-// The capabilities each device run's record declares (`capabilities`, with the harness's): device run id -> names.
-export const capabilitiesOfDeviceRuns = (projects) => {
-  const names = new Map();
-  for (const { name, targets, metadata } of projects)
-    for (const rec of metadata?.runtimeAcceptance ?? [])
-      for (const file of rec.files ?? [])
-        for (const leaf of leavesOf(file, targets)) {
-          const id = `${name}:${leaf}`;
-          names.set(id, [...new Set([...(names.get(id) ?? []), ...capabilitiesOf(rec)])]);
-        }
-  return names;
-};
-
-// The device runs among `device runs` that an edit of a device file's patch sets and capabilities selects: `changed` is `{ <device>: [set names] }`,
-// `capabilities` `{ <device>: [capability names] }`; a device run joins when it is of a device in either and its record declares one of that device's changed
-// sets or capabilities. A device run no record names joins (it cannot be told apart).
-export const deviceRunsOfChanges = (deviceRuns, changed, projects, capabilities = {}) => {
+// The device runs among `device runs` that an edit of device patch sets selects: `changed` is `{ <device>: [set names] }`; a device run joins when it is of
+// a device in it and its record declares one of that device's changed sets. A device run no record names joins (it cannot be told apart).
+export const deviceRunsOfSets = (deviceRuns, changed, projects) => {
   const declared = setsOfDeviceRuns(projects);
-  const reads = capabilitiesOfDeviceRuns(projects);
   return deviceRuns.filter((id) => {
-    const device = DEVICES.find((d) => id.endsWith(`--${d}`));
-    const sets = changed[device];
-    const names = capabilities[device];
-    if (!sets?.length && !names?.length) return false;
-    if (!declared.has(id)) return true;
-    return (sets?.length && meetsSets(declared.get(id), sets)) || (names?.length && meetsSets(reads.get(id), names));
+    const sets = changed[DEVICES.find((d) => id.endsWith(`--${d}`))];
+    return sets?.length && (!declared.has(id) || meetsSets(declared.get(id), sets));
   });
 };
 
@@ -462,13 +443,7 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const setFiles = selection.deviceSetFiles ?? [];
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
-  // A changed capability also keeps the basic device check: the keys of every run of the device moved, and a test reads no capability by the harness alone.
-  const capChanged = Object.values(selection.deviceCapabilities ?? {}).some((names) => names.length > 0);
-  const basicBySets =
-    bySets &&
-    (capChanged ||
-      deviceRunsOfChanges(reached, selection.deviceSets ?? {}, projects, selection.deviceCapabilities ?? {}).length >
-        0);
+  const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
   const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
   // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
   const basicWhy = hubBasic
@@ -483,12 +458,7 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   // A changed device file runs every device run `affected` selects of that device; an edit of patch sets alone runs the device runs whose record declares one.
   const deviceRunsOf = [
     ...(deviceFiles.length ? deviceRunsOfDevices(deviceRuns(affected), deviceFiles) : []),
-    ...deviceRunsOfChanges(
-      deviceRuns(affected),
-      selection.deviceSets ?? {},
-      projects,
-      selection.deviceCapabilities ?? {},
-    ),
+    ...deviceRunsOfSets(deviceRuns(affected), selection.deviceSets ?? {}, projects),
   ].filter((id, i, all) => all.indexOf(id) === i);
   // The breaking-path cells run on the primary device only (breakingConformance); a cell the change owns runs on every device.
   const owned = base ? ownedConformance(affected, projects, selection.changed) : [];
@@ -776,7 +746,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (deviceFiles.length) console.log(`  device files: every affected device run of ${deviceFiles.join(' ')}`);
   for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
     console.log(
-      `  device patch sets: ${dev} ${sets.join(' ') || '(none changed)'}, capabilities ${(selection.deviceCapabilities?.[dev] ?? []).join(' ') || '(none changed)'}: the device runs whose record declares them`,
+      `  device patch sets: ${dev} ${sets.join(' ') || '(none changed)'}: the device runs whose record declares them`,
     );
   if (base)
     console.log(

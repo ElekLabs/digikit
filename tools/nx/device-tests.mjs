@@ -2,9 +2,9 @@
 // conformance, test-only and regression nodes. The cache keys are in device-test-keys.mjs; build and pack targets are in module-build.mjs.
 import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { capabilityNames, deviceShortsWhere, noDspShorts, patchSetNames } from './device-files.mjs';
+import { deviceShortsWhere, noDspShorts, patchSetNames } from './device-files.mjs';
 import { CONFORMANCE_DIR } from './device-owners.mjs';
-import { checkCapabilities, checkPatchSets, patchSetsOf } from './device-tables.mjs';
+import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
@@ -190,11 +190,6 @@ export const deviceTargets = (
 export const checkRecordPatchSets = (root, recs, known = patchSetNames()) =>
   recs.forEach((rec) =>
     checkPatchSets(rec, known, `${root}/project.json runtimeAcceptance ${rec.files?.join(', ') ?? ''}`),
-  );
-// The same for `capabilities` (a name no device file's `[capabilities]` has, or a malformed list).
-export const checkRecordCapabilities = (root, recs, known = capabilityNames()) =>
-  recs.forEach((rec) =>
-    checkCapabilities(rec, known, `${root}/project.json runtimeAcceptance ${rec.files?.join(', ') ?? ''}`),
   );
 
 // The patch sets a task may boot or read, for the guard of packages/test-support/src/rig/declared-patch-sets.ts (DIGI_DECLARED_PATCH_SETS): the union of
@@ -462,7 +457,6 @@ export const testOnlyNodes = (
     const recs = records(join(workspaceRoot, root));
     checkRecordsCover(root, recs, tests);
     checkRecordPatchSets(root, recs);
-    checkRecordCapabilities(root, recs);
     checkModuleUnderTestCoverage(root, recs, config.implicitDependencies, byId, undefined);
     // Explicit fixture images build only their manifest requirements; ordinary owners keep the default image.
     const patchRoots = [...new Set(recs.flatMap((rec) => rec.patchModules ?? []))];

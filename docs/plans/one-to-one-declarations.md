@@ -560,3 +560,4 @@ In-flight interactions:
 - **Flake steps:** B (measure input timing on a quiet machine) and C (pin inputs to emulated time). Evidence: the `ui.device.test.ts:72` flake from a host-timed key press.
 - **The measurement report.**
 - **Nx affected step 2 not pursued:** keys and import closure see dependencies differently, so it added a second path beside the closure; revisit with coverage-based selection.
+- **Capability narrowing** needs Rust/C capability reads declared or confined first; not useful while the Rust side reads every capability.

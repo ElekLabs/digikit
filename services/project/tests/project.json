@@ -55,7 +55,6 @@
       },
       {
         "files": ["project-boot.device.test.ts"],
-        "capabilities": ["dsp"],
         "devices": { "where": "capabilities.dsp", "is": "peer" },
         "dsp": "zero",
         "plusdrive": true,
