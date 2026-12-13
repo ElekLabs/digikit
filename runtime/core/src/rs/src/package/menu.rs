@@ -71,13 +71,4 @@ pub(crate) unsafe extern "C" fn dk_app_settings_rows(settings_menu: *mut u8) {
 
 /// What the host tests see of the entry: the menu pointer it was last called with (0: not called since `take`).
 #[cfg(test)]
-pub(crate) mod tests {
-    use core::sync::atomic::{AtomicUsize, Ordering};
-
-    pub(super) static ASKED: AtomicUsize = AtomicUsize::new(0);
-
-    /// The menu the entry was called with since the last `take`, 0 for none.
-    pub(crate) fn take() -> usize {
-        ASKED.swap(0, Ordering::SeqCst)
-    }
-}
+pub(crate) mod tests;

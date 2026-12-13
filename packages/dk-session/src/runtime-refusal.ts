@@ -7,6 +7,9 @@ import { runtimeAccepts } from './module-header.ts';
 /** The load status of a module refused by contract (`E_CONTRACT`, sdk/sdk.toml). */
 export const E_CONTRACT = -48;
 
+/** The load status of a module whose service file was built for another runtime ABI (`E_SVC_ABI`, sdk/sdk.toml). */
+export const E_SVC_ABI = -81;
+
 /** The two versions of a refusal, packed major << 16 | minor << 8 | patch: what the module was built for and what the device runs. */
 export interface RuntimeWords {
   built: number;

@@ -47,6 +47,7 @@ import WorkspaceMenu, { type WorkspaceMenuApi } from './WorkspaceMenu';
 import WorkspaceDraftDialog from './WorkspaceDraftDialog';
 import Notices from './Notice';
 import { createNotices } from './notices';
+import { cardRows, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { modulesLoaded } from './emulator/modules-loaded';
 import { createWorkspaceSession } from './session/session';
@@ -243,6 +244,8 @@ export default function WorkbenchShell(
     const session = await emulatorSession();
     return modulesLoaded(session, new RuntimeEvents(session, session.clock));
   };
+  /** The load codes of the emulator's boot now, for a boot that has no FW_READY to wait for (a resume). */
+  const emulatorLoadStates = async () => (await emulatorSession()).loadStates();
   let live: LivePanelApi | undefined;
   const screenFrame = createScreenFrame();
   let lastAudio: { produced: number; wall: number } | undefined;
@@ -276,7 +279,7 @@ export default function WorkbenchShell(
       read: fw.env.systemPackage,
       session: emulatorSession,
     },
-    modulesLoaded: emulatorModulesLoaded,
+    modules: { loaded: emulatorModulesLoaded, states: emulatorLoadStates },
     installer: fw.defaults.installer,
     ticked: fw.defaults.tickedFor,
     refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
@@ -617,6 +620,10 @@ export default function WorkbenchShell(
           ],
           'cancel',
         ),
+      cardModules: {
+        rows: (device) => cardRows(app.backend, device),
+        update: (device, ids) => updateStaleModules(app.backend, device, ids),
+      },
       // not while the target switches: the workspace's card and target are settling
       holds: () =>
         holds({ switching: app.target.switching, jobs: app.jobs, recording: () => !!spanRecording()?.running() }),

@@ -254,6 +254,8 @@ export function createEffects(deps: EffectsDeps) {
         return emulator.reboot(step.how, step.why, signal, { job, notice: (text) => note(job, text) });
       case 'rebuild':
         return emulator.rebuild();
+      case 'installModules':
+        return emulator.updateCardModules(step.ids, { job, notice: (text) => note(job, text) });
       case 'refollow':
         return emulator.refollow();
       case 'preserve':

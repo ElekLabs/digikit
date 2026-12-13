@@ -40,8 +40,8 @@ type FirmwareOptions = {
   storage: KeyValue;
   runtime: () => FirmwareRuntime | undefined;
   stopSession?(): Promise<void>;
-  /** Resolves with the modules of the boot and their load codes once the runtime reports its module load done (a firmware event). */
-  modulesLoaded?: () => Promise<ModuleState[]>;
+  /** The runtime's load codes of the boot (see `LoadDeps.modules`). */
+  modules?: { loaded(): Promise<ModuleState[]>; states(): Promise<ModuleState[]> };
   signal: AbortSignal;
   jobs: Pick<JobsApp, 'runJob' | 'busy'>;
   target: Pick<TargetApp, 'target' | 'emulatorRuntime' | 'setEmulatorRuntime' | 'setEmulatorAvailable'>;
@@ -129,7 +129,6 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     systemPackage: options.systemPackage,
     controllerStatus: async () => (await runtime()?.controllerStatus?.()) ?? {},
     cancelControllerJob,
-    modulesLoaded: options.modulesLoaded,
     logWriter: options.logWriter,
     setReloadNote,
     bumpCardRefresh,
@@ -154,7 +153,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     nextGeneration,
     hasPackageSource: !!options.systemPackage,
     ticked: options.ticked,
-    reportsModules: !!options.modulesLoaded,
+    modules: options.modules,
     releaseHeldKeys: options.releaseHeldKeys,
     setError,
     setReloadNote,

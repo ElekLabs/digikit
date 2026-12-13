@@ -1,13 +1,12 @@
 // What the Provisioner does after a boot of this workbench: the system package for a patched image, the services on the card, the ticked defaults
-// (a pinned workspace skips the defaults, an image with a flash hash skips the package), and the one Log line of a module the runtime refused.
+// (a pinned workspace skips the defaults, an image with a flash hash skips the package).
 // It runs inside the boot's own job; the package is a job of its own in the target group. An abort of the run ends it `cancelled`.
 import { provision, type ProvisionTarget } from '@digi/workbench-core/firmware/provisioner.ts';
 import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
 import { JobBusyError, type JobHandle, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
-import type { ModuleState } from '@digi/dk-session';
 import type { activateSystemPackage, SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
 import type { LogWriter } from '../../log';
-import { contractLine, failureEntry } from '../../log-core';
+import { failureEntry } from '../../log-core';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -38,8 +37,6 @@ export interface ProvisioningDeps {
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   controllerStatus(): Promise<object>;
   cancelControllerJob(): void;
-  /** Resolves with the modules of the boot and their load codes once the runtime reports its module load done (a firmware event). */
-  modulesLoaded?: () => Promise<ModuleState[]>;
   logWriter: Pick<LogWriter, 'logInput'>;
   setReloadNote(note: string): void;
   bumpCardRefresh(): void;
@@ -135,17 +132,5 @@ export function createProvisioning(deps: ProvisioningDeps) {
     return packageDone ? 'done' : 'failed';
   }
 
-  /** One Log line for a module the runtime refused for its runtime, read when the runtime reports its modules loaded (not at a set time). */
-  async function contractCheck(generation: number) {
-    try {
-      const states = await deps.modulesLoaded!();
-      if (deps.signal.aborted || generation !== deps.generation()) return;
-      const line = contractLine(states);
-      if (line) logInput({ source: 'firmware', level: 'info', text: line });
-    } catch {
-      /* the boot ended, or the runtime has no debug module to report on: no line */
-    }
-  }
-
-  return { setup, contractCheck };
+  return { setup };
 }
