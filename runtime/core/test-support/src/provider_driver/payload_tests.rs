@@ -18,13 +18,7 @@ impl Provider<FakeCore> for Slow {
 }
 
 impl Payloads<FakeCore> for Slow {
-    fn check(
-        &mut self,
-        _: &FakeCore,
-        kind: u16,
-        _: &[u8],
-        _: ConsumerId,
-    ) -> Result<(), Status> {
+    fn check(&mut self, _: &FakeCore, kind: u16, _: &[u8], _: ConsumerId) -> Result<(), Status> {
         if kind == 9 {
             Err(dkrt_sdk::E_FORMAT)
         } else {

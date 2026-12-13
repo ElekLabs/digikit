@@ -8,8 +8,7 @@ fn track_table_bounds_zero_and_overlap() {
         r[i..i + 4].copy_from_slice(&v.to_le_bytes());
     }
     assert!(valid_tracks(&r, &image));
-    let set =
-        |r: &mut [u8; 32], i: usize, v: u32| r[i..i + 4].copy_from_slice(&v.to_le_bytes());
+    let set = |r: &mut [u8; 32], i: usize, v: u32| r[i..i + 4].copy_from_slice(&v.to_le_bytes());
     for (word, value) in [
         (0, 1u32),
         (8, 4),
