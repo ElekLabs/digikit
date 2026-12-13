@@ -51,7 +51,9 @@ export const changedSets = (base, head, readOutsideTs = () => false) => {
   }
   if (canonical(wideOf(a)) !== canonical(wideOf(b))) return { wide: true };
   const differing = (was = {}, is = {}) =>
-    [...new Set([...Object.keys(was), ...Object.keys(is)])].sort().filter((name) => canonical(was[name]) !== canonical(is[name]));
+    [...new Set([...Object.keys(was), ...Object.keys(is)])]
+      .sort()
+      .filter((name) => canonical(was[name]) !== canonical(is[name]));
   const capabilities = differing(a.capabilities, b.capabilities);
   if (capabilities.some(readOutsideTs)) return { wide: true };
   return { sets: differing(a.patch_sets, b.patch_sets), capabilities };

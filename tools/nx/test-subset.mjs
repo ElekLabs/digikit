@@ -467,7 +467,8 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const basicBySets =
     bySets &&
     (capChanged ||
-      deviceRunsOfChanges(reached, selection.deviceSets ?? {}, projects, selection.deviceCapabilities ?? {}).length > 0);
+      deviceRunsOfChanges(reached, selection.deviceSets ?? {}, projects, selection.deviceCapabilities ?? {}).length >
+        0);
   const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
   // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
   const basicWhy = hubBasic
@@ -482,7 +483,12 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   // A changed device file runs every device run `affected` selects of that device; an edit of patch sets alone runs the device runs whose record declares one.
   const deviceRunsOf = [
     ...(deviceFiles.length ? deviceRunsOfDevices(deviceRuns(affected), deviceFiles) : []),
-    ...deviceRunsOfChanges(deviceRuns(affected), selection.deviceSets ?? {}, projects, selection.deviceCapabilities ?? {}),
+    ...deviceRunsOfChanges(
+      deviceRuns(affected),
+      selection.deviceSets ?? {},
+      projects,
+      selection.deviceCapabilities ?? {},
+    ),
   ].filter((id, i, all) => all.indexOf(id) === i);
   // The breaking-path cells run on the primary device only (breakingConformance); a cell the change owns runs on every device.
   const owned = base ? ownedConformance(affected, projects, selection.changed) : [];

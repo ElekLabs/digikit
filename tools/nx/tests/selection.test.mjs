@@ -496,7 +496,8 @@ describe('device runs of an edit of the patch sets and capabilities of a device 
     },
   ];
   const runs = ['a', 'b', 'c'].map((f) => `p:test-device--${f}--${DEV}`);
-  const pick = (sets, capabilities) => deviceRunsOfChanges(runs, sets, projects, capabilities).map((id) => id.split('--')[1]);
+  const pick = (sets, capabilities) =>
+    deviceRunsOfChanges(runs, sets, projects, capabilities).map((id) => id.split('--')[1]);
 
   it('selects the runs that declare a changed capability, and every run for one the harness reads', () => {
     expect(pick({}, { [DEV]: ['stock_drive'] })).toEqual(['b']);

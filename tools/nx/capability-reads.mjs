@@ -8,7 +8,9 @@ const OPAQUE = /\.capabilities\b(?!\??\.\w|\s*[(:])|\bcapabilities\??\[/g;
 /** `{ names: Set, opaque: [text of the place] }` of one source text. */
 export const capabilityReads = (text) => ({
   names: new Set([...text.matchAll(READ)].map((m) => m[1])),
-  opaque: [...text.matchAll(OPAQUE)].map((m) => text.slice(Math.max(0, m.index - 20), m.index + 30).replace(/\s+/g, ' ')),
+  opaque: [...text.matchAll(OPAQUE)].map((m) =>
+    text.slice(Math.max(0, m.index - 20), m.index + 30).replace(/\s+/g, ' '),
+  ),
 });
 
 const NON_TS = ['*.rs', '*.c', '*.h', '*.py'];
@@ -22,7 +24,10 @@ export const readOutsideTs = (root) => {
   const cache = new Map();
   return (name) => {
     if (!cache.has(name)) {
-      const r = spawnSync('git', ['grep', '-lE', `\\.${name}\\b|"${name}"`, '--', ...NON_TS], { cwd: root, encoding: 'utf8' });
+      const r = spawnSync('git', ['grep', '-lE', `\\.${name}\\b|"${name}"`, '--', ...NON_TS], {
+        cwd: root,
+        encoding: 'utf8',
+      });
       cache.set(name, r.status === 0 && r.stdout.trim() !== '');
     }
     return cache.get(name);

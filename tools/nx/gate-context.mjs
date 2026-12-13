@@ -114,7 +114,9 @@ export const gateContext = (root, base, io = {}) => {
     deviceSets: (file) => {
       if (!globs.some(({ globs: g }) => g[0] === file)) return undefined;
       const head = read(file);
-      return head === undefined ? { wide: true } : changedSets(base === undefined ? undefined : show(file), head, readOutside);
+      return head === undefined
+        ? { wide: true }
+        : changedSets(base === undefined ? undefined : show(file), head, readOutside);
     },
   };
 };

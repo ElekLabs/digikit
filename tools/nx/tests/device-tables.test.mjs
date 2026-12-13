@@ -1,6 +1,13 @@
 // The decision of a device file edit: which patch sets it changes, or that it is wide (tools/nx/device-tables.mjs).
 import { describe, expect, it } from 'vitest';
-import { capabilitiesOf, changedSets, checkCapabilities, checkPatchSets, meetsSets, profileDigest } from '../device-tables.mjs';
+import {
+  capabilitiesOf,
+  changedSets,
+  checkCapabilities,
+  checkPatchSets,
+  meetsSets,
+  profileDigest,
+} from '../device-tables.mjs';
 
 const file = (sets, extra = '') => `
 [device]
@@ -26,7 +33,10 @@ describe('changedSets', () => {
   });
 
   it('counts a reorder as a change of that set', () => {
-    expect(changedSets(base, file({ emulator: ['b', 'a'], device: ['a', 'b', 'c'] }))).toEqual({ sets: ['emulator'], capabilities: [] });
+    expect(changedSets(base, file({ emulator: ['b', 'a'], device: ['a', 'b', 'c'] }))).toEqual({
+      sets: ['emulator'],
+      capabilities: [],
+    });
   });
 
   it('names an added set, which no record declares yet and so selects nothing', () => {
@@ -56,7 +66,10 @@ describe('changedSets', () => {
 });
 
 describe('changed capabilities', () => {
-  const caps = (words) => `[capabilities]\n${Object.entries(words).map(([k, v]) => `${k} = "${v}"`).join('\n')}\n`;
+  const caps = (words) =>
+    `[capabilities]\n${Object.entries(words)
+      .map(([k, v]) => `${k} = "${v}"`)
+      .join('\n')}\n`;
   const withCaps = (words, sets = { emulator: ['a'] }) => `${caps(words)}${file(sets)}`;
   const was = withCaps({ dsp: 'sharc', card: 'slots' });
 
@@ -105,14 +118,23 @@ describe('profileDigest', () => {
 });
 
 describe('changedSets of a capability edit by who reads it', () => {
-  const caps = (words) => file({ emulator: ['a'] }, `[capabilities]\n${Object.entries(words).map(([k, v]) => `${k} = "${v}"`).join('\n')}\n`);
+  const caps = (words) =>
+    file(
+      { emulator: ['a'] },
+      `[capabilities]\n${Object.entries(words)
+        .map(([k, v]) => `${k} = "${v}"`)
+        .join('\n')}\n`,
+    );
   // the reader of a table after `[capabilities]` would swallow [patch_sets]; keep the tables apart
   const text = (words) => `${caps(words).replace(/\[patch_sets\][^]*/, '')}\n[patch_sets]\nemulator = ["a"]\n`;
   const was = text({ stock_drive: 'none', tsonly: 'a' });
   const rust = (name) => name === 'stock_drive';
 
   it('narrows a capability that only the typed TypeScript reader reads', () => {
-    expect(changedSets(was, text({ stock_drive: 'none', tsonly: 'b' }), rust)).toEqual({ sets: [], capabilities: ['tsonly'] });
+    expect(changedSets(was, text({ stock_drive: 'none', tsonly: 'b' }), rust)).toEqual({
+      sets: [],
+      capabilities: ['tsonly'],
+    });
   });
 
   it('keeps a capability that Rust, C or Python code reads wide', () => {
@@ -120,4 +142,3 @@ describe('changedSets of a capability edit by who reads it', () => {
     expect(changedSets(was, text({ stock_drive: 'stock', tsonly: 'b' }), rust)).toEqual({ wide: true });
   });
 });
-

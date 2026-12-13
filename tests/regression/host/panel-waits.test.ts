@@ -41,7 +41,8 @@ const panel = (device: string) => {
   const rt = {
     session: { options: { device } },
     ui: {
-      tap: async (key: string, o: { held?: string }) => void events.push(o.held ? `tap ${key} held ${o.held}` : `tap ${key}`),
+      tap: async (key: string, o: { held?: string }) =>
+        void events.push(o.held ? `tap ${key} held ${o.held}` : `tap ${key}`),
       wait: async (o: { ms: number }) => void events.push(`wait ${o.ms}`),
     },
   } as unknown as Rt;
@@ -64,7 +65,16 @@ test('the list pick starts from the top after `ups` UP presses and takes a numer
   const p = panel('dn2');
   await pickSine(p.rt, 2, 3);
   const taps = p.events.filter((e) => e.startsWith('tap'));
-  expect(taps).toEqual(['tap SRC held FUNC', 'tap UP', 'tap UP', 'tap UP', 'tap DOWN', 'tap DOWN', 'tap YES', 'tap YES']);
+  expect(taps).toEqual([
+    'tap SRC held FUNC',
+    'tap UP',
+    'tap UP',
+    'tap UP',
+    'tap DOWN',
+    'tap DOWN',
+    'tap YES',
+    'tap YES',
+  ]);
 });
 
 test('the list pick refuses a hint that is no list position', async () => {
