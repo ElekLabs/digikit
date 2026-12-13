@@ -1,10 +1,10 @@
 import path from 'node:path';
 import { expect, test } from 'vitest';
-import type { Device } from '@digi/test-support';
+import { pollUntil, type Device } from '@digi/test-support';
 import { bootInfo, E_LOADING } from '@digi/regression/runtime/guest-mailbox.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { pickSine, REDRAW, SETTLE, viewChange, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { pickSine, viewChange, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { FIRMWARE, FULL_TIER, describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -12,7 +12,6 @@ import {
   diffSlot,
   dynType,
   panelKey,
-  panelTurn,
   pattern0Changes,
   slotImage,
   slotSectors,
@@ -28,7 +27,7 @@ import { cardAfter } from '@digi/regression/runtime/write-safety.ts';
  * The project round trip across module sets (finding 39; port of tools/patchkit/pk_digikit_project.py `run_roundtrip`).
  * A project with run-time machines (parameter values, a p-lock and a preset lock) is saved by the firmware through the panel, loaded and saved again under the
  * other module sets: the project slot equals the first save but for the header stamp, and the sounds keep their machine types.
- * Every TypeScript daemon is coupled (ColdFire and DSP), so `roundtrip-dt2-coupled` is the same case as `roundtrip-dt2`.
+ * The DT2 scenario runs the orders A, A, B, A2 in every tier (it holds the shorter A, B round trip that a case of its own did before).
  */
 
 interface Scenario {
@@ -48,6 +47,7 @@ const DT2_MACHINES = [
   { track: 2, machine: 'test/sine:sine', hint: 8 },
 ];
 const DT2_TYPES = ['test/dyn-dn2:dyn_pluck', 'test/sine:sine'];
+const SAVE = 'emulated time for the firmware to write or read the project slot (no event, view change or flag shows its end)';
 const LOCK_TURN = 11;
 const SOUND_LOCK_TURN = 2; // sine has one parameter (level)
 const SCENARIOS: Scenario[] = [
@@ -61,18 +61,9 @@ const SCENARIOS: Scenario[] = [
     sets: { A: ['test/dyn-dn2', 'test/sine'], B: ['test/sine'], A2: ['test/sine', 'test/dyn-dn2'] },
   },
   {
-    name: 'roundtrip-dt2',
-    device: 'dt2',
-    full: false,
-    order: ['A', 'B'],
-    types: DT2_TYPES,
-    machines: DT2_MACHINES,
-    sets: SETS_DT2,
-  },
-  {
     name: 'roundtrip-dt2-orders',
     device: 'dt2',
-    full: true,
+    full: false,
     order: ['A', 'A', 'B', 'A2'],
     types: DT2_TYPES,
     machines: DT2_MACHINES,
@@ -89,7 +80,7 @@ async function buildProject(
 ) {
   const { session } = rt;
   for (const m of machines) {
-    if (m.track !== 1) await rt.ui.tap(`TRIG ${m.track}`, { until: { ms: 300, why: REDRAW }, held: 'TRK' });
+    if (m.track !== 1) await rt.ui.tap(`TRIG ${m.track}`, { until: { drained: true }, held: 'TRK' });
     if (device === 'dt2') {
       // The first SRC list after a project save may not take, so the hint is tried up to four times; every try starts from the top of the list (12 UP presses).
       const seen: [number, number][] = [];
@@ -102,38 +93,39 @@ async function buildProject(
         m.type,
       );
     } else await pickSine(rt, m.hint);
-    await rt.ui.tap(device === 'dt2' ? 'SRC' : 'SYN', { until: { ms: 300, why: REDRAW } });
+    await rt.ui.tap(device === 'dt2' ? 'SRC' : 'SYN', { until: { drained: true } });
     for (const [enc, by] of [
       ['ENC A', 9],
       ['ENC B', -7],
     ] as const)
-      await panelTurn(rt, enc, by, 100);
+      await rt.ui.turn(enc, by, { until: { drained: true } });
   }
-  if (machines.some((m) => m.track !== 1)) await rt.ui.tap('TRIG 1', { until: { ms: 300, why: REDRAW }, held: 'TRK' });
+  if (machines.some((m) => m.track !== 1)) await rt.ui.tap('TRIG 1', { until: { drained: true }, held: 'TRK' });
   // a note trig, a p-lock and a preset (sound) lock on it: GRID RECORDING, tap the trig, hold it and turn knobs
-  await rt.ui.tap('RECORD', { until: { ms: 200, why: REDRAW } });
-  await rt.ui.tap('TRIG 1', { until: { ms: 200, why: REDRAW } });
+  await rt.ui.tap('RECORD', { until: { drained: true } });
+  await rt.ui.tap('TRIG 1', { until: { drained: true } });
   await panelKey(session, 'TRIG 1', true);
-  await rt.ui.wait({ ms: 100, why: SETTLE });
-  await panelTurn(rt, 'ENC C', LOCK_TURN, 100);
-  await panelTurn(rt, 'LEVEL', SOUND_LOCK_TURN, 300);
+  await rt.ui.wait({ drained: true });
+  await rt.ui.turn('ENC C', LOCK_TURN, { until: { drained: true } });
+  await rt.ui.turn('LEVEL', SOUND_LOCK_TURN, { until: { drained: true } });
   await panelKey(session, 'TRIG 1', false);
-  await rt.ui.wait({ ms: 300, why: SETTLE });
-  await rt.ui.tap('RECORD', { until: { ms: 200, why: REDRAW } });
+  await rt.ui.wait({ drained: true });
+  await rt.ui.tap('RECORD', { until: { drained: true } });
 }
 
 async function saveProject(rt: Rt, device: Device) {
   await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
   await rt.ui.tap('YES', { until: viewChange('slot list or name editor') }); // slot 001
-  if (device === 'dn2') await rt.ui.tap('YES', { until: { ms: 3500, why: REDRAW } }); // the name, save
-  else await rt.ui.wait({ ms: 3500, why: SETTLE });
+  // The save runs for a few seconds after YES with no view change, log event or memory flag to wait on (the firmware writes the slot sector by sector from its own task): a fixed emulated time.
+  if (device === 'dn2') await rt.ui.tap('YES', { until: { ms: 3500, why: SAVE } }); // the name, save
+  else await rt.ui.wait({ ms: 3500, why: SAVE });
 }
 
 async function loadProject(rt: Rt) {
   const { session } = rt;
   await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
   for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: viewChange('next settings view') });
-  await rt.ui.tap('YES', { until: { ms: 6000, why: REDRAW } });
+  await rt.ui.tap('YES', { until: { ms: 6000, why: SAVE } }); // the load of the project: no event either
   await session.expectNoFault('project loaded');
 }
 
@@ -171,11 +163,11 @@ for (const sc of SCENARIOS) {
         const kit = step === 0 ? first : later;
         const label = `boot ${step + 1} (set ${set})`;
         // Python `wait_dsp`: a module's DSP part follows its ColdFire part (result LOADING); step up to 5 s until none is left
-        let info = await bootInfo(session, kit.plan);
-        for (let i = 0; i < 50 && info.results.includes(E_LOADING); i++) {
-          await rt.ui.wait({ ms: 100, why: SETTLE });
-          info = await bootInfo(session, kit.plan);
-        }
+        const info = await pollUntil(rt.clock, () => bootInfo(session, kit.plan), (b) => !b.results.includes(E_LOADING), {
+          withinMs: 5000,
+          intervalMs: 100,
+          message: `${label}: no module is still loading its DSP part`,
+        });
         expect(info.loaded, `${label}: every module loaded`).toBe(sel.length);
         expect(info.safe, `${label}: no safe mode`).toBe(0);
         expect(

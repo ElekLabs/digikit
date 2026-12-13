@@ -465,7 +465,12 @@ export const deviceInputs = (
   // the image bytes: its key follows patchkit.
   const patchkitCompiles = recs.some((rec) => rec.patchModules?.length);
   const patchkitLive = opts.patchkitLive || imports.some((file) => PATCHKIT_LIVE.includes(file)) || patchkitCompiles;
-  const placesPacks = !opts.narrow || declaredArtifacts(recs, uploadable, opts).includes('pack:') || patchkitCompiles;
+  // a record with `patchkitWasm` packs modules the test synthesises (`packSynth`) and decodes their headers with the wasm, though it declares no pack of dist/
+  const placesPacks =
+    !opts.narrow ||
+    declaredArtifacts(recs, uploadable, opts).includes('pack:') ||
+    patchkitCompiles ||
+    recs.some((rec) => rec.patchkitWasm);
   const patchkitWasm =
     imports.some((file) => PATCHKIT_WASM_USERS.includes(file)) ||
     (placesPacks && imports.some((file) => PATCHKIT_WASM_DECODER.includes(file)));

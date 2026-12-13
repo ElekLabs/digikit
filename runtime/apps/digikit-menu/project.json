@@ -9,6 +9,7 @@
         ],
         "firmwareOnly": "the real MODULES page applies a change without a boot, and a playing transport refuses it",
         "modules": [],
+        "patchkitWasm": true,
         "plusdrive": true
       }
     ]

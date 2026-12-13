@@ -106,6 +106,14 @@
           "min": 0,
           "name": "wave/morph",
           "short": "MORPH"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "Plain",
+          "short": "PLAIN"
         }
       ],
       "mix": 127,
