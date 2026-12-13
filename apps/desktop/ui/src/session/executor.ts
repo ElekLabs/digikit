@@ -73,7 +73,7 @@ interface Segment {
 }
 
 /** The steps in stretches of one scope. A step of no scope of its own (a note, an edit) joins the stretch before it, or the one after it. */
-function segments(steps: Step[]): Segment[] {
+function segments(steps: Step[], fallback: Scope | undefined): Segment[] {
   const list: Segment[] = [];
   let pending: Step[] = [];
   for (const step of steps) {
@@ -88,7 +88,7 @@ function segments(steps: Step[]): Segment[] {
       pending = [];
     }
   }
-  return list.length ? list : [{ scope: undefined, steps: pending }];
+  return list.length ? list : [{ scope: fallback, steps: pending }];
 }
 
 /** The emulator job's name: the boot step's text without its ellipsis, as the firmware's own job was called. */
@@ -112,7 +112,7 @@ export function createExecutor(deps: ExecutorDeps) {
           answers,
           named
             ? await deps.jobs.run(
-                'workspace',
+                named.scope ?? 'workspace',
                 named.label,
                 (job) => {
                   if (named.text) job.progress(undefined, named.text);
@@ -201,7 +201,7 @@ export function createExecutor(deps: ExecutorDeps) {
 
     async function work(): Promise<Result> {
       try {
-        for (const segment of segments(main)) {
+        for (const segment of segments(main, plan.scope)) {
           if ((await stretch(segment)) === 'cancelled') return { kind: 'cancelled' };
         }
         committed = true;

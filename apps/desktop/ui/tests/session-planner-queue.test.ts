@@ -20,13 +20,91 @@ const savedEdited = { document: s.savedEdited().document };
 
 describe('Select Target', () => {
   const pick: Command = { kind: 'selectTarget', target: { kind: 'midi', port: 'USB' } };
+  const emulatorPick: Command = { kind: 'selectTarget', target: { kind: 'emulator' } };
+  const answered = { device: { model: 'model-a' } };
 
-  test('is a user command: it waits for the run in progress and for the holds, instead of running beside them', () => {
-    expect(plan(s.booting(), pick, { device: { model: 'model-a' } })).toEqual(
-      wait('Wait for Starting emulator to finish'),
-    );
-    expect(plan(s.savedHeld(), pick, {})).toMatchObject({ why: 'wait', holder: 'Uploading' });
-    expect(admitted(plan(s.saved(), pick, { device: { model: 'model-a' } }))).toBe('run');
+  test('is a view change: an emulator boot, a save or a library job does not hold it, and it runs beside them', () => {
+    expect(admitted(plan(s.booting(), pick, answered))).toBe('beside');
+    expect(admitted(plan(running({ label: 'Saving checkpoint', background: true }), pick, answered))).toBe('beside');
+    const library = { label: 'Importing', cancellable: true, blocks: 'workspace' } as const;
+    expect(admitted(plan(facts({ holds: [library] }), pick, answered))).toBe('run');
+    expect(admitted(plan(s.saved(), pick, answered))).toBe('run');
+    expect(explain(s.booting(), pick)).toEqual({ visible: true, enabled: true });
+  });
+
+  test('the target already selected is a no-op that never waits, whatever runs', () => {
+    const states: [SessionFacts, string][] = [
+      [s.booting(), 'beside'],
+      [s.afterCommit(), 'beside'],
+      [s.savedHeld(), 'run'],
+    ];
+    for (const [state, how] of states) {
+      const noop = plan(state, emulatorPick, {});
+      expect(noop).toMatchObject({ kind: 'plan', job: false, steps: [] });
+      expect(admitted(noop)).toBe(how);
+    }
+  });
+
+  test('waits only for what writes the same things: a leave that has not committed, a pick in progress, a job on the target', () => {
+    expect(plan(s.afterCommit(), pick, answered)).toEqual(wait('Wait for Opening workspace to finish'));
+    const picking = running({ command: 'selectTarget', label: 'Selecting target' });
+    expect(plan(picking, pick, answered)).toEqual(wait('Wait for Selecting target to finish'));
+    const upload = { label: 'Uploading', cancellable: false, blocks: 'target' } as const;
+    expect(plan(facts({ holds: [upload] }), pick, answered)).toEqual(wait('Wait for Uploading to finish', 'Uploading'));
+    // the emulator's boot job and a switch in progress: the first is no concern of a pick, the second is the app's own refusal
+    const boot = { label: 'Loading', cancellable: true, blocks: 'emulator' } as const;
+    expect(admitted(plan(facts({ holds: [boot] }), pick, answered))).toBe('run');
+    const switching = { label: 'the running job', cancellable: false, blocks: 'all' } as const;
+    expect(plan(facts({ holds: [switching] }), pick, answered)).toMatchObject({ why: 'wait' });
+  });
+
+  test('a device event is held by no emulator run: it runs beside a boot, and is kept as the latest only behind a leave or an event of its own', () => {
+    const connected: Command = { kind: 'deviceConnected', device: 'model-a', at: '2026-12-04T10:00:00Z' };
+    const onDevice = (state: SessionFacts['state']) => facts({ ...s.hardwareOnly(), state });
+    const seen = { device: { model: 'model-a', os: '1.0' } };
+    const boot = run({ command: 'startup', label: 'Starting emulator', booting: true, leaves: true });
+    expect(admitted(plan(onDevice({ kind: 'open', run: boot }), connected, seen))).toBe('beside');
+    const leaving = run({ command: 'open', label: 'Opening workspace', leaves: true });
+    expect(admitted(plan(onDevice({ kind: 'open', run: leaving }), connected, seen))).toBe('latest');
+    const same = run({ command: 'deviceConnected', label: 'Recording device' });
+    expect(admitted(plan(onDevice({ kind: 'open', run: same }), connected, seen))).toBe('latest');
+  });
+});
+
+describe('Stop Emulator', () => {
+  const stop: Command = { kind: 'stopEmulator' };
+
+  test('cancels a boot that runs and releases the card: it interrupts, and its plan stops the emulator', () => {
+    const booting = s.booting();
+    expect(admission(booting, stop)).toBe('interrupt');
+    expect(explain(booting, stop)).toEqual({ visible: true, enabled: true });
+    expect(stepsOf(plan(booting, stop, {})).map((step) => step.kind)).toEqual(['stop']);
+  });
+
+  test('a running card asks what the stop would lose, and goes on when nothing would be lost', () => {
+    const mounted = s.savedRunning();
+    expect(plan(mounted, stop, {})).toMatchObject({ kind: 'inquiry', ask: 'cardChange' });
+    expect(stepsOf(plan(mounted, stop, { cardChange: null })).map((step) => step.kind)).toEqual(['stop']);
+    expect(plan(mounted, stop, { cardChange: 'abc' })).toMatchObject({ kind: 'inquiry', ask: 'confirm' });
+    expect(plan(mounted, stop, { cardChange: 'abc', confirm: false })).toEqual({ kind: 'refused', why: 'cancelled' });
+    expect(stepsOf(plan(mounted, stop, { cardChange: 'abc', confirm: true })).map((step) => step.kind)).toEqual([
+      'stop',
+    ]);
+  });
+
+  test('is grey when the emulator is not running, hidden without an emulator section, and waits for a hold that cannot stop', () => {
+    expect(explain(s.saved(), stop)).toEqual({ visible: true, enabled: false, reason: 'The emulator is not running.' });
+    expect(explain(s.hardwareOnly(), stop)).toEqual({ visible: false, enabled: false });
+    const resetting = { label: 'Resetting the emulator', cancellable: false, blocks: 'emulator' } as const;
+    expect(plan(facts({ ...s.savedRunning(), holds: [resetting] }), stop, {})).toMatchObject({
+      why: 'wait',
+      holder: 'Resetting the emulator',
+    });
+  });
+
+  test('waits for a save that runs, as a leave does', () => {
+    const saving = facts({ ...s.savedRunning(), state: { kind: 'open', run: run() } });
+    expect(plan(saving, stop, {})).toEqual(wait('Wait for Saving workspace to finish'));
   });
 });
 
@@ -132,21 +210,29 @@ describe('during a boot', () => {
 
 /** A hold of each scope, and the commands of each admission class: what a hold blocks is the class's, never a command's name. */
 describe('what a hold blocks', () => {
-  const hold = (blocks: 'emulator' | 'workspace' | 'all') => ({
+  type Scope = 'emulator' | 'workspace' | 'target' | 'all';
+  const scopes: Scope[] = ['emulator', 'workspace', 'target', 'all'];
+  const hold = (blocks: Scope) => ({
     label: 'Loading',
     cancellable: true,
     blocks,
   });
-  const held = (blocks: 'emulator' | 'workspace' | 'all') => facts({ ...savedEdited, holds: [hold(blocks)] });
-  const classes: [string, Command, ('emulator' | 'workspace' | 'all')[]][] = [
-    ['user (Replace Card)', { kind: 'replaceCard', source: 'image' }, ['emulator', 'workspace', 'all']],
+  const held = (blocks: Scope) => facts({ ...savedEdited, holds: [hold(blocks)] });
+  const classes: [string, Command, Scope[]][] = [
+    ['user (Replace Card)', { kind: 'replaceCard', source: 'image' }, scopes],
     ['emulator (Reload)', { kind: 'reload', cold: false }, ['emulator', 'all']],
-    ['save (Save)', save, ['workspace', 'all']],
-    ['save (Save As)', { kind: 'saveAs' }, ['workspace', 'all']],
-    ['leave (Close)', { kind: 'close' }, ['workspace', 'all']],
+    ['save (Save)', save, ['workspace', 'target', 'all']],
+    ['save (Save As)', { kind: 'saveAs' }, ['workspace', 'target', 'all']],
+    ['leave (Close)', { kind: 'close' }, ['workspace', 'target', 'all']],
+    ['target (Select Target)', { kind: 'selectTarget', target: { kind: 'emulator' } }, []],
+    [
+      'target (Select Target of a device)',
+      { kind: 'selectTarget', target: { kind: 'midi', port: 'USB' } },
+      ['target', 'all'],
+    ],
   ];
   test.each(classes)('%s waits for the holds of these scopes only', (_name, command, blocking) => {
-    for (const scope of ['emulator', 'workspace', 'all'] as const) {
+    for (const scope of scopes) {
       const outcome = explain(held(scope), command);
       // a leave stops an emulator job instead of waiting for it, so it is enabled there too
       const waits = blocking.includes(scope);
@@ -155,8 +241,8 @@ describe('what a hold blocks', () => {
     }
   });
 
-  test('a pure edit, Quit and Select Target are held by none', () => {
-    for (const scope of ['emulator', 'workspace', 'all'] as const) {
+  test('a pure edit and Quit are held by none', () => {
+    for (const scope of scopes) {
       expect(explain(held(scope), edit).enabled).toBe(true);
       expect(explain(held(scope), { kind: 'quit' }).enabled).toBe(true);
     }
@@ -284,12 +370,11 @@ describe('a device event', () => {
   const connected: Command = { kind: 'deviceConnected', device: 'model-a', at: '2026-12-04T10:00:00Z' };
   const onDevice = (state: SessionFacts['state']) => facts({ ...s.hardwareOnly(), state });
 
-  test('runs when idle and is kept as the latest while something runs', () => {
+  test('runs when idle', () => {
     const ask = plan(onDevice({ kind: 'open' }), connected, {});
     expect(ask.kind).toBe('inquiry');
     const answered = { device: { model: 'model-a', os: '1.0' } };
     expect(admitted(plan(onDevice({ kind: 'open' }), connected, answered))).toBe('run');
-    expect(admitted(plan(onDevice({ kind: 'open', run: run() }), connected, answered))).toBe('latest');
   });
 });
 

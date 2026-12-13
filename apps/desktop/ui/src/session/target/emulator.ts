@@ -32,12 +32,17 @@ import type { EmulatorFacts, NativeFacts, TargetCapture, TargetRun, WorkspaceTar
 export const emulatorFacts = (
   doc: WorkspaceDocument | undefined,
   appTarget: Target,
-  state: { active: boolean; booting: boolean; native: NativeFacts; staleModules: StaleModules },
-): EmulatorFacts => ({
-  declared: !!doc?.emulator,
-  selected: targetKindOf(appTarget) === 'emulator',
-  ...state,
-});
+  state: { active: boolean; booting: boolean; mounted: boolean; native: NativeFacts; staleModules: StaleModules },
+): EmulatorFacts => {
+  const { mounted, ...rest } = state;
+  return {
+    declared: !!doc?.emulator,
+    selected: targetKindOf(appTarget) === 'emulator',
+    // a card that is mounted but not yet booted is starting too: `active` counts it
+    lifecycle: state.booting || (state.active && !mounted) ? 'starting' : mounted ? 'running' : 'stopped',
+    ...rest,
+  };
+};
 
 /** A card that was mounted for a start. */
 interface Mounted {
@@ -271,6 +276,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       emulatorFacts(document.current(), options.appTarget(), {
         active: !!mount() || !!starting(),
         booting: booting(),
+        mounted: !!mount(),
         native: takeover.facts(),
         staleModules: stale.current(),
       }),

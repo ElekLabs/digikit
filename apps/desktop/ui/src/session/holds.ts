@@ -23,12 +23,12 @@ export function holds(deps: HoldDeps): Hold[] {
   const first = (job: Job) => (job.group === 'emulator' ? 0 : 1);
   const jobs = [...list].sort((a, b) => first(a) - first(b));
   return [
-    // an emulator job busies the emulator and leaves the document alone; any other job holds the workspace
+    // an emulator job busies the emulator and leaves the document alone; a job on the target also busies the target; any other job holds the workspace
     ...jobs.map((job): Hold => ({
       label: job.label,
       job: job.id,
       cancellable: !!job.cancel,
-      blocks: job.group === 'emulator' ? 'emulator' : 'workspace',
+      blocks: job.group === 'emulator' ? 'emulator' : job.group === 'target' ? 'target' : 'workspace',
     })),
     // neither is a job: a switch settles and a recording ends by itself, so nothing can be asked to stop; a recording leaves the emulator alone
     ...(deps.switching() ? [{ label: RUNNING, cancellable: false, blocks: 'all' } satisfies Hold] : []),

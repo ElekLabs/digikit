@@ -47,15 +47,18 @@ export interface Hold {
   /**
    * The scope of the hold. `emulator`: the emulator is busy (a boot, a reload, a rebuild): the commands that act on the emulator wait,
    * and a command that stops it (a leave) stops the job first. `workspace`: the document is busy (a library job, a recording): the commands
-   * that change the workspace wait. `all`: a target switch settles both.
+   * that change the workspace wait. `target`: a job on the selected target (an install, an upload, a flash): it keeps the workspace's commands
+   * waiting as `workspace` does, and the commands that select a target. `all`: a target switch settles all of them.
    */
-  blocks: 'emulator' | 'workspace' | 'all';
+  blocks: 'emulator' | 'workspace' | 'target' | 'all';
 }
 
 /** The hold keeps a command that acts on the emulator waiting. */
-export const holdsEmulator = (hold: Hold) => hold.blocks !== 'workspace';
+export const holdsEmulator = (hold: Hold) => hold.blocks === 'emulator' || hold.blocks === 'all';
 /** The hold keeps a command that changes the workspace waiting. */
 export const holdsWorkspace = (hold: Hold) => hold.blocks !== 'emulator';
+/** The hold keeps a command that selects a target waiting: a library job or an emulator job does not. */
+export const holdsTarget = (hold: Hold) => hold.blocks === 'target' || hold.blocks === 'all';
 
 /** The open workspace's document and what is known about it against its folder. */
 export interface DocumentFacts {

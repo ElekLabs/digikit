@@ -83,6 +83,7 @@ export const facts = (
       emulator: emulatorFacts(base.document?.doc, base.appTarget, {
         active: base.card !== 'off',
         booting: base.card === 'starting' || !!running?.booting,
+        mounted: base.card === 'mounted',
         native: native ?? { booting: false },
         staleModules: stale ?? NO_STALE_MODULES,
       }),

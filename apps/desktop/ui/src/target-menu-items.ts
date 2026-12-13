@@ -3,6 +3,10 @@ import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { holdNote } from './hold-note';
 import type { Explained } from './session/planner';
+import type { Lifecycle } from './session/target/target';
+
+/** What the menu says of a target's own state. */
+const LIFECYCLE: Record<Lifecycle, string> = { stopped: 'Stopped', starting: 'Starting…', running: 'Running' };
 
 export interface TargetMenuState {
   current: Target;
@@ -12,6 +16,12 @@ export interface TargetMenuState {
   ports: string[];
   labels: Record<string, string>;
   emulatorDetail?: string;
+  /** Where the emulator is in its own life: it boots, runs and stops whichever target is selected. */
+  emulatorLifecycle: Lifecycle;
+  /** The planner's answer for a pick of the target now: where it waits, the row says so and is grey. */
+  pick(target: Target): Explained;
+  /** The planner's answer for Stop Emulator. */
+  stop: Explained;
   /** The planner's answer for Set Up Emulator: visible when the open workspace has no emulator section (the Emulator entry sets one up instead of switching to it), grey with its reason when it cannot act now. */
   setUp: Explained;
   /** What the workspace saw on its device last, shown on the device it is using. */
@@ -22,19 +32,24 @@ export interface TargetMenuState {
 
 export interface TargetMenuActions {
   pick(target: Target): void;
+  stopEmulator(): void;
   setUpEmulator(): void;
   rescan(): void;
 }
 
 export function targetMenuItems(state: TargetMenuState, actions: TargetMenuActions): MenuItem[] {
   const t = state.current;
+  const emulatorPick = state.pick({ kind: 'emulator' });
   const device = (port: string): MenuItem => {
     const here = t.kind === 'midi' && t.port === port;
+    const pick = state.pick({ kind: 'midi', port });
     return {
       kind: 'check',
       label: state.labels[port] ?? port,
       checked: here,
-      detail: here ? state.hardwareDetail : undefined,
+      detail: pick.enabled ? (here ? state.hardwareDetail : undefined) : pick.reason,
+      disabled: !pick.enabled,
+      title: pick.reason,
       toggle: () => actions.pick({ kind: 'midi', port }),
     };
   };
@@ -56,9 +71,26 @@ export function targetMenuItems(state: TargetMenuState, actions: TargetMenuActio
                 kind: 'check',
                 label: 'Emulator',
                 checked: t.kind === 'emulator',
-                detail: state.emulatorDetail,
+                // the state is the emulator's own; a pick that waits says where
+                detail: emulatorPick.enabled
+                  ? [LIFECYCLE[state.emulatorLifecycle], state.emulatorDetail].filter(Boolean).join(' · ')
+                  : emulatorPick.reason,
+                disabled: !emulatorPick.enabled,
+                title: emulatorPick.reason,
                 toggle: () => actions.pick({ kind: 'emulator' }),
               },
+          ...(state.stop.visible
+            ? ([
+                {
+                  kind: 'action',
+                  id: 'stop-emulator',
+                  label: 'Stop Emulator',
+                  disabled: !state.stop.enabled,
+                  title: state.stop.reason,
+                  run: actions.stopEmulator,
+                },
+              ] satisfies MenuItem[])
+            : []),
           { kind: 'separator' },
         ] satisfies MenuItem[])
       : []),

@@ -21,6 +21,7 @@ function deps(patch: Partial<FactsDeps> = {}) {
         selected: true,
         active: false,
         booting: false,
+        lifecycle: 'stopped',
         native: { booting: false },
         staleModules: NO_STALE_MODULES,
       },

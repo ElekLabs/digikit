@@ -7,7 +7,7 @@ import { ask, cancelled, makePlan, wait, type Outcome, type Step } from '../plan
 import { fileName, rebootStep, startSteps } from './boot';
 import { persistStep } from './persist-step';
 import { replaceWithFirmware } from './create';
-import type { LeaveRead } from './leave';
+import { stopSteps, type LeaveRead } from './leave';
 import type { RulesOf } from './rule';
 import { hasEmulator, onEmulator, shown, type Where } from './targets';
 
@@ -32,6 +32,8 @@ const restart = (where: Where, edit: Step, why: string): Outcome =>
   makePlan('Restarting emulator', [edit, { kind: 'preserve' }, rebootStep(pinned(where), 'reload', why)]);
 
 const NOT_STARTED = 'The emulator has not started.';
+const NOT_RUNNING = 'The emulator is not running.';
+const STOP = 'Stop the emulator? Card changes since the last checkpoint are lost.';
 const FIXED_BUILD = 'This workspace uses a fixed firmware build. Close it to rebuild modules.';
 
 // The run controls show while the emulator is the target, whatever the workspace holds. Reload needs a mounted card and a firmware file, Cold Boot and
@@ -105,6 +107,24 @@ export const emulatorRules = {
       return replaceWithFirmware(ctx, 'replace', { path: ctx.answers.firmware });
     },
   },
+  // the Target menu's Stop Emulator: the card is let go as a leave lets it go, and a boot that runs is cancelled. A card with changes since its
+  // last checkpoint is lost with it, so a mounted card is asked about first (a boot has no card to lose yet).
+  stopEmulator: {
+    admission: 'release',
+    applies: hasEmulator,
+    plan(ctx) {
+      const { facts, answers } = ctx;
+      if (!facts.targets.emulator.active) return wait(NOT_RUNNING);
+      if (mounted(ctx)) {
+        if (answers.cardChange === undefined) return ask({ ask: 'cardChange' });
+        if (answers.cardChange !== null) {
+          if (answers.confirm === undefined) return ask({ ask: 'confirm', message: STOP, action: 'Stop Emulator' });
+          if (!answers.confirm) return cancelled();
+        }
+      }
+      return makePlan('Stopping emulator', stopSteps(facts, 'Stopping emulator…'));
+    },
+  },
   revert: {
     admission: 'user',
     applies: (where) => shown(where) && mounted(where),
@@ -164,6 +184,7 @@ export const emulatorRules = {
   | 'useCurrentFirmware'
   | 'locateFirmware'
   | 'changeFirmware'
+  | 'stopEmulator'
   | 'revert'
   | 'reload'
   | 'rebuildModules'

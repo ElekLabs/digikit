@@ -57,8 +57,9 @@ function enter(facts: SessionFacts, command: Command): Entry | Refusal {
   const ctx = (answers: Answers) => ({ facts, doc, command, answers }) as Ctx<typeof command.kind>;
   // not applicable beats busy: a Start with a card running is hidden, whatever else runs
   if (!rule.applies(ctx({}))) return hidden();
-  if (first && !OPENS_FIRST.has(command.kind)) return beforeFirst(rule.admission);
-  const how = admit(asOpen(facts), command.kind, rule.admission);
+  const admission = typeof rule.admission === 'function' ? rule.admission(ctx({})) : rule.admission;
+  if (first && !OPENS_FIRST.has(command.kind)) return beforeFirst(admission);
+  const how = admit(asOpen(facts), command.kind, admission);
   return typeof how === 'object' ? how : { how, body: (answers) => rule.plan(ctx(answers)) };
 }
 

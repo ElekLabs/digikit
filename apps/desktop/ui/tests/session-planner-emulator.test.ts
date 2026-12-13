@@ -190,7 +190,10 @@ describe('Select Target', () => {
   const answered = { device: { model: 'model-a' } };
   /** The read is a job of the command, so the status bar shows it from the first moment. */
   const identify = (port: string) =>
-    inquiry('device', { port, job: { label: 'Selecting target', text: `Identifying the device on ${port}…` } });
+    inquiry('device', {
+      port,
+      job: { label: 'Selecting target', text: `Identifying the device on ${port}…`, scope: 'target' },
+    });
 
   test('a device is identified before anything changes, in a job of the command', () => {
     expect(plan(s.saved(), pick('USB'), {})).toEqual(identify('USB'));

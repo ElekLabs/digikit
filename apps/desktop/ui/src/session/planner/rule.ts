@@ -15,16 +15,33 @@ export interface Ctx<K extends CommandKind> {
  * How the queue treats the command: `user` (refused while another runs or any hold holds: it uses the document and the emulator), `emulator` (like `user`, but only a hold of
  * the emulator refuses it: a Reload, Cold Boot or Rebuild acts on the emulator alone; a hold's scope is `Hold.blocks`), `edit` (a pure edit: runs beside a run, but not one that has yet to commit its leave),
  * `leave` (replaces the workspace: like `user` but a hold of the emulator does not refuse it, it pre-empts a boot and stops an emulator job), `save` (writes the document: like `leave`, and it runs beside a boot),
- * `interrupt` (may stop a boot), `quit` (like `interrupt`, and no job holds it back), `autosave` (dropped when anything runs), `event` (a
- * device or file event: kept as the latest).
+ * `release` (lets go of the card: stops the emulator, and is admitted as a leave is, but replaces nothing), `interrupt` (may stop a boot), `quit` (like
+ * `interrupt`, and no job holds it back), `autosave` (dropped when anything runs), `event` (a file or emulator event: kept as the latest), and the commands of
+ * one target, which no job of another target holds back: `view` (changes only what is shown: runs at once, whatever runs), `target` (selects the app's target
+ * and writes the document's target: also waits for a leave that has not committed, and for a selection in progress), `device` (a device's own event: kept as
+ * the latest only behind a leave that has not committed and an event of its own kind).
  */
-export type Admission = 'user' | 'leave' | 'save' | 'emulator' | 'edit' | 'interrupt' | 'quit' | 'autosave' | 'event';
+export type Admission =
+  | 'user'
+  | 'leave'
+  | 'release'
+  | 'save'
+  | 'emulator'
+  | 'edit'
+  | 'interrupt'
+  | 'quit'
+  | 'autosave'
+  | 'event'
+  | 'view'
+  | 'target'
+  | 'device';
 
 /** What a rule answers before the queue's admission is added. */
 export type Body = Outcome;
 
 export interface Rule<K extends CommandKind> {
-  admission: Admission;
+  /** The class of the command, or the class it has in this state (a pick of the target already selected changes nothing and never waits). */
+  admission: Admission | ((ctx: Ctx<K>) => Admission);
   /** Whether the command applies to this workspace at all (else `hidden`). Decided before the queue and before any question. */
   applies(ctx: Ctx<K>): boolean;
   plan(ctx: Ctx<K>): Body;

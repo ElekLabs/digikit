@@ -88,6 +88,48 @@ test('a firmware picked during a boot stops that boot and boots the new file onc
   expect(jobs.busy('emulator')).toBe(false);
 });
 
+test('a target pick during a boot runs at once, and the boot goes on in the background and finishes', async () => {
+  const { workspace, host, firmware, jobs } = await started(setup());
+  const created = slot();
+  host.createUnsaved.mockResolvedValue(created);
+  host.mount.mockResolvedValue(mounted(created));
+  let finish!: () => void;
+  firmware.load.mockImplementationOnce(
+    () => new Promise((resolve) => (finish = () => resolve({ kind: 'running', resumed: true }))),
+  );
+  const first = workspace.newFromFirmware({ path: '/one.syx' });
+  await vi.waitFor(() => expect(jobs.busy('emulator')).toBe(true));
+  expect(await workspace.pickTarget({ kind: 'midi', port: 'USB' })).toBe(true);
+  expect(jobs.busy('emulator'), 'the switch left the boot alone').toBe(true);
+  expect(firmware.closeWorkspace).not.toHaveBeenCalled();
+  expect(await workspace.pickTarget({ kind: 'midi', port: 'USB' }), 'the target already selected is a no-op').toBe(
+    true,
+  );
+  finish();
+  expect(await first).toBe(true);
+  expect(workspace.card()).toBe('/private/card.img');
+});
+
+test('Stop Emulator during a boot cancels it, stops what it started and releases the card', async () => {
+  const { workspace, host, firmware, jobs, session } = await started(setup());
+  const created = slot();
+  host.createUnsaved.mockResolvedValue(created);
+  host.mount.mockResolvedValue(mounted(created));
+  firmware.load.mockImplementationOnce(async (_spec, _why, run) => {
+    await new Promise<void>((resolve) => run.signal.addEventListener('abort', () => resolve(), { once: true }));
+    return { kind: 'cancelled', started: true };
+  });
+  const first = workspace.newFromFirmware({ path: '/one.syx' });
+  await vi.waitFor(() => expect(jobs.busy('emulator')).toBe(true));
+  expect(session.emulatorLifecycle()).toBe('starting');
+  expect(await session.submit({ kind: 'stopEmulator' })).toEqual({ kind: 'done' });
+  await first;
+  expect(host.release).toHaveBeenCalledWith('/private/card.img');
+  expect(workspace.card()).toBeUndefined();
+  expect(session.emulatorLifecycle()).toBe('stopped');
+  expect(jobs.busy('emulator')).toBe(false);
+});
+
 test("Don't Save deletes the working folder only after the autosave write that runs has ended, and nothing writes it back", async () => {
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());

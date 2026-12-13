@@ -345,6 +345,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
     hasEmulator: () => !!saved()?.document.emulator,
     /** The Target menu's warning: the connected device is another model than the workspace's. */
     warning,
+    /** The Target menu's state of the emulator, from the emulator target's own lifecycle: it goes on while another target is selected. */
+    emulatorLifecycle: () => emulator.facts().lifecycle,
     /** The Target menu's detail of the device: what the workspace saw on it last. */
     hardwareDetail: () => lastSeenText(saved()?.document.hardware?.lastSeen),
     /** Whether the open workspace restores its checkpoint on open; none without an emulator section. */

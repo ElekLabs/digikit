@@ -55,7 +55,8 @@ Every user intent and app event is a `Command` passed to `session.submit(command
 | Restore / Discard recovery | read the working document | **edit**, then stop, mount and boot when a card runs | discard working |
 | Rename, Restore Checkpoint, DSP module | | **edit** | |
 | DSP report | | copy report, **edit** | |
-| Select Target (a user job) | identify (a device) | select the app's target, **edit** (`withTarget`, or `withFirstTarget` in an empty workspace) | |
+| Select Target (a target job) | identify (a device) | select the app's target, **edit** (`withTarget`, or `withFirstTarget` in an empty workspace) | |
+| Stop Emulator | card change, confirm (a mounted card) | **stop** (the emulator stops, its card is released) | |
 | Set Up Emulator | pick firmware | build card, **edit**, mount, boot, edit target | |
 | Start, Locate Firmware, Use Current Firmware | pick (Locate) | mount, boot | |
 | Reload, Cold Boot, Rebuild Modules | | preserve, reboot or rebuild (the planner answers `available` or why not through `explain`) | |
@@ -76,24 +77,37 @@ Every user intent and app event is a `Command` passed to `session.submit(command
 
 Processing is serial: one run, and one `next` slot. The workspace is a document and the emulator is a resource it uses: a boot is a background process, not a workspace operation.
 
+**Each target has its own life.** The emulator boots, runs and stops on its own, whichever target the app has selected; a device target is a MIDI port the app opens. A command is admitted by what it acts on: a job of one target holds back only the commands that act on that target. The workspace's own document and card are one more resource: Save, Save As, Close, Open, Revert and the other commands that persist or release the card are ordered against the job that uses the card.
+
 | A command arrives while… | Idle | A user command runs | A boot runs (the session's boot step, or the controller's own job) | A background command (autosave) runs |
 | --- | --- | --- | --- | --- |
 | User command (Start, Revert, Replace Card…) | runs | refused: "Wait for LABEL to finish" | refused | waits in `next`; after 30 s, the slow-write question (`WRITES_WAIT_MS`) |
 | Emulator command (Reload, Cold Boot, Rebuild Modules) | runs | refused | refused | refused |
 | Leave (New, Open, Open Recent, Close) | runs | refused | interrupts the boot and runs: its plan stops the card, and the boot step ends `cancelled` (a run that only asks is pre-empted the same way) | waits in `next` |
+| Stop Emulator | runs | refused | interrupts the boot, stops the emulator and releases the card | waits in `next` |
 | Save, Save As | runs | refused | runs beside the boot, in the boot run's job: the document and the card are written, and the capture asks for no running state | waits in `next` |
-| Pure edit (Rename, toggles, Select Target) | runs | runs, unless the running command leaves and has not committed yet | runs: the leave has committed, the workspace is the new one | runs |
+| Pure edit (Rename, toggles) | runs | runs, unless the running command leaves and has not committed yet | runs: the leave has committed, the workspace is the new one | runs |
+| Select Target | runs | runs beside it, unless it leaves and has not committed, or is a Select Target itself | runs beside the boot; the boot goes on | runs beside it |
+| Select Target of the target already selected | runs | runs beside it | runs beside it | runs beside it |
+| Device event | runs | runs beside it, unless the run leaves and has not committed, or is a device event itself (then the event is kept as the latest) | runs beside the boot | runs beside it |
 | Change Firmware, New from firmware | runs | asks its inquiries, then interrupts a boot; otherwise waits in `next` | interrupts | waits |
 | Quit | runs | pre-empts a run that can be cancelled at once (a boot, or a run that only asks a question the app can withdraw: not a native pick); otherwise waits in `next` (Quit takes the slot from any other command) | pre-empts | waits |
 | Autosave tick | runs | dropped (the timer asks again) | dropped | dropped |
 | Checkpoint event | runs | kept as the latest; runs when idle | the same | the same |
-| Device event | runs | kept as the latest; runs when idle | the same | the same |
 
-- The classes are `user`, `emulator`, `leave`, `save`, `edit`, `interrupt`, `quit`, `autosave` and `event` (`planner/rule.ts`); a rule names its class and admission has no case for a command.
+"Refused" means the command ends with the reason and does nothing; the status bar says it, and a menu row that would be refused is grey with the reason.
+
+- The classes are `user`, `emulator`, `leave`, `release`, `save`, `edit`, `interrupt`, `quit`, `autosave`, `event`, `view`, `target` and `device` (`planner/rule.ts`); a rule names its class (a function of the state, for a pick that changes nothing) and admission has no case for a command. The class says what the command acts on:
+  - `user`: the document and the emulator; any hold waits it.
+  - `emulator`: the emulator alone.
+  - `leave`, `release`: the card (a leave replaces the workspace; `release`, Stop Emulator, only lets the card go). Both stop an emulator job that can stop and wait for one that cannot.
+  - `save`: the document and the card, beside a boot.
+  - `view`, `target`, `device`: one target and no other. `view` changes only what is shown and waits for nothing. `target` (Select Target) and `device` (a device's event) order against a leave that has not committed and against their own kind in progress; `target` also waits for a job on the target (a `target` hold). An emulator boot, a save and a library job are no concern of them.
 - **A hold declares its scope** (`Hold.blocks`, `session-state.ts`), made where the hold is made (`holds.ts`):
   - `emulator`: an emulator-group job (the firmware load or boot, a reload, a rebuild). `user` and `emulator` commands wait; a leave stops the job first when it can be stopped (the boot is), and waits when it cannot; Save, the edits, the autosave and Quit ignore it.
-  - `workspace`: another job (a library import, a target job) and a span recording. Every class but `emulator` and the pure edits waits.
-  - `all`: a target switch settles both.
+  - `workspace`: a library job and a span recording. Every class but `emulator` and the pure edits waits.
+  - `target`: a job on the selected target (an install, an upload, a flash). It keeps what `workspace` keeps waiting, and the commands that select a target.
+  - `all`: a target switch settles all of them.
 - The session's own run job is the run's state, not a hold: `facts.holds` leaves it out (`RunFacts.job` against `Hold.job`).
 - **The capture asks for what the emulator can give** (`planner/capture.ts`): the card when one is mounted, and its running state only while `capturable` (the emulator is loaded, and no emulator hold, boot run or switch is under way). A booting card is not mounted yet, so a Save writes the document alone; a reloading card gives its overlay. The last good checkpoint stays. (The Rust capture declines a snapshot the controller cannot give and saves the overlay, after waiting for its deadline; asking for none avoids that wait.)
 - A command that interrupts takes the place of what waits in `next`; nothing can wait behind a boot, so no Save queues behind one.
@@ -192,7 +206,7 @@ The planner reads only `facts.target` (no `hasEmulator`/`shown`/`hardware` scatt
 
 **Boot ownership.** `EmulatorTarget.boot` checks `signal.aborted` at its entry and between its phases, and its abort listener asks the controller to cancel directly (no search for a job, so an early cancel is not lost). Firmware keeps only `load(spec, job, signal)` (the controller load, then the Provisioner in the same job), the source file (its path, the watcher, the build info) and what it reports. Its boot, reload and cold jobs, `workspaceBoot`, its four setters and `coldOnce` are gone. Reload, Cold Boot, Rebuild Modules and the file follow (`sourceChanged`) are session commands: `preserve`, then `refollow` for the watcher only, then the boot. A failure is the run's result, logged once by the executor.
 
-**Jobs.** The jobs core keeps one job per group, and the groups are the scopes: `library` is the workspace, `emulator` is the emulator. A plan's steps have a scope (`boot`, `reboot`, `rebuild`, `preserve`, `refollow` are `emulator`; the rest are `workspace`; edits, notes and cleanup take the scope of their neighbour). The executor runs each stretch of one scope as one job of that scope, and gives it to the step through `StepContext.job`. So a Save beside a boot is its own `workspace` job beside the `emulator` boot job, and nothing is shared state. The persister takes the job explicitly. The session opens every job through `SessionJobs`, which knows its ids: `facts.holds` is the jobs the session does not own, by construction (the question phase included).
+**Jobs.** The jobs core keeps one job per group, and the groups are the scopes: `library` is the workspace, `emulator` is the emulator, `target` is the app's target selection and what runs on it. A plan's steps have a scope (`boot`, `reboot`, `rebuild`, `preserve`, `refollow` are `emulator`; the rest are `workspace`; edits, notes, cleanup and the `selectTarget` step take the scope of their neighbour). A plan whose steps all have none names its scope (`Plan.scope`: a target pick runs in a `target` job, so it never meets the job of a save or a boot). The executor runs each stretch of one scope as one job of that scope, and gives it to the step through `StepContext.job`. So a Save beside a boot is its own `workspace` job beside the `emulator` boot job, and nothing is shared state. The persister takes the job explicitly. The session opens every job through `SessionJobs`, which knows its ids: `facts.holds` is the jobs the session does not own, by construction (the question phase included).
 
 **Side runs.** A command admitted beside a run (a Save beside a boot, an edit) is a tracked side run with its own `AbortController`. A leave, an interrupt and a quit wait for the side runs before their steps; admission counts them as busy (`facts.state.sides`).
 
@@ -235,6 +249,9 @@ The card follows the workspace through these stages. Each is a step or an event 
 - Device connected and disconnected are events. They never change a user-owned field.
 - A connect may write `hardware.lastSeen`, a machine-owned field (persistence rule 6), and only when the document's target is that model's device.
 - Only Select Target writes `target`, `device` and `hardware.port`. It identifies the device inside the command.
+- **Select Target is a view change.** It is admitted at once and never waits for an emulator boot, a save or a library job. A switch away from a booting emulator leaves the boot running, and a switch back shows where it has got to. Picking the target already selected is a no-op that waits for nothing. It waits only for a leave that has not committed (the workspace it would write goes away), for a pick in progress and for a job on the target (an upload).
+- **The Target menu shows each target's own state** (`Starting…`, `Running`, `Stopped`, from `EmulatorFacts.lifecycle`) next to the Emulator row. A pick that must wait is a grey row with the planner's reason (`explain`), and a refused command says it in the status bar.
+- **Stop Emulator** is the Target menu's command for the emulator target: enabled while a card runs or boots. It is admitted as a leave is and plans the `stop` step (`EmulatorTarget.detach`). A boot is cancelled, a mounted card whose changes would be lost is asked about first. Starting again is Start or Reload.
 - The effect at `workspace-target.ts:45-59` and the `moving` counter are deleted.
 
 ## The empty slot

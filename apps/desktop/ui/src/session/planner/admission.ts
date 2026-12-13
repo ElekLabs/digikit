@@ -2,7 +2,14 @@
 // is refused with the reason, waits behind it, is dropped, or interrupts a boot. The queue's mechanics (one run, one `next` slot, the 30 s
 // question) are in queue.ts.
 import { dropped, wait, type Admit, type Refusal } from '../plan';
-import { holdsEmulator, holdsWorkspace, type Hold, type RunFacts, type SessionFacts } from '../session-state';
+import {
+  holdsEmulator,
+  holdsTarget,
+  holdsWorkspace,
+  type Hold,
+  type RunFacts,
+  type SessionFacts,
+} from '../session-state';
 import type { CommandKind } from '../command';
 import type { Admission } from './rule';
 
@@ -29,8 +36,14 @@ function userAdmit(
   return hold ? waitHold(hold) : 'run';
 }
 
+/** The run replaces the open workspace and has not committed yet: what plans on the workspace waits for the new one. */
+const replacing = (run: RunFacts | undefined) => !!run?.leaves && !run.booting;
+
+/** Nothing runs: it runs. Something does: it runs beside it. A command of one target orders against no job of another target. */
+const atOnce = (run: RunFacts | undefined, sides: string[]): Admit => (run || sides.length ? 'beside' : 'run');
+
 /** A hold of the emulator that cannot be asked to stop: what keeps a leave from stopping the emulator now. */
-const stuckHold = (facts: SessionFacts) => facts.holds.find((h) => h.blocks !== 'workspace' && !h.cancellable);
+const stuckHold = (facts: SessionFacts) => facts.holds.find((h) => holdsEmulator(h) && !h.cancellable);
 
 /**
  * A leave stops the emulator, so an emulator job that can be stopped is stopped first (a boot is), and one that cannot is waited for, whatever
@@ -54,7 +67,7 @@ function leaveAdmit(
 
 /** What a command of the class gets before the app's first workspace is open (the commands `starting` runs have their own entry). */
 export function beforeFirst(admission: Admission): Refusal {
-  return admission === 'autosave' || admission === 'event'
+  return admission === 'autosave' || admission === 'event' || admission === 'device'
     ? dropped('The app is starting.')
     : wait('Wait for the workspace to open.');
 }
@@ -64,7 +77,8 @@ export function admit(facts: SessionFacts, kind: CommandKind, admission: Admissi
   const { state } = facts;
   if (state.kind === 'quitting') {
     if (kind === 'quit') return dropped('Already quitting.');
-    if (admission === 'autosave' || admission === 'event') return dropped('The app is quitting.');
+    if (admission === 'autosave' || admission === 'event' || admission === 'device')
+      return dropped('The app is quitting.');
     return wait('The app is quitting.');
   }
   if (state.kind === 'starting') return beforeFirst(admission);
@@ -78,7 +92,7 @@ export function admit(facts: SessionFacts, kind: CommandKind, admission: Admissi
       return run ? 'latest' : 'run';
     case 'edit':
       // a leave that has not committed yet replaces the workspace under the edit; from the commit on (the boot phase) the workspace is the new one
-      return run?.leaves && !run.booting ? waitFor(run.label) : 'beside';
+      return replacing(run) ? waitFor(run!.label) : 'beside';
     case 'quit':
       if (run?.command === 'quit' || next === 'quit') return dropped('Already quitting.');
       if (!run) return sides.length ? 'interrupt' : 'run';
@@ -92,7 +106,21 @@ export function admit(facts: SessionFacts, kind: CommandKind, admission: Admissi
       return userAdmit(facts, run, next, undefined, sides);
     // leaves the workspace: pre-empts a run that can be cancelled (a boot) and stops an emulator job; otherwise a user command
     case 'leave':
+    // lets go of the card as a leave does (a boot is stopped, an emulator job that cannot stop is waited for), and replaces no workspace
+    case 'release':
       return leaveAdmit(facts, run, next, sides);
+    // the target commands: only what writes the same thing orders them. A boot, a save or a library job of another owner is no concern of theirs
+    case 'view':
+      return atOnce(run, sides);
+    case 'target': {
+      // two selections take turns (the app's switch refuses a second one), a leave that has not committed replaces the workspace they write, and a
+      // job on the target (an upload) keeps it. A library job, an emulator job and a save of the document are no concern of a pick.
+      if (replacing(run) || run?.command === kind) return waitFor(run!.label);
+      const busy = facts.holds.find(holdsTarget);
+      return busy ? waitHold(busy) : atOnce(run, sides);
+    }
+    case 'device':
+      return replacing(run) || run?.command === kind ? 'latest' : atOnce(run, sides);
     // writes the document: a boot is no hold on the document (the capture leaves out the running state it cannot give), so it runs beside it
     case 'save': {
       // a side run is a job of the workspace of its own: a second Save joins it through the one Persister

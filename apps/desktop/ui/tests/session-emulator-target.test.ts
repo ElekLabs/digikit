@@ -395,6 +395,7 @@ test('detach closes the emulator, releases the card and clears what the card sho
     selected: true,
     active: false,
     booting: false,
+    lifecycle: 'stopped',
     native: { booting: false },
     staleModules: { update: [], noSource: [] },
   });
@@ -444,6 +445,23 @@ describe('the saved running state', () => {
 });
 
 describe('what the planner reads of the target', () => {
+  test('its lifecycle: starting while a load runs (a card mounted for it included), running once it has loaded, stopped after a detach', async () => {
+    const made = setup();
+    expect(made.target.facts().lifecycle).toBe('stopped');
+    await made.target.mountCard();
+    expect(made.target.facts().lifecycle).toBe('starting');
+    let release!: (result: LoadResult) => void;
+    made.load.mockImplementationOnce(() => new Promise<LoadResult>((resolve) => (release = resolve)));
+    const booting = made.target.boot('Started at', signal(), made.run);
+    await vi.waitFor(() => expect(made.load).toHaveBeenCalled());
+    expect(made.target.facts().lifecycle).toBe('starting');
+    release({ kind: 'running', resumed: false });
+    await booting;
+    expect(made.target.facts().lifecycle).toBe('running');
+    await made.target.detach();
+    expect(made.target.facts().lifecycle).toBe('stopped');
+  });
+
   test('booting only while a load runs', async () => {
     const made = setup();
     await made.target.mountCard();
