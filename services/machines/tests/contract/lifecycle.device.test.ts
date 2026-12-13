@@ -14,7 +14,7 @@ import { machineCase } from './case.ts';
 //   6. reload: MODULE_COMMIT of the module, the same type and pools as in init.
 // Whether the machine's audio is right is the SHARC rig's (`packages/sharc-rig-kit`), not this suite's. What the loader does below the firmware stays with the host tests
 // (`services/machines/tests/*.rs`, `dkrt-lifecycle`, the assembly tests); this suite shows the shared lifecycle on the real firmware.
-// TODO(one-to-one-declarations step 4): the project's inputs become `sdk/decl/imports/machines.toml` and the struct file once 5b has split sdk.toml (docs/plans/one-to-one-declarations.md).
+// The record's `sources` are this surface's declaration files (its imports, its struct file and its service file): an edit to one reruns this suite and no other test (docs/plans/one-to-one-declarations.md, step 4).
 const fixtures: readonly (RuntimeModule & { runOn: ('dt2' | 'dn2')[] })[] = [
   { id: 'test/sine', type: 'machine', contract: 1, dsp: true, runOn: ['dt2', 'dn2'] },
   { id: 'test/dyn-dn2', type: 'machine', contract: 1, dsp: true, runOn: ['dn2'] },

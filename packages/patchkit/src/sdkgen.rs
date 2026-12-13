@@ -3,6 +3,7 @@
 //! the protocol numbers for the Python and Rust hosts, and `gen --check` keeps them current.
 
 use crate::error::*;
+use dkdecl::chunk::chunks;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -2791,85 +2792,55 @@ fn page_consts_h(sdk: &Sdk) -> String {
     s
 }
 
-/// The first line of the generated `[[service]]` rows of `sdk/decl`.
-const SERVICES_BEGIN: &str = "# BEGIN GENERATED SERVICES";
-/// The last line of the generated `[[service]]` rows of `sdk/decl`.
-const SERVICES_END: &str = "# END GENERATED SERVICES";
+/// The folder of `sdk/decl/` that holds one file for each service.
+const SERVICES_DIR: &str = "services";
 
-/// The names of the `[[service]]` rows of `text`.
-fn hand_service_names(text: &str) -> Result<Vec<String>> {
-    let value: toml::Value = toml::from_str(text).map_err(|e| err!("{SOURCE}: {e}"))?;
-    Ok(value
-        .get("service")
-        .and_then(toml::Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|row| row.get("name")?.as_str().map(str::to_string))
-        .collect())
+/// The file of the `[[service]]` row of a service with a manifest, written by `patchkit gen` (relative to `sdk/decl/`).
+fn service_file(name: &str) -> String {
+    format!("{SERVICES_DIR}/{name}.toml")
 }
 
-/// The generated `[[service]]` rows: one for each service manifest, in callback order.
-fn service_rows(services: &[crate::service_catalogue::ServiceFile]) -> String {
-    let mut order: Vec<&crate::service_catalogue::ServiceFile> = services.iter().collect();
-    order.sort_by_key(|f| (f.callback_order, f.service.as_str()));
-    let mut rows = String::new();
-    for f in order {
-        let _ = writeln!(rows, "[[service]]\nname = {:?}", f.service);
-        if f.decl.test {
-            rows.push_str("test = true\n");
-        }
-        rows.push('\n');
+/// The `[[service]]` row of a service with a manifest: its file in `sdk/decl/services/`.
+fn service_row(f: &crate::service_catalogue::ServiceFile) -> String {
+    let mut row = format!(
+        "# Written by `patchkit gen` from the manifest of the service ({}); do not edit.\n[[service]]\nname = {:?}\n",
+        f.path, f.service
+    );
+    if f.decl.test {
+        row.push_str("test = true\n");
     }
-    rows
+    row
 }
 
-/// `text` with the lines between the two markers of the generated `[[service]]` rows replaced by `rows`.
-fn splice_service_rows(text: &str, rows: &str) -> Result<String> {
-    let (Some(begin), Some(end)) = (text.find(SERVICES_BEGIN), text.find(SERVICES_END)) else {
-        return Err(err!(
-            "{SOURCE}: the generated [[service]] rows lack their `{SERVICES_BEGIN}` and `{SERVICES_END}` lines"
-        ));
-    };
-    let begin_line_end = text[begin..]
-        .find('\n')
-        .map_or(text.len(), |i| begin + i + 1);
-    if end < begin_line_end {
-        return Err(err!(
-            "{SOURCE}: `{SERVICES_END}` comes before `{SERVICES_BEGIN}`"
-        ));
-    }
-    Ok(format!(
-        "{}{}{}",
-        &text[..begin_line_end],
-        rows,
-        &text[end..]
-    ))
-}
-
-/// `text` (the whole contract) with the generated `[[service]]` rows one for each service manifest. A hand-written row outside the markers may name only a service
-/// that has no manifest (a test service of the SDK imports): a manifest and a row for one name are refused.
+/// `text` (the whole contract) with the `[[service]]` rows in callback order: one generated row for each service manifest (the folder's files of them are replaced, whatever order
+/// the loader read them in), then the hand-written rows of the services that have no manifest (a test service of the SDK imports), in the order they were read.
 fn with_generated_service_rows(
     text: &str,
     services: &[crate::service_catalogue::ServiceFile],
 ) -> Result<String> {
-    // Only the names of the hand rows are read, not the whole text: the text outside the markers may hold the imports of a service whose row is generated (a new service's first
-    // import), and those do not parse without it. The whole text is parsed in `render`, after the generated rows are in.
-    let spliced = splice_service_rows(text, "")?;
-    for name in hand_service_names(&spliced)? {
-        if let Some(f) = services.iter().find(|f| f.service == name) {
-            return Err(err!(
-                "{SOURCE}: [[service]] {name:?} is written by hand and has a manifest ({}): delete the row, `patchkit gen` writes it",
-                f.path
-            ));
+    let mut out = String::new();
+    let mut hand = String::new();
+    for c in chunks(text) {
+        if c.top() != "service" {
+            out.push_str(&c.text);
+        } else if !services
+            .iter()
+            .any(|f| Some(f.service.as_str()) == c.name())
+        {
+            hand.push_str(&c.text);
         }
     }
-    splice_service_rows(text, &service_rows(services))
+    let mut order: Vec<&crate::service_catalogue::ServiceFile> = services.iter().collect();
+    order.sort_by_key(|f| (f.callback_order, f.service.as_str()));
+    for f in order {
+        out.push_str(&service_row(f));
+        out.push('\n');
+    }
+    out.push_str(&hand);
+    Ok(out)
 }
 
-/// The file of `sdk/decl/` that holds the generated `[[service]]` rows.
-const SERVICES_FILE: &str = "services.toml";
-
-/// The outputs from the text of the contract (`Decl::text`): (path relative to the repository root, text). The generated `[[service]]` rows are not among them: `generate` writes them into their file of `sdk/decl/`.
+/// The outputs from the text of the contract (`Decl::text`): (path relative to the repository root, text). The generated `[[service]]` rows are not among them: `generate` writes each into its file of `sdk/decl/services/`.
 pub fn render(
     text: &str,
     services: &[crate::service_catalogue::ServiceFile],
@@ -3135,13 +3106,12 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
     let services = crate::service_catalogue::read(root)?;
     let text = with_generated_service_rows(&text, &services)?;
     let mut files = render(&text, &services)?;
-    let services_file = decl
-        .file(SERVICES_FILE)
-        .ok_or_else(|| err!("{SOURCE}/{SERVICES_FILE}: missing"))?;
-    files.push((
-        format!("{SOURCE}/{SERVICES_FILE}"),
-        splice_service_rows(services_file, &service_rows(&services))?,
-    ));
+    for f in &services {
+        files.push((
+            format!("{SOURCE}/{}", service_file(&f.service)),
+            service_row(f),
+        ));
+    }
     let abi_path = root.join(crate::abigen::SOURCE);
     let abi =
         std::fs::read_to_string(&abi_path).map_err(|e| err!("{}: {e}", abi_path.display()))?;

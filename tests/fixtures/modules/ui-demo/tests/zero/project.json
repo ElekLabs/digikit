@@ -12,7 +12,8 @@
         ],
         "modules": [
           "test/ui-demo"
-        ]
+        ],
+        "sources": ["sdk/decl/imports/ui.toml"]
       }
     ]
   },

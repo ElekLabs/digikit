@@ -15,7 +15,8 @@
             "module": "digikit/debug",
             "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
           }
-        ]
+        ],
+        "sources": ["sdk/decl/imports/usb_bulk.toml"]
       }
     ]
   }

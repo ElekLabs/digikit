@@ -8,8 +8,7 @@
     "core/runtime-package",
     "dkrt-svc-rt",
     "dkrt-lifecycle",
-    "dkrt-abi",
-    "sdk"
+    "dkrt-abi"
   ],
   "metadata": {
     "runtimeAcceptance": [

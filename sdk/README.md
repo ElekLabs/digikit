@@ -52,7 +52,8 @@ reads it through its language's one reader (TypeScript: `packages/runtime-abi/sr
 | --- | --- |
 | `version.toml` | `[runtime]`: the release version and the version floors (the release tooling writes `version`). |
 | `runtime.toml` | `[load]`, `[format]`, `[spans]`. |
-| `services.toml` | `[[service]]` (the rows between the `GENERATED SERVICES` markers are written by `patchkit gen`), `[[core_table]]`, `[[core_pool]]`. |
+| `services.toml` | `[[core_table]]`, `[[core_pool]]`. |
+| `services/<name>.toml` | the `[[service]]` row of one service. `patchkit gen` writes the file of each service with a manifest (and the rows' callback order); the file of a service with none (`svc-test`) is written by hand. A device record that tests the service lists its file in `sources`. |
 | `records.toml`, `keys.toml`, `limits.toml`, `settings.toml`, `log.toml` | the table of that name. |
 | `machine.toml`, `fx.toml`, `sample.toml`, `page.toml`, `dsp.toml` | the contract of that surface. |
 | `imports/<provider>.toml` | the `[[import]]` entries of one provider (the `service` of the entry; `helpers.toml` for the compiler helpers). |

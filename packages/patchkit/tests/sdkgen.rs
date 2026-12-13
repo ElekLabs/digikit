@@ -370,20 +370,20 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     assert!(ts.1.contains(&format!("REC_CEIL = {};", max.modules - 1)));
 }
 
-/// The first import of a new service is written before its generated `[[service]]` row exists: with the rows between the markers empty, the file still renders, and the row of the
-/// service of an import (the sequencer's `dk_sequencer_open`, whose service has a manifest) comes back.
+/// The first import of a new service is written before its generated `[[service]]` row exists: with no row of a service that has a manifest, the contract still renders, and the
+/// row of the service of an import (the sequencer's `dk_sequencer_open`, whose service has a manifest) comes back.
 #[test]
 fn an_import_whose_service_row_is_generated_from_a_manifest_parses_before_the_row_exists() {
     let text = sdk_text();
-    let (begin, end) = (
-        text.find("# BEGIN GENERATED SERVICES").unwrap(),
-        text.find("# END GENERATED SERVICES").unwrap(),
-    );
-    let first_line_end = begin + text[begin..].find('\n').unwrap() + 1;
-    let bare = format!("{}{}", &text[..first_line_end], &text[end..]);
+    let mut bare = String::new();
+    for c in dkdecl::chunk::chunks(&text) {
+        if c.top() != "service" || c.name() == Some("svc-test") {
+            bare.push_str(&c.text);
+        }
+    }
     assert!(
-        text[..begin].contains("dk_sequencer_open") || text[end..].contains("dk_sequencer_open"),
-        "the import is written outside the generated rows"
+        bare.contains("dk_sequencer_open") && !bare.contains("name = \"sequencer\"\n"),
+        "the import is written, its row is not"
     );
     let out = render(&bare).expect("the file renders with no generated rows");
     assert_eq!(

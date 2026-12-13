@@ -1,0 +1,3 @@
+# Written by `patchkit gen` from the manifest of the service (services/sequencer/dks/module.toml); do not edit.
+[[service]]
+name = "sequencer"
