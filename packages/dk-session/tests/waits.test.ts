@@ -104,13 +104,13 @@ test('waitClock lets the time pass in steps of at most 50 ms', async () => {
 
 test('waitClock and poll fail with a clear message when the clock never moves', async () => {
   const slowFrozen: Clock = { now: async () => 7, pause: (ms) => new Promise((r) => setTimeout(r, ms)) };
-  const waited = await settle(waitClock(slowFrozen, 1000, { hangMs: 2000 }));
+  const waited = await settle(waitClock(slowFrozen, 1000, { stalledPolls: 5 }));
   assert.ok(
     waited instanceof Error && /wait of 1000 ms: emulated clock stuck at 7 ms/.test(waited.message),
     String(waited),
   );
   const polled = await settle(
-    poll(slowFrozen, async () => 0, Boolean, { withinMs: 10_000, message: 'ready', hangMs: 2000, intervalMs: 100 }),
+    poll(slowFrozen, async () => 0, Boolean, { withinMs: 10_000, message: 'ready', stalledPolls: 5, intervalMs: 100 }),
   );
   assert.ok(polled instanceof Error && /ready: emulated clock stuck at 7 ms/.test(polled.message), String(polled));
 });
@@ -122,9 +122,9 @@ test('a changed progress token is movement', async () => {
     pause: (ms) => new Promise((r) => setTimeout(r, ms)),
     progress: () => String(token++),
   };
-  // `now` is frozen but the token moves: after 5 s of wall time, more than twice the 2 s hang limit, the wait has not failed as stuck
+  // `now` is frozen but the token moves: after 100 readings, far more than the 5 allowed, the wait has not failed as stuck
   let ended: unknown;
-  void poll(clock, async () => 0, Boolean, { withinMs: 10_000, message: 'm', hangMs: 2000, intervalMs: 100 }).then(
+  void poll(clock, async () => 0, Boolean, { withinMs: 10_000, message: 'm', stalledPolls: 5, intervalMs: 100 }).then(
     (v) => (ended = v),
     (e: unknown) => (ended = e),
   );
@@ -134,7 +134,7 @@ test('a changed progress token is movement', async () => {
 
 test('stuckGuard names the clock detail', async () => {
   const clock: Clock = { now: async () => 1, pause: async () => {}, describe: async () => '[mode paused]' };
-  const guard = stuckGuard('w', 0, clock);
+  const guard = stuckGuard('w', 1, clock);
   await guard(1);
-  await assert.rejects(guard(1), /w: emulated clock stuck at 1 ms for 0 ms.* \[mode paused\]$/);
+  await assert.rejects(guard(1), /w: emulated clock stuck at 1 ms for 1 readings in a row.* \[mode paused\]$/);
 });

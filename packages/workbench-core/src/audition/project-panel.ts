@@ -229,11 +229,11 @@ export class ProjectPanel {
     signal?.throwIfAborted();
     try {
       await session.remoteKey(code, true);
-      await waitClock(clock, HOLD_MS, { hangMs: 20_000 });
+      await waitClock(clock, HOLD_MS);
     } finally {
       await session.remoteKey(code, false);
     }
-    await waitClock(clock, settleMs, { hangMs: 20_000 });
+    await waitClock(clock, settleMs);
   }
 
   /** Forget events from before the next flow, so a stale one never confirms it. */

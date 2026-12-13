@@ -1,8 +1,8 @@
 // The one rule for a long emulator rpc (`step`, `run_until`): it fails when the emulator makes no progress, never because it took long.
 import { emulatedMsOf, type EmuStatus } from './emu-clock.ts';
-import { DEFAULT_HANG_MS } from './waits.ts';
+import { StallCounter } from './stall-counter.ts';
 
-/** Wall ms between status readings while `run` is in flight (a reading only observes progress). */
+/** Wall ms between status readings while `run` is in flight (pacing of a reading that only observes progress, not a limit). */
 const WATCH_MS = 2000;
 
 /**
@@ -25,22 +25,26 @@ export function framesOf(status: EmuStatus): string {
 
 /** Options of `guardProgress`. */
 export interface GuardOptions {
-  /** Wall ms without a change of the measure that fails the run (default `DEFAULT_HANG_MS`). */
-  hangMs?: number;
+  /** Answered status readings in a row without a change of the measure that fail the run (default `DEFAULT_STALLED_POLLS_STEP`). */
+  stalledPolls?: number;
   /** What counts as progress, as a string that changes with it (default `countOf`). Use the wait's own target when the run can end only there. */
   measure?: (status: EmuStatus) => string;
   /** Called when the guard fails the run, to end the daemon job (`job.cancel`) so a later rpc sees no BUSY. Its own failure is ignored. */
   cancel?: () => Promise<unknown>;
 }
 
+/** The default count of stalled readings of a step: with the 2 s pacing about the 48 s the wall guard allowed, but a slow host does not shorten it. */
+export const DEFAULT_STALLED_POLLS_STEP = 24;
+
 class Stalled extends Error {}
 
 /**
  * Run a `step` / `run_until` rpc and fail it only when the daemon shows no progress. While `run` is
- * in flight, `status` is read every 2 s. The run fails when epoch, emulated ms and ColdFire
- * instruction count stay unchanged for `hangMs` of wall time (default `DEFAULT_HANG_MS`), or when a
- * `status` call stops answering for that long. The message gives the last count; on that failure
- * `cancel` ends the daemon job. A slow host never fails a run that advances.
+ * in flight, `status` is read every 2 s. The run fails when the measure (epoch, emulated ms and ColdFire
+ * instruction count by default) stays unchanged for `stalledPolls` answered readings in a row (`StallCounter`, the rule of the session
+ * watchdog). A reading that fails or does not answer counts for nothing, so a loaded host never trips it; a daemon that stops answering is
+ * the session watchdog's and the transport's to report. The message gives the last count; on that failure
+ * `cancel` ends the daemon job.
  *
  * `status` must not share the connection of `run`: the daemon serves a connection's requests one at
  * a time, so on that connection it is answered only when the run ends (control-client
@@ -50,40 +54,29 @@ class Stalled extends Error {}
 export async function guardProgress<T>(
   status: () => Promise<EmuStatus>,
   run: () => Promise<T>,
-  { hangMs = DEFAULT_HANG_MS, measure = countOf, cancel }: GuardOptions = {},
+  { stalledPolls = DEFAULT_STALLED_POLLS_STEP, measure = countOf, cancel }: GuardOptions = {},
 ): Promise<T> {
   let done = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let give: ReturnType<typeof setTimeout> | undefined;
   const watch = new Promise<never>((_resolve, reject) => {
+    const looks = new StallCounter();
     let token: string | undefined;
     let ms = 0;
-    let moved = Date.now();
-    const fail = () =>
-      reject(
-        new Stalled(
-          `no progress for ${hangMs} ms of wall time (a wedged daemon?): last count ${token ?? 'unread'}, emulated ${ms.toFixed(1)} ms`,
-        ),
-      );
     const look = () => {
       if (done) return;
-      const left = hangMs - (Date.now() - moved);
-      if (left <= 0) return fail();
-      let answered = false;
-      give = setTimeout(() => {
-        if (!answered) fail();
-      }, left);
       const next = () => {
-        answered = true;
-        clearTimeout(give);
         if (!done) timer = setTimeout(look, WATCH_MS);
       };
       status().then((reply) => {
         if (!done) {
-          const now = measure(reply);
-          if (now !== token) moved = Date.now();
-          token = now;
+          token = measure(reply);
           ms = emulatedMsOf(reply);
+          if (looks.look(token) >= stalledPolls)
+            reject(
+              new Stalled(
+                `no progress in ${stalledPolls} status readings in a row (a wedged daemon?): last count ${token}, emulated ${ms.toFixed(1)} ms`,
+              ),
+            );
         }
         next();
       }, next);
@@ -98,6 +91,5 @@ export async function guardProgress<T>(
   } finally {
     done = true;
     clearTimeout(timer);
-    clearTimeout(give);
   }
 }

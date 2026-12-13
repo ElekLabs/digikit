@@ -70,8 +70,8 @@ test('pauseEmulated counts only forward movement of the clock', async () => {
 
 test('pauseEmulated fails with the emulator state when emulated time stands still', async () => {
   const clock = emulatedClock(async () => ({ mode: 'paused', elapsed: 7 * INSNS_PER_MS }));
-  const paused = clock.pauseEmulated!(1000).catch((e: Error) => e);
-  await vi.advanceTimersByTimeAsync(20 * 1000 + 60_000 + 100);
+  const paused = clock.pauseEmulated!(1000, 10).catch((e: Error) => e);
+  await vi.advanceTimersByTimeAsync(10 * 25 + 100);
   const err = await paused;
   assert.match((err as Error).message, /pauseEmulated\(1000 ms\): emulated clock stuck at 7\.0 ms.*mode paused/);
 });
@@ -79,7 +79,12 @@ test('pauseEmulated fails with the emulator state when emulated time stands stil
 test('a poll on emulatedClock trips when the clock stands still and no job runs', async () => {
   let n = 0;
   const clock = emulatedClock(async () => ({ mode: 'paused', elapsed: 5000, cf: { icount: n++ } }) as EmuStatus);
-  const out = poll(clock, async () => 0, Boolean, { withinMs: 1000, intervalMs: 5, hangMs: 40, message: 'm' }).then(
+  const out = poll(clock, async () => 0, Boolean, {
+    withinMs: 1000,
+    intervalMs: 5,
+    stalledPolls: 10,
+    message: 'm',
+  }).then(
     () => 'ok',
     (e: Error) => e,
   );
@@ -98,7 +103,7 @@ test("a job's icount counts as movement while the clock stands still", async () 
   const out = poll(clock, async () => ++reads > 30, Boolean, {
     withinMs: 1000,
     intervalMs: 5,
-    hangMs: 40,
+    stalledPolls: 40,
     message: 'm',
   });
   for (let i = 0; i < 40; i++) await vi.advanceTimersByTimeAsync(10);
@@ -112,7 +117,7 @@ test("a dropping clock restarts the poll's count", async () => {
   const out = poll(clock, async () => ++reads > 5, Boolean, {
     withinMs: 100_000,
     intervalMs: 3000,
-    hangMs: 5000,
+    stalledPolls: 5,
     message: 'm',
   });
   for (let i = 0; i < 8; i++) await vi.advanceTimersByTimeAsync(3000);
@@ -122,7 +127,12 @@ test("a dropping clock restarts the poll's count", async () => {
 test('a halted DSP does not stop the clock', async () => {
   let elapsed = 0;
   const clock = emulatedClock(async () => ({ mode: 'free', audio: { frames: 1000 }, elapsed: (elapsed += 1_320_000) }));
-  const out = poll(clock, async () => false, Boolean, { withinMs: 50, intervalMs: 1, hangMs: 40, message: 'm' }).then(
+  const out = poll(clock, async () => false, Boolean, {
+    withinMs: 50,
+    intervalMs: 1,
+    stalledPolls: 40,
+    message: 'm',
+  }).then(
     () => 'ok',
     (e: Error) => e,
   );
@@ -201,14 +211,14 @@ test('steppedClock: a long pause is several bounded steps that sum to the exact 
 });
 
 /** Pause 100 ms on a stepped clock whose step rpc never returns; `statusAt(wall ms)` is what status shows then. */
-async function frozenStep(statusAt: (wall: number) => Promise<EmuStatus>, wallMs: number, hangMs: number) {
+async function frozenStep(statusAt: (wall: number) => Promise<EmuStatus>, wallMs: number) {
   vi.useFakeTimers();
   try {
     const start = Date.now();
     const clock = steppedClock(
       () => statusAt(Date.now() - start),
       () => new Promise<never>(() => {}),
-      { hangMs },
+      { stalledPolls: 3 },
     );
     const out = clock.pause(100).then(
       () => 'ok',
@@ -221,19 +231,19 @@ async function frozenStep(statusAt: (wall: number) => Promise<EmuStatus>, wallMs
   }
 }
 
-test('steppedClock: a step whose count stays frozen fails after the hang window with the last count', async () => {
-  const error = await frozenStep(async () => ({ elapsed: 7 * INSNS_PER_MS, cf: { icount: 99 } }), 8000, 5000);
-  assert.ok(error instanceof Error && /no progress for 5000 ms/.test(error.message), String(error));
+test('steppedClock: a step whose count stays frozen fails after the stalled readings with the last count', async () => {
+  const error = await frozenStep(async () => ({ elapsed: 7 * INSNS_PER_MS, cf: { icount: 99 } }), 10_000);
+  assert.ok(error instanceof Error && /no progress in 3 status readings/.test(error.message), String(error));
   assert.match((error as Error).message, /99/);
 });
 
-test('steppedClock: a status that never answers while the count is frozen fails the step', async () => {
-  const error = await frozenStep(() => new Promise<never>(() => {}), 8000, 5000);
-  assert.ok(error instanceof Error && /no progress for 5000 ms/.test(error.message), String(error));
+test('steppedClock: a status that never answers counts for nothing (the session watchdog judges a silent daemon)', async () => {
+  const error = await frozenStep(() => new Promise<never>(() => {}), 60_000);
+  assert.equal(error, 'pending');
 });
 
 test('steppedClock: a slow step that keeps advancing never fails, however long it takes', async () => {
-  const error = await frozenStep(async (wall) => ({ elapsed: wall * 10, cf: { icount: wall } }), 600_000, 5000);
+  const error = await frozenStep(async (wall) => ({ elapsed: wall * 10, cf: { icount: wall } }), 600_000);
   assert.equal(error, 'pending');
 });
 
@@ -261,7 +271,7 @@ test('guardProgress: a run that resolves returns its value and leaves no timer',
     const value = await guardProgress(
       async () => ({ elapsed: 0 }),
       async () => 42,
-      { hangMs: 5000 },
+      { stalledPolls: 3 },
     );
     assert.equal(value, 42);
     assert.equal(vi.getTimerCount(), 0);
@@ -290,7 +300,7 @@ test('guardProgress: a status that never answers while the run resolves leaves n
     const guarded = guardProgress(
       () => new Promise<never>(() => {}),
       () => run,
-      { hangMs: 5000 },
+      { stalledPolls: 3 },
     );
     await vi.advanceTimersByTimeAsync(2500); // the watch has asked for a status that never comes
     resolve(7);
@@ -309,7 +319,7 @@ test('guardProgress: a stall cancels the job; the DSP frame measure sees a halte
     const guarded = guardProgress(
       async () => ({ cf: { icount: (icount += 1000) }, dsp_frames: 5 }),
       () => new Promise<never>(() => {}),
-      { hangMs: 5000, measure: framesOf, cancel: async () => void (cancelled += 1) },
+      { stalledPolls: 3, measure: framesOf, cancel: async () => void (cancelled += 1) },
     );
     const failed = assert.rejects(guarded, /no progress/);
     await vi.advanceTimersByTimeAsync(10_000);

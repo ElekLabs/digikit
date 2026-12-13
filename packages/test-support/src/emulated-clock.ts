@@ -1,5 +1,4 @@
 import {
-  DEFAULT_HANG_MS,
   describeEmulator,
   emulatedClock,
   steppedClock,
@@ -7,14 +6,10 @@ import {
   waitClock as waitOnClock,
   type Clock,
   type EmuStatus,
-  type PollOptions,
 } from '@digi/dk-session';
-import { cancelJob, PROGRESS_HANG_S, type Session } from './session.ts';
+import { cancelJob, type Session } from './session.ts';
 
 export type { Clock };
-
-/** Wall ms a clock may stand still while a wait pauses it (a halted guest, a daemon that does not step) before the wait fails. `DIGI_CLOCK_STUCK_MS` overrides it. */
-export const stuckMs = (): number => Number(process.env.DIGI_CLOCK_STUCK_MS ?? DEFAULT_HANG_MS);
 
 const readStatus = (session: Pick<Session, 'status'>) => () => session.status() as unknown as Promise<EmuStatus>;
 
@@ -36,20 +31,11 @@ export function freeClock(session: Declaring): Clock {
   return declared(session, emulatedClock(readStatus(session)));
 }
 
-/** `poll` with the stuck limit of `DIGI_CLOCK_STUCK_MS` (dk-session's `poll` is the one implementation). */
-export function pollUntil<T>(
-  clock: Clock,
-  read: () => Promise<T>,
-  done: (v: T) => boolean,
-  opts: PollOptions,
-): Promise<T> {
-  return poll(clock, read, done, { ...opts, hangMs: opts.hangMs ?? stuckMs() });
-}
+/** dk-session's `poll`: the clock guard counts readings (`DEFAULT_STALLED_POLLS`), the session watchdog judges the daemon. */
+export const pollUntil = poll;
 
-/** `waitClock` of dk-session with the stuck limit of `DIGI_CLOCK_STUCK_MS`. */
-export function waitClock(clock: Clock, ms: number, { hangMs = stuckMs() }: { hangMs?: number } = {}): Promise<void> {
-  return waitOnClock(clock, ms, { hangMs });
-}
+/** dk-session's `waitClock`. */
+export const waitClock = waitOnClock;
 
 /**
  * The `step` of a stepped clock: advances paused time by `runUntil({ elapsed })` in emulated base-rate instructions (the daemon's `elapsed`),
@@ -73,7 +59,6 @@ export function emulatorClock(
 ): Clock {
   const free = emulatedClock(readStatus(session));
   const stepped = steppedClock(readWatch(session), elapsedStep(session), {
-    hangMs: PROGRESS_HANG_S * 1000,
     cancel: cancelJob(session.client),
   });
   return declared(session, {

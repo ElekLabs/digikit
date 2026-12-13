@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { isLoading } from '@digi/dk-session';
+import { isLoading, StallCounter } from '@digi/dk-session';
 
 /** The status fields the watchdog reads (the daemon's `status` reply has more). */
 interface WatchedStatus {
@@ -85,7 +85,7 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
   const unansweredLimit = options.unansweredPolls ?? Math.ceil(limit * UNANSWERED_FACTOR);
   const log =
     options.log ?? ((line: string) => console.error(`${line} [${session.runDir ?? 'session'}, limit ${limit} polls]`));
-  let lastKey: string | undefined;
+  const looks = new StallCounter();
   let stalled = 0;
   let unanswered = 0;
   let stopped = false;
@@ -149,6 +149,7 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
       const waiting = status.mode === 'paused' && !loading ? session.guestWait?.() : undefined;
       if (status.mode === 'paused' && !loading && waiting === undefined) {
         stalled = 0;
+        looks.idle();
         return;
       }
       // The instruction counts are progress only while a job runs: a firmware that spins after its boot
@@ -161,16 +162,11 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
         loading ? status.cf?.icount : undefined,
         loading ? status.job?.icount : undefined,
       ];
-      const key = parts.join('|');
-      if (key !== lastKey) {
+      stalled = looks.look(parts.join('|'));
+      if (stalled === 0) {
         if (lastParts) parts.forEach((value, i) => value !== lastParts![i] && moved.add(FIELDS[i]!));
         lastParts = parts;
-        lastKey = key;
-        stalled = 0;
-      } else {
-        stalled += 1;
-        if (stalled >= limit) trip(status, parts, waiting);
-      }
+      } else if (stalled >= limit) trip(status, parts, waiting);
     } catch {
       // An error reply shows the socket is alive: not unanswered, and neither a stall nor progress. A closed socket ends the session.
       unanswered = 0;
