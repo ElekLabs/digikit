@@ -388,8 +388,8 @@ test('services: refusal texts, the service mismatch tag, the needs tag', () => {
     'pluck not installed. It needs the fx service, which this workbench does not have.',
   );
   assert.equal(
-    serviceRefusalText({ module: 'pluck', service: 'fx', kind: 'unknown-hash' }),
-    'pluck not installed. It needs the fx service, which this workbench does not have.',
+    serviceRefusalText({ module: 'pluck', service: 'sequencer', kind: 'unknown-hash' }),
+    'pluck not installed. It needs the sequencer service, which this workbench does not have.',
   );
   assert.equal(
     serviceRefusalText({ module: 'pluck', service: 'fx', kind: 'version', need: '1.3', have: '1.2' }),
