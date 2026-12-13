@@ -109,8 +109,6 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
     case 'workspace_release':
     case 'workspace_preserve':
     case 'workspace_discard_working':
-    case 'workspace_set_action_states':
-    case 'workspace_set_view_checks':
       return { value: undefined };
     default:
       return undefined;
