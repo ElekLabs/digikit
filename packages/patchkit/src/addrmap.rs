@@ -243,13 +243,14 @@ pub fn ship_map(plan: &crate::apply::Plan) -> AddrMap {
 /// `sharc` entries relative to the start of the DSP image. A data-only module has neither.
 pub fn module_map(
     cf: Option<&Dko>,
+    cf_source_sha256: Option<&str>,
     dsp: Option<&Dko>,
     id: &str,
     dkm_sha256: &str,
 ) -> Result<AddrMap> {
     let key = Key {
         module: Some(id.to_string()),
-        source_sha256: cf.map(|o| o.source_sha256.clone()),
+        source_sha256: cf_source_sha256.map(str::to_string),
         dkm_sha256: Some(dkm_sha256.to_string()),
         ..Key::default()
     };
@@ -482,7 +483,6 @@ mod tests {
         Dko {
             format: crate::dko::FORMAT,
             arch: "cf".into(),
-            source_sha256: "ab".repeat(32),
             toolchain: Default::default(),
             sections: vec![
                 section(".text.first", "text", 16),
@@ -531,7 +531,7 @@ mod tests {
     #[test]
     fn a_module_map_is_link_relative_and_resolves_after_rebasing() {
         let o = object();
-        let map = module_map(Some(&o), None, "test/demo", "cd").unwrap();
+        let map = module_map(Some(&o), None, None, "test/demo", "cd").unwrap();
         assert_eq!(map.key.module.as_deref(), Some("test/demo"));
         assert!(
             map.entries
@@ -558,7 +558,6 @@ mod tests {
         Dko {
             format: crate::dko::FORMAT,
             arch: "sharc".into(),
-            source_sha256: "ef".repeat(32),
             toolchain: Default::default(),
             sections: vec![
                 section("seg_pmco", "text", 40),
@@ -575,7 +574,7 @@ mod tests {
 
     #[test]
     fn a_module_map_names_the_global_data_symbols_of_the_colfire_object() {
-        let map = module_map(Some(&object()), None, "test/demo", "cd").unwrap();
+        let map = module_map(Some(&object()), None, None, "test/demo", "cd").unwrap();
         let table = map.entries.iter().find(|e| e.name == "table").unwrap();
         assert_eq!((table.cpu, table.size), (Cpu::Cf, 8));
         assert!(
@@ -586,7 +585,14 @@ mod tests {
 
     #[test]
     fn dsp_symbols_are_short_word_offsets_from_the_image_start() {
-        let map = module_map(Some(&object()), Some(&dsp_object()), "test/demo", "cd").unwrap();
+        let map = module_map(
+            Some(&object()),
+            None,
+            Some(&dsp_object()),
+            "test/demo",
+            "cd",
+        )
+        .unwrap();
         let dsp: Vec<_> = map.entries.iter().filter(|e| e.cpu == Cpu::Sharc).collect();
         let at = |n: &str| dsp.iter().find(|e| e.name == n).map(|e| (e.addr, e.size));
         // 40 bytes of text are 20 parcels: init runs 6 parcels, render to the end

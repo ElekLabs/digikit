@@ -73,11 +73,7 @@ fn side_build(
         (proto, table, vec![])
     };
     let shipped = Dko::parse(&read_cached_object(env, moddir, m, &o.path)?)?;
-    let fresh = cf::dko_from_proto(
-        &proto,
-        shipped.source_sha256.clone(),
-        shipped.toolchain.clone(),
-    )?;
+    let fresh = cf::dko_from_proto(&proto, shipped.toolchain.clone())?;
     // line tables nudge the code generator: a few functions come out with other instructions. Every section of the shipped object that the
     // side build reproduced byte for byte is placed.
     let same = fresh

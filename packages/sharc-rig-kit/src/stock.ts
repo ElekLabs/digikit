@@ -1,6 +1,6 @@
 /**
  * The stock DSP image as the base core of a rig: firmware section 7 (an ADI loader stream) read at run time from `out/sections/<id>/`,
- * never copied into a fixture. A test that needs it skips with `STOCK_SKIP` text when the firmware was not extracted.
+ * never copied into a fixture. A suite that needs it uses `requireStock`: its tests skip with the reason when the firmware was not extracted.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -19,13 +19,22 @@ export const DN2_112: StockImage = {
   sha256: '336e340aa0cdcd34e314cfa44849f709a3134f6bd4cd57dfc7e15702c83115e2',
 };
 
-export const stockPath = (image: StockImage): string => path.join(ROOT, 'out/sections', image.id, 'section_7_BLOB.bin');
+/** The image's place relative to the checkout: a describe title must not carry the checkout path (test ids are compared across worktrees). */
+export const stockRelPath = (image: StockImage): string => path.join('out/sections', image.id, 'section_7_BLOB.bin');
+
+export const stockPath = (image: StockImage): string => path.join(ROOT, stockRelPath(image));
 
 export const stockAvailable = (image: StockImage): boolean => existsSync(stockPath(image));
 
-/** Why a test that needs the image is skipped (a describe title). */
-export const stockSkipReason = (image: StockImage): string =>
-  `requires the original ${image.id} section 7 (${stockPath(image)})`;
+/**
+ * A `beforeEach` hook of a suite that needs the image: without it each test skips with the reason as its note. The suite and test
+ * names stay the same on every checkout, so the ledger of test ids does not depend on the extracted firmware.
+ */
+export const requireStock =
+  (image: StockImage, available: boolean = stockAvailable(image)) =>
+  (context: { skip: (note?: string) => never }): void => {
+    if (!available) context.skip(`requires the original ${image.id} section 7 (${stockRelPath(image)})`);
+  };
 
 const loaded = new Map<string, string>();
 

@@ -101,7 +101,8 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
   // ([package_part], the DIGIKIT menu): a task that reads one names it through this target.
   outputs: [...objects, ...[byId.get(m.id)?.doc.system_package, byId.get(m.id)?.doc.package_part].filter(Boolean)]
     .filter((o) => o.sources?.length)
-    .map((o) => `{workspaceRoot}/${root}/${o.path}`),
+    .flatMap((o) => [o.path, o.path.replace(/\.dko\.json$/, '.dko.prov.json')])
+    .map((path) => `{workspaceRoot}/${root}/${path}`),
   options: {
     commands: [
       `${PK} gen --modules ${m.id} ${manifestArgs(coreManifests)} --check --scope modules`,

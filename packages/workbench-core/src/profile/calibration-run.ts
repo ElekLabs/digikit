@@ -126,8 +126,8 @@ export async function runCalibrationOnTarget(deps: RunDeps, opts: RunOptions): P
     pause: (ms) => (tripped ? Promise.resolve() : stoppable(base.pause(ms))),
     ...(base.pauseEmulated
       ? {
-          pauseEmulated: (ms: number, hangMs?: number) =>
-            tripped ? Promise.resolve() : stoppable(base.pauseEmulated!(ms, hangMs)),
+          pauseEmulated: (ms: number, stalledPolls?: number) =>
+            tripped ? Promise.resolve() : stoppable(base.pauseEmulated!(ms, stalledPolls)),
         }
       : {}),
   };

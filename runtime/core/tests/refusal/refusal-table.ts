@@ -23,7 +23,7 @@ export type Row =
       covered?: Proof[];
     };
 
-const REFUSAL = 'runtime/core/tests/refusal/refusal.device.test.ts';
+const REFUSAL = 'runtime/core/tests/boot/module-selection.device.test.ts';
 const CAPACITY = 'runtime/core/tests/capacity/capacity.device.test.ts';
 const COMMIT = 'runtime/core/tests/capacity/commit.device.test.ts';
 const ASSEMBLY = 'runtime/core/src/rs/src/package/loader/tests/assembly_tests.rs';
@@ -45,7 +45,7 @@ const PROVIDERS = 'runtime/core/tests/services/providers.device.test.ts';
 const prov = (test: string): Proof => ({ file: PROVIDERS, test });
 const mine = (test: string): Proof => ({ file: REFUSAL, test });
 const MANAGER = 'runtime/core/src/rs/src/package/loader/tests/manager_assembly_tests.rs';
-const loads = mine('the good module is ACTIVE');
+const loads = mine('20 selected modules boot ACTIVE');
 
 /** The row of each `[load.status]` name. */
 export const ROWS: Record<string, Row> = {
@@ -79,11 +79,11 @@ export const ROWS: Record<string, Row> = {
   E_FX_ID_DUP: { kind: 'reserved', reason: 'the rules of the core refuse a repeated effect id (E_PLAN_KEY) at the boot and at a live load or reload (admission.rs `an_effect_id_a_live_module_has_is_refused_like_any_key`); never returned' },
   E_DECL_FULL: { kind: 'host', reason: 'more builder calls than the device has rows or slots in a pool (machines, pages, parameters, effects)', covered: [{ file: MACHINES_BUILD, test: 'E_DECL_FULL' }] },
   E_PLAN_KIND: { fail: { file: ASSEMBLY, test: 'a_boot_leaves_the_kind_and_the_short_pool_in_the_detail_words_of_a_refusal' }, pass: loads },
-  E_PLAN_OWNER: { kind: 'reserved', reason: 'a hook site, a slot or a service name that two packages take is a pool of the ledger: the second claimant is E_PLAN_FIT with the holder named (Reason::Short; providers.device.test.ts); the plan no longer returns this status' },
+  E_PLAN_OWNER: { kind: 'reserved', reason: 'a hook site, a slot or a service name that two packages take is a pool of the ledger: the second claimant is E_PLAN_FIT with the holder named (Reason::Short; assembly_tests/provider_sites.rs); the plan no longer returns this status' },
   E_PLAN_KEY: { fail: { file: MANAGER, test: 'of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_the_boot' }, pass: loads },
   E_PLAN_FIT: { fail: { file: ASSEMBLY, test: 'a_boot_leaves_the_kind_and_the_short_pool_in_the_detail_words_of_a_refusal' }, pass: loads },
   E_DECL_KIND: { fail: { file: COLLECT, test: 'what_init_declared_must_be_what_the_header_table_carries' }, pass: loads },
-  E_HOOK_STOCK: { fail: prov('a port file whose check value differs is E_HOOK_STOCK and the service that needs it and its dependent are refused'), pass: prov('a provider installs its hook and the consumer calls it') },
+  E_HOOK_STOCK: { fail: { file: ASSEMBLY, test: 'a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need' }, pass: prov('a provider installs its hook and the consumer calls it') },
   E_NO_DSP: { kind: 'host', reason: 'needs an image without the DSP loader', covered: [{ file: CLEANUP, test: 'E_NO_DSP' }] },
   E_DSP_FORMAT: { kind: 'host', reason: 'a malformed DSP section', covered: [{ file: CONTRACT, test: 'E_DSP_FORMAT' }] },
   E_DSP_IMPORT: { kind: 'open', reason: 'no fixture imports a DSP symbol the image lacks' },
@@ -105,8 +105,8 @@ export const ROWS: Record<string, Row> = {
   E_CARD_BUSY: { kind: 'open', reason: 'a card transfer in flight while the selection is saved' },
   E_SAFE_MODE: { fail: { file: SAFE, test: 'the safe-once flag gives safe mode' }, pass: { file: CAPACITY, test: 'files: a file of the staging buffer size' } },
   E_BOOT_ONLY: { kind: 'open', reason: 'a load call after the boot hook, or a live load of a service that must start at boot (menu text RESTART TO LOAD): no module or host command makes the first; the second is the live-load case of loader/tests/assembly_tests.rs' },
-  E_RANGE: { kind: 'not-a-load', reason: 'a card write outside the store', covered: [{ file: 'runtime/core/tests/storage/card-safety.device.test.ts', test: 'E_RANGE' }] },
-  E_CARD_RO: { kind: 'not-a-load', reason: 'the card area is not ours', covered: [{ file: 'runtime/core/tests/storage/card-safety.device.test.ts', test: 'E_CARD_RO' }] },
+  E_RANGE: { kind: 'not-a-load', reason: 'a card write outside the store', covered: [{ file: 'runtime/core/tests/storage/card-images.device.test.ts', test: 'E_RANGE' }] },
+  E_CARD_RO: { kind: 'not-a-load', reason: 'the card area is not ours', covered: [{ file: 'runtime/core/tests/storage/card-images.device.test.ts', test: 'E_CARD_RO' }] },
   E_CONTRACT: { fail: { file: IMAGE_RS, test: 'a_need_of_another_major_or_minor_or_a_higher_patch_is_refused' }, pass: loads },
   E_TABLE: { kind: 'open', reason: 'the runtime tables fail their check: needs a corrupted table' },
   E_MISSING: { fail: { file: ASSEMBLY, test: 'a_card_without_the_service_file_refuses_its_user_naming_the_service' }, pass: loads },
@@ -118,4 +118,5 @@ export const ROWS: Record<string, Row> = {
   E_MEMORY_DAMAGED: { kind: 'host', reason: 'only a broken guard of the runtime\'s own memory causes it, which no module file or live command can do on purpose', covered: [{ file: RELOAD_REFUSALS, test: 'damaged_runtime_memory_refuses' }] },
   E_RELOAD_KEYS: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it', covered: [{ file: 'packages/dkheader/src/keys/tests.rs', test: 'a_reload_may_add_keys_but_not_drop_one' }] },
   E_PTR_RANGE: { kind: 'host', reason: 'a service fill, not a module file, causes it (host and debug builds only)', covered: [{ file: 'runtime/core/src/rs/src/package/tables/masked_rows/tests.rs', test: 't5_a_word_that_points_into_a_module_is_refused_and_nothing_is_written' }] },
+  E_CLAIMED: { kind: 'not-a-load', reason: 'a dk_sequencer_shape_claim result', covered: [{ file: 'services/sequencer/src/track_owners/tests.rs', test: 'a_second_module_cannot_take_a_track' }] },
 };

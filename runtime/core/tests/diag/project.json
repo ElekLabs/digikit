@@ -17,34 +17,8 @@
         "dsp": "sharc",
         "modules": [
           "digikit/debug",
-          "test/dyn-fx-gain-send",
           "test/dyn-fx-hang",
           "test/dyn-fx-nan",
-          "core/services/machines",
-          "core/services/fx"
-        ],
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          },
-          {
-            "module": "core/services/fx",
-            "reason": "loaded as the effects host the fixtures need; the fx service is not exercised here"
-          }
-        ]
-      },
-      {
-        "files": [
-          "fault-trace-dt2.device.test.ts"
-        ],
-        "devices": [
-          "dt2"
-        ],
-        "dsp": "sharc",
-        "modules": [
-          "digikit/debug",
-          "test/dyn-crash",
           "test/dyn-dsp-hang",
           "core/services/machines",
           "core/services/fx"
@@ -95,22 +69,13 @@
       },
       {
         "files": [
-          "log-names.device.test.ts"
+          "load-table-names.device.test.ts"
         ],
         "modules": [
           "digikit/debug",
           "test/dyn-demo"
         ],
         "dkprofWasm": true
-      },
-      {
-        "files": [
-          "addrmap.device.test.ts"
-        ],
-        "modules": [
-          "digikit/debug",
-          "test/dyn-demo"
-        ]
       },
       {
         "files": [

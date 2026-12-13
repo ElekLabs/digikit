@@ -12,4 +12,9 @@ if [ "${DIGI_KACHE:-1}" != "0" ] && [ -z "${RUSTC_WRAPPER:-}" ] \
   # The store's cap; kache's default is 5% of the disk (up to 100 GiB), too much on a nearly full disk.
   # The daemon reads it when it starts, from the build that starts it.
   export KACHE_MAX_SIZE=40GiB
+  # ColdFire compiles load the GCC codegen backend (-Zcodegen-backend=<path>); kache then keys the backend by
+  # content. The libgccjit and assembler it loads are keyed through DK_CODEGEN_TOOLCHAIN_SHA256
+  # (patchkit toolchain.rs, codegen_gcc_env).
+  export KACHE_TRUST_CODEGEN_BACKENDS=1
+  export KACHE_KEY_ENV_VARS=DK_CODEGEN_TOOLCHAIN_SHA256
 fi

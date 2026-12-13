@@ -2,7 +2,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
-import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { word, type Device } from '@digi/test-support';
 import { compare, pcmMetrics } from '@digi/regression/runtime/pcm-files.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
@@ -231,16 +231,16 @@ for (const device of devices ?? DEVICES) {
         // Real guest SELECT/restart retains writes from the effect boot.
         await context.evidence(effect, 'effect-before-deselect');
         await withPausedFxProtocol(effect, (dk) => dk.select(['modules/m0.dkm']));
-        const epoch = (await bounded(() => effect.session.status())).epoch;
+        const epoch = (await effect.session.status()).epoch;
         expect(typeof epoch).toBe('number');
         await rpc(effect.session, 'run.mode', { mode: 'free' });
-        await bounded(() => effect.dk.restart());
+        await effect.dk.restart();
         effect.dk.cancelPending();
         const dk = emulatorDk(effect.session);
         const reboot = withWaitApi({ session: effect.session, dk, close: effect.close });
         try {
           await expectRuntimeUi(effect.session, plan, artifacts, { afterEpoch: Number(epoch) });
-          await bounded(() => effect.session.client.guardSet(context.baseline('effect').guard));
+          await effect.session.client.guardSet(context.baseline('effect').guard);
           await inspect(reboot, 'gone-boot', false, Number(epoch));
           if (!audio) await expectNoPages(reboot, plan, false);
           await selectSine(reboot, profile);

@@ -441,10 +441,9 @@ pub unsafe extern "C" fn pk_prepare(
     self::set(prepare_bundle(stock, bundle, &set, restore != 0))
 }
 
-/// What `pk_cf_object` takes besides the ELF: the object's `source_sha256` and toolchain record.
+/// What `pk_cf_object` takes besides the ELF: the object's toolchain record (an object has no source hash: that is provenance, a sidecar file).
 #[derive(Deserialize)]
 struct CfMeta {
-    source_sha256: String,
     #[serde(default)]
     toolchain: BTreeMap<String, String>,
 }
@@ -455,11 +454,7 @@ struct CfMeta {
 pub fn cf_object_json(elf: &[u8], meta: &[u8]) -> Result<String> {
     let m: CfMeta = serde_json::from_slice(meta)?;
     let proto = crate::build::elf::proto_from_elf(elf)?;
-    crate::build::to_text(&crate::build::cf::dko_from_proto(
-        &proto,
-        m.source_sha256,
-        m.toolchain,
-    )?)
+    crate::build::to_text(&crate::build::cf::dko_from_proto(&proto, m.toolchain)?)
 }
 
 /// Pack module `id` of the bundle as a `.dkm` for `device` (empty: none), as `patchkit pack` does for its objects, and the text of its address

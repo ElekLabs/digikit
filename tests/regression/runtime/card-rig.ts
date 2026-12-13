@@ -1,17 +1,9 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { DkSession, EmuUsbTransport, frame, parseReply, steppedClock } from '@digi/dk-session';
-import { RpcError } from '@digi/control-client';
-import {
-  cancelJob,
-  PROGRESS_HANG_S,
-  resolveInputs,
-  stepWithProgress,
-  type Device,
-  type Session,
-} from '@digi/test-support';
+import { RpcError, supervisor } from '@digi/control-client';
+import { cancelJob, resolveInputs, stepWithProgress, type Device, type Session } from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
 import { runtimeRig } from './rig/runtime-rig.ts';
@@ -25,7 +17,8 @@ import type { CardRig, CardRigOptions } from './card-rig-api.ts';
 import type { CardSpec } from './card-spec.ts';
 import { cachedCard, cachedCardId, cardSpecKey, fileSha } from './card-cache.ts';
 import { uploadStore } from './device-data.ts';
-import { bounded, rpc } from './guest-access.ts';
+import { refuseFreshBoot } from '@digi/test-support/dev/kept-test';
+import { rpc } from './guest-access.ts';
 import { SETTLE } from './panel-waits.ts';
 import { drainInputs } from './input-drain.ts';
 import { withPausedFxProtocol } from './paused-fx-protocol.ts';
@@ -122,8 +115,8 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         stepping?.dk.cancelPending();
         stepping = undefined;
         rt.overlays.push(await exportOverlay(session, `case-${++closed}`));
-        await bounded(() => expectNoGuardHits(session));
-        if (!o.faults) await bounded(() => session.expectNoFault(`case ${closed}`));
+        await expectNoGuardHits(session);
+        if (!o.faults) await session.expectNoFault(`case ${closed}`);
       },
     },
   });
@@ -312,11 +305,12 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       return bootInfo(session, plan());
     },
     async restart(runtime, { coreOnly = false } = {}) {
+      refuseFreshBoot('rig.restart');
       const { session } = runtime;
-      const before = Number((await bounded(() => session.status())).epoch);
+      const before = Number((await session.status()).epoch);
       await rpc(session, 'run.mode', { mode: 'free' });
       mode.set('free');
-      await bounded(() => runtime.dk.restart());
+      await runtime.dk.restart();
       runtime.dk.cancelPending();
       const dk = emulatorDk(session);
       if (coreOnly) {
@@ -366,6 +360,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       parts().watch?.allowStoreWrites(sectors);
     },
     async waitReset(maxSteps = WAIT_RESET_STEPS) {
+      refuseFreshBoot('rig.waitReset');
       const { session } = fixture.runtime;
       const { client } = session;
       client.drainEvents();
@@ -376,7 +371,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       for (;;) {
         if (resetSeen) {
           // the controller notices that its worker has finished only when a command wakes it: a status request is one
-          await delay(200);
+          await supervisor.quiet(200);
           await session.status().catch((error) => {
             if (!(error instanceof RpcError)) throw error;
           });
@@ -387,7 +382,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
             (error) => {
               // The daemon refuses steps during a cold boot; a lost connection is not refused, it is the end.
               if (!(error instanceof RpcError)) throw error;
-              return delay(500);
+              return supervisor.quiet(500);
             },
           );
         }
@@ -432,7 +427,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       const clock = steppedClock(
         () => runtime.session.watchStatus(),
         (instructions) => runtime.session.client.call('step', { instructions }),
-        { hangMs: PROGRESS_HANG_S * 1000, cancel: cancelJob(runtime.session.client) },
+        { cancel: cancelJob(runtime.session.client) },
       );
       stepping = { dk: new DkSession(transport, { timeoutMs: 60_000, clock }), transport };
       return stepping.dk;

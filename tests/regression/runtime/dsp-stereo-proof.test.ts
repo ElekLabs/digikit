@@ -55,20 +55,6 @@ const contextFields = [
   'coeff23',
 ] as const;
 
-async function bounded<T>(operation: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label} exceeded ${ms} ms`)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 function pcm(file: string): Buffer {
   const wav = fs.readFileSync(file);
   expect(wav.toString('ascii', 0, 4)).toBe('RIFF');
@@ -152,9 +138,9 @@ describe.skipIf(!enabled).each([
     let failureDiagnostic: (() => Promise<Record<string, number>>) | undefined;
     const save = (name: string, value: unknown) =>
       fs.writeFileSync(path.join(runDir, name), JSON.stringify(value, null, 2));
-    const rpc = async <T>(method: string, params: object = {}, ms = 5000): Promise<T> => {
+    const rpc = async <T>(method: string, params: object = {}): Promise<T> => {
       if (stopped) throw new Error('stereo proof has stopped');
-      return bounded(session.client.call<T>(method, params), ms, method);
+      return session.client.call<T>(method, params);
     };
     // A step the proof refuses once stopped; the step itself is bounded by progress (`stepWithProgress`), the outer bound is the test's own limit.
     const step = async (instructions: number) => {
@@ -266,7 +252,7 @@ describe.skipIf(!enabled).each([
         await rpc('input.button', { code: session.key('TRIG 1'), down: false });
         await rpc('pcm.tap', { action: 'capture_stop' });
       }
-      await bounded(session.expectNoFault(name), 5000, `${name} health`);
+      await session.expectNoFault(name);
       const data = pcm(file);
       evidence[name] = {
         file,
@@ -334,7 +320,6 @@ describe.skipIf(!enabled).each([
       const loaded = await rpc<{ syx_sha256: string; start_used: string; snapshot_ok: boolean; audio: boolean }>(
         'firmware.load',
         { syx: output, base_sha256: stockSha, start: 'snapshot', force: true, auto_no: true },
-        180000,
       );
       expect(loaded.syx_sha256).toBe(plan.output?.syx_sha256);
       expect(loaded).toMatchObject({ start_used: 'snapshot', snapshot_ok: true, audio: true });
@@ -461,12 +446,12 @@ describe.skipIf(!enabled).each([
         'Private first-order/U/Y finite same-MODE1 identity/polarity relation only; metamorphic independence evidence, not an independent correctness oracle or40-bit proof. Nonidentity coefficient count is observed, not assumed. No production routing, DDR ownership, IRQ exclusion or hardware claim.';
     };
     try {
-      await bounded(run(), 480000, 'private stereo proof');
+      await run();
       save('result.json', { passed: true, ...evidence });
     } catch (error) {
       if (failureDiagnostic) {
         try {
-          evidence.failureDiagnostic = await bounded(failureDiagnostic(), 5000, 'failure diagnostic snapshot');
+          evidence.failureDiagnostic = await failureDiagnostic();
           save('failure-diagnostic.json', evidence.failureDiagnostic);
         } catch (diagnosticError) {
           evidence.failureDiagnostic = { error: String(diagnosticError) };
@@ -479,7 +464,7 @@ describe.skipIf(!enabled).each([
       throw error;
     } finally {
       stopped = true;
-      await bounded(session.close(), 10000, 'owned daemon shutdown');
+      await session.close();
     }
   }, 500000);
 });

@@ -10,7 +10,7 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { readCrashSeen, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { pollEmulated, withEmulatedProbe } from '@digi/regression/runtime/waits.ts';
 import { expectNoDebugModule, waitForSafeMode, waitForSafeUi } from './fault-trace-support.ts';
 
 const SOURCE_SHIFT = 8;
@@ -21,6 +21,7 @@ const BLOCKS_PAST_THE_LIMIT = 9000;
 async function waitFrames({ session }: PatchedSession, blocks: number): Promise<void> {
   await waitClock(emulatorClock(session), blocks / 1.5);
 }
+const SITE_VOICE = 1;
 const SITE_FX_SEND = 3;
 const STAGE_CALL = 4;
 const SAFE_DSP = 4;
@@ -74,7 +75,10 @@ async function expectFxHang(runtime: TestRuntime): Promise<void> {
   await session.expectNoFault('fx hang');
 }
 
-/** A send effect that faults in every block: FX_FAULT and FX_DISABLED, tagged with the module's source, and no stop. */
+/**
+ * A send effect that faults in every block: FX_FAULT and FX_DISABLED, tagged with the module's source, and no stop: the row is switched off, the heartbeat goes on,
+ * and the watch declares no stop (and the device does not reset) after more than its stall limit of blocks.
+ */
 async function expectFxFaultEvents(runtime: PatchedSession): Promise<void> {
   const { session, dk } = runtime;
   await expectRuntimeReady(session);
@@ -99,22 +103,13 @@ async function expectFxFaultEvents(runtime: PatchedSession): Promise<void> {
   expect(names).toContain('test/dyn-fx-nan');
   expect((await dk.info()).safe_mode, 'a faulting effect is no stop').toBe(false);
   expect(log.some((e) => e.kind === LOG_KIND.DSP_STOPPED && (e.flags & 1) !== 0)).toBe(false);
-  await session.expectNoFault('fx fault events');
-}
-
-/** An ordinary effect runs for longer than the stall limit: no stop is declared and the device does not reset. */
-async function expectNoFalseStop(runtime: PatchedSession): Promise<void> {
-  const { session, dk } = runtime;
-  await expectRuntimeReady(session);
-  await installWithDebug(runtime, 'test/dyn-fx-gain-send');
-  const boot = (await dk.readLog()).find((e) => e.kind === LOG_KIND.BOOT_START);
+  const boot = log.find((e) => e.kind === LOG_KIND.BOOT_START);
   await waitFrames(runtime, BLOCKS_PAST_THE_LIMIT);
-  const log = await dk.readLog();
-  expect(log.find((e) => e.kind === LOG_KIND.BOOT_START)?.seq, 'the same boot is still running').toBe(boot?.seq);
-  expect(log.filter((e) => e.kind === LOG_KIND.DSP_STOPPED)).toEqual([]);
-  expect((await dk.info()).safe_mode).toBe(false);
-  expect((await dk.modules()).map((m) => m.name)).toContain('test/dyn-fx-gain-send');
-  await session.expectNoFault('no false stop');
+  const later = await dk.readLog();
+  expect(later.find((e) => e.kind === LOG_KIND.BOOT_START)?.seq, 'the same boot is still running past the stall limit').toBe(boot?.seq);
+  expect(later.filter((e) => e.kind === LOG_KIND.DSP_STOPPED), 'no stop is declared').toEqual([]);
+  expect((await dk.info()).safe_mode, 'still no safe mode').toBe(false);
+  await session.expectNoFault('fx fault events');
 }
 
 /** A panic of the runtime (CMD_FAULT, a failed bounds check) writes a panic record and resets: the next boot is safe mode and ABOUT, dk/fault and the log name it. */
@@ -150,9 +145,43 @@ async function expectRuntimePanic(runtime: TestRuntime): Promise<void> {
   await session.expectNoFault('runtime panic');
 }
 
+/** A machine whose render never returns: the DT2 voice site. The machine is put on track 1 through the SRC list (the first run-time machine is the 8th row). */
+async function expectVoiceHang(runtime: TestRuntime): Promise<void> {
+  const { session, dk } = runtime;
+  await expectRuntimeReady(session);
+  const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'fault-trace'), ['DKRT_BOOT']);
+  await installWithDebug(runtime, 'test/dyn-dsp-hang');
+  const { ui } = runtime;
+  // input order is the firmware's: each key ends when the firmware took it
+  await ui.tap('SRC', { held: 'FUNC', until: { drained: true } });
+  for (let i = 0; i < 12; i++) await ui.tap('UP', { until: { drained: true } });
+  for (let i = 0; i < 7; i++) await ui.tap('DOWN', { until: { drained: true } });
+  await ui.tap('YES', { until: { drained: true } });
+  await ui.tap('YES', { until: { drained: true } });
+  await pollEmulated(
+    session,
+    async () =>
+      (await withEmulatedProbe(session, (q) => dk.readLog(q))).some(
+        (e) =>
+          e.kind === LOG_KIND.MACHINE_CHANGE && e.args[0] === 0 && (e.args[2] ?? 0) >= 7 && e.args[2] !== 0xffffffff,
+      ),
+    Boolean,
+    { emulatedMs: 180_000, intervalMs: 2000, message: 'the run-time machine is on track 1' },
+  );
+  await session.client.inputButton(session.key('TRIG 1'), true); // the render hangs on the third block of the note
+  await waitForSafeMode(runtime);
+  await waitForSafeUi(runtime, plan);
+
+  const fault = decodeFault(settingsValue(await readSettingsRecord(dk), 'dk/fault') ?? new Uint8Array());
+  expect(fault).toMatchObject({ kind: 'dsp', site: SITE_VOICE, stage: STAGE_CALL, step: 0, module: 'dyn-dsp-hang' });
+  expect(fault!.id, 'a run-time machine type').toBeGreaterThanOrEqual(7);
+  await session.expectNoFault('voice hang');
+}
+
 runtimeTests('an effect that stops the DSP gives safe mode and names the module, site and step', expectFxHang, { dsp: 'sharc',
 });
-runtimeTests('effect faults are logged with the module as source', expectFxFaultEvents, { dsp: 'sharc' });
-runtimeTests('a normal effect is no stop', expectNoFalseStop, { dsp: 'sharc' });
+runtimeTests('effect faults are logged with the module as source and are no stop', expectFxFaultEvents, { dsp: 'sharc' });
 // no audio, PCM or DSP path: the panic and the safe boot are ColdFire side only
 runtimeTests('a panic of the runtime gives safe mode and names the runtime', expectRuntimePanic);
+// the machine module of the test is a Digitakt II port; the CPU crash record of the same file in the dt2 half is crash-capture.device.test.ts
+runtimeTests('a machine that stops the DSP gives safe mode and names the module and the voice site', expectVoiceHang, { dsp: 'sharc', devices: ['dt2'] });

@@ -79,7 +79,7 @@
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
         { "env": "DIGI_EMU_FAST" },
-        { "env": "DIGI_NO_PROGRESS_MS" },
+        { "env": "DIGI_NO_PROGRESS_POLLS" },
         { "env": "DIGI_DT2_CARD" },
         { "env": "DIGI_COUPLED_FEATURES" },
         { "env": "SHARC_AOT" },

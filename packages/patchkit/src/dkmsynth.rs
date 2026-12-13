@@ -201,7 +201,6 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
         let mut obj = Dko {
             format: crate::dko::FORMAT,
             arch: "cf".into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![DkoSection {
                 name: ".text".into(),
@@ -396,7 +395,6 @@ mod tests {
         let mut obj = Dko {
             format: crate::dko::FORMAT,
             arch: "cf".into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![
                 DkoSection {

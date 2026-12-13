@@ -8,7 +8,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const DRIVER_ROOTS = ['packages/dk-session/', 'packages/test-support/', 'packages/control-client/'];
 
 // The driver files the records declare as the subject of their tests (`driverSubjects`, files relative to the workspace). A test that
-// exists to test a driver file (the USB bulk client) keeps it in its merge and narrow keys, reached by an import or not; a global
+// exists to test a driver file (the USB bulk client) keeps it in its narrow key, reached by an import or not; a global
 // DRIVER_SUBJECT_FILES entry holds for every test. The one reader: the keys, the merge-gate selection (device-owners.mjs), the stock
 // inputs and the read audit all take the declaration from here. Files resolve against the repository root. Throws on a malformed list, a path outside DRIVER_ROOTS or a file that is missing.
 export const driverSubjectsOf = (recs, base = ROOT) => [

@@ -7,11 +7,11 @@ import { basename, join } from 'node:path';
 
 export const FILE = 'selection.json';
 
-// The rules a half can be selected by, strongest first: a half chosen by several keeps the first as its `rule`. `named` is a project the
+// The rules a device run can be selected by, strongest first: a device run chosen by several keeps the first as its `rule`. `named` is a project the
 // caller named, `devices` a changed device file, `ports` a firmware declaration or port file, `area` a runtime area, `owner` the project
 // owning a changed file, `record` an edit of the test's own file, sources or project.json record, `imports` a changed file in the test's
-// import closure, `hub` a hub file, `smoke` the fixed smoke set, `conformance` an owned module's conformance task, `rotation` the rotating
-// slice of other-device halves, `affected` and `all`: the full tier (Nx affected, every target).
+// import closure, `hub` a hub file, `basic-check` the basic device check, `conformance` an owned module's conformance task, `rotation` the rotating
+// slice of other-device runs, `rotating` the rotating extra runs of the full tier, `affected` and `all`: the full tier (Nx affected, every target).
 export const RULES = [
   'named',
   'devices',
@@ -21,9 +21,10 @@ export const RULES = [
   'record',
   'imports',
   'hub',
-  'smoke',
+  'basic-check',
   'conformance',
   'rotation',
+  'rotating',
   'affected',
   'all',
 ];
@@ -35,12 +36,21 @@ export const ruleOf = (reasons) =>
 const idOf = ({ project, target }) => `${project}:${target}`;
 
 /**
- * The halves a selection runs, each with its `rule` and every reason, and the halves it skips.
- * `tests`: the selected tests (`why`, `targets`, `rotated`); `picked`: selectedPairs' result; `ran`: ids of the halves that run (ranHalves;
- * `--limit` may cut `picked.pairs`); `smokeHalves`: ids of the smoke set; `mapped`/`deviceFiles`: the changed device files;
- * `skipped`: `{ id, why }` of what `affected` selects and does not run (skippedHalves); `rotation`: `{ n, slice }` or undefined.
+ * The device runs a selection runs, each with its `rule` and every reason, and the device runs it skips.
+ * `tests`: the selected tests (`why`, `targets`, `rotated`); `picked`: selectedPairs' result; `ran`: ids of the device runs that run (ranDeviceRuns;
+ * `--limit` may cut `picked.pairs`); `basicDeviceRuns`: ids of the basic device check; `mapped`/`deviceFiles`: the changed device files;
+ * `skipped`: `{ id, why }` of what `affected` selects and does not run (skippedDeviceRuns); `rotation`: `{ n, slice }` or undefined.
  */
-export const halvesOf = ({ tests, picked, ran, smokeHalves, mapped = [], deviceFiles = [], skipped, rotation }) => {
+export const deviceRunsOf = ({
+  tests,
+  picked,
+  ran,
+  basicDeviceRuns,
+  mapped = [],
+  deviceFiles = [],
+  skipped,
+  rotation,
+}) => {
   const reasons = new Map();
   const add = (id, list) => reasons.set(id, [...(reasons.get(id) ?? []), ...list]);
   for (const t of tests)
@@ -54,12 +64,14 @@ export const halvesOf = ({ tests, picked, ran, smokeHalves, mapped = [], deviceF
   const deviceReasons = mapped
     .filter((m) => deviceFiles.some((d) => m.project === `device ${d}`))
     .map((m) => ({ rule: 'devices', file: m.file, detail: m.project.slice('device '.length) }));
-  for (const id of picked.deviceHalves ?? []) add(id, deviceReasons);
+  for (const id of picked.deviceRuns ?? []) add(id, deviceReasons);
   for (const id of picked.conformance ?? []) add(id, [{ rule: 'conformance', detail: id.split(':')[0] }]);
+  for (const id of picked.rotatingDeviceRuns ?? [])
+    add(id, [{ rule: 'rotating', detail: 'rotating extra runs of the full tier' }]);
   for (const f of picked.fixed ?? []) add(idOf(f), [{ rule: 'affected', detail: f.project }]);
-  if (picked.smoke?.length) for (const id of smokeHalves) add(id, picked.smokeWhy);
-  const halves = [...reasons].filter(([id]) => ran.has(id)).map(([id, why]) => ({ id, rule: ruleOf(why), why }));
-  return { halves, skipped };
+  if (picked.basicCheck?.length) for (const id of basicDeviceRuns) add(id, picked.basicWhy);
+  const deviceRuns = [...reasons].filter(([id]) => ran.has(id)).map(([id, why]) => ({ id, rule: ruleOf(why), why }));
+  return { deviceRuns, skipped };
 };
 
 /** The commit and branch facts of a run: lane (worktree name), commit, base, level and flags. */
@@ -76,29 +88,29 @@ export const runMeta = (root, { base, level, wide = false, allDevices = false, h
   };
 };
 
-/** The record of an ownership selection. `meta`: runMeta; `selection`: baseSelection's selection; the rest as halvesOf. */
-export const selectionRecord = ({ meta, selection, ...halfFacts }) => ({
+/** The record of an ownership selection. `meta`: runMeta; `selection`: baseSelection's selection; the rest as deviceRunsOf. */
+export const selectionRecord = ({ meta, selection, ...deviceRunFacts }) => ({
   schema: 1,
   scope: 'owned',
   ...meta,
   changed: selection.changed ?? [],
   dropped: selection.dropped ?? [],
-  ...halvesOf({
+  ...deviceRunsOf({
     tests: selection.tests,
     mapped: selection.mapped,
     deviceFiles: selection.deviceFiles,
-    ...halfFacts,
+    ...deviceRunFacts,
   }),
 });
 
-/** The record of a run with no ownership selection: `scope` is `affected` (Nx affected) or `all` (every target); no per-half list. */
+/** The record of a run with no ownership selection: `scope` is `affected` (Nx affected) or `all` (every target); no per-device run list. */
 export const wholeRecord = ({ meta, scope }) => ({
   schema: 1,
   scope,
   ...meta,
   changed: [],
   dropped: [],
-  halves: [],
+  deviceRuns: [],
   skipped: [],
 });
 

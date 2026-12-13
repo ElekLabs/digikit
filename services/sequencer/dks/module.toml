@@ -1,6 +1,6 @@
 [module]
 id = "core/services/sequencer"
-version = "0.16.0"
+version = "0.16.1"
 name = "sequencer service"
 category = "core"
 role = "service"
@@ -9,7 +9,7 @@ callback_order = 700
 type = "raw"
 author = "digikit"
 status = "experimental"
-summary = "The sequencer service of the runtime as a service file: it takes the entry of the audio-track trig builder through the core site relay and runs each audio trig through the trig pipeline (skip masks of the modules that opened it)"
+summary = "The sequencer service of the runtime as a service file: it takes the entry of the audio-track trig builder through the core site relay and runs each audio trig through the trig pipeline (skip masks of the modules that opened it, and the step masks of the modules that own tracks for trig shaping)"
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
 conflicts = []
@@ -20,7 +20,7 @@ conflicts = []
 "st-1.42" = "experimental"
 
 # The one site (ports/fw/sequencer.toml, a relay hook, context interrupt): the call of the audio-track trig builder in the vector 121 handler. `isr_build_trig_call` is a Rust `extern "C"` function of `src/hooks.rs`; the
-# core's relay stub calls it as `fn(frame, arg) -> action`, so the entry needs no assembler and no `[object.externs]`. Same device filter as the `hooks = [...]` of `service!`.
+# core's relay stub calls it as `fn(frame, arg) -> action`, so the entry needs no assembler. The pass counter is the one extern (below). Same device filter as the `hooks = [...]` of `service!`.
 [[hook]]
 name = "cf.sequencer.hook.isr_build_trig_call"
 entry = "isr_build_trig_call"
@@ -31,3 +31,7 @@ devices = ["dt2", "dn2", "st"]
 path = "build/sequencer.dko.json"
 sources = ["Cargo.toml"]
 place = "cf.expansion"
+
+# The firmware's per-track pass counter (ports/fw/sequencer.toml `cf.sequencer.value.pass_counter`, a `u32` array), read by `FirmwarePasses` of `src/passes.rs` in the interrupt hook and the pass clock: `patchkit pack` makes the alias the import `dk_fw_<hash>`, which the loader resolves from the port file.
+[object.externs]
+seq_pass_counter = "cf.sequencer.value.pass_counter"

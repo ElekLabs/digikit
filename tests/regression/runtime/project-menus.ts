@@ -1,7 +1,6 @@
 import { type RuntimeEvent } from '@digi/dk-session';
 import type { StackView } from '@digi/test-support';
 import { REDRAW, SETTLE, pickSine, viewChange, type Rt } from './panel-waits.ts';
-import { bounded } from './guest-access.ts';
 import { panelTurn } from './panel-ops.ts';
 import { ProjectLog, forSlot } from './project-log.ts';
 
@@ -135,7 +134,7 @@ export async function loadPanelProject(
     loaded = await events.until('PROJECT_LOADED', forSlot(1), { since, what: 'PROJECT_LOADED slot 1' });
     await dialogCloses(rt, open, 'load');
   } else await rt.ui.wait({ ms: 6000, why: SETTLE });
-  if (health) await bounded(() => session.expectNoFault('project loaded'));
+  if (health) await session.expectNoFault('project loaded');
   return loaded;
 }
 

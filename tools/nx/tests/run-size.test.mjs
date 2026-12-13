@@ -1,6 +1,6 @@
 // The nextest thread count follows the run size (tools/nx/resources.mjs nextestThreads, tools/nx/nx.mjs runSize).
 import { describe, expect, it } from 'vitest';
-import { runSize } from '../nx.mjs';
+import { gateEnv, runSize } from '../nx.mjs';
 import { nextestThreads } from '../resources.mjs';
 
 describe('runSize', () => {
@@ -51,5 +51,11 @@ describe('nextestThreads', () => {
     expect(nextestThreads(12, Infinity, '7')).toBe(7);
     expect(() => nextestThreads(12, 1, '0')).toThrow(/DIGI_NEXTEST_THREADS/);
     expect(() => nextestThreads(12, 1, 'x')).toThrow(/DIGI_NEXTEST_THREADS/);
+  });
+});
+
+describe('gateEnv', () => {
+  it('drops DIGI_KEPT_TEST exported in the shell, so a gate run never attaches to a kept daemon', () => {
+    expect(gateEnv({ DIGI_KEPT_TEST: '1', PATH: '/bin' })).toEqual({ PATH: '/bin' });
   });
 });

@@ -11,7 +11,7 @@ export interface RemotePort {
 const quick = (o?: SendOptions) => (o?.signal ? { signal: o.signal, ms: o.ms } : undefined);
 
 /** digikit/remote: `Input.remote`. */
-export function remoteInput(session: RemotePort, clock: Clock, keys: KeyNames, { hangMs }: { hangMs?: number }): Input {
+export function remoteInput(session: RemotePort, clock: Clock, keys: KeyNames, { stalledPolls }: { stalledPolls?: number }): Input {
   const press = async (key: Key, down: boolean, o?: SendOptions) => {
     await session.remoteKey(keys.button(key), down, quick(o));
   };
@@ -19,7 +19,7 @@ export function remoteInput(session: RemotePort, clock: Clock, keys: KeyNames, {
     name: 'remote',
     button: press,
     // the options go with the press; the release is plain, so an aborted press can still release
-    tap: (key, holdMs, o) => hold((down, first) => press(key, down, first ? o : undefined), clock, holdMs, hangMs),
+    tap: (key, holdMs, o) => hold((down, first) => press(key, down, first ? o : undefined), clock, holdMs, stalledPolls),
     async turn(enc, detents, o) {
       await session.remoteTurnOnce(keys.encoder(enc), detents, quick(o));
     },

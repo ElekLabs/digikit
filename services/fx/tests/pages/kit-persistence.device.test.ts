@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
-import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { GAIN, SINE } from '@digi/regression/runtime/fixtures.ts';
@@ -115,17 +115,17 @@ for (const device of DEVICES) {
       const restart = async (selection: string[], tag: string, names: string[]) => {
         await context.evidence(runtime, `${tag}-before-restart`);
         await withPausedFxProtocol(runtime, (dk) => dk.select(selection));
-        const epoch = (await bounded(() => session.status())).epoch;
+        const epoch = (await session.status()).epoch;
         expect(typeof epoch).toBe('number');
         await rpc(session, 'run.mode', { mode: 'free' });
-        await bounded(() => runtime.dk.restart());
+        await runtime.dk.restart();
         runtime.dk.cancelPending();
         const dk = emulatorDk(session);
         protocols.push(dk);
         runtime = withWaitApi({ session, dk, close: runtime.close });
         // Keep the original epoch for both barriers; neither silence nor a stale UI proves restart.
         await expectRuntimeUi(session, plan, artifacts, { afterEpoch: Number(epoch) });
-        await bounded(() => session.client.guardSet(context.baseline('effects').guard));
+        await session.client.guardSet(context.baseline('effects').guard);
         await inspect(names, `${tag}-boot`, Number(epoch));
       };
       const page = async (tag: string) => {

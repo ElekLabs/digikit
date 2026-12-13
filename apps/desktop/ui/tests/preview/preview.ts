@@ -1,8 +1,10 @@
 // Drives the desktop UI preview (the fake host, ui/preview) in headless Chromium for the interaction tests: one Vite server and one
 // Chromium per test file, one tab per test. The waits poll the page for a condition (a DOM state or a recorded host call), never a fixed time.
+import type { Server } from 'node:http';
 import { createServer as listenOn } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { createServer, type ViteDevServer } from 'vite';
+import { supervisor } from '../../../../../packages/control-client/src/supervisor.ts';
 import { connect, evaluate, launchChrome, sleep, type Tab } from '../../../../../tools/devtools/cdp.mjs';
 
 const previewConfig = fileURLToPath(new URL('../../preview/vite.config.ts', import.meta.url));
@@ -214,7 +216,11 @@ export async function startPreview(): Promise<Preview> {
       // the per-tab HTTP close (which never answers when Chromium is starved) nor the server close waits on a live connection.
       for (const p of pages) p.dropSocket();
       await chrome.stop();
-      await server.close();
+      // Vite's close waits for its dependency optimizer and for open sockets: end the sockets first, and name the step when it hangs.
+      await supervisor.step('exit', 'closing the preview Vite server', async () => {
+        (server.httpServer as Server | null)?.closeAllConnections();
+        await server.close();
+      });
     },
   };
 }

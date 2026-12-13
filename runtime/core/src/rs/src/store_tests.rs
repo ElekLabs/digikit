@@ -1319,6 +1319,43 @@ fn sdk_batch_op(tear: bool) {
     );
 }
 
+/// A CLEAR whose commit is refused its first card write leaves the old store, and the pending files stay pending (not listed) and are committed afterwards.
+#[test]
+fn a_clear_whose_commit_is_cut_leaves_the_old_store_and_the_pending_files_pending() {
+    let _f = Fixture::new();
+    let (a, b) = (pattern(1500, 7), pattern(1500, 8));
+    assert_eq!(upload("old/a", &pattern(1200, 1)), OK);
+    let old = held();
+    assert_eq!(sdk_put(STORE, "p/a", &a, sf::FILE_DEFER), OK);
+    assert_eq!(sdk_put(STORE, "p/b", &b, sf::FILE_DEFER), OK);
+    // every card write from now on is refused (the count is at the cut)
+    unsafe {
+        write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_WRITES), 1);
+        write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), 1);
+    }
+    assert_ne!(
+        clear_with(CLEAR_MAGIC),
+        OK,
+        "the CLEAR is refused its write"
+    );
+    unsafe { write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), 0) };
+    assert_eq!(
+        held(),
+        old,
+        "the old store is intact, pending files not listed"
+    );
+    assert_eq!(
+        in_step(|| unsafe { sf::sdk_pending() }),
+        2,
+        "both still pending"
+    );
+    assert_eq!(in_step(|| unsafe { sf::sdk_commit() }), OK);
+    let h = held();
+    assert_eq!(h["p/a"], (1500, slot(&a)));
+    assert_eq!(h["p/b"], (1500, slot(&b)));
+    assert!(h.contains_key("old/a"), "the old file is still there");
+}
+
 #[test]
 fn a_write_cut_at_any_card_write_leaves_the_old_table_or_the_new_one() {
     upload_op(false);

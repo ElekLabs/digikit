@@ -16,7 +16,7 @@ import { fxCase } from './case.ts';
 // the module's state and rebinding its pointers is asserted below the firmware (`runtime/core/scenarios/src/ping_scenarios.rs`), because no module code runs under link.
 // Whether the effect's audio is right is the SHARC rig's (`packages/sharc-rig-kit`), not this suite's. What the loader does below the firmware stays with the host tests
 // (`services/fx/tests/*.rs`, `dkrt-lifecycle`, the assembly tests); this suite shows the shared lifecycle on the real firmware.
-// TODO(one-to-one-declarations step 4): the project's inputs become `sdk/decl/imports/fx.toml` and the struct file once 5b has split sdk.toml (docs/plans/one-to-one-declarations.md).
+// The record's `sources` are this surface's declaration files (its imports, its struct file and its service file): an edit to one reruns this suite and no other test (docs/plans/one-to-one-declarations.md, step 4).
 const fixture: RuntimeModule = { id: 'test/dyn-fx-gain', type: 'fx', contract: 2, dsp: true };
 
 runtimeSuite(`fx contract: ${fixture.id}`, { dsp: 'link' }, (runtime) => {

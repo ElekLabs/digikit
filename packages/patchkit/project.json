@@ -169,7 +169,7 @@
         { "externalDependencies": [] }
       ],
       "dependsOn": ["cli"],
-      "outputs": ["{workspaceRoot}/dist/ports"],
+      "outputs": ["{workspaceRoot}/dist/ports/*.dkport"],
       "options": {
         "command": "rm -rf dist/ports && dist/patchkit/patchkit --root . port build --all --out dist/ports",
         "cwd": "."
@@ -189,7 +189,7 @@
         { "externalDependencies": [] }
       ],
       "dependsOn": ["cli"],
-      "outputs": ["{workspaceRoot}/dist/ports-test"],
+      "outputs": ["{workspaceRoot}/dist/ports-test/*.dkport"],
       "options": {
         "command": "rm -rf dist/ports-test && dist/patchkit/patchkit --root . port build --all --with-test-hooks --out dist/ports-test",
         "cwd": "."

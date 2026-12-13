@@ -4,7 +4,7 @@
 // FILE defaults to out/sdk-hashes/baseline.json (out/ is ignored). Needs dist/patchkit/patchkit (`pnpm nx:pilot run patchkit:cli`).
 // Steps: rebuild stale objects (--force: every object), pack every non-core module and fixture for each device it builds for
 // (a pack that fails is recorded as "nopack" only for the known unpackable fixtures, otherwise fatal; so is any build failure or missing firmware), hash each .dkm file and each core object
-// (without `source_sha256`, as tools/nx/device-bytes.mjs does), and hash the image the device patch set makes from each stock file.
+// (its file bytes, as the full key of a device test does), and hash the image the device patch set makes from each stock file.
 import { execFileSync, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { globSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -104,7 +104,6 @@ for (const f of globSync(
   { cwd: root },
 ).sort()) {
   const o = JSON.parse(readFileSync(join(root, f), 'utf8'));
-  delete o.source_sha256;
   result.core[f] = sha(JSON.stringify(o));
 }
 

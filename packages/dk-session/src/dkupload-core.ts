@@ -27,7 +27,7 @@ import {
 import { parseLoads, parseLoadsPage, type ModuleState } from './loads.ts';
 import type { LoadFailure } from './runtime-log.ts';
 import { LogCursor } from './runtime-events.ts';
-import { BOOT_WAIT_MS, DEFAULT_HANG_MS, WALL_POLL_MS, poll, stuckGuard, wallClock, type Clock } from './waits.ts';
+import { BOOT_WAIT_MS, DEFAULT_STALLED_POLLS, WALL_POLL_MS, poll, stuckGuard, wallClock, type Clock } from './waits.ts';
 import { PROBE_EMULATED_MS } from './emu-clock.ts';
 import { parseHeapMonitorState } from './heap-monitor.ts';
 import { parseViewObserverState, type ViewObserverState } from './view-observer.ts';
@@ -884,8 +884,8 @@ export interface BootWaitOptions {
   probeTimeoutMs?: number;
   /** Clock ms between rounds (default: the clock's `pollMs`: 100 emulated, 500 wall). */
   pollMs?: number;
-  /** Wall ms the clock may stand still before the wait fails (default DEFAULT_HANG_MS). */
-  hangMs?: number;
+  /** Readings in a row the clock may stand still before the wait fails (default DEFAULT_STALLED_POLLS). */
+  stalledPolls?: number;
   /**
    * `waitForBoot` only. 'ready' (default): end at FW_READY of the new boot. 'boot': end at its BOOT_START, for a test of a crash, a fault or the boot itself,
    * where the firmware may never reach its UI loop. `waitForRestart` always waits for 'ready'.
@@ -1652,7 +1652,7 @@ export class DkSession {
   private async liveAndWait(
     queue: () => Promise<void>,
     what: string,
-    opts: { withinMs?: number; pollMs?: number; hangMs?: number },
+    opts: { withinMs?: number; pollMs?: number; stalledPolls?: number },
   ): Promise<{ result: number; unloaded: boolean }> {
     await queue();
     const s = await poll(
@@ -1663,7 +1663,7 @@ export class DkSession {
         withinMs: opts.withinMs ?? 30_000,
         intervalMs: opts.pollMs ?? this.sessionClock.pollMs ?? WALL_POLL_MS,
         message: what,
-        hangMs: opts.hangMs,
+        stalledPolls: opts.stalledPolls,
       },
     );
     return { result: s.result, unloaded: s.unloaded };
@@ -1671,21 +1671,21 @@ export class DkSession {
   /** `reload`, then wait for the job: `{ result, unloaded }` (see `reloadState`). */
   async reloadAndWait(
     path: string,
-    opts: { withinMs?: number; pollMs?: number; hangMs?: number } = {},
+    opts: { withinMs?: number; pollMs?: number; stalledPolls?: number } = {},
   ): Promise<{ result: number; unloaded: boolean }> {
     return this.liveAndWait(() => this.reload(path), `the reload of ${path}`, opts);
   }
   /** `load`, then wait for the job: `{ result, unloaded }`; a result of 0 means the module is loaded. */
   async loadAndWait(
     path: string,
-    opts: { withinMs?: number; pollMs?: number; hangMs?: number } = {},
+    opts: { withinMs?: number; pollMs?: number; stalledPolls?: number } = {},
   ): Promise<{ result: number; unloaded: boolean }> {
     return this.liveAndWait(() => this.load(path), `the load of ${path}`, opts);
   }
   /** `unload`, then wait for the job: `{ result, unloaded }`; a result of 0 (with `unloaded`) means the module is not loaded any more. */
   async unloadAndWait(
     path: string,
-    opts: { withinMs?: number; pollMs?: number; hangMs?: number } = {},
+    opts: { withinMs?: number; pollMs?: number; stalledPolls?: number } = {},
   ): Promise<{ result: number; unloaded: boolean }> {
     return this.liveAndWait(() => this.unload(path), `the unload of ${path}`, opts);
   }
@@ -2261,7 +2261,7 @@ export class DkSession {
         intervalMs: opts.pollMs ?? this.sessionClock.pollMs ?? WALL_POLL_MS,
         message: 'MODULES after the restart',
         retry: (e) => !(e instanceof DkError && e.kind === 'cancelled'),
-        hangMs: opts.hangMs,
+        stalledPolls: opts.stalledPolls,
       },
     );
   }
@@ -2271,7 +2271,7 @@ export class DkSession {
     const pollMs = opts.pollMs ?? clock.pollMs ?? WALL_POLL_MS;
     const untilBoot = opts.until === 'boot';
     const quick: Quick = opts.probeTimeoutMs ?? true;
-    const stuck = stuckGuard('boot wait', opts.hangMs ?? DEFAULT_HANG_MS, clock);
+    const stuck = stuckGuard('boot wait', opts.stalledPolls ?? DEFAULT_STALLED_POLLS, clock);
     // The budget counts forward clock time only (as `poll` does): a clock that drops (a daemon restore) adds nothing and does not restart it.
     let elapsed = 0;
     let lastNow: number | undefined;

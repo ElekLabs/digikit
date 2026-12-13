@@ -1,17 +1,26 @@
-// The shape of device-test targets: dependsOn, command and env, the dt2/dn2 halves and the per-file targets, and the
+// The shape of device-test targets: dependsOn, command and env, the dt2/dn2 device runs and the per-file targets, and the
 // conformance, test-only and regression nodes. The cache keys are in device-test-keys.mjs; build and pack targets are in module-build.mjs.
 import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { deviceShortsWhere, noDspShorts, patchSetNames } from './device-files.mjs';
+import { CONFORMANCE_DIR } from './device-owners.mjs';
 import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
-import { declaredArtifacts, serviceIds, deviceInputs, forDevice, serviceLeaves } from './device-test-keys.mjs';
+import {
+  declaredArtifacts,
+  serviceIds,
+  deviceInputs,
+  forDevice,
+  serviceLeaves,
+  moduleUnderTestFilesInput,
+} from './device-test-keys.mjs';
 
 export const IMAGE_BUILD = { target: 'build-objects', projects: ['tag:acceptance-image'] };
 
-export const DEVICE_BYTES = 'patchkit:device-bytes';
+// every committed core object, built (checked) first: the full key holds them as outputs of these tasks
+export const CORE_OBJECTS = { target: 'build-objects', projects: ['tag:core-objects'] };
 // Writes the hash of the image, plan and address map that `patchkit apply` makes for each acceptance firmware and patch set
 // (tools/nx/device-images.mjs).
 export const DEVICE_IMAGES = 'patchkit:device-images';
@@ -21,7 +30,7 @@ export const PACK_VERDICTS = 'patchkit:pack-verdicts';
 export const SYSTEM_PACKAGE = 'core/runtime:package';
 // The host assembly tests of the runtime (runtime/core): the seams between the real packed outputs. No device task starts while they fail.
 export const TEST_ASSEMBLY = 'core/runtime:test-assembly';
-// Shared device dependencies before splitting by device. A no-SHARC half substitutes its own daemon.
+// Shared device dependencies before splitting by device. A no-SHARC device run substitutes its own daemon.
 const DAEMONS = 'digi-control:daemons';
 export const SHARED_TASKS = ['patchkit:cli', DAEMONS, TEST_ASSEMBLY];
 // The daemon of the devices without a SHARC DSP (cargo.mjs `daemon-nodsp`, dist/bin/digi-emud-nodsp).
@@ -54,7 +63,7 @@ export const deviceTarget = (
   uploadable = false,
   opts = {},
 ) => {
-  const dependsOn = [...SHARED_TASKS, IMAGE_BUILD, DEVICE_BYTES, DEVICE_IMAGES, PACK_VERDICTS, SYSTEM_PACKAGE];
+  const dependsOn = [...SHARED_TASKS, IMAGE_BUILD, CORE_OBJECTS, DEVICE_IMAGES, PACK_VERDICTS, SYSTEM_PACKAGE];
   if (uploadable) dependsOn.push('pack');
   for (const rec of recs) {
     for (const id of rec.modules ?? []) {
@@ -111,10 +120,10 @@ export const deviceTarget = (
 
 // One cached target per test file, so an edit or a failure in one file reruns only that file.
 // `name` stays the target everything selects: a no-op parent of the per-file targets.
-// Each run target is split in halves, `<name>--dt2` and `<name>--dn2` (env DIGI_DEVICE), so they run in
-// parallel. A file gets only the halves of the devices it runs on (`fileDevices`): a half of another device would queue for
+// Each run target is split in device runs, `<name>--dt2` and `<name>--dn2` (env DIGI_DEVICE), so they run in
+// parallel. A file gets only the device runs of the devices it runs on (`fileDevices`): a device run of another device would queue for
 // an emulator slot and run nothing. `<name>` stays as a no-op parent with the inputs of the run target.
-const coverageDir = (root, half) => `dist/coverage/${root}/${half}`;
+const coverageDir = (root, deviceRun) => `dist/coverage/${root}/${deviceRun}`;
 
 export const deviceTargets = (
   name,
@@ -140,14 +149,20 @@ export const deviceTargets = (
   const split = {};
   for (const [key, target] of Object.entries(targets)) {
     if (!target.options?.command) {
-      split[key] = target.inputs ? { ...target, inputs: forDevice(target.inputs, null) } : target;
+      // a parent of file targets stands for the device runs of all of them
+      const runs = [
+        ...new Set(
+          (target.dependsOn ?? []).flatMap((child) => (targets[child]?.options?.command ? devicesOf(child) : [])),
+        ),
+      ];
+      split[key] = target.inputs ? { ...target, inputs: forDevice(target.inputs, null, runs) } : target;
       continue;
     }
     const devices = devicesOf(key);
-    const halves = devices.map((device) => `${key}--${device}`);
-    split[key] = { executor: 'nx:noop', inputs: forDevice(target.inputs, null), dependsOn: halves };
+    const deviceRuns = devices.map((device) => `${key}--${device}`);
+    split[key] = { executor: 'nx:noop', inputs: forDevice(target.inputs, null, devices), dependsOn: deviceRuns };
     devices.forEach((device, i) => {
-      split[halves[i]] = {
+      split[deviceRuns[i]] = {
         ...target,
         // a device outside the acceptance devices has no daemon key, image hashes or patchkit key in dist/bytes, so a cached result could not follow its inputs
         ...(ALL_DEVICES.includes(device) ? {} : { cache: false }),
@@ -156,11 +171,11 @@ export const deviceTargets = (
           ? { dependsOn: target.dependsOn.map((task) => (task === DAEMONS ? DAEMON_NODSP : task)) }
           : {}),
         inputs: [...forDevice(target.inputs, device), { env: 'DIGI_DEVICE' }],
-        // coverage profiles (DIGI_COVERAGE=1) of this half: written to, and restored from, the cache entry of the task
-        outputs: [`{workspaceRoot}/${coverageDir(root, halves[i])}`],
+        // coverage profiles (DIGI_COVERAGE=1) of this device run: written to, and restored from, the cache entry of the task
+        outputs: [`{workspaceRoot}/${coverageDir(root, deviceRuns[i])}`],
         options: {
           ...target.options,
-          env: { ...target.options.env, DIGI_DEVICE: device, DIGI_COVERAGE_OUT: coverageDir(root, halves[i]) },
+          env: { ...target.options.env, DIGI_DEVICE: device, DIGI_COVERAGE_OUT: coverageDir(root, deviceRuns[i]) },
         },
       };
     });
@@ -193,13 +208,13 @@ export const checkRecordsCover = (root, recs, deviceTests) => {
     throw new Error(`metadata.runtimeAcceptance of ${root} has no record for the device tests: ${missing.join(', ')}`);
 };
 
-// Throws when a record loads a real service or module (not a fixture) that the project neither names as a subject nor lists
-// as `incidental: [{ module, reason }]` (loaded, not exercised). The gate selects a test by its subjects only
+// Throws when a record loads a real service or module (not a fixture) that the project neither names as a module under test nor lists
+// as `incidental: [{ module, reason }]` (loaded, not exercised). The gate selects a test by its modules under test only
 // (tools/nx/device-owners.mjs), so a loaded module that is missing there never selects the test. A service is named by its dks
 // project (the module id) and its crate (`dkrt-svc-<service>`): they select on different changes, so naming one is reported.
-// `own`: the id of the module of a module project (its own tests need no subject). `byId`: id -> { manifest }.
-export const checkSubjectCoverage = (root, recs, subjects, byId, own) => {
-  const named = new Set(subjects ?? []);
+// `own`: the id of the module of a module project (its own tests need no module under test). `byId`: id -> { manifest }.
+export const checkModuleUnderTestCoverage = (root, recs, modulesUnderTest, byId, own) => {
+  const named = new Set(modulesUnderTest ?? []);
   const problems = [];
   for (const rec of recs) {
     const where = rec.files?.join(', ') ?? 'a record without files';
@@ -222,7 +237,7 @@ export const checkSubjectCoverage = (root, recs, subjects, byId, own) => {
   }
   if (problems.length)
     throw new Error(
-      `${root}: a loaded service or module must be a subject (implicitDependencies) or listed in the record's incidental [{ module, reason }]:\n  ${problems.join('\n  ')}`,
+      `${root}: a loaded service or module must be a module under test (implicitDependencies) or listed in the record's incidental [{ module, reason }]:\n  ${problems.join('\n  ')}`,
     );
 };
 
@@ -238,7 +253,7 @@ export const recordDevices = (devices, workspaceRoot, owner) =>
 const unionDevices = (lists) => KNOWN_DEVICES.filter((d) => lists.some((list) => list.includes(d)));
 
 // What a record without `devices` runs on: the intersection of the pack devices of every module it declares (its `modules`, the
-// sources of its `aliases`, and the project's own module `ownId` with `projectDevices`), so a half exists only where all its
+// sources of its `aliases`, and the project's own module `ownId` with `projectDevices`), so a device run exists only where all its
 // packs can exist. Without a project module the base is the ready-snapshot devices. `moduleDevices(id)`: the pack devices of a
 // module, undefined for an id with no manifest. `dropped`: the devices of the base that the intersection loses, with the first
 // module that lacks each.
@@ -329,7 +344,7 @@ const fileTargets = (
 // manifests: the packs carry their effect. A service a module needs is known only from its pack (`neededServices` reads the
 // `<leaf>.services.json` that `patchkit services` writes, the NEEDS of the file; `requires` names patched-in core modules, not
 // services), so the key holds the packs of every shipped service: the cell reruns on a service edit, never misses one.
-// `full`: the `-all` twin keeps the full key (every pack, the patchkit binary and the driver packages).
+// `full`: the all-modules variant keeps the full key (every pack, the patchkit binary and the driver packages).
 const DEBUG_MODULE = 'digikit/debug';
 export const conformanceTarget = (
   workspaceRoot,
@@ -340,7 +355,7 @@ export const conformanceTarget = (
   full = false,
   { patchSet, services, serviceIds: ids, shippedServices } = {},
 ) => {
-  const testPaths = globSync('tests/conformance/**/*.device.test.ts', { cwd: workspaceRoot });
+  const testPaths = globSync(`${CONFORMANCE_DIR}**/*.device.test.ts`, { cwd: workspaceRoot });
   // the files of the run: the manifest it reads (not the module's sources)
   const rec = {
     sources: [f],
@@ -349,23 +364,31 @@ export const conformanceTarget = (
   };
   const opts = { own: [], base: workspaceRoot, testPaths, moduleId: m.id, services, serviceIds: ids };
   if (patchSet) checkPatchSets(rec, patchSetNames(workspaceRoot), `${f}: [conformance] patch_set`);
-  // The two cells differ in key and prerequisites only: the narrow key of deviceTarget, or the full twin with the wide key that waits on the
+  // The two cells differ in key and prerequisites only: the narrow key of deviceTarget, or the all-modules variant with the wide key that waits on the
   // whole build (DEVICE_IMAGES and patchkit:cli write the image hashes and the patchkit key that the key holds).
+  const allModules = full
+    ? deviceInputs(root, [], [rec], undefined, importInputs, () => [], false, { ...opts, patchkitLive: true })
+    : null;
   const parts = full
     ? {
+        // what the full key holds is what the run reads: the packs of the module and the debug module, the production port files (the card
+        // carries one), the plusdrive binary of the card cache, the `needs` verdicts of the pack reader (pack-needs.ts) and patchkit.wasm (the header decoder)
         dependsOn: [
           'pack',
           'digikit/debug:pack',
+          'patchkit:ports',
+          'plusdrive-format:cli',
+          PACK_VERDICTS,
+          ...(allModules.patchkitWasm ? ['patchkit:wasm'] : []),
           'digi-control:daemons',
           'patchkit:cli',
           IMAGE_BUILD,
-          DEVICE_BYTES,
+          CORE_OBJECTS,
           DEVICE_IMAGES,
           TEST_ASSEMBLY,
           SYSTEM_PACKAGE,
         ],
-        inputs: deviceInputs(root, [], [rec], undefined, importInputs, () => [], false, { ...opts, patchkitLive: true })
-          .inputs,
+        inputs: allModules.inputs,
         env: { DIGI_PATCHKIT_LIVE: '1' },
       }
     : (({ dependsOn, inputs, options }) => ({ dependsOn, inputs, env: options.env }))(
@@ -375,14 +398,14 @@ export const conformanceTarget = (
     executor: 'nx:run-commands',
     cache: true,
     // coverage raw files (DIGI_COVERAGE=1) of this cell: written to, and restored from, the cache entry of the task
-    outputs: [`{workspaceRoot}/${coverageDir(root, full ? 'test-conformance-all' : 'test-conformance')}`],
+    outputs: [`{workspaceRoot}/${coverageDir(root, full ? 'test-conformance-all-modules' : 'test-conformance')}`],
     dependsOn: parts.dependsOn,
     inputs: [...forDevice(parts.inputs, null), { env: 'DIGI_DEVICE' }],
     options: {
       command: `${EMU_SLOT} pnpm --filter @digi/regression test:conformance`,
       env: {
         ...parts.env,
-        DIGI_COVERAGE_OUT: coverageDir(root, full ? 'test-conformance-all' : 'test-conformance'),
+        DIGI_COVERAGE_OUT: coverageDir(root, full ? 'test-conformance-all-modules' : 'test-conformance'),
         DIGI_CONFORMANCE_MODULES: m.id,
         DIGI_CONFORMANCE_MANIFEST: f,
         // as tests/conformance/manifests.ts: a dynamic module that is no service runs with the SHARC
@@ -392,6 +415,22 @@ export const conformanceTarget = (
     },
   };
 };
+
+// The cell of the primary device alone, `test-conformance--<dev>` (the device-run naming of the device tests, so `deviceOfLeaf` and the
+// primary-device policy read it): the target of a cell with `DIGI_DEVICE` fixed. The gate's breaking-path addition runs it in place of the
+// cell of both devices (tools/nx/test-subset.mjs); the key is the cell's, with the device in the env.
+export const conformanceDeviceRun = (root, cell, device) => ({
+  ...cell,
+  outputs: [`{workspaceRoot}/${coverageDir(root, `test-conformance--${device}`)}`],
+  options: {
+    ...cell.options,
+    env: {
+      ...cell.options.env,
+      DIGI_DEVICE: device,
+      DIGI_COVERAGE_OUT: coverageDir(root, `test-conformance--${device}`),
+    },
+  },
+});
 
 // Nodes of the test-only projects (their device targets); appended to `nodes`.
 export const testOnlyNodes = (
@@ -404,6 +443,7 @@ export const testOnlyNodes = (
   nodes,
   imageModules,
 ) => {
+  const modulesUnderTestDefined = new Set();
   for (const [file, config] of testOwners) {
     const root = dirname(file);
     const tests = globSync('**/*.device.test.ts', { cwd: join(workspaceRoot, root) })
@@ -417,7 +457,7 @@ export const testOnlyNodes = (
     const recs = records(join(workspaceRoot, root));
     checkRecordsCover(root, recs, tests);
     checkRecordPatchSets(root, recs);
-    checkSubjectCoverage(root, recs, config.implicitDependencies, byId, undefined);
+    checkModuleUnderTestCoverage(root, recs, config.implicitDependencies, byId, undefined);
     // Explicit fixture images build only their manifest requirements; ordinary owners keep the default image.
     const patchRoots = [...new Set(recs.flatMap((rec) => rec.patchModules ?? []))];
     const patchIds = patchRoots.length
@@ -426,11 +466,35 @@ export const testOnlyNodes = (
     const targetName = config.tags.includes('tier:full') ? 'test-device-full' : 'test-device';
     if (targetName === 'test-device' && !config.implicitDependencies?.length && !patchRoots.length)
       throw new Error(
-        `Test-only project ${config.name}: the narrow merge key needs the subject module; name it in implicitDependencies`,
+        `Test-only project ${config.name}: the narrow key needs the module under test module; name it in implicitDependencies`,
       );
     // a module that goes on the card as a pack: a service (`role`) or an uploadable module
     const services = serviceIds(byId);
     const packed = (id, manifest) => isUploadable(manifest) || services.has(id);
+    // modules under test that are built to objects (`moduleUnderTestRoots`): their bytes reach the run through the image hashes (`devices`: the devices whose
+    // image holds the module under test) or, for a module under test that is packed (`pack`: a service or content module), through its pack output. A module under test
+    // with neither keeps `production`. The files of the others are the named input `moduleUnderTestFiles` of the module under test, defined here once.
+    const moduleUnderTestRoots = Object.fromEntries(
+      (config.implicitDependencies ?? [])
+        .filter((id) => byId.has(id))
+        .map((id) => [id, { manifest: byId.get(id).manifest, devices: [...(imageModules.get(id) ?? [])].sort() }])
+        .filter(([id, { manifest, devices }]) => (coreBuilds.has(id) && devices.length) || packed(id, manifest))
+        .map(([id, { manifest, devices }]) => [id, { devices, pack: packed(id, manifest) }]),
+    );
+    for (const id of Object.keys(moduleUnderTestRoots)) {
+      const moduleUnderTestFile = byId.get(id).file;
+      if (!modulesUnderTestDefined.has(id)) {
+        modulesUnderTestDefined.add(id);
+        nodes.push([
+          moduleUnderTestFile,
+          {
+            projects: {
+              [dirname(moduleUnderTestFile)]: moduleUnderTestFilesInput(dirname(moduleUnderTestFile), workspaceRoot),
+            },
+          },
+        ]);
+      }
+    }
     const targets = deviceTargets(
       targetName,
       root,
@@ -442,20 +506,8 @@ export const testOnlyNodes = (
       false,
       {
         moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
-        subjects: config.implicitDependencies,
-        // subjects that are built to objects: their root, to leave the built sources out of the key. Their bytes reach the run
-        // through the image hashes (`devices`: the devices whose image holds the subject) or, for a subject that is packed
-        // (`pack`: a service or content module), through its pack output. A subject with neither keeps `production`.
-        subjectRoots: Object.fromEntries(
-          (config.implicitDependencies ?? [])
-            .filter((id) => byId.has(id))
-            .map((id) => [id, { manifest: byId.get(id).manifest, devices: [...(imageModules.get(id) ?? [])].sort() }])
-            .filter(([id, { manifest, devices }]) => (coreBuilds.has(id) && devices.length) || packed(id, manifest))
-            .map(([id, { manifest, devices }]) => [
-              id,
-              { root: dirname(byId.get(id).file), devices, pack: packed(id, manifest) },
-            ]),
-        ),
+        modulesUnderTest: config.implicitDependencies,
+        moduleUnderTestRoots,
         services: serviceLeaves(byId),
         serviceIds: services,
         base: workspaceRoot,

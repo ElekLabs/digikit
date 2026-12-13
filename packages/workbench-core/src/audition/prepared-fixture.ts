@@ -99,7 +99,7 @@ async function captureNote(
   const { capture, session, source } = link;
   const wait = async (ms: number) => {
     signal.throwIfAborted();
-    await waitClock(session.clock, ms, { hangMs: 20_000 });
+    await waitClock(session.clock, ms);
     signal.throwIfAborted();
   };
   await stimulus?.prepare();
@@ -286,11 +286,11 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
             signal.throwIfAborted();
             await link.button(key, true);
             try {
-              await waitClock(session.clock, 20, { hangMs: 20_000 });
+              await waitClock(session.clock, 20);
             } finally {
               await link.button(key, false);
             }
-            await waitClock(session.clock, 350, { hangMs: 20_000 });
+            await waitClock(session.clock, 350);
           }
           return { track: 1 };
         });

@@ -1,15 +1,15 @@
 // `mise run test:changed`: what an agent runs while iterating, with nothing to judge (docs/TESTING.md "test:changed").
 // 1. The affected unit, host, lint, type and format tasks (`gate.mjs --level test`) against DIGI_GATE_BASE (default origin/main).
-// 2. The device halves the merge gate would pick for the same change (primary device plus the rotation slice, as test-subset.mjs), planned and
-//    preflighted, not run: the primary-device halves print as one `pnpm nx:pilot run-many` command; what only the merge gate adds (rotation,
-//    device-specific halves of other devices, the smoke set) prints as one information line.
+// 2. The device runs the merge gate would pick for the same change (primary device plus the rotation slice, as test-subset.mjs), planned and
+//    preflighted, not run: the primary-device runs print as one `pnpm nx:pilot run-many` command; what only the merge gate adds (rotation,
+//    device-specific device runs of other devices, the basic device check) prints as one information line.
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { deviceOfLeaf, primaryDevice } from './primary-device.mjs';
-import { baseSelection, DEVICE_SMOKE, invocations, loadProjects, selectedPairs } from './test-subset.mjs';
+import { baseSelection, DEVICE_CHECK_BASIC, invocations, loadProjects, selectedPairs } from './test-subset.mjs';
 
 const idOf = (p) => `${p.project}:${p.target}`;
 
@@ -20,38 +20,40 @@ export const commandOf = (pairs, projects) =>
     .join(' && ');
 
 /**
- * The device plan from the gate's pairs for this change. `now`: the halves of the primary device (and the conformance tasks), the proof an
- * iteration needs. `merge`: what only the merge gate adds (rotation and device-specific halves of other devices, the smoke set), as information.
- * The rig preflight covers all of them. Returns `{ now, merge, halves, problems }`; `merge` is `{ halves: string[], smoke: boolean }`.
+ * The device plan from the gate's pairs for this change. `now`: the device runs of the primary device (and the conformance tasks), the proof an
+ * iteration needs. `merge`: what only the merge gate adds (rotation and device-specific device runs of other devices, the basic device check), as information.
+ * The rig preflight covers all of them. Returns `{ now, merge, deviceRuns, problems }`; `merge` is `{ deviceRuns: string[], basicCheck: boolean }`.
  */
 export const devicePlan = ({ pairs, primary, projects, facts }) => {
   const other = (p) =>
-    p.project === DEVICE_SMOKE.project || (deviceOfLeaf(p.target) && deviceOfLeaf(p.target) !== primary);
+    p.project === DEVICE_CHECK_BASIC.project || (deviceOfLeaf(p.target) && deviceOfLeaf(p.target) !== primary);
   const now = pairs.filter((p) => !other(p));
   const later = pairs.filter(other);
-  const { halves, problems } = preflight(pairs.map(idOf), configsOf(projects), facts);
+  const { deviceRuns, problems } = preflight(pairs.map(idOf), configsOf(projects), facts);
   return {
     now: now.length ? commandOf(now, projects) : '',
     merge: {
-      halves: later.filter((p) => p.project !== DEVICE_SMOKE.project).map(idOf),
-      smoke: later.some((p) => p.project === DEVICE_SMOKE.project),
+      deviceRuns: later.filter((p) => p.project !== DEVICE_CHECK_BASIC.project).map(idOf),
+      basicCheck: later.some((p) => p.project === DEVICE_CHECK_BASIC.project),
     },
-    halves,
+    deviceRuns,
     problems,
   };
 };
 
 // The printed lines of a plan: the preflight line (problems listed), the command to run now, what the merge gate adds.
 export const planLines = (plan) => {
-  const { halves, smoke } = plan.merge;
+  const { deviceRuns, basicCheck } = plan.merge;
   const extra = [
-    ...(halves.length
-      ? [`${halves.length} other-device halves (${halves.slice(0, 4).join(' ')}${halves.length > 4 ? ' ...' : ''})`]
+    ...(deviceRuns.length
+      ? [
+          `${deviceRuns.length} other-device runs (${deviceRuns.slice(0, 4).join(' ')}${deviceRuns.length > 4 ? ' ...' : ''})`,
+        ]
       : []),
-    ...(smoke ? ['the smoke set'] : []),
+    ...(basicCheck ? ['the basic device check'] : []),
   ];
   return [
-    `test:changed: rig preflight: ${plan.halves.length} halves, ${plan.problems.length} problems`,
+    `test:changed: rig preflight: ${plan.deviceRuns.length} device runs, ${plan.problems.length} problems`,
     ...plan.problems.map((p) => `  ${problemLine(p)}`),
     ...(plan.now
       ? ['test:changed: device proof now (primary device):', `  ${plan.now}`]

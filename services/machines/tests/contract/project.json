@@ -29,7 +29,8 @@
             "module": "digikit/debug",
             "reason": "loaded for its debug service (the log, the events and PARAM_CHANGE the test waits on); its own behaviour is not asserted here"
           }
-        ]
+        ],
+        "sources": ["sdk/decl/imports/machines.toml", "sdk/decl/machine.toml", "sdk/decl/services/machines.toml"]
       }
     ]
   }

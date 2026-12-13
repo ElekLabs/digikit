@@ -3,12 +3,12 @@ import { oledPng } from './oled-png.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import {
   RpcError,
   connect,
   readSocket,
   spawnDaemon,
+  supervisor,
   type Client,
   type Daemon,
   type EmuEvent,
@@ -204,68 +204,19 @@ export interface RuntimeBaseline {
   paused?: boolean;
 }
 
-/**
- * A hang guard, not a deadline, for the phases before the daemon has a socket (environment preparation, the daemon's startup load) where the
- * no-progress watchdog cannot ask anything. A normal load takes 5-10 s; a healthy but slow host must never reach this.
- */
-export const PRE_SOCKET_HANG_MS = 300_000;
-
-/** Thrown when `withinRuntimeDeadline` gives up on an operation. */
-export class RuntimeDeadlineError extends Error {
-  constructor() {
-    super('runtime lifecycle deadline exceeded');
-    this.name = 'RuntimeDeadlineError';
-  }
-}
-
-/**
- * Whether a deadline has passed, given the error its operation ended with. A timer can fire up to 1 ms before `Date.now()`
- * reaches the deadline it was set from (monotonic clock against wall clock), so a wall-clock comparison alone can call a
- * deadline that did fire "not expired". A deadline error or a timed-out `expect.poll` is itself the proof.
- */
-export function deadlineExpired(deadline: number, error?: unknown): boolean {
-  if (Date.now() >= deadline) return true;
-  if (error instanceof RuntimeDeadlineError) return true;
-  const cause = error instanceof Error ? error.cause : undefined;
-  return cause instanceof Error && cause.message === 'Matcher did not succeed in time.';
-}
-
-/** Bound awaited control RPCs to one absolute lifecycle deadline, including a peer that never answers. */
-export async function withinRuntimeDeadline<T>(deadline: number, operation: () => Promise<T>): Promise<T> {
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) throw new RuntimeDeadlineError();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      operation(),
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new RuntimeDeadlineError()), remaining);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Wall seconds the emulator may show no progress during one `step` or `run_until` before it counts as a hang (`guardProgress`, the one owner of
- * the rule). A loaded host runs a step several times slower, which never fails it while the count advances. DIGI_PROGRESS_HANG_S overrides it.
- */
-export const PROGRESS_HANG_S = Number(process.env.DIGI_PROGRESS_HANG_S ?? 30);
-
-type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'watchStatus' | 'cancelJob'>;
+type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'watchStatus' | 'cancelJob' | 'closedReason'>;
 
 const guarded = <T>(client: StepClient, run: () => Promise<T>, measure?: (status: EmuStatus) => string) =>
   guardProgress(() => client.watchStatus() as unknown as Promise<EmuStatus>, run, {
-    hangMs: PROGRESS_HANG_S * 1000,
     measure,
     cancel: () => client.cancelJob(),
+    closedReason: () => client.closedReason,
   });
 
 /** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
 export const cancelJob = (client: Pick<StepClient, 'cancelJob'>) => () => client.cancelJob();
 
-/** Step `instructions` and return the daemon's reply; fails only when the emulator makes no progress for PROGRESS_HANG_S. */
+/** Step `instructions` and return the daemon's reply; fails only when the emulator makes no progress (`guardProgress`). */
 export function stepWithProgress(client: StepClient, instructions: number): Promise<Record<string, unknown>> {
   return guarded(client, () => client.step(Math.floor(instructions)));
 }
@@ -273,7 +224,7 @@ export function stepWithProgress(client: StepClient, instructions: number): Prom
 /**
  * Run to the absolute DSP frame `target`, failing only on no progress like `stepWithProgress`. `now` reads the current DSP frame. The daemon stops
  * a `run_until` only at its target (one condition, no elapsed cap beside frames), so the guard's measure is the frame count (`status.dsp_frames`,
- * the count the job compares): with a halted DSP the ColdFire still runs, and the wait fails after PROGRESS_HANG_S instead of hanging.
+ * the count the job compares): with a halted DSP the ColdFire still runs, and the wait fails on the stalled frame count instead of hanging.
  */
 export async function runUntilFramesWithProgress(
   client: StepClient,
@@ -413,18 +364,14 @@ export class Session {
     if (options.runtime?.reuse) args.push('--no-card-sync');
     if (options.kept) args.push('--idle-exit', String(options.kept.idleExitSeconds));
     if (options.mirror) args.push('--mirror-dir', path.join(runDir, 'mirror'));
-    // After the socket opens, the daemon and its load are watched through the no-progress watchdog (`onSession`); before it only the hang guards below apply.
+    // After the socket opens, the daemon and its load are watched through the no-progress watchdog (`onSession`); before it the supervisor's socket wait is the only judge.
     const controller = options.runtime ? new AbortController() : undefined;
     let session: Session | undefined;
     const started = (async () => {
       const prepareEnv = options.env;
       const extraEnv =
         typeof prepareEnv === 'function'
-          ? await withinRuntimeDeadline(Date.now() + PRE_SOCKET_HANG_MS, () => prepareEnv(runDir)).catch((error) => {
-              if (error instanceof Error && error.message === 'runtime lifecycle deadline exceeded')
-                throw new Error(`environment preparation hung: no result within ${PRE_SOCKET_HANG_MS} ms`);
-              throw error;
-            })
+          ? await supervisor.step('ready', 'preparing the daemon environment', () => prepareEnv(runDir))
           : prepareEnv;
       controller?.signal.throwIfAborted();
       const env = {
@@ -438,7 +385,6 @@ export class Session {
         args,
         env: Object.keys(env).length > 0 ? env : undefined,
         runDir,
-        timeoutMs: PRE_SOCKET_HANG_MS, // hang guard: on expiry spawnDaemon kills its child and awaits its exit
         exitWithParent: !options.kept,
         signal: controller?.signal,
       });
@@ -590,7 +536,7 @@ export class Session {
       let before = (lastStatus = await checked('status.before-load', () => this.client.status()));
       statusPhase = 'before-load';
       while (before.job) {
-        await checked('job.wait', () => delay(100));
+        await checked('job.wait', () => supervisor.quiet(100));
         before = lastStatus = await checked('status.job-wait', () => this.client.status());
       }
       phase = 'validate.epoch';
@@ -804,6 +750,33 @@ export class Session {
   }
   status(): Promise<StatusResult> {
     return this.client.status();
+  }
+
+  /** Why the control socket ended, for the watchdog: null while it is open, and once `close` was asked (a quit ends the socket on purpose). */
+  closedReason(): Error | null {
+    return this.#closing ? null : this.#daemon.client.closedReason;
+  }
+
+  /** The guest-progress waits in flight (see `awaitingGuest`); a plain read of the daemon needs none. */
+  readonly #guestWaits = new Set<{ what: string }>();
+
+  /**
+   * Run WORK, a wait that can end only when the guest runs (a firmware event, an emulated-clock wait): the watchdog counts a paused emulator
+   * with no job as stalled while one is pending. A read of memory or state on a paused guest is not declared.
+   */
+  async awaitingGuest<T>(what: string, work: () => Promise<T>): Promise<T> {
+    const entry = { what };
+    this.#guestWaits.add(entry);
+    try {
+      return await work();
+    } finally {
+      this.#guestWaits.delete(entry);
+    }
+  }
+
+  /** The oldest guest-progress wait in flight, for the watchdog. */
+  guestWait(): string | undefined {
+    return this.#guestWaits.values().next().value?.what;
   }
 
   /** `status` over the client's watch connection: it answers while a `firmware.load`, `step` or `run_until` runs on the main connection. */

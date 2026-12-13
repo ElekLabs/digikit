@@ -1,13 +1,13 @@
 // The primary-device policy of the merge gate (docs/TESTING.md "Primary device"): a device test file the ownership step selects runs
-// only the halves of the primary device (`primaryDevice` in config/gate.json). Other halves still run when
-//   (a) the test does not list the primary device (a test of one other device): its own halves stay;
+// only the device runs of the primary device (`primaryDevice` in config/gate.json). Other device runs still run when
+//   (a) the test does not list the primary device (a test of one other device): its own device runs stay;
 //   (b) the change touches a device-specific input of another device (its generated port file, a ports/fw entry with `devices`
-//       naming it): that device's halves of the selected tests join (`extra`; a device file's own rule is in test-subset.mjs);
+//       naming it): that device's device runs of the selected tests join (`extra`; a device file's own rule is in test-subset.mjs);
 //   (c) the record sets `everyDevice: true` (it asserts behaviour that differs between devices);
-//   (d) rotation: the other halves of one rotating slice of the selected files also run (`rotation` in config/gate.json, N slices;
+//   (d) rotation: the other device runs of one rotating slice of the selected files also run (`rotation` in config/gate.json, N slices;
 //       the file's slice is sha1(project/file) mod N, the run's slice is the merge base sha mod N), so a regression that shows only on
-//       a non-primary device meets a gate within N merges. `rotation` 0 or 1 adds nothing (1 would be every half: use --all-devices).
-//   --all-devices restores every half. The halves left out stay in the gate's "left to the full tier" line.
+//       a non-primary device meets a gate within N merges. `rotation` 0 or 1 adds nothing (1 would be every device run: use --all-devices).
+//   --all-devices restores every device run. The device runs left out stay in the gate's "left to the full tier" line.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -36,9 +36,9 @@ export const sliceOfBase = (mergeBase, n, env = process.env) => hex8(env.DIGI_RO
 /** The device of a leaf target (`test-device--<file>--<dev>`), or undefined. */
 export const deviceOfLeaf = (target) => DEVICES.find((d) => target.endsWith(`--${d}`));
 
-/** `tests`: [{ targets, everyDevice, ... }]. Returns the tests with the targets the policy keeps (a test never loses all its halves).
- * `extra`: devices whose halves stay (rule b). `allDevices`: keep everything. `rotation`: { n, slice } also keeps every listed half of the
- * files in that slice (rule d); the halves it adds are named in `rotated`, the halves it leaves out in `narrowed`. */
+/** `tests`: [{ targets, everyDevice, ... }]. Returns the tests with the targets the policy keeps (a test never loses all its device runs).
+ * `extra`: devices whose device runs stay (rule b). `allDevices`: keep everything. `rotation`: { n, slice } also keeps every listed device run of the
+ * files in that slice (rule d); the device runs it adds are named in `rotated`, the device runs it leaves out in `narrowed`. */
 export const narrowToPrimary = (tests, { primary, extra = [], allDevices = false, rotation }) => {
   if (allDevices) return tests;
   const keep = new Set([primary, ...extra]);
@@ -51,3 +51,9 @@ export const narrowToPrimary = (tests, { primary, extra = [], allDevices = false
     return left.length ? { ...t, targets: t.targets, rotated: left } : { ...t, targets: kept };
   });
 };
+
+/** The conformance cells a breaking runtime-abi class adds (`project:test-conformance` ids), run on the primary device only: each becomes
+ * its `test-conformance--<primary>` cell. Unchanged (both devices): a cell the change owns (`owned`), a change that touches the
+ * device-specific input of another device (`extra`, rule b) and `allDevices`. */
+export const breakingConformance = (ids, owned, { primary, extra = [], allDevices = false }) =>
+  allDevices || extra.length ? ids : ids.map((id) => (owned.includes(id) ? id : `${id}--${primary}`));

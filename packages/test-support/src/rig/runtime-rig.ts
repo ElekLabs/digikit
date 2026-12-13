@@ -4,14 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import type { EmuRpcCall } from '@digi/dk-session';
-import {
-  PRE_SOCKET_HANG_MS,
-  Session,
-  button,
-  withinRuntimeDeadline,
-  type Device,
-  type RuntimeBaseline,
-} from '../index.ts';
+import { supervisor } from '@digi/control-client';
+import { Session, button, type Device, type RuntimeBaseline } from '../index.ts';
 import { aggregate } from './aggregate-error.ts';
 import { fileTemp } from './file-temp.ts';
 import type { RuntimeCase, TestRuntime } from './test-runtime.ts';
@@ -39,12 +33,10 @@ import { liveSessionFiles } from './live-session.ts';
 import { presetBaselines } from './preset-cards.ts';
 import { isSetupOnlyStop, setupOnly, SetupOnlyStop } from './setup-only.ts';
 import { skipWhenStopped } from './setup-only-skip.ts';
+import { keptTestOn, keptTestRefusal } from '../dev/kept-test.ts';
 import { reusableLifecycle } from './reusable-lifecycle.ts';
 import { resolveRigOptions, type ResolvedRigOptions } from './rig-defaults.ts';
 import type { RigOptions } from './rig-options.ts';
-
-/** The bound of one case end: its evidence and the claims noted at it. */
-export const CASE_END_DEADLINE_MS = 10_000;
 
 /** What a started rig holds. */
 export interface RigStart {
@@ -179,11 +171,12 @@ async function prepareRigParts(
   shared?: SharedWatchState,
 ): Promise<RigParts & { env: Record<string, string> }> {
   const artifacts = steps.makeArtifacts(scope);
-  const prepared = await withinRuntimeDeadline(Date.now() + PRE_SOCKET_HANG_MS, () =>
+  const prepared = await supervisor.step('ready', 'preparing the runtime image', () =>
     steps.prepareImage(r.image, artifacts),
   );
   if (prepared && r.image.hasRuntime) planSymbol(prepared.plan, 'DKRT_BOOT');
-  const policy = r.safety.policy;
+  // under `dk:dev --test` the daemon predates this run: the write watch it needs in its environment cannot be put there, so there is none
+  const policy = keptTestOn() ? 'off' : r.safety.policy;
   const watchOutput = path.join(artifacts, 'writewatch.jsonl');
   const watch =
     prepared && r.image.hasRuntime && policy !== 'off'
@@ -229,6 +222,7 @@ export async function startRig(
   shared?: SharedWatchState,
 ): Promise<RigStart & { cleanup(failed: boolean): void; watchdog(): Watchdog | undefined }> {
   refuseReplay(steps, r, scope);
+  if (keptTestOn()) throw new Error(keptTestRefusal(`${scope} (one runtime per daemon)`));
   const claim = r.runDir === 'claimed' ? steps.claimRunDir() : undefined;
   let session: Session | undefined;
   let watchdog: Watchdog | undefined;
@@ -356,10 +350,9 @@ export function runtimeRig(
     if (!current) throw new Error(`${scope}: the rig is not started`);
     const { watch, prepared } = current;
     const tag = `case-${++cases}`;
-    const deadline = Date.now() + CASE_END_DEADLINE_MS;
-    if (watch && prepared) await withinRuntimeDeadline(deadline, () => watch.endCase(runtime.session, prepared.plan));
-    await withinRuntimeDeadline(deadline, async () => resolved.evidence.caseEnd?.(runtime, tag));
-    if (host.coverage) await withinRuntimeDeadline(deadline, () => host.coverage!.endCase(runtime.session));
+    if (watch && prepared) await watch.endCase(runtime.session, prepared.plan);
+    await resolved.evidence.caseEnd?.(runtime, tag);
+    if (host.coverage) await host.coverage!.endCase(runtime.session);
   };
   const cardBaseline = (cardImage: string, o: { deliverExceptions?: boolean } = {}): RuntimeBaseline => {
     if (!current) throw new Error(`${scope}: the rig is not prepared`);

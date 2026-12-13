@@ -4,7 +4,8 @@
 // still rises after a deliberate DSP stop and a wait ends by emulated time instead of hanging.
 import type { EmulatedProbe } from './dkupload-core.ts';
 import { guardProgress, type GuardOptions } from './progress-guard.ts';
-import { DEFAULT_HANG_MS, EMULATED_POLL_MS, forwardMeter, type Clock } from './waits.ts';
+import { StallCounter, unansweredLimit } from './stall-counter.ts';
+import { DEFAULT_STALLED_POLLS, EMULATED_POLL_MS, forwardMeter, type Clock } from './waits.ts';
 
 /** Base-rate instructions per emulated ms (132 M a second): the unit of the daemon's `elapsed` on every device. */
 export const INSNS_PER_MS = 132_000;
@@ -12,15 +13,17 @@ export const INSNS_PER_MS = 132_000;
 export const FRAMES_PER_MS = 1.5;
 /** Emulated ms one probe may take. A probe lost while the device restarts ends after this much emulated time (a slow host slows the clock too). */
 export const PROBE_EMULATED_MS = 2000;
-/** Wall ms after which a probe fails whatever the clock says: a guard for a dead link, never the limit of a healthy wait. */
-const PROBE_WALL_GUARD_MS = 180_000;
+/** The longest wait of one receive of a probe (the largest timer delay): the probe's own end is its emulated bound or a stalled clock, never this. */
+const PROBE_RECV_MS = 2 ** 31 - 1;
+/** Clock readings (one every `PROBE_READ_MS`) a probe may see with no movement of the emulated clock, or unanswered, before it fails: a probe on a stopped emulator or a dead link. */
+const PROBE_STALLED_READINGS = 1800;
 /** Wall ms between clock readings while a probe waits. */
 const PROBE_READ_MS = 100;
 /** Wall ms between status readings while `pauseEmulated` waits for emulated time (a reading only observes progress). */
 const PAUSE_READ_MS = 25;
-/** Wall ms a `pauseEmulated` of `ms` emulated ms may see no movement of the emulated clock (and no job progress): `PAUSE_STUCK_BASE_MS` plus `PAUSE_STUCK_PER_MS` a ms. */
-const PAUSE_STUCK_BASE_MS = 60_000;
-const PAUSE_STUCK_PER_MS = 20;
+/** Readings (one every `PAUSE_READ_MS`) a `pauseEmulated` of `ms` emulated ms may see no movement of the emulated clock (and no job progress): `PAUSE_STALLED_BASE` plus `PAUSE_STALLED_PER_MS` a ms. */
+const PAUSE_STALLED_BASE = 2400;
+const PAUSE_STALLED_PER_MS = 1;
 
 /** The status fields that show a restart or load making progress (the daemon's `status` reply has more). */
 export interface ProgressStatus {
@@ -103,10 +106,10 @@ export function describeEmulator(status: object): string {
  * every wait calls `now()` after `pause`, and `now()` updates `progress()`. A clock that drops (reboot, restore) is handled by the waits: they count only forward movement.
  * No stuck guard in `pause`: `poll`, `waitClock` and the boot wait own one per wait (`stuckGuard`).
  *
- * `pauseEmulated(ms, hangMs?)` is the explicit emulated-time wait, for a capture window that must hold the same emulated time on any host speed: it returns when the emulated clock has advanced by `ms` (the same ms as `now`), so a
+ * `pauseEmulated(ms, stalledPolls?)` is the explicit emulated-time wait, for a capture window that must hold the same emulated time on any host speed: it returns when the emulated clock has advanced by `ms` (the same ms as `now`), so a
  * wait or a capture window holds the same emulated time on any host speed; it reads `status()` every few wall ms only to see the progress.
  * A clock that drops (reboot, restore) adds nothing: only forward movement counts. While a job (boot, load) holds the clock still, `pauseEmulated` returns after a wall interval, so the wait reads the state itself. When the clock stands still (and no job moves) for
- * `hangMs` of the caller or, without one, `PAUSE_STUCK_BASE_MS + PAUSE_STUCK_PER_MS * ms` of wall time (a paused or halted emulator), `pauseEmulated` throws with the emulator state.
+ * `stalledPolls` of the caller or, without one, `PAUSE_STALLED_BASE + PAUSE_STALLED_PER_MS * ms` readings in a row (a paused or halted emulator), `pauseEmulated` throws with the emulator state.
  * The waits (`poll`, `waitClock`, the boot wait) keep their own stuck guards.
  */
 export function emulatedClock(status: () => Promise<EmuStatus>): Clock {
@@ -123,31 +126,29 @@ export function emulatedClock(status: () => Promise<EmuStatus>): Clock {
     pause: async (ms) => {
       await new Promise<void>((r) => setTimeout(r, ms));
     },
-    pauseEmulated: async (ms, hangMs) => {
+    pauseEmulated: async (ms, stalledPolls) => {
       if (!(ms > 0)) return;
       const forward = forwardMeter();
       let last = emulatedMsOf(await read());
       let waited = forward(last);
-      let token = progress;
-      let moved = Date.now();
-      const stuckMs = hangMs ?? PAUSE_STUCK_BASE_MS + PAUSE_STUCK_PER_MS * ms;
+      const looks = new StallCounter();
+      const limit = stalledPolls ?? PAUSE_STALLED_BASE + PAUSE_STALLED_PER_MS * ms;
       while (waited < ms) {
         await new Promise<void>((r) => setTimeout(r, PAUSE_READ_MS));
         const now = emulatedMsOf(await read());
         waited = forward(now);
-        if (now !== last || progress !== token) moved = Date.now();
+        const stalled = looks.look(`${now}|${progress}`);
         const advanced = now > last;
         last = now;
-        token = progress;
         // a job (cold boot, load) may hold the emulated clock still: return after a wall interval so the wait reads its state
         if (!advanced && lastReply && isLoading(lastReply)) return;
-        if (waited < ms && Date.now() - moved >= stuckMs) {
+        if (waited < ms && stalled >= limit) {
           const detail = await status().then(
             (r) => `${describeEmulator(r)}${describeRestart(r)}`,
             (e: unknown) => `status failed: ${String(e)}`,
           );
           throw new Error(
-            `pauseEmulated(${ms} ms): emulated clock stuck at ${last.toFixed(1)} ms for ${stuckMs} ms of wall time after ${waited.toFixed(1)} ms (a paused or halted emulator?) ${detail}`,
+            `pauseEmulated(${ms} ms): emulated clock stuck at ${last.toFixed(1)} ms for ${stalled} readings in a row after ${waited.toFixed(1)} ms (a paused or halted emulator?) ${detail}`,
           );
         }
       }
@@ -164,9 +165,9 @@ export function emulatedClock(status: () => Promise<EmuStatus>): Clock {
 /** Emulated ms one `step` rpc of a stepped clock covers: a long window stays several short rpcs, none near the control client's timeout. */
 const STEP_CHUNK_MS = 250;
 
-/** `hangMs`: wall ms the emulator may show no progress (emulated ms, instruction count, epoch all unchanged) before a step fails. */
+/** `stalledPolls`: status readings in a row that may show no progress (emulated ms, instruction count, epoch all unchanged) before a step fails. */
 export interface SteppedClockOptions {
-  hangMs?: number;
+  stalledPolls?: number;
   /** Ends the daemon job (`job.cancel`) when a step fails for no progress, so the caller sees the stall and no BUSY after it. */
   cancel?: () => Promise<unknown>;
 }
@@ -187,27 +188,32 @@ async function stepEmulated(
  * A paused daemon: time passes only when stepped. `now` is the emulated ms of `status()`; `pause(ms)` steps the daemon by `ms` emulated ms
  * (`step(instructions)`, the daemon's `step`, no wall limit) instead of waiting wall time, so a wait bounded by N ms of emulated time ends when the
  * emulated clock has moved N ms, on any host speed and however many reads that takes. A chunk fails the pause only when the emulator shows no progress (emulated ms,
- * instruction count) for `hangMs` of wall time (default `DEFAULT_HANG_MS`), however long the step takes while it advances.
+ * instruction count) for `stalledPolls` readings (default `DEFAULT_STALLED_POLLS`), however long the step takes while it advances.
  */
 export function steppedClock(
   status: () => Promise<EmuStatus>,
   step: (instructions: number) => Promise<unknown>,
-  { hangMs = DEFAULT_HANG_MS, cancel }: SteppedClockOptions = {},
+  { stalledPolls = DEFAULT_STALLED_POLLS, cancel }: SteppedClockOptions = {},
 ): Clock {
   const base = emulatedClock(status);
   return {
     ...base,
-    pause: (ms) => stepEmulated(status, step, ms, { hangMs, cancel }),
-    pauseEmulated: (ms) => stepEmulated(status, step, ms, { hangMs, cancel }),
+    pause: (ms) => stepEmulated(status, step, ms, { stalledPolls, cancel }),
+    pauseEmulated: (ms) => stepEmulated(status, step, ms, { stalledPolls, cancel }),
   };
 }
 
 /**
  * Bound one probe (`dk.info`, `dk.logPage`, ...) in emulated time: `run` gets `{ signal, ms }`; the signal fires `emulatedMs` of clock time after the
  * probe started (the clock only counts forward; a restart that lowers it starts the count again) and the probe then fails like a lost request.
+ * A probe also ends when `closedReason` reports a closed connection, or after `unansweredLimit` readings in a row that got no answer or were rejected.
  * Give the result to `DkSessionOptions.emulatedProbe`.
  */
-export function emulatedProbe(clock: Pick<Clock, 'now'>, defaultMs = PROBE_EMULATED_MS): EmulatedProbe {
+export function emulatedProbe(
+  clock: Pick<Clock, 'now'>,
+  defaultMs = PROBE_EMULATED_MS,
+  { closedReason }: Pick<GuardOptions, 'closedReason'> = {},
+): EmulatedProbe {
   return async <T>(
     run: (limit: { signal: AbortSignal; ms: number }) => Promise<T>,
     emulatedMs: number = defaultMs,
@@ -216,15 +222,37 @@ export function emulatedProbe(clock: Pick<Clock, 'now'>, defaultMs = PROBE_EMULA
     let live = true;
     const watch = (async () => {
       const moved = forwardMeter();
+      const looks = new StallCounter();
+      const missedLimit = unansweredLimit(PROBE_STALLED_READINGS);
+      let outstanding = false;
       while (live) {
         await new Promise<void>((r) => setTimeout(r, PROBE_READ_MS));
         if (!live) break;
-        const now = await clock.now();
-        if (moved(now) >= emulatedMs) return ctl.abort();
+        // the same rule as `guardProgress`: a closed status connection ends the probe at once
+        if (closedReason?.()) return ctl.abort();
+        if (outstanding) {
+          // the last reading has no reply at the next one's due time: a dead link ends the probe like a lost request
+          if (looks.miss() >= missedLimit) return ctl.abort();
+          continue;
+        }
+        outstanding = true;
+        clock.now().then(
+          (now) => {
+            outstanding = false;
+            looks.reply();
+            if (!live) return;
+            if (moved(now) >= emulatedMs || looks.look(String(now)) >= PROBE_STALLED_READINGS) ctl.abort();
+          },
+          () => {
+            // a rejected reading is no answer: it counts towards the unanswered limit like a reading that never returns
+            outstanding = false;
+            if (live && looks.miss() >= missedLimit) ctl.abort();
+          },
+        );
       }
     })().catch(() => {});
     try {
-      return await run({ signal: ctl.signal, ms: PROBE_WALL_GUARD_MS });
+      return await run({ signal: ctl.signal, ms: PROBE_RECV_MS });
     } finally {
       live = false;
       await watch;

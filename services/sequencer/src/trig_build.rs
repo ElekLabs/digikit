@@ -19,13 +19,16 @@
 //! The builder's result is in `d0` after the call: the event for the step, or 0 when the trig is suppressed. A `Consumed` action stands for the call and its result.
 use dkrt_abi::site_frame::SiteFrame;
 
-/// The word of the handler's pushes that holds the track (the first argument); the others are the pattern at 1 and the step at 3.
+/// The word of the handler's pushes that holds the track (the first argument); the others are the pattern at 1 and the step at 3 (every device's builder takes these first four words alike).
 const WORD_TRACK: usize = 0;
+const WORD_STEP: usize = 3;
 
 /// One builder call.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TrigBuild {
     track: u32,
+    step: u32,
+    pass: u32,
 }
 
 impl TrigBuild {
@@ -36,12 +39,30 @@ impl TrigBuild {
     pub fn from_frame(frame: &SiteFrame) -> TrigBuild {
         TrigBuild {
             track: frame.stack_word(WORD_TRACK),
+            // the handler pushes the step byte as a long
+            step: frame.stack_word(WORD_STEP) & 0xff,
+            pass: 0,
         }
+    }
+
+    /// The same call with the pass number of its track (the firmware's pass counter, read by the caller: `PassCounters`).
+    pub fn at_pass(self, pass: u32) -> TrigBuild {
+        TrigBuild { pass, ..self }
     }
 
     /// The track index (0 based).
     pub fn track(&self) -> u32 {
         self.track
+    }
+
+    /// The step the builder is asked for (0 based, the low byte of the step word).
+    pub fn step(&self) -> u32 {
+        self.step
+    }
+
+    /// The pass number of the track (`at_pass`; 0 until set).
+    pub fn pass(&self) -> u32 {
+        self.pass
     }
 }
 

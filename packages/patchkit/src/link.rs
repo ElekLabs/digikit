@@ -266,7 +266,6 @@ mod tests {
         Dko {
             format: FORMAT,
             arch: arch.into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections,
             symbols,

@@ -9,7 +9,6 @@
     "core/runtime-package",
     "dkrt-fit",
     "dkrt-sdk",
-    "sdk",
     "core/services/machines",
     "core/services/fx",
     "dkrt-svc-machines",
@@ -21,13 +20,37 @@
         "files": [
           "capacity.device.test.ts"
         ],
-        "firmwareOnly": "the real memory map: every limit filled to its last unit and the staging buffer size",
+        "firmwareOnly": "the real memory map: every limit filled to its last unit and the staging buffer size; the MODULES and CAPACITY ranges against the real arena and DSP area (Digitakt II)",
         "dsp": "sharc",
         "modules": [
           "test/dyn-fx-gain",
-          "core/services/fx"
+          "core/services/fx",
+          "digikit/debug",
+          "digikit/probe",
+          "digikit/remote",
+          "test/dyn-dn2",
+          "test/sine",
+          "core/services/machines"
         ],
-        "plusdrive": true
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          },
+          {
+            "module": "digikit/probe",
+            "reason": "loaded as a module that logs in its init; the probe itself is not exercised"
+          },
+          {
+            "module": "digikit/remote",
+            "reason": "loaded as a module that registers early; the remote module itself is not exercised"
+          },
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
       },
       {
         "files": [

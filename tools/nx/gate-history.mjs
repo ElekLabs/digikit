@@ -4,7 +4,7 @@
 //   node tools/nx/gate-history.mjs [--days N] [--top N] [--since EPOCH_MS]
 //   node tools/nx/gate-history.mjs --trace <gate run dir>   (summary and trace.json of one gate run)
 //   node tools/nx/gate-history.mjs --tests [--days N] [--top N] [--runs N]   (per-test records: slowest, flaky, sharc without DSP use)
-//   node tools/nx/gate-history.mjs --selection [--days N] [--top N]   (minutes of device halves by selection rule, with the headline numbers)
+//   node tools/nx/gate-history.mjs --selection [--days N] [--top N]   (minutes of device runs by selection rule, with the headline numbers)
 //   node tools/nx/gate-history.mjs --all-lanes [--days N] [--top N]   (every worktree: slowest targets, run clusters, tails)
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

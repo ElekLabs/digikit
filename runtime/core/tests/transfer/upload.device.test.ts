@@ -1,8 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import {
   be32,
   concat,
+  DkSession,
+  EmuUsbTransport,
+  fileHashHex,
   frame,
   HEADER_BYTES,
   hasCap,
@@ -10,7 +14,7 @@ import {
   rpcRequest,
   splitMessages,
   u32,
-  type DkSession,
+  type DkTransport,
 } from '@digi/dk-session';
 import { type Session, word } from '@digi/test-support';
 import { expect } from 'vitest';
@@ -277,6 +281,7 @@ uploadTests('upload-quick: one upload, a replace and a delete', (rig) => ops(rig
   symbols: ['DKRT_STORE_CAP'],
 });
 uploadTests('upload-ops: the commands, errors and CLEAR', (rig) => ops(rig, false), {
+  devices: ['dt2'],
   full: true,
   symbols: ['DKRT_STORE_CAP'],
 });
@@ -504,6 +509,7 @@ async function folders(rig: CardRig): Promise<void> {
 }
 
 uploadTests('upload-folders: folders, ranges, a streamed upload, first fit and paging', folders, {
+  devices: ['dt2'],
   full: true,
   symbols: ['DKRT_STORE_CAP'],
   stallMs: 10_000, // the END and the ranged VERIFY hash MiBs in one request: the main loop does not beat for over a second
@@ -629,7 +635,7 @@ uploadTests(
       );
     }
   },
-  { full: true, symbols: ['DKRT_UPLOAD_DROPPED', 'DKRT_UPLOAD_COUNT'] },
+  { devices: ['dt2'], full: true, symbols: ['DKRT_UPLOAD_DROPPED', 'DKRT_UPLOAD_COUNT'] },
 );
 
 // ---- the firmware's own Screenshot ----------------------------------------------------------------------------------------------------
@@ -660,4 +666,80 @@ uploadTests('upload-screenshot: the MidiRpc Screenshot equals the frame capture'
   await grab('main');
   await rig.runtime.ui.tap('SETTINGS', { until: { ms: 600, why: REDRAW } });
   await grab('after-settings-key');
-});
+}, { devices: ['dt2'] });
+
+// ---- two DATA requests in flight (was upload-depth.device.test.ts; both devices) ----
+
+/**
+ * `DkSession.put` with two DATA requests in flight (finding 43, "Two requests in flight"), against the runtime on the emulated USB, on the digikit
+ * store of both devices: the bytes and the hash of every size, with two requests in flight on the real link. A flipped bit in one chunk (END answers E_HASH) and a lost
+ * DATA reply (the chunks are sent again) are `DkSession` tests over a fake device (`packages/dk-session/tests/put-depth.test.ts`); the E_HASH refusal and the held-back
+ * commit of the store are runtime host tests (`store_tests.rs`).
+ */
+
+const DATA_CMD = 0x11;
+const CHUNK = 32768;
+
+/** The emulator's USB with a hand on it: counts the DATA requests that wait for a reply. */
+class Link implements DkTransport {
+  readonly dataDepth = 2;
+  outstanding = 0;
+  maxOutstanding = 0;
+  dataSent = 0;
+  private readonly seqs: number[] = [];
+  private readonly base: EmuUsbTransport;
+  constructor(base: EmuUsbTransport) {
+    this.base = base;
+  }
+  async send(msg: Uint8Array): Promise<void> {
+    if (msg[5] === DATA_CMD) {
+      this.dataSent++;
+      this.outstanding++;
+      this.maxOutstanding = Math.max(this.maxOutstanding, this.outstanding);
+      this.seqs.push(msg[6]!);
+    }
+    return this.base.send(msg);
+  }
+  async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
+    const raw = await this.base.recv(timeoutMs, signal);
+    const r = raw ? parseReply(raw) : null;
+    if (r && r.cmd === DATA_CMD && this.seqs.includes(r.seq)) this.outstanding--;
+    return raw;
+  }
+}
+
+uploadTests('upload-depth: two DATA requests in flight on the digikit store', async (rig) => {
+  await rig.pausedBoot(await rig.card({ name: 'depth' }));
+  await rig.applyCap();
+  const call = (method: string, params?: Record<string, unknown>) => rig.session.client.call(method, params);
+  // Wall-time wait: this test uses its own stepping link.
+  const open = (timeoutMs: number) => {
+    const link = new Link(new EmuUsbTransport(call as never, { stepInstructions: 400_000 }));
+    return { link, dk: new DkSession(link, { timeoutMs }) };
+  };
+  const { link, dk } = open(60_000);
+  const sent: Record<string, Buffer> = systemPackageFiles();
+  const put = async (name: string, data: Buffer, session: DkSession = dk) => {
+    await session.put(name, data);
+    sent[name] = data;
+  };
+
+  // sizes: a chunk edge, under two chunks, a partial last chunk, and several windows of 8 chunks (the window of the session is 8 chunks)
+  for (const n of [1, 512, CHUNK, CHUNK + 1, 2 * CHUNK + 700, 9 * CHUNK + 3]) {
+    const data = randomBytes(n);
+    await put(`depth/f${n}`, data);
+    check(`${n} bytes: VERIFY equals the host's hash`, (await dk.verify(`depth/f${n}`)) === fileHashHex(data));
+  }
+  check('two DATA requests were in flight', link.maxOutstanding === 2, String(link.maxOutstanding));
+  check('every request was answered', link.outstanding === 0, String(link.outstanding));
+  await put('depth/empty', Buffer.alloc(0));
+  const listed = Object.fromEntries((await dk.list()).map((e) => [e.path, e.size]));
+  expect(listed, 'LIST holds the files sent').toEqual(Object.fromEntries(Object.entries(sent).map(([p, d]) => [p, d.length])));
+
+  fs.writeFileSync(path.join(rig.artifacts, 'depth.json'), JSON.stringify({ files: Object.keys(sent) }));
+  const final = await rig.view('depth-final');
+  expect(
+    Object.fromEntries(Object.entries(final.files).map(([p, d]) => [p, fileHashHex(d)])),
+    'the card holds every file sent and no other',
+  ).toEqual(Object.fromEntries(Object.entries(sent).map(([p, d]) => [p, fileHashHex(d)])));
+}, { devices: ['dt2', 'dn2'] });

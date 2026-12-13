@@ -331,7 +331,7 @@ export async function buildDkm({ tools, patchkit, fs, dkmod, root, device, log, 
       const incs = [`${moddir}/build/gen`, `${moddir}/src`, ...GLOBAL_INC.map((d) => `${root}/${d}`)];
       const elf = await pl.protoElf(root, sources, incs, sdkSources, '/libgcc-cf54418.a');
       const t2 = performance.now();
-      dko = dkos[o.path] = patchkit.cfObject(elf, { source_sha256: '0'.repeat(64), toolchain: {} });
+      dko = dkos[o.path] = patchkit.cfObject(elf, { toolchain: {} });
       log('patchkit: ELF -> .dko', performance.now() - t2, {});
     }
   }

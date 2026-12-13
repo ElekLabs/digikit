@@ -8,7 +8,6 @@ use std::fmt::Write;
 pub fn summary(o: &Dko, relocs: bool) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "arch        {}  (format {})", o.arch, o.format);
-    let _ = writeln!(s, "source      {}", o.source_sha256);
     let _ = writeln!(s, "toolchain");
     let w = o.toolchain.keys().map(|k| k.len()).max().unwrap_or(0);
     for (k, v) in &o.toolchain {

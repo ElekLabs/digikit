@@ -813,7 +813,6 @@ fn pack_inner(
     let stub = Dko {
         format: crate::dko::FORMAT,
         arch: "cf".into(),
-        source_sha256: "0".repeat(64),
         toolchain: Default::default(),
         sections: vec![crate::dko::DkoSection {
             name: ".text".into(),
@@ -1471,7 +1470,6 @@ pub(crate) mod tests {
         Dko {
             format: FORMAT_DKO,
             arch: "cf".into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![
                 sec(".text", "text", 2, &text),

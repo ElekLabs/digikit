@@ -382,6 +382,7 @@ mod tests {
             alloc: Default::default(),
             digest: String::new(),
             dir: Default::default(),
+            provenance: Default::default(),
         }
     }
 
@@ -413,7 +414,6 @@ mod tests {
         Dko {
             format: crate::dko::FORMAT,
             arch: "sharc".into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![
                 DkoSection {

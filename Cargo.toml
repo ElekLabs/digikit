@@ -31,6 +31,7 @@ members = [
     "packages/chain",
     "packages/dkaddrmap",
     "packages/dkports",
+    "packages/patchkit-src-id",
     "packages/dkaudio",
     "packages/dkprof",
     "packages/dksharc",

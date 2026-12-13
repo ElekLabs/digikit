@@ -263,7 +263,7 @@ description = "Level test: affected lint, format, types, Python checks, host tes
 
 ["test:changed"]
 run = "node tools/nx/changed-tests.mjs"
-description = "While iterating: the affected unit, host, lint, type and format tasks (level test), then the device halves the merge gate would pick for this change (primary device plus rotation), preflighted and printed as one primary-device command, not run; the merge gate's extra halves and smoke set print as one information line. DIGI_GATE_BASE sets the base (default origin/main); docs/TESTING.md test:changed"
+description = "While iterating: the affected unit, host, lint, type and format tasks (level test), then the device runs the merge gate would pick for this change (primary device plus rotation), preflighted and printed as one primary-device command, not run; the merge gate's extra device runs and basic device check print as one information line. DIGI_GATE_BASE sets the base (default origin/main); docs/TESTING.md test:changed"
 
 ["test:integration"]
 run = "node tools/nx/gate.mjs --level integration"
@@ -271,11 +271,11 @@ description = "Level integration: affected assembly, wasm, SHARC-rig DSP and Rus
 
 ["test:e2e"]
 run = "node tools/nx/gate.mjs --level e2e"
-description = "Level e2e: the device tests of the changed areas plus the smoke set and the other affected firmware-in-the-emulator targets; -- --all runs every e2e target (docs/TESTING.md Levels)"
+description = "Level e2e: the device tests of the changed areas plus the basic device check and the other affected firmware-in-the-emulator targets; -- --all runs every e2e target (docs/TESTING.md Levels)"
 
 ["test:all"]
 run = "node tools/nx/gate.mjs --level all"
-description = "Merge gate against DIGI_GATE_BASE (default origin/main): every affected target, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
+description = "Merge gate against DIGI_GATE_BASE (default origin/main): every affected target, then the device tests of the changed areas plus the basic device check (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
 
 ["test:plan"]
 run = "node tools/nx/gate.mjs --level all --explain"
@@ -291,7 +291,7 @@ description = "Gate plans of the last merge commits of origin/main (the selected
 
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
-description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-smoke; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
+description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-check-basic; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
 
 ["test:full"]
 run = "node tools/nx/gate.mjs --tier full"
@@ -500,32 +500,22 @@ description = "Import a .dkmod: mise run module:import -- FILE [--dir DIR] [--re
 
 ["dk:dev-inputs"]
 hide = true
-run = [
-  "pnpm nx:pilot run patchkit:cli",
-  "pnpm nx:pilot run patchkit:ports",
-  "pnpm nx:pilot run plusdrive-format:cli",
-  "pnpm nx:pilot run core/runtime:package",
-  "pnpm nx:pilot run digi-control:daemons",
-]
-description = "Build what dk:dev needs: patchkit, the port files, plusdrive, the system package and the emulator daemons (cached: seconds when current)"
+run = "pnpm nx:pilot run-many -t cli,ports,package,daemons -p patchkit,plusdrive-format,core/runtime,digi-control"
+description = "Build what dk:dev needs in one Nx run: patchkit and its port files, plusdrive, the system package and the emulator daemons (cached: seconds when current). dk:dev itself runs it only when a file it builds from changed (DK_DEV_PRELUDE=full forces it)"
 
 ["dk:dev"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs"
-description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop]; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step"
+description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop] | --test FILE [--device ID] [--stop]; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step. --test FILE runs one device test file against the kept daemon (a debugging path, gates start fresh daemons)"
 
 ["dk:menu"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs --menu"
 description = "dk:dev preset: the DIGIKIT menu in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
 
 ["dk:module"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs --module"
 description = "dk:dev preset: a runtime module in the browser faceplate: mise run dk:module ID [--device dn2|dt2] [--stop]; packs the full module with its DSP, selects its card .dkm, opens DIGIKIT MODULES (a machine: its source row) and reloads it without a boot when it changes"
 
 ["dk:ui-demo"]
-depends = ["dk:dev-inputs"]
 run = "node tools/devtools/dk-dev.mjs --ui-demo"
 description = "dk:dev preset: the SDK UI component demo in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
 

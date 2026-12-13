@@ -103,10 +103,10 @@ describe('use index', () => {
 
 describe('a service reached through a port entry', () => {
   const rec = (modules) => ({ files: ['t.device.test.ts'], modules });
-  const proj = (name, root, subjects, modules) => ({
+  const proj = (name, root, modulesUnderTest, modules) => ({
     name,
     root,
-    subjects,
+    modulesUnderTest,
     targets: [`test-device--${DEVICES[0]}`],
     metadata: { runtimeAcceptance: [rec(modules)] },
   });
@@ -131,7 +131,7 @@ describe('a service reached through a port entry', () => {
     expect(select().sort()).toEqual(['core/services/m', 'loads', 'unknown']);
   });
 
-  it('selects every half of every device for a deleted declaration file', () => {
+  it('selects every device run of every device for a deleted declaration file', () => {
     const got = ownershipSelection(projects, { changed: ['ports/fw/input.toml'], portWide: () => true });
     expect(got.devices.sort()).toEqual([...DEVICES].sort());
   });

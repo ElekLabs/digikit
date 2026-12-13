@@ -711,7 +711,7 @@ Open items (each listed once):
 | O4 | List getter: the boot-time constructor call, the allocation-failure path, DT2 neighbour stepping | Phase 2 device runs |
 | O5 | Gap rows equal today's release writes on three devices; DT2's `0x4020f0e8` reader stays consistent | a second agent against image bytes, Phase 1 |
 | O6 | Whether a view keeps the `fx_view_list.load` list pointer after the hook is restored | static read in Phase 2 |
-| O7 | **Settled [D].** `track_type_store` runs in BgWorker at task level (12 hits, project load). `gain_index` runs at IPL 5 only (92,903 hits, none at task level): its declaration in `ports/fw/machine.toml` is corrected from `task` to `interrupt`. The console task ran neither hook | Phase 1 device batch, `runtime/core/tests/ext-facts/task-hook-context.device.test.ts` |
+| O7 | **Settled [D].** `track_type_store` runs in BgWorker at task level (12 hits, project load). `gain_index` runs at IPL 5 only (92,903 hits, none at task level): its declaration in `ports/fw/machine.toml` is corrected from `task` to `interrupt`. The console task ran neither hook | Phase 1 device batch, `services/machines/tests/ext-facts/site-task-context.device.test.ts` |
 | O8 | `MAX_NEEDS = 8` against the largest module once platform needs are packed; `FOREIGN_MAX = 24` against a full selection | Phase 1 measurement |
 | O9 | The list of `type` values patchkit accepts | read in Phase 1 |
 | O10 | The unit a `samples.tracks` claim counts; reader contexts of `page_rows` beyond the UI task; Syntakt's IPL for vector 191 | Phase 2 reads |

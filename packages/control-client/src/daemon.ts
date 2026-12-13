@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { connect, type Client, type ConnectOptions } from './client.ts';
+import { supervisor } from './supervisor.ts';
 
 export interface SpawnOptions {
   /** Path to digi-emud; default: env DIGI_EMUD. */
@@ -12,8 +13,6 @@ export interface SpawnOptions {
   runDir: string;
   env?: Record<string, string>;
   cwd?: string;
-  /** Wait for the socket, ms. Default 120000; 0 waits for as long as the child runs; a daemon that loads a firmware first opens its socket late, so callers pass a generous hang guard. */
-  timeoutMs?: number;
   connect?: ConnectOptions;
   /**
    * Whether the daemon ends with this process (default true): it gets a stdin pipe and `--exit-with-stdin`, and quits when the
@@ -29,7 +28,7 @@ export interface Daemon {
   client: Client;
   process: ChildProcess;
   runDir: string;
-  /** Send quit, wait for exit (10 s), then kill only this child. */
+  /** Send quit, wait for its exit (the supervisor's grace after the answer), then kill only this child. */
   close(): Promise<void>;
 }
 
@@ -42,8 +41,6 @@ export function resolveBinary(binary?: string): string {
   return exe;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /** The control socket that RUNDIR's `current.json` names, or null while there is none. */
 export function readSocket(runDir: string): string | null {
   try {
@@ -54,11 +51,6 @@ export function readSocket(runDir: string): string | null {
     return null;
   }
 }
-
-/** The wait for `quit` to be answered ends here only for a daemon that hangs; load must not reach it. */
-const QUIT_HANG_MS = 300_000;
-/** After `quit` is answered (or failed) the process has this long to exit. */
-const EXIT_GRACE_MS = 10_000;
 
 /** Start digi-emud in RUNDIR, wait for its socket, connect. */
 export async function spawnDaemon(opts: SpawnOptions): Promise<Daemon> {
@@ -83,25 +75,12 @@ export async function spawnDaemon(opts: SpawnOptions): Promise<Daemon> {
   // The pipe is only held open; a daemon that already exited must not turn a write-side error into a crash here.
   child.stdin?.on('error', () => {});
   fs.closeSync(errFd);
-  let exited: number | null | undefined;
-  child.once('exit', (code) => {
-    exited = code ?? -1;
-  });
-  child.once('error', (err) => {
-    exited = -1;
-    fs.appendFileSync(errPath, String(err));
-  });
-
-  const done = new Promise<void>((resolve) => {
-    if (exited !== undefined) resolve();
-    else {
-      child.once('exit', () => resolve());
-      child.once('error', () => resolve());
-    }
+  const done = supervisor.exited(child).then((info) => {
+    if (info.error) fs.appendFileSync(errPath, String(info.error));
   });
   let killRequested = false;
   const cancel = () => {
-    if (exited === undefined && !killRequested) {
+    if (supervisor.running(child) && !killRequested) {
       killRequested = true;
       child.kill('SIGKILL');
     }
@@ -110,20 +89,21 @@ export async function spawnDaemon(opts: SpawnOptions): Promise<Daemon> {
   let client: Client;
   try {
     opts.signal?.throwIfAborted();
-    const limit = opts.timeoutMs ?? 120_000;
-    const deadline = limit > 0 ? Date.now() + limit : 0;
-    let sock: string | null = null;
-    while (!sock) {
-      opts.signal?.throwIfAborted();
-      if (exited !== undefined) {
-        const err = fs.readFileSync(errPath, 'utf8').trim().slice(-400);
-        throw new Error(`digi-emud exited ${exited}: ${err}`);
-      }
-      if (deadline > 0 && Date.now() > deadline)
-        throw new Error(`digi-emud did not open its socket in ${runDir} within ${limit} ms`);
-      sock = readSocket(runDir);
-      if (!sock) await sleep(100);
-    }
+    // a daemon that loads a firmware first opens its socket late: the wait ends on the socket or the exit
+    const sock = await supervisor.waitFor(
+      'ready',
+      `digi-emud in ${runDir} opening its socket`,
+      () => readSocket(runDir),
+      {
+        child,
+        signal: opts.signal,
+        onExit: (info) => {
+          const err = fs.readFileSync(errPath, 'utf8').trim().slice(-400);
+          return new Error(`digi-emud exited ${info.code ?? -1}: ${err}`);
+        },
+      },
+    );
+    opts.signal?.throwIfAborted();
     client = await connect(sock, { ...opts.connect, signal: opts.signal ?? opts.connect?.signal });
     if (opts.signal?.aborted) {
       client.close();
@@ -143,24 +123,9 @@ export async function spawnDaemon(opts: SpawnOptions): Promise<Daemon> {
     runDir,
     close() {
       return (closing ??= (async () => {
-        if (exited === undefined) {
-          // `quit` is answered after the daemon has dropped its runtime (which writes the write-watch summaries), so an acknowledged quit means the
-          // evidence is on disk. A loaded host can take long to reach that answer: the wait for it is a hang guard only (QUIT_HANG_MS), because a
-          // SIGKILL during the drop lost the summaries. After an answer, or a failed call, the exit is due within a short grace.
-          let timer: ReturnType<typeof setTimeout> | undefined = undefined;
-          const killIn = (ms: number) => {
-            clearTimeout(timer);
-            timer = setTimeout(() => {
-              client.close();
-              child.kill('SIGKILL');
-            }, ms);
-          };
-          killIn(QUIT_HANG_MS);
-          const answered = () => killIn(EXIT_GRACE_MS);
-          void client.quit().then(answered, answered);
-          await done;
-          clearTimeout(timer);
-        }
+        // `quit` is answered after the daemon has dropped its runtime (which writes the write-watch summaries), so an acknowledged quit means the
+        // evidence is on disk: the supervisor waits for that answer (a SIGKILL during the drop lost the summaries), then gives the exit its grace.
+        await supervisor.terminate(child, { request: () => client.quit(), onKill: () => client.close() });
         client.close();
       })());
     },

@@ -1,9 +1,15 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { include } from './vitest.include.ts';
 
 // Each worker runs one coupled daemon (two cores); the Nx launcher sets REGRESSION_JOBS from its budget.
 // stock, runtime and conformance files run in parallel up to maxWorkers; fx-* run one file at a time.
 const serial = { fileParallelism: false };
+
+// The one per-test backstop of the device projects, against a livelock. Hang detection is the session's no-progress watchdog
+// (DIGI_NO_PROGRESS_POLLS stalled status polls) and the host-process supervisor's backstops; no project sets a tighter limit, so host
+// load cannot fail a slow but healthy test or a cold boot in a setup hook (629 s at host load 30).
+const deviceBackstop = { testTimeout: 1_800_000, hookTimeout: 1_900_000 };
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -19,6 +25,7 @@ const alias = [
   { find: /^@digi\/dkbs$/, replacement: at('../../packages/dkbs/src/index.ts') },
   { find: /^@digi\/module-ui$/, replacement: at('../../packages/module-ui/src/index.ts') },
   { find: /^@digi\/signal$/, replacement: at('../../packages/signal/src/index.ts') },
+  { find: /^@digi\/workbench-core\/(?!ui\/)(.*)$/, replacement: `${at('../../packages/workbench-core/src')}/$1` },
   { find: /^@digi\/dk-session$/, replacement: at('../../packages/dk-session/src/index.ts') },
   { find: /^@digi\/dk-session\/(.*)$/, replacement: `${at('../../packages/dk-session/src')}/$1.ts` },
 ];
@@ -49,24 +56,15 @@ export default defineConfig({
       {
         test: {
           name: 'stock',
-          include: ['dt2/**/*.test.ts'],
-          testTimeout: 120_000,
-          hookTimeout: 120_000,
+          include: include.stock,
+          ...deviceBackstop,
         },
       },
       {
         test: {
           name: 'runtime',
-          include: [
-            'emulator/**/*.test.ts',
-            '../emulator-contract/**/*.device.test.ts',
-            '../../{modules,runtime,services}/**/tests/**/*.device.test.ts',
-            '../fixtures/modules/**/tests/**/*.device.test.ts',
-          ],
-          // Hang detection is the no-progress watchdog (DIGI_NO_PROGRESS_MS, default 120 s). These limits are
-          // backstops, so host load cannot fail a slow but healthy test or a cold boot in a setup hook (629 s at host load 30).
-          testTimeout: 1_800_000,
-          hookTimeout: 1_900_000,
+          include: include.runtime,
+          ...deviceBackstop,
         },
       },
       {
@@ -74,37 +72,31 @@ export default defineConfig({
         // `pnpm exec vitest run --project proofs runtime/FILE.test.ts`. New device tests live in their module (`*.device.test.ts`).
         test: {
           name: 'proofs',
-          include: ['runtime/**/*.test.ts'],
-          // Backstops; see the runtime project.
-          testTimeout: 1_800_000,
-          hookTimeout: 1_900_000,
+          include: include.proofs,
+          ...deviceBackstop,
         },
       },
       {
         test: {
           name: 'conformance',
-          include: ['../conformance/**/*.device.test.ts'],
-          // Backstops; see the runtime project.
-          testTimeout: 1_800_000,
-          hookTimeout: 1_900_000,
+          include: include.conformance,
+          ...deviceBackstop,
         },
       },
       {
         test: {
           name: 'fx-dn2',
-          include: ['scenarios/fx-send-oracles.test.ts', 'scenarios/fx-track-oracles.test.ts'],
+          include: include.fxDn2,
           ...serial,
-          testTimeout: 30_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
       {
         test: {
           name: 'fx-dt2',
-          include: ['scenarios/fx-send-track-oracles.test.ts'],
+          include: include.fxDt2,
           ...serial,
-          testTimeout: 30_000,
-          hookTimeout: 1_900_000,
+          ...deviceBackstop,
         },
       },
     ],

@@ -1,0 +1,251 @@
+/* Host driver for the lifecycle of digikit/mantra: the module's own C (mantra_module.c, mantra.c, lanes.c, the generators) over fake imports of the SDK. It checks what the module does
+ * with the sequencer service and the settings, with no firmware: a lane in the settings makes the module claim its track, the pass event makes it publish the next pass's mask (the
+ * generator's, for those settings), a lane taken away releases the track. A UI timer callback runs as the UI module, not as mantra, so the fake service refuses the calls made from one (DK_E_CONTEXT, as the firmware does): the claim must come from the module's own tick. The fake
+ * service has the contract of sdk/decl/imports/sequencer.toml: a claim is refused for a track the device lacks or another owner holds, a mask only for an owned track. Aborts on the first failure. */
+#undef NDEBUG
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+
+#include <dk/core/module.h>
+#include <dk/platform/shortcuts.h>
+
+#include "../src/c/generators/generators.h"
+#include "../src/c/mantra_page.h"
+#include "../src/c/lanes.h"
+#include "../src/c/mantra.h"
+#include "workbench_descriptor.h"
+
+#define TRACKS 16u
+
+/* ---- the fake service */
+static uint32_t owned;
+static uint32_t claims;
+static uint32_t releases;
+static dk_sequencer_pass_fn *pass_fn;
+static void *pass_arg;
+static uint32_t mask_calls;
+static uint32_t mask_track;
+static uint32_t mask_pass;
+static uint8_t mask_seen[GENERATOR_MASK_BYTES];
+static dk_ui_tick_fn *timer_fn;
+static void *timer_arg;
+/* Whose code runs: 1 while the module's own code runs (init, its tick, its pass callback), 0 in a UI timer callback, which the runtime runs as the UI module. */
+static int as_module;
+static int owner_other;
+
+int32_t dk_ui_open(dk_module_ctx *ctx, dk_ui **out)
+{
+    (void)ctx;
+    *out = (dk_ui *)1;
+    return 0;
+}
+int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms)
+{
+    (void)ui;
+    (void)period_ms;
+    timer_fn = fn;
+    timer_arg = arg;
+    return 0;
+}
+int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out);
+int32_t dk_workbench_register(dk_module_ctx *ctx, const uint8_t *d, uint32_t n)
+{
+    (void)ctx;
+    (void)d;
+    (void)n;
+    return 0;
+}
+int32_t dk_shortcuts_open(dk_module_ctx *ctx, dk_shortcuts **out)
+{
+    (void)ctx;
+    *out = (dk_shortcuts *)1;
+    return 0;
+}
+int32_t dk_shortcuts_bind(dk_shortcuts *sc, const dk_shortcut_def *def, dk_shortcuts_action_fn *on,
+                          dk_shortcuts_action_fn *off, void *arg)
+{
+    (void)sc;
+    (void)def;
+    (void)on;
+    (void)off;
+    (void)arg;
+    return 0;
+}
+uint32_t dk_device_track_count(void)
+{
+    return TRACKS;
+}
+int32_t dk_sequencer_open(dk_module_ctx *ctx, dk_sequencer **out)
+{
+    (void)ctx;
+    *out = (dk_sequencer *)1;
+    return 0;
+}
+int32_t dk_sequencer_on_pass(dk_sequencer *seq, dk_sequencer_pass_fn *fn, void *arg)
+{
+    (void)seq;
+    pass_fn = fn;
+    pass_arg = arg;
+    return 0;
+}
+int32_t dk_sequencer_shape_claim(dk_sequencer *seq, uint32_t tracks)
+{
+    (void)seq;
+    if (!as_module)
+        return DK_E_CONTEXT; /* the module that runs now is not the one `seq` belongs to */
+    if (tracks & ~((1u << TRACKS) - 1u))
+        return DK_E_RANGE;
+    if (owner_other)
+        return DK_E_CLAIMED;
+    owned |= tracks;
+    ++claims;
+    return 0;
+}
+int32_t dk_sequencer_shape_release(dk_sequencer *seq, uint32_t track)
+{
+    (void)seq;
+    if (!as_module)
+        return DK_E_CONTEXT;
+    owned &= ~(1u << track);
+    ++releases;
+    return 0;
+}
+int32_t dk_sequencer_shape_mask(dk_sequencer *seq, uint32_t track, uint32_t pass,
+                                const uint8_t *mask)
+{
+    (void)seq;
+    if (!as_module)
+        return DK_E_CONTEXT;
+    if (!(owned >> track & 1u))
+        return DK_E_CLAIMED;
+    ++mask_calls;
+    mask_track = track;
+    mask_pass = pass;
+    memcpy(mask_seen, mask, GENERATOR_MASK_BYTES);
+    return 0;
+}
+void mantra_page_init(dk_ui *ui)
+{
+    (void)ui;
+}
+void mantra_page_open(void *arg, uint32_t index)
+{
+    (void)arg;
+    (void)index;
+}
+
+/* ---- the fake settings: lane 1 drives `track` (1-based) with the generator `generator` at `density` */
+static dk_settings settings;
+int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out)
+{
+    (void)ctx;
+    *out = &settings;
+    return 0;
+}
+
+static void reset(void)
+{
+    memset(&settings, 0, sizeof settings);
+    settings.steps = 16;
+    owned = claims = releases = mask_calls = 0;
+    timer_fn = 0;
+    as_module = 1;
+    owner_other = 0;
+    pass_fn = 0;
+}
+
+static void load(void)
+{
+    assert(dk_module.init);
+    as_module = 1;
+    assert(dk_module.init((dk_module_ctx *)1) == DK_OK);
+    assert(pass_fn && "the module hears the passes of its tracks");
+}
+
+/* The UI task runs the module's tick once each pass (<dk/core/module.h>) and the timers of dk_ui_tick, which run as the UI module. */
+static void ui_passes(uint32_t n)
+{
+    for (uint32_t i = 0; i < n; ++i) {
+        if (timer_fn) {
+            as_module = 0;
+            timer_fn(timer_arg);
+            as_module = 1;
+        }
+        if (dk_module.tick)
+            dk_module.tick((dk_module_ctx *)1);
+    }
+}
+
+static void lane_one(uint32_t track, uint32_t generator, uint32_t density)
+{
+    settings.track[0] = (int32_t)track;
+    settings.gen[0] = (uint8_t)generator;
+    settings.dens[0] = (int32_t)density;
+}
+
+static void a_lane_in_the_settings_makes_the_module_claim_its_track_without_any_page_or_timer(void)
+{
+    reset();
+    lane_one(1, GENERATOR_GRAVITY, 4);
+    load();
+    ui_passes(3);
+    assert(owned == 1u && "track 0 is owned by the module");
+    assert(mantra_driven() == 1u);
+}
+
+static void the_pass_event_publishes_the_generators_mask_for_the_next_pass(void)
+{
+    reset();
+    lane_one(1, GENERATOR_GRAVITY, 4);
+    load();
+    ui_passes(1);
+    const uint32_t pass = 5;
+    pass_fn(pass_arg, pass << 4 | 0u);
+    uint8_t want[GENERATOR_MASK_BYTES];
+    const generator_params params = {4, 0};
+    generators_mask(generators_find(GENERATOR_GRAVITY), &params, pass + 1u, 16, want);
+    assert(mask_calls == 1 && mask_track == 0 && mask_pass == pass + 1u);
+    assert(memcmp(mask_seen, want, GENERATOR_MASK_BYTES) == 0);
+    /* gravity at density 4 rests steps: the mask is no all-steps mask */
+    uint8_t all[GENERATOR_MASK_BYTES];
+    memset(all, 0xff, sizeof all);
+    assert(memcmp(mask_seen, all, GENERATOR_MASK_BYTES) != 0);
+}
+
+static void a_lane_taken_away_releases_its_track_and_a_lane_added_later_claims_it(void)
+{
+    reset();
+    load();
+    ui_passes(2);
+    assert(owned == 0 && claims == 0 && "no lane, no claim");
+    lane_one(3, GENERATOR_SPIRAL, 2);
+    ui_passes(1);
+    assert(owned == 1u << 2);
+    lane_one(0, GENERATOR_SPIRAL, 2);
+    ui_passes(1);
+    assert(owned == 0 && releases == 1);
+    assert(mantra_driven() == 0);
+}
+
+static void a_refused_claim_is_tried_again_in_a_later_pass(void)
+{
+    reset();
+    lane_one(1, GENERATOR_GRAVITY, 4);
+    owner_other = 1;
+    load();
+    ui_passes(2);
+    assert(owned == 0);
+    owner_other = 0;
+    ui_passes(1);
+    assert(owned == 1u);
+}
+
+int main(void)
+{
+    a_lane_in_the_settings_makes_the_module_claim_its_track_without_any_page_or_timer();
+    the_pass_event_publishes_the_generators_mask_for_the_next_pass();
+    a_lane_taken_away_releases_its_track_and_a_lane_added_later_claims_it();
+    a_refused_claim_is_tried_again_in_a_later_pass();
+    return 0;
+}

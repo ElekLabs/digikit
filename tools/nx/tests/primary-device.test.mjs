@@ -1,10 +1,10 @@
 // device-literals: allow
-// The primary-device policy of the merge gate (docs/TESTING.md "Primary device"): which halves of a selected device test stay.
+// The primary-device policy of the merge gate (docs/TESTING.md "Primary device"): which device runs of a selected device test stay.
 import { describe, expect, it } from 'vitest';
 import { ownershipSelection } from '../device-owners.mjs';
 import { gateContext } from '../gate-context.mjs';
 import { fileDevices, recordDevices } from '../device-tests.mjs';
-import { narrowToPrimary, primaryDevice, sliceOfBase, sliceOfFile } from '../primary-device.mjs';
+import { breakingConformance, narrowToPrimary, primaryDevice, sliceOfBase, sliceOfFile } from '../primary-device.mjs';
 
 const test = (file, devs, extra = {}) => ({
   project: 'p',
@@ -12,7 +12,7 @@ const test = (file, devs, extra = {}) => ({
   targets: devs.map((d) => `test-device--${file}--${d}`),
   ...extra,
 });
-const halves = (tests) => tests.map((t) => t.targets.map((x) => x.split('--').at(-1)));
+const deviceRuns = (tests) => tests.map((t) => t.targets.map((x) => x.split('--').at(-1)));
 const primary = primaryDevice();
 
 describe('primary device', () => {
@@ -20,28 +20,28 @@ describe('primary device', () => {
     expect(primary).toBe('dn2');
   });
 
-  it('keeps only the primary half of a test that lists several devices', () => {
-    expect(halves(narrowToPrimary([test('a', ['dt2', 'dn2'])], { primary }))).toEqual([['dn2']]);
+  it('keeps only the primary device run of a test that lists several devices', () => {
+    expect(deviceRuns(narrowToPrimary([test('a', ['dt2', 'dn2'])], { primary }))).toEqual([['dn2']]);
   });
 
-  it('keeps the halves of a test that does not list the primary device', () => {
+  it('keeps the device runs of a test that does not list the primary device', () => {
     const got = narrowToPrimary([test('a', ['dt2']), test('b', ['st'])], { primary });
-    expect(halves(got)).toEqual([['dt2'], ['st']]);
+    expect(deviceRuns(got)).toEqual([['dt2'], ['st']]);
   });
 
-  it('adds the halves of a device whose inputs changed', () => {
+  it('adds the device runs of a device whose inputs changed', () => {
     const got = narrowToPrimary([test('a', ['dt2', 'dn2'])], { primary, extra: ['dt2'] });
-    expect(halves(got)).toEqual([['dt2', 'dn2']]);
+    expect(deviceRuns(got)).toEqual([['dt2', 'dn2']]);
   });
 
-  it('keeps every half of an everyDevice record', () => {
+  it('keeps every device run of an everyDevice record', () => {
     const got = narrowToPrimary([test('a', ['dt2', 'dn2'], { everyDevice: true })], { primary });
-    expect(halves(got)).toEqual([['dt2', 'dn2']]);
+    expect(deviceRuns(got)).toEqual([['dt2', 'dn2']]);
   });
 
-  it('keeps every half with allDevices', () => {
+  it('keeps every device run with allDevices', () => {
     const got = narrowToPrimary([test('a', ['dt2', 'dn2'])], { primary, allDevices: true });
-    expect(halves(got)).toEqual([['dt2', 'dn2']]);
+    expect(deviceRuns(got)).toEqual([['dt2', 'dn2']]);
   });
 });
 
@@ -72,19 +72,19 @@ describe('rotation', () => {
     expect(per.flat().sort()).toEqual([...files].sort());
   });
 
-  it('adds the non-primary halves of the slice only', () => {
+  it('adds the non-primary device runs of the slice only', () => {
     const got = run(1);
     for (const t of got) {
       const inSlice = sliceOfFile(t, N) === 1;
-      expect(halves([t])[0]).toEqual(inSlice ? ['dt2', 'dn2'] : ['dn2']);
+      expect(deviceRuns([t])[0]).toEqual(inSlice ? ['dt2', 'dn2'] : ['dn2']);
     }
     expect(added(got).every((x) => x.endsWith('--dt2'))).toBe(true);
   });
 
   it('adds nothing with rotation 0 or 1 and leaves allDevices unchanged', () => {
     for (const n of [0, 1]) {
-      expect(halves(narrowToPrimary(all, { primary, rotation: { n, slice: 0 } }))).toEqual(
-        halves(narrowToPrimary(all, { primary })),
+      expect(deviceRuns(narrowToPrimary(all, { primary, rotation: { n, slice: 0 } }))).toEqual(
+        deviceRuns(narrowToPrimary(all, { primary })),
       );
     }
     expect(narrowToPrimary(all, { primary, allDevices: true, rotation: { n: N, slice: 0 } })).toEqual(all);
@@ -93,11 +93,11 @@ describe('rotation', () => {
   it('never adds a device the test does not list', () => {
     const only = files.map((f) => test(f, ['dn2']));
     for (let k = 0; k < N; k++)
-      expect(halves(narrowToPrimary(only, { primary, rotation: { n: N, slice: k } }))).toEqual(halves(only));
+      expect(deviceRuns(narrowToPrimary(only, { primary, rotation: { n: N, slice: k } }))).toEqual(deviceRuns(only));
   });
 });
 
-describe('device inputs that bring other halves back', () => {
+describe('device inputs that bring other device runs back', () => {
   const projects = [
     {
       name: 'core/input',
@@ -126,7 +126,7 @@ describe('device inputs that bring other halves back', () => {
       portEntries: (f) => (f.startsWith('ports/dt2') ? { users: [], wide: false } : undefined),
       deviceOf: (f) => (f.startsWith('ports/dt2') ? 'dt2' : undefined),
     });
-    expect(got.halfDevices).toEqual(['dt2']);
+    expect(got.deviceRunDevices).toEqual(['dt2']);
     expect(got.devices).toEqual([]);
   });
 });
@@ -163,11 +163,25 @@ describe('capability-selected record devices', () => {
     );
   });
 
-  it('gives a selected record the halves of the devices that match, and the policy narrows them to the primary device', () => {
+  it('gives a selected record the device runs of the devices that match, and the policy narrows them to the primary device', () => {
     const recs = [{ files: ['a'], devices: selector }];
     const devs = fileDevices('a', recs);
     expect(devs).toEqual(['dt2', 'dn2', 'st']);
     const got = narrowToPrimary([test('a', devs)], { primary });
-    expect(halves(got)).toEqual([[primary]]);
+    expect(deviceRuns(got)).toEqual([[primary]]);
+  });
+});
+
+describe('breaking-path conformance cells', () => {
+  const ids = ['a:test-conformance', 'b:test-conformance'];
+  it('run on the primary device only, except the cell the change owns', () => {
+    expect(breakingConformance(ids, ['a:test-conformance'], { primary })).toEqual([
+      'a:test-conformance',
+      `b:test-conformance--${primary}`,
+    ]);
+  });
+  it('keep both devices with --all-devices or a changed device-specific input', () => {
+    expect(breakingConformance(ids, [], { primary, allDevices: true })).toEqual(ids);
+    expect(breakingConformance(ids, [], { primary, extra: ['dt2'] })).toEqual(ids);
   });
 });

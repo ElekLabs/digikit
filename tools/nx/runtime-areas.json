@@ -1,5 +1,5 @@
 {
-  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test beyond the smoke set). A file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'; '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
+  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test beyond the basic device check). A file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'. An area may add 'dependents' (the behaviour tests of the services and modules it reaches): they run only when the runtime-abi class of the change is breaking or cannot be read (docs/TESTING.md 'The runtime-abi class'); 'contractOnly' globs name the files of the area that never add them (the service ABI table); '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
   "scope": [
     "runtime/core/**",
     "runtime/platform/**"
@@ -16,6 +16,7 @@
   "hostProven": [
     "**/*.md",
     "**/project.json",
+    "**/*.dko.prov.json",
     "runtime/core/owners.toml",
     "runtime/core/{test-support,table-fakes,scenarios,vectors}/**",
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",
@@ -39,9 +40,8 @@
       ],
       "tests": [
         "core/runtime-reload-tests:*",
-        "core/runtime-modules-capacity-tests:modules-capacity.device.test.ts",
-        "core/runtime-provider-tests:service-reload.device.test.ts",
-        "core/runtime-provider-tests:owner-step.device.test.ts",
+        "core/runtime-capacity-tests:capacity.device.test.ts",
+        "core/runtime-provider-tests:providers.device.test.ts",
         "core/services/lfo-shape-tests:lfo-shape-output.device.test.ts",
         "core/services/project-tests:project-reload.device.test.ts"
       ]
@@ -62,9 +62,7 @@
       "tests": [
         "core/runtime-capacity-tests:*",
         "machines-contract-tests:*",
-        "fx-contract-tests:*",
-        "core/runtime-refusal-tests:*",
-        "core/runtime-entry-tests:*"
+        "fx-contract-tests:*"
       ]
     },
     "dsp": {
@@ -77,7 +75,9 @@
       ],
       "tests": [
         "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "fx-contract-tests:*"
+      ],
+      "dependents": [
         "core/services/machines-rows-tests:*",
         "core/services/machines-voice-tests:*",
         "core/services/machines-roundtrip-tests:*",
@@ -104,20 +104,26 @@
         "runtime/core/abi/src/resident/host_dir.rs",
         "runtime/core/build/package.dko.json"
       ],
+      "contractOnly": [
+        "runtime/core/abi/src/gen_svc_abi.rs"
+      ],
       "tests": [
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
-        "core/runtime-entry-tests:*",
-        "core/services/lfo-shape-tests:*",
+        "machines-contract-tests:*",
+        "fx-contract-tests:*",
         "core/services/project-tests:project.device.test.ts",
+        "core/services/shortcuts-tests:*",
+        "core/services/sequencer-tests:*"
+      ],
+      "dependents": [
+        "core/services/lfo-shape-tests:*",
         "core/services/fx-routes-tests:*",
         "core/services/fx-send-tests:*",
         "core/services/fx-pages-tests:*",
         "core/services/machines-rows-tests:*",
         "core/services/machines-voice-tests:*",
-        "core/services/machines-roundtrip-tests:*",
-        "core/services/shortcuts-tests:*",
-        "core/services/sequencer-tests:*"
+        "core/services/machines-roundtrip-tests:*"
       ]
     },
     "ui-menu": {
@@ -168,8 +174,7 @@
       ],
       "tests": [
         "core/runtime-boot-tests:*",
-        "core/runtime-diag-tests:*",
-        "core/runtime-platform-tests:*"
+        "core/runtime-diag-tests:*"
       ]
     },
     "store": {
@@ -222,7 +227,6 @@
         "runtime/core/sdk/src/mailbox.rs"
       ],
       "tests": [
-        "core/runtime-platform-tests:*",
         "core/runtime-boot-tests:*",
         "core/runtime-diag-tests:*"
       ]
@@ -245,8 +249,6 @@
       ],
       "tests": [
         "core/runtime-boot-tests:*",
-        "core/runtime-platform-tests:*",
-        "core/runtime-entry-tests:*",
         "core/runtime-diag-tests:*"
       ]
     },
@@ -324,7 +326,7 @@
         "runtime/platform/platform/**"
       ],
       "tests": [
-        "core/runtime-platform-tests:*"
+        "core/runtime-boot-tests:boot-heap-and-identity.device.test.ts"
       ]
     },
     "platform-rows": {
@@ -362,7 +364,7 @@
         "runtime/platform/health/**"
       ],
       "tests": [],
-      "note": "No device test names this module; the smoke set and the full tier cover it."
+      "note": "No device test names this module; the basic device check and the full tier cover it."
     },
     "platform-card-guard": {
       "globs": [
@@ -377,7 +379,7 @@
         "runtime/platform/peer-image/**"
       ],
       "tests": [],
-      "note": "Used only by the third device (the one the smoke set does not boot), which has no acceptance cell: no device test can boot this module, so a change here is proven by the host tests only; the smoke set cannot cover it."
+      "note": "Used only by the third device (the one the basic device check does not boot), which has no acceptance cell: no device test can boot this module, so a change here is proven by the host tests only; the basic device check cannot cover it."
     },
     "platform-sample-pool": {
       "globs": [
@@ -386,7 +388,7 @@
       "tests": [
         "core/services/samples-tests:*"
       ],
-      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
+      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and the basic device check [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
     },
     "platform-dyndsp": {
       "globs": [
@@ -397,7 +399,7 @@
         "fx-contract-tests:*",
         "core/services/fx-pages-tests:signed-knob.device.test.ts",
         "core/services/fx-pages-tests:kit-persistence.device.test.ts",
-        "core/runtime-diag-tests:addrmap.device.test.ts",
+        "core/runtime-diag-tests:load-table-names.device.test.ts",
         "core/runtime-capacity-tests:commit.device.test.ts"
       ]
     },
@@ -409,9 +411,9 @@
         "machines-contract-tests:*",
         "fx-contract-tests:*",
         "core/fx:tests/patched-dsp-startup.device.test.ts",
-        "core/runtime-modules-capacity-tests:modules-capacity.device.test.ts"
+        "core/runtime-capacity-tests:capacity.device.test.ts"
       ],
-      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
+      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and the basic device check [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
     },
     "platform-ui": {
       "globs": [

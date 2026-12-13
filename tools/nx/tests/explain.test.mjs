@@ -45,13 +45,13 @@ describe('object-gated selection', () => {
 });
 
 describe('the explain walk cut', () => {
-  it('reaches a half through an object only when the object differs from the base', () => {
+  it('reaches a device run through an object only when the object differs from the base', () => {
     const reasons = { 'core:build-objects': [file(SRC)], 'tests:test-device--a--d1': [dep('core:build-objects')] };
     expect(walk(reasons).has('tests:test-device--a--d1')).toBe(false);
     expect(walk(reasons, { differs: new Set([OBJ]) }).has('tests:test-device--a--d1')).toBe(true);
   });
 
-  it('reaches a half through a pack only by a live reason of the pack, not by an ignored file', () => {
+  it('reaches a device run through a pack only by a live reason of the pack, not by an ignored file', () => {
     const reasons = { 'mod:pack': [file('modules/m/x.c')], 'tests:test-device--a--d1': [dep('mod:pack')] };
     expect(walk(reasons).has('tests:test-device--a--d1')).toBe(true);
     expect(walk(reasons, { ignored: new Set(['modules/m/x.c']) }).has('tests:test-device--a--d1')).toBe(false);
@@ -65,7 +65,7 @@ describe('the explain walk cut', () => {
     expect(walk(reasons).has('tests:test-device--a--d1')).toBe(true);
   });
 
-  it('reaches the half itself by its own changed input', () => {
+  it('reaches the device run itself by its own changed input', () => {
     expect(walk({ 'tests:test-device--b--d1': [file('tests/t/b.device.test.ts')] }).size).toBe(1);
   });
 
@@ -101,7 +101,7 @@ describe('the explain file', () => {
     expect([...reasonFiles(reasons)].sort()).toEqual(['pnpm-lock.yaml', SRC, 'tests/t/project.json'].sort());
   });
 
-  it('keeps a changed input of a half that also feeds only unchanged objects, and ignores it for a producer', () => {
+  it('keeps a changed input of a device run that also feeds only unchanged objects, and ignores it for a producer', () => {
     const reasons = {
       'core:build-objects': [file('tests/t/fixture.bin')],
       'tests:test-device--a--d1': [file('tests/t/fixture.bin')],

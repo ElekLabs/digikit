@@ -116,26 +116,6 @@ const CRATE_TARGETS = {
     },
   },
   patchkit: {
-    'device-bytes': {
-      executor: 'nx:run-commands',
-      cache: true, // a hit restores the file the device tasks hash; the committed objects arrive as outputs of build-objects
-      parallelism: true,
-      description:
-        'Writes dist/bytes/core-objects.sha256: the hash of each committed core object without its source hash.',
-      inputs: [
-        '{workspaceRoot}/tools/nx/device-bytes.mjs',
-        '{workspaceRoot}/tools/nx/tracked-objects.mjs',
-        '{workspaceRoot}/tools/nx/module-manifests.mjs',
-        '{workspaceRoot}/tools/nx/object-hash.mjs',
-        '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
-        '{workspaceRoot}/tests/fixtures/modules/**/module.toml',
-        { dependentTasksOutputFiles: '**/*', transitive: true },
-        { externalDependencies: ['smol-toml'] },
-      ],
-      dependsOn: [{ target: 'build-objects', projects: ['tag:core-objects'] }],
-      outputs: ['{workspaceRoot}/dist/bytes/core-objects.sha256'],
-      options: { command: 'node tools/nx/device-bytes.mjs', cwd: '.' },
-    },
     'pack-verdicts': {
       executor: 'nx:run-commands',
       cache: false, // under a second: the file it writes is part of the key of the device tasks that read it
@@ -296,7 +276,7 @@ const GATE = {
       options: {
         commands: [
           'mkdir -p dist',
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} uv run python -m tools.devtools.verify_build daemons --env-out dist/daemons.json',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.devtools.verify_build daemons --env-out dist/daemons.json',
         ],
         parallel: false,
         cwd: '.',
@@ -316,13 +296,13 @@ const GATE = {
         RUST_PIN,
         '{workspaceRoot}/tools/devtools/emud_key.py',
       ],
-      // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of
+      // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP device runs (device-test-keys.mjs, instead of
       // daemon-test-<device>.key): the guest key.
       outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {
         commands: [
           // the no-core target dir and the cf-profile variant of the daemon (every workbench daemon has the run-time ColdFire profile)
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
           `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp.$$ && mv -f dist/bin/digi-emud-nodsp.tmp.$$ dist/bin/digi-emud-nodsp'`,
           // the key comes from the files the build read (its dep-info), see tools/devtools/emud_key.py `nodsp-key`
           `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'uv run python -m tools.devtools.emud_key nodsp-key --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out dist/bytes/daemon-nodsp.sha256'`,
@@ -342,7 +322,7 @@ const GATE = {
       outputs: ['{workspaceRoot}/dist/coupled-dn2.json'],
       options: {
         command:
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} uv run python -m tools.emulator.coupled build --id-out dist/coupled-dn2.json',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.emulator.coupled build --id-out dist/coupled-dn2.json',
         cwd: '.',
       },
     },
@@ -354,7 +334,7 @@ const GATE = {
       outputs: ['{workspaceRoot}/dist/coupled-dt2.json'],
       options: {
         command:
-          'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} uv run python -m tools.emulator.coupled build --device dt2 --id-out dist/coupled-dt2.json',
+          'CARGO_BUILD_JOBS=$(node tools/nx/cargo-jobs.mjs) uv run python -m tools.emulator.coupled build --device dt2 --id-out dist/coupled-dt2.json',
         cwd: '.',
       },
     },
@@ -428,7 +408,11 @@ export const HERMETIC = {
   'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
   'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
   'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
-  'dkrt-svc-sequencer': [],
+  // the surface the host contract stands for: an edit to its declaration runs it
+  'dkrt-svc-sequencer': [
+    '{workspaceRoot}/sdk/decl/imports/sequencer.toml',
+    '{workspaceRoot}/sdk/decl/services/sequencer.toml',
+  ],
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
   'dkrt-svc-bitmap': [],

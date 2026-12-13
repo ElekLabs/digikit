@@ -158,6 +158,8 @@ function deps(): {
   const controller = new AbortController();
   const d: CliDeps = {
     io,
+    prelude: async () => void ran.push('prelude'),
+    testIo: {} as CliDeps['testIo'],
     manifests: () => lib,
     out: (l) => out.push(l),
     err: (l) => err.push(l),

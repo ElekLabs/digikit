@@ -3,7 +3,7 @@
 //!
 //! The patched image is cached in `<root>/out/runtime-cache/<stock sha256>-<set>-<key>.syx`. The key hashes everything that
 //! decides the output: the modules of the set (manifest and object bytes), the device and port files, and the patchkit sources
-//! ([`patchkit::SRC_ID`]). An input that already has a patch record is used as it is.
+//! ([`patchkit_src_id::SRC_ID`]). An input that already has a patch record is used as it is.
 //!
 //! The module library and the device files are read from a repository root (a dev build: the checkout). A shipped app needs
 //! a bundle instead; until then a missing root is an error that says so.
@@ -98,7 +98,7 @@ pub fn cache_key(
         h.update((bytes.len() as u64).to_le_bytes());
         h.update(bytes);
     };
-    part("patchkit", patchkit::SRC_ID.as_bytes());
+    part("patchkit", patchkit_src_id::SRC_ID.as_bytes());
     part("stock", stock_sha256.as_bytes());
     part("set", set.as_bytes());
     for id in modules {

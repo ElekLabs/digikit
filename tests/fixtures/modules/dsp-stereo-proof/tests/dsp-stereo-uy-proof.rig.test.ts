@@ -5,8 +5,8 @@
  * The repeated-placement fixture models early then late occurrences without forcing stock G-table gates or claiming that a natural native
  * scenario reaches both.
  */
-import { describe, expect, it } from 'vitest';
-import { DN2_112, assemble, link, stockAvailable, stockSkipReason, type CallResult, type StereoSession } from '@digi/sharc-rig-kit';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DN2_112, assemble, link, stockAvailable, requireStock, type CallResult, type StereoSession } from '@digi/sharc-rig-kit';
 import {
   BACK,
   FRAME,
@@ -51,10 +51,10 @@ function siteCode(site: number, target: number, kind: 'frame' | 'compute'): stri
 }
 
 const enabled = stockAvailable(DN2_112);
-const suite = enabled ? describe : describe.skip;
 const title = 'the private U/Y stereo proof observer (DN2 1.12)';
 
-suite(enabled ? title : `${title}: ${stockSkipReason(DN2_112)}`, () => {
+describe(title, () => {
+  beforeEach(requireStock(DN2_112));
   const b: ProofBuild = enabled ? buildProof(true) : (undefined as never);
   const syms = enabled ? b.syms : {};
   const pc = (name: string): number => b.pc[name]!;

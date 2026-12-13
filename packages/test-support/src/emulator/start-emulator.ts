@@ -1,12 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  PRE_SOCKET_HANG_MS,
-  refuseLiveStartUnderReplay,
-  Session,
-  withinRuntimeDeadline,
-  type Device,
-  type SessionOptions,
-} from '../index.ts';
+import { refuseLiveStartUnderReplay, Session, type Device, type SessionOptions } from '../index.ts';
 import { setTimingContext, timePhase } from './timing.ts';
 import { startNoProgressWatchdog, type Watchdog } from './watchdog.ts';
 
@@ -14,8 +7,6 @@ import { startNoProgressWatchdog, type Watchdog } from './watchdog.ts';
 export interface EmulatorOptions extends Omit<SessionOptions, 'device' | 'onSession'> {
   /** The timing scope (default `stock firmware`). */
   scope?: string;
-  /** The bound of the whole start, which also covers the daemon's load behind its socket (default twice the pre-socket hang guard). */
-  startDeadlineMs?: number;
 }
 
 /** A started stock-firmware session with what its start attached. */
@@ -43,17 +34,17 @@ const defaultSteps: EmulatorSteps = {
  * The one start path of a session on stock firmware (no runtime of ours); the runtime rig does the same for the patched runtime.
  * In order:
  * 1. the replay guard: with `DIGI_REPLAY` set it fails before anything starts (`Session.start` also refuses, later);
- * 2. the daemon, timed as `session.startup`, under one bound (the pre-socket hang guard inside `Session.start` still covers
- *    the phases before the socket); the no-progress watchdog attaches as soon as the daemon is connected, so it covers the load;
+ * 2. the daemon, timed as `session.startup`, with no deadline (the supervisor's socket wait covers the phase before the socket); the
+ *    no-progress watchdog attaches as soon as the daemon is connected, so it covers the load;
  * 3. the timing context of the session;
- * 4. a failed start stops the watchdog and closes the daemon keeping its diagnostics, also one that connects after the bound.
+ * 4. a failed start stops the watchdog and closes the daemon keeping its diagnostics.
  */
 export async function startEmulator(
   device: Device,
   o: EmulatorOptions,
   steps: EmulatorSteps = defaultSteps,
 ): Promise<Emulator> {
-  const { scope = 'stock firmware', startDeadlineMs = PRE_SOCKET_HANG_MS * 2, ...sessionOptions } = o;
+  const { scope = 'stock firmware', ...sessionOptions } = o;
   refuseLiveStartUnderReplay({ device, dsp: o.dsp, runtime: o.runtime }, steps.env());
   const context = { scope, device, session: randomUUID() };
   let connected: Session | undefined;
@@ -74,11 +65,7 @@ export async function startEmulator(
   });
   let session: Session;
   try {
-    session = await timePhase(
-      'session.startup',
-      () => withinRuntimeDeadline(Date.now() + startDeadlineMs, () => starting),
-      context,
-    );
+    session = await timePhase('session.startup', () => starting, context);
   } catch (error) {
     watchdog?.stop();
     if (connected) await closeFailed(connected);

@@ -27,6 +27,8 @@ io_done_fn = "void (void *arg, i32 status)"
 helper_fn = "void (void *arg)"
 # A shortcut action (`dk_shortcuts_bind`), in the UI task: `arg` is the pointer given to the bind call, `index` the place of the pressed key in the binding's press range (0 for a single key).
 shortcuts_action_fn = "void (void *arg, u32 index)"
+# A pass event (`dk_sequencer_on_pass`), in the UI task: a track the module owns (`dk_sequencer_shape_claim`) started a pass. `event` is `pass << 4 | track` (a track is below 16): the pass number is the firmware's per-track pass counter, and the module publishes the step mask of the pass after it (`dk_sequencer_shape_mask`).
+sequencer_pass_fn = "void (void *arg, u32 event)"
 # A menu row action or change (`dk_ui_menu_add_action`, `dk_ui_menu_add_toggle`, `dk_ui_menu_add_value`), in the UI task: `arg` is the pointer the row was added with, `value` the
 # value the row was added with (an action) or the new value.
 ui_action_fn = "void (void *arg, i32 value)"

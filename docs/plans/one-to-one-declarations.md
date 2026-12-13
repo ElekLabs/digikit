@@ -92,7 +92,8 @@ sdk/
   decl/                           was sdk/sdk.toml (one file)
     runtime.toml                  [load], [format], [spans]
     version.toml                  [runtime] versions: the release tooling writes it
-    services.toml                 [[service]], [[core_table]], [[core_pool]]; the [handle] services list is derived
+    services.toml                 [[core_table]], [[core_pool]] (they move to runtime/core in step 5e)
+    services/<name>.toml          the [[service]] row of one service: written by `patchkit gen` from the manifest, by hand for a service with none
     records.toml  keys.toml  limits.toml  settings.toml  log.toml
     machine.toml  fx.toml  sample.toml  page.toml  dsp.toml
     imports/<provider>.toml       [[import]] of one providing surface (runtime, ui, machines, usb_bulk, samples, project, fx, input, ...),
@@ -279,9 +280,15 @@ at baseline).
 - **B3, per-module case** (#1107, in progress): each content module's own changes select its rig conformance (integration, exists) and a
   case in its cell of load, param write and unload. Reload is tested only in the fixture suite. The PR also fixes a torn-halfword poke
   race in the fx-track-ui helper.
-- **Step 4 proper** (after 5b): the suites take plain per-surface inputs, `sdk/decl/imports/<provider>.toml` plus the struct file,
-  with the provider as subject. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack
-  sidecar (step 7b).
+- **Step 4 proper** (after 5b; stage 1 of milestone B, 2026-12-13): the suites take plain per-surface inputs: the `sources` of the
+  suite's device record are `sdk/decl/imports/<provider>.toml`, the struct file (`machine.toml`, `fx.toml`) and
+  `sdk/decl/services/<name>.toml`, with the provider as subject. Nine records act as suites: machines, fx, project, shortcuts,
+  sequencer, ui (two), input, usb_bulk and sdhc_large. `sdk` is no longer a subject of any device test project (the loader,
+  package, machines-rows, provider, entry and service tests drop it): an edit to a declaration or a generated header selects the
+  suites that list it and nothing else. `sdk/decl/imports/handles.toml` stays shared and sits in no suite: a new callback comes with
+  its import, and a changed one is breaking. The samples surface gets no suite. The `[[service]]` rows moved from `services.toml`
+  to one file each. There is no surface-uses index, scan, baseline or digest. A module's surfaces come from a pack sidecar
+  (step 7b).
 - **Payoff, corrected:** removing duplicate per-module tests gains about nothing. The real gains are narrow conformance cells and
   suites keyed by their provider.
 - **Decided:** the per-module test is a device run in the surface suite (section 8).
@@ -438,6 +445,30 @@ select broadly after steps 1 to 3.
     results going to the known-red list and an owner. Today the full tier runs only when Em asks.
 - **Order:** 8a with 7b. 8b after step 4's contract suites, and after the runtime's contract tests cover module calls and boot effects.
 
+### Step 9. Per-target coverage: absence fails the build (decided by Em, 2026-12-13; about 1.5-2 days; high confidence)
+
+- **Problem.** On Em's real Syntakt three shot gaps passed silently, each a silent degradation:
+  - shot's extra pages were dropped: `devices/syntakt.toml` has `page_rows = 0`, and the machines service keeps native pages only on
+    devices with page rows (services/machines/README.md:71);
+  - the SMP turn never reached our code: `ports/fw/page.toml` declares the page key and turn hook rules for dt2 and dn2 only;
+  - the SMP glyph is cropped in the Syntakt knob cell.
+- **Principle.** Device files and ports state only what exists. Absence is the declaration: no "unsupported" entries, no new TOML
+  schema, and no zero meaning "none" (values like `page_rows = 0` are removed).
+- **Check.** It runs per (module, target device) whenever a module is checked or built for that device (`module:check` and
+  `module:pack --device X`). It resolves the module's SDK calls and `[uses]` to the device keys, port anchors and hooks they need on that
+  device. Anything missing is a hard error naming the device, the call and the missing key or anchor. Other devices are unaffected.
+  Targets default to every device (machines register everywhere); there is no new target field.
+- **Runtime agrees.** An SDK call that cannot be honoured on the running device returns an error and logs an event. It never accepts and
+  drops (for example `dk_machine_add_page`).
+- **Glyphs.** `glyphs:check` measures each glyph against each device's knob cell from the existing screen data; a glyph that does not
+  fit is an error.
+- **Consequence.** The check lands together with the fixes that make shot build for st (turn hook, glyph fit), or with shot guarding its
+  page call for st in its own C code until Syntakt page support exists.
+- **Tests.** A module's flow tests are `everyDevice` records. Emulator-versus-hardware gaps are listed per device, so tests that depend
+  on them are marked as needing a hardware check. Examples: stock sample upload at boot, the 0xBEEF window fill, no peer cache model.
+- **Effort and payoff.** About 1.5-2 days: resolution in `module:check`, the runtime refusals, glyph fit, and removing the
+  zero-means-none values. Payoff: these gaps fail at pack or lint time instead of on hardware. Confidence: high.
+
 ## 6. Order, dependencies and expected effect
 
 ```text
@@ -510,3 +541,19 @@ In-flight interactions:
     unattended runs on Em's machine (Em, 2026-12-12).
 14. The 7b calls, the FX and runtime assertion audits, the test names and locations convention, and coverage are decided as listed under
     step 7 (Em, 2026-12-12).
+15. Step 9, per-target coverage: absence fails the build, the runtime refuses what it cannot honour, and glyphs are checked against
+    each device's knob cell (Em, 2026-12-13).
+
+## Remaining work (backlog)
+
+- **Remove band-aids once their causes are fixed:**
+  - delete the hub rule and the width refusal after the helper contracts land;
+  - drop the rotating extra runs once the key guard is merged and the measurement shows they caught nothing;
+  - convert the fixed settles (353) to event waits, worst files first, ratcheted by the fixed-waits lint.
+- **Keep** the basic device check and the milestone full run: they are real pyramid layers.
+- **Helper contracts:** fx-track-ui, panel-ops, fx-pages-ui, project-menus and transfer-cli as harness groups (design: helper-contracts-design.md).
+- **Assertion moves** for machines, UI, sequencer (after #1122) and sample pool (after #1126), from the four-area audit: about 43 to 32 device runs.
+- **Build cache:** ColdFire compiles via kache `trust_codegen_backends` (after a key check and a coordinated daemon restart); `sharc_gen` adaptive incremental.
+- **Committed objects:** check every consumer of the committed `.dko.json` (web build, CI, module tooling); then a short design, leaning to a store keyed by the sidecar's source hash, so PRs stop committing objects.
+- **Flake steps:** B (measure input timing on a quiet machine) and C (pin inputs to emulated time). Evidence: the `ui.device.test.ts:72` flake from a host-timed key press.
+- **The measurement report.**

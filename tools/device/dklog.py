@@ -209,7 +209,11 @@ def fields_of(kind: int, a: tuple[int, ...]) -> dict[str, Any]:
         f["state"] = CARD_STATES.get(a[0], a[0])
         f["first_nonblank"] = None if a[1] == 0xFFFFFFFF else a[1]
         f["hash"] = f"{a[2]:08x}"
-    elif name in ("MOD_LOAD", "MOD_LIST", "CRASH_MOD") and kind != 22:
+    elif (
+        name
+        in ("MOD_LOAD", "MOD_LIST", "CRASH_MOD", "SEQ_CLAIM_REFUSED", "SEQ_MASK_LATE")
+        and kind != 22
+    ):
         f = {k: v for k, v in f.items() if not k.startswith("name")}
         f["name"] = ascii_of(a[2], a[3], a[4])
         if name == "MOD_LOAD":

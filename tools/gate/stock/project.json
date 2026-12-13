@@ -19,6 +19,7 @@
       "{workspaceRoot}/tests/regression/file-temp.ts",
       "{workspaceRoot}/tests/regression/setup-temp.ts",
       "{workspaceRoot}/tests/regression/vitest.config.ts",
+      { "runtime": "node tools/nx/include-list.mjs stock" },
       "{workspaceRoot}/tests/regression/tsconfig.json",
       "{workspaceRoot}/tests/regression/package.json",
       "{workspaceRoot}/tests/scenarios/dt2.json",
@@ -54,7 +55,7 @@
         "env": "DIGI_EMU_FAST"
       },
       {
-        "env": "DIGI_NO_PROGRESS_MS"
+        "env": "DIGI_NO_PROGRESS_POLLS"
       },
       {
         "env": "DIGI_PK_READY_DT2_117"
@@ -110,7 +111,7 @@
         "cwd": "."
       }
     },
-    "stock-all": {
+    "stock-all-modules": {
       "executor": "nx:run-commands",
       "cache": true,
       "parallelism": true,
