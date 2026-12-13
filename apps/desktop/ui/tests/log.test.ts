@@ -22,7 +22,6 @@ import {
   saveName,
   saveText,
   sourceMenu,
-  transferEntry,
   unseenErrors,
   type LogInput,
   type LogState,
@@ -236,50 +235,6 @@ test('a build error is a build entry with the compiler output as detail', () => 
   assert.match(e.detail ?? '', /^build of test\/ui-demo failed:\nui_demo/);
   const other = reloadFailureEntry({ status: 'Reload failed: the running image has no patch record', full: '' });
   assert.deepEqual(other, { source: 'reload', level: 'error', text: 'failed: the running image has no patch record' });
-});
-
-test('a transfer run counts the files sent and skipped', () => {
-  const lines = [
-    'Installing a, b on dn2',
-    'Uploading modules/a.dkm (2048 bytes)',
-    'b: already on the card, not uploaded',
-  ];
-  const ok = transferEntry({ what: 'Installing', target: 'the emulator', message: 'On the card.', lines });
-  assert.equal(ok.text, 'installed on the emulator · sent 1, skipped 1 · On the card.');
-  assert.equal(ok.detail, lines.join('\n'));
-  const failed = transferEntry({ what: 'Uploading', target: 'the emulator', error: 'no reply\nmore', lines: [] });
-  assert.deepEqual([failed.level, failed.text], ['error', 'uploading failed: no reply']);
-  // a sample upload run: counts come from the file lines, "verified" only when every file is
-  const sent = transferEntry({
-    what: 'Uploading',
-    target: 'Emulator',
-    lines: ['a: verified', 'b: verified', 'c: verified'],
-  });
-  assert.deepEqual([sent.level, sent.text], ['info', 'uploaded 3 files on Emulator, verified']);
-  const none = transferEntry({
-    what: 'Uploading',
-    target: 'Emulator',
-    lines: ['a: not sent: the folder x could not be made'],
-  });
-  assert.deepEqual([none.level, none.text], ['error', 'uploaded 0 files on Emulator']);
-  // the error of a run that words it as "Uploading failed: ..." is not prefixed twice
-  const own = transferEntry({
-    what: 'Uploading',
-    target: 'Emulator',
-    error: 'Uploading failed: open /tst/a: the device answered status 0 (1 of 3 sent, 2 not sent)',
-    lines: ['a: failed: open /tst/a: the device answered status 0'],
-  });
-  assert.equal(own.text, 'uploading failed: open /tst/a: the device answered status 0 (1 of 3 sent, 2 not sent)');
-  // a cancelled run is an info entry with its counts and the line of each file
-  const stopped = transferEntry({
-    what: 'Uploading',
-    target: 'Emulator',
-    cancelled: true,
-    counts: '1 of 3 uploaded, 2 not sent',
-    lines: ['a: verified', 'b: cancelled while sending', 'c: not sent: cancelled'],
-  });
-  assert.deepEqual([stopped.level, stopped.text], ['info', 'uploading cancelled: 1 of 3 uploaded, 2 not sent']);
-  assert.match(stopped.detail ?? '', /b: cancelled while sending/);
 });
 
 test('a fault, a stall and a DSP halt are logged once, when they start', () => {

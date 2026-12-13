@@ -42,7 +42,7 @@
   "apps/desktop/ui/tests/log-follow.test.ts": 1,
   "apps/desktop/ui/tests/log-level.test.ts": 1,
   "apps/desktop/ui/tests/log-names.test.ts": 3,
-  "apps/desktop/ui/tests/log.test.ts": 7,
+  "apps/desktop/ui/tests/log.test.ts": 6,
   "apps/desktop/ui/tests/memory.test.ts": 1,
   "apps/desktop/ui/tests/native-runtime.test.ts": 1,
   "apps/desktop/ui/tests/profile-backend.test.ts": 2,

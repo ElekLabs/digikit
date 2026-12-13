@@ -50,18 +50,43 @@ test('a failed library job logs an error line and keeps the page error', async (
   assert.equal(app.state.libraryError(), 'no compiler');
 });
 
-test('a target job logs its start and a failure at error level, and the page error stays', async () => {
-  const runs: TransferEnv extends { logRun(r: infer R): void } ? R[] : never = [];
+test('a target job logs its start, its result line and its end, and a failure at error level, and the page error stays', async () => {
   const { got, env } = lines();
-  const app = createFakeTransferApp({ env: { ...env, logRun: (r) => void runs.push(r) } });
+  const app = createFakeTransferApp({ env });
+  await runTransfer(app, 'Deleting', async () => {});
+  assert.deepEqual(
+    got.map((l) => [l.group, l.level, l.text.replace(/ on .*/, ' on …')]),
+    [
+      ['target', 'info', 'Deleting…'],
+      ['target', 'info', 'deleted on …'],
+      ['target', 'info', 'Deleting: done in 0.0 s'],
+    ],
+  );
+  got.length = 0;
   await runTransfer(app, 'Deleting', async () => {
     throw new Error('refused');
   });
-  assert.equal(got[0]?.group, 'target');
-  assert.match(got[0]?.text ?? '', /^Deleting on /);
-  assert.equal(runs.length, 1);
-  assert.ok(runs[0]?.error, 'the result goes to the Log as an error entry (log-core transferEntry)');
+  assert.deepEqual(
+    got.map((l) => [l.group, l.level, l.text]),
+    [
+      ['target', 'info', 'Deleting…'],
+      ['target', 'error', 'Deleting: failed: refused'],
+    ],
+  );
   assert.match(app.state.error(), /refused/);
+});
+
+test('a failed run keeps the lines of the run as detail, and a no reply reads as the page says it', async () => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  await runTransfer(app, 'Installing', async () => {
+    app.state.setLog(['Uploading a.dkm (10 bytes)']);
+    throw Object.assign(new Error('no reply'), { kind: 'timeout' });
+  });
+  const failed = got.at(-1)!;
+  assert.equal(failed.level, 'error');
+  assert.match(failed.text, /^Installing: failed: No reply from /);
+  assert.equal(failed.detail, 'Uploading a.dkm (10 bytes)');
 });
 
 test.each([
