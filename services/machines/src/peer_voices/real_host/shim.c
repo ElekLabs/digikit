@@ -41,6 +41,14 @@ const PeerAudioInfo peer_audio_info = {
     .abandon = fake_abandon,
 };
 
+/* The pump's ring is the real one (pump.c); nothing posts from it here. */
+bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words)
+{
+    (void)request;
+    (void)words;
+    return false;
+}
+
 uint32_t peer_audio_reply_token(void)
 {
     return 77;
