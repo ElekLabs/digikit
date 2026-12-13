@@ -235,7 +235,8 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
         self.enter().map_or(99, |()| 5)
     }
     fn param_code(&self, _: usize, enc: u32) -> i32 {
-        self.enter().map_or(-1, |()| self.code.get().unwrap_or(enc as i32))
+        self.enter()
+            .map_or(-1, |()| self.code.get().unwrap_or(enc as i32))
     }
 }
 
@@ -558,7 +559,11 @@ fn a_turn_on_a_row_with_a_negative_range_steps_below_zero() {
         fw.value.set(value);
         let t = turn(counts);
         assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
-        assert_eq!(fw.stored.get().map(|s| s.2), Some(want), "{value:#x} {counts}");
+        assert_eq!(
+            fw.stored.get().map(|s| s.2),
+            Some(want),
+            "{value:#x} {counts}"
+        );
     }
 }
 

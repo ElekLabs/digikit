@@ -10,7 +10,11 @@ const MODE_KEYS: [u32; 3] = [
 
 /// Any of `keys` (logical) is held: `down` asks the firmware for a key id. The ids are the device profile's (`DeviceProfile::key_code`); a key the device lacks is 0 and never
 /// held, and a device without a profile holds none.
-fn any_held<C: CoreApi>(core: &C, keys: impl Iterator<Item = u32>, down: impl Fn(u32) -> bool) -> bool {
+fn any_held<C: CoreApi>(
+    core: &C,
+    keys: impl Iterator<Item = u32>,
+    down: impl Fn(u32) -> bool,
+) -> bool {
     let Some(p) = crate::device_profile::profile(core) else {
         return false;
     };
