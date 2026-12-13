@@ -14,7 +14,7 @@ import { windowPageEnv } from './page-modules';
 import { TauriBulkLink } from '@digi/workbench-core/host/bulk-link.ts';
 import { EmuUsbTransport, emulatorMode } from '@digi/workbench-core/host/emu-transport.ts';
 import type { LogWriter } from './log';
-import { jobEntry, transferEntry } from './log-core';
+import { jobEntry } from './log-core';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { BlobStore } from '@digi/workbench-core/blob-store.ts';
 import { importedSource } from '@digi/workbench-core/library/imported-source.ts';
@@ -165,7 +165,6 @@ export function createDesktopEnv(
         if (t.kind === 'emulator' && (await emulatorMode(host.rpc)) === 'paused') throw new Error(PAUSED);
       },
     },
-    logRun: (run) => writer.logInput(transferEntry(run)),
     logJob: (line) => writer.logInput(jobEntry(line)),
     extras: {
       samples,

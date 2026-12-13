@@ -29,7 +29,7 @@ import LogPanel from '../src/LogPanel';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 
 const host = createTauriHost();
-const apps = createDesktopApps(host, await resolveEdition(host, supportsDevice));
+const apps = createDesktopApps(host, (await resolveEdition(host, supportsDevice)).edition);
 const { emulatorSession } = apps.app.target;
 type Page = 'emulator' | 'transfer' | 'remote';
 const query = new URLSearchParams(location.search);

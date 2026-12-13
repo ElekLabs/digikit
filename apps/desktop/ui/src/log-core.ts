@@ -6,7 +6,6 @@ import type { RuntimePatch } from '@digi/workbench-core/runtime/runtime.ts';
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
 import type { FirmwareRun } from '@digi/workbench-core/firmware/env.ts';
 import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
-import type { TransferRun } from '@digi/workbench-core/transfer/env.ts';
 import type { CardFolder, OverlayReset } from './card-core.ts';
 import { shortFolder } from './card-core.ts';
 import type { RuntimeEvent } from '@digi/dk-session';
@@ -355,58 +354,10 @@ export function overlayResetEntry(r: OverlayReset): LogInput {
   };
 }
 
-const PAST: Record<string, string> = {
-  Installing: 'installed',
-  Restarting: 'restarted',
-  Uploading: 'uploaded',
-  Deleting: 'deleted',
-  Creating: 'created a folder',
-};
-
 /** One log entry for a line of a running job: its start, a note, a library result. Library jobs have their own source; target jobs are `transfer`. */
 export function jobEntry(line: JobLogLine): LogInput {
   const source: LogSource = line.group === 'library' ? 'library' : line.group === 'emulator' ? 'emulator' : 'transfer';
   return { source, level: line.level, text: line.text, ...(line.detail ? { detail: line.detail } : {}) };
-}
-
-/** One log entry for a run of the Transfer page: files sent and skipped, the end text; the event lines are the detail. */
-export function transferEntry(run: TransferRun): LogInput {
-  const detail = run.lines.length ? { detail: run.lines.join('\n') } : {};
-  if (run.cancelled)
-    return {
-      source: 'transfer',
-      level: 'info',
-      text: `${run.what.toLowerCase()} cancelled${run.counts ? `: ${run.counts}` : ''}`,
-      ...detail,
-    };
-  if (run.error !== undefined) {
-    // a run that already words its error as "<What> failed: ..." is not prefixed twice
-    const first = run.error.split('\n')[0] ?? '';
-    const own = `${run.what} failed: `;
-    return {
-      source: 'transfer',
-      level: 'error',
-      text: first.startsWith(own)
-        ? run.what.toLowerCase() + first.slice(run.what.length)
-        : `${run.what.toLowerCase()} failed: ${first}`,
-      ...detail,
-    };
-  }
-  // an upload run of the Samples mode: one line per file (`a: verified`)
-  const files =
-    run.what === 'Uploading' ? run.lines.filter((l) => /: (verified|not sent|failed|not finished)/.test(l)) : [];
-  if (files.length) {
-    const n = files.filter((l) => l.endsWith(': verified')).length;
-    const text = `${PAST.Uploading} ${n} file${n === 1 ? '' : 's'} on ${run.target}${n === files.length ? ', verified' : ''}`;
-    return { source: 'transfer', level: n === files.length ? 'info' : 'error', text, ...detail };
-  }
-  const sent = run.lines.filter((l) => /^Uploading .* bytes\)$/.test(l)).length;
-  const skipped = run.lines.filter((l) => /already on the card/.test(l)).length;
-  const counts = [sent ? `sent ${sent}` : '', skipped ? `skipped ${skipped}` : ''].filter(Boolean).join(', ');
-  const text = [`${PAST[run.what] ?? run.what.toLowerCase()} on ${run.target}`, counts, run.message ?? '']
-    .filter(Boolean)
-    .join(' · ');
-  return { source: 'transfer', level: 'info', text, ...detail };
 }
 
 // ----- emulator health -----

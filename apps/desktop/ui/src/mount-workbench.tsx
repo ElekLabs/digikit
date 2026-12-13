@@ -50,7 +50,8 @@ import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 
 /**
  * Mounts at once and resolves the environment (the edition is asked of the host first, so nothing boots before the lists are known)
- * behind a loading screen. A failed or silent edition call shows its error in the window with Reload (resolveEdition bounds the wait).
+ * behind a loading screen. A failed or silent edition call does not stop the app: it runs as the user edition and the environment carries the
+ * failure (`editionFailure`) for an error notice. Any other startup failure shows its error in the window with Reload.
  */
 export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnvironment>) {
   const container = document.getElementById('app')!;
