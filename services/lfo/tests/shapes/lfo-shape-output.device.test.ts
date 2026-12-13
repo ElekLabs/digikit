@@ -3,8 +3,10 @@ import { RuntimeEvents } from '@digi/dk-session';
 import { pollUntil } from '@digi/test-support';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { REDRAW, stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
+import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import { sendCc } from '@digi/regression/runtime/midi.ts';
-import { bootWith, shapeWords, SHAPE_A, storePath } from './lfo-cards.ts';
+import { bootWith, pinFrame, shapeWords, SHAPE_A, SHAPE_B, storePath } from './lfo-cards.ts';
 import {
   BAD,
   evalSine,
@@ -24,7 +26,6 @@ import {
   WAVE,
   type Fit,
 } from './lfo-rig.ts';
-import { needPool } from '@digi/dk-session';
 
 /**
  * E6 on the device: what the LFO of track 1 outputs for a shape (docs/plans/extension-model.md, E6 "Tests"). The firmware's own output is read from the Sound array
@@ -33,14 +34,13 @@ import { needPool } from '@digi/dk-session';
  * No SHARC: the LFO tick is a ColdFire interrupt (vector 191) that the zero-DSP session paces itself (`enable_zero_dsp_timing`: the SSI0 request chain at 96 kHz forces the
  * vector from the DMA 50 completion), so it runs at 1500 Hz. The image is the emulator patch set; the lfo service installs its hooks when it loads.
  *
- * Six cases, one boot of the runtime each:
+ * Five cases, one boot of the runtime each:
  * - stock: no lfo service runs: waves 0 to 5 are the stock shapes (item 7);
  * - table: with `lfo.dks` and the RAMP shape loaded, WAVE reaches 7 and the output follows the shape's table, not TRI (item 1);
- * - capacity: loading the shape adds one MODULES record and arena and no load failure; unselecting it and restarting restores MODULES and CAPACITY;
  * - start phase: on a note in MODE TRG the shape starts at the phase of SPH (item 4); each note takes a voice slot (with voice rotation the next slot, with one voice per track slot 0), whose phase is checked exactly;
  * - number kept: a restart with the same module keeps the wave number in `lfo.shapes` and the output follows the table again (item 5);
  * - reload: with the debug module on the card and the runtime log listener open, `RELOAD services/lfo.dks` answers 0, the LIFECYCLE detach and attach of the shape module begin and end with status 0 in the runtime log, the shape table is republished and the output follows it again (step order and refusals are host tests).
- * The refusals are assembly tests.
+ * The refusals and the memory a shape takes (one module record and arena, restored by the unload) are assembly tests.
  */
 const READS = 100;
 const GAP_MS = 12;
@@ -118,24 +118,6 @@ cardRigs(
         message: 'CC 106 = 7 stores WAVE 0x0700 with a shape loaded',
       });
       await rt.session.expectNoFault('shape output');
-    }, 900_000);
-
-    test('capacity: the shape takes one MODULES record and arena, nothing is refused, and unloading it restores MODULES and CAPACITY', async () => {
-      const before = await h.usb(await h.first(), async (dk) => ({ modules: await dk.modules(), cap: await dk.capacity() }));
-      const rt = await bootWith(h, 'capacity', [SHAPE_A]);
-      const loaded = await h.usb(rt, async (dk) => ({ cap: await dk.capacity(), failures: await dk.loadFailures() }));
-      expect(needPool(loaded.cap, 'core.modules').used, 'one module record').toBe(needPool(before.cap, 'core.modules').used + 1);
-      expect(needPool(loaded.cap, 'core.arena').used, 'the module and its record block take arena').toBeGreaterThan(needPool(before.cap, 'core.arena').used);
-      expect(loaded.failures, 'nothing was refused').toEqual([]);
-      // unload: no selection, a restart: MODULES and CAPACITY are what they were before the first load
-      await h.usb(rt, (dk) => dk.select([]));
-      const rt2 = await h.restart(rt);
-      const after = await h.usb(rt2, async (dk) => ({ modules: await dk.modules(), cap: await dk.capacity() }));
-      expect(after.modules.map((m) => m.name), 'MODULES as before').toEqual(before.modules.map((m) => m.name));
-      for (const id of ['core.modules', 'core.selection', 'core.arena']) {
-        expect(needPool(after.cap, id).used, `${id} is as before`).toBe(needPool(before.cap, id).used);
-      }
-      await rt2.session.expectNoFault('lfo shape capacity');
     }, 900_000);
 
     test('start phase: on a trigger the shape starts at the phase of SPH', async () => {
@@ -220,6 +202,60 @@ cardRigs(
       expect(await shapeWords(h, rt), 'the sticky map holds the same wave numbers').toEqual(before);
       await rt.session.expectNoFault('lfo reload');
     }, 900_000);
+
+    /**
+     * E6 on the device, the panel (docs/plans/extension-model.md E6, tests list): with two shapes loaded (RAMP is wave 7, STEP is 8) the WAVE encoder of the LFO page goes past
+     * RAND to the shape numbers and stops at the highest loaded number (the `t1_range` hook raises the maximum); the name and the graph of the MOD page show the shape.
+     * The Sound word says where the encoder stopped (firmware state). The picture is the one thing only the screen shows: each page is captured (the PNG paths are printed) and its
+     * frame hash is compared with `goldens.json`, which holds the hashes after the pictures were looked at (`UPDATE_GOLDENS=1` writes them; the first run of a device needs it once).
+     * Every frame is taken with the LFO stopped. The pages must also differ from each other, which needs no golden: RAND (name RND), RAMP and STEP differ in name and graph. No SHARC.
+     */
+    test('WAVE goes past RAND to the shape numbers, stops at the highest, and the page shows name and graph', async () => {
+      const rt = await bootWith(h, 'panel', [SHAPE_A, SHAPE_B]);
+      const device = rt.session.options.device;
+      const rig = new LfoRig(rt);
+      // run() starts an output with MIDI CC; freeze() stops the LFO, whose graph marker would change every frame hash
+      const dest = await rig.run();
+      await rig.freeze(dest);
+      await rig.open();
+      const shots: Record<string, string> = {};
+      const page = async (name: string) => {
+        await rt.ui.wait({ ms: 300, why: REDRAW });
+        const hash = await stableFrameHash(rt);
+        shots[name] = await captureRemoteOled(rt.session, `lfo-${name}`);
+        console.info(`${device} ${name} screen: ${shots[name]}`);
+        return hash;
+      };
+
+      // A CC does not redraw the WAVE label (the name shows after a page redraw), so every capture follows a knob turn
+      // a CC only sets the start value; the last change before each capture is a knob turn
+      await rig.setWave(FIRST_SHAPE);
+      await rig.turnWaveTo(WAVE.RAND);
+      const rand = await page('rand');
+      // the encoder goes past RAND: the stock maximum would stop at RAND
+      await rig.turnWaveTo(FIRST_SHAPE);
+      const ramp = await page('ramp');
+      await rig.turnWaveTo(FIRST_SHAPE + 1);
+      const step = await page('step');
+      expect(new Set([rand, ramp, step]).size, 'RND, RAMP and STEP show three different pages (name and graph)').toBe(3);
+
+      // the highest loaded number is the end of the range: more detents change nothing
+      await rig.turnWave(8, 4, 30);
+      expect(await rig.word(KNOB_WORD.WAVE), 'WAVE stops at the highest loaded number').toBe((FIRST_SHAPE + 1) << 8);
+      await rig.turnWaveTo(FIRST_SHAPE + 1);
+      expect(await page('step-top'), 'the page is the same at the end of the range').toBe(step);
+
+      for (const [key, hash, name] of [
+        ['ramp', ramp, 'wave7-RAMP'],
+        ['step', step, 'wave8-STEP'],
+      ] as const) {
+        const png = shots[key];
+        if (png === undefined) throw new Error(`no capture path for the ${key} page`);
+        pinFrame(`${device}.${name}`, hash, png);
+      }
+      await rt.session.expectNoFault('LFO panel with shapes');
+    }, 900_000);
+
   },
 );
 

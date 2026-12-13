@@ -2,7 +2,7 @@ import { be32, poolOf } from '@digi/dk-session';
 import { type Device } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bootInfo, bootInfoLoaded, CMD as MAILBOX, postRaw } from '@digi/regression/runtime/guest-mailbox.ts';
-import { currentRecord, encodeRecord } from '@digi/regression/runtime/card-record.ts';
+import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
@@ -15,8 +15,8 @@ import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
  * Safe mode and power cuts (the Python scenarios, deleted: safe-fault, safe-late-fault and cut-selection, all full
- * tier): the boot counter, the safe-once flag, a stable period that clears the counter, and the card states a power cut can leave between the two
- * selection record copies. A boot is one card image; the next boot runs on the card the last one left.
+ * tier): the boot counter, the safe-once flag, a stable period that clears the counter, and the write of one selection record copy by the runtime. The choice of the copy a
+ * power cut leaves (torn, old, new) is a host test of the boot over a fake card (`safe_mode/tests.rs`). A boot is one card image; the next boot runs on the card the last one left.
  */
 
 type BootInfo = Awaited<ReturnType<typeof bootInfo>>;
@@ -32,13 +32,6 @@ const FLAG_MODULES: Record<Device, string[]> = { dt2: ['test/c-demo'], dn2: ['te
 const CUT_MODULES: Record<Device, string[]> = { dt2: ['test/c-demo', 'test/entry-demo'], dn2: ['test/c-demo', 'test/entry-demo'], st: [] };
 /** Scenario safe-late-fault: the stable period is shortened to 9,000 blocks; the module hangs the UI task 8,000 or 10,000 blocks in. */
 const LATE = { stable: 9000, early: 8000, late: 10000 };
-/** `cut-selection.toml` cases: the copies A and B, and what the boot uses. */
-const CUT_CASES = [
-  { a: 'torn', b: 'old', want: { loaded: 0, seq: 1, copy: 1 } },
-  { a: 'old', b: 'new', want: { loaded: 'all', seq: 2, copy: 1 } },
-] as const;
-
-
 // the claimed voice rows are read from the ColdFire capacity ledger; the DSP part of a module is acknowledged by the link responder
 cardRigs('safe mode', { dsp: 'link', full: true, relaxFs: true, roots: RT, symbols: CARD_SYMBOLS }, (h) => {
   test(
@@ -193,29 +186,6 @@ cardRigs(
   { full: true, roots: RT, symbols: CARD_SYMBOLS },
   (h) => {
     const modules = () => CUT_MODULES[h.device].map((id, i) => h.mod(id, `m${i}`));
-
-    for (const { a, b, want } of CUT_CASES) {
-      test(
-        `power cut, A ${a} / B ${b}: the boot uses the valid copy with the higher sequence number`,
-        async () => {
-          const mods = modules();
-          const paths = mods.map((m) => m.name);
-          const fresh = encodeRecord({ paths, seq: 2 });
-          const torn = Buffer.from(fresh);
-          torn[100] = torn[100]! ^ 0xff;
-          const named = { new: fresh, old: encodeRecord({ paths: [], seq: 1 }), torn };
-          const { session } = await h.boot(await h.card({ modules: mods, recs: [named[a], named[b]] }));
-          await h.ready();
-          const info = await bootInfoLoaded(session, h.plan);
-          expect(info, `loaded ${info.loaded} of ${info.count} (results ${info.results.join(",")}) seq ${info.seq} copy ${info.copy}`).toMatchObject({
-            loaded: want.loaded === 'all' ? mods.length : want.loaded,
-            seq: want.seq,
-            copy: want.copy,
-            safe: 0,
-          });
-        },
-      );
-    }
 
     test(
       'one copy written by the runtime: A new, B still empty, and the restart after the cut loads the new copy',
