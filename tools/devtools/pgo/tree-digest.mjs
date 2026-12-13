@@ -11,19 +11,19 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export class TreeDigest {
   #files;
   #cachePath;
-  #old;
+  #old = null;
   #fresh = {};
 
   /** @param {{ files: import('./node-file-system.mjs').NodeFileSystem, cachePath: string }} options */
   constructor({ files, cachePath }) {
     this.#files = files;
     this.#cachePath = cachePath;
-    this.#old = files.readJson(cachePath) ?? {};
   }
 
   /** @returns {string} the sha256 of a file, from the cache when its size and time are unchanged */
   file(path) {
     const stamp = this.#files.stamp(path);
+    this.#old ??= this.#files.readJson(this.#cachePath) ?? {};
     const hit = this.#old[path];
     if (hit && hit[0] === stamp.size && hit[1] === stamp.mtimeNs) {
       this.#fresh[path] = hit;
@@ -87,7 +87,7 @@ export class TreeDigest {
 
   /** Write the cache when it changed; a lost update is acceptable (it is rebuilt). */
   save() {
-    if (JSON.stringify(this.#fresh) === JSON.stringify(this.#old)) return;
+    if (!this.#old || JSON.stringify(this.#fresh) === JSON.stringify(this.#old)) return;
     try {
       this.#files.writeAtomic(this.#cachePath, JSON.stringify(this.#fresh));
     } catch {}

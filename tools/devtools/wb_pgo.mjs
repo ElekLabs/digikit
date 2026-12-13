@@ -19,6 +19,7 @@
 // naming `mise run perf:pgo` and DIGI_EMU_PGO=0; DIGI_EMU_PGO=0, a host that is not macOS arm64 and a target without a profile (Syntakt) -> off (plain).
 import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PgoReport } from './pgo/pgo-report.mjs';
 import { PgoWorkspace } from './pgo/pgo-workspace.mjs';
 import { TARGETS } from './pgo/training-targets.mjs';
 
@@ -65,27 +66,35 @@ const cores = (opts) => ({ gen: opts.gen && resolvePath(opts.gen), gen2: opts.ge
  */
 export const pgoMain = (
   args,
-  { env = process.env, out = console, workspace = () => PgoWorkspace.forHost({ env }) } = {},
+  { env = process.env, out = console, workspace: build = () => PgoWorkspace.forHost({ env }) } = {},
 ) => {
+  let built;
+  const workspace = () => (built ??= build());
   const [sub, ...rest] = args;
   const { opts, words } = parse(rest);
   const json = opts.format === 'json';
-  const { report } = workspace();
   const runs = {
-    check: () => report.check(devices(opts), { cores: cores(opts), json }),
-    status: () => report.status(devices(opts), { json }),
-    resolve: () => report.resolve(target(opts), { cores: cores(opts), format: opts.format, launch: opts.launch }),
-    cores: () => report.cores(target(opts)),
-    key: () => report.key(target(opts), { cores: cores(opts) }),
-    record: () => report.record(target(opts), opts.key),
+    check: () => workspace().report.check(devices(opts), { cores: cores(opts), json }),
+    status: () => workspace().report.status(devices(opts), { json }),
+    resolve: () => workspace().report.resolve(target(opts), { cores: cores(opts), format: opts.format, launch: opts.launch }),
+    cores: () => workspace().report.cores(target(opts)),
+    key: () => workspace().report.key(target(opts), { cores: cores(opts) }),
+    record: () => workspace().report.record(target(opts), opts.key),
     flags: () => {
       if (words.length !== 1) throw new Error('flags PROFILE');
-      return report.flags(words[0], { standIn: opts.standIn });
+      return workspace().report.flags(words[0], { standIn: opts.standIn });
     },
-    'link-current': () => report.linkCurrent(target(opts)),
+    'link-current': () => workspace().report.linkCurrent(target(opts)),
   };
   if (!runs[sub]) throw new Error(`usage: ${pgoUsage}`);
-  const done = runs[sub]();
+  let done;
+  try {
+    done = runs[sub]();
+  } catch (error) {
+    // the workbench launch never blocks: whatever fails becomes one warning and a plain build
+    if (!(sub === 'resolve' && opts.launch)) throw error;
+    done = PgoReport.launchFailed(error, { format: opts.format });
+  }
   for (const line of done.err) out.error(line);
   for (const line of done.out) out.log(line);
   return done.status;

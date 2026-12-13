@@ -76,6 +76,13 @@ export class PgoReport {
     return report([text], status, err);
   }
 
+  /** `resolve --launch` when the resolution itself failed (not a git checkout, ...): one warning and a plain build, never a failure. */
+  static launchFailed(error, { format = 'text' } = {}) {
+    const warning = `WARNING: native PGO: ${String(error.message || error).split('\n')[0]}; building without PGO (about 30% slower DSP)`;
+    const text = format === 'json' ? JSON.stringify({ state: 'off', profile: '', flags: '', warning }) : '';
+    return report([text], 0, [warning]);
+  }
+
   /** `flags`: the RUSTFLAGS text of a build that uses `profile` (`standIn`: it names no file). */
   flags(profile, { standIn = false } = {}) {
     return report([useFlags(profile, { realpath: this.#realpath, standIn })]);

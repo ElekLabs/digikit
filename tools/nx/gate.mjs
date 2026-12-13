@@ -122,9 +122,9 @@ export const fullTierFlags = (tier) => ({ flags: tier?.skipCache ? ['--skip-nx-c
 export const deviceByOwnership = (tier, allAffected) => Boolean(tier?.ownedDevice) && !allAffected;
 
 // The gate's emulators (daemons and coupled-run) use the per-device PGO profile of DN2 and DT2. The read is informational: any failure (a stale
-// Cargo.lock, a missing generated core, a hung cargo after PGO_READ_TIMEOUT_MS) is the state `unknown` with its reason, never an error of the gate.
+// Cargo.lock, a missing generated core, a read past PGO_READ_TIMEOUT_MS, which bounds all of it) is the state `unknown` with its reason, never an error of the gate.
 const PGO_READ_TIMEOUT_MS = 60_000;
-export function pgoRead(device, workspace = () => PgoWorkspace.forHost({ timeoutMs: PGO_READ_TIMEOUT_MS })) {
+export function pgoRead(device, workspace = () => PgoWorkspace.forHost({ deadlineMs: PGO_READ_TIMEOUT_MS })) {
   try {
     const found = workspace().resolver.check(device);
     if (found.status === 'ok') return { state: 'ok', detail: '' };

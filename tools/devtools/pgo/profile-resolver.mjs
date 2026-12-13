@@ -3,6 +3,7 @@
 //   key match                      -> ok: the profile, silently
 //   key drifted                    -> stale: the newest stored profile of the device, with ONE warning line naming what changed and how to retrain
 //                                     (LLVM drops the data of functions whose code changed, so a slightly stale profile is safe)
+//                                    (the key is computed only when the store has a record: with none the answer is `missing` at once)
 //   no profile at all              -> error naming the retrain command and the opt-out
 //   DIGI_EMU_PGO=0                 -> off: plain build
 //   a host or target without PGO   -> off: plain build, never an error (macOS arm64 only; Syntakt has no profile)
@@ -127,6 +128,7 @@ export class ProfileResolver {
    * @throws {MissingCore} when the generated core of the target is unknown
    */
   check(device, { gen, gen2 } = {}) {
+    if (!this.#store.hasRecords(device)) return { status: 'missing', detail: 'no manifest' };
     const record = this.#store.findNewest(device);
     const profile = record && this.#store.profilePath(device, record);
     if (profile && !this.#files.isFile(profile))

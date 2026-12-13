@@ -26,24 +26,50 @@ export const pickNewest = (manifest, candidates) => {
  * Whether a record was trained from a commit on origin/main (the trainer records `on_main` and `trained_commit`). A record without the field was seeded
  * or trained from main. The fallback profile of a stale key is chosen among these only: a new profile path changes the `-Cprofile-use` flag text and
  * recompiles every crate in every lane, so a branch's training must not become everyone's newest. An exact key match is used whatever its origin.
+ * A record with `trained_commit` but no `on_main` is decided by `ancestry(commit)` (git is-ancestor of origin/main), asked only then.
  */
-export const isOnMain = (record) => record.on_main !== false;
+export const isOnMain = (record, ancestry) => {
+  if (typeof record.on_main === 'boolean') return record.on_main;
+  return typeof record.trained_commit === 'string' ? ancestry(record.trained_commit) : true;
+};
 
 export class ProfileStore {
   #root;
   #triple;
   #files;
+  #ancestry;
+  #ancestors = new Map();
 
-  /** @param {{ root: string, triple: string, files: import('./node-file-system.mjs').NodeFileSystem }} options  `root`: the `pgo-profiles` directory */
-  constructor({ root, triple, files }) {
+  /**
+   * @param {{ root: () => string, triple: string, files: import('./node-file-system.mjs').NodeFileSystem, ancestry?: (commit: string) => boolean }} options
+   *   `root`: the `pgo-profiles` directory, asked on first use; `ancestry`: whether a commit is on origin/main, asked on first use of a record that needs it
+   */
+  constructor({ root, triple, files, ancestry = () => true }) {
     this.#root = root;
     this.#triple = triple;
     this.#files = files;
+    this.#ancestry = ancestry;
+  }
+
+  #onMain(record) {
+    return isOnMain(record, (commit) => {
+      if (!this.#ancestors.has(commit)) this.#ancestors.set(commit, this.#ancestry(commit));
+      return this.#ancestors.get(commit);
+    });
+  }
+
+  /** @returns {boolean} whether the device has any record at all (a manifest or a by-key record), from any origin */
+  hasRecords(device) {
+    const dir = this.directory(device);
+    return (
+      Boolean(this.#files.readJson(join(dir, 'manifest.json'))) ||
+      this.#files.list(join(dir, 'by-key')).some((name) => name.endsWith('.json'))
+    );
   }
 
   /** @returns {string} the directory of the profiles of a training target */
   directory(device) {
-    return join(this.#root, device, this.#triple);
+    return join(this.#root(), device, this.#triple);
   }
 
   /** @returns {string} the profile file of a record: the same name in the store when it is there (a record may name a path of an older location), else the recorded path */
@@ -69,7 +95,7 @@ export class ProfileStore {
     const file = join(dir, 'manifest.json');
     const recorded = this.#files.readJson(file);
     const manifest = recorded &&
-      (!mainOnly || isOnMain(recorded)) && {
+      (!mainOnly || this.#onMain(recorded)) && {
         record: recorded,
         time: typeof recorded.trained_at === 'number' ? recorded.trained_at : this.#fileTime(file),
       };
@@ -78,7 +104,7 @@ export class ProfileStore {
       if (!name.endsWith('.json')) continue;
       const path = join(dir, 'by-key', name);
       const record = this.#files.readJson(path);
-      if (!record?.profdata || (mainOnly && !isOnMain(record)) || !this.#files.isFile(this.profilePath(device, record)))
+      if (!record?.profdata || (mainOnly && !this.#onMain(record)) || !this.#files.isFile(this.profilePath(device, record)))
         continue;
       candidates.push({
         record,

@@ -1,6 +1,7 @@
 // The PGO objects of a repository wired together: the one place that knows the paths and the environment. `wb pgo`, the daemon key
 // (tools/nx/emud-key.mjs), the gate and the workbench launch use these objects; each holds one concern (see the module headers in this folder).
-// The side effects (files, processes, the environment, the acceptance cells) come in as arguments; `forHost` builds them for this machine.
+// The side effects (files, processes, the environment, the acceptance cells) come in as arguments; `forHost` builds them for this machine. Building the
+// workspace touches nothing: the store directory, the training plan and the cache are read when a command first needs them.
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { acceptanceCells } from '../../nx/device-files.mjs';
@@ -46,7 +47,12 @@ export class PgoWorkspace {
       defaultDir: defaultCore,
       imageOf: (device) => this.#readyImage(device),
     });
-    this.#store = new ProfileStore({ root: this.#storeRoot(run), triple, files });
+    this.#store = new ProfileStore({
+      root: () => this.#storeRoot(run),
+      triple,
+      files,
+      ancestry: (commit) => run(['git', 'merge-base', '--is-ancestor', commit, 'origin/main']).status !== 1,
+    });
     const graphs = new CrateGraph({
       root,
       toolchain: this.#toolchain,
@@ -64,7 +70,7 @@ export class PgoWorkspace {
       graphs,
       digests,
       toolchain: this.#toolchain,
-      workloads: files.readJson(join(root, 'tests', 'scenarios', 'pgo-train.json')),
+      workloads: () => files.readJson(join(root, 'tests', 'scenarios', 'pgo-train.json')),
       resetFixture: () =>
         files.readJson(join(root, 'out', 'fixtures', 'runtime', 'dn2-reset', 'provenance.json'))?.state === 'reset',
       desktopDir: dirname(DESKTOP_MANIFEST),
@@ -88,16 +94,21 @@ export class PgoWorkspace {
   }
 
   /**
-   * The workspace of this machine: node:fs, spawnSync in the repository (`timeoutMs` bounds each command: a hung cargo ends the call with an error).
-   * @param {{ root?: string, env?: Record<string, string | undefined>, timeoutMs?: number }} [options]
+   * The workspace of this machine: node:fs, spawnSync in the repository. `deadlineMs` bounds all the commands of the workspace together, counted from
+   * this call: a hung cargo, or a read that takes too long over several commands, ends with an error.
+   * @param {{ root?: string, env?: Record<string, string | undefined>, deadlineMs?: number }} [options]
    */
-  static forHost({ root = ROOT, env = process.env, timeoutMs } = {}) {
+  static forHost({ root = ROOT, env = process.env, deadlineMs } = {}) {
+    const end = deadlineMs === undefined ? undefined : Date.now() + deadlineMs;
     return new PgoWorkspace({
       root,
       env,
       files: new NodeFileSystem(),
-      run: (argv) =>
-        spawnSync(argv[0], argv.slice(1), { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30, timeout: timeoutMs }),
+      run: (argv) => {
+        const timeout = end === undefined ? undefined : end - Date.now();
+        if (timeout !== undefined && timeout <= 0) throw new Error(`timed out after ${deadlineMs} ms (${argv[0]})`);
+        return spawnSync(argv[0], argv.slice(1), { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30, timeout });
+      },
       triple: TRIPLE,
       toolchainName: TOOLCHAIN,
       defaultCore: DEFAULT_GENERATED,

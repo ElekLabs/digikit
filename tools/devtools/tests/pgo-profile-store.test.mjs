@@ -57,9 +57,9 @@ const record = (name, trainedAt) => ({
   trained_at: trainedAt,
   name,
 });
-const store = (entries) => {
+const store = (entries, ancestry = () => true) => {
   const files = fakeFiles(entries);
-  return { files, store: new ProfileStore({ root: '/s', triple: 'T', files }) };
+  return { files, store: new ProfileStore({ root: () => '/s', triple: 'T', files, ancestry }) };
 };
 
 describe('ProfileStore.findNewest', () => {
@@ -99,8 +99,32 @@ describe('ProfileStore.findNewest', () => {
     });
     expect(s.findNewest('dn2').name).toBe('a');
     expect(s.findByKey('dn2', 'b').name).toBe('b');
-    expect(isOnMain({})).toBe(true);
+    expect(isOnMain({}, () => false)).toBe(true);
     expect(isOnMain({ on_main: false })).toBe(false);
+  });
+
+  it('asks the ancestry of a record with a commit and no on_main, once per commit, and only then', () => {
+    const asked = [];
+    const { store: s } = store(
+      {
+        [`${D}/by-key/a.json`]: { json: record('a', 5) },
+        [`${D}/by-key/b.json`]: { json: { ...record('b', 9), trained_commit: 'feed' } },
+        [`${D}/by-key/c.json`]: { json: { ...record('c', 7), trained_commit: 'feed' } },
+        [`${D}/by-key/d.json`]: { json: { ...record('d', 3), on_main: true, trained_commit: 'cafe' } },
+        [`${D}/profiles/a.profdata`]: {},
+        [`${D}/profiles/b.profdata`]: {},
+        [`${D}/profiles/c.profdata`]: {},
+        [`${D}/profiles/d.profdata`]: {},
+      },
+      (commit) => {
+        asked.push(commit);
+        return false;
+      },
+    );
+    expect(asked).toEqual([]);
+    expect(s.findNewest('dn2').name).toBe('a');
+    expect(s.findByKey('dn2', 'b').name).toBe('b');
+    expect(asked).toEqual(['feed']);
   });
 
   it("chooses per device: another device's records do not count", () => {

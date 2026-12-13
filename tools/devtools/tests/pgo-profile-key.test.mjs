@@ -20,7 +20,7 @@ const make = ({ rustc = 'rustc 1', reset = false, lock = 'L', sources = 'S', cor
       file: () => '',
     },
     toolchain: { rustcVersion: () => rustc, triple: 'T' },
-    workloads: { dt2: [['s.json', ['x', 'y']]] },
+    workloads: () => ({ dt2: [['s.json', ['x', 'y']]] }),
     resetFixture: () => reset,
     desktopDir: 'apps/d',
     cores: {

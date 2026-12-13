@@ -43,7 +43,7 @@ export class ProfileKey {
    * @param {{ root: string, targets: Record<string, { manifest: string, features: string }>,
    *   graphs: { load(device: string, binary: { manifest: string, features: string }): { packages: string[], locked: string } },
    *   digests: import('./tree-digest.mjs').TreeDigest, toolchain: import('./toolchain.mjs').Toolchain,
-   *   workloads: { dt2: [string, string[]][] }, resetFixture: () => boolean, desktopDir: string, cores: import('./generated-cores.mjs').GeneratedCores }} options
+   *   workloads: () => { dt2: [string, string[]][] }, resetFixture: () => boolean, desktopDir: string, cores: import('./generated-cores.mjs').GeneratedCores }} options
    *   `targets`: the binary of each training target; `resetFixture`: whether a DN2 reset-state fixture is trained with `both`; `desktopDir`: the desktop crate
    */
   constructor({ root, targets, graphs, digests, toolchain, workloads, resetFixture, desktopDir, cores }) {
@@ -90,7 +90,7 @@ export class ProfileKey {
       workload: WORKLOAD,
       flags_template: FLAGS_TEMPLATE,
     };
-    if (device === 'dt2') components.workload = dt2WorkloadName(this.#workloads.dt2);
+    if (device === 'dt2') components.workload = dt2WorkloadName(this.#workloads().dt2);
     if (device === BOTH) {
       const second = this.#digests.treeIfPresent(gen2, gen2);
       files += second.count;

@@ -432,6 +432,20 @@ def git_rev(ref: str) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def trained_origin() -> dict[str, object]:
+    """``trained_commit`` (HEAD) and ``on_main`` (HEAD is an ancestor of origin/main) of a
+    training, written into its record: the stale-key fallback takes records from main only."""
+    head = git_rev("HEAD")
+    if head is None:
+        return {}
+    done = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", head, "origin/main"],
+        cwd=ROOT,
+        capture_output=True,
+    )
+    return {"trained_commit": head, "on_main": done.returncode == 0}
+
+
 def save_manifest(
     device: str, manifest: dict[str, object], set_current: bool = False
 ) -> None:
@@ -444,7 +458,7 @@ def save_manifest(
     """
     state = store_dir(device)
     key = str(manifest["key"])
-    manifest = {"trained_at": time.time(), **manifest}
+    manifest = {"trained_at": time.time(), **trained_origin(), **manifest}
     write_json_atomic(by_key_dir(device) / f"{key}.json", manifest)
     if set_current or not in_linked_worktree():
         write_json_atomic(state / "manifest.json", manifest)

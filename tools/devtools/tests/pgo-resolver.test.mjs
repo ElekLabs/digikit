@@ -61,10 +61,15 @@ const assertNotCalled = () => {
 
 describe('ProfileResolver.check', () => {
   const record = (components, extra = {}) => ({ components, profdata: { path: '/s/p.profdata' }, ...extra });
-  const make = ({ newest, exact, components, installed = true, files = ['/s/p.profdata'] }) =>
+  const make = ({ newest, exact, components, installed = true, files = ['/s/p.profdata'], records = true, compute }) =>
     new ProfileResolver({
-      store: { findNewest: () => newest, findByKey: () => exact, profilePath: (_d, r) => r.profdata.path },
-      keys: { compute: () => ({ components, key: 'k' }), desktopDigest: () => 'desk', has: () => true },
+      store: {
+        hasRecords: () => records,
+        findNewest: () => newest,
+        findByKey: () => exact,
+        profilePath: (_d, r) => r.profdata.path,
+      },
+      keys: { compute: compute ?? (() => ({ components, key: 'k' })), desktopDigest: () => 'desk', has: () => true },
       cores: {},
       toolchain: { installed: () => installed, name: 'T' },
       files: { isFile: (p) => files.includes(p) },
@@ -94,6 +99,16 @@ describe('ProfileResolver.check', () => {
   it('uses a record of this key trained on a branch, though the main-only fallback has no record', () => {
     const r = make({ newest: undefined, exact: record({ a: '2' }, { on_main: false }), components: { a: '2' } });
     expect(r.check('dn2').status).toBe('ok');
+  });
+
+  it('is missing at once, without computing the key, when the store has no record at all', () => {
+    const r = make({
+      records: false,
+      compute: () => {
+        throw new Error('cargo was run');
+      },
+    });
+    expect(r.check('dn2')).toMatchObject({ status: 'missing' });
   });
 
   it('is stale, not missing, when the toolchain is not installed', () => {
