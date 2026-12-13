@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Session } from '../src/index.ts';
 import { DaemonOwner, daemonPolicy } from '../src/rig/daemon-owner.ts';
 import { KEPT_TEST_ENV } from '../src/dev/kept-test.ts';
 
@@ -9,11 +10,14 @@ describe('daemon policy', () => {
     expect(daemonPolicy({ [KEPT_TEST_ENV]: '1' })).toBe('kept');
   });
 
-  it('gives a fresh owner its own claim, never the kept daemon directory', () => {
-    const claim = { dir: '/x', snapshotDir: '/x/s', release() {} };
-    const owner = new DaemonOwner('fresh');
-    expect(owner.kept).toBe(false);
-    expect(owner.claim({ device: 'dn2' }, () => claim)).toBe(claim);
-    expect(owner.claim({ device: 'dn2' }, undefined)).toBeUndefined();
+  it('lets a kept daemon go by detach and an owned one by close', async () => {
+    const calls: string[] = [];
+    const session = {
+      detach: async () => void calls.push('detach'),
+      close: async () => void calls.push('close'),
+    } as unknown as Session;
+    await new DaemonOwner('kept').release(session);
+    await new DaemonOwner('fresh').release(session);
+    expect(calls).toEqual(['detach', 'close']);
   });
 });
