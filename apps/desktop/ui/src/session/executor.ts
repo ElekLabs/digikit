@@ -50,13 +50,13 @@ export interface RunHooks {
   /** The queue's last word before the first step: a command that interrupts a boot stops it here, once its questions are answered. */
   gate?(plan: Plan): Promise<void>;
   progress(patch: Partial<RunFacts>): void;
-  /** The run is admitted beside another run (a Save beside a boot): it plans on the queue's facts, the other run being in them. */
-  beside?: boolean;
+  /** The run is admitted beside another run (a Save beside a boot): it plans on the queue's facts, the other runs being in them (not itself). */
+  beside?: { others(): RunFacts[] };
 }
 
 export interface ExecutorDeps {
-  /** The planner on fresh facts, as the run sees them (the queue's own state left out for a run of its own; `beside`: left in). */
-  plan(command: Command, answers: Answers, beside: boolean): Outcome;
+  /** The planner on fresh facts, as the run sees them (the queue's own state left out for a run of its own; `beside`: the other side runs left in). */
+  plan(command: Command, answers: Answers, beside: RunHooks['beside']): Outcome;
   /** Ask the question or make the read. Changes nothing. */
   ask(inquiry: Inquiry, signal: AbortSignal): Promise<Partial<Answers>>;
   perform(step: Step, context: StepContext): Promise<StepResult>;
@@ -100,7 +100,7 @@ export function createExecutor(deps: ExecutorDeps) {
   async function proceed(command: Command, hooks: RunHooks): Promise<Result> {
     const answers: Answers = {};
     for (;;) {
-      const outcome = deps.plan(command, answers, !!hooks.beside);
+      const outcome = deps.plan(command, answers, hooks.beside);
       if (outcome.kind === 'refused') return outcome;
       if (outcome.kind === 'plan') return run(outcome, hooks);
       const { job: named } = outcome;

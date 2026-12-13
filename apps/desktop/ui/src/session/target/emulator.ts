@@ -28,18 +28,29 @@ import type { Workspaces } from '../../workspaces';
 import type { StepResult } from '../executor';
 import type { EmulatorFacts, NativeFacts, TargetCapture, TargetRun, WorkspaceTarget } from './target';
 
-/** The planner's facts of the emulator target: the document has an emulator section, the app's target is the emulator, and what the card is doing. */
+/**
+ * The planner's facts of the emulator target: the document has an emulator section, the app's target is the emulator, and what the card is doing.
+ * The lifecycle is the emulator's own, independent of the card: starting while a boot runs (this page's, or one an earlier page left), running
+ * when the firmware reports a loaded emulator (a launcher's included), stopped otherwise.
+ */
 export const emulatorFacts = (
   doc: WorkspaceDocument | undefined,
   appTarget: Target,
-  state: { active: boolean; booting: boolean; mounted: boolean; native: NativeFacts; staleModules: StaleModules },
+  state: {
+    active: boolean;
+    booting: boolean;
+    mounted: boolean;
+    loaded: boolean;
+    native: NativeFacts;
+    staleModules: StaleModules;
+  },
 ): EmulatorFacts => {
-  const { mounted, ...rest } = state;
+  const { mounted, loaded, ...rest } = state;
   return {
     declared: !!doc?.emulator,
     selected: targetKindOf(appTarget) === 'emulator',
-    // a card that is mounted but not yet booted is starting too: `active` counts it
-    lifecycle: state.booting || (state.active && !mounted) ? 'starting' : mounted ? 'running' : 'stopped',
+    // a card that is mounted for a start and not yet booted is starting too: `active` counts it, and `mounted` is only a card that has booted
+    lifecycle: state.booting || state.native.booting || (state.active && !mounted) ? 'starting' : loaded ? 'running' : 'stopped',
     ...rest,
   };
 };
@@ -75,6 +86,8 @@ export interface EmulatorTargetDeps {
     /** What a boot does after it, for one an earlier page left (`takeover.ts`). */
     takeOver(spec: LoadSpec, why: string, run: { job: JobHandle; signal: AbortSignal }): Promise<LoadResult>;
     reloadModules(follow?: () => Promise<void>): Promise<void>;
+    /** The emulator is loaded: it runs a firmware, whoever loaded it. */
+    emulatorLoaded(): boolean;
     /** Stop the emulator inside the caller's job. */
     stop(): Promise<void>;
     /** Stop the emulator as a job of its own, when it runs one. */
@@ -277,6 +290,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
         active: !!mount() || !!starting(),
         booting: booting(),
         mounted: !!mount(),
+        loaded: firmware.emulatorLoaded(),
         native: takeover.facts(),
         staleModules: stale.current(),
       }),
@@ -383,7 +397,8 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       // a card that was mounted for a start that never began (the run was stopped between the two steps) is let go too
       await releasePending();
       const card = mount();
-      if (card) {
+      // a card's emulator, and one the launcher loaded (it has no card): either runs until it is stopped here
+      if (card || running()) {
         try {
           await cleanStop.markCleanStop();
           await firmware.closeWorkspace();
@@ -393,7 +408,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
           setRunning(undefined);
           baseline = undefined;
         }
-        await host.release(card);
+        if (card) await host.release(card);
       }
       stale.clear();
       options.clearCapture();

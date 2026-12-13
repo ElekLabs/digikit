@@ -12,14 +12,14 @@ export interface Ctx<K extends CommandKind> {
 }
 
 /**
- * How the queue treats the command: `user` (refused while another runs or any hold holds: it uses the document and the emulator), `emulator` (like `user`, but only a hold of
- * the emulator refuses it: a Reload, Cold Boot or Rebuild acts on the emulator alone; a hold's scope is `Hold.blocks`), `edit` (a pure edit: runs beside a run, but not one that has yet to commit its leave),
- * `leave` (replaces the workspace: like `user` but a hold of the emulator does not refuse it, it pre-empts a boot and stops an emulator job), `save` (writes the document: like `leave`, and it runs beside a boot),
- * `release` (lets go of the card: stops the emulator, and is admitted as a leave is, but replaces nothing), `interrupt` (may stop a boot), `quit` (like
- * `interrupt`, and no job holds it back), `autosave` (dropped when anything runs), `event` (a file or emulator event: kept as the latest), and the commands of
- * one target, which no job of another target holds back: `view` (changes only what is shown: runs at once, whatever runs), `target` (selects the app's target
- * and writes the document's target: also waits for a leave that has not committed, and for a selection in progress), `device` (a device's own event: kept as
- * the latest only behind a leave that has not committed and an event of its own kind).
+ * The admission class of a command: what it needs (`planner/admission.ts` has each class's claims on the resources of `resources.ts`) and what it
+ * does when something holds that. `user`: the card, the library and the emulator, refused while they are held. `emulator`: the emulator and its card.
+ * `save`: the card, the library and the selection, and it runs beside a boot. `edit`: reads the document alone, so only a leave that has not
+ * committed holds it back. `leave`: replaces the workspace, so it takes everything: it stops a boot and waits for the rest. `release`: lets go of the
+ * card (Stop Emulator), admitted as a leave is. `interrupt`: like `leave`, and takes the slot behind a run that cannot stop. `quit`: like `interrupt`,
+ * and no other owner's job holds it. `autosave`: dropped when anything it needs is held. `checkpoint` and `event`: kept as the latest until what
+ * they need is free. `target`: selects the app's target and writes the document's target field; it runs after the runs that hold the selection, in
+ * the order of arrival. `device`: a device's own event, kept as the latest behind the device connection and a leave.
  */
 export type Admission =
   | 'user'
@@ -31,8 +31,8 @@ export type Admission =
   | 'interrupt'
   | 'quit'
   | 'autosave'
+  | 'checkpoint'
   | 'event'
-  | 'view'
   | 'target'
   | 'device';
 
@@ -40,8 +40,8 @@ export type Admission =
 export type Body = Outcome;
 
 export interface Rule<K extends CommandKind> {
-  /** The class of the command, or the class it has in this state (a pick of the target already selected changes nothing and never waits). */
-  admission: Admission | ((ctx: Ctx<K>) => Admission);
+  /** The class of the command. */
+  admission: Admission;
   /** Whether the command applies to this workspace at all (else `hidden`). Decided before the queue and before any question. */
   applies(ctx: Ctx<K>): boolean;
   plan(ctx: Ctx<K>): Body;

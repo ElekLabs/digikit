@@ -24,10 +24,11 @@ const unchanged = ({ command, facts, doc }: Ctx<'selectTarget'>) =>
   sameTarget(command.target, facts.appTarget) && !(isEmpty(doc.doc) && command.target.kind === 'midi');
 
 export const targetRules = {
-  // a target pick is a view change: it waits for no job of any target. The emulator that boots goes on in the background, and a switch never stops it.
-  // It waits only for what writes the same things: a leave that has not committed (the workspace it writes goes away) and a pick in progress.
+  // a target pick holds the selection and nothing else: an emulator boot, a library job and a save of another owner are no concern of it, and a switch
+  // never stops a boot. A pick that finds the selection held (another pick, a leave that has not committed, Stop Emulator) runs after it, and the
+  // target already selected is read when it runs, not when it arrives.
   selectTarget: {
-    admission: (ctx) => (unchanged(ctx) ? 'view' : 'target'),
+    admission: 'target',
     applies: () => true,
     plan(ctx) {
       const { command, doc, answers } = ctx;

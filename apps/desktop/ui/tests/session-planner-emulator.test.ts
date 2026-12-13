@@ -12,6 +12,7 @@ import {
   situations as s,
   stepsOf,
 } from './fixtures/session-facts';
+import { EMULATOR_JOB, LIBRARY_JOB } from '../src/session/resources';
 
 const hidden = { kind: 'refused', why: 'hidden' };
 const cancelled = { kind: 'refused', why: 'cancelled' };
@@ -304,11 +305,11 @@ describe('Update Card Modules', () => {
 
   test('waits while the card boots or another emulator job holds it', () => {
     expect(explain(facts({ ...s.booting(), stale }), update).enabled).toBe(false);
-    const held = running({ holds: [{ label: 'Reloading emulator', cancellable: true, blocks: 'emulator' }] });
+    const held = running({ holds: [{ label: 'Reloading emulator', cancellable: true, claims: EMULATOR_JOB }] });
     expect(explain(held, update)).toMatchObject({ enabled: false, holder: 'Reloading emulator' });
     // a library job leaves the emulator alone
     expect(
-      explain(running({ holds: [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }] }), update).enabled,
+      explain(running({ holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }] }), update).enabled,
     ).toBe(true);
   });
 

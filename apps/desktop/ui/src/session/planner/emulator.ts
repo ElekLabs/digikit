@@ -7,7 +7,7 @@ import { ask, cancelled, makePlan, wait, type Outcome, type Step } from '../plan
 import { fileName, rebootStep, startSteps } from './boot';
 import { persistStep } from './persist-step';
 import { replaceWithFirmware } from './create';
-import { stopSteps, type LeaveRead } from './leave';
+import type { LeaveRead } from './leave';
 import type { RulesOf } from './rule';
 import { hasEmulator, onEmulator, shown, type Where } from './targets';
 
@@ -114,7 +114,9 @@ export const emulatorRules = {
     applies: hasEmulator,
     plan(ctx) {
       const { facts, answers } = ctx;
-      if (!facts.targets.emulator.active) return wait(NOT_RUNNING);
+      // the emulator's own state, not the card's: a loaded emulator with no card (the launcher's) and a card whose boot failed can both be stopped
+      const { active, lifecycle } = facts.targets.emulator;
+      if (!active && lifecycle === 'stopped') return wait(NOT_RUNNING);
       if (mounted(ctx)) {
         if (answers.cardChange === undefined) return ask({ ask: 'cardChange' });
         if (answers.cardChange !== null) {
@@ -122,7 +124,7 @@ export const emulatorRules = {
           if (!answers.confirm) return cancelled();
         }
       }
-      return makePlan('Stopping emulator', stopSteps(facts, 'Stopping emulator…'));
+      return makePlan('Stopping emulator', [{ kind: 'stop', text: 'Stopping emulator…' }]);
     },
   },
   revert: {

@@ -93,7 +93,7 @@ export const saveRules = {
   // never the user's work: where the saved folder has all of the document and the card but the running state it goes there (a plain open
   // resumes from it), else to where the autosave writes
   checkpoint: {
-    admission: 'event',
+    admission: 'checkpoint',
     applies: ({ facts }) => facts.targets.emulator.declared,
     plan({ facts, doc, answers }) {
       // no capture while the card boots or reloads (the same rule as every write), and none of a state the emulator cannot give

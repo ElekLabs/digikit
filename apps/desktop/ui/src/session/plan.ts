@@ -111,9 +111,10 @@ export type Step = { text?: string } &
 
 /**
  * How the queue takes a plan: `run` now; `beside` what runs, with no run of its own (a pure edit, or a Save while a boot runs); `interrupt` the boot that runs, then run;
- * `queue` it behind what runs (one slot); `latest` keep it only as the newest of its kind and run it when idle.
+ * `queue` it behind what runs (one slot); `after` run it once the runs that hold what it needs end, in the order it arrived; `latest` keep
+ * it only as the newest of its kind and run it when what it needs is free.
  */
-export type Admit = 'run' | 'beside' | 'interrupt' | 'queue' | 'latest';
+export type Admit = 'run' | 'beside' | 'interrupt' | 'queue' | 'after' | 'latest';
 
 export interface Plan {
   kind: 'plan';

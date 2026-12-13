@@ -14,13 +14,14 @@ import {
   stepsOf,
   workspace,
 } from './fixtures/session-facts';
+import { EMULATOR_JOB } from '../src/session/resources';
 
 const hidden = { kind: 'refused', why: 'hidden' };
 const cancelled = { kind: 'refused', why: 'cancelled' };
 const inquiry = (ask: string, rest: object = {}) => ({ kind: 'inquiry', ask, ...rest });
 
 describe('a write while the card boots keeps the card as it was', () => {
-  const loading = [{ label: 'Loading Fw.syx', cancellable: true, blocks: 'emulator' as const }];
+  const loading = [{ label: 'Loading Fw.syx', cancellable: true, claims: EMULATOR_JOB }];
   const mounted = {
     card: 'mounted' as const,
     firmware: { source: true, started: true, watching: true },
