@@ -46,7 +46,7 @@
         { "dependentTasksOutputFiles": "dist/patchkit/patchkit" }, { "externalDependencies": [] }
       ],
       "dependsOn": ["patchkit:cli", "build-objects", "core/digikit-menu:build-objects"],
-      "outputs": ["{workspaceRoot}/dist/syspkg/runtime"],
+      "outputs": ["{workspaceRoot}/dist/syspkg/runtime/system.dksp"],
       "options": {
         "command": "dist/patchkit/patchkit --root . syspkg build runtime/core/build/package.dko.json --part runtime/apps/digikit-menu/build/digikit-menu.dko.json --out dist/syspkg/runtime/system.dksp",
         "cwd": "."

@@ -6,7 +6,7 @@
 // device-test-keys.mjs, and the shape of device, conformance and test-only targets in device-tests.mjs.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob } from 'node:path';
-import { read, records, packDevices, isUploadable, isFixture, subjectsOf } from './module-manifests.mjs';
+import { read, records, packDevices, isUploadable, isFixture, modulesUnderTestOf } from './module-manifests.mjs';
 import {
   buildObjectsTarget,
   packTarget,
@@ -20,8 +20,8 @@ import {
   deviceTargets,
   checkRecordsCover,
   checkRecordPatchSets,
-  checkSubjectCoverage,
-  conformanceHalf,
+  checkModuleUnderTestCoverage,
+  conformanceDeviceRun,
   conformanceTarget,
   testOnlyNodes,
 } from './device-tests.mjs';
@@ -36,7 +36,7 @@ import {
   fxWriteConformance,
   moduleRigConformance,
   DSP_CONFORMANCE,
-  DSP_CONFORMANCE_ALL,
+  DSP_CONFORMANCE_ALL_MODULES,
   RIG_KIT_ROOT,
   rigTarget,
 } from './rig-tests.mjs';
@@ -105,7 +105,7 @@ export const createNodesV2 = [
     for (const profile of globSync('devices/*.toml', { cwd: ctx.workspaceRoot }).sort()) {
       const doc = read(ctx.workspaceRoot, profile);
       const sets = doc.patch_sets ?? {};
-      // every set: tools/nx/device-bytes.mjs hashes each one, so their objects are built first
+      // every set: the device tests hold the objects of each one (as outputs of `build-objects`), so they are built first
       for (const ids of Object.values(sets)) for (const id of ids) includeImageModule(id, doc.device?.short ?? profile);
     }
     // Only the modules the gate packs get a pack target: patched-in core modules and static fixtures
@@ -145,7 +145,7 @@ export const createNodesV2 = [
       if (!isFixture(m) && m.category !== 'core') project.tags.push('release-module');
       // the services release group (nx.json); each carries a surface.toml baseline (tools/nx/service-versions.mjs)
       if (!isFixture(m) && m.role === 'service') project.tags.push('release-service');
-      // every core module with a built object: the objects tools/nx/device-bytes.mjs hashes (tracked-objects.mjs, category core)
+      // every core module with a built object: the objects the device tests hold as outputs of `build-objects` (tracked-objects.mjs, category core)
       if (coreBuilds.has(m.id)) project.tags.push('core-objects');
       if (coreBuilds.has(m.id) && imageModules.has(m.id)) project.tags.push('acceptance-image');
       const tests = globSync('tests/**/*.test.ts', { cwd: join(ctx.workspaceRoot, root) }).filter(
@@ -240,7 +240,7 @@ export const createNodesV2 = [
         };
       checkRecordsCover(root, recs, deviceTests);
       checkRecordPatchSets(root, recs);
-      checkSubjectCoverage(root, recs, subjectsOf(join(ctx.workspaceRoot, root)), byId, m.id);
+      checkModuleUnderTestCoverage(root, recs, modulesUnderTestOf(join(ctx.workspaceRoot, root)), byId, m.id);
       if (shipped && deviceTests.length)
         Object.assign(
           targets,
@@ -265,14 +265,14 @@ export const createNodesV2 = [
       if (rigTests.length) targets['test-dsp'] = rigTarget(root, rig?.soundInputs, m.id);
       if (rig) targets[DSP_CONFORMANCE] = rig.target;
       if (uploadable) {
-        targets['test-conformance-all'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
+        targets['test-conformance-all-modules'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
         targets['test-conformance'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, false, {
           patchSet: conformancePatchSet(doc, f),
           services: serviceLeaves(byId),
           serviceIds: serviceIds(byId),
           shippedServices: [...serviceIds(byId)].filter((id) => !isFixture(byId.get(id).manifest)),
         });
-        targets[`test-conformance--${primaryDevice(ctx.workspaceRoot)}`] = conformanceHalf(
+        targets[`test-conformance--${primaryDevice(ctx.workspaceRoot)}`] = conformanceDeviceRun(
           root,
           targets['test-conformance'],
           primaryDevice(ctx.workspaceRoot),
@@ -289,7 +289,7 @@ export const createNodesV2 = [
           projects: {
             [RIG_KIT_ROOT]: {
               targets: {
-                [DSP_CONFORMANCE_ALL]: allRigConformance(),
+                [DSP_CONFORMANCE_ALL_MODULES]: allRigConformance(),
                 [DSP_CONFORMANCE]: fxWriteConformance(),
                 [DSP_FINGERPRINT]: dspFingerprint(),
               },

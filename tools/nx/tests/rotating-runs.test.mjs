@@ -1,6 +1,6 @@
 // device-literals: allow
 import { describe, expect, it } from 'vitest';
-import { coverage, ringOf, windowOf } from '../rolling-slice.mjs';
+import { coverage, ringOf, windowOf } from '../rotating-runs.mjs';
 
 const projects = [
   {
@@ -8,12 +8,12 @@ const projects = [
     targets: ['test-device--a--dn2', 'test-device--a--dt2', 'test-device--b--st', 'build', 'test-device-full--c--dn2'],
   },
   { name: 'q', targets: ['test-device--dn2'] },
-  { name: 'smoke', targets: ['test-device--s--dn2'] },
+  { name: 'basicCheck', targets: ['test-device--s--dn2'] },
 ];
 
 describe('ringOf', () => {
-  it('lists the device halves of the graph by id, not by file path, leaving the excluded project out', () => {
-    const ring = ringOf(projects, ['smoke']);
+  it('lists the device runs of the graph by id, not by file path, leaving the excluded project out', () => {
+    const ring = ringOf(projects, ['basicCheck']);
     expect([...ring].sort()).toEqual([
       'p:test-device--a--dn2',
       'p:test-device--a--dt2',
@@ -38,7 +38,7 @@ describe('windowOf', () => {
 });
 
 describe('coverage', () => {
-  it('counts the halves of the last gates and names those not covered', () => {
+  it('counts the device runs of the last gates and names those not covered', () => {
     const ring = ['h0', 'h1', 'h2', 'h3', 'h4'];
     const c = coverage(ring, 3, 2, 2);
     expect(c.covered).toBe(4);

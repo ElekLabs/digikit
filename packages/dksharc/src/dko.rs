@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 pub const FORMAT: u32 = 1;
 
@@ -16,7 +17,6 @@ pub struct Dko {
     pub format: u32,
     /// `cf` or `sharc`
     pub arch: String,
-    pub source_sha256: String,
     #[serde(default)]
     pub toolchain: BTreeMap<String, String>,
     pub sections: Vec<DkoSection>,
@@ -53,6 +53,35 @@ pub struct DkoReloc {
     pub rtype: String,
     pub symbol: String,
     pub addend: i64,
+}
+
+/// What a build records about an object that is not its content: the hash of the sources it was built from and the compiler flags. It sits in a
+/// sidecar file next to the object (`x.dko.prov.json` for `x.dko.json`), never in the object, so the object's bytes change only when its content
+/// does and no key, hash or diff of an object needs to leave fields out. The sidecar is no input of any test key.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Provenance {
+    pub source_sha256: String,
+    /// The C compiler flags of a ColdFire C or assembly object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cflags: Option<String>,
+}
+
+/// The suffix of an object file and of its provenance sidecar.
+pub const OBJECT_SUFFIX: &str = ".dko.json";
+pub const PROVENANCE_SUFFIX: &str = ".dko.prov.json";
+
+/// The sidecar of the object `object` (`x.dko.json` -> `x.dko.prov.json`); a path that is not an object file has none.
+pub fn provenance_path(object: &Path) -> Option<PathBuf> {
+    let name = object.file_name()?.to_str()?.strip_suffix(OBJECT_SUFFIX)?;
+    Some(object.with_file_name(format!("{name}{PROVENANCE_SUFFIX}")))
+}
+
+impl Provenance {
+    /// The sidecar of the object file `object`; None when there is none or it does not parse.
+    pub fn read(object: &Path) -> Option<Provenance> {
+        let text = std::fs::read_to_string(provenance_path(object)?).ok()?;
+        serde_json::from_str(&text).ok()
+    }
 }
 
 /// The key of `Dko::toolchain` that records the ISA check (`patchkit build` writes it after `build::cf::check_isa` passed): the digest of the

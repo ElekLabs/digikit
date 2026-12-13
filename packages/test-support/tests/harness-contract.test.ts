@@ -1,7 +1,7 @@
 // The host contract of the device harness: every verb a device test calls on the session, driven against a fake daemon that speaks the control
 // protocol (`FakeDaemon`), with no emulator and no firmware. It is what a harness edit runs instead of every device test that imports the
 // harness (docs/TESTING.md "Harness edits"); the emulator launch, the rig, card building and write safety need a daemon and stay with the
-// four-half smoke. Each case asserts what the verb sends the daemon and what the caller sees, and one failure of the verb.
+// four-device-run basic device check. Each case asserts what the verb sends the daemon and what the caller sees, and one failure of the verb.
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

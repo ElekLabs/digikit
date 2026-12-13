@@ -1,9 +1,9 @@
-// The test:changed plan on a synthetic graph: the gate's pairs become one command, the other-device halves a second, and the rig
+// The test:changed plan on a synthetic graph: the gate's pairs become one command, the other-device runs a second, and the rig
 // preflight line counts both and lists a problem.
 import { describe, expect, it } from 'vitest';
 import { commitReport, devicePlan, gateReport, planLines } from '../changed-tests.mjs';
 
-const half = (device, declared = '') => ({
+const deviceRun = (device, declared = '') => ({
   executor: 'nx:run-commands',
   dependsOn: ['patchkit:cli'],
   options: {
@@ -14,29 +14,29 @@ const half = (device, declared = '') => ({
 const projects = (declared) => [
   {
     name: 'p',
-    config: { 'test-device--a--dn2': half('dn2', declared), 'test-device--a--dt2': half('dt2') },
+    config: { 'test-device--a--dn2': deviceRun('dn2', declared), 'test-device--a--dt2': deviceRun('dt2') },
     targets: ['test-device--a--dn2', 'test-device--a--dt2'],
   },
   { name: 'patchkit', config: { cli: { outputs: ['{workspaceRoot}/dist/patchkit/patchkit'] } }, targets: ['cli'] },
 ];
-const facts = { cells: new Set(['dn2', 'dt2']), exists: () => false, subjects: new Map() };
+const facts = { cells: new Set(['dn2', 'dt2']), exists: () => false, modulesUnderTest: new Map() };
 const pair = (target) => ({ project: 'p', target });
 
-const smoke = { project: 'gate-device-smoke', target: 'device' };
+const basicCheck = { project: 'gate-device-check-basic', target: 'device' };
 
 describe('test:changed device plan', () => {
   const x = pair('test-device--a--dn2');
   const y = pair('test-device--a--dt2');
 
-  it('prints the primary halves as the command now and the rest as merge information', () => {
-    const plan = devicePlan({ pairs: [x, y, smoke], primary: 'dn2', projects: projects(), facts });
+  it('prints the primary device runs as the command now and the rest as merge information', () => {
+    const plan = devicePlan({ pairs: [x, y, basicCheck], primary: 'dn2', projects: projects(), facts });
     expect(plan.now).toBe('pnpm nx:pilot run-many -t test-device--a--dn2 -p p');
-    expect(plan.merge).toEqual({ halves: ['p:test-device--a--dt2'], smoke: true });
+    expect(plan.merge).toEqual({ deviceRuns: ['p:test-device--a--dt2'], basicCheck: true });
     const lines = planLines(plan);
-    expect(lines[0]).toBe('test:changed: rig preflight: 2 halves, 0 problems');
+    expect(lines[0]).toBe('test:changed: rig preflight: 2 device runs, 0 problems');
     expect(lines[2]).toBe('  pnpm nx:pilot run-many -t test-device--a--dn2 -p p');
     expect(lines[3]).toBe(
-      'test:changed: at merge, the gate also runs: 1 other-device halves (p:test-device--a--dt2) and the smoke set',
+      'test:changed: at merge, the gate also runs: 1 other-device runs (p:test-device--a--dt2) and the basic device check',
     );
   });
 
@@ -47,7 +47,7 @@ describe('test:changed device plan', () => {
 
   it('lists a preflight problem and says when nothing is selected', () => {
     const bad = devicePlan({ pairs: [x], primary: 'dn2', projects: projects('pack:missing'), facts });
-    expect(planLines(bad)[0]).toBe('test:changed: rig preflight: 1 halves, 1 problems');
+    expect(planLines(bad)[0]).toBe('test:changed: rig preflight: 1 device runs, 1 problems');
     expect(planLines(bad)[1]).toMatch(/declared pack missing for dn2/);
     const none = devicePlan({ pairs: [], primary: 'dn2', projects: projects(), facts });
     expect(planLines(none)).toContain('test:changed: no primary-device test selected');
@@ -76,7 +76,7 @@ describe('commitReport', () => {
   it('checks nothing without commits ahead', () => {
     expect(commitReport(0, 1, '')).toEqual([]);
   });
-  it('names the rejected subjects on one line', () => {
+  it('names the rejected modules under test on one line', () => {
     const output = '⧗   input: style(tools): tidy\n✖   type must be one of [feat, fix]\n⧗   input: fix(tools): ok x';
     expect(commitReport(2, 1, output)).toEqual([
       'test:changed: commit messages FAILED commitlint: style(tools): tidy | fix(tools): ok x',

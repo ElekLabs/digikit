@@ -1,16 +1,16 @@
-// The rule that picked each half (selection-record.mjs, the `why` of the selection code) and the minutes by rule (gate-history/selection.mjs),
+// The rule that picked each device run (selection-record.mjs, the `why` of the selection code) and the minutes by rule (gate-history/selection.mjs),
 // over fixture data: no real out/ dirs.
 import { describe, expect, it } from 'vitest';
 import { ownershipSelection } from '../device-owners.mjs';
 import { narrowToPrimary } from '../primary-device.mjs';
-import { halvesOf, ruleOf } from '../selection-record.mjs';
-import { mergeTests, ranHalves, skippedHalves } from '../test-subset.mjs';
+import { deviceRunsOf, ruleOf } from '../selection-record.mjs';
+import { mergeTests, ranDeviceRuns, skippedDeviceRuns } from '../test-subset.mjs';
 import { headline, minutesByRule, stampMs } from '../gate-history/selection.mjs';
 
-const proj = (name, root, files, subjects = []) => ({
+const proj = (name, root, files, modulesUnderTest = []) => ({
   name,
   root,
-  subjects,
+  modulesUnderTest,
   targets: files.flatMap((f) => ['dt2', 'dn2'].map((d) => `test-device--${f}--${d}`)),
   metadata: { runtimeAcceptance: [{ files: files.map((f) => `tests/${f}.device.test.ts`) }] },
 });
@@ -22,7 +22,7 @@ describe('the rule of a selected test', () => {
     const got = ownershipSelection(projects, { changed: ['core/input/src/x.rs'] });
     const a = got.tests.find((t) => t.project === 'core/input');
     expect(a.why).toEqual([{ rule: 'owner', file: 'core/input/src/x.rs', detail: 'core/input' }]);
-    // core/ui names core/input as its subject: the same file selects it by the owner rule too
+    // core/ui names core/input as its module under test: the same file selects it by the owner rule too
     expect(got.tests.find((t) => t.project === 'core/ui').why[0].rule).toBe('owner');
   });
 
@@ -46,58 +46,58 @@ describe('the rule of a selected test', () => {
   });
 
   it('puts the strongest rule first', () => {
-    expect(ruleOf([{ rule: 'smoke' }, { rule: 'owner' }, { rule: 'rotation' }])).toBe('owner');
+    expect(ruleOf([{ rule: 'basic-check' }, { rule: 'owner' }, { rule: 'rotation' }])).toBe('owner');
   });
 });
 
-describe('the halves a selection runs and skips', () => {
+describe('the device runs a selection runs and skips', () => {
   const test = { project: 'p', file: 'a', targets: ['test-device--a--dn2'], why: [{ rule: 'area', file: 'x' }] };
   const full = { ...test, targets: ['test-device--a--dn2', 'test-device--a--dt2'] };
-  const picked = (extra = {}) => ({ smoke: [], fixed: [], conformance: [], deviceHalves: [], ...extra });
-  const smoke = ['s:test-device--s--dn2'];
-  const ran = (pairs) => ranHalves(pairs, smoke);
-  const base = { smokeHalves: smoke, mapped: [], deviceFiles: [], skipped: [] };
+  const picked = (extra = {}) => ({ basicCheck: [], fixed: [], conformance: [], deviceRuns: [], ...extra });
+  const basicCheck = ['s:test-device--s--dn2'];
+  const ran = (pairs) => ranDeviceRuns(pairs, basicCheck);
+  const base = { basicDeviceRuns: basicCheck, mapped: [], deviceFiles: [], skipped: [] };
 
-  it('gives each skipped half the reason of its owner: narrowed to the primary device, or only affected', () => {
+  it('gives each skipped device run the reason of its owner: narrowed to the primary device, or only affected', () => {
     const [narrowed] = narrowToPrimary([full], { primary: 'dn2' });
     const affected = new Set(['p:test-device--a--dt2', 'q:test-device--z--dn2']);
     const chosen = [{ project: 'p', target: 'test-device--a--dn2' }];
-    expect(skippedHalves(affected, chosen, smoke, { tests: [narrowed], primary: 'dn2' })).toEqual([
-      { id: 'p:test-device--a--dt2', why: 'primary device dn2: other-device half of a selected file' },
+    expect(skippedDeviceRuns(affected, chosen, basicCheck, { tests: [narrowed], primary: 'dn2' })).toEqual([
+      { id: 'p:test-device--a--dt2', why: 'primary device dn2: other-device run of a selected file' },
       { id: 'q:test-device--z--dn2', why: 'affected by Nx, no changed file selects it' },
     ]);
   });
 
-  it('attributes a rotated half to rotation', () => {
+  it('attributes a rotated device run to rotation', () => {
     const pairs = full.targets.map((target) => ({ project: 'p', target }));
-    const got = halvesOf({
+    const got = deviceRunsOf({
       ...base,
       tests: [{ ...full, rotated: ['test-device--a--dt2'] }],
       picked: picked(),
       ran: ran(pairs),
       rotation: { n: 4, slice: 1 },
     });
-    expect(got.halves.map((h) => [h.id, h.rule])).toEqual([
+    expect(got.deviceRuns.map((h) => [h.id, h.rule])).toEqual([
       ['p:test-device--a--dn2', 'area'],
       ['p:test-device--a--dt2', 'rotation'],
     ]);
   });
 
-  it('adds the smoke halves with the hub that asked for them and drops halves cut by --limit', () => {
-    const smokeWhy = [{ rule: 'smoke', file: 'hub.ts', detail: 'hub' }];
-    const got = halvesOf({
+  it('adds the basic device check device runs with the hub that asked for them and drops device runs cut by --limit', () => {
+    const basicWhy = [{ rule: 'basic-check', file: 'hub.ts', detail: 'hub' }];
+    const got = deviceRunsOf({
       ...base,
       tests: [test],
-      picked: picked({ smoke: [{}], smokeWhy }),
-      ran: ran([{ project: 'gate-device-smoke', target: 'device' }]),
+      picked: picked({ basicCheck: [{}], basicWhy }),
+      ran: ran([{ project: 'gate-device-check-basic', target: 'device' }]),
     });
-    expect(got.halves).toEqual([{ id: 's:test-device--s--dn2', rule: 'smoke', why: smokeWhy }]);
+    expect(got.deviceRuns).toEqual([{ id: 's:test-device--s--dn2', rule: 'basic-check', why: basicWhy }]);
   });
 });
 
 describe('minutes by rule', () => {
   const row = (key, total, wait = 0) => ({ key, id: key, total, wait, run: total - wait });
-  const owned = { scope: 'owned', halves: [{ id: 'p:test-device--a--dn2', rule: 'area' }] };
+  const owned = { scope: 'owned', deviceRuns: [{ id: 'p:test-device--a--dn2', rule: 'area' }] };
 
   it('sums task, wait and run minutes per rule, with older runs unrecorded', () => {
     const out = minutesByRule([
@@ -106,9 +106,9 @@ describe('minutes by rule', () => {
         rows: [row('p:test-device--a--dn2', 600, 120), row('p:test-device--z--dn2', 60), row('p:lint', 999)],
       },
       { record: null, rows: [row('q:test-device--b--dt2', 300, 100)] },
-      { record: { scope: 'all', halves: [] }, rows: [row('q:test-device--c--st', 60)] },
+      { record: { scope: 'all', deviceRuns: [] }, rows: [row('q:test-device--c--st', 60)] },
     ]);
-    expect(out.map((r) => [r.rule, r.halves, r.taskMin, r.waitMin, r.runMin])).toEqual([
+    expect(out.map((r) => [r.rule, r.deviceRuns, r.taskMin, r.waitMin, r.runMin])).toEqual([
       ['area', 1, 10, 2, 8],
       ['unrecorded', 1, 5, 100 / 60, 200 / 60],
       ['unlisted', 1, 1, 0, 1],
@@ -120,7 +120,7 @@ describe('minutes by rule', () => {
 describe('headline numbers', () => {
   const run = (target, ms, code = 0, id = `p:${target}`) => ({ target, ms, code, id });
 
-  it('counts device halves only for the hit rate and failers, all tasks for the share', () => {
+  it('counts device runs only for the hit rate and failers, all tasks for the share', () => {
     const executed = [
       run('test-device--a--dn2', 60000),
       run('test-device--a--dn2', 60000, 1),
@@ -130,7 +130,7 @@ describe('headline numbers', () => {
       run('lint', 60000),
     ];
     const got = headline(executed, [run('test-device--a--dn2', 1), run('lint', 1)]);
-    expect(got).toMatchObject({ hits: 1, executedHalves: 4, hitRate: 0.2 });
+    expect(got).toMatchObject({ hits: 1, executedDeviceRuns: 4, hitRate: 0.2 });
     expect(got.deviceMin).toBeCloseTo(4);
     expect(got.share).toBeCloseTo(4 / (4 + 1 + 5 / 60));
     expect(got.failers).toEqual([{ id: 'p:test-device--a--dn2', n: 2 }]);

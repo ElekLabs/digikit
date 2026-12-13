@@ -257,7 +257,6 @@ mod tests {
         Dko {
             format: FORMAT,
             arch: "cf".into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![DkoSection {
                 name: ".text".into(),

@@ -2889,7 +2889,6 @@
    "size": 640
   }
  ],
- "source_sha256": "69c036cf10bc411759b9dd811de921fd5ee4a96a986809db734cf821bbfff775",
  "symbols": [
   {
    "global": false,
@@ -3722,7 +3721,6 @@
  ],
  "toolchain": {
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
-  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "2082",
   "isa_check": "8bdfaf66074360f081e103fcb72b573105d19e41edd790a0ad96043d3abbc6c3",

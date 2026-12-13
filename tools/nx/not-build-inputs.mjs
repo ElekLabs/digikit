@@ -11,7 +11,8 @@ import { testSourceGlobs } from './test-source.mjs';
 export const TEST_ROOTS = '{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}';
 
 /** Basename patterns of the files no build reads: Markdown and service surface baselines. `*.x` is a suffix, any other name is exact. */
-const NOT_BUILD_NAMES = ['*.md', 'surface.toml'];
+// The provenance sidecar of an object (`x.dko.prov.json`: the hash of its sources and the compiler flags) is no input of a key; the object holds only content.
+const NOT_BUILD_NAMES = ['*.md', 'surface.toml', '*.dko.prov.json'];
 
 /** Markdown and service surface baselines (surface.toml): no build reads them. */
 export const notBuildFiles = (prefix) => NOT_BUILD_NAMES.map((name) => `!${prefix}/**/${name}`);

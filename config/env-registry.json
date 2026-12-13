@@ -163,7 +163,7 @@
   },
   "DIGI_DEVICE": {
    "owner": "ts:tests/regression",
-   "purpose": "dt2 or dn2 runs a device test file for that device only (unset: both); Nx sets it for the --dt2 and --dn2 halves"
+   "purpose": "dt2 or dn2 runs a device test file for that device only (unset: both); Nx sets it for the --dt2 and --dn2 device runs"
   },
   "DIGI_DEVICES_DIR": {
    "owner": "rust:packages/emulator",

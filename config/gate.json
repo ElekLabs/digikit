@@ -2,7 +2,7 @@
   "primaryDevice": "dn2",
   "rotation": 4,
   "fanOutLimit": 25,
-  "fullSlice": 6,
+  "rotatingRuns": 6,
   "harnessFiles": [
     "packages/control-client/src/**",
     "packages/test-support/src/session.ts",

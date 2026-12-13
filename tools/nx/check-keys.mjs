@@ -1,4 +1,4 @@
-// Check (the `device-keys` target of the workspace project, which `lint` depends on): the cache key of every device-test half names the files the
+// Check (the `device-keys` target of the workspace project, which `lint` depends on): the cache key of every device-test device run names the files the
 // test reads, so an edit of one of them cannot leave a cached result in place.
 // On the resolved project graph (`nx graph`), for each `test-device--<file>--<device>` target:
 //  - the test file itself is an input;
@@ -6,15 +6,18 @@
 //    file counts only when it holds device facts, like the imports below);
 //  - each file in the relative-import closure of the test file is an input, except the driver packages that only the full key holds
 //    (`withoutDriver` in tools/nx/device-test-keys.mjs; the files that hold device facts stay).
-// It also checks that the devices a runtimeAcceptance record declares are the ones the test source pins, and that the test-source exclusions of nx.json and of `subjectInputs` are the ones the rule derives.
+// Every `dependentTasksOutputFiles` pattern in the inputs of a device-test target (a device run, the no-op parent, a conformance cell) matches a file output
+// a task of its dependency closure declares (tools/nx/output-patterns.mjs): Nx hashes nothing for a pattern that matches no output, so a mistyped glob leaves the key silently without the bytes.
+// It also checks that the devices a runtimeAcceptance record declares are the ones the test source pins, and that the test-source exclusions of nx.json and of the `moduleUnderTestFiles` input of a module are the ones the rule derives.
 // The closure here is read with a plain regular expression, not with `tools/nx/ts-imports.mjs` that builds the key, so a fault of that
 // reader shows. Run it through its Nx task (`pnpm nx:pilot run workspace:device-keys`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readTaskNodes } from './project-graph.mjs';
-import { subjectInputs, withoutDriver } from './device-test-keys.mjs';
+import { readTaskGraph } from './project-graph.mjs';
+import { outputPatternProblems } from './output-patterns.mjs';
+import { moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
@@ -25,7 +28,7 @@ import { testSourceGlobs } from './test-source.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = '{workspaceRoot}/';
 
-const nodes = readTaskNodes(root);
+const { nodes, dependencies } = readTaskGraph(root);
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 const resolveImport = (from, spec) => {
@@ -58,8 +61,10 @@ const covers = (inputs, project, rel) => {
 const problems = [];
 let checked = 0;
 
+for (const problem of outputPatternProblems(nodes, dependencies)) problems.push(problem);
+
 // The static `production` input of nx.json cannot import the test-source rule (config/test-source-patterns.json): its exclusions are the
-// derived list, nothing missing, nothing extra; `subjectInputs` of a device test derives the same list for the files of the subject.
+// derived list, nothing missing, nothing extra; the `moduleUnderTestFiles` input of a module (the files of a module under test of a device test) derives the same list for the files of the module under test.
 const same = (what, have, want) => {
   const missing = [...want].filter((g) => !have.includes(g));
   const extra = have.filter((g) => !want.has(g));
@@ -72,11 +77,13 @@ same(
   production.filter((g) => g.startsWith('!')),
   new Set([...notBuildFiles('{projectRoot}'), ...testSourceGlobs('{projectRoot}')]),
 );
-const notBuild = new Set(notBuildFiles('{workspaceRoot}/modules/x'));
+const notBuild = new Set(notBuildFiles('{projectRoot}'));
 same(
-  'subjectInputs',
-  subjectInputs('modules/x', root).filter((g) => g.startsWith('!') && g.includes('/**/') && !notBuild.has(g)),
-  new Set(testSourceGlobs('{workspaceRoot}/modules/x')),
+  'moduleUnderTestFiles',
+  moduleUnderTestFilesInput('modules/x', root).namedInputs[MODULE_UNDER_TEST_FILES].filter(
+    (g) => g.startsWith('!') && g.includes('/**/') && !notBuild.has(g),
+  ),
+  new Set(testSourceGlobs('{projectRoot}')),
 );
 for (const [name, node] of Object.entries(nodes)) {
   const records = node.data.metadata?.runtimeAcceptance ?? [];
@@ -108,7 +115,7 @@ for (const [name, node] of Object.entries(nodes)) {
 }
 
 // The devices a record declares agree with what the test source pins: a file that the source pins to one device and the record leaves on all
-// queues an empty half, and a record that drops a device the source runs loses that coverage.
+// queues an empty device run, and a record that drops a device the source runs loses that coverage.
 const testFiles = execFileSync('git', ['ls-files', '*.device.test.ts'], { cwd: root, encoding: 'utf8' })
   .split('\n')
   .filter((f) => f && !f.endsWith('.manual.device.test.ts'));
@@ -153,14 +160,14 @@ for (const node of Object.values(nodes)) {
     const { dropped } = defaultDevices(record, ownDevices, own?.id, moduleDevices);
     if (dropped.length)
       console.log(
-        `note: ${node.data.root} ${(record.files ?? []).join(', ')}: no ${dropped.map((d) => `${d.device} (${d.module})`).join(', ')} half, a module it declares does not pack there`,
+        `note: ${node.data.root} ${(record.files ?? []).join(', ')}: no ${dropped.map((d) => `${d.device} (${d.module})`).join(', ')} device run, a module it declares does not pack there`,
       );
   }
 }
 
 if (problems.length) {
   console.error(`check-keys: ${problems.length} problem(s) in the cache keys:`);
-  for (const p of problems.slice(0, 40)) console.error(`  ${p}`);
+  for (const p of problems.slice(0, 1e6)) console.error(`  ${p}`);
   process.exit(1);
 }
-console.log(`check-keys: the keys of ${checked} device-test halves name the test, its sources and its imports`);
+console.log(`check-keys: the keys of ${checked} device-test device runs name the test, its sources and its imports`);

@@ -53,18 +53,18 @@ export const TARGET_LEVELS = {
   'test-compile': { level: 'integration', note: 'web-compile project: compiles real module sources' },
   'test-dsp': { level: 'integration', note: 'module DSP checks on the SHARC-only rig' },
   'test-dsp-conformance': { level: 'integration', note: 'machine and effect contract checks on the SHARC-only rig' },
-  'test-dsp-conformance-all': { level: 'integration', note: 'full-input twin of test-dsp-conformance' },
+  'test-dsp-conformance-all-modules': { level: 'integration', note: 'all-modules variant of test-dsp-conformance' },
   'rust-tests-integration': {
     level: 'integration',
     note: 'patchkit bins and tests/*.rs (read firmware only when run, not listed)',
   },
   // e2e: firmware in the emulator
-  'test-device': { level: 'e2e', note: 'parent of the per-file device halves' },
+  'test-device': { level: 'e2e', note: 'parent of the per-file device runs' },
   'test-device-full': { level: 'e2e', note: 'tier:full device tests' },
   'test-conformance': { level: 'e2e', note: 'module load and registration on both devices' },
-  'test-conformance-all': { level: 'e2e', note: 'full-input twin of test-conformance' },
+  'test-conformance-all-modules': { level: 'e2e', note: 'all-modules variant of test-conformance' },
   stock: { level: 'e2e', note: 'stock-firmware oracles (tests/regression/dt2)' },
-  'stock-all': { level: 'e2e', note: 'full-input twin of stock' },
+  'stock-all-modules': { level: 'e2e', note: 'all-modules variant of stock' },
   fx: { level: 'e2e', note: 'gate-fx-dn2 scenarios' },
   'fx-no-aot': { level: 'e2e', note: 'gate-fx-dn2 scenarios without AOT' },
   'fx-dt2': { level: 'e2e', note: 'gate-fx-dt2 scenarios' },
@@ -91,18 +91,21 @@ export const TARGET_LEVELS = {
 /** Target families by pattern, first match wins (after TARGET_LEVELS). */
 export const TARGET_PATTERNS = [
   [
-    /^test-device(-all|-full)?--/,
-    { level: 'e2e', note: 'one device test file, one device half (--dt2, --dn2, --st) or file target' },
+    /^test-device(-all-modules|-full)?--/,
+    { level: 'e2e', note: 'one device test file, one device run (--dt2, --dn2, --st) or file target' },
   ],
   [/^(dt2-)?tier-/, { level: 'e2e', note: 'fx tier sweeps' }],
 ];
 
 /** Targets of a gate project that are tests although the name is generic: `project:target`. */
 export const PROJECT_TARGET_LEVELS = {
-  'gate-device-smoke:device': { level: 'e2e', note: 'fixed cross-service smoke set (gate-device-smoke)' },
-  'gate-device-smoke:harness-device-check': {
+  'gate-device-check-basic:device': {
     level: 'e2e',
-    note: 'reduced smoke of a harness edit: 4 halves of the primary device',
+    note: 'fixed cross-service basic device check (gate-device-check-basic)',
+  },
+  'gate-device-check-basic:harness-device-check': {
+    level: 'e2e',
+    note: 'reduced basic device check of a harness edit: 4 device runs of the primary device',
   },
   'gate-fast-roots:fixtures': { level: 'unknown', reason: 'prepares the fast-roots fixtures, not a test' },
 };
@@ -168,12 +171,12 @@ export const EXTRA_LEVELS = {
 
 export const LEVEL_NAMES = ['test', 'integration', 'e2e'];
 
-// Twins and halves are reached through their parent target; regression scripts (`test:fx`) are no Nx test of the project.
-const REACHED_THROUGH_PARENT = /-all$|-full$|--|^test:/;
+// All-modules variants and device runs are reached through their parent target; regression scripts (`test:fx`) are no Nx test of the project.
+const REACHED_THROUGH_PARENT = /-all-modules$|-full$|--|^test:/;
 
 /**
  * The level target (`test`, `integration` or `e2e`) a target belongs to, or undefined: the level of the parent target of a
- * project, not of its full-input twins (`-all`, `-full`) or per-file halves (`--`).
+ * project, not of its full-input all-modules variants (`-all-modules`, `-full`) or per-file device runs (`--`).
  * The level targets of tools/nx/levels.mjs and the levels of tools/nx/gate.mjs take their members from here.
  */
 export const levelNameOf = (project, target, tags = []) => {

@@ -9,23 +9,11 @@ import { sha256Of } from './digest.mjs';
 import { CELLS } from './device-inputs.mjs';
 import { imageJobs } from './image-jobs.mjs';
 import { moduleManifests, packsFor, read } from './module-manifests.mjs';
-import { objectHash } from './object-hash.mjs';
 import { trackedObjects } from './tracked-objects.mjs';
 
 const DEVICES = CELLS.map(({ dev }) => dev);
-const KINDS = [
-  'image',
-  'plan',
-  'addrmap',
-  'roots',
-  'dksp',
-  'pack',
-  'verdicts',
-  'generated',
-  'object',
-  'core-object-list',
-];
-const RELOCATABLE = ['generated', 'object', 'core-object-list'];
+const KINDS = ['image', 'plan', 'addrmap', 'roots', 'dksp', 'pack', 'verdicts', 'generated', 'object'];
+const RELOCATABLE = ['generated', 'object'];
 const SHA = /^[a-f0-9]{64}$/;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const sha = sha256Of;
@@ -43,15 +31,12 @@ const checkedPath = (path) => {
   return path;
 };
 
+/** The hash of an object file and the hash of the sources in its provenance sidecar (`x.dko.prov.json`, next to the object). */
 export const strictObjectHash = (bytes, file) => {
-  const text = decoder.decode(bytes);
-  const { source_sha256: source } = JSON.parse(text);
-  // Patchkit's object encoder emits top-level properties at one-space indentation.
-  const fields = [...text.matchAll(/^ "source_sha256": "([a-f0-9]{64})",?$/gm)];
-  if (fields.length !== 1 || fields[0][1] !== source) throw new Error(`${file}: invalid source_sha256 field`);
-  const field = fields[0];
-  const start = field.index + ' "source_sha256": "'.length;
-  return { source, sha256: sha(text.slice(0, start) + '0'.repeat(64) + text.slice(start + 64)) };
+  const sidecar = file.replace(/\.dko\.json$/, '.dko.prov.json');
+  const { source_sha256: source } = JSON.parse(readFileSync(sidecar, 'utf8'));
+  if (!/^[a-f0-9]{64}$/.test(source)) throw new Error(`${sidecar}: invalid source_sha256 field`);
+  return { source, sha256: sha(bytes) };
 };
 
 const exactKeys = (label, expected, actual) => {
@@ -240,17 +225,6 @@ const collectObjects = (root, scratch, projects, tracked) => {
       throw new Error(`${path}: expected a declared, source-backed tracked object`);
     addUnique(objects, path, { ...decl, ...strictObjectHash(fileBytes(join(root, path)), path) }, 'Tracked objects');
   }
-  const coreFile = 'dist/bytes/core-objects.sha256';
-  const core = new Map();
-  for (const line of lines(join(root, coreFile))) {
-    const match = /^(.+) ([a-f0-9]{64})$/.exec(line);
-    if (!match) throw new Error(`${coreFile}: invalid object record ${line}`);
-    const [, path, sha256] = match;
-    addUnique(core, checkedPath(path), sha256, coreFile);
-  }
-  exactKeys(coreFile, declaredCoreObjects, new Set(core.keys()));
-  for (const [path, hash] of core)
-    if (objectHash(join(root, path)) !== hash) throw new Error(`${coreFile}: stale hash for ${path}`);
   const dirs = new Set([...objects.values()].map(({ project }) => project.root));
   execFileSync(
     'uv',
@@ -271,15 +245,12 @@ const collectObjects = (root, scratch, projects, tracked) => {
     ],
     { cwd: root, stdio: 'inherit' },
   );
-  return [
-    ...[...objects].map(([path, { sha256, source }]) => {
-      const file = join(scratch, 'objects', path);
-      const built = strictObjectHash(fileBytes(file), file);
-      if (built.source !== source) throw new Error(`${path}: tracked object has a stale source_sha256`);
-      return { kind: 'object', path, sha256, builtSha256: built.sha256 };
-    }),
-    ...[...core].map(([path, sha256]) => ({ kind: 'core-object-list', path, sha256 })),
-  ];
+  return [...objects].map(([path, { sha256, source }]) => {
+    const file = join(scratch, 'objects', path);
+    const built = strictObjectHash(fileBytes(file), file);
+    if (built.source !== source) throw new Error(`${path}: tracked object has a stale provenance sidecar`);
+    return { kind: 'object', path, sha256, builtSha256: built.sha256 };
+  });
 };
 
 const manifestIndex = (manifest, device, rename = (path) => path) => {
@@ -396,7 +367,7 @@ const main = () => {
   const objectHashes = trackedObjectHashes(root, tracked.keys());
   // Service packs can read tracked core objects. Finish their producers before starting any pack or image task.
   // Nx owns both preparation locks. The scratch build takes its own lock after preparation exits.
-  for (const targets of ['build-objects', 'pack,pack-aliases,device-images,device-bytes,pack-verdicts']) {
+  for (const targets of ['build-objects', 'pack,pack-aliases,device-images,pack-verdicts']) {
     execFileSync(process.execPath, ['tools/nx/nx.mjs', 'run-many', '-t', targets], { cwd: root, stdio: 'inherit' });
     assertTrackedObjectsUnchanged(objectHashes, trackedObjectHashes(root, tracked.keys()));
   }

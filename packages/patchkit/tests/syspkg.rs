@@ -89,7 +89,6 @@ mod build {
         Dko {
             format: FORMAT,
             arch: "cf".into(),
-            source_sha256: "0".repeat(64),
             toolchain: Default::default(),
             sections: vec![
                 section(".text", "text", &[0x4e, 0x75, 0x4e, 0x71]),

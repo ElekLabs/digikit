@@ -1,9 +1,9 @@
-// The rolling slice of the full tier (docs/TESTING.md "Rolling slice"; decision 13 of docs/plans/one-to-one-declarations.md): every
-// normal gate also runs `fullSlice` (config/gate.json, 0: off) device halves of the whole tier, so catch-up and the
-// narrow selections leave no half unrun for long. The halves sit in a ring sorted by the sha1 of their id (`project:target`, which holds the
+// The rotating extra runs of the full tier (docs/TESTING.md "Rotating extra runs"; decision 13 of docs/plans/one-to-one-declarations.md): every
+// normal gate also runs `rotatingRuns` (config/gate.json, 0: off) device runs of the whole tier, so the rerun after main moved and the
+// narrow selections leave no device run unrun for long. The device runs sit in a ring sorted by the sha1 of their id (`project:target`, which holds the
 // test's stem, not its path: a moved file keeps its place); the gate's position is the number of first-parent commits up to the merge base,
-// so successive merges take successive windows and the ring is covered in total/fullSlice merges.
-//   node tools/nx/rolling-slice.mjs [--coverage [N]] [--base REF]      the halves of the next window; coverage of the last N gates
+// so successive merges take successive windows and the ring is covered in total/rotatingRuns merges.
+//   node tools/nx/rotating-runs.mjs [--coverage [N]] [--base REF]      the device runs of the next window; coverage of the last N gates
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -15,10 +15,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LEAF = new RegExp(`^test-device--(?:.+--)?(?:${DEVICES.join('|')})$`);
 
 /** The window size from config/gate.json (0: off). */
-export const sliceSize = (root = ROOT) =>
-  JSON.parse(readFileSync(join(root, 'config/gate.json'), 'utf8')).fullSlice ?? 0;
+export const rotatingSize = (root = ROOT) =>
+  JSON.parse(readFileSync(join(root, 'config/gate.json'), 'utf8')).rotatingRuns ?? 0;
 
-/** Every device half of the graph (`project:test-device--<stem>--<dev>`), `exclude`d projects left out, as the ring: sorted by id hash. */
+/** Every device run of the graph (`project:test-device--<stem>--<dev>`), `exclude`d projects left out, as the ring: sorted by id hash. */
 export const ringOf = (projects, exclude = []) =>
   projects
     .filter((p) => !exclude.includes(p.name))
@@ -27,7 +27,7 @@ export const ringOf = (projects, exclude = []) =>
     .sort()
     .map(([, id]) => id);
 
-/** The window of `size` halves of `ring` at gate `position` (wraps; a window never repeats a half). */
+/** The window of `size` device runs of `ring` at gate `position` (wraps; a window never repeats a device run). */
 export const windowOf = (ring, position, size) => {
   if (!ring.length || size <= 0) return [];
   const n = Math.min(size, ring.length);
@@ -62,18 +62,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const gates = at >= 0 ? Number(args[at + 1] ?? 20) || 20 : 0;
   const baseAt = args.indexOf('--base');
   const base = baseAt >= 0 ? args[baseAt + 1] : (process.env.DIGI_GATE_BASE ?? 'origin/main');
-  const size = sliceSize(ROOT);
-  const ring = ringOf(loadProjects(ROOT), ['gate-device-smoke']);
+  const size = rotatingSize(ROOT);
+  const ring = ringOf(loadProjects(ROOT), ['gate-device-check-basic']);
   // `position` of the next gate on `base`, as test-subset computes it from the merge base of base and HEAD.
   const merge = spawnSync('git', ['merge-base', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim() || base;
   const position = positionOf(ROOT, merge);
   if (!gates) {
-    console.log(`rolling slice: ${size} of ${ring.length} halves, position ${position}`);
-    for (const id of windowOf(ring, position, size)) console.log(`  slice ${id}`);
+    console.log(`rotating extra runs: ${size} of ${ring.length} device runs, position ${position}`);
+    for (const id of windowOf(ring, position, size)) console.log(`  rotating ${id}`);
   } else {
     const c = coverage(ring, position, size, gates);
     console.log(
-      `rolling slice: the last ${gates} gates covered ${c.covered} of ${c.total} halves (the ring is covered in ${c.gatesToCover} gates)`,
+      `rotating extra runs: the last ${gates} gates covered ${c.covered} of ${c.total} device runs (the ring is covered in ${c.gatesToCover} gates)`,
     );
     if (c.never.length)
       console.log(

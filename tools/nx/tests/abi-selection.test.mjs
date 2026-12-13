@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { DEVICES, ownershipSelection } from '../device-owners.mjs';
 import { areaSelection } from '../runtime-areas.mjs';
 
-const proj = (name, root, subjects = []) => ({
+const proj = (name, root, modulesUnderTest = []) => ({
   name,
   root,
-  subjects,
+  modulesUnderTest,
   targets: [`test-device--${DEVICES[0]}`],
   metadata: { runtimeAcceptance: [{ files: ['t.device.test.ts'], modules: [] }] },
 });

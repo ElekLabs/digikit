@@ -88,27 +88,31 @@ describe('compact read audit report', () => {
 describe('per-device proxies', () => {
   const [a, b] = CELLS;
   const rel = (cell) => relative(repoRoot, syxPath(cell));
-  const half = (dev) => ({ files: [], depOutputs: [], runtime: [`node tools/nx/device-inputs.mjs --device ${dev}`] });
+  const deviceRun = (dev) => ({
+    files: [],
+    depOutputs: [],
+    runtime: [`node tools/nx/device-inputs.mjs --device ${dev}`],
+  });
 
-  it('accepts only the firmware of the own device of a half', () => {
-    expect(uncovered({ reads: [rel(a)], modules: [] }, half(a.dev)).reads).toEqual([]);
-    expect(uncovered({ reads: [rel(b)], modules: [] }, half(a.dev)).reads).toEqual([rel(b)]);
+  it('accepts only the firmware of the own device of a device run', () => {
+    expect(uncovered({ reads: [rel(a)], modules: [] }, deviceRun(a.dev)).reads).toEqual([]);
+    expect(uncovered({ reads: [rel(b)], modules: [] }, deviceRun(a.dev)).reads).toEqual([rel(b)]);
     // a full key (no --device) hashes every cell
     const full = { files: [], depOutputs: [], runtime: ['node tools/nx/device-inputs.mjs'] };
     expect(uncovered({ reads: [rel(a), rel(b)], modules: [] }, full).reads).toEqual([]);
   });
 
-  it('covers the ready files of the own device of a half, and no other file of out/', () => {
+  it('covers the ready files of the own device of a device run, and no other file of out/', () => {
     const withReady = CELLS.filter((cell) => cell.ready);
     const [x, y] = withReady;
     const read = (cell, file = READY_FILES[0]) => `${cell.ready}/${file}`;
-    expect(uncovered({ reads: [read(x), read(x, READY_FILES[3])], modules: [] }, half(x.dev)).reads).toEqual([]);
-    expect(uncovered({ reads: [read(y)], modules: [] }, half(x.dev)).reads).toEqual([read(y)]);
+    expect(uncovered({ reads: [read(x), read(x, READY_FILES[3])], modules: [] }, deviceRun(x.dev)).reads).toEqual([]);
+    expect(uncovered({ reads: [read(y)], modules: [] }, deviceRun(x.dev)).reads).toEqual([read(y)]);
     // a file of the ready dir that device-inputs.mjs does not hash is a gap
-    expect(uncovered({ reads: [read(x, 'other.bin')], modules: [] }, half(x.dev)).reads).toEqual([
+    expect(uncovered({ reads: [read(x, 'other.bin')], modules: [] }, deviceRun(x.dev)).reads).toEqual([
       read(x, 'other.bin'),
     ]);
-    // the hashing is a runtime input of the half: without it the read is a gap
+    // the hashing is a runtime input of the device run: without it the read is a gap
     expect(uncovered({ reads: [read(x)], modules: [] }, { files: [], depOutputs: [] }).reads).toEqual([read(x)]);
   });
 
@@ -116,12 +120,12 @@ describe('per-device proxies', () => {
     const [card] = CELLS.filter((cell) => cell.samples);
     const [bare] = CELLS.filter((cell) => !cell.samples);
     const reads = [`${SAMPLES_DIR}/`, `${SAMPLES_DIR}/1-sine220.wav`];
-    expect(uncovered({ reads, modules: [] }, half(card.dev)).reads).toEqual([]);
-    expect(uncovered({ reads, modules: [] }, half(bare.dev)).reads).toEqual([...reads].sort());
+    expect(uncovered({ reads, modules: [] }, deviceRun(card.dev)).reads).toEqual([]);
+    expect(uncovered({ reads, modules: [] }, deviceRun(bare.dev)).reads).toEqual([...reads].sort());
     const own = ['out/regression/sendfx/1-2/report.json', 'out/runs/imported-page-aB3dEf/index.mjs'];
-    expect(uncovered({ reads: own, modules: [] }, half(card.dev)).reads).toEqual([]);
+    expect(uncovered({ reads: own, modules: [] }, deviceRun(card.dev)).reads).toEqual([]);
     const generated = ['out/native/x-audio/gen/PROVENANCE.txt', 'out/runs/old-run/log.txt'];
-    expect(uncovered({ reads: generated, modules: [] }, half(card.dev)).reads).toEqual([...generated].sort());
+    expect(uncovered({ reads: generated, modules: [] }, deviceRun(card.dev)).reads).toEqual([...generated].sort());
   });
 
   it('covers the guest key by the test key of the same device only', () => {
@@ -132,7 +136,7 @@ describe('per-device proxies', () => {
     ]);
   });
 
-  it('covers a port file by the device glob of the half', () => {
+  it('covers a port file by the device glob of the device run', () => {
     const own = { files: [], depOutputs: [], patterns: [`dist/ports/${a.dev}-*.dkport`] };
     expect(uncovered({ reads: [`dist/ports/${a.dev}-x.dkport`], modules: [] }, own).reads).toEqual([]);
     expect(uncovered({ reads: [`dist/ports/${b.dev}-x.dkport`], modules: [] }, own).reads).toEqual([
@@ -156,7 +160,7 @@ describe('per-device proxies', () => {
     expect(gapOwner('dist/x', 'modules')).toBe('record');
   });
 
-  it('covers the contract pins by the daemon test key of the half', () => {
+  it('covers the contract pins by the daemon test key of the device run', () => {
     const pins = { reads: ['packages/emulator/control/contract-pins.json'], modules: [] };
     const own = { files: [], depOutputs: [], patterns: [`dist/bytes/daemon-test-${a.dev}.key`] };
     expect(uncovered(pins, own).reads).toEqual([]);
@@ -200,7 +204,13 @@ describe('artifact reader lint rule', () => {
 
 describe('declared artifacts of a target', () => {
   const recs = [{ modules: ['core/services/fx', 'digikit/debug'], aliases: { 'test/alias': {} } }];
-  const opts = { narrow: true, services: new Set(['fx']), moduleId: 'machine/a/own', subjects: [], subjectRoots: {} };
+  const opts = {
+    narrow: true,
+    services: new Set(['fx']),
+    moduleId: 'machine/a/own',
+    modulesUnderTest: [],
+    moduleUnderTestRoots: {},
+  };
 
   it('names every loaded pack and the port files of a service for a narrow key', () => {
     expect(declaredArtifacts(recs, true, opts)).toBe('pack:alias,pack:debug,pack:fx,pack:own,port,port-test');
@@ -210,12 +220,16 @@ describe('declared artifacts of a target', () => {
     expect(declaredArtifacts([{ modules: ['digikit/debug'] }], false, opts)).toBe('pack:debug');
   });
 
-  it('declares everything for a full or merge key', () => {
+  it('declares everything for a full key', () => {
     expect(declaredArtifacts(recs, true, { ...opts, narrow: false })).toBe('*');
   });
 
-  it('adds the subject pack of a test-only project', () => {
-    const subjects = { ...opts, subjects: ['core/lfo'], subjectRoots: { 'core/lfo': { pack: true } } };
-    expect(declaredArtifacts([], false, subjects)).toBe('pack:lfo');
+  it('adds the module under test pack of a test-only project', () => {
+    const modulesUnderTest = {
+      ...opts,
+      modulesUnderTest: ['core/lfo'],
+      moduleUnderTestRoots: { 'core/lfo': { pack: true } },
+    };
+    expect(declaredArtifacts([], false, modulesUnderTest)).toBe('pack:lfo');
   });
 });

@@ -34,7 +34,7 @@ pub mod wire;
 mod workbench;
 pub use workbench::{Generated, TsFile, generate as workbench_generate};
 
-use crate::dko::Dko;
+use crate::dko::{Dko, Provenance, provenance_path};
 use crate::error::*;
 use serde::Deserialize;
 use serde_json::Value;
@@ -400,18 +400,18 @@ fn source_hash(
     }
 }
 
-/// Is the object file `path` current: its `source_sha256` is `want` and, when its toolchain record names a `selache_rev`, that is the
-/// pinned one. Objects without a `selache_rev` (ColdFire, Rust) are judged by the hash alone.
+/// Is the object file `path` current: its provenance sidecar names `want` as the hash of its sources and, when its toolchain record names a
+/// `selache_rev`, that is the pinned one. Objects without a `selache_rev` (ColdFire, Rust) are judged by the hash alone.
 fn stored_current(path: &Path, want: &str) -> bool {
+    if Provenance::read(path).is_none_or(|p| p.source_sha256 != want) {
+        return false;
+    }
     let Some(v) = std::fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
     else {
         return false;
     };
-    if v.get("source_sha256").and_then(Value::as_str) != Some(want) {
-        return false;
-    }
     match v.get("toolchain").and_then(|t| t.get("selache_rev")) {
         Some(r) => r.as_str() == Some(sharc_obj::SELACHE_REV),
         None => true,
@@ -473,6 +473,12 @@ pub fn to_text(o: &Dko) -> Result<String> {
     pretty(&serde_json::to_value(o)?)
 }
 
+/// What a build makes of one object: the object and its provenance (the sidecar next to it).
+pub struct Built {
+    pub dko: Dko,
+    pub provenance: Provenance,
+}
+
 /// The committed object with the local binary hashes of the toolchain record left out.
 pub fn comparable(mut v: Value) -> Value {
     if let Some(Value::Object(t)) = v.get_mut("toolchain") {
@@ -488,7 +494,7 @@ fn build_object(
     defines: &[String],
     m: &ModuleToml,
     header: Option<&workbench::Header>,
-) -> Result<Dko> {
+) -> Result<Built> {
     let sdk = m.is_content();
     let paths = m.source_paths(moddir, o, header);
     match kind_of(&o.sources) {
@@ -502,7 +508,13 @@ fn build_object(
                     eprintln!("{}", sharc::rule_warning_line(m.id(), &p));
                 }
             }
-            Ok(obj)
+            Ok(Built {
+                dko: obj,
+                provenance: Provenance {
+                    source_sha256: sharc::source_hash(&text),
+                    cflags: None,
+                },
+            })
         }
         k => {
             if !defines.is_empty() {
@@ -516,16 +528,23 @@ fn build_object(
                     ));
                 }
                 let (proto, sha, toolchain) = rust::object_proto(env, &paths[0], &o.cargo_flags())?;
-                cf::dko_from_proto(&proto, sha, toolchain)
+                Ok(Built {
+                    dko: cf::dko_from_proto(&proto, toolchain)?,
+                    provenance: Provenance {
+                        source_sha256: sha,
+                        cflags: None,
+                    },
+                })
             } else {
-                cf::cf_object_with_workbench(
+                let (dko, provenance) = cf::cf_object_with_workbench(
                     env,
                     &paths,
                     &cf_module_include_dirs(env, moddir, header),
                     sdk,
                     header,
                     m.generated_glyphs(o, header),
-                )
+                )?;
+                Ok(Built { dko, provenance })
             }
         }
     }
@@ -545,6 +564,21 @@ fn write_object(path: &Path, text: &str) -> Result<()> {
     let tmp = path.with_extension(format!("tmp-{}-{n}", std::process::id()));
     std::fs::write(&tmp, text).map_err(|e| err!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, path).map_err(|e| err!("{}: {e}", path.display()))
+}
+
+/// Write an object and its provenance sidecar. The object goes first: a reader that sees the new object beside an old sidecar finds the object stale
+/// and builds it again, never the reverse.
+fn write_built(path: &Path, built: &Built) -> Result<()> {
+    write_object(path, &to_text(&built.dko)?)?;
+    if let Some(side) = provenance_path(path) {
+        write_object(&side, &provenance_text(&built.provenance)?)?;
+    }
+    Ok(())
+}
+
+/// The sidecar as canonical JSON text, like the object.
+pub fn provenance_text(p: &Provenance) -> Result<String> {
+    pretty(&serde_json::to_value(p)?)
 }
 
 /// Read an existing object without hashing sources or starting a build. Generation
@@ -572,7 +606,12 @@ pub fn read_cached_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -
 
 /// The text of the object `rel` of the content module in `moddir`, for the module library: the stored object when its `source_sha256`
 /// is the hash of the sources now, else a fresh build, which is also stored. The error names the missing toolchain when there is one.
-pub fn load_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<String> {
+pub fn load_object(
+    env: &Env,
+    moddir: &Path,
+    m: &ModuleToml,
+    rel: &str,
+) -> Result<(String, Provenance)> {
     // threads of one process (the tests) that need the same object build it once
     static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one_at_a_time = BUILDING.lock().unwrap_or_else(|e| e.into_inner());
@@ -586,11 +625,12 @@ pub fn load_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Resul
     let file = object_file_at(env, moddir, m, o, &want);
     if stored_current(&file, &want)
         && let Ok(t) = std::fs::read_to_string(&file)
+        && let Some(provenance) = Provenance::read(&file)
     {
         if m.is_content() {
             touch(&file);
         }
-        return Ok(t);
+        return Ok((t, provenance));
     }
     // the define set of the env: SHARC+ sources take it as `#ifdef` names, C sources as `-D` (the compiler step reads `env.defines`)
     let defines = if kind_of(&o.sources) == Kind::Sharc {
@@ -598,14 +638,14 @@ pub fn load_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Resul
     } else {
         vec![]
     };
-    let obj = build_object(env, moddir, o, &defines, m, header.as_ref())
+    let built = build_object(env, moddir, o, &defines, m, header.as_ref())
         .map_err(|e| err!("{}: {rel}: build failed: {e}", moddir.display()))?;
-    let text = to_text(&obj)?;
-    write_object(&file, &text)?;
+    let text = to_text(&built.dko)?;
+    write_built(&file, &built)?;
     if m.is_content() {
         evict(&module_cache_dir(env, m), &o.path);
     }
-    Ok(text)
+    Ok((text, built.provenance))
 }
 
 /// Build every object of a module that lists sources. With `defines` (build options for the DSP sources) the stored objects are not
@@ -635,7 +675,8 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
             });
             continue;
         }
-        let obj = build_object(&env, moddir, o, &opts.defines, &m, header.as_ref())?;
+        let built = build_object(&env, moddir, o, &opts.defines, &m, header.as_ref())?;
+        let obj = &built.dko;
         let out = match &opts.out {
             Some(d) => d.join(&o.path),
             None => stored(&hash),
@@ -651,17 +692,20 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
                 Ok(text) => match serde_json::from_str::<Value>(&text) {
                     Ok(v) => {
                         pretty(&v)? == text
-                            && comparable(v) == comparable(serde_json::to_value(&obj)?)
+                            && comparable(v) == comparable(serde_json::to_value(obj)?)
                     }
                     Err(_) => false,
                 },
                 Err(_) => false,
-            };
+            } && provenance_path(&out).is_none_or(|side| {
+                std::fs::read_to_string(side)
+                    .is_ok_and(|t| provenance_text(&built.provenance).is_ok_and(|want| want == t))
+            });
             // A cache entry is output, keyed by the hash of its sources: a missing one (another process may have evicted it) is made,
             // not reported stale. Only a stored object that differs from a fresh build is stale.
             let missing = !out.exists();
             if !current && missing && m.is_content() && opts.out.is_none() {
-                write_object(&out, &to_text(&obj)?)?;
+                write_built(&out, &built)?;
             } else if !current {
                 return Err(err!(
                     "{} is stale: mise run module:build -- {}",
@@ -675,7 +719,7 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
                 instructions: n,
             });
         } else {
-            write_object(&out, &to_text(&obj)?)?;
+            write_built(&out, &built)?;
             if opts.out.is_none() && m.is_content() {
                 evict(&module_cache_dir(&env, &m), &o.path);
             }
@@ -818,21 +862,22 @@ mod tests {
         let dir = scratch("selache-rev");
         let write = |name: &str, toolchain: &str| {
             let p = dir.join(name);
-            std::fs::write(&p, format!("{{\"source_sha256\": \"abc\"{toolchain}}}")).unwrap();
+            std::fs::write(&p, format!("{{\"format\": 1{toolchain}}}")).unwrap();
+            std::fs::write(provenance_path(&p).unwrap(), "{\"source_sha256\": \"abc\"}").unwrap();
             p
         };
         let pinned = write(
-            "pinned.json",
+            "pinned.dko.json",
             &format!(
                 ", \"toolchain\": {{\"selache_rev\": \"{}\"}}",
                 sharc_obj::SELACHE_REV
             ),
         );
         let old = write(
-            "old.json",
+            "old.dko.json",
             ", \"toolchain\": {\"selache_rev\": \"02d6d785\"}",
         );
-        let none = write("none.json", "");
+        let none = write("none.dko.json", "");
         assert!(stored_current(&pinned, "abc"));
         assert!(!stored_current(&old, "abc"));
         assert!(stored_current(&none, "abc"));

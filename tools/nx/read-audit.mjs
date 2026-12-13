@@ -5,7 +5,7 @@
 // tests/regression/read-audit-setup.ts writes <dir>/<test file>.<device>.json ({ testFile, project, target, reads, modules }); this reads the inputs
 // of that task with `nx show target inputs <project>:<target> --json` (its `files` and `depOutputs`) and reports every read or loaded module that is
 // no input. A read of a directory (`name/`) is covered when any input lies below it. Exit 1 when something is uncovered.
-// `--compact` prints one line per uncovered read (`file: half: read PATH — add to the record's sources/modules`) and one summary line;
+// `--compact` prints one line per uncovered read (`file: device run: read PATH — add to the record's sources/modules`) and one summary line;
 // `--out=FILE` (with `--compact`) also writes the lines to FILE; the gate gives <trace dir>/read-audit.txt.
 // `--warn-only` exits 0 whatever it found (the gate's passive step, tools/nx/gate.mjs: report first, switch to failing with DIGI_GATE_READ_AUDIT=fail).
 import { spawn } from 'node:child_process';
@@ -56,7 +56,7 @@ const holds = (inputs, glob) =>
 const holdsFile = (inputs, file) =>
   (inputs.depOutputs ?? []).includes(file) || (inputs.patterns ?? []).some((pattern) => matchesGlob(file, pattern));
 
-// The acceptance cells whose untracked files a half's key hashes through `device-inputs.mjs`: the cell of the device named by `--device`, every cell for the bare command.
+// The acceptance cells whose untracked files a device run's key hashes through `device-inputs.mjs`: the cell of the device named by `--device`, every cell for the bare command.
 const hashedCells = (inputs) =>
   (inputs.runtime ?? []).flatMap((command) => {
     if (!command.includes('device-inputs.mjs')) return [];
@@ -144,7 +144,7 @@ const PROXIES = [
     kinds: ['reads'],
     // The stock images: `node tools/nx/device-inputs.mjs` (a `runtime` input of every device key) hashes `syxPath(cell)` of every acceptance cell (of one device with `--device`) with
     // sha256FileOrMissing, and the ready dirs and the sample card of a device; the file read is the same path.
-    // Only the device of the half counts: its runtime input names it (`--device <short>`) and a read of another device's image is a gap; the bare command (a full key) hashes every cell.
+    // Only the device of the device run counts: its runtime input names it (`--device <short>`) and a read of another device's image is a gap; the bare command (a full key) hashes every cell.
     match: (path, inputs) => hashedCells(inputs).some((cell) => path === relative(root, syxPath(cell))),
   },
   {
@@ -172,7 +172,7 @@ const PROXIES = [
     kinds: ['reads'],
     // packages/emulator/control/contract-pins.json (the snapshot format that packages/test-support/src/emulator/snapshot-key.ts names the boot-snapshot store by): it
     // is under packages/emulator/**, in SOURCE_GLOBS of tools/devtools/emud_key.py and in neither PLUMBING nor the test sources, so the guest and the full daemon key hash it.
-    // The key of the device holds daemon-test-<device>.key, so the read is covered when the half holds one.
+    // The key of the device holds daemon-test-<device>.key, so the read is covered when the device run holds one.
     match: (path, inputs) =>
       path === 'packages/emulator/control/contract-pins.json' && holds(inputs, 'dist/bytes/daemon-test-*.key'),
   },
@@ -355,7 +355,7 @@ export function editHint(path, kind, projectFile) {
 }
 
 /**
- * The compact report of the records of a directory: one line per uncovered read or module, `file: half: read PATH (project, half): what to edit`
+ * The compact report of the records of a directory: one line per uncovered read or module, `file: device run: read PATH (project, device run): what to edit`
  * (a module: `module PATH`), then a summary line. `inputsOf(project, target)` gives `{ files, depOutputs, patterns, root? }` (`root`: the project's directory).
  * Records without an Nx task are counted, not listed.
  */
@@ -373,14 +373,14 @@ export function compactReport(records, inputsOf) {
     if (!cache.has(key)) cache.set(key, inputsOf(audit.project, audit.target));
     const inputs = cache.get(key);
     const miss = uncovered(audit, inputs);
-    const half = audit.device ?? 'x';
+    const deviceRun = audit.device ?? 'x';
     const projectFile = inputs.root ? `${inputs.root}/project.json` : `project.json of ${audit.project}`;
     for (const [kind, label] of [
       ['reads', 'read'],
       ['modules', 'module'],
     ])
       for (const path of miss[kind])
-        lines.push(`${audit.testFile}: ${half}: ${label} ${path} (${key}): ${editHint(path, kind, projectFile)}`);
+        lines.push(`${audit.testFile}: ${deviceRun}: ${label} ${path} (${key}): ${editHint(path, kind, projectFile)}`);
     count += miss.reads.length + miss.modules.length;
   }
   lines.push(

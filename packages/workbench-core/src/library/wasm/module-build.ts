@@ -296,7 +296,7 @@ export async function buildDkm({
           sdkSources,
           takesGlyphs ? { source: `${moddir}/build/gen/${GLYPH_SOURCE}`, names: glyphs!.names } : undefined,
         );
-        dkos[o.path] = patchkit.cfObject(elf, { source_sha256: '0'.repeat(64), toolchain: {} });
+        dkos[o.path] = patchkit.cfObject(elf, { toolchain: {} });
         build.log.push(`patchkit object ${o.path}`);
       }
     }
