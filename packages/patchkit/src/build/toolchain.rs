@@ -196,7 +196,33 @@ impl Env {
                 .to_string(),
         );
         set(&mut env, "RUSTFLAGS", flags.trim().to_string());
+        // kache keys a compile through the backend by the dylib's content, not by the libgccjit and
+        // assembler it loads. KACHE_KEY_ENV_VARS (tools/devtools/kache_env.sh) names this variable, so a
+        // changed libgccjit or m68k assembler is a new key.
+        set(
+            &mut env,
+            "DK_CODEGEN_TOOLCHAIN_SHA256",
+            self.codegen_runtime_sha256(),
+        );
         env
+    }
+
+    /// Digest of the libraries and tools the GCC back end loads at run time (libgccjit, the m68k assembler).
+    fn codegen_runtime_sha256(&self) -> String {
+        static DIGEST: OnceLock<String> = OnceLock::new();
+        DIGEST
+            .get_or_init(|| {
+                use sha2::{Digest, Sha256};
+                let mut h = Sha256::new();
+                for p in [
+                    self.cg_dir().join("jitlib/libgccjit.so"),
+                    self.m68k_prefix().join("bin/m68k-elf-as"),
+                ] {
+                    h.update(std::fs::read(&p).unwrap_or_default());
+                }
+                format!("{:x}", h.finalize())
+            })
+            .clone()
     }
 
     /// `gcc`, `as` and `ld` version lines and the CFLAGS: the `toolchain` record of a C or assembly object.
