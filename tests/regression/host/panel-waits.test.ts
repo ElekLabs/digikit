@@ -36,6 +36,25 @@ test('a screen that never holds still fails with the reason of the wait', async 
   await expect(stableFrameHash(rt)).rejects.toThrow(/the frame holds still for 100 ms of emulated time/);
 });
 
+test('a loaded host that moved the emulator less than 100 ms between two equal reads does not show a still screen', async () => {
+  // a free-running emulator: each wall pause of the poll moves emulated time by only 30 ms
+  let at = 0;
+  const slow: Clock = { ...steppedClock(), now: async () => at, pause: async () => void (at += 30) };
+  const reads: number[] = [];
+  const rt = {
+    session: {
+      frameHash: async () => {
+        reads.push(at);
+        return reads.length === 1 ? 'redrawing' : 'drawn';
+      },
+    },
+    clock: slow,
+  } as unknown as Rt;
+  expect(await stableFrameHash(rt)).toBe('drawn');
+  // 'drawn' was first read at 30 ms; it holds still once 100 ms of emulated time have passed since then (read at 150 ms)
+  expect(reads).toEqual([0, 30, 60, 90, 120, 150]);
+});
+
 const panel = (device: string) => {
   const events: string[] = [];
   const rt = {
