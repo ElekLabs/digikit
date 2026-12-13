@@ -19,7 +19,7 @@ pub struct TrackFields {
 }
 
 pub trait PatternFields {
-    /// The fields of `track`, from one snapshot of the live pattern. `E_NOT_FOUND` when the device's port lacks a field (Syntakt), `E_BUSY` when no pattern is live now (ask again),
+    /// The fields of `track`, from one snapshot of the live pattern. `E_NOT_FOUND` when the device's port lacks a field, `E_BUSY` when no pattern is live now (ask again),
     /// `E_RANGE` for a track outside the firmware's table.
     fn read(track: u32) -> Result<TrackFields, Status>;
 }
@@ -83,7 +83,7 @@ pub(crate) mod fake {
             });
         }
 
-        /// The port has no such values (Syntakt).
+        /// The port has no such values (a device whose record lacks the field).
         pub(crate) fn absent() {
             PATTERN.with(|p| {
                 let mut all = p.get();

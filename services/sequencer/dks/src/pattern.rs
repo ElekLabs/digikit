@@ -2,7 +2,7 @@
 //!
 //! The pattern is the record the pointer variable `cf.sequencer.value.pattern_ptr` holds; the track records follow from its start, `cf.sequencer.value.track_record_size` bytes apart. The four
 //! offsets (`track_length_offset`, `step_list_offset`, `pattern_length_offset`, `pattern_mode_offset`) are numbers that the port file gives as the address of an extern, as `[object.externs]` of
-//! `module.toml` names them: `patchkit pack` makes each the import `dk_fw_<hash>`. A name the port marks absent for the firmware (Syntakt) resolves to 0, and the read is `E_NOT_FOUND` (as on a host build, which has no firmware); a null pointer is `E_BUSY`.
+//! `module.toml` names them: `patchkit pack` makes each the import `dk_fw_<hash>`. A name the port marks absent for the firmware (a device whose record has no such field) resolves to 0, and the read is `E_NOT_FOUND` (as on a host build, which has no firmware); a null pointer is `E_BUSY`.
 use dkrt_sdk::E_NOT_FOUND;
 use dkrt_svc_rt::dkrt_abi::provider::Status;
 use dkrt_svc_sequencer::pattern_fields::{PatternFields, TrackFields};
