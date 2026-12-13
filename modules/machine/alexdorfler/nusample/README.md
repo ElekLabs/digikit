@@ -17,7 +17,7 @@ Page 1 is the stock knob page: A stays the stock TUNE, D the firmware's sample s
 OSC 0 .. 15 are the oscillator types, 16 and 17 AUDIO IN MONO and STEREO, 18 SAMPLE: the sample knob D of the SRC page selects, from the project's pool (pick it there as on a stock track). It plays once; EDIT 0 .. 63 starts it at EDIT / 64 of its length, 64 .. 127 plays it reversed from the end, starting (EDIT - 64) / 64 in. AUDIO IN is silent: a machine has no
 audio input.
 
-Page 2 (one page down) shows the oscillator's name, for SAMPLE the track's sample slot, and PTCH, EDIT and GLID.
+Page 2 (one page down) shows the oscillator's name,  and PTCH, EDIT and GLID.
 Its knobs B C E F are the same controls.
 
 ## Settings that live on the Digitakt II's own pages

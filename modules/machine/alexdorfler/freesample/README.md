@@ -1,27 +1,25 @@
 # Freesample
 
 The sample part of a classic groovebox for the Digitakt II, with the original's controls and ranges, so a part's settings copy across 1:1.
-No samples ship with it: load your own WAVs into its 16-entry pool.
+No samples ship with it: it plays the sample knob D selects from the project's sample pool, as a stock track does.
 
 ## Page 1 (the normal SRC page)
 
 | Knob | Name | Range | What it does |
 | --- | --- | --- | --- |
 | A | TUNE | stock | The Digitakt II's own tune. |
-| B | SMP | 0–15 | Pool entry. Click it: the pool list opens; YES on an entry opens the file browser, YES on a file loads it and sets SMP. |
-| C | PTCH | 1–127 = −63…+63 | The original's PITCH table: ±6 one semitone, ±39 one octave, ±63 two octaves. |
-| D | — | stock | The firmware's sample slot (not used by this machine). |
-| E | STRT | 0–127 | START POINT over the whole sample. |
-| F | REV | OFF/ON | REVERSE: plays from the end down to START POINT. |
-| G | GLID | 0–127 | GLIDE: a new note starts at the last note's pitch and slides; 0 is none. |
+| B | PTCH | 1–127 = −63…+63 | The original's PITCH table: ±6 one semitone, ±39 one octave, ±63 two octaves. |
+| C | STRT | 0–127 | START POINT over the whole sample. |
+| D | SLOT | stock | The sample slot (A001…): the sample this machine plays, from the project's pool. |
+| E | REV | OFF/ON | REVERSE: plays from the end down to START POINT. |
+| F | GLID | 0–127 | GLIDE: a new note starts at the last note's pitch and slides; 0 is none. |
 | H | LEV | stock | The part's LEVEL (0–127, the same numbers). |
 
 **Copying a value:** a bipolar original value v (−63…+63) is entered as v + 64. PITCH 0 is 64, +39 is 103, −12 is 52.
 
 ## Page 2
 
-The pool entry as the sample slot shows it (dotted: empty), PITCH as the original shows it (−63…+63), the waveform with the START POINT mark,
-and STRT, REV, GLID along the bottom. A click on SMP opens the pool list here too.
+PITCH as the original shows it (−63…+63), the START POINT as a mark on a bar over the whole sample, and STRT, REV, GLID along the bottom.
 
 ## The rest of the part on the Digitakt II's own pages
 
