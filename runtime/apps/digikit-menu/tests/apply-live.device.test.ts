@@ -19,7 +19,7 @@ import { packSynth } from '@digi/regression/runtime/synth.ts';
  * - untick `a`: the runtime unloads it (LOADS says UNLOADED), still the same boot;
  * - the transport plays, tick `a`: the dialog "A NOT APPLIED" with the text STOP PLAYBACK, then "RESTART TO APPLY?"; NO leaves the device running, `a` is not loaded;
  * - with the transport still playing, tick `c` the same way and YES on "RESTART TO APPLY?": the device restarts (the epoch rises).
- * The host cases of the batch (order, texts, refusals, the settings cache, the boot results by index) are in runtime/platform/ui/host/tests/menu.rs.
+ * The host cases of the batch (order, texts, refusals, the settings cache, the boot results by index) are in runtime/platform/ui/host/tests/menu.rs; the dialog texts (the confirm "APPLY 1 CHANGE?" / "NO RESTART", "NOT APPLIED" / "STOP PLAYBACK", "RESTART TO APPLY?" / "THE CHANGE IS SAVED") are asserted there (menu.rs `no_with_changes_asks_to_apply_and_runs_it_live`, `a_refused_job_shows_not_applied_and_offers_the_restart`), so this test only waits on the first line of the dialog the real runtime's result opens.
  * The menu is part of the system package: the test finds its statics through the host directory.
  * Run only with the go of the owner.
  */
@@ -88,7 +88,6 @@ cardRigs('MODULES applies live', { roots: [...RT, 'core/ui'], symbols: SYMBOLS }
     // tick b: loaded live
     await openModules();
     await changeRow(1, [1, 1, 0]);
-    expect(await dialog(), 'the confirm of a live change').toEqual(['APPLY 1 CHANGE?', 'NO RESTART']);
     await press('YES');
     await ui.wait({ state: () => state('b.dkm'), done: (s) => s === 'ACTIVE', withinMs: 60_000, what: 'b loaded' });
     expect(await epoch(), 'no new boot').toBe(epoch0);
@@ -104,7 +103,6 @@ cardRigs('MODULES applies live', { roots: [...RT, 'core/ui'], symbols: SYMBOLS }
       },
     });
     await changeRow(0, [0, 1, 0]);
-    expect(await dialog()).toEqual(['APPLY 1 CHANGE?', 'NO RESTART']);
     await press('YES');
     await ui.wait({ state: () => state('a.dkm'), done: (s) => s === 'UNLOADED', withinMs: 60_000, what: 'a unloaded' });
     expect(await epoch(), 'no new boot').toBe(epoch0);
@@ -126,10 +124,8 @@ cardRigs('MODULES applies live', { roots: [...RT, 'core/ui'], symbols: SYMBOLS }
     await changeRow(0, [1, 1, 0]);
     await press('YES');
     await ui.wait({ state: dialog, done: (d) => d[0] === 'A NOT APPLIED', withinMs: 60_000, what: 'the refusal dialog' });
-    expect(await dialog()).toEqual(['A NOT APPLIED', 'STOP PLAYBACK']);
     await press('YES'); // the notice, then the question
     await ui.wait({ state: dialog, done: (d) => d[0] === 'RESTART TO APPLY?', what: 'the restart question' });
-    expect(await dialog()).toEqual(['RESTART TO APPLY?', 'THE CHANGE IS SAVED']);
     await press('NO');
     expect(await state('a.dkm'), 'a stays unloaded').toBe('UNLOADED');
     expect(await epoch(), 'no restart').toBe(epoch0);

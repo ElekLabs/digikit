@@ -154,17 +154,23 @@ void dkrt_heap_refresh(void)
 {
 }
 
-/* The pools the fake reports: one with a label and a limit (CPU memory), one with no limit (a pool the page hides) and one with no label (it has no row). */
-static const DkrtPool fake_pools[3] = {
+/* The pools the fake reports: the CPU row (a percent of the arena), one with no limit (a pool the page hides), one with no label (no row), the DSP area over its limit (the figure is clamped), a count pool
+   (used/limit with a bar) and a table of the runtime itself (limit kind internal: the count and the free arena, no bar). */
+#define FAKE_OTHER_OWNER 0x1234u
+#define FAKE_OTHER_POOL 0x5678u
+static const DkrtPool fake_pools[6] = {
     {DKRT_OWNER_CORE, DKRT_POOL_ARENA, 200, 50, 150, DKRT_LIMIT_BUDGET, {'C', 'P', 'U', ' '}},
     {DKRT_OWNER_CORE, DKRT_POOL_HEAP, 0, 0, 0, DKRT_LIMIT_BUDGET, {'R', 'A', 'M', ' '}},
     {DKRT_OWNER_CORE, DKRT_POOL_STAGE, 100, 0, 100, DKRT_LIMIT_BUDGET, {0, 0, 0, 0}},
+    {DKRT_OWNER_CORE, DKRT_POOL_DSP_AREA, 1000, 1500, 0, DKRT_LIMIT_PHYSICAL, {'D', 'S', 'P', ' '}},
+    {FAKE_OTHER_OWNER, FAKE_OTHER_POOL, 8, 3, 5, DKRT_LIMIT_SLOTS, {'M', 'A', 'C', 'H'}},
+    {DKRT_OWNER_CORE, DKRT_POOL_MODULES, 64, 12, 0, DKRT_LIMIT_INTERNAL, {'M', 'O', 'D', 'S'}},
 };
 
 uint32_t dkrt_capacity(DkrtPool *out, uint32_t start, uint32_t max)
 {
     uint32_t n = 0;
-    while (n < max && start + n < 3) {
+    while (n < max && start + n < 6) {
         out[n] = fake_pools[start + n];
         n++;
     }
