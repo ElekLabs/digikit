@@ -1,0 +1,145 @@
+// The test-file convention (docs/TESTING.md "Test files"): the kind of a test is its file suffix, and the checks that tie a suffix to
+// what the file may touch. Three rules; `node tools/lint/test-contract.mjs` fails on a violation, `--write` regenerates the ratchet baseline.
+//
+//   boot-imports  a unit or contract test (`*.test.ts` without `.device`/`.rig`) under tests/regression or packages imports no module that
+//                 starts an emulator, a daemon or a firmware boot. ast-grep finds the imports (tools/lint/rules/unit-tests-import-no-boot.yml,
+//                 `pnpm exec ast-grep scan`); this script only drops the code under test (`start-emulator.test.ts` may import
+//                 `start-emulator`) and compares the rest with the baseline, because ast-grep keeps no baseline.
+//   helper-contract  a shared helper (a non-test .ts below tests/regression/runtime, or a file of a harnessGroups `files` list in
+//                 config/gate.json) has a sibling `<name>.contract.test.ts` (for a package source, in the package's `tests/`). Not a
+//                 syntax rule: it asks whether a file exists, which ast-grep cannot see, so it is this script.
+//   contract-name a directory or test file with "contract" in its name holds `*.contract.test.*` files only (a path rule, again not syntax).
+//
+// The first two have a ratchet baseline, config/test-contract-baseline.json: a file leaves it when it is fixed, no file joins it.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const BASELINE = join(root, 'config/test-contract-baseline.json');
+const COMMENT =
+  'Ratchet: files that still break the test-file convention (tools/lint/test-contract.mjs, docs/TESTING.md "Test files"). It only shrinks: a file leaves a list when it is fixed, no file joins one; `node tools/lint/test-contract.mjs --write` regenerates it. bootImports: a unit-named test that imports a boot or daemon helper (rename it `.device.test.ts` or drop the import). helpersWithoutContract: a shared helper with no sibling `<name>.contract.test.ts`.';
+
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+/** Tracked and new files (a deleted one is skipped), so a rename shows before it is staged. */
+const files = () =>
+  git('ls-files', '-co', '--exclude-standard')
+    .split('\n')
+    .filter((f) => f && existsSync(join(root, f)));
+
+const isTest = (f) => /\.test\.(?:ts|tsx|mjs)$/.test(f);
+
+/** ast-grep matches of the boot-import rule, minus the code under test: file -> imports. */
+export const bootImports = () => {
+  // ast-grep exits 1 when a rule matches; a run that wrote nothing and failed is a broken rule.
+  const run = spawnSync(join(root, 'node_modules/.bin/ast-grep'), ['scan', '--json=stream'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (run.status !== 0 && run.status !== 1)
+    throw new Error(`ast-grep failed (${run.status}): ${run.stderr.slice(0, 500)}`);
+  return found(run.stdout.split('\n'));
+};
+const typeOnly = (statement) => {
+  const names =
+    /\{([^}]*)\}/
+      .exec(statement)?.[1]
+      .split(',')
+      .map((n) => n.trim())
+      .filter(Boolean) ?? [];
+  return names.length > 0 && names.every((n) => n.startsWith('type '));
+};
+const found = (lines) => {
+  const byFile = new Map();
+  for (const line of lines) {
+    if (!line.startsWith('{')) continue;
+    const m = JSON.parse(line);
+    if (typeOnly(m.lines)) continue; // `import { type A }` loads nothing
+    const imported = basename(m.text).replace(/\.ts$/, '');
+    const stem = basename(m.file).replace(/(?:\.contract)?\.test\.ts$/, '');
+    if (imported === stem) continue; // the test of the helper itself
+    byFile.set(m.file, [...(byFile.get(m.file) ?? []), m.text]);
+  }
+  return byFile;
+};
+
+/** The helpers that need a contract, sorted. */
+export const helpers = (all) => {
+  const gate = JSON.parse(readFileSync(join(root, 'config/gate.json'), 'utf8'));
+  const grouped = gate.harnessGroups.flatMap((g) => g.files).flatMap((p) => expand(p, all));
+  const shared = all.filter((f) => /^tests\/regression\/runtime\/.+\.ts$/.test(f) && !isTest(f));
+  return [...new Set([...grouped, ...shared])].filter((f) => f.endsWith('.ts') && !isTest(f)).sort();
+};
+const expand = (pattern, all) => {
+  if (!pattern.includes('*')) return [pattern];
+  const prefix = pattern.slice(0, pattern.indexOf('*'));
+  return all.filter((f) => f.startsWith(prefix));
+};
+
+/** Where the contract of a helper sits: beside it, and for a package source in the package's tests/. */
+export const contractOf = (helper) => {
+  const own = helper.replace(/\.ts$/, '.contract.test.ts');
+  const pkg = /^(packages\/[^/]+)\/src\/(?:.*\/)?([^/]+)\.ts$/.exec(helper);
+  return pkg ? [own, `${pkg[1]}/tests/${pkg[2]}.contract.test.ts`] : [own];
+};
+
+/** Test files and directories named "contract" that hold a test that is not a contract test. */
+export const contractNames = (all) =>
+  all.filter((f) => {
+    if (!/\.test\.tsx?$/.test(f)) return false; // the Vitest files; a tool's own test may name the tool
+    const named = /contract/.test(f.split('/').slice(0, -1).join('/')) || /contract/.test(basename(f));
+    return named && !/\.contract\.test\.tsx?$/.test(f);
+  });
+
+const baseline = () => JSON.parse(readFileSync(BASELINE, 'utf8'));
+const ratchet = (label, now, was, hint) => {
+  const problems = [];
+  for (const f of now.filter((x) => !was.includes(x))) problems.push(`${f}: ${hint}`);
+  for (const f of was.filter((x) => !now.includes(x)))
+    problems.push(`${f}: no longer breaks ${label}: remove it from config/test-contract-baseline.json (--write)`);
+  return problems;
+};
+
+const main = () => {
+  const all = files();
+  const boot = [...bootImports().keys()].sort();
+  const missing = helpers(all).filter((h) => !contractOf(h).some((c) => all.includes(c)));
+  if (process.argv.includes('--write')) {
+    writeFileSync(
+      BASELINE,
+      JSON.stringify({ _comment: COMMENT, bootImports: boot, helpersWithoutContract: missing }, null, 2) + '\n',
+    );
+    console.log(`test-contract: baseline written (${boot.length} boot imports, ${missing.length} helpers)`);
+    return;
+  }
+  const was = baseline();
+  const problems = [
+    ...ratchet(
+      'boot-imports',
+      boot,
+      was.bootImports,
+      'a unit or contract test imports a boot or daemon helper: name it `.device.test.ts` or drop the import',
+    ),
+    ...ratchet(
+      'helper-contract',
+      missing,
+      was.helpersWithoutContract,
+      'a shared helper needs a sibling `<name>.contract.test.ts`',
+    ),
+    ...contractNames(all).map(
+      (f) => `${f}: "contract" in the name of a test that is not a \`*.contract.test.ts\`: rename it or its directory`,
+    ),
+  ];
+  if (problems.length > 0) {
+    for (const p of problems) console.error(`  ${p}`);
+    console.error('test-contract: the test-file convention is broken (docs/TESTING.md "Test files")');
+    process.exit(1);
+  }
+  console.log(
+    `test-contract: ok (${was.bootImports.length} boot imports and ${was.helpersWithoutContract.length} helpers without a contract in the baseline)`,
+  );
+};
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

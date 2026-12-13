@@ -1,0 +1,23 @@
+# A unit or contract test (`*.test.ts`, `*.contract.test.ts`) runs without firmware, so it imports no module that starts an emulator, a
+# daemon or a firmware boot. Only `*.device.test.ts` (and `*.rig.test.ts`, which boots the SHARC rig) may. A test of the helper itself is
+# exempt, and the files that still break the rule are counted by tools/lint/test-contract.mjs (the ratchet baseline). docs/TESTING.md "Test files".
+id: unit-tests-import-no-boot
+language: TypeScript
+severity: error
+message: A unit or contract test imports a boot or daemon helper; only a `*.device.test.ts` or `*.rig.test.ts` may.
+files:
+  - 'tests/regression/**/*.test.ts'
+  - 'packages/**/*.test.ts'
+ignores:
+  - '**/*.device.test.ts'
+  - '**/*.rig.test.ts'
+  - '**/node_modules/**'
+rule:
+  kind: string_fragment
+  regex: '(^|/)(start-emulator|test-runtime|runtime-boot|session-handle|daemon-owner|boot-window-emulator)(\.ts)?$'
+  inside:
+    kind: string
+    inside:
+      kind: import_statement
+      not:
+        regex: '^import type\b'
