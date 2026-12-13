@@ -1,5 +1,6 @@
 #include "sample_store.h"
 #include "owner_map.h"
+#include "peer_link.h"
 #include "pump.h"
 #include <dk/core/status.h>
 
@@ -25,6 +26,7 @@ const dk_sample_store_v1 sample_store_info = {
     .publish = sample_store_publish,
     .clear = sample_store_clear,
     .free = sample_store_free,
+    .epoch = sample_store_epoch,
 };
 
 _Static_assert(DK_SS_LOADING == PEER_AUDIO_PENDING, "the transport's pending is LOADING");
@@ -41,6 +43,13 @@ static int32_t check_slot(uint32_t owner, uint32_t index, uint32_t *type)
     if (index >= PEER_AUDIO_POOL_ENTRIES)
         return DK_E_FORMAT;
     return DK_OK;
+}
+
+/* PeerLink's answer for a call (peer_link.h): DK_OK, DK_SS_LOADING while the peer is not ready, or the error of a wait that ran out. */
+static int32_t gate(void)
+{
+    int32_t status = peer_link_acquire();
+    return status == DK_E_BUSY ? DK_SS_LOADING : status;
 }
 
 /* The command of a call that waits: submit it, then poll its ticket on the repeats. DK_OK: the peer answered. DK_SS_LOADING: not yet, or the mailbox is another client's. Anything else
@@ -79,6 +88,9 @@ int32_t sample_store_reserve(void *ctx, uint32_t owner, uint32_t index, uint32_t
     SampleStoreState *h = ctx;
     if (!h || !token_out)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     uint32_t type = 0;
     int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
@@ -107,6 +119,9 @@ int32_t sample_store_write(void *ctx, uint32_t owner, uint32_t index, uint32_t t
     SampleStoreState *h = ctx;
     if (!h || !pcm)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     uint32_t type = 0;
     int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
@@ -138,6 +153,9 @@ int32_t sample_store_publish(void *ctx, uint32_t owner, uint32_t index, uint32_t
     SampleStoreState *h = ctx;
     if (!h)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     uint32_t type = 0;
     int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
@@ -154,6 +172,9 @@ int32_t sample_store_clear(void *ctx, uint32_t owner, uint32_t index)
     SampleStoreState *h = ctx;
     if (!h)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     uint32_t type = 0;
     int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
@@ -175,11 +196,30 @@ int32_t sample_store_free(void *ctx, uint32_t *frames_out)
     SampleStoreState *h = ctx;
     if (!h || !frames_out)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     PeerAudioRequest request = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
     int32_t status = wait_for(&h->query, SS_OP_FREE, 0, &request);
     if (status == DK_OK)
         *frames_out = peer_audio_reply_token();
     return status;
+}
+
+uint32_t sample_store_epoch(void *ctx)
+{
+    (void)ctx;
+    return peer_link_ready_epoch();
+}
+
+void sample_store_reconcile_begin(SampleStoreState *state)
+{
+    for (uint32_t type = 1; type <= PEER_AUDIO_VOICE_TYPES; ++type)
+        sample_store_forget_type(state, type);
+    if (state->query.have_ticket)
+        peer_audio_info.abandon(state->query.ticket);
+    state->query.have_ticket = 0;
+    state->query.op = SS_OP_NONE;
 }
 
 void sample_store_forget_type(SampleStoreState *state, uint32_t type)

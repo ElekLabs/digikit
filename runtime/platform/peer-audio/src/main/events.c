@@ -1,4 +1,6 @@
 #include "events.h"
+#include "peer_link.h"
+#include "transport.h"
 #include <dk/gen/log_kinds.h>
 
 extern volatile PeerAudioEvents *const peer_audio_events;
@@ -35,7 +37,7 @@ static uint32_t event(PeerLogEvent *out, uint32_t generation, uint32_t code, uin
     return 1;
 }
 
-uint32_t peer_audio_events_next(uint32_t listening, PeerLogEvent *out)
+static uint32_t drain_window(uint32_t listening, PeerLogEvent *out)
 {
     volatile PeerAudioEvents *w = peer_audio_events;
     if (!listening) {
@@ -69,6 +71,8 @@ uint32_t peer_audio_events_next(uint32_t listening, PeerLogEvent *out)
         drain.step = 0;
         drain.head = 0;
         drain.lost = 0;
+        /* entry.s clears `enable` when it finds no record area (the first boot): a listener that set it before that boot sets it again for every new generation. */
+        w->enable = 1;
     }
     uint32_t step = w->step;
     if (step > PEER_BOOT_STEPS)
@@ -105,4 +109,17 @@ uint32_t peer_audio_events_next(uint32_t listening, PeerLogEvent *out)
         return 0;
     }
     return event(out, generation, record.code, record.arg[0], record.arg[1], record.arg[2]);
+}
+
+/* The runtime calls this once for each UI pass, whether or not a sink listens, so it is also the tick of the link: PeerLink reads the window and moves its state, and the transport
+ * settles what no owner polls. The window's own records come first, then the state changes of the link. */
+uint32_t peer_audio_events_next(uint32_t listening, PeerLogEvent *out)
+{
+    peer_link_listen(listening != 0);
+    peer_link_poll();
+    peer_audio_service();
+    uint32_t more = drain_window(listening, out);
+    if (more)
+        return more;
+    return listening && peer_link_event_next(out) ? 1 : 0;
 }

@@ -52,6 +52,8 @@ struct Host {
     tokens: u32,
     /// What `free` reports, in mono frames.
     free_frames: u32,
+    /// What the host's `epoch` answers (0: not ready); another number is a host that started again with an empty pool.
+    epoch: u32,
     files: Vec<(String, Vec<u8>)>,
 }
 
@@ -164,6 +166,10 @@ unsafe extern "C" fn free(_: *mut c_void, frames: *mut u32) -> i32 {
     answer(Call::Free, 0)
 }
 
+unsafe extern "C" fn epoch(_: *mut c_void) -> u32 {
+    HOST.with(|h| h.borrow().epoch)
+}
+
 /// The layout of `sample_store.h` on the host (the sdk's own test checks it against the header).
 #[repr(C)]
 struct StoreTable {
@@ -181,6 +187,7 @@ struct StoreTable {
     publish: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32) -> i32>,
     clear: Option<unsafe extern "C" fn(*mut c_void, u32, u32) -> i32>,
     free: Option<unsafe extern "C" fn(*mut c_void, *mut u32) -> i32>,
+    epoch: Option<unsafe extern "C" fn(*mut c_void) -> u32>,
 }
 
 unsafe extern "C" fn open(path: *const u8, out: *mut DkrtStoreFile) -> i32 {
@@ -275,6 +282,7 @@ fn rig(chunk: u32, flags: u16) -> Rig {
         publish: Some(publish),
         clear: Some(clear),
         free: Some(free),
+        epoch: Some(epoch),
     }));
     let reader = Box::leak(Box::new(ReaderTable {
         magic: 0x444b_5352,
@@ -821,4 +829,50 @@ fn free_is_the_hosts_largest_run_and_busy_while_the_host_has_not_answered() {
     // a run past i32 is clamped, never negative
     HOST.with(|h| h.borrow_mut().free_frames = u32::MAX);
     assert_eq!(r.pool.free(), i32::MAX);
+}
+
+/// The host started again: its pool is empty. Every published entry is loaded again from its file, once, in index order; an entry that was cleared is not.
+#[test]
+fn a_new_store_epoch_loads_each_published_entry_again_once() {
+    let mut r = rig(224, 0);
+    add_file("a.nat", 50, 1);
+    add_file("b.nat", 60, 1);
+    add_file("c.nat", 70, 1);
+    HOST.with(|h| h.borrow_mut().epoch = 1);
+    let h = r.open(5);
+    assert_eq!(r.set(h, 0, "a.nat"), 0);
+    assert_eq!(r.set(h, 2, "b.nat"), 0);
+    assert_eq!(r.set(h, 3, "c.nat"), 0);
+    r.run(40);
+    assert_eq!((r.status(h, 0), r.status(h, 2), r.status(h, 3)), (READY, READY, READY));
+    assert_eq!(unsafe { pool_clear(r.table, &r.core, h, 3) }, 0);
+    r.run(10);
+    let before = calls().len();
+    // not ready (epoch 0) decides nothing; the same epoch decides nothing
+    HOST.with(|h| h.borrow_mut().epoch = 0);
+    r.run(10);
+    HOST.with(|h| h.borrow_mut().epoch = 1);
+    r.run(10);
+    assert_eq!(calls().len(), before);
+    // the peer restarted: epoch 2
+    HOST.with(|h| h.borrow_mut().epoch = 2);
+    r.run(60);
+    let again: Vec<Call> = calls()[before..].to_vec();
+    let reserves: Vec<(u32, u32)> = again
+        .iter()
+        .filter_map(|c| match c {
+            Call::Reserve { owner, index, .. } => Some((*owner, *index)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reserves, [(5, 0), (5, 2)], "each published entry once, in index order");
+    assert_eq!(
+        again.iter().filter(|c| matches!(c, Call::Publish { .. })).count(),
+        2
+    );
+    assert_eq!((r.status(h, 0), r.status(h, 2)), (READY, READY));
+    // and not again while the epoch stays
+    let after = calls().len();
+    r.run(30);
+    assert_eq!(calls().len(), after);
 }

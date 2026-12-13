@@ -10,7 +10,7 @@ enum {
      * pattern) is a peer that has not started this protocol yet, not an incompatible one. */
     PEER_AUDIO_MAGIC = 0x44504100,
     PEER_AUDIO_MAGIC_MASK = 0xffffff00,
-    PEER_AUDIO_V8 = 0x44504108,
+    PEER_AUDIO_V9 = 0x44504109,
     PEER_AUDIO_CHUNK_FRAMES = 224,
     PEER_AUDIO_BLOCK_FRAMES = 32,
     PEER_AUDIO_TRACKS = PA_DIGITAL_TRACKS,
@@ -22,7 +22,7 @@ enum {
     PEER_AUDIO_HEAP_BYTES = PA_HEAP_BYTES,
 };
 
-/* Version 8 moved the voice counters out of the window (finding 172: the window repeats every 4 KB, so a block at window 0x1000 aliased the stock frame data at 0): the peer keeps
+/* Version 9 added the boot epoch and the frame counter next to the version word (`epoch`, `heartbeat`; MAIN's PeerLink, src/main/peer_link.h, is their only reader). Version 8 moved the voice counters out of the window (finding 172: the window repeats every 4 KB, so a block at window 0x1000 aliased the stock frame data at 0): the peer keeps
  * them in its own state and the STATS command (20) copies the block into the reply. Version 7 removed VOICE_BIND (12): a track plays the voice of its machine type. The peer reads the type byte of every digital track from the stock frame
  * each block (the high byte of word 0 of the track's PeerVoiceWords, finding 173) and plays the voice installed for that machine type on the track's lane; a
  * track whose type changes starts from a clear voice; a machine type that had a voice once and has none now plays silence; every other type is the stock machine.
@@ -119,8 +119,9 @@ typedef struct PeerAudioWire {
     uint32_t offset;
     uint32_t count;
     int32_t result;
-    uint32_t reserved
-        [4]; /* the published bank, the playing bank, its generation and frames before version 6; zero */
+    uint32_t epoch;     /* the boot epoch (version 9): the receiver writes it before the version word at each start; the peer events generation, never 0 */
+    uint32_t heartbeat; /* the receiver's frame counter (version 9): advances once for each audio frame while the receiver runs */
+    uint32_t reserved[2]; /* the playing bank's generation and frames before version 6; zero */
     int16_t pcm[PEER_AUDIO_CHUNK_FRAMES];
     uint32_t voice_types;  /* bit n - 1 is set while voice type n is installed */
     uint32_t voice_starts; /* voices the host has started, counted always */
@@ -159,7 +160,7 @@ _Static_assert(sizeof(PeerAudioStats) % 4 == 0, "the STATS reply is whole words"
  *   3 CLEARED       the state area PA_STATE .. PA_PCM is cleared and read back: 0, or the address of the first word that is not zero
  *   4 JUMPING       the stack pointer the stock entry will see
  *   5 FIRST_RENDER  the receiver's first call from the stock audio interrupt: the mailbox address it was given
- *   6 READY         the mailbox version word written (PEER_AUDIO_V8) and read back from the window
+ *   6 READY         the mailbox version word written (PEER_AUDIO_V9) and read back from the window
  * A record is {code, a, b, c}; `head` counts the records ever written (the slot of record n is n mod PEER_EVENT_SLOTS, a power of two). */
 enum {
     PEER_EVENTS_MAGIC = PA_EVENTS_MAGIC,

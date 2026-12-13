@@ -1,6 +1,9 @@
 #include "../src/main/events.h"
+#include "../src/main/peer_link.h"
+#include "../src/main/transport.h"
 #include <dk/gen/log_kinds.h>
 #include <assert.h>
+#include <stdbool.h>
 #include <string.h>
 
 /* The host tests of the MAIN drain of the peer events: it gives each boot step and ring record once, restarts with a new generation, reads nothing and logs nothing
@@ -8,6 +11,33 @@
 
 static PeerAudioEvents window;
 volatile PeerAudioEvents *const peer_audio_events = &window;
+
+/* PeerLink and the transport are fakes: the drain only ticks them once for each call and passes on the link's events after its own. */
+static unsigned polls, services, listen_calls;
+static bool listening_now;
+static unsigned link_events; /* state changes the fake link has queued */
+void peer_link_poll(void)
+{
+    ++polls;
+}
+void peer_audio_service(void)
+{
+    ++services;
+}
+void peer_link_listen(bool listening)
+{
+    ++listen_calls;
+    listening_now = listening;
+}
+bool peer_link_event_next(PeerLogEvent *out)
+{
+    if (!link_events)
+        return false;
+    out->kind = DK_LOG_PEER_EVENT;
+    out->arg[1] = PEER_EVENT_LINK;
+    out->arg[2] = link_events--;
+    return true;
+}
 
 static void boot(uint32_t generation)
 {
@@ -139,6 +169,36 @@ static void test_a_window_of_another_format_is_reported_once(void)
     assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_STAGE && e.arg[2] == 7);
 }
 
+/* The drain is the UI pass's tick: the link and the transport run in every call, listener or not, and the link's state changes come after the window's own events. */
+static void test_the_drain_ticks_the_link_and_passes_on_its_events(void)
+{
+    PeerLogEvent e;
+    boot(40);
+    unsigned p = polls, sv = services;
+    assert(peer_audio_events_next(0, &e) == 0);
+    assert(polls == p + 1 && services == sv + 1 && !listening_now);
+    link_events = 2;
+    assert(peer_audio_events_next(0, &e) == 0); /* not listening: the link's events are not given */
+    step(1, 5);
+    assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_STAGE && listening_now);
+    assert(drain(&e) == 1 && e.arg[1] == PEER_EVENT_LINK && e.arg[2] == 2);
+    assert(drain(&e) == 1 && e.arg[1] == PEER_EVENT_LINK && e.arg[2] == 1);
+    assert(drain(&e) == 0);
+}
+
+/* entry.s clears `enable` when the first boot finds no record area, after a listener may have set it: a new generation sets it again. */
+static void test_a_new_generation_sets_enable_again(void)
+{
+    PeerLogEvent e;
+    boot(41);
+    assert(drain(&e) == 0 && window.enable == 1);
+    window.enable = 0; /* the first boot of the peer cleared it */
+    assert(drain(&e) == 0 && window.enable == 0); /* the same generation: left alone */
+    window.generation = 42;
+    assert(drain(&e) == 0 && window.enable == 1);
+    assert(peer_audio_events_next(0, &e) == 0 && window.enable == 0); /* a sink that goes clears it */
+}
+
 int main(void)
 {
     test_nothing_without_a_listener();
@@ -146,5 +206,7 @@ int main(void)
     test_a_new_generation_starts_again();
     test_the_ring_wraps_and_counts_what_it_lost();
     test_a_window_of_another_format_is_reported_once();
+    test_the_drain_ticks_the_link_and_passes_on_its_events();
+    test_a_new_generation_sets_enable_again();
     return 0;
 }

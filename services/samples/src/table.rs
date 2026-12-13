@@ -140,6 +140,27 @@ impl PoolTable {
         self.slots[c][k].req != Req::None
     }
 
+    /// The host started again and holds nothing: every entry that has a file (loading, queued or ready) is selected again from it, in slot order, as a request of the current epoch. The
+    /// table is the one owner of which file belongs in which entry; the store call sequence of a load is the one a first select makes.
+    pub(crate) fn reselect_all(&mut self) {
+        for c in 0..POOL_CLIENTS {
+            if !self.open[c] {
+                continue;
+            }
+            for k in 0..ENTRIES {
+                let s = &mut self.slots[c][k];
+                let held = s.status == READY
+                    || s.status == dkrt_sdk::sample_tracks::LOADING
+                    || s.status == dkrt_sdk::sample_tracks::QUEUED;
+                if held && s.plen > 0 && s.req != Req::Unbind {
+                    s.status = dkrt_sdk::sample_tracks::QUEUED;
+                    s.req = Req::Select;
+                    s.asked = self.epoch;
+                }
+            }
+        }
+    }
+
     /// Try the same selection again after a temporary backing refusal. A request that arrived meanwhile already owns the entry.
     pub(crate) fn retry(&mut self, c: usize, k: usize) {
         let slot = &mut self.slots[c][k];

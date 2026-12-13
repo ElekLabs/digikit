@@ -46,6 +46,12 @@ void pump_drop_type(uint32_t type)
             ring[i % PUMP_SLOTS].bank = 0;
 }
 
+void pump_drop_all(void)
+{
+    for (uint32_t i = tail; i != head; ++i)
+        ring[i % PUMP_SLOTS].bank = 0;
+}
+
 void peer_audio_pump(void)
 {
     uint32_t t = tail;

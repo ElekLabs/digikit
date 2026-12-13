@@ -24,6 +24,8 @@ test("the block interrupt posts the queued sample chunks to the mailbox one for 
         join(directory, "pump-host.c"),
         join(directory, "../src/main/transport.c"),
         join(directory, "../src/main/pump.c"),
+        join(directory, "../src/main/peer_link.c"),
+        join(directory, "../src/main/peer_heartbeat.c"),
         "-o",
         binary,
       ],

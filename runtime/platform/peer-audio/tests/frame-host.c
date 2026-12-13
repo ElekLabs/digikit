@@ -1,4 +1,5 @@
 #include "../src/peer/frame.h"
+#include "../src/main/peer_link.h"
 #include "../src/main/transport.h"
 #include "square-voice.h"
 #include <dk/core/status.h>
@@ -63,11 +64,41 @@ void *peer_voice_entry(const uint8_t *code, uint32_t offset)
 
 static volatile const uint32_t *timer_in_use = &timer;
 
+/* MAIN's link to the peer (peer_link.c) is real here: the runtime's block clock is a counter that each frame advances, and `tick` is the UI pass that polls the link. The reconcile
+ * of the owners is a stub that is done at once (it has tests of its own). */
+static uint32_t fake_blocks;
+uint32_t dkrt_blocks(void)
+{
+    return fake_blocks;
+}
+void peer_reconcile_begin(void)
+{
+}
+int32_t peer_reconcile_step(void)
+{
+    return 0;
+}
+
+static void tick(void)
+{
+    ++fake_blocks;
+    peer_link_poll();
+}
+
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
     peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena, records,
                      &events);
+    tick();
+}
+
+/* Frames until MAIN's link runs (the counter has to move after the link saw the peer). */
+static void link_up(void)
+{
+    for (unsigned i = 0; i < 8 && peer_link_state() != PEER_LINK_RUNNING; ++i)
+        frame();
+    assert(peer_link_state() == PEER_LINK_RUNNING);
 }
 
 /* A frame whose lanes the stock render has filled with STOCK_MARK. */
@@ -99,19 +130,21 @@ static void reset(void)
     memset(&state, 0, sizeof(state));
     memset(&stock, 0, sizeof(stock));
     memset(&events, 0, sizeof(events));
+    events.generation = 7; /* what entry.s counts up at each boot */
     memset(arena, 0, sizeof(arena));
     memset(seen_params, 0, sizeof(seen_params));
     timer = 0;
     timer_in_use = &timer;
     calls_note_on = calls_render = 0;
     frame();
+    link_up();
 }
 
 /* The commands of the two PCM banks are gone (wire version 6): the peer answers them as it answers any number it does not know. */
 static void test_removed_commands(void)
 {
     reset();
-    assert(wire.version == PEER_AUDIO_V8);
+    assert(wire.version == PEER_AUDIO_V9);
     wire.pcm[0] = 7;
     for (unsigned command = 1; command <= 4; ++command)
         assert(send(command, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
@@ -1003,10 +1036,13 @@ static void test_transport(void)
 
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
+    tick();
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_BUSY);
-    wire.version = PEER_AUDIO_V8 - 1;
+    wire.version = PEER_AUDIO_V9 - 1;
+    tick();
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_CONTRACT);
     frame();
+    link_up();
     assert(peer->submit(&write, bytes, sizeof(bytes) - 1, &ticket) == DK_E_FORMAT);
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == 0);
     memset(bytes, 0, sizeof(bytes));
@@ -1046,41 +1082,47 @@ static void test_a_window_that_is_not_ours_yet_is_busy_not_incompatible(void)
     for (size_t i = 0; i < sizeof(not_ours) / sizeof(not_ours[0]); ++i) {
         memset(&wire, 0, sizeof(wire));
         wire.version = not_ours[i];
+        tick();
         assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_BUSY);
     }
-    const uint32_t other_versions[] = {PEER_AUDIO_V8 - 1, PEER_AUDIO_V8 + 1, PEER_AUDIO_MAGIC};
+    const uint32_t other_versions[] = {PEER_AUDIO_V9 - 1, PEER_AUDIO_V9 + 1, PEER_AUDIO_MAGIC};
     for (size_t i = 0; i < sizeof(other_versions) / sizeof(other_versions[0]); ++i) {
         memset(&wire, 0, sizeof(wire));
         wire.version = other_versions[i];
+        tick();
         assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_CONTRACT);
     }
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
     frame();
+    link_up();
     assert(peer->submit(&count, NULL, 0, &ticket) == 0);
     frame();
     assert(peer->poll(ticket) == PEER_AUDIO_OK);
 }
 
-/* The peer restarts with a request outstanding: the poll says so (the owner submits again), the window is busy until the peer is back, and the next command goes through. */
+/* The peer restarts with a request outstanding: the window is busy until the peer is back, the poll then says the command is gone (the epoch changed; the owner submits again), and the
+ * next command goes through. */
 static void test_a_request_outstanding_across_a_peer_restart_is_retryable(void)
 {
     const PeerAudioInfo *peer = &peer_audio_info;
     PeerAudioRequest count = {.command = PEER_AUDIO_VOICE_COUNT};
     uint32_t ticket = 0;
-    memset(&wire, 0, sizeof(wire));
-    memset(&state, 0, sizeof(state));
-    frame();
+    reset();
     assert(peer->submit(&count, NULL, 0, &ticket) == 0);
     wire.version = 0xBEEFBEEFu; /* the peer restarts; the stock firmware fills the window */
-    assert(peer->poll(ticket) == PEER_AUDIO_RESTARTED);
+    tick();
     assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_BUSY);
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
-    frame(); /* the peer is back and writes the version */
+    events.generation = 8; /* entry.s counts the next boot */
+    frame(); /* the peer is back and writes the version and a new epoch */
+    link_up();
+    assert(peer->poll(ticket) == PEER_AUDIO_RESTARTED);
     assert(peer->submit(&count, NULL, 0, &ticket) == 0);
     frame();
     assert(peer->poll(ticket) == PEER_AUDIO_OK);
+    events.generation = 7;
 }
 
 static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
@@ -1092,6 +1134,7 @@ static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
     frame();
+    link_up();
     assert(peer->submit(&request, NULL, 0, &first) == 0);
     peer->abandon(first);
     assert(peer->submit(&request, NULL, 0, &next) == DK_E_BUSY);
@@ -1587,13 +1630,25 @@ static void test_pool_needs_a_voice_with_a_pool(void)
     assert(pool_send(PEER_AUDIO_POOL_RESERVE, 2, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
 }
 
+/* The boot epoch and the frame counter (wire version 9): the epoch is the events generation of the boot, set before the version word; the counter advances in every frame. */
+static void test_epoch_and_heartbeat(void)
+{
+    reset();
+    assert(wire.version == PEER_AUDIO_V9 && wire.epoch == 7);
+    uint32_t beat = wire.heartbeat;
+    assert(beat >= 1);
+    frame();
+    frame();
+    assert(wire.heartbeat == beat + 2);
+}
+
 /* The peer events (wire.h): the receiver's boot steps are written once, whatever `enable` says; its ring records only while MAIN has set `enable`. */
 static void test_peer_events(void)
 {
     reset(); /* runs the first frame: steps 5 and 6 are in, with the mailbox address and the version read back */
     assert(events.step == PEER_STEP_READY);
     assert(events.detail[PEER_STEP_FIRST_RENDER - 1] == (uint32_t)(uintptr_t)&wire);
-    assert(events.detail[PEER_STEP_READY - 1] == PEER_AUDIO_V8);
+    assert(events.detail[PEER_STEP_READY - 1] == PEER_AUDIO_V9);
     frame();
     assert(events.step == PEER_STEP_READY && events.head == 0);
 
@@ -1635,6 +1690,7 @@ int main(void)
     test_each_track_plays_the_voice_of_its_machine_type();
     test_pitch_and_velocity();
     test_guard();
+    test_epoch_and_heartbeat();
     test_peer_events();
     test_counters();
     test_retire_returns_tracks_to_the_stock_machine();

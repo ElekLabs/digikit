@@ -90,6 +90,17 @@ static void fake_abandon(uint32_t ticket)
         abandoned_ticket = ticket;
 }
 
+/* PeerLink's answer for the client's gate (peer_link.h). */
+static int32_t link_status;
+int32_t peer_link_acquire(void)
+{
+    return link_status;
+}
+uint32_t peer_link_ready_epoch(void)
+{
+    return 42;
+}
+
 const PeerAudioInfo peer_audio_info = {
     .magic = PEER_AUDIO_INFO_MAGIC,
     .version = PEER_AUDIO_INFO_VERSION,
@@ -150,6 +161,7 @@ static void reset(void)
     peer_acks = false;
     reply = DK_OK;
     reply_token = 41;
+    link_status = DK_OK;
 }
 
 static const dk_sample_store_v1 *const store = &sample_store_info;
@@ -503,6 +515,59 @@ static void test_a_peer_restart_makes_the_call_start_again(void)
     assert(reserve(1, 2, 3000, 1, &token) == DK_OK && token == 55);
 }
 
+/* The calls ask PeerLink first: a peer that is not ready makes them wait (LOADING) and a wait that ran out is the error the picker shows; neither touches the mailbox or the ring. */
+static void test_a_peer_that_is_not_ready_makes_every_call_wait_or_fail(void)
+{
+    reset();
+    assert(store->epoch(ctx) == 42 && store->size >= sizeof(dk_sample_store_v1)); /* PeerLink's epoch */
+    uint32_t token = reserved(1, 0, 8, 1);
+    unsigned before = logged;
+    int16_t pcm[8] = {0};
+    link_status = DK_E_BUSY;
+    assert(reserve(1, 0, 8, 1, &token) == DK_SS_LOADING);
+    assert(store->write(ctx, 1, 0, token, 0, pcm, 8) == DK_SS_LOADING);
+    assert(store->publish(ctx, 1, 0, token) == DK_SS_LOADING);
+    assert(store->clear(ctx, 1, 0) == DK_SS_LOADING);
+    uint32_t frames;
+    assert(store->free(ctx, &frames) == DK_SS_LOADING);
+    assert(logged == before);
+    link_status = DK_E_PEER_NOT_READY; /* the wait ran out */
+    assert(reserve(1, 0, 8, 1, &token) == DK_E_PEER_NOT_READY);
+    assert(store->write(ctx, 1, 0, token, 0, pcm, 8) == DK_E_PEER_NOT_READY);
+    assert(store->publish(ctx, 1, 0, token) == DK_E_PEER_NOT_READY);
+    assert(store->clear(ctx, 1, 0) == DK_E_PEER_NOT_READY);
+    assert(store->free(ctx, &frames) == DK_E_PEER_NOT_READY);
+    assert(logged == before);
+}
+
+/* The peer restarted: its pool is empty. MAIN holds no PCM of a published sample, so every entry is given up, the calls that waited are abandoned and the chunks of the old epoch never
+ * reach the new peer. A load of the entry starts again with a reserve. */
+static void test_a_restarted_peer_has_no_entries_and_no_chunks_of_the_old_epoch(void)
+{
+    reset();
+    uint32_t token = reserved(1, 0, 600, 1);
+    int16_t pcm[224] = {0};
+    assert(store->write(ctx, 1, 0, token, 0, pcm, 224) == DK_OK);
+    assert(store->write(ctx, 1, 0, token, 224, pcm, 224) == DK_OK);
+    uint32_t other = 0;
+    peer_acks = false;
+    assert(reserve(2, 1, 4, 1, &other) == DK_SS_LOADING); /* a call of another entry in flight */
+    unsigned abandoned = abandons;
+    sample_store_reconcile_begin(&sample_store_state);
+    assert(abandons == abandoned + 1);
+    drain_pump();
+    for (unsigned i = 0; i < logged; ++i)
+        assert(log_[i].command != PEER_AUDIO_POOL_WRITE); /* the ring was dropped */
+    assert(sample_store_state.entry[0][0].token == 0 && sample_store_state.entry[0][0].channels == 0);
+    assert(store->write(ctx, 1, 0, token, 448, pcm, 152) == DK_E_FORMAT); /* the old token is no token */
+    assert(store->publish(ctx, 1, 0, token) == DK_E_FORMAT);
+    sample_store_reconcile_begin(&sample_store_state); /* idempotent */
+    assert(sample_store_state.entry[0][0].token == 0);
+    peer_acks = true; /* the peer answers the abandoned call; the next reserve goes through */
+    assert(reserve(1, 0, 4, 1, &token) == DK_SS_LOADING);
+    assert(reserve(1, 0, 4, 1, &token) == DK_OK && token != 0);
+}
+
 int main(void)
 {
     test_the_table_states_the_store();
@@ -518,5 +583,7 @@ int main(void)
     test_an_abandoned_call_blocks_no_other_entry_and_its_owner_sees_the_answer();
     test_another_call_of_the_entry_replaces_the_one_in_flight();
     test_a_peer_restart_makes_the_call_start_again();
+    test_a_peer_that_is_not_ready_makes_every_call_wait_or_fail();
+    test_a_restarted_peer_has_no_entries_and_no_chunks_of_the_old_epoch();
     return 0;
 }
