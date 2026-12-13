@@ -454,3 +454,15 @@ fn making_and_using_the_state_in_its_slot_needs_no_stack_for_the_buffers() {
         .unwrap();
     worker.join().unwrap();
 }
+
+#[test]
+fn stage_declared_gives_the_host_the_ranges_the_commit_declared() {
+    let mut host = FakeHost::default();
+    host.installs.extend([Ok(InstallStep::Loading(TY))]);
+    let mut v = voices_of(host);
+    let mut declared = [(0, 0xffff); 8];
+    declared[4] = (0x4000, 0x4000);
+    v.stage_declared(OWNER, KEY, TY, &voice(&[1, 2]), Some(declared))
+        .unwrap();
+    assert_eq!(v.host_mut().ranges[0], declared);
+}

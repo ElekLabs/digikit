@@ -531,6 +531,27 @@ fn a_tune_role_param_is_an_ordinary_knob_without_a_stock_tune_slot() {
     assert_eq!(param, (0xd5, 25 + 2, 0, 127 * 256, 64 * 256));
 }
 
+/// The peer-CPU voice host clamps by word: a tune-role word is pinned to its default (so the voice reads the neutral pitch word, however the stock sound object holds the knob it does
+/// not have), every other word is its declared range and a word past the machine's parameters is as wide as the host takes.
+#[test]
+fn the_voice_word_ranges_pin_a_tune_role_word_to_its_default() {
+    let b = tuned();
+    let k = keys(&[KEY], (1, 2, 0));
+    let (_, _, plan) = lowered(&b, &DT2, &k, 0x1000);
+    let r = voice_word_ranges(&b, &DT2, &plan, 0);
+    assert_eq!(r[0], (0, 127 * 256), "START: declared");
+    assert_eq!(r[1], (64 * 256, 64 * 256), "PITCH on the tune slot: pinned");
+    assert_eq!(r[2], (0, 0xffff), "no parameter");
+    let mut no_tune = DT2;
+    no_tune.tune_code = 0;
+    let (_, _, plan) = lowered(&b, &no_tune, &k, 0x1000);
+    assert_eq!(
+        voice_word_ranges(&b, &no_tune, &plan, 0)[1],
+        (0, 127 * 256),
+        "an ordinary knob keeps its range"
+    );
+}
+
 fn shot() -> Box<Build> {
     let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"Shot\0"), c(b"SHOT\0"));

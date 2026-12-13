@@ -21,6 +21,7 @@ pub mod build;
 pub mod carry;
 pub mod check;
 mod click_ids;
+pub mod declared;
 pub mod device_profile;
 pub mod dsp;
 pub mod guard;

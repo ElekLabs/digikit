@@ -141,9 +141,21 @@ impl<H: Host> PeerVoices<H> {
     pub(crate) fn stage(
         &mut self,
         owner: ConsumerId,
+        key: u32,
+        ty: u32,
+        bytes: &[u8],
+    ) -> Result<(), Status> {
+        self.stage_declared(owner, key, ty, bytes, None)
+    }
+
+    /// `stage` with the ranges the machine's words are read in (`declared`: the commit's, by word).
+    pub(crate) fn stage_declared(
+        &mut self,
+        owner: ConsumerId,
         _key: u32,
         ty: u32,
         bytes: &[u8],
+        declared: Option<[(i32, i32); dkrt_sdk::voice_host::RANGES]>,
     ) -> Result<(), Status> {
         // one voice for each module
         if self.index_of(owner).is_some() {
@@ -165,7 +177,7 @@ impl<H: Host> PeerVoices<H> {
             owner,
             ty,
             phase: Phase::Staged,
-            spec: Spec::new(u32::from(owner.get())),
+            spec: Spec::new(u32::from(owner.get()), declared),
             held: false,
             order,
         });

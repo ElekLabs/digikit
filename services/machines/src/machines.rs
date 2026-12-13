@@ -6,6 +6,7 @@
 use crate::apply::Applied;
 use crate::build::Builder;
 use crate::carry::Carry;
+use crate::declared::Declared;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
 use crate::slots::Slots;
@@ -44,6 +45,8 @@ pub struct Machines {
     glyphs: Glyphs,
     /// The declared range of each parameter row: the turn of a module's row steps by it (`steps`).
     steps: Steps,
+    /// The ranges the voice of each machine reads its words in (for the peer-CPU voice host).
+    declared: Declared,
     parking: Parking,
     applied: Applied,
     /// The sticky map the copy before a reload handed over, until the first plan of numbers takes it.
@@ -66,6 +69,7 @@ impl Machines {
             clicks: Slots::new(),
             glyphs: Glyphs::new(),
             steps: Steps::new(),
+            declared: Declared::new(),
             parking: Parking::new(),
             applied: Applied::new(),
             carry: Carry::new(),
@@ -100,7 +104,8 @@ impl Machines {
         module: usize,
         c: &dkrt_abi::service::ModuleCommitCtx,
     ) -> i32 {
-        self.builder.commit(core, &self.reg, module, c)
+        self.builder
+            .commit(core, &self.reg, module, c, &mut self.declared)
     }
 
     /// `dk_machine_param_get` and `dk_machine_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
@@ -321,6 +326,7 @@ impl<C: CoreApi> Provider<C> for Machines {
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
             core::ptr::addr_of_mut!((*at).glyphs).write(Glyphs::new());
+            core::ptr::addr_of_mut!((*at).declared).write(Declared::new());
             (*at).reg.params = params;
             (*at).reg.types = types;
             (*at).reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
@@ -478,7 +484,9 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
         bytes: &[u8],
     ) -> Result<(), Status> {
         let ty = crate::peer_voices::machine_type(core, key)?;
-        self.peer_voices.stage(owner, key, ty, bytes)
+        let declared = self.declared.ranges(key);
+        self.peer_voices
+            .stage_declared(owner, key, ty, bytes, declared)
     }
 
     fn activate_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
