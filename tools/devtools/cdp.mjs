@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Let MS of wall time pass between two looks (the supervisor owns the timer). */
+export const sleep = (ms) => supervisor.quiet(ms);
 
 export function chromePath(preferred) {
   const found = [
@@ -55,7 +56,7 @@ export async function connect(port) {
       });
       return { cdp: new Cdp(ws), id: target.id };
     } catch {
-      await sleep(150);
+      await supervisor.quiet(150);
     }
   }
   throw new Error(`cannot reach Chromium on port ${port}`);

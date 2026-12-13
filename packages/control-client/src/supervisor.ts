@@ -5,6 +5,10 @@ import type { ChildProcess } from 'node:child_process';
  * helpers). A wait here ends on the event (exit, ready line, socket, pid gone); the only clock is one generous backstop per wait kind, for
  * a process that neither answers nor exits, and the TERM-then-KILL escalation. No other file of a device harness sets a timer
  * (`tools/nx/fixed-waits.mjs` fails one); what an emulator does is judged by its session watchdog, not by seconds.
+ *
+ * A wait that has a process to watch ends the moment the process exits, so the `ready` backstop only covers a process that is alive and
+ * silent. The same backstop bounds the work before a daemon has a socket (`step('ready', ...)`: preparing an environment or an image), where no
+ * watchdog exists yet.
  */
 export const BACKSTOP_MS = {
   /** A process that was asked to stop (or a step of stopping it) still has not finished. */
@@ -138,7 +142,12 @@ export function createSupervisor(options: SupervisorOptions = {}): Supervisor {
       // the request is answered after the daemon has dropped what it holds; an acknowledged quit leaves only the exit to wait for
       killIn(limit('exit'));
       const answered = () => killIn(grace);
-      void o.request().then(answered, answered);
+      // a request that throws before it returns a promise is an answer too: the grace follows, the kill is never left unarmed
+      try {
+        void o.request().then(answered, answered);
+      } catch {
+        answered();
+      }
     } else {
       child.kill('SIGTERM');
       killIn(grace);
@@ -165,12 +174,14 @@ export function createSupervisor(options: SupervisorOptions = {}): Supervisor {
         const found = await probe();
         if (found !== null && found !== undefined) return found;
         if (stopped) throw new Error(`${what}: stopped`);
+        // the pause between two looks ends at once when the process exits
         await new Promise<void>((resolve) => {
           const tick = setTimeout(resolve, POLL_MS);
           wake = () => {
             clearTimeout(tick);
             resolve();
           };
+          if (o.child) void exited(o.child).then(wake);
         });
       }
     })();

@@ -62,13 +62,92 @@ test('a free-running session without progress is closed after the limit', async 
   expect(dog.tripped).toMatch(/no emulated progress/);
 });
 
-test('a status call that never answers is unknown: it never trips the watchdog', async () => {
+test('a daemon that never answers a poll trips after the unanswered limit, not before', async () => {
+  const close = vi.fn(async () => {});
+  const calls = vi.fn();
+  const session: WatchedSession = { status: () => (calls(), new Promise(() => {})), close };
+  const dog = startNoProgressWatchdog(session, { ...options, unansweredPolls: 18 });
+  await vi.advanceTimersByTimeAsync(80_000);
+  expect(close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(calls).toHaveBeenCalledTimes(1);
+  expect(dog.tripped).toMatch(/no reply to 18 status polls in a row/);
+});
+
+test('the unanswered limit is larger than the stalled limit by default', async () => {
   const close = vi.fn(async () => {});
   const session: WatchedSession = { status: () => new Promise(() => {}), close };
   const dog = startNoProgressWatchdog(session, options);
-  await vi.advanceTimersByTimeAsync(600_000);
+  // 12 stalled polls would be 60 s; 18 unanswered ones are 90 s
+  await vi.advanceTimersByTimeAsync(85_000);
+  expect(close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(dog.tripped).toMatch(/no reply to 18 status polls/);
+});
+
+test('a closed control socket trips at the next poll, whatever it answered', async () => {
+  let reason: Error | null = null;
+  const close = vi.fn(async () => {});
+  const clientClose = vi.fn();
+  const session: WatchedSession = {
+    status: async () => free(1),
+    close,
+    client: { close: clientClose },
+    closedReason: () => reason,
+  };
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(close).not.toHaveBeenCalled();
+  reason = new Error('emulator closed the connection');
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(dog.tripped).toMatch(/control socket closed: emulator closed the connection/);
+});
+
+test('a poll that fails because the socket closed trips', async () => {
+  let reason: Error | null = null;
+  const close = vi.fn(async () => {});
+  const session: WatchedSession = {
+    status: async () => {
+      reason = new Error('read ECONNRESET');
+      throw reason;
+    },
+    close,
+    closedReason: () => reason,
+  };
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(dog.tripped).toMatch(/control socket closed: read ECONNRESET/);
+});
+
+test('a wait that needs the guest, pending on a paused emulator with no job, trips and names the wait', async () => {
+  const { session, close } = fake(() => ({ mode: 'paused', job: null, dsp_frames: 5, cf: { mainloop_hits: 5 } }));
+  session.guestWait = () => 'emulated-clock wait';
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(80_000);
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(dog.tripped).toMatch(/^waiting on a paused emulator: emulated-clock wait; no emulated progress/);
+});
+
+test('a paused emulator whose wait is stepped (counters move) is not stalled', async () => {
+  const { session, close } = fake((n) => ({ mode: 'paused', job: null, dsp_frames: n, cf: { mainloop_hits: n } }));
+  session.guestWait = () => 'emulated-clock wait';
+  const dog = startNoProgressWatchdog(session, options);
+  await vi.advanceTimersByTimeAsync(300_000);
   dog.stop();
   expect(close).not.toHaveBeenCalled();
+});
+
+test('DIGI_NO_PROGRESS_MS fails loudly and names its replacement', () => {
+  process.env.DIGI_NO_PROGRESS_MS = '1000';
+  try {
+    expect(() => startNoProgressWatchdog(fake(() => free(1)).session, options)).toThrow(
+      /DIGI_NO_PROGRESS_MS is replaced by DIGI_NO_PROGRESS_POLLS \(N polls of 5000 ms\)/,
+    );
+  } finally {
+    delete process.env.DIGI_NO_PROGRESS_MS;
+  }
 });
 
 test('a failed status call is unknown too', async () => {

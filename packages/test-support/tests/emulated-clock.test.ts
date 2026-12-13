@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test, vi } from 'vitest';
-import { emulatorClock, pollUntil, type Clock } from '../src/emulated-clock.ts';
+import { emulatorClock, freeClock, pollUntil, type Clock } from '../src/emulated-clock.ts';
 import { MS } from '../src/session.ts';
 
 beforeEach(() => {
@@ -47,4 +47,27 @@ test('pollUntil applies DIGI_CLOCK_STUCK_MS', async () => {
     if (before === undefined) delete process.env.DIGI_CLOCK_STUCK_MS;
     else process.env.DIGI_CLOCK_STUCK_MS = before;
   }
+});
+
+test('a clock wait is declared to the session while it is pending, and only then', async () => {
+  const pending: Array<string | undefined> = [];
+  let open: string | undefined;
+  const session = {
+    status: async () => ({ mode: 'free', elapsed: 0 }),
+    awaitingGuest: async <T>(what: string, work: () => Promise<T>): Promise<T> => {
+      open = what;
+      try {
+        return await work();
+      } finally {
+        open = undefined;
+      }
+    },
+  };
+  const clock = freeClock(session as never);
+  const wait = clock.pause(100);
+  pending.push(open);
+  await vi.advanceTimersByTimeAsync(100);
+  await wait;
+  pending.push(open);
+  assert.deepEqual(pending, ['emulated-clock wait', undefined]);
 });

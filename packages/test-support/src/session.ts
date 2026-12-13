@@ -375,7 +375,10 @@ export class Session {
     let session: Session | undefined;
     const started = (async () => {
       const prepareEnv = options.env;
-      const extraEnv = typeof prepareEnv === 'function' ? await prepareEnv(runDir) : prepareEnv;
+      const extraEnv =
+        typeof prepareEnv === 'function'
+          ? await supervisor.step('ready', 'preparing the daemon environment', () => prepareEnv(runDir))
+          : prepareEnv;
       controller?.signal.throwIfAborted();
       const env = {
         ...(options.dsp === 'sharc' ? coupledEnv(inp.syx, options.device) : {}),
@@ -753,6 +756,33 @@ export class Session {
   }
   status(): Promise<StatusResult> {
     return this.client.status();
+  }
+
+  /** Why the control socket ended, for the watchdog: null while it is open, and once `close` was asked (a quit ends the socket on purpose). */
+  closedReason(): Error | null {
+    return this.#closing ? null : this.#daemon.client.closedReason;
+  }
+
+  /** The guest-progress waits in flight (see `awaitingGuest`); a plain read of the daemon needs none. */
+  readonly #guestWaits = new Set<{ what: string }>();
+
+  /**
+   * Run WORK, a wait that can end only when the guest runs (a firmware event, an emulated-clock wait): the watchdog counts a paused emulator
+   * with no job as stalled while one is pending. A read of memory or state on a paused guest is not declared.
+   */
+  async awaitingGuest<T>(what: string, work: () => Promise<T>): Promise<T> {
+    const entry = { what };
+    this.#guestWaits.add(entry);
+    try {
+      return await work();
+    } finally {
+      this.#guestWaits.delete(entry);
+    }
+  }
+
+  /** The oldest guest-progress wait in flight, for the watchdog. */
+  guestWait(): string | undefined {
+    return this.#guestWaits.values().next().value?.what;
   }
 
   /** `status` over the client's watch connection: it answers while a `firmware.load`, `step` or `run_until` runs on the main connection. */

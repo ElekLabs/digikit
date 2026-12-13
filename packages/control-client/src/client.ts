@@ -64,6 +64,11 @@ export class Client {
   /** Events dropped because the buffer was full. */
   dropped = 0;
 
+  /** Why the connection ended (the peer closed it, the socket failed, or `close` was called); null while it is open. */
+  get closedReason(): Error | null {
+    return this.#closed;
+  }
+
   constructor(socket: net.Socket, options: ConnectOptions = {}) {
     this.#socket = socket;
     this.#max = options.maxBufferedEvents ?? 10000;

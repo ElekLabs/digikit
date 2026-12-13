@@ -51,15 +51,18 @@ export const isDeviceTest = (p) => p.endsWith('.device.test.ts');
 const HARNESS = [
   /^tests\/regression\/runtime\/.*\.ts$/,
   /^packages\/test-support\/src\/(?:emulator|rig|card|safety|guest)\/.*\.ts$/,
-  /^packages\/test-support\/src\/dev\/(?:busy|emu|kept|watch|faceplate)\.ts$/,
+  /^packages\/test-support\/src\/dev\/.*\.ts$/,
   /^packages\/test-support\/src\/(?:session|session-memory|emulated-clock)\.ts$/,
   /^packages\/control-client\/src\/.*\.ts$/,
+  /^tools\/devtools\/cdp\.mjs$/,
 ];
 const isRuntimeHelper = (p) => HARNESS.some((re) => re.test(p)) && !p.endsWith('.test.ts');
 
 /** The files of the check: `files` (tracked paths) filtered by the rules above, with the import closure of the device tests. */
 export function scope(files, readText, exists = (p) => files.includes(p)) {
-  const set = new Set(files.filter((p) => p.endsWith('.ts') && (isDeviceTest(p) || isRuntimeHelper(p))));
+  const set = new Set(
+    files.filter((p) => (p.endsWith('.ts') || p.endsWith('.mjs')) && (isDeviceTest(p) || isRuntimeHelper(p))),
+  );
   const queue = [...set];
   const testish = (p) => (p.startsWith('tests/') || p.includes('/tests/')) && !p.includes('node_modules');
   while (queue.length) {
@@ -151,7 +154,10 @@ export function judge(result, baseline) {
 
 function main() {
   const args = new Set(process.argv.slice(2));
-  const files = execFileSync('git', ['ls-files', '-z', '*.ts'], { cwd: root, maxBuffer: 1 << 28 })
+  const files = execFileSync('git', ['ls-files', '-z', '*.ts', 'tools/devtools/*.mjs'], {
+    cwd: root,
+    maxBuffer: 1 << 28,
+  })
     .toString()
     .split('\0')
     .filter(Boolean);

@@ -67,3 +67,22 @@ test('waitLine resolves with the ready line and fails when the process exits fir
 test('step names the work that hangs when the backstop passes', async () => {
   await expect(quick.step('held', 'closing a server', () => new Promise(() => {}))).rejects.toThrow(/closing a server/);
 });
+
+test('a polite request that throws at once still arms the grace and the KILL, and leaves no timer behind', async () => {
+  const child = node(`process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000)`);
+  await quick.waitLine(child, child.stdout!, /^up$/, 'the child');
+  const info = await quick.terminate(child, {
+    request: () => {
+      throw new Error('socket already closed');
+    },
+  });
+  expect(info.signal).toBe('SIGKILL');
+});
+
+test('a wait on a process that exits ends at once, far inside its ready backstop', async () => {
+  const slow = createSupervisor({ backstopMs: { ready: 600_000 } });
+  const gone = node('process.exit(4)');
+  await expect(
+    slow.waitFor('ready', 'a socket', () => null, { child: gone, onExit: (info) => new Error(`exited ${info.code}`) }),
+  ).rejects.toThrow('exited 4');
+});

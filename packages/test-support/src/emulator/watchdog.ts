@@ -23,6 +23,10 @@ export interface WatchedSession {
   close(): Promise<void>;
   /** Closing its socket fails the pending RPCs at once, with `reason` when given. */
   client?: { close(reason?: Error): void };
+  /** Why the control socket ended; null while it is open (a socket that closed or failed trips the watchdog at once). */
+  closedReason?(): Error | null;
+  /** The oldest wait in flight that can end only when the guest runs (an emulated-clock or firmware-event wait), or undefined. */
+  guestWait?(): string | undefined;
   runDir?: string;
 }
 
@@ -37,31 +41,53 @@ export interface WatchdogOptions {
   intervalMs?: number;
   /** How many answered polls in a row may show no counter moving before the session is closed (default DIGI_NO_PROGRESS_POLLS or 24, 0 turns it off). */
   stalledPolls?: number;
+  /** How many polls in a row may get no reply at all (the next one falls due while the last is outstanding) before the session is closed (default 1.5 times the stalled polls). */
+  unansweredPolls?: number;
   log?: (line: string) => void;
 }
 
 /** The default count of stalled polls; with the 5 s poll that is the 120 s the watchdog used to wait, but a slow host does not shorten it. */
 const DEFAULT_STALLED_POLLS = 24;
 
+/** The poll interval in ms. */
+const DEFAULT_POLL_MS = 5000;
+
+/** The unanswered-poll limit (M) is this many times the stalled-poll limit: a daemon needs longer to be called deadlocked than to be called stalled, because a loaded host answers late but a stalled one answers. */
+const UNANSWERED_FACTOR = 1.5;
+
 /**
  * The liveness of one emulator session, and the only judge of "it stopped": every operation on the session waits with no deadline of its own, and
- * this closes the session, failing each pending call with one error that names the stalled counters, when STALLEDPOLLS status polls in a row
- * were answered and none showed a counter move. Progress is any change of the DSP frames, the main loop hits, the audio frames and the epoch,
- * and, only while a job runs (`job` in the status: cold boot, card load or stepping), the ColdFire instruction count (`cf.icount`) and the job's
- * count (`job.icount`: a cold boot moves only these). The counts are not monotonic (a soft reset or a snapshot restore lowers them): a change in
- * either direction is progress. A paused emulator without a job is idle on purpose (host work between steps) and resets the count.
+ * this closes the session, failing each pending call with one error, in four cases:
  *
- * A poll that is slow, fails or never answers is unknown, not stalled: it counts for nothing, so a loaded host (replies slower than the poll
- * interval, counters still moving) never trips it. What no reply can show is left to the per-test backstop of the vitest setup.
+ * - STALLEDPOLLS status polls in a row were answered and none showed a counter move. Progress is any change of the DSP frames, the main loop
+ *   hits, the audio frames and the epoch, and, only while a job runs (`job` in the status: cold boot, card load or stepping), the ColdFire
+ *   instruction count (`cf.icount`) and the job's count (`job.icount`: a cold boot moves only these). The counts are not monotonic (a soft
+ *   reset or a snapshot restore lowers them): a change in either direction is progress.
+ * - The control socket closed or failed (`closedReason`): at the next poll, whatever it answered.
+ * - UNANSWEREDPOLLS polls in a row got no reply (a poll still outstanding when the next falls due counts): a deadlocked or SIGSTOPped daemon.
+ *   One reply, however late, resets it, so a loaded host that answers slowly never trips; a reply that is an error does the same (the socket
+ *   is alive).
+ * - The emulator is paused with no job and a wait that needs the guest to run is pending (`guestWait`: an emulated-clock or firmware-event wait,
+ *   declared with `Session.awaitingGuest`): it can never end, and counts like a stalled poll. A paused emulator with no such wait is idle on
+ *   purpose (host work between steps, memory reads) and resets the count.
+ *
+ * What counters moving cannot show (a livelock: the firmware spins and a wait never sees its event) is left to the per-test backstop of the
+ * vitest setup.
  */
 export function startNoProgressWatchdog(session: WatchedSession, options: WatchdogOptions = {}): Watchdog {
-  const intervalMs = options.intervalMs ?? 5000;
+  if (process.env.DIGI_NO_PROGRESS_MS !== undefined)
+    throw new Error(
+      `DIGI_NO_PROGRESS_MS is replaced by DIGI_NO_PROGRESS_POLLS (N polls of ${DEFAULT_POLL_MS} ms): unset it and set DIGI_NO_PROGRESS_POLLS`,
+    );
+  const intervalMs = options.intervalMs ?? DEFAULT_POLL_MS;
   const limit = options.stalledPolls ?? Number(process.env.DIGI_NO_PROGRESS_POLLS ?? DEFAULT_STALLED_POLLS);
   if (limit <= 0) return { stop() {}, tripped: undefined };
+  const unansweredLimit = options.unansweredPolls ?? Math.ceil(limit * UNANSWERED_FACTOR);
   const log =
     options.log ?? ((line: string) => console.error(`${line} [${session.runDir ?? 'session'}, limit ${limit} polls]`));
   let lastKey: string | undefined;
   let stalled = 0;
+  let unanswered = 0;
   let stopped = false;
   let busy = false;
   let tripped: string | undefined;
@@ -69,14 +95,8 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
   /** The progress fields that changed during the session: the log shows them at stop when DIGI_WATCHDOG_LOG is set. */
   const moved = new Set<string>();
 
-  const trip = (status: WatchedStatus, parts: unknown[]): void => {
-    const { dsp_frames: frames, cf, job } = status;
-    const named = FIELDS.flatMap((field, i) => (parts[i] === undefined ? [] : [`${field}=${String(parts[i])}`])).join(
-      ', ',
-    );
-    const pc =
-      cf?.pc === undefined ? '' : `, last pc ${typeof cf.pc === 'number' ? `0x${cf.pc.toString(16)}` : String(cf.pc)}`;
-    tripped = `no emulated progress in ${stalled} answered status polls (stalled counters: ${named || 'none read'}; frames ${frames}, mainloop ${cf?.mainloop_hits}, icount ${cf?.icount}, job ${JSON.stringify(job)}${pc})`;
+  const close = (message: string): void => {
+    tripped = message;
     stopped = true;
     clearInterval(timer);
     const line = `watchdog: ${tripped}`;
@@ -94,21 +114,45 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
     void session.close().catch(() => {});
   };
 
+  const trip = (status: WatchedStatus, parts: unknown[], waiting: string | undefined): void => {
+    const { dsp_frames: frames, cf, job } = status;
+    const named = FIELDS.flatMap((field, i) => (parts[i] === undefined ? [] : [`${field}=${String(parts[i])}`])).join(
+      ', ',
+    );
+    const pc =
+      cf?.pc === undefined ? '' : `, last pc ${typeof cf.pc === 'number' ? `0x${cf.pc.toString(16)}` : String(cf.pc)}`;
+    const why = waiting === undefined ? '' : `waiting on a paused emulator: ${waiting}; `;
+    close(
+      `${why}no emulated progress in ${stalled} answered status polls (stalled counters: ${named || 'none read'}; frames ${frames}, mainloop ${cf?.mainloop_hits}, icount ${cf?.icount}, job ${JSON.stringify(job)}${pc})`,
+    );
+  };
+
   const tick = async (): Promise<void> => {
-    if (busy || stopped) return;
+    if (stopped) return;
+    const ended = session.closedReason?.();
+    if (ended) return close(`the control socket closed: ${ended.message}`);
+    if (busy) {
+      // the last poll is still outstanding at the next one's due time
+      unanswered += 1;
+      if (unanswered >= unansweredLimit)
+        close(`no reply to ${unanswered} status polls in a row of ${intervalMs} ms (a deadlocked or stopped daemon?)`);
+      return;
+    }
     busy = true;
     try {
       const status = (await (session.watchStatus ? session.watchStatus() : session.status())) as
         WatchedStatus | undefined;
+      unanswered = 0;
       if (stopped || !status) return;
       // A cold boot or card load is a job too: a paused daemon that loads is not idle.
-      if (status.mode === 'paused' && !isLoading(status)) {
+      const loading = isLoading(status);
+      const waiting = status.mode === 'paused' && !loading ? session.guestWait?.() : undefined;
+      if (status.mode === 'paused' && !loading && waiting === undefined) {
         stalled = 0;
         return;
       }
       // The instruction counts are progress only while a job runs: a firmware that spins after its boot
       // moves them too, and the frame and main loop counters are what show it stuck.
-      const loading = isLoading(status);
       const parts = [
         status.epoch,
         status.dsp_frames,
@@ -125,10 +169,13 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
         stalled = 0;
       } else {
         stalled += 1;
-        if (stalled >= limit) trip(status, parts);
+        if (stalled >= limit) trip(status, parts, waiting);
       }
     } catch {
-      /* An unanswered poll is unknown: it neither counts as a stall nor as progress. */
+      // An error reply shows the socket is alive: not unanswered, and neither a stall nor progress. A closed socket ends the session.
+      unanswered = 0;
+      const ended = session.closedReason?.();
+      if (ended && !stopped) close(`the control socket closed: ${ended.message}`);
     } finally {
       busy = false;
     }

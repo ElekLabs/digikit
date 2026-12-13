@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import type { EmuRpcCall } from '@digi/dk-session';
+import { supervisor } from '@digi/control-client';
 import { Session, button, type Device, type RuntimeBaseline } from '../index.ts';
 import { aggregate } from './aggregate-error.ts';
 import { fileTemp } from './file-temp.ts';
@@ -169,7 +170,9 @@ async function prepareRigParts(
   shared?: SharedWatchState,
 ): Promise<RigParts & { env: Record<string, string> }> {
   const artifacts = steps.makeArtifacts(scope);
-  const prepared = await steps.prepareImage(r.image, artifacts);
+  const prepared = await supervisor.step('ready', 'preparing the runtime image', () =>
+    steps.prepareImage(r.image, artifacts),
+  );
   if (prepared && r.image.hasRuntime) planSymbol(prepared.plan, 'DKRT_BOOT');
   const policy = r.safety.policy;
   const watchOutput = path.join(artifacts, 'writewatch.jsonl');

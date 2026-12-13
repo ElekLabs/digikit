@@ -886,16 +886,22 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   option `onSession`), so it covers `firmware.load`, and it reads `status` over a second connection (`Session.watchStatus`):
   the status call answers while a load runs. It is the one owner of "the emulator stopped": it counts stalled polls, not seconds. A poll is
   stalled only when it was answered and none of the DSP frames, main loop hits, audio frames, `cf.icount`, `boot.icount` (the instruction
-  count of a boot inside `firmware.load`) and the epoch moved; a slow, failed or unanswered poll is unknown and counts for nothing, so a
+  count of a boot inside `firmware.load`) and the epoch moved; a slow reply that arrives, or a failed one, counts for nothing, so a
   loaded host never trips it. After 24 stalled polls (`DIGI_NO_PROGRESS_POLLS`; 0 turns it off) it closes the session and every pending
-  call rejects with one error naming the stalled counters and the last pc. Call sites await emulator operations with no timeout argument. A cold boot, a card-rig load and a
+  call rejects with one error naming the stalled counters and the last pc. Three more cases close it at once or sooner: the control socket
+  closed or failed (at the next poll); no reply to 36 polls in a row (1.5 times the stalled limit: a deadlocked or SIGSTOPped daemon; one late
+  reply resets it); and a paused emulator with no job while a wait that needs the guest to run is pending (an emulated-clock or firmware-event
+  wait, declared by the clock through `Session.awaitingGuest`), counted like a stalled poll, the error saying `waiting on a paused emulator: <wait>`.
+  A memory read on a paused guest declares nothing. A livelock (counters move, the awaited event never comes) is left to the per-test backstop.
+  `DIGI_NO_PROGRESS_MS` is gone and fails the watchdog start when set. Call sites await emulator operations with no timeout argument. A cold boot, a card-rig load and a
   multi-boot chain move the instruction counts; the counts are not monotonic (a soft reset or a snapshot restore lowers them),
   so a change in either direction is progress. A paused daemon without a job or a boot is idle and not counted. Host work (building a card)
   moves no counter and is not covered: a daemon is not asked to progress then, and only the per-test backstop applies.
 - Host processes (the daemon, Chromium, Vite, dk:dev's helpers) are started, awaited and stopped by one supervisor
   (`packages/control-client/src/supervisor.ts`): a wait ends on the event (exit, ready line, socket, pid gone), there is one generous
   backstop per wait kind (`exit`, `ready`, `held`) defined there, and a stop is SIGTERM (or the polite quit RPC), then SIGKILL after a
-  grace. A backstop error names what hung. The desktop preview's `stop()` and the daemon launcher go through it.
+  grace. A wait on a process ends the moment it exits, so `ready` covers only a live, silent process; it also bounds the work before the
+  daemon has a socket (environment and image preparation, `supervisor.step`). A backstop error names what hung. The desktop preview's `stop()` and the daemon launcher go through it.
 - One per-test backstop (30 min test, about 32 min hook) in `tests/regression/vitest.config.ts` guards the device and rig projects against a
   livelock; no project sets a tighter `testTimeout`. Host unit projects keep Vitest's defaults.
 - Fixed waits are ratcheted by `node tools/nx/fixed-waits.mjs` (the `workspace:fixed-waits` gate command, a dependency of `lint`). It scans every
