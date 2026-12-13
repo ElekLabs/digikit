@@ -4,7 +4,6 @@ export const schema = {
   name: 'Mantra',
   version: 2,
   settings: [
-    { id: 'steps', label: 'Steps', kind: 'integer', apply: 'immediate', min: 1, max: 128, step: 1, decimals: 0, unit: '', default: 16 },
     { id: 'track1', label: 'Track 1', kind: 'integer', apply: 'immediate', min: 0, max: 16, step: 1, decimals: 0, unit: '', default: 0 },
     { id: 'gen1', label: 'Generator 1', kind: 'choice', apply: 'immediate', choices: ['Spiral', 'Gravity'], default: 'Gravity' },
     { id: 'dens1', label: 'Density 1', kind: 'integer', apply: 'immediate', min: 0, max: 32, step: 1, decimals: 0, unit: '', default: 4 },
@@ -21,7 +20,6 @@ export const schema = {
 } as const;
 
 export interface Settings {
-  steps: number;
   track1: number;
   gen1: 'Spiral' | 'Gravity';
   dens1: number;

@@ -5,10 +5,12 @@
 //!
 //! The handle is the calling module's record + 1 (never 0) as a pointer, as the samples service does. A call that names a handle checks that the module running now is the one the handle
 //! belongs to (`CoreApi::current_source`), so a module cannot set another module's claim.
+use crate::pattern::FirmwarePattern;
 use crate::Owner as Sequencer;
 use dkrt_sdk::{api, E_BUSY, E_CONTEXT, E_CONTRACT, E_FORMAT};
 use dkrt_svc_rt::dkrt_abi::core_api::{CoreApi, ModuleFn};
 use dkrt_svc_rt::dkrt_abi::module_callback::ModuleCallback;
+use dkrt_svc_rt::dkrt_abi::provider::Status;
 use dkrt_svc_rt::ImportCore;
 use dkrt_svc_sequencer::step_masks::MASK_BYTES;
 
@@ -124,7 +126,28 @@ fn shape_release_call<C: CoreApi>(
     })
 }
 
-/// `dk_sequencer_track_owner(seq, track, &owner)`: see `Sequencer::track_owner`. `*out` is untouched on an error.
+/// The shape of a query call: the handle and `out` are checked (`E_CONTRACT`), then `answer` gives the value, which is written to `*out`; `*out` is untouched on an error.
+///
+/// # Safety
+/// `out` is null or a writable `u32`.
+unsafe fn query_call(
+    handle: *const u8,
+    out: *mut u32,
+    answer: impl FnOnce() -> Result<u32, Status>,
+) -> i32 {
+    if out.is_null() || u8::try_from(handle as usize).map_or(true, |h| h == 0) {
+        return E_CONTRACT;
+    }
+    match answer() {
+        Ok(value) => {
+            *out = value;
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+/// `dk_sequencer_track_owner(seq, track, &owner)`: see `Sequencer::track_owner`.
 ///
 /// # Safety
 /// `out` is null or a writable `u32`.
@@ -135,16 +158,22 @@ unsafe fn track_owner_call<C: CoreApi>(
     track: u32,
     out: *mut u32,
 ) -> i32 {
-    if out.is_null() || u8::try_from(handle as usize).map_or(true, |h| h == 0) {
-        return E_CONTRACT;
-    }
-    match owner.track_owner(core, track) {
-        Ok(who) => {
-            *out = u32::from(who);
-            0
-        }
-        Err(e) => e,
-    }
+    query_call(handle, out, || {
+        owner.track_owner(core, track).map(u32::from)
+    })
+}
+
+/// `dk_sequencer_track_length(seq, track, &len)`: see `Sequencer::track_length`.
+///
+/// # Safety
+/// `out` is null or a writable `u32`.
+unsafe fn track_length_call(
+    owner: &Sequencer,
+    handle: *const u8,
+    track: u32,
+    out: *mut u32,
+) -> i32 {
+    query_call(handle, out, || owner.track_length::<FirmwarePattern>(track))
 }
 
 /// `dk_sequencer_on_pass(seq, fn, arg)`: the pass callback of the module the handle belongs to, taken as that module's own (`ModuleCallback::capture`). `E_FORMAT` for no function.
@@ -216,6 +245,13 @@ pub unsafe extern "C" fn dk_sequencer_track_owner(seq: *mut u8, track: u32, out:
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_sequencer_track_length(seq: *mut u8, track: u32, out: *mut u32) -> i32 {
+    crate::DK_SVC_OWNER
+        .with(|s| track_length_call(s, seq, track, out))
+        .unwrap_or(E_BUSY)
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_sequencer_on_pass(
     seq: *mut u8,
     f: Option<ModuleFn>,
@@ -234,6 +270,7 @@ const _: api::DkSequencerShapeMaskFn = dk_sequencer_shape_mask;
 const _: api::DkSequencerShapeReleaseFn = dk_sequencer_shape_release;
 const _: api::DkSequencerTrackOwnerFn = dk_sequencer_track_owner;
 const _: api::DkSequencerOnPassFn = dk_sequencer_on_pass;
+const _: api::DkSequencerTrackLengthFn = dk_sequencer_track_length;
 
 #[cfg(test)]
 mod tests;
