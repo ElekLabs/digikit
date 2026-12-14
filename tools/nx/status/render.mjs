@@ -57,6 +57,11 @@ export const render = (s) => {
       ...s.locks.holders.map((h) => ['holds', h.mode, h.label ?? '', `pid ${h.pid}`, dur(h.ageS)]),
       ...s.locks.waiting.map((w) => ['waits', '', w.command.slice(0, 60), `pid ${w.pid}`, dur(w.ageS)]),
     ]),
+    'HEAVY RUNS  whole device or integration runs: holders and queue',
+    ...table([
+      ...s.locks.heavy.holders.map((h) => ['holds', h.label ?? '', `pid ${h.pid}`, dur(h.ageS)]),
+      ...s.locks.heavy.waiting.map((w) => ['queued', w.command.slice(0, 60), `pid ${w.pid}`, dur(w.ageS)]),
+    ]),
     'OTHER LOAD  cargo/rustc, other processes above 50%',
     ...table(
       [...s.other.build, ...s.other.busy].map((p) => [`${p.cpu.toFixed(0)}%`, p.command, lane(p.lane), `pid ${p.pid}`]),

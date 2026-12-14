@@ -47,3 +47,37 @@ Each file has a `runtimeAcceptance` record, and a module's device tests run with
 cut-selection and upload quick, ops, folders, stock, txfull, screenshot, playback, cut and clear-cut are
 deleted (proven in TypeScript on DT2 and DN2, 2026-11-03). upload-rust stays in Python, and so do the
 families not yet ported.
+
+## Python integration tests out (2026-12-14)
+
+Python files with integration-marked tests that duplicate or belong below Python are removed. Each
+deleted assertion names its covering test; the rest is ported to the lowest level that sees it.
+
+Ported to the SHARC-only rig (`runtime/platform/dsp-voice/tests/`):
+
+| Removed | Now |
+| --- | --- |
+| `test_dsp_guard_contract.py` | `dsp-guard-adapter.rig.test.ts` (contract guard, clamp, latched word, source track; both devices) |
+| `test_dsp_voice_stereo.py` | `dsp-stereo-pair-machine.rig.test.ts` (the odd voice keeps R, guard on R, pair gate) |
+| `test_dsp_voice_stereo_dn2.py` | `dsp-stereo-slot-machine.rig.test.ts` (R stage, stamp, cap, health word); its "private observer" refusal is the generic `conflicts.rs` "both claim" case |
+| `test_dsp_voice_input.py` | `dsp-voice-input.rig.test.ts` (words and gate handed to a machine) |
+| `test_dsp_voice.py` | an `it` in `dsp-voice.rig.test.ts` (no same-DAG store through an index register); the assembler's refusal is `sharc_legal.rs` and `dspscan.rs` |
+| `test_sine.py` | `dsp-voice-wrapper-fallthrough.rig.test.ts` (DN2 fall-through; DT2 is `dsp-voice.rig.test.ts`) |
+
+Ported to Rust: the loader's segment copy and bss zeroing, `packages/patchkit/tests/expansion_segments.rs`
+(from `test_patchkit_expansion.py`).
+
+Deleted with a named cover: `test_dkm_layout.py` (objects: module build checks, `tools/nx/module-build.mjs`; the
+DSP section layout of the packed pluck is `modules/machine/digikit/pluck/tests/dkm-layout.integration.test.ts`), `test_patchkit.py` (codec: `codec.rs`
+`rebuilding_a_stock_image_reproduces_it_byte_for_byte`; no-port refusal: `conflicts.rs` `a_patched_image_has_no_port`;
+sections 2, 4, 8: `conflicts.rs` `sections_2_4_and_8_can_never_change`; the Python oracle comparisons were tooling),
+`test_pk_prims.py` (`prims.rs` rows, section copy and hook tail), `test_pk_cf.py` (`build.rs` link and relocations),
+`test_pk_sharc.py` (`sharc_obj.rs` tests), `test_fx_send.py` (the anchors against the image are
+`test_pk_current.py`, the hook on the real image is the send-bus and track-send-pcm device tests of `services/fx/tests/send`; the send route is `fx-send.rig.test.ts`), the two integration tests of `test_patch_base.py`
+(`packages/emulator/boot/tests/patched_boot.rs`), and the committed-objects test of `test_dyn_fx.py`.
+
+Not covered by a Rust or TypeScript test after this change, and left for a later pass: running C compiled
+for the ColdFire or the SHARC (adler32, bss across calls, a firmware call) on the core; a patched image's
+`test/cf-demo` function and the expansion-region placement of the machine shims; the header, DSP-section
+and DN2 pack assertions of `test_dyn_fx.py` (the file stays, minus its objects test; the Rust side belongs
+in `packages/patchkit/tests` once its fixtures land).

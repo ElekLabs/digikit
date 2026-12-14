@@ -35,8 +35,15 @@ LOCK_NB and retried (honouring the timeout) and the waiter prints whom it waits 
     uv run python -m tools.devtools.benchlock status
     uv run python -m tools.devtools.benchlock run --shared --label build -- cargo build
 
+Heavy mode (tools/devtools/heavy_admission.py): a whole device or integration run holds one of
+N heavy-run slots (DIGI_HEAVY_SLOTS, default 3), a class apart from the build slots: heavy holders
+and waiters never count against or block builds, so the builds inside a heavy run keep taking build
+slots, and a heavy run inside a heavy run (the gate calling the Nx launcher) takes no second slot.
+The queue order is the same (merge gate first). A waiter prints "waiting for a heavy-run slot (N ahead)"
+whenever N changes.
+
 Env: BENCHLOCK=0 disables (no-op); BENCHLOCK_PATH overrides the lock file;
-DIGI_BENCH_SLOTS sets the shared slot count.
+DIGI_BENCH_SLOTS sets the shared slot count; DIGI_HEAVY_SLOTS the heavy-run slot count.
 """
 
 from __future__ import annotations
@@ -54,8 +61,8 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+from tools.devtools import heavy_admission, qos
 from tools.devtools import portable_flock as fcntl
-from tools.devtools import qos
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = ROOT / "out" / ".benchlock"
@@ -67,7 +74,8 @@ SLOTS_ENV = "DIGI_BENCH_SLOTS"
 SLOT_ENV = "DIGI_BENCH_SLOT"
 HOLDER_ENV = "DIGI_BENCH_HOLDER"
 LOCK_ENV = "DIGI_BENCH_LOCK"
-MODES = ("shared", "exclusive", "emulator")
+MODES = ("shared", "exclusive", "emulator", heavy_admission.MODE)
+HEAVY_HOLDER_ENV = "DIGI_HEAVY_HOLDER"
 GATE_MARK = "  [merge gate]"
 _counter = itertools.count()
 
@@ -256,12 +264,19 @@ class _Wait:
         self.start = time.monotonic()
         self.announced = False
         self.last_notice = self.start
+        self.last_key: int | None = None
 
     def check(self) -> float:
         now = time.monotonic()
         if self.timeout is not None and now - self.start >= self.timeout:
             raise LockTimeout(f"benchlock: {self.mode} not acquired in {self.timeout}s")
         return now
+
+    def notice_changed(self, key: int, text: str) -> None:
+        """Print `text` when `key` (the place in the queue) differs from the last print."""
+        if key != self.last_key:
+            print(f"benchlock: {text}", file=sys.stderr, flush=True)
+            self.announced, self.last_key = True, key
 
     def notice(self, text: str) -> None:
         """Print `text` once, then again every minute."""
@@ -303,7 +318,7 @@ def queue_order(queue: list[dict]) -> list[dict]:
     The queue arrives in ticket order, and the sort is stable. Only the next free slot
     follows this order; a held slot is never taken back.
     """
-    return sorted(queue, key=lambda t: not t.get("gate"))
+    return heavy_admission.gate_first(queue)
 
 
 def _admissible(mode: str, held: list[dict], queue: list[dict], ticket: str) -> bool:
@@ -312,6 +327,12 @@ def _admissible(mode: str, held: list[dict], queue: list[dict], ticket: str) -> 
     The gate's lane may take one slot above the cap (the reserved gate slot), so it never
     waits on lane work; everyone else keeps the cap.
     """
+    if mode == heavy_admission.MODE:
+        return heavy_admission.admissible(held, queue, ticket)
+    held, queue = (
+        heavy_admission.without_heavy(held),
+        heavy_admission.without_heavy(queue),
+    )
     ordered = queue_order(queue)
     if not ordered or Path(ordered[0]["_file"]).name != ticket:
         return False
@@ -421,6 +442,38 @@ def _leave() -> None:
             _proc_saved.clear()
 
 
+def _heavy_outer(path: Path) -> bool:
+    """Whether a live heavy holder of this lock exported its marker to this process tree."""
+    if os.environ.get(HEAVY_HOLDER_ENV) is None:
+        return False
+    owner, _, rest = os.environ[HEAVY_HOLDER_ENV].partition("|")
+    pid_text, _, recorded = rest.partition(":")
+    try:
+        pid = int(pid_text)
+    except ValueError:
+        return False
+    return owner == _lock_key(path) and _same_process(pid, recorded or None)
+
+
+@contextlib.contextmanager
+def _heavy_marker(path: Path) -> Iterator[None]:
+    """Export the heavy marker to the children of a heavy holder; it is not the build marker.
+
+    DIGI_BENCH_SLOT stays untouched, so the builds inside a heavy run still take build slots.
+    """
+    me = os.getpid()
+    start = _start_time(me)
+    saved = os.environ.get(HEAVY_HOLDER_ENV)
+    os.environ[HEAVY_HOLDER_ENV] = f"{_lock_key(path)}|{me}:{start or ''}"
+    try:
+        yield
+    finally:
+        if saved is None:
+            os.environ.pop(HEAVY_HOLDER_ENV, None)
+        else:
+            os.environ[HEAVY_HOLDER_ENV] = saved
+
+
 @contextlib.contextmanager
 def hold(
     mode: str,
@@ -435,8 +488,12 @@ def hold(
         yield h
         return
     lpath = lock_path(path)
+    heavy = mode == heavy_admission.MODE
+    if heavy and _heavy_outer(lpath):  # a run inside a heavy run takes no second slot
+        yield h
+        return
     # A shared request under a live holder takes no second slot (but counts as in-process).
-    if _enter_nested(lpath, mode, label):
+    if not heavy and _enter_nested(lpath, mode, label):
         try:
             yield h
         finally:
@@ -447,7 +504,7 @@ def hold(
     sdir, qdir = _sidecar_dir(lpath), _queue_dir(lpath)
     for d in (sdir, qdir):
         d.mkdir(parents=True, exist_ok=True)
-    n = next(_counter)
+    ctr = next(_counter)
     me = os.getpid()
     info = {
         "pid": me,
@@ -460,7 +517,7 @@ def hold(
     }
     flag = fcntl.LOCK_EX if mode == "exclusive" else fcntl.LOCK_SH
     queued = mode != "emulator"
-    side = sdir / f"{me}.{n}.json"
+    side = sdir / f"{me}.{ctr}.json"
     ticket = ""
     with open(lpath, "a+") as handle:
         try:
@@ -475,7 +532,7 @@ def hold(
                         ]
                         + [0]
                     )
-                    ticket = f"{max(seq + 1, time.time_ns()):020d}.{me}.{n}.json"
+                    ticket = f"{max(seq + 1, time.time_ns()):020d}.{me}.{ctr}.json"
                     _write(qdir / ticket, info)
             while True:
                 flock_busy = False
@@ -490,7 +547,8 @@ def hold(
                         # Also take the earlier protocol's lock, so its holders and
                         # this one exclude each other.
                         try:
-                            fcntl.flock(handle, flag | fcntl.LOCK_NB)
+                            if not heavy:
+                                fcntl.flock(handle, flag | fcntl.LOCK_NB)
                         except BlockingIOError:
                             flock_busy = True
                         else:
@@ -499,21 +557,31 @@ def hold(
                                 (qdir / ticket).unlink()
                             break
                 wait.check()
-                place = next(
-                    (
-                        k
-                        for k, t in enumerate(queue_order(queue), 1)
-                        if Path(t["_file"]).name == ticket
-                    ),
-                    1,
-                )
-                cap = {"shared": slots(), "exclusive": 1, "emulator": 0}[mode]
+                cap = {
+                    "shared": slots(),
+                    "exclusive": 1,
+                    "emulator": 0,
+                    "heavy": heavy_admission.slots(),
+                }[mode]
                 tail = (
                     "; the lock file is held by an older benchlock process"
                     if flock_busy
                     else ""
                 )
+                if heavy:
+                    n = heavy_admission.ahead(held, queue, ticket)
+                    wait.notice_changed(n, f"waiting for a heavy-run slot ({n} ahead)")
+                    time.sleep(POLL_S)
+                    continue
                 if queued:
+                    place = next(
+                        (
+                            k
+                            for k, t in enumerate(queue_order(queue), 1)
+                            if Path(t["_file"]).name == ticket
+                        ),
+                        1,
+                    )
                     text = (
                         f"waiting for {mode} ({len(held)} of {cap} held, place {place} "
                         f"in queue{tail}; holders: {_describe(held)})"
@@ -537,6 +605,14 @@ def hold(
                 file=sys.stderr,
                 flush=True,
             )
+        if heavy:
+            with _heavy_marker(lpath):
+                try:
+                    yield h
+                finally:
+                    with contextlib.suppress(OSError):
+                        side.unlink()
+            return
         _mark(lpath)
         try:
             yield h
@@ -555,7 +631,11 @@ def cmd_status(args: argparse.Namespace) -> int:
         print("benchlock: free")
     else:
         shared = sum(1 for i in infos if i["mode"] == "shared")
-        print(f"benchlock: {len(infos)} held, {shared} of {slots()} shared slots")
+        heavy = len(heavy_admission.heavy_only(infos))
+        print(
+            f"benchlock: {len(infos)} held, {shared} of {slots()} shared slots, "
+            f"{heavy} of {heavy_admission.slots()} heavy-run slots"
+        )
     for i in infos:
         print(
             f"{i['mode']:9} pid {i['pid']:<7} {time.time() - i['start']:6.0f}s  "
@@ -576,7 +656,15 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not command:
         print("benchlock run: no command", file=sys.stderr)
         return 2
-    mode = "exclusive" if args.exclusive else "emulator" if args.emulator else "shared"
+    mode = (
+        "exclusive"
+        if args.exclusive
+        else "emulator"
+        if args.emulator
+        else heavy_admission.MODE
+        if args.heavy
+        else "shared"
+    )
     child: subprocess.Popen | None = None
 
     def forward(signum: int, _frame: object) -> None:
@@ -608,6 +696,7 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--shared", action="store_true")
     group.add_argument("--exclusive", action="store_true")
     group.add_argument("--emulator", action="store_true")
+    group.add_argument("--heavy", action="store_true")
     run.add_argument("--label", default="")
     run.add_argument("--timeout", type=float, default=None)
     run.add_argument("command", nargs=argparse.REMAINDER)

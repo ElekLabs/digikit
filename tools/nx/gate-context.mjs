@@ -1,7 +1,8 @@
 // What the ownership gate reads from the checkout besides the Nx graph (tools/nx/device-owners.mjs):
 // the `users` of a firmware declaration file and the device a device file names.
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join, matchesGlob } from 'node:path';
+import { basename, join, matchesGlob } from 'node:path';
 import { parse } from 'smol-toml';
 import { fileAtRef as gitShow } from './file-at-ref.mjs';
 import { deviceShorts, filesOf } from './device-files.mjs';
@@ -16,6 +17,24 @@ const readIfThere = (path) => {
   } catch {
     return undefined;
   }
+};
+
+const git = (root, args) =>
+  spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
+
+/** The blob id of the object a sidecar names in the objects store (docs/LAYOUT.md "The objects store"), or undefined when the store does not hold it
+ * (an unpublished object counts as different from any other). The branch is fetched once per process when the remote-tracking ref is missing. */
+let fetched = false;
+const storeBlob = (root, sidecarText, file) => {
+  const hash = JSON.parse(sidecarText).source_sha256;
+  const ref = `refs/remotes/${process.env.DIGI_OBJECT_REMOTE ?? 'origin'}/objects`;
+  const spec = `${ref}:objects/${hash}/${basename(file).replace(/\.dko\.prov\.json$/, '.dko.json')}`;
+  if (!fetched && git(root, ['rev-parse', '--verify', '-q', ref]).status !== 0) {
+    fetched = true;
+    git(root, ['fetch', '--quiet', process.env.DIGI_OBJECT_REMOTE ?? 'origin', `+objects:${ref}`]);
+  }
+  const done = git(root, ['rev-parse', '--verify', '-q', spec]);
+  return done.status === 0 ? done.stdout.trim() : undefined;
 };
 
 const entriesOf = (text) =>
@@ -104,8 +123,20 @@ export const gateContext = (root, base, io = {}) => {
         return { users: [], wide: true };
       }
     },
-    // The provenance sidecar of a built object (`*.dko.prov.json`: the hash of the sources and the compiler flags) selects nothing; the object's own file holds only content.
-    provenanceOnly: (file) => file.endsWith('.dko.prov.json'),
+    // A committed object is its sidecar (`*.dko.prov.json`: the source hash that keys the object in the store); the object file is not tracked.
+    // A sidecar whose old and new source hash name the same object bytes in the store selects nothing; a different or unpublished object selects.
+    provenanceOnly: (file) => {
+      if (!file.endsWith('.dko.prov.json')) return false;
+      const [head, old] = [read(file), show(file)];
+      if (head === undefined || old === undefined) return false;
+      try {
+        const blob = (text) => (io.objectBlob ?? storeBlob)(root, text, file);
+        const mine = blob(head);
+        return mine !== undefined && mine === blob(old);
+      } catch {
+        return false;
+      }
+    },
     deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
     // What an edit of a device's own file changes: `{ sets: [names] }` when only `[patch_sets]` lists differ (none for a comment-only edit),
     // `{ wide: true }` for any other table, a parse error or a new file (device-tables.mjs); undefined for a companion or any other file.
@@ -117,7 +148,7 @@ export const gateContext = (root, base, io = {}) => {
   };
 };
 
-/** The changed files that select tests, and the provenance-only ones that select none (`ctx.provenanceOnly`). */
+/** The changed files that select tests, and the sidecars of unchanged object bytes that select none (`ctx.provenanceOnly`). */
 export const selectableChanges = (changed, ctx) => {
   const provenanceOnly = changed.filter((file) => ctx.provenanceOnly(file));
   return { files: changed.filter((file) => !provenanceOnly.includes(file)), provenanceOnly };

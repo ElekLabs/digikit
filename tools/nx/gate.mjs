@@ -28,6 +28,7 @@ const MERGE_TARGETS = [
   'rust-tests-integration',
   'catalog-check',
   'objects-check',
+  'objects-publish',
   'repo-check',
   'port-verify',
   'pack',

@@ -15,8 +15,8 @@ import os
 import sys
 from typing import Any
 
+from tools.control import emu_session as h
 from tools.firmware import device as device_files
-from tools.patchkit import pk_harness as h
 
 
 def line(load: dict[str, Any]) -> str:
