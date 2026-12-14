@@ -121,7 +121,8 @@ export const pgoMain = (
       if (opts.target !== 'daemon') throw new Error('build needs --target daemon');
       const daemon = buildDaemon(workspace());
       // `--path` of a device with no PGO target answers nothing: no daemon of that kind, not an error
-      if (opts.path) return { out: DEVICES.includes(opts.device) ? [daemon.binaryPath(opts.device)] : [], err: [], status: 0 };
+      if (opts.path)
+        return { out: DEVICES.includes(opts.device) ? [daemon.binaryPath(opts.device)] : [], err: [], status: 0 };
       return { out: [daemon.build(target(opts))], err: [], status: 0 };
     },
     train: () => {

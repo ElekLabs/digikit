@@ -20,20 +20,17 @@ class Fake:
         self.missing: list[str] = []
         self.builds = 0
         self.on_build = lambda: None
-        key = verify_build.daemon_key
         self.keyed = 0
-        monkeypatch.setattr(key, "key_of", self.key_of)
-        monkeypatch.setattr(key, "audit", self.audit)
+        monkeypatch.setattr(verify_build, "daemon_key", self.key_of)
+        monkeypatch.setattr(verify_build, "daemon_audit", self.audit)
         monkeypatch.setattr(verify_build, "build_one", self.build_one)
 
-    def key_of(self, _inputs: object) -> str:
+    def key_of(self, _device: str) -> str:
         """The key before the build, then the one after it."""
         self.keyed += 1
         return self.key if self.keyed == 1 else self.key_after
 
-    def audit(
-        self, _inputs: object, _depfile: Path, _target: Path, daemon: bool = False
-    ) -> dict:
+    def audit(self, _device: str, _depfile: Path, _target: Path) -> dict:
         return {
             "missing": self.missing,
             "control": [],

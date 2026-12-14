@@ -8,15 +8,14 @@ moves it, tests only). The image is the device id of the generated core (`dn2`, 
 with all three files.
 
 Key and build come from one source: `build_plan` returns the exact argv and environment of the cargo call, and
-`key_inputs` hashes the parts of that plan that change the library (the argv without the target dir, the rustc
-flag variables after `digi_env.rust_env` and the PGO flags, the cargo profile variables). It also hashes the
-core sources, every generated file, the PGO profile content, and `rustc -vV`. Cargo metadata supplies the
-resolution when it can prove the core depends only on the local crates already covered by the key. Otherwise
-the whole workspace lockfile remains an input. The tooling scripts are not in the key: what they decide
-(argv, environment, flags, target) is in the plan. The key is known before the first build, so a lookup
-does not compile anything.
-After a build, `build_core` audits cargo's dependency file against the key (`tools/nx/emud-key.mjs audit`): a file the build
-read that the key does not cover fails the build and nothing is stored. Add the path to CORE_SOURCE_GLOBS.
+`key_inputs` hands that plan to `tools/nx/core-key.mjs`, the one owner of the key: it hashes the parts of the plan that
+change the library (the argv without the target dir, the rustc flag variables after `digi_env.rust_env` and the PGO flags,
+the cargo profile variables), the core sources, every generated file, the PGO profile content, and `rustc -vV`; cargo
+metadata supplies the resolution when it can prove the core depends only on the local crates already covered by the key,
+else the whole workspace lockfile remains an input. The tooling scripts are not in the key: what they decide (argv,
+environment, flags, target) is in the plan. The key is known before the first build, so a lookup does not compile anything.
+After a build, `build_core` audits cargo's dependency file against the key (`tools/nx/core-key.mjs audit`): a file the build
+read that the key does not cover fails the build and nothing is stored. Add the path to CORE_SOURCE_GLOBS in core-key.mjs.
 
 The last 4 used keys per image stay, plus every key that `dist/daemons.json` of any worktree names and every
 entry used within the last hour. The build is `build_core`.
@@ -32,12 +31,12 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
-from tools.devtools import daemon_key, store  # noqa: E402
+from tools.devtools import emud_key, store  # noqa: E402
 
 CRATE = "packages/emulator/sharc-core-lib"
 CRATE_NAME = "sharc-core-lib"
@@ -46,20 +45,6 @@ PROFILE = "release"
 FEATURES: tuple[str, ...] = ()
 STORE_NAME = "sharc-core-cache"
 INSTRUMENT_STORE_NAME = "sharc-core-pgo-instrument"
-LOCK_CLOSURE = "cargo-lock-closure"
-RUSTFLAG_VARS = ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS")
-# Compiler wrappers change the built code too; CARGO_TARGET_<TRIPLE>_* (rustflags, linker, runner) is matched by prefix.
-WRAPPER_VARS = ("RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER")
-
-# git pathspecs (glob magic) of the repository files cargo reads for the library.
-CORE_CRATES = (CRATE, "packages/emulator/sharc-gen", "packages/emulator/sharc-rt")
-CORE_SOURCE_GLOBS = (
-    "Cargo.toml",
-    "rust-toolchain",
-    "rust-toolchain.toml",
-    ".cargo/**",
-    *(f"{crate}/**" for crate in CORE_CRATES),
-)
 
 
 class CoreStoreError(RuntimeError):
@@ -180,130 +165,47 @@ def build_plan(
     )
 
 
-def key_inputs(
-    plan: Plan,
-    triple: str,
-    rustc: str,
-    root: Path = ROOT,
-) -> daemon_key.Inputs:
-    """What the library depends on, in the daemon key's form: the argv without the target dir, the rustc flag and cargo
-    profile variables of the plan's environment (the profile path replaced by its content hash), the repository files, the gen
-    dir, the Cargo resolution, the PGO profile, `rustc -vV`."""
-    argv = list(plan.argv)
-    if "--target-dir" in argv:
-        at = argv.index("--target-dir")
-        del argv[at : at + 2]  # a path of this tree, not an input
-    flags = {"argv": " ".join(argv), "triple": triple, "profile": PROFILE}
-    for name, value in sorted(plan.env.items()):
-        if (
-            name in RUSTFLAG_VARS
-            or name in WRAPPER_VARS
-            or name.startswith(("CARGO_PROFILE_", "CARGO_TARGET_"))
-        ):
-            if plan.profdata:
-                value = value.replace(
-                    str(Path(plan.profdata).resolve()), "<profdata>"
-                ).replace(str(plan.profdata), "<profdata>")
-            if plan.instrument:
-                value = value.replace(str(plan.instrument), "<raw>")  # a lane path
-            flags[f"env:{name}"] = value
-    flags["pgo"] = (
-        "profdata" if plan.profdata else "instrument" if plan.instrument else "plain"
-    )
-    files: dict[str, Path] = {}
-    if (resolution := local_core_resolution(plan, triple, root)) is None:
-        files["Cargo.lock"] = root / "Cargo.lock"
-    else:
-        flags[LOCK_CLOSURE] = resolution
-    return daemon_key.Inputs(
-        rustc,
-        flags,
-        root=root,
-        globs=CORE_SOURCE_GLOBS,
-        files=files,
-        gen_dirs={"gen": plan.gen},
-        profdata=plan.profdata,
-    )
+@dataclass(frozen=True)
+class Keyed:
+    """What `tools/nx/core-key.mjs key` answers for a plan: the store KEY, the key LEGACY of an entry from before the Cargo.lock
+    projection (None when the plan is keyed by Cargo.lock already), the FLAGS the key covers, and the SPEC the key was asked with."""
+
+    key: str
+    legacy: str | None
+    flags: dict[str, str]
+    spec: dict[str, object]
 
 
-def cargo_metadata(plan: Plan, triple: str, root: Path) -> dict:
-    """Ask the same Cargo that builds the library to resolve its manifest."""
-    argv = plan.argv[: plan.argv.index("build")]
-    features = (
-        plan.argv[plan.argv.index("--features") : plan.argv.index("--features") + 2]
-        if "--features" in plan.argv
-        else []
-    )
-    done = subprocess.run(
-        [
-            *argv, "metadata", "--format-version", "1", "--locked", "--offline",
-            "--filter-platform", triple, "--manifest-path", f"{CRATE}/Cargo.toml",
-            *features,
-        ],
-        cwd=root, env=plan.env, capture_output=True, text=True, check=True,
-    )  # fmt: skip
-    return json.loads(done.stdout)
-
-
-def local_core_resolution(plan: Plan, triple: str, root: Path) -> str | None:
-    """Omit Cargo.lock only when every reachable crate is covered by the source key.
-
-    A cargo that cannot run is an error: a silent fall back to the Cargo.lock key
-    would key identical sources differently from one resolve to the next.
-    """
+def key_inputs(plan: Plan, triple: str, rustc: str, root: Path = ROOT) -> Keyed:
+    """Ask the key of PLAN (core-key.mjs): the cargo call, its generated core, the profile or instrumentation directory, TRIPLE and RUSTC."""
+    spec: dict[str, object] = {
+        "root": str(root),
+        "argv": plan.argv,
+        "env": plan.env,
+        "gen": str(plan.gen),
+        "profdata": str(plan.profdata) if plan.profdata else None,
+        "instrument": str(plan.instrument) if plan.instrument else None,
+        "triple": triple,
+        "rustc": rustc,
+    }
     try:
-        meta = cargo_metadata(plan, triple, root)
-    except (OSError, subprocess.SubprocessError) as error:
-        raise CoreStoreError(
-            f"cargo metadata for {CRATE} failed ({type(error).__name__}: {error})"
-        ) from error
-    except ValueError:  # unparsable output (json errors are ValueErrors)
-        return None
-    try:
-        packages = {p["id"]: p for p in meta["packages"]}
-        graph = meta["resolve"]
-        nodes = {n["id"]: n for n in graph["nodes"]}
-        allowed = {
-            root.resolve() / crate / "Cargo.toml": crate for crate in CORE_CRATES
-        }
-        resolved = {}
-        pending = [graph["root"]]
-        while pending:
-            ident = pending.pop()
-            package, node = packages[ident], nodes[ident]
-            crate = allowed.get(Path(package["manifest_path"]).resolve())
-            if crate is None or package["source"] is not None:
-                return None
-            if crate not in resolved:
-                resolved[crate] = (package["version"], sorted(node["features"]))
-                # Follow all reported edges, including dev edges. Extra dependencies
-                # only force the conservative fallback, never a narrower key.
-                pending.extend(node["dependencies"])
-        if CRATE not in resolved:
-            return None
-    except (KeyError, TypeError, ValueError):  # json errors are ValueErrors
-        return None
-    return json.dumps(resolved, sort_keys=True, separators=(",", ":"))
+        answer = json.loads(emud_key.ask("core-key", ["key"], spec))
+    except OSError as error:
+        raise CoreStoreError(str(error)) from error
+    return Keyed(answer["key"], answer["legacy"], answer["flags"], spec)
 
 
-def legacy_library(group: Path, inputs: daemon_key.Inputs) -> Path | None:
+def legacy_library(group: Path, keyed: Keyed) -> Path | None:
     """Adopt a pre-projection entry only for an exact match of the old inputs."""
-    if LOCK_CLOSURE not in inputs.flags:
+    if keyed.legacy is None:
         return None
-    legacy = replace(
-        inputs,
-        files={**inputs.files, "Cargo.lock": inputs.root / "Cargo.lock"},
-        flags={
-            name: value for name, value in inputs.flags.items() if name != LOCK_CLOSURE
-        },
-    )
-    entry = group / daemon_key.key_of(legacy)
+    entry = group / keyed.legacy
     return entry / lib_name() if whole(entry) else None
 
 
 def current(
     device: str, gen: Path | None = None, profdata: Path | None = None
-) -> tuple[Plan, daemon_key.Inputs]:
+) -> tuple[Plan, Keyed]:
     from tools.emulator import digi_env
 
     plan = build_plan(device, gen=gen, profdata=profdata)
@@ -311,10 +213,10 @@ def current(
 
 
 def core_key(device: str, profdata: Path | None = None) -> str:
-    return daemon_key.key_of(current(device, profdata=profdata)[1])
+    return current(device, profdata=profdata)[1].key
 
 
-def build_core(plan: Plan, inputs: daemon_key.Inputs, log: Path | None = None) -> Path:
+def build_core(plan: Plan, inputs: Keyed, log: Path | None = None) -> Path:
     """Run PLAN's cargo call, audit the dependency file against the key; the built file (cargo's own path, never stored).
     With LOG the output of cargo goes to that file, and a failure carries its last 30 lines."""
     if not (ROOT / CRATE / "Cargo.toml").is_file():
@@ -351,9 +253,17 @@ def build_core(plan: Plan, inputs: daemon_key.Inputs, log: Path | None = None) -
     depfile = plan.library.with_suffix(".d")
     if not depfile.is_file():
         raise CoreStoreError(f"cargo wrote no {depfile}")
-    missing = daemon_key.audit(
-        inputs, depfile, plan.target or plan.library.parent.parent
-    )["missing"]
+    target = plan.target or plan.library.parent.parent
+    try:
+        missing = json.loads(
+            emud_key.ask(
+                "core-key",
+                ["audit", "--depfile", str(depfile), "--target-dir", str(target)],
+                inputs.spec,
+            )
+        )
+    except OSError as error:
+        raise CoreStoreError(str(error)) from error
     if missing:
         lines = "".join(f"\n  {p}" for p in missing)
         raise CoreStoreError(
@@ -404,8 +314,8 @@ def ensure_core(
     device: str,
     root: Path,
     *,
-    resolve: Callable[[], tuple[Plan, daemon_key.Inputs]] | None = None,
-    build: Callable[[Plan, daemon_key.Inputs], Path] = build_core,
+    resolve: Callable[[], tuple[Plan, Keyed]] | None = None,
+    build: Callable[[Plan, Keyed], Path] = build_core,
     header: Callable[[Path], tuple[dict[str, object] | None, str | None]] = read_header,
     worktrees: list[Path] | None = None,
 ) -> Path:
@@ -415,7 +325,7 @@ def ensure_core(
     `dist/daemons.json` pin keys against eviction (default: every worktree of the clone)."""
     resolve = resolve or (lambda: current(device))
     plan, inputs = resolve()
-    key = daemon_key.key_of(inputs)
+    key = inputs.key
     group = root / device
     final = group / key
     kind = " (profile-guided)" if plan.profdata else ""
@@ -428,7 +338,7 @@ def ensure_core(
     if legacy is not None and not store.mark_used(legacy.parent):
         legacy = None
     built = legacy or build(plan, inputs)
-    if daemon_key.key_of(resolve()[1]) != key:
+    if resolve()[1].key != key:
         raise CoreStoreError(f"the inputs of {device} changed during the build")
 
     def fill(tmp: Path) -> None:
@@ -510,7 +420,7 @@ def restored_library(
     try:
         _, inputs = current(device, profdata=profdata)
         group = (store_root() if root is None else root) / device
-        entry = group / daemon_key.key_of(inputs)
+        entry = group / inputs.key
         return entry / lib_name() if whole(entry) else legacy_library(group, inputs)
     except (CoreStoreError, OSError, SystemExit):
         return None

@@ -193,7 +193,10 @@ describe('ProfilePublisher.record', () => {
       linkAtomic: () => {},
     };
     const store = new ProfileStore({ root: () => '/s', triple: 'T', files, ancestry });
-    return { removed, publisher: new ProfilePublisher({ store, files, toolchain: {}, exec: () => ({}), now: () => 1e6 }) };
+    return {
+      removed,
+      publisher: new ProfilePublisher({ store, files, toolchain: {}, exec: () => ({}), now: () => 1e6 }),
+    };
   };
   const rec = (name, more) => ({ profdata: { path: `${D}/profiles/${name}.profdata` }, name, ...more });
 
@@ -214,7 +217,12 @@ describe('ProfilePublisher.record', () => {
       asked.push(c);
       return true;
     });
-    publisher.record('dn2', { key: 'k', profdata: { path: `${D}/profiles/b4.profdata` }, trained_at: 5, on_main: false });
+    publisher.record('dn2', {
+      key: 'k',
+      profdata: { path: `${D}/profiles/b4.profdata` },
+      trained_at: 5,
+      on_main: false,
+    });
     expect(asked).toEqual(['c1']);
     expect(removed).toContain(`${D}/profiles/old.profdata`);
     expect(removed).not.toContain(`${D}/profiles/m.profdata`);

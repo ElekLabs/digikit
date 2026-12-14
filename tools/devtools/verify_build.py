@@ -41,7 +41,7 @@ from tools import python_env  # noqa: E402
 from tools.devtools import (  # noqa: E402
     benchlock,
     core_store,
-    daemon_key,
+    emud_key,
     stablebin,
     store,
     wb_pgo,
@@ -86,10 +86,29 @@ referenced_keys = store.referenced_keys
 evict = store.evict
 
 
+def daemon_key(device: str) -> str:
+    """The store key of the daemon of DEVICE (tools/nx/emud-key.mjs resolves its inputs)."""
+    return emud_key.ask("emud-key", ["key", "--device", device])
+
+
+def daemon_audit(device: str, depfile: Path, target: Path) -> dict:
+    """`{missing, control, crates, files, engineFiles}` of the dependency file of the daemon build (see emud-key.mjs `audit`)."""
+    args = [
+        "audit",
+        "--device",
+        device,
+        "--depfile",
+        str(depfile),
+        "--target-dir",
+        str(target),
+        "--daemon",
+    ]
+    return json.loads(emud_key.ask("emud-key", args))
+
+
 def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
     """The stored daemon of DEVICE: restored when its key is in ROOT, else built, audited and inserted."""
-    inputs = daemon_key.Inputs(device=device)
-    key = daemon_key.key_of(inputs)
+    key = daemon_key(device)
     device_dir = root / device
     final = device_dir / key
     binary = final / "digi-emud"
@@ -97,7 +116,7 @@ def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
         print(f"{device} daemon: restored {key[:12]}", flush=True)
         return binary
     built, target = build_one(device, syx)
-    after = daemon_key.key_of(inputs)
+    after = daemon_key(device)
     if after != key:
         raise pk_harness.HarnessError(
             f"the inputs of {device} changed during the build ({key} -> {after})"
@@ -106,7 +125,7 @@ def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
     if not depfile.is_file():
         raise pk_harness.HarnessError(f"cargo wrote no {depfile}")
     try:
-        audit = daemon_key.audit(inputs, depfile, target, daemon=True)
+        audit = daemon_audit(device, depfile, target)
     except OSError as exc:
         raise pk_harness.HarnessError(str(exc)) from exc
     if audit["control"]:
@@ -223,8 +242,17 @@ def build_daemons(
             continue
         binary = ensure_daemon(device, syx, root)
         env[f"DIGI_EMUD_{device.upper()}"] = str(binary)
-        guest_key = daemon_key.guest_key(
-            daemon_key.Inputs(device=device), binary.parent, device
+        guest_key = emud_key.ask(
+            "emud-key",
+            [
+                "guest-key",
+                "--device",
+                device,
+                "--entry",
+                str(binary.parent),
+                "--keep",
+                device,
+            ],
         )
         core, keys = core_env([device])
         env.update(core)

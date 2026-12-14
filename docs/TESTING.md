@@ -1282,7 +1282,7 @@ nothing; a stored file is never rewritten. The last 4 used keys per device stay 
 and so does every key that `dist/daemons.json` of any worktree of the clone points at: the store holds at most 4 plus one per active lane.
 `digi-control:daemons` has `cache: false`, so every run restores or rebuilds the entry. `DIGI_EMUD_STORE` moves the store (tests only).
 
-The key is printed by `node tools/nx/emud-key.mjs key --device DEV` (the Python launchers call it through `tools/devtools/daemon_key.py`): a sha256 over the
+The key is printed by `node tools/nx/emud-key.mjs key --device DEV` (the Python launchers call it through `tools/devtools/emud_key.py`; the core library key is `tools/nx/core-key.mjs`): a sha256 over the
 content of the repository files in `SOURCE_GLOBS` and `RECIPE_FILES`, every file of the generated core
 directory, the PGO profile (the newest of the device, as `wb pgo` resolves it), the `tools.rust` pin from `mise.toml`,
 `rustc -vV` of that toolchain, and the build flags. Task definitions in `mise-tasks.toml` are excluded.

@@ -7,7 +7,7 @@
 //   node tools/nx/emud-key.mjs nodsp-key --depfile FILE --target-dir DIR --out FILE
 //
 // SPEC is `{ root?, globs?, drop?, files?, gen?, profdata?, rustc, flags }`. `--device DEV` builds the spec of the daemon of DEV here (`daemonSpec`: the PGO
-// profile through tools/devtools/pgo, `rustc -vV`, the build flags); the core library keys (tools/devtools/core_store.py) pass their own spec on stdin.
+// profile through tools/devtools/pgo, `rustc -vV`, the build flags); the core library keys are tools/nx/core-key.mjs (it reuses this file's hashing).
 // `key` is a sha256 over the source files (SOURCE_GLOBS, content), the recipe scripts (RECIPE_FILES), the PGO profile (content), `rustc -vV` and the flags
 // (including the toolchain pin). The daemon holds no generated core (it loads the core library of each device, whose key is in the test key).
 // `guest-key` is the key of a device test that does not run patchkit: the files of digi-engine only, without the files of the other devices, plus the RPC
@@ -423,7 +423,7 @@ export const parseDepfile = (text) => {
 };
 
 // Path.resolve() of Python (symlinks of the existing part resolved, the rest kept).
-const resolved = (path) => {
+export const resolved = (path) => {
   const abs = resolve(path);
   for (let p = abs, tail = ''; ; p = dirname(p)) {
     try {

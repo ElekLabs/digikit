@@ -49,7 +49,10 @@ export class TrainingWorkspace {
       }), // prettier-ignore
       runner: new WorkloadRunner({ files: pgo.files, exec, env }),
       publisher: new ProfilePublisher({ store: pgo.store, files: pgo.files, toolchain: pgo.toolchain, exec: run, now }),
-      origin: new TrainingOrigin({ git: (argv) => pgo.run(['git', ...argv]), ancestry: (commit) => pgo.ancestry(commit) }),
+      origin: new TrainingOrigin({
+        git: (argv) => pgo.run(['git', ...argv]),
+        ancestry: (commit) => pgo.ancestry(commit),
+      }),
       files: pgo.files,
       stateDir: (device) => join(pgo.root, 'out', 'native', 'pgo', device, pgo.toolchain.triple),
       pid,
