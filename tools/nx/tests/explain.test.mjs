@@ -127,13 +127,18 @@ describe('the explain file', () => {
 });
 
 describe('the import closure of a device run in the explain file', () => {
-  it('holds the changed TypeScript inputs of the run and of its strip task, not the files of other producers', () => {
+  it('holds the changed test files of the run and the sources of its strip task, not the other files it reads or the files of other producers', () => {
     const reasons = new Map([
       [
         'tests:test-device--a--d1',
-        [file('tests/t/a.device.test.ts'), dep('tests:device-js--a'), dep('core:build-objects')],
+        [
+          file('tests/t/a.device.test.ts'),
+          file('tests/t/vitest.config.ts'),
+          dep('tests:device-js--a'),
+          dep('core:build-objects'),
+        ],
       ],
-      ['tests:device-js--a', [file('tests/t/helper.ts'), file('tests/t/data.json')]],
+      ['tests:device-js--a', [file('tests/t/helper.ts')]],
       ['core:build-objects', [file(SRC), file('runtime/core/other.ts')]],
     ]);
     expect([...closureInputs(reasons, 'tests:test-device--a--d1')].sort()).toEqual([
