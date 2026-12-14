@@ -3,7 +3,7 @@ import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-sessi
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storeSampleCard } from './store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
