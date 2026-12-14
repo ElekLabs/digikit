@@ -241,7 +241,7 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 - **Not a live step view:** what is playing is better heard; the stock grid and the device page already show the pass.
 - **Per-track editor:** each voice track with on or off, its generator and that generator's parameters, with the generator's description.
 - **Generator list:** each generator's name, description and parameters, from the generator table (one source: the device answers a `Generators` query).
-- **Preview:** the pattern a track's settings produce over the next 8 to 16 passes, drawn as a grid, so density and offset can be judged before listening. The page asks the device (`Preview` query); the generators keep one implementation, in the module.
+- **Preview:** the pattern a track's settings produce over the next 8 to 16 passes, drawn as a grid, so density and offset can be judged before listening. Since 12.9 it runs the real generators compiled to wasm in the workbench, with no device query.
 - **Size:** about 2 days; high confidence.
 
 ### 12.5 Rested steps on the trig LEDs
@@ -250,14 +250,61 @@ A rested step is a step with a programmed trig that mantra does not play on this
 
 ### 12.6 Later: generators made and uploaded by the user
 
-Generators become their own small loadable units (a generator module kind) that register with mantra through an SDK call, instead of entries compiled into mantra's table. The workbench could then build a generator from a template and upload it, and the editor (12.4) lists it like the built-in ones. Its own milestone, with its own plan.
+Generators become their own small loadable units in the 12.9 layout (a generator module kind), found by their standard entry, instead of entries compiled into mantra's table. The workbench could then build a generator from a template and upload it, and the editor (12.4) lists it like the built-in ones. Its own milestone, with its own plan.
+
+### 12.8 Hardware feedback and the redesign of 12.3 and 12.4 (Em, 2026-12-14)
+
+Em's first hardware test on DN2 found:
+- the device page is not an editor. TRK + PAGE showed "no lane drives a track", with nothing to do there;
+- the workbench form edits three "lanes" (track, generator, density, offset or map). The lanes are an artefact of the 512-byte typed-settings descriptor, not a musical concept, and the form's layout and wording are confusing;
+- Save from the workbench fails with `E_MODULE_UI_SCOPE` while project settings are active;
+- a stuck key: the page took the hold key's release (handled separately, docs/plans/shortcuts.md "Key capture and release").
+
+12.3 and 12.4 merge into one step:
+
+- **The device page is the editor.** TRK + PAGE opens mantra for the currently selected track. The target is the existing page pattern (parameters on the encoders, with the encoder glyphs, as the machine and FX pages do). It has:
+  - on/off;
+  - generator (a choice: spiral, gravity), with its one-line description;
+  - the generator's own parameters, as it declares them (12.9): for spiral, density and offset; for gravity, density and map (four-on-the-floor, offbeat-led, broken).
+  
+  This pass's steps are drawn below. TRK + trig changes the track being edited, as everywhere on the device. With no track on, the page still shows the selected track, off, ready to turn on.
+- **How it is built now, and later (design-system session, 2026-12-14):** a tool module cannot use the machine and FX knob page (`dk_param` and the stock knob glyphs ride on a Sound's or Fx's firmware parameter rows), and tool views get keys only until encoder turns reach them (design-system phase 3 step 3, `dk_input_event`). So the editor is built **now** as a core/ui menu in the stock look, which works today: `dk_ui_menu_add_toggle` for on/off, `dk_ui_choice` for the generator and for choice parameters, and `add_value` rows the encoder changes for value parameters, all built from the generator's declaration (12.9). It moves to an encoder-labelled knob page when design-system steps 3 (encoder input for tool views) and 5 (components: parameter rows and knob cells) land. Those components are stateless draws that take the label and range on each draw, which the generator declarations supply ([design-system](../design/design-system.md)).
+- **Per-track configuration** in mantra's own settings keys (one entry per voice track, from the device profile's track count), written with `dk_settings_*`. Scope is the runtime's concern: device scope without the project service, the project overlay with it. Mantra never sees the scope. No lanes, no typed-settings limit; `workbench.toml` keeps no per-track fields.
+- **The workbench mantra page** has one row per voice track (on/off, generator with description, the generator's own parameters) and a preview of the next 8 to 16 passes (12.9). Edits go to mantra through `mantra.proto` (Get, Set), and mantra writes them with `dk_settings_*`, as the device page does, so they work under the project overlay today.
+- **Size:** about 3 to 4 days.
+
+**A separate runtime item, open (owner: the runtime settings and module-UI owner):** workbench edits of module settings should work generally and safely while project settings are active. Today `module_ui` refuses every mutation when an overlay is loaded (`runtime/core/src/rs/src/package/module_ui/tick.rs:156`). The rule came with the first workbench settings contract (7568f18c4, 2026-11-23), with no recorded reason. A module's own writes already go through the overlay on the same UI task: the project image in memory, persisted to the `.dkp` on the project save, and through to the record.
+- The fix routes workbench edits through the same `settings::module_put` path.
+- It gives the compare-and-set revision to the effective value (whichever layer answers), not only the record's.
+- It covers this with tests at the module-UI and overlay level.
+
+### 12.9 The generator convention (Em, 2026-12-14)
+
+A generator follows one convention, modelled on shader playgrounds such as ShaderToy: a standard entry function, standard inputs, and declared parameters that become the controls.
+
+- **Layout:** one folder per generator, `generators/<name>/`:
+  - `generator.toml` holds the name, a one-line description and `[[param]]` entries: name, label, kind (`value` with a range, or `choice` with labels) and default. At most four parameters per generator.
+  - `generate.c` holds the standard function.
+- **The standard function:** `void generate(const <name>_params *p, const dk_generator_inputs *in, uint8_t mask[16])`.
+  - `in` carries the built-in inputs: pass number, track length, track index and a seed.
+  - It is pure and deterministic: no SDK calls, no globals, no allocation. That is what makes a generator safe to load from a user, cheap to test (host tests over the function) and previewable.
+  - Steps past the track length stay owned by `generators_mask`, as today.
+- **Parameters are declared in the manifest, not in C** (no C macros in the SDK). Patchkit generates, from `generator.toml`, a typed params struct per generator (`p->density`, `p->map`) and the table of generators, as `workbench.toml` generates settings getters today. That one declaration drives the C code, the device menu and the workbench page.
+- **Several built-ins in one binary:** they cannot all export `generate`, so patchkit generates a wrapper per generator (a unique symbol) and the table. The author writes only the standard function.
+- **Storage:** values are stored per track and per generator (switching a track's generator keeps the other generator's values), in mantra's own settings keys (12.8).
+- **The UI is built from the declarations:** the device menu (12.8) and the workbench page (12.4) list a track's generator, then that generator's parameters with their labels and ranges. Nothing in the UI is generator-specific; "variation follows generator" disappears, since each generator names its own parameters.
+- **The preview runs the real generators:** the workbench compiles the same `generate.c` to wasm with its existing C toolchain. The preview needs no device and still has one implementation.
+- **User generators (12.6)** use the same folder layout, uploaded as their own loadable unit. Mantra finds the standard entry by name, as the loader finds `dk_module`.
+- **Later, if a generator needs memory** (a mutating loop): an optional state buffer, the counterpart of ShaderToy's buffers. Not in the first version.
+- **The two existing generators move to this layout:** spiral (density, offset) and gravity (density, map: four-on-the-floor, offbeat-led, broken).
+- **Size:** about one day on top of 12.8.
 
 ### 12.7 Order
 
-1. 12.1 track length, with 12.2 alongside.
-2. 12.3 every voice track, off by default.
-3. 12.4 the workbench editor.
+1. 12.1 track length (merged, #1155), with 12.2 alongside.
+2. The stuck-key fix (docs/plans/shortcuts.md "Key capture and release") before any more key-driven pages.
+3. 12.3 and 12.4 as one step (12.8), with the generator convention (12.9): the device page as the editor, per-track configuration, the workbench mantra page with the wasm preview.
 4. 12.5 the LEDs.
 5. 12.6 later, planned separately.
 
-Shortcuts milestone c (the workbench list of every module's shortcuts with clash and stock marks, docs/plans/shortcuts.md) is independent and can go before or after 12.4.
+Shortcuts milestone c (the workbench list of every module's shortcuts with clash and stock marks, docs/plans/shortcuts.md) is independent and can go before or after 12.8.
