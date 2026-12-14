@@ -58,7 +58,6 @@ export const SOURCE_GLOBS = [
   'packages/dksharc/**',
   'packages/dkheader/**',
   'packages/dkdecl/**',
-  'packages/dkprof/**',
   'packages/dksample/**',
   'packages/dkupload/**',
   ...PATCHKIT_DAEMON_CRATES.map((c) => `packages/${c}/**`),

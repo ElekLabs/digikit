@@ -202,7 +202,6 @@ const DAEMON_BUILD_SOURCES = [
   '!{workspaceRoot}/packages/emulator/README.md',
   '{workspaceRoot}/packages/dkaddrmap/**/*',
   '{workspaceRoot}/packages/dkports/**/*',
-  '{workspaceRoot}/packages/dkprof/**/*',
   '{workspaceRoot}/packages/dksharc/**/*',
   '{workspaceRoot}/packages/dkheader/**/*',
   '{workspaceRoot}/packages/dkdecl/**/*',
