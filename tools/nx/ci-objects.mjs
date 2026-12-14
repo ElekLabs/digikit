@@ -100,17 +100,7 @@ function main() {
   if (!args.includes('--skip-toolchains')) timed('toolchains', ensureToolchains);
   const targetDir = cache ? join(cache, 'target') : join(ROOT, 'dist', 'cargo');
   timed('patchkit binary', () =>
-    run('cargo', [
-      'build',
-      '-p',
-      'patchkit',
-      '--features',
-      'record-rules',
-      '--release',
-      '--locked',
-      '--target-dir',
-      targetDir,
-    ]),
+    run('cargo', ['build', '-p', 'patchkit', '--release', '--locked', '--target-dir', targetDir]),
   );
   const pk = join(targetDir, 'release', 'patchkit');
   const before = timed('hash committed sidecars', () =>
