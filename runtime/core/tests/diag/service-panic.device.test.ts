@@ -14,10 +14,9 @@ import { expectNoDebugModule, waitForSafeMode, waitForSafeUi } from './fault-tra
 const SAFE_PANIC = 5;
 
 /**
- * A panic in service code: the service files are built with `-Cpanic=immediate-abort`, so a failed bounds check there is the `trap #7` of the abort and not a call of the runtime's panic
- * (`dkc_panic`). The fixture service `test/local-count` indexes out of bounds on the one record that `test/local-count-poison` emits, while the boot applies it. The outcome is
+ * A panic in service code: a failed bounds check there calls the runtime's panic (`dkc_panic`). The fixture service `test/local-count` indexes out of bounds on the one record that `test/local-count-poison` emits, while the boot applies it. The outcome is
  * that of a panic of the runtime (`expectRuntimePanic` of fault-trace.device.test.ts): the panic record, the crash capture of the next boot and safe mode, and no CPU fault record.
- * Only the firmware shows it: the trap reaches the runtime through the firmware's exception hook.
+ * Only the firmware shows it.
  */
 async function expectServicePanic(runtime: TestRuntime): Promise<void> {
   const { session, dk } = runtime;

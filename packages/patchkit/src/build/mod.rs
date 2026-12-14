@@ -119,9 +119,6 @@ struct ModuleHead {
     id: String,
     category: String,
     name: Option<String>,
-    /// `service` for a service module: its crates are built for the service's panic path ([`rust::CrateBuild`]).
-    #[serde(default)]
-    role: Option<crate::module::ModuleRole>,
 }
 
 #[derive(Deserialize)]
@@ -142,21 +139,17 @@ fn yes() -> bool {
 }
 
 impl ObjectToml {
-    /// What the crate build takes from the module: the cargo flags that select the crate's features and whether the module is a service (its `role`, not what its crate
-    /// depends on). Both are part of the object's source hash.
-    fn crate_build(&self, m: &ModuleToml) -> rust::CrateBuild {
-        let mut cargo_flags = vec![];
+    /// The cargo flags that select the crate's features: part of the object's source hash.
+    fn cargo_flags(&self) -> Vec<String> {
+        let mut flags = vec![];
         if !self.default_features {
-            cargo_flags.push("--no-default-features".to_string());
+            flags.push("--no-default-features".to_string());
         }
         if !self.features.is_empty() {
-            cargo_flags.push("--features".to_string());
-            cargo_flags.push(self.features.join(","));
+            flags.push("--features".to_string());
+            flags.push(self.features.join(","));
         }
-        rust::CrateBuild {
-            cargo_flags,
-            service: m.module.role == Some(crate::module::ModuleRole::Service),
-        }
+        flags
     }
 }
 
@@ -402,7 +395,7 @@ fn source_hash(
             let text = sharc::source_text(&env.root, moddir, &paths, &env.defines)?;
             Ok(sharc::source_hash(&text))
         }
-        Kind::Rust => rust::source_sha256(&paths[0], &o.crate_build(m)),
+        Kind::Rust => rust::source_sha256(&paths[0], &o.cargo_flags()),
         Kind::Cf => cf::source_digest_with_workbench(
             env,
             &paths,
@@ -540,8 +533,7 @@ fn build_object(
                         "a Rust object lists its Cargo.toml as the only source"
                     ));
                 }
-                let (proto, sha, toolchain) =
-                    rust::object_proto(env, &paths[0], &o.crate_build(m))?;
+                let (proto, sha, toolchain) = rust::object_proto(env, &paths[0], &o.cargo_flags())?;
                 Ok(Built {
                     dko: cf::dko_from_proto(&proto, toolchain)?,
                     provenance: Provenance {
@@ -869,25 +861,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
-    }
-
-    /// A module's crate is built as a service when the module declares `role = "service"`, whatever its crate's dependencies are named.
-    #[test]
-    fn a_crate_is_built_as_a_service_by_the_role_of_its_module() {
-        let head = |role: &str| {
-            let text = format!(
-                "[module]\nid = \"test/x\"\ncategory = \"test\"\n{role}\n[[object]]\npath = \"x.dko\"\nsources = [\"Cargo.toml\"]\nfeatures = [\"f\"]\n"
-            );
-            ModuleToml::parse(&text).unwrap()
-        };
-        let service = head("role = \"service\"");
-        let b = service.object[0].crate_build(&service);
-        assert!(b.service);
-        assert_eq!(b.cargo_flags, ["--features", "f"]);
-        let other = head("role = \"adapter\"");
-        assert!(!other.object[0].crate_build(&other).service);
-        let none = head("");
-        assert!(!none.object[0].crate_build(&none).service);
     }
 
     #[test]

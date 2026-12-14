@@ -61,7 +61,7 @@ fn side_build(
 ) -> Result<Side> {
     let paths = m.source_paths(moddir, o, header);
     let (proto, table, roots) = if kind_of(&o.sources) == super::Kind::Rust {
-        rust::object_lines(env, &paths[0], &o.crate_build(m))?
+        rust::object_lines(env, &paths[0], &o.cargo_flags())?
     } else {
         let (proto, table) = cf::object_lines(
             env,

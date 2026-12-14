@@ -129,7 +129,7 @@ fn as_abort(vec: u32, pc: u32) -> ! {
     panic_at(vec, pc)
 }
 
-/// The vector of `trap #7`: what the abort of a service file's panic executes (the services are built with `-Cpanic=immediate-abort`, so no `dkc_panic` call).
+/// The vector of `trap #7`: what the abort of a panic built with `-Cpanic=immediate-abort` executes. No service emits it yet (they panic through `dkc_panic`); the routing is ready for a build with that flag.
 const VEC_ABORT: u32 = 32 + 7;
 /// The bytes of a `trap` instruction; the frame's PC is the one after it.
 const TRAP_BYTES: u32 = 2;

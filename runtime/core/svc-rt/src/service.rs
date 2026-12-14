@@ -186,8 +186,7 @@ macro_rules! service {
         #[cfg_attr(target_arch = "m68k", no_mangle)]
         pub static dk_svc_abi: u32 = $crate::dkrt_abi::service::SVC_ABI;
 
-        // Required by `no_std`, never reached in a service file: patchkit builds a crate of `dkrt-svc-rt` with `-Cpanic=immediate-abort` (a panic is the `trap #7` of the abort,
-        // a CPU fault record, and no `core::fmt` is linked), so the panic path does not call it.
+        // Required by `no_std`: a panic in a service file calls the import `dkc_panic` (the runtime's panic).
         #[cfg(target_arch = "m68k")]
         #[panic_handler]
         fn dk_svc_panic(_: &core::panic::PanicInfo) -> ! {

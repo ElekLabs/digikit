@@ -20,28 +20,6 @@ const CF_HELPERS: &str = include_str!("cf_rust_helpers.s");
 
 /// Emitted into the object, so identical on every machine: no source paths in panic locations.
 const RUSTFLAGS_EXTRA: &str = "-Zlocation-detail=none -Zfmt-debug=none";
-/// A service file's panic path is a trap, not a message: a crate of a module with `role = "service"` is built with `-Cpanic=immediate-abort`, so no panic
-/// formats (`core::fmt`, about 1.6 KB a service). Its panic is then the `trap #7` of the abort, which the runtime takes as a panic.
-const SERVICE_PANIC: &str = "-Zunstable-options -Cpanic=immediate-abort";
-
-/// What a module's object asks of the crate build beyond its sources: the cargo flags that select the features, and whether the module is a service (the module
-/// declares it, `role = "service"`; the crate's dependencies do not decide it).
-#[derive(Debug, Default, Clone)]
-pub struct CrateBuild {
-    pub cargo_flags: Vec<String>,
-    pub service: bool,
-}
-
-impl CrateBuild {
-    /// The rustflags of the build after the toolchain's: [`RUSTFLAGS_EXTRA`], and [`SERVICE_PANIC`] for a service.
-    fn rustflags(&self) -> String {
-        if self.service {
-            format!("{RUSTFLAGS_EXTRA} {SERVICE_PANIC}")
-        } else {
-            RUSTFLAGS_EXTRA.to_string()
-        }
-    }
-}
 const CARGO_ARGS: [&str; 3] = [
     "-Zbuild-std=core,compiler_builtins",
     "-Zbuild-std-features=compiler-builtins-mem",
@@ -187,7 +165,7 @@ pub fn crate_files(manifest: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// The crate's sources (relative names and bytes) and the toolchain pins: what a build depends on.
-pub fn source_sha256(manifest: &Path, build: &CrateBuild) -> Result<String> {
+pub fn source_sha256(manifest: &Path, cargo_flags: &[String]) -> Result<String> {
     let manifest = tc::canon(manifest);
     let base = manifest.parent().unwrap_or(Path::new("."));
     let mut h = Sha256::new();
@@ -202,7 +180,7 @@ pub fn source_sha256(manifest: &Path, build: &CrateBuild) -> Result<String> {
             pins.rust_nightly.as_str(),
             pins.cg_rev.as_str(),
             pins.gcc_jit_rev.as_str(),
-            build.rustflags().as_str(),
+            RUSTFLAGS_EXTRA,
         ]
         .join("\0")
         .as_bytes(),
@@ -210,7 +188,7 @@ pub fn source_sha256(manifest: &Path, build: &CrateBuild) -> Result<String> {
     h.update(tc::RUST_TARGET_JSON);
     h.update(CF_HELPERS.as_bytes());
     // The features of the build are part of what it makes (none: the hash of a build without flags is the same as before).
-    for f in &build.cargo_flags {
+    for f in cargo_flags {
         h.update(f.as_bytes());
         h.update([0u8]);
     }
@@ -409,7 +387,7 @@ fn clone_target_dir(from: &Path, to: &Path) -> Result<()> {
 fn build_staticlib(
     env: &Env,
     manifest: &Path,
-    build: &CrateBuild,
+    cargo_flags: &[String],
     out_dir: &Path,
     lines: Option<&mut Vec<(PathBuf, PathBuf)>>,
 ) -> Result<PathBuf> {
@@ -472,11 +450,10 @@ fn build_staticlib(
     };
     std::fs::create_dir_all(&tdir).map_err(|e| err!("{}: {e}", tdir.display()))?;
     // line tables: a rustflag, not a profile setting, so the host build scripts keep the build they have
-    let flags = build.rustflags();
     let cg_env = if lines.is_some() {
-        env.codegen_gcc_env(&format!("{flags} -Cdebuginfo=line-tables-only"))
+        env.codegen_gcc_env(&format!("{RUSTFLAGS_EXTRA} -Cdebuginfo=line-tables-only"))
     } else {
-        env.codegen_gcc_env(&flags)
+        env.codegen_gcc_env(RUSTFLAGS_EXTRA)
     };
     let target = env
         .root
@@ -494,7 +471,7 @@ fn build_staticlib(
         .arg(&tc::pins().rust_nightly)
         .args(["cargo", "rustc", "--release"])
         .args(CARGO_ARGS)
-        .args(&build.cargo_flags)
+        .args(cargo_flags)
         .arg("--target")
         .arg(&target)
         .arg("--target-dir")
@@ -629,7 +606,7 @@ type Lines<'a> = (&'a Path, &'a mut Vec<(PathBuf, PathBuf)>);
 fn build_object(
     env: &Env,
     manifest: &Path,
-    build: &CrateBuild,
+    cargo_flags: &[String],
     out: &Path,
     lines: Option<Lines>,
 ) -> Result<Vec<String>> {
@@ -642,7 +619,7 @@ fn build_object(
         Some((keep, roots)) => (Some(keep), Some(roots)),
         None => (None, None),
     };
-    let lib = build_staticlib(env, manifest, build, work.path(), roots)?;
+    let lib = build_staticlib(env, manifest, cargo_flags, work.path(), roots)?;
     tc::run(
         &env.m68k("ar")?,
         &["x".to_string(), tc::canon(&lib).display().to_string()],
@@ -760,12 +737,12 @@ fn build_object(
 pub fn object_proto(
     env: &Env,
     manifest: &Path,
-    build: &CrateBuild,
+    cargo_flags: &[String],
 ) -> Result<(Proto, String, BTreeMap<String, String>)> {
     let manifest = tc::canon(manifest);
     let tmp = TempDir::new("pk-rust-o-")?;
     let o = tmp.path().join("crate.o");
-    let exports = build_object(env, &manifest, build, &o, None)?;
+    let exports = build_object(env, &manifest, cargo_flags, &o, None)?;
     let proto = elf::proto_from_elf(&tc::read(&o)?)?;
     for r in &proto.relocs {
         if r.rtype != "32" {
@@ -778,7 +755,7 @@ pub fn object_proto(
     }
     let mut toolchain = toolchain_info(env);
     toolchain.insert("exports".into(), exports.join(" "));
-    Ok((proto, source_sha256(&manifest, build)?, toolchain))
+    Ok((proto, source_sha256(&manifest, cargo_flags)?, toolchain))
 }
 
 /// The prototype, line table and staged-to-source directory pairs of [`object_lines`].
@@ -787,12 +764,12 @@ pub type LinesBuild = (Proto, super::lines::LineTable, Vec<(PathBuf, PathBuf)>);
 /// The object of a Rust crate built with line tables: its prototype (the shipped one: the debug sections are stripped as always, so the
 /// caller can compare it with the object on disk), the line table of the merged object and the staged-to-source directory pairs that
 /// the file names of the table need.
-pub fn object_lines(env: &Env, manifest: &Path, build: &CrateBuild) -> Result<LinesBuild> {
+pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Result<LinesBuild> {
     let manifest = tc::canon(manifest);
     let tmp = TempDir::new("pk-rust-l-")?;
     let (o, kept) = (tmp.path().join("crate.o"), tmp.path().join("crate-lines.o"));
     let mut roots = vec![];
-    build_object(env, &manifest, build, &o, Some((&kept, &mut roots)))?;
+    build_object(env, &manifest, cargo_flags, &o, Some((&kept, &mut roots)))?;
     let proto = elf::proto_from_elf(&tc::read(&o)?)?;
     let table = super::lines::line_table(&tc::read(&kept)?)?;
     Ok((proto, table, roots))
@@ -801,25 +778,6 @@ pub fn object_lines(env: &Env, manifest: &Path, build: &CrateBuild) -> Result<Li
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_service_build_aborts_on_panic_and_hashes_differently() {
-        let work = TempDir::new("pk-svc-").unwrap();
-        std::fs::create_dir_all(work.path().join("src")).unwrap();
-        std::fs::write(work.path().join("Cargo.toml"), "[package]\nname = \"c\"\n").unwrap();
-        std::fs::write(work.path().join("src/lib.rs"), "// 1\n").unwrap();
-        let manifest = work.path().join("Cargo.toml");
-        let svc = CrateBuild {
-            service: true,
-            ..CrateBuild::default()
-        };
-        assert!(svc.rustflags().ends_with("-Cpanic=immediate-abort"));
-        assert_eq!(CrateBuild::default().rustflags(), RUSTFLAGS_EXTRA);
-        assert_ne!(
-            source_sha256(&manifest, &svc).unwrap(),
-            source_sha256(&manifest, &CrateBuild::default()).unwrap()
-        );
-    }
 
     #[test]
     fn the_source_hash_ignores_unit_test_files_only() {
@@ -840,7 +798,7 @@ mod tests {
             std::fs::write(src.join(f), "// 1\n").unwrap();
         }
         let manifest = work.path().join("Cargo.toml");
-        let before = source_sha256(&manifest, &CrateBuild::default()).unwrap();
+        let before = source_sha256(&manifest, &[]).unwrap();
         for f in [
             "a/tests.rs",
             "a/tests/x.rs",
@@ -850,17 +808,10 @@ mod tests {
         ] {
             std::fs::write(src.join(f), "// 2\n").unwrap();
         }
-        assert_eq!(
-            source_sha256(&manifest, &CrateBuild::default()).unwrap(),
-            before
-        );
+        assert_eq!(source_sha256(&manifest, &[]).unwrap(), before);
         for f in ["lib.rs", "a/mod.rs", "hooks-x.s"] {
             std::fs::write(src.join(f), "// 2\n").unwrap();
-            assert_ne!(
-                source_sha256(&manifest, &CrateBuild::default()).unwrap(),
-                before,
-                "{f}"
-            );
+            assert_ne!(source_sha256(&manifest, &[]).unwrap(), before, "{f}");
             std::fs::write(src.join(f), "// 1\n").unwrap();
         }
     }
@@ -882,16 +833,13 @@ mod tests {
         let dep_text = "[package]\nname = \"dep\"\n";
         std::fs::write(&dep_manifest, dep_text).unwrap();
         assert_eq!(staged_dir_name(&dep_manifest).unwrap(), "moved");
-        let before = source_sha256(&manifest, &CrateBuild::default()).unwrap();
+        let before = source_sha256(&manifest, &[]).unwrap();
         std::fs::write(
             &dep_manifest,
             format!("{dep_text}[package.metadata.patchkit]\nstaged-dir = \"original\"\n"),
         )
         .unwrap();
-        assert_ne!(
-            source_sha256(&manifest, &CrateBuild::default()).unwrap(),
-            before
-        );
+        assert_ne!(source_sha256(&manifest, &[]).unwrap(), before);
 
         let dest = work.path().join("staged");
         let deps_dir = dest.join(".deps");
