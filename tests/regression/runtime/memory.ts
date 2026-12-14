@@ -1,4 +1,5 @@
-import { peekedWord, wordBase, type Session } from '@digi/test-support';
+import { peekedWord, wordBase } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 
 /** Read-only ColdFire and DSP memory access over the control socket. */
 export function memory(session: Session) {

@@ -66,12 +66,13 @@
         "{workspaceRoot}/rust-toolchain*",
         { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        "{workspaceRoot}/runtime/core/build/runtime.dko.json",
+        "{workspaceRoot}/.config/nextest.toml",
+        "{workspaceRoot}/runtime/core/build/runtime.dko.prov.json",
         "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
         "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
-        "{workspaceRoot}/services/*/dks/build/*.dko.json",
+        "{workspaceRoot}/services/*/dks/build/*.dko.prov.json",
         "{workspaceRoot}/tools/nx/device-images.mjs",
         "{workspaceRoot}/runtime/core/src/rs/src/package/loader/tests/snapshots/*.txt",
         { "dependentTasksOutputFiles": "dist/modules/*/*", "transitive": false },
@@ -122,7 +123,7 @@
       ],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked assembly_tests",
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo nextest run --manifest-path runtime/core/src/rs/Cargo.toml --config-file .config/nextest.toml --lib --offline --locked -E 'test(assembly_tests)'",
         "cwd": "."
       }
     }

@@ -64,7 +64,7 @@
       "inputs": [
         "{workspaceRoot}/{runtime,services}/**/src/**/*",
         "{workspaceRoot}/{runtime,services}/**/module.toml",
-        "{workspaceRoot}/{runtime,services}/**/build/*.dko.json",
+        "{workspaceRoot}/{runtime,services}/**/build/*.dko.prov.json",
         "{workspaceRoot}/runtime/core/sdk/**/*",
         "{workspaceRoot}/runtime/core/fit/**/*",
         "{workspaceRoot}/ports/bindings/rs/**/*",

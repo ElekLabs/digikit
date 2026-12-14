@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { coreLibEnv, repoRoot, type Device } from '../index.ts';
-import type { DspMode } from '../session.ts';
+import type { DspMode } from '../session-policy.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
 
 /** What one `dk:dev` call asks for on one device. */

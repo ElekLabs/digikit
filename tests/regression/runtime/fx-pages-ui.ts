@@ -1,6 +1,7 @@
-import { encoder, type Session, word, wordBase } from '@digi/test-support';
+import { encoder, word, wordBase } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
-import type { TestRuntime } from '../test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
 import { shot, type FxProfile } from './fx-session.ts';
 import { halfword, pokeHalfword } from './fx-track-ui.ts';

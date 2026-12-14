@@ -1,6 +1,7 @@
 import { encoder } from './keys.ts';
 import { waitClock, type Clock } from './emulated-clock.ts';
-import { MS, type Session } from './session.ts';
+import { type Session } from './device/session.ts';
+import { MS } from './session-policy.ts';
 
 export { Input, type Key } from '@digi/target';
 

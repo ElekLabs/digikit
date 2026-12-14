@@ -28,6 +28,15 @@ export default defineConfig({
   root,
   test: {
     maxWorkers: 1,
+    // A gate run (DIGI_TRACE_DIR) keeps the per-test timings: <trace dir>/junit/vitest-host-<pid>.xml (docs/TESTING.md "Per-test timings").
+    ...(process.env.DIGI_TRACE_DIR
+      ? {
+          reporters: [
+            'default',
+            ['junit', { outputFile: `${process.env.DIGI_TRACE_DIR}/junit/vitest-host-${process.pid}.xml` }],
+          ],
+        }
+      : {}),
     // desktop-host: the Solid client build (the server build runs no effects), for the tests of reactive code
     projects: projects.map(
       (p: {
@@ -76,7 +85,13 @@ export default defineConfig({
           ...(p.solid ? { environment: 'node' } : {}),
           root: fileURLToPath(new URL(p.dir, import.meta.url)),
           include: [p.include],
-          exclude: [...configDefaults.exclude, '**/*.device.test.ts', ...(p.exclude ?? [])],
+          // A contract test runs once, in the `contract` project (vitest.host/contract.json), wherever it sits.
+          exclude: [
+            ...configDefaults.exclude,
+            '**/*.device.test.ts',
+            ...(p.name === 'contract' ? [] : ['**/*.contract.test.ts']),
+            ...(p.exclude ?? []),
+          ],
           // Unit projects keep the 5 s default. An integration project (real packing, simulations, wasm) names a hang guard
           // in its JSON: real work under machine load, a hang guard, not a speed assertion. Its hooks get the same limit unless it names a hookTimeout.
           testTimeout: p.testTimeout ?? 5000,

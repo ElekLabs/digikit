@@ -1,5 +1,6 @@
 import { LIFECYCLE_STEPS, withViewObserver } from '@digi/dk-session';
-import { emulatorRead, readViewStack, viewStackFacts } from '@digi/test-support';
+import { readViewStack, viewStackFacts } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import { waitFrames } from '@digi/regression/runtime/debug-kit.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';

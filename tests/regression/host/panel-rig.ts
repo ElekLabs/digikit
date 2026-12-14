@@ -1,4 +1,5 @@
-import { button, encoder, Session, type StackView } from '@digi/test-support';
+import { button, encoder, type StackView } from '@digi/test-support';
+import { Session } from '@digi/test-support/device';
 import { FakeDaemon } from '@digi/test-support/fakes/fake-daemon';
 import { emulatorDk } from '@digi/test-support/rig/waits';
 import { withWaitApi } from '../wait-api.ts';

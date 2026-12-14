@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { fileHashHex, needPool, type DkSession } from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { CMD, LOG_KIND, STATUS } from '@digi/dk-session/gen_proto';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { describe, expect, test } from 'vitest';
 import { blob, statusOf } from '@digi/regression/runtime/upload-bytes.ts';
 import {

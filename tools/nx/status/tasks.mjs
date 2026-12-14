@@ -1,7 +1,7 @@
 // Tasks for the timeline: completed ones from each lane's Nx task history, running and waiting ones from the samples
 // (slot holders and waiter tickets), with the emulator slot wait that came before a run.
 
-// First colon splits the project from the target (targets such as `check:ui` keep theirs).
+// First colon splits the project from the target (targets such as `build:ui` keep theirs).
 const targetOf = (id) => id.slice(id.indexOf(':') + 1);
 
 // The colour class of a task: coupled or zero-DSP device, Rust test, Python, TS test, lint/check, build.

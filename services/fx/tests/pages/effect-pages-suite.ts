@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
-import { type TestRuntime } from '@digi/regression/test-runtime.ts';
+import { type TestRuntime } from '@digi/test-support/device/test-runtime';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { word, type Device } from '@digi/test-support';
 import { compare, pcmMetrics } from '@digi/regression/runtime/pcm-files.ts';

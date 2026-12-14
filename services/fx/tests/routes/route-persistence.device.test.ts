@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
-import { type TestRuntime } from '@digi/regression/test-runtime.ts';
+import { type TestRuntime } from '@digi/test-support/device/test-runtime';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { SEND, SINE } from '@digi/regression/runtime/fixtures.ts';

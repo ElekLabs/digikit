@@ -98,7 +98,7 @@ function cachedPaths(root, dirs) {
   return JSON.parse(patchkit(['build', ...dirs, '--paths'], { root }));
 }
 
-/** The text of an object: in the module for `core/*`, else in the cache (`stored`: the paths of `cachedPaths`). */
+/** The text of an object: in the module for `core/*` (the file `patchkit objects fetch` made equal to the objects store's build), else in the cache (`stored`: the paths of `cachedPaths`). */
 const objectText = (dir, d, o, stored) =>
   readFileSync(
     d.module.category !== 'core' && (o.sources ?? []).length > 0 ? stored[o.path] : join(dir, o.path),
@@ -153,6 +153,8 @@ export function buildModuleData(root = repoRoot, offered = undefined, { firmware
   const builtDirs = parsed.filter((m) => built(m.d)).map((m) => m.dir);
   buildObjects(builtDirs, root);
   const storedByDir = cachedPaths(root, builtDirs);
+  // the core objects are not committed: make each file equal to the objects store's build of its committed sidecar
+  patchkit(['objects', 'fetch'], { root });
   const modules = [];
   for (const { dir, text, d } of parsed) {
     const files = {};

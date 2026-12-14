@@ -30,7 +30,7 @@ describe('the rule of a selected test', () => {
     const got = ownershipSelection(projects, {
       changed: ['ports/fw/input.toml', 'core/ui/tests/b.device.test.ts', 'core/input/tests/helper.ts'],
       portUsers: () => ['core/input'],
-      closureOf: (root, file) => (root === 'core/ui' ? [`${root}/${file}`, 'core/input/tests/helper.ts'] : []),
+      importsOf: (ids) => new Set(ids.some((id) => id.startsWith('core/ui:')) ? ['core/input/tests/helper.ts'] : []),
     });
     const rules = (name) => got.tests.find((t) => t.project === name).why.map((w) => `${w.rule} ${w.file}`);
     expect(rules('core/input')).toContain('ports ports/fw/input.toml');
@@ -69,7 +69,7 @@ describe('the device runs a selection runs and skips', () => {
   });
 
   it('adds the basic device check device runs with the hub that asked for them and drops device runs cut by --limit', () => {
-    const basicWhy = [{ rule: 'basic-check', file: 'hub.ts', detail: 'hub' }];
+    const basicWhy = [{ rule: 'basic-check', file: 'hub.ts', detail: 'foundation' }];
     const got = deviceRunsOf({
       ...base,
       tests: [test],

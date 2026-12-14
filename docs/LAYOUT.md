@@ -101,23 +101,30 @@ Use the owner table to find code.
 
 ## The objects store
 
-The committed `*.dko.json` objects are large and change with every source edit. The store moves them off `main` without losing the
-patch-without-a-toolchain property: the small sidecar `<name>.dko.prov.json` stays committed and holds `source_sha256`, the key. CI and
-Pages cannot compute that hash (it needs the m68k preprocessor), which is why the sidecar stays.
+The core `*.dko.json` objects (`runtime/**/build/`, `services/**/build/`) are large and change with every source edit, so `main` does not hold
+them. The small sidecar `<name>.dko.prov.json` stays committed and holds `source_sha256`, the key: it names the build of its object. CI and
+Pages cannot compute that hash (it needs the m68k preprocessor), which is why the sidecar stays. The object files in the tree are ignored build
+output (`.gitignore`); one test fixture without a sidecar (`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) is a plain committed file.
 
 - Layout: an append-only branch `objects` in this repository, `objects/<source_sha256>/<name>.dko.json` and its sidecar beside it.
-- Read (`packages/patchkit/src/objstore.rs`, the one owner of where an object comes from): with `DIGI_OBJECT_STORE=1`, the module library
-  (`module.rs`, the one seam) takes a `.dko.json` missing from the checkout from `out/cache/objects/<hash>/`, else from
-  `git fetch <remote> objects` (once per process; `DIGI_OBJECT_REMOTE`, default `origin`) and `git show`. The stored sidecar must name
-  the same hash and the object must parse; otherwise the read fails naming the object and the hash. Switch unset: nothing changes.
-- Publish: `patchkit objects publish [--push] [--remote NAME] OBJECT.dko.json...`. Dry run by default (lists what would be added); with
-  `--push` it adds one commit holding only new files on top of the branch and pushes without force. A file already there with other
-  bytes is an error, so publishing never conflicts and never rewrites history.
-
-Migration still to come: publishing on every push to main is on (`.github/workflows/objects.yml`, objects stay committed too); after one week
-of publishing, stop committing objects, switch reads on, and update the
-Nx readers that assume tracked files (`tools/nx/object-state.mjs`, `explain.mjs`, `module-build.mjs` outputs, `device-test-keys.mjs`,
-`byte-manifest.mjs`, `sdk_hashes.mjs`, the web `gen-modules.mjs`, `syspkg.rs`/`size_cli.rs` hardcoded paths).
+- Read (`packages/patchkit/src/objstore.rs`, the one owner of where an object comes from): the module library (`module.rs`, the one seam)
+  and `patchkit build` ask the store for the object a committed sidecar names. The store looks in `out/cache/objects/<hash>/`, else in
+  `git fetch <remote> objects` (once per process; `DIGI_OBJECT_REMOTE`, default `origin`) and `git show`, and checks the sidecar on the
+  branch names the same hash and the object parses. The object file in the tree is then made equal to the stored one (written when missing or
+  different), so a pull that changes a sidecar never leaves the old object in place. An object the store does not hold is a local build not yet
+  published: the file in the tree is used as it is, and a missing one fails naming the object and the hash.
+- Build and publish: `patchkit build` writes new or changed objects (m68k toolchain, so on a developer's machine only). The one publish command
+  is `patchkit objects publish [--push] [--remote NAME] [OBJECT.dko.json...]`; without files it takes every object of a committed sidecar.
+  Dry run by default (lists what would be added); with `--push` it adds one commit holding only new files on top of the branch and pushes without
+  force. A file already there with other bytes is an error, so publishing never conflicts and never rewrites history. The `pre-push` hook
+  (`lefthook.yml`, `tools/nx/push-objects.mjs`) runs it for the objects of the sidecars the pushed commits changed, and skips when none changed;
+  a changed sidecar whose object is neither built here nor on the store fails the push naming the build command. By hand:
+  `mise run objects:publish`.
+- CI (`ci.yml`, job `objects`): every committed sidecar's `source_sha256` must exist on `origin/objects`; the failure names the missing
+  objects and the command that publishes them.
+- Readers that list core objects take the committed sidecars as the inventory and read the object files `patchkit build` leaves in the tree:
+  `tools/nx/tracked-objects.mjs`, `object-state.mjs` (the sidecars must not change during a gate run), `explain.mjs` and `gate-context.mjs`
+  (a changed sidecar counts as a changed object unless the store holds the same bytes for the old and the new hash), `byte-manifest.mjs`.
 
 ## Generated and ignored outputs
 
