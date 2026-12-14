@@ -5,7 +5,7 @@ import type { RuntimeModule } from '../../../../tests/conformance/manifests.ts';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { halfword, pokeHalfword, soundWordAddress } from '@digi/regression/runtime/fx-track-ui.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /** The machines surface of a module's life on the firmware (load, init, parameter write, process, unload, reload), one function for each phase. The phases share what they must carry
  * (the pools before the load, the boot epoch, the machine's type), so `machineCase` returns them together. Per module (`expectMachineCase`): load, parameter, unload. */

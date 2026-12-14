@@ -1,10 +1,11 @@
 import { trace, traceEnabled } from '@digi/dk-session';
-import { settleBootWindow, type BootWindowFacts, type BootWindowTarget, type SettleOptions } from './boot-window.ts';
-import { peekedWord, type ReadMemory } from './guest-memory.ts';
-import { emulatorClock } from './emulated-clock.ts';
+import { settleBootWindow, type BootWindowFacts, type BootWindowTarget, type SettleOptions } from '../boot-window.ts';
+import { peekedWord, type ReadMemory } from '../guest-memory.ts';
+import { emulatorClock } from '../emulated-clock.ts';
 import { Input } from '@digi/target';
-import { deviceKeys } from './keys.ts';
-import { MS, type Session } from './session.ts';
+import { deviceKeys } from '../keys.ts';
+import { MS } from '../session-policy.ts';
+import type { Session } from './session.ts';
 
 /** Guest memory through the daemon's `mem.cf.peek`, which reads one longword: `length` bytes from `addr` (any alignment). */
 export function emulatorRead(session: Pick<Session, 'client'>): ReadMemory {

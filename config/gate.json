@@ -7,7 +7,7 @@
       "api": true,
       "files": [
         "packages/control-client/src/**",
-        "packages/test-support/src/session.ts",
+        "packages/test-support/src/device/session.ts",
         "packages/test-support/src/session-memory.ts",
         "packages/test-support/src/guest/guest-access.ts",
         "tests/regression/runtime/guest-access.ts",

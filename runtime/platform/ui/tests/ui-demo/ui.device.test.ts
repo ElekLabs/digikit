@@ -1,4 +1,5 @@
-import { encoder, emulatorRead, renderShots, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { encoder, renderShots, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';

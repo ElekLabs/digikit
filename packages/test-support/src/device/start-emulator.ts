@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { refuseLiveStartUnderReplay, Session, type Device, type SessionOptions } from '../index.ts';
-import { setTimingContext, timePhase } from './timing.ts';
-import { startNoProgressWatchdog, type Watchdog } from './watchdog.ts';
+import { refuseLiveStartUnderReplay, type Device } from '../index.ts';
+import { Session, type SessionOptions } from './index.ts';
+import { setTimingContext, timePhase } from '../emulator/timing.ts';
+import { startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
 
 /** What a stock-firmware session takes: the session options, and the name its timing records carry. */
 export interface EmulatorOptions extends Omit<SessionOptions, 'device' | 'onSession'> {

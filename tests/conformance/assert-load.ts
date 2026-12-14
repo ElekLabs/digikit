@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileHashHex, type DkLogEvent } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';

@@ -1,6 +1,6 @@
 import { hasCap } from '@digi/dk-session';
 import { expect } from 'vitest';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { installModule } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';

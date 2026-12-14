@@ -1,8 +1,8 @@
 // The test-file convention (docs/TESTING.md "Test files"): the kind of a test is its file suffix, and the checks that tie a suffix to
 // what the file may touch. Three rules; `node tools/lint/test-contract.mjs` fails on a violation, `--write` regenerates the ratchet baseline.
 //
-//   boot-imports  a unit or contract test (`*.test.ts` without `.device`/`.rig`) under tests/regression or packages imports no module that
-//                 starts an emulator, a daemon or a firmware boot. ast-grep finds the imports (tools/lint/rules/unit-tests-import-no-boot.yml,
+//   boot-imports  a unit or contract test (`*.test.ts` without `.device`/`.rig`/`.integration`) imports no entry point that can start an
+//                 emulator, a daemon or a firmware boot (`@digi/test-support/device`, `@digi/control-client/daemon`, a `device/` directory). ast-grep finds the imports (tools/lint/rules/unit-tests-import-no-boot.yml,
 //                 `pnpm exec ast-grep scan`); this script only drops the code under test (`start-emulator.test.ts` may import
 //                 `start-emulator`) and compares the rest with the baseline, because ast-grep keeps no baseline.
 //   helper-contract  a shared helper (a non-test .ts below tests/regression/runtime, or a file of a harnessGroups `files` list in
@@ -10,11 +10,13 @@
 //                 syntax rule: it asks whether a file exists, which ast-grep cannot see, so it is this script.
 //   contract-name a directory or test file with "contract" in its name holds `*.contract.test.*` files only (a path rule, again not syntax).
 //
-// The first two have a ratchet baseline, config/test-contract-baseline.json: a file leaves it when it is fixed, no file joins it.
+// The first two have a ratchet baseline, config/test-contract-baseline.json: a file leaves it when it is fixed, no file joins it. tools/lint/ratchet.mjs
+// compares it with the merge-base version, so neither `--write` nor an edit adds a file; a new offender is fixed, not recorded.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { growth, shrunk } from './ratchet.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = join(root, 'config/test-contract-baseline.json');
@@ -113,16 +115,32 @@ const main = () => {
   const matches = scan();
   const boot = [...bootImports(matches).keys()].sort();
   const missing = helpers(all).filter((h) => !contractOf(h).some((c) => all.includes(c)));
+  const REL = 'config/test-contract-baseline.json';
+  const lists = { bootImports: (j) => j.bootImports, helpersWithoutContract: (j) => j.helpersWithoutContract };
   if (process.argv.includes('--write')) {
+    // --write only removes: an offender the merge-base baseline does not list is fixed, never recorded.
+    const b = shrunk(root, REL, lists.bootImports, boot);
+    const h = shrunk(root, REL, lists.helpersWithoutContract, missing);
+    const refused = [...b.refused, ...h.refused];
+    if (refused.length > 0) {
+      for (const f of refused) console.error(`  ${f}: a new offender; fix it, the baseline only shrinks`);
+      console.error('test-contract: baseline not written');
+      process.exit(1);
+    }
     writeFileSync(
       BASELINE,
-      JSON.stringify({ _comment: COMMENT, bootImports: boot, helpersWithoutContract: missing }, null, 2) + '\n',
+      JSON.stringify({ _comment: COMMENT, bootImports: b.keep, helpersWithoutContract: h.keep }, null, 2) + '\n',
     );
-    console.log(`test-contract: baseline written (${boot.length} boot imports, ${missing.length} helpers)`);
+    console.log(`test-contract: baseline written (${b.keep.length} boot imports, ${h.keep.length} helpers)`);
     return;
   }
   const was = baseline();
   const problems = [
+    ...Object.entries(lists).flatMap(([name, pick]) =>
+      growth(root, REL, pick).map(
+        (f) => `${f}: joined ${name} in the baseline since the merge-base; the baseline only shrinks`,
+      ),
+    ),
     ...ratchet(
       'boot-imports',
       boot,

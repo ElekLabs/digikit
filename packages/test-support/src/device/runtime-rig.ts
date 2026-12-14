@@ -5,14 +5,15 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import type { EmuRpcCall } from '@digi/dk-session';
 import { supervisor } from '@digi/control-client';
-import { Session, button, type Device, type RuntimeBaseline } from '../index.ts';
-import { aggregate } from './aggregate-error.ts';
-import { fileTemp } from './file-temp.ts';
+import { button, type Device } from '../index.ts';
+import { Session, type RuntimeBaseline } from './index.ts';
+import { aggregate } from '../rig/aggregate-error.ts';
+import { fileTemp } from '../rig/file-temp.ts';
 import type { RuntimeCase, TestRuntime } from './test-runtime.ts';
 import { setTimingContext, timePhase } from '../emulator/timing.ts';
-import { withWaitApi } from './wait-api.ts';
+import { withWaitApi } from '../rig/wait-api.ts';
 import { startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
-import { record } from './artifacts.ts';
+import { record } from '../rig/artifacts.ts';
 import { claimRunDir, FIRMWARE, options } from '../emulator/devices.ts';
 import type { RunDirClaim } from '../emulator/run-claim.ts';
 import { RuntimeClaims } from '../safety/runtime-claims.ts';
@@ -22,22 +23,22 @@ import {
   prepareRuntimePlanListedOffline,
   prepareRuntimePlanOffline,
   type PreparedRuntimePlan,
-} from './runtime-plan.ts';
-import { emulatorDk } from './waits.ts';
+} from '../rig/runtime-plan.ts';
+import { emulatorDk } from '../rig/waits.ts';
 import { LIVE_STABLE_BLOCKS } from '../card/live-card.ts';
 import { runtimeWatchEnv } from '../safety/write-safety.ts';
-import { bootIdentityGuard } from './boot-guard.ts';
-import type { ResolvedImage } from './image.ts';
+import { bootIdentityGuard } from '../rig/boot-guard.ts';
+import type { ResolvedImage } from '../rig/image.ts';
 import { LifetimeSafetyWatch } from '../safety/lifetime-safety-watch.ts';
 import { liveSessionFiles } from './live-session.ts';
-import { presetBaselines } from './preset-cards.ts';
-import { isSetupOnlyStop, setupOnly, SetupOnlyStop } from './setup-only.ts';
-import { skipWhenStopped } from './setup-only-skip.ts';
+import { presetBaselines } from '../rig/preset-cards.ts';
+import { isSetupOnlyStop, setupOnly, SetupOnlyStop } from '../rig/setup-only.ts';
+import { skipWhenStopped } from '../rig/setup-only-skip.ts';
 import { keptTestRefusal } from '../dev/kept-test.ts';
 import { DaemonOwner } from './daemon-owner.ts';
 import { reusableLifecycle } from './reusable-lifecycle.ts';
-import { resolveRigOptions, type ResolvedRigOptions } from './rig-defaults.ts';
-import type { RigOptions } from './rig-options.ts';
+import { resolveRigOptions, type ResolvedRigOptions } from '../rig/rig-defaults.ts';
+import type { RigOptions } from '../rig/rig-options.ts';
 
 /** What a started rig holds. */
 export interface RigStart {

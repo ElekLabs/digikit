@@ -1,6 +1,6 @@
 import { DkSession, EmuUsbTransport, steppedClock } from '@digi/dk-session';
 import { cancelJob } from '@digi/test-support';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 
 /**
  * Read protocol state while paused using the existing USB transport's legacy 400,000-instruction poll step.

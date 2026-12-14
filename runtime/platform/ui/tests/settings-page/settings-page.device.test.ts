@@ -1,6 +1,7 @@
-import { emulatorClock, emulatorRead, pollUntil, readTopMenuItems, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorClock, pollUntil, readTopMenuItems, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import { describe, expect, test } from 'vitest';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { readChoiceWindow } from '@digi/regression/runtime/choice-window.ts';
 import { cardStore } from '@digi/regression/runtime/device-data.ts';

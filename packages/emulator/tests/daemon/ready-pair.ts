@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { expect } from 'vitest';
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { cardOverlay, linkCard } from '@digi/regression/runtime/write-safety.ts';

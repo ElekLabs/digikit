@@ -1,7 +1,7 @@
-import { Session, type SessionOptions } from '../index.ts';
+import { Session, type SessionOptions } from './index.ts';
 import { keptTestClaim, keptTestOn, keptTestRefusal } from '../dev/kept-test.ts';
 import { answers, IDLE_EXIT_SECONDS } from '../dev/kept.ts';
-import { resolveDsp } from '../session.ts';
+import { resolveDsp } from '../session-policy.ts';
 import type { RunDirClaim } from '../emulator/run-claim.ts';
 import { inStep, startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
 

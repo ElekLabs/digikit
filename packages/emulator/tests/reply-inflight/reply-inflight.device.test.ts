@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, expect, test } from 'vitest';
 import { daemonBinary, describeOn, FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { startEmulator } from '@digi/regression/runtime/emulator/start-emulator.ts';
-import { liveSessionFiles } from '@digi/regression/runtime/rig/live-session.ts';
+import { startEmulator } from '@digi/test-support/device/start-emulator';
+import { liveSessionFiles } from '@digi/test-support/device/live-session';
 
 /** Stock firmware with the reply-record check on (SHARC_REPLY_INFLIGHT, docs/INSTRUMENTATION.md): the firmware builds the next record while the
  * previous one is sent, so the core must not change the record that the transfer is reading. The check runs in `fail` mode; the daemon prints a progress

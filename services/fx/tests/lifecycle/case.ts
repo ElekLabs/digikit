@@ -6,7 +6,7 @@ import { matchesParameterChange, withParameterObserver, type ParameterKey } from
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /** The fx surface of a module's life on the firmware (load, init, process, unload, reload), one function for each phase, sharing what they carry (the pool before the
  * load, the boot epoch). Per module (`expectFxCase`): load, init, parameter, unload. Parameter phase: the debug module's kit-scope parameter observer reads the knob's word of the kit's FX array on the firmware's UI task and logs VALUE_CHANGED (PARAM_CHANGE watches only a machine's Sound words). */

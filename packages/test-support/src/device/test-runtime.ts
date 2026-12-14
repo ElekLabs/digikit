@@ -1,6 +1,6 @@
 import type { DkSession, Clock, RuntimeEvents } from '@digi/dk-session';
-import type { Session } from '../index.ts';
-import type { Ui } from './ui.ts';
+import type { Session } from './index.ts';
+import type { Ui } from '../rig/ui.ts';
 
 export interface PatchedSession {
   readonly session: Session;

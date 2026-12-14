@@ -1,16 +1,12 @@
-import { coverageRanges } from './emulator/coverage-ranges.ts';
-import { oledPng } from './oled-png.ts';
+import { coverageRanges } from '../emulator/coverage-ranges.ts';
+import { oledPng } from '../oled-png.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
   RpcError,
   connect,
-  readSocket,
-  spawnDaemon,
-  supervisor,
   type Client,
-  type Daemon,
   type EmuEvent,
   type FirmwareLoadResult,
   type GuardSetParams,
@@ -18,6 +14,8 @@ import {
   type LedsResult,
   type StatusResult,
 } from '@digi/control-client';
+import { supervisor } from '@digi/control-client';
+import { readSocket, spawnDaemon, type Daemon } from '@digi/control-client/daemon';
 import { framesOf, guardProgress, type EmuStatus } from '@digi/dk-session';
 import {
   coreLibEnv,
@@ -29,14 +27,24 @@ import {
   validatePreparedRuntimeImage,
   type Device,
   type PreparedRuntimeImage,
-} from './firmware-inputs.ts';
-import { bootWindowFacts } from './boot-window.ts';
-import { refuseLiveStartUnderReplay } from './replay-guard.ts';
-import { refuseUncoveredStart } from './rig/setup-only.ts';
-import { button, encoder } from './keys.ts';
-import { noteDeclared, noteDspUse } from './test-events/dsp-usage.ts';
-import { patchSetOf } from './rig/declared-patch-sets.ts';
-import { DEFAULT_DSP, DSP_MODE_FACTS, type EmulatorDsp } from './emulator/dsp-mode.ts';
+} from '../firmware-inputs.ts';
+import { bootWindowFacts } from '../boot-window.ts';
+import { refuseLiveStartUnderReplay } from '../replay-guard.ts';
+import { refuseUncoveredStart } from '../rig/setup-only.ts';
+import { button, encoder } from '../keys.ts';
+import { noteDeclared, noteDspUse } from '../test-events/dsp-usage.ts';
+import { patchSetOf } from '../rig/declared-patch-sets.ts';
+import { DSP_MODE_FACTS } from '../emulator/dsp-mode.ts';
+import {
+  MS,
+  acksCodeChannel,
+  cardCacheRoot,
+  emptyBaselineCoupled,
+  minFreeGb,
+  resolveDsp,
+  spawnsWithoutFirmware,
+  type DspMode,
+} from '../session-policy.ts';
 
 /** Does a runtime session settle the boot window itself? Only a device with boot window facts, when `autoNo` is not false, and never a paused baseline (it keeps the daemon's press of NO). */
 function settlesBootWindow(options: Pick<SessionOptions, 'device' | 'runtime' | 'autoNo'>, paused = false): boolean {
@@ -48,62 +56,8 @@ function settlesBootWindow(options: Pick<SessionOptions, 'device' | 'runtime' | 
   );
 }
 
-/** Content-named card images that the device tests share between runs (tests/regression/runtime/card-cache.ts; `DIGI_CARD_CACHE` moves it for host tests). A baseline card may live here. */
-export const cardCacheRoot = (): string =>
-  process.env.DIGI_CARD_CACHE || path.join(repoRoot(), 'dist/session-cache/cards');
-
-/** ColdFire instructions per emulated millisecond (the oracle clock). */
-export const MS = 132_000;
-/** A session refuses to start on a volume with less free space (card images and run dirs add up). */
-// Measured need is well under 1 GB per run (run dir 4 KB-107 MB, shared cards 562 MB); the margin covers parallel slots and snapshots, and leaked dirs are cleaned by `mise run clean:runs`.
-const DEFAULT_MIN_FREE_GB = 5;
-
-/** The free space a session needs: `DIGI_MIN_FREE_GB` (a non-negative number) or the default. */
-export function minFreeGb(env: string | undefined = process.env.DIGI_MIN_FREE_GB): number {
-  if (env === undefined) return DEFAULT_MIN_FREE_GB;
-  const text = env.trim();
-  if (!/^\d+(\.\d+)?$/.test(text))
-    throw new Error(`DIGI_MIN_FREE_GB must be a non-negative decimal number, got "${env}"`);
-  return Number(text);
-}
 const MAX_STEP = 200_000_000;
 const FAULT_KINDS = new Set(['halt', 'fault', 'stall', 'stall.end', 'lagged']);
-
-/** A coupled mode has a ColdFire-side DSP link that acknowledges the code channel: `sharc`, and `link` (no DSP state, no audio). */
-export const acksCodeChannel = (dsp: DspMode): boolean => dsp !== 'cold' && DSP_MODE_FACTS[dsp].acksCodeChannel;
-
-/** What an empty-start baseline shows once loaded: the mode's own status, and audio exactly when the SHARC runs. */
-export const emptyBaselineCoupled = (dsp: DspMode, status: { dsp?: string; audio?: unknown }): boolean =>
-  status.dsp === dsp && (status.audio != null) === (dsp === 'sharc');
-
-/** The emulator modes of `EmulatorDsp` and `cold`: no DSP and no snapshot (every load boots cold). */
-export type DspMode = EmulatorDsp | 'cold';
-
-/** The daemon spawns with no firmware, so it has no emulator (and no write-watch log) until the first load: cold boots and the link responder (its patched load enables it). */
-export const spawnsWithoutFirmware = (dsp: DspMode): boolean =>
-  dsp === 'cold' || DSP_MODE_FACTS[dsp].spawnsWithoutFirmware;
-
-/**
- * The one place that decides the DSP mode. An explicit `dsp` wins; otherwise `DEFAULT_DSP` (`link`): the DSP-part services load and the heartbeat runs,
- * with no DSP code, so the cost is that of a ColdFire-only run. A test that needs DSP audio, a word the DSP wrote or a machine/FX module's DSP path
- * passes `dsp: 'sharc'`, and a test of the absence of a DSP passes `dsp: 'zero'`, each with its reason beside it. The session refuses audio and DSP RPCs
- * without the SHARC (`DSP_ONLY_RPC`; `dsp.peek` and `dsp.peek_word` also on `link`), so a wrongly classified test fails loudly. `dspModeOf`
- * (emulator/dsp-mode.ts) is the module-list policy for the dev loop; module lists are not known here.
- */
-export function resolveDsp(options: { dsp?: DspMode }): DspMode {
-  return forcedDsp() ?? options.dsp ?? DEFAULT_DSP;
-}
-
-/**
- * `DIGI_DSP_FORCE=sharc|link` runs every session of the process in that mode: the equivalence proof of the link responder's memory
- * (`tools/devtools/link_memory_equiv.mjs`) boots one test in both modes. Not for tests; a test that needs a mode says so.
- */
-function forcedDsp(): EmulatorDsp | undefined {
-  const forced = process.env.DIGI_DSP_FORCE;
-  if (forced === undefined || forced === '') return undefined;
-  if (forced !== 'sharc' && forced !== 'link') throw new Error(`DIGI_DSP_FORCE is sharc or link, got "${forced}"`);
-  return forced;
-}
 
 /** With `DIGI_DSP_PEEK_LOG=<file>` every `dsp.peek` and `dsp.peek_word` answer is appended to the file as one JSON line (the equivalence proof compares two such logs). */
 function logPeek(method: string, params: unknown, result: unknown): void {
@@ -212,9 +166,6 @@ const guarded = <T>(client: StepClient, run: () => Promise<T>, measure?: (status
     cancel: () => client.cancelJob(),
     closedReason: () => client.closedReason,
   });
-
-/** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
-export const cancelJob = (client: Pick<StepClient, 'cancelJob'>) => () => client.cancelJob();
 
 /** Step `instructions` and return the daemon's reply; fails only when the emulator makes no progress (`guardProgress`). */
 export function stepWithProgress(client: StepClient, instructions: number): Promise<Record<string, unknown>> {

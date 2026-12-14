@@ -1,7 +1,8 @@
 import { RANGES } from '@digi/dk-session/gen_proto';
-import { emulatorRead, emulatorSetHas, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorSetHas, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { patchkit } from '@digi/regression/runtime/patchkit.ts';

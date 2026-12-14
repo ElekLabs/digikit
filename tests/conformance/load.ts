@@ -4,7 +4,7 @@ import { describe, test } from 'vitest';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { timePhase, timingContext } from '@digi/regression/timing.ts';
 import { FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
-import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 
 import { loadRuntimeModules, scanRuntimeModules as scanManifests, supportsDevice, type RuntimeModule } from './manifests.ts';

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import type { Device } from '../index.ts';
 import { cachedRunDir, daemonBinary, FIRMWARE, snapshotStore } from '../emulator/devices.ts';
 import { liveCard } from '../card/live-card.ts';
-import type { RunDirPolicy } from './rig-defaults.ts';
+import type { RunDirPolicy } from '../rig/rig-defaults.ts';
 
 /** The snapshot store of the daemon build, made if missing (the claim of a run dir does this for the sessions that claim one). */
 function sharedSnapshotDir(binary: string, device: Device): string | undefined {

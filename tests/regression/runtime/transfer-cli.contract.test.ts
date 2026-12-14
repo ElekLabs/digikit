@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 
 const fake = vi.hoisted(() => ({ exec: vi.fn(), mkdir: vi.fn(), write: vi.fn() }));
 vi.mock('node:child_process', () => ({

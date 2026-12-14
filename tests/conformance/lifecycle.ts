@@ -4,7 +4,7 @@ import { commitNameHash } from '@digi/test-support/commit-records';
 import { expect, test } from 'vitest';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { RUNTIME_FAILURES } from './assert-load.ts';
 import type { RuntimeModule } from './manifests.ts';
 

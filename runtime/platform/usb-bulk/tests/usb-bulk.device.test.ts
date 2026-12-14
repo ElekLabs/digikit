@@ -10,7 +10,7 @@ import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/dev
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import type { DkSession } from '@digi/dk-session';
 import type { Device } from '@digi/test-support';
 

@@ -1,5 +1,6 @@
-import { encoder, type Session, word, wordBase } from '@digi/test-support';
-import type { TestRuntime } from '../test-runtime.ts';
+import { encoder, word, wordBase } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
 import { rpc } from './guest-access.ts';
 import { captureNote, pausedTrigger } from './note-capture.ts';

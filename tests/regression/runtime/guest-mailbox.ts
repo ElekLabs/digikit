@@ -1,5 +1,6 @@
 import { BOOT_ROWS, BOOT_WAIT_MS, EMULATED_POLL_MS } from '@digi/dk-session';
-import { emulatorClock, pollUntil, type Session, waitClock, word } from '@digi/test-support';
+import { emulatorClock, pollUntil, waitClock, word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { rpc } from './guest-access.ts';
 import { stateName } from './load-states.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';

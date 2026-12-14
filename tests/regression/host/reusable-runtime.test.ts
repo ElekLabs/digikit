@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
-import type { RuntimeBaseline } from '@digi/test-support';
+import type { RuntimeBaseline } from '@digi/test-support/device';
 
 const fake = vi.hoisted(() => ({
   beforeAll: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock('vitest', async (original) => ({
 }));
 vi.mock('@digi/test-support', async (original) => ({ ...(await original<object>()), Session: { start: fake.start } }));
 import { flushFileTemps } from '../file-temp.ts';
-import { reusableLifecycle } from '../runtime/rig/reusable-lifecycle.ts';
+import { reusableLifecycle } from '@digi/test-support/device/reusable-lifecycle';
 
 async function fixture(
   options: {

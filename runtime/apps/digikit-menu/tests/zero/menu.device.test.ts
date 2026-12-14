@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { HostDirectoryError } from '@digi/dk-session';
-import { type Device, emulatorRead, readTopMenuItems, readViewStack, viewStackFacts, word } from '@digi/test-support';
+import { type Device, readTopMenuItems, readViewStack, viewStackFacts, word } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import type { Rt } from '@digi/regression/runtime/panel-waits.ts';

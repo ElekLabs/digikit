@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
-import type { Session, SessionOptions } from '@digi/test-support';
-import { daemonBinary } from './runtime/devices.ts';
-import { startEmulator, type Emulator } from './runtime/emulator/start-emulator.ts';
+import type { Session, SessionOptions } from '@digi/test-support/device';
+import { daemonBinary } from '../runtime/devices.ts';
+import { startEmulator, type Emulator } from '@digi/test-support/device/start-emulator';
 
 export interface SessionHandle {
   /** The session of this test file; valid inside tests and hooks. */

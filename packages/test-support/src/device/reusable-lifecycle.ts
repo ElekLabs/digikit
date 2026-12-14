@@ -3,18 +3,18 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { DkSession, EmuUsbTransport, type EmuRpcCall } from '@digi/dk-session';
-import { Session, type RuntimeBaseline, type SessionOptions } from '../index.ts';
+import { Session, type RuntimeBaseline, type SessionOptions } from './index.ts';
 import { DaemonOwner } from './daemon-owner.ts';
-import { aggregate } from './aggregate-error.ts';
-import { fileTemp } from './file-temp.ts';
-import { emulatedOptions } from './waits.ts';
+import { aggregate } from '../rig/aggregate-error.ts';
+import { fileTemp } from '../rig/file-temp.ts';
+import { emulatedOptions } from '../rig/waits.ts';
 import { removeEntry, type RunDirClaim } from '../emulator/run-claim.ts';
 import type { RuntimeCase } from './test-runtime.ts';
 import { recordPhase, setTimingContext, timePhase } from '../emulator/timing.ts';
 import { inStep, type Watchdog } from '../emulator/watchdog.ts';
-import { withWaitApi } from './wait-api.ts';
-import { isSetupOnlyStop, SETUP_ONLY_NOTE, setupOnly, SetupOnlyStop } from './setup-only.ts';
-import type { DspMode } from '../session.ts';
+import { withWaitApi } from '../rig/wait-api.ts';
+import { isSetupOnlyStop, SETUP_ONLY_NOTE, setupOnly, SetupOnlyStop } from '../rig/setup-only.ts';
+import type { DspMode } from '../session-policy.ts';
 
 /** The reusable lifecycle of a rig (`lifecycle: 'reusable'`): independent cases reload pristine firmware/card state in one owned daemon. */
 export function reusableLifecycle(

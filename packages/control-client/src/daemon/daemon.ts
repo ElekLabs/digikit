@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { connect, type Client, type ConnectOptions } from './client.ts';
-import { supervisor } from './supervisor.ts';
+import { connect, type Client, type ConnectOptions } from '../client.ts';
+import { supervisor } from '../supervisor.ts';
 
 export interface SpawnOptions {
   /** Path to digi-emud; default: env DIGI_EMUD. */
