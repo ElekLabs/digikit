@@ -12,10 +12,8 @@ import {
   guestKeyOf,
   isNotBuildInput,
   keyOf,
-  nodspFlags,
   parseDepfile,
   repoFiles,
-  tripleOf,
   SOURCE_GLOBS,
 } from '../emud-key.mjs';
 
@@ -202,14 +200,5 @@ describe('file filter', () => {
     git('commit', '-qm', 'x');
     write(join(dir, 'c.rs'), '1');
     expect(repoFiles(dir, ['*.rs', '*.md', 'packages/**'])).toEqual(['a.rs', 'b.rs', 'c.rs']);
-  });
-});
-
-describe('no-DSP key', () => {
-  it('takes the target triple from the one owner (digi_env.py), with the no-DSP variant and features', () => {
-    const dir = mkdtempSync(join(realpathSync(tmpdir()), 'emud-triple-'));
-    write(join(dir, 'tools/emulator/digi_env.py'), 'X = 1\nTRIPLE = "riscv64-unknown"\n');
-    expect(tripleOf(dir)).toBe('riscv64-unknown');
-    expect(nodspFlags(dir)).toMatchObject({ triple: 'riscv64-unknown', variant: 'nodsp', features: 'cf-profile' });
   });
 });

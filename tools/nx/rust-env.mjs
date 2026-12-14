@@ -17,6 +17,8 @@ import { compileJobs } from './resources.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const TOOLCHAIN = parse(readFileSync(join(ROOT, 'mise.toml'), 'utf8')).tools.rust;
+// The host triple of the PGO and daemon builds: config/rust-host.json, which tools/emulator/digi_env.py reads too.
+export const TRIPLE = JSON.parse(readFileSync(join(ROOT, 'config', 'rust-host.json'), 'utf8')).triple;
 export const DEFAULT_GENERATED = join(ROOT, 'out', 'native', 'dn2-audio', 'gen');
 
 const CORE_FINGERPRINT_FILE = 'CORE_FINGERPRINT';
