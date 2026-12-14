@@ -221,7 +221,9 @@ pub fn read_maps(library: &Path, addrmap: &Path, device: &str) -> Result<LibMaps
 
 /// The manifests of the repository's run-time modules under patchkit's `REPO_MODULE_ROOTS` (the library's roots, `PATCHKIT_MODULES` too): id, version, type, ports and
 /// needs, from the manifests alone (patchkit's own parser; no object is read, nothing is built or packed), sorted by id.
-pub fn manifests(root: &Path) -> Result<Vec<patchkit_module::module_summary::ManifestSummary>, String> {
+pub fn manifests(
+    root: &Path,
+) -> Result<Vec<patchkit_module::module_summary::ManifestSummary>, String> {
     let source = patchkit_module::module::LibrarySource::default();
     let headers = patchkit_module::module::library_with(root, &source, false, Some(&[][..]))
         .map_err(|e| e.to_string())?;
@@ -258,7 +260,8 @@ pub fn package(root: &Path, id: &str) -> Result<Vec<u8>, String> {
 
 /// The manifests of the repository's run-time modules (`manifests`).
 #[tauri::command]
-pub async fn lib_manifests() -> Result<Vec<patchkit_module::module_summary::ManifestSummary>, String> {
+pub async fn lib_manifests() -> Result<Vec<patchkit_module::module_summary::ManifestSummary>, String>
+{
     tauri::async_runtime::spawn_blocking(move || manifests(&root()?))
         .await
         .map_err(|e| e.to_string())?

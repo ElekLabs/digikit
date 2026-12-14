@@ -208,7 +208,9 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/packages/dkdecl/**/*',
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
-  ...['firmware', 'object', 'contract', 'build', 'module', 'apply'].map((c) => `{workspaceRoot}/packages/patchkit-${c}/**/*`),
+  ...['firmware', 'object', 'contract', 'build', 'module', 'apply'].map(
+    (c) => `{workspaceRoot}/packages/patchkit-${c}/**/*`,
+  ),
   ...NOT_COMPILED,
   '{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
@@ -483,16 +485,16 @@ const patchkitCrates = (entry) => Object.fromEntries(PATCHKIT_CRATES.map((c) => 
 
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
 const PATCHKIT_COMPILE_SOURCE = [
-    '{workspaceRoot}/sdk/decl/**/*.toml',
-    '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
-    '{workspaceRoot}/runtime/core/abi.toml',
-    '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
-    '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
-    '{workspaceRoot}/devices/*.toml',
-    '{workspaceRoot}/devices/*.json', // cycle-factors.json: `include_str!`
-    '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
-    '{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json',
-    '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
+  '{workspaceRoot}/sdk/decl/**/*.toml',
+  '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
+  '{workspaceRoot}/runtime/core/abi.toml',
+  '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
+  '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
+  '{workspaceRoot}/devices/*.toml',
+  '{workspaceRoot}/devices/*.json', // cycle-factors.json: `include_str!`
+  '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
+  '{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json',
+  '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
 ];
 const COMPILE_SOURCE = patchkitCrates(() => PATCHKIT_COMPILE_SOURCE);
 
@@ -501,22 +503,22 @@ const COMPILE_SOURCE = patchkitCrates(() => PATCHKIT_COMPILE_SOURCE);
 // besides what cargo compiles in (the list is also an input of the integration tests, which select on the same files). They read no firmware and no `out/` data
 // (checked with both absent); `DIGI_REQUIRE_TOOLCHAINS=1` makes a missing toolchain a failure, so no skip is ever cached.
 const PATCHKIT_LIB_TESTS = (crate) => ({
-    env: { DIGI_REQUIRE_TOOLCHAINS: '1' },
-    // only the crate with tests/*.rs and the binary has an integration target
-    integration: crate === 'patchkit',
-    inputs: [
-      ...PATCHKIT_COMPILE_SOURCE,
-      '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
-      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
-      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
-      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*',
-      '{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*',
-      '{workspaceRoot}/ports/*-*/**/*.toml',
-      '{workspaceRoot}/ports/fw/**/*',
-      '{workspaceRoot}/tools/patchkit/toolchain/**/*',
-      '{workspaceRoot}/config/test-source-patterns.json',
-      '{workspaceRoot}/runtime/core/vectors/workbench-vectors.json',
-    ],
+  env: { DIGI_REQUIRE_TOOLCHAINS: '1' },
+  // only the crate with tests/*.rs and the binary has an integration target
+  integration: crate === 'patchkit',
+  inputs: [
+    ...PATCHKIT_COMPILE_SOURCE,
+    '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
+    '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
+    '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
+    '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*',
+    '{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*',
+    '{workspaceRoot}/ports/*-*/**/*.toml',
+    '{workspaceRoot}/ports/fw/**/*',
+    '{workspaceRoot}/tools/patchkit/toolchain/**/*',
+    '{workspaceRoot}/config/test-source-patterns.json',
+    '{workspaceRoot}/runtime/core/vectors/workbench-vectors.json',
+  ],
 });
 // patchkit-wasm has no Rust tests: apps/web/tests/*.wasm.test.ts run its binary.
 export const LIB_TESTS = Object.fromEntries(

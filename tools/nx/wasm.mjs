@@ -211,7 +211,10 @@ function buildSmalls(names) {
     die(`${names.join(', ')} WASM build failed`);
   }
   for (const name of names) {
-    const built = path.join(target, `wasm32-unknown-unknown/release/${(WASM_PACKAGE[name] ?? name).replaceAll('-', '_')}.wasm`);
+    const built = path.join(
+      target,
+      `wasm32-unknown-unknown/release/${(WASM_PACKAGE[name] ?? name).replaceAll('-', '_')}.wasm`,
+    );
     const dest = path.join(publicDir, `${name}.wasm`);
     // wasm-opt is slow and its result depends only on the built file (and the flags): keep the hash it ran for.
     const stamp = path.join(localDir, `${name}.wasm.opt-stamp`);
