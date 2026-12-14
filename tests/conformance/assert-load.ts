@@ -1,5 +1,4 @@
-import { emulatorClock, moduleStorePathOf, nodeHeaderReader, waitClock, type Device } from '@digi/test-support';
-import { nameHash, PORT_NAME, readNeeds } from '@digi/workbench-core/modules/services.ts';
+import { cardNeedsPortFile, emulatorClock, moduleStorePathOf, waitClock, type Device } from '@digi/test-support';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -66,12 +65,7 @@ export async function expectModuleLoad(
   // (one that names the firmware by imports or hooks, docs/plans/port-file.md): a service without a firmware reference (shortcuts) brings none
   const needed = neededServices([artifact]);
   const services = needed.map((s) => servicePath(s.service));
-  const reader = nodeHeaderReader();
-  const needsPort = needed.some((s) =>
-    readNeeds(reader, new Uint8Array(fs.readFileSync(moduleArtifact(device, s.moduleId)))).some(
-      (n) => n.hard && n.hash32 === nameHash(PORT_NAME),
-    ),
-  );
+  const needsPort = cardNeedsPortFile(needed.map((s) => ({ file: moduleArtifact(device, s.moduleId) })));
   // every test card holds the system package
   const paths = [
     ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(needsPort ? [cardPortFile(device).name] : [])]),
