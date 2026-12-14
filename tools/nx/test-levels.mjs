@@ -215,5 +215,9 @@ export const levelOfRun = (target, tags = []) => {
   return LEVEL_NAMES.includes(level) ? level : undefined;
 };
 
-/** Whether a run of `target` is heavy: its level is integration or e2e. */
-export const isHeavyTarget = (target, tags = []) => HEAVY_LEVELS.includes(levelOfRun(target, tags));
+/** Integration-level gate checks (`objects-check`, `catalog-check`, `repo-check`) are no test suites: the iteration tier runs them, so they stay light. */
+const GATE_CHECK = /-check$/;
+
+/** Whether a run of `target` is heavy: a device (e2e) target or an integration-level test suite, not a `*-check` gate target. */
+export const isHeavyTarget = (target, tags = []) =>
+  !GATE_CHECK.test(target) && HEAVY_LEVELS.includes(levelOfRun(target, tags));

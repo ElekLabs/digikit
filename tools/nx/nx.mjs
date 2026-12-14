@@ -55,8 +55,14 @@ export function runSize(args) {
 async function runTags(args) {
   if (args.some((arg) => arg.includes('rust-cached'))) return ['rust-cached'];
   const spec = args[0] === 'run' ? args[1] : args[0];
-  const named = args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ?? args.find((arg) => arg.startsWith('--projects='))?.slice(11);
-  const projects = named ? named.split(',') : spec?.includes(':') && !spec.startsWith('-') ? [spec.slice(0, spec.lastIndexOf(':'))] : [];
+  const named =
+    args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
+    args.find((arg) => arg.startsWith('--projects='))?.slice(11);
+  const projects = named
+    ? named.split(',')
+    : spec?.includes(':') && !spec.startsWith('-')
+      ? [spec.slice(0, spec.lastIndexOf(':'))]
+      : [];
   if (!projects.length || projects.some((p) => /[*!~]|^tag:/.test(p))) return [];
   const { HERMETIC, LIB_TESTS } = await import('./cargo.mjs');
   return projects.every((p) => p in HERMETIC || p in LIB_TESTS) ? ['rust-cached'] : [];
