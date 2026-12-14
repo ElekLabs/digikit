@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static worst-case stack depth of the functions in a patchkit object (`build/*.dko.json`).
+"""Static worst-case stack depth of the functions in a patchkit object (`build/*.dko.json`; core objects are not committed: `patchkit objects fetch OBJECT` makes the file first).
 
     uv run python -m tools.coldfire.frame_depth runtime/core/build/runtime.dko.json dkrt_load dkrt_unload ...
 
