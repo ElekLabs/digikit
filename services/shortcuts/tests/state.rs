@@ -10,7 +10,7 @@ use dkrt_svc_shortcuts::bindings::{Added, Binding, BindingTable, MAX_BINDINGS};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
 use dkrt_svc_shortcuts::keys::KeyState;
-use dkrt_svc_shortcuts::shortcuts::{Verdict, key_flags};
+use dkrt_svc_shortcuts::shortcuts::{key_flags, Verdict};
 use dkrt_test_support::{FakeCore, ServiceCall};
 
 mod support;
@@ -133,12 +133,11 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
         2,
         "the disabled binding is enabled when its keeper is gone"
     );
-    assert!(
-        t.get(i)
-            .unwrap()
-            .on
-            .is_some_and(|f| f.address() == on_b as *const () as usize)
-    );
+    assert!(t
+        .get(i)
+        .unwrap()
+        .on
+        .is_some_and(|f| f.address() == on_b as *const () as usize));
     t.remove(2);
     assert_eq!(t.len(), 0);
     assert!(t.completed(u32::from(YES), held).is_none());
@@ -150,10 +149,9 @@ fn a_binding_needs_its_first_key_held_and_a_full_table_refuses() {
     let mut t = BindingTable::new();
     t.add(binding(1, [TRK, YES], &mut log));
     assert!(t.completed(u32::from(YES), |_| false).is_none());
-    assert!(
-        t.completed(u32::from(OTHER), |k| k == u32::from(TRK))
-            .is_none()
-    );
+    assert!(t
+        .completed(u32::from(OTHER), |k| k == u32::from(TRK))
+        .is_none());
     assert_eq!(t.count_of(1), 1);
     for i in 1..MAX_BINDINGS {
         assert_eq!(

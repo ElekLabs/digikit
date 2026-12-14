@@ -4,14 +4,14 @@ use dkrt_abi::core_api::ModuleFn;
 use dkrt_abi::platform::{DeviceProfile, KEY_SLOTS};
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Ticker};
-use dkrt_abi::service::{CheckCtx, ModuleCommitCtx, RecordSink, check_step, commit_phase};
+use dkrt_abi::service::{check_step, commit_phase, CheckCtx, ModuleCommitCtx, RecordSink};
 use dkrt_sdk::records::{KIND_SHORTCUT, LEN_SHORTCUT};
 use dkrt_sdk::*;
-use dkrt_svc_shortcuts::builder::{DEF_DEVICES, ShortcutDef, ShortcutKeys};
+use dkrt_svc_shortcuts::builder::{ShortcutDef, ShortcutKeys, DEF_DEVICES};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
 use dkrt_svc_shortcuts::records::lacks_key;
-use dkrt_svc_shortcuts::rule::{BODY_LEN, at, check_set};
+use dkrt_svc_shortcuts::rule::{at, check_set, BODY_LEN};
 use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::Mutex;
@@ -577,11 +577,10 @@ fn a_second_module_with_the_same_keys_loads_with_its_shortcut_disabled_and_a_log
     let (mut s, core) = fresh();
     let rec = one_record(&mut s, &core, &hint());
     assert_eq!(apply(&mut s, &core, 1, &rec), OK);
-    assert!(
-        core.calls()
-            .iter()
-            .all(|c| !matches!(c, ServiceCall::Log { .. }))
-    );
+    assert!(core
+        .calls()
+        .iter()
+        .all(|c| !matches!(c, ServiceCall::Log { .. })));
     assert_eq!(apply(&mut s, &core, 2, &rec), OK, "a clash is no refusal");
     let logs: Vec<_> = core
         .calls()

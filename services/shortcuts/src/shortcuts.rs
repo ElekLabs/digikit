@@ -8,7 +8,7 @@ use crate::binding_layers::BindingLayers;
 use crate::bindings::{Binding, BindingTable};
 use crate::builder::Builder;
 use crate::keys::KeyState;
-use crate::subscription::{KeyRoutine, subscribe};
+use crate::subscription::{subscribe, KeyRoutine};
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
