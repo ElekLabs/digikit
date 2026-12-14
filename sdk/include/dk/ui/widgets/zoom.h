@@ -1,8 +1,8 @@
-/* <dk/ui/zoom.h>: a zoom readout (the ZOOM cell): the zoom icon (`play/zoom`, 9x9) and the ratio as "xN" in the small font, centred horizontally on column `x` (the pair icon + text is centred, so `x` is its middle, not its left edge), icon top `y`; the text is
+/* <dk/ui/widgets/zoom.h>: a zoom readout (the ZOOM cell): the zoom icon (`play/zoom`, 9x9) and the ratio as "xN" in the small font, centred horizontally on column `x` (the pair icon + text is centred, so `x` is its middle, not its left edge), icon top `y`; the text is
    centred on the icon's rows. `ratio` is a Q8 number (256 is x1). One decimal below 10 ("x1.4"), none from 10 ("x512"), "xMAX" above 9999. The text is at most 5
    characters. The background is not cleared. */
-#ifndef DK_UI_ZOOM_H
-#define DK_UI_ZOOM_H
+#ifndef DK_UI_WIDGETS_ZOOM_H
+#define DK_UI_WIDGETS_ZOOM_H
 #include <dk/platform/canvas.h>
 
 /* Writes the text of `ratio` (Q8) into `out` (6 bytes). */

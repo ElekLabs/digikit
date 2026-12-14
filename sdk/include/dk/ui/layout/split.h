@@ -1,4 +1,4 @@
-/* <dk/ui/split.h>: divide a box into rows or columns. A box is any `dk_canvas` (a screen, a page, or a `dk_sub_canvas` of <dk/platform/sub_canvas.h>); the parts are
+/* <dk/ui/layout/split.h>: divide a box into rows or columns. A box is any `dk_canvas` (a screen, a page, or a `dk_sub_canvas` of <dk/platform/sub_canvas.h>); the parts are
    written as boxes of it into an array the caller provides, in the box's own coordinates, and a component draws in each part through `&out[k].canvas`. Stateless plain C:
    no allocation, no static state, no macro. The boxes borrow `box`; they must not outlive it (see <dk/platform/sub_canvas.h>).
 
@@ -18,8 +18,8 @@
      fixed parts, by the rounding rule above (the remainder goes to the first flexible parts); with nothing left they are 0 pixels. A fixed part larger than what remains
      is cut to what remains. `sizes` has n entries; NULL counts as all flexible.
    - The other dimension of every part is the box's: rows are as wide as the box, columns as high. */
-#ifndef DK_UI_SPLIT_H
-#define DK_UI_SPLIT_H
+#ifndef DK_UI_LAYOUT_SPLIT_H
+#define DK_UI_LAYOUT_SPLIT_H
 #include <stddef.h>
 #include <stdint.h>
 #include <dk/platform/sub_canvas.h>

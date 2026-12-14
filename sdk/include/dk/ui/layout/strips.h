@@ -1,17 +1,13 @@
-/* <dk/ui/strips.h>: a screen as a title strip on top, a hint strip at the bottom and the body between. The stock title takes 8 rows from the list: 7 rows of title bar plus a 1 row
+/* <dk/ui/layout/strips.h>: a screen as a title strip on top, a hint strip at the bottom and the body between. The stock title takes 8 rows from the list: 7 rows of title bar plus a 1 row
    separator (the compact menu constructor sets the title height to 7; finding 188 section 3.1, with the addresses). DK_STRIP_TITLE_H is those 8 rows.
    The stock UI has no hint or footer strip (none found; finding 188): the hint strip is a digikit choice, not a stock fact, and mirrors the title at 8 rows. A screen that needs
-   other heights takes `dk_layout_rows_sized` (<dk/ui/split.h>). A box shorter than the two strips gives the title and hint what it has, in that order, and no body.
+   other heights takes `dk_layout_rows_sized` (<dk/ui/layout/split.h>). A box shorter than the two strips gives the title and hint what it has, in that order, and no body.
    Stateless plain C; no allocation, no static state, no macro. */
-#ifndef DK_UI_STRIPS_H
-#define DK_UI_STRIPS_H
+#ifndef DK_UI_LAYOUT_STRIPS_H
+#define DK_UI_LAYOUT_STRIPS_H
 #include <stdint.h>
-#include <dk/ui/split.h>
-
-enum {
-    DK_STRIP_TITLE_H = 8, /* the title strip: 7 rows and the separator row */
-    DK_STRIP_HINT_H = 8   /* the hint strip (digikit choice, mirrors the title) */
-};
+#include <dk/ui/layout/split.h>
+#include <dk/ui/metrics/strips.h>
 
 /**
  * Splits `box` into the title strip (top), the body (the rest) and the hint strip (bottom), all as wide as `box`, with no gap.

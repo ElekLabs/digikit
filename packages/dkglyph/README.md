@@ -58,7 +58,7 @@ export default {
 
 ## The digikit font
 
-`fonts/small.glyph.mjs` and `fonts/large.glyph.mjs` are states glyphs with one state per printable ASCII character (0x20 to 0x7e), named by the character; the cell is as wide as the widest glyph and as high as the font's glyph box. The large font scales the shapes of the small one (`fonts/small-shapes.mjs`), so there is one drawing. `fonts/metrics.mjs` holds the stock metrics: the width of each character, the box height and the spacing, measured from the ROM font headers of every device's current image (identical; docs/findings/198-digikit-font-metrics.md). A font glyph (tag `font`) may have blank frames (the space). `glyphs:font` writes `sdk/include/dk/design/font_metrics.h` from the metrics (`glyphs.mjs font header`); `glyphs.mjs font json` prints them for the story runner, which draws the shapes and measures with the widths.
+`fonts/small.glyph.mjs` and `fonts/large.glyph.mjs` are states glyphs with one state per printable ASCII character (0x20 to 0x7e), named by the character; the cell is as wide as the widest glyph and as high as the font's glyph box. The large font scales the shapes of the small one (`fonts/small-shapes.mjs`), so there is one drawing. `fonts/metrics.mjs` holds the stock metrics: the width of each character, the box height and the spacing, measured from the ROM font headers of every device's current image (identical; docs/findings/198-digikit-font-metrics.md). A font glyph (tag `font`) may have blank frames (the space). `glyphs:font` writes `sdk/include/dk/ui/metrics/font_metrics.h` from the metrics (`glyphs.mjs font header`); `glyphs.mjs font json` prints them for the story runner, which draws the shapes and measures with the widths.
 
 ## Commands
 
@@ -70,7 +70,7 @@ mise run glyphs:dev [--set NAME] [--module DIR] [--no-open] [--port N]   # live 
 mise run glyphs:check [--set NAME] [--module DIR] # errors, warnings, coverage; exit 1 on errors
 mise run glyphs:sheet [--set NAME] [-o PNG]       # contact sheet, default out/glyphs/<set>.png
 mise run glyphs:json [--set NAME] [--module DIR]  # the built set as JSON on stdout (what dev serves)
-mise run glyphs:font                              # regenerate sdk/include/dk/design/font_metrics.h from fonts/metrics.mjs
+mise run glyphs:font                              # regenerate sdk/include/dk/ui/metrics/font_metrics.h from fonts/metrics.mjs
 ```
 
 ### Module overlays

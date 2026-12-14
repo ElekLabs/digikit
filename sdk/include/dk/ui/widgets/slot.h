@@ -1,8 +1,8 @@
-/* <dk/ui/slot.h>: a sample slot readout (the SMP cell): the slot icon (`play/slot`, 9x9) and the slot number in the small font, centred in a 22x17 box at (x, y).
+/* <dk/ui/widgets/slot.h>: a sample slot readout (the SMP cell): the slot icon (`play/slot`, 9x9) and the slot number in the small font, centred in a 22x17 box at (x, y).
    `state` shows what the slot holds: READY the number (0..99, larger values clamp), EMPTY "-", LOADING "..." and MISSING the number with the icon
    inverted. Display conventions only, independent of the firmware's sample banks and parameter codes. Content wider than the box starts at its left edge. The background is not cleared: the caller clears the box. */
-#ifndef DK_UI_SLOT_H
-#define DK_UI_SLOT_H
+#ifndef DK_UI_WIDGETS_SLOT_H
+#define DK_UI_WIDGETS_SLOT_H
 #include <dk/platform/canvas.h>
 
 typedef enum dk_slot_state {

@@ -1,15 +1,15 @@
-/* Checks the layout layer (<dk/ui/split.h>, inset.h, align.h, knob_grid.h, list_area.h, strips.h): the arithmetic of the boxes (sizes, gaps, rounding, empty, negative and oversized
+/* Checks the layout layer (<dk/ui/layout/split.h>, inset.h, align.h, knob_grid.h, list_area.h, strips.h): the arithmetic of the boxes (sizes, gaps, rounding, empty, negative and oversized
    inputs, boxes partly outside the parent) and that drawing through a box lights exactly the box's pixels, over a 40 x 30 buffer whose fill calls clip as the providers do. */
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
-#include <dk/page/param_row.h>
-#include <dk/ui/align.h>
-#include <dk/ui/inset.h>
-#include <dk/ui/knob_grid.h>
-#include <dk/ui/list_area.h>
-#include <dk/ui/split.h>
-#include <dk/ui/strips.h>
+#include <dk/ui/components/param_row.h>
+#include <dk/ui/layout/align.h>
+#include <dk/ui/layout/inset.h>
+#include <dk/ui/layout/knob_grid.h>
+#include <dk/ui/layout/list_area.h>
+#include <dk/ui/layout/split.h>
+#include <dk/ui/layout/strips.h>
 
 enum { W = 40, H = 30 };
 static unsigned char px[H][W];

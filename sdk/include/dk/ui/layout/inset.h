@@ -1,6 +1,6 @@
-/* <dk/ui/inset.h>: a box inside a box, a margin in from each edge. Stateless plain C over <dk/platform/sub_canvas.h>; no allocation, no static state, no macro. */
-#ifndef DK_UI_INSET_H
-#define DK_UI_INSET_H
+/* <dk/ui/layout/inset.h>: a box inside a box, a margin in from each edge. Stateless plain C over <dk/platform/sub_canvas.h>; no allocation, no static state, no macro. */
+#ifndef DK_UI_LAYOUT_INSET_H
+#define DK_UI_LAYOUT_INSET_H
 #include <stdint.h>
 #include <dk/platform/sub_canvas.h>
 

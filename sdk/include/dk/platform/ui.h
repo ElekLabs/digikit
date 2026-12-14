@@ -44,8 +44,8 @@
    row's check mark. The encoder changes a value row; changed is called only when the value moves.
    In a list, RIGHT opens the side panel; choosing a panel row closes the panel, then runs the row.
    LEFT or NO closes the panel. NO on a menu goes back. */
-#ifndef DK_UI_H
-#define DK_UI_H
+#ifndef DK_PLATFORM_UI_H
+#define DK_PLATFORM_UI_H
 #include <stdint.h>
 #include <dk/gen/imports.h>
 #include <dk/platform/canvas.h>

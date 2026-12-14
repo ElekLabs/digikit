@@ -2,7 +2,7 @@
    in the stories (sdk/stories); this is the logic behind it. */
 #include <assert.h>
 #include <string.h>
-#include <dk/page/widgets.h>
+#include <dk/ui.h>
 #include <dk/sample/view.h>
 
 static unsigned char pixels[53][99];

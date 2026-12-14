@@ -670,7 +670,7 @@ The draw callback is `void draw(void *arg, const dk_canvas *canvas, const dk_pag
 - No flag: the 99 x 53 canvas.
 - LEVEL stays the physical control and needs no binding. `frame->level` gives its value for display.
 
-The SDK draws components over the canvas (`<dk/ui/*.h>`, one header each; `<dk/page/widgets.h>` includes the widgets). They are plain functions with no state of their own: the caller passes the
+The SDK draws components over the canvas (`<dk/ui/widgets/*.h>`, `<dk/ui/components/*.h>`, `<dk/ui/layout/*.h>` and the measurements in `<dk/ui/metrics/*.h>`, one header each; `<dk/ui.h>` includes them all). They are plain functions with no state of their own: the caller passes the
 canvas, the glyph (after the canvas, for the components that draw one), `x, y` and the value, and nothing is allocated. `dk_zoom_draw` centres on its `x`; `dk_title_bar_draw` and `dk_hint_strip_draw` span the canvas width. The glyph widgets take a glyph of the module's set (`#include <dk_glyphs.h>`, `&dk_glyph_widget_knob`): `dk_encoder_draw` (knob, 17 x 17,
 0..127), `dk_level_draw` (fader, 17 x 17), `dk_tune_draw` (tune ring, signed eighths of a semitone, no number), `dk_slot_draw` (slot icon and number, 22 x 17), `dk_zoom_draw` (zoom icon and "xN").
 Drawn components: `dk_title_bar_draw`, `dk_selection_row_draw`, `dk_hint_strip_draw`, `dk_page_dots_draw`, `dk_value_bar_draw`, `dk_scrollbar_draw`. `dk_canvas_sub` (`<dk/platform/sub_canvas.h>`) makes a clipped box

@@ -1,9 +1,9 @@
-/* <dk/ui/selection_row.h>: one row of a list: 11 rows high at (x, y), `w` wide, with an optional 9x9 `icon` (NULL: none) and `text` in the small font. The selected
+/* <dk/ui/components/selection_row.h>: one row of a list: 11 rows high at (x, y), `w` wide, with an optional 9x9 `icon` (NULL: none) and `text` in the small font. The selected
    row is inverted as a whole (the stock selection bar). Text is not shortened and the row does not clip it: it runs past the row's right edge to the canvas edge, so a caller draws
    a list in a box (`dk_canvas_sub`) to cut it at the row. A NULL `icon`, or a canvas without `glyph`, draws a text-only row. The caller
    draws the rows one `DK_SELECTION_ROW_HEIGHT` apart. */
-#ifndef DK_UI_SELECTION_ROW_H
-#define DK_UI_SELECTION_ROW_H
+#ifndef DK_UI_COMPONENTS_SELECTION_ROW_H
+#define DK_UI_COMPONENTS_SELECTION_ROW_H
 #include <dk/platform/canvas.h>
 
 enum { DK_SELECTION_ROW_HEIGHT = 11 };

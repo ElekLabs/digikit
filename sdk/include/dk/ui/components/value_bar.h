@@ -1,7 +1,7 @@
-/* <dk/ui/value_bar.h>: a horizontal bar for a value 0..`max`: a one-pixel frame `w` wide and 7 rows high at (x, y) with the inside filled from the left in proportion
+/* <dk/ui/components/value_bar.h>: a horizontal bar for a value 0..`max`: a one-pixel frame `w` wide and 7 rows high at (x, y) with the inside filled from the left in proportion
    (the inside is `w - 2` pixels: 0 shows none, `max` fills it). A value above `max` clamps; `max` of 0 draws the empty frame; `w` below 3 draws nothing. */
-#ifndef DK_UI_VALUE_BAR_H
-#define DK_UI_VALUE_BAR_H
+#ifndef DK_UI_COMPONENTS_VALUE_BAR_H
+#define DK_UI_COMPONENTS_VALUE_BAR_H
 #include <dk/platform/canvas.h>
 
 enum { DK_VALUE_BAR_HEIGHT = 7 };

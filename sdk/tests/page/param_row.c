@@ -1,9 +1,9 @@
-/* Checks the parameter row (<dk/page/param_row.h>) with exact pixels: where each cell puts its knob, label and value, what the
+/* Checks the parameter row (<dk/ui/components/param_row.h>) with exact pixels: where each cell puts its knob, label and value, what the
    selection inverts, and that the range given on a draw picks the knob frame. The canvas is a 99 x 53 pixel buffer whose calls clip as the
    providers do; its text is a fake font (a filled box of 6 x 6 per character, advance 6). */
 #include <assert.h>
 #include <string.h>
-#include <dk/page/param_row.h>
+#include <dk/ui/components/param_row.h>
 
 enum { W = 99, H = 53 };
 static unsigned char px[H][W], want[H][W];

@@ -1,10 +1,10 @@
-/* <dk/ui/knob_grid.h>: the stock knob page's cell grid as boxes (finding 188): cells of DK_PARAM_CELL_W x DK_PARAM_CELL_H pixels at a pitch of DK_PARAM_CELL_PITCH across and
-   DK_PARAM_ROW_PITCH down (<dk/page/param_row.h> holds the numbers: the one source the parameter row draws with). Cell k is at column k % cols, row k / cols. The first cell is
+/* <dk/ui/layout/knob_grid.h>: the stock knob page's cell grid as boxes (finding 188): cells of DK_PARAM_CELL_W x DK_PARAM_CELL_H pixels at a pitch of DK_PARAM_CELL_PITCH across and
+   DK_PARAM_ROW_PITCH down (<dk/ui/metrics/knob_grid.h> holds the numbers: the one source the parameter row draws with). Cell k is at column k % cols, row k / cols. The first cell is
    at the top-left pixel of the box; a cell that does not lie in the box is cut by it. Stateless plain C; no allocation, no static state, no macro. */
-#ifndef DK_UI_KNOB_GRID_H
-#define DK_UI_KNOB_GRID_H
+#ifndef DK_UI_LAYOUT_KNOB_GRID_H
+#define DK_UI_LAYOUT_KNOB_GRID_H
 #include <stdint.h>
-#include <dk/page/param_row.h>
+#include <dk/ui/metrics/knob_grid.h>
 #include <dk/platform/sub_canvas.h>
 
 /**

@@ -1,14 +1,14 @@
-/* Stories of the SDK components under <dk/ui/>: the page widgets (encoder, level, tune, slot, zoom, value_glyph, and <dk/page/widgets.h>), the drawn components (title_bar,
+/* Stories of the SDK components under <dk/ui/>: the page widgets (encoder, level, tune, slot, zoom, value_glyph), the drawn components (title_bar,
    selection_row, hint_strip, page_dots, value_bar, scrollbar) and the sub-canvas. One file, because the on-device viewer (tests/fixtures/modules/design-stories) lists its sources.
    The `-contract` story of each component is the one the viewer draws on real firmware (text included). */
-#include <dk/page/widgets.h>
-#include <dk/ui/hint_strip.h>
-#include <dk/ui/page_dots.h>
-#include <dk/ui/scrollbar.h>
-#include <dk/ui/selection_row.h>
+#include <dk/ui.h>
+#include <dk/ui/components/hint_strip.h>
+#include <dk/ui/components/page_dots.h>
+#include <dk/ui/components/scrollbar.h>
+#include <dk/ui/components/selection_row.h>
 #include <dk/platform/sub_canvas.h>
-#include <dk/ui/title_bar.h>
-#include <dk/ui/value_bar.h>
+#include <dk/ui/components/title_bar.h>
+#include <dk/ui/components/value_bar.h>
 #include "stories.h"
 
 static void encoder_min(const dk_canvas *c)
@@ -176,7 +176,7 @@ static void value_glyph_contract(const dk_canvas *c)
         dk_value_glyph_draw(c, g, 3 + i * 24, 18, -127 + i * 85, -127, 127);
 }
 
-/* the widgets of <dk/page/widgets.h> side by side, as a shot page lays them out */
+/* the widgets of <dk/ui/widgets/> side by side, as a shot page lays them out */
 static void widgets_all(const dk_canvas *c)
 {
     dk_tune_draw(c, dk_story_glyph("widget/tune"), 2, 0, 24);

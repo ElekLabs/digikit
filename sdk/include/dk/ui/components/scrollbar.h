@@ -1,10 +1,10 @@
-/* <dk/ui/scrollbar.h>: a vertical scroll bar of the lists: a one-pixel frame DK_LIST_SCROLL_W (5) wide and `h` high at (x, y) with a thumb in it (the stock scroll bar's frame and inner fill).
+/* <dk/ui/components/scrollbar.h>: a vertical scroll bar of the lists: a one-pixel frame DK_LIST_SCROLL_W (5) wide and `h` high at (x, y) with a thumb in it (the stock scroll bar's frame and inner fill).
    `offset` is the first visible row, `visible` the rows that fit and `count` the rows in all. Nothing is drawn when `count` is not above `visible` (nothing to scroll),
    or `h` is below 5. The thumb is `visible / count` of the inside, at least 1 row, and sits at `offset / count`; an `offset` past the last page clamps to it. */
-#ifndef DK_UI_SCROLLBAR_H
-#define DK_UI_SCROLLBAR_H
+#ifndef DK_UI_COMPONENTS_SCROLLBAR_H
+#define DK_UI_COMPONENTS_SCROLLBAR_H
 #include <dk/platform/canvas.h>
-#include <dk/ui/list_area.h>
+#include <dk/ui/metrics/scrollbar.h>
 
 static inline void dk_scrollbar_draw(const dk_canvas *c, int32_t x, int32_t y, int32_t h,
                                      uint32_t offset, uint32_t visible, uint32_t count)

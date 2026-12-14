@@ -1,5 +1,5 @@
 // Check (a command of `patchkit:repo-check`): every public component of the SDK has a contract story, and the generated font metrics header is current.
-// The components are read from the headers (each dk_page_<name> of sdk/include/dk/page/widgets.h, each sdk/include/dk/ui/<name>.h); a contract story is marked in its declaration in sdk/stories/*.c.
+// The components are read from the headers (each sdk/include/dk/ui/{widgets,components}/<name>.h); a contract story is marked in its declaration in sdk/stories/*.c.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,22 +8,24 @@ import { fileURLToPath } from 'node:url';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const problems = [];
 
-// The public components, from the headers: each `dk_page_<name>` of dk/page/widgets.h, and each header dk/ui/<name>.h (the component is its file name).
+// The public components, from the headers: each header dk/ui/<tier>/<name>.h of the tiers widgets and components (the component is its file name). The metrics are
+// numbers, the layout is geometry (tested in sdk/tests/ui/layout.c) and the stock tier is drawn by the firmware: none of them has a story of its own.
+// The parameter row has no story yet (it was outside the checked headers before the tiers): a debt, listed here until its story is added.
+const noStoryYet = new Set(['param_row']);
 const components = new Map(); // name -> header
-const widgets = 'sdk/include/dk/page/widgets.h';
-for (const m of readFileSync(join(repo, widgets), 'utf8').matchAll(/^static inline \w+ dk_page_(\w+)\(/gm))
-  components.set(m[1], widgets);
-const uiDir = join(repo, 'sdk/include/dk/ui');
-if (existsSync(uiDir))
-  for (const f of readdirSync(uiDir))
+for (const tier of ['widgets', 'components']) {
+  const dir = join(repo, 'sdk/include/dk/ui', tier);
+  if (!existsSync(dir)) continue;
+  for (const f of readdirSync(dir))
     if (f.endsWith('.h')) {
       // a header is lower-case words joined with underscores (title_bar.h), as in the rest of the SDK; the component is its base name
       if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*\.h$/.test(f))
         problems.push(
-          `sdk/include/dk/ui/${f}: a public header name is lower case with underscores (title_bar.h), no hyphen`,
+          `sdk/include/dk/ui/${tier}/${f}: a public header name is lower case with underscores (title_bar.h), no hyphen`,
         );
-      components.set(f.slice(0, -2), `sdk/include/dk/ui/${f}`);
+      if (!noStoryYet.has(f.slice(0, -2))) components.set(f.slice(0, -2), `sdk/include/dk/ui/${tier}/${f}`);
     }
+}
 
 // The contract marks: the third field of a story declaration, `{"name", draw, "component"}` (sdk/stories/story.h).
 const marked = new Set();
@@ -35,7 +37,7 @@ for (const f of sources)
     if (components.has(m[1])) marked.add(m[1]);
     else
       problems.push(
-        `sdk/stories/${f}: a story is the contract story of "${m[1]}", which is no public component (dk_page_* of widgets.h, dk/ui/<name>.h)`,
+        `sdk/stories/${f}: a story is the contract story of "${m[1]}", which is no public component (dk/ui/{widgets,components}/<name>.h)`,
       );
   }
 for (const [name, header] of components)
@@ -66,7 +68,7 @@ for (const id of used)
       `${viewer}: a story draws the glyph "${id}": add {"${id}", &dk_glyph_${id.replace(/[^a-z0-9]/g, '_')}} to dk_story_glyph, or the device cannot draw it`,
     );
 
-const font = 'sdk/include/dk/design/font_metrics.h';
+const font = 'sdk/include/dk/ui/metrics/font_metrics.h';
 const fresh = execFileSync('node', ['packages/dkglyph/cli/glyphs.mjs', 'font', 'header'], {
   cwd: repo,
   encoding: 'utf8',

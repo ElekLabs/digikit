@@ -2,14 +2,14 @@
    and slot readouts pick. The look is in the stories (sdk/stories); this is the logic behind it. */
 #include <assert.h>
 #include <string.h>
-#include <dk/ui/hint_strip.h>
-#include <dk/ui/page_dots.h>
-#include <dk/ui/scrollbar.h>
-#include <dk/ui/selection_row.h>
-#include <dk/ui/slot.h>
-#include <dk/ui/title_bar.h>
-#include <dk/ui/tune.h>
-#include <dk/ui/value_bar.h>
+#include <dk/ui/components/hint_strip.h>
+#include <dk/ui/components/page_dots.h>
+#include <dk/ui/components/scrollbar.h>
+#include <dk/ui/components/selection_row.h>
+#include <dk/ui/widgets/slot.h>
+#include <dk/ui/components/title_bar.h>
+#include <dk/ui/widgets/tune.h>
+#include <dk/ui/components/value_bar.h>
 
 enum { W = 128, H = 64 };
 static unsigned char pixels[H][W];

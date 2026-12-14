@@ -1,4 +1,4 @@
-/* <dk/page/param_row.h>: a row of knob cells, drawn on a `dk_canvas` in the digikit style. Each cell is one encoder's control: a knob
+/* <dk/ui/components/param_row.h>: a row of knob cells, drawn on a `dk_canvas` in the digikit style. Each cell is one encoder's control: a knob
    picture, the label under it, and (while the cell is selected) the value text in place of the label. The row has no state of its own and
    gives no input: the caller owns the values and passes the label, the range and the value of every cell on every draw, so a parameter whose
    label and range follow another needs nothing from this component. Hand-written; no firmware assets, no allocation.
@@ -10,19 +10,14 @@
      no glyph shows no knob (the widgets draw a glyph of the module's set; with none there is nothing to draw), only the text.
    - The text is the small font (`dk_canvas.text`), centred under the knob; a text wider than the cell is cut to the whole characters that fit, so it stays in the cell.
    - A selected cell is inverted as a whole (the stock highlight): draw the cell first, the inversion last. */
-#ifndef DK_PARAM_ROW_H
-#define DK_PARAM_ROW_H
+#ifndef DK_UI_COMPONENTS_PARAM_ROW_H
+#define DK_UI_COMPONENTS_PARAM_ROW_H
 #include <stdint.h>
-#include <dk/page/widgets.h>
+#include <dk/platform/canvas.h>
+#include <dk/ui/metrics/knob_grid.h>
 
 enum {
-    DK_PARAM_CELL_PITCH = 26, /* from the left edge of one cell to the next */
-    DK_PARAM_ROW_PITCH = 27,  /* from the top edge of one row of cells to the next */
-    DK_PARAM_CELL_W = 25,     /* the body of a cell: the width of its highlight */
-    DK_PARAM_CELL_H = 25,     /* the rows of a cell: knob box, gap and text */
-    DK_PARAM_KNOB_H = 17,     /* the knob box */
-    DK_PARAM_TEXT_Y = 19,     /* the top row of the text, from the top of the cell */
-    DK_PARAM_TEXT_MAX = 31    /* the characters of a label or value text that are looked at */
+    DK_PARAM_TEXT_MAX = 31 /* the characters of a label or value text that are looked at */
 };
 
 typedef struct dk_param_cell dk_param_cell;
@@ -30,7 +25,7 @@ struct dk_param_cell {
     const char *label; /* shown under the knob; NULL for none */
     const char *
         value_text; /* shown instead of the label while the cell is selected; NULL keeps the label */
-    const dk_glyph *glyph; /* the knob picture; NULL for the plain round knob */
+    const dk_glyph *glyph; /* the knob picture; NULL for no knob */
     int32_t value;         /* in the units of the range */
     int32_t min, max;      /* the range of this draw; max <= min counts as a range of one step */
     uint32_t selected;     /* nonzero: the cell is highlighted and shows value_text */

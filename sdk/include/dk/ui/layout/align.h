@@ -1,6 +1,6 @@
-/* <dk/ui/align.h>: place a child of a given size at an anchor of a box. Stateless plain C over <dk/platform/sub_canvas.h>; no allocation, no static state, no macro. */
-#ifndef DK_UI_ALIGN_H
-#define DK_UI_ALIGN_H
+/* <dk/ui/layout/align.h>: place a child of a given size at an anchor of a box. Stateless plain C over <dk/platform/sub_canvas.h>; no allocation, no static state, no macro. */
+#ifndef DK_UI_LAYOUT_ALIGN_H
+#define DK_UI_LAYOUT_ALIGN_H
 #include <stdint.h>
 #include <dk/platform/sub_canvas.h>
 

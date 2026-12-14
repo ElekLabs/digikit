@@ -39,8 +39,8 @@ Because the text is our font, the letter shapes in goldens are not the device's:
 ## Adding a story
 
 Write a function in a file of `sdk/stories/`, list it in that file's `stories[]` with a name `<component>-<state>` (letters, digits, '-'; for
-`dk/page/widgets.h` the component is `widgets`), and add the file's list to `index.c`. `mise run stories:update`, look at the new PNGs. Every public
-component (each `dk_page_<name>` of `dk/page/widgets.h`, each `sdk/include/dk/ui/<name>.h`) needs at least one contract story: mark it with the component's name as the third field,
+the tiers `dk/ui/widgets` and `dk/ui/components` the component is `widgets`), and add the file's list to `index.c`. `mise run stories:update`, look at the new PNGs. Every public
+component (each `sdk/include/dk/ui/widgets/<name>.h` and `sdk/include/dk/ui/components/<name>.h`) needs at least one contract story: mark it with the component's name as the third field,
 `{"tune-contract", tune_contract, "tune"}` (0 for the others). `tools/nx/check-stories.mjs`, a command of `patchkit:repo-check`, reads the components from the headers and fails one without a contract story.
 Only contract stories run on the device. A story gets a glyph with `dk_story_glyph("widget/knob")` (any glyph of the default set on the host). The device viewer links only the glyphs its sources name, so a glyph a story draws needs a row in the table of `dk_story_glyph` in `tests/fixtures/modules/design-stories/src/design_stories.c`; `tools/nx/check-stories.mjs` fails a story glyph with no row.
 `check` also fails on a `--story` that names no story, on a golden whose story is gone, and on an image of another size than its golden.
