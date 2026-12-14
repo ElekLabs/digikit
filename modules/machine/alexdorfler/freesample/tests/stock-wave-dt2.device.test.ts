@@ -9,6 +9,7 @@ import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { bounded } from '@digi/regression/runtime/guest-access.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
+import { viewChange } from '@digi/regression/runtime/panel-waits.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -105,23 +106,21 @@ runtimeTests(
 
     // track 1 plays freesample: FUNC + SRC, the first run-time machine
     await ui.tap('NO');
-    await session.client.inputButton(session.key('FUNC'), true);
-    try {
-      await ui.settle(5);
-      await ui.tap('SRC');
-    } finally {
-      await session.client.inputButton(session.key('FUNC'), false);
-    }
-    await ui.settle(205);
+    await runtime.ui.tap('SRC', { held: 'FUNC', until: viewChange('the machine list') });
     for (let i = 0; i < 16; i++) await ui.tap('UP');
     for (let i = 0; i < DYNAMIC_ROW; i++) await ui.tap('DOWN');
     await ui.tap('YES', 300);
     await ui.tap('YES', 300);
     let slot = await slotWord(0);
     if ((slot & 0x7f) === 0) {
+      const before = slot;
       await bounded(() => session.client.inputTurn(encoder('ENC D'), 1));
-      await ui.settle(300);
-      slot = await slotWord(0);
+      await expectPollEmulated(
+        session,
+        async () => (slot = await slotWord(0)) !== before,
+        (value) => expect(value, 'knob D moves the slot word').toBe(true),
+        { emulatedMs: 5000, intervalMs: 20 },
+      );
     }
     expect(slot & 0x7f, `track 1 points at a slot (word 28 = 0x${slot.toString(16)})`).not.toBe(0);
     await loadSlot(slot);
