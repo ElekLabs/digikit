@@ -14,7 +14,7 @@ import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack, setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
 import { encodeSettings } from '@digi/regression/runtime/project-kit.ts';
 import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runtime/tone-level.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { schema } from '../workbench/gen/settings.ts';
 import { generatorSteps } from './generator-mask.ts';
 

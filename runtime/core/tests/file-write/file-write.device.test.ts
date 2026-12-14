@@ -2,7 +2,7 @@ import { be32, fileHash, type DkSession } from '@digi/dk-session';
 import { describe, expect, test } from 'vitest';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { sha } from '@digi/regression/runtime/upload-bytes.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';

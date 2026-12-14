@@ -16,7 +16,7 @@ For screenshots without opening a browser, or to check DT2 (the demo row is the 
 
 ```sh
 mise run dk:dev -- emulator --store 'test/ui-demo*' --device dt2 --keys 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*9,tap:YES,wait:600,shot:menu'
-pnpm nx:pilot run sdk-ui-zero-tests:test-device
+pnpm nx:pilot run ui-demo-tests:test-device
 ```
 
 The preview is for iteration; the named device target is the acceptance check. It runs this fixture on DT2 1.17 and DN2 1.12 with zero DSP and no audio session, then checks row edits, text scrolling, list checks and panel focus, back refusal, the empty list, confirm and choice answers and cancellation, and toast expiry. Callback state and OLED comparisons are recorded through the shared runtime harness.

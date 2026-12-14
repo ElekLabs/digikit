@@ -3,7 +3,7 @@ import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { emulatorClock, MS, pollUntil, repoRoot, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';

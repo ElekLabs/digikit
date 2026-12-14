@@ -1,4 +1,4 @@
-import type { DspMode } from '../src/session.ts';
+import type { DspMode } from '../src/session-policy.ts';
 import type { DevEmu, DevReloadReport, ModuleChannel } from '../src/dev/emu.ts';
 import type { Clock } from '../src/emulated-clock.ts';
 

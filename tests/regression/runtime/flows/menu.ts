@@ -2,7 +2,7 @@ import { fmtVersion } from '@digi/dk-session';
 import { pollUntil, type StackView } from '@digi/test-support';
 import { stackKey } from '../ui.ts';
 import { expect } from 'vitest';
-import type { TestRuntime } from '../../test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { record } from '../artifacts.ts';
 import { packageSymbol, type RuntimePlan } from '../runtime-plan.ts';
 import { aboutIsComplete, readAboutRows } from '../runtime-menu.ts';

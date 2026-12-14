@@ -1,5 +1,5 @@
 import type { PcProbeReport } from '@digi/control-client';
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 
 /** One recorded hit of a probed PC, with the label of its probe. */
 export interface TraceHit {

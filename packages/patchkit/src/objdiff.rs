@@ -888,7 +888,7 @@ pub fn run(rest: &[String]) -> Result<i32> {
     }
     let _ = ERASE.set(erase);
     let read = |f: &str| -> Result<Dko> {
-        Dko::parse(&std::fs::read_to_string(f).map_err(|e| Error(format!("{f}: {e}")))?)
+        Dko::parse(&crate::dko::read_object(std::path::Path::new(f))?)
             .map_err(|e| Error(format!("{f}: {e}")))
     };
     let owners = owners_file

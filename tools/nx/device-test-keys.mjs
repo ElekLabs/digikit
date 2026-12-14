@@ -406,7 +406,8 @@ export const DRIVER_SUBJECT_FILES = [
   'packages/dk-session/src/runtime-events.ts',
   'packages/dk-session/src/rpcdata.ts',
   'packages/dk-session/src/rpcfiles.ts',
-  'packages/test-support/src/session.ts',
+  'packages/test-support/src/device/session.ts',
+  'packages/test-support/src/session-policy.ts',
   'packages/test-support/src/emulator-config.ts',
   'packages/test-support/src/keys.ts',
   'packages/test-support/src/scheduled-turns.ts',
@@ -415,7 +416,7 @@ export const DRIVER_SUBJECT_FILES = [
 export const DRIVER_SUBJECT_DIRS = ['packages/dk-session/src/gen_proto/'];
 // The folders of packages/test-support that hold what the harness builds the run with (the rig, the card builders, the daemon start, the
 // write safety, the guest readers). They were tests/regression/runtime, which stays an input of every key, so they stay one.
-export const HARNESS_DIRS = ['emulator', 'rig', 'card', 'safety', 'guest'].map(
+export const HARNESS_DIRS = ['emulator', 'rig', 'device', 'card', 'safety', 'guest'].map(
   (dir) => `packages/test-support/src/${dir}/`,
 );
 // `imports` in the form of importInputs (`{workspaceRoot}/<path>`) without the files of DRIVER_ROOTS, except DRIVER_SUBJECT_FILES and HARNESS_DIRS.

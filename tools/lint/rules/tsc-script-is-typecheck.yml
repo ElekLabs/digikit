@@ -1,0 +1,27 @@
+# A TypeScript type check is the target `typecheck`: the `changed` tier runs that name and no other (tools/nx/gate.mjs), so a `tsc` script
+# under another name (`check:ui`) is never run by `mise run test:changed`. Put the tsc call in the `typecheck` script.
+id: tsc-script-is-typecheck
+language: json
+severity: error
+message: A script that runs tsc is named `typecheck`, the target the changed tier runs.
+files:
+  - '**/package.json'
+ignores:
+  - '**/node_modules/**'
+rule:
+  kind: pair
+  all:
+    - has:
+        field: key
+        not:
+          regex: '^"typecheck"$'
+    - has:
+        field: value
+        regex: '\btsc\b'
+  inside:
+    kind: object
+    inside:
+      kind: pair
+      has:
+        field: key
+        regex: '^"scripts"$'
