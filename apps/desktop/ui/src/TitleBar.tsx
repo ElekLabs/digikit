@@ -2,7 +2,7 @@
 // (emulator only) and the panel toggles. On macOS the window has no native title bar (`frame: 'overlay'`, tauri.conf.json): the bar leaves room
 // for the traffic lights and is the drag region. Elsewhere (`native`) the system frame stays and the bar is plain. Pages talk to the
 // target picked here (target.ts), so it sits above them. The ports are read when the window gets focus and every 10 s.
-import { Show, onCleanup, onMount, type ComponentProps, type JSX } from 'solid-js';
+import { Show, children, onCleanup, onMount, type ComponentProps, type JSX } from 'solid-js';
 import DigikitMark from '@digi/workbench-core/ui/brand/DigikitMark.tsx';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { canAutoRefresh, focusReadDue } from '@digi/workbench-core/transfer/refresh-core.ts';
@@ -59,6 +59,8 @@ export default function TitleBar(props: {
   const overlay = () => props.frame === 'overlay';
   // Tauri starts a window drag from an element that carries the attribute itself, not from its children
   const drag = () => (overlay() ? true : undefined);
+  // the slot is built once: reading `props.workspace` twice would make two menus, and the shell's handle would hold the one that is not shown
+  const workspace = children(() => props.workspace);
   return (
     <header class="titlebar" classList={{ overlay: overlay() }} data-tauri-drag-region={drag()}>
       <div class="titlebar-row" data-tauri-drag-region={drag()}>
@@ -68,8 +70,8 @@ export default function TitleBar(props: {
           digikit
         </span>
         <span class="tb-divider" data-tauri-drag-region={drag()} />
-        <Show when={props.workspace}>
-          {props.workspace}
+        <Show when={workspace()}>
+          {workspace()}
           <span class="tb-sep" aria-hidden="true">
             ▸
           </span>
