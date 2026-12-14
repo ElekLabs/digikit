@@ -30,9 +30,9 @@ import { guarded } from './guard';
 import { stopHolds } from './holds';
 import { createSessionJobs } from './jobs';
 import type { Result } from './plan';
-import { admission, explain as explainIn, plan } from './planner';
+import { admission, claimsOfCommand, explain as explainIn, plan } from './planner';
 import { createQueue, type SlowChoice } from './queue';
-import { facts as factsOf, type Hold } from './session-state';
+import { facts as factsOf, type Hold, type RunFacts } from './session-state';
 import { createDeviceTarget } from './target/device';
 import type { CleanStopDeps } from './target/clean-stop';
 import { createEmulatorTarget } from './target/emulator';
@@ -191,13 +191,13 @@ export function createWorkspaceSession(deps: SessionDeps) {
   /** What others hold: the session's own jobs are left out when the holds are made (`holds.ts`), by their owner tag. */
   const holds = deps.holds;
   /** The facts of the session now; `queued: false` leaves the queue's own state out (a run plans its own command without its own run in the way). */
-  const read = (queued: boolean) =>
+  const read = (queued: boolean, beside?: { others(): RunFacts[] }) =>
     factsOf({
       document,
       queue: {
         run: () => (queued ? queue.run() : undefined),
         next: () => (queued ? queue.next() : undefined),
-        sides: () => (queued ? queue.sides() : []),
+        sides: () => (beside ? beside.others() : queued ? queue.sides() : []),
       },
       targets: () => ({ emulator: emulator.facts(), device: device.facts() }),
       quitting: () => state() === 'quitting',
@@ -242,7 +242,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
   });
   const executor = createExecutor({
     // a run of its own plans without its own run in the way; a run beside another sees it (a Save beside a boot reads `booting`)
-    plan: (command, answers, beside) => plan(read(beside), command, answers),
+    plan: (command, answers, beside) => plan(read(!!beside, beside), command, answers),
     ask: effects.ask,
     perform: effects.perform,
     jobs,
@@ -250,6 +250,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
   });
   const queue = createQueue({
     admission: (command) => admission(read(true), command),
+    claims: (command) => claimsOfCommand(command.kind),
     execute: executor.execute,
     stopHolds: () => stopHolds({ jobs: deps.jobs }),
     slow: (command) => deps.slow(slowPrompt(leaveActionOf(command))),
@@ -345,6 +346,8 @@ export function createWorkspaceSession(deps: SessionDeps) {
     hasEmulator: () => !!saved()?.document.emulator,
     /** The Target menu's warning: the connected device is another model than the workspace's. */
     warning,
+    /** The Target menu's state of the emulator, from the emulator target's own lifecycle: it goes on while another target is selected. */
+    emulatorLifecycle: () => emulator.facts().lifecycle,
     /** The Target menu's detail of the device: what the workspace saw on it last. */
     hardwareDetail: () => lastSeenText(saved()?.document.hardware?.lastSeen),
     /** Whether the open workspace restores its checkpoint on open; none without an emulator section. */
