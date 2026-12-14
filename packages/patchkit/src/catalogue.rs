@@ -258,6 +258,15 @@ pub fn ts_text(doc: &Value) -> String {
     s.push_str(
         "/** The pool with these hashes (`name_hash` of the owner and of the pool name), if the catalogue has it. */\nexport function poolByHash(ownerHash: number, hash: number): PoolInfo | undefined {\n  return POOLS.find((p) => p.ownerHash === ownerHash && p.hash === hash);\n}\n",
     );
+    s.push_str("\n/** The name of every service of the repository by its `name_hash`: the words of a refusal that names a service the workbench holds no file of. */\nexport const SERVICE_NAMES: ReadonlyMap<number, string> = new Map([\n");
+    for svc in doc["services"].as_array().into_iter().flatten() {
+        s.push_str(&format!(
+            "  [{}, {}],\n",
+            num(&svc["hash"]),
+            q(&svc["service"])
+        ));
+    }
+    s.push_str("]);\n");
     s
 }
 

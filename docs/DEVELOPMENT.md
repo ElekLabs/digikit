@@ -129,8 +129,8 @@ minutes, `assets_building` in `apps/desktop/src-tauri/src/toolchain.rs`) and the
 module build then fails with "run `mise run wb:compiler`".
 
 `mise run wb:app` is the old launch through `tools/emulator/native_emu.py` and `workbench:inputs`. `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
-files in `apps/web/public`, the port files in `dist/ports`, the production services in `dist/modules/<device>` and the
-module toolchain. The system package for card construction and testing (`dist/syspkg/runtime/system.dksp`) is
+files in `apps/web/public`, the port files in `dist/ports`, every production service in `dist/modules/<device>` (all projects tagged `release-service`, that is every non-fixture manifest with `role = "service"`; a new service needs no list edit) and the
+module toolchain. The site packs the same set from the manifests (`apps/web/scripts/gen-modules.mjs`); `apps/web/tests/library-services.wasm.test.ts` checks that every shipped module resolves its services. The system package for card construction and testing (`dist/syspkg/runtime/system.dksp`) is
 `pnpm nx:pilot run core/runtime:package`; the desktop builds its own from the committed runtime objects. Nx restores unchanged
 artifacts from cache. Desktop Workbench and the native Patchkit CLI link their install package from the checkout's
 runtime package and DIGIKIT menu objects. Both drive the actions from `patchkit::syspkg::install_plan` over their own
