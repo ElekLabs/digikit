@@ -109,6 +109,7 @@
         "{workspaceRoot}/tools/emulator/emulator_config.py",
         "{workspaceRoot}/tools/emulator/native_emu.py",
         "{workspaceRoot}/tools/emulator/native_pgo.py",
+        "{workspaceRoot}/tools/emulator/runtime_fixture.py",
         "{workspaceRoot}/tools/firmware/aplib.py",
         "{workspaceRoot}/tools/firmware/aplibpack.py",
         "{workspaceRoot}/tools/firmware/authcode.py",

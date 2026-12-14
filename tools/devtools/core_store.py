@@ -94,7 +94,7 @@ def store_root() -> Path:
 
 
 def instrument_store_root() -> Path:
-    """The store of the instrumented libraries of a PGO training (`native_pgo.instrumented_library`)."""
+    """The store of the instrumented libraries of a PGO training (`instrumented`)."""
     return store.store_root(INSTRUMENT_STORE_NAME, "DIGI_SHARC_PGO_INSTRUMENT_STORE")
 
 
@@ -516,16 +516,62 @@ def restored_library(
         return None
 
 
+def instrument_raw_dir(gen: Path) -> Path:
+    """The fixed `-Cprofile-generate=` directory of an instrumented library: one per library target dir, never cleared and never
+    read. A training names its own output through LLVM_PROFILE_FILE, which wins over this path, so the flag is identical in every
+    training and cargo keeps the compiled library."""
+    from tools.emulator import native_target
+
+    return native_target.target_dir(gen, "pgo-lib-instrument") / "profraw"
+
+
+def instrumented(device: str, gen: Path, log: Path) -> Path:
+    """DEVICE's core library built with `-Cprofile-generate` (see `instrument_raw_dir`): restored from the instrument store when its
+    key is there, else built once and inserted. A training run loads it through DIGI_SHARC_CORE_LIB_<DEV>; the profile then holds
+    the counters of the DSP hot loop. The build log goes to LOG."""
+    import functools
+
+    from tools.emulator import digi_env
+
+    digi_env.check_generated(gen)
+
+    def resolve():
+        plan = build_plan(device, gen=gen, instrument=instrument_raw_dir(gen))
+        return plan, key_inputs(plan, digi_env.TRIPLE, digi_env.rustc_version())
+
+    try:
+        return ensure_core(
+            device,
+            instrument_store_root(),
+            resolve=resolve,
+            build=functools.partial(build_core, log=log),
+            worktrees=[],  # no pins in this store; `store.evict` keeps the last KEEP keys
+        )
+    except CoreStoreError as exc:
+        raise SystemExit(
+            f"instrumented {device} core library failed (see {log}): {exc}"
+        ) from exc
+
+
 def main(argv: list[str] | None = None) -> int:
     """`core_store key --device dn2`: the store key of the library of a device (what `verify_build cores` would store it
     under), for the Nx inputs of the coupled-run targets (tools/nx/coupled-inputs.mjs). Prints `none` when the key cannot be
-    computed (no generated core)."""
+    computed (no generated core). `core_store instrument --device dn2 --gen DIR --log FILE`: the path of the instrumented
+    library of a PGO training (`wb pgo train`), built when the instrument store has none for the key."""
     import argparse
 
     ap = argparse.ArgumentParser(description=(main.__doc__ or "").splitlines()[0])
-    ap.add_argument("what", choices=["key"])
+    ap.add_argument("what", choices=["key", "instrument"])
     ap.add_argument("--device", required=True)
+    ap.add_argument("--gen", type=Path)
+    ap.add_argument("--log", type=Path)
     args = ap.parse_args(argv)
+    if args.what == "instrument":
+        if not args.gen or not args.log:
+            ap.error("instrument needs --gen and --log")
+        args.log.parent.mkdir(parents=True, exist_ok=True)
+        print(instrumented(args.device, args.gen, args.log))
+        return 0
     try:
         print(core_key(args.device))
     except (CoreStoreError, OSError, SystemExit):

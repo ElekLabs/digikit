@@ -579,3 +579,37 @@ def test_library_env_gives_a_device_with_a_profile_its_pgo_entry(
         ["dn2", "dt2"], tmp_path, environ={}, profiles={"dt2": profile}
     )
     assert seen == {"dn2": None, "dt2": profile}
+
+
+def test_an_instrumented_library_is_restored_by_key_and_built_when_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tools.emulator import digi_env
+
+    gen = tmp_path / "gen"
+    gen.mkdir()
+    (gen / "blocks_00.rs").write_text("fn a() {}")
+    (gen / "image.rs").write_text('pub const IMAGE: &str = "dn2-1.12";\n')
+    builds = []
+
+    def build(plan, inputs, log=None):
+        builds.append(log)
+        lib = tmp_path / "built" / core_store.lib_name()
+        lib.parent.mkdir(exist_ok=True)
+        lib.write_bytes(b"library")
+        return lib
+
+    monkeypatch.setenv("DIGI_SHARC_PGO_INSTRUMENT_STORE", str(tmp_path / "store"))
+    monkeypatch.setattr(digi_env, "check_generated", lambda gen: None)
+    monkeypatch.setattr(digi_env, "rustc_version", lambda: "rustc 1")
+    monkeypatch.setattr(core_store, "build_core", build)
+    log = tmp_path / "lib.log"
+    first = core_store.instrumented("dn2", gen, log)
+    assert first.read_bytes() == b"library" and builds == [log]
+    # the same key: restored, no second build
+    assert core_store.instrumented("dn2", gen, log) == first
+    assert len(builds) == 1
+    # another gen file content: another key, built again
+    (gen / "blocks_00.rs").write_text("fn b() {}")
+    assert core_store.instrumented("dn2", gen, log) != first
+    assert len(builds) == 2
