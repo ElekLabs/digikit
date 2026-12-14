@@ -26,7 +26,7 @@ static void widget_text(int32_t x, int32_t y, const char *s)
 }
 int main(void)
 {
-    dk_page_canvas_v1 canvas = {99, 53, widget_text, rect};
+    dk_canvas canvas = {.width = 99, .height = 53, .text = widget_text, .fill_rect = rect};
     dk_page_encoder(&canvas, 2, 0, 0);
     assert(calls < 100 && pixels[8][2] && pixels[8][18] && pixels[0][10] && pixels[16][10]);
     assert(pixels[13][5]); /* minimum needle points bottom-left */

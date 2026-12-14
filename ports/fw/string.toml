@@ -51,7 +51,7 @@ cpu = "cf"
 sig = "void (u32 *s, const char *cstr, const u8 *alloc)"
 rule = { kind = "cf_func", hash = "0b0f2cd7a2d5144343e1fd5ad21658be", offset = 0x0, len = 4 }
 mark = "D"
-users = ["core/digikit-menu"]
+users = ["core/digikit-menu", "core/services/machines"]
 doc = "Constructs a `std::string` from a C string. core/digikit-menu builds the view title with it."
 
 [[fn]]
@@ -70,7 +70,7 @@ cpu = "cf"
 sig = "void (u32 *s)"
 rule = { kind = "cf_func", hash = "f1d2e07e127babad6c183b5ca51041d1", offset = 0x0, len = 4 }
 mark = "D"
-users = ["core/digikit-menu"]
+users = ["core/digikit-menu", "core/services/machines"]
 doc = "Destroys a `std::string`. core/digikit-menu calls it after the view constructor has copied the title."
 
 [[struct]]

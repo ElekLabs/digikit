@@ -23,6 +23,52 @@ pub trait Stock {
     fn blit(&mut self, blit: &Blit<'_>);
 }
 
+/// What a blit writes of the rectangle it covers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cover {
+    /// Every pixel of the box: the glyph replaces what is there (a knob cell).
+    Box,
+    /// The lit pixels only: the glyph is ORed into what is there (a canvas).
+    Lit,
+}
+
+/// Blit the glyph `rows` (top-down, within `0..height`) of `columns` (bit 31 is the top row of the glyph) with the bottom row of the whole `height` box at row `y` of the stock
+/// bitmap, which counts rows from the bottom; only `rows` are written (a caller cuts a glyph at an edge by passing fewer rows). The one place that turns a glyph's rows upside down for the stock bitmap, for the knob cell and for the page canvas.
+pub fn blit_rows(
+    stock: &mut impl Stock,
+    columns: &[u32],
+    height: u32,
+    rows: core::ops::Range<u32>,
+    cover: Cover,
+    x: i32,
+    y: i32,
+) {
+    if rows.is_empty() || rows.end > height || height > 32 {
+        return;
+    }
+    // glyph row r is bit r + 32 - height of a turned word
+    let n = rows.end - rows.start;
+    let keep = (u32::MAX >> (32 - n)) << (32 - height + rows.start);
+    for (c0, chunk) in columns.chunks(MAX_WIDTH).enumerate() {
+        let mut pixels = [0u32; MAX_WIDTH];
+        let mut mask = [0u32; MAX_WIDTH];
+        for (i, word) in chunk.iter().enumerate() {
+            pixels[i] = (word.reverse_bits() << (32 - height)) & keep;
+            mask[i] = match cover {
+                Cover::Box => keep,
+                Cover::Lit => pixels[i],
+            };
+        }
+        stock.blit(&Blit {
+            columns: &pixels[..chunk.len()],
+            mask: &mask[..chunk.len()],
+            height,
+            x: x + (c0 * MAX_WIDTH) as i32,
+            y,
+        });
+    }
+}
+
 /// Draw the glyph `shape` for the value `raw` of a parameter of the range `min..=max`, centred in the box of the cell whose knob graphic would be at `(x, y)`.
 pub fn draw(
     shape: &Shape<'_>,
@@ -33,22 +79,15 @@ pub fn draw(
     x: i32,
     y: i32,
 ) {
-    let frame = shape.columns(shape.frame(raw, min, max));
-    // the glyph data has its top row at bit 31; the bitmap's rows run bottom up from bit 31, so the rows are reversed within the top `height` bits
-    let rows = u32::MAX << (32 - shape.height());
-    let mut columns = [0u32; MAX_WIDTH];
-    let mut mask = [0u32; MAX_WIDTH];
-    for (i, word) in frame.iter().enumerate() {
-        columns[i] = word.reverse_bits() << (32 - shape.height());
-        mask[i] = rows;
-    }
-    stock.blit(&Blit {
-        columns: &columns[..frame.len()],
-        mask: &mask[..frame.len()],
-        height: shape.height(),
-        x: x + (CELL_W - shape.width() as i32) / 2,
-        y: y + (KNOB_H - shape.height() as i32) / 2,
-    });
+    blit_rows(
+        stock,
+        shape.columns(shape.frame(raw, min, max)),
+        shape.height(),
+        0..shape.height(),
+        Cover::Box,
+        x + (CELL_W - shape.width() as i32) / 2,
+        y + (KNOB_H - shape.height() as i32) / 2,
+    );
 }
 
 #[cfg(test)]
