@@ -125,7 +125,7 @@
       },
       {
         "files": ["tests/smp-turn.device.test.ts"],
-        "devices": ["dt2", "dn2"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "firmwareOnly": "a turn of SMP reaches the sound object through the firmware's own setter, a turn under the track's step key stays a p-lock of the stock page, and the stock TUNE word reaches the module in its declared units",
         "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
         "plusdrive": true,
