@@ -73,9 +73,9 @@ export function createStaleModules(deps: {
     current: stale,
     /**
      * A load begins: the fact is clear. The returned report takes the runtime's answer for this boot (`read`: its load codes, when it says its boot is
-     * through, or at once for a resume): nothing waits for it, and an answer for an earlier boot is dropped.
+     * through, or at once for a resume): nothing waits for it, and an answer for an earlier boot is dropped. `signal` is the run's: a read that fails after it was aborted is not logged.
      */
-    begin(): (read: () => Promise<ModuleState[]>) => void {
+    begin(signal: AbortSignal): (read: () => Promise<ModuleState[]>) => void {
       const mine = ++boot;
       setStale(NO_STALE_MODULES);
       return (read) =>
@@ -83,7 +83,7 @@ export function createStaleModules(deps: {
           (states) => judge(states, mine),
           (e) => {
             // an aborted or superseded boot has nothing to tell; anything else (no debug module, a failed read) is logged
-            if (mine === boot)
+            if (!signal.aborted && mine === boot)
               log({
                 group: 'library',
                 level: 'warn',

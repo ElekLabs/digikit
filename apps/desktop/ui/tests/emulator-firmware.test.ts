@@ -517,7 +517,7 @@ test('a stop of the setup reaches the service refresh: the load ends cancelled a
   expect(refreshSignal?.aborted).toBe(false);
   stop.abort();
   expect(refreshSignal?.aborted).toBe(true);
-  expect(await done).toEqual({ kind: 'cancelled', started: true });
+  expect(await done).toMatchObject({ kind: 'cancelled', started: true });
   expect(mounted.jobs.busy('emulator')).toBe(false);
   expect(installer.run).not.toHaveBeenCalled();
 });

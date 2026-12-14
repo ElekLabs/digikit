@@ -2,6 +2,7 @@
 // starts an emulator image. The run's signal is honoured at every phase: an abort ends the load `cancelled`, before the load is issued (nothing
 // started), by the controller's cancel once it is, and after it has run (the emulator then runs what loaded, and the caller lets it go).
 import { untrack } from 'solid-js';
+import { installsDefaults } from '@digi/workbench-core/firmware/default-modules-core.ts';
 import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuSource, Host } from '@digi/workbench-core/host/host.ts';
 import type { WorkspaceResumePair } from '@digi/workbench-core/host/workspace.ts';
@@ -49,13 +50,14 @@ export interface LoadSpec {
 /**
  * How a load ended: the emulator runs the card (`outcome`: whether it resumed the workspace's checkpoint, and why not when it did not; `installed`: the
  * defaults went on the card after the boot, so the card is set up), the run's signal stopped it, or the controller refused it (`reason` when it said why).
- * What the owner does with them (the setup record, the cold notice, the stale record of a checkpoint, the modules' verdict) is the owner's.
+ * `outcome` is also on a stop or refusal that came after the boot ran: the boot happened and the owner acts on how it started even when the install
+ * after it did not finish. What the owner does with them (the setup record, the cold notice, the stale record of a checkpoint, the modules' verdict) is the owner's.
  * `started`: the stop came after the controller had loaded the image, so the emulator runs it (the caller lets it go); otherwise nothing started.
  */
 export type LoadResult =
   | { kind: 'running'; outcome: ResumeOutcome; installed: boolean }
-  | { kind: 'cancelled'; started: boolean }
-  | { kind: 'refused'; reason: string | undefined };
+  | { kind: 'cancelled'; started: boolean; outcome?: ResumeOutcome }
+  | { kind: 'refused'; reason: string | undefined; outcome?: ResumeOutcome };
 
 const cancelled = (started = false): Extract<LoadResult, { kind: 'cancelled' }> => ({ kind: 'cancelled', started });
 
@@ -222,7 +224,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
     if (device && active && hasFirmwareRuntime(active) && !stopped()) {
       const wantsPackage = !spec.imageSha256 && !!active.runtime?.patched && deps.hasPackageSource;
       // the defaults go on a card that was never set up, once: a set-up card keeps what it has
-      const wantsDefaults = spec.runtime && spec.workspace.needsSetUp && deps.ticked(device).length > 0;
+      const wantsDefaults = spec.runtime && spec.workspace.needsSetUp && installsDefaults(deps.ticked(device));
       if (wantsPackage || wantsDefaults) {
         const done = await provisioning.setup(
           {
@@ -236,13 +238,13 @@ export function createFirmwareLoad(deps: LoadDeps) {
           run.signal,
           run.job,
         );
-        if (done === 'cancelled') return cancelled(true);
+        if (done === 'cancelled') return { ...cancelled(true), outcome };
         // a package that could not be written is a boot that did not load
-        if (done === 'failed') return { kind: 'refused', reason: undefined };
+        if (done === 'failed') return { kind: 'refused', reason: undefined, outcome };
         installed = done === 'installed';
       }
     }
-    return stopped() ? cancelled(true) : { kind: 'running', outcome, installed };
+    return stopped() ? { ...cancelled(true), outcome } : { kind: 'running', outcome, installed };
   }
 
   /**

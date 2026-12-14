@@ -224,6 +224,23 @@ describe('what a load is given, read from the document at that boot', () => {
   });
 
   test.each([
+    ['refused', { kind: 'refused', reason: undefined }],
+    ['stopped', { kind: 'cancelled', started: true }],
+  ] as const)(
+    'a cold boot that ended %s after it ran still drops the stale checkpoint and tells the cold start',
+    async (_name, end) => {
+      const made = setup(workspace({ card: { origin: 'built', checkpoint: 'c'.repeat(64) }, resume }));
+      made.load.mockResolvedValueOnce({
+        ...end,
+        outcome: { kind: 'cold', reason: 'firmware changed', dropToken: true },
+      });
+      await made.started().catch(() => {});
+      expect(made.document.current()?.emulator?.resume).toBeUndefined();
+      expect(made.coldNotice).toHaveBeenCalledWith('Started cold: firmware changed since the checkpoint.');
+    },
+  );
+
+  test.each([
     ['a cold boot', false, 1],
     ['a resume of the checkpoint', true, 0],
   ])('%s raises the booted event once the card runs, or not', async (_name, resumed, raised) => {
@@ -241,7 +258,7 @@ describe("the runtime's verdict on the modules of a boot, as an event the target
   const row = { id: 'a/pluck', path: 'modules/machine/a-pluck.dkm' } as never;
   const used = () => setup(workspace({ card: { origin: 'built', checkpoint: null, setUp: true } }));
 
-  test('a used card reads the codes when the runtime says its modules are loaded, and the stale fact follows', async () => {
+  test('a used or prepared card (set up) reads the codes when the runtime says its modules are loaded: a service it refused shows as stale, the repair path of Update Card Modules', async () => {
     const made = used();
     made.runtime.modulesLoaded.mockResolvedValue(refused);
     made.cardModules.rows.mockResolvedValue([row]);

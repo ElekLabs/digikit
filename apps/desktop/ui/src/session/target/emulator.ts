@@ -144,7 +144,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     native: options.native,
     host,
     cardSpec: (card) => cardSpec(card, emulatorOf(document.current()!).firmware.path, { cold: false, pin: true }),
-    takeOver: (spec, why, run) => loadingCard(spec, () => firmware.takeOver(spec, why, run)),
+    takeOver: (spec, why, run) => loadingCard(spec, run.signal, () => firmware.takeOver(spec, why, run)),
     hold: holdCard,
     booted: options.booted,
     holdLauncher,
@@ -203,25 +203,27 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
   ): Promise<LoadResult> {
     if (card === undefined) return firmware.load(appSpec(how), why, { job: run.job!, signal });
     const spec = await cardSpec(card, firmwarePath, how);
-    return loadingCard(spec, () => firmware.load(spec, why, { job: run.job!, signal }));
+    return loadingCard(spec, signal, () => firmware.load(spec, why, { job: run.job!, signal }));
   }
 
   /**
-   * A load of the workspace's card, whoever started its boot: the stale fact starts clear, and what the load reports is acted on when it runs the
-   * card. The card's setup, the notice of a cold start, the record of a checkpoint the load did not use and the runtime's verdict on the modules
-   * are the target's, not the load's.
+   * A load of the workspace's card, whoever started its boot: the stale fact starts clear, and what the load reports is acted on. The notice of a cold
+   * start and the record of a checkpoint the load did not use follow every boot that ran (a later refusal or stop of the install does not undo them);
+   * the card's setup and the runtime's verdict on the modules follow a load that runs the card. All are the target's, not the load's.
    */
-  async function loadingCard(spec: LoadSpec, load: () => Promise<LoadResult>): Promise<LoadResult> {
-    const report = stale.begin();
+  async function loadingCard(spec: LoadSpec, signal: AbortSignal, load: () => Promise<LoadResult>): Promise<LoadResult> {
+    const report = stale.begin(signal);
     const result = await load();
+    const { outcome } = result;
+    if (outcome) {
+      options.coldNotice(coldNotice(outcome, !!spec.workspace.resume?.resume));
+      // the card named a checkpoint this load did not use: its record in the document is stale now
+      if (outcome.kind === 'cold' && outcome.dropToken) document.edit(withoutResume);
+    }
     if (result.kind !== 'running') return result;
-    const { outcome, installed } = result;
-    if (installed) document.edit(withCardSetUp);
-    options.coldNotice(coldNotice(outcome, !!spec.workspace.resume?.resume));
-    // the card named a checkpoint this load did not use: its record in the document is stale now
-    if (outcome.kind === 'cold' && outcome.dropToken) document.edit(withoutResume);
+    if (result.installed) document.edit(withCardSetUp);
     // a used card keeps the modules it has: the runtime's verdict on each goes to the stale fact (a module built for another runtime stays refused)
-    if (!spec.workspace.needsSetUp) report(outcome.kind === 'resumed' ? options.runtime.loadStates : options.runtime.modulesLoaded);
+    if (!spec.workspace.needsSetUp) report(result.outcome.kind === 'resumed' ? options.runtime.loadStates : options.runtime.modulesLoaded);
     return result;
   }
 
