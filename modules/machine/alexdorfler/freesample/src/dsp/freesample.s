@@ -1,7 +1,7 @@
 // alexdorfler/freesample: the sample part of a classic groovebox. It plays the sample its track's own sample slot selects (knob D of the stock
 // SRC page, from the project's pool: the stock-slot track table of core/dsp-voice, docs/plans/stock-slot-tracks.md) in stereo with the original's
 // controls and ranges: PITCH -63 .. +63 on its table, START POINT, REVERSE and GLIDE; LEVEL is the track's LEV. The pool, the admission and
-// epoch checks and the stereo reader are those of digikit/shot (modules/machine/digikit/shot/src/voice/dsp/shot.s, same licence): see that
+// epoch checks and the stereo reader are those of the Shot sampler machine of this repository (its src/voice/dsp/shot.s, same licence): see that
 // file for the pool protocol. A sample plays once from START POINT to its end (forward), or from its end down to START POINT (REVERSE).
 // R4 = the state, R8 = the dk_voice_in, R12 = the parameter words (src/freesample.h). MIDI note 60 at PITCH 0 plays the sample at its own speed.
 // PITCH v: semitones = sign(v) (min(|v|, 6) / 6 + max(min(|v|, 39) - 6, 0) / 3 + max(|v| - 39, 0) / 2): +6 one semitone, +39 one octave,

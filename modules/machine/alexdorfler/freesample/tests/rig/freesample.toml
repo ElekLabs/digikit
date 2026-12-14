@@ -1,4 +1,4 @@
-# alexdorfler/freesample on the SHARC-only rig. The track's entry of the stock-slot table (_dv_strk_rec of core/dsp-voice; the rig plays track 0) is digikit/shot's synthetic 300 Hz sine plane (ref/sine-plane.i16, 16000 / 32768
+# alexdorfler/freesample on the SHARC-only rig. The track's entry of the stock-slot table (_dv_strk_rec of core/dsp-voice; the rig plays track 0) is the Shot sampler's synthetic 300 Hz sine plane (ref/sine-plane.i16, 16000 / 32768
 # of full scale, two planes, 1600 frames), so the reader's level is 16000 / 32768 * 0.4045 (the stock one-shot gain).
 # Words: PITCH v (-63 .. +63) is (v + 64) << 8; REVERSE on is 0x100. Digitakt II only for now: no Digitone II snapshot here.
 # 12,140 instructions per voice per block is the Digitakt II's share of 16 voices.
