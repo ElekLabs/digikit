@@ -25,13 +25,16 @@ const debug = 'digikit/debug';
 const SHOT_TRACK = 3;
 const tap = { holdMs: 40, until: { drained: true } } as const;
 const samplePath = 'turn-fixture';
+// The stock encoder moves a word of these pages by one unit (0x100) for a turn of 4 detents at the pace of scheduledTurns' default; a single detent is below a unit.
+const STEP = 4;
+// The encoders of SHOT's control page (src/module.c dk_machine_page_bind: PITCH 0, SMP 3); the words they turn sit in the stock slots of [adapter.machine] (param_slots, tune_slot).
 // the machine page's logical key; the panel of the Digitone II prints it SYN
 const PAGE_KEY = 'SRC';
 // The overlay's boxes (sdk/include/dk/page/widgets.h): the tune box at the canvas origin, the slot box 76 px right of it, both 22 x 17.
 const BOX = { w: 22, h: 17, slotDx: 76, pointX: 3, pointY: 14 } as const;
 
-/** The screen position of the tune box: the 22 x 17 frame whose four sides are lit (the box is the only such frame on the page). */
-function tuneBox(screen: boolean[][]): { x: number; y: number } {
+/** The screen positions of the 22 x 17 frames whose four sides are lit. */
+function boxes(screen: boolean[][]): { x: number; y: number }[] {
   const hits: { x: number; y: number }[] = [];
   for (let y = 0; y + BOX.h <= screen.length; y++)
     for (let x = 0; x + BOX.w <= screen[0]!.length; x++) {
@@ -39,6 +42,12 @@ function tuneBox(screen: boolean[][]): { x: number; y: number } {
       const col = (c: number) => screen.slice(y, y + BOX.h).every((line) => line[x + c]);
       if (row(0) && row(BOX.h - 1) && col(0) && col(BOX.w - 1)) hits.push({ x, y });
     }
+  return hits;
+}
+
+/** The screen position of the tune box: the left one of the two frames of the overlay on the page. */
+function tuneBox(screen: boolean[][]): { x: number; y: number } {
+  const hits = boxes(screen).filter((b) => boxes(screen).some((o) => o.y === b.y && o.x === b.x + BOX.slotDx));
   expect(hits, 'one tune box on the page').toHaveLength(1);
   return hits[0]!;
 }
@@ -58,6 +67,8 @@ for (const device of DEVICES)
       lifecycle: 'fresh',
       image: { kind: 'daemon' },
       fresh: true,
+      // the slot box shows a number only for a pool entry the DSP took: without the SHARC a store entry stays missing (a cross for every slot)
+      dsp: 'sharc',
       safety: { policy: 'off' },
       cards: { async cardImage() {
         const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack });
@@ -88,7 +99,7 @@ for (const device of DEVICES)
       const smpPosition = machine.param_slots![0]!;
       const smpOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, smpPosition)) >> 8;
       expect(await smpOf(), 'SHOT starts with its default SMP').toBe(0);
-      const smpEnc = `ENC ${'ABCDEFGH'[smpPosition]}`;
+      const smpEnc = 'ENC D';
 
       await withViewObserver(dk, events, async (base, generation) => {
         const watch: ViewWatch = viewWatch(dk, generation);
@@ -97,37 +108,48 @@ for (const device of DEVICES)
         const turns = scheduledTurns(session, rt.clock);
         const settled = (find: (screen: boolean[][]) => boolean, message: string) =>
           pollUntil(rt.clock, () => grid(session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
-        const start = await settled((s) => { try { tuneBox(s); return true; } catch { return false; } }, 'the overlay is drawn');
+        const drawn = (s: boolean[][]) => boxes(s).some((b) => boxes(s).some((o) => o.y === b.y && o.x === b.x + BOX.slotDx));
+        // The page key walks the machine's pages (the machine page with the overlay, then the waveform page): the first press lands on whichever follows the page the
+        // track had, so press again until the page with the overlay is on the screen.
+        let start: boolean[][] | undefined;
+        for (let press = 0; press < 2 && !start; press++) {
+          try {
+            start = await pollUntil(rt.clock, () => grid(session), drawn, { withinMs: 3000, intervalMs: 250, message: () => 'the overlay is drawn' });
+          } catch {
+            await ui.tap(PAGE_KEY, { until: { drained: true } });
+          }
+        }
+        start ??= await settled(drawn, 'the overlay is drawn');
         const box = tuneBox(start);
         const slotBox = (screen: boolean[][]) => area(screen, box.x + BOX.slotDx, box.y, BOX.w, BOX.h);
         const slot0 = slotBox(start);
 
-        await turns.burst(smpEnc, 1, 1);
+        await turns.burst(smpEnc, 1, STEP);
         await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'a turn of +1 on SMP moves it to slot 1' });
         const slot1 = slotBox(await settled((s) => slotBox(s) !== slot0, 'the slot box repaints after a turn of +1'));
-        await turns.burst(smpEnc, 1, -1);
+        await turns.burst(smpEnc, 1, -STEP);
         await pollEmulated(session, smpOf, (n) => n === 0, { emulatedMs: 4000, message: 'a turn of -1 on SMP moves it back to slot 0' });
         await settled((s) => slotBox(s) === slot0, 'the slot box shows slot 0 again');
-        await turns.burst(smpEnc, 1, 1);
+        await turns.burst(smpEnc, 1, STEP);
         await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'slot 1 again' });
         await settled((s) => slotBox(s) === slot1, 'the slot box shows slot 1 again');
 
         // a turn under the selected track's own step key is a p-lock the stock page records: the service leaves it to the page, so the base slot stays
         const stepKey = session.key(`TRIG ${SHOT_TRACK}`);
         await session.client.inputButton(stepKey, true);
-        await turns.burst(smpEnc, 1, 1);
+        await turns.burst(smpEnc, 1, STEP);
         await session.client.inputButton(stepKey, false);
         await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 1500, message: 'the base slot stays 1 after a turn under a step key' });
         expect(await smpOf(), 'a p-lock turn leaves the base slot at 1').toBe(1);
 
         // TUNE: the module reads the stock word in its declared units; a turn of one whole semitone must draw a whole number, never the fraction point of the box
         if (machine.tune_slot !== undefined) {
-          const tuneEnc = `ENC ${'ABCDEFGH'[machine.tune_slot]}`;
+          const tuneEnc = 'ENC A';
           const tuneOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, machine.tune_slot!)) >> 8;
           const tune0 = await tuneOf();
           const point = (s: boolean[][]) => s[box.y + BOX.pointY]![box.x + BOX.pointX]!;
           expect(point(await grid(session)), 'no fraction at rest').toBe(false);
-          await turns.burst(tuneEnc, 1, 1);
+          await turns.burst(tuneEnc, 1, STEP);
           await pollEmulated(session, tuneOf, (n) => n === tune0 + 1, { emulatedMs: 4000, message: 'a turn of the stock TUNE knob moves its word by one semitone' });
           const tuned = await settled((s) => area(s, box.x, box.y, BOX.w, BOX.h) !== area(start, box.x, box.y, BOX.w, BOX.h), 'the tune box repaints after a turn of TUNE');
           expect(point(tuned), 'one semitone of TUNE draws a whole number: the module reads declared units (3/8 semitone each)').toBe(false);

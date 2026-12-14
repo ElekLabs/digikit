@@ -237,6 +237,8 @@ export async function soundWord(rt: Rt, device: Device, track: number, index: nu
  */
 export async function storedKnobWord(rt: Rt, device: Device, track: number, position: number): Promise<number> {
   const frame = deviceProfile(device).modules!.frame!;
-  const index = frame.mirror_base + position + frame.gap * Math.floor(position / frame.group);
+  // a frame without groups (`group`, `gap` absent) has no gap
+  const index =
+    frame.mirror_base + position + (frame.group ? (frame.gap ?? 0) * Math.floor(position / frame.group) : 0);
   return soundWord(rt, device, track, index);
 }
