@@ -2,7 +2,7 @@
 // shell takes what it needs (`router`, `onKey`) and builds none of it.
 import type { Platform } from '@digi/workbench-core/platform.ts';
 import type { WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
-import type { LayoutOwner } from '../layout';
+import type { LayoutOwner } from '../layout/layout';
 import type { WorkspaceSession } from '../session/session';
 import { createCommandRouter, type ActionOwner } from './command-router';
 import { specOf, type CommandId } from './command-table';

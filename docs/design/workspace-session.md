@@ -302,6 +302,8 @@ There is no module-level state. The app object builds `createWorkspaceSession(de
 | `effects.ts` | the steps, bound to their owners |
 | `boot-spec.ts` | `bootSpec` |
 
+The `workspace-*.ts` files below now sit in `apps/desktop/ui/src/workspace/` and `startup-plan.ts` in `apps/desktop/ui/src/startup/`.
+
 | Existing file | Change |
 | --- | --- |
 | `workspace.ts` | Deleted. `open`, `closeWorkspace`, `saveAs`, `newFromFirmware`, `setUpEmulator`, `locate`, `revert` and `startup` become planner rows. `start` and `bootCard` go to `workspace-card.ts`, and `write` goes to `effects.ts`. `run`, `attempt`, `stopRunning`, `disabled`, `setUp*` and `leaveBlock` go away. |

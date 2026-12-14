@@ -1,8 +1,8 @@
 // What the Profile pane reads and does (ProfilePanel.tsx): the runtime's span counters of the debug module over the target's session (dk-session
 // profileState / profileAll, PROFILE_STATE and PROFILE_READ), and on the emulator also `cf.profile` and `sharc.profile` of the controller (the
 // Host's `rpc`). One recorder per panel: no module state; the session, the rpc, the library and dkprof.wasm are arguments, so a test gives fakes.
-// The preview replaces this module (preview/profile-backend.mock.ts). Host tests: tests/profile-backend.test.ts.
-import { latestDeviceHealth } from '../device-health';
+// The preview replaces this module (preview/profile-backend.mock.ts). Host tests: tests/profile/profile-backend.test.ts.
+import { latestDeviceHealth } from '../target/device-health';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { DkError, poolOf, type DkSession, type PollSlot } from '@digi/dk-session';
 import type { DkProf, LoadTableJson } from '@digi/dk-session/dkprof';
@@ -31,9 +31,9 @@ import {
   type Snapshot,
 } from '@digi/workbench-core/profile/profile-core.ts';
 import { stockImageHash, type LogNames } from '@digi/dk-session/log-names';
-import { createDspBlockRecording } from '../dsp-block-recording';
+import { createDspBlockRecording } from '../dsp/dsp-block-recording';
 import type { DspBlockCapture } from '@digi/workbench-core/profile/dsp-blocks.ts';
-import type { FrozenTrace } from '../span-recording';
+import type { FrozenTrace } from './span-recording';
 import { sampledPcs, type Hotspot } from './hotspots';
 import { createCaptureCapabilities, type CaptureCapabilities } from './capabilities';
 

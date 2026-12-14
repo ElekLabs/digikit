@@ -8,8 +8,8 @@ import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { canAutoRefresh, focusReadDue } from '@digi/workbench-core/transfer/refresh-core.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
 import { INSPECTOR, INSTRUMENTS, SIDEBAR } from './icons';
-import PanelToggle from './PanelToggles';
-import TargetMenu from './TargetMenu';
+import PanelToggle from './layout/PanelToggles';
+import TargetMenu from './target/TargetMenu';
 import type { CommandRouter } from './commands/command-router';
 import './title-bar.css';
 

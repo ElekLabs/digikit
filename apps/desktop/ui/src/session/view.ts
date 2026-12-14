@@ -2,8 +2,8 @@
 // cold, through the app's one notices owner), the draft dialog, the workspace the DSP page reads, and whether the app is quitting.
 import { batch, createSignal } from 'solid-js';
 import type { SavedWorkspace, WorkspaceRecoveryOffer } from '@digi/workbench-core/host/workspace.ts';
-import type { NoticeAction, Notices } from '../notices';
-import type { WorkspaceFailure } from '../workspace-failure';
+import type { NoticeAction, Notices } from '../notices/notices';
+import type { WorkspaceFailure } from '../workspace/workspace-failure';
 
 const CHECKPOINT_DROPPED = 'Checkpoint not found. The next start is a cold boot.';
 
