@@ -46,7 +46,7 @@ describe('the rule of a selected test', () => {
   });
 
   it('puts the strongest rule first', () => {
-    expect(ruleOf([{ rule: 'basic-check' }, { rule: 'owner' }, { rule: 'rotation' }])).toBe('owner');
+    expect(ruleOf([{ rule: 'basic-check' }, { rule: 'owner' }, { rule: 'affected' }])).toBe('owner');
   });
 });
 
@@ -65,21 +65,6 @@ describe('the device runs a selection runs and skips', () => {
     expect(skippedDeviceRuns(affected, chosen, basicCheck, { tests: [narrowed], primary: 'dn2' })).toEqual([
       { id: 'p:test-device--a--dt2', why: 'primary device dn2: other-device run of a selected file' },
       { id: 'q:test-device--z--dn2', why: 'affected by Nx, no changed file selects it' },
-    ]);
-  });
-
-  it('attributes a rotated device run to rotation', () => {
-    const pairs = full.targets.map((target) => ({ project: 'p', target }));
-    const got = deviceRunsOf({
-      ...base,
-      tests: [{ ...full, rotated: ['test-device--a--dt2'] }],
-      picked: picked(),
-      ran: ran(pairs),
-      rotation: { n: 4, slice: 1 },
-    });
-    expect(got.deviceRuns.map((h) => [h.id, h.rule])).toEqual([
-      ['p:test-device--a--dn2', 'area'],
-      ['p:test-device--a--dt2', 'rotation'],
     ]);
   });
 

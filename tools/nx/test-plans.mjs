@@ -14,7 +14,6 @@
 //   task PROJECT:TARGET                 Nx tasks the affected step selects (the tier targets)
 //   device PROJECT FILE: TARGET         a device test device run the ownership selection selects
 //   gate-device-check-basic: ...              the basic device check line
-//   rotating PROJECT:TARGET               a device run of the rotating extra runs (rotating-runs.mjs)
 //   test:subset: ...                    the selection and skipped lines of the ownership step
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -53,8 +52,6 @@ export const planLines = (gateOutput, affectedTasks) => {
         lines.add(`device ${device[1]} ${device[2]}: ${target}`);
       continue;
     }
-    const rotating = /^ {4}rotating (\S+)$/.exec(raw);
-    if (rotating) lines.add(`rotating ${rotating[1]}`);
     if (/^ {2}gate-device-check-basic: /.test(raw)) lines.add(raw.trim());
     else if (/^test:subset: (\d+ device test files selected|skipped|\d+ coupled)/.test(raw))
       lines.add(
@@ -157,12 +154,11 @@ const shAsync = (command, args, env) =>
     );
   });
 
-const planOf = async (base, head, short, seed, level) => {
+const planOf = async (base, head, short, level) => {
   // Samples run side by side: each has its own scratch files.
   const env = {
     DIGI_GATE_BASE: base,
     DIGI_GATE_HEAD: head,
-    DIGI_ROTATION_SEED: seed,
     DIGI_SUBSET_DIR: `dist/test-ledger/scratch/${short}`, // per worktree: out/ is shared by the lanes
   };
   const gate = await shAsync(
@@ -265,7 +261,7 @@ const main = async (argv) => {
       const { x, y, skipped } = syntheticCommits(base, sha);
       let lines;
       try {
-        lines = await planOf(x, y, short, sha, level);
+        lines = await planOf(x, y, short, level);
       } catch (error) {
         // no plan file: a later --diff shows the sample as missing rather than as a short plan
         failed.push(short);

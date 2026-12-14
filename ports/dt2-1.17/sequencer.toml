@@ -164,6 +164,28 @@ mark = "D"
 rule = "fw/sequencer:cf_literal"
 
 [[anchor]]
+name = "cf.sequencer.value.pattern_length_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x1db74
+src = 0x400d7dd4
+len = 4
+sha256 = "bb3919d95c78a50a2684bec46831c9083b36d9cc45ef2979c1334cd1e6444e16"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
+name = "cf.sequencer.value.pattern_mode_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x1db79
+src = 0x400d7d22
+len = 4
+sha256 = "894e12d84ecedffbedf3ab6eab4d0b27a921ca4c1980457252080d90bcf24a63"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
 name = "cf.sequencer.value.pattern_ptr"
 cpu = "cf"
 kind = "value"
@@ -173,6 +195,28 @@ len = 4
 sha256 = "920caa59af7cb28b0f1730387ba121f4cd969399952afe910218ecbee5566b89"
 mark = "D"
 rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.step_list_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x5a4
+src = 0x400d844e
+len = 2
+sha256 = "1ace0b827b093f2a764e785ca14f7ca74485c148ec63eba413616c653af7d89f"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
+name = "cf.sequencer.value.track_length_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x48c
+src = 0x400d7e22
+len = 2
+sha256 = "356beed290cc80a6fb288b8f759984bc007ba174b52640372a8fd15eebbbcb36"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
 
 [[anchor]]
 name = "cf.sequencer.value.track_note_offset"

@@ -4,6 +4,90 @@
  "relocs": [
   {
    "addend": 0,
+   "offset": 12,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": "seq_pattern_ptr",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": ".sec..text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live6number",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": "seq_track_record_size",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 76,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": ".sec..text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live6number",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 106,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": "seq_track_length_offset",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 116,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": ".sec..text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live6number",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 146,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": "seq_step_list_offset",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 156,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": ".sec..text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live6number",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 188,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": "seq_pattern_length_offset",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 198,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": ".sec..text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live6number",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 230,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": "seq_pattern_mode_offset",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 240,
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "symbol": ".sec..text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live6number",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 26,
    "section": ".text._RNCINvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer10step_masksNtB7_9StepMasks9clear_allNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreE0Cs9l5fkN84csc_22dkrt_svc_sequencer_dks",
    "symbol": ".sec..rodata.global.1b",
@@ -1404,6 +1488,20 @@
   },
   {
    "addend": 0,
+   "offset": 20,
+   "section": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer12track_lengthINtB2_11TrackLengthNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern15FirmwarePatternE2ofB1c_",
+   "symbol": ".sec..text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 46,
+   "section": ".text._RINvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB3_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE12track_lengthNtNtB16_7pattern15FirmwarePatternEB16_",
+   "symbol": ".sec..text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer12track_lengthINtB2_11TrackLengthNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern15FirmwarePatternE2ofB1c_",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 62,
    "section": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB2_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE3newB15_",
    "symbol": "memcpy",
@@ -1712,7 +1810,7 @@
   },
   {
    "addend": 0,
-   "offset": 132,
+   "offset": 126,
    "section": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder24dk_sequencer_track_owner0E0EB1R_",
    "symbol": ".sec..text._RNvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB5_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE5leaveB1Q_",
    "type": "cf.32"
@@ -1785,6 +1883,48 @@
    "offset": 36,
    "section": ".text.dk_sequencer_shape_release",
    "symbol": ".sec..text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE4withlNCNvNtB1R_7builder26dk_sequencer_shape_release0EB1R_",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder25dk_sequencer_track_length0E0EB1R_",
+   "symbol": ".sec..text._RNvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB5_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE5enterB1Q_",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 86,
+   "section": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder25dk_sequencer_track_length0E0EB1R_",
+   "symbol": ".sec..text._RINvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB3_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE12track_lengthNtNtB16_7pattern15FirmwarePatternEB16_",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 120,
+   "section": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder25dk_sequencer_track_length0E0EB1R_",
+   "symbol": ".sec..text._RNvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB5_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE5leaveB1Q_",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 42,
+   "section": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE4withlNCNvNtB1R_7builder25dk_sequencer_track_length0EB1R_",
+   "symbol": ".sec..text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder25dk_sequencer_track_length0E0EB1R_",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 52,
+   "section": ".text.dk_sequencer_track_length",
+   "symbol": ".sec..bss.DK_SVC_OWNER",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 62,
+   "section": ".text.dk_sequencer_track_length",
+   "symbol": ".sec..text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE4withlNCNvNtB1R_7builder25dk_sequencer_track_length0EB1R_",
    "type": "cf.32"
   },
   {
@@ -2034,70 +2174,91 @@
   },
   {
    "addend": 0,
-   "offset": 202,
+   "offset": 206,
+   "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
+   "symbol": ".sec..rodata.global.1m",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 212,
+   "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
+   "symbol": "_RNvNtNtCsbZiLwzU3xWl_8dkrt_abi8provider3row9name_hash",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 226,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": ".sec..text.dk_sequencer_open",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 220,
+   "offset": 244,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": ".sec..text.dk_sequencer_skip_tracks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 238,
+   "offset": 262,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": ".sec..text.dk_sequencer_on_pass",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 256,
+   "offset": 280,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": ".sec..text.dk_sequencer_shape_claim",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 274,
+   "offset": 298,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": ".sec..text.dk_sequencer_shape_mask",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 292,
+   "offset": 316,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": ".sec..text.dk_sequencer_shape_release",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 306,
+   "offset": 334,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": ".sec..text.dk_sequencer_track_owner",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 342,
+   "offset": 348,
+   "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
+   "symbol": ".sec..text.dk_sequencer_track_length",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 380,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": ".sec..text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks11dk_svc_init",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 352,
+   "offset": 390,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": ".sec..rodata._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks10DK_SVC_ROW",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 368,
+   "offset": 406,
    "section": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
    "symbol": "_RNvNtCshHlgyAQLrfn_11dkrt_svc_rt7declare16declare_provider",
    "type": "cf.32"
@@ -3310,6 +3471,20 @@
   },
   {
    "align": 2,
+   "hex": "598f2eaf000820174a80661070ff72013081214000022008588f4e75424160f0",
+   "kind": "text",
+   "name": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live6number",
+   "size": 32
+  },
+  {
+   "align": 2,
+   "hex": "4fefffb448d7440c2c4848790000000041ef004a4eb9000000002f6f004c0016588f4a6f00466718246f00122d4a000270013c80200e4cd7440c4fef004c4e7548790000000041ef00444eb9000000002f6f0046001c588f4a6f0040670a242f00182d42000260c848790000000041ef003e4eb9000000002f6f00400020588f4a6f003a670a246f001c2d4a000260a048790000000041ef00384eb9000000002f6f003a0024588f4a6f0034670c246f00202d4a00026000ff7848790000000041ef00324eb9000000002f6f00340028588f4a6f002e670c246f00242d4a00026000ff4e48790000000041ef002c4eb900000000226f002e302f002c588f4a4067082d4900026000ff28720fb2af0050655a246f001222124a81675a242f0018262f00504c0328002042d1c1143118001f420017246f0024323218003f410012246f001c32728800246f002012328800342f00123d4200023d490004162f00171d4300061d4100076000fec870d22d4000026000febc72f42d4100026000feb2",
+   "kind": "text",
+   "name": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "size": 384
+  },
+  {
+   "align": 2,
    "hex": "4e56f9e848d73c0c200e0680fffffba0220e0681fffffd00243c000000004bf90000000049f90000000047f90000000045f900000000263c000000002040224220d120d520d420d320d222433091068000000016b28066e4200e0680fffffa40220e0681fffffba04bf90000000049f90000000047f90000000045f900000000243c00000000263c00000000204020d520d420d320d2224220d122433091068000000016b08166e441eefa00200e0680fffffa404298b08866fa47eefd00387c01602f0c486efba02f0b45f9000000004e922f0c486efa40486efe604e9248780040486efa00486effc04e924fef0024487803002f0b2f2e00084e924fef000c4cee3c0cf9e84e5e4e75",
    "kind": "text",
    "name": ".text._RNCINvMs_NtCsp2aURoE52V_18dkrt_svc_sequencer10step_masksNtB7_9StepMasks9clear_allNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreE0Cs9l5fkN84csc_22dkrt_svc_sequencer_dks",
@@ -3702,6 +3877,20 @@
   },
   {
    "align": 2,
+   "hex": "4fefffec2f0e2f022c482f2f002041ef00184eb900000000202f0018222f001c2400424248422042588f4a42672048404240424148418280307c00013c882d410002200e241f2c5f4fef00144e752f41001071c02f40000871ef0010224071ef00122409484242422242d3c04a01660ee0894a01671e2209484148c1600273814a816f160c810000008063b072d2307c000160a8736f000a60e6720160e6",
+   "kind": "text",
+   "name": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer12track_lengthINtB2_11TrackLengthNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern15FirmwarePatternE2ofB1c_",
+   "size": 158
+  },
+  {
+   "align": 2,
+   "hex": "518f2f0e2c48206f0010202f0014b0a80100651270d272013c812d400002200e2c5f508f4e752f0041ef000a4eb900000000322f000a202f000c588f60da",
+   "kind": "text",
+   "name": ".text._RINvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB3_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE12track_lengthNtNtB16_7pattern15FirmwarePatternEB16_",
+   "size": 62
+  },
+  {
+   "align": 2,
    "hex": "4e56fdf048d7040c2d48fdfc43eefe00200e0680ffffff0042514201134100025889b08966f2240e0682ffffff00263c000001002f03486efe002f0245f9000000004e922f032f022f2efdfc4e9243ee0008206efdfc215101004fef001820084cee040cfdf04e5e4e75",
    "kind": "text",
    "name": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB2_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE3newB15_",
@@ -3835,10 +4024,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffe82f0e2c482f2f00204eb900000000588f4a80677a206f002c2f58000a2f58000e2f500012206f00122f5000044aaf00046742206f000a22100c81000000ff62344a016730206f000e2f10487800012f0041ef00224eb9000000004fef000c4a2f0016664071af0017206f0004208042af0028600670d02f4000282f2f00204eb900000000588f307c00013f4800263caf0026202f00282d400002200e2c5f4fef00184e75202f00182f40002860cc",
+   "hex": "4fefffe82f0e2c482f2f00204eb900000000588f4a806772206f002c2f58000a2f58000e2f500012206f00122f5000044aaf0004673c206f000a22100c81000000ff622e4a01672a206f000e2f10487800012f0041ef00224eb9000000004fef000c4a2f00166738206f00182f480028600670d02f4000282f2f00204eb900000000588f70013f4000263caf0026206f00282d480002200e2c5f4fef00184e7571af0017206f0004208042af002860c8",
    "kind": "text",
    "name": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder24dk_sequencer_track_owner0E0EB1R_",
-   "size": 178
+   "size": 176
   },
   {
    "align": 2,
@@ -3877,6 +4066,27 @@
   },
   {
    "align": 2,
+   "hex": "4fefffe82f0e2c482f2f00204eb900000000588f4a80676c206f002c2f58000a2f58000e2f500012206f00122f5000044aaf00046736206f000a22100c81000000ff62284a016724206f000e2f102f0041ef001e4eb900000000202f0020508f4a6f001667342f400028600670d02f4000282f2f00204eb900000000588f70013f4000263caf0026206f00282d480002200e2c5f4fef00184e75206f0004208042af002860cc",
+   "kind": "text",
+   "name": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder25dk_sequencer_track_length0E0EB1R_",
+   "size": 166
+  },
+  {
+   "align": 2,
+   "hex": "4e56ffe82d48ffe8206e000c2d58ffee2d58fff22d50fff6486effee42a742a72f2e000841eefffa4eb900000000206effe830aefffa43eefffc215100024fef001020084e5e4e75",
+   "kind": "text",
+   "name": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE4withlNCNvNtB1R_7builder25dk_sequencer_track_length0EB1R_",
+   "size": 72
+  },
+  {
+   "align": 2,
+   "hex": "4e56ffe02d6e0008ffe22d6e000cffe62d6e0010ffea41eeffe22d48ffee41eeffe62d48fff241eeffea2d48fff6486effee48790000000041eefffa4eb900000000508f4a6efffa6708202efffc4e5e4e7570f460f8",
+   "kind": "text",
+   "name": ".text.dk_sequencer_track_length",
+   "size": 86
+  },
+  {
+   "align": 2,
    "hex": "4879000000004eb900000000588f4a8067124879000000004eb900000000588f42804e7570f460fa",
    "kind": "text",
    "name": ".text._RINvNtNtNtCsbZiLwzU3xWl_8dkrt_abi8provider6tables9lifecycle8can_stopNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesENtB2Y_10DkSvcEnterEB2Y_",
@@ -3912,10 +4122,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffa44879000000004eb9000000002d40ffa42ebc000000254879000000004eb9000000002d40ffc0203c000000002d40ffc4487800114879000000004eb9000000002d40ffa8487800184879000000004eb9000000002d40ffac487800144879000000004eb9000000002d40ffb04fef0020487800184879000000004eb9000000002d40ffb4487800174879000000004eb9000000002d40ffb84878001a4879000000004eb9000000002d40ffbc487800184879000000004eb900000000222effa82d41ffc8223c000000002d41ffcc222effac2d41ffd0223c000000002d41ffd4222effb02d41ffd8223c000000002d41ffdc222effb42d41ffe0223c000000002d41ffe4222effb82d41ffe8223c000000002d41ffec222effbc2d41fff0223c000000002d41fff42d40fff8203c000000002d40fffc4fef002048780007486effc842a74878000248780001486effc04879000000002f2effa448790000000042a7487800022f2e00084eb9000000004fef00304e5e4e75",
+   "hex": "4e56ff984879000000004eb9000000002d40ff982ebc000000254879000000004eb9000000002d40ffb8203c000000002d40ffbc487800114879000000004eb9000000002d40ff9c487800184879000000004eb9000000002d40ffa0487800144879000000004eb9000000002d40ffa44fef0020487800184879000000004eb9000000002d40ffa8487800174879000000004eb9000000002d40ffac4878001a4879000000004eb9000000002d40ffb0487800184879000000004eb9000000002d40ffb44fef0020487800194879000000004eb900000000222eff9c2d41ffc0223c000000002d41ffc4222effa02d41ffc8223c000000002d41ffcc222effa42d41ffd0223c000000002d41ffd4222effa82d41ffd8223c000000002d41ffdc222effac2d41ffe0223c000000002d41ffe4222effb02d41ffe8223c000000002d41ffec222effb42d41fff0223c000000002d41fff42d40fff8203c000000002d40fffc48780008486effc042a74878000248780001486effb84879000000002f2eff9848790000000042a7487800022f2e00084eb9000000004fef00384e5e4e75",
    "kind": "text",
    "name": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks14dk_svc_declare",
-   "size": 380
+   "size": 418
   },
   {
    "align": 2,
@@ -4049,6 +4259,13 @@
    "kind": "text",
    "name": ".text._RNvCs9l5fkN84csc_22dkrt_svc_sequencer_dks11dk_svc_init",
    "size": 70
+  },
+  {
+   "align": 1,
+   "hex": "646b5f73657175656e6365725f747261636b5f6c656e677468",
+   "kind": "data",
+   "name": ".rodata.global.1m",
+   "size": 25
   },
   {
    "align": 1,
@@ -4797,6 +5014,12 @@
   },
   {
    "global": false,
+   "name": ".sec..rodata.global.1m",
+   "section": ".rodata.global.1m",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..rodata.global.26",
    "section": ".rodata.global.26",
    "value": 0
@@ -4911,6 +5134,12 @@
   },
   {
    "global": false,
+   "name": ".sec..text._RINvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB3_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE12track_lengthNtNtB16_7pattern15FirmwarePatternEB16_",
+   "section": ".text._RINvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB3_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE12track_lengthNtNtB16_7pattern15FirmwarePatternEB16_",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text._RINvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB3_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE13shape_releaseNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreEB16_",
    "section": ".text._RINvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB3_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE13shape_releaseNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreEB16_",
    "value": 0
@@ -4983,6 +5212,12 @@
   },
   {
    "global": false,
+   "name": ".sec..text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder25dk_sequencer_track_length0E0EB1R_",
+   "section": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder25dk_sequencer_track_length0E0EB1R_",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder26dk_sequencer_shape_release0E0EB1R_",
    "section": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE3runINtNtCs6uNbiqmv1Ak_4core6option6OptionlENCINvB2_4withlNCNvNtB1R_7builder26dk_sequencer_shape_release0E0EB1R_",
    "value": 0
@@ -5027,6 +5262,12 @@
    "global": false,
    "name": ".sec..text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE4withlNCNvNtB1R_7builder24dk_sequencer_track_owner0EB1R_",
    "section": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE4withlNCNvNtB1R_7builder24dk_sequencer_track_owner0EB1R_",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE4withlNCNvNtB1R_7builder25dk_sequencer_track_length0EB1R_",
+   "section": ".text._RINvMs0_NtCshHlgyAQLrfn_11dkrt_svc_rt5ownerINtB6_5OwnerINtNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencer9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesEE4withlNCNvNtB1R_7builder25dk_sequencer_track_length0EB1R_",
    "value": 0
   },
   {
@@ -5379,6 +5620,12 @@
   },
   {
    "global": false,
+   "name": ".sec..text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer12track_lengthINtB2_11TrackLengthNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern15FirmwarePatternE2ofB1c_",
+   "section": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer12track_lengthINtB2_11TrackLengthNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern15FirmwarePatternE2ofB1c_",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB2_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE3newB15_",
    "section": ".text._RNvMNtCsp2aURoE52V_18dkrt_svc_sequencer9sequencerINtB2_9SequencerNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks6passes14FirmwarePassesE3newB15_",
    "value": 0
@@ -5493,6 +5740,18 @@
   },
   {
    "global": false,
+   "name": ".sec..text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live4read",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live6number",
+   "section": ".text._RNvNtNtCs9l5fkN84csc_22dkrt_svc_sequencer_dks7pattern4live6number",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text._RNvNtNtCsjjMsNAao2Qx_17compiler_builtins3mem5impls12copy_forward",
    "section": ".text._RNvNtNtCsjjMsNAao2Qx_17compiler_builtins3mem5impls12copy_forward",
    "value": 0
@@ -5585,6 +5844,12 @@
    "global": false,
    "name": ".sec..text.dk_sequencer_skip_tracks",
    "section": ".text.dk_sequencer_skip_tracks",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.dk_sequencer_track_length",
+   "section": ".text.dk_sequencer_track_length",
    "value": 0
   },
   {
@@ -5901,6 +6166,12 @@
   },
   {
    "global": true,
+   "name": "dk_sequencer_track_length",
+   "section": ".text.dk_sequencer_track_length",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "dk_sequencer_track_owner",
    "section": ".text.dk_sequencer_track_owner",
    "value": 0
@@ -6012,12 +6283,48 @@
    "name": "seq_pass_counter",
    "section": null,
    "value": 0
+  },
+  {
+   "global": true,
+   "name": "seq_pattern_length_offset",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "seq_pattern_mode_offset",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "seq_pattern_ptr",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "seq_step_list_offset",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "seq_track_length_offset",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "seq_track_record_size",
+   "section": null,
+   "value": 0
   }
  ],
  "toolchain": {
-  "exports": "DK_SVC_OWNER dk_module dk_sequencer_on_pass dk_sequencer_open dk_sequencer_shape_claim dk_sequencer_shape_mask dk_sequencer_shape_release dk_sequencer_skip_tracks dk_sequencer_track_owner dk_svc_abi isr_build_trig_call",
-  "instructions_redecoded": "4788",
-  "isa_check": "741ba1c53c5a80060d8e378bf11e5b232c0491f9fbda8f98c571860caf3cb70c",
+  "exports": "DK_SVC_OWNER dk_module dk_sequencer_on_pass dk_sequencer_open dk_sequencer_shape_claim dk_sequencer_shape_mask dk_sequencer_shape_release dk_sequencer_skip_tracks dk_sequencer_track_length dk_sequencer_track_owner dk_svc_abi isr_build_trig_call",
+  "instructions_redecoded": "5088",
+  "isa_check": "d14340832ef8bf1b9bc20cf0844fa04327fc3233275d5dcce258abe4ee5f0094",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

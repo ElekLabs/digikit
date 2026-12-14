@@ -20,7 +20,6 @@ import {
   reachedBasicDeviceRuns,
   reachedTests,
   selectedPairs,
-  rotatingJoins,
 } from '../test-subset.mjs';
 import { reasonFiles } from '../explain.mjs';
 
@@ -436,15 +435,20 @@ describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', ()
     expect(got.tests).toHaveLength(FAN_OUT_LIMIT);
   });
 
-  it('makes a test-support or dk-session file a hub', () => {
+  it('makes a dk-session file a hub and a test-support file (test code) none', () => {
     const support = [
       ...hubProjects,
       { name: 'test-support', root: 'packages/test-support', modulesUnderTest: [], targets: [], metadata: {} },
     ];
-    for (const file of ['packages/test-support/src/rig/runtime-rig.ts', 'packages/dk-session/src/waits.ts']) {
-      const got = ownershipSelection(support, { changed: [file], closureOf: () => [file] });
-      expect(got.hubs.map((h) => h.file)).toEqual([file]);
-    }
+    const product = 'packages/dk-session/src/waits.ts';
+    expect(
+      ownershipSelection(support, { changed: [product], closureOf: () => [product] }).hubs.map((h) => h.file),
+    ).toEqual([product]);
+    // test code imported everywhere is no hub and selects no importer
+    const rig = 'packages/test-support/src/rig/runtime-rig.ts';
+    const code = ownershipSelection(support, { changed: [rig], closureOf: () => [rig] });
+    expect(code.hubs).toEqual([]);
+    expect(code.tests).toEqual([]);
     // a change confined to a harness group takes precedence over the hub rule
     const session = 'packages/test-support/src/session.ts';
     expect(ownershipSelection(support, { changed: [session], closureOf: () => [session] }).hubs).toEqual([]);
@@ -736,6 +740,13 @@ describe('device check for a change confined to harness groups (config/gate.json
     expect(area.basicCheck).toEqual([DEVICE_CHECK_BASIC]);
   });
 
+  it('adds the harness canary, not the full check, for a change to test code alone', () => {
+    const rig = 'packages/test-support/src/safety/write-safety.ts';
+    expect(choose({ changed: [rig] }).basicCheck).toEqual([groupDeviceCheck('harness')]);
+    expect(choose({ changed: [rig, 'docs/x.md'], read: [rig] }).basicCheck).toEqual([groupDeviceCheck('harness')]);
+    expect(choose({ changed: [rig, 'r/x.rs'] }).basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+  });
+
   it('lets a changed file that no task reads (a document) ride with the group files', () => {
     const got = choose({ changed: [pages, 'docs/x.md'], read: [pages] });
     expect(got.basicCheck).toEqual([groupDeviceCheck('fx-pages-ui')]);
@@ -857,19 +868,6 @@ describe('harness group importers', () => {
       leaks: [],
     });
     expect(groupImporters('u/ops.ts', (f) => importers[f] ?? [], groups).undeclared).toEqual([]);
-  });
-});
-
-describe('rotatingJoins', () => {
-  const rotating = ['a:test-device--x--' + DEV, 'b:test-device--y--' + DEV];
-  it('adds the rotating extra runs to a selection that holds a device run, a conformance task or the basic device check', () => {
-    expect(rotatingJoins({ selected: ['p:test-device--z--' + DEV], rotating })).toEqual(rotating);
-    expect(rotatingJoins({ selected: ['p:test-conformance'], rotating })).toEqual(rotating);
-    expect(rotatingJoins({ selected: [], basicCheck: true, rotating })).toEqual(rotating);
-  });
-  it('adds nothing to a docs-only or static selection', () => {
-    expect(rotatingJoins({ selected: ['docs:lint', 'p:test'], rotating })).toEqual([]);
-    expect(rotatingJoins({ selected: [], rotating })).toEqual([]);
   });
 });
 

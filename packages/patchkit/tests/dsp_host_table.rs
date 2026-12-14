@@ -5,9 +5,11 @@
 //! machines and samples service tests.
 use dkrt_sdk::dsp_host::{self, DspHost, Kind};
 use dkrt_sdk::{E_CONTRACT, E_FORMAT, E_MISSING};
-use patchkit::{apply, module::Library, port::Registry};
+use patchkit::{apply, port::Registry};
 use std::ffi::c_void;
 use std::path::Path;
+
+mod common;
 
 /// `dk_dsp_host_v1` in the layout of this host (the field order of sdk/include/dk/host/dsp_host.h).
 #[repr(C)]
@@ -62,9 +64,7 @@ fn the_dsp_host_table_of_the_peer_image_is_a_version_1_peer_table_with_voice_and
     let Some(Ok(raw)) = images.last().map(std::fs::read) else {
         return;
     };
-    let Some(lib) = Library::scan_repo_or_skip(&root) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let registry = Registry::from_dir(&root.join("ports")).unwrap();
 
     let (modules, _) = lib.with_requires(&target.patch_sets["emulator"]).unwrap();

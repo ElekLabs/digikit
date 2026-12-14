@@ -149,6 +149,7 @@ devices = ["dt2", "dn2"]
 codegen = false
 rule.dt2 = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x4a, len = 4 }
 rule.dn2 = { kind = "cf_literal", hash = "7cd8090c2b9e066bae602e820ea7fdb6", offset = 0x4a, len = 4 }
+users = ["core/services/sequencer"]
 mark = "D"
 doc = "Pointer to the live pattern. DT2 1.17 0x4316501c, DN2 1.12 0x42c5b9a0: the absolute literal in the firmware's transport start (`movea.l (ABS).l,A2`, RAM variable, found through the literal operand). Finding 194 sections 2 and 14."
 
@@ -180,6 +181,7 @@ codegen = false
 rule.dt2 = { kind = "cf_imm", hash = "114c61100e1562d564a4b7cf7e9fe662", offset = 0x18, len = 4 }
 rule.dn2 = { kind = "cf_imm", hash = "d4f1ed44d7483133227121ea47da5b42", offset = 0x18, len = 4 }
 rule.st = { kind = "cf_imm", hash = "352ba9162b0cc5303f6bd4f8bf99920e", offset = 0x18, len = 4 }
+users = ["core/services/sequencer"]
 mark = "D"
 doc = "The bytes of one track record in the pattern (a number, not an address): the long immediate the audio-track builder multiplies the track by (`move.l #n,D1`). 0x6a5 on DT2 1.17 and DN2 1.12, 0x499 on Syntakt 1.42. Finding 194 sections 2 and 14."
 
@@ -202,3 +204,47 @@ rule = { kind = "cf_literal", hash = "52b8969c1589aebd0f4c6dcdb856a463", offset 
 users = ["core/services/sequencer"]
 mark = "D"
 doc = "Per-track pass counter (`u32[tracks]`), bumped by `pass_wrap`. DT2 1.17 0x44e6669c, DN2 1.12 0x4463fcbc, Syntakt 1.42 0x444db318: the absolute literal in the firmware (RAM variable, found through the literal operand; the same function bytes on all three, so one hash). Finding 194."
+
+[[value]]
+name = "cf.sequencer.value.track_length_offset"
+cpu = "cf"
+devices = ["dt2", "dn2"]
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x290, len = 2 }
+rule.dn2 = { kind = "cf_imm", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x290, len = 2 }
+users = ["core/services/sequencer"]
+mark = "D"
+doc = "Offset of the track's length (a `u16`) in its record (a number, not an address): the displacement of `mvs.w (n,A0),D4` in the per-tick handler, 0x48c on DT2 1.17 and DN2 1.12. It is the length only when the pattern mode byte is non-zero. Syntakt 1.42 has a candidate (+0x3c9, same loop at 0x4008cbf0) that is not confirmed [O]. Finding 196 section 2."
+
+[[value]]
+name = "cf.sequencer.value.pattern_length_offset"
+cpu = "cf"
+devices = ["dt2", "dn2"]
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x242, len = 4 }
+rule.dn2 = { kind = "cf_imm", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x242, len = 4 }
+users = ["core/services/sequencer"]
+mark = "D"
+doc = "Offset of the pattern's length (a `u16`) from the pattern base (a number, not an address): the immediate of `move.l #n,D2` in the per-tick handler, 0x1db74 on DT2 1.17 and 0x1dd54 on DN2 1.12. It is the length of every track when the pattern mode byte is 0. Finding 196 section 2."
+
+[[value]]
+name = "cf.sequencer.value.pattern_mode_offset"
+cpu = "cf"
+devices = ["dt2", "dn2"]
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x190, len = 4 }
+rule.dn2 = { kind = "cf_imm", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x190, len = 4 }
+users = ["core/services/sequencer"]
+mark = "D"
+doc = "Offset of the pattern's mode byte from the pattern base (a number, not an address): the immediate of `move.l #n,D0` before the mode load in the per-tick handler, 0x1db79 on DT2 1.17 and 0x1dd59 on DN2 1.12. Non-zero: each track has its own length. Finding 196 section 2."
+
+[[value]]
+name = "cf.sequencer.value.step_list_offset"
+cpu = "cf"
+devices = ["dt2", "dn2"]
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x8bc, len = 2 }
+rule.dn2 = { kind = "cf_imm", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x8fc, len = 2 }
+users = ["core/services/sequencer"]
+mark = "D"
+doc = "Offset of the step-list count (a `u8`) in the track record (a number, not an address): the displacement of `move.b (n,A2),D6b` in the per-tick handler's wrap test, 0x5a4 on DT2 1.17 and DN2 1.12. A non-zero count is the number of steps before the track wraps, whatever the length fields say. Finding 196 section 5."

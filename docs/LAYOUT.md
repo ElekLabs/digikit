@@ -115,7 +115,8 @@ Pages cannot compute that hash (it needs the m68k preprocessor), which is why th
   `--push` it adds one commit holding only new files on top of the branch and pushes without force. A file already there with other
   bytes is an error, so publishing never conflicts and never rewrites history.
 
-Migration still to come: run both for a week (commit objects and publish them), then stop committing objects, switch on, and update the
+Migration still to come: publishing on every push to main is on (`.github/workflows/objects.yml`, objects stay committed too); after one week
+of publishing, stop committing objects, switch reads on, and update the
 Nx readers that assume tracked files (`tools/nx/object-state.mjs`, `explain.mjs`, `module-build.mjs` outputs, `device-test-keys.mjs`,
 `byte-manifest.mjs`, `sdk_hashes.mjs`, the web `gen-modules.mjs`, `syspkg.rs`/`size_cli.rs` hardcoded paths).
 

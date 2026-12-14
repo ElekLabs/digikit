@@ -33,7 +33,7 @@ import { dirname, join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { driverSubjectsOf } from './driver-subjects.mjs';
 import { isNotBuildFile } from './not-build-inputs.mjs';
-import { isTestSource } from './test-source.mjs';
+import { isTestCode, isTestSource } from './test-source.mjs';
 
 export const DEVICES = ['dt2', 'dn2', 'st'];
 
@@ -314,6 +314,11 @@ export const ownershipSelection = (
         }
     for (const [file, set] of importers) {
       if (set.size <= FAN_OUT_LIMIT) continue;
+      // test code imported everywhere proves itself by its own unit and contract tests: no hub, no importer selected (docs/TESTING.md "Test code")
+      if (isTestCode(file)) {
+        hubFiles.add(file);
+        continue;
+      }
       const owner = ownerOf(file, projects);
       const namers = owner ? projects.filter((p) => (p.modulesUnderTest ?? []).includes(owner.name)) : [];
       hubs.push({ file, count: set.size, project: owner?.name, namers: namers.map((p) => p.name) });

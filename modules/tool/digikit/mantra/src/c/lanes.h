@@ -20,9 +20,6 @@ typedef struct lane {
 /* Read the settings through `settings`. */
 void lanes_init(dk_settings *settings);
 
-/* The steps of the driven tracks, 1 to GENERATOR_MAX_STEPS. */
-uint32_t lanes_length(void);
-
 /* Lane `index` (below LANES) as the settings hold it now. A track at or above `tracks` is LANE_OFF. */
 lane lanes_read(uint32_t index, uint32_t tracks);
 

@@ -9,6 +9,7 @@ import {
   checkRecordPatchSets,
   checkModuleUnderTestCoverage,
   conformanceDeviceRun,
+  conformanceStrips,
   conformanceTarget,
   deviceTargets,
   testOnlyNodes,
@@ -66,7 +67,9 @@ export const createNodesV2 = [
           }),
         );
       if (uploadable) {
-        targets['test-conformance-all-modules'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
+        targets['test-conformance-all-modules'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true, {
+          shippedServices: [...serviceIds(byId)].filter((id) => !isFixture(byId.get(id).manifest)),
+        });
         targets['test-conformance'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, false, {
           patchSet: conformancePatchSet(doc, f),
           services: serviceLeaves(byId),
@@ -81,6 +84,10 @@ export const createNodesV2 = [
       }
       if (Object.keys(targets).length) nodes.push([f, { projects: { [root]: { targets } } }]);
     }
+    // the strip tasks of the conformance cells (`workspace:conformance-js`): the workspace project holds them once
+    const rootProject = matched.find((f) => f === 'project.json');
+    if (rootProject)
+      nodes.push([rootProject, { projects: { '.': { targets: conformanceStrips(ctx.workspaceRoot, importInputs) } } }]);
     testOnlyNodes(
       ctx.workspaceRoot,
       testOwners,

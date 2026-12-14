@@ -22,11 +22,6 @@ void lanes_init(dk_settings *s)
     settings = s;
 }
 
-uint32_t lanes_length(void)
-{
-    return (uint32_t)wb_setting_steps_get(settings);
-}
-
 lane lanes_read(uint32_t index, uint32_t tracks)
 {
     lane l = {LANE_OFF, 0, {0, 0}};

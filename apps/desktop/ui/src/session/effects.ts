@@ -9,8 +9,8 @@ import {
   type WorkspaceHost,
 } from '@digi/workbench-core/host/workspace.ts';
 import { markReported, type JobHandle, type JobLogger } from '@digi/workbench-core/jobs/jobs.ts';
-import type { LeaveChoice } from '../workspace-decisions';
-import type { WorkspaceDocumentOwner } from '../workspace-document';
+import type { LeaveChoice } from '../workspace/workspace-decisions';
+import type { WorkspaceDocumentOwner } from '../workspace/workspace-document';
 import {
   withDsp,
   withDspModule,
@@ -23,10 +23,10 @@ import {
   withRuntime,
   withTarget,
   withoutImagePin,
-} from '../workspace-edits';
-import { startFailure } from '../workspace-failure';
-import { withMachineFields } from '../workspace-machine';
-import type { Workspaces } from '../workspaces';
+} from '../workspace/workspace-edits';
+import { startFailure } from '../workspace/workspace-failure';
+import { withMachineFields } from '../workspace/workspace-machine';
+import type { Workspaces } from '../workspace/workspaces';
 import type { DeviceTarget } from './target/device';
 import type { EmulatorTarget } from './target/emulator';
 import type { Draft } from './command';
