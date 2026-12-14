@@ -120,6 +120,20 @@ pub fn dispatch() {
         std::process::exit(2);
     };
     let args = rewrite(args, &Package::from_env());
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(std::env::current_exe().unwrap().with_file_name("wrap.log"))
+    {
+        use std::io::Write;
+        let _ = writeln!(
+            f,
+            "{}\t{}\t{}",
+            std::env::var("CARGO_PKG_NAME").unwrap_or_default(),
+            std::env::var("CARGO_PKG_VERSION").unwrap_or_default(),
+            args.join("\u{1}")
+        );
+    }
     let mut cmd = std::process::Command::new(rustc);
     cmd.args(&args);
     if !args.iter().any(|a| a == "--target") {
