@@ -8,6 +8,9 @@ use dkrt_sdk::E_FORMAT;
 /// The most items the service remembers (the `counts` pool of its manifest has the same limit).
 const ITEMS: usize = 4;
 
+/// The key of the one item that makes the service panic, on purpose: an out-of-bounds index, the bounds-check panic of a real service bug. A unit test applies it to the owner.
+pub const POISON_KEY: u32 = 0xdead_beef;
+
 /// The owner object: the items of the consumers that are up, as (consumer id, key) pairs.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct LocalCount {
@@ -52,6 +55,11 @@ impl<C: CoreApi> Records<C> for LocalCount {
         consumer: &Consumer<'_>,
     ) -> Result<(), Status> {
         let key = key_of(body).ok_or(E_FORMAT)?;
+        if key == POISON_KEY {
+            // a bounds check that fails at run time (the index is not known to the compiler)
+            let at = core::hint::black_box(self.items.len() + 3);
+            return Err(self.items[at].0 as Status);
+        }
         let free = self.items.iter_mut().find(|i| i.0 == 0).ok_or(E_FORMAT)?;
         *free = (consumer.id().get(), key);
         Ok(())
