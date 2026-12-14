@@ -741,7 +741,7 @@ describe('device check for a change confined to harness groups (config/gate.json
   });
 
   it('adds the harness canary, not the full check, for a change to test code alone', () => {
-    const rig = 'packages/test-support/src/emulator/write-safety.ts';
+    const rig = 'packages/test-support/src/safety/write-safety.ts';
     expect(choose({ changed: [rig] }).basicCheck).toEqual([groupDeviceCheck('harness')]);
     expect(choose({ changed: [rig, 'docs/x.md'], read: [rig] }).basicCheck).toEqual([groupDeviceCheck('harness')]);
     expect(choose({ changed: [rig, 'r/x.rs'] }).basicCheck).toEqual([DEVICE_CHECK_BASIC]);
