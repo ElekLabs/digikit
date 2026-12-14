@@ -1089,7 +1089,7 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   read it when `DIGI_EMUD_*` is unset. The builds use the daemon store (`<git common dir>/emud-cache`,
   `tools/devtools/verify_build.py`).
 
-Test builds of `digi-emud` and `coupled-run` use the current PGO profile (`wb pgo resolve --gen`, tools/devtools/pgo/profile-resolver.mjs); a stale profile (its key drifted: a crate of the binary graph, the core, rustc) is used anyway and prints one warning naming what changed and the retrain command, and a device with PGO and no profile at all is an error (`DIGI_EMU_PGO=0` is the one opt-out). The key covers the local crates and the locked dependencies of the binary the profile is trained on (tools/devtools/pgo/crate-graph.mjs: the desktop app for DN2, `coupled-run` for DT2 and `both`), so an edit elsewhere does not move it. A host without PGO (anything but macOS arm64, CI included) and a target without a profile (Syntakt) build plain without a message. `mise run test:all` and `test:plan` print the DN2 and DT2 profile state before the first task and at the end. `DIGI_EMU_PGO=0` turns PGO off; `uv run python -m tools.emulator.native_pgo clean [--dry-run] [--days N]` removes old PGO outputs ([packages/emulator/README.md](../packages/emulator/README.md#profile-guided-libraries)).
+Test builds of `digi-emud` and `coupled-run` use the current PGO profile (`wb pgo resolve --gen`, tools/devtools/pgo/profile-resolver.mjs); a stale profile (its key drifted: a crate of the binary graph, the core, rustc) is used anyway and prints one warning naming what changed and the retrain command, and a device with PGO and no profile at all is an error (`DIGI_EMU_PGO=0` is the one opt-out). The key covers the local crates and the locked dependencies of the binary the profile is trained on (tools/devtools/pgo/crate-graph.mjs: the desktop app for DN2, `coupled-run` for DT2 and `both`), so an edit elsewhere does not move it. A host without PGO (anything but macOS arm64, CI included) and a target without a profile (Syntakt) build plain without a message. `mise run test:all` and `test:plan` print the DN2 and DT2 profile state before the first task and at the end. `DIGI_EMU_PGO=0` turns PGO off; a training clears old PGO experiment output and evicts old profiles ([packages/emulator/README.md](../packages/emulator/README.md#profile-guided-libraries)).
 
 
 
@@ -1326,7 +1326,7 @@ nothing; a stored file is never rewritten. The last 4 used keys per device stay 
 and so does every key that `dist/daemons.json` of any worktree of the clone points at: the store holds at most 4 plus one per active lane.
 `digi-control:daemons` has `cache: false`, so every run restores or rebuilds the entry. `DIGI_EMUD_STORE` moves the store (tests only).
 
-The key is printed by `node tools/nx/emud-key.mjs key --device DEV` (the Python launchers call it through `tools/devtools/daemon_key.py`): a sha256 over the
+The key is printed by `node tools/nx/emud-key.mjs key --device DEV` (the Python launchers call it through `tools/devtools/emud_key.py`; the core library key is `tools/nx/core-key.mjs`): a sha256 over the
 content of the repository files in `SOURCE_GLOBS` and `RECIPE_FILES`, every file of the generated core
 directory, the PGO profile (the newest of the device, as `wb pgo` resolves it), the `tools.rust` pin from `mise.toml`,
 `rustc -vV` of that toolchain, and the build flags. Task definitions in `mise-tasks.toml` are excluded.

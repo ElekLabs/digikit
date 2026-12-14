@@ -2,12 +2,12 @@
 //
 //   node tools/nx/emud-key.mjs key (--device DEV | < SPEC)
 //   node tools/nx/emud-key.mjs spec --device DEV                    prints the SPEC of the daemon build of DEV
-//   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT   < SPEC
+//   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT [--core-key KEY]   < SPEC
 //   node tools/nx/emud-key.mjs audit --depfile FILE --target-dir DIR [--daemon] < SPEC
 //   node tools/nx/emud-key.mjs nodsp-key --depfile FILE --target-dir DIR --out FILE
 //
 // SPEC is `{ root?, globs?, drop?, files?, gen?, profdata?, rustc, flags }`. `--device DEV` builds the spec of the daemon of DEV here (`daemonSpec`: the PGO
-// profile through tools/devtools/pgo, `rustc -vV`, the build flags); the core library keys (tools/devtools/core_store.py) pass their own spec on stdin.
+// profile through tools/devtools/pgo, `rustc -vV`, the build flags); the core library keys are tools/nx/core-key.mjs (it reuses this file's hashing).
 // `key` is a sha256 over the source files (SOURCE_GLOBS, content), the recipe scripts (RECIPE_FILES), the PGO profile (content), `rustc -vV` and the flags
 // (including the toolchain pin). The daemon holds no generated core (it loads the core library of each device, whose key is in the test key).
 // `guest-key` is the key of a device test that does not run patchkit: the files of digi-engine only, without the files of the other devices, plus the RPC
@@ -93,10 +93,10 @@ export const RECIPE_FILES = [
   'tools/devtools/store.py',
   'tools/emulator/digi_env.py',
   'tools/emulator/native_pgo.py',
+  'tools/devtools/wb_pgo.py',
   'tools/devtools/pgo/*.mjs',
   'tools/emulator/native_target.py',
   'tools/emulator/native_emu.py',
-  'tools/patchkit/pk_emud_pgo.py',
 ];
 
 const MANIFEST = 'packages/emulator/control/Cargo.toml';
@@ -435,7 +435,7 @@ export const parseDepfile = (text) => {
 };
 
 // Path.resolve() of Python (symlinks of the existing part resolved, the rest kept).
-const resolved = (path) => {
+export const resolved = (path) => {
   const abs = resolve(path);
   for (let p = abs, tail = ''; ; p = dirname(p)) {
     try {
@@ -599,11 +599,14 @@ export const main = (argv) => {
     const names = readFileSync(join(flag(args, 'entry'), 'engine-files.txt'), 'utf8')
       .split(/\s+/)
       .filter(Boolean);
-    return guestKeyOf(inputs, names, cargoClosure(inputs.root), {
+    const guest = guestKeyOf(inputs, names, cargoClosure(inputs.root), {
       root: inputs.root,
       patchkitOnly: patchkitOnlyDirs(inputs.root),
       keep: flag(args, 'keep'),
     });
+    // with the key of the device's core library: the guest key of a host that loads that library
+    const core = flag(args, 'core-key');
+    return core === undefined ? guest : sha256Text(`${guest}\ncore ${core}`);
   }
   if (cmd === 'audit') {
     const inputs = resolveInputs(readSpec(args));
