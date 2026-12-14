@@ -20,7 +20,8 @@ function sessionRig(device: Device, name: string, opts: NonNullable<Parameters<t
     dsp: opts.dsp,
     mirror: opts.mirror,
     cards: { ...(opts.blankCard ? { initial: 'daemon' as const } : {}), stableBlocks: opts.stableBlocks },
-    safety: { policy: 'off' },
+    safety: { policy: 'off', faults: opts.faults },
+    deliverExceptions: opts.deliverExceptions,
     replay: 'serve',
   }).fresh();
 }
@@ -37,6 +38,9 @@ export function runtimeTests(
     blankCard?: boolean;
     /** The stable period of the card in DSP blocks (default `LIVE_STABLE_BLOCKS`; 0 is the runtime's 30 s). */
     stableBlocks?: number;
+    /** A CPU exception is part of the scenario: the session's faults are no error, and the daemon hands the exception to the firmware's vector (as the device does) instead of halting. */
+    faults?: boolean;
+    deliverExceptions?: boolean;
     devices?: readonly Device[];
     full?: boolean;
     skip?: string;
