@@ -1,8 +1,8 @@
-//! The Firmware page's two native parts: `patchkit::flash` in process (the page cannot patch and check a firmware image itself here, the
+//! The Firmware page's two native parts: `patchkit_apply::flash` in process (the page cannot patch and check a firmware image itself here, the
 //! browser build does it in patchkit.wasm) and the system's save dialog for the image. The MIDI side is `midi_port.rs`; the page paces the
 //! messages with the Rust sender through patchkit.wasm, like the site. `prepare` also keeps the ship map and the load-table symbol addresses of the
 //! image (`library::store_ship`), so the Log pane can name addresses of a device that runs it.
-use patchkit::syspkg::{self, InstallAction};
+use patchkit_module::syspkg::{self, InstallAction};
 use std::path::Path;
 
 /// The answer of `firmware_prepare`: the length of the summary JSON as 4 bytes big endian, the JSON (`Prepared::summary_json`), the image.
@@ -22,7 +22,7 @@ pub fn prepare(
     restore: bool,
     set: &str,
 ) -> Result<Vec<u8>, String> {
-    let p = patchkit::flash::prepare_in_repo(root, stock, restore, set).map_err(|e| e.0)?;
+    let p = patchkit_apply::flash::prepare_in_repo(root, stock, restore, set).map_err(|e| e.0)?;
     // the names of the image's addresses (the Log pane of a device that runs it): a failure to keep them must not stop the flash
     if let (Some(map), Some(id)) = (&p.ship_map, p.image_id_hex())
         && let Err(e) = crate::library::store_ship(
@@ -39,8 +39,8 @@ pub fn prepare(
     }
     let mut summary = p.summary_json();
     if p.ok() {
-        let container = patchkit::flash::container_of(&p.image).map_err(|e| e.0)?;
-        summary["container_sha256"] = patchkit::error::sha256_hex(&container).into();
+        let container = patchkit_apply::flash::container_of(&p.image).map_err(|e| e.0)?;
+        summary["container_sha256"] = patchkit_firmware::error::sha256_hex(&container).into();
     }
     Ok(pack(&summary.to_string(), &p.image))
 }

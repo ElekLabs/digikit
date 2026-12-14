@@ -241,6 +241,16 @@ export interface ShellHost {
   setAppIcon(png: Uint8Array): Promise<void>;
 }
 
+/** Development actions of a desktop app run from a checkout. */
+export interface PgoHost {
+  /**
+   * Train the PGO profile of `target`, a `--device` of `wb pgo train` (the one trainer, which validates it); each output line of the training goes to `onLine`. Resolves to the exit status
+   * (0: trained or already current). Rejects in a packaged app (no checkout) and while another training runs. The running app keeps the build it started
+   * with: the new profile is used by the next launch.
+   */
+  train(target: string, onLine: (line: string) => void): Promise<number>;
+}
+
 /** A consecutive window of stereo source samples, before monitor resampling. */
 export interface AnalyzerPcm {
   /** Changes when the source stream restarts, including a change of USB input. */
@@ -328,6 +338,7 @@ export interface AppLogHost {
 
 export interface Host {
   logs?: AppLogHost;
+  pgo?: PgoHost;
   workspaces?: import('./workspace.ts').WorkspaceHost;
   symbols?: SymbolsHost;
   analyzer?: AnalyzerHost;

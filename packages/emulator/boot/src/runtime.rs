@@ -599,7 +599,7 @@ impl Emulator {
         Ok(())
     }
 
-    /// The row counts of the code channel's windows 1 and 2 of the image (`patchkit::apply::Plan::dsp_window_rows`).
+    /// The row counts of the code channel's windows 1 and 2 of the image (`patchkit_apply::apply::Plan::dsp_window_rows`).
     pub fn set_dsp_window_rows(&mut self, rows: [u32; 2]) {
         self.dsp_window_rows = Some(rows);
     }
@@ -610,7 +610,7 @@ impl Emulator {
         self.dsp_wire_extra = bytes;
     }
 
-    /// Where the code channel's windows sit in the DSP's memory (`patchkit::apply::Plan::dsp_window_bases`).
+    /// Where the code channel's windows sit in the DSP's memory (`patchkit_apply::apply::Plan::dsp_window_bases`).
     pub fn set_dsp_window_bases(&mut self, bases: periph::dsp_shadow::WindowBases) {
         self.dsp_window_bases = Some(bases);
     }
@@ -778,7 +778,7 @@ impl Emulator {
                 // A .syx of a known MAIN with another DSP stream has no known file digest.
                 .or_else(|e| registry.boot_by_main(&main).ok_or(e))
                 // A digikit-patched image names its stock base in its patch record.
-                .or_else(|e| match patchkit::verify::patch_record(syx) {
+                .or_else(|e| match patchkit_apply::verify::patch_record(syx) {
                     Ok(Some(record)) => registry.boot_for_base(&record.base_sha256),
                     _ => Err(e),
                 })
@@ -965,7 +965,7 @@ impl Emulator {
         let ram_clear = RamClear::resolve(&main);
         // An image with a DNFW area declares its RAM code; one with a digikit patch
         // record also runs digikit's code from RAM, so it keeps the whole window.
-        let exec_ranges = match patchkit::verify::patch_record(syx) {
+        let exec_ranges = match patchkit_apply::verify::patch_record(syx) {
             Ok(Some(_)) => None,
             _ => dnfw_code_ranges(&main),
         };
@@ -6038,7 +6038,7 @@ mod tests {
             eprintln!("skipped: Digitakt_II_OS1.17.syx not in firmware/");
             return;
         };
-        let port = patchkit::port::concern_text(
+        let port = patchkit_firmware::port::concern_text(
             std::path::Path::new("../../../ports/dt2-1.17"),
             "storage",
         )
@@ -6077,14 +6077,14 @@ mod tests {
             any_image = true;
             // an image with a port (found by its stock sha256) has a usb.toml: a missing file fails, never skips
             let ports = std::path::Path::new("../../../ports");
-            let Some(port) = patchkit::port::Registry::from_dir(ports)
+            let Some(port) = patchkit_firmware::port::Registry::from_dir(ports)
                 .unwrap()
                 .find(&firmware.sha256)
                 .map(|p| p.id())
             else {
                 continue; // no port of this image
             };
-            let toml = patchkit::port::concern_text(&ports.join(&port), "usb").unwrap();
+            let toml = patchkit_firmware::port::concern_text(&ports.join(&port), "usb").unwrap();
             let at = toml
                 .find("name = \"cf.usb.value.qh_ep1_in\"")
                 .unwrap_or_else(|| panic!("{port}: usb.toml has no cf.usb.value.qh_ep1_in"));

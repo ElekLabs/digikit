@@ -189,6 +189,8 @@ const WASM_FEATURE_FLAGS = [
 ];
 
 // Small wasm32 cdylibs of packages/<name> (no generated core, no firmware), copied to public/<name>.wasm.
+// patchkit.wasm is the cdylib of the crate patchkit-wasm (the concept crates of patchkit are rlibs).
+const WASM_PACKAGE = { patchkit: 'patchkit-wasm' };
 // One cargo call builds all of them: separate calls (one per manifest) give each its own feature set for the crates they share, so each
 // call made the next one rebuild them (about 10 s on every run with nothing changed).
 function buildSmalls(names) {
@@ -199,7 +201,7 @@ function buildSmalls(names) {
     '--offline',
     '--release',
     '--lib',
-    ...names.flatMap((name) => ['-p', name]),
+    ...names.flatMap((name) => ['-p', WASM_PACKAGE[name] ?? name]),
     '--target',
     'wasm32-unknown-unknown',
     '--target-dir',
@@ -209,7 +211,10 @@ function buildSmalls(names) {
     die(`${names.join(', ')} WASM build failed`);
   }
   for (const name of names) {
-    const built = path.join(target, `wasm32-unknown-unknown/release/${name}.wasm`);
+    const built = path.join(
+      target,
+      `wasm32-unknown-unknown/release/${(WASM_PACKAGE[name] ?? name).replaceAll('-', '_')}.wasm`,
+    );
     const dest = path.join(publicDir, `${name}.wasm`);
     // wasm-opt is slow and its result depends only on the built file (and the flags): keep the hash it ran for.
     const stamp = path.join(localDir, `${name}.wasm.opt-stamp`);

@@ -15,6 +15,7 @@ import { basename } from 'node:path';
 import { MissingCore } from './generated-cores.mjs';
 import { useFlags } from './profile-flags.mjs';
 import { changedComponents } from './profile-key.mjs';
+import { targetOf } from './training-targets.mjs';
 
 export const RETRAIN =
   '`mise run perf:pgo` (dn2, dt2 and both), `mise run perf:pgo:dn2`, `mise run perf:pgo:dt2` or `mise run perf:pgo:both` (the two-core desktop build)';
@@ -54,7 +55,7 @@ export const decide = (device, facts) => {
   if (found.status === 'missing' || !found.profile)
     return out('missing', { detail: found.detail, error: missingMessage(found.detail, device) });
   if (found.status === 'ok') {
-    const label = device === 'dn2' ? '' : `${device.toUpperCase()} `;
+    const label = targetOf(device).label;
     return out('ok', {
       detail: found.detail,
       profile: found.profile,

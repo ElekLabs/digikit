@@ -1,5 +1,5 @@
-// The fit rule through patchkit.wasm (`pk_fit`, packages/patchkit/src/fit.rs): a round trip of the request the Workbench builds (live pools, catalogue shapes, claims
-// from a header). The rule itself is tested once, in Rust (runtime/core/fit, packages/patchkit/src/fit/tests.rs). Skips when patchkit.wasm is not built.
+// The fit rule through patchkit.wasm (`pk_fit`, packages/patchkit-apply/src/fit.rs): a round trip of the request the Workbench builds (live pools, catalogue shapes, claims
+// from a header). The rule itself is tested once, in Rust (runtime/core/fit, packages/patchkit-apply/src/fit/tests.rs). Skips when patchkit.wasm is not built.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

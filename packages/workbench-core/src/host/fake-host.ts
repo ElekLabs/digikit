@@ -69,6 +69,7 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
     commands: () => calls.map((c) => c.command),
     argsOf: (command) => calls.filter((c) => c.command === command).map((c) => c.args),
     rpc: { call: leaf('rpc.call') },
+    pgo: { train: leaf('pgo.train') },
     analyzer: { open: leaf('analyzer.open'), read: leaf('analyzer.read'), close: leaf('analyzer.close') },
     fs: {
       pickFolder: leaf('fs.pickFolder'),

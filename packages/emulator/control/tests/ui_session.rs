@@ -82,7 +82,7 @@ fn patched_zero_keeps_the_block_clock_through_cache_fallback_and_restart() {
         return;
     };
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let ready_dir = &patchkit::devdata::by_short("dt2")
+    let ready_dir = &patchkit_firmware::devdata::by_short("dt2")
         .unwrap()
         .identity
         .acceptance
@@ -95,8 +95,9 @@ fn patched_zero_keeps_the_block_clock_through_cache_fallback_and_restart() {
     if !snapshot.is_file() {
         return;
     }
-    let firmware = patchkit::firmware::Firmware::parse(&std::fs::read(&syx).unwrap()).unwrap();
-    let ports = patchkit::port::Registry::from_dir(&root.join("ports")).unwrap();
+    let firmware =
+        patchkit_firmware::firmware::Firmware::parse(&std::fs::read(&syx).unwrap()).unwrap();
+    let ports = patchkit_firmware::port::Registry::from_dir(&root.join("ports")).unwrap();
     let literal = ports
         .find(&firmware.syx_sha256)
         .unwrap()
