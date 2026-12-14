@@ -69,9 +69,10 @@ fn registration_builds_name_and_descriptor() {
     assert_eq!(d[0], p.name_ptr() as usize as u32);
     let mut bad = b;
     bad[0] = [1, 1, 8];
-    assert!(t
-        .register(2, 1, 1, 0, b"x", 1, 1, &bad, &[], 0, false)
-        .is_err());
+    assert!(
+        t.register(2, 1, 1, 0, b"x", 1, 1, &bad, &[], 0, false)
+            .is_err()
+    );
     assert!(
         t.page(2, 1).is_none() && t.page_count(2, 3) == 3,
         "a refusal writes nothing"

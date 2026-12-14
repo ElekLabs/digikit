@@ -1,9 +1,9 @@
 use super::canvas::HEIGHT;
-use super::page::{NativePage, ENCODERS, FLAG_WIDE_CANVAS};
+use super::page::{ENCODERS, FLAG_WIDE_CANVAS, NativePage};
 use super::view::View;
 
 /// `dk_page_frame` (sdk/include/dk/page/page.h) without the canvas function pointers: `version`, `size`, `track`, `params[8]`, the canvas width and height, `word_count`,
-/// `word_values[8]`, `level`. `size` is the size of the C struct, 100 bytes with the two 4-byte pointers.
+/// `word_values[8]`, `level`, `word_steps[8]`. `size` is the size of the C struct, 132 bytes with the two 4-byte pointers.
 ///
 /// The byte offsets below are the layout. `tests/fixtures/modules/native-page/src/frame-layout.h` repeats them and the fixture module (C) asserts them against the struct
 /// at compile time (`_Static_assert` on `sizeof` and `offsetof`); `tests` checks the header against these constants.
@@ -16,6 +16,7 @@ pub struct Frame {
     word_count: u32,
     word_values: [i32; 8],
     level: i32,
+    word_steps: [i32; 8],
 }
 
 pub const FRAME_VERSION: u32 = 1;
@@ -30,7 +31,8 @@ pub const OFF_CANVAS_FILL: usize = 56;
 pub const OFF_WORD_COUNT: usize = 60;
 pub const OFF_WORD_VALUES: usize = 64;
 pub const OFF_LEVEL: usize = 96;
-pub const FRAME_BYTES: usize = 100;
+pub const OFF_WORD_STEPS: usize = 100;
+pub const FRAME_BYTES: usize = 132;
 
 impl Frame {
     /// The frame a page shows: PARAM values by encoder position, the level and the word snapshot, read in the C order (parameters, level, words).
@@ -43,13 +45,15 @@ impl Frame {
             word_count: page.word_codes().len() as u32,
             word_values: [0; 8],
             level: 0,
+            word_steps: [0; 8],
         };
         for b in page.bindings().iter().filter(|b| b[0] == 1) {
             f.params[b[2] as usize] = view.value(b[1]);
         }
         f.level = view.value(page.level_code());
         for (i, &code) in page.word_codes().iter().enumerate() {
-            f.word_values[i] = page.word_value(i, view.value(code));
+            f.word_values[i] = view.value(code);
+            f.word_steps[i] = page.word_step(i) as i32;
         }
         f
     }
@@ -82,6 +86,9 @@ impl Frame {
     pub fn level(&self) -> i32 {
         self.level
     }
+    pub fn word_steps(&self) -> &[i32; 8] {
+        &self.word_steps
+    }
 
     /// The frame as the ColdFire lays it out in memory (big endian); the two canvas callbacks are `fn_text` and `fn_fill` addresses.
     pub fn to_bytes(&self, fn_text: u32, fn_fill: u32) -> [u8; FRAME_BYTES] {
@@ -102,6 +109,9 @@ impl Frame {
             put(OFF_WORD_VALUES + 4 * i, *w as u32);
         }
         put(OFF_LEVEL, self.level as u32);
+        for (i, s) in self.word_steps.iter().enumerate() {
+            put(OFF_WORD_STEPS + 4 * i, *s as u32);
+        }
         out
     }
 }

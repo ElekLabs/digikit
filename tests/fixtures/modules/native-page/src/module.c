@@ -25,6 +25,7 @@ _Static_assert(offsetof(dk_page_frame, canvas.fill_rect) == NP_OFF_CANVAS_FILL, 
 _Static_assert(offsetof(dk_page_frame, word_count) == NP_OFF_WORD_COUNT, "word_count");
 _Static_assert(offsetof(dk_page_frame, word_values) == NP_OFF_WORD_VALUES, "word_values");
 _Static_assert(offsetof(dk_page_frame, level) == NP_OFF_LEVEL, "level");
+_Static_assert(offsetof(dk_page_frame, word_steps) == NP_OFF_WORD_STEPS, "word_steps");
 #endif
 
 static void native_draw(void *arg, const dk_page_frame *frame);

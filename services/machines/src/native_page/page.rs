@@ -1,4 +1,3 @@
-use crate::tune_scale::TuneScale;
 pub const FLAG_STOCK_OVERLAY: u32 = 1;
 pub const FLAG_WIDE_CANVAS: u32 = 2;
 /// The native track level code, not a new parameter.
@@ -49,8 +48,8 @@ pub struct NativePage {
     bindings: [[u32; 3]; ENCODERS],
     word_count: u32,
     word_codes: [u32; 8],
-    /// The unit a module reads each word in when the stock word is another one (a tune-role parameter on the stock TUNE slot).
-    word_scales: [Option<TuneScale>; 8],
+    /// The display step of each word of the tune role (eighths of a semitone for each unit of the value), 0 for any other word.
+    word_steps: [u8; 8],
     name: Rep,
     descriptor: [u32; 11],
 }
@@ -65,7 +64,7 @@ impl NativePage {
             bindings: [[0; 3]; ENCODERS],
             word_count: 0,
             word_codes: [0; 8],
-            word_scales: [None; 8],
+            word_steps: [0; 8],
             name: Rep::empty(),
             descriptor: [0; 11],
         }
@@ -141,17 +140,16 @@ impl NativePage {
     pub fn word_codes(&self) -> &[u32] {
         &self.word_codes[..self.word_count as usize]
     }
-    /// The words of parameter `code` are read in the declared units `scale`.
-    pub(super) fn scale_word(&mut self, code: u32, scale: TuneScale) {
+    /// The words of parameter `code` have the display step `step`.
+    pub(super) fn set_word_step(&mut self, code: u32, step: u8) {
         for i in 0..self.word_count as usize {
             if self.word_codes[i] == code {
-                self.word_scales[i] = Some(scale);
+                self.word_steps[i] = step;
             }
         }
     }
-    /// The value of word `i` as the module reads it, from the stock value `stock`.
-    pub(super) fn word_value(&self, i: usize, stock: i32) -> i32 {
-        self.word_scales[i].map_or(stock, |s| s.to_declared(stock))
+    pub(super) fn word_step(&self, i: usize) -> u8 {
+        self.word_steps[i]
     }
     pub fn level_code(&self) -> u32 {
         self.descriptor[10]

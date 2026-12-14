@@ -3,13 +3,12 @@
 
 use crate::build::ApplyArgs;
 use crate::machines::Glyphs;
-use crate::native_page::record;
 use crate::native_page::PageTable;
+use crate::native_page::record;
 use crate::parking::Parking;
-use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
+use crate::registry::{KNOB_PARAM, KNOBS, MAX_PAGE, MAX_PARAM, copy_text, machine_text};
 use crate::slots::Slots;
 use crate::steps::Steps;
-use crate::tune_scale::TuneScale;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Consumer;
@@ -18,7 +17,7 @@ use dkrt_sdk::records::{
     SERVICE_PAGE, SERVICE_PARAM,
 };
 use dkrt_sdk::*;
-use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
+use dkrt_svc_rows::rows_info::{MACH_TEXT, RegState, w};
 
 /// The parameter codes of the records `fill_rows` has written and the native pages seen so far: the state between `attach` and the per-record `apply` of one section (the
 /// registry applies one module at a time, in the UI task). It belongs to the owner.
@@ -342,11 +341,12 @@ impl Applied {
                 args.map(|a| a.native[ni % 8]),
             );
             if rc == OK {
-                // a tune-role word is read in the module's own units, not the stock TUNE row's (the page is registered, so it is found)
+                // a tune-role word carries its step in the page frame (the page is registered, so it is found)
                 if let Some(a) = args {
                     for (index, code) in codes[..np].iter().enumerate() {
-                        if let Some((min, max)) = a.tune.get(index).copied().flatten() {
-                            pages.scale_word(*code, TuneScale::new(min, max));
+                        let step = a.tune.get(index).copied().unwrap_or(0);
+                        if step != 0 {
+                            pages.set_word_step(*code, step);
                         }
                     }
                 }

@@ -34,14 +34,18 @@ fn frame_bytes_follow_the_offsets() {
     assert_eq!(bytes.len(), FRAME_BYTES);
     assert_eq!(
         (word(OFF_VERSION), word(OFF_SIZE), word(OFF_TRACK)),
-        (1, 100, 5)
+        (1, 132, 5)
     );
     assert_eq!(word(OFF_PARAMS + 4 * 7), 112 << 8);
     assert_eq!((word(OFF_CANVAS_WIDTH), word(OFF_CANVAS_HEIGHT)), (99, 53));
     assert_eq!((word(OFF_CANVAS_TEXT), word(OFF_CANVAS_FILL)), (0xAA, 0xBB));
     assert_eq!((word(OFF_WORD_COUNT), word(OFF_WORD_VALUES)), (2, 5));
     assert_eq!(word(OFF_LEVEL), 6789);
-    assert_eq!(OFF_LEVEL + 4, FRAME_BYTES, "the level is the last word");
+    assert_eq!(
+        OFF_WORD_STEPS + 32,
+        FRAME_BYTES,
+        "the word steps are the last words"
+    );
 }
 
 /// The header is what the C adapter asserts against the struct, so it must equal the Rust constants.
@@ -74,18 +78,20 @@ fn layout_header_matches_the_constants() {
         ("NP_OFF_WORD_COUNT", OFF_WORD_COUNT),
         ("NP_OFF_WORD_VALUES", OFF_WORD_VALUES),
         ("NP_OFF_LEVEL", OFF_LEVEL),
+        ("NP_OFF_WORD_STEPS", OFF_WORD_STEPS),
     ] {
         assert_eq!(defined(name), want, "{name}");
     }
 }
 
 #[test]
-fn a_word_on_the_stock_tune_slot_is_read_in_the_declared_units() {
+fn a_tune_word_carries_its_step_and_its_stored_value() {
     let mut t = table(0, 1);
-    t.scale_word(41, crate::tune_scale::TuneScale::new(0, 127 << 8));
+    t.set_word_step(41, 8);
     let page = t.page(3, 1).unwrap();
-    // word 0 is a stock TUNE word one semitone up: 8/3 declared units; word 1 is another parameter and stays as stored
+    // word 0 is a tune-role word one stock unit up: stored as it is, with its step; word 1 is another parameter (step 0)
     let v = FakeView::new().set(41, 65 << 8).set(42, -6);
     let f = Frame::read(&v, page, 0, 99);
-    assert_eq!(*f.word_values(), [64 * 256 + 683, -6, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(*f.word_values(), [65 << 8, -6, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(*f.word_steps(), [8, 0, 0, 0, 0, 0, 0, 0]);
 }

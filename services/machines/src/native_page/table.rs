@@ -1,4 +1,4 @@
-use super::page::{NativePage, PageSpec, ENCODERS, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
+use super::page::{ENCODERS, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS, NativePage, PageSpec};
 use super::view::View;
 
 /// The machine types a module can have pages for: the run-time types the image reserves (`[limits] machine_rows` of the device data), numbered from `first`.
@@ -57,11 +57,11 @@ impl PageTable {
         let at = ty.checked_sub(self.first)? as usize;
         (at < TYPES).then_some(at)
     }
-    /// Parameter `code` is read in the declared units `scale` on every page of the table that holds it as a word.
-    pub fn scale_word(&mut self, code: u32, scale: crate::tune_scale::TuneScale) {
+    /// Parameter `code` has the display step `step` on every page of the table that holds it as a word.
+    pub fn set_word_step(&mut self, code: u32, step: u8) {
         for pages in self.pages.iter_mut() {
             for page in pages.iter_mut() {
-                page.scale_word(code, scale);
+                page.set_word_step(code, step);
             }
         }
     }

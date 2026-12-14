@@ -10,6 +10,8 @@ static int current_state = DK_SAMPLE_READY, available, center_lines, empty;
 static unsigned char bitmap[53][107];
 static int start_x = -1, end_x = -1, two_digit_x = -1, range_draw;
 static char zoom_label[8];
+static char tune_text[4];
+static int tune_text_y = -1;
 
 int32_t dk_sample_pool_status(dk_sample_pool *p, uint32_t i)
 {
@@ -73,6 +75,12 @@ static void text(int32_t x, int32_t y, const char *s)
     }
     if (!strcmp(s, "EMPTY"))
         empty++;
+    if (x < 22 &&
+        (y == 8 ||
+         y == 11)) { /* the tune box: a whole number at y 11, a number with a fraction at y 8 */
+        strcpy(tune_text, s);
+        tune_text_y = y;
+    }
     if (y == 46 && !strcmp(s, "0"))
         start_x = x;
     if (y == 46 && !strcmp(s, "127"))
@@ -142,6 +150,18 @@ int main(void)
     range_draw = 0;
     shot_controls_draw(&f);
     range_draw = 1;
+    /* The pitch box draws (value - 64) * the step the service reports, in eighths of a semitone: one semitone on a stock TUNE slot (step 8) is a whole "1",
+       three units of the module's own knob (step 3) are 1 1/8. */
+    f.word_values[SHOT_P_PITCH] = 65 << 8;
+    f.word_steps[SHOT_P_PITCH] = 8;
+    shot_controls_draw(&f);
+    assert(!strcmp(tune_text, "1") && tune_text_y == 11);
+    f.word_values[SHOT_P_PITCH] = 67 << 8;
+    f.word_steps[SHOT_P_PITCH] = 3;
+    shot_controls_draw(&f);
+    assert(!strcmp(tune_text, "1") && tune_text_y == 8);
+    f.word_values[SHOT_P_PITCH] = 0;
+    f.word_steps[SHOT_P_PITCH] = 0;
     /* Draws without peaks show a centre line; the two-digit draw above adds one to the count. */
     assert(empty == 0 && sample_view_peaks(&shot_samples, &bins) == 0 && bins == 0 &&
            center_lines == 8);

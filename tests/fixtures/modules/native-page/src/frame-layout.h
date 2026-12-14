@@ -3,7 +3,7 @@
  * test `layout_header_matches_the_constants` checks these numbers against the service's constants. */
 #ifndef NATIVE_PAGE_LAYOUT_H
 #define NATIVE_PAGE_LAYOUT_H
-#define NP_FRAME_BYTES 100
+#define NP_FRAME_BYTES 132
 #define NP_OFF_VERSION 0
 #define NP_OFF_SIZE 4
 #define NP_OFF_TRACK 8
@@ -15,4 +15,5 @@
 #define NP_OFF_WORD_COUNT 60
 #define NP_OFF_WORD_VALUES 64
 #define NP_OFF_LEVEL 96
+#define NP_OFF_WORD_STEPS 100
 #endif

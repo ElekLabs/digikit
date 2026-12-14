@@ -69,6 +69,16 @@ pub fn on_tune_slot(q: &CParam, p: &Profile) -> bool {
     q.role == ROLE_TUNE && !p.pages && p.tune_code != 0 && (p.tune_slot as usize) < KNOBS
 }
 
+/// Eighths of a semitone for each unit of a tune-role word, as a module reads it for display: the module's own parameter counts 3 (`DK_ROLE_TUNE`: 3/8 of a semitone for each unit), the
+/// device's stock TUNE slot counts one semitone for each unit (8). 0 for a parameter of another role. The service owns the mapping; a module needs no device check.
+pub fn tune_step(q: &CParam, p: &Profile) -> u8 {
+    match (q.role == ROLE_TUNE, on_tune_slot(q, p)) {
+        (false, _) => 0,
+        (true, true) => 8,
+        (true, false) => 3,
+    }
+}
+
 /// The key of a machine of the collection: the keys table row at its index (`check_commit` refused an index outside the table).
 pub fn machine_key(keys: &KeysCopy, m: &CMachine) -> u32 {
     keys.keys_of(SERVICE_MACHINE, KIND_MACHINE)

@@ -41,7 +41,6 @@ pub mod rows;
 pub mod selection_view;
 pub mod slots;
 pub mod steps;
-pub mod tune_scale;
 mod type_tables;
 pub mod unload;
 pub mod validate;
