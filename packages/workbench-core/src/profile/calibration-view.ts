@@ -1,6 +1,6 @@
 // What the Calibration section of the Profile pane shows, as pure functions: the calibration files from their texts, the table of a run (per case and
 // DSP row), the capture set files (`dk.calcaptures/1`), the request of the fit and the lines of its result, the progress of a run. The section
-// (apps/desktop/ui/src/CalibrationSection.tsx) holds signals and handlers only. Host tests: tests/calibration-view.test.ts.
+// (apps/desktop/ui/src/profile/calibration/CalibrationSection.tsx) holds signals and handlers only. Host tests: tests/calibration-view.test.ts.
 import {
   addModuleCases,
   parseCalCase,

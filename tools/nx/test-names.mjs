@@ -1,7 +1,7 @@
 // Test names and locations (docs/TESTING.md "Test names and locations"). Three rules; the check fails on ANY violation
 // (no baseline). `node tools/nx/test-names.mjs --report` lists them.
 //
-//   suffix     a test file `<behaviour>.<level>.test.<ext>` whose level is outside LEVELS (none, integration, wasm, hostc, rig,
+//   suffix     a test file `<behaviour>.<level>.test.<ext>` whose level is outside LEVELS (none, contract, integration, wasm, hostc, rig,
 //              device, manual.device, and page: a unit test on a DOM).
 //   device-id  a test file name that holds a device id or name word (the registry in devices/*.toml, the same patterns as
 //              device-literals.mjs).
@@ -20,7 +20,7 @@ import { literalPatterns } from './device-literals.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 /** The levels a test file name may end in (before `.test.<ext>`); a name with no level suffix is a unit test. */
-export const LEVELS = new Set(['integration', 'wasm', 'hostc', 'rig', 'device', 'manual.device', 'page']);
+export const LEVELS = new Set(['contract', 'integration', 'wasm', 'hostc', 'rig', 'device', 'manual.device', 'page']);
 const TEST_FILE = /\.test\.(?:ts|tsx|mjs)$/;
 
 /** The owner a test project dir sits in: `{ tree, own }` (the owner's project name and the name of its own whole project), or undefined. */

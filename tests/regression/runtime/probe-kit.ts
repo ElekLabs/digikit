@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import type { PatchedSession } from '../test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { installModules } from './module-install.ts';
 import { moduleArtifact } from './module-artifact.ts';
 import { expectRuntimeReady } from './ready.ts';

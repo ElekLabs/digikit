@@ -2,28 +2,26 @@
 //! (docs/design/digikit-registry.md). The image tests are skipped when the stock images are absent.
 
 use patchkit::apply;
-use patchkit::module::{AllocTable, Library};
+use patchkit::module::AllocTable;
 use patchkit::port::Registry;
-use patchkit::typed::Models;
 use std::path::PathBuf;
+
+mod common;
+use common::library::{committed_repo, library, module};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn library() -> Option<Library> {
-    let mut lib = Library::scan_repo_or_skip(&root())?;
-    lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
-        .unwrap();
-    Some(lib)
-}
-
 #[test]
 fn a_dynamic_module_is_not_lowered_and_not_patched() {
-    let Some(lib) = library() else {
-        return;
-    };
-    let m = lib.get("test/sine").unwrap();
+    let lib = library(vec![module(
+        "t/dyn",
+        "dynamic = true",
+        "[[object]]\npath = \"x.json\"\nplace = \"cf.expansion\"\n",
+        Some(common::library::cf_obj()),
+    )]);
+    let m = lib.get("t/dyn").unwrap();
     assert!(m.manifest.module.dynamic);
     assert!(
         m.manifest.entry.is_empty(),
@@ -34,7 +32,7 @@ fn a_dynamic_module_is_not_lowered_and_not_patched() {
         let Ok(raw) = std::fs::read(root().join("firmware").join(file)) else {
             continue;
         };
-        let e = apply::apply(&raw, &reg, &lib, &["test/sine".to_string()])
+        let e = apply::apply(&raw, &reg, &lib, &["t/dyn".to_string()])
             .err()
             .expect("refused");
         assert!(e.0.contains("run-time module"), "{e}");
@@ -62,9 +60,7 @@ fn the_run_time_type_range_is_checked() {
 /// runtime alone still patches (its link to the table is optional).
 #[test]
 fn core_rows_reserves_rows_and_the_runtime_links_optionally() {
-    let Some(lib) = library() else {
-        return;
-    };
+    let lib = committed_repo();
     let reg = Registry::from_dir(&root().join("ports")).unwrap();
     let mut ran = 0;
     for file in ["Digitakt_II_OS1.17.syx"] {

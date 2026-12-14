@@ -158,7 +158,7 @@ then      delete the old path
 then      one device gate, post-landing review, one PR
 ```
 
-Lanes: `tools/devtools/lane.sh rc3 origin/main` for lane A. Reuse warm lanes for the parallel worktrees (fx in lane A; lfo, project, samples in three warm lanes). At most two cold cargo builds at once. Emulators only through Nx or `tools/devtools/emu-slot.mjs`.
+Lanes: `tools/devtools/lane.sh rc3 origin/main` for lane A. Use a new lane for each parallel worktree (fx in lane A; lfo, project, samples in three more lanes). At most two cold cargo builds at once. Emulators only through Nx or `tools/devtools/emu-slot.mjs`.
 
 | Unit | Owns | Must not edit |
 | --- | --- | --- |

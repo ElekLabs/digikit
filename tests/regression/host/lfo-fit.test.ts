@@ -50,15 +50,23 @@ function synth(shape: (phase: number) => number): Sample[] {
 
 const TRIALS = 8;
 
-// CPU-bound (about 14 s idle, 288 grid fits): runs in regression-host-integration, whose testTimeout is 300 s
-test('the true shape fits under OK and every other shape stays above the margin', () => {
-  const worst: Record<string, number> = {};
-  let closest = Infinity;
-  for (const [name, shape] of Object.entries(SHAPES)) {
+// CPU-bound (about 14 s idle for all 288 grid fits). One test per true shape: each is bounded by its own 48 fits (about 2.4 s idle) and has its own timeout, so a loaded
+// host slows each test and a slow host never pushes the whole sweep past one limit. Each test replays the reads it saw in the single sequential sweep.
+test.each(Object.keys(SHAPES))(
+  'the true shape %s fits under OK and every other shape stays above the margin',
+  (name) => {
+    // the reads this shape saw in the one sequential sweep: draw (and drop) the reads of the shapes before it, which costs no fits
+    seed = 12345;
+    for (const earlier of Object.keys(SHAPES).slice(0, Object.keys(SHAPES).indexOf(name))) {
+      for (let trial = 0; trial < TRIALS; trial++) synth(SHAPES[earlier]!);
+    }
+    const shape = SHAPES[name]!;
+    let worst = 0;
+    let closest = Infinity;
     for (let trial = 0; trial < TRIALS; trial++) {
       const samples = synth(shape);
       const own = fitShape(samples, shape);
-      worst[name] = Math.max(worst[name] ?? 0, own.err);
+      worst = Math.max(worst, own.err);
       expect(own.err, `${name} trial ${trial} fits its own samples`).toBeLessThan(name === 'SINE' ? SINE_OK : OK);
       for (const [other, otherShape] of Object.entries(SHAPES)) {
         if (other === name) continue;
@@ -71,10 +79,7 @@ test('the true shape fits under OK and every other shape stays above the margin'
         if (!close) closest = Math.min(closest, err);
       }
     }
-  }
-  // the verdict thresholds of the device tests: a shape that is not the one that made the samples stays above BAD
-  expect(
-    closest,
-    `closest wrong shape (excluding TRI against SINE); worst own errors ${JSON.stringify(worst)}`,
-  ).toBeGreaterThan(BAD);
-});
+    // the verdict thresholds of the device tests: a shape that is not the one that made the samples stays above BAD
+    expect(closest, `closest wrong shape (excluding TRI against SINE); worst own error ${worst}`).toBeGreaterThan(BAD);
+  },
+);

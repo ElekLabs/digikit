@@ -13,7 +13,7 @@ import type { JobLogger } from '@digi/workbench-core/jobs/jobs.ts';
 import type { TransferRow } from '@digi/workbench-core/modules/transfer-types.ts';
 import type { StaleUpdate } from '@digi/workbench-core/transfer/stale-update.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
-import { targetKindOf } from '../../workspace-decisions';
+import { targetKindOf } from '../../workspace/workspace-decisions';
 import type { TargetRun } from './target';
 
 /** The card against the library, for one device: what the app's transfer backend gives (`transfer/stale-update.ts`). */

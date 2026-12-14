@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { TRAILER } from '@digi/dk-session/rpcfiles';
 import { repoRoot } from '@digi/test-support';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { timePhase } from '@digi/regression/timing.ts';
 import { liveArtifacts, liveCheck as check } from '@digi/regression/runtime/artifacts.ts';
 import { sampleWav } from '@digi/regression/runtime/fixtures.ts';

@@ -11,8 +11,8 @@ import type {
   DspReportSource,
 } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
-import type { HardwareFacts, LeaveChoice } from '../workspace-decisions';
-import type { PersistRequest } from '../workspace-persister';
+import type { HardwareFacts, LeaveChoice } from '../workspace/workspace-decisions';
+import type { PersistRequest } from '../workspace/workspace-persister';
 import type { CardSource, Draft } from './command';
 
 /** One edit of the document: the pure functions of workspace-edits.ts, named as data. */

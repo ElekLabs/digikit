@@ -7,7 +7,7 @@ import type { WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import { isFirmwareBoot } from '@digi/workbench-core/jobs/jobs-core.ts';
 import type { ControllerStatus } from '@digi/workbench-core/runtime/runtime.ts';
 import type { LoadResult, LoadSpec } from '../../emulator/firmware';
-import { StartRefused } from '../../workspace-failure';
+import { StartRefused } from '../../workspace/workspace-failure';
 import type { StepResult } from '../executor';
 import type { NativeFacts, TargetRun } from './target';
 

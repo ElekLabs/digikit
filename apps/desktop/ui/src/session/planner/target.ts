@@ -3,7 +3,7 @@
 // `lastSeenWrite`, `withFirstTarget` in workspace-decisions.ts and workspace-edits.ts).
 import { isEmpty, type WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import { sameTarget } from '@digi/workbench-core/transfer/target.ts';
-import { lastSeenWrite, targetKindOf, targetWrite } from '../../workspace-decisions';
+import { lastSeenWrite, targetKindOf, targetWrite } from '../../workspace/workspace-decisions';
 import { ask, dropped, makePlan, type Step } from '../plan';
 import type { Ctx, RulesOf } from './rule';
 import { onDevice } from './targets';

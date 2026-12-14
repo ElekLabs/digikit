@@ -13,7 +13,7 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack } from '@digi/regression/runtime/sequencer-song.ts';
 import { AUDIBLE_RATIO, noteHz, soundsOver, toneLevel } from '@digi/regression/runtime/tone-level.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
  * What only the audio and the panel show: holding NO and pressing a track key solos that track (the other tracks play no trigs), pressing it again restores them, and unloading the module

@@ -3,10 +3,10 @@
 // the workspace's own. A failure is logged here and shows its notice (a failed save), as before; the step that asked then fails without a second line.
 import type { WorkspaceCapture, WorkspaceHost, WorkspaceWritten } from '@digi/workbench-core/host/workspace.ts';
 import { JobBusyError, markReported } from '@digi/workbench-core/jobs/jobs.ts';
-import type { WorkspaceDocumentOwner } from '../workspace-document';
-import { saveFailure } from '../workspace-failure';
-import { createPersister, type JobOutcome, type PersistRequest } from '../workspace-persister';
-import type { Workspaces } from '../workspaces';
+import type { WorkspaceDocumentOwner } from '../workspace/workspace-document';
+import { saveFailure } from '../workspace/workspace-failure';
+import { createPersister, type JobOutcome, type PersistRequest } from '../workspace/workspace-persister';
+import type { Workspaces } from '../workspace/workspaces';
 import type { WorkingCopy } from './working-copy';
 import type { SessionJobs } from './jobs';
 import type { TargetCapture } from './target/target';

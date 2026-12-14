@@ -1,7 +1,7 @@
 // What the Firmware page takes from the app it runs in. The page (FirmwarePage.tsx and the files beside it) is the same code in the desktop
 // workbench and on the site; the parts that differ are behind this interface. The MIDI side is the Transfer pane's (`TransferEnv.targets`:
 // ports, open, close), so the target selector and the connection indicator are the same on every page.
-//   desktop: apps/desktop/ui/src/desktop-firmware.ts (patchkit in process through a Tauri command, the system's save dialog)
+//   desktop: apps/desktop/ui/src/firmware/desktop-firmware.ts (patchkit in process through a Tauri command, the system's save dialog)
 //   site:    apps/web/src/firmware/web-env.ts (patchkit.wasm in a worker, a download link)
 import type { DkSession, EmuStatus } from '@digi/dk-session';
 import type { SystemPackage } from '../runtime/activate-system-package';

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BackstopError, connect, readSocket, supervisor, type Supervisor } from '@digi/control-client';
+import { connect } from '@digi/control-client';
+import { BackstopError, supervisor, type Supervisor } from '@digi/control-client';
+import { readSocket } from '@digi/control-client/daemon';
 import { tryLock } from '../emulator/run-claim.ts';
 import type { PlanDigest } from './card.ts';
 import { waitGone } from './emu.ts';

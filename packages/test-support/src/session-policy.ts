@@ -1,0 +1,65 @@
+import path from 'node:path';
+import { repoRoot } from './firmware-inputs.ts';
+import { DEFAULT_DSP, DSP_MODE_FACTS, type EmulatorDsp } from './emulator/dsp-mode.ts';
+import type { Client } from '@digi/control-client';
+
+// The pure policy of a device session (which DSP mode, how much free space, where the card cache is): what a unit test may import without
+// the session that boots firmware (device/session.ts).
+
+/** Content-named card images that the device tests share between runs (tests/regression/runtime/card-cache.ts; `DIGI_CARD_CACHE` moves it for host tests). A baseline card may live here. */
+export const cardCacheRoot = (): string =>
+  process.env.DIGI_CARD_CACHE || path.join(repoRoot(), 'dist/session-cache/cards');
+
+/** ColdFire instructions per emulated millisecond (the oracle clock). */
+export const MS = 132_000;
+/** A session refuses to start on a volume with less free space (card images and run dirs add up). */
+// Measured need is well under 1 GB per run (run dir 4 KB-107 MB, shared cards 562 MB); the margin covers parallel slots and snapshots, and leaked dirs are cleaned by `mise run clean:runs`.
+const DEFAULT_MIN_FREE_GB = 5;
+
+/** The free space a session needs: `DIGI_MIN_FREE_GB` (a non-negative number) or the default. */
+export function minFreeGb(env: string | undefined = process.env.DIGI_MIN_FREE_GB): number {
+  if (env === undefined) return DEFAULT_MIN_FREE_GB;
+  const text = env.trim();
+  if (!/^\d+(\.\d+)?$/.test(text))
+    throw new Error(`DIGI_MIN_FREE_GB must be a non-negative decimal number, got "${env}"`);
+  return Number(text);
+}
+/** A coupled mode has a ColdFire-side DSP link that acknowledges the code channel: `sharc`, and `link` (no DSP state, no audio). */
+export const acksCodeChannel = (dsp: DspMode): boolean => dsp !== 'cold' && DSP_MODE_FACTS[dsp].acksCodeChannel;
+
+/** What an empty-start baseline shows once loaded: the mode's own status, and audio exactly when the SHARC runs. */
+export const emptyBaselineCoupled = (dsp: DspMode, status: { dsp?: string; audio?: unknown }): boolean =>
+  status.dsp === dsp && (status.audio != null) === (dsp === 'sharc');
+
+/** The emulator modes of `EmulatorDsp` and `cold`: no DSP and no snapshot (every load boots cold). */
+export type DspMode = EmulatorDsp | 'cold';
+
+/** The daemon spawns with no firmware, so it has no emulator (and no write-watch log) until the first load: cold boots and the link responder (its patched load enables it). */
+export const spawnsWithoutFirmware = (dsp: DspMode): boolean =>
+  dsp === 'cold' || DSP_MODE_FACTS[dsp].spawnsWithoutFirmware;
+
+/**
+ * The one place that decides the DSP mode. An explicit `dsp` wins; otherwise `DEFAULT_DSP` (`link`): the DSP-part services load and the heartbeat runs,
+ * with no DSP code, so the cost is that of a ColdFire-only run. A test that needs DSP audio, a word the DSP wrote or a machine/FX module's DSP path
+ * passes `dsp: 'sharc'`, and a test of the absence of a DSP passes `dsp: 'zero'`, each with its reason beside it. The session refuses audio and DSP RPCs
+ * without the SHARC (`DSP_ONLY_RPC`; `dsp.peek` and `dsp.peek_word` also on `link`), so a wrongly classified test fails loudly. `dspModeOf`
+ * (emulator/dsp-mode.ts) is the module-list policy for the dev loop; module lists are not known here.
+ */
+export function resolveDsp(options: { dsp?: DspMode }): DspMode {
+  return forcedDsp() ?? options.dsp ?? DEFAULT_DSP;
+}
+
+/**
+ * `DIGI_DSP_FORCE=sharc|link` runs every session of the process in that mode: the equivalence proof of the link responder's memory
+ * (`tools/devtools/link_memory_equiv.mjs`) boots one test in both modes. Not for tests; a test that needs a mode says so.
+ */
+function forcedDsp(): EmulatorDsp | undefined {
+  const forced = process.env.DIGI_DSP_FORCE;
+  if (forced === undefined || forced === '') return undefined;
+  if (forced !== 'sharc' && forced !== 'link') throw new Error(`DIGI_DSP_FORCE is sharc or link, got "${forced}"`);
+  return forced;
+}
+
+type StepClient = Pick<Client, 'cancelJob'>;
+/** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
+export const cancelJob = (client: StepClient) => () => client.cancelJob();

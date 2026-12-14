@@ -20,11 +20,11 @@ import { resumeFacts } from '../../emulator/resume';
 import { createCleanStop, type CleanStopDeps } from './clean-stop';
 import { createStaleModules, type CardModules } from './stale-modules';
 import { createTakeover, type NativeDeps } from './takeover';
-import { targetKindOf } from '../../workspace-decisions';
-import type { WorkspaceDocumentOwner } from '../../workspace-document';
-import { needsSetUp, withCardSetUp, withFirmwarePath, withFollow, withoutImagePin, withoutResume } from '../../workspace-edits';
-import { onRefusedStart, StartRefused } from '../../workspace-failure';
-import type { Workspaces } from '../../workspaces';
+import { targetKindOf } from '../../workspace/workspace-decisions';
+import type { WorkspaceDocumentOwner } from '../../workspace/workspace-document';
+import { needsSetUp, withCardSetUp, withFirmwarePath, withFollow, withoutImagePin, withoutResume } from '../../workspace/workspace-edits';
+import { onRefusedStart, StartRefused } from '../../workspace/workspace-failure';
+import type { Workspaces } from '../../workspace/workspaces';
 import type { StepResult } from '../executor';
 import type { EmulatorFacts, NativeFacts, TargetCapture, TargetRun, WorkspaceTarget } from './target';
 
