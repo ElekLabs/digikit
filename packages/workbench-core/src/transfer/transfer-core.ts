@@ -4,9 +4,8 @@
 // The page only puts files on the card (upload and verify) and restarts the device. Which modules the device loads is its own
 // selection, made in SETTINGS > DIGIKIT > MODULES on the device and applied there.
 
-import { isCancelled } from '../modules/backend';
 import { fmtVersion, type PoolEntry } from '@digi/dk-session';
-import { formatBytes } from '../modules/backend.ts';
+import { formatBytes, isCancelled } from '../modules/backend.ts';
 import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
@@ -303,8 +302,10 @@ export function installOutcome(
 
 /** An install that put nothing on the card although modules were asked for: the refusals and compile failures it names are in the Log as warnings. */
 export class NothingInstalledError extends Error {
-  constructor(readonly modules: string[]) {
+  readonly modules: string[];
+  constructor(modules: string[]) {
     super(`nothing installed: ${modules.join(', ')} (the reasons are in the warnings above)`);
+    this.modules = modules;
   }
 }
 

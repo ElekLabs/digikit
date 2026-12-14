@@ -221,16 +221,18 @@ pub fn read_maps(library: &Path, addrmap: &Path, device: &str) -> Result<LibMaps
 
 /// The manifests of the repository's run-time modules under patchkit's `REPO_MODULE_ROOTS` (the library's roots, `PATCHKIT_MODULES` too): id, version, type, ports and
 /// needs, from the manifests alone (patchkit's own parser; no object is read, nothing is built or packed), sorted by id.
-pub fn manifests(root: &Path) -> Result<Vec<patchkit::module_summary::ManifestSummary>, String> {
-    let source = patchkit::module::LibrarySource::default();
-    let headers = patchkit::module::library_with(root, &source, false, Some(&[][..]))
+pub fn manifests(
+    root: &Path,
+) -> Result<Vec<patchkit_module::module_summary::ManifestSummary>, String> {
+    let source = patchkit_module::module::LibrarySource::default();
+    let headers = patchkit_module::module::library_with(root, &source, false, Some(&[][..]))
         .map_err(|e| e.to_string())?;
     let mut out: Vec<_> = headers
         .modules
         .iter()
         .filter(|m| m.manifest.module.is_runtime())
         .map(|m| {
-            patchkit::module_summary::ManifestSummary::of_parts(
+            patchkit_module::module_summary::ManifestSummary::of_parts(
                 &m.manifest.module,
                 &m.manifest.service_imports,
             )
@@ -244,21 +246,22 @@ pub fn manifests(root: &Path) -> Result<Vec<patchkit::module_summary::ManifestSu
 /// The repository module `id` as the bytes of a `.dkmod` (its folder without `build/`, packed in memory), so a repository module is compiled the way an
 /// imported package is.
 pub fn package(root: &Path, id: &str) -> Result<Vec<u8>, String> {
-    let source = patchkit::module::LibrarySource::default();
-    let headers = patchkit::module::library_with(root, &source, false, Some(&[][..]))
+    let source = patchkit_module::module::LibrarySource::default();
+    let headers = patchkit_module::module::library_with(root, &source, false, Some(&[][..]))
         .map_err(|e| e.to_string())?;
     let module = headers
         .modules
         .iter()
         .find(|m| m.manifest.module.id == id)
         .ok_or_else(|| format!("no module {id} in the repository"))?;
-    let files = patchkit::dkmod::module_files(&module.dir).map_err(|e| e.to_string())?;
-    patchkit::dkmod::pack(&files, None).map_err(|e| e.to_string())
+    let files = patchkit_module::dkmod::module_files(&module.dir).map_err(|e| e.to_string())?;
+    patchkit_module::dkmod::pack(&files, None).map_err(|e| e.to_string())
 }
 
 /// The manifests of the repository's run-time modules (`manifests`).
 #[tauri::command]
-pub async fn lib_manifests() -> Result<Vec<patchkit::module_summary::ManifestSummary>, String> {
+pub async fn lib_manifests() -> Result<Vec<patchkit_module::module_summary::ManifestSummary>, String>
+{
     tauri::async_runtime::spawn_blocking(move || manifests(&root()?))
         .await
         .map_err(|e| e.to_string())?
@@ -516,7 +519,7 @@ mod tests {
         assert_eq!(listed[0].version, "0.3.0");
         // the folder as a package: its files without `build/`
         let pkg = package(&root, "acme/synth").unwrap();
-        let read = patchkit::dkmod::Dkmod::read(&pkg).unwrap();
+        let read = patchkit_module::dkmod::Dkmod::read(&pkg).unwrap();
         assert_eq!(read.manifest().id, "acme/synth");
         assert!(read.files().contains_key("src/a.c") && !read.files().contains_key("build/gen.h"));
         assert!(package(&root, "no/such").is_err());

@@ -62,9 +62,9 @@ fn main() {
 fn src_id() {
     // The patchkit crate: its `src` and, through its Cargo.toml, every path dependency it links.
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
-        .join("../patchkit")
+        .join("../patchkit-apply")
         .canonicalize()
-        .expect("packages/patchkit");
+        .expect("packages/patchkit-apply");
     let rule = TestSources::read(&manifest);
     let mut roots = vec![manifest.join("src")];
     let mut seen = vec![manifest.clone()];
@@ -111,31 +111,24 @@ fn src_id() {
     println!("cargo:rustc-env=PATCHKIT_SRC_ID={h:016x}");
 }
 
-/// The `path = "..."` dependencies (normal, build and target tables, not dev-dependencies; optional ones only with the feature `record-rules`) of the crate in `dir`, as canonical directories.
+/// The `path = "..."` dependencies (normal, build and target tables, not dev-dependencies) of the crate in `dir`, as canonical directories.
 fn path_dependencies(dir: &std::path::Path) -> Vec<PathBuf> {
     let toml = dir.join("Cargo.toml");
     println!("cargo:rerun-if-changed={}", toml.display());
     let text = std::fs::read_to_string(&toml).unwrap_or_default();
     let mut live = false;
-    // optional dependencies (patchkit's `record-rules` services) are sources of this build only with the feature: this crate's feature of that name,
-    // which patchkit's `record-rules` forwards to; patchkit's own optional edge to this crate is no source
-    let own = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
-        .canonicalize()
-        .ok();
-    let optional_deps_built = std::env::var_os("CARGO_FEATURE_RECORD_RULES").is_some();
     let mut out = vec![];
     for line in text.lines() {
         let t = line.trim();
         if t.starts_with('[') {
             live = t.contains("dependencies") && !t.contains("dev-dependencies");
         } else if live
-            && (optional_deps_built || !t.contains("optional = true"))
+            && !t.contains("optional = true")
             && let Some(at) = t.find("path = \"")
         {
             let rest = &t[at + 8..];
             if let Some(end) = rest.find('"')
                 && let Ok(p) = dir.join(&rest[..end]).canonicalize()
-                && Some(&p) != own.as_ref()
             {
                 out.push(p);
             }

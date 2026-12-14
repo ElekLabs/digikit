@@ -53,9 +53,20 @@ def resolve(
     environ: Mapping[str, str] | None = None,
     gen: Path | str | None = None,
     gen2: Path | str | None = None,
+    daemon: bool = False,
 ) -> dict:
-    """The decision for a build of DEVICE: `{state, detail, profile, flags, warning, error, info}` (tools/devtools/pgo/profile-resolver.mjs)."""
-    return _json(["resolve", "--device", device, *_gens(gen, gen2)], environ)
+    """The decision for a build of DEVICE: `{state, detail, profile, flags, warning, error, info}` (tools/devtools/pgo/profile-resolver.mjs).
+    DAEMON: keyed with the core of the patchkit daemon of DEVICE."""
+    return _json(
+        [
+            "resolve",
+            "--device",
+            device,
+            *_gens(gen, gen2),
+            *(["--daemon"] if daemon else []),
+        ],
+        environ,
+    )
 
 
 def cores(
@@ -99,3 +110,30 @@ def link_current(device: str) -> None:
     print(done.stdout.strip())
     if done.returncode != 0:
         raise SystemExit(done.stderr.strip() or "wb pgo link-current failed")
+
+
+def build_daemon(device: str) -> Path:
+    """The profile-guided `digi-emud` of the patchkit proofs, built when stale (tools/devtools/pgo/daemon-build.mjs). SystemExit names the fix.
+    The build output streams to this process's stderr as it happens (the node side forwards each line of cargo); only the printed path is captured."""
+    done = subprocess.run(
+        ["node", str(CLI), "build", "--target", "daemon", "--device", device],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        raise SystemExit(f"wb pgo build --target daemon --device {device} failed")
+    return Path(done.stdout.strip().splitlines()[-1])
+
+
+def daemon_path(device: str) -> Path | None:
+    """Where `build_daemon` leaves the binary of DEVICE (it may not exist yet); None for a device with no PGO target."""
+    done = _run(["build", "--target", "daemon", "--device", device, "--path"])
+    if done.returncode != 0:
+        raise SystemExit(
+            (done.stderr or done.stdout).strip().removeprefix("wb pgo: ")
+            or "wb pgo build failed"
+        )
+    lines = done.stdout.strip().splitlines()
+    return Path(lines[-1]) if lines else None
