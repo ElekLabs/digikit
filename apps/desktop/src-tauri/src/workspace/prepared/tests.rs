@@ -1,4 +1,5 @@
 use super::*;
+use crate::workspace::create::{Create, create};
 use digi_control::cards::build_card_with;
 use emmc_card::RandomAccessRead;
 use plusdrive_format::{
@@ -184,4 +185,90 @@ fn a_card_built_with_additions_holds_them_and_leaves_the_folder_as_it_was() {
     let selection =
         current_selection(copy(store.end_sector - 2), copy(store.end_sector - 1)).unwrap();
     assert_eq!(selection.paths, ["modules/machine/someone-pluck.dkm"]);
+}
+
+#[test]
+fn a_new_workspace_made_with_a_plan_holds_its_files_on_the_card_and_is_set_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = dir.path().join("library");
+    fs::create_dir_all(library.join("dev")).unwrap();
+    fs::write(library.join("dev/someone-pluck.dkm"), [2u8; 1300]).unwrap();
+    // a device whose card is the store alone (no firmware is read to build it)
+    let (device, store) = device_profile::Registry::load()
+        .unwrap()
+        .devices()
+        .iter()
+        .filter_map(|d| card_layout(&d.short).ok().map(|l| (d.short.clone(), l)))
+        .find_map(|(short, l)| {
+            l.path_fs
+                .is_none()
+                .then_some(())
+                .and(l.store)
+                .map(|s| (short, s))
+        })
+        .unwrap();
+    let syx_id = patchkit::devdata::all()
+        .iter()
+        .find(|d| d.short == device)
+        .unwrap()
+        .syx_id;
+    let firmware = dir.path().join("firmware.syx");
+    fs::write(&firmware, [0xf0, 0, 0, 0, syx_id, 0xf7]).unwrap();
+    let mut input: Create = serde_json::from_value(serde_json::json!({
+        "destination": dir.path().join("New"),
+        "name": "New",
+        "firmware": firmware,
+        "runtime": false,
+        "dsp": false,
+        "prepared": {
+            "files": [
+                { "path": "digikit/system.dksp", "from": { "kind": "package" } },
+                { "path": "modules/machine/someone-pluck.dkm", "from": { "kind": "library", "device": "dev", "file": "someone-pluck.dkm" } },
+            ],
+            "selection": ["modules/machine/someone-pluck.dkm"],
+        },
+    }))
+    .unwrap();
+    input.prepare(&library, || Ok(vec![7; 3000])).unwrap();
+    let card = crate::workspace::bundle::tests::Card::new("", &[1]);
+    let made = create(&card, input).unwrap();
+    let emulator = made.document.emulator().unwrap();
+    assert!(
+        serde_json::to_value(&made.document).unwrap()["emulator"]["card"]["setUp"]
+            .as_bool()
+            .unwrap()
+    );
+    let image = made
+        .root
+        .join(format!("card/base/{}.img", emulator.base_sha256().unwrap()));
+    let view = ImageFile(
+        Mutex::new(fs::File::open(&image).unwrap()),
+        fs::metadata(&image).unwrap().len(),
+    );
+    let held = read_store(
+        &view,
+        store.first_sector,
+        store.store_limit(),
+        store.header_b(),
+    )
+    .unwrap()
+    .unwrap();
+    let mut paths: Vec<_> = held.entries.iter().map(|e| e.path.as_str()).collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        ["digikit/system.dksp", "modules/machine/someone-pluck.dkm"]
+    );
+    // a card with no plan is not set up
+    let bare: Create = serde_json::from_value(serde_json::json!({
+        "destination": dir.path().join("Bare"), "name": "Bare", "firmware": firmware,
+        "runtime": false, "dsp": false,
+    }))
+    .unwrap();
+    let bare = create(&card, bare).unwrap();
+    assert!(
+        serde_json::to_value(&bare.document).unwrap()["emulator"]["card"]
+            .get("setUp")
+            .is_none()
+    );
 }

@@ -24,11 +24,15 @@ pub(crate) async fn workspace_slot_root(dirs: State<'_, StateDirs>) -> Result<Pa
 pub(crate) async fn workspace_create_unsaved(
     host: State<'_, crate::Host>,
     dirs: State<'_, StateDirs>,
-    input: Unsaved,
+    mut input: Unsaved,
 ) -> Result<OpenWorkspace, String> {
     let handle: Handle = host.handle.clone();
     let dirs = dirs.inner().clone();
-    run(move || create_unsaved(&handle, &slot_dir(&dirs)?, input)).await
+    run(move || {
+        input.prepare(&dirs.library(), crate::firmware::package_bytes)?;
+        create_unsaved(&handle, &slot_dir(&dirs)?, input)
+    })
+    .await
 }
 
 /// A workspace for a device alone (no card, no checkpoint) in the new folder `root`.

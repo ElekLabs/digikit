@@ -66,6 +66,7 @@ fn a_new_workspace_from_a_card_image_has_its_base_under_its_hash_and_leaves_noth
         false,
         false,
         Some(false),
+        Default::default(),
     );
     let made = create(&card, input).unwrap();
     let sha = made
@@ -98,6 +99,7 @@ fn a_new_workspace_from_a_card_image_has_its_base_under_its_hash_and_leaves_noth
         false,
         false,
         None,
+        Default::default(),
     );
     assert!(create(&card, bad).is_err());
     assert!(!dir.path().join("Bad").exists());

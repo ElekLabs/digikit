@@ -884,6 +884,7 @@ fn main() {
             app_icon::app_set_icon,
             firmware::firmware_prepare,
             firmware::system_package,
+            firmware::firmware_identity,
             firmware::system_package_plan,
             firmware::firmware_save,
             symbols::symbols_pick,
