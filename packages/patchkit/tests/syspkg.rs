@@ -316,8 +316,10 @@ mod menu_part {
         let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join(rel);
-        Dko::parse(&patchkit::dko::read_object(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
-            .unwrap()
+        Dko::parse(
+            &patchkit::dko::read_object(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())),
+        )
+        .unwrap()
     }
 
     pub fn package() -> Dko {

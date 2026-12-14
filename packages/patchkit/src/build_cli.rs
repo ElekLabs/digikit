@@ -146,8 +146,7 @@ fn isa_check_file(file: &str) -> Result<Option<u32>> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     if file.ends_with(".json") {
-        let o =
-            Dko::parse(&patchkit::dko::read_object(Path::new(file))?)?;
+        let o = Dko::parse(&patchkit::dko::read_object(Path::new(file))?)?;
         if o.arch != "cf" {
             return Ok(None);
         }
