@@ -12,9 +12,12 @@
 // The closure here is read with a plain regular expression, not with `tools/nx/ts-imports.mjs` that builds the key, so a fault of that
 // reader shows. Run it through its Nx task (`pnpm nx:pilot run workspace:device-keys`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 import { execFileSync } from 'node:child_process';
-import { existsSync, globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildKeyOf, guestKeyOf } from './emud-key.mjs';
+import { buildKeyInputs, guardRuns } from './build-guard.mjs';
 import { readTaskGraph } from './project-graph.mjs';
 import { outputPatternProblems } from './output-patterns.mjs';
 import { isStripped, moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } from './device-test-keys.mjs';
@@ -254,6 +257,53 @@ if (consumerGroups.length) {
           `harness group ${group.name}: no device run of ${group.deviceCheck} imports the consumer ${consumer}; add a device run (or a conformance cell) that goes through it`,
         );
   }
+}
+
+// The guest key of a device test holds emulation inputs only: the PGO profile, rustc and the build flags are the build key (`buildKeyOf`), which only the guard set
+// of device runs (the basic device check, tools/nx/build-guard.mjs) lists as an input. A retrain or a flag edit must rekey that set and no other device run.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'check-keys-'));
+  try {
+    const profile = (text) => {
+      writeFileSync(join(dir, 'p.profdata'), text);
+      return join(dir, 'p.profdata');
+    };
+    const inputs = (text, rustc, rustflags) => ({ gen: {}, profdata: profile(text), rustc, flags: { rustflags } });
+    const versions = { SCHEMA_VERSION: 1, SNAPSHOT_FORMAT: 1 };
+    const guest = (i) => guestKeyOf(i, [], 'closure', { root, keep: null, versions });
+    const a = inputs('profile a', 'rustc 1', 'flags 1');
+    const guestA = guest(a);
+    const guestB = guest(inputs('profile b', 'rustc 2', 'flags 2'));
+    const buildA = buildKeyOf(a, root);
+    if (guestA !== guestB)
+      problems.push('the guest key of the device tests follows the PGO profile, rustc or the build flags');
+    for (const [what, other] of [
+      ['the profile', inputs('profile b', 'rustc 1', 'flags 1')],
+      ['rustc', inputs('profile a', 'rustc 2', 'flags 1')],
+      ['the flags', inputs('profile a', 'rustc 1', 'flags 2')],
+    ])
+      if (buildKeyOf(other, root) === buildA) problems.push(`the build key of the guard set ignores ${what}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // only the guard set lists the build key of its device, and every guard run of a device with a DSP does
+  const guard = guardRuns(root);
+  const listsBuildKey = (target) =>
+    (target.inputs ?? []).some((i) => typeof i === 'object' && /daemon-build-/.test(i.dependentTasksOutputFiles ?? ''));
+  let guarded = 0;
+  for (const [name, node] of Object.entries(nodes)) {
+    for (const [target, def] of Object.entries(node.data.targets)) {
+      const id = `${node.name}:${target}`;
+      const device = /--([a-z0-9]+)$/.exec(target)?.[1];
+      if (listsBuildKey(def)) {
+        guarded += 1;
+        if (!guard.has(id)) problems.push(`${id} lists the daemon build key but is no run of the basic device check`);
+      } else if (guard.has(id) && device && def.options?.command && buildKeyInputs(device).length)
+        problems.push(`${id} is a run of the basic device check and does not list the daemon build key`);
+    }
+  }
+  if (!guarded) problems.push('no device run lists the daemon build key: the guard set is empty');
+  console.log(`check-keys: ${guarded} device runs (the guard set) follow the daemon build key; no other does`);
 }
 
 if (problems.length) {

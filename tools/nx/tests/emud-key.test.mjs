@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   audit,
+  buildKeyOf,
   crateListProblemsOf,
   engineAudit,
   guestKeyOf,
@@ -75,7 +76,21 @@ describe('guest key', () => {
   it('keeps the hash of a fixed input set', () => {
     const { dir } = fixture();
     write(join(dir, 'a.rs'), 'a');
-    expect(key(dir, ['a.rs'], null)).toBe('5f730c2b11973224698a582d2669f2c19eb76f603075cf96f6b6646432e5f074');
+    expect(key(dir, ['a.rs'], null)).toBe('a710f1efc078749238a8f22d350ddc1e26a77249ee016b1ba3190f6f557d289c');
+  });
+
+  it('ignores the profile, rustc and the flags, which the build key holds', () => {
+    const { dir } = fixture();
+    write(join(dir, 'a.rs'), 'a');
+    const inputs = { gen: {}, profdata: join(dir, 'p.profdata'), rustc: 'r', flags: { rustflags: 'x' } };
+    const guest = (i) => guestKeyOf(i, ['a.rs'], 'c 1.0', { root: dir, keep: null, versions });
+    const base = guest(inputs);
+    write(join(dir, 'p.profdata'), 'other profile');
+    expect(guest({ ...inputs, rustc: 'r2', flags: { rustflags: 'y' } })).toBe(base);
+    const build = buildKeyOf(inputs);
+    expect(buildKeyOf({ ...inputs, rustc: 'r2' })).not.toBe(build);
+    expect(buildKeyOf({ ...inputs, flags: { rustflags: 'y' } })).not.toBe(build);
+    expect(buildKeyOf({ ...inputs, profdata: null })).not.toBe(build);
   });
 
   it('ignores the files of every other device, and of a device without a cell', () => {

@@ -3,6 +3,7 @@
 //   node tools/nx/emud-key.mjs key (--device DEV | < SPEC)
 //   node tools/nx/emud-key.mjs spec --device DEV                    prints the SPEC of the daemon build of DEV
 //   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT [--core-key KEY]   < SPEC
+//   node tools/nx/emud-key.mjs build-key --device DEV [--core-key KEY]   the build key (profile, rustc, flags, recipe): only the guard set follows it
 //   node tools/nx/emud-key.mjs audit --depfile FILE --target-dir DIR [--daemon] < SPEC
 //   node tools/nx/emud-key.mjs nodsp-key --depfile FILE --target-dir DIR --out FILE
 //
@@ -11,7 +12,7 @@
 // `key` is a sha256 over the source files (SOURCE_GLOBS, content), the recipe scripts (RECIPE_FILES), the PGO profile (content), `rustc -vV` and the flags
 // (including the toolchain pin). The daemon holds no generated core (it loads the core library of each device, whose key is in the test key).
 // `guest-key` is the key of a device test that does not run patchkit: the files of digi-engine only, without the files of the other devices, plus the RPC
-// SCHEMA_VERSION and the SNAPSHOT_FORMAT; `verify_build daemons` writes it to dist/bytes/daemon-test-<device>.key and daemon-guest-<device>.key.
+// SCHEMA_VERSION and the SNAPSHOT_FORMAT, without the PGO profile, rustc, the flags and the recipe scripts (those are the build key); `verify_build daemons` writes it to dist/bytes/daemon-test-<device>.key and daemon-guest-<device>.key.
 // `audit` reads the dependency file cargo wrote (`digi-emud.d`) and reports what the key does not cover. Files under the cargo target directory (build-script
 // OUT_DIR files, the binary) are build outputs and allowed. Registry crates are not listed by cargo; Cargo.lock (in SOURCE_GLOBS) covers them. With --daemon it
 // also reports the files of the control crate that the engine build read, and the workspace crates of the daemon's closure that SOURCE_GLOBS does not name
@@ -165,9 +166,9 @@ export const treeFiles = (folder) => {
   );
 };
 
-const hashed = (entries) =>
+export const hashed = (entries) =>
   entries.map(([name, path]) => [name, sha256File(path)]).sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
-const genRecord = (gen) =>
+export const genRecord = (gen) =>
   Object.fromEntries(Object.entries(gen).map(([label, folder]) => [label, hashed(Object.entries(treeFiles(folder)))]));
 
 /** The inputs of SPEC: `files` (name -> path, from git and the spec's own `files`), the generated core directories, the profile, rustc and the flags. */
@@ -369,9 +370,10 @@ const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) =
         .sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1])),
       closure,
       gen: genRecord(inputs.gen),
-      profdata: inputs.profdata ? sha256File(inputs.profdata) : null,
-      rustc: inputs.rustc,
-      flags: inputs.flags,
+      // Emulation inputs only. The PGO profile, `rustc -vV`, the build flags and the build recipe (RECIPE_FILES) change how fast the daemon runs, never
+      // what it computes: they are in `buildKeyOf`, which only the guard set of device runs follows. The one flag that changes emulation is the bench
+      // override of the SHARC region solution; it stays.
+      regionSolution: inputs.flags?.SHARC_REGIONBENCH_SOL ?? '',
       ...extra,
     }),
   );
@@ -401,6 +403,25 @@ export const guestKeyOf = (
     kind: 'guest',
     versions: versions ?? contractVersions(root),
   });
+
+/**
+ * The build key of the daemon of a device: what decides how fast it runs and not what it computes. The PGO profile, `rustc -vV`, the build flags, the build
+ * recipe scripts (RECIPE_FILES, by content) and the key of the core library the build loads (`coreKey`, whose own record holds its profile and flags).
+ * The daemon binary store key (`keyOf`) covers this and the sources; the guest key (`guestKeyOf`) holds none of it. Only the guard set of device runs
+ * follows this key (dist/bytes/daemon-build-<device>.key), so a retrain or a flag edit reruns that set and no other device test.
+ */
+export const buildKeyOf = (inputs, root = ROOT, coreKey = '') =>
+  sha256Text(
+    canonical({
+      version: 1,
+      kind: 'build',
+      recipe: hashed(repoFiles(root, RECIPE_FILES).map((n) => [n, join(root, n)])),
+      profdata: inputs.profdata ? sha256File(inputs.profdata) : null,
+      rustc: inputs.rustc,
+      flags: inputs.flags,
+      core: coreKey,
+    }),
+  );
 
 /** The dependencies of a make-style .d file (`target: dep dep`, `\ ` escapes a space, `\` + newline continues). */
 export const parseDepfile = (text) => {
@@ -608,6 +629,10 @@ export const main = (argv) => {
     const core = flag(args, 'core-key');
     return core === undefined ? guest : sha256Text(`${guest}\ncore ${core}`);
   }
+  if (cmd === 'build-key') {
+    const inputs = resolveInputs(readSpec(args));
+    return buildKeyOf(inputs, inputs.root, flag(args, 'core-key') ?? '');
+  }
   if (cmd === 'audit') {
     const inputs = resolveInputs(readSpec(args));
     const target = flag(args, 'target-dir');
@@ -629,7 +654,7 @@ export const main = (argv) => {
     writeFileSync(flag(args, 'out'), `${nodspKey(flag(args, 'depfile'), flag(args, 'target-dir'))}\n`);
     return null;
   }
-  throw new Error(`usage: emud-key.mjs spec|key|guest-key|audit|nodsp-key (got ${cmd})`);
+  throw new Error(`usage: emud-key.mjs spec|key|guest-key|build-key|audit|nodsp-key (got ${cmd})`);
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
