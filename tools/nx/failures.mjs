@@ -140,6 +140,8 @@ export class NxCompactor {
   line(raw) {
     this.lineNo++;
     const line = stripAnsi(raw).replace(/\r$/, '');
+    // The lock's own notices (waiting for a slot) are live status, not task output: show them at once.
+    if (line.startsWith('benchlock: ')) return this.print(line);
     const tick = TICK.exec(line);
     const header = HEADER.exec(line);
     if (FAILED_HEADING.test(line)) this.inList = true;

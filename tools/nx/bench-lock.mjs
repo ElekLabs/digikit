@@ -5,7 +5,7 @@
 // holds no counted slot (the emulator slots bound it): it waits while an exclusive holder exists, and an exclusive acquirer waits
 // for it to finish. A caller that holds the lock already (DIGI_BENCH_SLOT=held: the scenario runner, coupled_ab, an outer task)
 // needs nothing, so one process tree never asks twice. BENCHLOCK=0 disables the lock. A heavy run (the Nx launcher, tools/nx/nx.mjs) holds one of DIGI_HEAVY_SLOTS machine-wide slots, apart from the build slots.
-import { levelNameOf } from './test-levels.mjs';
+import { isHeavyTarget } from './test-levels.mjs';
 
 const MODE_FLAG = { build: '--shared', emulator: '--emulator', heavy: '--heavy' };
 
@@ -21,7 +21,7 @@ export const benchlockCommand = (mode, label, command, env = process.env) => {
   return ['uv', 'run', 'python', '-m', 'tools.devtools.benchlock', 'run', flag, '--label', label, '--', ...command];
 };
 
-// Whether an Nx run of these targets is a heavy run: a target of the `integration` or `e2e` level (docs/TESTING.md "Levels") builds
-// artifacts or boots firmware. Unit, lint, type and format targets and runs of no known target take no heavy slot.
-export const isHeavyRun = (targets) =>
-  targets.some((target) => ['integration', 'e2e'].includes(levelNameOf('', target)));
+// Whether an Nx run of these targets is heavy: a target of the `integration` or `e2e` level (tools/nx/test-levels.mjs owns the
+// levels) builds artifacts or boots firmware, per-file device runs and `-full`/`-all-modules` variants included. Unit, lint, type
+// and format targets and runs of no known target take no heavy slot. `tags` are the tags every project of the run shares.
+export const isHeavyRun = (targets, tags = []) => targets.some((target) => isHeavyTarget(target, tags));

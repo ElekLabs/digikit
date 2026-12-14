@@ -200,3 +200,20 @@ export const levelNameOf = (project, target, tags = []) => {
   const level = levelOfTarget(project, target, tags)?.level;
   return LEVEL_NAMES.includes(level) ? level : undefined;
 };
+
+/** Levels whose runs boot firmware or build artifacts: a run of such a target takes a heavy-run slot (tools/nx/bench-lock.mjs). */
+export const HEAVY_LEVELS = ['integration', 'e2e'];
+
+/**
+ * The level a run of `target` has, parents and variants included (a per-file device run, `-full`, `-all-modules`, the level
+ * targets themselves), or undefined for no test. Unlike levelNameOf this keeps no parent exclusion: it answers what the run costs.
+ * `tags` are the tags of the project run (`rust-cached`: a hermetic crate's rust-tests are unit level).
+ */
+export const levelOfRun = (target, tags = []) => {
+  if (LEVEL_NAMES.includes(target)) return target;
+  const level = levelOfTarget('', target, tags)?.level;
+  return LEVEL_NAMES.includes(level) ? level : undefined;
+};
+
+/** Whether a run of `target` is heavy: its level is integration or e2e. */
+export const isHeavyTarget = (target, tags = []) => HEAVY_LEVELS.includes(levelOfRun(target, tags));

@@ -15,7 +15,6 @@ from pathlib import Path
 DEFAULT_SLOTS = 3
 SLOTS_ENV = "DIGI_HEAVY_SLOTS"
 MODE = "heavy"
-GATE_FIRST = lambda t: not t.get("gate")  # noqa: E731 - one sort key, read at the use
 
 
 def slots() -> int:
@@ -39,9 +38,14 @@ def without_heavy(infos: list[dict]) -> list[dict]:
     return [i for i in infos if not is_heavy(i)]
 
 
+def gate_first(queue: list[dict]) -> list[dict]:
+    """The one serving rule of every queue: the merge gate's lane first, then first in, first out (a stable sort)."""
+    return sorted(queue, key=lambda t: not t.get("gate"))
+
+
 def serving_order(queue: list[dict]) -> list[dict]:
-    """Heavy tickets in serving order: the merge gate's lane first, then first in, first out."""
-    return sorted(heavy_only(queue), key=GATE_FIRST)
+    """Heavy tickets in serving order."""
+    return gate_first(heavy_only(queue))
 
 
 def admissible(held: list[dict], queue: list[dict], ticket: str) -> bool:

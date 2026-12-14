@@ -318,7 +318,7 @@ def queue_order(queue: list[dict]) -> list[dict]:
     The queue arrives in ticket order, and the sort is stable. Only the next free slot
     follows this order; a held slot is never taken back.
     """
-    return sorted(queue, key=lambda t: not t.get("gate"))
+    return heavy_admission.gate_first(queue)
 
 
 def _admissible(mode: str, held: list[dict], queue: list[dict], ticket: str) -> bool:
@@ -504,7 +504,7 @@ def hold(
     sdir, qdir = _sidecar_dir(lpath), _queue_dir(lpath)
     for d in (sdir, qdir):
         d.mkdir(parents=True, exist_ok=True)
-    n = next(_counter)
+    ctr = next(_counter)
     me = os.getpid()
     info = {
         "pid": me,
@@ -517,7 +517,7 @@ def hold(
     }
     flag = fcntl.LOCK_EX if mode == "exclusive" else fcntl.LOCK_SH
     queued = mode != "emulator"
-    side = sdir / f"{me}.{n}.json"
+    side = sdir / f"{me}.{ctr}.json"
     ticket = ""
     with open(lpath, "a+") as handle:
         try:
@@ -532,7 +532,7 @@ def hold(
                         ]
                         + [0]
                     )
-                    ticket = f"{max(seq + 1, time.time_ns()):020d}.{me}.{n}.json"
+                    ticket = f"{max(seq + 1, time.time_ns()):020d}.{me}.{ctr}.json"
                     _write(qdir / ticket, info)
             while True:
                 flock_busy = False
@@ -557,14 +557,6 @@ def hold(
                                 (qdir / ticket).unlink()
                             break
                 wait.check()
-                place = next(
-                    (
-                        k
-                        for k, t in enumerate(queue_order(queue), 1)
-                        if Path(t["_file"]).name == ticket
-                    ),
-                    1,
-                )
                 cap = {
                     "shared": slots(),
                     "exclusive": 1,
@@ -582,6 +574,14 @@ def hold(
                     time.sleep(POLL_S)
                     continue
                 if queued:
+                    place = next(
+                        (
+                            k
+                            for k, t in enumerate(queue_order(queue), 1)
+                            if Path(t["_file"]).name == ticket
+                        ),
+                        1,
+                    )
                     text = (
                         f"waiting for {mode} ({len(held)} of {cap} held, place {place} "
                         f"in queue{tail}; holders: {_describe(held)})"

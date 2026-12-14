@@ -50,6 +50,18 @@ export function runSize(args) {
   return projects.length * targets.length;
 }
 
+// The tags every project of a run shares that matter for its level: `rust-cached` when the run selects hermetic crates only
+// (a tag filter naming it, or explicit projects all of them), so their rust-tests count as unit level.
+async function runTags(args) {
+  if (args.some((arg) => arg.includes('rust-cached'))) return ['rust-cached'];
+  const spec = args[0] === 'run' ? args[1] : args[0];
+  const named = args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ?? args.find((arg) => arg.startsWith('--projects='))?.slice(11);
+  const projects = named ? named.split(',') : spec?.includes(':') && !spec.startsWith('-') ? [spec.slice(0, spec.lastIndexOf(':'))] : [];
+  if (!projects.length || projects.some((p) => /[*!~]|^tag:/.test(p))) return [];
+  const { HERMETIC, LIB_TESTS } = await import('./cargo.mjs');
+  return projects.every((p) => p in HERMETIC || p in LIB_TESTS) ? ['rust-cached'] : [];
+}
+
 function targetsOf(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -162,7 +174,7 @@ async function main() {
       ];
     // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
     // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before.
-    const heavy = isHeavyRun(targetsOf(args))
+    const heavy = isHeavyRun(targetsOf(args), await runTags(args))
       ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), command, process.env)
       : undefined;
     if (heavy) command = heavy;
