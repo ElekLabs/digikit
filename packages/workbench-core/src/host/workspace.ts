@@ -341,6 +341,15 @@ export interface DspReportSource {
   sha256: string;
 }
 
+/** Where the host reads a store file: the checkout's built system package, or a file of the device's library folder (`lib_read`). */
+export type StoreSource = { kind: 'package' } | { kind: 'library'; device: string; file: string };
+
+/** The plan of a card as the host takes it (`workspace_create`'s `prepared`): the store paths, where to read each, and the selection. No bytes cross the IPC. */
+export interface CardRequest {
+  files: { path: string; from: StoreSource }[];
+  selection: string[];
+}
+
 /** A new workspace in a new folder, with a new card for the firmware (the device's +Drive folder, else an empty card). */
 export interface CreateWorkspace {
   destination: string;
@@ -350,6 +359,8 @@ export interface CreateWorkspace {
   dsp: boolean;
   /** Whether an open restores the checkpoint (the app's default for a new workspace). */
   restoreCheckpoint?: boolean;
+  /** The files the new card holds before its first boot (`planCard`): the host reads them from its own store. */
+  prepared?: CardRequest;
 }
 
 /** A new workspace for the unsaved slot: a firmware, and a card image or +Drive folder (none: an empty card). */
@@ -359,6 +370,8 @@ export interface UnsavedWorkspace {
   runtime: boolean;
   dsp: boolean;
   restoreCheckpoint?: boolean;
+  /** As `CreateWorkspace.prepared`; none for a card the user gave. */
+  prepared?: CardRequest;
 }
 
 /** What the unsaved workspace's firmware file is now. */

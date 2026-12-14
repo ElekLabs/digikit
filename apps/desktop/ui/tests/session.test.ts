@@ -18,6 +18,7 @@ import {
   slot,
   started,
   when,
+  ranCard,
 } from './fixtures/session-harness';
 
 test('a saved workspace opens while offline, then Start mounts the card', async () => {
@@ -428,7 +429,7 @@ test('the workspace says its emulator is starting from the card mount to the end
   const starting = workspace.start();
   await vi.waitFor(() => expect(firmware.load).toHaveBeenCalled());
   expect(workspace.starting()).toBe(true);
-  end({ kind: 'running', resumed: false });
+  end(ranCard());
   await starting;
   expect(workspace.starting()).toBe(false);
 });

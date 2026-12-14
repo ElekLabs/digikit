@@ -2,7 +2,7 @@
 // the order of a command's steps in the job.
 import { type SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { mounted, recoveryWrites, setup, slot, started } from './fixtures/session-harness';
+import { mounted, recoveryWrites, setup, slot, started, ranCard } from './fixtures/session-harness';
 
 test('a new unsaved workspace that cannot be built leaves the old one running and the app attached to it', async () => {
   const { workspace, host, firmware, log } = await started(setup());
@@ -21,6 +21,28 @@ test('a new unsaved workspace that cannot be built leaves the old one running an
   expect(host.track).not.toHaveBeenCalled();
   expect(workspace.card()).toBe('/private/card.img');
   expect(workspace.saved()).toEqual(created);
+});
+
+test('a new unsaved workspace sends the plan of its card to the host, and a card the user gave gets none', async () => {
+  const { workspace, host, prepareCard } = await started(setup());
+  const created = slot();
+  host.createUnsaved.mockResolvedValue(created);
+  host.mount.mockResolvedValue(mounted(created));
+  const plan = { files: [{ path: 'digikit/system.dksp', from: { kind: 'package' as const } }], selection: [] };
+  prepareCard.mockResolvedValue(plan);
+  await workspace.newFromFirmware({ path: '/fw/First.syx' });
+  expect(prepareCard).toHaveBeenCalledExactlyOnceWith('/fw/First.syx', true);
+  expect(host.createUnsaved).toHaveBeenLastCalledWith(
+    expect.objectContaining({ firmware: '/fw/First.syx', prepared: plan }),
+  );
+  // no plan (nothing to install, or it could not be made): the request carries none and the after-boot install stays
+  prepareCard.mockResolvedValue(undefined);
+  await workspace.newFromFirmware({ path: '/fw/Second.syx' });
+  expect(host.createUnsaved.mock.lastCall![0]).not.toHaveProperty('prepared');
+  // the user's card is their own: it is never asked for a plan
+  prepareCard.mockClear();
+  await workspace.newFromFirmware({ path: '/fw/Third.syx', card: '/my/card' });
+  expect(prepareCard).not.toHaveBeenCalled();
 });
 
 test('Choose file shows its steps in order, in a job of the workspace and then one of the emulator, and a slow step already shows', async () => {
@@ -95,7 +117,7 @@ test('a target pick during a boot runs at once, and the boot goes on in the back
   host.mount.mockResolvedValue(mounted(created));
   let finish!: () => void;
   firmware.load.mockImplementationOnce(
-    () => new Promise((resolve) => (finish = () => resolve({ kind: 'running', resumed: true }))),
+    () => new Promise((resolve) => (finish = () => resolve(ranCard({ resumed: true })))),
   );
   const first = workspace.newFromFirmware({ path: '/one.syx' });
   await vi.waitFor(() => expect(jobs.busy('emulator')).toBe(true));
@@ -216,7 +238,7 @@ test("Save while the boot runs is a job of the workspace beside the boot job: it
   // the boot holds the emulator job
   firmware.load.mockImplementationOnce(async () => {
     await new Promise<void>((resolve) => (end = resolve));
-    return { kind: 'running', resumed: false };
+    return ranCard();
   });
   const starting = workspace.start();
   await vi.waitFor(() => expect(jobs.currentJob()?.label).toBe('Loading firmware.syx'));

@@ -21,6 +21,7 @@ import { createWorkspaces } from '../../src/workspace/workspaces';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
 import type { LoadResult, LoadSpec } from '../../src/emulator/firmware';
+import type { PrepareCard } from '../../src/firmware/card-prepare';
 import type { JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
 import { createNotices } from '../../src/notices/notices';
 import { NOTICE } from '../../src/session/view';
@@ -29,6 +30,15 @@ import type { Hold } from '../../src/session/session-state';
 import { LIBRARY_JOB } from '../../src/session/resources';
 
 /** The session with the menus' names for its commands: each submits the command and answers whether it ran to its end. */
+/** What a load that ran the card reports: a cold boot of a card with nothing to install, or a resume of its checkpoint. */
+export const ranCard = (
+  how: { resumed?: boolean; installed?: boolean } = {},
+): Extract<LoadResult, { kind: 'running' }> => ({
+  kind: 'running',
+  outcome: how.resumed ? { kind: 'resumed' } : { kind: 'cold', reason: 'no checkpoint', dropToken: false },
+  installed: how.installed ?? false,
+});
+
 export function verbs(session: WorkspaceSession) {
   const ran = async (command: Command) => (await session.submit(command)).kind === 'done';
   return {
@@ -219,11 +229,11 @@ export function setup(
       .mockImplementation(async (_spec, _why, run) => {
         if (run.signal.aborted) return { kind: 'cancelled', started: false };
         setRunning(true);
-        return { kind: 'running', resumed: false };
+        return ranCard();
       }),
     takeOver: vi
       .fn<(spec: LoadSpec, why: string, run: { job: JobHandle; signal: AbortSignal }) => Promise<LoadResult>>()
-      .mockResolvedValue({ kind: 'running', resumed: true }),
+      .mockResolvedValue(ranCard({ resumed: true })),
     reloadModules: vi.fn<(follow?: () => Promise<void>) => Promise<void>>().mockResolvedValue(undefined),
     // the emulator reports no status once it is stopped
     stop: vi.fn(async () => void setRunning(false)),
@@ -259,6 +269,8 @@ export function setup(
     log: (level, text, detail) => log.push({ group: 'library', level, text, ...(detail && { detail }) }),
     showLog: () => {},
   });
+  /** The plan of a new card: none unless a test gives one. */
+  const prepareCard = vi.fn<PrepareCard>(async () => undefined);
   const session = createRoot((dispose) => {
     onTestFinished(dispose);
     return createWorkspaceSession({
@@ -273,10 +285,12 @@ export function setup(
       selectTarget,
       runtime: {
         modulesLoaded: () => new Promise(() => {}),
+        loadStates: async () => [],
         session: () => Promise.reject(new Error('no session')),
         debug: () => {},
       },
       native: { status: async () => undefined, cancel: async () => {}, join: async () => {}, next: async () => {} },
+      prepareCard,
       cardModules: { rows: async () => [], update: async () => ({ outcomes: [] }) },
       now: () => new Date('2026-12-04T10:00:00.000Z'),
       confirm,
@@ -307,6 +321,7 @@ export function setup(
     workspace,
     notices,
     host,
+    prepareCard,
     firmware,
     setRunning,
     log,

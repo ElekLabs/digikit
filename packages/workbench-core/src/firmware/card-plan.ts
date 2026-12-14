@@ -3,6 +3,7 @@
 // (`ProvisionPlan`: a package step or none, the defaults or none) and the same rules the after-boot install applies (`resolveModules`, `longPathOf`,
 // `requireBuilt`, `selectionPaths`); only the writer differs: the after-boot install puts these files over the runtime's protocol, the desktop host reads
 // them from its own store (`cardRequest` names where) and the card build (`build_card`) encodes them into the module store.
+import type { CardRequest, StoreSource } from '../host/workspace.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { servicePath } from '../modules/card-store.ts';
 import { longPathOf, refusedText, resolveModules } from '../modules/install-plan.ts';
@@ -13,9 +14,6 @@ import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import { DefaultModuleError, requireBuilt, selectionPaths } from './default-modules-core.ts';
 import type { ModuleInstaller } from './module-installer.ts';
 import type { ProvisionPlan } from './provisioner.ts';
-
-/** Where the host reads a store file: the checkout's built system package, or a file of the device's library folder (`lib_read`). */
-export type StoreSource = { kind: 'package' } | { kind: 'library'; device: string; file: string };
 
 /** A file of the card's module store: its store path (`modules/<kind>/<author>-<name>.dkm`), where the host reads it, and the bytes the page holds of it. */
 export interface StoreFile {
@@ -86,12 +84,6 @@ export async function planCard(
 }
 
 const readPackage = async (read: () => Promise<SystemPackage>): Promise<Uint8Array> => (await read()).bytes;
-
-/** The plan as the host takes it (`workspace_create`'s `prepared`): the store paths, where to read each, and the selection. No bytes cross the IPC. */
-export interface CardRequest {
-  files: { path: string; from: StoreSource }[];
-  selection: string[];
-}
 
 export const cardRequest = (plan: CardPlan): CardRequest => ({
   files: plan.files.map(({ path, from }) => ({ path, from })),

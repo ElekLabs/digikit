@@ -76,7 +76,7 @@ export function createTakeover(deps: TakeoverDeps) {
     const result = await deps.takeOver(spec, 'Took over the boot of', { job: run.job!, signal });
     if (result.kind === 'cancelled') return { kind: 'cancelled' };
     if (result.kind === 'refused') throw new StartRefused(result.reason);
-    if (!result.resumed) deps.booted();
+    if (result.outcome.kind !== 'resumed') deps.booted();
   }
 
   return { facts, observe, settle, adopt };

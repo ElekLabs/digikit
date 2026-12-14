@@ -16,7 +16,7 @@ import type { JobHandle, JobLogger } from '@digi/workbench-core/jobs/jobs.ts';
 import type { StaleModules } from '@digi/workbench-core/modules/stale-modules.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { LoadResult, LoadSpec } from '../../emulator/firmware';
-import { resumeFacts } from '../../emulator/resume';
+import { coldNotice, resumeFacts } from '../../emulator/resume';
 import { createCleanStop, type CleanStopDeps } from './clean-stop';
 import { createStaleModules, type CardModules } from './stale-modules';
 import { createWorkspaceCard, type Mounted } from './workspace-card';
@@ -131,14 +131,7 @@ export interface EmulatorTarget extends WorkspaceTarget {
 }
 
 /** What a load of an emulator without a workspace card adds: nothing. */
-const NO_CARD = {
-  needsSetUp: false,
-  setUpDone: () => {},
-  dropResume: async () => {},
-  resume: () => undefined,
-  coldNotice: () => {},
-  modulesReported: () => {},
-} satisfies LoadSpec['workspace'];
+const NO_CARD = { needsSetUp: false, resume: undefined } satisfies LoadSpec['workspace'];
 
 export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarget {
   const { host, document, firmware } = options;
@@ -151,7 +144,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     native: options.native,
     host,
     cardSpec: (card) => cardSpec(card, emulatorOf(document.current()!).firmware.path, { cold: false, pin: true }),
-    takeOver: firmware.takeOver,
+    takeOver: (spec, why, run) => loadingCard(spec, () => firmware.takeOver(spec, why, run)),
     hold: holdCard,
     booted: options.booted,
     holdLauncher,
@@ -194,18 +187,8 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       // the saved running state, when the document restores it: the controller takes it into its store if it matches the boot
       ...(pair && { resumePair: pair }),
       cold: how.cold || !origin.restoreCheckpoint,
-      workspace: {
-        // the one rule of the setup is the document's (`needsSetUp`); the record of it is a machine field, so it is no edit of the user's
-        needsSetUp: needsSetUp(origin.card),
-        setUpDone: () => document.edit(withCardSetUp),
-        dropResume: async () => document.edit(withoutResume),
-        resume: () => {
-          const current = document.current();
-          return current && resumeFacts(current);
-        },
-        coldNotice: options.coldNotice,
-        modulesReported: stale.begin(),
-      },
+      // the one rule of the setup is the document's (`needsSetUp`); the running state is read with the pair, so both are of the same moment
+      workspace: { needsSetUp: needsSetUp(origin.card), resume: resumeFacts(doc) },
     };
   }
 
@@ -218,8 +201,28 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     signal: AbortSignal,
     run: TargetRun,
   ): Promise<LoadResult> {
-    const spec = card === undefined ? appSpec(how) : await cardSpec(card, firmwarePath, how);
-    return firmware.load(spec, why, { job: run.job!, signal });
+    if (card === undefined) return firmware.load(appSpec(how), why, { job: run.job!, signal });
+    const spec = await cardSpec(card, firmwarePath, how);
+    return loadingCard(spec, () => firmware.load(spec, why, { job: run.job!, signal }));
+  }
+
+  /**
+   * A load of the workspace's card, whoever started its boot: the stale fact starts clear, and what the load reports is acted on when it runs the
+   * card. The card's setup, the notice of a cold start, the record of a checkpoint the load did not use and the runtime's verdict on the modules
+   * are the target's, not the load's.
+   */
+  async function loadingCard(spec: LoadSpec, load: () => Promise<LoadResult>): Promise<LoadResult> {
+    const report = stale.begin();
+    const result = await load();
+    if (result.kind !== 'running') return result;
+    const { outcome, installed } = result;
+    if (installed) document.edit(withCardSetUp);
+    options.coldNotice(coldNotice(outcome, !!spec.workspace.resume?.resume));
+    // the card named a checkpoint this load did not use: its record in the document is stale now
+    if (outcome.kind === 'cold' && outcome.dropToken) document.edit(withoutResume);
+    // a used card keeps the modules it has: the runtime's verdict on each goes to the stale fact (a module built for another runtime stays refused)
+    if (!spec.workspace.needsSetUp) report(outcome.kind === 'resumed' ? options.runtime.loadStates : options.runtime.modulesLoaded);
+    return result;
   }
 
   /** The first boot of a mounted card: retry once without the image pin when the unsaved workspace follows the build. */
@@ -306,7 +309,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
           await release();
           return { kind: 'cancelled' };
         }
-        resumed = result.resumed;
+        resumed = result.outcome.kind === 'resumed';
       } catch (error) {
         await release();
         throw error;
@@ -342,7 +345,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       if (result.kind === 'cancelled') return { kind: 'cancelled' };
       cleanStop.watch();
       if (fw) cardState.choose({ runtime: fw.runtime, dsp: fw.dsp });
-      if (!result.resumed && current.card !== undefined) options.booted();
+      if (result.outcome.kind !== 'resumed' && current.card !== undefined) options.booted();
     },
 
     async rebuild() {

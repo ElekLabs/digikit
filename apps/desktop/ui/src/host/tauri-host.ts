@@ -202,6 +202,10 @@ export function createTauriHost(): Host {
       read: (device, path) => invoke('lib_read', { device, path }),
       readMaps: (device) => invoke('lib_maps', { device }),
       storeMap: (device, id, json) => invoke('lib_store_map', { device, id, json }),
+      storeModule: (device, id, bytes) =>
+        invoke('lib_store_module', bytes, {
+          headers: { 'x-device': encodeURIComponent(device), 'x-id': encodeURIComponent(id) },
+        }),
       manifests: () => invoke('lib_manifests'),
       package: (id) => invoke('lib_package', { id }),
       services: (device) => invoke('lib_services', { device }),
@@ -251,6 +255,7 @@ export function createTauriHost(): Host {
       save: (bytes, name) => invoke('firmware_save', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
       systemPackage: () => invoke('system_package'),
       systemPackagePlan: (input) => invoke('system_package_plan', { ...input }),
+      identity: (path) => invoke('firmware_identity', { path }),
       patchkitWasm: () => invoke('patchkit_wasm'),
       dkprofWasm: () => invoke('dkprof_wasm'),
       sampleWasm: () => invoke('sample_wasm'),

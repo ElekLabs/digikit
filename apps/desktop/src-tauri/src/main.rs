@@ -908,6 +908,7 @@ fn main() {
             library::lib_services,
             library::lib_maps,
             library::lib_store_map,
+            library::lib_store_module,
             library::sample_wasm,
             toolchain::toolchain_file,
             toolchain::assets_building,

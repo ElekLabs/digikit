@@ -51,6 +51,7 @@ import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts
 import { cardRows, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { modulesLoaded } from './emulator/modules-loaded';
+import { createCardPrepare } from './firmware/card-prepare';
 import { createWorkspaceSession } from './session/session';
 import { createWorkspaces } from './workspace/workspaces';
 import { createWorkspaceConfirm } from './workspace/workspace-confirm';
@@ -281,7 +282,6 @@ export default function WorkbenchShell(
       read: fw.env.systemPackage,
       session: emulatorSession,
     },
-    modules: { loaded: emulatorModulesLoaded, states: emulatorLoadStates },
     installer: fw.defaults.installer,
     ticked: fw.defaults.tickedFor,
     refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
@@ -583,6 +583,7 @@ export default function WorkbenchShell(
       runtime: {
         session: emulatorSession,
         modulesLoaded: emulatorModulesLoaded,
+        loadStates: emulatorLoadStates,
         debug: (text, detail) => logEvent('app', 'debug', text, detail),
       },
       native: {
@@ -618,6 +619,14 @@ export default function WorkbenchShell(
           ],
           'cancel',
         ),
+      prepareCard: createCardPrepare({
+        firmware: untrack(() => props.host.firmware),
+        library: untrack(() => props.host.library),
+        installer: fw.defaults.installer,
+        systemPackage: fw.env.systemPackage,
+        transfer: () => app,
+        log: (text, detail) => logEvent('app', 'warn', text, detail),
+      }),
       cardModules: {
         rows: (device) => cardRows(app.backend, device),
         update: (device, ids) => updateStaleModules(app.backend, device, ids),

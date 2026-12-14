@@ -82,9 +82,8 @@ pub fn read(library: &Path, device: &str, rel: &str) -> Result<Vec<u8>, String> 
 
 const MAP_EXT: &str = ".addrmap.json";
 
-/// Keep the address map of a module the app compiled, as `<device folder>/<author/name>.addrmap.json` (the map names the build it is of: its key holds the
-/// `.dkm`'s sha256, so a rebuild's map replaces the old one). The id is `author/name`; a path that leaves the folder is refused.
-pub fn store_map(library: &Path, device: &str, id: &str, json: &str) -> Result<(), String> {
+/// The file of module `id` (`author/name`) with `suffix` in the device's folder; an id that leaves the folder is refused.
+fn module_file(library: &Path, device: &str, id: &str, suffix: &str) -> Result<PathBuf, String> {
     let dir = device_dir(library, device)?;
     if id.split('/').count() != 2
         || id
@@ -93,14 +92,30 @@ pub fn store_map(library: &Path, device: &str, id: &str, json: &str) -> Result<(
     {
         return Err(format!("not a module id: {id:?}"));
     }
-    let path = dir.join(format!("{id}{MAP_EXT}"));
-    if std::fs::read(&path).ok().as_deref() == Some(json.as_bytes()) {
+    Ok(dir.join(format!("{id}{suffix}")))
+}
+
+/// Write `bytes` to `path`, making its folder; a file that already holds them is not written again.
+fn keep(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if std::fs::read(path).ok().as_deref() == Some(bytes) {
         return Ok(());
     }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
-    std::fs::write(&path, json).map_err(|e| format!("{}: {e}", path.display()))
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Keep the address map of a module the app compiled, as `<device folder>/<author/name>.addrmap.json` (the map names the build it is of: its key holds the
+/// `.dkm`'s sha256, so a rebuild's map replaces the old one). The id is `author/name`; a path that leaves the folder is refused.
+pub fn store_map(library: &Path, device: &str, id: &str, json: &str) -> Result<(), String> {
+    keep(&module_file(library, device, id, MAP_EXT)?, json.as_bytes())
+}
+
+/// Keep a module the app compiled, as `<device folder>/<author/name>.dkm`, beside its map: the library then holds the build the card is prepared
+/// with (`lib_read` gives it back). The id is `author/name`; a path that leaves the folder is refused.
+pub fn store_module(library: &Path, device: &str, id: &str, bytes: &[u8]) -> Result<(), String> {
+    keep(&module_file(library, device, id, ".dkm")?, bytes)
 }
 
 fn walk_maps(dir: &Path, base: &Path, out: &mut Vec<LibMap>) -> std::io::Result<()> {
@@ -405,6 +420,28 @@ pub async fn lib_store_map(
         .map_err(|e| e.to_string())?
 }
 
+/// Keep a module the app compiled (`store_module`).
+#[tauri::command]
+pub async fn lib_store_module(
+    dirs: tauri::State<'_, StateDirs>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let bytes = crate::firmware::body(&request)?;
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(crate::firmware::unescape)
+            .ok_or_else(|| format!("no {name} header"))
+    };
+    let (device, id) = (header("x-device")?, header("x-id")?);
+    let library = dirs.library();
+    tauri::async_runtime::spawn_blocking(move || store_module(&library, &device, &id, &bytes))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// One library file as raw bytes.
 #[tauri::command]
 pub async fn lib_read(
@@ -561,6 +598,9 @@ mod tests {
         store_map(&lib, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap();
         store_map(&lib, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap(); // unchanged: not written again
         assert!(store_map(&lib, &full, "../x", "{}").is_err());
+        store_module(&lib, &full, "acme/synth", b"dkm").unwrap();
+        assert_eq!(read(&lib, &full, "acme/synth.dkm").unwrap(), b"dkm");
+        assert!(store_module(&lib, &full, "acme/../x", b"dkm").is_err());
         assert!(store_map(&lib, &full, "acme/../../x", "{}").is_err());
         let ship = ShipRecord {
             image_id: "0123456789abcdef".into(),

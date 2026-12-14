@@ -71,11 +71,27 @@ export function createStaleModules(deps: {
 
   return {
     current: stale,
-    /** A load begins: the fact is clear, and the returned report takes the load codes of this boot. */
-    begin(): (states: ModuleState[]) => void {
+    /**
+     * A load begins: the fact is clear. The returned report takes the runtime's answer for this boot (`read`: its load codes, when it says its boot is
+     * through, or at once for a resume): nothing waits for it, and an answer for an earlier boot is dropped.
+     */
+    begin(): (read: () => Promise<ModuleState[]>) => void {
       const mine = ++boot;
       setStale(NO_STALE_MODULES);
-      return (states) => void judge(states, mine);
+      return (read) =>
+        void read().then(
+          (states) => judge(states, mine),
+          (e) => {
+            // an aborted or superseded boot has nothing to tell; anything else (no debug module, a failed read) is logged
+            if (mine === boot)
+              log({
+                group: 'library',
+                level: 'warn',
+                text: "The modules' load codes could not be read",
+                detail: e instanceof Error ? e.message : String(e),
+              });
+          },
+        );
     },
     /** The card is gone. */
     clear() {
