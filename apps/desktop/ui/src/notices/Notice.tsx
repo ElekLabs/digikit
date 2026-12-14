@@ -9,6 +9,7 @@ export function Notice(props: { notice: NoticeData; onDismiss(): void }) {
   return (
     <div
       class="notice"
+      data-testid="notice"
       classList={{ [props.notice.tone]: true }}
       role={props.notice.tone === 'error' ? 'alert' : 'status'}
     >

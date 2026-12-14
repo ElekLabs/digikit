@@ -654,6 +654,18 @@ To add a helper with its contract: write `tests/regression/runtime/NAME.ts`, the
 
 A move PR therefore moves the fingerprint and pin folders with the tests, keeps case titles that name a rig fingerprint (or renames the pin files), and re-runs the rig tests to see no pin turn pending.
 
+## Selectors
+
+A preview test (`apps/desktop/ui/tests/preview/`, the page driven in headless Chromium) names an element the way a user or a screen reader finds it, so a restyle or a reshuffle of markup does not break it.
+
+- **A control is found by role and accessible name:** buttons, menus, menu items, fields, tabs, dialogs. `byRole(role, name)` takes the ARIA role (the `role` attribute, or the tag's implicit role) and the name (`aria-labelledby`, `aria-label`, the label, the text, then `title`). A string is the whole name; a RegExp is a pattern of it. `within` limits the search to an element. Only what is shown counts, so a closed menu has no items.
+  `await p.click(byRole('menuitem', /^New Workspace/))`
+- **A region, row or state with no accessible name gets a `data-testid` in the component**, named after the concept, and the test uses `byTestId(id)`: the dock and its panes, the notice strip, list rows, a loading state. Add one only where a test needs it.
+  `<section data-testid="instrument-dock">` and `byTestId('instrument-dock')`
+- **Never a CSS class, a position or a partial attribute match** in a test: no `.menu-row`, no `:nth-child` or index into `querySelectorAll`, no `[title^="Split"]`, `[aria-label$="x"]` or `[href*="y"]`. A class belongs to the style; a prefix match picks the first of several names (`$="Copy"` found Copy before Remove). Visible text is not a selector either: a relabel breaks it, so match the accessible name.
+
+A `Locator` is also the JavaScript expression of its element (or null): interpolate it into `eval` and `until` code, `await p.until(`${byRole('dialog', 'New Workspace')}`)`, and `.all` is the array of every match. `click`, `pointerClick` and `rect` take a locator and throw, naming it and the count, when it matches nothing or more than one element: narrow it with `within` or a more exact name, never take an index (`.all` is for a deliberate multi-match). The ast-grep rule `tools/lint/rules/preview-selectors.yml` finds the strings used as a selector (the argument of `click`, `pointerClick` and `rect`; `querySelector`, `querySelectorAll`, `closest` and `matches` inside a script), and `tools/lint/preview-selectors.mjs` fails a class, a position or a partial attribute match among them. A selector kept in a constant is not seen. The offenders not yet migrated are listed in `config/preview-selectors-baseline.json` with the shared ratchet (`tools/lint/ratchet.mjs`); the check (`node tools/lint/test-contract.mjs`) fails on any difference, so the list only shrinks, and `--write` regenerates it after a migration.
+
 ## Writing a test
 
 - Put the test in the directory of the code it tests.

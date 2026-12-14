@@ -953,7 +953,7 @@ export default function WorkbenchShell(
             });
           }}
         />
-        <div class="content">
+        <div class="content" data-testid="page-content">
           <Show when={workspace}>
             {(current) => (
               <>
@@ -1146,7 +1146,7 @@ export default function WorkbenchShell(
         render={(instrument) => (
           <Switch>
             <Match when={instrument === 'Log'}>
-              <div class="log-drawer log-body">
+              <div class="log-drawer log-body" data-testid="log-drawer">
                 <LogPanel
                   host={props.host}
                   follow={logFollow}
