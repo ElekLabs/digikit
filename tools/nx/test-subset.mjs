@@ -527,11 +527,11 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const importInputs = testImportInputs(root);
   const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
   const reasons = reasonsOf(explainOf(base));
-  // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
+  // A sidecar whose new source hash names the same object bytes in the store selects nothing (gate-context.mjs `provenanceOnly`).
   const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
-  const dropped = provenanceOnly.map((file) => ({ file, why: 'provenance only' }));
-  for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
+  const dropped = provenanceOnly.map((file) => ({ file, why: 'same object bytes' }));
+  for (const file of provenanceOnly) console.log(`${file}: same object bytes, selects none`);
   // A source file that feeds only committed objects, none of which differs from the base, selects none (explain.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
   const candidates = objectGateCandidates(selectable, isDocumentationFile);

@@ -41,12 +41,19 @@ export default defineConfig({
     // REGRESSION_JUNIT_FILE (verify's failed-unit record) names the report; REGRESSION_JUNIT=1 alone keeps the default.
     reporters: [
       'default',
-      ...(process.env.REGRESSION_JUNIT === '1' || process.env.REGRESSION_JUNIT_FILE
+      // A gate run (DIGI_TRACE_DIR) keeps the timings in <trace dir>/junit/vitest-regression-<pid>.xml.
+      ...(process.env.REGRESSION_JUNIT === '1' || process.env.REGRESSION_JUNIT_FILE || process.env.DIGI_TRACE_DIR
         ? [
-            ['junit', { outputFile: process.env.REGRESSION_JUNIT_FILE ?? '../../out/regression/junit.xml' }] as [
-              string,
-              { outputFile: string },
-            ],
+            [
+              'junit',
+              {
+                outputFile:
+                  process.env.REGRESSION_JUNIT_FILE ??
+                  (process.env.DIGI_TRACE_DIR
+                    ? `${process.env.DIGI_TRACE_DIR}/junit/vitest-regression-${process.pid}.xml`
+                    : '../../out/regression/junit.xml'),
+              },
+            ] as [string, { outputFile: string }],
           ]
         : []),
       // Observe-only per-test records (durations, DSP use): tests.jsonl, see docs/TESTING.md "Machine status".

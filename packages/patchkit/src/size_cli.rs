@@ -563,7 +563,7 @@ fn measure_device(
 }
 
 fn measure_runtime_object(path: &Path) -> Result<RuntimeReport> {
-    let text = std::fs::read_to_string(path).map_err(|e| err!("{}: {e}", path.display()))?;
+    let text = crate::dko::read_object(path)?;
     let dko = Dko::parse(&text).map_err(|e| err!("{}: {e}", path.display()))?;
     let mut r = RuntimeReport {
         path: path.display().to_string(),

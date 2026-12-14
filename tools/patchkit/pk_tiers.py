@@ -26,9 +26,7 @@ import re
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from tools.patchkit import pk_harness as H  # noqa: E402
-
-TRIG1 = H.button("TRIG 1")
+from tools.control import emu_session as H  # noqa: E402
 
 # name -> (modules, hold TRIG 1)
 CONFIGS: dict[str, tuple[list[str], bool]] = {
@@ -58,12 +56,12 @@ def measure(name: str, fw: str, seconds: float, hist: bool, pcm: bool = False) -
     if pcm:
         emu.call("pcm.tap", action="capture", path=str(wav))
     if hold:
-        emu.button(TRIG1, True)
+        emu.button(s.key("TRIG 1"), True)
         s.run_ms(100)  # the note-on settles
     t0, w0 = tiers(emu), time.monotonic()
     s.run_ms(seconds * 1000)
     t1, w1 = tiers(emu), time.monotonic()
-    emu.button(TRIG1, False)
+    emu.button(s.key("TRIG 1"), False)
     pcm_hash = None
     if pcm:
         emu.call("pcm.tap", action="capture_stop")

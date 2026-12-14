@@ -1483,7 +1483,7 @@ count in `shiftimm[15:8]` whose sign extension is the 4-bit field `dataex[3:0]` 
 and 0 for a positive one, for the opcodes 0x00 LSHIFT, 0x01 ASHIFT, 0x08 OR LSHIFT and 0x09 OR ASHIFT: DT2 1.17 721 `6b`
 and 21 `6a_mem`, DN2 1.12 651 `6b` and 18 `6a_mem`, no exception. Every opcode in use is in Table 17-9 (DT2: 0x00, 0x01, 0x08,
 0x10, 0x12, 0x14, 0x19, 0x1D, 0x1F, 0x30-0x33). The exceptions in the database (3 on DT2, 2 on DN2) are unaligned decodes
-outside any function. `tests/patchkit/test_pk_sharc.py::test_every_stock_shift_immediate_passes_the_check` re-checks this.
+outside any function. the `sharc_obj` tests of `packages/patchkit` re-check this.
 
 **Selache at the pinned revision (`2b26d3b`), one line each:**
 

@@ -7,7 +7,7 @@
 //                                               `I12 = DM(I6 - 1)` + `JUMP (M14, I12) (DB)` + `RFRAME`, callee-saved set
 //   docs/findings/05-sharc-isa-and-decoding.md:125-139  the call is `CJUMP (DB)` + `DM(I7,M7) = R2` + `DM(I7,M7) = PC`
 //   docs/findings/07-emulator.md:4466, 06-sharc-engine-and-startup.md:2662  CJUMP: R2 = I6, I6 = I7; RFRAME: I7 = I6, I6 = DM(0, I6)
-//   tests/patchkit/test_pk_sharc.py:27, 106  frame layout the selcc tests build by hand: [I6] = caller I6, [I6 - 1] = return address - 1
+//   the selcc tests of `packages/patchkit`  frame layout the selcc tests build by hand: [I6] = caller I6, [I6 - 1] = return address - 1
 //
 // Arguments: R4, R8, R12 (R4 first). No result (R0 is not defined on return for a void routine).
 // Needs M5 = 0, M6 = 1, M7 = -1, M14 = 1 (the module contract holds them); the routine never writes them.

@@ -1,5 +1,5 @@
-//! The objects store over a scratch git repository: publish adds files and never changes one; a reader gets a missing object by the hash
-//! in its committed sidecar; the module library reads through the store only when the switch is on.
+//! The objects store over a scratch git repository: publish adds files and never changes one; a reader gets an object by the hash
+//! in its committed sidecar; the module library reads through the store.
 use patchkit::module::Library;
 use patchkit::objstore::{Store, publish::Outcome};
 use std::path::{Path, PathBuf};
@@ -44,6 +44,8 @@ impl Scratch {
         );
         let src = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/fixtures/modules/storage-fault-proof");
+        // the fixture's object is in the repository's own store, not in a fresh checkout
+        patchkit::dko::read_object(&src.join("build/storage-fault.dko.json")).unwrap();
         let dst = work.join("mods/storage-fault-proof");
         copy_dir(&src, &dst);
         Scratch {
@@ -116,20 +118,35 @@ fn an_object_the_sidecar_does_not_name_fails_clearly() {
 }
 
 #[test]
-fn the_module_library_reads_through_the_store_only_when_the_switch_is_on() {
+fn the_module_library_reads_through_the_store() {
     let s = Scratch::new();
     s.store().publish(&[s.object()], true).unwrap();
+    let published = std::fs::read_to_string(s.object()).unwrap();
+    // a missing file is fetched
     std::fs::remove_file(s.object()).unwrap();
-    // off: today's behaviour, the missing file is an error
-    assert!(Library::scan_in(None, &s.module(), false).is_err());
-    // SAFETY: this is the only test of the binary that reads or sets the variable
-    unsafe { std::env::set_var(patchkit::objstore::SWITCH, "1") };
     let lib = Library::scan_in(None, &s.module(), false).unwrap();
-    unsafe { std::env::remove_var(patchkit::objstore::SWITCH) };
     assert_eq!(
         lib.get("core/storage-fault-proof").unwrap().objects.len(),
         1
     );
+    // a file left over from other sources (a pull changed the sidecar) is replaced by the store's build
+    std::fs::write(s.object(), "{}").unwrap();
+    Library::scan_in(None, &s.module(), false).unwrap();
+    assert_eq!(std::fs::read_to_string(s.object()).unwrap(), published);
+}
+
+#[test]
+fn an_unpublished_local_build_stands() {
+    let s = Scratch::new();
+    // nothing published: the file in the tree is the build
+    let lib = Library::scan_in(None, &s.module(), false).unwrap();
+    assert_eq!(
+        lib.get("core/storage-fault-proof").unwrap().objects.len(),
+        1
+    );
+    // and without the file there is nothing to read
+    std::fs::remove_file(s.object()).unwrap();
+    assert!(Library::scan_in(None, &s.module(), false).is_err());
 }
 
 #[test]
