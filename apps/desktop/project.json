@@ -39,7 +39,7 @@
     },
     "wb-assets": {
       "executor": "nx:noop",
-      "description": "Files the Workbench reads on demand: patchkit wasm, port files, production services and the module toolchain.",
+      "description": "Files the Workbench reads on demand: patchkit wasm, port files, every production service (the projects tagged release-service, from role service in module.toml) and the module toolchain.",
       "dependsOn": [
         {
           "projects": ["@digi/web"],
@@ -54,14 +54,7 @@
           "target": "ports"
         },
         {
-          "projects": [
-            "core/services/machines",
-            "core/services/fx",
-            "core/services/lfo",
-            "core/services/samples",
-            "core/services/project",
-            "core/services/shortcuts"
-          ],
+          "projects": ["tag:release-service"],
           "target": "pack"
         }
       ]

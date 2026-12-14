@@ -28,6 +28,9 @@ import {
   reasonsOf,
 } from './explain.mjs';
 import { lazyAbi } from './abi-class.mjs';
+import { isTestCode } from './test-source.mjs';
+import { isStripped } from './device-test-keys.mjs';
+import { sameProgram } from './device-js.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
@@ -57,6 +60,8 @@ export const FIXED = [
 
 // The fixed cross-service basic device check of the gate (tools/gate/device-check-basic, docs/TESTING.md "Basic device check").
 export const DEVICE_CHECK_BASIC = { project: 'gate-device-check-basic', target: 'device' };
+// The harness group whose device check is the canary of every test-code change.
+export const CANARY_GROUP = 'harness';
 // The device check of a harness group (`deviceCheck` of the group in config/gate.json: two to four device runs of the primary device, a target of `gate-device-check-basic`); the same
 // project, so every pair of it is the basic device check.
 export const groupDeviceCheck = (name) => ({
@@ -422,7 +427,15 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   // `groupImporters`): any other changed file, or a group file with an importer outside its group, keeps the full basic device check.
   const harnessOnly = selection.groupOnly === true;
   const groups = harnessOnly ? selection.groupNames : [];
-  const checkSets = harnessOnly ? groups.map(groupDeviceCheck) : [DEVICE_CHECK_BASIC];
+  // A change to test code alone (`isTestCode`) adds the canary: the device check of the `harness` group, never the full basic device check. Its own unit and contract tests
+  // and the device test files that changed prove the rest; the milestone full run is the net.
+  const productFiles = selection.changed.filter((f) => !isTestCode(f) && !f.endsWith('.md'));
+  const testCodeOnly = !harnessOnly && !productFiles.length && selection.changed.some(isTestCode);
+  const checkSets = harnessOnly
+    ? groups.map(groupDeviceCheck)
+    : testCodeOnly
+      ? [groupDeviceCheck(CANARY_GROUP)]
+      : [DEVICE_CHECK_BASIC];
   // The basic device check runs the device runs `affected` reaches, when it reaches one.
   const reached = [...new Set(checkSets.flatMap((check) => reachedBasicDeviceRuns(projects, affected, check)))];
   // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the basic device check; the hubs of a change confined to group files are none.
@@ -433,7 +446,9 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
   const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
-  const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
+  // A change of documents alone adds none; test code adds only the canary (`testCodeOnly`), a harness group only its own check (`harnessOnly`).
+  const product = harnessOnly || testCodeOnly || productFiles.length > 0;
+  const basicCheck = base && product && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
   // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
   const basicWhy = hubBasic
     ? selection.hubs.map((h) => ({ rule: 'basic-check', file: h.file, detail: harnessOnly ? 'hub, harness' : 'hub' }))
@@ -506,7 +521,17 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   for (const { file, objects } of gated.unchanged)
     dropped.push({ file, why: `feeds only committed objects, unchanged (${objects.length})` });
   const unchangedFeeds = new Set(gated.unchanged.map((u) => u.file));
-  const changed = selectable.filter((f) => !unchangedFeeds.has(f));
+  // A TypeScript source whose type-stripped output is the same at the base and the head (a type, a comment, formatting) moves no device test key
+  // and no import closure's behaviour: it selects no device test (the strip is device-js.mjs, the one the keys hold).
+  const sameJs = (file) => {
+    if (!isStripped(file)) return false;
+    const before = gitShow(root, base, file);
+    const after = head ? gitShow(root, head, file) : readIfExists(resolve(root, file));
+    return before !== null && after !== null && sameProgram(file, before, after);
+  };
+  const jsUnchanged = new Set(selectable.filter((f) => !unchangedFeeds.has(f) && sameJs(f)));
+  for (const file of jsUnchanged) dropped.push({ file, why: 'type-stripped output unchanged' });
+  const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
   // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.

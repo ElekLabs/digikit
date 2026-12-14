@@ -5,6 +5,7 @@
 // A service file names the firmware by imports and hooks and holds none of its bytes; the runtime resolves them from the port file whose FW item equals the device's fw_id
 // (docs/plans/port-file.md). A service that names the firmware has a hard need of `port`, which is met by a port file of the workbench, never by a service.
 import { fmtVersion } from '@digi/dk-session';
+import { SERVICE_NAMES } from '../gen_resources.ts';
 import type { Needs } from './fit.ts';
 import { ROLE_MODULE, ROLE_PORT, ROLE_SERVICE, type HeaderReader } from './header-reader.ts';
 
@@ -243,7 +244,8 @@ export function resolveServices(
           continue;
         }
         const s = provider.get(n.hash32);
-        if (!s) return { module: id, service: hex(n.hash32), kind: 'unknown-hash' };
+        if (!s)
+          return { module: id, service: SERVICE_NAMES.get(n.hash32 >>> 0) ?? hex(n.hash32), kind: 'unknown-hash' };
         if (!versionFits(s.version, n.minVersion))
           return { module: id, service: s.stem, kind: 'version', need: fmt(n.minVersion), have: fmt(s.version) };
         // abi 0: the file defines no `dk_svc_abi` (a service in C); the runtime's loader accepts it too (RealRegistry::abi_ok)

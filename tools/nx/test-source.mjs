@@ -31,6 +31,16 @@ export const isTestSource = (rel) => {
   );
 };
 
+// Fixed here, not in the JSON above (every Rust build and the daemon key hash that file): the folders of the rig and the harness, and the test file names.
+const TEST_CODE_ROOTS = ['packages/test-support/', 'packages/sharc-rig-kit/'];
+const TEST_CODE_FILES = ['*.test.ts', '*.test.mjs'];
+/** A file named like a test (`*.test.ts`, `*.test.mjs`), by path. */
+export const isTestFileName = (path) => TEST_CODE_FILES.some((pattern) => nameMatches(pattern, basename(path)));
+/** Test code, by path (repository-relative): a unit-test source, a file of the harness (`TEST_CODE_ROOTS`) or a file named like a test.
+ * The one definition the gate reads: a change to test code selects its own unit and contract tests and the device test files that changed, never the basic device check. */
+export const isTestCode = (path) =>
+  isTestSource(path) || TEST_CODE_ROOTS.some((root) => path.startsWith(root)) || isTestFileName(path);
+
 /** The exclusion globs of the rule below `base` (for example `!{projectRoot}`): one per test directory, one for the file names.
  * `ext` narrows the directory globs to a file extension (`.rs`); the name glob is Rust only. */
 export const testSourceGlobs = (base, ext = '') => [
