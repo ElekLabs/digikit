@@ -13,23 +13,23 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@digi/workbench-core/ui/styles/site.css';
 import '../src/console.css';
-import '../src/native.css';
+import '../src/native/native.css';
 import { createDesktopApps } from '../src/desktop-app';
-import { supportsDevice } from '../src/default-modules-data';
+import { supportsDevice } from '../src/modules/default-modules-data';
 import { resolveEdition } from '@digi/workbench-core/edition/host-edition.ts';
 import { createTauriHost } from '../src/host/tauri-host';
-import { installNativeFeel } from '../src/native';
+import { installNativeFeel } from '../src/native/native';
 import LivePanel from '@digi/workbench-core/ui/components/LivePanel.tsx';
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import RemotePage from '../src/remote/RemotePage';
-import SidePanels from '../src/SidePanels';
+import SidePanels from '../src/layout/SidePanels';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
-import { createLogFollow, followSession } from '../src/log-follow';
-import LogPanel from '../src/LogPanel';
+import { createLogFollow, followSession } from '../src/log/log-follow';
+import LogPanel from '../src/log/LogPanel';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 
 const host = createTauriHost();
-const apps = createDesktopApps(host, await resolveEdition(host, supportsDevice));
+const apps = createDesktopApps(host, (await resolveEdition(host, supportsDevice)).edition);
 const { emulatorSession } = apps.app.target;
 type Page = 'emulator' | 'transfer' | 'remote';
 const query = new URLSearchParams(location.search);
@@ -111,7 +111,7 @@ function Shell() {
               </div>
             </main>
             <Show when={!idle}>
-              <SidePanels dock={apps.dock} host={host} visible={shown()} source={apps.app.target.bindSession()} />
+              <SidePanels dock={apps.layout} host={host} visible={shown()} source={apps.app.target.bindSession()} />
             </Show>
           </div>
           <Show when={page() === 'transfer'}>

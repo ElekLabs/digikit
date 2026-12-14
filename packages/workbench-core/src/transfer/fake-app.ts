@@ -82,7 +82,6 @@ export function createFakeTransferApp(
     wasm: { bytes: async () => new ArrayBuffer(0) },
     deviceName: async (device) => device,
     targets: { emulator: true, ports: async () => [], open: async () => silentTransport() },
-    logRun: () => {},
     logJob: () => {},
     ...opts.env,
   };

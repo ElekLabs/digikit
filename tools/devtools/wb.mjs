@@ -23,6 +23,7 @@
 //     mise run wb:cli -- module quality MODULE --out DIR [--comparison FILE ...]
 //     mise run wb:cli -- module target-test SCRIPT --out DIR (--emu --run-dir DIR | --port PORT --audio-input INPUT) --prepared [--format json] [--progress]
 //     mise run wb:cli -- audio compare BASELINE CANDIDATE --out DIR
+//     node tools/devtools/wb.mjs pgo check|status|resolve|key|record|flags|link-current ...   (the PGO profile of the emulator builds: key, store and policy; wb_pgo.mjs)
 //
 //     node tools/devtools/wb.mjs profile calibrate fit --device D.json --model E.json --out cal.json | profile calibrate report cal.json   (offline; wb_prof.mjs)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] profile spans [--start|--stop|--reset] [--out FILE]   (a device command: reads the runtime span counters; --start resets them, then starts)
@@ -91,6 +92,15 @@ const usage =
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
+if (args[0] === 'pgo') {
+  // the PGO profile of the emulator builds: no device, no dkmidi (tools/devtools/wb_pgo.mjs)
+  try {
+    process.exit((await import('./wb_pgo.mjs')).pgoMain(args.slice(1)));
+  } catch (error) {
+    console.error(`wb pgo: ${error.message}`);
+    process.exit(1);
+  }
+}
 const opts = {
   port: 'Digitakt',
   bin: process.env.DKMIDI_BIN || path.join(targetRoot, 'nogen/release/dkmidi'),

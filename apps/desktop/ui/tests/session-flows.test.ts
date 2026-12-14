@@ -1,7 +1,7 @@
 // The session's wiring across commands, on a fake host: the emulator commands reach firmware, a leave that fails keeps the workspace and its
 // recovery copy, Quit cancels a question, and the target, hardware and autosave flows write what they should. What a command decides is the
 // planner's (session-planner*.test.ts); here each effect is shown to run.
-import type { LeaveChoice } from '../src/workspace-decisions';
+import type { LeaveChoice } from '../src/workspace/workspace-decisions';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import {
   CARD,

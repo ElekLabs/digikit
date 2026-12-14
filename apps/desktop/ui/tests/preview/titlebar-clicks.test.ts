@@ -24,8 +24,10 @@ interface Control {
   name: string;
   selector: string;
   /** What the click does: a menu opens, aria-pressed flips, or the label changes. */
-  reaction: 'menu' | 'pressed' | 'label' | 'host-call';
+  reaction: 'menu' | 'pressed' | 'label' | 'status';
   menu?: string;
+  /** The status line the run leaves (the session runs it, so the page shows its result and the host sees no call of its own). */
+  status?: string;
 }
 
 const CONTROLS: Control[] = [
@@ -33,9 +35,9 @@ const CONTROLS: Control[] = [
   { name: 'Workspace menu', selector: '.workspace-trigger', reaction: 'menu', menu: 'Workspace' },
   { name: 'Target menu', selector: '.target-trigger', reaction: 'menu', menu: 'Target' },
   { name: 'Pause', selector: 'button[aria-label^="Pause"], button[aria-label^="Run"]', reaction: 'label' },
-  { name: 'Reload', selector: '.reload-split .split-main', reaction: 'host-call' },
+  { name: 'Reload', selector: '.reload-split .split-main', reaction: 'status', status: 'Reloaded at' },
   { name: 'Reload arrow', selector: 'button[aria-label="Reload options"]', reaction: 'menu', menu: 'Reload options' },
-  { name: 'Modules', selector: '.modules-split .split-main', reaction: 'host-call' },
+  { name: 'Modules', selector: '.modules-split .split-main', reaction: 'status', status: 'Reload: booted' },
   {
     name: 'Modules arrow',
     selector: 'button[aria-label="Modules options"]',
@@ -60,8 +62,7 @@ describe('title bar clicks', () => {
       const read = `(() => { const el = document.querySelector(${q(control.selector)}); return el.getAttribute('aria-pressed') + '|' + el.getAttribute('aria-label'); })()`;
       const state = () => p.eval<string>(read);
       const before = await state();
-      const calls = (await p.calls()).length;
-      await p.click(control.selector);
+      await p.pointerClick(control.selector);
       if (control.reaction === 'menu') {
         const menu = `document.querySelector('.menu-popover[aria-label=${JSON.stringify(control.menu)}]')`;
         await p.until(`${menu}?.matches(':popover-open')`);
@@ -69,11 +70,10 @@ describe('title bar clicks', () => {
         await p.until(`!${menu}.matches(':popover-open')`);
       } else if (control.reaction === 'pressed' || control.reaction === 'label') {
         await p.until(`${read} !== ${JSON.stringify(before)}`);
-        await p.click(control.selector);
+        await p.pointerClick(control.selector);
         await p.until(`${read} === ${JSON.stringify(before)}`);
       } else {
-        await p.until(`window.__hostCalls.length > ${calls}`);
-        expect((await p.calls()).length).toBeGreaterThan(calls);
+        await p.until(`document.body.innerText.includes(${JSON.stringify(control.status)})`);
       }
       expect(await state()).toBe(before);
     });

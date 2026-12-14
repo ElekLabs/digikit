@@ -18,7 +18,7 @@ exists. Estimate: 2 to 2.5 agent days in four steps.
 | dk:dev job | Python today (pk_devreload.py) | TypeScript today |
 | --- | --- | --- |
 | Reload a changed module | the emulator byte swap `dev.reload` (687): UI-layer modules only, written into emulator memory over a saved ready state; machine and fx modules boot | the runtime's own reload, `CMD_RELOAD` (`runtime/core/src/rs/src/package/live_cmds.rs`), through dk-session `reloadModules`, used by `wb transfer install --reload` / `transfer reload` (`tools/devtools/wb_transfer.mjs:94`) on a device or `--emu`: a real unload and load of the whole module, no boot |
-| Byte swap for non-module code | `dev.reload` | the same daemon method, called by the workbench: `workbench-core/src/runtime/reload.ts`, `apps/desktop/ui/src/native-runtime.ts:325` (`build: true`) |
+| Byte swap for non-module code | `dev.reload` | the same daemon method, called by the workbench: `workbench-core/src/runtime/reload.ts`, `apps/desktop/ui/src/native/native-runtime.ts:325` (`build: true`) |
 | Build changed objects | `patchkit.build_module` Python API (140) | `dev.reload {build: true}` builds stale objects in the controller; `patchkitBinary()` (`test-support/src/rig/patchkit-exec.ts:11`) |
 | Start a daemon | `H.Session`, `start` (590) | `spawnDaemon` (`control-client/src/daemon.ts:53`), `test-support/src/emulator/start-emulator.ts:51` |
 | Run dir and lock | `run_dir_of` (229), `session_lock` flock (635) | `claimDir` (`test-support/src/emulator/run-claim.ts:264`), `.dirty`, failed-dir rename |

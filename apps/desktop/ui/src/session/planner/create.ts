@@ -1,6 +1,6 @@
 // A new workspace replacing the open one: New (after the dialog) and New from firmware (the command line, Choose File, Change Firmware on a
 // running card). The new workspace is built first, as a staged step: when that fails the old one stays open and nothing of it was deleted.
-import { type LeaveAction } from '../../workspace-decisions';
+import { type LeaveAction } from '../../workspace/workspace-decisions';
 import { ask, cancelled, makePlan, wait, type CreateSpec, type Outcome, type Step } from '../plan';
 import type { SessionFacts } from '../session-state';
 import { fileName, startSteps } from './boot';
