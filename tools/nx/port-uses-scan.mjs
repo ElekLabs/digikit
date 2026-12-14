@@ -32,7 +32,11 @@ const storeObjects = (git, root, ref) => {
   const tracking = `refs/remotes/${remote}/objects`;
   if (!fetched && git('rev-parse', '--verify', '-q', tracking).status !== 0) {
     fetched = true;
-    git('fetch', '--quiet', remote, `+objects:${tracking}`);
+    const done = git('fetch', '--quiet', remote, `+objects:${tracking}`);
+    if (done.status !== 0)
+      throw new Error(
+        `the objects store is not readable (git fetch ${remote} objects failed: ${done.stderr.trim()}); the use index would miss every object user`,
+      );
   }
   const sidecars =
     ref === undefined
@@ -92,6 +96,10 @@ export const usesSource = (root, ref) => {
   const { tracking, objects } = storeObjects(git, root, ref);
   if (objects.length) {
     const byStore = new Map(objects.map((o) => [o.spec, o.repoPath]));
+    // an object missing from the store has no text to read: that is an error, never "no users"
+    const present = new Set(git('ls-tree', '-r', '--name-only', tracking, '--', ...byStore.keys()).stdout.split('\n'));
+    const missing = [...byStore].filter(([spec]) => !present.has(spec)).map(([, repoPath]) => repoPath);
+    if (missing.length) throw new Error(`objects missing from the store (${tracking}): ${missing.join(', ')}`);
     const grep = git('grep', '-a', '-o', '-n', '-E', TOKEN_PATTERN, tracking, '--', ...byStore.keys());
     if (grep.status !== 0 && grep.status !== 1)
       throw new Error(`git grep (objects store) failed: ${grep.stderr.trim()}`);
