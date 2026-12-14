@@ -201,7 +201,7 @@ def test_frame_diff_counts_pixels_and_gives_the_box():
 def test_a_mismatch_is_explained_against_the_remembered_frame(tmp_path, monkeypatch):
     from tools.control.digi_client import oled_png
 
-    monkeypatch.setattr(h, "SMOKE_FRAMES", tmp_path / "cache")
+    monkeypatch.setattr(emu_session, "SMOKE_FRAMES", tmp_path / "cache")
     want, got = _frame((3, 4), (50, 20)), _frame((3, 4), (50, 21), (51, 22))
     wd, gd = (hashlib.sha256(x).hexdigest() for x in (want, got))
     out = tmp_path / "run"
