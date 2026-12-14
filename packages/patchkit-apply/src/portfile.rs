@@ -25,6 +25,7 @@ use crate::dkm::{Dkm, EmitParts, ROLE_PORT, emit, max_file};
 use crate::error::*;
 use crate::fwgen::{HookDecl, service_decls, service_decls_with};
 use crate::fwnames::{FwRef, eval_exit_with, parse_import};
+pub use crate::fwnames::{PORT_SERVICE, PORT_VERSION};
 use crate::port::{Hook, Port, Registry};
 use crate::prim;
 use crate::relocator::Relocator;
@@ -36,11 +37,6 @@ use dkheader::{
 };
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
-
-/// The service a port file provides.
-pub const PORT_SERVICE: &str = "port";
-/// The version of the service `port` (major << 16 | minor << 8 | patch).
-pub const PORT_VERSION: u32 = 0x000100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SiteKind {

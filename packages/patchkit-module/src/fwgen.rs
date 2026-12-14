@@ -3,6 +3,7 @@
 //! (`cpu = "cf"`) entries make output; `gen --check` keeps the files current.
 
 use crate::error::*;
+pub use crate::fwnames::MAX_EXITS;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -18,9 +19,6 @@ pub const RUST_OUT: &str = "ports/bindings/rs/src/lib.rs";
 /// read a returned pointer from d0, and operator new, `cf.view.fn.brain.instance` and `cf.view.fn.brain.view_manager` set d0 (DT2 1.17; operator new on
 /// DN2 1.12 too).
 pub const POINTER_RETURNS_ALLOWED: bool = true;
-
-/// Most `exits` of one hook: the import `dk_exit_<hash>_<n>` has `n` of at most two digits.
-pub const MAX_EXITS: usize = 99;
 
 // Generated output keeps its original source labels across the layout move.
 const LEGACY_SOURCE_LABEL: &str = "devices/fw";
@@ -1215,7 +1213,7 @@ fn known_reg(cf: bool, r: &str) -> bool {
 }
 
 /// The register names of a list, with ranges such as `d0-d3` expanded.
-pub(crate) fn expand_regs(name: &str, cf: bool, list: &[String]) -> Result<Vec<String>> {
+pub fn expand_regs(name: &str, cf: bool, list: &[String]) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for item in list {
         let names: Vec<String> = match item.split_once('-') {

@@ -328,8 +328,8 @@ fn table_with_needs(
             .any(|i| crate::fwnames::parse_import(i).is_some())
     {
         needs.push(dkheader::Need {
-            service: dkheader::name_hash(crate::portfile::PORT_SERVICE),
-            min_version: crate::portfile::PORT_VERSION,
+            service: dkheader::name_hash(crate::fwnames::PORT_SERVICE),
+            min_version: crate::fwnames::PORT_VERSION,
             hard: true,
         });
         needs.sort_by_key(|n| n.service);
@@ -1172,7 +1172,7 @@ fn pack_inner(
 }
 
 /// What [`emit`] lays out as a file.
-pub(crate) struct EmitParts<'a> {
+pub struct EmitParts<'a> {
     pub name: &'a str,
     pub version: u32,
     /// [`ROLE_MODULE`] or [`ROLE_SERVICE`], the word at [`H_ROLE`].
@@ -1199,7 +1199,7 @@ pub(crate) struct EmitParts<'a> {
 }
 
 /// The file layout: header, imports, relocations, header table, DSP section, image, the payload bodies (each aligned to 4), with the file hash. 0x3c..0x40 stay zero.
-pub(crate) fn emit(p: &EmitParts) -> Result<Vec<u8>> {
+pub fn emit(p: &EmitParts) -> Result<Vec<u8>> {
     let [init, fini, tick, menu] = p.entries;
     let (imports, relocs, reg, dsp, image) = (p.imports, p.relocs, p.table, p.dsp, p.image);
     let import_off = HEADER;

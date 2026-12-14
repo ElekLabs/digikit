@@ -24,6 +24,7 @@
 
 use crate::error::*;
 use crate::module::Library;
+pub use crate::module::check_needed_when;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -3271,40 +3272,6 @@ pub fn check_module_tables(lib: &Library, facts: &Facts, id: &str, needs: &[Stri
     Ok(())
 }
 
-/// The `needed_when` rule of the modules of `lib` for one device and one resolved module set (`ids`): on a device where a module's switch is true, a set that holds
-/// the module's `with` module must hold the module; a set that holds the module where the switch is not true is refused. A module that is not in `lib` is not checked.
-pub fn check_needed_when(
-    lib: &Library,
-    dev: &str,
-    switches: &BTreeMap<String, bool>,
-    ids: &[String],
-    what: &str,
-) -> Result<()> {
-    for m in &lib.modules {
-        let id = m.id();
-        for nw in &m.manifest.module.needed_when {
-            let on = switches.get(&nw.switch).copied().unwrap_or(false);
-            let has = ids.iter().any(|i| i == id);
-            let with = ids.iter().any(|i| i == &nw.with);
-            if on && with && !has {
-                return Err(err!(
-                    "{dev}: {what} includes {} but not {id}: the device file turns [{}] on, so every set with {} needs {id}",
-                    nw.with,
-                    nw.switch,
-                    nw.with
-                ));
-            }
-            if !on && has {
-                return Err(err!(
-                    "{dev}: {what} includes {id}, but the device file does not turn [{}] on",
-                    nw.switch
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
 fn check_needs(dev: &str, set: &str, id: &str, needs: &[String], e: &DeviceTables) -> Result<()> {
     for need in needs {
         if !e.tables.contains(need) {
@@ -3859,4 +3826,20 @@ mod click_tests {
         assert_eq!(first_encoder("digitone-ii.toml"), 41);
         assert_eq!(first_encoder("syntakt.toml"), 40);
     }
+}
+
+/// The outputs of `patchkit gen` for the SDK: those of `sdkgen::generate` and the key table of the device files.
+pub fn sdk_files(root: &std::path::Path) -> Result<Vec<(String, String)>> {
+    #[allow(unused_mut)]
+    let mut files = crate::sdkgen::generate(root)?;
+    // the device files are read from disk: not in the browser build
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let facts = crate::devgen::Facts::from_dir(&root.join("devices"))?;
+        files.push((
+            crate::sdkgen::C_KEYS_OUT.to_string(),
+            crate::devgen::keys_h(&facts)?,
+        ));
+    }
+    Ok(files)
 }

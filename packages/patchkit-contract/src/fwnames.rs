@@ -6,6 +6,14 @@ use crate::error::*;
 use dkheader::name_hash;
 use std::collections::BTreeMap;
 
+/// The service a port file provides.
+pub const PORT_SERVICE: &str = "port";
+/// The version of the service `port` (major << 16 | minor << 8 | patch).
+pub const PORT_VERSION: u32 = 0x000100;
+
+/// Most `exits` of one hook: the import `dk_exit_<hash>_<n>` has `n` of at most two digits.
+pub const MAX_EXITS: usize = 99;
+
 /// The name of the undefined symbol with which the asm of a raw hook refers to the tail of `hook` (an exit `tail = true` in `ports/fw/`):
 /// `dk_tail_` and the `name_hash` of the hook name in 8 hex digits (an import name has at most 31 characters). `patchkit pack` keeps it as an import
 /// and the runtime resolves it from the port file, so a `.dks` holds no firmware bytes.
@@ -107,7 +115,7 @@ pub fn import_for_target(target: &str) -> Option<String> {
     let (hook, last) = rest.rsplit_once('.')?;
     if let Ok(n) = last.parse::<u32>() {
         let hook = hook.strip_suffix(".exit")?;
-        return (n >= 1 && n <= crate::fwgen::MAX_EXITS as u32).then(|| exit_import(hook, n));
+        return (n >= 1 && n <= MAX_EXITS as u32).then(|| exit_import(hook, n));
     }
     match last {
         "tail" => Some(tail_import(hook)),
@@ -135,7 +143,7 @@ impl crate::expr::Env for ExitEnv<'_> {
 }
 
 /// The value of the exit expression `text` with `addr` giving the address of each anchor it names (`patchkit port build` takes them from the committed port).
-pub(crate) fn eval_exit_with(text: &str, addr: &dyn Fn(&str) -> Result<u64>) -> Result<u32> {
+pub fn eval_exit_with(text: &str, addr: &dyn Fn(&str) -> Result<u64>) -> Result<u32> {
     let expr = crate::expr::parse(text)?;
     let mut names = vec![];
     expr.names(&mut names);

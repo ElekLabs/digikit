@@ -14,9 +14,13 @@ fn f32_of(bits: u32) -> f64 {
     f32::from_bits(bits) as f64
 }
 
+/// One kind (service hash, local kind) with its record bodies.
+#[cfg(not(target_arch = "wasm32"))]
+type KindBodies<'a> = ((u32, u32), Vec<&'a [u8]>);
+
 /// The records of the block BYTES grouped by kind, each kind's bodies in file order. The block's layout is the register table's (header of 16 bytes, then for each record the service hash, the local kind and the length as two 16-bit halves, and the body).
-#[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
-fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<((u32, u32), Vec<&[u8]>)>> {
+#[cfg(not(target_arch = "wasm32"))]
+fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<KindBodies<'_>>> {
     let word = |at: usize| -> Result<u32> {
         bytes
             .get(at..at + 4)
@@ -26,7 +30,7 @@ fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<((u32, u32), Vec<&[u8]>)>> {
     if word(0)? != crate::register::MAGIC || word(4)? != crate::register::VERSION {
         return Err(Error("record block: magic or version".into()));
     }
-    let mut groups: Vec<((u32, u32), Vec<&[u8]>)> = vec![];
+    let mut groups: Vec<KindBodies<'_>> = vec![];
     let mut at = crate::register::HEADER;
     for _ in 0..word(12)? {
         let (service, kind_len) = (word(at)?, word(at + 4)?);
@@ -44,8 +48,8 @@ fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<((u32, u32), Vec<&[u8]>)>> {
     Ok(groups)
 }
 
-/// The problems the owning services find in the block BYTES, one sentence each (empty when the block is good). Needs the feature `record-rules` (not for wasm32).
-#[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
+/// The problems the owning services find in the block BYTES, one sentence each (empty when the block is good). Built for every target except wasm32.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn block_problems(bytes: &[u8]) -> Result<Vec<String>> {
     let mut out = vec![];
     for ((service, kind), bodies) in bodies_by_kind(bytes)? {
@@ -60,20 +64,20 @@ pub fn block_problems(bytes: &[u8]) -> Result<Vec<String>> {
     Ok(out)
 }
 
-#[cfg(not(all(feature = "record-rules", not(target_arch = "wasm32"))))]
+#[cfg(target_arch = "wasm32")]
 pub fn block_problems(_bytes: &[u8]) -> Result<Vec<String>> {
     Err(Error(
-        "records --check is not available: patchkit is not built with record rules (feature record-rules; not for wasm32)".into(),
+        "records --check is not available: record rules are not built for wasm32".into(),
     ))
 }
 
 /// `problems` of `records --json`: the list, or `null` where the check is not available (no record rules built in), so that the decoded rows stay available there.
-#[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
+#[cfg(not(target_arch = "wasm32"))]
 fn problems_json(bytes: &[u8]) -> Result<Value> {
     Ok(json!(block_problems(bytes)?))
 }
 
-#[cfg(not(all(feature = "record-rules", not(target_arch = "wasm32"))))]
+#[cfg(target_arch = "wasm32")]
 fn problems_json(_bytes: &[u8]) -> Result<Value> {
     Ok(Value::Null)
 }

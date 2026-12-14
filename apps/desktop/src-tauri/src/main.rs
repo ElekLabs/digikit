@@ -189,7 +189,7 @@ fn device_of_file(path: &std::path::Path) -> Option<String> {
     }
     match bytes.get(..5)? {
         [0xf0, 0x00, 0x20, 0x3c, id] => {
-            patchkit::devdata::by_syx_id(*id).map(|d| d.short.to_string())
+            patchkit_firmware::devdata::by_syx_id(*id).map(|d| d.short.to_string())
         }
         _ => None,
     }

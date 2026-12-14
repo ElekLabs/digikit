@@ -42,6 +42,15 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use toolchain::Env;
 
+/// The module library's committed roots, in the same order as tools/patchkit/modroots.py.
+pub const REPO_MODULE_ROOTS: &[&str] = &[
+    "modules",
+    "runtime",
+    "services",
+    "tests/fixtures/modules",
+    "tests/fixtures/services",
+];
+
 #[derive(Clone, Debug, Default)]
 pub struct BuildOptions {
     /// The repository root: tools, caches and the shared include directories.
@@ -772,10 +781,7 @@ pub fn module_dirs(root: &Path, ids: &[String]) -> Result<Vec<(String, PathBuf)>
 
 /// The committed module roots and the extra roots of PATCHKIT_MODULES.
 pub fn module_roots(root: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = crate::module::REPO_MODULE_ROOTS
-        .iter()
-        .map(|r| root.join(r))
-        .collect();
+    let mut v: Vec<PathBuf> = REPO_MODULE_ROOTS.iter().map(|r| root.join(r)).collect();
     if let Some(p) = std::env::var_os("PATCHKIT_MODULES") {
         v.extend(std::env::split_paths(&p).filter(|p| !p.as_os_str().is_empty()));
     }

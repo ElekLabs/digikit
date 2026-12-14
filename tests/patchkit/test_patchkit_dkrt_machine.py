@@ -1,4 +1,4 @@
-"""Run-time machines with DSP code: the dyndsp DSP section and its reference loader have Rust tests (packages/patchkit/src/dkmdsp.rs); the
+"""Run-time machines with DSP code: the dyndsp DSP section and its reference loader have Rust tests (packages/patchkit-module/src/dkmdsp.rs); the
 boot-time proofs are the equivalence scenarios (services/machines/tests/voice/machine-pcm.device.test.ts). Here: the write-watch environment."""
 
 import json

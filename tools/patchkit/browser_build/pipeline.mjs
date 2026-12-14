@@ -1,6 +1,6 @@
 // The browser module build (finding 75): `.dkmod` contents -> `.dkm`, with gcc cc1, as, ld, nm and objcopy as WebAssembly
 // (wasm32-wasip1, tools/patchkit/gcc_wasm_build.sh) and patchkit.wasm for the steps patchkit does itself. It runs in a web worker
-// and under node (same code). The steps and flags are those of `patchkit build` (packages/patchkit/src/build/cf.rs).
+// and under node (same code). The steps and flags are those of `patchkit build` (packages/patchkit-build/src/build/cf.rs).
 import { WASI, File, Directory, PreopenDirectory, OpenFile, ConsoleStdout } from './shim/index.js';
 
 const enc = new TextEncoder();
@@ -197,7 +197,7 @@ export class Pipeline {
   }
 }
 
-// ---- patchkit.wasm (packages/patchkit/src/wasm.rs) ------------------------------------------------------------------------------
+// ---- patchkit.wasm (packages/patchkit-wasm/src/wasm.rs) ------------------------------------------------------------------------------
 
 export class Patchkit {
   constructor(instance) {

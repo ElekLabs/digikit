@@ -15,6 +15,11 @@ use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 use serde::Deserialize;
 
+/// `<ID>` of a constant name: the id upper-cased, `-` as `_`.
+pub fn const_suffix(id: &str) -> String {
+    id.to_ascii_uppercase().replace('-', "_")
+}
+
 /// The default keys of an action: the key to hold and the key, or `group:<name>` of the device's keys file, to press.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -277,7 +282,7 @@ impl<'a> ShortcutDecls<'a> {
                 .collect();
             t += &format!(
                 "static const dk_shortcut_def DK_SHORTCUT_{} = {{0x{:08x}u, \"{}\", {{{}}}}};\n",
-                crate::modgen::const_suffix(&r.action),
+                const_suffix(&r.action),
                 r.action_hash(),
                 r.label,
                 entries.join(", ")

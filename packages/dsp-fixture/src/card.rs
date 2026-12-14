@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use digi_control::cards;
-use patchkit::fixture_card::stage_fixture_folder;
+use patchkit_apply::fixture_card::stage_fixture_folder;
 
 use crate::slot::cancelled;
 use crate::spec::{FixtureKind, FixturePhase, Spec};
