@@ -1,7 +1,6 @@
 // Publishes a training into the store (`<git common dir>/pgo-profiles/<device>/<triple>/`, layout in profile-store.mjs): merges the raw profiles of the
 // runs, stores the merged profile under its content name, writes the by-key record, evicts old keys and points `current.profdata` at the newest profile.
 import { basename, join } from 'node:path';
-import { isOnMain } from './profile-store.mjs';
 
 const KEEP = 4; // by-key records kept per device (tools/devtools/store.py KEEP)
 const FRESH_SECONDS = 3600; // a record or profile used less than this long ago is never evicted (store.py FRESH_SECONDS)
@@ -9,14 +8,15 @@ const FRESH_SECONDS = 3600; // a record or profile used less than this long ago 
 /**
  * The by-key records to remove: keeps the KEEP most recently used, the pinned keys, every record younger than FRESH_SECONDS, the newest record
  * trained from main (the stale fallback of every other lane) and the record whose profile the shared link resolves to.
- * @param {{ name: string, used: number, trainedAt: number, onMain: boolean, profile: string | undefined }[]} records by-key files, `used`: modification time in seconds
+ * @param {{ name: string, used: number, trainedAt: number, onMain: boolean, profile: string | undefined, exists: boolean }[]} records by-key files, `used`: modification
+ *   time in seconds, `exists`: whether the profile file is there (a main record without its profile shields nothing)
  * @param {Set<string>} pinned keys that stay (the one just trained)
  * @param {string | undefined} linked the profile file name `current.profdata` resolves to
  * @returns {string[]} the file names to remove
  */
 export const staleRecords = (records, pinned, now, linked) => {
   const newestMain = records
-    .filter((r) => r.onMain)
+    .filter((r) => r.onMain && r.exists)
     .sort((a, b) => b.trainedAt - a.trainedAt || b.used - a.used || (a.name < b.name ? 1 : -1))[0];
   return [...records]
     .sort((a, b) => b.used - a.used || (a.name < b.name ? 1 : -1))
@@ -107,8 +107,9 @@ export class ProfilePublisher {
       return {
         ...entry,
         trainedAt: typeof record?.trained_at === 'number' ? record.trained_at : 0,
-        onMain: Boolean(record) && isOnMain(record, () => false),
+        onMain: Boolean(record?.profdata) && this.#store.isOnMain(record),
         profile: this.#profileName(record),
+        exists: Boolean(record?.profdata) && this.#files.isFile(this.#store.profilePath(device, record)),
       };
     });
     const linked = this.#linkedProfile(dir);
@@ -116,6 +117,9 @@ export class ProfilePublisher {
     for (const name of gone) this.#files.remove(join(dir, 'by-key', name));
     const kept = new Set(records.filter((r) => !gone.includes(r.name)).map((r) => r.profile));
     if (linked) kept.add(linked);
+    // the record the store would return now, whichever file it came from (a legacy manifest.json included)
+    const newest = this.#store.findNewest(device);
+    if (newest) kept.add(this.#profileName(newest));
     for (const name of unusedProfiles(
       stamped('profiles', () => true),
       kept,

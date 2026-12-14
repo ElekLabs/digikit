@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { staleExperiments } from '../pgo/experiment-output.mjs';
-import { staleRecords, unusedProfiles } from '../pgo/profile-publisher.mjs';
+import { ProfilePublisher, staleRecords, unusedProfiles } from '../pgo/profile-publisher.mjs';
+import { ProfileStore } from '../pgo/profile-store.mjs';
 import { Trainer } from '../pgo/trainer.mjs';
 import { TrainingOrigin } from '../pgo/training-origin.mjs';
 import { isCurrentTraining } from '../pgo/training-inputs.mjs';
@@ -64,6 +65,7 @@ describe('store eviction', () => {
     trainedAt: used,
     onMain: false,
     profile: `p${n}`,
+    exists: true,
     ...more,
   });
 
@@ -77,6 +79,11 @@ describe('store eviction', () => {
     const records = [rec(1, 100, { onMain: true }), rec(2, 200), rec(3, 300), rec(4, 400), rec(5, 500), rec(6, 600)];
     expect(staleRecords(records, new Set(['k6']), 100_000, 'p2').sort()).toEqual([]); // k1 is main, k2 is linked, k3..k6 are the newest four
     expect(staleRecords(records, new Set(), 100_000, undefined)).toEqual(['k2.json']);
+  });
+
+  it('does not let a main record without its profile file shield itself', () => {
+    const records = [rec(1, 100, { onMain: true, exists: false }), rec(2, 200), rec(3, 300), rec(4, 400), rec(5, 500)];
+    expect(staleRecords(records, new Set(), 100_000, undefined)).toEqual(['k1.json']);
   });
 
   it('removes the profiles no kept record names, but not fresh or temporary ones', () => {
@@ -158,12 +165,69 @@ describe('experiment output', () => {
   });
 });
 
+describe('ProfilePublisher.record', () => {
+  const D = '/s/dn2/T';
+  // an in-memory store directory: path -> { json?, mtime } (seconds)
+  const publisherOver = (entries, ancestry) => {
+    const removed = [];
+    const files = {
+      readJson: (p) => entries[p]?.json,
+      list: (dir) =>
+        Object.keys(entries)
+          .filter((p) => p.startsWith(`${dir}/`))
+          .map((p) => p.slice(dir.length + 1)),
+      isFile: (p) => p in entries,
+      exists: (p) => p in entries,
+      stamp: (p) => ({ mtimeMs: (entries[p]?.mtime ?? 0) * 1000 }),
+      realpath: (p) => {
+        if (p.endsWith('current.profdata')) throw new Error('no link');
+        return p;
+      },
+      writeAtomic: (p, text) => {
+        entries[p] = { json: JSON.parse(text), mtime: 1e6 };
+      },
+      remove: (p) => {
+        removed.push(p);
+        delete entries[p];
+      },
+      linkAtomic: () => {},
+    };
+    const store = new ProfileStore({ root: () => '/s', triple: 'T', files, ancestry });
+    return { removed, publisher: new ProfilePublisher({ store, files, toolchain: {}, exec: () => ({}), now: () => 1e6 }) };
+  };
+  const rec = (name, more) => ({ profdata: { path: `${D}/profiles/${name}.profdata` }, name, ...more });
+
+  it('keeps the profile of the legacy manifest the store still returns, and of a record judged on main by ancestry', () => {
+    const entries = {
+      [`${D}/manifest.json`]: { json: rec('m', { trained_at: 900 }), mtime: 1 },
+      [`${D}/profiles/m.profdata`]: { mtime: 0 },
+      [`${D}/profiles/old.profdata`]: { mtime: 0 },
+      [`${D}/profiles/legacy.profdata`]: { mtime: 0 },
+    };
+    for (let n = 0; n < 5; n += 1) {
+      entries[`${D}/by-key/b${n}.json`] = { json: rec(`b${n}`, { trained_at: n, on_main: false }), mtime: n };
+      entries[`${D}/profiles/b${n}.profdata`] = { mtime: 0 };
+    }
+    entries[`${D}/by-key/l.json`] = { json: rec('legacy', { trained_at: 1, trained_commit: 'c1' }), mtime: 0 };
+    const asked = [];
+    const { publisher, removed } = publisherOver(entries, (c) => {
+      asked.push(c);
+      return true;
+    });
+    publisher.record('dn2', { key: 'k', profdata: { path: `${D}/profiles/b4.profdata` }, trained_at: 5, on_main: false });
+    expect(asked).toEqual(['c1']);
+    expect(removed).toContain(`${D}/profiles/old.profdata`);
+    expect(removed).not.toContain(`${D}/profiles/m.profdata`);
+    expect(removed).not.toContain(`${D}/profiles/legacy.profdata`);
+  });
+});
+
 describe('TrainingOrigin', () => {
   const origin = ({ ancestor, dirty }) =>
     new TrainingOrigin({
+      ancestry: () => ancestor,
       git: ([command]) => {
         if (command === 'rev-parse') return { status: 0, stdout: 'abc\n' };
-        if (command === 'merge-base') return { status: ancestor ? 0 : 1, stdout: '' };
         return { status: 0, stdout: dirty ? ' M tools/x.rs\n' : '' };
       },
     });

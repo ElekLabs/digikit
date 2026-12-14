@@ -311,10 +311,10 @@ def daemon_binary(device: str, syx: Path, pgo: bool | None = None) -> Path:
         pgo = os.environ.get("DIGI_PK_PGO") != "0"
     if pgo and (device, True) not in _BINARIES:
         try:
-            if _pgo_binary_path(device).is_file():
+            path = _pgo_binary_path(device)
+            if path is not None and path.is_file():
                 # cargo is a no-op when the sources have not changed since the build
-                path = wb_pgo.build_daemon(device)
-                _BINARIES[(device, True)] = path
+                _BINARIES[(device, True)] = wb_pgo.build_daemon(device)
         except (SystemExit, Exception) as e:  # noqa: BLE001  a PGO problem must not stop a proof
             print(
                 f"note: no PGO daemon for {device} ({e}); using the plain build",
@@ -369,10 +369,10 @@ def daemon_identity(device: str) -> str:
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:8]
 
 
-_PGO_PATHS: dict[str, Path] = {}
+_PGO_PATHS: dict[str, Path | None] = {}
 
 
-def _pgo_binary_path(device: str) -> Path:
+def _pgo_binary_path(device: str) -> Path | None:
     if device not in _PGO_PATHS:
         _PGO_PATHS[device] = wb_pgo.daemon_path(device)
     return _PGO_PATHS[device]

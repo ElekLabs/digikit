@@ -56,7 +56,7 @@ export class PgoWorkspace {
       root: () => this.#storeRoot(run),
       triple,
       files,
-      ancestry: (commit) => run(['git', 'merge-base', '--is-ancestor', commit, 'origin/main']).status === 0,
+      ancestry: (commit) => this.ancestry(commit),
     });
     const graphs = new CrateGraph({
       root,
@@ -123,6 +123,11 @@ export class PgoWorkspace {
       defaultCore: DEFAULT_GENERATED,
       cells: acceptanceCells(root),
     });
+  }
+
+  /** @returns {boolean} whether `commit` is origin/main or an ancestor of it: the one git query behind every on-main decision */
+  ancestry(commit) {
+    return this.#run(['git', 'merge-base', '--is-ancestor', commit, 'origin/main']).status === 0;
   }
 
   get root() {

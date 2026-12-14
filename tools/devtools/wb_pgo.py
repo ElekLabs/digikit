@@ -113,22 +113,27 @@ def link_current(device: str) -> None:
 
 
 def build_daemon(device: str) -> Path:
-    """The profile-guided `digi-emud` of the patchkit proofs, built when stale (tools/devtools/pgo/daemon-build.mjs). SystemExit names the fix."""
-    done = _run(["build", "--target", "daemon", "--device", device])
+    """The profile-guided `digi-emud` of the patchkit proofs, built when stale (tools/devtools/pgo/daemon-build.mjs). SystemExit names the fix.
+    The build's progress goes to this process's stderr as it happens; only the printed path is captured."""
+    done = subprocess.run(
+        ["node", str(CLI), "build", "--target", "daemon", "--device", device],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
     if done.returncode != 0:
-        raise SystemExit(
-            (done.stderr or done.stdout).strip().removeprefix("wb pgo: ")
-            or "wb pgo build failed"
-        )
+        raise SystemExit(f"wb pgo build --target daemon --device {device} failed")
     return Path(done.stdout.strip().splitlines()[-1])
 
 
-def daemon_path(device: str) -> Path:
-    """Where `build_daemon` leaves the binary of DEVICE; it may not exist yet."""
+def daemon_path(device: str) -> Path | None:
+    """Where `build_daemon` leaves the binary of DEVICE (it may not exist yet); None for a device with no PGO target."""
     done = _run(["build", "--target", "daemon", "--device", device, "--path"])
     if done.returncode != 0:
         raise SystemExit(
             (done.stderr or done.stdout).strip().removeprefix("wb pgo: ")
             or "wb pgo build failed"
         )
-    return Path(done.stdout.strip().splitlines()[-1])
+    lines = done.stdout.strip().splitlines()
+    return Path(lines[-1]) if lines else None

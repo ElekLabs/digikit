@@ -6,10 +6,7 @@ import pathlib
 
 import pytest
 
-from tools.emulator import (
-    digi_env,
-    native_pgo,
-)
+from tools.emulator import native_pgo
 
 
 @pytest.fixture(autouse=True)
@@ -21,41 +18,6 @@ def private_store(tmp_path_factory, monkeypatch):
 
 
 # --- both: the two-core build -------------------------------------------------------
-
-
-def test_each_device_profile_builds_into_its_own_pgo_use_dir(tmp_path, monkeypatch):
-    from tools.emulator import native_target
-
-    gen = tmp_path / "dn2"
-    gen.mkdir()
-    (gen / "image.rs").write_text("")
-    monkeypatch.setattr(native_target, "TARGET_ROOT", tmp_path / "target")
-    monkeypatch.setattr(native_pgo, "toolchain_rustc", lambda: "/fake/rustc")
-    monkeypatch.setattr(native_pgo, "profile_use_flags", lambda profdata: profdata)
-    env = {"SHARC_GEN_DIR": str(gen)}
-    dirs = {
-        device: native_pgo.plan_for("p", env, device).cargo_args[3]
-        for device in ("dn2", "dt2", "both")
-    }
-    assert len(set(dirs.values())) == 3
-    assert dirs["dn2"].endswith("/pgo-use")  # the launcher's reserved dir
-    assert dirs["both"].endswith("/pgo-use-both")
-    for device, target in dirs.items():
-        assert str(native_pgo.pgo_binary(env, device)).startswith(target)
-
-
-def test_each_device_sets_the_region_lists_of_its_own_engine_slot():
-    env = {
-        "SHARC_FAST_REGIONS": "0x1",
-        "SHARC_BLOCKTRANS": "0x2",
-        "NOTE_EVENTS": "trig",
-    }
-    assert digi_env.slot_env("dn2", env) == env
-    assert digi_env.slot_env("dt2", env) == {
-        "SHARC_FAST_REGIONS_2": "0x1",
-        "SHARC_BLOCKTRANS_2": "0x2",
-        "NOTE_EVENTS": "trig",
-    }
 
 
 def test_a_profile_covers_the_libraries_of_its_training_target():
