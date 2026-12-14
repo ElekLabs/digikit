@@ -25,7 +25,7 @@ vi.mock('@digi/workbench-core/ui/components/ModuleFilePreview.tsx', () => ({
 const settle = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
 };
-const refusal: ServiceRefusal = { module: 'digikit/mantra', service: 'fx', kind: 'no-port', fw: '1.17' };
+const refusal: ServiceRefusal = { module: 'acme/refused', service: 'fx', kind: 'no-port', fw: '1.17' };
 
 let dispose: (() => void) | undefined;
 afterEach(() => {

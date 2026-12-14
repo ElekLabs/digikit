@@ -8,14 +8,14 @@ import { createFakeTransferApp } from '../src/transfer/fake-app';
 import { runTransfer } from '../src/transfer/run-transfer';
 import { NothingInstalledError, serviceRefusalRecovery, serviceRefusalText } from '../src/transfer/transfer-core';
 
-const refusal: ServiceRefusal = { module: 'digikit/mantra', service: 'fx', kind: 'no-port', fw: '1.17' };
+const refusal: ServiceRefusal = { module: 'acme/refused', service: 'fx', kind: 'no-port', fw: '1.17' };
 
 async function refusedInstall() {
   const app = createFakeTransferApp();
   app.target.startOn({ kind: 'emulator' });
   await runTransfer(app, 'Installing', async () => {
     logTransferEvent(app, { event: 'refuse', refusal });
-    throw new NothingInstalledError(['digikit/mantra']);
+    throw new NothingInstalledError(['acme/refused']);
   });
   return app;
 }
@@ -39,9 +39,9 @@ test('a failed install ends in one error that names the modules and refers to th
   const entries = app.state.banner.entries();
   expect(entries.map((e) => e.level)).toEqual(['warn', 'error']);
   expect(entries[1]!.text).toBe(
-    'Installing: failed: nothing installed: digikit/mantra (the reasons are in the warnings above)',
+    'Installing: failed: nothing installed: acme/refused (the reasons are in the warnings above)',
   );
-  expect(transferData(entries[1]!)).toEqual({ kind: 'install-failed', modules: ['digikit/mantra'] });
+  expect(transferData(entries[1]!)).toEqual({ kind: 'install-failed', modules: ['acme/refused'] });
   expect(new Set(entries.map((e) => e.op)).size).toBe(1);
   expect(recoveryOf(entries)?.action).toBe('emulator');
   // the page keeps no second wording of the failure
