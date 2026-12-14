@@ -45,6 +45,5 @@ cardRigs('events', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], hold: t
       cold.indexOf('firmware.loaded'),
     );
     expect(await pushed('snapshot'), 'a restore pushes the same').toEqual(['session.changed', 'firmware.loaded']);
-
   }, 900_000);
 });
