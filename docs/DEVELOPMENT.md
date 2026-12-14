@@ -32,10 +32,22 @@ You need [mise](https://mise.jdx.dev/) (it installs the pinned Rust and pnpm) an
 
 ```sh
 mise install
-mise run setup      # uv sync, pnpm install
+mise run setup      # uv sync, pnpm install, lefthook install
 ```
 
 `mise tasks` lists every task.
+
+### Git hooks
+
+[lefthook](https://lefthook.dev) (pinned in `mise.toml`) owns the hooks, configured in `lefthook.yml`; `mise run setup` installs them
+into the shared git dir, so every worktree and lane runs them (by hand: `lefthook install`). `LEFTHOOK=0 git ...` skips them once. The hooks are shared by all worktrees: on a branch without `lefthook.yml` (before it has merged `main`) lefthook finds no config and runs nothing, so merge `main` into a lane before running `lefthook install`.
+
+- `commit-msg`: commitlint ([commits](COMMITS.md)).
+- `pre-commit`: format checks (prettier, `ruff format`, rustfmt) of the staged content of each file (`tools/nx/staged-check.mjs`) and the ast-grep rules, under a few seconds. No
+  type check or tests: `mise run test:changed` does those.
+- `pre-push`: `tools/nx/push-objects.mjs` publishes the core objects of the sidecars the pushed commits changed, read as committed at the pushed tip, to the `objects` branch
+  of `DIGI_OBJECT_REMOTE` (default `origin`) whichever remote you push to ([objects store](LAYOUT.md#the-objects-store)). A tool missing from `node_modules` warns and skips the hook command. It needs the patchkit build (`pnpm nx run patchkit:cli`) and built objects. `DIGI_PUSH_OBJECTS_DRY=1`
+  lists what it would publish without pushing.
 
 ## Review DSP reports in Workbench
 

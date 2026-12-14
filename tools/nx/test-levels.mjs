@@ -33,10 +33,6 @@ export const TARGET_LEVELS = {
   },
   // gate checks that need the patchkit build (dist/patchkit)
   'objects-check': { level: 'integration', note: 'committed objects against their sources: needs the patchkit build' },
-  'objects-publish': {
-    level: 'integration',
-    note: 'publishes the core objects of the committed sidecars to the objects store: needs the patchkit build and the remote',
-  },
   'catalog-check': { level: 'integration', note: 'catalog against the module sources: needs the patchkit build' },
   'repo-check': { level: 'integration', note: 'repository checks that run patchkit' },
   // integration: real built artifacts or the rig, no firmware boot
