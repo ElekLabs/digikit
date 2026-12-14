@@ -104,15 +104,17 @@ pub fn cf_obj() -> serde_json::Value {
     })
 }
 
-/// The repository's modules with their committed objects, none built: the one scan of real modules in these tests, for a test of a core
-/// module's own facts (`core/rows`, `core/runtime`, ...). Those facts belong to the module's checks; a test of patchkit's behaviour
-/// states its modules with `library` instead.
+/// The core modules of the repository (`runtime/`, `services/`) with their committed objects, none built, for a test of a core module's
+/// own facts (`core/rows`, `core/runtime`, ...). It never reads the content roots, so no content module can fail it; whether the
+/// objects are current is the objects check's job. A test of patchkit's behaviour states its modules with `library` instead.
 #[allow(dead_code)]
 pub fn committed_repo() -> Library {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut lib = Library::scan_repo_for(&root, false, Some(&[])).unwrap();
-    lib.lower(&patchkit::typed::Models::from_dir(&root.join("devices")).unwrap())
-        .unwrap();
+    let mut lib = Library::default();
+    for dir in ["runtime", "services"] {
+        lib.extend_unique(Library::scan(&root.join(dir)).unwrap().modules)
+            .unwrap();
+    }
     lib
 }
 
