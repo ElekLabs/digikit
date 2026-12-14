@@ -11,6 +11,7 @@ use std::fmt::Write;
 mod c_imports;
 pub use dkdecl as decl;
 mod gen_sdk;
+mod import_doc;
 mod proto;
 pub mod split;
 use proto::proto_consts;
@@ -228,6 +229,14 @@ struct Import {
     /// Required unless `kind` is `helper`.
     sig: Option<String>,
     doc: String,
+    /// What each parameter means, with its unit and range: `params = { name = "meaning, unit, range" }`. A key must be a parameter of `sig`. Only the
+    /// public header's comment reads it (it is prose: no table, no ABI).
+    #[serde(default)]
+    params: BTreeMap<String, String>,
+    /// What the result is, as the header's `@return`.
+    returns: Option<String>,
+    /// A C snippet for the header's `@code` block.
+    example: Option<String>,
     /// The module whose presence the import needs (it is 0 without it).
     requires: Option<String>,
     /// `helper`: a compiler helper or a call declared in another header (no prototype in <dk/gen/imports.h>).
@@ -1714,16 +1723,17 @@ fn status_h(sdk: &Sdk) -> String {
             &sdk.protocol.status,
         ),
     ] {
-        let _ = writeln!(s, "\n/* {title}. */");
+        let _ = writeln!(s, "\n/* {title}. */\nenum {{");
         for (n, st) in by_code(table) {
             let text = st.text.replace("*/", "* /");
             let _ = writeln!(
                 s,
-                "#define {} ({}) /* {text} */",
+                "    {} = {}, /* {text} */",
                 status_name(sdk, protocol, n),
                 st.code
             );
         }
+        s.push_str("};\n");
     }
     s.push_str("\n#endif /* DK_CORE_STATUS_H */\n");
     s
@@ -2126,6 +2136,18 @@ fn imports_checked(sdk: &Sdk, with_test: bool) -> Result<Vec<(&Import, Option<Si
         if !matches!(im.kind.as_deref(), None | Some("helper")) {
             return Err(err!("{SOURCE}: {what}: kind is helper"));
         }
+        for text in im
+            .params
+            .values()
+            .chain(im.returns.iter())
+            .chain(im.example.iter())
+        {
+            if text.contains("*/") {
+                return Err(err!(
+                    "{SOURCE}: {what}: params, returns and example hold no comment end"
+                ));
+            }
+        }
         let sig = match &im.sig {
             Some(s) => {
                 let (name, sig) = parse_fn(&what, s, &types, &handles)?;
@@ -2137,6 +2159,16 @@ fn imports_checked(sdk: &Sdk, with_test: bool) -> Result<Vec<(&Import, Option<Si
             None if im.kind.as_deref() == Some("helper") => None,
             None => return Err(err!("{SOURCE}: {what}: needs a sig")),
         };
+        for name in im.params.keys() {
+            if !sig
+                .iter()
+                .any(|sig| sig.args.iter().any(|(_, arg)| arg == name))
+            {
+                return Err(err!(
+                    "{SOURCE}: {what}: params has `{name}`, which is not a parameter of the sig"
+                ));
+            }
+        }
         if let Some(a) = &im.absent {
             let Some(sig) = &sig else {
                 return Err(err!("{SOURCE}: {what}: absent needs a sig"));
@@ -2712,9 +2744,11 @@ fn log_kinds_h(sdk: &Sdk) -> String {
         "/* flags bit 4 of dk_log_event: the event is kept in the small ring (the log's `f_keep`). */\n#define DK_LOG_F_KEEP {}\n",
         sdk.log.f_keep
     );
+    s.push_str("enum {\n");
     for k in &sdk.log.kind {
-        let _ = writeln!(s, "#define DK_LOG_{} {}", k.name, k.id);
+        let _ = writeln!(s, "    DK_LOG_{} = {},", k.name, k.id);
     }
+    s.push_str("};\n");
     s.push_str("\n#endif /* DK_GEN_LOG_KINDS_H */\n");
     s
 }

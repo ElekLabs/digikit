@@ -5,61 +5,233 @@
 
 #include <dk/gen/imports/handles.h>
 
-/* A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory). Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
+/**
+ * A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not
+ * (another dialog is open, out of memory).
+ *
+ * @param ui the UI handle from dk_ui_open
+ * @param title dialog title, NUL-terminated; TODO: length limit
+ * @param text dialog body, NUL-terminated; TODO: length limit
+ * @param done called as done(arg, yes) after the dialog closed
+ * @param arg passed to done unchanged
+ * @return 0 when shown, a negative code when not (another dialog is open, out of memory)
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that returns -1.
+ */
 int32_t dk_ui_confirm(dk_ui *ui, const char *title, const char *text, dk_ui_confirm_fn *done, void *arg);
 
-/* A short message on the main screen that goes away by itself. 0 when shown, a negative code when not. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
+/**
+ * A short message on the main screen that goes away by itself. 0 when shown, a negative code when
+ * not.
+ *
+ * @param ui the UI handle from dk_ui_open
+ * @param text the message, NUL-terminated; TODO: length limit
+ * @return 0 when shown, a negative code when not
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that returns -1.
+ */
 int32_t dk_ui_toast(dk_ui *ui, const char *text);
 
-/* Call `fn(arg)` about every `period_ms` in the UI task (period 0 removes the timer of the pair `fn`, `arg`). 0 when set or removed, a negative code when it cannot be (table full). Rules in <dk/platform/ui.h>. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns -1. */
+/**
+ * Call `fn(arg)` about every `period_ms` in the UI task (period 0 removes the timer of the pair
+ * `fn`, `arg`). 0 when set or removed, a negative code when it cannot be (table full). Rules in
+ * <dk/platform/ui.h>.
+ *
+ * @param ui the UI handle from dk_ui_open
+ * @param fn called as fn(arg) in the UI task
+ * @param arg passed to fn unchanged
+ * @param period_ms period in milliseconds, about; 0 removes the timer of the pair fn, arg
+ * @return 0 when set or removed, a negative code when the table is full
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that returns -1.
+ */
 int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms);
 
-/* Add a row `text` at the end of the SETTINGS list; `open(arg)` runs on YES. The row goes away when the module unloads. 0 when added, DK_E_CONTRACT (no text or open) or DK_E_NOMEM (no room). Rules in <dk/platform/ui.h>. Context: init. Since ui 0.10.5. Needs core/ui: without it the import binds to a stub that returns -1. */
+/**
+ * Add a row `text` at the end of the SETTINGS list; `open(arg)` runs on YES. The row goes away when
+ * the module unloads. 0 when added, DK_E_CONTRACT (no text or open) or DK_E_NOMEM (no room). Rules
+ * in <dk/platform/ui.h>.
+ *
+ * @param ui the UI handle from dk_ui_open
+ * @param text the row text, NUL-terminated
+ * @param open called as open(arg) when the user presses YES on the row
+ * @param arg passed to open unchanged
+ * @return 0 when added, DK_E_CONTRACT (no text or open) or DK_E_NOMEM (no room)
+ * @since ui 0.10.5
+ * @note Context: init. Needs core/ui: without it the import binds to a stub that returns -1.
+ */
 int32_t dk_ui_settings_row(dk_ui *ui, const char *text, dk_ui_settings_open_fn *open, void *arg);
 
-/* Close a screen opened with `dk_ui_view_open`. A handle that is closed already does nothing. Context: ui. Since ui 0.10.5. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Close a screen opened with `dk_ui_view_open`. A handle that is closed already does nothing.
+ *
+ * @param view a view from dk_ui_view_open; one that is closed already is ignored
+ * @since ui 0.10.5
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_view_close(dk_ui_view *view);
 
-/* Open the UI service: `*out` is the handle, the result 0. Without core/ui the result is DK_E_MISSING and `*out` is untouched. Context: init. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns DK_E_MISSING. */
+/**
+ * Open the UI service: `*out` is the handle, the result 0. Without core/ui the result is
+ * DK_E_MISSING and `*out` is untouched.
+ *
+ * @param ctx the module context passed to init
+ * @param out receives the UI handle; untouched on failure
+ * @return 0 on success, DK_E_MISSING without core/ui
+ * @since ui 0.7.0
+ * @note Context: init. Needs core/ui: without it the import binds to a stub that returns DK_E_MISSING.
+ */
 int32_t dk_ui_open(dk_module_ctx *ctx, dk_ui **out);
 
-/* Fill and show a menu on top of the current view; negative when it cannot be. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns DK_E_MISSING. */
+/**
+ * Fill and show a menu on top of the current view; negative when it cannot be.
+ *
+ * @param m a menu from dk_ui_menu_new
+ * @return negative when it cannot be shown, else not negative
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that returns DK_E_MISSING.
+ */
 int32_t dk_ui_menu_open(dk_ui_menu *m);
 
-/* Close a menu. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Close a menu.
+ *
+ * @param m an open menu
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_menu_close(dk_ui_menu *m);
 
-/* Put the cursor of a menu or list on a row (clamped); call before dk_ui_menu_open to start on the current choice. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Put the cursor of a menu or list on a row (clamped); call before dk_ui_menu_open to start on the
+ * current choice.
+ *
+ * @param m a menu or list
+ * @param row row index; clamped to the rows
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_menu_select(dk_ui_menu *m, int32_t row);
 
-/* Fill an open menu again. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Fill an open menu again.
+ *
+ * @param m an open menu
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_menu_refresh(dk_ui_menu *m);
 
-/* 1 when the menu is open. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns 0. */
+/**
+ * 1 when the menu is open.
+ *
+ * @param m a menu
+ * @return 1 when the menu is open, else 0
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that returns 0.
+ */
 int32_t dk_ui_menu_is_open(const dk_ui_menu *m);
 
-/* Add a row of text without an action. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Add a row of text without an action.
+ *
+ * @param m a menu being built
+ * @param text the row text, NUL-terminated
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_menu_add_text(dk_ui_menu *m, const char *text);
 
-/* Add a row that runs `run(arg, value)` on YES. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Add a row that runs `run(arg, value)` on YES.
+ *
+ * @param m a menu being built
+ * @param text the row text, NUL-terminated
+ * @param run called as run(arg, value) on YES
+ * @param arg passed to run unchanged
+ * @param value passed to run as its second argument
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_menu_add_action(dk_ui_menu *m, const char *text, dk_ui_action_fn *run, void *arg, int32_t value);
 
-/* Add a row that opens another menu. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Add a row that opens another menu.
+ *
+ * @param m a menu being built
+ * @param text the row text, NUL-terminated
+ * @param sub the menu the row opens
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_menu_add_submenu(dk_ui_menu *m, const char *text, dk_ui_menu *sub);
 
-/* Add an ON/OFF row. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Add an ON/OFF row.
+ *
+ * @param m a menu being built
+ * @param text the row text, NUL-terminated
+ * @param value the flag the row shows and toggles; must stay valid while the menu exists; TODO: 0/1
+ * encoding
+ * @param changed called as changed(arg, value) after a change; may be NULL (TODO: check)
+ * @param arg passed to changed unchanged
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_menu_add_toggle(dk_ui_menu *m, const char *text, int32_t *value, dk_ui_action_fn *changed, void *arg);
 
-/* Add a number row changed by the encoder. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Add a number row changed by the encoder.
+ *
+ * @param m a menu being built
+ * @param text the row text, NUL-terminated
+ * @param value the number the row shows and the encoder changes; must stay valid while the menu
+ * exists
+ * @param min lowest value
+ * @param max highest value
+ * @param changed called as changed(arg, value) after a change; may be NULL (TODO: check)
+ * @param arg passed to changed unchanged
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_menu_add_value(dk_ui_menu *m, const char *text, int32_t *value, int32_t min, int32_t max, dk_ui_action_fn *changed, void *arg);
 
-/* Set the check mark of a list row. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that does nothing. */
+/**
+ * Set the check mark of a list row.
+ *
+ * @param list a list menu
+ * @param row row index
+ * @param on 1 to check the row, 0 to clear it
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
+ */
 void dk_ui_menu_check(dk_ui_menu *list, int32_t row, int32_t on);
 
-/* 1 when the list row is checked. Context: ui. Since ui 0.7.0. Needs core/ui: without it the import binds to a stub that returns 0. */
+/**
+ * 1 when the list row is checked.
+ *
+ * @param list a list menu
+ * @param row row index
+ * @return 1 when the row is checked, else 0
+ * @since ui 0.7.0
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that returns 0.
+ */
 int32_t dk_ui_menu_checked(const dk_ui_menu *list, int32_t row);
 
-/* A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list). Context: ui. Since ui 0.17.1. Needs core/ui: without it the import binds to a stub that returns -1. */
+/**
+ * A message on the stock Message window: two centred lines (each cut to what fits the box, about 25
+ * characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or
+ * waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and
+ * opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list).
+ *
+ * @param ui the UI handle from dk_ui_open
+ * @param line1 first centred line, NUL-terminated; cut to about 25 characters
+ * @param line2 second centred line, NUL-terminated; cut to about 25 characters
+ * @return 0 when shown or waiting, a negative code when not (out of memory, no room on the per-pass
+ * list)
+ * @since ui 0.17.1
+ * @note Context: ui. Needs core/ui: without it the import binds to a stub that returns -1.
+ */
 int32_t dk_ui_message(dk_ui *ui, const char *line1, const char *line2);
 
 #endif /* DK_GEN_IMPORTS_UI_H */

@@ -5,6 +5,8 @@ since = "0.7.0"
 context = "ui"
 sig = "dk_ui_menu *(dk_ui *ui, const void *desc)"
 doc = "Make a menu from a `dk_ui_menu_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype); NULL when out of memory or when too many menus of unloadable modules exist (48). A menu is detached when the module that built it unloads: closed, cut off from the module and its submenu rows removed; its firmware view stays in the heap (freed in a later stage)."
+params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_menu_desc (see <dk/platform/ui.h>)" }
+returns = "the menu, or NULL when out of memory or at the limit of 48 menus of unloadable modules"
 kind = "helper"
 requires = "core/ui"
 absent = "0"
@@ -16,6 +18,8 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_ui *ui, const char *title, const char *text, ui_confirm_fn done, void *arg)"
 doc = "A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory)."
+params = { ui = "the UI handle from dk_ui_open", title = "dialog title, NUL-terminated; TODO: length limit", text = "dialog body, NUL-terminated; TODO: length limit", done = "called as done(arg, yes) after the dialog closed", arg = "passed to done unchanged" }
+returns = "0 when shown, a negative code when not (another dialog is open, out of memory)"
 requires = "core/ui"
 absent = "-1"
 
@@ -26,6 +30,8 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_ui *ui, const char *title, const void *items, i32 n, ui_choice_fn done, void *arg)"
 doc = "A choice of `n` items (`items` is a `const char *const *`, declared in <dk/platform/ui.h>, which also has the typed prototype): `done(arg, index)` runs after the dialog closed; NO closes it without calling `done`. 0 when shown, a negative code when not."
+params = { ui = "the UI handle from dk_ui_open", title = "dialog title, NUL-terminated", items = "a const char *const * array of n item texts", n = "number of items", done = "called as done(arg, index); not called when the user presses NO", arg = "passed to done unchanged" }
+returns = "0 when shown, a negative code when not"
 kind = "helper"
 requires = "core/ui"
 absent = "-1"
@@ -37,6 +43,8 @@ since = "0.13.3"
 context = "ui"
 sig = "i32 (dk_ui *ui, const char *title, const void *items, i32 n, i32 start, ui_choice_fn done, void *arg)"
 doc = "Like `dk_ui_choice`, and the popup opens with item `start` selected (an index outside 0..n-1 selects item 0). A choice of `n` items (`items` is a `const char *const *`, declared in <dk/platform/ui.h>, which also has the typed prototype): `done(arg, index)` runs after the dialog closed; NO closes it without calling `done`. 0 when shown, a negative code when not."
+params = { ui = "the UI handle from dk_ui_open", title = "dialog title, NUL-terminated", items = "a const char *const * array of n item texts", n = "number of items", start = "index of the item selected on open (outside 0..n-1 selects item 0)", done = "called as done(arg, index); not called when the user presses NO", arg = "passed to done unchanged" }
+returns = "0 when shown, a negative code when not"
 kind = "helper"
 requires = "core/ui"
 absent = "-1"
@@ -48,6 +56,8 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_ui *ui, const char *text)"
 doc = "A short message on the main screen that goes away by itself. 0 when shown, a negative code when not."
+params = { ui = "the UI handle from dk_ui_open", text = "the message, NUL-terminated; TODO: length limit" }
+returns = "0 when shown, a negative code when not"
 requires = "core/ui"
 absent = "-1"
 
@@ -58,6 +68,8 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_ui *ui, ui_tick_fn fn, void *arg, u32 period_ms)"
 doc = "Call `fn(arg)` about every `period_ms` in the UI task (period 0 removes the timer of the pair `fn`, `arg`). 0 when set or removed, a negative code when it cannot be (table full). Rules in <dk/platform/ui.h>."
+params = { ui = "the UI handle from dk_ui_open", fn = "called as fn(arg) in the UI task", arg = "passed to fn unchanged", period_ms = "period in milliseconds, about; 0 removes the timer of the pair fn, arg" }
+returns = "0 when set or removed, a negative code when the table is full"
 requires = "core/ui"
 absent = "-1"
 
@@ -68,6 +80,8 @@ since = "0.10.5"
 context = "init"
 sig = "i32 (dk_ui *ui, const char *text, ui_settings_open_fn open, void *arg)"
 doc = "Add a row `text` at the end of the SETTINGS list; `open(arg)` runs on YES. The row goes away when the module unloads. 0 when added, DK_E_CONTRACT (no text or open) or DK_E_NOMEM (no room). Rules in <dk/platform/ui.h>."
+params = { ui = "the UI handle from dk_ui_open", text = "the row text, NUL-terminated", open = "called as open(arg) when the user presses YES on the row", arg = "passed to open unchanged" }
+returns = "0 when added, DK_E_CONTRACT (no text or open) or DK_E_NOMEM (no room)"
 requires = "core/ui"
 absent = "-1"
 
@@ -78,6 +92,8 @@ since = "0.17.3"
 context = "ui"
 sig = "dk_ui_view *(dk_ui *ui, const void *desc)"
 doc = "Open a screen the module draws from a `dk_ui_view_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype); NULL when the desc is wrong or the pool is full. Closed for the module when it unloads."
+params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_view_desc (see <dk/platform/ui.h>)" }
+returns = "the view, or NULL when the desc is wrong or the pool is full"
 kind = "helper"
 requires = "core/ui"
 absent = "0"
@@ -89,6 +105,7 @@ since = "0.10.5"
 context = "ui"
 sig = "void (dk_ui_view *view)"
 doc = "Close a screen opened with `dk_ui_view_open`. A handle that is closed already does nothing."
+params = { view = "a view from dk_ui_view_open; one that is closed already is ignored" }
 requires = "core/ui"
 absent = "void"
 
@@ -99,6 +116,8 @@ since = "0.10.5"
 context = "ui"
 sig = "i32 (dk_ui *ui, const void *desc)"
 doc = "Open the stock naming screen from a `dk_ui_text_input_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype): `done(arg, text)` runs on YES only. 0 when shown, a negative code when not (DK_E_CONTRACT: the desc is wrong)."
+params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_text_input_desc (see <dk/platform/ui.h>); `done(arg, text)` runs on YES only" }
+returns = "0 when shown, a negative code when not (DK_E_CONTRACT: the desc is wrong)"
 kind = "helper"
 requires = "core/ui"
 absent = "-1"
@@ -119,6 +138,8 @@ since = "0.7.0"
 context = "init"
 sig = "i32 (dk_module_ctx *ctx, dk_ui **out)"
 doc = "Open the UI service: `*out` is the handle, the result 0. Without core/ui the result is DK_E_MISSING and `*out` is untouched."
+params = { ctx = "the module context passed to init", out = "receives the UI handle; untouched on failure" }
+returns = "0 on success, DK_E_MISSING without core/ui"
 requires = "core/ui"
 absent = "missing"
 
@@ -129,6 +150,8 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (dk_ui_menu *m)"
 doc = "Fill and show a menu on top of the current view; negative when it cannot be."
+params = { m = "a menu from dk_ui_menu_new" }
+returns = "negative when it cannot be shown, else not negative"
 requires = "core/ui"
 absent = "missing"
 
@@ -139,6 +162,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m)"
 doc = "Close a menu."
+params = { m = "an open menu" }
 requires = "core/ui"
 absent = "void"
 
@@ -149,6 +173,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m, i32 row)"
 doc = "Put the cursor of a menu or list on a row (clamped); call before dk_ui_menu_open to start on the current choice."
+params = { m = "a menu or list", row = "row index; clamped to the rows" }
 requires = "core/ui"
 absent = "void"
 
@@ -159,6 +184,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m)"
 doc = "Fill an open menu again."
+params = { m = "an open menu" }
 requires = "core/ui"
 absent = "void"
 
@@ -169,6 +195,8 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (const dk_ui_menu *m)"
 doc = "1 when the menu is open."
+params = { m = "a menu" }
+returns = "1 when the menu is open, else 0"
 requires = "core/ui"
 absent = "0"
 
@@ -179,6 +207,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m, const char *text)"
 doc = "Add a row of text without an action."
+params = { m = "a menu being built", text = "the row text, NUL-terminated" }
 requires = "core/ui"
 absent = "void"
 
@@ -189,6 +218,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m, const char *text, ui_action_fn run, void *arg, i32 value)"
 doc = "Add a row that runs `run(arg, value)` on YES."
+params = { m = "a menu being built", text = "the row text, NUL-terminated", run = "called as run(arg, value) on YES", arg = "passed to run unchanged", value = "passed to run as its second argument" }
 requires = "core/ui"
 absent = "void"
 
@@ -199,6 +229,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m, const char *text, dk_ui_menu *sub)"
 doc = "Add a row that opens another menu."
+params = { m = "a menu being built", text = "the row text, NUL-terminated", sub = "the menu the row opens" }
 requires = "core/ui"
 absent = "void"
 
@@ -209,6 +240,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m, const char *text, i32 *value, ui_action_fn changed, void *arg)"
 doc = "Add an ON/OFF row."
+params = { m = "a menu being built", text = "the row text, NUL-terminated", value = "the flag the row shows and toggles; must stay valid while the menu exists; TODO: 0/1 encoding", changed = "called as changed(arg, value) after a change; may be NULL (TODO: check)", arg = "passed to changed unchanged" }
 requires = "core/ui"
 absent = "void"
 
@@ -219,6 +251,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *m, const char *text, i32 *value, i32 min, i32 max, ui_action_fn changed, void *arg)"
 doc = "Add a number row changed by the encoder."
+params = { m = "a menu being built", text = "the row text, NUL-terminated", value = "the number the row shows and the encoder changes; must stay valid while the menu exists", min = "lowest value", max = "highest value", changed = "called as changed(arg, value) after a change; may be NULL (TODO: check)", arg = "passed to changed unchanged" }
 requires = "core/ui"
 absent = "void"
 
@@ -229,6 +262,7 @@ since = "0.7.0"
 context = "ui"
 sig = "void (dk_ui_menu *list, i32 row, i32 on)"
 doc = "Set the check mark of a list row."
+params = { list = "a list menu", row = "row index", on = "1 to check the row, 0 to clear it" }
 requires = "core/ui"
 absent = "void"
 
@@ -239,6 +273,8 @@ since = "0.7.0"
 context = "ui"
 sig = "i32 (const dk_ui_menu *list, i32 row)"
 doc = "1 when the list row is checked."
+params = { list = "a list menu", row = "row index" }
+returns = "1 when the row is checked, else 0"
 requires = "core/ui"
 absent = "0"
 
@@ -249,6 +285,8 @@ since = "0.17.1"
 context = "ui"
 sig = "i32 (dk_ui *ui, const char *line1, const char *line2)"
 doc = "A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list)."
+params = { ui = "the UI handle from dk_ui_open", line1 = "first centred line, NUL-terminated; cut to about 25 characters", line2 = "second centred line, NUL-terminated; cut to about 25 characters" }
+returns = "0 when shown or waiting, a negative code when not (out of memory, no room on the per-pass list)"
 requires = "core/ui"
 absent = "-1"
 
