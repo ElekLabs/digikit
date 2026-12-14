@@ -540,7 +540,8 @@ fn build_object(
                         "a Rust object lists its Cargo.toml as the only source"
                     ));
                 }
-                let (proto, sha, toolchain) = rust::object_proto(env, &paths[0], &o.crate_build(m))?;
+                let (proto, sha, toolchain) =
+                    rust::object_proto(env, &paths[0], &o.crate_build(m))?;
                 Ok(Built {
                     dko: cf::dko_from_proto(&proto, toolchain)?,
                     provenance: Provenance {

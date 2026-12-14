@@ -433,7 +433,8 @@ pub unsafe extern "C" fn endian_write(value: u32, p: *mut u32) {
 "#,
     )
     .unwrap();
-    let (proto, _, info) = rust::object_proto(&env, &manifest, &rust::CrateBuild::default()).unwrap();
+    let (proto, _, info) =
+        rust::object_proto(&env, &manifest, &rust::CrateBuild::default()).unwrap();
     let helper = proto
         .symbols
         .iter()
@@ -575,7 +576,10 @@ fn the_source_hash_of_a_crate_covers_the_sources_of_its_path_dependencies() {
             "{file}"
         );
         write(file, &old);
-        assert_eq!(rust::source_sha256(&manifest, &rust::CrateBuild::default()).unwrap(), before);
+        assert_eq!(
+            rust::source_sha256(&manifest, &rust::CrateBuild::default()).unwrap(),
+            before
+        );
     }
 }
 

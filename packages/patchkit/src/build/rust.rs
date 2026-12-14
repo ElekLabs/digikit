@@ -809,10 +809,16 @@ mod tests {
         std::fs::write(work.path().join("Cargo.toml"), "[package]\nname = \"c\"\n").unwrap();
         std::fs::write(work.path().join("src/lib.rs"), "// 1\n").unwrap();
         let manifest = work.path().join("Cargo.toml");
-        let svc = CrateBuild { service: true, ..CrateBuild::default() };
+        let svc = CrateBuild {
+            service: true,
+            ..CrateBuild::default()
+        };
         assert!(svc.rustflags().ends_with("-Cpanic=immediate-abort"));
         assert_eq!(CrateBuild::default().rustflags(), RUSTFLAGS_EXTRA);
-        assert_ne!(source_sha256(&manifest, &svc).unwrap(), source_sha256(&manifest, &CrateBuild::default()).unwrap());
+        assert_ne!(
+            source_sha256(&manifest, &svc).unwrap(),
+            source_sha256(&manifest, &CrateBuild::default()).unwrap()
+        );
     }
 
     #[test]
@@ -844,10 +850,17 @@ mod tests {
         ] {
             std::fs::write(src.join(f), "// 2\n").unwrap();
         }
-        assert_eq!(source_sha256(&manifest, &CrateBuild::default()).unwrap(), before);
+        assert_eq!(
+            source_sha256(&manifest, &CrateBuild::default()).unwrap(),
+            before
+        );
         for f in ["lib.rs", "a/mod.rs", "hooks-x.s"] {
             std::fs::write(src.join(f), "// 2\n").unwrap();
-            assert_ne!(source_sha256(&manifest, &CrateBuild::default()).unwrap(), before, "{f}");
+            assert_ne!(
+                source_sha256(&manifest, &CrateBuild::default()).unwrap(),
+                before,
+                "{f}"
+            );
             std::fs::write(src.join(f), "// 1\n").unwrap();
         }
     }
@@ -875,7 +888,10 @@ mod tests {
             format!("{dep_text}[package.metadata.patchkit]\nstaged-dir = \"original\"\n"),
         )
         .unwrap();
-        assert_ne!(source_sha256(&manifest, &CrateBuild::default()).unwrap(), before);
+        assert_ne!(
+            source_sha256(&manifest, &CrateBuild::default()).unwrap(),
+            before
+        );
 
         let dest = work.path().join("staged");
         let deps_dir = dest.join(".deps");
