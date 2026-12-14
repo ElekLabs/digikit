@@ -87,6 +87,32 @@ fn boot_to_main(handle: &Handle) -> f64 {
     panic!("the DT2 did not reach the main screen");
 }
 
+/// Step until the save has reached the card: the guest's card writes (`card.overlay`) have grown and then stand still for `SETTLED_SLICES`
+/// slices of emulated time (the save is a burst of writes, about half an emulated second; a fixed 3 s wait only measured the host).
+fn wait_for_card_writes_to_settle(handle: &Handle, dir: &Path) {
+    const SETTLED_SLICES: u32 = 5;
+    let overlay = dir.join("settle-overlay.bin").display().to_string();
+    let writes = || {
+        handle
+            .call("card.overlay", json!({"path": overlay}))
+            .unwrap()["writes"]
+            .as_u64()
+            .unwrap()
+    };
+    let before = writes();
+    let (mut last, mut still) = (before, 0);
+    for _ in 0..100 {
+        step_ms(handle, 100);
+        let now = writes();
+        still = if now == last { still + 1 } else { 0 };
+        last = now;
+        if last > before && still >= SETTLED_SLICES {
+            return;
+        }
+    }
+    panic!("the save made no settled card writes ({before} before, {last} now)");
+}
+
 fn read_image(image: &Path, sector: u64, len: usize) -> Vec<u8> {
     let mut f = fs::File::open(image).unwrap();
     f.seek(SeekFrom::Start(sector * 512)).unwrap();
@@ -138,7 +164,7 @@ fn a_saved_project_survives_quit_export_rebuild_and_boot() {
         .unwrap();
     step_ms(&handle, 300);
     tap(&handle, YES);
-    step_ms(&handle, 3000);
+    wait_for_card_writes_to_settle(&handle, &dir);
     let quit_started = Instant::now();
     handle.call("quit", json!({})).unwrap();
     drop(handle);
