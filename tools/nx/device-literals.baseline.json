@@ -563,7 +563,6 @@
   "runtime/platform/fx/tests/test_fx_send.py": 7,
   "runtime/platform/health/README.md": 2,
   "runtime/platform/health/module.toml": 4,
-  "runtime/platform/health/tests/test_health.py": 3,
   "runtime/platform/input/README.md": 2,
   "runtime/platform/input/module.toml": 7,
   "runtime/platform/introblank/README.md": 8,

@@ -155,6 +155,8 @@ export const createNodesV2 = [
           executor: 'nx:run-commands',
           cache: false,
           inputs: ['hostCIntegration', '{workspaceRoot}/vitest.host/module-host-c.json'],
+          // a core module's object is not committed: build-objects makes the file equal to the objects store's build (patchkit objstore)
+          ...(coreBuilds.has(m.id) ? { dependsOn: ['build-objects'] } : {}),
           outputs: [],
           options: {
             command: `pnpm exec vitest run --config vitest.host.config.ts --project module-host-c ${root}/`,
