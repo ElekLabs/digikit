@@ -484,13 +484,12 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
         bytes: &[u8],
     ) -> Result<(), Status> {
         let ty = crate::peer_voices::machine_type(core, key)?;
-        let declared = self.declared.ranges(key);
-        self.peer_voices
-            .stage_declared(owner, key, ty, bytes, declared)
+        self.peer_voices.stage(owner, key, ty, bytes)
     }
 
     fn activate_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
-        self.peer_voices.activate(owner)
+        let declared = &self.declared;
+        self.peer_voices.activate(owner, |key| declared.ranges(key))
     }
 
     fn retire_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
