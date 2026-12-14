@@ -37,6 +37,8 @@ else
   fi
   git -C "$lane" checkout -q -B "lane/$name" "$base"
 fi
+# The commit the lane starts from: lane-prune counts only commits past it as the lane's own work.
+git -C "$lane" rev-parse HEAD >"$(git -C "$lane" rev-parse --absolute-git-dir)/lane-base"
 (cd "$lane" && "$lane/tools/devtools/worktree-setup.sh" "$base" >&2)
 mkdir -p "$main/out/runs/lanes/$name"
 echo "$lane"

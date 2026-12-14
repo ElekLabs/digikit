@@ -39,16 +39,27 @@ with no idle wait, when all of these hold:
    the main worktree, `.claude/worktrees/*` and `/private/tmp/*` are never touched.
 2. It is clean: `git status --porcelain` is empty (no untracked files that are not ignored).
 3. It is merged: after `git fetch origin main`, its HEAD is an ancestor of `origin/main`.
-4. It is not in use: no process other than an idle interactive shell has the lane
-   in its command line, executable or working directory. An Nx daemon of the lane
-   does not count; it is stopped first (`node_modules/.bin/nx daemon --stop`) and
-   the check runs again.
-5. It is not new: a lane whose worktree log has only its creation (no commit, checkout,
-   merge or rebase there) is an empty branch at some commit of
-   `origin/main`, so rule 3 holds before any work starts. It stays until it has been
-   idle N days (`--days`, default 1), measured by the newest mtime of the worktree
-   gitdir's `index`, `HEAD` and `logs/HEAD` and of the lane directory. A lane with
-   any history needs no wait: an unmerged one is kept by rule 3, a merged one is done.
+4. It is not in use: no process other than an idle shell (one with no child process)
+   has the lane in its command line, executable or working directory. An Nx daemon
+   of the lane does not count; it is stopped first (`node_modules/.bin/nx daemon --stop`)
+   and the check runs again. The pruner never removes a lane that is its own working
+   directory or that of any ancestor process.
+5. Its Herdr terminals are idle: every terminal of a space whose folder is the lane
+   (or inside it) is a plain shell without a child process. A terminal with an `app`
+   (claude-code, ...), sub-agents, a foreground program such as `node`, `cargo` or an
+   editor, or a shell with a child keeps the lane. The foreground comes from `hc get`;
+   a terminal it cannot classify keeps the lane too ("open Herdr space; close it to let
+   prune remove the lane"). Closing a space kills every terminal in it.
+6. It has work of its own: `lane.sh` records the commit it created or reset the lane at
+   in `<worktree gitdir>/lane-base`. Prompt removal needs HEAD to differ from it. A lane
+   with no commits of its own, or with no `lane-base` (made before it existed), is
+   an empty branch at some commit of `origin/main`, so rule 3 holds before any work
+   starts. It stays until untouched `--days` days (default 1), measured by the newest
+   mtime of the worktree gitdir's `index`, `HEAD` and `logs/HEAD` and of the lane
+   directory.
+
+When unsure the lane is kept. A failed space close prints a `WARNING` line and makes
+the run exit 1 after the other lanes are done.
 
 A new lane per branch is the normal way: compiled crates come from kache and the
 Nx cache, so nothing is lost by removing a lane. Removal takes the lane's own
@@ -60,8 +71,8 @@ leftovers and nothing shared:
 - `out/runs/lanes/NAME` in the shared main-tree `out/` (the run directory
   `lane.sh` makes). `out/` inside the lane is a symlink to the main tree's, so
   other run results are not the lane's and stay.
-- The lane's Herdr space, when `herdr-app` and `jq` are on `PATH`: the local
-  space whose folder is exactly the lane path is closed with
+- The lane's Herdr spaces (rule 5), when `herdr-app` and `jq` are on `PATH`: the local
+  spaces whose folder is the lane path or inside it are closed with
   `herdr-app do space.close`. No match, no `herdr-app`: skipped silently.
 
 Run `--dry-run` first; it changes nothing and lists the run directory and Herdr

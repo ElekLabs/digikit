@@ -3,12 +3,18 @@
 #
 #   tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...
 #
-# A lane is removed at once when it is under the lanes directory, clean, merged
-# into origin/main and unused (no process but an idle shell has it as its
-# working directory). One exception: a lane with no history of its own (its
-# worktree log has no commit, checkout or merge) looks merged while it is still empty, so
-# it stays until it has been idle N days (--days, default 1). Removal also takes
-# out/runs/lanes/NAME and closes the lane's Herdr space (herdr-app, when found).
+# A lane is removed at once when it is under the lanes directory, clean (no
+# untracked files either), unused, and its work is merged into origin/main: its
+# HEAD differs from the lane-base lane.sh recorded (it made commits of its own)
+# and is an ancestor of origin/main. A lane with no commits of its own, or with no
+# lane-base file (made before it existed), looks merged while empty, so it stays
+# until untouched for N days (--days, default 1; newest mtime of its HEAD, index and
+# logs). Removal also takes out/runs/lanes/NAME and closes the lane's Herdr space.
+# When unsure the lane is kept: a closed Herdr space kills every terminal in it, so a lane
+# stays while a process other than a childless idle shell has it as cwd or in its command
+# line, while any Herdr terminal of its space runs an agent or program (or cannot be
+# classified), and while the pruner itself (or an ancestor process) runs inside it.
+# A failed space close prints a WARNING and makes the run exit 1 after all lanes.
 # Every other lane is listed with the reason it was kept. Lanes that are kept and not in use also
 # get their build output trimmed (docs/DEVELOPMENT.md "Disk hygiene"):
 #   - cargo-sweep 0.8.0 (through mise exec) removes artifacts of dist/native-target unused for 7 days;
@@ -114,13 +120,37 @@ lane_processes() {
   done
 }
 
-# True when the lane's worktree log has no commit, checkout, merge or rebase: only its
-# creation. Nothing was ever done there, so "merged into origin/main" says
-# nothing yet.
-lane_is_new() {
-  local gitdir
+# True when the lane has commits of its own: lane-base (written by lane.sh) exists and
+# HEAD differs from it. Without them "merged into origin/main" says nothing yet.
+lane_has_own_commits() {
+  local gitdir base
   gitdir=$(git -C "$1" rev-parse --absolute-git-dir)
-  ! grep -Eq '	(commit|checkout|merge|rebase|pull|cherry-pick|am)' "$gitdir/logs/HEAD" 2>/dev/null
+  [[ -s $gitdir/lane-base ]] || return 1
+  base=$(cat "$gitdir/lane-base")
+  [[ $(git -C "$1" rev-parse HEAD) != "$base" ]]
+}
+
+# Working directories of this process and its ancestors, one "PID PATH" per line.
+caller_dirs() {
+  local p=$$ n=0 d
+  echo "$$ $(pwd -P)"
+  while [[ -n $p && $p -gt 1 && $n -lt 64 ]]; do
+    p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ') || break
+    [[ -n $p && $p -gt 1 ]] || break
+    n=$((n + 1))
+    if command -v lsof >/dev/null 2>&1; then
+      d=$(lsof -a -p "$p" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
+    else
+      d=$(readlink "/proc/$p/cwd" 2>/dev/null || true)
+    fi
+    [[ -z $d ]] || echo "$p $d"
+  done
+}
+caller_cwds=$(caller_dirs)
+
+# The pid whose cwd (the pruner's own or an ancestor's) is inside the lane, if any.
+caller_inside() {
+  printf '%s\n' "$caller_cwds" | awk -v lane="$1" '{ p = substr($0, index($0, " ") + 1); if (p == lane || index(p, lane "/") == 1) { print $1; exit } }'
 }
 
 # Why a lane is kept ("" when it may go).
@@ -128,11 +158,13 @@ keep_reason() {
   local lane=$1 head newest users busy idle_days st
   if ! st=$(git --no-optional-locks -C "$lane" status --porcelain </dev/null 2>/dev/null); then echo "git status failed"; return; fi
   if [[ -n $st ]]; then echo "uncommitted or untracked files"; return; fi
+  users=$(caller_inside "$lane")
+  if [[ -n $users ]]; then echo "the pruner runs inside this lane (pid $users has it as working directory)"; return; fi
   head=$(git -C "$lane" rev-parse HEAD)
   if ! git -C "$main" merge-base --is-ancestor "$head" origin/main; then echo "not merged into origin/main"; return; fi
   if ! newest=$(newest_mtime "$lane"); then echo "cannot read idle time"; return; fi
   idle_days=$(((now - newest) / 86400))
-  if lane_is_new "$lane" && ((now - newest < days * 86400)); then echo "new lane without commits, idle ${idle_days}d, under ${days}d"; return; fi
+  if ! lane_has_own_commits "$lane" && ((now - newest < days * 86400)); then echo "no commits of its own, idle ${idle_days}d, under ${days}d"; return; fi
   users=$(lane_processes "$lane")
   if [[ -x $lane/node_modules/.bin/nx && $dry == 0 && $users == *daemon* ]]; then
     (cd "$lane" && ./node_modules/.bin/nx daemon --stop >/dev/null 2>&1 </dev/null) || true
@@ -145,17 +177,29 @@ keep_reason() {
     if [[ -n $dpid ]]; then echo "in use by pid $dpid (nx daemon, no nx binary to stop it)"; return; fi
   fi
   busy=$(lane_busy "$lane")
-  if [[ -n $busy ]]; then echo "in use by pid $busy"; fi
+  if [[ -n $busy ]]; then echo "in use by pid $busy"; return; fi
+  herdr_inspect "$lane" "$lane"
+  if [[ -n $HERDR_BLOCK ]]; then echo "$HERDR_BLOCK"; fi
 }
 
+# True for the name of an interactive shell (login dash and path stripped).
+is_shell() {
+  local n=${1##*/}
+  n=${n#-}
+  case $n in zsh | bash | sh | dash | fish) return 0 ;; *) return 1 ;; esac
+}
+
+# True when the process has a child process.
+has_children() { [[ -n $(ps -Ao pid,ppid | awk -v p="$1" '$2 == p {print $1; exit}') ]]; }
+
 # Processes using the lane, as a comma list. An Nx daemon (stopped on demand) and an idle
-# interactive shell that only has the lane as its working directory do not count.
+# shell (no child process) that only has the lane as its working directory do not count.
 lane_busy() {
   local pid kind comm out=""
   while read -r pid kind; do
     [[ -n $pid && $kind != daemon ]] || continue
     comm=$(ps -o comm= -p "$pid" 2>/dev/null | sed 's|.*/||; s|^-||' || true)
-    case $comm in zsh | bash | sh | fish) continue ;; esac
+    if is_shell "$comm" && ! has_children "$pid"; then continue; fi
     out="$out${out:+,}$pid"
   done < <(lane_processes "$1")
   printf '%s' "$out"
@@ -247,12 +291,48 @@ lane_hygiene() {
   else echo "  $name: swept $(gb "$kb") unused for ${sweep_days}d from dist/native-target"; fi
 }
 
-# Ids of the local Herdr spaces whose folder is exactly the lane (herdr-app ls); nothing when herdr-app or
-# jq is absent or the listing fails. Never matches by name or prefix.
-herdr_spaces() {
-  command -v herdr-app >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
-  herdr-app ls </dev/null 2>/dev/null | jq -r --arg a "$1" --arg b "$2" \
-    '.spaces[]? | select(.machine == null and (.folder == $a or .folder == $b)) | .id' 2>/dev/null || true
+# Look at the Herdr spaces whose folder is the lane or inside it (herdr-app ls; never by name or prefix).
+# Sets HERDR_SPACES (their ids) and HERDR_BLOCK (why the lane must stay, "" when every terminal is an
+# idle shell). Closing a space kills all its terminals, so a terminal that runs an agent or program
+# (app set, sub-agents, a foreground that is no shell, a shell with a child) blocks, and so does one
+# that cannot be classified (`hc get` is the only source of a plain terminal's foreground process).
+HERDR_SPACES=""
+HERDR_BLOCK=""
+herdr_inspect() {
+  local a=$1 b=$2 ls rows sp t app sub got name pid
+  HERDR_SPACES=""; HERDR_BLOCK=""
+  command -v herdr-app >/dev/null 2>&1 || return 0
+  ls=$(herdr-app ls </dev/null 2>/dev/null) || return 0
+  [[ -n $ls ]] || return 0
+  if ! command -v jq >/dev/null 2>&1 || ! rows=$(printf '%s' "$ls" | jq -r --arg a "$a" --arg b "$b" '
+      .spaces[]? | select(.machine == null and (.folder | type) == "string"
+        and (.folder == $a or .folder == $b or (.folder | startswith($a + "/")) or (.folder | startswith($b + "/"))))
+      | .id as $s | [.tabs[]?.terminals[]?] as $t
+      | if ($t | length) == 0 then [$s, "-", "-", "0"]
+        else $t[] | [$s, .terminal, (.app // "-"), ((.sub_agents // []) | length | tostring)] end | @tsv' 2>/dev/null); then
+    HERDR_BLOCK="open Herdr space; close it to let prune remove the lane (cannot read the Herdr listing)"
+    return 0
+  fi
+  while IFS=$'\t' read -r sp t app sub; do
+    [[ -n $sp ]] || continue
+    case " $HERDR_SPACES " in *" $sp "*) ;; *) HERDR_SPACES="$HERDR_SPACES${HERDR_SPACES:+ }$sp" ;; esac
+    [[ $t != - ]] || continue
+    [[ -z $HERDR_BLOCK ]] || continue
+    if [[ $app != - ]]; then HERDR_BLOCK="in use: Herdr terminal $t runs $app"; continue; fi
+    if [[ $sub != 0 ]]; then HERDR_BLOCK="in use: Herdr terminal $t has sub-agents"; continue; fi
+    got=""
+    if command -v hc >/dev/null 2>&1; then
+      got=$(hc get "$t" </dev/null 2>/dev/null | jq -r '[.foreground.name // "", (.foreground.pid // "" | tostring)] | @tsv' 2>/dev/null) || got=""
+    fi
+    name=${got%%$'\t'*}; pid=${got#*$'\t'}
+    if [[ -z $name || -z $pid || $pid == *[!0-9]* ]]; then
+      HERDR_BLOCK="open Herdr space; close it to let prune remove the lane (terminal $t cannot be classified)"
+    elif ! is_shell "$name"; then
+      HERDR_BLOCK="in use: Herdr terminal $t runs $name"
+    elif has_children "$pid"; then
+      HERDR_BLOCK="in use: Herdr terminal $t has a shell with a running child process"
+    fi
+  done <<<"$rows"
 }
 
 # The lane's run directory in the shared out/ (created by lane.sh).
@@ -260,6 +340,7 @@ lane_run_dir() { echo "$main/out/runs/lanes/$1"; }
 
 removed=0
 kept=0
+close_failed=0
 seen=" "
 while IFS= read -r lane <&3; do
   [[ -n $lane ]] || continue
@@ -286,7 +367,9 @@ while IFS= read -r lane <&3; do
     continue
   fi
   idle_days=$(((now - $(newest_mtime "$lane")) / 86400))
-  spaces=$(herdr_spaces "$lane" "$lane_listed")
+  herdr_inspect "$lane" "$lane_listed"
+  spaces=$HERDR_SPACES
+  if [[ -n $HERDR_BLOCK ]]; then echo "kept $name: $HERDR_BLOCK"; kept=$((kept + 1)); continue; fi
   rundir=$(lane_run_dir "$name")
   if [[ $dry == 1 ]]; then
     echo "would remove $name (branch ${branch:-none}, idle ${idle_days}d)"
@@ -303,7 +386,13 @@ while IFS= read -r lane <&3; do
   fi
   git -C "$main" worktree prune </dev/null || true
   rm -rf "$rundir"
-  for sp in $spaces; do herdr-app do space.close --id "$sp" --confirmed true </dev/null >/dev/null 2>&1 || note="$note; Herdr space $sp not closed"; done
+  for sp in $spaces; do
+    if ! herdr-app do space.close --id "$sp" --confirmed true </dev/null >/dev/null 2>&1; then
+      note="$note; Herdr space $sp not closed"
+      echo "WARNING: could not close Herdr space $sp of removed lane $name; close it by hand"
+      close_failed=1
+    fi
+  done
   echo "removed $name (branch ${branch:-none}, idle ${idle_days}d)$note"
   removed=$((removed + 1))
 done 3< <(printf '%s\n' "$listing" | awk '/^worktree / { print substr($0, 10) }')
@@ -329,3 +418,4 @@ if [[ ${#only[@]} -eq 0 ]]; then
     echo "warnings: 1 (out/ cleanup skipped)"
   fi
 fi
+if [[ $close_failed == 1 ]]; then exit 1; fi
