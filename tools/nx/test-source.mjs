@@ -39,9 +39,7 @@ export const isTestFileName = (path) => TEST_CODE_FILES.some((pattern) => nameMa
 /** Test code, by path (repository-relative): a unit-test source, a file of the harness (`TEST_CODE_ROOTS`) or a file named like a test.
  * The one definition the gate reads: a change to test code selects its own unit and contract tests and the device test files that changed, never the basic device check. */
 export const isTestCode = (path) =>
-  isTestSource(path) ||
-  TEST_CODE_ROOTS.some((root) => path.startsWith(root)) ||
-  isTestFileName(path);
+  isTestSource(path) || TEST_CODE_ROOTS.some((root) => path.startsWith(root)) || isTestFileName(path);
 
 /** The exclusion globs of the rule below `base` (for example `!{projectRoot}`): one per test directory, one for the file names.
  * `ext` narrows the directory globs to a file extension (`.rs`); the name glob is Rust only. */
