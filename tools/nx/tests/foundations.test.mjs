@@ -29,7 +29,10 @@ describe('foundationFiles', () => {
 describe('checkTargets', () => {
   it('gives the basic device check the product foundations and the canary the test-code foundations and its group files', () => {
     const got = checkTargets(
-      new Set(['{workspaceRoot}/packages/dk-session/src/bytes.ts', '{workspaceRoot}/packages/test-support/src/clone.ts']),
+      new Set([
+        '{workspaceRoot}/packages/dk-session/src/bytes.ts',
+        '{workspaceRoot}/packages/test-support/src/clone.ts',
+      ]),
     );
     expect(got.device.inputs).toEqual(['{workspaceRoot}/packages/dk-session/src/bytes.ts']);
     expect(got['harness-device-check'].inputs).toContain('{workspaceRoot}/packages/test-support/src/clone.ts');

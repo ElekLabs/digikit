@@ -33,9 +33,6 @@ import {
   HARNESS_DIRS,
 } from './device-test-keys.mjs';
 
-let held;
-const foundations = () => (held ??= foundationsOf(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')));
-
 // Paths the run itself produces or the toolchain owns: never inputs. Narrow prefixes only: the rest of out/ (ready dirs, gen dirs, core outputs, stale
 // run outputs) is a generated input the key must hold, so it is checked (a proxy below, or a gap).
 export const IGNORED = [
@@ -257,7 +254,7 @@ export const EXCLUSIONS = [
     category: 'foundation',
     kinds: ['reads', 'modules'],
     // The files that more than `fanOutLimit` device tests import: no device run holds them, the checks of the gate do (foundations.mjs).
-    match: (path) => /\.tsx?$/.test(path) && foundations().has(`{workspaceRoot}/${path}`),
+    match: (path, inputs) => inputs.foundations?.has(`{workspaceRoot}/${path}`) === true,
   },
   {
     category: 'run-produced',
@@ -337,6 +334,7 @@ const nx = async (...args) => {
 };
 const projects = new Map();
 /** The inputs of a task: `files` and `depOutputs` as `nx show target inputs` resolves them now, and `patterns`, the `dependentTasksOutputFiles` globs the target declares. */
+let foundations;
 const taskInputs = async (project, target) => {
   const inputs = await nx('show', 'target', 'inputs', `${project}:${target}`);
   if (!projects.has(project)) projects.set(project, nx('show', 'project', project));
@@ -344,6 +342,7 @@ const taskInputs = async (project, target) => {
   return {
     ...inputs,
     root: (await projects.get(project)).root,
+    foundations: (foundations ??= foundationsOf(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'))),
     driverSubjects: driverSubjectsOf((await projects.get(project)).metadata?.runtimeAcceptance ?? []),
     patterns: declared.map((input) => input?.dependentTasksOutputFiles).filter(Boolean),
   };

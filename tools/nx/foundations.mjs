@@ -24,14 +24,16 @@ export const foundationFiles = (workspaceRoot, importInputs, limit = FAN_OUT_LIM
   }).filter((f) => !f.endsWith('.manual.device.test.ts'));
   const count = new Map();
   for (const test of tests)
-    for (const file of importInputs([test])) if (!file.endsWith('.device.test.ts')) count.set(file, (count.get(file) ?? 0) + 1);
+    for (const file of importInputs([test]))
+      if (!file.endsWith('.device.test.ts')) count.set(file, (count.get(file) ?? 0) + 1);
   const found = new Set([...count].filter(([file, n]) => n > limit && /\.tsx?$/.test(file)).map(([file]) => file));
   cache.set(importInputs, found);
   return found;
 };
 
 /** The foundations of the checkout at `workspaceRoot`, from a fresh walk (the read audit and the key check have no plugin walk to share). */
-export const foundationsOf = (workspaceRoot) => foundationFiles(workspaceRoot, testImportInputs(workspaceRoot, { whole: true }));
+export const foundationsOf = (workspaceRoot) =>
+  foundationFiles(workspaceRoot, testImportInputs(workspaceRoot, { whole: true }));
 
 /** The inputs of the device check targets of `gate-device-check-basic`: what a change of a foundation reaches.
  * `device` (the basic device check) holds the product foundations; the check of each harness group holds the files of the group, and the canary

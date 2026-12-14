@@ -127,7 +127,9 @@ export const deviceParts = (
 // The `declared` artifacts (`pack:<leaf>`, ...) of a device run without the packs of the modules that do not pack for `device` (`opts.moduleDevices`): the records of a
 // project that run on different devices share its modules under test, and the run of a device its module lacks a port for never loads that module.
 const packableOn = (device, declared, recs, opts) => {
-  const ids = [opts.moduleId, ...(opts.modulesUnderTest ?? []), ...recs.flatMap((rec) => rec.modules ?? [])].filter(Boolean);
+  const ids = [opts.moduleId, ...(opts.modulesUnderTest ?? []), ...recs.flatMap((rec) => rec.modules ?? [])].filter(
+    Boolean,
+  );
   const leafOf = (id) => id.split('/').at(-1);
   const packsHere = (leaf) => {
     const lists = ids.filter((id) => leafOf(id) === leaf).map((id) => opts.moduleDevices?.(id));

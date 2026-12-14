@@ -698,10 +698,7 @@ describe('harness groups', () => {
     ownershipSelection(projects, {
       changed,
       importsOf: () =>
-        new Set([
-          'packages/test-support/src/device/session.ts',
-          'packages/test-support/src/card/system-package.ts',
-        ]),
+        new Set(['packages/test-support/src/device/session.ts', 'packages/test-support/src/card/system-package.ts']),
     });
   it('names the changed files of the groups: the session, not the card builder', () => {
     const got = sel([

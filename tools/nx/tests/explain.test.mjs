@@ -4,7 +4,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { closureInputs, fileFeeds, objectGateCandidates, objectGated, reachedTasks, readExplain, reasonFiles } from '../explain.mjs';
+import {
+  closureInputs,
+  fileFeeds,
+  objectGateCandidates,
+  objectGated,
+  reachedTasks,
+  readExplain,
+  reasonFiles,
+} from '../explain.mjs';
 
 const OBJ = 'runtime/core/build/runtime.dko.json';
 const SRC = 'runtime/core/src/a.rs';
@@ -121,7 +129,10 @@ describe('the explain file', () => {
 describe('the import closure of a device run in the explain file', () => {
   it('holds the changed TypeScript inputs of the run and of its strip task, not the files of other producers', () => {
     const reasons = new Map([
-      ['tests:test-device--a--d1', [file('tests/t/a.device.test.ts'), dep('tests:device-js--a'), dep('core:build-objects')]],
+      [
+        'tests:test-device--a--d1',
+        [file('tests/t/a.device.test.ts'), dep('tests:device-js--a'), dep('core:build-objects')],
+      ],
       ['tests:device-js--a', [file('tests/t/helper.ts'), file('tests/t/data.json')]],
       ['core:build-objects', [file(SRC), file('runtime/core/other.ts')]],
     ]);
