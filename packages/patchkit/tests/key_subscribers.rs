@@ -1,12 +1,14 @@
 //! `core/input` key subscribers (runtime/platform/input): the key walker's hook and the subscriber table of the committed object on the ColdFire core, for every device whose
 //! object list has it (the devices that have the walker).
 //!
-//! - words 0 and 1 of `input_keys_info` are the magic and version of `key_subscribers.h`;
+//! - words 0 and 1 of `input_keys_info` are the magic and version of `keys_info.h`;
 //! - the entries of `input_keys_info` (words 3 and 4) are the two calls, which the subscribing tests below call through the table;
 //! - the hook in a nonzero interrupt mask passes to the tail with no subscriber called;
 //! - the hook with no subscriber jumps to the tail of the site with the stack as the entry had it and D0, D1, A0 and A1 intact (the stock code reads them);
-//! - a subscriber is called with the walker's `vc` and `ev`; one that answers nonzero ends the walk: the hook returns 1 to the caller and the tail is never reached;
-//! - one that answers 0 lets the event reach the tail, intact again; an unsubscribed one is not called.
+//! - a subscriber is called with the walker's `vc` and `ev`; one that answers nonzero on a new down claims the key: the hook returns 1 to the caller and the tail is never reached, and the
+//!   key's release is consumed too (the capture table, `key_capture.c`);
+//! - one that answers 0 lets the event reach the tail, intact again; an unsubscribed one is not called, and the release of a key it claimed is consumed once;
+//! - an event skipped under a masked interrupt level is counted in the first word of `key_capture_state` (`KC_MASKED`).
 
 mod common;
 
@@ -34,13 +36,17 @@ const RETURN: u32 = 0xf100;
 /// A subscriber at `CONSUMER` answers 1 for the arguments `VC` and `EV` and 0 otherwise.
 const CONSUMER: u32 = 0x8000;
 const VC: u32 = 0xaaaa_5555;
-const EV: u32 = 0x5555_aaaa;
+/// The events (`KeyEvent`: the key code at +0xc, the flags at +0x10; bit 0 of the flags is a press). A subscriber at `CONSUMER` answers 1 for `EV`.
+const EV: u32 = 0x9000;
+/// A press of another key, and the release of the key of `EV`.
+const EV_OTHER: u32 = 0x9020;
+const EV_UP: u32 = 0x9040;
 /// A subscriber that answers 0 always.
 const PASSER: u32 = 0x8040;
 
 /// `move.l 4(sp),d0; cmpi.l #VC,d0; bne fail; move.l 8(sp),d0; cmpi.l #EV,d0; bne fail; moveq #1,d0; rts; fail: moveq #0,d0; rts`.
 const CONSUMER_CODE: [u16; 16] = [
-    0x202f, 0x0004, 0x0c80, 0xaaaa, 0x5555, 0x6610, 0x202f, 0x0008, 0x0c80, 0x5555, 0xaaaa, 0x6604,
+    0x202f, 0x0004, 0x0c80, 0xaaaa, 0x5555, 0x6610, 0x202f, 0x0008, 0x0c80, 0x0000, 0x9000, 0x6604,
     0x7001, 0x4e75, 0x7000, 0x4e75,
 ];
 /// `moveq #0,d0; rts`.
@@ -72,6 +78,10 @@ impl Rig {
         let l = link::link(dko, BASE, &externs).unwrap();
         let mut ram = Ram(vec![0; 0x1_0000]);
         ram.0[BASE as usize..BASE as usize + l.image.len()].copy_from_slice(&l.image);
+        for (ev, code, flags) in [(EV, 5, 1), (EV_OTHER, 6, 1), (EV_UP, 5, 0x10)] {
+            ram.write32(ev + 0xc, code).unwrap();
+            ram.write32(ev + 0x10, flags).unwrap();
+        }
         for (at, code) in [(CONSUMER, &CONSUMER_CODE[..]), (PASSER, &PASSER_CODE[..])] {
             for (i, w) in code.iter().enumerate() {
                 ram.write16(at + 2 * i as u32, *w).unwrap();
@@ -162,8 +172,7 @@ impl Rig {
 /// The value of `#define name value` in the module's header: decimal or `0x` hexadecimal, a `u` suffix.
 fn header_define(name: &str) -> u32 {
     let text =
-        std::fs::read_to_string(root().join("runtime/platform/input/src/cf/key_subscribers.h"))
-            .unwrap();
+        std::fs::read_to_string(root().join("runtime/platform/input/src/cf/keys_info.h")).unwrap();
     let word = text
         .lines()
         .find_map(|l| {
@@ -237,10 +246,16 @@ fn a_subscriber_gets_the_event_and_the_one_that_consumes_it_ends_the_walk() {
         let (cpu, end) = rig.key(VC, EV);
         assert_eq!((end, cpu.d[0]), (End::Returned, 1), "{dev}");
         // other arguments: it answers 0 and the event reaches the tail
-        let (cpu, end) = rig.key(VC, EV + 1);
+        let (cpu, end) = rig.key(VC, EV_OTHER);
         assert_eq!(end, End::Tail, "{dev}");
         assert_eq!(cpu.d[0], 0xd0d0_0000, "{dev}: d0 is live at the tail");
-        // unsubscribed, it is not called any more
+        // the release of the claimed key is consumed, whatever the subscriber answers (it answers 0 for this event)
+        assert_eq!(
+            rig.key(VC, EV_UP).1,
+            End::Returned,
+            "{dev}: the claimed key's release"
+        );
+        // unsubscribed, it is not called any more: the same press is the firmware's
         assert_eq!(rig.unsubscribe(CONSUMER), 0, "{dev}");
         assert_eq!(rig.unsubscribe(CONSUMER), -3, "{dev}: not subscribed");
         assert_eq!(rig.key(VC, EV).1, End::Tail, "{dev}");
@@ -256,9 +271,20 @@ fn a_nonzero_interrupt_mask_passes_to_the_tail_and_calls_no_subscriber() {
         assert_eq!(rig.subscribe(CONSUMER), 0, "{dev}");
         // in task context the consumer takes the event
         assert_eq!(rig.key_in(VC, EV, 0x2000).1, End::Returned, "{dev}");
-        // under any interrupt mask the same event reaches the tail, intact
-        for sr in [0x2100, 0x2400, 0x2700] {
-            let (cpu, end) = rig.key_in(VC, EV, sr);
+        // under any interrupt mask the same event reaches the tail, intact, and is counted (KC_MASKED, the first word of the capture state)
+        let counter = rig.sym("key_capture_state");
+        assert_eq!(
+            rig.ram.read32(counter).unwrap(),
+            0,
+            "{dev}: nothing skipped yet"
+        );
+        for (i, sr) in [0x2100, 0x2400, 0x2700].into_iter().enumerate() {
+            let (cpu, end) = rig.key_in(VC, EV_OTHER, sr);
+            assert_eq!(
+                rig.ram.read32(counter).unwrap(),
+                i as u32 + 1,
+                "{dev}: counted"
+            );
             assert_eq!(end, End::Tail, "{dev}: sr {sr:#x}");
             assert_eq!(cpu.d[0], 0xd0d0_0000, "{dev}: d0 is live at the tail");
         }
