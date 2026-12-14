@@ -14,7 +14,7 @@ import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles, otherSh
 import { patchSetsOf } from './device-tables.mjs';
 import { loadDevices } from '../../packages/devices/src/node.ts';
 import { acceptancePortFiles, portFolder } from '../../packages/devices/src/ports-node.ts';
-import { testSourceGlobs } from './test-source.mjs';
+import { isTestFileName, testSourceGlobs } from './test-source.mjs';
 import { DRIVER_ROOTS, driverSubjectsOf } from './driver-subjects.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
@@ -430,7 +430,7 @@ export const withoutDriver = (imports) =>
 
 // The TypeScript a key holds as its type-stripped build (`device-js`, tools/nx/device-js.mjs), not as sources: every `.ts` file of the import closure
 // except a test file, which is what the run executes and stays a source. An edit that leaves the JavaScript alone (a type, a comment, formatting) moves no key.
-export const isStripped = (path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path);
+export const isStripped = (path) => /\.tsx?$/.test(path) && !isTestFileName(path);
 /** The output of the `device-js` task `id` of project `root`: the one file the keys hold. */
 export const stripOutput = (root, id) => `dist/device-js/${root}/${id}.js`;
 // The strip task of the files a key holds as stripped: its sources are its inputs, its one output is what the key follows.

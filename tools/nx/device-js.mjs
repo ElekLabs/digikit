@@ -22,6 +22,9 @@ export const strip = (file, text) =>
     },
   }).outputText;
 
+/** True when two texts of the TypeScript file `file` strip to the same JavaScript: the edit between them moves no device test key. */
+export const sameProgram = (file, before, after) => strip(file, before) === strip(file, after);
+
 /** The bundle of `files` (paths from the repository root), read below `base`. */
 export const bundle = (files, base = '.') =>
   files.map((file) => `// ${file}\n${strip(file, readFileSync(`${base}/${file}`, 'utf8'))}`).join('');
