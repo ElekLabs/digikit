@@ -91,10 +91,21 @@ fn a_card_built_from_the_staged_folder_holds_the_files_and_the_selection() {
     ];
     let staged = prepared(&files).stage(folder.path()).unwrap();
     let image = folder.path().join("card.img");
-    // the DN2 card takes only the store and the slots: no firmware is read for it
-    build_card("dn2", b"", staged.path(), &image, |_, _| {}).unwrap();
-
-    let store = card_layout("dn2").unwrap().store.unwrap();
+    // a card with no path filesystem takes only the store and the slots: no firmware is read for it
+    let (device, store) = device_profile::Registry::load()
+        .unwrap()
+        .devices()
+        .iter()
+        .filter_map(|d| card_layout(&d.short).ok().map(|l| (d.short.clone(), l)))
+        .find_map(|(short, l)| {
+            l.path_fs
+                .is_none()
+                .then_some(())
+                .and(l.store)
+                .map(|s| (short, s))
+        })
+        .unwrap();
+    build_card(&device, b"", staged.path(), &image, |_, _| {}).unwrap();
     let file = fs::File::open(&image).unwrap();
     let view = ImageFile(Mutex::new(file), fs::metadata(&image).unwrap().len());
     let held = read_store(

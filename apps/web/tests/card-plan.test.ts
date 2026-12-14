@@ -47,10 +47,10 @@ async function setup(ports = [portFile('dt-1')]) {
     identity: IDENTITY,
   };
   const plan: Pick<ProvisionPlan, 'device' | 'systemPackage' | 'defaults'> = {
-    device: 'dt2',
+    device: 'a-device',
     systemPackage: {
       read: async () => ({ runtime: IDENTITY.version, bytes: PACKAGE, plan: async () => [] }),
-      identity: { device: 'dt2' },
+      identity: { device: 'a-device' },
     },
     defaults: true,
   };
