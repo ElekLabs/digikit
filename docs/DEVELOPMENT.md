@@ -43,7 +43,7 @@ mise run setup      # uv sync, pnpm install, lefthook install
 into the shared git dir, so every worktree and lane runs them (by hand: `lefthook install`). `LEFTHOOK=0 git ...` skips them once. The hooks are shared by all worktrees: on a branch without `lefthook.yml` (before it has merged `main`) lefthook finds no config and runs nothing, so merge `main` into a lane before running `lefthook install`.
 
 - `commit-msg`: commitlint ([commits](COMMITS.md)).
-- `pre-commit`: format checks (prettier, `ruff format`, rustfmt) of the staged content of each file (`tools/nx/staged-check.mjs`) and the ast-grep rules, under a few seconds. No
+- `pre-commit`: format checks (prettier, `ruff format`, rustfmt, clang-format) of the staged content of each file (`tools/nx/staged-check.mjs`) and the ast-grep rules, under a few seconds. No
   type check or tests: `mise run test:changed` does those.
 - `pre-push`: `tools/nx/push-objects.mjs` publishes the core objects of the sidecars the pushed commits changed, read as committed at the pushed tip, to the `objects` branch
   of `DIGI_OBJECT_REMOTE` (default `origin`) whichever remote you push to ([objects store](LAYOUT.md#the-objects-store)). A tool missing from `node_modules` warns and skips the hook command. It needs the patchkit build (`pnpm nx run patchkit:cli`) and built objects. `DIGI_PUSH_OBJECTS_DRY=1`
@@ -551,6 +551,10 @@ Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools
 ## Glyphs
 
 A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a set under the design root (`sdk/design/sets/<set>/`; `default_set` in `sdk/design/design.toml` picks the default, `--set NAME` another). `mise run glyphs:check` validates every set, `glyphs:sheet` writes a contact sheet PNG and `mise run glyphs` (no arguments) opens a live preview, from the worktree you are in, that reloads when a glyph file changes. Details and the file kinds: [packages/dkglyph/README.md](../packages/dkglyph/README.md). The agent skill `.agents/skills/digikit-glyphs/SKILL.md` has the drawing rules and the loop.
+
+## SDK documentation
+
+`mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `out/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md).
 
 ## Runtime interface contract
 

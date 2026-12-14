@@ -16,6 +16,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as previewSelectors from './preview-selectors.mjs';
 import { growth, shrunk } from './ratchet.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -51,7 +52,9 @@ const scan = () => {
 export const bootImports = (matches) => found(matches.filter((m) => m.ruleId === 'unit-tests-import-no-boot'));
 /** The matches of every other rule: no baseline, each is a failure. */
 const otherFindings = (matches) =>
-  matches.filter((m) => m.ruleId !== 'unit-tests-import-no-boot').map((m) => `${m.file}: ${m.message} (${m.ruleId})`);
+  matches
+    .filter((m) => m.ruleId !== 'unit-tests-import-no-boot' && m.ruleId !== 'preview-selectors')
+    .map((m) => `${m.file}: ${m.message} (${m.ruleId})`);
 const typeOnly = (statement) => {
   const names =
     /\{([^}]*)\}/
@@ -122,6 +125,7 @@ const main = () => {
     const b = shrunk(root, REL, lists.bootImports, boot);
     const h = shrunk(root, REL, lists.helpersWithoutContract, missing);
     const refused = [...b.refused, ...h.refused];
+    refused.push(...previewSelectors.refused(root, matches));
     if (refused.length > 0) {
       for (const f of refused) console.error(`  ${f}: a new offender; fix it, the baseline only shrinks`);
       console.error('test-contract: baseline not written');
@@ -131,6 +135,7 @@ const main = () => {
       BASELINE,
       JSON.stringify({ _comment: COMMENT, bootImports: b.keep, helpersWithoutContract: h.keep }, null, 2) + '\n',
     );
+    previewSelectors.write(root, matches);
     console.log(`test-contract: baseline written (${b.keep.length} boot imports, ${h.keep.length} helpers)`);
     return;
   }
@@ -153,6 +158,7 @@ const main = () => {
       was.helpersWithoutContract,
       'a shared helper needs a sibling `<name>.contract.test.ts`',
     ),
+    ...previewSelectors.problems(root, matches),
     ...otherFindings(matches),
     ...contractNames(all).map(
       (f) => `${f}: "contract" in the name of a test that is not a \`*.contract.test.ts\`: rename it or its directory`,

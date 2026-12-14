@@ -5,7 +5,7 @@
 // selection, made in SETTINGS > DIGIKIT > MODULES on the device and applied there.
 
 import { fmtVersion, type PoolEntry } from '@digi/dk-session';
-import { formatBytes } from '../modules/backend.ts';
+import { formatBytes, isCancelled } from '../modules/backend.ts';
 import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
@@ -154,11 +154,18 @@ export function serviceRefusalText(r: ServiceRefusal): string {
   }
 }
 
+/** What a refused install offers to do about it: a navigation the page opens. */
+export interface ServiceRecovery {
+  action: 'flash' | 'emulator';
+  label: string;
+  hint: string;
+}
+
 /** Recovery is a navigation choice, never an automatic reload, settings change or flash. */
 export function serviceRefusalRecovery(
   refusals: readonly ServiceRefusal[],
   target: Target['kind'],
-): { action: 'flash' | 'emulator'; label: string; hint: string } | undefined {
+): ServiceRecovery | undefined {
   if (
     !refusals.some(
       (r) => r.kind === 'no-port' || r.kind === 'fingerprint' || (r.kind === 'version' && r.service === 'runtime'),
@@ -280,18 +287,34 @@ export function eventText(e: TransferEvent): string {
 }
 
 /**
- * The end of an install from its result: nothing uploaded, nothing already on the card and something refused is an error (a short summary
- * naming the modules; the `refuse` events carry each refusal line); some refused adds the names to the done text; otherwise `done`.
+ * The end of an install from its result: nothing uploaded, nothing already on the card and something refused is a failure (`nothing`: the
+ * modules; the Log has each refusal as its own warning and the failure refers to them); some refused adds the names to the done text; otherwise `done`.
  */
 export function installOutcome(
   r: { uploaded: string[]; onCard: string[]; refused: ServiceRefusal[]; failed?: string[] },
   done: string,
-): { error: string } | { message: string } {
-  const names = [...new Set([...r.refused.map((x) => x.module), ...(r.failed ?? [])])].join(', ');
-  if (!names) return { message: done };
-  if (r.uploaded.length === 0 && r.onCard.length === 0) return { error: `nothing installed: ${names}` };
-  return { message: `${done} Not installed: ${names}.` };
+): { nothing: string[] } | { message: string } {
+  const names = [...new Set([...r.refused.map((x) => x.module), ...(r.failed ?? [])])];
+  if (!names.length) return { message: done };
+  if (r.uploaded.length === 0 && r.onCard.length === 0) return { nothing: names };
+  return { message: `${done} Not installed: ${names.join(', ')}.` };
 }
+
+/** An install that put nothing on the card although modules were asked for: the refusals and compile failures it names are in the Log as warnings. */
+export class NothingInstalledError extends Error {
+  readonly modules: string[];
+  constructor(modules: string[]) {
+    super(`nothing installed: ${modules.join(', ')} (the reasons are in the warnings above)`);
+    this.modules = modules;
+  }
+}
+
+/** What the bar says after a step failed: why is in the banner and the Log, from the same entries. */
+export const FAILED_STATUS = 'Failed';
+/** What the bar says after the user stopped a step: the Log has an info line for it, and the banner has nothing to say. */
+export const CANCELLED_STATUS = 'Cancelled';
+/** What the bar says after `e` ended a step. */
+export const endStatus = (e: unknown): string => (isCancelled(e) ? CANCELLED_STATUS : FAILED_STATUS);
 
 /** The text after a successful install. */
 export const DONE_ON_CARD = 'On the card. Select it in MODULES on the device, then apply and restart.';
@@ -613,7 +636,7 @@ export function modulesBar(p: Progress): BarInfo {
     total += m.bytes;
     sent += m.state === 'ok' ? m.bytes : m.state === 'upload' || m.state === 'verify' ? m.sent : 0;
   }
-  const message = allRefused(p) ? 'Install failed: no files uploaded' : p.message || 'Starting…';
+  const message = p.message || 'Starting…';
   return { fraction: progressFraction(p), failed: progressFailed(p), message, sent, total };
 }
 

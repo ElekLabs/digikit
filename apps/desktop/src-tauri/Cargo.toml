@@ -50,7 +50,9 @@ digi-coupled = { path = "../../../packages/emulator/coupled" }
 digi-control = { path = "../../../packages/emulator/control" }
 plusdrive-format = { path = "../../../packages/emulator/plusdrive" }
 device-profile = { path = "../../../packages/emulator/device-profile" }
-patchkit = { path = "../../../packages/patchkit" }
+patchkit-firmware = { path = "../../../packages/patchkit-firmware" }
+patchkit-module = { path = "../../../packages/patchkit-module" }
+patchkit-apply = { path = "../../../packages/patchkit-apply" }
 dsp-quality = { path = "../../../packages/dsp-quality" }
 dsp-fixture = { path = "../../../packages/dsp-fixture" }
 dkmidi = { path = "../../../packages/dkmidi" }

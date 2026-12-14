@@ -51,5 +51,10 @@ fn the_poison_key_makes_the_owner_index_out_of_bounds() {
     let core = FakeCore::new();
     let mut owner = *dkrt_test_support::start_boxed::<LocalCount>(&core).unwrap();
     let who = Consumer::new(ConsumerId::new(3), &[]);
-    let _ = owner.apply(&core, KIND_LOCAL_COUNT_ITEM, &POISON_KEY.to_be_bytes(), &who);
+    let _ = owner.apply(
+        &core,
+        KIND_LOCAL_COUNT_ITEM,
+        &POISON_KEY.to_be_bytes(),
+        &who,
+    );
 }

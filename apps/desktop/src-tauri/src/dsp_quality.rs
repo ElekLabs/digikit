@@ -4,7 +4,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use patchkit::module::{LibrarySource, ModuleKind, library_with};
+use patchkit_module::module::{LibrarySource, ModuleKind, library_with};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::ipc::Channel;

@@ -6,8 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { createServer, type ViteDevServer } from 'vite';
 import { supervisor } from '../../../../../packages/control-client/src/supervisor.ts';
 import { connect, evaluate, launchChrome, sleep, type Tab } from '../../../../../tools/devtools/cdp.mjs';
+import { byRole, PICK, type Target } from './locator';
+
+export { byRole, byTestId, Locator, type Target } from './locator';
 
 const previewConfig = fileURLToPath(new URL('../../preview/vite.config.ts', import.meta.url));
+// the title bar's Workspace menu button: its title carries the workspace's name once the first one is open
+const WORKSPACE_MENU = byRole('button', 'Workspace');
 const MAC = 4;
 const CTRL = 2;
 const SHIFT = 8;
@@ -46,11 +51,34 @@ export class PreviewPage {
     return evaluate(this.tab.cdp, js);
   }
 
+  /** The element a target names, as an expression (the first match, or null). A string is a CSS selector, kept for what has no better name. */
+  private element(target: Target): string {
+    return typeof target === 'string' ? `document.querySelector(${JSON.stringify(target)})` : String(target);
+  }
+
+  /**
+   * Wait for the target, then require exactly one match: a locator that matches nothing or several names the wrong element or an
+   * ambiguous one, and taking the first would hide it. A CSS string (kept for what has no better name) keeps its first match.
+   */
+  private async single(target: Target) {
+    await this.until(this.element(target), `${this.describe(target)} to exist`);
+    if (typeof target === 'string') return;
+    const count = await this.eval<number>(`${target.all}.length`);
+    if (count !== 1)
+      throw new Error(
+        `${this.describe(target)} matches ${count} elements, not one: narrow it (within, a more exact name)`,
+      );
+  }
+
+  private describe(target: Target): string {
+    return typeof target === 'string' ? target : target.label;
+  }
+
   /** Open the preview at `query`, with the page's storage as it is (a reload keeps it). */
   async open(query: string) {
     this.query = query;
     await this.tab.cdp.send('Page.navigate', { url: `${this.base}?${query}` });
-    await this.until("document.readyState === 'complete' && !!document.querySelector('.workspace-trigger')");
+    await this.until(`document.readyState === 'complete' && !!${WORKSPACE_MENU}`);
     this.mod = (await this.eval<boolean>('/Mac/i.test(navigator.platform + navigator.userAgent)')) ? MAC : CTRL;
   }
 
@@ -64,10 +92,7 @@ export class PreviewPage {
 
   /** Wait until the app's start has opened its first workspace (the Workspace trigger carries its name): commands before that wait for it. */
   workspaceOpen() {
-    return this.until(
-      `document.querySelector('.workspace-trigger')?.title.trim() !== 'Workspace'`,
-      'the first workspace to open',
-    );
+    return this.until(`${WORKSPACE_MENU}?.title.trim() !== 'Workspace'`, 'the first workspace to open');
   }
 
   /** Open the same address again: the page starts over with the storage it kept. */
@@ -84,15 +109,17 @@ export class PreviewPage {
     throw new Error(`timed out waiting for: ${what}`);
   }
 
-  async rect(selector: string): Promise<{ x: number; y: number }> {
-    await this.until(`document.querySelector(${JSON.stringify(selector)})`, `${selector} to exist`);
+  /** The centre of the element (exactly one match). */
+  async rect(target: Target): Promise<{ x: number; y: number }> {
+    const what = this.describe(target);
+    await this.single(target);
     const box = await this.eval<{ x: number; y: number } | null>(`(() => {
-      const el = document.querySelector(${JSON.stringify(selector)});
+      const el = ${this.element(target)};
       el.scrollIntoView({ block: 'nearest' });
       const r = el.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     })()`);
-    if (!box) throw new Error(`no ${selector}`);
+    if (!box) throw new Error(`no ${what}`);
     return box;
   }
 
@@ -113,11 +140,11 @@ export class PreviewPage {
    * button 0). Where the element is on screen, whether it moves or something covers it, does not matter; use `pointerClick` for a
    * test about that. Fails when the element is missing, disabled or hidden.
    */
-  async click(selector: string) {
-    const name = JSON.stringify(selector);
-    await this.until(`document.querySelector(${name})`, `${selector} to exist`);
+  async click(target: Target) {
+    const name = JSON.stringify(this.describe(target));
+    await this.single(target);
     const problem = await this.eval<string>(`(() => {
-      const el = document.querySelector(${name});
+      const el = ${this.element(target)};
       if (!el) return 'no ' + ${name};
       if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') return ${name} + ' is disabled';
       if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return ${name} + ' is hidden';
@@ -139,10 +166,10 @@ export class PreviewPage {
    * itself (what the pointer hits there). It first waits until the element's rect is the same on two animation frames in a row,
    * so a control that is still moving is pressed where it ends up.
    */
-  async pointerClick(selector: string) {
-    await this.until(`document.querySelector(${JSON.stringify(selector)})`, `${selector} to exist`);
+  async pointerClick(target: Target) {
+    await this.single(target);
     await this.eval(`new Promise((resolve) => {
-      const el = document.querySelector(${JSON.stringify(selector)});
+      const el = ${this.element(target)};
       const key = () => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); };
       let last = key();
       const frame = () => requestAnimationFrame(() => {
@@ -152,7 +179,7 @@ export class PreviewPage {
       });
       frame();
     })`);
-    const { x, y } = await this.rect(selector);
+    const { x, y } = await this.rect(target);
     await this.mouse('mouseMoved', x, y, 0);
     await this.mouse('mousePressed', x, y, 1);
     await this.mouse('mouseReleased', x, y, 0);
@@ -252,6 +279,8 @@ export async function startPreview(): Promise<Preview> {
     async newPage(size = [1440, 900]) {
       const tab = await connect(port);
       await tab.cdp.send('Page.enable');
+      // every document of the tab gets the resolver the locators call (locator.ts)
+      await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__pick = ${PICK}` });
       await tab.cdp.send('Emulation.setDeviceMetricsOverride', {
         width: size[0],
         height: size[1],

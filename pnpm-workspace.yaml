@@ -8,5 +8,6 @@ allowBuilds:
   '@ast-grep/cli': true
   esbuild: true
   nx: false
+  tree-sitter-c: false
 minimumReleaseAgeExclude:
   - '@tauri-apps/api@2.12.1'

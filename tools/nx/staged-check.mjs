@@ -1,8 +1,9 @@
 // The pre-commit checks (lefthook.yml): one formatter or linter over the STAGED content of each file, not the working tree, so a
 // partly staged file is judged as committed and rustfmt never walks unstaged child modules. A missing tool warns and skips, as a
-// checkout without node_modules or a toolchain must still commit. Usage: staged-check.mjs prettier|ruff|rustfmt|ast-grep FILE...
+// checkout without node_modules or a toolchain must still commit. Usage: staged-check.mjs prettier|ruff|rustfmt|clang-format|ast-grep FILE...
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { isGenerated } from './generated-file.mjs';
 import { takenFromEitherParent } from './merge-skip.mjs';
 import { rustfmtArgs } from './rust-edition.mjs';
 
@@ -17,6 +18,9 @@ const tools = {
   },
   // the edition and config come from the file's crate, as cargo fmt reads them (rust-edition.mjs)
   rustfmt: { cmd: 'rustfmt', args: rustfmtArgs, compare: true },
+  // the pinned clang-format (mise.toml) as CI's c-format.mjs runs it; the name picks .clang-format, and clang-format itself skips
+  // the files .clang-format-ignore lists (the generated headers), so that file stays the one list
+  'clang-format': { cmd: 'clang-format', args: (f) => ['--assume-filename', f, '--dry-run', '--Werror'] },
 };
 
 function skip(why) {
@@ -45,6 +49,7 @@ for (const f of files) {
   if (merging && takenFromEitherParent(blob(`:${f}`), blob(`HEAD:${f}`), blob(`MERGE_HEAD:${f}`))) continue;
   const staged = spawnSync('git', ['show', `:${f}`], { maxBuffer: 1 << 28 });
   if (staged.status !== 0) continue; // not in the index (deleted or intent-to-add)
+  if (tool === 'rustfmt' && isGenerated(staged.stdout.toString())) continue; // generated output, as cargo fmt skips it
   const r = spawnSync(t.cmd, t.args(f), { input: staged.stdout, encoding: 'utf8' });
   if (r.error?.code === 'ENOENT') skip(`${t.cmd} is not installed`);
   const bad = t.compare ? r.status !== 0 || r.stdout !== staged.stdout.toString() : r.status !== 0;

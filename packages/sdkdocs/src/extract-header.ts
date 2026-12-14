@@ -1,0 +1,254 @@
+import type { Node, Parser } from 'web-tree-sitter';
+import { attachComments, type Attached } from './comment-attach.ts';
+import { callableOf, declaredName } from './declarator.ts';
+import type { DocSymbol } from './doc-symbol.ts';
+import type { EnumSymbol } from './enum-symbol.ts';
+import type { EnumeratorSymbol } from './enumerator-symbol.ts';
+import type { DocComment } from './doc-comment.ts';
+import { parseDocComment } from './doc-comment-parse.ts';
+import type { HeaderDoc } from './header-doc.ts';
+import type { MemberSymbol } from './member-symbol.ts';
+import { noSkipped, type Skipped } from './skipped.ts';
+import type { StructSymbol } from './struct-symbol.ts';
+
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+const wrappers = new Set([
+  'preproc_ifdef',
+  'preproc_if',
+  'preproc_else',
+  'preproc_elif',
+  'preproc_elifdef',
+  'linkage_specification',
+  'declaration_list',
+]);
+const declarations = new Set([
+  'declaration',
+  'function_definition',
+  'type_definition',
+  'struct_specifier',
+  'enum_specifier',
+]);
+
+const alternatives = new Set(['preproc_else', 'preproc_elif', 'preproc_elifdef']);
+
+/**
+ * The nodes of a file in order, looking through include guards, conditionals and `extern "C"`. Only the first branch of
+ * an `#if` is read: its `#else`/`#elif` alternatives (usually another typedef of the same name) are counted and dropped.
+ */
+function flat(nodes: readonly Node[], skipped: Skipped): Node[] {
+  return nodes.flatMap((n) => {
+    if (alternatives.has(n.type)) {
+      skipped.alternatives++;
+      return [];
+    }
+    return wrappers.has(n.type) ? flat(n.namedChildren, skipped) : [n];
+  });
+}
+
+/** Counts the macros among `nodes`; a define without a value is a guard or a flag, not a constant. */
+function countMacros(nodes: readonly Node[], skipped: Skipped): void {
+  for (const n of nodes) {
+    if (n.type === 'preproc_function_def' || (n.type === 'preproc_def' && n.childForFieldName('value')?.text.trim()))
+      skipped.macros++;
+  }
+}
+
+function declaratorsOf(node: Node): Node[] {
+  return node.childrenForFieldName('declarator').filter((n): n is Node => n !== null && n.type !== 'comment');
+}
+
+/** The declaration's text without the `name` token, whitespace squashed. */
+function withoutName(node: Node, name: Node | undefined): string {
+  const text = name
+    ? node.text.slice(0, name.startIndex - node.startIndex) + node.text.slice(name.endIndex - node.startIndex)
+    : node.text;
+  return squash(text.replace(/;\s*$/, ''));
+}
+
+/** Counts the `#if` blocks in a struct or enum body; their members are not read. */
+function countBodyConditionals(body: Node, skipped: Skipped): void {
+  skipped.bodyConditionals += body.namedChildren.filter(
+    (n) => wrappers.has(n.type) && !alternatives.has(n.type),
+  ).length;
+}
+
+function membersOf(body: Node, skipped: Skipped): MemberSymbol[] {
+  countBodyConditionals(body, skipped);
+  const fields = attachComments(body.namedChildren, (n) => n.type === 'field_declaration');
+  return fields.flatMap(({ node, doc }): MemberSymbol[] =>
+    declaratorsOf(node).flatMap((d): MemberSymbol[] => {
+      const name = declaredName(d);
+      if (!name) return [];
+      const typeNode = node.childForFieldName('type');
+      const callable = callableOf(typeNode, d);
+      const declared = `${typeNode?.text ?? ''} ${d.text}`;
+      return [
+        {
+          kind: 'member',
+          name: name.text,
+          signature: squash(declared),
+          type: squash(
+            `${typeNode?.text ?? ''} ${d.text.slice(0, name.startIndex - d.startIndex)}${d.text.slice(name.endIndex - d.startIndex)}`,
+          ),
+          callable,
+          doc,
+          line: node.startPosition.row + 1,
+        },
+      ];
+    }),
+  );
+}
+
+function enumeratorsOf(body: Node, skipped: Skipped): EnumeratorSymbol[] {
+  countBodyConditionals(body, skipped);
+  return attachComments(body.namedChildren, (n) => n.type === 'enumerator').flatMap(
+    ({ node, doc }): EnumeratorSymbol[] => {
+      const name = node.childForFieldName('name');
+      if (!name) return [];
+      return [
+        {
+          kind: 'enumerator',
+          name: name.text,
+          value: node.childForFieldName('value')?.text,
+          doc,
+          line: node.startPosition.row + 1,
+        },
+      ];
+    },
+  );
+}
+
+/** A struct or enum with a body, named by the typedef name when there is one, else by its tag. */
+function aggregate(
+  spec: Node,
+  typedefName: string | undefined,
+  item: Attached,
+  skipped: Skipped,
+): DocSymbol | undefined {
+  const body = spec.childForFieldName('body');
+  const name = typedefName ?? spec.childForFieldName('name')?.text;
+  if (!body || !name) return undefined;
+  const base = { name, doc: item.doc, line: item.node.startPosition.row + 1 };
+  if (spec.type === 'enum_specifier')
+    return { kind: 'enum', members: enumeratorsOf(body, skipped), ...base } satisfies EnumSymbol;
+  return { kind: 'struct', members: membersOf(body, skipped), ...base } satisfies StructSymbol;
+}
+
+function symbolsOf(item: Attached, skipped: Skipped): DocSymbol[] {
+  const { node, doc } = item;
+  const line = node.startPosition.row + 1;
+  const typeNode = node.childForFieldName('type');
+  if (node.type === 'struct_specifier' || node.type === 'enum_specifier')
+    return list(aggregate(node, undefined, item, skipped));
+  if (node.type === 'function_definition') {
+    const declarator = node.childForFieldName('declarator');
+    const name = declaredName(declarator);
+    const callable = callableOf(typeNode, declarator);
+    if (!name || !callable) return [];
+    const body = node.childForFieldName('body');
+    const signature = squash(node.text.slice(0, (body?.startIndex ?? node.endIndex) - node.startIndex));
+    return [{ kind: 'function', name: name.text, signature, callable, doc, line }];
+  }
+  const declarators = declaratorsOf(node);
+  const isAggregate = typeNode && (typeNode.type === 'struct_specifier' || typeNode.type === 'enum_specifier');
+  if (node.type === 'declaration') {
+    if (declarators.length === 0) return isAggregate ? list(aggregate(typeNode, undefined, item, skipped)) : [];
+    return declarators.flatMap((d): DocSymbol[] => {
+      const name = declaredName(d);
+      const callable = callableOf(typeNode, d);
+      if (!name) return [];
+      if (!callable) {
+        skipped.data++;
+        return [];
+      }
+      return [
+        {
+          kind: 'function',
+          name: name.text,
+          signature: squash(node.text.replace(/;\s*$/, '')),
+          callable,
+          doc,
+          line,
+        },
+      ];
+    });
+  }
+  // type_definition
+  return declarators.flatMap((d): DocSymbol[] => {
+    const name = declaredName(d);
+    if (!name) return [];
+    if (isAggregate && typeNode.childForFieldName('body')) return list(aggregate(typeNode, name.text, item, skipped));
+    return [
+      {
+        kind: 'typedef',
+        name: name.text,
+        aliasOf: withoutName(node, name).replace(/^typedef\s+/, ''),
+        callable: callableOf(typeNode, d),
+        doc,
+        line,
+      },
+    ];
+  });
+}
+
+function list<T>(v: T | undefined): T[] {
+  return v === undefined ? [] : [v];
+}
+
+function leadPattern(path: string): RegExp {
+  const p = path.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  return new RegExp(`^(?:<${p}>|(?:sdk/include/)?${p})\\s*(?::|--|\u2014)\\s*`);
+}
+
+function summaryOf(description: string): string {
+  const first = description.split(/\n\s*\n/)[0] ?? '';
+  const sentence = /^(.*?\.)(?:\s|$)/s.exec(squash(first));
+  return squash(sentence?.[1] ?? first).replace(/\.$/, '');
+}
+
+/** The comments at the top of a file as one doc (the lead `<path>:` removed) and the summary of the one that names the header. */
+function fileDoc(path: string, comments: readonly Node[]): { doc: DocComment | undefined; summary: string } {
+  const lead = leadPattern(path);
+  const docs = comments.map((c) => {
+    const d = parseDocComment(c.text);
+    return { ...d, description: d.description.replace(lead, '') };
+  });
+  const named = comments.findIndex((c) => lead.test(parseDocComment(c.text).description) || c.text.includes(path));
+  const main = docs[named >= 0 ? named : 0];
+  if (!main) return { doc: undefined, summary: '' };
+  return {
+    doc: {
+      ...main,
+      description: docs
+        .map((d) => d.description)
+        .filter((d) => d !== '')
+        .join('\n\n'),
+    },
+    summary: summaryOf(main.description),
+  };
+}
+
+/** Reads the public declarations and their comments of one header. `path` is its path under the include root. */
+export function extractHeader(parser: Parser, path: string, source: string): HeaderDoc {
+  const tree = parser.parse(source);
+  if (!tree) throw new Error(`${path}: the parser returned no tree`);
+  try {
+    const top = tree.rootNode.namedChildren;
+    const leading = top.findIndex((n) => n.type !== 'comment');
+    const comments = top.slice(0, leading < 0 ? top.length : leading);
+    const { doc, summary } = fileDoc(path, comments);
+    const skipped = noSkipped();
+    const nodes = flat(top.slice(comments.length), skipped);
+    countMacros(nodes, skipped);
+    const symbols = attachComments(nodes, (n) => declarations.has(n.type)).flatMap((i) => symbolsOf(i, skipped));
+    let parseErrors = 0;
+    const count = (n: Node) => {
+      if (n.type === 'ERROR' || n.isMissing) parseErrors++;
+      else if (n.hasError) n.children.forEach(count);
+    };
+    count(tree.rootNode);
+    return { path, summary, doc, symbols, parseErrors, skipped };
+  } finally {
+    tree.delete();
+  }
+}

@@ -388,12 +388,12 @@ run = "uv run python -m tools.devtools.rt_matrix"
 description = "RT (emulated audio per wall second) of the daemon per machine, activity and SHARC_FAST_AUTO setting, with tier shares and PCM parity; also `stall` (audio gap in free mode) and `gaps` (interpreted work by function from a capture): mise run perf:rt-matrix -- run --cells fmtone:aud --setting base --setting 4,2,0 (DIGI_EMUD_DN2 or --binary names the daemon)"
 
 ["perf:pgo:dn2"]
-run = "uv run python -m tools.emulator.native_pgo train"
+run = "node tools/devtools/wb.mjs pgo train --device dn2"
 description = "Retrain the DN2 PGO profile against the current code and generated core"
 
 ["perf:pgo:dt2"]
 depends = ["plusdrive:cli"]
-run = "uv run python -m tools.emulator.native_pgo train --device dt2"
+run = "node tools/devtools/wb.mjs pgo train --device dt2"
 description = "Retrain the DT2 PGO profile against the current code and generated core"
 
 ["perf:fixture"]
@@ -402,18 +402,16 @@ description = "Cold-boot the patched runtime of one device and save it as a repl
 
 ["perf:pgo:both"]
 depends = ["workbench:inputs", "plusdrive:cli"]
-run = "uv run python -m tools.emulator.native_pgo train --device both"
+run = "node tools/devtools/wb.mjs pgo train --device both"
 description = "Retrain the two-core PGO profile (the desktop build with both generated cores). Needs the runtime fixtures of both devices (out/fixtures/runtime/<dev>/). Until it runs, the two-core desktop/workbench build runs without PGO and prints the fallback notice."
 
 ["perf:pgo"]
 depends = ["workbench:inputs", "plusdrive:cli"]
 run = [
-  "uv run python -m tools.emulator.native_pgo train --set-current-at-main",
-  "uv run python -m tools.emulator.native_pgo train --device dt2 --set-current-at-main",
-  "uv run python -m tools.emulator.native_pgo train --device both --set-current-at-main",
+  "node tools/devtools/wb.mjs pgo train --device all",
   "uv run python -m tools.emulator.native_emu --build-only",
 ]
-description = "Retrain the DN2, DT2 and two-core (`both`) PGO profiles in that order (a training whose profile key is current is skipped; `both` reuses the instrumented libraries of the first two and needs the runtime fixtures of both devices), then rebuild the launcher with PGO. For --force use perf:pgo:dn2 / perf:pgo:dt2 / perf:pgo:both -- --force. Run after core or engine changes, when `mise run workbench` reports a stale profile. In a lane the profiles become current for the launcher only when HEAD is origin/main's commit; otherwise they stay by-key and each training prints the `--set-current` command."
+description = "Retrain the DN2, DT2 and two-core (`both`) PGO profiles in that order (a training whose profile key is current is skipped; `both` reuses the instrumented libraries of the first two and needs the runtime fixtures of both devices), then rebuild the launcher with PGO. For --force use perf:pgo:dn2 / perf:pgo:dt2 / perf:pgo:both -- --force. Run after core or engine changes, when `mise run workbench` reports a stale profile. A profile trained from a commit on origin/main is the one a stale key falls back to; a lane's training is used only for its own key (`wb pgo train` records `on_main`)."
 
 ["perf:aot"]
 run = "uv run python -m tools.sharc_dev.aot_gen"
@@ -609,6 +607,14 @@ description = "Install, restart and delete run-time modules on a target, through
 ["dk:store"]
 run = "uv run --with python-rtmidi python -m tools.device.dkupload"
 description = "The module store on the card: mise run dk:store -- --port Digitakt info | ls | modules | put FILE.dkm modules/NAME.dkm | rm PATH | clear (or --emu; the target is --emu or --port NAME)"
+
+["sdk:docs"]
+run = "pnpm nx:pilot run @digi/sdkdocs:docs"
+description = "SDK documentation from the public headers (sdk/include/dk/**/*.h): writes Markdown per header, llms.txt and llms-full.txt to out/sdk-docs (ignored). Details: packages/sdkdocs/README.md"
+
+["sdk:docs:check"]
+run = "pnpm nx:pilot run @digi/sdkdocs:docs-check"
+description = "Lists public SDK symbols without a doc comment, @param names that match no parameter, parse errors and what the extractor skipped; exits 1 on @param mismatches and parse errors (missing docs are reported, not failed). Details: packages/sdkdocs/README.md"
 
 ["sdk:hashes"]
 run = "node tools/devtools/sdk_hashes.mjs"

@@ -3,7 +3,7 @@
 // read their parts of it through this file; none of them lists the folder itself.
 //
 // The files hold disjoint tables, so the contract is their deep merge: tables merge, arrays append in path order. The one
-// order that matters is the import table (it fixes the table layout in the runtime): the `[[import]]` entries of
+// order that matters is the import table (the runtime's own tables are generated in it; modules bind by name): the `[[import]]` entries of
 // imports/<provider>.toml are put in the order of `imports/order.toml`, as the patchkit loader does.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

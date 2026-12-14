@@ -40,6 +40,12 @@ static int32_t fwc_text_width(int32_t font, const char *s)
     return w;
 }
 
+/* The firmware blit (`cf.draw.fn.blit`): `src` is the header of a one-band Bitmap; its columns and mask are the caller's, and x, y_up its bottom-left pixel. */
+static void fwc_blit(void *bitmap, const ui_canvas_bitmap *src, int32_t x, int32_t y_up)
+{
+    dk_fw_draw_blit((uint8_t *)bitmap, (uint8_t *)src, x, y_up, 0);
+}
+
 /* Fills `fw` for the screen Bitmap of this frame: +4 width, +8 height (dk_fw_draw.h); the glyph box height of the font is FontData.height. */
 void ui_canvas_fw_for(ui_canvas_fw *fw, uint8_t *bitmap)
 {
@@ -55,4 +61,6 @@ void ui_canvas_fw_for(ui_canvas_fw *fw, uint8_t *bitmap)
     fw->fill = fwc_fill;
     fw->invert = fwc_invert;
     fw->text_width = fwc_text_width;
+    fw->bitmap_vptr = read_u32(bitmap);
+    fw->blit = fwc_blit;
 }

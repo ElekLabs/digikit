@@ -5,7 +5,9 @@ use super::{
     create::{Create, create, create_empty, create_hardware},
     document::{MANIFEST, Origin, problem},
     location::Location,
+    prepared::Prepared,
 };
+use digi_control::cards::CardAdditions;
 use serde::Deserialize;
 use std::{
     fs,
@@ -21,6 +23,23 @@ pub(crate) struct Unsaved {
     dsp: bool,
     #[serde(default)]
     restore_checkpoint: Option<bool>,
+    /// The files the new card is prepared with (see `Create`); a card the user gave takes none.
+    #[serde(default)]
+    prepared: Prepared,
+    #[serde(skip)]
+    additions: CardAdditions,
+}
+
+impl Unsaved {
+    /// Read the files of the plan from the host's store.
+    pub(crate) fn prepare(
+        &mut self,
+        library: &Path,
+        package: impl FnOnce() -> Result<Vec<u8>, String>,
+    ) -> Result<(), String> {
+        self.additions = self.prepared.read(library, package)?;
+        Ok(())
+    }
 }
 
 /// The card of a new slot: a card the user gave (a command-line card) wins and is imported; else the device's folder as the controller
@@ -67,7 +86,8 @@ pub(super) fn create_unsaved(
             input.runtime,
             input.dsp,
             input.restore_checkpoint,
-        ),
+        )
+        .with_additions(input.additions),
     )
     .inspect_err(|_| {
         let _ = fs::remove_dir_all(&staging);
