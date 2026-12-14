@@ -1,6 +1,7 @@
 use super::super::{
     bundle::{Followed, OpenWorkspace, refollow},
     create::create_hardware,
+    prepared::drive_selection,
     unsaved::{Unsaved, create_unsaved, create_unsaved_hardware, open_slot, reset_slot},
 };
 use super::{blocking::run, places::paths};
@@ -33,6 +34,16 @@ pub(crate) async fn workspace_create_unsaved(
         create_unsaved(&handle, &slot_dir(&dirs)?, input)
     })
     .await
+}
+
+/// The store paths the device's +Drive folder selects: what a card prepared from it keeps ahead of the plan's modules.
+#[tauri::command]
+pub(crate) async fn workspace_drive_selection(
+    host: State<'_, crate::Host>,
+    device: String,
+) -> Result<Vec<String>, String> {
+    let handle: Handle = host.handle.clone();
+    run(move || drive_selection(&handle, &device)).await
 }
 
 /// A workspace for a device alone (no card, no checkpoint) in the new folder `root`.

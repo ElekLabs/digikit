@@ -110,7 +110,12 @@ fn a_card_built_with_additions_holds_them_and_leaves_the_folder_as_it_was() {
     fs::create_dir_all(folder.path().join("digikit/services")).unwrap();
     fs::write(folder.path().join("kick.wav"), b"samples").unwrap();
     fs::write(folder.path().join("digikit/services/fx.dks"), [3u8; 500]).unwrap();
-    fs::write(folder.path().join("digikit/selection.txt"), b"old\n").unwrap();
+    fs::write(folder.path().join("digikit/services/kept.dks"), [4u8; 400]).unwrap();
+    fs::write(
+        folder.path().join("digikit/selection.txt"),
+        b"modules/machine/old.dkm\n",
+    )
+    .unwrap();
     let before = snapshot(folder.path());
     let library = tempfile::tempdir().unwrap();
     fs::create_dir_all(library.path().join("dev")).unwrap();
@@ -122,7 +127,8 @@ fn a_card_built_with_additions_holds_them_and_leaves_the_folder_as_it_was() {
             { "path": "services/fx.dks", "from": { "kind": "library", "device": "dev", "file": "fx.dks" } },
             { "path": "modules/machine/someone-pluck.dkm", "from": { "kind": "library", "device": "dev", "file": "someone-pluck.dkm" } },
         ],
-        "selection": ["modules/machine/someone-pluck.dkm"],
+        // what the page sends: the folder's own selection, then the plan's modules (`planCard`)
+        "selection": ["modules/machine/old.dkm", "modules/machine/someone-pluck.dkm"],
     }))
     .read(library.path(), || Ok(vec![7; 3000]))
     .unwrap();
@@ -145,9 +151,11 @@ fn a_card_built_with_additions_holds_them_and_leaves_the_folder_as_it_was() {
     // nothing was staged, linked or written into the folder: the same files, sizes and times
     assert_eq!(snapshot(folder.path()), before);
     assert_eq!(
-        fs::read(folder.path().join("digikit/selection.txt")).unwrap(),
-        b"old\n"
+        folder_selection(folder.path()).unwrap(),
+        ["modules/machine/old.dkm"],
+        "the page reads the folder's selection to merge the plan's modules into it"
     );
+    assert!(folder_selection(library.path()).unwrap().is_empty());
     let view = ImageFile(
         Mutex::new(fs::File::open(&image).unwrap()),
         fs::metadata(&image).unwrap().len(),
@@ -167,8 +175,10 @@ fn a_card_built_with_additions_holds_them_and_leaves_the_folder_as_it_was() {
         [
             "digikit/system.dksp",
             "modules/machine/someone-pluck.dkm",
-            "services/fx.dks"
-        ]
+            "services/fx.dks",
+            "services/kept.dks"
+        ],
+        "the folder's other store files stay on the card"
     );
     let bytes_of = |path: &str| {
         let entry = held.entries.iter().find(|e| e.path == path).unwrap();
@@ -184,7 +194,13 @@ fn a_card_built_with_additions_holds_them_and_leaves_the_folder_as_it_was() {
     };
     let selection =
         current_selection(copy(store.end_sector - 2), copy(store.end_sector - 1)).unwrap();
-    assert_eq!(selection.paths, ["modules/machine/someone-pluck.dkm"]);
+    assert_eq!(
+        selection.paths,
+        [
+            "modules/machine/old.dkm",
+            "modules/machine/someone-pluck.dkm"
+        ]
+    );
 }
 
 #[test]
@@ -226,6 +242,7 @@ fn a_new_workspace_made_with_a_plan_holds_its_files_on_the_card_and_is_set_up() 
                 { "path": "modules/machine/someone-pluck.dkm", "from": { "kind": "library", "device": "dev", "file": "someone-pluck.dkm" } },
             ],
             "selection": ["modules/machine/someone-pluck.dkm"],
+            "setUp": true,
         },
     }))
     .unwrap();
@@ -258,6 +275,26 @@ fn a_new_workspace_made_with_a_plan_holds_its_files_on_the_card_and_is_set_up() 
     assert_eq!(
         paths,
         ["digikit/system.dksp", "modules/machine/someone-pluck.dkm"]
+    );
+    // a plan of the package alone installs no defaults: the card is not set up, so defaults ticked later are installed after a boot
+    let package_only: Create = serde_json::from_value(serde_json::json!({
+        "destination": dir.path().join("Package"), "name": "Package", "firmware": firmware,
+        "runtime": false, "dsp": false,
+        "prepared": {
+            "files": [{ "path": "digikit/system.dksp", "from": { "kind": "package" } }],
+            "selection": [], "setUp": false,
+        },
+    }))
+    .unwrap();
+    let mut package_only = package_only;
+    package_only
+        .prepare(&library, || Ok(vec![7; 3000]))
+        .unwrap();
+    let package_only = create(&card, package_only).unwrap();
+    assert!(
+        serde_json::to_value(&package_only.document).unwrap()["emulator"]["card"]
+            .get("setUp")
+            .is_none()
     );
     // a card with no plan is not set up
     let bare: Create = serde_json::from_value(serde_json::json!({

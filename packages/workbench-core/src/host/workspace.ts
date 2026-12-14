@@ -347,7 +347,10 @@ export type StoreSource = { kind: 'package' } | { kind: 'library'; device: strin
 /** The plan of a card as the host takes it (`workspace_create`'s `prepared`): the store paths, where to read each, and the selection. No bytes cross the IPC. */
 export interface CardRequest {
   files: { path: string; from: StoreSource }[];
+  /** The whole selection of the card: the folder's own entries (`LibraryHost.driveSelection`) and the plan's modules after them. */
   selection: string[];
+  /** The card holds what the after-boot install would put on it: the host records the card as set up. */
+  setUp: boolean;
 }
 
 /** A new workspace in a new folder, with a new card for the firmware (the device's +Drive folder, else an empty card). */
@@ -455,6 +458,8 @@ export interface WorkspaceHost {
   openSlot(): Promise<SavedWorkspace>;
   /** Replace the unsaved slot with a new empty workspace (Close of the slot). */
   resetSlot(): Promise<SavedWorkspace>;
+  /** The store paths the +Drive folder of `device` selects (none without a folder): the selection a card prepared from it keeps ahead of the plan's modules. */
+  driveSelection(device: string): Promise<string[]>;
   /** Replace the unsaved slot with a new workspace; its card is built from the firmware and `card`. */
   createUnsaved(input: UnsavedWorkspace): Promise<SavedWorkspace>;
   /** The digest of the mounted card's state; a checkpoint of it is named by it (the document's `checkpoint`). */

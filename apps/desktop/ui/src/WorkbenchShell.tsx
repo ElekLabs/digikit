@@ -622,6 +622,7 @@ export default function WorkbenchShell(
       prepareCard: createCardPrepare({
         firmware: untrack(() => props.host.firmware),
         library: untrack(() => props.host.library),
+        workspace: workspaceHost,
         installer: fw.defaults.installer,
         systemPackage: fw.env.systemPackage,
         transfer: () => app,

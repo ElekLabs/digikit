@@ -11,7 +11,7 @@ import type { RuntimeIdentity } from '../modules/services.ts';
 import type { InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
 import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
-import { DefaultModuleError, requireBuilt, selectionPaths } from './default-modules-core.ts';
+import { DefaultModuleError, installsDefaults, mergeSelection, requireBuilt } from './default-modules-core.ts';
 import type { ModuleInstaller } from './module-installer.ts';
 import type { ProvisionPlan } from './provisioner.ts';
 
@@ -26,6 +26,8 @@ export interface StoreFile {
 export interface CardPlan {
   files: StoreFile[];
   selection: string[];
+  /** The plan installs the defaults, so the card needs no install after its boot: the card is set up (the rule of the after-boot install, `installsDefaults`). */
+  setUp: boolean;
 }
 
 /** What the plan needs of the host: the modules as built for the device and what resolves their services. `identity` is the runtime the card will boot. */
@@ -36,8 +38,8 @@ export interface CardInputs {
   deps: InstallDeps;
   reader: HeaderReader;
   identity: RuntimeIdentity;
-  /** The ids the card has loaded before the install: none on a fresh card, where nothing has run (the after-boot install asks the runtime). */
-  loaded: string[];
+  /** The store paths the card already selects (the +Drive folder's `selection.txt`): the plan's modules are added after them, as the after-boot install adds to what the runtime loaded. */
+  selected: string[];
 }
 
 const libraryFile = (device: string, file: string): StoreSource => ({ kind: 'library', device, file });
@@ -59,8 +61,8 @@ export async function planCard(
       bytes: await readPackage(plan.systemPackage.read),
     });
   const ids = plan.defaults ? installer.ticked(plan.device) : [];
-  if (ids.length === 0) return { files, selection: [] };
-  const { library, failures, deps, reader, identity, loaded } = inputs;
+  if (!installsDefaults(ids)) return { files, selection: [], setUp: false };
+  const { library, failures, deps, reader, identity, selected } = inputs;
   const by = new Map(library.map((m) => [m.id, m]));
   requireBuilt(ids, failures, (id) => by.get(id)?.path);
   const longId = longPathOf(ids, by);
@@ -80,7 +82,8 @@ export async function planCard(
     const m = by.get(id)!;
     files.push({ path: m.path, from: libraryFile(plan.device, m.entry ?? m.path), bytes: m.bytes });
   }
-  return { files, selection: selectionPaths(loaded, ids, (id) => by.get(id)?.path, ids[0]!) };
+  const added = ids.map((id) => by.get(id)?.path).filter((p): p is string => !!p);
+  return { files, selection: mergeSelection(selected, added, ids[0]!), setUp: true };
 }
 
 const readPackage = async (read: () => Promise<SystemPackage>): Promise<Uint8Array> => (await read()).bytes;
@@ -88,4 +91,5 @@ const readPackage = async (read: () => Promise<SystemPackage>): Promise<Uint8Arr
 export const cardRequest = (plan: CardPlan): CardRequest => ({
   files: plan.files.map(({ path, from }) => ({ path, from })),
   selection: plan.selection,
+  setUp: plan.setUp,
 });

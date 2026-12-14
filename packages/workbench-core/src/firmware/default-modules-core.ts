@@ -103,17 +103,30 @@ export function requireBuilt(
   }
 }
 
-/** The store paths the selection holds once `ids` are enabled beside the `loaded` ones (their paths, what the runtime loaded before), in order. Throws past `SEL_CEIL`. */
+/** Whether ticked `ids` put anything on a card: the one rule of when the defaults are installed, and so of when a card counts as set up. */
+export const installsDefaults = (ids: string[]): boolean => ids.length > 0;
+
+/** The selection of `prior` store paths with `added` after them, in order and without repeats. Throws past `SEL_CEIL`, blaming `blame`. */
+export function mergeSelection(prior: string[], added: string[], blame: string): string[] {
+  const paths = [...new Set([...prior, ...added])];
+  if (paths.length > SEL_CEIL)
+    throw new DefaultModuleError(blame, `the selection would hold ${paths.length} modules, the limit is ${SEL_CEIL}`);
+  return paths;
+}
+
+/** The store paths the selection holds once `ids` are enabled beside the `loaded` ones (their ids, what the runtime loaded before), in order. Throws past `SEL_CEIL`. */
 export function selectionPaths(
   loaded: string[],
   ids: string[],
   pathOf: (id: string) => string | undefined,
   blame: string,
 ): string[] {
-  const paths = [...new Set([...loaded, ...ids].map((id) => pathOf(id)).filter((p): p is string => !!p))];
-  if (paths.length > SEL_CEIL)
-    throw new DefaultModuleError(blame, `the selection would hold ${paths.length} modules, the limit is ${SEL_CEIL}`);
-  return paths;
+  const path = (id: string) => pathOf(id);
+  return mergeSelection(
+    loaded.map(path).filter((p): p is string => !!p),
+    ids.map(path).filter((p): p is string => !!p),
+    blame,
+  );
 }
 
 /** Install and enable `ids`. Returns one line for each module and for the enabling; throws `DefaultModuleError` for the first that fails. */

@@ -28,7 +28,11 @@ test('a new unsaved workspace sends the plan of its card to the host, and a card
   const created = slot();
   host.createUnsaved.mockResolvedValue(created);
   host.mount.mockResolvedValue(mounted(created));
-  const plan = { files: [{ path: 'digikit/system.dksp', from: { kind: 'package' as const } }], selection: [] };
+  const plan = {
+    files: [{ path: 'digikit/system.dksp', from: { kind: 'package' as const } }],
+    selection: [],
+    setUp: false,
+  };
   prepareCard.mockResolvedValue(plan);
   await workspace.newFromFirmware({ path: '/fw/First.syx' });
   expect(prepareCard).toHaveBeenCalledExactlyOnceWith('/fw/First.syx', true);

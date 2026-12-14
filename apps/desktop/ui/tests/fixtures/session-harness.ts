@@ -201,6 +201,7 @@ export function setup(
     track: vi.fn<WorkspaceHost['track']>().mockResolvedValue(undefined),
     createHardware: vi.fn<WorkspaceHost['createHardware']>().mockResolvedValue(saved),
     createUnsavedHardware: vi.fn<WorkspaceHost['createUnsavedHardware']>().mockResolvedValue(saved),
+    driveSelection: vi.fn<WorkspaceHost['driveSelection']>().mockResolvedValue([]),
     addEmulator: vi
       .fn<WorkspaceHost['addEmulator']>()
       .mockResolvedValue({ device: 'fixture', emulator: emulatorOf(saved.document) }),

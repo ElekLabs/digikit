@@ -120,6 +120,7 @@ export function createTauriHost(): Host {
       copyDspReport: (root, module, source) => invoke('workspace_copy_dsp_report', { root, module, source }),
       preserve: (card) => invoke('workspace_preserve', { card }),
       slotRoot: () => invoke('workspace_slot_root'),
+      driveSelection: (device) => invoke('workspace_drive_selection', { device }),
       createUnsaved: (input) => read(invoke('workspace_create_unsaved', { input })),
       digest: (card) => invoke('workspace_card_digest', { card }),
       track: (document, root) => invoke('workspace_track', { document, root }),

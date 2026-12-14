@@ -9,7 +9,13 @@ const compiled = (id: string): LibraryModule =>
   ({ id, path: `modules/machine/${id.replace('/', '-')}.dkm`, bytes: new Uint8Array([9]) }) as LibraryModule;
 
 function setup(
-  options: { ticked?: string[]; fwId?: string | null; library?: LibraryModule[]; failures?: string[] } = {},
+  options: {
+    ticked?: string[];
+    fwId?: string | null;
+    library?: LibraryModule[];
+    failures?: string[];
+    driveSelection?: string[];
+  } = {},
 ) {
   const ids = options.ticked ?? ['digikit/debug'];
   const storeModule = vi.fn(async () => {});
@@ -22,6 +28,7 @@ function setup(
       })),
     },
     library: { storeModule },
+    workspace: { driveSelection: vi.fn(async () => options.driveSelection ?? []) },
     installer: { ticked: () => ids },
     systemPackage: async () => PACKAGE,
     transfer: () => ({
@@ -53,8 +60,17 @@ test('a stock image with the runtime gets the package, the modules the page comp
       },
     ],
     selection: ['modules/machine/digikit-debug.dkm'],
+    setUp: true,
   });
   expect(storeModule).toHaveBeenCalledExactlyOnceWith('dev', 'digikit/debug', new Uint8Array([9]));
+});
+
+test('the folder the card starts from keeps its own selection ahead of the defaults', async () => {
+  const { prepare } = setup({ driveSelection: ['modules/machine/own.dkm'] });
+  expect((await prepare('/fw.syx', true))?.selection).toEqual([
+    'modules/machine/own.dkm',
+    'modules/machine/digikit-debug.dkm',
+  ]);
 });
 
 test('a module the library already holds as a built file is read from there, not written again', async () => {

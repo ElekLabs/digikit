@@ -45,7 +45,7 @@ async function setup(ports = [portFile('dt-1')]) {
     deps: depsOf([lfo, fx], { ports }),
     reader: headers,
     identity: IDENTITY,
-    loaded: [],
+    selected: [],
   };
   const plan: Pick<ProvisionPlan, 'device' | 'systemPackage' | 'defaults'> = {
     device: 'a-device',
@@ -118,7 +118,7 @@ test('the request names the store paths and where the host reads each, and carri
 test('the plan follows the Provisioner plan: no package step, no defaults', async () => {
   const { inputs, plan, installer } = await setup();
   const none = await planCard({ ...plan, systemPackage: undefined, defaults: false }, installer, inputs);
-  assert.deepEqual(none, { files: [], selection: [] });
+  assert.deepEqual(none, { files: [], selection: [], setUp: false });
   const onlyPackage = await planCard({ ...plan, defaults: false }, installer, inputs);
   assert.deepEqual(
     onlyPackage.files.map((f) => f.path),
@@ -130,6 +130,20 @@ test('the plan follows the Provisioner plan: no package step, no defaults', asyn
     noneTicked.files.map((f) => f.path),
     [SYSTEM_PACKAGE_PATH],
   );
+  // the card is set up exactly when the defaults are on it: a package alone leaves the after-boot install of later ticks
+  assert.deepEqual(
+    [onlyPackage.setUp, noneTicked.setUp, (await planCard(plan, installer, inputs)).setUp],
+    [false, false, true],
+  );
+});
+
+test("the selection keeps what the card already selects, then the plan's modules, without repeats", async () => {
+  const { inputs, plan, installer } = await setup();
+  const own = 'modules/machine/own.dkm';
+  const all = await planCard(plan, installer, { ...inputs, selected: [own] });
+  assert.deepEqual(all.selection, [own, ...(await planCard(plan, installer, inputs)).selection]);
+  const again = await planCard(plan, installer, { ...inputs, selected: all.selection });
+  assert.deepEqual(again.selection, all.selection);
 });
 
 test('a module that did not build, or whose service has no match, is named as in the after-boot install', async () => {

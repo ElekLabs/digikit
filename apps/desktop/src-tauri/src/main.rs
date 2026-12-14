@@ -835,6 +835,7 @@ fn main() {
             workspace::workspace_card_owner,
             workspace::workspace_slot_root,
             workspace::workspace_create_unsaved,
+            workspace::workspace_drive_selection,
             workspace::workspace_open_slot,
             workspace::workspace_reset_slot,
             workspace::workspace_card_digest,

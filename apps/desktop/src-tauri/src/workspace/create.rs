@@ -121,8 +121,8 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
         firmware,
         origin,
     );
-    // the defaults are on the card before its first boot: the card is set up (the page installs nothing after the boot)
-    if !input.additions.is_empty() {
+    // the plan holds the defaults: they are on the card before its first boot, so the card is set up (the page installs nothing after the boot)
+    if input.prepared.set_up() {
         doc.emulator_mut()?.mark_set_up();
     }
     // the card is built beside the new folder, so the base is linked into it, not copied again

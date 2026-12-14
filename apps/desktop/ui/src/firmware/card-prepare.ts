@@ -6,13 +6,14 @@ import { buildLibrary } from '../modules/default-modules';
 import { cardRequest, planCard } from '@digi/workbench-core/firmware/card-plan.ts';
 import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
 import type { FirmwareHost, LibraryHost } from '@digi/workbench-core/host/host.ts';
-import type { CardRequest } from '@digi/workbench-core/host/workspace.ts';
+import type { CardRequest, WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import type { SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 
 export interface CardPrepareDeps {
   firmware: Pick<FirmwareHost, 'identity'>;
   library: Pick<LibraryHost, 'storeModule'>;
+  workspace: Pick<WorkspaceHost, 'driveSelection'>;
   installer: Pick<ModuleInstaller, 'ticked'>;
   /** The built system package; absent where the app has none. */
   systemPackage: (() => Promise<SystemPackage>) | undefined;
@@ -57,7 +58,7 @@ export function createCardPrepare(deps: CardPrepareDeps): PrepareCard {
           deps: installDeps,
           reader: await transfer.headers(),
           identity: { version: pkg.runtime, fingerprint: null, fw: image.fwId },
-          loaded: [],
+          selected: await deps.workspace.driveSelection(device),
         },
       );
       return cardRequest(card);
