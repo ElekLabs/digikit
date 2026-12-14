@@ -68,12 +68,12 @@ Ported to Rust: the loader's segment copy and bss zeroing, `packages/patchkit/te
 (from `test_patchkit_expansion.py`).
 
 Deleted with a named cover: `test_dkm_layout.py` (objects: module build checks, `tools/nx/module-build.mjs`; the
-pinned layout string was a constant against itself), `test_patchkit.py` (codec: `codec.rs`
+DSP section layout of the packed pluck is `modules/machine/digikit/pluck/tests/dkm-layout.integration.test.ts`), `test_patchkit.py` (codec: `codec.rs`
 `rebuilding_a_stock_image_reproduces_it_byte_for_byte`; no-port refusal: `conflicts.rs` `a_patched_image_has_no_port`;
 sections 2, 4, 8: `conflicts.rs` `sections_2_4_and_8_can_never_change`; the Python oracle comparisons were tooling),
 `test_pk_prims.py` (`prims.rs` rows, section copy and hook tail), `test_pk_cf.py` (`build.rs` link and relocations),
-`test_pk_sharc.py` (`sharc_obj.rs` tests), `test_fx_send.py` (hook site and anchor constants against their own
-data; the send route is `fx-send.rig.test.ts`), the two integration tests of `test_patch_base.py`
+`test_pk_sharc.py` (`sharc_obj.rs` tests), `test_fx_send.py` (the anchors against the image are
+`test_pk_current.py`, the hook on the real image is the send-bus and track-send-pcm device tests of `services/fx/tests/send`; the send route is `fx-send.rig.test.ts`), the two integration tests of `test_patch_base.py`
 (`packages/emulator/boot/tests/patched_boot.rs`), and the committed-objects test of `test_dyn_fx.py`.
 
 Not covered by a Rust or TypeScript test after this change, and left for a later pass: running C compiled
