@@ -107,8 +107,51 @@ export class PreviewPage {
     });
   }
 
-  /** A real pointer click on the centre of the element. */
+  /**
+   * A click on the element itself, with no coordinates: the events a click gives a handler (pointerdown, mousedown, focus where the
+   * element can take it, pointerup, mouseup, click), dispatched on the element as PointerEvent and MouseEvent (bubbling, composed,
+   * button 0). Where the element is on screen, whether it moves or something covers it, does not matter; use `pointerClick` for a
+   * test about that. Fails when the element is missing, disabled or hidden.
+   */
   async click(selector: string) {
+    const name = JSON.stringify(selector);
+    await this.until(`document.querySelector(${name})`, `${selector} to exist`);
+    const problem = await this.eval<string>(`(() => {
+      const el = document.querySelector(${name});
+      if (!el) return 'no ' + ${name};
+      if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') return ${name} + ' is disabled';
+      if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return ${name} + ' is hidden';
+      const init = { bubbles: true, cancelable: true, composed: true, button: 0, view: window };
+      const pointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true };
+      el.dispatchEvent(new PointerEvent('pointerdown', { ...init, ...pointer, buttons: 1 }));
+      el.dispatchEvent(new MouseEvent('mousedown', { ...init, buttons: 1 }));
+      if (el instanceof HTMLElement) el.focus({ preventScroll: true });
+      el.dispatchEvent(new PointerEvent('pointerup', { ...init, ...pointer }));
+      el.dispatchEvent(new MouseEvent('mouseup', init));
+      el.dispatchEvent(new MouseEvent('click', init));
+      return '';
+    })()`);
+    if (problem) throw new Error(problem);
+  }
+
+  /**
+   * A real pointer click through the browser's input path, on the centre of the element: for a test about the clickable area
+   * itself (what the pointer hits there). It first waits until the element's rect is the same on two animation frames in a row,
+   * so a control that is still moving is pressed where it ends up.
+   */
+  async pointerClick(selector: string) {
+    await this.until(`document.querySelector(${JSON.stringify(selector)})`, `${selector} to exist`);
+    await this.eval(`new Promise((resolve) => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      const key = () => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); };
+      let last = key();
+      const frame = () => requestAnimationFrame(() => {
+        const now = key();
+        if (now === last) resolve(true);
+        else { last = now; frame(); }
+      });
+      frame();
+    })`);
     const { x, y } = await this.rect(selector);
     await this.mouse('mouseMoved', x, y, 0);
     await this.mouse('mousePressed', x, y, 1);
@@ -214,10 +257,6 @@ export async function startPreview(): Promise<Preview> {
         height: size[1],
         deviceScaleFactor: 1,
         mobile: false,
-      });
-      // the app turns its animations off for reduced motion: a click then never reads a control's place while it is still moving
-      await tab.cdp.send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
       });
       const page = new PreviewPage(tab, base);
       pages.push(page);

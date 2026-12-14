@@ -62,7 +62,7 @@ describe('title bar clicks', () => {
       const read = `(() => { const el = document.querySelector(${q(control.selector)}); return el.getAttribute('aria-pressed') + '|' + el.getAttribute('aria-label'); })()`;
       const state = () => p.eval<string>(read);
       const before = await state();
-      await p.click(control.selector);
+      await p.pointerClick(control.selector);
       if (control.reaction === 'menu') {
         const menu = `document.querySelector('.menu-popover[aria-label=${JSON.stringify(control.menu)}]')`;
         await p.until(`${menu}?.matches(':popover-open')`);
@@ -70,7 +70,7 @@ describe('title bar clicks', () => {
         await p.until(`!${menu}.matches(':popover-open')`);
       } else if (control.reaction === 'pressed' || control.reaction === 'label') {
         await p.until(`${read} !== ${JSON.stringify(before)}`);
-        await p.click(control.selector);
+        await p.pointerClick(control.selector);
         await p.until(`${read} === ${JSON.stringify(before)}`);
       } else {
         await p.until(`document.body.innerText.includes(${JSON.stringify(control.status)})`);

@@ -36,7 +36,10 @@ test('the Source menu keeps its options and goes from transfer back to All', asy
   await choose('all');
   await p.until(`document.querySelector(${JSON.stringify(SOURCE)}).value === 'all'`);
   expect(await value()).toBe('all');
-  expect(await header()).toBe(all);
+  // All shows every entry again (the header counts without "of"); the log may have taken an entry meanwhile, so not the same number
+  const back = await header();
+  expect(back).toMatch(/^\d+ entries$/);
+  expect(Number.parseInt(back)).toBeGreaterThanOrEqual(Number.parseInt(all));
   expect(transfer).not.toBe(all);
   expect(await p.eval<number>(`${options}.filter((o) => o.dataset.kept).length`)).toBe(
     await p.eval<number>(`${options}.length`),
