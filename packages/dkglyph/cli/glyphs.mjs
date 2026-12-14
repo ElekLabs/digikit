@@ -7,16 +7,27 @@
 //     node packages/dkglyph/cli/glyphs.mjs check [ROOT] [--set NAME] [--module DIR]   errors, warnings, coverage; every set without --set; exit 1 on errors
 //     node packages/dkglyph/cli/glyphs.mjs sheet [ROOT] [--set NAME] [-o PNG]   contact sheet, default out/glyphs/<set>.png
 //     node packages/dkglyph/cli/glyphs.mjs json [ROOT] [--set NAME] [--module DIR]       the built set as JSON on stdout
+//     node packages/dkglyph/cli/glyphs.mjs font header|json [ROOT] [--set NAME] [-o FILE]   the font metrics as the C header or as JSON (to FILE or stdout)
 //     node packages/dkglyph/cli/glyphs.mjs dev [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N]   Vite preview that reloads when a glyph file changes
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, watch, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkSet, glyphJsonOf, loadDesign, loadOverlay, loadSet, nodeSource, sheetPng } from '../src/index.ts';
+import {
+  checkSet,
+  fontHeader,
+  fontMetricsOf,
+  glyphJsonOf,
+  loadDesign,
+  loadOverlay,
+  loadSet,
+  nodeSource,
+  sheetPng,
+} from '../src/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const usage =
-  'usage: node packages/dkglyph/cli/glyphs.mjs [dev] [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N] (default command) | check [ROOT] [--set NAME] [--module DIR] | sheet [ROOT] [--set NAME] [-o PNG] | json [ROOT] [--set NAME] [--module DIR]';
+  'usage: node packages/dkglyph/cli/glyphs.mjs [dev] [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N] (default command) | check [ROOT] [--set NAME] [--module DIR] | sheet [ROOT] [--set NAME] [-o PNG] | json [ROOT] [--set NAME] [--module DIR] | font header|json [ROOT] [--set NAME] [-o FILE]';
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -107,6 +118,14 @@ async function sheet(dir, name, out) {
 
 async function json(dir, name, module) {
   process.stdout.write(JSON.stringify(await glyphJsonOf(nodeSource, dir, { set: name, module })));
+}
+
+async function font(dir, name, kind, out) {
+  if (kind !== 'header' && kind !== 'json') usageError('font needs header or json');
+  const metrics = await fontMetricsOf(nodeSource, dir, name);
+  const text = kind === 'header' ? fontHeader(metrics) : JSON.stringify(metrics);
+  if (out) writeFileSync(path.resolve(out), text);
+  else process.stdout.write(text);
 }
 
 function openBrowser(url) {
@@ -204,8 +223,10 @@ async function dev(dir, name, flags) {
 }
 
 const [command = 'dev', ...rest] = process.argv.slice(2);
+const kind = command === 'font' ? rest.shift() : undefined;
 const { flags, dir } = parseArgs(rest);
-if (command === 'check') await check(dir, flags.set, flags.module);
+if (command === 'font') await font(dir, flags.set, kind, flags.out);
+else if (command === 'check') await check(dir, flags.set, flags.module);
 else if (command === 'sheet') await sheet(dir, flags.set, flags.out);
 else if (command === 'json') await json(dir, flags.set, flags.module);
 else if (command === 'dev') await dev(dir, open(dir, flags.set).name, flags);
