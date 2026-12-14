@@ -29,7 +29,7 @@ import {
 } from '../../packages/test-support/src/commit-records.ts';
 import { emulatorClock } from '../../packages/test-support/src/emulated-clock.ts';
 import { repoRoot, type Device } from '../../packages/test-support/src/firmware-inputs.ts';
-import { Session } from '../../packages/test-support/src/session.ts';
+import { Session } from '../../packages/test-support/src/device/session.ts';
 import { SYSTEM_PACKAGE_PATH } from '../../packages/workbench-core/src/runtime/system-package.ts';
 
 // stdout is the JSON result: the boot window wait of a session logs with console.info, which must go to stderr

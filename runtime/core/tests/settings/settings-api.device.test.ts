@@ -6,7 +6,7 @@ import { deviceQueryChannel } from '../../../../packages/workbench-core/src/modu
 import { deviceSettingsChannel } from '../../../../packages/workbench-core/src/module-ui/device-settings.ts';
 import { SettingsA } from '../../../../tests/fixtures/modules/settings-a/workbench/gen/settings_a_pb.js';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { cardStore } from '@digi/regression/runtime/device-data.ts';

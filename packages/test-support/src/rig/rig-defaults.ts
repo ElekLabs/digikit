@@ -3,7 +3,7 @@ import { deviceProfile } from '../emulator/device-data.ts';
 import { rigPlan, type RigPlan } from '../emulator/devices.ts';
 import { resolveImage, type ResolvedImage } from './image.ts';
 import type { RigCards, RigEvidence, RigOptions, RigSafety } from './rig-options.ts';
-import type { DspMode } from '../session.ts';
+import type { DspMode } from '../session-policy.ts';
 import { DEFAULT_DSP } from '../emulator/dsp-mode.ts';
 
 /** The device facts the defaults read (`[capabilities]` and `[limits]` of the device file, never a device name). */

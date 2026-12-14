@@ -637,12 +637,10 @@ class HealthProof:
 
     def busy_pattern(self) -> None:
         """Grid recording on; for tracks 1 to 8 all sixteen TRIG keys pressed together (each press toggles its step); off; PLAY."""
-        from tools.patchkit.pk_harness import button
-
         emu, run = self.rig.emu, self.rig.s.run_ms
         self.tap("NO", 400)
         self.tap("RECORD", 400)
-        codes = [button(f"TRIG {n}") for n in range(1, 17)]
+        codes = [self.rig.s.key(f"TRIG {n}") for n in range(1, 17)]
         for t in range(1, 9):
             self.tap(["TRK", f"TRIG {t}"], 250)
             for c in codes:

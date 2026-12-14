@@ -2,7 +2,7 @@ import { emulatorClock, waitClock } from '@digi/test-support';
 import { decodeFault, readSettingsRecord, settingsValue } from '@digi/dk-session';
 import { CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
 import { openSafeAbout } from '@digi/regression/runtime/flows/menu.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';

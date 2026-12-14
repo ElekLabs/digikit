@@ -1,4 +1,4 @@
-import type { DspMode } from '../session.ts';
+import type { DspMode } from '../session-policy.ts';
 import type { ArenaFigures } from './arena.ts';
 import type { DevReloadReport } from './emu.ts';
 import type { ReloadOutcome } from './reload.ts';

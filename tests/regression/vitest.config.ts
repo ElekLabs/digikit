@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { include } from './vitest.include.ts';
 
 // Each worker runs one coupled daemon (two cores); the Nx launcher sets REGRESSION_JOBS from its budget.
@@ -80,6 +80,8 @@ export default defineConfig({
         test: {
           name: 'proofs',
           include: include.proofs,
+          // A contract test sits beside its helper and runs on the host (vitest.host/regression-host.json), never on a device.
+          exclude: [...configDefaults.exclude, '**/*.contract.test.ts'],
           ...deviceBackstop,
         },
       },

@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { records, packDevices, isFixture } from './module-manifests.mjs';
 import {
   buildObjectsTarget,
+  fetchObjectsTarget,
   packTarget,
   packAliasesTarget,
   pageBundleTarget,
@@ -102,6 +103,7 @@ export const createNodesV2 = [
           coreBuilds,
           coreManifests,
         );
+      if (coreBuilds.has(m.id)) targets['fetch-objects'] = fetchObjectsTarget(root, objects);
       if (devices.length && packable.has(m.id))
         targets.pack = packTarget(ctx.workspaceRoot, byId, m, devices, coreBuilds.has(m.id), coreBuilds);
       // The merge gate's static checks run `lint`: it carries the generated-file check of a module with a Workbench declaration.
@@ -155,6 +157,8 @@ export const createNodesV2 = [
           executor: 'nx:run-commands',
           cache: false,
           inputs: ['hostCIntegration', '{workspaceRoot}/vitest.host/module-host-c.json'],
+          // a core module's object is not committed: fetch-objects reads it from the objects store (a test never builds; CI has no toolchain)
+          ...(coreBuilds.has(m.id) ? { dependsOn: ['fetch-objects'] } : {}),
           outputs: [],
           options: {
             command: `pnpm exec vitest run --config vitest.host.config.ts --project module-host-c ${root}/`,

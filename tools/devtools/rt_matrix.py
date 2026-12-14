@@ -77,11 +77,9 @@ from tools import python_env  # noqa: E402
 from tools.control.digi_client import Emu, EmuError, oled_png  # noqa: E402
 from tools.devtools import benchlock, core_store  # noqa: E402
 from tools.emulator import digi_env  # noqa: E402
-from tools.patchkit import pk_harness as H  # noqa: E402
+from tools.patchkit import pk_device  # noqa: E402
 
-MS = H.MS  # ColdFire instructions per emulated millisecond
 CF_IPS = 132_000_000  # ColdFire instructions per emulated second
-TRIG1 = H.button("TRIG 1")
 CELL_CAP_S = 300.0  # wall seconds before a cell is cut short and marked partial
 
 # Per device: firmware, ready inputs and the addresses of the audio-side copy of track 1's machine type
@@ -93,7 +91,6 @@ DEVICES: dict[str, dict[str, Any]] = {
         "mirror": 0x8000487C,
         "tx_type": 0x80005E60 + 0x94,
         "db": "out/sharcdb/dn2-1.12.sqlite",
-        "trig": TRIG1,
         # (pointer address, offset, bytes) of the sound and the FX block the audio side reads
         "fxpeek": {"snd": (0x800052A0, 0x48, 202), "fx": (0x800052A4, 0, 202)},
     },
@@ -101,7 +98,6 @@ DEVICES: dict[str, dict[str, Any]] = {
     # sample. No machine switch, so there is no mirror address; the audition is checked by PCM and tiers.
     "dt2": {
         "syx": "firmware/Digitakt_II_OS1.17.syx",
-        "trig": 25,
         "card": True,
         "db": "out/sharcdb/dt2-1.17.sqlite",
         "fxpeek": {"snd": (0x8000470C, 0x14, 142), "fx": (0x80004708, 0, 142)},
@@ -284,7 +280,8 @@ class Cell:
         self.setting, self.binary = setting, binary
         self.audio_s, self.settle_s = audio_s, settle_s
         self.spec = DEVICES[device]
-        self.trig = self.spec["trig"]
+        self.trig = pk_device.panel_key(device, "TRIG 1")
+        self.ms = pk_device.instructions_per_ms(device)
         self.sc = SCENARIOS[scenario]
         self.name = f"{scenario}-{activity}-{setting.replace(',', '_')}"
         self.dir = out / self.name
@@ -309,7 +306,7 @@ class Cell:
 
     # ----- stepped (paused) helpers: emulated time, as the harness does it
     def run_ms(self, ms: float) -> None:
-        n = int(ms * MS)
+        n = int(ms * self.ms)
         while n > 0:
             chunk = min(n, 200_000_000)
             self.emu.step(chunk, timeout_wall_s=300)
@@ -326,11 +323,13 @@ class Cell:
 
     def tap(self, keys: str | list[str], hold_ms: float = 20) -> None:
         seq = keys if isinstance(keys, list) else [keys]
-        held = [H.button(k) for k in seq[:-1]]
+        held = [pk_device.panel_key(self.device, k) for k in seq[:-1]]
         for code in held:
             self.emu.button(code, True)
             self.run_ms(5)
-        self.emu.tap(H.button(seq[-1]), hold=int(hold_ms * MS))
+        self.emu.tap(
+            pk_device.panel_key(self.device, seq[-1]), hold=int(hold_ms * self.ms)
+        )
         self.run_ms(hold_ms + 5)
         for code in reversed(held):
             self.emu.button(code, False)
@@ -338,7 +337,7 @@ class Cell:
         self.health(f"tap {keys}")
 
     def hold(self, key: str | int, ms: float) -> None:
-        code = key if isinstance(key, int) else H.button(key)
+        code = key if isinstance(key, int) else pk_device.panel_key(self.device, key)
         self.emu.button(code, True)
         self.run_ms(ms)
         self.emu.button(code, False)
@@ -572,7 +571,7 @@ class Cell:
         events = load_setup(*spec)
         if not self.sc.get("pattern"):
             # an FX setup: leave out its Trig 1 note, this tool plays Trig 1
-            events = [e for e in events if e.get("button") != TRIG1]
+            events = [e for e in events if e.get("button") != self.trig]
         return events, max(e["at_instr"] for e in events)
 
     def schedule(self, start: int, end: int) -> None:
@@ -583,34 +582,40 @@ class Cell:
         events, setup_end = self.setup_events()
         self.sched_turn += sum("turn" in e for e in events)
         events = [{**e, "at_instr": start + e["at_instr"]} for e in events]
-        t0 = start + (setup_end + 100 * MS if events else 0)
+        t0 = start + (setup_end + 100 * self.ms if events else 0)
         if not self.sc.get("pattern"):
             t = t0
-            while t + 500 * MS <= end:
+            while t + 500 * self.ms <= end:
                 events.append({"at_instr": t, "button": self.trig, "down": True})
                 events.append(
-                    {"at_instr": t + 500 * MS, "button": self.trig, "down": False}
+                    {"at_instr": t + 500 * self.ms, "button": self.trig, "down": False}
                 )
                 self.sched_trig += 1
-                t += 1000 * MS
+                t += 1000 * self.ms
         else:
             self.sched_trig = None
         kind = ACTIVITIES[self.activity]
         if kind:
-            t, k = t0 + 20 * MS, 0
+            t, k = t0 + 20 * self.ms, 0
             while t < end:
-                if kind == "pages" and (t - t0) % (1000 * MS) < 50 * MS:
-                    page = PAGE_BUTTONS[((t - t0) // (1000 * MS)) % len(PAGE_BUTTONS)]
+                if kind == "pages" and (t - t0) % (1000 * self.ms) < 50 * self.ms:
+                    page = PAGE_BUTTONS[
+                        ((t - t0) // (1000 * self.ms)) % len(PAGE_BUTTONS)
+                    ]
                     events.append({"at_instr": t, "button": page, "down": True})
                     events.append(
-                        {"at_instr": t + 20 * MS, "button": page, "down": False}
+                        {"at_instr": t + 20 * self.ms, "button": page, "down": False}
                     )
                 sign = 1 if (k // 8) % 2 == 0 else -1
                 events.append(
-                    {"at_instr": t + 25 * MS, "turn": 1 + k % 8, "detents": 4 * sign}
+                    {
+                        "at_instr": t + 25 * self.ms,
+                        "turn": 1 + k % 8,
+                        "detents": 4 * sign,
+                    }
                 )
                 self.sched_turn += 1
-                t += 50 * MS
+                t += 50 * self.ms
                 k += 1
         events.sort(key=lambda e: e["at_instr"])
         for i in range(0, len(events), 200):
@@ -629,13 +634,15 @@ class Cell:
         pre_trig, pre_turn = self.recorded_counts()
         st0 = self.health("pre")
         icount, elapsed0 = st0["icount"], st0["elapsed"]
-        t0 = icount + 100 * MS
+        t0 = icount + 100 * self.ms
         # the settle time covers the setup events of the scenario and one second more
         setup_end = self.setup_events()[1]
         self.settle_s = max(self.settle_s, math.ceil(setup_end / CF_IPS + 0.1) + 1.0)
         total_s = self.settle_s + self.audio_s
         fx0 = self.fx_state()
-        self.schedule(elapsed0 + 100 * MS, elapsed0 + 100 * MS + int(total_s * CF_IPS))
+        self.schedule(
+            elapsed0 + 100 * self.ms, elapsed0 + 100 * self.ms + int(total_s * CF_IPS)
+        )
         frame_before = emu.frame_hash()
         started = time.monotonic()
         partial = False
@@ -1134,13 +1141,13 @@ def cmd_stall(a: argparse.Namespace) -> int:
         emu.schedule(
             [
                 {
-                    "at_instr": st["elapsed"] + 200 * MS,
-                    "button": TRIG1,
+                    "at_instr": st["elapsed"] + 200 * cell.ms,
+                    "button": cell.trig,
                     "down": True,
                 },
                 {
-                    "at_instr": st["elapsed"] + 700 * MS,
-                    "button": TRIG1,
+                    "at_instr": st["elapsed"] + 700 * cell.ms,
+                    "button": cell.trig,
                     "down": False,
                 },
             ]

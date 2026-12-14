@@ -7,7 +7,8 @@ import {
   type Clock,
   type EmuStatus,
 } from '@digi/dk-session';
-import { cancelJob, type Session } from './session.ts';
+import { type Session } from './device/session.ts';
+import { cancelJob } from './session-policy.ts';
 
 export type { Clock };
 
