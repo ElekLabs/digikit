@@ -45,7 +45,7 @@ def test_the_default_matrix_and_tour_parse():
             assert len(actions) == 1, step
             for key in [step["tap"]] if "tap" in step else []:
                 for name in key if isinstance(key, list) else [key]:
-                    for device in ("dt2", "dn2"):
+                    for device in pk_device.runtime_devices():
                         pk_device.panel_key(device, name)
 
 

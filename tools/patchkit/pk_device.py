@@ -5,9 +5,9 @@
     pk_device.runtime_devices()  # short names of the runtime targets (`[digikit]`)
     pk_device.store_devices()    # the ones of them that have a module store
     pk_device.dsp_devices()      # the ones of them that have a module store and a DSP
-    pk_device.panel_key("dt2", "TRIG 1")  # the wire code of a panel key (label or alias of devices/<stem>-leds.toml)
-    pk_device.encoder_code("dt2", "ENC A")  # the rotation code of an encoder
-    pk_device.instructions_per_ms("dt2")  # ColdFire instructions per emulated millisecond
+    pk_device.panel_key(DEV, "TRIG 1")  # the wire code of a panel key (label or alias of devices/<stem>-leds.toml)
+    pk_device.encoder_code(DEV, "ENC A")  # the rotation code of an encoder
+    pk_device.instructions_per_ms(DEV)  # ColdFire instructions per emulated millisecond
 
 The store area is per device (docs/design/digikit-store.md): the runtime reads it from its device object (`devices/*.toml [card.store]`).
 """
