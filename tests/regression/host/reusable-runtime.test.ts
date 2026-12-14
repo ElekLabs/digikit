@@ -18,7 +18,10 @@ vi.mock('vitest', async (original) => ({
   afterEach: fake.afterEach,
   afterAll: fake.afterAll,
 }));
-vi.mock('@digi/test-support', async (original) => ({ ...(await original<object>()), Session: { start: fake.start } }));
+vi.mock('@digi/test-support/device/session', async (original) => ({
+  ...(await original<object>()),
+  Session: { start: fake.start },
+}));
 import { flushFileTemps } from '../file-temp.ts';
 import { reusableLifecycle } from '@digi/test-support/device/reusable-lifecycle';
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { Device } from '../index.ts';
-import type { RuntimeBaseline } from '../device/index.ts';
+import type { RuntimeBaseline } from '../device/session.ts';
 import { record } from './artifacts.ts';
 import { seededCard, serviceEntries } from '../card/card-builder.ts';
 import { plusdriveBinary } from '../card/card-store.ts';

@@ -1,4 +1,4 @@
-import { Session, type SessionOptions } from './index.ts';
+import { Session, type SessionOptions } from './session.ts';
 import { keptTestClaim, keptTestOn, keptTestRefusal } from '../dev/kept-test.ts';
 import { answers, IDLE_EXIT_SECONDS } from '../dev/kept.ts';
 import { resolveDsp } from '../session-policy.ts';

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { DkSession, EmuUsbTransport, type EmuRpcCall } from '@digi/dk-session';
-import { Session, type RuntimeBaseline, type SessionOptions } from './index.ts';
+import { Session, type RuntimeBaseline, type SessionOptions } from './session.ts';
 import { DaemonOwner } from './daemon-owner.ts';
 import { aggregate } from '../rig/aggregate-error.ts';
 import { fileTemp } from '../rig/file-temp.ts';

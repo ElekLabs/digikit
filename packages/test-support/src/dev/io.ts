@@ -5,7 +5,7 @@ import { daemonBinary, FIRMWARE, snapshotStore } from '../emulator/devices.ts';
 import type { DspMode } from '../session-policy.ts';
 import { closureOf, readManifest } from '../emulator/module-manifests.ts';
 import { type Device } from '../index.ts';
-import { Session } from '../device/index.ts';
+import { Session } from '../device/session.ts';
 import { patchkit } from '../rig/patchkit-exec.ts';
 import { buildDevCard } from './card.ts';
 import { emulatorDk } from '../rig/waits.ts';

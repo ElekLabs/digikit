@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { refuseLiveStartUnderReplay, type Device } from '../index.ts';
-import { Session, type SessionOptions } from './index.ts';
+import { Session, type SessionOptions } from './session.ts';
 import { setTimingContext, timePhase } from '../emulator/timing.ts';
 import { startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
 

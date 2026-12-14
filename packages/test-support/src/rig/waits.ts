@@ -8,7 +8,7 @@ import {
   type DkSessionOptions,
 } from '@digi/dk-session';
 import { freeClock, pollUntil } from '../index.ts';
-import { type Session } from '../device/index.ts';
+import type { Session } from '../device/session.ts';
 
 /** Emulated milliseconds of a status reply. */
 export { emulatedMsOf as emulatedClockMs };

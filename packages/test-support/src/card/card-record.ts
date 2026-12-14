@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { SEL_V1_PATHS } from '@digi/dk-session';
 import { type Device } from '../index.ts';
-import { type Session } from '../device/index.ts';
+import type { Session } from '../device/session.ts';
 import { cardStore } from '../emulator/device-data.ts';
 import { rpc } from '../guest/guest-access.ts';
 import { layOver } from '../safety/write-safety.ts';

@@ -1,6 +1,6 @@
 import type { LogKindName, RuntimeEvent, RuntimeEvents, Clock, WaitRecord } from '@digi/dk-session';
 import { pollUntil, waitClock, type Input, type Key, type StackView } from '../index.ts';
-import { type Session } from '../device/index.ts';
+import type { Session } from '../device/session.ts';
 import { appendFileSync } from 'node:fs';
 import { recordPhase } from '../emulator/timing.ts';
 

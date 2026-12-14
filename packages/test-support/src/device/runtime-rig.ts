@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import type { EmuRpcCall } from '@digi/dk-session';
 import { supervisor } from '@digi/control-client';
 import { button, type Device } from '../index.ts';
-import { Session, type RuntimeBaseline } from './index.ts';
+import { Session, type RuntimeBaseline } from './session.ts';
 import { aggregate } from '../rig/aggregate-error.ts';
 import { fileTemp } from '../rig/file-temp.ts';
 import type { RuntimeCase, TestRuntime } from './test-runtime.ts';

@@ -1,7 +1,7 @@
 import { RuntimeEvents, traceBind, type WaitRecord } from '@digi/dk-session';
 import { expect } from 'vitest';
 import { emulatorClock, deviceKeys, MS, readViewStack, viewStackFacts, type Device, type StackView } from '../index.ts';
-import { emulatorRead } from '../device/index.ts';
+import { emulatorRead } from '../device/boot-window-emulator.ts';
 import { Input } from '@digi/target';
 import { Ui } from './ui.ts';
 import type { PatchedSession, TestRuntime } from '../device/test-runtime.ts';
