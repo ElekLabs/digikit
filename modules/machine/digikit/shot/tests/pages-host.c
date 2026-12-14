@@ -10,7 +10,7 @@ static int current_state = DK_SAMPLE_READY, available, center_lines, empty;
 static unsigned char bitmap[53][107];
 static int start_x = -1, end_x = -1, two_digit_x = -1, range_draw;
 static char zoom_label[8];
-static char tune_text[4];
+static char tune_text[8];
 static int tune_text_y = -1;
 
 int32_t dk_sample_pool_status(dk_sample_pool *p, uint32_t i)
@@ -147,9 +147,9 @@ int main(void)
     assert(queries == 3 && sample_view_peaks(&shot_samples, &bins) != 0 && bins == 512);
     current_state = DK_SAMPLE_UNUSED;
     shot_range_draw(&f);
+    /* The range-cell guard covers the range page only: the controls page draws outside it. */
     range_draw = 0;
     shot_controls_draw(&f);
-    range_draw = 1;
     /* The pitch box draws (value - 64) * the step the service reports, in eighths of a semitone: one semitone on a stock TUNE slot (step 8) is a whole "1",
        three units of the module's own knob (step 3) are 1 1/8. */
     f.word_values[SHOT_P_PITCH] = 65 << 8;
@@ -160,8 +160,21 @@ int main(void)
     f.word_steps[SHOT_P_PITCH] = 3;
     shot_controls_draw(&f);
     assert(!strcmp(tune_text, "1") && tune_text_y == 8);
+    /* The ends of a stock TUNE slot (step 8, 24 semitones each way) and a fraction near the top of the module's own knob (step 3, 22 7/8). */
+    f.word_values[SHOT_P_PITCH] = 40 << 8;
+    f.word_steps[SHOT_P_PITCH] = 8;
+    shot_controls_draw(&f);
+    assert(!strcmp(tune_text, "-24") && tune_text_y == 11);
+    f.word_values[SHOT_P_PITCH] = 88 << 8;
+    shot_controls_draw(&f);
+    assert(!strcmp(tune_text, "24") && tune_text_y == 11);
+    f.word_values[SHOT_P_PITCH] = 125 << 8;
+    f.word_steps[SHOT_P_PITCH] = 3;
+    shot_controls_draw(&f);
+    assert(!strcmp(tune_text, "22") && tune_text_y == 8);
     f.word_values[SHOT_P_PITCH] = 0;
     f.word_steps[SHOT_P_PITCH] = 0;
+    range_draw = 1;
     /* Draws without peaks show a centre line; the two-digit draw above adds one to the count. */
     assert(empty == 0 && sample_view_peaks(&shot_samples, &bins) == 0 && bins == 0 &&
            center_lines == 8);
