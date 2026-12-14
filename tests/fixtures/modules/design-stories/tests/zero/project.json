@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "design-stories-tests",
+  "tags": ["test-only"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["design-stories.device.test.ts"],
+        "modules": ["test/design-stories"],
+        "sources": ["sdk/stories/*.{c,h}", "sdk/stories/golden/**/*", "sdk/decl/imports/ui.toml"]
+      }
+    ]
+  },
+  "implicitDependencies": ["core/ui"]
+}

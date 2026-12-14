@@ -1,0 +1,27 @@
+[module]
+id = "test/design-stories"
+version = "0.1.0"
+name = "Design stories"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Tool fixture: a SETTINGS row STORIES opens a full-screen view that draws each story of sdk/stories on the real dk_canvas, at the place of the machine page canvas; UP/DOWN/LEFT/RIGHT step through the stories, NO closes. The device test compares the screen with the host goldens"
+requires = ["core/ui"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# C, built by `patchkit build`. The stories are the sources of the host runner (packages/dkstories): one source, no copy.
+[[object]]
+path = "build/design-stories.dko.json"
+sources = [
+  "src/design_stories.c",
+  "../../../../sdk/stories/index.c",
+  "../../../../sdk/stories/glyphs.c",
+  "../../../../sdk/stories/text.c",
+  "../../../../sdk/stories/widgets.c",
+]
+place = "cf.expansion"

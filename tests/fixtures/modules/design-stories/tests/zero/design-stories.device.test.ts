@@ -1,0 +1,106 @@
+import { emulatorRead, readGrayPng, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
+import fs from 'node:fs';
+import { expect } from 'vitest';
+import { installModule } from '@digi/regression/runtime/module-install.ts';
+import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
+import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+
+/**
+ * The on-device half of the canvas contract tests (docs/design/design-system.md sections 8 and 12): the fixture `test/design-stories` draws each contract story of `sdk/stories` (the stories marked as the contract of a public component; only those run on the device) on the real
+ * `dk_canvas` of a full-screen view, and this test compares the screen with the host golden of the story (`sdk/stories/golden/<device>/<story>.png`, drawn on the host reference canvas).
+ * Only the firmware shows whether the reference canvas lays out as the firmware does, so this is a device test.
+ *
+ * The comparison, per story, over the page rectangle (the canvas of the machines page: 99 x 53 at (25, 11), where the golden has it):
+ * - outside the story's text boxes the device pixels equal the golden exactly: fills, frames, glyphs, blits and the place of every text;
+ * - inside a text box the letter shapes differ (the device draws the firmware font, the golden ours), so the pixels are not compared; only "the device has ink where the golden has ink" is asserted. Limit: a string at the wrong place inside its own box can pass, and non-text pixels inside a text box are not compared (docs/design/design-system.md section 8).
+ * The text boxes are the ones the fixture recorded from the story's own `text` and `text_in` calls (x, y, measured width, 8 rows for the small font and 15 for the large one).
+ * The strip above the page (rows 0 to 7) holds the fixture's own label and is not compared.
+ */
+const REPORT = 0x0f;
+const PAGE = { x: 25, y: 11, w: 99, h: 53 };
+
+type Report = { index: number; count: number; draws: number; open: number; boxes: number; name: string; box: { x: number; y: number; w: number; h: number }[] };
+
+runtimeTests(
+  'design stories on the real canvas',
+  async (rt) => {
+    const { session, dk } = rt;
+    const device = session.options.device as Device;
+    await installModule(dk, 'test/design-stories', moduleArtifact(device, 'test/design-stories'), { device, session });
+    const report = async (): Promise<Report> => {
+      const reply = await dk.request(REPORT);
+      expect(reply.status, 'the module registered its command in init').toBe(0);
+      const b = Buffer.from(reply.body);
+      const boxes = b.readUInt32BE(16);
+      const n = boxes === 0xffffffff ? 0 : boxes;
+      return {
+        index: b.readUInt32BE(0),
+        count: b.readUInt32BE(4),
+        draws: b.readUInt32BE(8),
+        open: b.readUInt32BE(12),
+        boxes,
+        name: b.subarray(20, 52).toString('latin1').replace(/\0+$/, ''),
+        box: Array.from({ length: n }, (_, i) => ({
+          x: b.readInt32BE(52 + i * 16),
+          y: b.readInt32BE(56 + i * 16),
+          w: b.readInt32BE(60 + i * 16),
+          h: b.readInt32BE(64 + i * 16),
+        })),
+      };
+    };
+    const press = (key: string) => rt.ui.tap(key, { until: { drained: true } });
+
+    // SETTINGS: the module's row STORIES is the last; YES opens the view
+    const facts = viewStackFacts(device);
+    if (!facts) throw new Error(`${device} has no [ui] facts`);
+    const readMem = emulatorRead(session);
+    const depth = async () => (await readViewStack(readMem, facts, 32)).length;
+    const main = await pollEmulated(session, depth, (n) => n > 0, { emulatedMs: 30_000, message: 'the main screen is not on the view stack', retry: true });
+    await rt.ui.tap('SETTINGS', { until: { state: depth, done: (n: number) => n > main, withinMs: 10_000, what: 'SETTINGS on the view stack' } });
+    // the menu keeps its cursor and stops at its ends: UP over every row, then DOWN to the last
+    const rows = await readTopMenuItems(readMem, facts);
+    for (let i = 0; i < rows; i++) await press('UP');
+    for (let i = 0; i < rows - 1; i++) await press('DOWN');
+    await press('YES');
+    const opened = await pollEmulated(session, report, (r) => r.open === 1 && r.boxes !== 0xffffffff, { emulatedMs: 20_000, message: 'the stories view did not open' });
+    expect(opened.count, 'the fixture lists the contract stories of sdk/stories').toBeGreaterThan(0);
+
+    const goldenDir = new URL(`../../../../../../sdk/stories/golden/${device}/`, import.meta.url);
+    const mismatches: string[] = [];
+    for (let n = 0; n < opened.count; n++) {
+      // select the story, then wait for a frame of it with its boxes recorded: the draw counter moves and the story shown is the one asked for
+      const before = (await report()).draws;
+      await dk.request(REPORT, new Uint8Array([n]));
+      const r = await pollEmulated(session, report, (x) => x.index === n && x.boxes !== 0xffffffff && x.draws > before + 1, { emulatedMs: 20_000, message: `story ${n} was not drawn` });
+      const golden = readGrayPng(fs.readFileSync(new URL(`${r.name}.png`, goldenDir)));
+      const screen = await session.frameBytes();
+      let different = 0;
+      const boxLit = r.box.map(() => ({ golden: 0, device: 0 }));
+      for (let y = 0; y < PAGE.h; y++)
+        for (let x = 0; x < PAGE.w; x++) {
+          const g = golden.pixels[(PAGE.y + y) * golden.width + PAGE.x + x]! > 127;
+          const d = oledPixel(screen, PAGE.x + x, PAGE.y + y);
+          const i = r.box.findIndex((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+          if (i >= 0) {
+            if (g) boxLit[i]!.golden++;
+            if (d) boxLit[i]!.device++;
+          } else if (g !== d) different++;
+        }
+      if (different) mismatches.push(`${r.name}: ${different} pixels differ outside the text boxes`);
+      boxLit.forEach((b, i) => {
+        if (b.golden > 0 && b.device === 0) mismatches.push(`${r.name}: text box ${i} is empty on the device`);
+      });
+    }
+    expect(mismatches, 'the stories whose screen differs from the host golden').toEqual([]);
+    // keys step through the stories, and NO closes the view
+    const at = (await report()).index;
+    await press('RIGHT');
+    await pollEmulated(session, report, (r) => r.index === (at + 1) % opened.count, { emulatedMs: 10_000, message: 'RIGHT did not show the next story' });
+    await press('NO');
+    await pollEmulated(session, report, (r) => r.open === 0, { emulatedMs: 10_000, message: 'NO did not close the view' });
+    await session.expectNoFault('the stories on the real canvas');
+  },
+  { dsp: 'zero' },
+);
