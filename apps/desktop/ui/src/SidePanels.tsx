@@ -1,6 +1,6 @@
 // The selected target’s inspector. Each binding owns its panel reads and calibration run.
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import { For, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import MemoryPanel from './MemoryPanel';
 import type { SpanRecording } from './span-recording';
@@ -41,7 +41,11 @@ export default function SidePanels(props: {
   const offered = (): InspectorTab[] => ['memory', 'profile', ...(props.host ? (['calibration'] as const) : [])];
   const tab = () => shownTab(dock.inspectorTab(), offered());
   const shown = (t: InspectorTab) => props.visible && dock.inspectorOpen() && tab() === t;
-  const reads = (t: InspectorTab) => shown(t) && (props.active ?? true);
+  // memos, so a panel's effects run when whether it shows changes, not on each change of what that is computed from (the emulator's status polls)
+  const readsMemo = (t: InspectorTab) => createMemo(() => shown(t) && (props.active ?? true));
+  const readsMemory = readsMemo('memory');
+  const readsCalibration = readsMemo('calibration');
+  const shownProfile = createMemo(() => shown('profile'));
   const tabpanel = (t: InspectorTab) =>
     offered().length > 1 ? { id: `side-panel-${t}`, labelledBy: `side-tab-${t}` } : undefined;
   const pick = (t: InspectorTab, focus = false) => {
@@ -216,7 +220,7 @@ export default function SidePanels(props: {
         <p class="side-empty">{inspectorNote({ answers: false, starting: !!props.starting })}</p>
       </Show>
       <MemoryPanel
-        visible={reads('memory')}
+        visible={readsMemory()}
         source={props.source}
         starting={props.starting}
         tabpanel={tabpanel('memory')}
@@ -224,7 +228,7 @@ export default function SidePanels(props: {
       <Show when={props.profileGeneration ?? 1} keyed>
         {(_generation) => (
           <ProfilePanel
-            visible={shown('profile')}
+            visible={shownProfile()}
             active={props.active}
             liveDsp={props.liveDsp}
             savedCapture={props.savedCapture}
@@ -243,7 +247,7 @@ export default function SidePanels(props: {
       </Show>
       <Show when={props.host}>
         <CalibrationPanel
-          visible={reads('calibration')}
+          visible={readsCalibration()}
           source={props.source}
           host={props.host}
           hub={hub}
