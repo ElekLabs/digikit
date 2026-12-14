@@ -4,7 +4,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { fileFeeds, objectGateCandidates, objectGated, reachedTasks, readExplain, reasonFiles } from '../explain.mjs';
+import {
+  closureInputs,
+  fileFeeds,
+  objectGateCandidates,
+  objectGated,
+  reachedTasks,
+  readExplain,
+  reasonFiles,
+} from '../explain.mjs';
 
 const OBJ = 'runtime/core/build/runtime.dko.json';
 const SRC = 'runtime/core/src/a.rs';
@@ -115,5 +123,27 @@ describe('the explain file', () => {
     };
     const ignored = { ignored: new Set(['tests/t/fixture.bin']) };
     expect([...walk(reasons, ignored)]).toEqual(['tests:test-device--a--d1']);
+  });
+});
+
+describe('the import closure of a device run in the explain file', () => {
+  it('holds the changed test files of the run and the sources of its strip task, not the other files it reads or the files of other producers', () => {
+    const reasons = new Map([
+      [
+        'tests:test-device--a--d1',
+        [
+          file('tests/t/a.device.test.ts'),
+          file('tests/t/vitest.config.ts'),
+          dep('tests:device-js--a'),
+          dep('core:build-objects'),
+        ],
+      ],
+      ['tests:device-js--a', [file('tests/t/helper.ts')]],
+      ['core:build-objects', [file(SRC), file('runtime/core/other.ts')]],
+    ]);
+    expect([...closureInputs(reasons, 'tests:test-device--a--d1')].sort()).toEqual([
+      'tests/t/a.device.test.ts',
+      'tests/t/helper.ts',
+    ]);
   });
 });

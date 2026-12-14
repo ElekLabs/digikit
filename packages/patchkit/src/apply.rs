@@ -863,7 +863,7 @@ struct Patch {
 
 /// The built-in symbols a module may name as an extern.
 const SEGMENTS: &str = "pk.segments";
-const EXPANSION: &str = "core/expansion";
+pub(crate) const EXPANSION: &str = "core/expansion";
 
 fn uses_expansion(lib: &Library, ids: &[String], dev: &str, port: &Port) -> bool {
     let exp = "cf.expansion";

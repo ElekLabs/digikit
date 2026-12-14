@@ -124,6 +124,23 @@ export const deviceParts = (
   return { target, strip: stripped.length && opts.stripName ? stripTarget(stripped, opts.stripOut) : undefined };
 };
 
+// The `declared` artifacts (`pack:<leaf>`, ...) of a device run without the packs of the modules that do not pack for `device` (`opts.moduleDevices`): the records of a
+// project that run on different devices share its modules under test, and the run of a device its module lacks a port for never loads that module.
+const packableOn = (device, declared, recs, opts) => {
+  const ids = [opts.moduleId, ...(opts.modulesUnderTest ?? []), ...recs.flatMap((rec) => rec.modules ?? [])].filter(
+    Boolean,
+  );
+  const leafOf = (id) => id.split('/').at(-1);
+  const packsHere = (leaf) => {
+    const lists = ids.filter((id) => leafOf(id) === leaf).map((id) => opts.moduleDevices?.(id));
+    return lists.every((list) => !list) || lists.some((list) => list?.includes(device));
+  };
+  return declared
+    .split(',')
+    .filter((item) => !item.startsWith('pack:') || packsHere(item.slice('pack:'.length)))
+    .join(',');
+};
+
 // One cached target per test file, so an edit or a failure in one file reruns only that file.
 // `name` stays the target everything selects: a no-op parent of the per-file targets.
 // Each run target is split in device runs, `<name>--dt2` and `<name>--dn2` (env DIGI_DEVICE), so they run in
@@ -191,7 +208,13 @@ export const deviceTargets = (
         outputs: [`{workspaceRoot}/${coverageDir(root, deviceRuns[i])}`],
         options: {
           ...target.options,
-          env: { ...target.options.env, DIGI_DEVICE: device, DIGI_COVERAGE_OUT: coverageDir(root, deviceRuns[i]) },
+          env: {
+            ...target.options.env,
+            // a pack of a module that has no pack for this device cannot be on its card
+            DIGI_DECLARED_ARTIFACTS: packableOn(device, target.options.env.DIGI_DECLARED_ARTIFACTS, recs, opts),
+            DIGI_DEVICE: device,
+            DIGI_COVERAGE_OUT: coverageDir(root, deviceRuns[i]),
+          },
         },
       };
     });
@@ -501,6 +524,7 @@ export const testOnlyNodes = (
   pythonInputs,
   nodes,
   imageModules,
+  foundations,
 ) => {
   const modulesUnderTestDefined = new Set();
   for (const [file, config] of testOwners) {
@@ -569,6 +593,7 @@ export const testOnlyNodes = (
         moduleUnderTestRoots,
         services: serviceLeaves(byId),
         serviceIds: services,
+        foundations: foundations(),
         base: workspaceRoot,
       },
     );

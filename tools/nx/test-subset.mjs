@@ -15,10 +15,11 @@ import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
-import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
+import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import {
+  closureInputs,
   fileFeeds,
   objectGateCandidates,
   objectGated,
@@ -146,6 +147,10 @@ export const whyText = (t) =>
 
 // The tasks of a selection by DSP mode, and how many start at once with the machine's core budget and slots.
 // The device runs of the basic device check that `affected` reaches: the basic device check runs those only.
+// The changed files that are inputs of the check task itself (an `input-file` reason), not of a device run it waits for.
+const ownReasons = (reasons, check) =>
+  (reasons?.get(`${check.project}:${check.target}`) ?? []).filter((r) => r.kind === 'input-file').map((r) => r.file);
+
 export const reachedBasicDeviceRuns = (projects, affected, check = DEVICE_CHECK_BASIC) =>
   basicDeviceRuns(projects, check).filter((id) => affected.has(id));
 
@@ -251,7 +256,15 @@ export const projectsWithTarget = (tasks, target) =>
 // which misses gate-smoke and gate-pins when only a dependency such as the daemons changed. Cached per base.
 // `--explain` reports the affected tasks without running any: the requested aggregates are under `affected`, their per-file device runs
 // under `upstream`.
-export const DEVICE_AFFECTED_TARGETS = 'test-device,test-conformance,smoke,pins';
+// The check targets of the gate are requested too: a foundation reaches them through their own inputs (foundations.mjs `checkTargets`).
+export const DEVICE_AFFECTED_TARGETS = [
+  'test-device',
+  'test-conformance',
+  'smoke',
+  'pins',
+  DEVICE_CHECK_BASIC.target,
+  ...HARNESS_GROUPS.map((g) => g.deviceCheck),
+].join(',');
 const explainCache = new Map();
 /** The parsed `nx affected --explain` file against `base` (`{}` when Nx wrote none: nothing is affected). Cached per base. */
 export const explainOf = (base) => {
@@ -436,10 +449,15 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
     : testCodeOnly
       ? [groupDeviceCheck(CANARY_GROUP)]
       : [DEVICE_CHECK_BASIC];
-  // The basic device check runs the device runs `affected` reaches, when it reaches one.
-  const reached = [...new Set(checkSets.flatMap((check) => reachedBasicDeviceRuns(projects, affected, check)))];
-  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the basic device check; the hubs of a change confined to group files are none.
-  const hubBasic = (selection.hubs ?? []).length > 0;
+  // A check runs the device runs `affected` reaches, when it reaches one. A check that holds a changed file itself (a foundation of foundations.mjs, a file of
+  // its group) runs all its device runs: their keys leave the file out, so the device runs replay from the cache unless something else changed them.
+  const own = checkSets.filter((check) => ownReasons(selection.reasons, check).length);
+  const reached = [
+    ...new Set([
+      ...checkSets.flatMap((check) => reachedBasicDeviceRuns(projects, affected, check)),
+      ...own.flatMap((check) => basicDeviceRuns(projects, check)),
+    ]),
+  ];
   // An edit of device patch sets alone (every other changed file is named by no reason of a task Nx reaches) selects the basic device check device runs by the
   // same sets rule as other device runs; with any other change (an input, a project.json, a lockfile) Nx decides.
   const setFiles = selection.deviceSetFiles ?? [];
@@ -448,10 +466,12 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
   // A change of documents alone adds none; test code adds only the canary (`testCodeOnly`), a harness group only its own check (`harnessOnly`).
   const product = harnessOnly || testCodeOnly || productFiles.length > 0;
-  const basicCheck = base && product && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
-  // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
-  const basicWhy = hubBasic
-    ? selection.hubs.map((h) => ({ rule: 'basic-check', file: h.file, detail: harnessOnly ? 'hub, harness' : 'hub' }))
+  const basicCheck = base && product && reached.length && (own.length || !bySets || basicBySets) ? checkSets : [];
+  // Why the basic device check joined, for selection.json: the files its own inputs hold, or `affected` selecting a device run.
+  const basicWhy = own.length
+    ? own.flatMap((check) =>
+        ownReasons(selection.reasons, check).map((file) => ({ rule: 'basic-check', file, detail: 'foundation' })),
+      )
     : [
         {
           rule: 'basic-check',
@@ -559,7 +579,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   });
   const owned = ownershipSelection(projects, {
     changed: changed.filter((f) => !area.governed.has(f)),
-    closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
+    importsOf: (leafIds) => new Set(leafIds.flatMap((id) => [...closureInputs(reasons, id)])),
     importersOf: trackedImporters(root, importInputs),
     allChanged: changed,
     portUsers: ctx.portUsers,
@@ -708,7 +728,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(`  ${docs[0]}${docs.length > 1 ? ` and ${docs.length - 1} more` : ''}: documentation selects none`);
   for (const { file, project } of (selection.metadataOnly ?? []).slice(0, 20))
     console.log(`  metadata only ${project}: ${file} selects none (tags, modules under test or reasons changed)`);
-  for (const note of selection.hubNotes ?? []) console.log(`  hub ${note}`);
   if (selection.groupOnly)
     for (const f of selection.harnessFiles ?? [])
       console.log(
