@@ -14,7 +14,7 @@
 //     wb pgo record  --device D [--key K]                   {record, profile}: the record of K, else the newest record
 //     wb pgo flags   PROFILE [--stand-in]                   the RUSTFLAGS text of a profile-use build (--stand-in: PROFILE is not a file)
 //     wb pgo link-current --device D                        point <store>/<D>/<triple>/current.profdata at the newest stored profile
-//     wb pgo train   [--device dn2|dt2|both|all] [--force] [--runs N] [--fixture-dn2 DIR] [--fixture-dt2 DIR]
+//     wb pgo train   --device dn2|dt2|both|all [--force] [--runs N] [--fixture-dn2 DIR] [--fixture-dt2 DIR]
 //                                                          train the profile of each device (about 45 to 60 minutes cold for `all`): instrumented build, workload
 //                                                          (tests/scenarios/pgo-train.json), merge, publish into the store. A training whose key is current is
 //                                                          skipped; --force trains again. `both` needs the runtime fixtures of both devices (`mise run perf:fixture`).
@@ -30,7 +30,7 @@ import { TrainingWorkspace } from './pgo/training-workspace.mjs';
 
 export const pgoUsage = `wb pgo check [--device dn2|dt2|both|all] | status [--device D] [--format json] | resolve --device D [--gen DIR] [--gen2 DIR] [--launch] [--format json|flags]
        | cores --device D | key --device D [--gen DIR] [--gen2 DIR] | record --device D [--key K] | flags PROFILE [--stand-in] | link-current --device D
-       | train [--device dn2|dt2|both|all] [--force] [--runs N] [--fixture-dn2 DIR] [--fixture-dt2 DIR]`;
+       | train --device dn2|dt2|both|all [--force] [--runs N] [--fixture-dn2 DIR] [--fixture-dt2 DIR]`;
 
 const VALUE = new Set(['device', 'gen', 'gen2', 'format', 'key', 'runs', 'fixture-dn2', 'fixture-dt2']);
 const SWITCH = { '--stand-in': 'standIn', '--launch': 'launch', '--force': 'force' };
@@ -57,6 +57,10 @@ const devices = ({ device = 'all' }) => {
   if (device === 'all') return DEVICES;
   if (!DEVICES.includes(device)) throw new Error(`--device is ${DEVICES.join(', ')} or all (got ${device})`);
   return [device];
+};
+const trainTargets = ({ device }) => {
+  if (device === undefined) throw new Error(`train needs --device ${DEVICES.join(', ')} or all`);
+  return devices({ device });
 };
 const target = ({ device }) => {
   if (!DEVICES.includes(device)) throw new Error(`--device is ${DEVICES.join(', ')}`);
@@ -99,11 +103,12 @@ export const pgoMain = (
     },
     'link-current': () => workspace().report.linkCurrent(target(opts)),
     train: () => {
+      const targets = trainTargets(opts);
       const trainer = buildTrainer(workspace());
       const runs = opts.runs === undefined ? 1 : Number(opts.runs);
       if (!Number.isInteger(runs) || runs < 1) throw new Error('--runs is a positive integer');
       const fixtures = { dn2: opts['fixture-dn2'], dt2: opts['fixture-dt2'] };
-      for (const device of devices(opts)) trainer.train(device, { force: opts.force, runs, fixtures });
+      for (const device of targets) trainer.train(device, { force: opts.force, runs, fixtures });
       return { out: [], err: [], status: 0 };
     },
   };

@@ -4,7 +4,10 @@
 //   kind 'app'      the desktop app runs `--pgo-train`: `env`, `expectedFrames`
 //   kind 'coupled'  one `coupled-run` process per item: `{ label, device, inputArgs, scenarios, names, seconds, env }`
 // Every plan has `inputs` ({ scenarios, ready, regions, workload }: what the record keeps that the key does not cover), `record` (fields only the
-// plan knows), `workloadText`, and for `both` `fixtures` (the records of the replay fixtures).
+// plan knows), `workloadText`, and for `both` `fixtures` (the records of the replay fixtures). The app plan comes without its workload name: this class
+// adds APP_WORKLOAD (training-targets.mjs, the one owner of the name).
+import { APP_WORKLOAD } from './training-targets.mjs';
+
 export class TrainingPlan {
   #run;
 
@@ -31,6 +34,12 @@ export class TrainingPlan {
       const why = (done.stderr || done.stdout || '').trim().split('\n').slice(-12).join('\n');
       throw new Error(`cannot plan the ${device} training:\n${why}`);
     }
-    return JSON.parse(done.stdout.trim().split('\n').pop());
+    const plan = JSON.parse(done.stdout.trim().split('\n').pop());
+    if (plan.kind !== 'app') return plan;
+    return {
+      ...plan,
+      inputs: { ...plan.inputs, workload: [APP_WORKLOAD, plan.expectedFrames] },
+      workloadText: `${APP_WORKLOAD} --pgo-train`,
+    };
   }
 }

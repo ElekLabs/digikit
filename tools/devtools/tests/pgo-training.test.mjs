@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { staleExperiments } from '../pgo/experiment-output.mjs';
 import { staleRecords, unusedProfiles } from '../pgo/profile-publisher.mjs';
 import { Trainer } from '../pgo/trainer.mjs';
+import { TrainingOrigin } from '../pgo/training-origin.mjs';
 import { isCurrentTraining } from '../pgo/training-inputs.mjs';
 import { appGates, failedGate } from '../pgo/workload-runner.mjs';
 
@@ -78,6 +80,7 @@ describe('store eviction', () => {
 // A trainer over fakes: every collaborator records what it was asked.
 const fakeTrainer = ({
   record,
+  failRun = false,
   plan = { kind: 'coupled', items: [], fixtures: undefined, record: {}, workloadText: 'w', inputs: {} },
 } = {}) => {
   const calls = [];
@@ -104,13 +107,20 @@ const fakeTrainer = ({
       library: (device, gen) => (calls.push(['library', device, gen]), `/lib-${device}`),
       rawFlag: () => '/raw',
     },
-    runner: { run: (_, run) => (calls.push(['run', run.number, run.libraries]), { seconds: 2 }) },
+    runner: {
+      run: (_, run) => {
+        calls.push(['run', run.number, run.libraries]);
+        if (failRun) throw new Error('workload failed');
+        return { seconds: 2 };
+      },
+    },
     publisher: {
-      publish: () => ({ path: '/store/p.profdata', sha256: 's', size: 7, merge: ['m'] }),
+      publish: () => (calls.push(['publish']), { path: '/store/p.profdata', sha256: 's', size: 7, merge: ['m'] }),
       record: (device, r) => (calls.push(['record', device, r]), []),
     },
     origin: { describe: () => ({ trained_commit: 'abc', on_main: false }) },
-    files: { isFile: () => true, resetDir: () => {} },
+    files: { isFile: () => true, resetDir: () => {}, removeTree: (dir) => calls.push(['removeTree', dir]) },
+    output: { clean: (dir) => calls.push(['clean', dir]) },
     stateDir: () => '/state',
     pid: 1,
     now: () => 1000,
@@ -120,7 +130,49 @@ const fakeTrainer = ({
   return { trainer, calls };
 };
 
+describe('experiment output', () => {
+  const day = 86400;
+
+  it('removes the experiment directories nothing reads back once their newest file is 14 days old', () => {
+    const entries = [
+      { name: 'bench-1', newest: 0 },
+      { name: 'raw-77', newest: 0 },
+      { name: 'train-2', newest: 0 },
+      { name: 'ab-x', newest: 100 * day },
+      { name: 'profiles', newest: 0 },
+    ];
+    expect(staleExperiments(entries, 100 * day + 1)).toEqual(['bench-1', 'raw-77', 'train-2']);
+  });
+});
+
+describe('TrainingOrigin', () => {
+  const origin = ({ ancestor, dirty }) =>
+    new TrainingOrigin({
+      git: ([command]) => {
+        if (command === 'rev-parse') return { status: 0, stdout: 'abc\n' };
+        if (command === 'merge-base') return { status: ancestor ? 0 : 1, stdout: '' };
+        return { status: 0, stdout: dirty ? ' M tools/x.rs\n' : '' };
+      },
+    });
+
+  it.each([
+    ['a clean tree on main', { ancestor: true, dirty: false }, true],
+    ['uncommitted edits on main', { ancestor: true, dirty: true }, false],
+    ['a clean branch', { ancestor: false, dirty: false }, false],
+  ])('is on main only for %s', (_, state, onMain) => {
+    expect(origin(state).describe()).toEqual({ trained_commit: 'abc', on_main: onMain });
+  });
+});
+
 describe('Trainer', () => {
+  it('publishes and records nothing when the workload fails, and still clears its raw profiles', () => {
+    const { trainer, calls } = fakeTrainer({ failRun: true });
+    expect(() => trainer.train('dt2')).toThrow('workload failed');
+    expect(calls.map((c) => c[0])).not.toContain('publish');
+    expect(calls.map((c) => c[0])).not.toContain('record');
+    expect(calls.filter((c) => c[0] === 'removeTree')).toEqual([['removeTree', '/state/raw-1']]);
+  });
+
   it('skips a target whose stored training is current, and trains it again with force', () => {
     const record = { profdata: { path: '/p' }, inputs: { runs: 1 }, desktop_sha256: 'D' };
     const current = fakeTrainer({ record });

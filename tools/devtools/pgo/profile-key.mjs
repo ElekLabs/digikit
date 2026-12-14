@@ -7,9 +7,9 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { pythonJson, sha256Text } from './python-json.mjs';
+import { APP_WORKLOAD } from './training-targets.mjs';
 
 export const FLAGS_TEMPLATE = '-Cprofile-use={profdata}';
-const WORKLOAD = 'desktop-bin';
 const BOTH_WORKLOAD = 'both-v1';
 const BOTH = 'both';
 // Top-level entries of the desktop crate that are no compiled code: `gen/` is rewritten by every tauri build, `icons/` and `project.json` are no code.
@@ -92,7 +92,7 @@ export class ProfileKey {
       rustc: sha256Text(this.#toolchain.rustcVersion()),
       triple: this.#toolchain.triple,
       features: this.#targets[device].features,
-      workload: WORKLOAD,
+      workload: APP_WORKLOAD,
       flags_template: FLAGS_TEMPLATE,
     };
     if (device === 'dt2') components.workload = dt2WorkloadName(this.#workloads().dt2);

@@ -10,8 +10,9 @@ and the scenario files as JSON. It prints one object and builds and runs nothing
     dt2   {kind: "coupled", items: [...], ...}          one `coupled-run` process per item
     both  the same, with the region lists of each item named for its engine slot
 
-Every plan has `inputs` (the files, regions and workload the profile record keeps that the key does not cover), `record` (fields of
-the record that only this module knows) and `workloadText`.
+Every plan has `inputs` (the files and regions the profile record keeps that the key does not cover), `record` (fields of
+the record that only this module knows) and, but for dn2, `inputs.workload` and `workloadText`; the dn2 plan names no workload: the
+desktop app's name belongs to `wb pgo` (tools/devtools/pgo/training-targets.mjs).
 """
 
 from __future__ import annotations
@@ -25,10 +26,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from tools.emulator import digi_env, runtime_fixture  # noqa: E402
 
-WORKLOAD = "desktop-bin"
 EXPECTED_FRAMES = 1139
-# One pass of the deterministic workload gave host instruction counts within 0.03% of four on dn2-reset, dn2 and dt2.
-TRAIN_RUNS = 1
 _WORKLOADS = json.loads((ROOT / "tests" / "scenarios" / "pgo-train.json").read_text())
 DN2_WORKLOAD = [(f, n) for f, n in _WORKLOADS["dn2"]]
 DT2_WORKLOAD = [(f, n) for f, n in _WORKLOADS["dt2"]]
@@ -147,14 +145,12 @@ def plan_dn2() -> dict:
             "scenarios": [],
             "ready": ready,
             "regions": [fast, fallback, blocktrans],
-            "workload": [WORKLOAD, EXPECTED_FRAMES],
         },
         "record": {
             "fallback_regions": fallback,
             "fast_regions": fast,
             "blocktrans": blocktrans,
         },
-        "workloadText": f"{WORKLOAD} --pgo-train",
     }
 
 

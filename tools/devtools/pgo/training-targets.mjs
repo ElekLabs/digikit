@@ -5,6 +5,9 @@
 const FEATURES = 'sharc,play,cf-profile';
 const COUPLED = 'packages/emulator/coupled/Cargo.toml';
 
+/** The name of the dn2 workload (the desktop app's `--pgo-train` run): part of the key and of the record of a training. */
+export const APP_WORKLOAD = 'desktop-bin';
+
 export const DESKTOP_MANIFEST = 'apps/desktop/src-tauri/Cargo.toml';
 
 export const TARGETS = {

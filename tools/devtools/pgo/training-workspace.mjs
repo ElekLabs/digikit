@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { benchlockCommand } from '../../nx/bench-lock.mjs';
 import { targetDir } from '../../nx/rust-env.mjs';
+import { ExperimentOutput } from './experiment-output.mjs';
 import { InstrumentedBuild } from './instrumented-build.mjs';
 import { ProcessRunner } from './process-runner.mjs';
 import { ProfilePublisher } from './profile-publisher.mjs';
@@ -19,10 +20,10 @@ export class TrainingWorkspace {
 
   /**
    * @param {{ pgo: import('./pgo-workspace.mjs').PgoWorkspace, env: Record<string, string | undefined>, processes: ProcessRunner, log: (line: string) => void, pid: number,
-   *   now: () => number, monotonic: () => number, afterTraining?: () => void, targetDir?: (gen: string, variant: string) => string }} options
+   *   now: () => number, monotonic: () => number, targetDir?: (gen: string, variant: string) => string }} options
    *   `now`: wall seconds, `monotonic`: seconds from any start
    */
-  constructor({ pgo, env, processes, log, pid, now, monotonic, afterTraining, targetDir: dirOf = targetDir }) {
+  constructor({ pgo, env, processes, log, pid, now, monotonic, targetDir: dirOf = targetDir }) {
     const exec = (argv, options) => processes.run(argv, options);
     const run = (argv) => processes.run(argv);
     this.#trainer = new Trainer({
@@ -37,14 +38,14 @@ export class TrainingWorkspace {
       }), // prettier-ignore
       runner: new WorkloadRunner({ files: pgo.files, exec, env }),
       publisher: new ProfilePublisher({ store: pgo.store, files: pgo.files, toolchain: pgo.toolchain, exec: run, now }),
-      origin: new TrainingOrigin({ run: pgo.run }),
+      origin: new TrainingOrigin({ git: (argv) => pgo.run(['git', ...argv]) }),
       files: pgo.files,
       stateDir: (device) => join(pgo.root, 'out', 'native', 'pgo', device, pgo.toolchain.triple),
       pid,
       now,
       monotonic,
       log,
-      afterTraining,
+      output: new ExperimentOutput({ files: pgo.files, now }),
     });
   }
 
@@ -52,7 +53,7 @@ export class TrainingWorkspace {
     return this.#trainer;
   }
 
-  /** The training workspace of this machine. After a training, the old experiment output of the state directories is cleaned (native_pgo.py clean). */
+  /** The training workspace of this machine. */
   static forHost({ pgo, env = process.env, log = console.log } = {}) {
     const processes = new ProcessRunner({ root: pgo.root, env, spawn: spawnSync, lock: benchlockCommand });
     return new TrainingWorkspace({
@@ -63,7 +64,6 @@ export class TrainingWorkspace {
       pid: process.pid,
       now: () => Date.now() / 1000,
       monotonic: () => performance.now() / 1000,
-      afterTraining: () => processes.run(['uv', 'run', 'python', '-m', 'tools.emulator.native_pgo', 'clean']),
     });
   }
 }

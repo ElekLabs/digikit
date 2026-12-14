@@ -164,12 +164,12 @@ that is not macOS arm64 (CI) and a target without a profile (Syntakt) build plai
 generated core is its own error with its fix. The workbench launch (`resolve --launch`, `mise run wb`) never blocks: no profile, no core or a key
 that cannot be computed give one warning and a plain build. `resolve` returns the flag text with the content-named profile file (never the `current.profdata` link: the
 build cache keys on the flag text); `--format flags` prints only that text for a shell. Training is `wb pgo train`
-(`tools/devtools/pgo/trainer.mjs`); the `coupled-build`, `verify` and `clean` commands are still `tools/emulator/native_pgo.py`.
+(`tools/devtools/pgo/trainer.mjs`); the `coupled-build` and `verify` commands are still `tools/emulator/native_pgo.py`.
 
 ### Profile-guided libraries
 
 The DSP hot loop (the generated blocks and the interpreter) runs in the library, so PGO covers it only when the library
-is profile-guided. `node tools/devtools/wb.mjs pgo train [--device dn2|dt2|both|all]` (`mise run perf:pgo`, or
+is profile-guided. `node tools/devtools/wb.mjs pgo train --device dn2|dt2|both|all` (`mise run perf:pgo`, or
 `perf:pgo:dn2`, `perf:pgo:dt2`, `perf:pgo:both`) builds the host and the library of each device it runs with
 `-Cprofile-generate`, runs the workload with `DIGI_SHARC_CORE_LIB_<DEV>` naming the instrumented libraries and merges the
 host's and the libraries' `.profraw` files into one profile per training target. `mise run perf:pgo` trains `dn2`, `dt2` and then `both`
@@ -182,7 +182,7 @@ profiles live in one store for all worktrees, `<git common dir>/pgo-profiles/<de
 training serves every lane, and a key that matches none is missing or stale as before. Writes are atomic (temp file and
 rename in the store directory); a training keeps the 4 newest keys per device, the key it wrote, the manifest's key and
 every record under an hour old. `DIGI_PGO_PROFILE_STORE` moves it, tests only. Experiment output (`bench-*`, `ab-*`, train
-logs, the hash cache) stays in the worktree's `out/native/pgo/<device>/<triple>/`; `native_pgo clean` handles both. The
+logs, the hash cache) stays in the worktree's `out/native/pgo/<device>/<triple>/`; a training clears the old part of it (`tools/devtools/pgo/experiment-output.mjs`: names nothing reads back, older than 14 days; a failed run removes its own raw profiles). The
 instrumented libraries are built once per key (the `-Cprofile-generate` directory is fixed per target dir and not in the
 key) and kept in `<git common dir>/sharc-core-pgo-instrument`, shared by all worktrees (the last 4 keys per device stay;
 `DIGI_SHARC_PGO_INSTRUMENT_STORE` moves it, tests only); a training restores them. Each training prints `phase <name>: N s`

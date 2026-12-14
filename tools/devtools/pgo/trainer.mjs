@@ -16,7 +16,8 @@ export class Trainer {
    *   build: import('./instrumented-build.mjs').InstrumentedBuild, runner: import('./workload-runner.mjs').WorkloadRunner,
    *   publisher: import('./profile-publisher.mjs').ProfilePublisher, origin: import('./training-origin.mjs').TrainingOrigin,
    *   files: import('./node-file-system.mjs').NodeFileSystem, stateDir: (device: string) => string, pid: number, now: () => number, monotonic: () => number,
-   *   log: (line: string) => void, afterTraining?: () => void }} collaborators  `stateDir`: logs and raw profiles of a device's trainings; `afterTraining`: tidy-up
+   *   log: (line: string) => void, output: import('./experiment-output.mjs').ExperimentOutput }} collaborators
+   *   `stateDir`: logs and raw profiles of a device's trainings; `output`: clears the old experiment output of it
    */
   constructor(collaborators) {
     this.#collaborators = collaborators;
@@ -60,18 +61,24 @@ export class Trainer {
       phases.done(`library-${libDevice}`);
     }
     const rawDir = join(state, `raw-${c.pid}`);
-    c.files.resetDir(rawDir);
+    let profile;
     const seconds = [];
     const gates = [];
-    for (let number = 1; number <= runs; number++) {
-      const outDir = plan.kind === 'app' ? state : join(state, `train-${number}`);
-      const done = c.runner.run(plan, { binary, libraries, rawDir, number, outDir });
-      seconds.push(done.seconds);
-      if (done.line) gates.push(done.line);
-      c.log(`train run ${number}: ${done.seconds.toFixed(1)} s`);
+    try {
+      c.files.resetDir(rawDir);
+      for (let number = 1; number <= runs; number++) {
+        const outDir = plan.kind === 'app' ? state : join(state, `train-${number}`);
+        const done = c.runner.run(plan, { binary, libraries, rawDir, number, outDir });
+        seconds.push(done.seconds);
+        if (done.line) gates.push(done.line);
+        c.log(`train run ${number}: ${done.seconds.toFixed(1)} s`);
+      }
+      phases.done('runs');
+      profile = c.publisher.publish(device, rawDir);
+    } finally {
+      c.files.removeTree(rawDir); // a failed run leaves no raw profiles
+      c.output.clean(state);
     }
-    phases.done('runs');
-    const profile = c.publisher.publish(device, rawDir);
     phases.done('merge');
     const record = trainingRecord({
       key: info,
@@ -98,7 +105,6 @@ export class Trainer {
     const evicted = c.publisher.record(device, record);
     if (evicted.length) c.log(`profile store: evicted ${evicted.length} old keys`);
     c.log(`trained ${profile.path} (${profile.size} bytes) key ${info.key.slice(0, 16)} in ${phases.total()} s`);
-    c.afterTraining?.();
     return { trained: true, key: info.key };
   }
 

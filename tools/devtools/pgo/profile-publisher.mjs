@@ -44,7 +44,7 @@ export class ProfilePublisher {
   }
 
   /**
-   * Merge the `.profraw` files of `rawDir` and store the result under its content name; the raw directory is removed.
+   * Merge the `.profraw` files of `rawDir` and store the result under its content name; the raw directory stays for its owner (trainer.mjs) to remove.
    * @returns {{ path: string, sha256: string, size: number, merge: string[] }}
    */
   publish(device, rawDir) {
@@ -60,7 +60,6 @@ export class ProfilePublisher {
     const sha256 = this.#files.sha256(merged);
     const path = join(this.#store.directory(device), 'profiles', `${sha256}.profdata`);
     this.#files.copyAtomic(merged, path);
-    this.#files.removeTree(rawDir);
     return { path, sha256, size: Number(this.#files.stamp(path).size), merge };
   }
 

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -88,6 +89,23 @@ export class NodeFileSystem {
   stamp(path) {
     const st = statSync(path, { bigint: true });
     return { size: String(st.size), mtimeNs: String(st.mtimeNs), mtimeMs: Number(st.mtimeNs / 1000n) / 1000 };
+  }
+
+  /** @param {string} path @returns {number} the newest modification time in milliseconds of the path and everything below it; links are not followed */
+  newestMtime(path) {
+    let newest = 0;
+    const visit = (entry) => {
+      let st;
+      try {
+        st = lstatSync(entry);
+      } catch {
+        return;
+      }
+      newest = Math.max(newest, st.mtimeMs);
+      if (st.isDirectory()) for (const name of this.list(entry)) visit(join(entry, name));
+    };
+    visit(path);
+    return newest;
   }
 
   /** @param {string} path @returns {string} the sha256 hex of the content; throws ENOENT when the file is gone */
