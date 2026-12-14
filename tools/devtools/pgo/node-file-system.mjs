@@ -2,18 +2,20 @@
 // with a fake that implements the same methods.
 import { createHash } from 'node:crypto';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 /** @typedef {{ name: string, kind: 'file' | 'dir' | 'skip' }} Entry  `skip`: a symlink to a directory, which a tree walk does not follow */
 /** @typedef {{ size: string, mtimeNs: string, mtimeMs: number }} Stamp */
@@ -108,6 +110,39 @@ export class NodeFileSystem {
       this.remove(tmp);
       throw error;
     }
+  }
+
+  /** Copy `source` to `path` under its final name by one rename in the target's directory. */
+  copyAtomic(source, path) {
+    mkdirSync(dirname(path), { recursive: true });
+    const tmp = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
+    try {
+      copyFileSync(source, tmp);
+      renameSync(tmp, path);
+    } catch (error) {
+      this.remove(tmp);
+      throw error;
+    }
+  }
+
+  makeDir(dir) {
+    mkdirSync(dir, { recursive: true });
+  }
+
+  /** Write `text` to `path` (a log: not atomic), creating its directory. */
+  writeText(path, text) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+
+  /** An empty directory at `dir`: whatever was there is removed. */
+  resetDir(dir) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+  }
+
+  removeTree(dir) {
+    rmSync(dir, { recursive: true, force: true });
   }
 
   /** Point the symlink `link` at `target` by one rename. */

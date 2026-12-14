@@ -58,6 +58,11 @@ export class ProfileKey {
     this.#cores = cores;
   }
 
+  /** @returns {string} the cargo features of the binary a profile of `device` is trained on and used by */
+  features(device) {
+    return this.#targets[device].features;
+  }
+
   /** @returns {boolean} whether `device` has a profile (a target without one, Syntakt, builds plain) */
   has(device) {
     return device in this.#targets;

@@ -14,6 +14,10 @@
 //     wb pgo record  --device D [--key K]                   {record, profile}: the record of K, else the newest record
 //     wb pgo flags   PROFILE [--stand-in]                   the RUSTFLAGS text of a profile-use build (--stand-in: PROFILE is not a file)
 //     wb pgo link-current --device D                        point <store>/<D>/<triple>/current.profdata at the newest stored profile
+//     wb pgo train   [--device dn2|dt2|both|all] [--force] [--runs N] [--fixture-dn2 DIR] [--fixture-dt2 DIR]
+//                                                          train the profile of each device (about 45 to 60 minutes cold for `all`): instrumented build, workload
+//                                                          (tests/scenarios/pgo-train.json), merge, publish into the store. A training whose key is current is
+//                                                          skipped; --force trains again. `both` needs the runtime fixtures of both devices (`mise run perf:fixture`).
 //
 // Policy of `resolve` (pgo/profile-resolver.mjs): key match -> ok; drifted key -> the newest stored profile with one warning; no profile -> error
 // naming `mise run perf:pgo` and DIGI_EMU_PGO=0; DIGI_EMU_PGO=0, a host that is not macOS arm64 and a target without a profile (Syntakt) -> off (plain).
@@ -22,12 +26,14 @@ import { fileURLToPath } from 'node:url';
 import { PgoReport } from './pgo/pgo-report.mjs';
 import { PgoWorkspace } from './pgo/pgo-workspace.mjs';
 import { TARGETS } from './pgo/training-targets.mjs';
+import { TrainingWorkspace } from './pgo/training-workspace.mjs';
 
 export const pgoUsage = `wb pgo check [--device dn2|dt2|both|all] | status [--device D] [--format json] | resolve --device D [--gen DIR] [--gen2 DIR] [--launch] [--format json|flags]
-       | cores --device D | key --device D [--gen DIR] [--gen2 DIR] | record --device D [--key K] | flags PROFILE [--stand-in] | link-current --device D`;
+       | cores --device D | key --device D [--gen DIR] [--gen2 DIR] | record --device D [--key K] | flags PROFILE [--stand-in] | link-current --device D
+       | train [--device dn2|dt2|both|all] [--force] [--runs N] [--fixture-dn2 DIR] [--fixture-dt2 DIR]`;
 
-const VALUE = new Set(['device', 'gen', 'gen2', 'format', 'key']);
-const SWITCH = { '--stand-in': 'standIn', '--launch': 'launch' };
+const VALUE = new Set(['device', 'gen', 'gen2', 'format', 'key', 'runs', 'fixture-dn2', 'fixture-dt2']);
+const SWITCH = { '--stand-in': 'standIn', '--launch': 'launch', '--force': 'force' };
 const DEVICES = Object.keys(TARGETS);
 
 const parse = (args) => {
@@ -61,12 +67,18 @@ const cores = (opts) => ({ gen: opts.gen && resolvePath(opts.gen), gen2: opts.ge
 /**
  * Run one `wb pgo` command.
  * @param {string[]} args the words after `pgo`
- * @param {{ env?: Record<string, string | undefined>, out?: Pick<Console, 'log' | 'error'>, workspace?: () => PgoWorkspace }} [io]  `workspace`: builds the objects once the arguments parse
+ * @param {{ env?: Record<string, string | undefined>, out?: Pick<Console, 'log' | 'error'>, workspace?: () => PgoWorkspace,
+ *   trainer?: (pgo: PgoWorkspace) => import('./pgo/trainer.mjs').Trainer }} [io]  `workspace`: builds the objects once the arguments parse; `trainer`: builds the trainer
  * @returns {number} the exit status
  */
 export const pgoMain = (
   args,
-  { env = process.env, out = console, workspace: build = () => PgoWorkspace.forHost({ env }) } = {},
+  {
+    env = process.env,
+    out = console,
+    workspace: build = () => PgoWorkspace.forHost({ env }),
+    trainer: buildTrainer = (pgo) => TrainingWorkspace.forHost({ pgo, env, log: (line) => out.log(line) }).trainer,
+  } = {},
 ) => {
   let built;
   const workspace = () => (built ??= build());
@@ -86,6 +98,14 @@ export const pgoMain = (
       return workspace().report.flags(words[0], { standIn: opts.standIn });
     },
     'link-current': () => workspace().report.linkCurrent(target(opts)),
+    train: () => {
+      const trainer = buildTrainer(workspace());
+      const runs = opts.runs === undefined ? 1 : Number(opts.runs);
+      if (!Number.isInteger(runs) || runs < 1) throw new Error('--runs is a positive integer');
+      const fixtures = { dn2: opts['fixture-dn2'], dt2: opts['fixture-dt2'] };
+      for (const device of devices(opts)) trainer.train(device, { force: opts.force, runs, fixtures });
+      return { out: [], err: [], status: 0 };
+    },
   };
   if (!runs[sub]) throw new Error(`usage: ${pgoUsage}`);
   let done;

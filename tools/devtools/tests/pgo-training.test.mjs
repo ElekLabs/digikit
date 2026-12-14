@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { staleRecords, unusedProfiles } from '../pgo/profile-publisher.mjs';
+import { Trainer } from '../pgo/trainer.mjs';
+import { isCurrentTraining } from '../pgo/training-inputs.mjs';
+import { appGates, failedGate } from '../pgo/workload-runner.mjs';
+
+const stored = {
+  inputs: { runs: 1 },
+  desktop_sha256: 'D',
+  fixtures: { dn2: { sha256: 'a', firmware_version: '1', directory: '/x' } },
+};
+const now = {
+  profileExists: true,
+  inputs: { runs: 1 },
+  desktop: 'D',
+  fixtures: { dn2: { sha256: 'a', firmware_version: '1', directory: '/y' } },
+};
+
+describe('isCurrentTraining', () => {
+  it('is current when the profile exists and the inputs match; where a fixture lies does not matter', () => {
+    expect(isCurrentTraining(stored, now)).toBe(true);
+  });
+
+  it.each([
+    ['no record', undefined, now],
+    ['no profile file', stored, { ...now, profileExists: false }],
+    ['changed inputs', stored, { ...now, inputs: { runs: 2 } }],
+    ['a record without inputs', { ...stored, inputs: undefined }, now],
+    ['changed desktop digest', stored, { ...now, desktop: 'E' }],
+    ['changed fixture content', stored, { ...now, fixtures: { dn2: { sha256: 'b', firmware_version: '1' } } }],
+  ])('trains again for %s', (_, record, given) => {
+    expect(isCurrentTraining(record, given)).toBe(false);
+  });
+});
+
+describe('appGates', () => {
+  const text = 'coupled_workload_elapsed_seconds=12.5\nframes_completed: 1139\nnative_audio_link_timing_window=a b\n';
+
+  it('reads the gates of the app run', () => {
+    expect(appGates(text, 1139)).toEqual({ elapsed: 12.5, frames: 1139, line: 'native_audio_link_timing_window=a b' });
+  });
+
+  it('refuses another frame count and a missing line', () => {
+    expect(() => appGates(text, 1000)).toThrow('1139 != 1000');
+    expect(() => appGates('frames_completed: 1\n', 1)).toThrow('elapsed seconds');
+  });
+
+  it('names the first failed scenario gate of a coupled-run report', () => {
+    expect(
+      failedGate({
+        scenarios: [{ name: 'a', gates: { ok: true } }, { name: 'b', gates: { ok: false } }, { name: 'c' }],
+      }),
+    ).toBe('b');
+    expect(failedGate({ scenarios: [{ name: 'a' }] })).toBeUndefined();
+  });
+});
+
+describe('store eviction', () => {
+  const rec = (n, used) => ({ name: `k${n}.json`, used });
+
+  it('keeps the four newest records, the pinned key and every fresh record', () => {
+    const records = [rec(1, 100), rec(2, 200), rec(3, 300), rec(4, 400), rec(5, 500), rec(6, 600), rec(7, 99_000)];
+    const gone = staleRecords(records, new Set(['k1']), 100_000);
+    expect(gone.sort()).toEqual(['k2.json', 'k3.json']); // k7 is fresh, k1 is pinned, k4..k6 are the newest four with k7
+  });
+
+  it('removes the profiles no kept record names, but not fresh or temporary ones', () => {
+    const profiles = [
+      { name: 'a.profdata', used: 0 },
+      { name: 'b.profdata', used: 0 },
+      { name: 'c.profdata', used: 99_999 },
+      { name: '.d.tmp', used: 0 },
+    ];
+    expect(unusedProfiles(profiles, new Set(['a.profdata']), 100_000)).toEqual(['b.profdata']);
+  });
+});
+
+// A trainer over fakes: every collaborator records what it was asked.
+const fakeTrainer = ({
+  record,
+  plan = { kind: 'coupled', items: [], fixtures: undefined, record: {}, workloadText: 'w', inputs: {} },
+} = {}) => {
+  const calls = [];
+  const trainer = new Trainer({
+    toolchain: {
+      supportsPgo: true,
+      installed: () => true,
+      rustcVersion: () => 'rustc',
+      directory: () => '/tc',
+      triple: 'T',
+      name: 'N',
+    },
+    cores: { select: () => ({ gen: '/g1', gen2: '/g2' }) },
+    keys: {
+      compute: () => ({ key: 'K'.repeat(20), components: {}, packages: [], files: 3 }),
+      desktopDigest: () => 'D',
+      features: () => 'f',
+    },
+    store: { findByKey: () => record, profilePath: () => '/p' },
+    plans: { load: (device) => (calls.push(['plan', device]), plan) },
+    inputs: { digest: () => ({ runs: 1 }) },
+    build: {
+      host: (device) => (calls.push(['host', device]), '/bin'),
+      library: (device, gen) => (calls.push(['library', device, gen]), `/lib-${device}`),
+      rawFlag: () => '/raw',
+    },
+    runner: { run: (_, run) => (calls.push(['run', run.number, run.libraries]), { seconds: 2 }) },
+    publisher: {
+      publish: () => ({ path: '/store/p.profdata', sha256: 's', size: 7, merge: ['m'] }),
+      record: (device, r) => (calls.push(['record', device, r]), []),
+    },
+    origin: { describe: () => ({ trained_commit: 'abc', on_main: false }) },
+    files: { isFile: () => true, resetDir: () => {} },
+    stateDir: () => '/state',
+    pid: 1,
+    now: () => 1000,
+    monotonic: () => 0,
+    log: () => {},
+  });
+  return { trainer, calls };
+};
+
+describe('Trainer', () => {
+  it('skips a target whose stored training is current, and trains it again with force', () => {
+    const record = { profdata: { path: '/p' }, inputs: { runs: 1 }, desktop_sha256: 'D' };
+    const current = fakeTrainer({ record });
+    expect(current.trainer.train('dn2').trained).toBe(false);
+    expect(current.calls.map((c) => c[0])).toEqual(['plan']);
+    const forced = fakeTrainer({ record });
+    expect(forced.trainer.train('dn2', { force: true }).trained).toBe(true);
+  });
+
+  it('builds the library of the device it trains, and both libraries for `both`, each from its own core', () => {
+    const one = fakeTrainer();
+    one.trainer.train('dt2');
+    expect(one.calls.filter((c) => c[0] === 'library')).toEqual([['library', 'dt2', '/g1']]);
+    const both = fakeTrainer();
+    both.trainer.train('both');
+    expect(both.calls.filter((c) => c[0] === 'library')).toEqual([
+      ['library', 'dn2', '/g1'],
+      ['library', 'dt2', '/g2'],
+    ]);
+    expect(both.calls.find((c) => c[0] === 'run')[2]).toEqual({ dn2: '/lib-dn2', dt2: '/lib-dt2' });
+  });
+
+  it('records when and where it trained: the commit and whether it is on main', () => {
+    const { trainer, calls } = fakeTrainer();
+    trainer.train('dt2', { runs: 2 });
+    const [, , written] = calls.find((c) => c[0] === 'record');
+    expect(written).toMatchObject({ trained_at: 1000, trained_commit: 'abc', on_main: false, profdata: { size: 7 } });
+    expect(calls.filter((c) => c[0] === 'run').map((c) => c[1])).toEqual([1, 2]);
+  });
+});

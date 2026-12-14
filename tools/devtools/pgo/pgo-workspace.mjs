@@ -29,6 +29,9 @@ export class PgoWorkspace {
   #root;
   #env;
   #cells;
+  #files;
+  #digests;
+  #run;
 
   /**
    * @param {{ root: string, env: Record<string, string | undefined>, files: NodeFileSystem, run: (argv: string[]) => { status: number | null, stdout: string },
@@ -39,6 +42,8 @@ export class PgoWorkspace {
     this.#root = root;
     this.#env = env;
     this.#cells = cells;
+    this.#files = files;
+    this.#run = run;
     this.#toolchain = new Toolchain({ name: toolchainName, triple, files, env, spawn, platform, arch });
     this.#cores = new GeneratedCores({
       root,
@@ -64,6 +69,7 @@ export class PgoWorkspace {
           .filter(Boolean),
     });
     const digests = new TreeDigest({ files, cachePath: join(root, 'out', 'native', 'pgo', 'hash-cache.json') });
+    this.#digests = digests;
     this.#keys = new ProfileKey({
       root,
       targets: TARGETS,
@@ -117,6 +123,23 @@ export class PgoWorkspace {
       defaultCore: DEFAULT_GENERATED,
       cells: acceptanceCells(root),
     });
+  }
+
+  get root() {
+    return this.#root;
+  }
+
+  get files() {
+    return this.#files;
+  }
+
+  get digests() {
+    return this.#digests;
+  }
+
+  /** @returns {(argv: string[]) => { status: number | null, stdout: string }} runs a command in the repository (git, cargo) */
+  get run() {
+    return this.#run;
   }
 
   get toolchain() {
