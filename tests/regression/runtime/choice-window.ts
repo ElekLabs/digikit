@@ -1,16 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
-import {
-  emulatorRead,
-  readViewStack,
-  readWord,
-  repoRoot,
-  viewStackFacts,
-  type Device,
-  type ReadMemory,
-  type Session,
-} from '@digi/test-support';
+import { readViewStack, readWord, repoRoot, viewStackFacts, type Device, type ReadMemory } from '@digi/test-support';
+import { emulatorRead, type Session } from '@digi/test-support/device';
 import { portAnchorAddress } from './device-data.ts';
 import { FIRMWARE } from './devices.ts';
 

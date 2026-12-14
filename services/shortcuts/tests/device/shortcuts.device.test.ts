@@ -1,4 +1,5 @@
-import { emulatorRead, pollUntil, readViewStack, viewStackFacts } from '@digi/test-support';
+import { pollUntil, readViewStack, viewStackFacts } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import type { DkLogEvent } from '@digi/dk-session';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -7,7 +8,7 @@ import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
  * The `shortcuts` service on the device (docs/plans/track-manager.md, phase 3): its key routine, subscribed to core/input's walker at the entry of the firmware's key walker.

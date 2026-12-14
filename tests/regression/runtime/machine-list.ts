@@ -1,7 +1,6 @@
 import { type DkSession, type FirmwareView, type RuntimeEvent } from '@digi/dk-session';
 import {
   confirming,
-  emulatorRead,
   machineListFacts,
   readMachineListState,
   type Device,
@@ -9,6 +8,7 @@ import {
   type MachineListState,
   word,
 } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import type { Until } from './ui.ts';
 import { deviceProfile, portAnchorAddress } from './device-data.ts';
 import { FIRMWARE } from './devices.ts';

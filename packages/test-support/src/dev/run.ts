@@ -3,7 +3,7 @@ import type { StepDef } from '@digi/workbench-core/calibration/steps.ts';
 import type { Device } from '../index.ts';
 import { dspModeOf } from '../emulator/dsp-mode.ts';
 import { rigPlan } from '../emulator/devices.ts';
-import { emptyBaselineCoupled, type DspMode } from '../session.ts';
+import { emptyBaselineCoupled, type DspMode } from '../session-policy.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
 import { digestOf, packCard, parseStoreEntry, type CardPlan, type PackIo } from './card.ts';
 import type { DevEmu } from './emu.ts';

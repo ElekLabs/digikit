@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { DkSession, hexOf, type Clock } from '@digi/dk-session';
 import { SERVICE_CMD } from '@digi/dk-session/gen_proto';
-import { ReplayDaemon } from '../src/replay-daemon.ts';
+import { ReplayDaemon } from '../src/device/replay-daemon.ts';
 
 // a hand-written trace: one test that reads 2 bytes of guest memory
 const peekBody = hexOf([0, 0, 0x10, 0, 0, 2]);

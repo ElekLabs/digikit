@@ -4,7 +4,7 @@ import { SetupRefused, trackSetup, withViewObserver, type RuntimeEvents } from '
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';

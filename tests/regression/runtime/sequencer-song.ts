@@ -3,7 +3,7 @@ import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /** The pattern of the sequencer's device tests: `test/sine` on a track with trigs on the grid and a note of its own, so each track is one tone. */
 const PATTERN_PTR = 'cf.sequencer.value.pattern_ptr'; // pointer to the live pattern

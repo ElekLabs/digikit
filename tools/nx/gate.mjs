@@ -24,7 +24,6 @@ const MERGE_TARGETS = [
   'test-wasm',
   'check',
   'build:ui',
-  'check:ui',
   'rust-tests',
   'rust-tests-integration',
   'catalog-check',

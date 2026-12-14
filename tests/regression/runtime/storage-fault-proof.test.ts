@@ -3,11 +3,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot, resolveInputs, stepWithProgress, type Session } from '@digi/test-support';
+import { repoRoot, resolveInputs } from '@digi/test-support';
+import { stepWithProgress, type Session } from '@digi/test-support/device';
 import { describe, expect, test } from 'vitest';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 import { validateStorageWatch, type StorageWatchEvent as Event } from './storage-fault-watch.ts';
-import { startEmulator, type Emulator } from './emulator/start-emulator.ts';
+import { startEmulator, type Emulator } from '@digi/test-support/device/start-emulator';
 import { optInPatchkit } from './patchkit.ts';
 
 const binary = process.env.DIGI_STORAGE_FAULT_EMUD;

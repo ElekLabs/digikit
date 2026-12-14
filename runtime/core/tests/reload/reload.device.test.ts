@@ -3,7 +3,7 @@ import path from 'node:path';
 import { type Device, pollUntil, waitClock, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { frames, runFrames } from '@digi/regression/runtime/dsp-state.ts';

@@ -2,9 +2,10 @@
 // give the test a runtime on the fake daemon (`ReplayDaemon`) instead: the real DkSession, RuntimeEvents, Ui and the unchanged test body.
 import fs from 'node:fs';
 import { DkSession, parseTrace, type Clock } from '@digi/dk-session';
-import { emulatorClock, ReplayDaemon, type Device, type Session } from '@digi/test-support';
+import { emulatorClock, type Device } from '@digi/test-support';
+import { ReplayDaemon, type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
-import type { TestRuntime } from '../test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { withWaitApi } from '../wait-api.ts';
 
 export const replayPath = process.env.DIGI_REPLAY;

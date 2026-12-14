@@ -1,6 +1,7 @@
 import { deviceError, type DkSession } from '@digi/dk-session';
 import { CMD, READ_MAX } from '@digi/dk-session/gen_proto';
-import { type Session, word } from '@digi/test-support';
+import { word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { postRaw } from './guest-mailbox.ts';
 import { readSectors } from './card-record.ts';
