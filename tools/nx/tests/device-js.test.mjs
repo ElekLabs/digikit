@@ -1,6 +1,6 @@
 // The type-stripped build behind the device-js targets: runtime code stays, types and comments go, and an edit that leaves the JavaScript alone gives the same text.
 import { describe, expect, it } from 'vitest';
-import { bundle, sameProgram, strip } from '../device-js.mjs';
+import { sameProgram, strip } from '../device-js.mjs';
 
 describe('strip', () => {
   it('removes types and keeps runtime code', () => {
