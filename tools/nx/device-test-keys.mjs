@@ -14,7 +14,7 @@ import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles, otherSh
 import { patchSetsOf } from './device-tables.mjs';
 import { loadDevices } from '../../packages/devices/src/node.ts';
 import { acceptancePortFiles, portFolder } from '../../packages/devices/src/ports-node.ts';
-import { testSourceGlobs } from './test-source.mjs';
+import { isTestFileName, testSourceGlobs } from './test-source.mjs';
 import { DRIVER_ROOTS, driverSubjectsOf } from './driver-subjects.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
@@ -406,7 +406,8 @@ export const DRIVER_SUBJECT_FILES = [
   'packages/dk-session/src/runtime-events.ts',
   'packages/dk-session/src/rpcdata.ts',
   'packages/dk-session/src/rpcfiles.ts',
-  'packages/test-support/src/session.ts',
+  'packages/test-support/src/device/session.ts',
+  'packages/test-support/src/session-policy.ts',
   'packages/test-support/src/emulator-config.ts',
   'packages/test-support/src/keys.ts',
   'packages/test-support/src/scheduled-turns.ts',
@@ -415,7 +416,7 @@ export const DRIVER_SUBJECT_FILES = [
 export const DRIVER_SUBJECT_DIRS = ['packages/dk-session/src/gen_proto/'];
 // The folders of packages/test-support that hold what the harness builds the run with (the rig, the card builders, the daemon start, the
 // write safety, the guest readers). They were tests/regression/runtime, which stays an input of every key, so they stay one.
-export const HARNESS_DIRS = ['emulator', 'rig', 'card', 'safety', 'guest'].map(
+export const HARNESS_DIRS = ['emulator', 'rig', 'device', 'card', 'safety', 'guest'].map(
   (dir) => `packages/test-support/src/${dir}/`,
 );
 // `imports` in the form of importInputs (`{workspaceRoot}/<path>`) without the files of DRIVER_ROOTS, except DRIVER_SUBJECT_FILES and HARNESS_DIRS.
@@ -428,8 +429,26 @@ export const withoutDriver = (imports) =>
       !DRIVER_ROOTS.some((root) => p.startsWith(`{workspaceRoot}/${root}`)),
   );
 
+// The TypeScript a key holds as its type-stripped build (`device-js`, tools/nx/device-js.mjs), not as sources: every `.ts` file of the import closure
+// except a test file, which is what the run executes and stays a source. An edit that leaves the JavaScript alone (a type, a comment, formatting) moves no key.
+export const isStripped = (path) => /\.tsx?$/.test(path) && !isTestFileName(path);
+/** The output of the `device-js` task `id` of project `root`: the one file the keys hold. */
+export const stripOutput = (root, id) => `dist/device-js/${root}/${id}.js`;
+// The strip task of the files a key holds as stripped: its sources are its inputs, its one output is what the key follows.
+export const stripTarget = (files, out) => ({
+  executor: 'nx:run-commands',
+  cache: true,
+  inputs: [
+    ...files.map(workspaceFile),
+    '{workspaceRoot}/tools/nx/device-js.mjs',
+    { externalDependencies: ['typescript'] },
+  ],
+  outputs: [`{workspaceRoot}/${out}`],
+  options: { command: `node tools/nx/device-js.mjs --out ${out} ${files.join(' ')}`, cwd: '.' },
+});
+
 // The cache inputs of one device test target, and whether its key follows patchkit (`patchkitLive`).
-// `opts`: `testPaths` (workspace paths) replaces the test files of the project; `own` replaces its own files; `siblingTests` lists the other test files of the project (names relative to its root), which a project-wide set leaves out (the own test file stays in); `narrow` selects the narrow input set; `moduleId` is the project's module id (its pack is loaded when
+// `opts`: `stripOut` (a path, or a list for the parent of several files) is the build output the stripped imports are held as; `testPaths` (workspace paths) replaces the test files of the project; `own` replaces its own files; `siblingTests` lists the other test files of the project (names relative to its root), which a project-wide set leaves out (the own test file stays in); `narrow` selects the narrow input set; `moduleId` is the project's module id (its pack is loaded when
 // `uploadable`); `modules under test` are the projects a test-only project tests; `services` is the set of service leaves
 // (`serviceLeaves`): a narrow key follows the `.dks` pack of those, the `.dkm` pack of every other leaf.
 export const deviceInputs = (
@@ -482,6 +501,11 @@ export const deviceInputs = (
   // a test whose closure imports the card cache hashes the plusdrive binary and the builder sources into every card key
   const cardCache = imports.includes(CARD_CACHE_USER);
   const needsPlusdrive = cardCache && opts.narrow && !recs.some((r) => r.plusdrive);
+  // the imports the key holds: the driver packages only a full key keeps are out; the TypeScript among them is held by its stripped build
+  // A foundation (foundations.mjs) is held by the checks of the gate, not by a device run (the final filter below takes it from the other lists).
+  const held = driverless ? withoutDriver(imports).filter((p) => !opts.foundations?.has(p)) : imports;
+  const stripping = !!opts.stripOut;
+  const stripped = held.filter((p) => stripping && isStripped(p)).map((p) => p.slice('{workspaceRoot}/'.length));
   const inputs = [
     ...(cardCache ? cardBuilderSources(opts.base) : []),
     // card-cache.ts names a card by a hash of devices/*.toml and the acceptance ports (`toolIdentity`): the key holds the same files, from
@@ -490,7 +514,14 @@ export const deviceInputs = (
     ...(needsPlusdrive ? outputFiles([PLUSDRIVE_FILE]) : []),
     // the protocol and log layout files a driverless key keeps whether or not the closure reaches them by name (a barrel loads them all)
     ...(driverless
-      ? [...DRIVER_SUBJECT_FILES, ...DRIVER_SUBJECT_DIRS.map((dir) => `${dir}**/*`)].map(workspaceFile)
+      ? [
+          ...DRIVER_SUBJECT_FILES.map(workspaceFile),
+          ...DRIVER_SUBJECT_DIRS.map((dir) => workspaceFile(`${dir}**/*`)),
+          // the foundations among the files the globs hold
+          ...[...(opts.foundations ?? [])]
+            .filter((p) => DRIVER_SUBJECT_DIRS.some((dir) => p.startsWith(workspaceFile(dir))))
+            .map((p) => `!${p}`),
+        ]
       : []),
     ...(patchkitWasm ? [{ dependentTasksOutputFiles: 'apps/web/public/patchkit.wasm', transitive: true }] : []),
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
@@ -567,7 +598,8 @@ export const deviceInputs = (
     ...(driverless
       ? (opts.own ?? ownFiles(root, opts.base))
       : [BUILD_SOURCES, ...builtSourceExclusions(root, opts.base)]),
-    ...(driverless ? withoutDriver(imports) : imports),
+    ...held.filter((p) => !stripping || !isStripped(p)),
+    ...outputFiles(stripping ? [].concat(opts.stripOut) : []),
     // a record that compiles at run time (`compiles`) keeps the SDK and the toolchain in every key, the narrow one included
     ...(recs.some((rec) => rec.compiles) || (!opts.narrow && (patchkitCompiles || seeds.length)) ? COMPILE_INPUTS : []),
     ...(driverless ? withoutDriver(sources) : sources),
@@ -575,6 +607,6 @@ export const deviceInputs = (
     ...(seeds.length ? pythonInputs(seeds) : []),
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),
-  ];
-  return { inputs, patchkitLive, patchkitWasm, needsPlusdrive };
+  ].filter((input) => typeof input !== 'string' || !opts.foundations?.has(input));
+  return { inputs, patchkitLive, patchkitWasm, needsPlusdrive, stripped };
 };

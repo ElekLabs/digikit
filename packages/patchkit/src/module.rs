@@ -1538,8 +1538,13 @@ pub struct Build<'a> {
 pub const CORE_MODULE_ROOTS: &[&str] = &["runtime", "services"];
 
 /// The module library's committed roots, in the same order as tools/patchkit/modroots.py.
-pub const REPO_MODULE_ROOTS: &[&str] =
-    &["modules", "runtime", "services", "tests/fixtures/modules"];
+pub const REPO_MODULE_ROOTS: &[&str] = &[
+    "modules",
+    "runtime",
+    "services",
+    "tests/fixtures/modules",
+    "tests/fixtures/services",
+];
 
 /// Where a module library comes from, besides the repository's module roots and PATCHKIT_MODULES.
 #[cfg(not(target_arch = "wasm32"))]
@@ -1648,6 +1653,11 @@ impl Library {
         lenient: bool,
         build: Option<(&crate::build::toolchain::Env, Build)>,
     ) -> Result<Vec<Module>> {
+        Self::read_paths(&Self::manifest_paths(root), lenient, build)
+    }
+
+    /// The path of every `module.toml` under `root` (a module root), sorted by directory.
+    fn manifest_paths(root: &std::path::Path) -> Vec<std::path::PathBuf> {
         fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
             let Ok(rd) = std::fs::read_dir(dir) else {
                 return;
@@ -1664,7 +1674,7 @@ impl Library {
         }
         let mut found = vec![];
         walk(root, &mut found);
-        Self::read_paths(&found, lenient, build)
+        found
     }
 
     /// Read only the named manifests, without walking module roots or lowering.
@@ -1706,21 +1716,11 @@ impl Library {
                     provenance.borrow_mut().insert(rel.to_string(), p);
                 }
                 let file = dir.join(rel);
-                match std::fs::read_to_string(&file) {
-                    Ok(t) => Ok(t),
-                    // the objects store (off unless DIGI_OBJECT_STORE=1) supplies an object file the checkout lacks
-                    #[cfg(not(target_arch = "wasm32"))]
-                    Err(e)
-                        if e.kind() == std::io::ErrorKind::NotFound
-                            && rel.ends_with(dksharc::dko::OBJECT_SUFFIX) =>
-                    {
-                        match crate::objstore::Store::from_env(&dir) {
-                            Some(store) => store.object_text(&file),
-                            None => Err(err!("{}: {e}", file.display())),
-                        }
-                    }
-                    Err(e) => Err(err!("{}: {e}", file.display())),
+                if rel.ends_with(dksharc::dko::OBJECT_SUFFIX) {
+                    // a core object comes through the objects store, which keeps the file in the tree equal to its sidecar
+                    return crate::dko::read_object(&file);
                 }
+                std::fs::read_to_string(&file).map_err(|e| err!("{}: {e}", file.display()))
             };
             let skip_missing = lenient || built.as_ref().is_some_and(|(_, _, allow)| !allow);
             let mut m = Module::from_parts_with(&text, &read, skip_missing)
@@ -1858,6 +1858,47 @@ impl Library {
             return None;
         }
         Some(Self::scan_repo_for(root, false, only).unwrap_or_else(|e| panic!("{e}")))
+    }
+
+    /// [`Library::scan_repo_selected`] for tests: without the m68k-elf toolchain it prints why and returns `None`.
+    pub fn scan_repo_selected_or_skip(root: &std::path::Path, ids: &[String]) -> Option<Library> {
+        if !crate::build::toolchain::Env::new(root).m68k_or_skip() {
+            return None;
+        }
+        Some(Self::scan_repo_selected(root, ids).unwrap_or_else(|e| panic!("{e}")))
+    }
+
+    /// The modules `ids` name, what they require and the expansion module `apply` adds by itself, from the committed module roots, lowered with `devices/`.
+    /// The roots are walked for manifests, but only the manifests of that closure are read (and their objects built when
+    /// stale): the rest of the repository is not loaded. The closure follows `requires` only: the service that owns a record kind or provides an import is not in it
+    /// (those needs come from the kind tables when a module is packed, and [`Library::lower`] resolves nothing). A selection that needs a module outside its requires
+    /// (a generation that wants an allocation provider) uses [`Library::scan_repo_for`].
+    pub fn scan_repo_selected(root: &std::path::Path, ids: &[String]) -> Result<Library> {
+        let paths: Vec<_> = REPO_MODULE_ROOTS
+            .iter()
+            .flat_map(|dir| Self::manifest_paths(&root.join(dir)))
+            .collect();
+        let headers = Self::read_headers(&paths)?;
+        // `apply` adds the expansion module itself when a module needs it: it is part of any selection
+        let mut wanted = ids.to_vec();
+        wanted.push(crate::apply::EXPANSION.to_string());
+        let (closure, _) = headers.with_requires(&wanted)?;
+        let keep: Vec<_> = headers
+            .modules
+            .iter()
+            .filter(|m| closure.iter().any(|c| c == m.id()))
+            .map(|m| m.dir.join("module.toml"))
+            .collect();
+        let env = crate::build::toolchain::Env::new(root);
+        let build = Build {
+            root,
+            only: Some(&closure),
+            defines: &[],
+        };
+        let mut lib = Library::default();
+        lib.extend_unique(Self::read_paths(&keep, false, Some((&env, build)))?)?;
+        lib.lower(&crate::typed::Models::from_dir(&root.join("devices"))?)?;
+        Ok(lib)
     }
 
     /// `scan_repo`; with `lenient`, a missing object file is left out (see `Module::from_parts_lenient`).

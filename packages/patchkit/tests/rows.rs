@@ -11,11 +11,8 @@ use patchkit::expr::{self, Env};
 use patchkit::link;
 use patchkit::module::{Library, Module};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
+mod common;
 
 fn rows_module(lib: &Library) -> &Module {
     lib.get("core/rows").expect("core/rows is in the library")
@@ -156,9 +153,7 @@ fn expected_row(
 
 #[test]
 fn the_row_expressions_match_an_independent_row_builder() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let rows = rows_module(&lib);
     let sections: Vec<_> = rows
         .manifest
@@ -230,9 +225,7 @@ fn the_row_expressions_match_an_independent_row_builder() {
 
 #[test]
 fn the_reference_and_bound_writes_move_every_reader_into_the_copy() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let rows = rows_module(&lib);
     for dev in stock_edit_devices(rows) {
         let write = |anchors: &str| {
@@ -412,9 +405,7 @@ fn run_pf_t2(
 
 #[test]
 fn an_added_code_answers_with_its_template_and_other_codes_are_kept() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = rows_module(&lib);
     let templates = [0xd1, 0x20, 0x112];
     for dev in stock_edit_devices(m) {
@@ -438,9 +429,7 @@ fn an_added_code_answers_with_its_template_and_other_codes_are_kept() {
 
 #[test]
 fn an_edited_stock_code_answers_with_its_class() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = rows_module(&lib);
     let templates = [0xd1, 0x20, 0x112];
     let edits = [(0x103, 0xd1), (0x20, 0)];
@@ -457,9 +446,7 @@ fn an_edited_stock_code_answers_with_its_class() {
 
 #[test]
 fn value_class_hook_only_remaps_codes_inside_its_reservation() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = rows_module(&lib);
     let dev = m
         .manifest
@@ -555,9 +542,7 @@ fn run_track_type_store(m: &Module, dev: &str, first: u32, track: u32, byte: u8)
 
 #[test]
 fn an_analog_track_never_takes_a_run_time_type_and_a_digital_track_takes_any() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = rows_module(&lib);
     // the device whose machine-hooks object carries the guard (the one device that has one)
     let dev = m

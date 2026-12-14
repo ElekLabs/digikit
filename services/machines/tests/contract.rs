@@ -111,10 +111,10 @@ mod build {
         p: *mut u8,
         flags: u32,
         draw: u32,
-        event: u32,
+        input: u32,
         arg: u32,
     ) {
-        subject::<Machines, _>(|m| m.builder().page_canvas(core, p, flags, draw, event, arg))
+        subject::<Machines, _>(|m| m.builder().page_canvas(core, p, flags, draw, input, arg))
     }
 
     pub unsafe fn page_bind(core: &FakeCore, p: *mut u8, prm: *mut u8, slot: u32) {

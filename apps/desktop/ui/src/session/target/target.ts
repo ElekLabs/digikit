@@ -27,8 +27,12 @@ export interface NativeFacts {
   card?: { path: string; workspace: string; base: string };
 }
 
-/** The emulator's facts: the common ones, what the native side holds, and what the runtime refused. */
+/** Where a target is in its own life: not running, starting (a boot or a reload runs), or running. */
+export type Lifecycle = 'stopped' | 'starting' | 'running';
+
+/** The emulator's facts: the common ones, its lifecycle, what the native side holds, and what the runtime refused. */
 export type EmulatorFacts = TargetFacts & {
+  lifecycle: Lifecycle;
   native: NativeFacts;
   /** The card's modules the runtime refused as built for another runtime or ABI after the last boot (`target/stale-modules.ts`). */
   staleModules: StaleModules;

@@ -9,6 +9,7 @@ import {
   checkRecordPatchSets,
   checkModuleUnderTestCoverage,
   conformanceDeviceRun,
+  conformanceStrips,
   conformanceTarget,
   deviceTargets,
   testOnlyNodes,
@@ -26,6 +27,7 @@ import {
 import { primaryDevice } from '../primary-device.mjs';
 import { conformancePatchSet } from '../../../tests/conformance/manifests.ts';
 import { testImportInputs } from '../ts-imports.mjs';
+import { checkTargets, foundationFiles } from '../foundations.mjs';
 import { pythonImportInputs } from '../py-imports.mjs';
 
 export const createNodesV2 = [
@@ -34,6 +36,9 @@ export const createNodesV2 = [
     // Lazy for manifests without device targets (including small plugin fixtures).
     let imports;
     const importInputs = (files) => (imports ??= testImportInputs(ctx.workspaceRoot, { whole: true }))(files);
+    // the files more than `fanOutLimit` device tests import: no device run holds them, the checks of the gate do (foundations.mjs)
+    let hubs;
+    const foundations = () => (hubs ??= foundationFiles(ctx.workspaceRoot, importInputs));
     let py;
     const pythonInputs = (seeds) => (py ??= pythonImportInputs(ctx.workspaceRoot))(seeds);
     const byId = manifestsById(ctx.workspaceRoot, manifestFiles(matched));
@@ -61,12 +66,15 @@ export const createNodesV2 = [
             serviceIds: serviceIds(byId),
             projectDevices: devices,
             ownId: m.id,
+            foundations: foundations(),
             moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
             base: ctx.workspaceRoot,
           }),
         );
       if (uploadable) {
-        targets['test-conformance-all-modules'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
+        targets['test-conformance-all-modules'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true, {
+          shippedServices: [...serviceIds(byId)].filter((id) => !isFixture(byId.get(id).manifest)),
+        });
         targets['test-conformance'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, false, {
           patchSet: conformancePatchSet(doc, f),
           services: serviceLeaves(byId),
@@ -81,6 +89,10 @@ export const createNodesV2 = [
       }
       if (Object.keys(targets).length) nodes.push([f, { projects: { [root]: { targets } } }]);
     }
+    // the strip tasks of the conformance cells (`workspace:conformance-js`): the workspace project holds them once
+    const rootProject = matched.find((f) => f === 'project.json');
+    if (rootProject)
+      nodes.push([rootProject, { projects: { '.': { targets: conformanceStrips(ctx.workspaceRoot, importInputs) } } }]);
     testOnlyNodes(
       ctx.workspaceRoot,
       testOwners,
@@ -90,7 +102,11 @@ export const createNodesV2 = [
       pythonInputs,
       nodes,
       imageModulesOf(ctx.workspaceRoot, byId),
+      foundations,
     );
+    // the checks of the gate hold the foundations (and the files of the harness groups): a change of one reaches them
+    const gate = matched.find((f) => f === 'tools/gate/device-check-basic/project.json');
+    if (gate) nodes.push([gate, { projects: { [dirname(gate)]: { targets: checkTargets(foundations()) } } }]);
     return nodes;
   },
 ];

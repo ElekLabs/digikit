@@ -39,7 +39,7 @@
     },
     "wb-assets": {
       "executor": "nx:noop",
-      "description": "Files the Workbench reads on demand: patchkit wasm, port files, production services and the module toolchain.",
+      "description": "Files the Workbench reads on demand: patchkit wasm, port files, every production service (the projects tagged release-service, from role service in module.toml) and the module toolchain.",
       "dependsOn": [
         {
           "projects": ["@digi/web"],
@@ -54,14 +54,7 @@
           "target": "ports"
         },
         {
-          "projects": [
-            "core/services/machines",
-            "core/services/fx",
-            "core/services/lfo",
-            "core/services/samples",
-            "core/services/project",
-            "core/services/shortcuts"
-          ],
+          "projects": ["tag:release-service"],
           "target": "pack"
         }
       ]
@@ -70,27 +63,6 @@
       "executor": "nx:noop",
       "description": "Everything the production-mode app reads: the UI built into the binary, wb-assets (which include the module toolchain).",
       "dependsOn": ["build:ui", "wb-assets"]
-    },
-    "check:ui": {
-      "cache": true,
-      "inputs": [
-        "{workspaceRoot}/modules/*/*/*/workbench/**/*",
-        "{workspaceRoot}/tests/fixtures/modules/*/workbench/**/*",
-        "source",
-        {
-          "input": "production",
-          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
-        },
-        "jsToolchain",
-        "desktopPackages",
-        "{workspaceRoot}/modules/*/*/*/module.toml",
-        "{workspaceRoot}/modules/*/*/*/workbench.toml",
-        "{workspaceRoot}/config/emulator.json",
-        "{workspaceRoot}/devices/*.toml",
-        "{workspaceRoot}/devices/calibration/**/*",
-        "{workspaceRoot}/modules/*/*/*/calibration.toml"
-      ],
-      "outputs": []
     },
     "test-host": {
       "executor": "nx:run-commands",
@@ -180,7 +152,13 @@
           "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
         },
         "jsToolchain",
-        "desktopPackages"
+        "desktopPackages",
+        "{workspaceRoot}/modules/*/*/*/module.toml",
+        "{workspaceRoot}/modules/*/*/*/workbench.toml",
+        "{workspaceRoot}/config/emulator.json",
+        "{workspaceRoot}/devices/*.toml",
+        "{workspaceRoot}/devices/calibration/**/*",
+        "{workspaceRoot}/modules/*/*/*/calibration.toml"
       ]
     }
   }

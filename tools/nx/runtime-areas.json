@@ -61,8 +61,8 @@
       ],
       "tests": [
         "core/runtime-capacity-tests:*",
-        "machines-contract-tests:*",
-        "fx-contract-tests:*"
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*"
       ]
     },
     "dsp": {
@@ -74,8 +74,8 @@
         "runtime/core/build/package.dko.json"
       ],
       "tests": [
-        "machines-contract-tests:*",
-        "fx-contract-tests:*"
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*"
       ],
       "dependents": [
         "core/services/machines-rows-tests:*",
@@ -110,8 +110,8 @@
       "tests": [
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
-        "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*",
         "core/services/project-tests:project.device.test.ts",
         "core/services/shortcuts-tests:*",
         "core/services/sequencer-tests:*"
@@ -136,7 +136,7 @@
       "tests": [
         "core/digikit-menu:*",
         "core/digikit-menu-zero-tests:*",
-        "sdk-settings-page-tests:*",
+        "ui-settings-page-tests:*",
         "core/runtime-reload-tests:reload-menus.device.test.ts"
       ]
     },
@@ -147,8 +147,8 @@
         "runtime/core/src/rs/src/memory/**"
       ],
       "tests": [
-        "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*",
         "core/runtime-boot-tests:*"
       ]
     },
@@ -276,7 +276,8 @@
         "runtime/platform/input/**"
       ],
       "tests": [
-        "core/input:*"
+        "core/input:*",
+        "digikit/mantra-key-capture-tests:*"
       ]
     },
     "platform-introblank": {
@@ -347,8 +348,8 @@
         "core/services/machines-rows-tests:*",
         "core/services/machines-voice-tests:*",
         "core/services/machines-roundtrip-tests:*",
-        "machines-contract-tests:*",
-        "fx-contract-tests:*"
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*"
       ]
     },
     "platform-expansion": {
@@ -395,8 +396,8 @@
         "runtime/platform/dyndsp/**"
       ],
       "tests": [
-        "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*",
         "core/services/fx-pages-tests:signed-knob.device.test.ts",
         "core/services/fx-pages-tests:kit-persistence.device.test.ts",
         "core/runtime-diag-tests:load-table-names.device.test.ts",
@@ -408,8 +409,8 @@
         "runtime/platform/dsp-link/**"
       ],
       "tests": [
-        "machines-contract-tests:*",
-        "fx-contract-tests:*",
+        "machines-lifecycle-tests:*",
+        "fx-lifecycle-tests:*",
         "core/fx:tests/patched-dsp-startup.device.test.ts",
         "core/runtime-capacity-tests:capacity.device.test.ts"
       ],
@@ -427,10 +428,10 @@
       "tests": [
         "core/digikit-menu:*",
         "core/digikit-menu-zero-tests:*",
-        "sdk-settings-page-tests:*",
-        "sdk-ui-views-tests:*",
-        "sdk-ui-zero-tests:*",
-        "native-page-proof-tests:*"
+        "ui-settings-page-tests:*",
+        "ui-views-tests:*",
+        "ui-demo-tests:*",
+        "ui-native-page-tests:*"
       ],
       "note": "the shared part of core/ui (manifest, hooks, generated objects, the std::function and heap block helpers, the owner handle and unload dispatcher, the poll and the timers; src/ui.c is a kept deleted path: deleted in ui/split-by-concept, drop it when the selector classifies deleted files by their base path): every consumer of the adapter; a concept's own files are in the platform-ui-* areas"
     },
@@ -440,8 +441,8 @@
       ],
       "tests": [
         "core/runtime-reload-tests:reload-menus.device.test.ts",
-        "sdk-ui-zero-tests:*",
-        "sdk-settings-page-tests:*",
+        "ui-demo-tests:*",
+        "ui-settings-page-tests:*",
         "core/digikit-menu:*",
         "core/digikit-menu-zero-tests:*"
       ],
@@ -452,8 +453,8 @@
         "runtime/platform/ui/src/{dialog_windows,dialog_slot,dialog_queue,message_text}.{c,h}"
       ],
       "tests": [
-        "sdk-ui-zero-tests:*",
-        "sdk-settings-page-tests:*"
+        "ui-demo-tests:*",
+        "ui-settings-page-tests:*"
       ],
       "note": "confirm, choice and toast windows: ui-demo asks each; the settings page test picks an enum in the stock choice popup"
     },
@@ -462,9 +463,9 @@
         "runtime/platform/ui/src/{settings_list,settings_rows}.{c,h}"
       ],
       "tests": [
-        "sdk-ui-views-tests:*",
-        "sdk-ui-zero-tests:*",
-        "sdk-settings-page-tests:*",
+        "ui-views-tests:*",
+        "ui-demo-tests:*",
+        "ui-settings-page-tests:*",
         "core/digikit-menu:*",
         "core/digikit-menu-zero-tests:*"
       ],
@@ -472,11 +473,12 @@
     },
     "platform-ui-views": {
       "globs": [
-        "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input}.{c,h}",
+        "runtime/platform/ui/src/{module_views,view_pool,view_slot,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,view_route,view_unwind,view_cookie,key_input}.{c,h}",
         "runtime/platform/ui/src/{panel_keys.c,screen_event.h}"
       ],
       "tests": [
-        "sdk-ui-views-tests:*"
+        "ui-views-tests:*",
+        "digikit/mantra-key-capture-tests:*"
       ],
       "note": "module views, their canvas and keys, and the text input (the stock NameView): ui-views opens a full-screen view and an overlay, takes YES to the name view and unloads with a view open. The native page runs in the machines service, not in core/ui, so its test stays with the shared area only"
     },

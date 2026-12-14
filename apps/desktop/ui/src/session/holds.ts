@@ -4,6 +4,7 @@ import { createEffect, createRoot, untrack } from 'solid-js';
 import type { JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 import type { Job } from '@digi/workbench-core/jobs/jobs-core.ts';
 import { SESSION } from './jobs';
+import { EMULATOR_JOB, LIBRARY_JOB, SWITCHING, targetJob, type Claims, type TargetId } from './resources';
 import type { Hold } from './session-state';
 
 /** What a hold with no job of its own is called in "Wait for LABEL to finish". */
@@ -15,7 +16,13 @@ export interface HoldDeps {
   jobs: Pick<JobsApp, 'jobs'>;
   /** A span recording is running. */
   recording(): boolean;
+  /** The app's selected target: a job of the target group is a job on it. */
+  selected(): TargetId;
 }
+
+/** An emulator job holds the emulator's life and leaves the document alone; a job on the target holds that target; any other job holds the library. */
+const claimsOf = (job: Job, selected: TargetId): Claims =>
+  job.group === 'emulator' ? EMULATOR_JOB : job.group === 'target' ? targetJob(selected) : LIBRARY_JOB;
 
 export function holds(deps: HoldDeps): Hold[] {
   // the session's own jobs are the state of its runs, not another owner's hold
@@ -23,16 +30,15 @@ export function holds(deps: HoldDeps): Hold[] {
   const first = (job: Job) => (job.group === 'emulator' ? 0 : 1);
   const jobs = [...list].sort((a, b) => first(a) - first(b));
   return [
-    // an emulator job busies the emulator and leaves the document alone; any other job holds the workspace
     ...jobs.map((job): Hold => ({
       label: job.label,
       job: job.id,
       cancellable: !!job.cancel,
-      blocks: job.group === 'emulator' ? 'emulator' : 'workspace',
+      claims: claimsOf(job, deps.selected()),
     })),
     // neither is a job: a switch settles and a recording ends by itself, so nothing can be asked to stop; a recording leaves the emulator alone
-    ...(deps.switching() ? [{ label: RUNNING, cancellable: false, blocks: 'all' } satisfies Hold] : []),
-    ...(deps.recording() ? [{ label: RUNNING, cancellable: false, blocks: 'workspace' } satisfies Hold] : []),
+    ...(deps.switching() ? [{ label: RUNNING, cancellable: false, claims: SWITCHING } satisfies Hold] : []),
+    ...(deps.recording() ? [{ label: RUNNING, cancellable: false, claims: LIBRARY_JOB } satisfies Hold] : []),
   ];
 }
 

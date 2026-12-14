@@ -6,22 +6,22 @@ static void small_font(const dk_canvas *c)
     static const char *lines[] = {"ABCDEFGHIJKLMNOPQRSTUVWX", "YZ abcdefghijklmnopqrstu",
                                   "vwxyz 0123456789 !\"#$%&'()", "*+,-./:;<=>?@[\\]^_`{|}~"};
     for (int i = 0; i < 4; i++)
-        c->text_in(0, i * 8, DK_FONT_SMALL, lines[i]);
+        c->text_in(c, 0, i * 8, DK_FONT_SMALL, lines[i]);
 }
 static void large_font(const dk_canvas *c)
 {
     static const char *lines[] = {"ABCDEFGHIJKL", "MNOPQRSTUVWX", "YZ0123456789"};
     for (int i = 0; i < 3; i++)
-        c->text_in(0, i * 17, DK_FONT_LARGE, lines[i]);
+        c->text_in(c, 0, i * 17, DK_FONT_LARGE, lines[i]);
 }
 /* A box of the measured width under the text: the box and the text end together. */
 static void small_measure(const dk_canvas *c)
 {
     static const char *words[] = {"TEMPO", "i.l!", "FILTER 12"};
     for (int i = 0; i < 3; i++) {
-        int w = c->text_width_in(DK_FONT_SMALL, words[i]);
-        c->text_in(4, 4 + i * 12, DK_FONT_SMALL, words[i]);
-        c->frame_rect(3, 3 + i * 12, 4 + w, 4 + i * 12 + 6, 1);
+        int w = c->text_width_in(c, DK_FONT_SMALL, words[i]);
+        c->text_in(c, 4, 4 + i * 12, DK_FONT_SMALL, words[i]);
+        c->frame_rect(c, 3, 3 + i * 12, 4 + w, 4 + i * 12 + 6, 1);
     }
 }
 

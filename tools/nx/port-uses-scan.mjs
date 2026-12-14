@@ -2,7 +2,7 @@
 // files outside the declarations and the documentation (one `git grep`).
 import { spawnSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileAtRef } from './file-at-ref.mjs';
 import { ownerOf } from './device-owners.mjs';
 import { TOKEN_PATTERN, buildIndex, declarations } from './port-uses.mjs';
@@ -18,6 +18,45 @@ const EXCLUDE = [
   ':(exclude)*.md',
   ':(exclude)pnpm-lock.yaml',
 ];
+
+const SIDECAR = /\/build\/[^/]+\.dko\.prov\.json$/;
+
+/**
+ * The committed core objects are not in the tree (docs/LAYOUT.md "The objects store"): the committed sidecar at `ref` names the build of each,
+ * and the store (the `objects` branch) holds its text. `{ spec, repoPath }` per object: the path in the store, and where the object belongs in the repository
+ * (which names its owner project). The branch is fetched once per process when its remote-tracking ref is missing.
+ */
+let fetched = false;
+const storeObjects = (git, root, ref) => {
+  const remote = process.env.DIGI_OBJECT_REMOTE ?? 'origin';
+  const tracking = `refs/remotes/${remote}/objects`;
+  const fetchStore = () => {
+    fetched = true;
+    const done = git('fetch', '--quiet', remote, `+objects:${tracking}`);
+    if (done.status !== 0)
+      throw new Error(
+        `the objects store is not readable (git fetch ${remote} objects failed: ${done.stderr.trim()}); the use index would miss every object user`,
+      );
+  };
+  if (!fetched && git('rev-parse', '--verify', '-q', tracking).status !== 0) fetchStore();
+  const sidecars =
+    ref === undefined
+      ? git('ls-files', '-z', '--cached')
+          .stdout.split('\0')
+          .filter((f) => SIDECAR.test(`/${f}`))
+      : git('ls-tree', '-r', '--name-only', ref)
+          .stdout.split('\n')
+          .filter((f) => SIDECAR.test(`/${f}`));
+  const out = [];
+  for (const sidecar of sidecars) {
+    const text = ref === undefined ? readFileSync(join(root, sidecar), 'utf8') : fileAtRef(root, ref, sidecar);
+    const hash = JSON.parse(text ?? '{}').source_sha256;
+    if (typeof hash !== 'string') continue;
+    const repoPath = sidecar.replace(/\.dko\.prov\.json$/, '.dko.json');
+    out.push({ spec: `objects/${hash}/${basename(repoPath)}`, repoPath });
+  }
+  return { tracking, objects: out, fetchStore: () => !fetched && (fetchStore(), true) };
+};
 
 /** { declarations: [{ file, text }], hits: [{ file, token }], generated: { file: project } } at `ref` (the working tree, tracked and new files, when undefined). */
 export const usesSource = (root, ref) => {
@@ -53,6 +92,33 @@ export const usesSource = (root, ref) => {
     const a = path.indexOf(':');
     const b = path.indexOf(':', a + 1);
     hits.push({ file: path.slice(0, a), token: path.slice(b + 1) });
+  }
+  // the core objects, read from the store and named by the path of their sidecar's object
+  const { tracking, objects, fetchStore } = storeObjects(git, root, ref);
+  if (objects.length) {
+    const byStore = new Map(objects.map((o) => [o.spec, o.repoPath]));
+    // an object missing from the store has no text to read: that is an error, never "no users"
+    const missingOf = () => {
+      const present = new Set(
+        git('ls-tree', '-r', '--name-only', tracking, '--', ...byStore.keys()).stdout.split('\n'),
+      );
+      return [...byStore].filter(([spec]) => !present.has(spec)).map(([, repoPath]) => repoPath);
+    };
+    // a stale tracking ref lacks newer objects: fetch once and recheck before failing
+    let missing = missingOf();
+    if (missing.length && fetchStore()) missing = missingOf();
+    if (missing.length) throw new Error(`objects missing from the store (${tracking}): ${missing.join(', ')}`);
+    const grep = git('grep', '-a', '-o', '-n', '-E', TOKEN_PATTERN, tracking, '--', ...byStore.keys());
+    if (grep.status !== 0 && grep.status !== 1)
+      throw new Error(`git grep (objects store) failed: ${grep.stderr.trim()}`);
+    for (const line of grep.stdout.split('\n')) {
+      if (!line) continue;
+      const path = line.slice(tracking.length + 1);
+      const a = path.indexOf(':');
+      const b = path.indexOf(':', a + 1);
+      const repoPath = byStore.get(path.slice(0, a));
+      if (repoPath) hits.push({ file: repoPath, token: path.slice(b + 1) });
+    }
   }
   return { declarations, hits, generated: generatedOf(read(GENERATED_FILE)) };
 };

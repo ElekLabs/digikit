@@ -288,7 +288,7 @@ pub fn lower(
             }
             o.p32(machine_key(keys, &b.machines[m]));
             o.p32(g.draw.wrapping_sub(base));
-            o.p32(g.event.wrapping_sub(base));
+            o.p32(g.input.wrapping_sub(base));
             o.text(&g.name, TEXT);
             if !v1 {
                 o.p32(index);

@@ -3,6 +3,7 @@
 Status: draft for Em's decision, 2026-12-03 (updated 2026-12-05). Written by the workbench-lifecycle session
 (digitakt2-f3) from three read-only investigations and the test-architecture session's own issue list. A fresh
 session actions it; read this file, AGENTS.md "Checks", and docs/TESTING.md before changing anything.
+Note, deleted 2026-12-14 (chore/test-plan-finish): the rotation slice and the rotating extra runs mentioned below no longer exist; the milestone full run is the safety net.
 Updated 2026-12-05 by the test-speed session (digitakt2-e1), which actions it. Em agreed the order in section 7a.
 
 ## 1. Goal
@@ -360,7 +361,7 @@ Items 1 to 3 ship as one PR through the merge queue; the spike stays on its lane
     additions.
 - **test-performance session (digitakt2-c0):**
   - #939 merged: emu-slot admission; scheduling only.
-  - #941: the contract suite `emulator-contract-tests`, plus `contract-pins.mjs` pinning the RPC surface to
+  - #941: the contract suite `emulator-daemon-tests`, plus `contract-pins.mjs` pinning the RPC surface to
     SCHEMA_VERSION and the snapshot code to SNAPSHOT_FORMAT. It's the proof for plumbing-only changes.
   - #945: LED state in snapshots, SNAPSHOT_FORMAT in snapshot keys.
   - #946: the boot lock answers Ready only after waiting on another process's lock.

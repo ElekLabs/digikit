@@ -17,7 +17,7 @@ import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readTaskGraph } from './project-graph.mjs';
 import { outputPatternProblems } from './output-patterns.mjs';
-import { moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } from './device-test-keys.mjs';
+import { isStripped, moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES, groupImporters, HARNESS_GROUPS, harnessGroupOf as harnessGroupName } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
@@ -25,11 +25,14 @@ import { moduleManifests, packDevices } from './module-manifests.mjs';
 import { notBuildFiles } from './not-build-inputs.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
+import { foundationsOf } from './foundations.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = '{workspaceRoot}/';
 
 const { nodes, dependencies } = readTaskGraph(root);
+// the files no device run holds, the checks of the gate do (foundations.mjs)
+const foundations = foundationsOf(root);
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 const resolveImport = (from, spec) => {
@@ -100,15 +103,27 @@ for (const [name, node] of Object.entries(nodes)) {
       ]
         .map((p) => `${WS}${p}`)
         .filter((p, i, all) => all.indexOf(p) === i);
-      // the driver packages are left out of the merge and narrow keys by design, also when a record lists one in `sources`
-      const wantedPaths = withoutDriver(wanted).map((p) => p.slice(WS.length));
+      // the driver packages and the foundations are left out of the merge and narrow keys by design, also when a record lists one in `sources`
+      const wantedPaths = withoutDriver(wanted)
+        .filter((p) => !foundations.has(p))
+        .map((p) => p.slice(WS.length));
       for (const target of Object.keys(node.data.targets)) {
         if (!new RegExp(`^test-device--${stem.replace(/\W/g, '\\W')}--[a-z0-9]+$`).test(target)) continue;
         checked++;
         const inputs = node.data.targets[target].inputs ?? [];
+        // the TypeScript of the closure is held by its stripped build: the `device-js` task the target waits for lists the path in its command
+        const strips = (node.data.targets[target].dependsOn ?? [])
+          .filter((d) => typeof d === 'string' && /^(workspace:)?(conformance|device)-js/.test(d))
+          .map((d) => (d.startsWith('workspace:') ? nodes.workspace : node).data.targets[d.replace('workspace:', '')]);
+        const outputs = new Set(inputs.map((i) => i?.dependentTasksOutputFiles));
         for (const path of wantedPaths) {
-          const literal = inputs.includes(`${WS}${path}`);
-          if (!literal && !covers(inputs, project, path)) problems.push(`${name}:${target}: ${path} is no input`);
+          if (inputs.includes(`${WS}${path}`) || covers(inputs, project, path)) continue;
+          const held =
+            isStripped(path) &&
+            strips.some(
+              (t) => t && outputs.has(t.outputs[0].replace(WS, '')) && t.options.command.split(' ').includes(path),
+            );
+          if (!held) problems.push(`${name}:${target}: ${path} is no input`);
         }
       }
     }

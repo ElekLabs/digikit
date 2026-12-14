@@ -14,10 +14,10 @@ import {
   resolveInputs,
   validateRuntimeInputs,
   coupledEnv,
-  Session,
   acksCodeChannel,
   emptyBaselineCoupled,
 } from '../src/index.ts';
+import { Session } from '../src/device/index.ts';
 
 test('link counts as coupled for an empty start; its baseline has no audio, sharc has', () => {
   assert.deepEqual((['cold', 'zero', 'link', 'sharc'] as const).map(acksCodeChannel), [false, false, true, true]);

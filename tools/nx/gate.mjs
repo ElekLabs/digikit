@@ -8,6 +8,7 @@ import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { levelNameOf } from './test-levels.mjs';
+import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
 import { runMeta, wholeRecord, writeSelection } from './selection-record.mjs';
 
 const MERGE_TARGETS = [
@@ -23,7 +24,6 @@ const MERGE_TARGETS = [
   'test-wasm',
   'check',
   'build:ui',
-  'check:ui',
   'rust-tests',
   'rust-tests-integration',
   'catalog-check',
@@ -120,19 +120,17 @@ export const fullTierFlags = (tier) => ({ flags: tier?.skipCache ? ['--skip-nx-c
 // Whether the tier's device tests are selected by ownership and not by `affected` (the tier says so and `--all-affected` is not given).
 export const deviceByOwnership = (tier, allAffected) => Boolean(tier?.ownedDevice) && !allAffected;
 
-// The gate's emulators (daemons and coupled-run) use the per-device PGO profile of DN2 and DT2.
-export function pgoRead(device) {
-  const result = spawnSync('uv', ['run', 'python', '-m', 'tools.emulator.native_pgo', 'check', '--device', device], {
-    encoding: 'utf8',
-    timeout: 60000,
-  });
-  const out = (result.stdout || '').trim().split('\n').filter(Boolean).at(-1) || '';
-  if (out.startsWith('ok')) return { state: 'ok', detail: '' };
-  const stale = out.match(/^stale (?:changed: )?(.*)/);
-  if (stale) return { state: 'stale', detail: stale[1] };
-  if (out.startsWith('missing'))
-    return { state: 'missing', detail: out.replace(/^missing\s*\(?/, '').replace(/\)$/, '') };
-  return { state: 'unknown', detail: out || `check exited with ${result.status}` };
+// The gate's emulators (daemons and coupled-run) use the per-device PGO profile of DN2 and DT2. The read is informational: any failure (a stale
+// Cargo.lock, a missing generated core, a read past PGO_READ_TIMEOUT_MS, which bounds all of it) is the state `unknown` with its reason, never an error of the gate.
+const PGO_READ_TIMEOUT_MS = 60_000;
+export function pgoRead(device, workspace = () => PgoWorkspace.forHost({ deadlineMs: PGO_READ_TIMEOUT_MS })) {
+  try {
+    const found = workspace().resolver.check(device);
+    if (found.status === 'ok') return { state: 'ok', detail: '' };
+    return { state: found.status, detail: found.detail.replace(/^changed: /, '') };
+  } catch (error) {
+    return { state: 'unknown', detail: String(error.message || error) };
+  }
 }
 
 // Prints one line per device before the first task; returns the warning lines to repeat at the end.

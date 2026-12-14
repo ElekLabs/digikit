@@ -388,8 +388,8 @@ test('services: refusal texts, the service mismatch tag, the needs tag', () => {
     'pluck not installed. It needs the fx service, which this workbench does not have.',
   );
   assert.equal(
-    serviceRefusalText({ module: 'pluck', service: 'fx', kind: 'unknown-hash' }),
-    'pluck not installed. It needs the fx service, which this workbench does not have.',
+    serviceRefusalText({ module: 'pluck', service: 'sequencer', kind: 'unknown-hash' }),
+    'pluck not installed. It needs the sequencer service, which this workbench does not have.',
   );
   assert.equal(
     serviceRefusalText({ module: 'pluck', service: 'fx', kind: 'version', need: '1.3', have: '1.2' }),
@@ -458,11 +458,11 @@ test('services: the install progress runs the service phase first and names refu
   ]);
   assert.equal(modulesBar(p).message, p.message);
   assert.equal(progressFailed(p), false);
-  // every ticked module refused: the bar fails and says no files went up
+  // every ticked module refused: the bar fails; why is in the banner and the Log (the refusal's warning), not in a second text of the bar
   let q = startProgress(['a/pluck'], false, {}, []);
   q = applyEvent(q, { event: 'refuse', refusal });
   assert.equal(progressFailed(q), true);
-  assert.equal(modulesBar(q).message, 'Install failed: no files uploaded');
+  assert.equal(modulesBar(q).message, q.message);
   assert.deepEqual(installResultLines(startProgress(['a/x'], false), ['a/x']), []);
 });
 

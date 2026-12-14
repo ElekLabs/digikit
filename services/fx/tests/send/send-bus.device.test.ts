@@ -9,7 +9,7 @@ import { capture } from '@digi/regression/runtime/note-capture.ts';
 import { dspWords, runFrames, rows } from '@digi/regression/runtime/dsp-state.ts';
 import { inspect } from '@digi/regression/runtime/fx-evidence.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
-import { type PatchedSession } from '@digi/regression/test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { withGainFxSession } from '@digi/regression/runtime/fx-live.ts';
 import { hasSlotBus } from '@digi/regression/runtime/device-data.ts';
 import { chordCase } from './send-bus-chord.ts';

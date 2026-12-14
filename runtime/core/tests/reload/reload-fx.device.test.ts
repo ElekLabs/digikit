@@ -3,7 +3,7 @@ import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { pollUntil, waitClock, word } from '@digi/test-support';
 import { commitNameHash } from '@digi/test-support/commit-records';
 import { expect } from 'vitest';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { REDRAW, SETTLE, pickSine, stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';

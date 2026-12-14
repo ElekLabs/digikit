@@ -1,11 +1,12 @@
 /* test/design-stories: the stories of sdk/stories (packages/dkstories) drawn on the real dk_canvas of a full-screen view.
  *
  * The stories are the C sources of the host runner (listed in module.toml): one source, no copy. A story draws on a canvas of the page's size (99 x 53); the host
- * golden has it at (25, 11) on the screen with the rest dark, so this view does the same: it clears the screen, draws the story through a translated canvas
- * (SUB below), and writes "n/N name" in the strip above the page (rows 0 to 7, which the page rectangle does not cover). The translated canvas also records the
+ * golden has it at (25, 11) on the screen with the rest dark, so this view does the same: it clears the screen, draws the story through a box of the view's canvas
+ * (`dk_canvas_sub`), and writes "n/N name" in the strip above the page (rows 0 to 7, which the page rectangle does not cover). A recording canvas over the box notes the
  * text boxes of the story, because the device draws text with the firmware font and the golden with ours: the device test compares the pixels outside those boxes.
  *
- * Keys: RIGHT and DOWN go to the next story, LEFT and UP to the previous one (they wrap), NO closes the view. SETTINGS has the row STORIES that opens it.
+ * Keys: RIGHT and DOWN go to the next story, LEFT and UP to the previous one (they wrap), NO closes the view. An encoder turn steps the stories too
+ * (clockwise forward), through `dk_ui_view_set_input`. SETTINGS has the row STORIES that opens it.
  *
  *   0x0f  no body: report; reply, big-endian words: 0 index of the story shown, 4 story count, 8 draws of the view, 12 1 while the view is open,
  *         16 the box count of the story shown, or 0xffffffff while its boxes are not recorded yet; 20 the name of the story (32 bytes, NUL padded);
@@ -17,6 +18,8 @@
 #include <dk/core/bytes.h>
 #include <dk/core/module.h>
 #include <dk/platform/host.h>
+#include <dk/platform/input_event.h>
+#include <dk/platform/sub_canvas.h>
 #include <dk/platform/ui.h>
 #include <dk_glyphs.h>
 #include "../../../../../sdk/stories/stories.h"
@@ -36,8 +39,6 @@ static volatile uint32_t boxes_for =
 static volatile uint32_t box_count;
 static uint32_t recording; /* the story being drawn */
 static box boxes[MAX_BOXES];
-static const dk_canvas *real; /* the canvas of the view, valid during draw */
-static dk_canvas sub;
 
 /* The glyphs of the stories by id: the digikit set's glyphs, compiled into this module for the names spelled here (a module links only the glyphs its sources name, so a row per glyph the stories draw; tools/nx/check-stories.mjs fails a story glyph with no row). */
 const dk_glyph *dk_story_glyph(const char *id)
@@ -75,44 +76,68 @@ static void note(int32_t x, int32_t y, int32_t w, int32_t h)
     box_count++;
 }
 
-/* The translated canvas: every call goes to the view's canvas, moved to the place of the page. */
-static void sub_text(int32_t x, int32_t y, const char *t)
+/* The recording canvas: it forwards every call to the box (`dk_canvas_sub` of the view's canvas, which moves the story to the place of the page and cuts it to the page)
+ * and notes the text boxes the story draws. A canvas of its own over the box: `dk_canvas` embedded first, the box its state. */
+typedef struct recorder {
+    dk_canvas canvas;
+    const dk_canvas *box;
+} recorder;
+
+static void rec_text(const dk_canvas *self, int32_t x, int32_t y, const char *t)
 {
-    note(x, y, real->text_width(t), 8);
-    real->text(x + ORIGIN_X, y + ORIGIN_Y, t);
+    const dk_canvas *box = ((const recorder *)self)->box;
+    note(x, y, box->text_width(box, t), 8);
+    box->text(box, x, y, t);
 }
-static void sub_fill_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
+static void rec_fill_rect(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
+                          int32_t color)
 {
-    real->fill_rect(x0 + ORIGIN_X, y0 + ORIGIN_Y, x1 + ORIGIN_X, y1 + ORIGIN_Y, color);
+    const dk_canvas *box = ((const recorder *)self)->box;
+    box->fill_rect(box, x0, y0, x1, y1, color);
 }
-static void sub_invert_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+static void rec_invert_rect(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 {
-    real->invert_rect(x0 + ORIGIN_X, y0 + ORIGIN_Y, x1 + ORIGIN_X, y1 + ORIGIN_Y);
+    const dk_canvas *box = ((const recorder *)self)->box;
+    box->invert_rect(box, x0, y0, x1, y1);
 }
-static void sub_frame_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
+static void rec_frame_rect(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
+                           int32_t color)
 {
-    real->frame_rect(x0 + ORIGIN_X, y0 + ORIGIN_Y, x1 + ORIGIN_X, y1 + ORIGIN_Y, color);
+    const dk_canvas *box = ((const recorder *)self)->box;
+    box->frame_rect(box, x0, y0, x1, y1, color);
 }
-static int32_t sub_text_width(const char *t)
+static int32_t rec_text_width(const dk_canvas *self, const char *t)
 {
-    return real->text_width(t);
+    const dk_canvas *box = ((const recorder *)self)->box;
+    return box->text_width(box, t);
 }
-static void sub_text_in(int32_t x, int32_t y, dk_font font, const char *t)
+static void rec_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *t)
 {
-    note(x, y, real->text_width_in(font, t), font == DK_FONT_LARGE ? 15 : 8);
-    real->text_in(x + ORIGIN_X, y + ORIGIN_Y, font, t);
+    const dk_canvas *box = ((const recorder *)self)->box;
+    note(x, y, box->text_width_in(box, font, t), font == DK_FONT_LARGE ? 15 : 8);
+    box->text_in(box, x, y, font, t);
 }
-static int32_t sub_text_width_in(dk_font font, const char *t)
+static int32_t rec_text_width_in(const dk_canvas *self, dk_font font, const char *t)
 {
-    return real->text_width_in(font, t);
+    const dk_canvas *box = ((const recorder *)self)->box;
+    return box->text_width_in(box, font, t);
 }
-static void sub_blit(const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, int32_t y)
+static void rec_blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h,
+                     int32_t x, int32_t y)
 {
-    real->blit(columns, w, h, x + ORIGIN_X, y + ORIGIN_Y);
+    const dk_canvas *box = ((const recorder *)self)->box;
+    box->blit(box, columns, w, h, x, y);
 }
-static void sub_glyph(const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
+static void rec_glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x,
+                      int32_t y)
 {
-    real->glyph(g, frame, x + ORIGIN_X, y + ORIGIN_Y);
+    const dk_canvas *box = ((const recorder *)self)->box;
+    box->glyph(box, g, frame, x, y);
+}
+static int32_t rec_text_height_in(const dk_canvas *self, dk_font font)
+{
+    const dk_canvas *box = ((const recorder *)self)->box;
+    return box->text_height_in(box, font);
 }
 
 static void put_number(char *out, uint32_t n)
@@ -136,23 +161,25 @@ static void draw(void *arg, const dk_canvas *c)
     (void)arg;
     if (index >= count)
         return;
-    real = c;
-    c->fill_rect(0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
-    sub.width = PAGE_W;
-    sub.height = PAGE_H;
-    sub.text = sub_text;
-    sub.fill_rect = sub_fill_rect;
-    sub.invert_rect = sub_invert_rect;
-    sub.frame_rect = sub_frame_rect;
-    sub.text_width = sub_text_width;
-    sub.text_in = sub_text_in;
-    sub.text_width_in = sub_text_width_in;
-    sub.blit = sub_blit;
-    sub.glyph = sub_glyph;
+    dk_sub_canvas page = dk_canvas_sub(c, ORIGIN_X, ORIGIN_Y, PAGE_W, PAGE_H);
+    recorder rec = {{PAGE_W,
+                     PAGE_H,
+                     rec_text,
+                     rec_fill_rect,
+                     rec_invert_rect,
+                     rec_frame_rect,
+                     rec_text_width,
+                     rec_text_in,
+                     rec_text_width_in,
+                     rec_blit,
+                     rec_glyph,
+                     rec_text_height_in},
+                    &page.canvas};
+    c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     recording = index;
     if (boxes_for != index)
         box_count = 0;
-    all[index].draw(&sub);
+    all[index].draw(&rec.canvas);
     boxes_for = index;
     {
         char label[48];
@@ -169,7 +196,7 @@ static void draw(void *arg, const dk_canvas *c)
         for (unsigned i = 0; name[i] && p < label + sizeof label - 1; i++)
             *p++ = name[i];
         *p = 0;
-        c->text(0, 0, label);
+        c->text(c, 0, 0, label);
     }
     draws++;
 }
@@ -181,10 +208,9 @@ static void step(int delta)
     shown = (shown + (uint32_t)(delta + (int)count)) % count;
 }
 
-static int32_t key(void *arg, dk_key k, uint32_t flags)
+static int32_t key(dk_key k, uint32_t pressed)
 {
-    (void)arg;
-    if (!(flags & DK_UI_KEY_DOWN))
+    if (!pressed)
         return 1;
     if (k == DK_KEY_RIGHT || k == DK_KEY_DOWN)
         step(1);
@@ -197,6 +223,18 @@ static int32_t key(void *arg, dk_key k, uint32_t flags)
     return 1;
 }
 
+/* Keys and encoder turns come through the one input callback: a turn steps the stories like RIGHT (clockwise) and LEFT. */
+static int32_t input(void *arg, const dk_input_event *e)
+{
+    (void)arg;
+    if (e->kind == DK_INPUT_ENCODER) {
+        if (e->delta)
+            step(e->delta > 0 ? 1 : -1);
+        return 1;
+    }
+    return key((dk_key)e->control, e->pressed);
+}
+
 static void closed(void *arg)
 {
     (void)arg;
@@ -204,13 +242,15 @@ static void closed(void *arg)
 }
 
 static const dk_ui_view_desc desc = {
-    .flags = 0, .draw = draw, .key = key, .closed = closed, .arg = 0};
+    .flags = 0, .draw = draw, .key = 0, .closed = closed, .arg = 0};
 
 static void open_view(void *arg)
 {
     (void)arg;
     if (!view)
         view = dk_ui_view_open(ui, &desc);
+    if (view)
+        dk_ui_view_set_input(view, input);
 }
 
 static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t len, void *reply)

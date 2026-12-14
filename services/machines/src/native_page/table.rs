@@ -67,7 +67,7 @@ impl PageTable {
         flags: u32,
         title: &[u8],
         draw: u32,
-        event: u32,
+        input: u32,
         bindings: &[[u32; 3]; ENCODERS],
         words: &[u32],
         arg: u32,
@@ -83,7 +83,7 @@ impl PageTable {
             || self.slot(ty).is_none()
             || index >= 2
             || draw == 0
-            || event == 0
+            || input == 0
             || self.pages[at][index as usize].draw() != 0
             || (self.modes[at] != 0 && self.modes[at] != mode)
             || words.len() > 8
@@ -97,7 +97,7 @@ impl PageTable {
             title,
             flags,
             draw,
-            event,
+            input,
             bindings,
             words,
             arg,

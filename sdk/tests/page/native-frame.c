@@ -25,7 +25,7 @@ dk_param *dk_machine_page_add_param(dk_page *p, const char *n, const char *s, ui
     (void)d;
     return 0;
 }
-void dk_machine_page_set_canvas(dk_page *p, uint32_t f, dk_page_draw_fn *d, dk_page_event_fn *e,
+void dk_machine_page_set_canvas(dk_page *p, uint32_t f, dk_page_draw_fn *d, dk_page_input_fn *e,
                                 void *a)
 {
     (void)p;
@@ -58,14 +58,16 @@ int32_t dk_host_register(uint32_t a, uint32_t b, dk_host_cmd_fn *f)
     (void)f;
     return 0;
 }
-static void text(int32_t x, int32_t y, const char *s)
+static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
 {
+    (void)self;
     (void)x;
     (void)y;
     (void)s;
 }
-static void rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
+    (void)self;
     (void)a;
     (void)b;
     (void)c;
@@ -75,8 +77,9 @@ static void rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 static const dk_glyph *glyph_seen;
 static uint32_t glyph_frame_seen;
 static int32_t glyph_x_seen, glyph_y_seen;
-static void glyph(const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
+static void glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
 {
+    (void)self;
     glyph_seen = g;
     glyph_frame_seen = frame;
     glyph_x_seen = x;
@@ -111,11 +114,13 @@ int main(void)
     native_draw(NULL, &canvas, &f);
     assert(native_draws == 4);
     /* the turn callback calls the service and keeps its answer */
-    dk_page_event e = {.version = 1, .size = sizeof(e), .track = 3, .control = 0, .delta = 2};
-    native_event(NULL, &e);
+    dk_input_event e = {.kind = DK_INPUT_ENCODER, .control = 0, .delta = 2};
+    f.size = sizeof(f);
+    f.track = 3;
+    native_input(NULL, &e, &f);
     assert(native_param_seen == -0x10001 && native_events == 1 && zoom[3] == 2);
-    e.track = 4;
-    native_event(NULL, &e);
+    f.track = 4;
+    native_input(NULL, &e, &f);
     assert(native_param_seen == 77);
     assert(status(0, 0, 0, 0, out) == sizeof(out));
     assert(out[28] == 0 && out[29] == 0 && out[30] == 0 && out[31] == 77);

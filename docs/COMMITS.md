@@ -33,8 +33,9 @@ part; the commit mark is for readers.
 
 ## Hook and CI
 
-`mise run setup` sets `core.hooksPath` to `.githooks`, shared by all worktrees. The `commit-msg` hook runs
-commitlint; without `node_modules` it warns and lets the commit through. CI checks every commit of a pull
+`mise run setup` runs `lefthook install`; the hooks sit in the shared git dir, so every worktree has them
+(`lefthook.yml` is the one config, see [development](DEVELOPMENT.md#git-hooks)). The `commit-msg` hook runs
+commitlint locally, but only once lefthook is installed (`mise run setup`); CI always checks every commit of a pull
 request and the pull request title.
 
 ## Examples

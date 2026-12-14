@@ -146,19 +146,9 @@ const openMenu = async (p, selector, label) => {
   );
 };
 const pickTarget = async (p, label) => {
-  // the title bar's Target menu: a device is a row of the menu. The preview's workspace has no emulator section, so the menu offers
-  // "Set Up Emulator" instead of an Emulator row: the emulator is switched to through the preview's own control (`window.__sim`).
+  // the title bar's Target menu: the emulator and each device are rows of the menu
   const here = () =>
     p.eval(`document.querySelector('.target-trigger')?.textContent.includes(${JSON.stringify(label)})`);
-  if (label === 'Emulator') {
-    await p.until("document.querySelector('.target-trigger')", 'The title bar has no Target menu');
-    if (!(await here())) await p.eval("window.__sim.selectTarget({ kind: 'emulator' })");
-    await p.until(
-      `document.querySelector('.target-trigger')?.textContent.includes('Emulator')`,
-      'Target did not become Emulator',
-    );
-    return;
-  }
   for (let n = 0; n < 40; n++) {
     if (await here()) return;
     const clicked = await p.eval(`(() => {
@@ -194,6 +184,10 @@ async function waitForAnalyzer(p, condition, description) {
 }
 
 const remoteModel = 'Digitone II';
+// The preview's sample device is the stock-slot device, which has no storage bar (the bar belongs to the digikit store):
+// the samples are ready when the library rows can be ticked.
+const samplesReady = (p) =>
+  p.until('document.querySelector(\'.transfer-page input[type=checkbox][aria-label^="Upload "]\')', 'No sample rows');
 const analyzerScenes = ['Scope', 'Spectrum'].map((mode) => ({
   name: 'analyzer-' + mode.toLowerCase(),
   q: 'page=run',
@@ -358,7 +352,7 @@ const SCENES = [
   },
   {
     name: 'performance-timeline',
-    q: 'page=run&runtimeOnly&history&prof=stopped',
+    q: 'page=run&runtimeOnly&history&prof=stopped&setup',
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
@@ -507,7 +501,7 @@ const SCENES = [
   },
   {
     name: 'performance-spans',
-    q: 'page=run&runtimeOnly&history&prof=stopped',
+    q: 'page=run&runtimeOnly&history&prof=stopped&setup',
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
@@ -565,7 +559,7 @@ const SCENES = [
   },
   {
     name: 'performance-history',
-    q: 'page=run&runtimeOnly&history',
+    q: 'page=run&runtimeOnly&history&setup',
     size: WIDE,
     steps: async (p) => {
       await pickTarget(p, remoteModel);
@@ -605,7 +599,7 @@ const SCENES = [
       await move(0.91);
       if (
         !(await p.eval(
-          "document.querySelectorAll('.performance-marker').length === 2 && /CF .*%DSP .*%/.test(document.querySelector('.performance-tooltip')?.textContent)",
+          "document.querySelectorAll('.performance-marker').length === 2 && /Main CPU .*%DSP .*%/.test(document.querySelector('.performance-tooltip')?.textContent)",
         ))
       )
         throw new Error('Hover did not show both processor readings');
@@ -651,7 +645,7 @@ const SCENES = [
         extra
       )
         throw new Error('Map did not remain a single, independently listed source');
-      await p.eval('document.querySelector(\'button[aria-label$="coldfire.sqlite"]\').focus()');
+      await p.eval('document.querySelector(\'button[aria-label^="Remove "][aria-label$="coldfire.sqlite"]\').focus()');
       await p.key(' ', { code: 'Space', vk: 32 });
       if (!(await view()).includes('No matching symbols') || (await rows()).length !== 2)
         throw new Error('Removing the matching source changed the wrong entries or left a match');
@@ -676,7 +670,7 @@ const SCENES = [
         return document.querySelector('.remote-page .stage')?.getAttribute('aria-label')?.includes(${JSON.stringify(remoteModel)})
           && document.querySelector('nav [aria-current="page"]')?.textContent.trim() === 'Device'
           && document.querySelector('.dock-pick[aria-pressed="true"]')?.textContent === 'Performance'
-          && footer.includes('Preview headphones') && /CF 21%/.test(footer) && /DSP 35%/.test(footer)
+          && document.querySelector('footer .remote-audio')?.title === 'Preview headphones' && /CF 21%/.test(footer) && /DSP 35%/.test(footer)
           && !/underruns.min|× real time|DSP est/.test(footer);
       })()`);
       for (let n = 0; !(await check()); n++) {
@@ -823,7 +817,7 @@ const SCENES = [
     q: 'mode=samples',
     size: WIDE,
     steps: async (p) => {
-      await p.until("document.querySelector('.transfer-page .storage-bar')", 'No storage bar');
+      await samplesReady(p);
     },
   },
   {
@@ -831,7 +825,7 @@ const SCENES = [
     q: 'mode=samples',
     size: WIDE,
     steps: async (p) => {
-      await p.until("document.querySelector('.transfer-page .storage-bar')", 'No storage bar');
+      await samplesReady(p);
       await p.tick('^Upload (pad_warm_swell|loop_dub_chords_90)');
     },
   },
@@ -1315,15 +1309,17 @@ const SCENES = [
     q: 'mode=samples&speed=20',
     size: WIDE,
     steps: async (p) => {
+      await openInstrument(p, 'Performance');
+      await p.click(/^Spans$/, '.performance-modes button');
+      await p.click(/Start recording/);
       await p.dnd(null, 'pane', { drop: false, files: ['from_finder_a.wav', 'from_finder_b.wav'] });
-      await p.wait(300);
+      await p.until("document.querySelector('.span-details option:nth-child(2)')", 'No recorded interval');
       const first = await p.eval("document.querySelector('.span-details option:nth-child(2)').value");
       await p.click(/^Transfer$/);
       await p.until(
         `[...document.querySelectorAll('.span-details option')].some(o => o.value === ${JSON.stringify(first)}) && document.querySelector('.span-breakdown-table tbody th')?.textContent === 'test/saw'`,
         'Transfer refresh cleared the current recording',
       );
-      await p.click(/^Device$/, 'nav button');
       await p.eval(`(() => {
         const plot = document.querySelector('.performance-plot');
         const rect = plot.getBoundingClientRect();
@@ -1433,22 +1429,16 @@ const SCENES = [
       if (await p.eval(deviceRows)) throw new Error('The first Samples listing already finished.');
       if (remount) await p.click(/^Settings$/);
       const original = await p.eval(`(() => {
-        const select = document.querySelector('select[aria-label="Target"]');
-        if (!select || select.disabled || window.__sim.counts.deviceRead !== 1) return null;
-        const { value, text } = select.selectedOptions[0];
-        // Keep the in-flight read slow and let the recovery use normal preview timing.
-        window.__sim.sim.dev = 'ok';
-        const missing = new Option('Unavailable MIDI port');
-        select.add(missing);
-        select.value = missing.value;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        return { value, text };
+        const trigger = document.querySelector('.target-trigger');
+        if (!trigger || trigger.disabled || window.__sim.counts.deviceRead !== 1) return null;
+        return { text: trigger.textContent.replace('▾', '').trim() };
       })()`);
       if (!original) throw new Error('Could not switch targets during the first Samples listing.');
-      await p.until(
-        `!document.querySelector('select[aria-label="Target"]').disabled`,
-        'The MIDI target switch did not settle.',
+      // Keep the in-flight read slow and let the recovery use normal preview timing; the switch to a port that is not there fails.
+      await p.eval(
+        "(window.__sim.sim.dev = 'ok', window.__sim.selectTarget({ kind: 'midi', port: 'Unavailable MIDI port' }).then(() => 'switched', (e) => String(e)))",
       );
+      await p.until(`!document.querySelector('.target-trigger').disabled`, 'The MIDI target switch did not settle.');
       if (remount) await p.click(/^Transfer$/);
       if (!(await p.eval(localRows))) throw new Error('The failed switch cleared local rows.');
       await p.until(deviceRows, 'Samples did not recover the original device listing after the failed switch.');
@@ -1456,11 +1446,6 @@ const SCENES = [
       if (!connection?.includes(original.text)) throw new Error(`Target changed: ${connection}`);
       if ((await p.eval('window.__sim.counts.deviceRead')) !== 2)
         throw new Error('The failed switch should cause exactly one recovery read.');
-      await p.eval(`(() => {
-        const select = document.querySelector('select[aria-label="Target"]');
-        select.querySelector('option:last-child').remove();
-        select.value = ${JSON.stringify(original.value)};
-      })()`);
     },
   })),
   {
@@ -1587,17 +1572,17 @@ const SCENES = [
     q: 'page=files&card=dn2',
     size: WIDE,
     steps: async (p) => {
-      await p.click('Choose folder…');
+      await p.click('Choose Folder…');
       await p.wait(700);
     },
   },
   {
-    // the Digitakt II builds its card from the folder: the notice and "Reload now"
+    // the Digitakt II builds its card from the folder: the notice and "Reload Now"
     name: 'card-dt2-reload-notice',
     q: 'page=files&card=dt2',
     size: WIDE,
     steps: async (p) => {
-      await p.click('Choose folder…');
+      await p.click('Choose Folder…');
       await p.wait(700);
     },
   },
@@ -1606,9 +1591,9 @@ const SCENES = [
     q: 'page=files&card=dt2',
     size: WIDE,
     steps: async (p) => {
-      await p.click('Choose folder…');
+      await p.click('Choose Folder…');
       await p.wait(500);
-      await p.click('Reload now');
+      await p.click('Reload Now');
       await p.wait(700);
     },
   },
@@ -1624,7 +1609,7 @@ const SCENES = [
     q: 'page=files&card=dt2&chosen=1',
     size: WIDE,
     steps: async (p) => {
-      await p.click('Use default');
+      await p.click('Use Default');
       await p.wait(700);
     },
   },
@@ -1633,7 +1618,7 @@ const SCENES = [
     q: 'page=files&card=dt2',
     size: MIN,
     steps: async (p) => {
-      await p.click('Choose folder…');
+      await p.click('Choose Folder…');
       await p.wait(700);
     },
   },
@@ -1847,7 +1832,10 @@ const SCENES = [
     steps: async (p) => {
       await p.wait(500);
       await showTab(p, 'Calibration');
-      await p.wait(1500);
+      await p.until(
+        "document.querySelector('.cal-active .num')?.textContent.trim()",
+        'The calibration pane did not read its device',
+      );
       await p.eval(`(() => {
         const doc = { schema: 'dk.calibration/1', key: { device: 'dn2', device_unit: 'cycles', block_cycles: 666784 },
           dsp: { factor: { fit: 1.31, budget: 1.34 }, error: { n: 9, mean: 0.002, worst_under: 0.013 } } };
@@ -1860,8 +1848,8 @@ const SCENES = [
       await p.wait(600);
       await showTab(p, 'Profile');
       await p.until(
-        "document.querySelectorAll('.profile-panel .graph .col').length >= 59 && document.querySelector('.performance-panel canvas, .performance-chart')",
-        'Profile history missing',
+        "document.querySelector('.profile-panel .dsp-mods.cal-est .est')",
+        'The calibration gave no estimate',
       );
       await p.wait(300);
       await p.eval("document.querySelector('.dsp-mods')?.scrollIntoView()");
@@ -1939,7 +1927,15 @@ const SCENES = [
     ['log-empty-wide', 'page=log&log=empty', WIDE, 1500],
     ['log-empty-narrow', 'page=log&log=empty', MIN, 1500],
     ['log-frozen', 'page=log&log=frozen', WIDE, 9500],
-  ].map(([name, q, size, ms]) => ({ name, q, size, steps: async (p) => p.wait(ms) })),
+  ].map(([name, q, size, ms]) => ({
+    name,
+    q,
+    size,
+    steps: async (p) => {
+      await openInstrument(p, 'Log');
+      await p.wait(ms);
+    },
+  })),
   ...[
     ['log-fault-wide', WIDE],
     ['log-fault-narrow', MIN],
@@ -1948,6 +1944,7 @@ const SCENES = [
     q: 'page=log&log=fault&logh=700',
     size,
     steps: async (p) => {
+      await openInstrument(p, 'Log');
       await p.wait(2500);
       await p.eval(
         "(() => { const li = [...document.querySelectorAll('.log-list li')].find((l) => l.querySelector('.text')?.textContent.startsWith('fault:')); li?.querySelector('.more')?.click(); li?.scrollIntoView({ block: 'center' }); })()",
@@ -1961,9 +1958,10 @@ const SCENES = [
     q: 'page=log&log=both&logspeed=3&logh=640',
     size: WIDE,
     steps: async (p) => {
+      await openInstrument(p, 'Log');
       await p.wait(5500);
       await p.eval(
-        "(() => { const s = document.querySelector('.log-drawer select'); s.size = 22; s.style.position = 'absolute'; s.style.zIndex = '9'; s.style.height = 'auto'; s.style.right = '40px'; s.style.top = '40px'; })()",
+        "(() => { const s = document.querySelector('.log-drawer select'); s.size = 22; s.style.position = 'fixed'; s.style.zIndex = '9'; s.style.height = 'auto'; s.style.right = '40px'; s.style.top = '40px'; })()",
       );
       await p.wait(300);
     },
@@ -1973,9 +1971,10 @@ const SCENES = [
     q: 'page=log&log=empty',
     size: WIDE,
     steps: async (p) => {
+      await openInstrument(p, 'Log');
       await p.wait(1200);
       await p.eval(
-        "(() => { const s = document.querySelector('.log-drawer select'); s.size = 16; s.style.position = 'absolute'; s.style.zIndex = '9'; s.style.height = 'auto'; s.style.right = '40px'; s.style.top = '40px'; })()",
+        "(() => { const s = document.querySelector('.log-drawer select'); s.size = 16; s.style.position = 'fixed'; s.style.zIndex = '9'; s.style.height = 'auto'; s.style.right = '40px'; s.style.top = '40px'; })()",
       );
       await p.wait(300);
     },
@@ -1995,6 +1994,7 @@ const SCENES = [
     q: 'page=log&log=both&logspeed=3&logh=640',
     size: WIDE,
     steps: async (p) => {
+      await openInstrument(p, 'Log');
       await p.wait(5500);
       await p.click('Save');
       await p.wait(300);
@@ -2064,6 +2064,7 @@ const SCENES = [
     q,
     size,
     steps: async (p) => {
+      await openInstrument(p, 'Log');
       await p.wait(5500);
       if (source)
         await p.eval(
@@ -2100,7 +2101,7 @@ const SCENES = [
   {
     // the Workspace menu with its Firmware submenu opened from the keyboard
     name: 'titlebar-workspace-menu',
-    q: 'page=emulator',
+    q: 'page=emulator&setup',
     size: WIDE,
     steps: async (p) => {
       await openMenu(p, '.workspace-trigger', 'Workspace');
@@ -2211,7 +2212,7 @@ const SCENES = [
   {
     // an emulator workspace (Change Firmware opens the unsaved one) with the Card submenu of the Workspace menu open
     name: 'workspace-card-menu',
-    q: 'page=emulator',
+    q: 'page=emulator&setup',
     size: WIDE,
     steps: async (p) => {
       await openMenu(p, '.workspace-trigger', 'Workspace');

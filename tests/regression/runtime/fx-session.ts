@@ -4,7 +4,7 @@ import { record } from './artifacts.ts';
 import { evidence, evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { fxProfile, type FxProfile } from './device-data.ts';
 import { expectSafetyReport } from './lifetime-safety.ts';
-import { runtimeRig } from './rig/runtime-rig.ts';
+import { runtimeRig } from '../device/runtime-rig.ts';
 import type { FxCardPreset } from '@digi/test-support/rig/fx-card-preset';
 
 export type { FxProfile, FxCardPreset };

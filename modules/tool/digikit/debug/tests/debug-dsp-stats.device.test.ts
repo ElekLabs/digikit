@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import type { DspStats, RuntimeEvents } from '@digi/dk-session';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';

@@ -1,4 +1,5 @@
-import { type Session, word } from '@digi/test-support';
+import { word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { dspBytes } from './dsp-state.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 

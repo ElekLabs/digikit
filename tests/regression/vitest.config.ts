@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { include } from './vitest.include.ts';
 
 // Each worker runs one coupled daemon (two cores); the Nx launcher sets REGRESSION_JOBS from its budget.
@@ -20,6 +20,8 @@ const alias = [
     find: /^@digi\/test-support\/commit-records$/,
     replacement: at('../../packages/test-support/src/commit-records.ts'),
   },
+  { find: /^@digi\/test-support\/device$/, replacement: at('../../packages/test-support/src/device/index.ts') },
+  { find: /^@digi\/test-support\/device\/(.*)$/, replacement: `${at('../../packages/test-support/src/device')}/$1.ts` },
   { find: /^@digi\/test-support$/, replacement: at('../../packages/test-support/src/index.ts') },
   { find: /^@digi\/control-client$/, replacement: at('../../packages/control-client/src/index.ts') },
   { find: /^@digi\/dkbs$/, replacement: at('../../packages/dkbs/src/index.ts') },
@@ -41,12 +43,19 @@ export default defineConfig({
     // REGRESSION_JUNIT_FILE (verify's failed-unit record) names the report; REGRESSION_JUNIT=1 alone keeps the default.
     reporters: [
       'default',
-      ...(process.env.REGRESSION_JUNIT === '1' || process.env.REGRESSION_JUNIT_FILE
+      // A gate run (DIGI_TRACE_DIR) keeps the timings in <trace dir>/junit/vitest-regression-<pid>.xml.
+      ...(process.env.REGRESSION_JUNIT === '1' || process.env.REGRESSION_JUNIT_FILE || process.env.DIGI_TRACE_DIR
         ? [
-            ['junit', { outputFile: process.env.REGRESSION_JUNIT_FILE ?? '../../out/regression/junit.xml' }] as [
-              string,
-              { outputFile: string },
-            ],
+            [
+              'junit',
+              {
+                outputFile:
+                  process.env.REGRESSION_JUNIT_FILE ??
+                  (process.env.DIGI_TRACE_DIR
+                    ? `${process.env.DIGI_TRACE_DIR}/junit/vitest-regression-${process.pid}.xml`
+                    : '../../out/regression/junit.xml'),
+              },
+            ] as [string, { outputFile: string }],
           ]
         : []),
       // Observe-only per-test records (durations, DSP use): tests.jsonl, see docs/TESTING.md "Machine status".
@@ -73,6 +82,8 @@ export default defineConfig({
         test: {
           name: 'proofs',
           include: include.proofs,
+          // A contract test sits beside its helper and runs on the host (vitest.host/regression-host.json), never on a device.
+          exclude: [...configDefaults.exclude, '**/*.contract.test.ts'],
           ...deviceBackstop,
         },
       },

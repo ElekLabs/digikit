@@ -32,10 +32,22 @@ You need [mise](https://mise.jdx.dev/) (it installs the pinned Rust and pnpm) an
 
 ```sh
 mise install
-mise run setup      # uv sync, pnpm install
+mise run setup      # uv sync, pnpm install, lefthook install
 ```
 
 `mise tasks` lists every task.
+
+### Git hooks
+
+[lefthook](https://lefthook.dev) (pinned in `mise.toml`) owns the hooks, configured in `lefthook.yml`; `mise run setup` installs them
+into the shared git dir, so every worktree and lane runs them (by hand: `lefthook install`). `LEFTHOOK=0 git ...` skips them once. The hooks are shared by all worktrees: on a branch without `lefthook.yml` (before it has merged `main`) lefthook finds no config and runs nothing, so merge `main` into a lane before running `lefthook install`.
+
+- `commit-msg`: commitlint ([commits](COMMITS.md)).
+- `pre-commit`: format checks (prettier, `ruff format`, rustfmt) of the staged content of each file (`tools/nx/staged-check.mjs`) and the ast-grep rules, under a few seconds. No
+  type check or tests: `mise run test:changed` does those.
+- `pre-push`: `tools/nx/push-objects.mjs` publishes the core objects of the sidecars the pushed commits changed, read as committed at the pushed tip, to the `objects` branch
+  of `DIGI_OBJECT_REMOTE` (default `origin`) whichever remote you push to ([objects store](LAYOUT.md#the-objects-store)). A tool missing from `node_modules` warns and skips the hook command. It needs the patchkit build (`pnpm nx run patchkit:cli`) and built objects. `DIGI_PUSH_OBJECTS_DRY=1`
+  lists what it would publish without pushing.
 
 ## Review DSP reports in Workbench
 
@@ -110,8 +122,9 @@ The brand SVG lives in `packages/workbench-core/ui/brand`: `digikit.svg` in fixe
 `out/native/run/cores.json`) and then `tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features`
 directly (without the default `custom-protocol` feature, so the window loads the Vite server instead of a UI built into the
 binary). The app sets its own emulator environment (core libraries from `cores.json`, fast tiers from
-`config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is used when
-`<git common dir>/pgo-profiles/both/<triple>/current.profdata` exists (the shared store of every worktree) (training points it; a stale profile is still used, with a warning). Plain
+`config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is on for
+macOS arm64: `mise run wb` takes the `both` profile from `wb pgo resolve --device both --launch` (the shared store of every worktree; a stale profile is used with
+a warning; no profile, no DT2 core or a key that cannot be computed print one warning naming the fix and build plain; `DIGI_EMU_PGO=0` builds plain; [packages/emulator/README.md](../packages/emulator/README.md#profile-key-store-and-resolution-wb-pgo)). Plain
 `pnpm --filter @digi/desktop dev` works the same once `cores.json` exists. Vite serves the UI with hot reload, including the
 workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
 
@@ -128,8 +141,8 @@ minutes, `assets_building` in `apps/desktop/src-tauri/src/toolchain.rs`) and the
 module build then fails with "run `mise run wb:compiler`".
 
 `mise run wb:app` is the old launch through `tools/emulator/native_emu.py` and `workbench:inputs`. `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
-files in `apps/web/public`, the port files in `dist/ports`, the production services in `dist/modules/<device>` and the
-module toolchain. The system package for card construction and testing (`dist/syspkg/runtime/system.dksp`) is
+files in `apps/web/public`, the port files in `dist/ports`, every production service in `dist/modules/<device>` (all projects tagged `release-service`, that is every non-fixture manifest with `role = "service"`; a new service needs no list edit) and the
+module toolchain. The site packs the same set from the manifests (`apps/web/scripts/gen-modules.mjs`); `apps/web/tests/library-services.wasm.test.ts` checks that every shipped module resolves its services. The system package for card construction and testing (`dist/syspkg/runtime/system.dksp`) is
 `pnpm nx:pilot run core/runtime:package`; the desktop builds its own from the committed runtime objects. Nx restores unchanged
 artifacts from cache. Desktop Workbench and the native Patchkit CLI link their install package from the checkout's
 runtime package and DIGIKIT menu objects. Both drive the actions from `patchkit::syspkg::install_plan` over their own
@@ -188,7 +201,7 @@ The Log records boot reports from the selected target while the window is visibl
 - `tests/`: the Vitest project `workbench-core` (`pnpm nx:pilot run @digi/workbench-core:test-host`). The tests of the site-only and desktop-only code stay in the apps.
 - What stays in an app is the code that needs the app's platform: the site's WebMIDI, WebUSB, `browserWorkers()` (`apps/web/src/browser-workers.ts`, the only `new Worker`) and Astro pages; the desktop's `TauriHost` (`host/tauri-host.ts`, the only `invoke`), `createNativeRuntime` and its panels.
 - The apps do not import each other, and workbench-core imports no app (oxlint `no-restricted-imports`; `pnpm lint` fails it). Code that both need moves into workbench-core.
-- Nx: workbench-core is its own project. An edit in `src/` or `ui/` selects its own `test-host` and `typecheck`, the site's `check`, `test-host`, `test-wasm` and `build`, and the desktop's `typecheck`, `check:ui`, `test-host` and `build:ui`; no cargo, wasm-build or device target. An edit in `tests/` selects only its own targets.
+- Nx: workbench-core is its own project. An edit in `src/` or `ui/` selects its own `test-host` and `typecheck`, the site's `check`, `test-host`, `test-wasm` and `build`, and the desktop's `typecheck` (the UI type check is part of it), `test-host` and `build:ui`; no cargo, wasm-build or device target. An edit in `tests/` selects only its own targets.
 
 `createNodeHost(options)` (`src/node/node-host.ts`) is the `Host` for a command line, so a command runs the workbench's code over the same interfaces as the app: `fs` over `node:fs` (the rules of `local.rs`: one level, folders first, no dot files, no path outside the folder), `library` (`out/modules`), `ports.midi` and `ports.bulk` over the `dkmidi` and `dkbulk` bridge processes, `firmware.patchkitWasm` and `sampleWasm` from `apps/web/public`, and `rpc` over the control socket of a running emulator (`packages/control-client`). A command that needs a window or the app's own emulator session (a dialog, `library.services`, `emu.*`, `firmware.prepare`) fails with `NodeHostUnsupported`. `wb` (`tools/devtools/wb.mjs`) builds one: `wb ports` lists the MIDI ports through `host.ports.midi.ports()`, and the samples commands choose their backend from the device registry (`@digi/devices`, `[storage] samples`), as the desktop's Samples backend does. `wb samples put FILE --slot N` puts one WAV into numbered slot N of a device with sample slots and replaces what the slot holds; without `--slot` the lowest free slot is used and an occupied slot is never overwritten; `wb samples rm NAME` clears the slot that `wb samples ls` lists under that name. Test it with temp folders and stand-in bridge programs (`tests/node-host.test.ts`).
 
@@ -266,7 +279,7 @@ Wasm files come from a `WasmSource` (`packages/workbench-core/src/wasm-source.ts
 
 `EmulatorRuntime` (`packages/workbench-core/src/runtime/runtime.ts`) has two implementations that share no code:
 
-- `createNativeRuntime(host, onUpdate)` (`apps/desktop/ui/src/native-runtime.ts`): the controller's session and pump through `Host.emu` and `Host.rpc`; it resolves with `undefined` when `host.emu.inApp()` is false (a plain browser). The Workbench shell composes the desktop emulator through `emulator/emulator.ts`. Its session (`emulator/session.ts`) owns native startup, polling and disposal. The firmware owner (`emulator/firmware.ts`) handles boot, reload and file watching. Test those boundaries with `createFakeHost` in the desktop host suite.
+- `createNativeRuntime(host, onUpdate)` (`apps/desktop/ui/src/native/native-runtime.ts`): the controller's session and pump through `Host.emu` and `Host.rpc`; it resolves with `undefined` when `host.emu.inApp()` is false (a plain browser). The Workbench shell composes the desktop emulator through `emulator/emulator.ts`. Its session (`emulator/session.ts`) owns native startup, polling and disposal. The firmware owner (`emulator/firmware.ts`) handles boot, reload and file watching. Test those boundaries with `createFakeHost` in the desktop host suite.
 - `browserRuntime(onUpdate, { workers, wasm })`: the worker or the two-worker split session; `browserRuntimeDeps()` (`runtime/browser-deps.ts`) makes the browser's `deps`. Test it with fake workers (`apps/web/tests/browser-runtime.test.ts`).
 
 ### Logging (desktop)
@@ -312,7 +325,7 @@ mise run scenario:all         # every DN2 scenario; fails when a pinned PCM hash
 mise run scenario trig1-taps --wav
 ```
 
-Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). fixed waits in device tests (ratchet, `--write` to lower, `--report`): `node tools/nx/fixed-waits.mjs` ([TESTING.md, "Fixed waits"](TESTING.md#cpu-budget-of-the-gate)); measured minutes per device run of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). what the machine is doing for Nx runs (slots, waiters, locks, other load) and task history across lanes: `mise run status` (live page: `mise run status -- --serve`) `node tools/nx/gate-history.mjs --all-lanes`, and per-test records with `node tools/nx/gate-history.mjs --tests` (slowest, flaky, sharc without DSP use; [TESTING.md, "Per-test records and live task bars"](TESTING.md#per-test-records-and-live-task-bars)), the cache key of one task, without running it: `node tools/nx/task-hash.mjs PROJECT:TARGET` ([TESTING.md, "Nx cache"](TESTING.md#nx-cache)); what selected the device runs of a gate run and what they cost with `node tools/nx/gate-history.mjs --selection` ([TESTING.md, "Selection record and report"](TESTING.md#selection-record-and-report)) ([TESTING.md, "Machine status"](TESTING.md#machine-status)); the cap on concurrent heavy jobs, `DIGI_BENCH_SLOTS` and `benchlock status`: [TESTING.md, "Benchlock slots"](TESTING.md#benchlock-slots); each heavy run's core share (no QoS clamp on macOS): [TESTING.md, "CPU budget of the gate"](TESTING.md#cpu-budget-of-the-gate). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md) (the `test` level runs in CI on a clean runner: [TESTING.md, "Test levels"](TESTING.md#test-levels)); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
+Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). fixed waits in device tests (ratchet, `--write` to lower, `--report`): `node tools/nx/fixed-waits.mjs` ([TESTING.md, "Fixed waits"](TESTING.md#cpu-budget-of-the-gate)); measured minutes per device run of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). what the machine is doing for Nx runs (slots, waiters, locks, other load) and task history across lanes: `mise run status` (live page: `mise run status -- --serve`) `node tools/nx/gate-history.mjs --all-lanes`, and per-test records with `node tools/nx/gate-history.mjs --tests` (slowest, flaky, sharc without DSP use; [TESTING.md, "Per-test records and live task bars"](TESTING.md#per-test-records-and-live-task-bars)), the cache key of one task, without running it: `node tools/nx/task-hash.mjs PROJECT:TARGET` ([TESTING.md, "Nx cache"](TESTING.md#nx-cache)); what selected the device runs of a gate run and what they cost with `node tools/nx/gate-history.mjs --selection` ([TESTING.md, "Selection record and report"](TESTING.md#selection-record-and-report)) ([TESTING.md, "Machine status"](TESTING.md#machine-status)); the cap on concurrent heavy jobs, `DIGI_BENCH_SLOTS` and `benchlock status`, and the cap on concurrent whole heavy runs, `DIGI_HEAVY_SLOTS` (the rest queue; see the queue with `benchlock status`): [TESTING.md, "Benchlock slots"](TESTING.md#benchlock-slots); each heavy run's core share (no QoS clamp on macOS): [TESTING.md, "CPU budget of the gate"](TESTING.md#cpu-budget-of-the-gate). Test file suffixes, what each may import and the helper contract rule (`node tools/lint/test-contract.mjs`, ast-grep rules in `tools/lint/rules`): [TESTING.md, "Test files"](TESTING.md#test-files). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md) (the `test` level runs in CI on a clean runner: [TESTING.md, "Test levels"](TESTING.md#test-levels)); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
 
 ```sh
 dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
@@ -584,7 +597,7 @@ mise run dk:dev -- emulator --store 'test/ui-demo*' --stop      # end the kept d
 cargo test --offline -p dkui-host                               # menu and UI logic on the host, about 1 s
 ```
 
-For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([module loop](#module-loop)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run sdk-ui-zero-tests:test-device`. A preview or screenshot is not an acceptance check.
+For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([module loop](#module-loop)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
 
 `dk:dev` builds what changed, brings a daemon it keeps per device and request to the new objects, runs the keys from the main screen and writes the frames its `shot` steps name. How it gets there depends on what changed:
 
@@ -681,7 +694,7 @@ Modules mode also takes `card=orphan|incomplete` (an unused service file; a modu
 1440x900 and at 700 px wide (`--list` lists scenes). Look at the pictures before and after a UI change.
 `?emudev=<id>` shows another device's toolbar on the Emulator page (default `dn2`).
 
-The title bar, the dock and the screen focus have scenes (`titlebar-*`, `dock-split`, `screen-focus`, `settings-layout`, `workspace-new-dialog`). A scene opens an instrument through the dock's picker (`openInstrument`) and a device through the Target menu (`pickTarget`). The preview's workspace has no emulator section, so its Target menu has no Emulator row: `pickTarget(p, 'Emulator')` switches through `window.__sim.selectTarget`. The preview's fake host (`ui/preview/workspace-mock.ts`) holds one saved hardware workspace that Open… finds and records every workspace call in `window.__hostCalls`; `window.__emit('workbench-quit-requested')` sends the window's close request.
+The title bar, the dock and the screen focus have scenes (`titlebar-*`, `dock-split`, `screen-focus`, `settings-layout`, `workspace-new-dialog`). A scene opens an instrument through the dock's picker (`openInstrument`) and a device through the Target menu (`pickTarget`). The preview's fresh workspace has no emulator section, as in the app, so its Target menu has no Emulator row until the workspace is set up: a scene that picks Emulator in the menu opens with `setup` in its address (the workspace as Set Up Emulator leaves it). The preview's fake host (`ui/preview/workspace-mock.ts`) holds one saved hardware workspace that Open… finds and records every workspace call in `window.__hostCalls`; `window.__emit('workbench-quit-requested')` sends the window's close request.
 
 `mise run test:integration` includes `@digi/desktop:test-host-integration`: `ui/tests/preview/workbench-layout.test.ts` drives the preview in headless Chromium (it starts its own Vite server and Chromium on free ports; it needs `dist/workbench-preview`, built by the target's `preview-assets` dependency, and Chromium at `CHROME` or `/Applications`). It covers the menus' keyboard and focus return, one shortcut press doing one thing, screen focus, the dock's panes and their survival of a reload, and the close question. To run it alone: `pnpm nx:pilot run @digi/desktop:test-host-integration`. `DIGI_PREVIEW_URL=http://127.0.0.1:PORT/ mise run preview-assets` takes the images from a preview that already runs on another port.
 

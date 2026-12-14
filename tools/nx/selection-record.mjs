@@ -10,8 +10,7 @@ export const FILE = 'selection.json';
 // The rules a device run can be selected by, strongest first: a device run chosen by several keeps the first as its `rule`. `named` is a project the
 // caller named, `devices` a changed device file, `ports` a firmware declaration or port file, `area` a runtime area, `owner` the project
 // owning a changed file, `record` an edit of the test's own file, sources or project.json record, `imports` a changed file in the test's
-// import closure, `hub` a hub file, `basic-check` the basic device check, `conformance` an owned module's conformance task, `rotation` the rotating
-// slice of other-device runs, `rotating` the rotating extra runs of the full tier, `affected` and `all`: the full tier (Nx affected, every target).
+// import closure, `basic-check` the basic device check, `conformance` an owned module's conformance task, `affected` and `all`: the full tier (Nx affected, every target).
 export const RULES = [
   'named',
   'devices',
@@ -20,11 +19,8 @@ export const RULES = [
   'owner',
   'record',
   'imports',
-  'hub',
   'basic-check',
   'conformance',
-  'rotation',
-  'rotating',
   'affected',
   'all',
 ];
@@ -37,37 +33,19 @@ const idOf = ({ project, target }) => `${project}:${target}`;
 
 /**
  * The device runs a selection runs, each with its `rule` and every reason, and the device runs it skips.
- * `tests`: the selected tests (`why`, `targets`, `rotated`); `picked`: selectedPairs' result; `ran`: ids of the device runs that run (ranDeviceRuns;
+ * `tests`: the selected tests (`why`, `targets`); `picked`: selectedPairs' result; `ran`: ids of the device runs that run (ranDeviceRuns;
  * `--limit` may cut `picked.pairs`); `basicDeviceRuns`: ids of the basic device check; `mapped`/`deviceFiles`: the changed device files;
- * `skipped`: `{ id, why }` of what `affected` selects and does not run (skippedDeviceRuns); `rotation`: `{ n, slice }` or undefined.
+ * `skipped`: `{ id, why }` of what `affected` selects and does not run (skippedDeviceRuns).
  */
-export const deviceRunsOf = ({
-  tests,
-  picked,
-  ran,
-  basicDeviceRuns,
-  mapped = [],
-  deviceFiles = [],
-  skipped,
-  rotation,
-}) => {
+export const deviceRunsOf = ({ tests, picked, ran, basicDeviceRuns, mapped = [], deviceFiles = [], skipped }) => {
   const reasons = new Map();
   const add = (id, list) => reasons.set(id, [...(reasons.get(id) ?? []), ...list]);
-  for (const t of tests)
-    for (const target of t.targets) {
-      const rotated = t.rotated?.includes(target);
-      add(
-        `${t.project}:${target}`,
-        rotated ? [{ rule: 'rotation', file: t.file, detail: `slice ${rotation.slice}/${rotation.n}` }] : (t.why ?? []),
-      );
-    }
+  for (const t of tests) for (const target of t.targets) add(`${t.project}:${target}`, t.why ?? []);
   const deviceReasons = mapped
     .filter((m) => deviceFiles.some((d) => m.project === `device ${d}`))
     .map((m) => ({ rule: 'devices', file: m.file, detail: m.project.slice('device '.length) }));
   for (const id of picked.deviceRuns ?? []) add(id, deviceReasons);
   for (const id of picked.conformance ?? []) add(id, [{ rule: 'conformance', detail: id.split(':')[0] }]);
-  for (const id of picked.rotatingDeviceRuns ?? [])
-    add(id, [{ rule: 'rotating', detail: 'rotating extra runs of the full tier' }]);
   for (const f of picked.fixed ?? []) add(idOf(f), [{ rule: 'affected', detail: f.project }]);
   if (picked.basicCheck?.length) for (const id of basicDeviceRuns) add(id, picked.basicWhy);
   const deviceRuns = [...reasons].filter(([id]) => ran.has(id)).map(([id, why]) => ({ id, rule: ruleOf(why), why }));

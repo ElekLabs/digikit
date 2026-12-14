@@ -1,7 +1,7 @@
 // Run it through its Nx task (`pnpm nx:pilot run workspace:port-users`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
-// Check (the `port-users` target, a `lint` input, wired like check-areas.mjs): every entry of ports/fw is named by something.
-//  - an entry that is wide (no object, manifest or file names it, or a file no project owns does: isWide) is a candidate to declare or delete: tools/nx/port-uses.baseline.json lists the
-//    ones known today; the check fails on a new one and on a listed one that is now used or gone (`--write` regenerates the baseline);
+// Check (the `port-users` target, a `lint` input, wired like check-areas.mjs): no entry of ports/fw is read by a file no project owns.
+//  - an entry that is wide (a file no project owns names it: isWide) is a selection blind spot: tools/nx/port-uses.baseline.json lists the ones known today; the check fails on a
+//    new one and on a listed one that is now owned or gone (`--write` regenerates the baseline). An entry nothing names is defined and unused: allowed, a change selects nothing;
 //  - `--report` prints, without failing, where the derived artifact users differ from the hand-kept `users` of ports/fw (which `patchkit gen` reads as the
 //    service-membership input: `core/services/*` users), and the entries whose service membership would change.
 import { execFileSync } from 'node:child_process';
@@ -49,16 +49,16 @@ if (process.argv.includes('--report')) {
 
 if (process.argv.includes('--write')) {
   writeFileSync(baselineFile, `${JSON.stringify({ unsourced }, null, 2)}\n`);
-  console.log(`port-users: baseline rewritten, ${unsourced.length} entries name no user`);
+  console.log(`port-users: baseline rewritten, ${unsourced.length} entries are read by a file no project owns`);
   process.exit(0);
 }
 
 const problems = [];
 const known = new Set(JSON.parse(readFileSync(baselineFile, 'utf8')).unsourced);
 for (const n of unsourced.filter((x) => !known.has(x)))
-  problems.push(`${n} is named by nothing or read by a file no project owns: declare a use or delete it`);
+  problems.push(`${n} is read by a file no project owns: give the file an owner`);
 for (const n of [...known].filter((x) => !unsourced.includes(x)))
-  problems.push(`${n} is in tools/nx/port-uses.baseline.json but is used or gone (run --write)`);
+  problems.push(`${n} is in tools/nx/port-uses.baseline.json but is owned or gone (run --write)`);
 // a service module that names a firmware entry in `[object.externs]` must be in that entry's `users`: the port file lists only the names whose users include a service, so a
 // service that names another one is refused at load with E_IMPORT ("an import is unknown")
 const listed = new Map();

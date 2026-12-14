@@ -40,7 +40,7 @@ export const TARGET_LEVELS = {
     level: 'integration',
     note: 'type-checks the TypeScript patchkit generates from a module Workbench declaration (needs the patchkit build)',
   },
-  'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo test assembly_tests)' },
+  'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo nextest, assembly_tests)' },
   'test-host-integration': {
     level: 'integration',
     note: 'host Vitest projects that read the stock image, the built plusdrive or the system package',
@@ -200,3 +200,25 @@ export const levelNameOf = (project, target, tags = []) => {
   const level = levelOfTarget(project, target, tags)?.level;
   return LEVEL_NAMES.includes(level) ? level : undefined;
 };
+
+/** Levels whose runs boot firmware or build artifacts: a run of such a target takes a heavy-run slot (tools/nx/bench-lock.mjs). */
+export const HEAVY_LEVELS = ['integration', 'e2e'];
+
+/**
+ * The level a run of `target` has, parents and variants included (a per-file device run, `-full`, `-all-modules`, the level
+ * targets themselves), or undefined for no test. Unlike levelNameOf this keeps no parent exclusion: it answers what the run costs.
+ * `tags` are the tags of the project run (`rust-cached`: a hermetic crate's rust-tests are unit level).
+ */
+export const levelOfRun = (target, tags = [], projects = ['']) => {
+  if (LEVEL_NAMES.includes(target)) return target;
+  const levels = projects.map((project) => levelOfTarget(project, target, tags)?.level);
+  const level = levels.find((l) => HEAVY_LEVELS.includes(l)) ?? levels.find((l) => LEVEL_NAMES.includes(l));
+  return LEVEL_NAMES.includes(level) ? level : undefined;
+};
+
+/** Integration-level gate checks (`objects-check`, `catalog-check`, `repo-check`) are no test suites: the iteration tier runs them, so they stay light. */
+const GATE_CHECK = /^(objects|catalog|repo)-check$/;
+
+/** Whether a run of `target` is heavy: a device (e2e) target or an integration-level test suite, not a `*-check` gate target. */
+export const isHeavyTarget = (target, tags = [], projects = ['']) =>
+  !GATE_CHECK.test(target) && HEAVY_LEVELS.includes(levelOfRun(target, tags, projects));

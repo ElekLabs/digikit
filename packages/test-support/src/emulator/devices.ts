@@ -4,7 +4,7 @@ import { describe, test } from 'vitest';
 import { cardCacheRoot, hasDsp, hasPrebuiltImages, noDspDaemon, repoRoot, type Device } from '../index.ts';
 import { snapshotKey, guestKeyOf, snapshotFormat } from './snapshot-key.ts';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
-import type { DspMode } from '../session.ts';
+import type { DspMode } from '../session-policy.ts';
 import { patchSetOf } from '../rig/declared-patch-sets.ts';
 
 /** What a file without `devices` runs on: the devices with a ready snapshot. A device with a cold boot only (`st`) is named by the file. */

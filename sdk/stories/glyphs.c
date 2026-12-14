@@ -9,7 +9,7 @@ static void row(const dk_canvas *c, const char *id, const int32_t *values, int n
     if (!g)
         return;
     for (int i = 0; i < n; i++)
-        c->glyph(g, dk_glyph_frame_at(g, values[i], min, max), 2 + i * (g->w + 3), 18);
+        c->glyph(c, g, dk_glyph_frame_at(g, values[i], min, max), 2 + i * (g->w + 3), 18);
 }
 
 static void knob(const dk_canvas *c)

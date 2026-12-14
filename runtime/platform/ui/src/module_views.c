@@ -7,6 +7,7 @@
 #include "fw_block.h"
 #include "fw_operands.h"
 #include "fw_view.h"
+#include "key_input.h"
 #include "module_views.h"
 #include "owner_unload.h"
 #include "defer_queue.h"
@@ -14,23 +15,25 @@
 #include "screen_event.h"
 #include "std_fn.h"
 #include "view_pool.h"
+#include "view_slot.h"
 
 static ui_views g_views;
 
 /* -- views -- */
 /* A module view is the stock View (the generated struct, size 0x4c: the rule cf.view.struct.View) and one word of ours behind it: its pool slot. */
 #define VIEW_SLOT_AT sizeof(View)
+#define VIEW_ENCODER_AT 4 /* the EncoderHandler sub-object: its vptr is at View + 4 */
+#define ENC_VT_WORDS 5    /* offset_to_top, typeinfo, slots 0 to 2 */
 #define VIEW_OBJ_SIZE (sizeof(View) + sizeof(uint32_t))
 
 /* Slot 4 of the view vtable: draw(this, Bitmap *). */
 static void mv_draw(uint8_t *view, uint8_t *bitmap)
 {
     ui_canvas_fw fw;
-    dk_canvas c;
+    ui_canvas c;
     ui_canvas_fw_for(&fw, bitmap);
     ui_canvas_bind(&c, &fw);
-    ui_views_draw(&g_views, read_u32(view + VIEW_SLOT_AT), &c);
-    ui_canvas_unbind();
+    ui_views_draw(&g_views, read_u32(view + VIEW_SLOT_AT), &c.canvas);
 }
 
 /* Slot 2 of the view vtable: key(this, KeyEvent *): code at +0xc, flags at +0x10. Returns nonzero when the key is used. */
@@ -38,6 +41,21 @@ static uint32_t mv_key(uint8_t *view, uint8_t *ev)
 {
     return (uint32_t)ui_views_key(&g_views, read_u32(view + VIEW_SLOT_AT), read_u32(ev + 0xc),
                                   read_u32(ev + 0x10));
+}
+
+/* Slot 2 of the encoder sub-object's vtable (the View's second base, EncoderHandler, at +4): handle(this = view + 4, EncoderEvent *): the 1-based encoder at +0xc,
+   the detents at +0x10, the coarse byte at +0x14 (findings 155 and 188). The walker offers the event to each view from the top until one returns nonzero. */
+static uint32_t mv_encoder(uint8_t *sub, uint8_t *ev)
+{
+    return (uint32_t)ui_views_encoder(&g_views, read_u32(sub - VIEW_ENCODER_AT + VIEW_SLOT_AT),
+                                      read_u32(ev + 0xc) - 1, (int32_t)read_u32(ev + 0x10),
+                                      ev[0x14] != 0);
+}
+
+/* core/input's route function: an event of a key that a module view took, whatever view is on top. */
+static int32_t mv_route(uint32_t cookie, uint32_t code, uint32_t flags)
+{
+    return ui_views_route(&g_views, cookie, code, flags);
 }
 
 /* The detach callback of the firmware view (registered through slot 16): the view left the stack. */
@@ -68,6 +86,21 @@ static void own_view_vtable(uint8_t *obj)
     *(uint32_t **)obj = &g_view_vt[2];
 }
 
+/* The encoder sub-object's vtable (the stock EncoderHandler's: offset_to_top, typeinfo and slots 0 to 2, which the View constructor stored at +4) copied, slot 2 (the
+   encoder handler, stock: not used) replaced. One copy serves every module view. */
+static uint32_t g_enc_vt[ENC_VT_WORDS];
+
+static void own_encoder_vtable(uint8_t *obj)
+{
+    uint32_t *old = *(uint32_t **)(obj + VIEW_ENCODER_AT);
+    if (!g_enc_vt[2]) {
+        for (int i = 0; i < ENC_VT_WORDS; i++)
+            g_enc_vt[i] = old[i - 2];
+        g_enc_vt[2 + VT_ENCODER] = (uint32_t)mv_encoder;
+    }
+    *(uint32_t **)(obj + VIEW_ENCODER_AT) = &g_enc_vt[2];
+}
+
 /* Make the firmware view for pool slot `slot` and push it, as the dialogs are: a make_shared block (0x10 control block, the object at +0x10, the
    control-block vtable of the stock ConfirmWindow, whose dispose calls slot 0 of the object and whose destroy frees the block), pushed on the view
    manager; our own count is released afterwards, so the firmware frees the view after its sweep. Opaque: a full-screen view hides the views below, an
@@ -83,6 +116,7 @@ static uint32_t fwv_push(void *fw, uint32_t slot, int overlay)
     uint8_t *obj = blk + 0x10;
     dk_fw_view_view_ctor(obj, "dkview"); /* the name is kept by pointer: static */
     own_view_vtable(obj);
+    own_encoder_vtable(obj);
     *(uint32_t *)(obj + VIEW_SLOT_AT) = slot;
     ((View *)obj)->opaque = overlay ? 0 : 1; /* before the push: the push runs the relayout */
     fn f = ui_make_fn(slot, 0, inv_view_detached);
@@ -117,14 +151,23 @@ static void fwv_emit(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, u
     emit_event(kind, flags, owner, a, b);
 }
 
-static const ui_view_fw g_view_fw = {0,         fwv_poll_start, fwv_push,
-                                     fwv_close, fwv_invalidate, fwv_emit};
+static const ui_view_fw g_view_fw = {
+    0,        fwv_poll_start,     fwv_push,        fwv_close,       fwv_invalidate,
+    fwv_emit, key_input_new_down, key_input_claim, key_input_unwind};
 
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
 {
-    if (!g_views.fw)
+    if (!g_views.fw) {
         ui_views_init(&g_views, &g_view_fw, ui_defer_queue_get());
+        key_input_start(mv_route);
+    }
     return (dk_ui_view *)ui_views_open(&g_views, owner_of(ui), d);
+}
+
+void dk_ui_view_set_input(dk_ui_view *v, dk_ui_view_input_fn *input)
+{
+    if (g_views.fw)
+        ui_views_set_input(&g_views, (uintptr_t)v, input);
 }
 
 void dk_ui_view_close(dk_ui_view *v)

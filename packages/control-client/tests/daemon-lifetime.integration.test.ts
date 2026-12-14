@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
-import { readSocket, spawnDaemon } from '../src/index.ts';
+import { readSocket, spawnDaemon } from '../src/daemon/index.ts';
 
 const binary = path.resolve(fileURLToPath(import.meta.url), '../../../../dist/bin/digi-emud-nodsp');
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -34,7 +34,7 @@ test('a daemon exits when the process that started it is killed', async () => {
   const script = path.join(dir, 'parent.mjs');
   fs.writeFileSync(
     script,
-    `import { spawnDaemon } from ${JSON.stringify(path.join(here, '../src/daemon.ts'))};
+    `import { spawnDaemon } from ${JSON.stringify(path.join(here, '../src/daemon/daemon.ts'))};
 const d = await spawnDaemon({ binary: ${JSON.stringify(binary)}, runDir: ${JSON.stringify(path.join(dir, 'run'))} });
 console.log('pid ' + d.process.pid);
 setInterval(() => {}, 1000);

@@ -15,10 +15,11 @@ import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, deviceParallel, startAtOnce, workCores } from './resources.mjs';
-import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
+import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import {
+  closureInputs,
   fileFeeds,
   objectGateCandidates,
   objectGated,
@@ -28,9 +29,11 @@ import {
   reasonsOf,
 } from './explain.mjs';
 import { lazyAbi } from './abi-class.mjs';
+import { isTestCode } from './test-source.mjs';
+import { isStripped } from './device-test-keys.mjs';
+import { sameProgram } from './device-js.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
-import { breakingConformance, narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
-import { positionOf, ringOf, rotatingSize, windowOf } from './rotating-runs.mjs';
+import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
@@ -58,6 +61,8 @@ export const FIXED = [
 
 // The fixed cross-service basic device check of the gate (tools/gate/device-check-basic, docs/TESTING.md "Basic device check").
 export const DEVICE_CHECK_BASIC = { project: 'gate-device-check-basic', target: 'device' };
+// The harness group whose device check is the canary of every test-code change.
+export const CANARY_GROUP = 'harness';
 // The device check of a harness group (`deviceCheck` of the group in config/gate.json: two to four device runs of the primary device, a target of `gate-device-check-basic`); the same
 // project, so every pair of it is the basic device check.
 export const groupDeviceCheck = (name) => ({
@@ -142,6 +147,10 @@ export const whyText = (t) =>
 
 // The tasks of a selection by DSP mode, and how many start at once with the machine's core budget and slots.
 // The device runs of the basic device check that `affected` reaches: the basic device check runs those only.
+// The changed files that are inputs of the check task itself (an `input-file` reason), not of a device run it waits for.
+const ownReasons = (reasons, check) =>
+  (reasons?.get(`${check.project}:${check.target}`) ?? []).filter((r) => r.kind === 'input-file').map((r) => r.file);
+
 export const reachedBasicDeviceRuns = (projects, affected, check = DEVICE_CHECK_BASIC) =>
   basicDeviceRuns(projects, check).filter((id) => affected.has(id));
 
@@ -247,7 +256,15 @@ export const projectsWithTarget = (tasks, target) =>
 // which misses gate-smoke and gate-pins when only a dependency such as the daemons changed. Cached per base.
 // `--explain` reports the affected tasks without running any: the requested aggregates are under `affected`, their per-file device runs
 // under `upstream`.
-export const DEVICE_AFFECTED_TARGETS = 'test-device,test-conformance,smoke,pins';
+// The check targets of the gate are requested too: a foundation reaches them through their own inputs (foundations.mjs `checkTargets`).
+export const DEVICE_AFFECTED_TARGETS = [
+  'test-device',
+  'test-conformance',
+  'smoke',
+  'pins',
+  DEVICE_CHECK_BASIC.target,
+  ...HARNESS_GROUPS.map((g) => g.deviceCheck),
+].join(',');
 const explainCache = new Map();
 /** The parsed `nx affected --explain` file against `base` (`{}` when Nx wrote none: nothing is affected). Cached per base. */
 export const explainOf = (base) => {
@@ -290,16 +307,6 @@ export const explainOf = (base) => {
 // The device run tasks (`project:test-device--<file>--<dev>`) among `tasks`: what the old gate ran.
 export const deviceRuns = (tasks) =>
   [...tasks].filter((id) => new RegExp(`^[^:]+:test-device--(?:.+--)?(?:${DEVICES.join('|')})$`).test(id));
-
-// The rotating extra runs that join a selection: all of them when the selection holds a device run, a conformance task or the basic device check, none
-// otherwise (a docs-only or static change needs no device gate).
-export const rotatingJoins = ({ selected, basicCheck = false, rotating }) =>
-  basicCheck ||
-  deviceRuns(selected).length ||
-  conformanceTasks(selected).length ||
-  selected.some((id) => id.includes(':test-conformance--'))
-    ? rotating
-    : [];
 
 // The conformance tasks (`project:test-conformance`) among `tasks`.
 export const conformanceTasks = (tasks) => [...tasks].filter((id) => id.endsWith(':test-conformance'));
@@ -433,21 +440,38 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   // `groupImporters`): any other changed file, or a group file with an importer outside its group, keeps the full basic device check.
   const harnessOnly = selection.groupOnly === true;
   const groups = harnessOnly ? selection.groupNames : [];
-  const checkSets = harnessOnly ? groups.map(groupDeviceCheck) : [DEVICE_CHECK_BASIC];
-  // The basic device check runs the device runs `affected` reaches, when it reaches one.
-  const reached = [...new Set(checkSets.flatMap((check) => reachedBasicDeviceRuns(projects, affected, check)))];
-  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the basic device check; the hubs of a change confined to group files are none.
-  const hubBasic = (selection.hubs ?? []).length > 0;
+  // A change to test code alone (`isTestCode`) adds the canary: the device check of the `harness` group, never the full basic device check. Its own unit and contract tests
+  // and the device test files that changed prove the rest; the milestone full run is the net.
+  const productFiles = selection.changed.filter((f) => !isTestCode(f) && !f.endsWith('.md'));
+  const testCodeOnly = !harnessOnly && !productFiles.length && selection.changed.some(isTestCode);
+  const checkSets = harnessOnly
+    ? groups.map(groupDeviceCheck)
+    : testCodeOnly
+      ? [groupDeviceCheck(CANARY_GROUP)]
+      : [DEVICE_CHECK_BASIC];
+  // A check runs the device runs `affected` reaches, when it reaches one. A check that holds a changed file itself (a foundation of foundations.mjs, a file of
+  // its group) runs all its device runs: their keys leave the file out, so the device runs replay from the cache unless something else changed them.
+  const own = checkSets.filter((check) => ownReasons(selection.reasons, check).length);
+  const reached = [
+    ...new Set([
+      ...checkSets.flatMap((check) => reachedBasicDeviceRuns(projects, affected, check)),
+      ...own.flatMap((check) => basicDeviceRuns(projects, check)),
+    ]),
+  ];
   // An edit of device patch sets alone (every other changed file is named by no reason of a task Nx reaches) selects the basic device check device runs by the
   // same sets rule as other device runs; with any other change (an input, a project.json, a lockfile) Nx decides.
   const setFiles = selection.deviceSetFiles ?? [];
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
   const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
-  const basicCheck = base && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
-  // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
-  const basicWhy = hubBasic
-    ? selection.hubs.map((h) => ({ rule: 'basic-check', file: h.file, detail: harnessOnly ? 'hub, harness' : 'hub' }))
+  // A change of documents alone adds none; test code adds only the canary (`testCodeOnly`), a harness group only its own check (`harnessOnly`).
+  const product = harnessOnly || testCodeOnly || productFiles.length > 0;
+  const basicCheck = base && product && reached.length && (own.length || !bySets || basicBySets) ? checkSets : [];
+  // Why the basic device check joined, for selection.json: the files its own inputs hold, or `affected` selecting a device run.
+  const basicWhy = own.length
+    ? own.flatMap((check) =>
+        ownReasons(selection.reasons, check).map((file) => ({ rule: 'basic-check', file, detail: 'foundation' })),
+      )
     : [
         {
           rule: 'basic-check',
@@ -479,15 +503,7 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
     ...selectionPairs(tests, projects, [...fixed, ...basicCheck]),
     ...[...deviceRunsOf, ...conformance].map(idPair),
   ];
-  // The rotating extra runs join only a change that selects a device run itself: a docs-only or static change runs no device run.
-  const rotatingDeviceRuns = rotatingJoins({
-    selected: chosen.map((p) => `${p.project}:${p.target}`),
-    basicCheck: basicCheck.length > 0,
-    rotating: selection.rotatingDeviceRuns ?? [],
-  });
-  const pairs = [
-    ...new Map([...chosen, ...rotatingDeviceRuns.map(idPair)].map((p) => [`${p.project}:${p.target}`, p])).values(),
-  ];
+  const pairs = [...new Map(chosen.map((p) => [`${p.project}:${p.target}`, p])).values()];
   return {
     pairs,
     fixed,
@@ -496,17 +512,12 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
     basicWhy,
     conformance,
     deviceRuns: deviceRunsOf,
-    rotatingDeviceRuns,
   };
 };
 
 // The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
-// gate); `allDevices`: keep every device run (no primary-device narrowing, no rotation). `names`: named projects that join as a union.
-export const baseSelection = (
-  root,
-  projects,
-  { base, names = [], gate = false, allDevices = false, rotating = true },
-) => {
+// gate); `allDevices`: keep every device run (no primary-device narrowing). `names`: named projects that join as a union.
+export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false }) => {
   const head = process.env.DIGI_GATE_HEAD || undefined;
   const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
   if (ignoredUntracked)
@@ -516,11 +527,11 @@ export const baseSelection = (
   const importInputs = testImportInputs(root);
   const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
   const reasons = reasonsOf(explainOf(base));
-  // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
+  // A sidecar whose new source hash names the same object bytes in the store selects nothing (gate-context.mjs `provenanceOnly`).
   const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
-  const dropped = provenanceOnly.map((file) => ({ file, why: 'provenance only' }));
-  for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
+  const dropped = provenanceOnly.map((file) => ({ file, why: 'same object bytes' }));
+  for (const file of provenanceOnly) console.log(`${file}: same object bytes, selects none`);
   // A source file that feeds only committed objects, none of which differs from the base, selects none (explain.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
   const candidates = objectGateCandidates(selectable, isDocumentationFile);
@@ -530,7 +541,17 @@ export const baseSelection = (
   for (const { file, objects } of gated.unchanged)
     dropped.push({ file, why: `feeds only committed objects, unchanged (${objects.length})` });
   const unchangedFeeds = new Set(gated.unchanged.map((u) => u.file));
-  const changed = selectable.filter((f) => !unchangedFeeds.has(f));
+  // A TypeScript source whose type-stripped output is the same at the base and the head (a type, a comment, formatting) moves no device test key
+  // and no import closure's behaviour: it selects no device test (the strip is device-js.mjs, the one the keys hold).
+  const sameJs = (file) => {
+    if (!isStripped(file)) return false;
+    const before = gitShow(root, base, file);
+    const after = head ? gitShow(root, head, file) : readIfExists(resolve(root, file));
+    return before !== null && after !== null && sameProgram(file, before, after);
+  };
+  const jsUnchanged = new Set(selectable.filter((f) => !unchangedFeeds.has(f) && sameJs(f)));
+  for (const file of jsUnchanged) dropped.push({ file, why: 'type-stripped output unchanged' });
+  const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
   // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.
@@ -558,7 +579,7 @@ export const baseSelection = (
   });
   const owned = ownershipSelection(projects, {
     changed: changed.filter((f) => !area.governed.has(f)),
-    closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
+    importsOf: (leafIds) => new Set(leafIds.flatMap((id) => [...closureInputs(reasons, id)])),
     importersOf: trackedImporters(root, importInputs),
     allChanged: changed,
     portUsers: ctx.portUsers,
@@ -577,17 +598,7 @@ export const baseSelection = (
   const named = namedSelection(names, projects);
   // The primary-device policy (primary-device.mjs): the ownership and area tests keep the device runs of the primary device, plus those of a
   // device whose port entries changed; named projects keep every device run.
-  // The rotation: the other device runs of one slice of the selected files also run; the slice comes from the merge base commit.
-  const rotationN = rotationSize(root);
-  const [mergeBase] = rotationN > 1 && !allDevices ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
-  const rotation = mergeBase ? { n: rotationN, slice: sliceOfBase(mergeBase, rotationN) } : undefined;
-  const policy = { primary: primaryDevice(root), extra: owned.deviceRunDevices, allDevices, rotation };
-  // The rotating extra runs (rotating-runs.mjs): the next window of the full tier, in a gate only.
-  const size = gate && rotating && !allDevices ? rotatingSize(root) : 0;
-  const [rotatingBase] = size ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
-  const rotatingDeviceRuns = rotatingBase
-    ? windowOf(ringOf(projects, [DEVICE_CHECK_BASIC.project]), positionOf(root, rotatingBase), size)
-    : [];
+  const policy = { primary: primaryDevice(root), extra: owned.deviceRunDevices, allDevices };
   const narrow = (list) => narrowToPrimary(list, policy);
   const selection = {
     ...owned,
@@ -604,7 +615,6 @@ export const baseSelection = (
     reached,
     inputs: reasonFiles(reasons),
     reasons,
-    rotatingDeviceRuns,
   };
   return { selection, primary: policy };
 };
@@ -718,7 +728,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(`  ${docs[0]}${docs.length > 1 ? ` and ${docs.length - 1} more` : ''}: documentation selects none`);
   for (const { file, project } of (selection.metadataOnly ?? []).slice(0, 20))
     console.log(`  metadata only ${project}: ${file} selects none (tags, modules under test or reasons changed)`);
-  for (const note of selection.hubNotes ?? []) console.log(`  hub ${note}`);
   if (selection.groupOnly)
     for (const f of selection.harnessFiles ?? [])
       console.log(
@@ -734,15 +743,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       `  primary device ${primary.primary}: other device runs run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every device run`,
     );
-  if (primary?.rotation) {
-    const added = tests.flatMap((t) => t.rotated ?? []);
-    console.log(`  rotation slice ${primary.rotation.slice}/${primary.rotation.n}: ${added.length} other-device runs`);
-    for (const x of added) console.log(`    rotation ${x}`);
-  }
-  if (picked.rotatingDeviceRuns.length) {
-    console.log(`  rotating extra runs: ${picked.rotatingDeviceRuns.length} device runs of the full tier`);
-    for (const x of picked.rotatingDeviceRuns) console.log(`    rotating ${x}`);
-  }
   if (deviceFiles.length) console.log(`  device files: every affected device run of ${deviceFiles.join(' ')}`);
   for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
     console.log(
@@ -791,7 +791,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           ran: ranDeviceRuns(pairs, picked.basicDeviceRuns),
           basicDeviceRuns: picked.basicDeviceRuns,
           skipped,
-          rotation: primary?.rotation,
         }),
       );
     } catch (e) {

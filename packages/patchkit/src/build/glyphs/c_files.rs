@@ -40,6 +40,20 @@ fn c_string(id: &str, s: &str) -> Result<String> {
     Ok(out)
 }
 
+/// The C symbol of the frame array of the glyph `name` (a [`c_name`]).
+fn frames_symbol(name: &str) -> String {
+    format!("{name}_frames")
+}
+
+/// Whether `section` is the section of a glyph frame array this file writes. The build gives every data object its own section
+/// (`-fdata-sections`: `.rodata.<symbol>`, which also lets the linker drop the glyphs no source names), so the frame array
+/// `dk_glyph_<id>_frames` sits in `.rodata.dk_glyph_<id>_frames`. The pack guard (`protect`) reads these as pixel data, never as addresses.
+pub fn is_frames_section(section: &str) -> bool {
+    section
+        .strip_prefix(".rodata.dk_glyph_")
+        .is_some_and(|rest| rest.ends_with("_frames"))
+}
+
 pub(super) struct Files {
     pub header: String,
     pub source: String,
@@ -84,7 +98,12 @@ fn record(out: &mut String, g: &Glyph, name: &str) -> Result<()> {
             g.frames.len()
         ));
     }
-    write!(out, "\nstatic const uint32_t {name}_frames[] = {{").unwrap();
+    write!(
+        out,
+        "\nstatic const uint32_t {}[] = {{",
+        frames_symbol(name)
+    )
+    .unwrap();
     for (f, hex) in g.frames.iter().enumerate() {
         write!(out, "\n    /* frame {f} */").unwrap();
         for (i, word) in pack(&g.id, g.w, g.h, hex)?.iter().enumerate() {

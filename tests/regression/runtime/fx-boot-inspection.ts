@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import { word } from '@digi/test-support';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { record } from './artifacts.ts';
 import { dropsService } from './fx-service-drop.ts';
 import { drainInputs } from './input-drain.ts';

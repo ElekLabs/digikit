@@ -1,9 +1,9 @@
-import type { RuntimeCase } from './test-runtime.ts';
+import type { RuntimeCase } from '../device/test-runtime.ts';
 import type { CardSpec } from '../card/card-spec.ts';
 import type { FxCardPreset } from './fx-card-preset.ts';
 import type { PatchExec, PreparedRuntimePlan } from './runtime-plan.ts';
 import type { SafetyPolicy, runtimeSafety } from '../safety/write-safety.ts';
-import type { DspMode } from '../session.ts';
+import type { DspMode } from '../session-policy.ts';
 
 /** The image a rig boots. `listed`: the image made ahead for static module roots; `patchExec`: built at test time; `plain`: a patched-in module without a runtime (the roots and the runner as `listed` and `patchExec` take them); `daemon`: the daemon patches stock itself. */
 export type RigImageRequest =

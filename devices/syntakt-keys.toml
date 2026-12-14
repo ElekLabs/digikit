@@ -325,7 +325,7 @@ press = "turn:group:encoder"
 action = "apply the parameter change to that parameter on all audio tracks of the pattern"
 context = "global"
 source = "fw"
-evidence = "ParameterPageView::vfunc_17 at 0x4003b870 tests key_down(1) TRK with encoder turns"
+evidence = "ParameterPageView::vfunc_17 at 0x4003b870 tests key_down(1), which is FUNC on this panel (TRK is id 2, as TrackSelectionView tests above); which key the manual means is open"
 mark = "O"
 
 [[combo]]

@@ -1,5 +1,6 @@
 import type { LogKindName, RuntimeEvent, RuntimeEvents, Clock, WaitRecord } from '@digi/dk-session';
-import { pollUntil, waitClock, type Input, type Key, type Session, type StackView } from '../index.ts';
+import { pollUntil, waitClock, type Input, type Key, type StackView } from '../index.ts';
+import type { Session } from '../device/session.ts';
 import { appendFileSync } from 'node:fs';
 import { recordPhase } from '../emulator/timing.ts';
 
@@ -77,6 +78,11 @@ export class Ui {
     } finally {
       recordPhase('ui.tap', performance.now() - start, { key, until: untilKind(until) });
     }
+  }
+
+  async hold(key: Key, down: boolean, until: Until): Promise<void> {
+    await this.input.button(key, down);
+    await this.wait(until);
   }
 
   async turn(encoder: Key, detents: number, opts: { until: Until }): Promise<void> {

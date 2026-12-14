@@ -1,9 +1,10 @@
 // The Transfer page's state (Modules mode and the mode), kept for the life of the app: closing the page and opening it again shows the last list at once
 // (it is refreshed behind it), and an install's verify results stay until the next restart. One `TransferState` per app (createTransferApp).
+import { OperationLog } from '../log/operation-log';
 import { batch, createSignal } from 'solid-js';
 import { isDeviceId, runtimeDeviceIds } from '../data/device-profiles';
 import type { JobsApp } from '../jobs/jobs';
-import { addJob, removeJob, updateJob, type JobGroup } from '../jobs/jobs-core';
+import { updateJob, type JobGroup } from '../jobs/jobs-core';
 import { remembered, type KeyValue } from '../storage';
 import type { TransferEnv } from './env';
 import { waitingText, type WaitingJob } from './waiting-core';
@@ -34,7 +35,7 @@ export function createTransferState({
   storage,
   jobs,
 }: {
-  env: Pick<TransferEnv, 'extras' | 'libraryDevices'>;
+  env: Pick<TransferEnv, 'extras' | 'libraryDevices' | 'log'>;
   storage: KeyValue;
   jobs: JobsApp;
 }) {
@@ -100,9 +101,15 @@ export function createTransferState({
   const [readingAfterJob, setReadingAfterJob] = createSignal(false);
   const busy = (): string => jobs.jobs().list.find((j) => j.group === 'target')?.label ?? (reading() ? 'Reading' : '');
   const [error, setError] = createSignal('');
+  /** The warnings and errors of the last write run (its Log entries, kept until the next run or a dismissal, whatever the drawer clears). */
+  const banner = new OperationLog(env.log, 'transfer');
+  /** The banner is cleared: the page's error line and the run it showed. */
+  const clearBanner = (): void => {
+    setError('');
+    banner.dismiss();
+  };
   let readAgain = false;
   let stopAsked = false;
-  let jobId: number | undefined;
 
   /** The library side's own busy action ('' when none): a `library`-group job, never held by the target's job or a device read. */
   const libraryBusy = (): string => jobs.jobs().list.find((j) => j.group === 'library')?.label ?? '';
@@ -124,27 +131,12 @@ export function createTransferState({
     return next;
   };
 
-  /** Start the one busy action `what`; false when another job runs (a read asked for then runs when that job ends: see `endJob`).
-   * A write is a job of the shared store (group 'target'); a background read is not. */
-  function beginJob(what: string, cancel?: () => void): boolean {
-    if (busy()) {
-      if (what === 'Reading') readAgain = true;
-      return false;
-    }
-    if (what === 'Reading') setReading(true);
-    else {
-      const added = addJob(jobs.jobs(), { group: 'target', label: what, cancel }, Date.now());
-      if (!added) return false;
-      jobs.setJobs(added.state);
-      jobId = added.id;
-    }
-    stopAsked = false;
-    return true;
-  }
+  /** The running transfer job in the shared store (a write; a read is not a job). */
+  const targetJob = () => jobs.jobs().list.find((j) => j.group === 'target');
 
   /** Report the progress of the running transfer job to the shared store (no-op with none). */
   const jobProgress = (fraction?: number, detail?: string): void => {
-    const id = jobId;
+    const id = targetJob()?.id;
     if (id !== undefined) jobs.setJobs((s) => updateJob(s, id, { progress: fraction, detail }));
   };
 
@@ -153,28 +145,34 @@ export function createTransferState({
     stopAsked = true;
   };
   const stopWasAsked = (): boolean => stopAsked;
+  /** A write job starts: nobody has asked it to stop yet. */
+  const beginStopWindow = (): void => {
+    stopAsked = false;
+  };
 
-  /** The write finished. Hold the page's read lock while its inventory refreshes. */
+  /** The page's read of the device starts: false when a job or a read runs (the read is asked for again at its end, see `endRead`). */
+  function beginRead(): boolean {
+    if (busy()) {
+      readAgain = true;
+      return false;
+    }
+    setReading(true);
+    return true;
+  }
+
+  /** The write finished: the page's read lock holds while its inventory refreshes (the job leaves the store when its work settles; the lock
+   * is taken inside it, so the page never sees a moment without a busy action). */
   function beginReadback(): void {
-    if (jobId === undefined) return;
-    const id = jobId;
-    jobId = undefined;
     batch(() => {
       setReading(true);
       setReadingAfterJob(true);
-      jobs.setJobs((s) => removeJob(s, id));
     });
   }
 
-  /** End the busy action; true when a read was asked for during it. */
-  function endJob(): boolean {
+  /** End the read; true when another read was asked for during the job or the read. */
+  function endRead(): boolean {
     setReadingAfterJob(false);
     setReading(false);
-    if (jobId !== undefined) {
-      const id = jobId;
-      jobs.setJobs((s) => removeJob(s, id));
-      jobId = undefined;
-    }
     const again = readAgain;
     readAgain = false;
     return again;
@@ -234,13 +232,16 @@ export function createTransferState({
     takeWaiting,
     error,
     setError,
-    beginJob,
+    banner,
+    clearBanner,
+    beginStopWindow,
     jobProgress,
     askStop,
     stopWasAsked,
+    beginRead,
     beginReadback,
     readingAfterJob,
-    endJob,
+    endRead,
     halted,
     setHalted,
     noRuntime,

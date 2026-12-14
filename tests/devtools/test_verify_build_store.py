@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.control import emu_session as pk_harness
 from tools.devtools import verify_build
-from tools.patchkit import pk_harness
 
 
 class Fake:
@@ -21,11 +21,15 @@ class Fake:
         self.builds = 0
         self.on_build = lambda: None
         key = verify_build.daemon_key
-        monkeypatch.setattr(key, "key", lambda _dev: self.key)
-        monkeypatch.setattr(key, "inputs", lambda _dev: "inputs")
-        monkeypatch.setattr(key, "key_of", lambda _in: self.key_after)
+        self.keyed = 0
+        monkeypatch.setattr(key, "key_of", self.key_of)
         monkeypatch.setattr(key, "audit", self.audit)
         monkeypatch.setattr(verify_build, "build_one", self.build_one)
+
+    def key_of(self, _inputs: object) -> str:
+        """The key before the build, then the one after it."""
+        self.keyed += 1
+        return self.key if self.keyed == 1 else self.key_after
 
     def audit(
         self, _inputs: object, _depfile: Path, _target: Path, daemon: bool = False

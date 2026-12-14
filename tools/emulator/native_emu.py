@@ -400,7 +400,7 @@ def pgo_plan(args: list[str]) -> object | None:
     the desktop default) has the profile of device `both` (`train --device both`), built in a target dir of its
     own; `mise run perf:pgo` trains it after dn2 and dt2. The launcher never trains on its own. A stale profile (the key
     drifted) is used with one warning that names the change and the retrain command; no profile at all is an error
-    (native_pgo.missing_message). DIGI_EMU_PGO_TRAIN=1 trains a stale or missing profile here when the training inputs
+    (`wb pgo resolve`). DIGI_EMU_PGO_TRAIN=1 trains a stale or missing profile here when the training inputs
     exist (`mise run perf:pgo` is the usual way); DIGI_EMU_PGO=0 skips PGO. A target without PGO (Syntakt) and a
     host without it build plain.
     """
@@ -444,7 +444,6 @@ def pgo_plan(args: list[str]) -> object | None:
 
 def mismatch_warning(device: str, lines: str) -> str:
     """The loud line for a profile that applies to nothing in this build: the crates and how to retrain."""
-    from tools.emulator import native_pgo
 
     crates = ", ".join(
         part.split()[2].rstrip(":")
@@ -454,7 +453,7 @@ def mismatch_warning(device: str, lines: str) -> str:
     return (
         f"WARNING: the {device} PGO profile does not match this build (crate hashes differ"
         f"{': ' + crates if crates else ''}); the profile applies to nothing and live DSP runs ~35% "
-        f"slower. Retrain with {native_pgo.RETRAIN}"
+        f"slower. Retrain with `mise run perf:pgo`"
     )
 
 

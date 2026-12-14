@@ -5,8 +5,9 @@
 #include <dk/sample/view.h>
 static unsigned char pixels[53][99], before[53][99];
 static unsigned calls;
-static void rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
+    (void)self;
     assert(a >= 0 && b >= 0 && c < 99 && d < 53 && a <= c && b <= d && color == 1);
     calls++;
     for (int y = b; y <= d; y++)
@@ -19,10 +20,14 @@ static void clear(void)
     calls = 0;
 }
 static char last_text[8];
-static void widget_text(int32_t x, int32_t y, const char *s)
+static int32_t last_text_x, last_text_y;
+static void widget_text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
 {
+    (void)self;
     assert(x >= 0 && y >= 0 && x < 99 && y < 53 && s);
     strcpy(last_text, s);
+    last_text_x = x;
+    last_text_y = y;
 }
 int main(void)
 {
@@ -70,18 +75,24 @@ int main(void)
     clear();
     dk_page_tune(&canvas, 0, 0, 0);
     assert(calls < 130 && pixels[0][0] && pixels[16][21] && !strcmp(last_text, "0"));
+    /* y is the top row of the text: a whole number tops at y + 6, centred in the 22 columns (one character is 6 wide) */
+    assert(last_text_x == 8 && last_text_y == 6);
     clear();
     dk_page_tune(&canvas, 0, 0, 3);
     assert(calls < 130 && pixels[14][3]);
+    /* a fraction lifts the number to y + 3 and draws the fraction below it */
+    assert(last_text_x == 8 && last_text_y == 3);
     clear();
     dk_page_tune(&canvas, 0, 0, -189);
     assert(calls < 130 && !strcmp(last_text, "-23"));
+    assert(last_text_x == 2 && last_text_y == 3); /* three characters: (22 - 18) / 2 */
     clear();
     dk_page_sample(&canvas, 76, 0, 0, DK_WIDGET_SAMPLE_EMPTY);
     assert(pixels[0][76] && !pixels[0][77] && !pixels[8][87]);
     clear();
     dk_page_sample(&canvas, 76, 0, 15, DK_WIDGET_SAMPLE_READY);
     assert(calls < 100 && pixels[0][77] && !strcmp(last_text, "15"));
+    assert(last_text_x == 76 + 5 && last_text_y == 6); /* two characters: (22 - 12) / 2 from x 76 */
     clear();
     dk_page_sample(&canvas, 76, 0, 0, DK_WIDGET_SAMPLE_LOADING);
     assert(pixels[9][82]);

@@ -1,15 +1,54 @@
 // A TransferApp over fakes, for tests (the way `createFakeHost` serves the Host): an in-memory KeyValue, a SessionHub whose sessions are objects
 // the test gives, and a TransferEnv of stubs that a test overrides in part. `createTransferApp` is the real one; only what it is given is fake.
-import type { DkSession, DkTransport } from '@digi/dk-session';
+import type { DkInfoFull, DkSession, DkTransport } from '@digi/dk-session';
 import type { NeedsLike } from '../modules/dkneeds';
 import { FakeHeaders } from '../modules/fake-headers';
 import { memoryKeyValue, type KeyValue } from '../storage';
 import { createTransferApp, type TransferApp } from './app';
 import type { TransferEnv } from './env';
+import { jobEntry } from '../log/job-entry';
+import { LogStore } from '../log/log-store';
 import type { SessionHub, SessionHubOptions } from './session-core';
 
 /** A transport that never answers and ignores what is sent. */
 export const silentTransport = (): DkTransport => ({ send: () => {}, recv: async () => null });
+
+/** What an empty digikit device answers to INFO: a runtime with no capabilities, an empty card. */
+const emptyInfo = (port: string): DkInfoFull =>
+  ({
+    port,
+    protocol: 1,
+    runtime: 0x001f00,
+    runtime_version: 0x001f00,
+    free_bytes: 0,
+    max_chunk: 128,
+    safe_mode: false,
+    upload_open: false,
+    caps: 0,
+    card_read_only: false,
+    log_sink: false,
+    fault_found: false,
+    card_sectors: null,
+    card_state: null,
+    card_guard: null,
+    image_id: null,
+    svc_abi: null,
+    fw_id: null,
+  }) as DkInfoFull;
+
+/** The session of an empty device: it answers the reads of a view (INFO, LIST, MODULES, CAPACITY, LOADS) and the OS version with none with nothing on the card. */
+export const emptyDeviceSession = (port = 'fake') =>
+  ({
+    info: async () => emptyInfo(port),
+    list: async () => [],
+    modules: async () => [],
+    capacity: async () => [],
+    loadStates: async () => [],
+    /** The stock OS version is not told (the page leaves it out). */
+    rpc: async () => {
+      throw new Error('no reply');
+    },
+  }) as unknown as DkSession;
 
 export interface FakeSessions extends SessionHub {
   /** The keys of the sessions made, in order. */
@@ -21,7 +60,7 @@ export interface FakeSessions extends SessionHub {
 
 /** A hub whose session for a key is `make(key)` (made once per key until it is dropped). */
 export function createFakeSessions(
-  make: (key: string, transport: DkTransport, opts: SessionHubOptions) => unknown = () => ({}),
+  make: (key: string, transport: DkTransport, opts: SessionHubOptions) => unknown = () => emptyDeviceSession(),
 ): FakeSessions {
   const table = new Map<string, DkSession>();
   const hub: FakeSessions = {
@@ -77,13 +116,14 @@ export function createFakeTransferApp(
 ): FakeTransferApp {
   const storage = (opts.storage ?? memoryKeyValue()) as ReturnType<typeof memoryKeyValue>;
   const sessions = opts.sessions ?? createFakeSessions();
+  const log = new LogStore();
   const env: TransferEnv = {
     library: { scan: async () => [], read: async () => new Uint8Array() },
     wasm: { bytes: async () => new ArrayBuffer(0) },
     deviceName: async (device) => device,
     targets: { emulator: true, ports: async () => [], open: async () => silentTransport() },
-    logRun: () => {},
-    logJob: () => {},
+    logJob: (line) => log.write(jobEntry(line)),
+    log,
     ...opts.env,
   };
   return {

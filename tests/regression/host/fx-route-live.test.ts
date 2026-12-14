@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { deviceIds, type Device } from '@digi/test-support';
 import { DkSession } from '@digi/dk-session';
 import { withWaitApi } from '../wait-api.ts';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { fxProfile } from '../runtime/device-data.ts';
 import type { RuntimePlan } from '../runtime/runtime-plan.ts';
 
@@ -24,7 +24,7 @@ const fake = vi.hoisted(() => ({
 vi.mock('node:child_process', () => ({
   execFile: Object.assign(vi.fn(), { [Symbol.for('nodejs.util.promisify.custom')]: fake.exec }),
 }));
-vi.mock('../../../packages/test-support/src/rig/reusable-lifecycle.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/device/reusable-lifecycle.ts', async (original) => ({
   ...(await original<object>()),
   reusableLifecycle: fake.fixture,
 }));

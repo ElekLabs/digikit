@@ -28,7 +28,7 @@ static void text_centered(const dk_canvas *canvas, int centre2, int y, const cha
 {
     int w = text_width(s);
     int left = (centre2 - (w ? w - 1 : 0)) / 2;
-    canvas->text(left, y, s);
+    canvas->text(canvas, left, y, s);
 }
 
 /* Canvas row between the value row (the 6-row text box at y 41 covers rows 41..46) and the label row (y 47 covers rows 47..52). */
@@ -47,7 +47,7 @@ static void page_number(const dk_canvas *canvas, int centre2, int y, unsigned va
     if (underline) {
         int w = text_width(at);
         int left = (centre2 - (w ? w - 1 : 0)) / 2;
-        canvas->fill_rect(left, MARK_ROW, left + w - 1, MARK_ROW, 1);
+        canvas->fill_rect(canvas, left, MARK_ROW, left + w - 1, MARK_ROW, 1);
     }
 }
 
@@ -68,8 +68,8 @@ static void region_values(const dk_canvas *c, const dk_page_state *f, int end_ac
 {
     /* Names sit on page 1's label row; values one row above, centred on the names.
        The active marker's value is underlined. */
-    c->text(5, 47, "START");
-    c->text(87, 47, "END");
+    c->text(c, 5, 47, "START");
+    c->text(c, 87, 47, "END");
     page_number(c, 31, 41, unit(f->word_values[SHOT_P_START]), !end_active);
     page_number(c, 187, 41, unit(f->word_values[SHOT_P_END]), end_active);
 }
@@ -92,11 +92,11 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     int ready = sample_view_update(&shot_samples, slot, &info, 0);
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
        encoders and the separate physical LEV fader stay untouched. */
-    c->fill_rect(0, 0, 22, 19, 0);
+    c->fill_rect(c, 0, 0, 22, 19, 0);
     dk_page_tune(c, 0, 0, ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * 3);
-    c->fill_rect(24, 0, 47, 19, 0);
+    c->fill_rect(c, 24, 0, 47, 19, 0);
     dk_sample_view_play_glyph(c, 29, 7, unit(f->word_values[SHOT_P_PLAY]));
-    c->fill_rect(76, 0, 98, 19, 0);
+    c->fill_rect(c, 76, 0, 98, 19, 0);
     int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
     dk_page_sample(c, 76, 0, slot, sample_visual(ready, status));
 }
@@ -228,20 +228,19 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
                                pfirst, pspan, pcols, start_frame, end_frame, 2048);
     region_values(c, f, focus_end[f->track]);
-    c->text(58, 47, "ZOOM");
+    c->text(c, 58, 47, "ZOOM");
     zoom_number(c, 135, 41, ratio);
 }
 
-void shot_range_event(const dk_page_event *event)
+void shot_range_input(const dk_input_event *event, const dk_page_state *state)
 {
-    if (event->version != 1 || event->size < sizeof(*event) || event->track >= 16 ||
-        event->control != 0)
+    if (event->kind != DK_INPUT_ENCODER || state->track >= 16 || event->control != 0)
         return;
     int delta = event->delta;
     if (delta < -16)
         delta = -16;
     if (delta > 16)
         delta = 16;
-    int next = page_zoom[event->track] + delta;
-    page_zoom[event->track] = next < 0 ? 0 : next > ZOOM_STEPS_MAX ? ZOOM_STEPS_MAX : next;
+    int next = page_zoom[state->track] + delta;
+    page_zoom[state->track] = next < 0 ? 0 : next > ZOOM_STEPS_MAX ? ZOOM_STEPS_MAX : next;
 }

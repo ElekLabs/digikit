@@ -292,7 +292,7 @@ def broken_variants(work: Path, tools: Tools, module: str, folder: Path) -> None
 
 def build_card(tools: Tools, folder: Path, image: Path, syx: Path, device: str) -> None:
     """The card of FOLDER with the system package in its store: stage 1 reads `digikit/system.dksp`, and a boot without it is core-only (safe, no module loaded)."""
-    from tools.patchkit import pk_harness
+    from tools.control import emu_session as pk_harness
 
     pk_harness.install_system_package(folder)
     image.unlink(missing_ok=True)

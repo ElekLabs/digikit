@@ -1,4 +1,4 @@
-import type { DspMode } from '../src/session.ts';
+import type { DspMode } from '../src/session-policy.ts';
 import type { DevEmu, DevReloadReport, ModuleChannel } from '../src/dev/emu.ts';
 import type { Clock } from '../src/emulated-clock.ts';
 
@@ -60,6 +60,9 @@ export function fakeEmu(over: { dsp?: DspMode; status?: { dsp?: string; audio?: 
         calls.push(
           `tap ${String(key)}${o.held !== undefined ? ` held ${String(o.held)}` : ''} until ${Object.keys(o.until)[0]}`,
         );
+      },
+      hold: async (key, down, until) => {
+        calls.push(`${down ? 'down' : 'up'} ${String(key)} until ${Object.keys(until)[0]}`);
       },
       turn: async (enc, by, o) => {
         calls.push(`turn ${String(enc)} ${by} until ${Object.keys(o.until)[0]}`);

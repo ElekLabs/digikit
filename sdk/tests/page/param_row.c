@@ -1,0 +1,226 @@
+/* Checks the parameter row (<dk/page/param_row.h>) with exact pixels: where each cell puts its knob, label and value, what the
+   selection inverts, and that the range given on a draw picks the knob frame. The canvas is a 99 x 53 pixel buffer whose calls clip as the
+   providers do; its text is a fake font (a filled box of 6 x 6 per character, advance 6). */
+#include <assert.h>
+#include <string.h>
+#include <dk/page/param_row.h>
+
+enum { W = 99, H = 53 };
+static unsigned char px[H][W], want[H][W];
+
+static void set(unsigned char (*b)[W], int x, int y, int v)
+{
+    if (x >= 0 && y >= 0 && x < W && y < H)
+        b[y][x] = (unsigned char)v;
+}
+static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+{
+    (void)self;
+    for (int y = b; y <= d; y++)
+        for (int x = a; x <= c; x++)
+            set(px, x, y, color ? 1 : 0);
+}
+static void invert(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d)
+{
+    (void)self;
+    for (int y = b; y <= d; y++)
+        for (int x = a; x <= c; x++)
+            if (x >= 0 && y >= 0 && x < W && y < H)
+                px[y][x] ^= 1;
+}
+static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
+{
+    (void)self;
+    for (int i = 0; s[i]; i++)
+        for (int dy = 0; dy < 6; dy++)
+            for (int dx = 0; dx < 6; dx++)
+                set(px, x + 6 * i + dx, y + dy, 1);
+}
+static int32_t text_width(const dk_canvas *self, const char *s)
+{
+    (void)self;
+    return s ? (int32_t)strlen(s) * 6 : 0;
+}
+static void glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
+{
+    (void)self;
+    if (frame >= g->frame_count)
+        frame = g->frame_count - 1u;
+    for (unsigned c = 0; c < g->w; c++)
+        for (unsigned r = 0; r < g->h; r++)
+            if (g->frames[frame * g->w + c] >> (31 - r) & 1)
+                set(px, x + (int)c, y + (int)r, 1);
+}
+static void clear(void)
+{
+    memset(px, 0, sizeof px);
+    memset(want, 0, sizeof want);
+}
+static void same(void)
+{
+    assert(memcmp(px, want, sizeof px) == 0);
+}
+static void box(int x0, int y0, int x1, int y1)
+{
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+            set(want, x, y, 1);
+}
+
+/* A 3 x 3 value glyph of two frames: frame 0 lights the top-left pixel, frame 1 the bottom-right one. */
+static const uint32_t frames[6] = {0x80000000u, 0, 0, 0, 0, 0x20000000u};
+static const dk_glyph g3 = {.w = 3,
+                            .h = 3,
+                            .kind = DK_GLYPH_KIND_VALUE,
+                            .range = DK_GLYPH_RANGE_UNIPOLAR,
+                            .frame_count = 2,
+                            .frames = frames};
+/* frame 1 column 2 holds bit 29: row 2. frames[3..5] is frame 1: column 2 is frames[5]. */
+
+int main(void)
+{
+    dk_canvas c = {.width = W,
+                   .height = H,
+                   .text = text,
+                   .fill_rect = rect,
+                   .invert_rect = invert,
+                   .text_width = text_width,
+                   .glyph = glyph};
+    dk_param_cell cell = {.label = "AB", .glyph = &g3, .value = 0, .min = 0, .max = 127};
+
+    /* Unselected, value at the minimum: frame 0, 3 x 3 centred in the 25 x 17 box: x (25 - 3) / 2 = 11, y (17 - 3) / 2 = 7. Label of 12 wide at
+       x (25 - 12) / 2 = 6 from the cell, y 19. A cell at (2, 1) shifts both. */
+    clear();
+    dk_param_cell_draw(&c, 2, 1, &cell);
+    set(want, 2 + 11, 1 + 7, 1);
+    box(2 + 6, 1 + 19, 2 + 6 + 11, 1 + 19 + 5);
+    same();
+
+    /* The value at the maximum picks frame 1 (bottom-right pixel). */
+    clear();
+    cell.value = 127;
+    dk_param_cell_draw(&c, 2, 1, &cell);
+    set(want, 2 + 11 + 2, 1 + 7 + 2, 1);
+    box(2 + 6, 1 + 19, 2 + 6 + 11, 1 + 19 + 5);
+    same();
+
+    /* The range of this draw decides: 5 in 0..10 is the middle (frame 1 by rounding), 5 in 0..127 is the first frame. */
+    clear();
+    cell.value = 6;
+    cell.max = 10;
+    dk_param_cell_draw(&c, 0, 0, &cell);
+    assert(px[7 + 2][11 + 2] == 1 && px[7][11] == 0);
+    clear();
+    cell.max = 127;
+    dk_param_cell_draw(&c, 0, 0, &cell);
+    assert(px[7][11] == 1 && px[7 + 2][11 + 2] == 0);
+
+    /* Selected: the value text replaces the label and the whole 25 x 25 cell is inverted. */
+    clear();
+    cell.value = 0;
+    cell.selected = 1;
+    cell.value_text = "123";
+    dk_param_cell_draw(&c, 0, 0, &cell);
+    set(want, 11, 7, 1);
+    box(3, 19, 3 + 17, 19 + 5); /* 3 characters: 18 wide at (25 - 18) / 2 = 3 */
+    for (int y = 0; y < 25; y++)
+        for (int x = 0; x < 25; x++)
+            want[y][x] ^= 1;
+    same();
+
+    /* Selected without a value text keeps the label. */
+    clear();
+    cell.value_text = 0;
+    dk_param_cell_draw(&c, 0, 0, &cell);
+    set(want, 11, 7, 1);
+    box(6, 19, 17, 24);
+    for (int y = 0; y < 25; y++)
+        for (int x = 0; x < 25; x++)
+            want[y][x] ^= 1;
+    same();
+
+    /* A row: the cells sit 26 pixels apart, each with its own label and selection. */
+    {
+        dk_param_cell row[3] = {cell, cell, cell};
+        row[0].selected = 0;
+        row[1].selected = 1;
+        row[2].selected = 0;
+        row[1].label = "A";
+        row[2].label = 0;
+        clear();
+        dk_param_row_draw(&c, 3, 2, row, 3);
+        set(want, 3 + 11, 2 + 7, 1);
+        box(3 + 6, 2 + 19, 3 + 17, 2 + 24);
+        set(want, 3 + 26 + 11, 2 + 7, 1);
+        box(3 + 26 + 9, 2 + 19, 3 + 26 + 14,
+            2 + 24); /* one character: 6 wide at (25 - 6) / 2 = 9 */
+        for (int y = 2; y < 2 + 25; y++)
+            for (int x = 3 + 26; x < 3 + 26 + 25; x++)
+                want[y][x] ^= 1;
+        set(want, 3 + 52 + 11, 2 + 7, 1); /* no label: the knob only */
+        same();
+    }
+
+    /* A label wider than the cell is cut to the whole characters that fit (4 of 5: 24 wide, centred at (25 - 24) / 2 = 0) and stays in its cell: nothing is
+       drawn at or beyond the cell's right edge (x 10 + 25). */
+    clear();
+    cell.selected = 0;
+    cell.label = "ABCDE"; /* 30 wide */
+    dk_param_cell_draw(&c, 10, 0, &cell);
+    set(want, 10 + 11, 7, 1);
+    box(10, 19, 10 + 23, 24);
+    same();
+    for (int y = 0; y < H; y++)
+        for (int x = 10 + 25; x < W; x++)
+            assert(px[y][x] == 0);
+
+    /* A text longer than the looked-at limit is cut the same way and does not overrun. */
+    clear();
+    cell.label = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    dk_param_cell_draw(&c, 0, 0, &cell);
+    set(want, 11, 7, 1);
+    box(0, 19, 23, 24);
+    same();
+
+    /* A cell with no glyph draws the plain round knob of widgets.h at the value mapped to 0..127: 0 in -10..10 is 64. */
+    clear();
+    cell.glyph = 0;
+    cell.label = 0;
+    cell.min = -10;
+    cell.max = 10;
+    cell.value = 0;
+    clear();
+    dk_page_encoder(&c, 4, 0, 64);
+    memcpy(want, px, sizeof want);
+    memset(px, 0, sizeof px);
+    dk_param_cell_draw(&c, 0, 0, &cell);
+    same();
+
+    /* Partly outside the canvas: only the pixels inside it are drawn. At (90, 45) the label starts at row 64, below the canvas, so only the
+       knob pixel is left. */
+    clear();
+    cell.glyph = &g3;
+    cell.label = "AB";
+    cell.min = 0;
+    cell.max = 127;
+    cell.value = 0;
+    dk_param_cell_draw(&c, 90, 45, &cell);
+    set(want, 90 + 11, 45 + 7, 1);
+    same();
+    /* A cell that lies wholly left of and above the canvas leaves it untouched. */
+    clear();
+    dk_param_cell_draw(&c, -20, -10, &cell);
+    same();
+    /* Past the right edge: the label box is cut at column 98. */
+    clear();
+    dk_param_cell_draw(&c, 85, 0, &cell);
+    set(want, 85 + 11, 7, 1);
+    box(85 + 6, 19, 98, 24);
+    same();
+
+    /* Nothing for a missing canvas, cell or text. */
+    dk_param_cell_draw(0, 0, 0, &cell);
+    dk_param_cell_draw(&c, 0, 0, 0);
+    dk_param_row_draw(&c, 0, 0, &cell, 0);
+    return 0;
+}

@@ -22,7 +22,7 @@ dkrt-svc-rows = { path = "../rows" }
 dkheader = { path = "../../packages/dkheader" }
 
 [dev-dependencies]
-dkrt-test-support = { path = "../../runtime/core/test-support" }
+dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
 # the service file's own source is compiled into two tests by path (tests/file.rs, tests/contract.rs): it has its own cargo workspace, so it cannot be a dependency
 dkrt-svc-rt = { path = "../../runtime/core/svc-rt" }
 dkrt-svc-machines = { path = ".", features = ["test-support"] }

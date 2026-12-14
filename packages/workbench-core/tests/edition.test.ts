@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { createEdition } from '../src/edition/edition.ts';
-import { HOST_EDITION_TIMEOUT_MS, resolveEdition } from '../src/edition/host-edition.ts';
+import { HOST_EDITION_TIMEOUT_MS, editionFailureText, resolveEdition } from '../src/edition/host-edition.ts';
 
 const supports = (id: string, device: string): boolean => !(id === 'digikit/remote' && device === 'st');
 
@@ -29,24 +29,24 @@ test('resolveEdition waits for the host: a boot started at startup sees the deve
   const pending = resolveEdition(host, () => true);
   // the app builds its boot only from the resolved value: nothing exists before the host answers
   answer({ kind: 'developer' });
-  const edition = await pending;
+  const { edition, failure } = await pending;
+  assert.equal(failure, undefined);
   assert.deepEqual(edition.defaultModules('dt2'), ['digikit/debug', 'digikit/remote']);
   assert.equal(edition.kind, 'developer');
 });
 
-test('a host that fails or stays silent is an error, never a guessed edition', async () => {
-  await assert.rejects(
-    resolveEdition({ edition: () => Promise.reject(new Error('no')) }, () => true),
-    /no/,
-  );
+test('a host that fails or stays silent leaves the app running as the user edition, with the failure as a value', async () => {
+  const failed = await resolveEdition({ edition: () => Promise.reject(new Error('no')) }, () => true);
+  assert.equal(failed.edition.kind, 'user');
+  assert.equal(failed.failure?.message, 'no');
+  assert.match(editionFailureText(failed.failure!), /could not be read.*user edition.*no$/);
   vi.useFakeTimers();
   try {
-    const silent = assert.rejects(
-      resolveEdition({ edition: () => new Promise(() => {}) }, () => true),
-      /within 10 s/,
-    );
+    const silent = resolveEdition({ edition: () => new Promise(() => {}) }, () => true);
     await vi.advanceTimersByTimeAsync(HOST_EDITION_TIMEOUT_MS);
-    await silent;
+    const { edition, failure } = await silent;
+    assert.equal(edition.kind, 'user');
+    assert.match(failure?.message ?? '', /within 10 s/);
   } finally {
     vi.useRealTimers();
   }

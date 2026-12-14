@@ -14,6 +14,7 @@ import type { ManifestNeed } from '../library/manifest.ts';
 import type { Target } from './target';
 import type { ImportedPage } from '../module-ui/imported-page-loader.ts';
 import type { BarInfo } from './transfer-core';
+import type { LogStore } from '../log/log-store';
 import type { PageCtx } from '../../ui/transfer/TransferParts';
 
 /** A built module file of the library: the path inside the device's folder and its size. */
@@ -96,22 +97,6 @@ export interface TransferTargets {
   preflight?(target: Target): Promise<void>;
 }
 
-/** One run of the pane (Installing, Deleting, ...), for the app's log. */
-export interface TransferRun {
-  /** The page's busy label: Installing, Restarting, Uploading, Deleting, Creating. */
-  what: string;
-  target: string;
-  /** The error text of a failed run. */
-  error?: string;
-  cancelled?: boolean;
-  /** A cancelled upload run: what it did (`87 of 357 uploaded, 270 not sent`). */
-  counts?: string;
-  /** The text the progress bar ended with. */
-  message?: string;
-  /** The events of the run (Modules mode), one line each. */
-  lines: string[];
-}
-
 /** The Samples mode, which only the desktop app has (it needs the folders of the computer). The pane shows the mode only when this is given. */
 export interface SamplesSlot {
   /** The body of the mode: both columns. */
@@ -120,6 +105,8 @@ export interface SamplesSlot {
   read(): Promise<void>;
   /** The current read has lost its target binding or started while the target was switching. */
   readInterrupted(): boolean;
+  /** The device's folder listing of the chosen location has arrived (the device is known before its listing). */
+  listed(): boolean;
   /** Refresh only local files, without contacting the target. */
   readLocal(): Promise<void>;
   /** The bar along the bottom for a running or finished upload. */
@@ -154,10 +141,10 @@ export interface TransferEnv {
   source?: TransferSource;
   /** The `[files]` table of the module with this id, or none; the pane shows a files area only for a module that has one. */
   moduleFiles?(id: string): ModuleFilesSpec | undefined;
-  /** The app's log of what happened (a run that ended, with its result). */
-  logRun(run: TransferRun): void;
   /** The app's Log, one line of a running job (its start, a note, a library result): the page keeps no run lines of its own. */
   logJob(line: JobLogLine): void;
+  /** The entries `logJob` wrote and the app's other writers wrote: what a page's banner shows. */
+  log: LogStore;
   /** The devices whose library can be browsed before a device answers. */
   libraryDevices?: string[];
   /** Only the desktop app has these; the pane shows a part only when it is given. */

@@ -1,12 +1,12 @@
-//! The objects store: where a committed object's bytes come from when the file is not in the checkout.
+//! The objects store: where the bytes of a core object come from.
 //!
-//! Objects (`x.dko.json`) are large and change on every source edit; their sidecars (`x.dko.prov.json`) are small and name the
-//! `source_sha256` the object was built from. The store keeps objects under that hash on an append-only git branch (`objects`) at
-//! `objects/<source_sha256>/<file name>`, beside the sidecar of the same build. A reader whose object file is missing reads the hash from
-//! the committed sidecar, looks in the local cache (`out/cache/objects/<hash>/`), then on the branch, and checks what it got.
+//! Objects (`x.dko.json`) are large and change on every source edit, so they are not committed; their sidecars (`x.dko.prov.json`) are
+//! small, committed, and name the `source_sha256` the object was built from. The store keeps objects under that hash on an append-only
+//! git branch (`objects`) at `objects/<source_sha256>/<file name>`, beside the sidecar of the same build. A reader takes the hash from the
+//! committed sidecar, looks in the local cache (`out/cache/objects/<hash>/`), then on the branch, checks what it got, and makes the object
+//! file in the tree equal to it. An object the branch does not hold is a local build that is not published yet: the file in the tree stands.
 //!
-//! The switch is `DIGI_OBJECT_STORE=1`; without it [`Store::from_env`] is `None` and nothing here runs. `DIGI_OBJECT_REMOTE` names the
-//! remote (default `origin`); the branch is `objects`.
+//! `DIGI_OBJECT_REMOTE` names the remote (default `origin`); the branch is `objects`.
 //!
 //! This module is the one owner of "where an object comes from"; [`publish`] adds objects to the branch.
 use crate::dko::{Dko, Provenance, provenance_path};
@@ -18,8 +18,6 @@ use std::sync::Mutex;
 
 pub mod publish;
 
-/// The environment variable that turns the store on (`1`).
-pub const SWITCH: &str = "DIGI_OBJECT_STORE";
 /// The environment variable that names the remote of the `objects` branch.
 pub const REMOTE_VAR: &str = "DIGI_OBJECT_REMOTE";
 /// The branch that holds the objects.
@@ -49,11 +47,8 @@ pub(crate) fn git(top: &Path, args: &[&str]) -> Result<std::process::Output> {
 }
 
 impl Store {
-    /// The store of the repository holding `dir`, when the switch is on and `dir` is in a repository.
-    pub fn from_env(dir: &Path) -> Option<Store> {
-        if std::env::var(SWITCH).ok().as_deref() != Some("1") {
-            return None;
-        }
+    /// The store of the repository holding `dir`, when `dir` is in a repository.
+    pub fn for_dir(dir: &Path) -> Option<Store> {
         let remote = std::env::var(REMOTE_VAR).unwrap_or_else(|_| "origin".into());
         Store::open(dir, &remote)
     }
@@ -75,9 +70,10 @@ impl Store {
         format!("refs/remotes/{}/{BRANCH}", self.remote)
     }
 
-    /// The text of the object `object` (a path whose file is missing): the cached copy, else the one on the branch, which is cached.
-    /// The committed sidecar of `object` names the hash. Fails when there is no sidecar, no such object, or the object is not the
-    /// build the sidecar names.
+    /// The text of the object file `object`, which a committed sidecar names. The store's copy of the build the sidecar names wins: the file
+    /// is written when it is missing or differs (a pull that changed the sidecar leaves an old file behind). An object the store does not
+    /// hold is an unpublished local build: its file stands. Fails when there is no sidecar, or the store does not hold the object and the
+    /// file is missing; or the store's object is not the build the sidecar names, or does not parse.
     pub fn object_text(&self, object: &Path) -> Result<String> {
         let name = object
             .file_name()
@@ -91,25 +87,44 @@ impl Store {
                 )
             })?
             .source_sha256;
+        let local = std::fs::read_to_string(object).ok();
         let cached = self.cache_file(&want, name);
-        if let Ok(t) = std::fs::read_to_string(&cached)
-            && check(&t, &want, object).is_ok()
-        {
-            return Ok(t);
-        }
-        let text = self.show(&want, name).map_err(|e| {
-            err!(
-                "{}: not in the object store (source {want}): {e}",
+        let stored = match std::fs::read_to_string(&cached) {
+            Ok(t) if check(&t, &want, object).is_ok() => Some(t),
+            _ => self.fetch(object, name, &want, &cached)?,
+        };
+        match (stored, local) {
+            (Some(s), Some(l)) if s == l => Ok(l),
+            (Some(s), _) => {
+                write_atomic(object, &s)?;
+                Ok(s)
+            }
+            (None, Some(l)) => Ok(l),
+            (None, None) => Err(err!(
+                "{}: not in the object store (source {want}) and not built here: `patchkit build` it (m68k toolchain), or ask who changed its sources to run `mise run objects:publish`",
                 object.display()
-            )
-        })?;
+            )),
+        }
+    }
+
+    /// The object of `want` from the branch, cached; None when the branch does not hold it.
+    fn fetch(
+        &self,
+        object: &Path,
+        name: &str,
+        want: &str,
+        cached: &Path,
+    ) -> Result<Option<String>> {
+        let Ok(text) = self.show(want, name) else {
+            return Ok(None);
+        };
         let side =
             provenance_path(object).ok_or_else(|| err!("{}: no sidecar path", object.display()))?;
         let side_name = side
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or_default();
-        let stored: Provenance = serde_json::from_str(&self.show(&want, side_name)?)
+        let stored: Provenance = serde_json::from_str(&self.show(want, side_name)?)
             .map_err(|e| err!("{}: stored sidecar: {e}", object.display()))?;
         if stored.source_sha256 != want {
             return Err(err!(
@@ -118,12 +133,9 @@ impl Store {
                 stored.source_sha256
             ));
         }
-        check(&text, &want, object)?;
-        if let Some(d) = cached.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = std::fs::write(&cached, &text);
-        Ok(text)
+        check(&text, want, object)?;
+        let _ = write_atomic(cached, &text);
+        Ok(Some(text))
     }
 
     fn show(&self, hash: &str, name: &str) -> Result<String> {
@@ -154,4 +166,14 @@ fn check(text: &str, want: &str, object: &Path) -> Result<()> {
     Dko::parse(text)
         .map_err(|e| err!("{}: stored object (source {want}): {e}", object.display()))?;
     Ok(())
+}
+
+/// Write `text` to `path` through a temporary file in the same folder, so a reader never sees half a file.
+fn write_atomic(path: &Path, text: &str) -> Result<()> {
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d).map_err(|e| err!("{}: {e}", d.display()))?;
+    }
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    std::fs::write(&tmp, text).map_err(|e| err!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, path).map_err(|e| err!("{}: {e}", path.display()))
 }
