@@ -124,6 +124,49 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     Menu::default(app)
 }
 
+/// Make the native items of `submenu` the entries `items`, keeping `drawn` equal to what is drawn at every step: an item leaves the
+/// record only after it left the menu, and enters it only after it entered, so an error leaves a record the next call can build on.
+fn bring_up(
+    app: &AppHandle,
+    submenu: &Submenu<Wry>,
+    drawn: &mut Drawn,
+    items: Vec<Entry>,
+) -> Result<(), String> {
+    let made = |e: tauri::Error| e.to_string();
+    if drawn.len() != items.len() {
+        while let Some((_, old)) = drawn.first() {
+            submenu.remove(old).map_err(made)?;
+            drawn.remove(0);
+        }
+    }
+    for (at, entry) in items.into_iter().enumerate() {
+        match drawn.get(at).map(|(was, _)| change(was, &entry)) {
+            Some(Change::None) => {}
+            Some(Change::Patch) => {
+                patch(&drawn[at].1, &entry)?;
+                drawn[at].0 = entry;
+            }
+            Some(Change::Rebuild) => {
+                let kind = kind_of(app, &entry)?;
+                submenu.remove(&drawn[at].1).map_err(made)?;
+                drawn.remove(at);
+                submenu
+                    .insert(&kind as &dyn IsMenuItem<Wry>, at)
+                    .map_err(made)?;
+                drawn.insert(at, (entry, kind));
+            }
+            None => {
+                let kind = kind_of(app, &entry)?;
+                submenu
+                    .insert(&kind as &dyn IsMenuItem<Wry>, at)
+                    .map_err(made)?;
+                drawn.push((entry, kind));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Bring the page's items at the top of each menu of `spec` up to date: an entry whose structure is unchanged only has its state set,
 /// the others are drawn again; a menu whose entries changed in number is drawn again whole.
 pub(crate) fn set(app: &AppHandle, state: &State, spec: Spec) -> Result<(), String> {
@@ -141,42 +184,8 @@ pub(crate) fn set(app: &AppHandle, state: &State, spec: Spec) -> Result<(), Stri
                 submenu
             }
         };
-        let mut drawn = installed.remove(&title).unwrap_or_default();
-        if drawn.len() != items.len() {
-            for (_, old) in drawn.drain(..) {
-                submenu.remove(&old).map_err(made)?;
-            }
-        }
-        let mut next = Vec::with_capacity(items.len());
-        let mut old = drawn.into_iter();
-        for (at, entry) in items.into_iter().enumerate() {
-            let kept = match old.next() {
-                Some((was, kind)) => match change(&was, &entry) {
-                    Change::None => Some(kind),
-                    Change::Patch => {
-                        patch(&kind, &entry)?;
-                        Some(kind)
-                    }
-                    Change::Rebuild => {
-                        submenu.remove(&kind).map_err(made)?;
-                        None
-                    }
-                },
-                None => None,
-            };
-            let kind = match kept {
-                Some(kind) => kind,
-                None => {
-                    let kind = kind_of(app, &entry)?;
-                    submenu
-                        .insert(&kind as &dyn IsMenuItem<Wry>, at)
-                        .map_err(made)?;
-                    kind
-                }
-            };
-            next.push((entry, kind));
-        }
-        installed.insert(title, next);
+        // the record is changed step by step with the native items, so a failure leaves it as true as the menu is
+        bring_up(app, &submenu, installed.entry(title).or_default(), items)?;
     }
     Ok(())
 }
