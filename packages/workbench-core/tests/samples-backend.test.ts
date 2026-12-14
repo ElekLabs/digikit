@@ -568,7 +568,7 @@ test('only a pending read that lost its target binding reports an interruption',
       return silentTransport();
     },
   });
-  const { read, readInterrupted } = samples.transfer;
+  const { read, readInterrupted, listed } = samples.transfer;
   await app.target.selectTarget({ kind: 'midi', port: 'A' });
   const inFlight = read();
   await started.promise;
@@ -579,6 +579,8 @@ test('only a pending read that lost its target binding reports an interruption',
   listing.resolve([]);
   await inFlight;
   assert.equal(readInterrupted(), false);
+  // the device was identified, but the listing that was cut off never arrived: the page reads again
+  assert.equal(listed(), false);
 });
 
 test.each([false, true])(

@@ -104,6 +104,8 @@ export interface SamplesSlot {
   read(): Promise<void>;
   /** The current read has lost its target binding or started while the target was switching. */
   readInterrupted(): boolean;
+  /** The device's folder listing of the chosen location has arrived (the device is known before its listing). */
+  listed(): boolean;
   /** Refresh only local files, without contacting the target. */
   readLocal(): Promise<void>;
   /** The bar along the bottom for a running or finished upload. */
