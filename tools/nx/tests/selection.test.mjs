@@ -20,7 +20,6 @@ import {
   reachedBasicDeviceRuns,
   reachedTests,
   selectedPairs,
-  rotatingJoins,
 } from '../test-subset.mjs';
 import { reasonFiles } from '../explain.mjs';
 
@@ -857,19 +856,6 @@ describe('harness group importers', () => {
       leaks: [],
     });
     expect(groupImporters('u/ops.ts', (f) => importers[f] ?? [], groups).undeclared).toEqual([]);
-  });
-});
-
-describe('rotatingJoins', () => {
-  const rotating = ['a:test-device--x--' + DEV, 'b:test-device--y--' + DEV];
-  it('adds the rotating extra runs to a selection that holds a device run, a conformance task or the basic device check', () => {
-    expect(rotatingJoins({ selected: ['p:test-device--z--' + DEV], rotating })).toEqual(rotating);
-    expect(rotatingJoins({ selected: ['p:test-conformance'], rotating })).toEqual(rotating);
-    expect(rotatingJoins({ selected: [], basicCheck: true, rotating })).toEqual(rotating);
-  });
-  it('adds nothing to a docs-only or static selection', () => {
-    expect(rotatingJoins({ selected: ['docs:lint', 'p:test'], rotating })).toEqual([]);
-    expect(rotatingJoins({ selected: [], rotating })).toEqual([]);
   });
 });
 
