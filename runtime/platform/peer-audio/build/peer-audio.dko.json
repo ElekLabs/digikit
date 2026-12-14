@@ -2244,23 +2244,16 @@
   },
   {
    "addend": 227,
-   "offset": 26,
-   "section": ".text.peer_link_event_next",
-   "symbol": ".sec..bss.link",
-   "type": "cf.32"
-  },
-  {
-   "addend": 34,
-   "offset": 46,
+   "offset": 30,
    "section": ".text.peer_link_event_next",
    "symbol": ".sec..bss.link",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 58,
+   "offset": 48,
    "section": ".text.peer_link_event_next",
-   "symbol": "memcpy",
+   "symbol": ".sec..bss.link",
    "type": "cf.32"
   },
   {
@@ -2960,10 +2953,10 @@
   },
   {
    "align": 2,
-   "hex": "10390000000073b90000000020417380b28867322200528113c1000000007207c0817218487800184c0108000680000000002f002f2f000c4eb90000000070014fef000c4e75420060fa",
+   "hex": "10390000000073b900000000226f000420417380b28867422200528113c1000000007207c08172184c0108002040d1fc00000000700122a800222368002600042368002a00082368002e000c2368003200102368003600144e75420060fa",
    "kind": "text",
    "name": ".text.peer_link_event_next",
-   "size": 74
+   "size": 94
   },
   {
    "align": 2,
@@ -3494,12 +3487,6 @@
    "global": false,
    "name": "load_word",
    "section": ".text.load_word",
-   "value": 0
-  },
-  {
-   "global": true,
-   "name": "memcpy",
-   "section": null,
    "value": 0
   },
   {
@@ -4058,8 +4045,8 @@
  "toolchain": {
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "4905",
-  "isa_check": "a59cb9f541b97775ddf97b8ceb6b03c59051365e21f8bc2efc91843e337f0808",
+  "instructions_redecoded": "4908",
+  "isa_check": "7ee7c920b742656479e4026a6c8f595a3b9dc1fd6c6e03190c18082b5a71ea78",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

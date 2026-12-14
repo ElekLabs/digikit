@@ -239,6 +239,10 @@ bool peer_link_event_next(PeerLogEvent *out)
 {
     if (link.head == link.tail)
         return false;
-    *out = link.events[link.tail++ % EVENT_SLOTS];
+    /* field by field: a struct assignment would call memcpy, which this object does not link */
+    const PeerLogEvent *e = &link.events[link.tail++ % EVENT_SLOTS];
+    out->kind = e->kind;
+    for (uint32_t i = 0; i < 5; i++)
+        out->arg[i] = e->arg[i];
     return true;
 }
