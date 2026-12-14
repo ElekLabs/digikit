@@ -87,6 +87,23 @@ static void test_nothing_without_a_listener(void)
     assert(peer_audio_events_next(0, &e) == 0 && window.enable == 7);
 }
 
+/* A drain that does not listen consumes nothing: the boot steps stay in the window, so a sink attached later still sees where the peer's boot stopped. */
+static void test_boot_steps_wait_for_a_listening_drain(void)
+{
+    PeerLogEvent e;
+    boot(50);
+    step(1, 10);
+    assert(peer_audio_events_next(0, &e) == 0);
+    step(2, 20);
+    step(3, 30);
+    assert(peer_audio_events_next(0, &e) == 0);
+    for (uint32_t n = 1; n <= 3; n++) {
+        assert(drain(&e) == 1 && e.kind == DK_LOG_PEER_STAGE && e.arg[0] == 50 && e.arg[1] == n &&
+               e.arg[2] == n * 10);
+    }
+    assert(drain(&e) == 0);
+}
+
 static void test_boot_steps_and_records_once_in_order(void)
 {
     PeerLogEvent e;
@@ -203,6 +220,7 @@ static void test_a_new_generation_sets_enable_again(void)
 int main(void)
 {
     test_nothing_without_a_listener();
+    test_boot_steps_wait_for_a_listening_drain();
     test_boot_steps_and_records_once_in_order();
     test_a_new_generation_starts_again();
     test_the_ring_wraps_and_counts_what_it_lost();

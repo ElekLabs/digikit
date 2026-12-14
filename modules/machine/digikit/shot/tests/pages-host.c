@@ -1,5 +1,6 @@
 /* Host test of the SHOT pages and the pool view: region draw, per-token peak failure cache, empty slot and zoom label. */
 #include <assert.h>
+#include <stddef.h>
 #include <string.h>
 #include "shot.h"
 
@@ -172,6 +173,12 @@ int main(void)
     f.word_steps[SHOT_P_PITCH] = 3;
     shot_controls_draw(&f);
     assert(!strcmp(tune_text, "22") && tune_text_y == 8);
+    /* A service older than machines 0.11.2 sends a frame without word_steps (size below sizeof): the page draws nothing, it never reads the missing words. */
+    tune_text[0] = 0;
+    f.size = offsetof(dk_page_frame, word_steps);
+    shot_controls_draw(&f);
+    assert(tune_text[0] == 0);
+    f.size = sizeof(f);
     f.word_values[SHOT_P_PITCH] = 0;
     f.word_steps[SHOT_P_PITCH] = 0;
     range_draw = 1;
