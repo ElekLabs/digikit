@@ -15,7 +15,7 @@ fn f32_of(bits: u32) -> f64 {
 }
 
 /// The records of the block BYTES grouped by kind, each kind's bodies in file order. The block's layout is the register table's (header of 16 bytes, then for each record the service hash, the local kind and the length as two 16-bit halves, and the body).
-#[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
+#[cfg(not(target_arch = "wasm32"))]
 fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<((u32, u32), Vec<&[u8]>)>> {
     let word = |at: usize| -> Result<u32> {
         bytes
@@ -45,7 +45,7 @@ fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<((u32, u32), Vec<&[u8]>)>> {
 }
 
 /// The problems the owning services find in the block BYTES, one sentence each (empty when the block is good). Needs the feature `record-rules` (not for wasm32).
-#[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
+#[cfg(not(target_arch = "wasm32"))]
 pub fn block_problems(bytes: &[u8]) -> Result<Vec<String>> {
     let mut out = vec![];
     for ((service, kind), bodies) in bodies_by_kind(bytes)? {
@@ -60,7 +60,7 @@ pub fn block_problems(bytes: &[u8]) -> Result<Vec<String>> {
     Ok(out)
 }
 
-#[cfg(not(all(feature = "record-rules", not(target_arch = "wasm32"))))]
+#[cfg(target_arch = "wasm32")]
 pub fn block_problems(_bytes: &[u8]) -> Result<Vec<String>> {
     Err(Error(
         "records --check is not available: patchkit is not built with record rules (feature record-rules; not for wasm32)".into(),
@@ -68,12 +68,12 @@ pub fn block_problems(_bytes: &[u8]) -> Result<Vec<String>> {
 }
 
 /// `problems` of `records --json`: the list, or `null` where the check is not available (no record rules built in), so that the decoded rows stay available there.
-#[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
+#[cfg(not(target_arch = "wasm32"))]
 fn problems_json(bytes: &[u8]) -> Result<Value> {
     Ok(json!(block_problems(bytes)?))
 }
 
-#[cfg(not(all(feature = "record-rules", not(target_arch = "wasm32"))))]
+#[cfg(target_arch = "wasm32")]
 fn problems_json(_bytes: &[u8]) -> Result<Value> {
     Ok(Value::Null)
 }

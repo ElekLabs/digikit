@@ -328,8 +328,8 @@ fn table_with_needs(
             .any(|i| crate::fwnames::parse_import(i).is_some())
     {
         needs.push(dkheader::Need {
-            service: dkheader::name_hash(crate::portfile::PORT_SERVICE),
-            min_version: crate::portfile::PORT_VERSION,
+            service: dkheader::name_hash(crate::fwnames::PORT_SERVICE),
+            min_version: crate::fwnames::PORT_VERSION,
             hard: true,
         });
         needs.sort_by_key(|n| n.service);

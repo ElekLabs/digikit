@@ -15,6 +15,7 @@ use crate::module::Library;
 use crate::shortcut_decl::{ShortcutDecls, target_devices};
 use crate::stock_keys::StockKeys;
 use crate::typed::{DevResolved, Knob, Models, RMachine, resolve};
+pub use crate::shortcut_decl::const_suffix;
 
 /// One generated file: path relative to the module directory, and its text.
 pub type GenFile = (String, String);
@@ -100,11 +101,6 @@ fn gallery(lib: &Library, module: &str, rs: &[DevResolved]) -> Result<String> {
     Ok(serde_json::to_string_pretty(
         &json!({"module": module, "machines": machines, "params": params}),
     )? + "\n")
-}
-
-/// `<ID>` of a constant name: the id upper-cased, `-` as `_`.
-pub(crate) fn const_suffix(id: &str) -> String {
-    id.to_ascii_uppercase().replace('-', "_")
 }
 
 /// `build/gen/module_ids.h` of one module, or None when its `module.toml` has no `[[machine]]`, `[[fx]]`, `[[record]]` and `[[shortcut]]`. The machine and effect values are the

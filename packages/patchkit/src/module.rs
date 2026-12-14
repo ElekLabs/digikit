@@ -4,6 +4,7 @@ use crate::dko::Dko;
 use crate::error::*;
 use serde::Deserialize;
 use std::collections::BTreeMap;
+pub use crate::build::REPO_MODULE_ROOTS;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Manifest {
@@ -1537,10 +1538,6 @@ pub struct Build<'a> {
 /// The roots of the image modules and service files, whose objects are committed.
 pub const CORE_MODULE_ROOTS: &[&str] = &["runtime", "services"];
 
-/// The module library's committed roots, in the same order as tools/patchkit/modroots.py.
-pub const REPO_MODULE_ROOTS: &[&str] =
-    &["modules", "runtime", "services", "tests/fixtures/modules"];
-
 /// Where a module library comes from, besides the repository's module roots and PATCHKIT_MODULES.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Default, Clone)]
@@ -2428,3 +2425,37 @@ mod manifest_tests {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod runtime_version_tests {}
+/// The `needed_when` rule of the modules of `lib` for one device and one resolved module set (`ids`): on a device where a module's switch is true, a set that holds
+/// the module's `with` module must hold the module; a set that holds the module where the switch is not true is refused. A module that is not in `lib` is not checked.
+pub fn check_needed_when(
+    lib: &Library,
+    dev: &str,
+    switches: &BTreeMap<String, bool>,
+    ids: &[String],
+    what: &str,
+) -> Result<()> {
+    for m in &lib.modules {
+        let id = m.id();
+        for nw in &m.manifest.module.needed_when {
+            let on = switches.get(&nw.switch).copied().unwrap_or(false);
+            let has = ids.iter().any(|i| i == id);
+            let with = ids.iter().any(|i| i == &nw.with);
+            if on && with && !has {
+                return Err(err!(
+                    "{dev}: {what} includes {} but not {id}: the device file turns [{}] on, so every set with {} needs {id}",
+                    nw.with,
+                    nw.switch,
+                    nw.with
+                ));
+            }
+            if !on && has {
+                return Err(err!(
+                    "{dev}: {what} includes {id}, but the device file does not turn [{}] on",
+                    nw.switch
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+

@@ -231,8 +231,8 @@ fn prepare_with_package(
     p.sha_stock = stock_sha;
     p.image_id = applied.image_id;
     p.ship_map = Some(ShipMap {
-        json: crate::addrmap::ship_map(&applied.plan).to_json(),
-        symbols: crate::addrmap::load_symbols(&applied.plan),
+        json: crate::ship_map::ship_map(&applied.plan).to_json(),
+        symbols: crate::ship_map::load_symbols(&applied.plan),
     });
     // the id the image carries is the id the patch made (`image id` check: it also matches the sections)
     let carried = read_id(&p.image)?;

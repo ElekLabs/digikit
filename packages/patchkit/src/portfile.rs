@@ -36,11 +36,7 @@ use dkheader::{
 };
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
-
-/// The service a port file provides.
-pub const PORT_SERVICE: &str = "port";
-/// The version of the service `port` (major << 16 | minor << 8 | patch).
-pub const PORT_VERSION: u32 = 0x000100;
+pub use crate::fwnames::{PORT_SERVICE, PORT_VERSION};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SiteKind {

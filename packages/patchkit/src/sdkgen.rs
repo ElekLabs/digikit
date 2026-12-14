@@ -2231,7 +2231,7 @@ pub fn reserved_service(name: &str) -> bool {
     use dkheader::name_hash;
     let sdk = sdk_embedded();
     let hash = name_hash(name);
-    ["runtime", crate::portfile::PORT_SERVICE]
+    ["runtime", crate::fwnames::PORT_SERVICE]
         .into_iter()
         .chain(sdk.handle.services.iter().map(String::as_str))
         .chain(sdk.service.iter().map(|d| d.name.as_str()))
@@ -3129,12 +3129,6 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
         root,
     )?);
     files.extend(crate::service_registry::generate(root, &services)?);
-    // the device files are read from disk: not in the browser build
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let facts = crate::devgen::Facts::from_dir(&root.join("devices"))?;
-        files.push((C_KEYS_OUT.to_string(), crate::devgen::keys_h(&facts)?));
-    }
     Ok(files)
 }
 

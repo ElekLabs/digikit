@@ -1445,7 +1445,7 @@ pub fn apply_with(
         selected.push(EXPANSION.to_string());
     }
     if let Some(info) = crate::devdata::by_short(&dev) {
-        crate::devgen::check_needed_when(
+        crate::module::check_needed_when(
             lib,
             &dev,
             &info.switches,

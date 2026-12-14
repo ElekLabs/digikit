@@ -64,7 +64,7 @@ pub mod preflight;
 pub mod prim;
 pub mod protect;
 pub mod record;
-#[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
+#[cfg(not(target_arch = "wasm32"))]
 pub mod record_rules;
 pub mod records_cli;
 pub mod register;
@@ -73,6 +73,7 @@ pub mod relocator;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod row_layout;
 pub mod sdkgen;
+pub mod ship_map;
 pub mod service_catalogue;
 pub mod service_decl;
 pub mod service_pools;

@@ -33,7 +33,7 @@ export const NOT_COMPILED = NOT_BUILD_INPUTS;
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
 const CLI = {
   patchkit: {
-    build: 'cargo build -p patchkit --features record-rules --release --offline --target-dir dist/cargo',
+    build: 'cargo build -p patchkit --release --offline --target-dir dist/cargo',
     bin: 'patchkit',
     dir: 'patchkit',
     key: 'node tools/nx/patchkit-key.mjs', // dist/bytes/patchkit-test-<device>.key, the key of live device tests
@@ -488,7 +488,6 @@ const COMPILE_SOURCE = {
 // (checked with both absent); `DIGI_REQUIRE_TOOLCHAINS=1` makes a missing toolchain a failure, so no skip is ever cached.
 export const LIB_TESTS = {
   patchkit: {
-    features: 'record-rules',
     env: { DIGI_REQUIRE_TOOLCHAINS: '1' },
     inputs: [
       ...COMPILE_SOURCE.patchkit,
@@ -618,7 +617,7 @@ export const createNodesV2 = [
           : name in LIB_TESTS
             ? cachedTests(
                 name,
-                `rustup run ${rust} cargo nextest run -p ${name} --lib --features ${LIB_TESTS[name].features} --release --locked --offline --target-dir dist/cargo-tests`,
+                `rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests`,
                 LIB_TESTS[name].inputs,
                 LIB_TESTS[name].env,
               )
@@ -651,7 +650,7 @@ export const createNodesV2 = [
           '{workspaceRoot}/devices/**/*',
         ],
         options: {
-          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --bins --test '*' --features ${LIB_TESTS[name].features} --release --locked --offline`,
+          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --bins --test '*'${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline`,
           cwd: '.',
           env: LIB_TESTS[name].env,
         },

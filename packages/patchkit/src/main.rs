@@ -301,7 +301,6 @@ fn run(a: Args) -> Result<()> {
             let count = Library::catalog_check(&a.root)?;
             let generated = patchkit::catalog_check::core_generation(&a.root)?;
             patchkit::catalog_check::abi_boundaries(&a.root)?;
-            #[cfg(feature = "record-rules")]
             patchkit::catalog_check::record_owners()?;
             println!(
                 "catalog ok: {count} module manifests, {generated} generated files of the core modules, abi boundary files, record owners"
@@ -504,7 +503,7 @@ fn run(a: Args) -> Result<()> {
                 if let Some(p) = addrmap {
                     write(
                         &p,
-                        patchkit::addrmap::ship_map(&out.plan).to_json().as_bytes(),
+                        patchkit::ship_map::ship_map(&out.plan).to_json().as_bytes(),
                     )?;
                 }
                 let o = out.plan.output.as_ref().unwrap();
@@ -599,7 +598,7 @@ fn run(a: Args) -> Result<()> {
                 }
             }
             if scope.as_deref() != Some("modules") {
-                let mut files = patchkit::sdkgen::generate(&a.root)?;
+                let mut files = patchkit::devgen::sdk_files(&a.root)?;
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
                 let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
                 for (rel, text) in files {
