@@ -465,12 +465,12 @@ describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', ()
       ownershipSelection(support, { changed: [product], closureOf: () => [product] }).hubs.map((h) => h.file),
     ).toEqual([product]);
     // test code imported everywhere is no hub and selects no importer
-    const rig = 'packages/test-support/src/rig/runtime-rig.ts';
+    const rig = 'packages/test-support/src/device/runtime-rig.ts';
     const code = ownershipSelection(support, { changed: [rig], closureOf: () => [rig] });
     expect(code.hubs).toEqual([]);
     expect(code.tests).toEqual([]);
     // a change confined to a harness group takes precedence over the hub rule
-    const session = 'packages/test-support/src/session.ts';
+    const session = 'packages/test-support/src/device/session.ts';
     expect(ownershipSelection(support, { changed: [session], closureOf: () => [session] }).hubs).toEqual([]);
   });
 });
@@ -681,7 +681,7 @@ describe('basic device check for an edit of device patch sets', () => {
 });
 
 describe('device check for a change confined to harness groups (config/gate.json)', () => {
-  const session = 'packages/test-support/src/session.ts';
+  const session = 'packages/test-support/src/device/session.ts';
   const waits = 'packages/test-support/src/rig/waits.ts';
   const pages = 'tests/regression/runtime/fx-pages-ui.ts';
   const full = 'a:test-device--x--d1';
@@ -788,28 +788,31 @@ describe('harness groups', () => {
   const sel = (changed) =>
     ownershipSelection(projects, {
       changed,
-      closureOf: () => ['packages/test-support/src/session.ts', 'packages/test-support/src/card/system-package.ts'],
+      closureOf: () => [
+        'packages/test-support/src/device/session.ts',
+        'packages/test-support/src/card/system-package.ts',
+      ],
     });
   it('names the changed files of the groups: the session, not the card builder', () => {
     const got = sel([
-      'packages/test-support/src/session.ts',
+      'packages/test-support/src/device/session.ts',
       'packages/test-support/src/card/system-package.ts',
       'packages/other/src/b.ts',
       'tests/regression/runtime/fx-track-ui.ts',
     ]);
     expect(got.harnessFiles).toEqual([
-      'packages/test-support/src/session.ts',
+      'packages/test-support/src/device/session.ts',
       'tests/regression/runtime/fx-track-ui.ts',
     ]);
     expect(harnessGroupOf('tests/regression/runtime/fx-track-ui.ts')).toBe('fx-track-ui');
     expect(harnessGroupOf('packages/test-support/src/card/system-package.ts')).toBeUndefined();
   });
   it('selects no importer for a group file of a group-only change and keeps the importers of any other file', () => {
-    expect(sel(['packages/test-support/src/session.ts']).tests).toEqual([]);
-    expect(sel(['packages/test-support/src/session.ts', 'docs/x.md']).tests).toEqual([]);
+    expect(sel(['packages/test-support/src/device/session.ts']).tests).toEqual([]);
+    expect(sel(['packages/test-support/src/device/session.ts', 'docs/x.md']).tests).toEqual([]);
     // with another changed file today's rules apply to the group file too
     expect(
-      sel(['packages/test-support/src/session.ts', 'packages/other/src/b.ts']).tests.map((t) => t.project),
+      sel(['packages/test-support/src/device/session.ts', 'packages/other/src/b.ts']).tests.map((t) => t.project),
     ).toEqual(['suite']);
     expect(sel(['packages/test-support/src/card/system-package.ts']).tests.map((t) => t.project)).toEqual(['suite']);
   });

@@ -242,9 +242,9 @@ def run(
 def spawn_emulator(device: str) -> Any:
     """A private paused daemon on the stock firmware of DEVICE (dt2 1.17, dn2 1.12) with the digikit runtime patched in (`firmware.load {runtime}`), as the
     regression tests start it. The binary is DIGI_EMUD_<DEV> or DIGI_EMUD, else the build of tools.patchkit.pk_harness. Close it with `emu.__exit__`."""
+    from tools.control import emu_session as H
     from tools.control.digi_client import Emu
     from tools.emulator import card_check
-    from tools.patchkit import pk_harness as H
 
     cell = H.Cell(device, {"dt2": "1.17", "dn2": "1.12"}[device])
     syx, ready = H.firmware_inputs(cell)

@@ -7,7 +7,7 @@ import { openDigikitMenu, openRuntimeAbout } from '@digi/regression/runtime/flow
 import { meaningfulAboutRows } from '@digi/regression/runtime/runtime-menu.ts';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';

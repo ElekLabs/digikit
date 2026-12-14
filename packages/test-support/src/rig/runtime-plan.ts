@@ -5,11 +5,10 @@ import {
   type PreparedRuntimeImage,
   repoRoot,
   resolveInputs,
-  type Session,
-  type SessionOptions,
   validatePreparedRuntimeImage,
   word,
 } from '../index.ts';
+import type { Session, SessionOptions } from '../device/session.ts';
 import { HOST_DIR_SYMBOL, readHostAddress, type HostName } from '@digi/dk-session';
 import { rigPlan } from '../emulator/devices.ts';
 import { patchSetOf } from './declared-patch-sets.ts';

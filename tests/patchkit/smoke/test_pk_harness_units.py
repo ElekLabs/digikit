@@ -10,7 +10,9 @@ import pytest
 from support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
+from tools.control import emu_session  # noqa: E402
 from tools.firmware import config  # noqa: E402
+from tools.patchkit import pk_device  # noqa: E402
 from tools.patchkit import pk_harness as h  # noqa: E402
 
 
@@ -44,7 +46,8 @@ def test_the_default_matrix_and_tour_parse():
             assert len(actions) == 1, step
             for key in [step["tap"]] if "tap" in step else []:
                 for name in key if isinstance(key, list) else [key]:
-                    h.button(name)
+                    for device in pk_device.runtime_devices():
+                        pk_device.panel_key(device, name)
 
 
 def test_module_tests_are_found_by_device():
@@ -55,13 +58,13 @@ def test_module_tests_are_found_by_device():
 
 
 def test_goldens_round_trip_and_only_hashes_are_committed(tmp_path):
-    g = h.Goldens(tmp_path / "g.json")
+    g = emu_session.Goldens(tmp_path / "g.json")
     assert g.get("a") is None
     g.set("a", "ab" * 32)
     g.save()
-    again = h.Goldens(tmp_path / "g.json")
+    again = emu_session.Goldens(tmp_path / "g.json")
     assert again.get("a") == "ab" * 32
-    committed = json.loads(h.GOLDENS.read_text())
+    committed = json.loads(emu_session.GOLDENS.read_text())
     assert committed, "goldens are committed"
     assert all(len(v) == 64 and int(v, 16) >= 0 for v in committed.values())
     assert all(k.count("/") >= 3 for k in committed)
@@ -69,36 +72,36 @@ def test_goldens_round_trip_and_only_hashes_are_committed(tmp_path):
 
 @pytest.mark.integration
 def test_stale_or_foreign_ready_inputs_are_refused(tmp_path, monkeypatch):
-    cell = h.Cell("dn2", "1.12")
-    syx = config.stock(h.FIRMWARE[("dn2", "1.12")]["syx"])
+    cell = emu_session.Cell("dn2", "1.12")
+    syx = config.stock(emu_session.FIRMWARE[("dn2", "1.12")]["syx"])
     if not syx.is_file():
         pytest.skip("no firmware")
     digest = hashlib.sha256(syx.read_bytes()).hexdigest()
     ready = tmp_path / "ready"
     ready.mkdir()
     monkeypatch.setenv("DIGI_PK_READY_DN2_112", str(ready))
-    with pytest.raises(h.HarnessError, match="SOURCE.json"):
-        h.firmware_inputs(cell)
+    with pytest.raises(emu_session.HarnessError, match="SOURCE.json"):
+        emu_session.firmware_inputs(cell)
     (ready / "SOURCE.json").write_text(json.dumps({"syx_sha256": digest}))
-    with pytest.raises(h.HarnessError, match="INTC-force"):
-        h.firmware_inputs(cell)
+    with pytest.raises(emu_session.HarnessError, match="INTC-force"):
+        emu_session.firmware_inputs(cell)
     (ready / "SOURCE.json").write_text(
         json.dumps({"syx_sha256": "00", "intc_force": False})
     )
-    with pytest.raises(h.HarnessError, match="another .syx"):
-        h.firmware_inputs(cell)
+    with pytest.raises(emu_session.HarnessError, match="another .syx"):
+        emu_session.firmware_inputs(cell)
     (ready / "SOURCE.json").write_text(
         json.dumps({"syx_sha256": digest, "intc_force": False})
     )
-    with pytest.raises(h.HarnessError, match="is missing"):
-        h.firmware_inputs(cell)
+    with pytest.raises(emu_session.HarnessError, match="is missing"):
+        emu_session.firmware_inputs(cell)
 
 
 def test_goldens_save_merges_with_other_processes(tmp_path, monkeypatch):
     """Two processes recording different cells must not overwrite each other (`--update` with `--jobs`)."""
     monkeypatch.setattr(h, "OUT", tmp_path)
     path = tmp_path / "goldens.json"
-    a, b = h.Goldens(path), h.Goldens(path)
+    a, b = emu_session.Goldens(path), emu_session.Goldens(path)
     a.set("dt2-1.17/stock/boot/ready", "aa")
     b.set("dn2-1.12/stock/boot/ready", "bb")
     a.save()
@@ -114,20 +117,20 @@ def test_shared_boot_cache_links(tmp_path):
     cache = tmp_path / "cache"
     run1, run2 = tmp_path / "run1", tmp_path / "run2"
     for run in (run1, run2):
-        h.link_shared(run, cache)
+        emu_session.link_shared(run, cache)
     assert (run1 / "patched").resolve() == (run2 / "patched").resolve()
     assert (run1 / "cards").resolve() == (run2 / "cards").resolve()
     (
         run1 / "cards" / "abc123"
     ).mkdir()  # the daemon builds the card through its run dir
     (run1 / "cards" / "abc123" / "dt2.img").write_bytes(b"card")
-    c1 = h.canonical_card(cache, str(run1 / "cards" / "abc123" / "dt2.img"))
-    c2 = h.canonical_card(cache, str(run2 / "cards" / "abc123" / "dt2.img"))
+    c1 = emu_session.canonical_card(cache, str(run1 / "cards" / "abc123" / "dt2.img"))
+    c2 = emu_session.canonical_card(cache, str(run2 / "cards" / "abc123" / "dt2.img"))
     assert c1 == c2 and Path(c1).read_bytes() == b"card"
     # a private cache dir from an earlier run is kept aside
     run3 = tmp_path / "run3"
     (run3 / "patched").mkdir(parents=True)
-    h.link_shared(run3, cache)
+    emu_session.link_shared(run3, cache)
     assert (run3 / "patched").is_symlink() and list(run3.glob("patched.private-*"))
 
 
@@ -188,22 +191,24 @@ def _frame(*pixels: tuple[int, int]) -> bytes:
 def test_frame_diff_counts_pixels_and_gives_the_box():
     base = _frame((3, 4), (50, 20), (127, 63))
     moved = _frame((3, 4), (50, 20), (126, 62), (10, 9))
-    n, box, changed = h.frame_diff(moved, base)
+    n, box, changed = emu_session.frame_diff(moved, base)
     # (127, 63) went off, (126, 62) and (10, 9) came on
     assert n == 3 and box == (10, 9, 127, 63)
     assert changed == _frame((127, 63), (126, 62), (10, 9))
-    assert h.frame_diff(base, base) == (0, None, bytes(1024))
+    assert emu_session.frame_diff(base, base) == (0, None, bytes(1024))
 
 
 def test_a_mismatch_is_explained_against_the_remembered_frame(tmp_path, monkeypatch):
     from tools.control.digi_client import oled_png
 
-    monkeypatch.setattr(h, "SMOKE_FRAMES", tmp_path / "cache")
+    monkeypatch.setattr(emu_session, "SMOKE_FRAMES", tmp_path / "cache")
     want, got = _frame((3, 4), (50, 20)), _frame((3, 4), (50, 21), (51, 22))
     wd, gd = (hashlib.sha256(x).hexdigest() for x in (want, got))
     out = tmp_path / "run"
     # no frame of the golden yet: got.png, and a text that says what to do
-    text, rec = h.explain_mismatch("dt2-1.17/m", "seg/x", "about", got, gd, wd, out)
+    text, rec = emu_session.explain_mismatch(
+        "dt2-1.17/m", "seg/x", "about", got, gd, wd, out
+    )
     assert (
         "no local frame for the golden" in text
         and f"got {gd[:8]} want {wd[:8]}" in text
@@ -213,15 +218,17 @@ def test_a_mismatch_is_explained_against_the_remembered_frame(tmp_path, monkeypa
     )
     assert not (out / "want.png").exists()
     # after a pass or an update it is in the cache; an older frame of the checkpoint is dropped
-    h.remember_frame(
+    emu_session.remember_frame(
         "dt2-1.17/m", "seg/x", "about", hashlib.sha256(b"old").hexdigest(), b"old"
     )
-    h.remember_frame("dt2-1.17/m", "seg/x", "about", wd, want)
+    emu_session.remember_frame("dt2-1.17/m", "seg/x", "about", wd, want)
     assert (
         len(list((tmp_path / "cache" / "dt2-1.17/m" / "seg_x").glob("about.*.oled")))
         == 1
     )
-    text, rec = h.explain_mismatch("dt2-1.17/m", "seg/x", "about", got, gd, wd, out)
+    text, rec = emu_session.explain_mismatch(
+        "dt2-1.17/m", "seg/x", "about", got, gd, wd, out
+    )
     assert (
         text.startswith("3 px differ in x 50..51, y 20..22 (OLED pixels")
         and str(out) in text
@@ -244,27 +251,29 @@ def test_plan_symbol_finds_a_mangled_static_in_its_module():
             "core/b@0.1.0:.sec..bss._RNvCs2_4dkrt5STORE": 0x400,
         }
     }
-    assert h.plan_symbol(plan, "DK_ABOUT") == 0x100
-    assert h.plan_symbol(plan, "STORE", "core/a") == 0x200
-    with pytest.raises(h.HarnessError):
-        h.plan_symbol(plan, "STORE")  # two modules
-    with pytest.raises(h.HarnessError):
-        h.plan_symbol(plan, "NOPE")
+    assert emu_session.plan_symbol(plan, "DK_ABOUT") == 0x100
+    assert emu_session.plan_symbol(plan, "STORE", "core/a") == 0x200
+    with pytest.raises(emu_session.HarnessError):
+        emu_session.plan_symbol(plan, "STORE")  # two modules
+    with pytest.raises(emu_session.HarnessError):
+        emu_session.plan_symbol(plan, "NOPE")
 
 
 def test_text_rows_and_the_runtime_version():
     from tools.device.dklog_kinds import RUNTIME_PACKED as v
 
     mem = {}
-    for i, t in enumerate([b"DIGIKIT 0.1.0", b"RUNTIME " + h.runtime_text().encode()]):
+    for i, t in enumerate(
+        [b"DIGIKIT 0.1.0", b"RUNTIME " + emu_session.runtime_text().encode()]
+    ):
         for k, c in enumerate(t.ljust(24, b"\0")):
             mem[0x1000 + 24 * i + k] = c
     word = lambda a: int.from_bytes(bytes(mem.get(a + j, 0) for j in range(4)), "big")  # noqa: E731
-    rows = h.text_rows(word, 0x1000, 2, 24)
-    assert rows == ["DIGIKIT 0.1.0", f"RUNTIME {h.runtime_text()}"]
-    assert h.runtime_text() == f"{v >> 16}.{v >> 8 & 255}.{v & 255}"
-    assert h.missing_rows(rows, ["DIGIKIT 0.1.0", "RUNTIME {runtime}"]) == []
-    assert h.missing_rows(rows, ["FREE 1 KB"]) == ["FREE 1 KB"]
+    rows = emu_session.text_rows(word, 0x1000, 2, 24)
+    assert rows == ["DIGIKIT 0.1.0", f"RUNTIME {emu_session.runtime_text()}"]
+    assert emu_session.runtime_text() == f"{v >> 16}.{v >> 8 & 255}.{v & 255}"
+    assert emu_session.missing_rows(rows, ["DIGIKIT 0.1.0", "RUNTIME {runtime}"]) == []
+    assert emu_session.missing_rows(rows, ["FREE 1 KB"]) == ["FREE 1 KB"]
 
 
 def test_part_jobs_bounds_the_parallel_parts(monkeypatch):

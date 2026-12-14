@@ -28,7 +28,8 @@ import {
 } from '../../packages/test-support/src/firmware-inputs.ts';
 import { DkSession, EmuUsbTransport, steppedClock } from '../../packages/dk-session/src/index.ts';
 import { cloneFile } from '../../packages/test-support/src/clone.ts';
-import { cancelJob, MS, Session, stepWithProgress } from '../../packages/test-support/src/session.ts';
+import { cancelJob, MS } from '../../packages/test-support/src/session-policy.ts';
+import { Session, stepWithProgress } from '../../packages/test-support/src/device/session.ts';
 
 const FIRMWARE: Record<Device, string> = { dt2: '1.17', dn2: '1.12' };
 

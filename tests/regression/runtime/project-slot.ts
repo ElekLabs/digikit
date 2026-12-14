@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { type Device, type Session, word } from '@digi/test-support';
+import { type Device, word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { readSectors } from './card-record.ts';
 import { TRACK_OBJ_WORD } from './device-data.ts';
 import { overlayRecords } from './write-safety.ts';

@@ -1,4 +1,4 @@
-import type { SessionOptions } from '@digi/test-support';
+import type { SessionOptions } from '@digi/test-support/device';
 import { patchkit } from './patchkit.ts';
 import { prepareOfflineWith, type PreparedRuntimePlan } from './runtime-plan.ts';
 

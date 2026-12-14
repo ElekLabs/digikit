@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
 import { HOST_DIR_BYTES, HOST_DIR_SYMBOL, HOST_ID, hostAddress } from '@digi/dk-session';
-import { repoRoot, word, type Device, type Session } from '@digi/test-support';
+import { repoRoot, word, type Device } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 
 /** Where a recorder writes: `DIGI_COVERAGE_OUT` from the repository root (the Nx task's declared output), else `out/coverage`. */
 const outDir = () => path.resolve(repoRoot(), process.env.DIGI_COVERAGE_OUT ?? 'out/coverage');

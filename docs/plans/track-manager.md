@@ -162,7 +162,7 @@ A track with no name shows `TRACK 10`.
 | Contract | `shortcuts` runs the service contract suite | `core/services/shortcuts/tests/contract.rs` |
 | Assembly | the service file's hook and kind, the fixture's needs, a card without the service refuses it | `core/runtime:test-assembly` |
 | Device | [TRK]+[YES] calls `on` and `off`, SETTINGS does not get YES (view stack), YES alone passes, [TRK]+[TRIG 3] selects | `core/services/shortcuts/tests/device/shortcuts.device.test.ts` (fixture `test/shortcut-demo`) |
-| Device | SETTINGS row opens a module view; text input; closed on unload | `tests/fixtures/modules/ui-views/tests/live/ui-views.device.test.ts` |
+| Device | SETTINGS row opens a module view; text input; closed on unload | `runtime/platform/ui/tests/ui-views/ui-views.device.test.ts` |
 | Device | name a track, restart, the name is on the card, [TRK]+[YES] shows the overlay | `modules/tools/track-manager/tests/track-manager.device.test.ts` |
 
 Device tests run on DT2 and DN2, with no DSP.

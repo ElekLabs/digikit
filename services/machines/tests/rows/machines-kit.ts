@@ -1,4 +1,5 @@
-import { type Device, encoder as encoderCode, pollUntil, type Session, word } from '@digi/test-support';
+import { type Device, encoder as encoderCode, pollUntil, word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';

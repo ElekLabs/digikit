@@ -5,6 +5,7 @@ packages:
   - tests/fixtures/modules/*/workbench
   - modules/*/*/*/workbench
 allowBuilds:
+  '@ast-grep/cli': true
   esbuild: true
   nx: false
 minimumReleaseAgeExclude:
