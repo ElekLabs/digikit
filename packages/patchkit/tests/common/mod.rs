@@ -1,6 +1,10 @@
 //! A flat RAM for the tests that run committed objects on the ColdFire core (`coldfire::Cpu`).
 use coldfire::{Bus, BusError};
 
+#[allow(dead_code)]
+pub mod library;
+
+#[allow(dead_code)]
 pub struct Ram(pub Vec<u8>);
 
 impl Bus for Ram {
