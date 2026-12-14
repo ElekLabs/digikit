@@ -482,7 +482,10 @@ fn build_staticlib(
         .env_clear()
         .envs(cg_env)
         // Cargo otherwise finds the gate's real stable rustc on PATH, bypassing rustup's pin.
-        .env("RUSTC", rustc);
+        .env("RUSTC", rustc)
+        // The same `-C metadata`, so the same object bytes, on every host (rustc_wrapper.rs).
+        .env("RUSTC_WRAPPER", super::rustc_wrapper::wrapper_exe()?)
+        .env(super::rustc_wrapper::ENV_FLAG, "1");
     if let Some(staged_roots) = lines {
         // where each staged crate came from: the file names of the line table are those of the copies
         staged_roots.push((crate_dir.clone(), manifest.parent().unwrap().to_path_buf()));
