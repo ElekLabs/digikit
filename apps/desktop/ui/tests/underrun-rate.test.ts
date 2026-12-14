@@ -1,6 +1,6 @@
-// The underrun rate of the status bar (apps/desktop/ui/src/underrun-rate.ts).
+// The underrun rate of the status bar (apps/desktop/ui/src/profile/underrun-rate.ts).
 import { expect, test } from 'vitest';
-import { UNDERRUN_WINDOW_S, formatUnderrunRate, underrunRate, type UnderrunReading } from '../src/underrun-rate.ts';
+import { UNDERRUN_WINDOW_S, formatUnderrunRate, underrunRate, type UnderrunReading } from '../src/profile/underrun-rate.ts';
 
 /** The shell's use: one reading per poll. */
 function feed(readings: UnderrunReading[]) {

@@ -21,7 +21,7 @@ while the emulator runs, a card-folder strip on the Files page (emulator target)
 - **Where:** all of it runs in the emulator (`packages/emulator/plusdrive/src/mirror.rs`, `packages/emulator/control/src/cardmirror.rs` and the controller).
   The app starts no process. The store's place on the card comes from the device profile (`[card.store]`).
 - **Front door:** `card.folder` (`{folder, continuous, files, last_sync, behind, error}`) and `card.sync` over `emu_call` or the control socket (docs/CONTROL.md).
-- **Card-folder strip** (`apps/desktop/ui/src/CardPanel.tsx`): shown on the Files page when the target is the emulator: the device and the folder, "Choose folder...", "Use default", "Show in Finder" (a native command that
+- **Card-folder strip** (`apps/desktop/ui/src/card/CardPanel.tsx`): shown on the Files page when the target is the emulator: the device and the folder, "Choose folder...", "Use default", "Show in Finder" (a native command that
   opens only the controller's folder, through the official `tauri-plugin-opener`), the time of the last sync, "Sync now", "Reset card changes", "Reload now". It reads
   after every Transfer job and on a 2 s poll while visible. The file list is the Files page tree, read over SysEx.
 

@@ -1,7 +1,7 @@
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import { expect, test } from 'vitest';
-import { startupPlan } from '../src/startup-plan';
+import { startupPlan } from '../src/startup/startup-plan';
 
 const workspace = (target: 'emulator' | 'hardware'): SavedWorkspace => ({
   root: '/s',

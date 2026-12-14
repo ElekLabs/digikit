@@ -1,9 +1,9 @@
-// The Save button of the Log drawer (apps/desktop/ui/src/log-save.ts) over a FakeHost.
+// The Save button of the Log drawer (apps/desktop/ui/src/log/log-save.ts) over a FakeHost.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
-import { saveLog } from '../src/log-save.ts';
-import { saveName, saveText, type LogEntry } from '../src/log-core.ts';
+import { saveLog } from '../src/log/log-save.ts';
+import { saveName, saveText, type LogEntry } from '../src/log/log-core.ts';
 
 const entries: LogEntry[] = [{ id: 1, at: 1000, source: 'transfer', level: 'info', text: 'module sine packed' }];
 

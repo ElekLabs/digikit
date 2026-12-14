@@ -1,7 +1,7 @@
 import type { DkInfoFull } from '@digi/dk-session';
 import { expect, it } from 'vitest';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { latestDeviceHealth, readDeviceHealth, percent } from '../src/device-health';
+import { latestDeviceHealth, readDeviceHealth, percent } from '../src/target/device-health';
 
 it('finds the newest retained health sample even when the last page contains only other events', async () => {
   const events = Array.from({ length: 7 }, (_, i) => ({

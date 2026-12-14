@@ -1,8 +1,8 @@
-// The native log in the Log panel: the host's records, by their target, become Log entries (apps/desktop/ui/src/app-log.ts).
+// The native log in the Log panel: the host's records, by their target, become Log entries (apps/desktop/ui/src/log/app-log.ts).
 import { expect, test } from 'vitest';
 import type { AppLogRecord } from '@digi/workbench-core/host/host.ts';
-import { listenAppLog } from '../src/app-log';
-import type { LogSource } from '../src/log-core';
+import { listenAppLog } from '../src/log/app-log';
+import type { LogSource } from '../src/log/log-core';
 
 test('a record becomes an entry of the source its target names, an unknown target the app', async () => {
   let send!: (record: AppLogRecord) => void;

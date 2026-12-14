@@ -1,6 +1,6 @@
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import { expect, test, vi } from 'vitest';
-import { targetMenuItems, type TargetMenuState } from '../src/target-menu-items';
+import { targetMenuItems, type TargetMenuState } from '../src/target/target-menu-items';
 
 const state: TargetMenuState = {
   current: { kind: 'midi', port: 'A' },

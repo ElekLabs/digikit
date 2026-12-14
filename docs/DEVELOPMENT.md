@@ -266,7 +266,7 @@ Wasm files come from a `WasmSource` (`packages/workbench-core/src/wasm-source.ts
 
 `EmulatorRuntime` (`packages/workbench-core/src/runtime/runtime.ts`) has two implementations that share no code:
 
-- `createNativeRuntime(host, onUpdate)` (`apps/desktop/ui/src/native-runtime.ts`): the controller's session and pump through `Host.emu` and `Host.rpc`; it resolves with `undefined` when `host.emu.inApp()` is false (a plain browser). The Workbench shell composes the desktop emulator through `emulator/emulator.ts`. Its session (`emulator/session.ts`) owns native startup, polling and disposal. The firmware owner (`emulator/firmware.ts`) handles boot, reload and file watching. Test those boundaries with `createFakeHost` in the desktop host suite.
+- `createNativeRuntime(host, onUpdate)` (`apps/desktop/ui/src/native/native-runtime.ts`): the controller's session and pump through `Host.emu` and `Host.rpc`; it resolves with `undefined` when `host.emu.inApp()` is false (a plain browser). The Workbench shell composes the desktop emulator through `emulator/emulator.ts`. Its session (`emulator/session.ts`) owns native startup, polling and disposal. The firmware owner (`emulator/firmware.ts`) handles boot, reload and file watching. Test those boundaries with `createFakeHost` in the desktop host suite.
 - `browserRuntime(onUpdate, { workers, wasm })`: the worker or the two-worker split session; `browserRuntimeDeps()` (`runtime/browser-deps.ts`) makes the browser's `deps`. Test it with fake workers (`apps/web/tests/browser-runtime.test.ts`).
 
 ### Logging (desktop)

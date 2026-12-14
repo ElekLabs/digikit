@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Explained } from '../src/session/planner';
-import { modulesMenuItems, moduleKind, reloadMenuItems, reloadSummary } from '../src/run-menu-items';
+import { modulesMenuItems, moduleKind, reloadMenuItems, reloadSummary } from '../src/commands/run-menu-items';
 
 test('Reload says what it does: a checkpoint, no checkpoint yet, or restore switched off', () => {
   const on = reloadSummary({ restoreOn: true, hasCheckpoint: true, platform: 'macos' });

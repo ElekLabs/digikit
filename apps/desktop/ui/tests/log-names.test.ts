@@ -1,4 +1,4 @@
-// Names in the Log pane (the app's log follower and name backends, apps/desktop/ui/src/log-follow.ts and log-names-backend.ts, with the shared
+// Names in the Log pane (the app's log follower and name backends, apps/desktop/ui/src/log/log-follow.ts and log-names-backend.ts, with the shared
 // log-names resolver from @digi/dk-session/log-names): a golden
 // fault record with a small ship map, a module map and a load table read from a fake guest memory, through the real dkprof.wasm
 // (`dkprof:wasm`, a dependency of this project's test-host). Unresolved addresses stay hex. The emulator and the device origin go through the same
@@ -10,11 +10,11 @@ import { beforeAll, test } from 'vitest';
 import { CAP, LOG_KIND } from '@digi/dk-session/gen_proto';
 import { DkProf } from '@digi/dk-session/dkprof';
 import { faultDetail, eventText, runtimeEvent, type DkLogEvent, type Fault } from '@digi/dk-session';
-import type { FollowSession } from '../src/log-follow-core.ts';
-import { createLogFollow } from '../src/log-follow.ts';
-import type { LogInput } from '../src/log-core.ts';
+import type { FollowSession } from '../src/log/log-follow-core.ts';
+import { createLogFollow } from '../src/log/log-follow.ts';
+import type { LogInput } from '../src/log/log-core.ts';
 import { createDkProfLoader } from '../src/dkprof-env.ts';
-import { createDeviceNames, createEmulatorNames } from '../src/log-names-backend.ts';
+import { createDeviceNames, createEmulatorNames } from '../src/log/log-names-backend.ts';
 import { makeResolver, readLoadTable } from '@digi/dk-session/log-names';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 

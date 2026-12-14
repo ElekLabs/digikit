@@ -6,7 +6,7 @@ import {
   persistLabel,
   type JobOutcome,
   type PersistRequest,
-} from '../src/workspace-persister';
+} from '../src/workspace/workspace-persister';
 
 const request = (patch: Partial<PersistRequest> = {}): PersistRequest => ({
   target: 'folder',

@@ -9,7 +9,7 @@ import {
   traceTimeAt,
   traceTimeline,
   zoomTraceView,
-} from '../src/trace-timeline';
+} from '../src/profile/trace-timeline';
 
 describe('ColdFire trace timeline', () => {
   const timeline = traceTimeline({

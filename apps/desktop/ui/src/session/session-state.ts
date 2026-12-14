@@ -5,7 +5,7 @@ import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { CommandKind } from './command';
 import type { Claims } from './resources';
 import type { EmulatorFacts, TargetFacts } from './target/target';
-import type { WorkspaceDocumentOwner } from '../workspace-document';
+import type { WorkspaceDocumentOwner } from '../workspace/workspace-document';
 
 /** The run in progress: its command, and what the queue needs to know to admit another. */
 export interface RunFacts {

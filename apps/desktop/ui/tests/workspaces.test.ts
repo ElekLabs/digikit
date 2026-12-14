@@ -2,7 +2,7 @@ import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createRoot } from 'solid-js';
 import { expect, test, vi } from 'vitest';
-import { createWorkspaces } from '../src/workspaces';
+import { createWorkspaces } from '../src/workspace/workspaces';
 
 const saved = (root: string, name = root): SavedWorkspace =>
   ({ root, document: { name, firmware: { device: 'x' } } }) as unknown as SavedWorkspace;

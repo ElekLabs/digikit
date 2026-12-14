@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deviceOfSyx } from '@digi/workbench-core/patch/identify.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
-import { booting, bootingScreen, bootingStatus, loadFailure } from '../src/boot-core';
+import { booting, bootingScreen, bootingStatus, loadFailure } from '../src/startup/boot-core';
 
 const [first, second] = registry.runtimeIds as [string, string];
 const framed = (id: number) => new Uint8Array([0xf0, 0x00, 0x20, 0x3c, id, 0x00, 0x7f, 0xf7]);

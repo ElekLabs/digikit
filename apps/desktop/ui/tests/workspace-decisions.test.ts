@@ -10,7 +10,7 @@ import {
   recoveryOffer,
   saveScope,
   targetWrite,
-} from '../src/workspace-decisions';
+} from '../src/workspace/workspace-decisions';
 
 const emulator = {
   firmware: { path: '/f.syx', sha256: 'a'.repeat(64), runtime: true, dsp: true, imageSha256: null },

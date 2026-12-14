@@ -6,7 +6,7 @@ import {
   readWorkspaceWritten,
 } from '@digi/workbench-core/host/workspace.ts';
 import { expect, test } from 'vitest';
-import { newerCopy, userEdited } from '../src/workspace-machine';
+import { newerCopy, userEdited } from '../src/workspace/workspace-machine';
 import fixture from './fixtures/workspace-documents.json';
 
 // The Rust side reads the same fixture (apps/desktop/src-tauri/src/workspace/document/tests.rs): both must give the same fields.

@@ -1,7 +1,7 @@
 import type { WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import { expect, test } from 'vitest';
-import { withMachineFields } from '../src/workspace-machine';
-import { withoutImagePin } from '../src/workspace-edits';
+import { withMachineFields } from '../src/workspace/workspace-machine';
+import { withoutImagePin } from '../src/workspace/workspace-edits';
 
 // The field list and the two predicates are pinned by the shared fixture (`workspace-document.test.ts`).
 const sha = (c: string) => c.repeat(64);

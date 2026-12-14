@@ -4,7 +4,7 @@ import { test } from 'vitest';
 import { DkError } from '@digi/dk-session';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { createEdition } from '@digi/workbench-core/edition/edition.ts';
-import { entries, summaryOf, supportsDevice, supportsIn, waitForRuntime } from '../src/default-modules-data.ts';
+import { entries, summaryOf, supportsDevice, supportsIn, waitForRuntime } from '../src/modules/default-modules-data.ts';
 
 test('the developer edition lists digikit/debug then digikit/remote, each with the summary of its module.toml; the user edition lists none', () => {
   const developer = createEdition('developer', supportsDevice);

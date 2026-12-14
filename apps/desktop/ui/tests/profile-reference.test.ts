@@ -2,7 +2,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { expect, test } from 'vitest';
 import type { SavedEvidence, SavedProfile } from '../src/profile/hotspots';
 import { createProfileReference } from '../src/profile/reference';
-import { createSavedPerformance } from '../src/saved-performance';
+import { createSavedPerformance } from '../src/profile/saved-performance';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

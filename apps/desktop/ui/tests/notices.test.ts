@@ -1,7 +1,7 @@
 import { createRoot } from 'solid-js';
 import { expect, test, vi } from 'vitest';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
-import { createNotices } from '../src/notices';
+import { createNotices } from '../src/notices/notices';
 
 const make = () => {
   const log = vi.fn();

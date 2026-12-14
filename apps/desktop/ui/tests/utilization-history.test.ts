@@ -1,8 +1,8 @@
 import { createRoot, createSignal } from 'solid-js';
 import { expect, test } from 'vitest';
 import type { TargetBinding, Target } from '@digi/workbench-core/transfer/target.ts';
-import type { ReceivedHealth } from '../src/target-health';
-import { createUtilizationHistory, utilizationAt, utilizationIsFresh } from '../src/utilization-history';
+import type { ReceivedHealth } from '../src/target/target-health';
+import { createUtilizationHistory, utilizationAt, utilizationIsFresh } from '../src/profile/utilization-history';
 
 function binding(target: Target): TargetBinding {
   return {

@@ -13,7 +13,7 @@ import type { ModulePage } from '@digi/workbench-core/module-ui/module-page.ts';
 import { createModulePageRegistry } from '@digi/workbench-core/module-ui/module-page-registry.ts';
 import { schema as sample } from '../../../../tests/fixtures/modules/settings-a/workbench/gen/settings';
 import type { ImportedPage } from '@digi/workbench-core/module-ui/imported-page-loader.ts';
-import { runtimeModulePages, type ModulePagesHost } from '../src/runtime-module-pages';
+import { runtimeModulePages, type ModulePagesHost } from '../src/modules/runtime-module-pages';
 
 const Page = () => null;
 const record = (name: string, uiInstance?: number) =>

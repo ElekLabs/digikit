@@ -12,7 +12,7 @@ import {
   readDspChoice,
   startupDsp,
   writeDspChoice,
-} from '../src/dsp-core';
+} from '../src/dsp/dsp-core';
 
 describe('DSP tick', () => {
   it('is labelled "DSP" on every device, with the processor named by the device capability', () => {

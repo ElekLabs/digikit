@@ -1,8 +1,8 @@
-// The Card log button of the Log drawer: what it shows for each state the debug module reports (apps/desktop/ui/src/log-cardlog-core.ts).
+// The Card log button of the Log drawer: what it shows for each state the debug module reports (apps/desktop/ui/src/log/log-cardlog-core.ts).
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { CardLogState } from '@digi/dk-session';
-import { NO_CARD_LOG, cardLogView } from '../src/log-cardlog-core.ts';
+import { NO_CARD_LOG, cardLogView } from '../src/log/log-cardlog-core.ts';
 
 const state = (over: Partial<CardLogState>): CardLogState => ({
   on: true,

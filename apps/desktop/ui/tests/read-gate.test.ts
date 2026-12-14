@@ -1,10 +1,10 @@
 type Timer = { fn: () => void; at: number; live: boolean };
 
-// When a panel reads (apps/desktop/ui/src/read-gate-core.ts): one read at a time, the triggers that arrive meanwhile make ONE more, a failed
+// When a panel reads (apps/desktop/ui/src/emulator/read-gate-core.ts): one read at a time, the triggers that arrive meanwhile make ONE more, a failed
 // read is tried again with a growing gap a few times, and a hidden panel reads nothing.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createReadGate, RETRY_MS } from '../src/read-gate-core.ts';
+import { createReadGate, RETRY_MS } from '../src/emulator/read-gate-core.ts';
 
 /** A clock the test moves, and a read the test finishes. */
 function rig() {

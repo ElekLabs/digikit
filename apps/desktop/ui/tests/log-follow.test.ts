@@ -1,10 +1,10 @@
-// Following a runtime log (apps/desktop/ui/src/log-follow-core.ts): what a poll turns into log entries, with a fake ring in place of a device.
+// Following a runtime log (apps/desktop/ui/src/log/log-follow-core.ts): what a poll turns into log entries, with a fake ring in place of a device.
 import assert from 'node:assert/strict';
 import { createRoot, createSignal } from 'solid-js';
 import { test, vi } from 'vitest';
 import { CAP, LOG_KIND } from '@digi/dk-session/gen_proto';
 import type { DkLogEvent, Fault } from '@digi/dk-session';
-import { autoOpens, type LogInput } from '../src/log-core.ts';
+import { autoOpens, type LogInput } from '../src/log/log-core.ts';
 import {
   FROZEN_MS,
   emulatorFollowable,
@@ -14,8 +14,8 @@ import {
   pace,
   type FollowSession,
   type OriginStatus,
-} from '../src/log-follow-core.ts';
-import { createLogFollow } from '../src/log-follow.ts';
+} from '../src/log/log-follow-core.ts';
+import { createLogFollow } from '../src/log/log-follow.ts';
 
 const word = (s: string) => {
   let n = 0;

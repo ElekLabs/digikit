@@ -4,8 +4,8 @@ import type { DkBootReport, DkInfoFull, DkSession } from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { CMD } from '@digi/dk-session/gen_proto';
 import type { Target, TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import { createBootMonitor } from '../src/boot-monitor.ts';
-import type { LogInput } from '../src/log-core.ts';
+import { createBootMonitor } from '../src/startup/boot-monitor.ts';
+import type { LogInput } from '../src/log/log-core.ts';
 
 function info(boot?: Partial<DkBootReport>, safe = false): DkInfoFull {
   return {

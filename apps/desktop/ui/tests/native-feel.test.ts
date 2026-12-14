@@ -1,7 +1,7 @@
-// The native-feel rules of the desktop app (apps/desktop/ui/src/native-core.ts, native.css).
+// The native-feel rules of the desktop app (apps/desktop/ui/src/native/native-core.ts, native.css).
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { contextMenuAllowed, dragAllowed } from '../src/native-core.ts';
+import { contextMenuAllowed, dragAllowed } from '../src/native/native-core.ts';
 
 /** A stand-in for an element: `closest(selector)` finds `self` when the selector list names one of its `matches`. */
 const el = (...matches: string[]) => ({

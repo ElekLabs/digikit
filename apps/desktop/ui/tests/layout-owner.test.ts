@@ -1,9 +1,9 @@
 // The dock owner on a profile storage (apps/desktop/ui/src/dock.ts).
 import { describe, expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
-import { DOCK_MIN_PX } from '../src/dock-core.ts';
-import { createLayout } from '../src/layout.ts';
-import { INSPECTOR_MAX_PX, INSPECTOR_MIN_PX, SPLIT_MAX, SPLIT_MIN, builtInLayout } from '../src/dock-layout.ts';
+import { DOCK_MIN_PX } from '../src/layout/dock-core.ts';
+import { createLayout } from '../src/layout/layout.ts';
+import { INSPECTOR_MAX_PX, INSPECTOR_MIN_PX, SPLIT_MAX, SPLIT_MIN, builtInLayout } from '../src/layout/dock-layout.ts';
 
 describe('the dock', () => {
   test('it starts closed with the Log; the toggle opens and closes it, keeping the panes', () => {

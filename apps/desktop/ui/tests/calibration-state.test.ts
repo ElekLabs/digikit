@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createRoot, onCleanup } from 'solid-js';
 import type { RunOptions, RunOutcome } from '@digi/workbench-core/profile/calibration-run.ts';
-import type { Calibrator } from '../src/calibration-backend.ts';
-import { createCalibrationState } from '../src/calibration-state.ts';
+import type { Calibrator } from '../src/profile/calibration/calibration-backend.ts';
+import { createCalibrationState } from '../src/profile/calibration/calibration-state.ts';
 
 const profile = { name: 'heavy', cases: [{ id: 'stock', modules: [] }], warmup_s: 1, capture_s: 2, repeats: 2 };
 const capture = {

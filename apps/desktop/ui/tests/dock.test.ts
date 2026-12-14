@@ -1,7 +1,7 @@
-// The pure logic of the bottom dock (apps/desktop/ui/src/dock-core.ts).
+// The pure logic of the bottom dock (apps/desktop/ui/src/layout/dock-core.ts).
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { DOCK_MIN_PX, clampDock, dockAt, dockMax, parseDock, startDock } from '../src/dock-core.ts';
+import { DOCK_MIN_PX, clampDock, dockAt, dockMax, parseDock, startDock } from '../src/layout/dock-core.ts';
 
 test('a saved height is used when it is a positive number', () => {
   assert.equal(parseDock('240'), 240);

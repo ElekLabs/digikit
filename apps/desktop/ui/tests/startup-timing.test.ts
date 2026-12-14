@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { startupLine } from '../src/startup-timing';
+import { startupLine } from '../src/startup/startup-timing';
 
 it('names the two stretches and the environment wait inside the second', () => {
   expect(startupLine({ 'dk:html': 10.4, 'dk:js': 410.2, 'dk:env': 700, 'dk:render': 910.6 })).toBe(

@@ -6,9 +6,9 @@ import { createFakeTransferApp, silentTransport } from '@digi/workbench-core/tra
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal, onCleanup } from 'solid-js';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { Calibrator } from '../src/calibration-backend';
-import { createCalibrationHub } from '../src/calibration-hub';
-import { createCalibrationState } from '../src/calibration-state';
+import type { Calibrator } from '../src/profile/calibration/calibration-backend';
+import { createCalibrationHub } from '../src/profile/calibration/calibration-hub';
+import { createCalibrationState } from '../src/profile/calibration/calibration-state';
 import type { ProfileReading, Recorder } from '../src/profile/recorder';
 import { createProfileSession } from '../src/profile/session';
 

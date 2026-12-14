@@ -1,9 +1,9 @@
-// The layout of the open workspace (apps/desktop/ui/src/workspace-layout.ts): page storage per workspace id, on a fake KeyValue.
+// The layout of the open workspace (apps/desktop/ui/src/workspace/workspace-layout.ts): page storage per workspace id, on a fake KeyValue.
 import { createRoot, createSignal } from 'solid-js';
 import { expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
-import { createLayout } from '../src/layout.ts';
-import { bindWorkspaceLayout, layoutKey } from '../src/workspace-layout.ts';
+import { createLayout } from '../src/layout/layout.ts';
+import { bindWorkspaceLayout, layoutKey } from '../src/workspace/workspace-layout.ts';
 
 function setup() {
   const storage = memoryKeyValue();

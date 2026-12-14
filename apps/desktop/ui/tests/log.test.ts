@@ -1,4 +1,4 @@
-// The pure logic of the workbench Log drawer (apps/desktop/ui/src/log-core.ts).
+// The pure logic of the workbench Log drawer (apps/desktop/ui/src/log/log-core.ts).
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import {
@@ -26,7 +26,7 @@ import {
   type LogInput,
   type LogState,
   overlayResetEntry,
-} from '../src/log-core.ts';
+} from '../src/log/log-core.ts';
 
 const at = (h: number, m: number, s: number) => new Date(2026, 9, 28, h, m, s).getTime();
 const info = (text: string, source: LogInput['source'] = 'reload'): LogInput => ({ source, level: 'info', text });

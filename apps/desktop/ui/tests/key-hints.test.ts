@@ -9,7 +9,7 @@ import {
   placeCaps,
   type HeldModifiers,
   type ModifierEvent,
-} from '../src/key-hints';
+} from '../src/commands/key-hints';
 
 const ev = (key: string, flags: Partial<ModifierEvent> = {}): ModifierEvent => ({
   key,

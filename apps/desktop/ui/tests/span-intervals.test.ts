@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { ModuleRef, Snapshot, SpanIn } from '@digi/workbench-core/profile/profile-core.ts';
-import { createSpanIntervals } from '../src/span-intervals';
+import { createSpanIntervals } from '../src/profile/span-intervals';
 
 const modules: ModuleRef[] = [{ index: 0, name: 'test/sine', kind: 'machine' }];
 const span = (calls: number, sumTicks: bigint, maxTicks = 1): SpanIn => ({

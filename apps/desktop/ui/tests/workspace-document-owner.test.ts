@@ -1,8 +1,8 @@
 import type { SavedWorkspace, WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import { createRoot } from 'solid-js';
 import { expect, test } from 'vitest';
-import { createWorkspaceDocument } from '../src/workspace-document';
-import { withDsp, withLastSeen, withName, withoutImagePin, withoutResume } from '../src/workspace-edits';
+import { createWorkspaceDocument } from '../src/workspace/workspace-document';
+import { withDsp, withLastSeen, withName, withoutImagePin, withoutResume } from '../src/workspace/workspace-edits';
 
 const emulator = {
   firmware: { path: '/f.syx', sha256: 'a'.repeat(64), runtime: true, dsp: true, imageSha256: null },

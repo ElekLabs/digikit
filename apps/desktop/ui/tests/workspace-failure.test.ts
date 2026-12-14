@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { imageChanged, onRefusedStart, StartRefused, startFailure } from '../src/workspace-failure';
+import { imageChanged, onRefusedStart, StartRefused, startFailure } from '../src/workspace/workspace-failure';
 
 const STALE = 'the patched image differs from the saved session';
 

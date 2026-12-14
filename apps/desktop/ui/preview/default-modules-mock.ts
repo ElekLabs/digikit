@@ -1,7 +1,7 @@
 import { DefaultModuleError } from '@digi/workbench-core/firmware/default-modules-core.ts';
 import { createFirmwareApp } from '@digi/workbench-core/firmware/app.ts';
 import { createEdition } from '@digi/workbench-core/edition/edition.ts';
-import { entries, supportsDevice } from '../src/default-modules-data';
+import { entries, supportsDevice } from '../src/modules/default-modules-data';
 import type { DesktopApps } from '../src/desktop-app';
 
 export function previewFirmware(apps: DesktopApps) {

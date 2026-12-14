@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import { selectedSymbolImage } from '../src/log-names-backend';
+import { selectedSymbolImage } from '../src/log/log-names-backend';
 
 const stock = 'ab'.repeat(32);
 const patched = 'ab'.repeat(31) + 'cd';

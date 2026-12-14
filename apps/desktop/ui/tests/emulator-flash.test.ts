@@ -5,7 +5,7 @@ import type { FlashState } from '@digi/workbench-core/firmware/firmware-core.ts'
 import type { EmuRpc } from '@digi/workbench-core/host/host.ts';
 import type { PreparedFlash, RpcAction, RpcMachine } from '@digi/workbench-core/patch/patchkit-core.ts';
 import { sha256Hex } from '@digi/workbench-core/runtime/local-inputs.ts';
-import { createEmulatorFlash } from '../src/emulator-flash';
+import { createEmulatorFlash } from '../src/firmware/emulator-flash';
 
 afterEach(() => vi.useRealTimers());
 

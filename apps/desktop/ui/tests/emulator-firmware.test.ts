@@ -5,7 +5,7 @@ import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-insta
 import type { EmuSource } from '@digi/workbench-core/host/host.ts';
 import type { FirmwareInfo, LoadedResume, RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
-import { createEmulatorActions } from '../src/emulator-actions';
+import { createEmulatorActions } from '../src/emulator/emulator-actions';
 import { device, file, mountFirmware, pin, plain, snapshot } from './fixtures/firmware-harness';
 
 test('disposal aborts an in-flight default install on a fresh card and ignores its late completion', async () => {

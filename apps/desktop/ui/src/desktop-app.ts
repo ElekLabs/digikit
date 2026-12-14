@@ -9,16 +9,16 @@ import { runTransfer } from '@digi/workbench-core/transfer/run-transfer.ts';
 import { createSamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
 import { createSamplesSlot } from '@digi/workbench-core/ui/transfer/samples/slot.tsx';
 import { createSessionHub } from '@digi/workbench-core/transfer/session-core.ts';
-import { createEmulatorActions } from './emulator-actions';
+import { createEmulatorActions } from './emulator/emulator-actions';
 import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
 import { createCompileWorkers } from './workers';
 import { hostWasmSource } from './desktop-wasm';
-import { realCompiler } from './real-compiler';
+import { realCompiler } from './modules/real-compiler';
 import { indexedDbBlobStore } from '@digi/workbench-core/blob-store.ts';
-import { createDesktopFirmwareEnv } from './desktop-firmware';
-import { createLayout, type LayoutOwner } from './layout';
-import { WIDE_PX } from './dock-layout';
-import { createLog, createLogView, type LogReader, type LogWriter } from './log';
+import { createDesktopFirmwareEnv } from './firmware/desktop-firmware';
+import { createLayout, type LayoutOwner } from './layout/layout';
+import { WIDE_PX } from './layout/dock-layout';
+import { createLog, createLogView, type LogReader, type LogWriter } from './log/log';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 
 export interface DesktopApps {

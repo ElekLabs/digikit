@@ -1,7 +1,7 @@
 // Save, Save As, the autosave and the checkpoint after a cold boot. A Save of a saved workspace is one persist; the unsaved slot has no folder, so its Save asks where, as Save As
 // does. The autosave writes the slot to its folder and a saved workspace to its working folder (its recovery copy), and only when something is
 // worth writing. The checkpoint writes where the card and the document are as saved (the folder), else as the autosave does.
-import { persistLabel, type PersistRequest } from '../../workspace-persister';
+import { persistLabel, type PersistRequest } from '../../workspace/workspace-persister';
 import { ask, cancelled, dropped, makePlan, wait, type Outcome, type Step } from '../plan';
 import { bootedNote, captureNow } from './capture';
 import type { WorkspaceCapture } from '@digi/workbench-core/host/workspace.ts';

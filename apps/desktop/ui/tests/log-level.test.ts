@@ -1,12 +1,12 @@
-// The Level menu of the Log drawer (apps/desktop/ui/src/log-level-core.ts and the levels calls of log-follow.ts) over a fake runtime that keeps the
+// The Level menu of the Log drawer (apps/desktop/ui/src/log/log-level-core.ts and the levels calls of log-follow.ts) over a fake runtime that keeps the
 // levels as the real one does.
 import assert from 'node:assert/strict';
 import { createRoot } from 'solid-js';
 import { test } from 'vitest';
 import type { LogConfig } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
-import { createLogFollow } from '../src/log-follow.ts';
-import type { FollowSession } from '../src/log-follow-core.ts';
+import { createLogFollow } from '../src/log/log-follow.ts';
+import type { FollowSession } from '../src/log/log-follow-core.ts';
 import {
   USE_DEFAULT,
   changeLevel,
@@ -16,7 +16,7 @@ import {
   levelsOff,
   readLevels,
   requestFor,
-} from '../src/log-level-core.ts';
+} from '../src/log/log-level-core.ts';
 
 const off = (): number[] => Array<number>(8).fill(USE_DEFAULT);
 

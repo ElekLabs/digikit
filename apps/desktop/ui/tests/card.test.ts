@@ -1,8 +1,8 @@
-import type { CardFolder } from '../src/card-core.ts';
-// The pure logic of the emulator card-folder strip (apps/desktop/ui/src/card-core.ts).
+import type { CardFolder } from '../src/card/card-core.ts';
+// The pure logic of the emulator card-folder strip (apps/desktop/ui/src/card/card-core.ts).
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { agoText, canUseDefault, folderNotice, pickStart, shortFolder } from '../src/card-core.ts';
+import { agoText, canUseDefault, folderNotice, pickStart, shortFolder } from '../src/card/card-core.ts';
 
 const card = (extra: Partial<CardFolder> = {}): CardFolder => ({
   folder: '/Users/preview/Projects/digikit/plus_drive/dt2',

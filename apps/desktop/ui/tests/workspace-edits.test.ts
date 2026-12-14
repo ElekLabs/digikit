@@ -14,7 +14,7 @@ import {
   withRuntime,
   withTarget,
   withoutResume,
-} from '../src/workspace-edits';
+} from '../src/workspace/workspace-edits';
 
 const sha = (c: string) => c.repeat(64);
 const emulator = {

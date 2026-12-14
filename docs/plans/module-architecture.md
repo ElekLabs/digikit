@@ -355,7 +355,7 @@ A `raw` machine adds one line: `contract = "raw"`.
   (`group_of`), `tools/devtools/verify_route.py`, `tools/nx/layercheck.mjs`.
 - Web and desktop: `apps/web/src/modules/dktransfer.ts` (`groupOf`), `apps/web/src/transfer/transfer-core.ts`,
   `apps/web/src/data/modules.ts`, `apps/web/src/data/shipped.mjs`, `apps/web/src/components/ModuleCard.tsx`,
-  `apps/desktop/ui/src/memory-backend.ts` and its preview fixtures.
+  `apps/desktop/ui/src/memory/memory-backend.ts` and its preview fixtures.
 - Templates: `sdk/templates/*/module.toml`.
 - Manifests: the 9 content modules, every fixture in `tests/fixtures/modules/`, the 21 `core/*` modules (`type` removed).
 - Tests that pin the strings: `tests/patchkit/test_pk_new.py`, `tests/patchkit/test_pk_package.py`,

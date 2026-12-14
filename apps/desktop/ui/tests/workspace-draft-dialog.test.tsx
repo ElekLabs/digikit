@@ -3,7 +3,7 @@
 import { expect, test, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import { createSignal } from 'solid-js';
-import WorkspaceDraftDialog from '../src/WorkspaceDraftDialog';
+import WorkspaceDraftDialog from '../src/workspace/WorkspaceDraftDialog';
 import type { WorkspaceSession } from '../src/session/session';
 
 vi.mock('@digi/workbench-core/ui/transfer/port-list.ts', async () => {

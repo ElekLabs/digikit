@@ -11,7 +11,7 @@ import {
   workspaceMenuItems,
   type WorkspaceMenuActions,
   type WorkspaceMenuState,
-} from '../src/workspace-menu-items';
+} from '../src/workspace/workspace-menu-items';
 import { EMULATOR_JOB, LIBRARY_JOB } from '../src/session/resources';
 
 /** The menu state of the session as the planner sees it: every row's visibility, enabled state and reason are `explain` of these facts. */

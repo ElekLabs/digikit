@@ -1,6 +1,6 @@
-// The pure steps of the layout (apps/desktop/ui/src/dock-layout.ts).
+// The pure steps of the layout (apps/desktop/ui/src/layout/dock-layout.ts).
 import { describe, expect, test } from 'vitest';
-import { DOCK_MIN_PX } from '../src/dock-core.ts';
+import { DOCK_MIN_PX } from '../src/layout/dock-core.ts';
 import {
   INSPECTOR_MAX_PX,
   INSPECTOR_MIN_PX,
@@ -13,7 +13,7 @@ import {
   show,
   split,
   type Layout,
-} from '../src/dock-layout.ts';
+} from '../src/layout/dock-layout.ts';
 
 const base = (): Layout => builtInLayout(true);
 const two = (): Layout => ({ ...base(), dock: { ...base().dock, panes: ['Scope', 'Log'] } });

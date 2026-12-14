@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { AUTOSAVE_EDIT_MS, AUTOSAVE_MS, createAutosave } from '../src/workspace-autosave';
+import { AUTOSAVE_EDIT_MS, AUTOSAVE_MS, createAutosave } from '../src/workspace/workspace-autosave';
 
 /** An autosave inside a reactive root, with an `edit` the test makes. */
 function setup(options: { save: (why: 'edit' | 'tick') => Promise<void> }) {

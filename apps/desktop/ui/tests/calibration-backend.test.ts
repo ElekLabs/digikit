@@ -5,7 +5,7 @@ import { test } from 'vitest';
 import { DkError, type DkSession } from '@digi/dk-session';
 import type { DkProf } from '@digi/dk-session/dkprof';
 import { readCaptureSet } from '@digi/workbench-core/profile/calibration-view.ts';
-import { createCalibrator, type CalibrationDeps } from '../src/calibration-backend.ts';
+import { createCalibrator, type CalibrationDeps } from '../src/profile/calibration/calibration-backend.ts';
 
 const texts = () => ({
   profiles: {

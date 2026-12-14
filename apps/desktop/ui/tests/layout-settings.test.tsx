@@ -4,8 +4,8 @@ import { expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createCommandRouter } from '../src/commands/command-router';
 import { layoutActions } from '../src/commands/layout-actions';
-import { createLayout } from '../src/layout';
-import LayoutSettings from '../src/LayoutSettings';
+import { createLayout } from '../src/layout/layout';
+import LayoutSettings from '../src/layout/LayoutSettings';
 
 test('the pane toggles show the layout state and the key, and flip it through the router', () => {
   const layout = createLayout(memoryKeyValue());

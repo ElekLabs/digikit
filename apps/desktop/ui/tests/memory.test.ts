@@ -1,5 +1,5 @@
-import type { Bar, KnownModule } from '../src/memory-core.ts';
-// The Memory panel's model (apps/desktop/ui/src/memory-core.ts): one bar per pool the device reports that has a menu label and a limit, a segment per loaded module
+import type { Bar, KnownModule } from '../src/memory/memory-core.ts';
+// The Memory panel's model (apps/desktop/ui/src/memory/memory-core.ts): one bar per pool the device reports that has a menu label and a limit, a segment per loaded module
 // coloured by its type, "other" for the rest of what is used, and the texts.
 import assert from 'node:assert/strict';
 import { poolHash, type PoolEntry } from '@digi/dk-session';
@@ -17,7 +17,7 @@ import {
   slotCells,
   usedText,
   widthPct,
-} from '../src/memory-core.ts';
+} from '../src/memory/memory-core.ts';
 
 const KiB = 1024;
 const id2 = (id: string): [number, number] => [

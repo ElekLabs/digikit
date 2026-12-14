@@ -1,8 +1,8 @@
-// What the Card panel asks of the emulator (apps/desktop/ui/src/card-api.ts), through EmuRpc and a FakeHost.
+// What the Card panel asks of the emulator (apps/desktop/ui/src/card/card-api.ts), through EmuRpc and a FakeHost.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { CardFolder } from '../src/card-core.ts';
-import { cardApi } from '../src/card-api.ts';
+import type { CardFolder } from '../src/card/card-core.ts';
+import { cardApi } from '../src/card/card-api.ts';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 
 const folder = (path: string): CardFolder => ({

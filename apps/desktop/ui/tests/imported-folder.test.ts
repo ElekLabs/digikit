@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
-import { chooseImportedFolder, folderLabel, useDefaultImportedFolder } from '../src/imported-folder-core';
+import { chooseImportedFolder, folderLabel, useDefaultImportedFolder } from '../src/settings/imported-folder-core';
 
 const DEFAULT = { path: '/data/modules', custom: false };
 

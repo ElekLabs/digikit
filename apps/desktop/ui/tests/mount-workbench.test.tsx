@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 vi.mock('../src/WorkbenchShell', () => ({ default: () => null }));
 vi.mock('@digi/workbench-core/ui/transfer/AppProvider.tsx', () => ({ default: () => null }));
 
-import { mountWorkbench } from '../src/mount-workbench';
+import { mountWorkbench } from '../src/startup/mount-workbench';
 
 it('shows a failed start in the loading screen with Reload, and stands the early catcher down once mounted', async () => {
   document.body.innerHTML = '<div id="app"><div class="boot"><span class="boot-mark">Starting…</span></div></div>';
