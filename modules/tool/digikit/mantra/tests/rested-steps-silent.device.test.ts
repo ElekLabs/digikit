@@ -11,7 +11,7 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
-import { playBars, programTrack } from '@digi/regression/runtime/sequencer-song.ts';
+import { playBars, programTrack, setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
 import { encodeSettings } from '@digi/regression/runtime/project-kit.ts';
 import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
@@ -20,7 +20,7 @@ import { generatorSteps } from './generator-mask.ts';
 
 /**
  * What only the firmware shows: a step mask the module publishes decides which programmed trigs of a track sound, and unloading the module gives them back. Track 1 has a trig on every
- * one of its 16 steps (note C, `test/sine-blip`); the settings record on the card drives track 1 with gravity at density 1 before the first boot. The premise: a hit sounds for less than one step. A step is 125 ms (a pass is 2.0 s of 16 steps) and `test/sine-blip` rings 80 ms (3840 samples at 48 kHz), so every step's hit is separable and a rested step is a silent window. (`test/sine` itself rings 2.0 s on the SHARC, the whole pass, so one hit would fill every window of a pass and no rest could show.) The capture is read as windows of one step, 125 ms (`windowRms`): a window sounds when its level is `soundsOver` the level
+ * one of its 12 steps (the track length, set as the pattern length the firmware's wrap rule reads, not the default 16; note C, `test/sine-blip`); the settings record on the card drives track 1 with gravity at density 1 before the first boot. The premise: a hit sounds for less than one step. A step is 125 ms (a pass is 1.5 s of 12 steps) and `test/sine-blip` rings 80 ms (3840 samples at 48 kHz), so every step's hit is separable and a rested step is a silent window. (`test/sine` itself rings 2.0 s on the SHARC, the whole pass, so one hit would fill every window of a pass and no rest could show.) The capture is read as windows of one step, 125 ms (`windowRms`): a window sounds when its level is `soundsOver` the level
  * of a silent capture (the same test as the sequencer's audio test), and an onset is a sounding window after a silent one. Three captures, each from a stop: the silent reference (nothing
  * plays), the gated play, and the play after mantra unloads. The CONTROL comes first: with mantra not driving, every window of every step sounds. Then the gated play: the steps the
  * generator's mask names sound, one onset each in each pass, and a silent stretch in every pass (the mask is the generator's own, `generatorSteps`, for the settings written to the card).
@@ -31,9 +31,10 @@ const SINE = 'test/sine-blip';
 const MANTRA = 'digikit/mantra';
 const SITE = 'cf.sequencer.site.isr_build_trig_call';
 const NOTE = 60;
-const STEPS = 16;
+// the track length: not the default 16, so the pass the module sees (the service's `TrackLength`, which applies the firmware's wrap rule) is 12 steps
+const LENGTH = 12;
 const PASSES = 4;
-// one window is one step: 2.0 s / 16 steps = 125 ms = 6000 frames at 48 kHz; the capture starts on the step clock's wrap (`playBars`, polled every ALIGN_MS), so the windows are the steps and an 80 ms blip fills one
+// one window is one step: 125 ms per step = 6000 frames at 48 kHz; the capture starts on the step clock's wrap (`playBars`, polled every ALIGN_MS), so the windows are the steps and an 80 ms blip fills one
 const ALIGN_MS = 5;
 // a window sounds when it is within 40 dB of the capture's hit peak: well below the 0.016-0.031 hits, well above the 1e-5 release tail
 const AUDIBLE_DB = 40;
@@ -66,9 +67,9 @@ const DENSITY = 1;
 const VARIANT = integerDefault('var1');
 /** The steps gravity plays at these settings in every pass played (the mask of a pass is the same for all of them, else the expectation below is wrong). */
 const MASK_STEPS = (() => {
-  const first = generatorSteps(GENERATOR, DENSITY, VARIANT, 1, STEPS);
+  const first = generatorSteps(GENERATOR, DENSITY, VARIANT, 1, LENGTH);
   for (let pass = 2; pass <= PASSES + 3; pass++) {
-    if (generatorSteps(GENERATOR, DENSITY, VARIANT, pass, STEPS).join() !== first.join()) throw new Error(`gravity's mask changes from pass to pass: the expectation counts one mask`);
+    if (generatorSteps(GENERATOR, DENSITY, VARIANT, pass, LENGTH).join() !== first.join()) throw new Error(`gravity's mask changes from pass to pass: the expectation counts one mask`);
   }
   // onsets are countable when the hits are 2 or more steps apart
   if (first.length === 0 || first.some((step, at) => at > 0 && step - first[at - 1]! < 2)) throw new Error(`the mask ${first.join()} has hits too close to count as onsets`);
@@ -104,7 +105,7 @@ const silentLevel = (pcm: Float32Array): number => {
 };
 
 cardRigs('mantra: a published step mask decides which trigs sound', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
-  test('gravity at density 1 sounds the steps of its mask in each pass, and unloading the module restores all 16', async () => {
+  test('on a track length of 12 set in the pattern (the firmware wraps at it), gravity at density 1 sounds the steps of its mask in each pass of 12, and unloading the module restores all 12', async () => {
     const settings = encodeSettings(1, [
       [SETTING('track1'), be32(1)],
       [SETTING('gen1'), Buffer.from([GENERATOR])],
@@ -116,7 +117,8 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     const loaded = await bootInfoLoaded(rt.session, h.plan, 2);
     expect(loaded.results.slice(0, 2), 'the machine and mantra load').toEqual([0, 0]);
 
-    await programTrack(rt, h.device, 1, Array.from({ length: STEPS }, (_, i) => i + 1), NOTE);
+    await programTrack(rt, h.device, 1, Array.from({ length: LENGTH }, (_, i) => i + 1), NOTE);
+    await setPatternLength(rt, h.device, LENGTH);
     await rpc(rt.session, 'pcm.tap', { action: 'start' });
 
     // the silent reference: the transport stopped, nothing plays
@@ -146,11 +148,14 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     record(h.artifacts, 'rested-steps', { silent, gated, control });
     await rt.session.expectNoFault('mantra');
 
-    const report = JSON.stringify({ silent, gated, control, passes: PASSES, maskSteps: MASK_STEPS, steps: STEPS, audibleRatio: AUDIBLE_RATIO });
+    const report = JSON.stringify({ silent, gated, control, passes: PASSES, maskSteps: MASK_STEPS, steps: LENGTH, audibleRatio: AUDIBLE_RATIO });
     console.info(`rested-steps ${report}`);
-    // the CONTROL: with mantra not driving, every window sounds over the silent level (all 16 trigs of every pass play)
+    // the CONTROL: with mantra not driving, every window sounds over the silent level (all 12 trigs of every pass play)
     expect(control.quiet, `control, mantra unloaded: no window is silent; ${report}`).toBe(0);
     expect(soundsOver(control.sounding, silent), `control sounds over the silent reference; ${report}`).toBe(true);
+    // the pass is the track length: the capture holds PASSES passes of LENGTH steps (a pass more or less at the ends), not of 16
+    expect(gated.windows, `the windows are PASSES passes of ${LENGTH} steps; ${report}`).toBeGreaterThanOrEqual((PASSES - 1) * LENGTH);
+    expect(gated.windows, report).toBeLessThanOrEqual((PASSES + 1) * LENGTH);
     // the gated play: the mask's hits are the onsets, the other steps a silent stretch of each pass
     // the capture starts and ends inside a pass (a poll of emulated time decides where): a pass more or less at either end
     const hits = MASK_STEPS.length * PASSES;

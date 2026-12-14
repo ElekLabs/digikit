@@ -2,7 +2,7 @@
 import { previewHome } from './preview-home';
 import type { SymbolsHost } from '@digi/workbench-core/host/host.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
-import { createFirmwareSymbols } from '../src/firmware-symbols';
+import { createFirmwareSymbols } from '../src/firmware/firmware-symbols';
 
 export const previewSymbolImage = { device: 'dt2', firmware: '1.17', sha256: 'a'.repeat(64) };
 

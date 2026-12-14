@@ -3,9 +3,9 @@
 // `lastSeenWrite`, `withFirstTarget` in workspace-decisions.ts and workspace-edits.ts).
 import { isEmpty, type WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import { sameTarget } from '@digi/workbench-core/transfer/target.ts';
-import { lastSeenWrite, targetKindOf, targetWrite } from '../../workspace-decisions';
+import { lastSeenWrite, targetKindOf, targetWrite } from '../../workspace/workspace-decisions';
 import { ask, dropped, makePlan, type Step } from '../plan';
-import type { RulesOf } from './rule';
+import type { Ctx, RulesOf } from './rule';
 import { onDevice } from './targets';
 
 /** Select the workspace's own target when it is opened: its device's port, or the emulator. Nothing for an empty workspace. */
@@ -16,24 +16,33 @@ export function ownTarget(doc: WorkspaceDocument): Step[] {
   return doc.target === 'emulator' ? [{ kind: 'selectTarget', target: { kind: 'emulator' } }] : [];
 }
 
+/**
+ * The pick changes nothing: the target is selected already, except that an empty workspace takes a device it is picked again for as its first
+ * target. Such a pick is no job and waits for nothing.
+ */
+const unchanged = ({ command, facts, doc }: Ctx<'selectTarget'>) =>
+  sameTarget(command.target, facts.appTarget) && !(isEmpty(doc.doc) && command.target.kind === 'midi');
+
 export const targetRules = {
-  // a user command with a job of its own: the app's target switch and the device read take time, and nothing else runs beside them
+  // a target pick holds the selection and nothing else: an emulator boot, a library job and a save of another owner are no concern of it, and a switch
+  // never stops a boot. A pick that finds the selection held (another pick, a leave that has not committed, Stop Emulator) runs after it, and the
+  // target already selected is read when it runs, not when it arrives.
   selectTarget: {
-    admission: 'user',
+    admission: 'target',
     applies: () => true,
-    plan({ command, facts, doc, answers }) {
+    plan(ctx) {
+      const { command, doc, answers } = ctx;
       const { target } = command;
       const empty = isEmpty(doc.doc);
-      // already selected: nothing to do, except that an empty workspace takes a device it is picked again for as its first target. The device read
-      // selects its port, so once it has answered the target is selected and the plan goes on.
-      if (answers.device === undefined && sameTarget(target, facts.appTarget) && !(empty && target.kind === 'midi')) {
+      // the device read selects its port, so once it has answered the target is selected and the plan goes on
+      if (answers.device === undefined && unchanged(ctx)) {
         return makePlan('Selecting target', [], { job: false });
       }
       if (target.kind === 'midi' && answers.device === undefined) {
         return ask({
           ask: 'device',
           port: target.port,
-          job: { label: 'Selecting target', text: `Identifying the device on ${target.port}…` },
+          job: { label: 'Selecting target', text: `Identifying the device on ${target.port}…`, scope: 'target' },
         });
       }
       const steps: Step[] = [{ kind: 'selectTarget', target }];
@@ -57,11 +66,12 @@ export const targetRules = {
       } else if (targetWrite(doc.doc, target, undefined)) {
         steps.push({ kind: 'edit', edit: { edit: 'target', target: targetKindOf(target) } });
       }
-      return makePlan('Selecting target', steps);
+      return makePlan('Selecting target', steps, { scope: 'target' });
     },
   },
+  // a device's own event: it acts on the device target and the document's machine field, so an emulator boot does not hold it back
   deviceConnected: {
-    admission: 'event',
+    admission: 'device',
     // a workspace on the model that connected, with the device selected
     applies: (where) => onDevice(where) && where.doc.doc.device === where.command.device,
     plan({ command, doc, answers }) {

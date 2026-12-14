@@ -33,6 +33,11 @@ static void *timer_arg;
 /* Whose code runs: 1 while the module's own code runs (init, its tick, its pass callback), 0 in a UI timer callback, which the runtime runs as the UI module. */
 static int as_module;
 static int owner_other;
+/* What the service answers to a length question: the result code and the length (the firmware's rule is the service's, with its own tests). */
+static int32_t track_result;
+static uint32_t track_steps;
+static uint32_t length_asked;
+static uint32_t logs;
 
 int32_t dk_ui_open(dk_module_ctx *ctx, dk_ui **out)
 {
@@ -88,6 +93,22 @@ int32_t dk_sequencer_on_pass(dk_sequencer *seq, dk_sequencer_pass_fn *fn, void *
     pass_fn = fn;
     pass_arg = arg;
     return 0;
+}
+void dk_log(uint32_t level, const char *msg, uint32_t value)
+{
+    (void)level;
+    (void)msg;
+    (void)value;
+    ++logs;
+}
+int32_t dk_sequencer_track_length(dk_sequencer *seq, uint32_t track, uint32_t *len)
+{
+    (void)seq;
+    (void)track;
+    ++length_asked;
+    if (track_result == 0)
+        *len = track_steps;
+    return track_result;
 }
 int32_t dk_sequencer_shape_claim(dk_sequencer *seq, uint32_t tracks)
 {
@@ -147,7 +168,10 @@ int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out)
 static void reset(void)
 {
     memset(&settings, 0, sizeof settings);
-    settings.steps = 16;
+    track_result = 0;
+    track_steps = 16;
+    length_asked = 0;
+    logs = 0;
     owned = claims = releases = mask_calls = 0;
     timer_fn = 0;
     as_module = 1;
@@ -194,6 +218,12 @@ static void a_lane_in_the_settings_makes_the_module_claim_its_track_without_any_
     assert(mantra_driven() == 1u);
 }
 
+/* The service's pass event for `track` at `pass`, as the callback is given it (pass << 4 | track). */
+static void tell_pass(uint32_t pass, uint32_t track)
+{
+    pass_fn(pass_arg, pass << 4 | track);
+}
+
 static void the_pass_event_publishes_the_generators_mask_for_the_next_pass(void)
 {
     reset();
@@ -201,7 +231,7 @@ static void the_pass_event_publishes_the_generators_mask_for_the_next_pass(void)
     load();
     ui_passes(1);
     const uint32_t pass = 5;
-    pass_fn(pass_arg, pass << 4 | 0u);
+    tell_pass(pass, 0u);
     uint8_t want[GENERATOR_MASK_BYTES];
     const generator_params params = {4, 0};
     generators_mask(generators_find(GENERATOR_GRAVITY), &params, pass + 1u, 16, want);
@@ -211,6 +241,70 @@ static void the_pass_event_publishes_the_generators_mask_for_the_next_pass(void)
     uint8_t all[GENERATOR_MASK_BYTES];
     memset(all, 0xff, sizeof all);
     assert(memcmp(mask_seen, all, GENERATOR_MASK_BYTES) != 0);
+}
+
+static void the_mask_is_made_for_the_length_the_firmware_gives_each_pass(void)
+{
+    reset();
+    lane_one(1, GENERATOR_GRAVITY, 4);
+    load();
+    ui_passes(1);
+    const generator_params params = {4, 0};
+    uint8_t want[GENERATOR_MASK_BYTES];
+    track_steps = 12;
+    tell_pass(5u, 0u);
+    generators_mask(generators_find(GENERATOR_GRAVITY), &params, 6, 12, want);
+    assert(memcmp(mask_seen, want, GENERATOR_MASK_BYTES) == 0 && "the length of this pass");
+    track_steps = 64;
+    tell_pass(6u, 0u);
+    generators_mask(generators_find(GENERATOR_GRAVITY), &params, 7, 64, want);
+    assert(memcmp(mask_seen, want, GENERATOR_MASK_BYTES) == 0 && "read again in the next pass");
+    assert(length_asked == 2);
+}
+
+static void a_device_without_a_track_length_gets_sixteen_steps(void)
+{
+    reset();
+    lane_one(1, GENERATOR_GRAVITY, 4);
+    load();
+    ui_passes(1);
+    track_result = DK_E_NOT_FOUND;
+    track_steps = 40; /* not read: the call failed */
+    tell_pass(5u, 0u);
+    const generator_params params = {4, 0};
+    uint8_t want[GENERATOR_MASK_BYTES];
+    generators_mask(generators_find(GENERATOR_GRAVITY), &params, 6, 16, want);
+    assert(mask_calls == 1 && memcmp(mask_seen, want, GENERATOR_MASK_BYTES) == 0);
+}
+
+static void a_pass_the_service_cannot_measure_now_publishes_nothing_and_asks_again_at_the_next(void)
+{
+    const int32_t not_now[] = {DK_E_BUSY, DK_E_RANGE};
+    for (unsigned i = 0; i < sizeof not_now / sizeof not_now[0]; ++i) {
+        reset();
+        lane_one(1, GENERATOR_GRAVITY, 4);
+        load();
+        ui_passes(1);
+        track_result = not_now[i];
+        tell_pass(5u, 0u);
+        assert(mask_calls == 0 && logs == 0 && "no mask, and nothing to log: it is asked again");
+        track_result = 0;
+        tell_pass(6u, 0u);
+        assert(mask_calls == 1 && "the next pass is measured and published");
+    }
+}
+
+static void a_length_call_refused_for_good_publishes_nothing_and_is_logged_once(void)
+{
+    reset();
+    lane_one(1, GENERATOR_GRAVITY, 4);
+    load();
+    ui_passes(1);
+    track_result = DK_E_CONTRACT;
+    tell_pass(5u, 0u);
+    tell_pass(6u, 0u);
+    tell_pass(7u, 0u);
+    assert(mask_calls == 0 && logs == 1);
 }
 
 static void a_lane_taken_away_releases_its_track_and_a_lane_added_later_claims_it(void)
@@ -245,6 +339,10 @@ int main(void)
 {
     a_lane_in_the_settings_makes_the_module_claim_its_track_without_any_page_or_timer();
     the_pass_event_publishes_the_generators_mask_for_the_next_pass();
+    the_mask_is_made_for_the_length_the_firmware_gives_each_pass();
+    a_device_without_a_track_length_gets_sixteen_steps();
+    a_pass_the_service_cannot_measure_now_publishes_nothing_and_asks_again_at_the_next();
+    a_length_call_refused_for_good_publishes_nothing_and_is_logged_once();
     a_lane_taken_away_releases_its_track_and_a_lane_added_later_claims_it();
     a_refused_claim_is_tried_again_in_a_later_pass();
     return 0;

@@ -11,21 +11,22 @@ import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { createEffect, createRoot, createSignal } from 'solid-js';
 import { onTestFinished, vi } from 'vitest';
-import type { HardwareFacts, LeaveChoice } from '../../src/workspace-decisions';
-import type { WorkspaceLayout } from '../../src/workspace-layout';
-import { createWorkspaceDocument } from '../../src/workspace-document';
+import type { HardwareFacts, LeaveChoice } from '../../src/workspace/workspace-decisions';
+import type { WorkspaceLayout } from '../../src/workspace/workspace-layout';
+import { createWorkspaceDocument } from '../../src/workspace/workspace-document';
 import type { SlowChoice } from '../../src/session/queue';
 import type { Command, Draft } from '../../src/session/command';
 import { createWorkspaceSession, type WorkspaceSession } from '../../src/session/session';
-import { createWorkspaces } from '../../src/workspaces';
+import { createWorkspaces } from '../../src/workspace/workspaces';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
 import type { LoadResult, LoadSpec } from '../../src/emulator/firmware';
 import type { JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
-import { createNotices } from '../../src/notices';
+import { createNotices } from '../../src/notices/notices';
 import { NOTICE } from '../../src/session/view';
 import { holds as holdsOf } from '../../src/session/holds';
 import type { Hold } from '../../src/session/session-state';
+import { LIBRARY_JOB } from '../../src/session/resources';
 
 /** The session with the menus' names for its commands: each submits the command and answers whether it ran to its end. */
 export function verbs(session: WorkspaceSession) {
@@ -130,7 +131,7 @@ export const createHardware = (
 ) => newWorkspaceWith(workspace, { kind: 'hardware', port, saveTo, name });
 
 /** What another owner's job holds: the session's `holds`. */
-export const uploading: Hold = { label: 'Uploading', cancellable: false, blocks: 'workspace' };
+export const uploading: Hold = { label: 'Uploading', cancellable: false, claims: LIBRARY_JOB };
 
 /** The answer of a mount of `workspace`'s document: the card and where its firmware file is. */
 export const mounted = (workspace: SavedWorkspace): WorkspaceMount => ({
@@ -283,7 +284,10 @@ export function setup(
       slow,
       pickFirmware: vi.fn().mockResolvedValue('/firmware.syx'),
       // the shell's holds: every running job, and what the test says holds besides
-      holds: () => [...(options.holds?.() ?? []), ...holdsOf({ switching: () => false, jobs, recording: () => false })],
+      holds: () => [
+        ...(options.holds?.() ?? []),
+        ...holdsOf({ switching: () => false, jobs, recording: () => false, selected: () => 'emulator' }),
+      ],
       layout: options.layout ?? { adopt: () => {} },
       document: createWorkspaceDocument(),
       hardware,

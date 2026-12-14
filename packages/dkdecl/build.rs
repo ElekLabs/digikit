@@ -29,12 +29,12 @@ fn main() {
     walk(&dir, "", &mut files);
     files.sort();
     let mut s = String::from("const EMBEDDED: &[(&str, &str)] = &[\n");
+    // The text itself goes into the generated source: an include path, absolute or built from
+    // CARGO_MANIFEST_DIR, would make the crate's cache key differ per worktree.
     for (rel, p) in &files {
-        let _ = writeln!(
-            s,
-            "    ({rel:?}, include_str!({:?})),",
-            p.canonicalize().unwrap_or(p.clone()).to_string_lossy()
-        );
+        let text =
+            std::fs::read_to_string(p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+        let _ = writeln!(s, "    ({rel:?}, {text:?}),");
     }
     s.push_str("];\n");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("sdk_decl_files.rs");

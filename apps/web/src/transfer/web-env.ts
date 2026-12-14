@@ -188,12 +188,10 @@ export function createWebEnv(
       },
     },
     logJob(line) {
-      (line.level === 'error' ? console.warn : console.info)(`[transfer] ${line.text}`);
-    },
-    logRun(run) {
-      const head = `${run.what} on ${run.target}`;
-      if (run.error) console.warn(`[transfer] ${head}: ${run.cancelled ? 'cancelled' : run.error}`);
-      else console.info(`[transfer] ${head}${run.message ? `: ${run.message}` : ''}`, ...run.lines);
+      (line.level === 'error' ? console.warn : console.info)(
+        `[transfer] ${line.text}`,
+        ...(line.detail ? [line.detail] : []),
+      );
     },
   };
   return { env: webEnv, usablePorts: () => access().then(usablePorts) };

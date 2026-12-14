@@ -2,12 +2,14 @@
 import { createSignal } from 'solid-js';
 import { expect, test } from 'vitest';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
-import { createWorkspaceDocument } from '../src/workspace-document';
+import { createWorkspaceDocument } from '../src/workspace/workspace-document';
+import { run as fixtureRun } from './fixtures/session-facts';
 import { holds } from '../src/session/holds';
 import { SESSION } from '../src/session/jobs';
 import { NO_STALE_MODULES } from '@digi/workbench-core/modules/stale-modules.ts';
 import { facts, type FactsDeps } from '../src/session/session-state';
 import { savedDoc, workspace } from './fixtures/session-facts';
+import { EMULATOR_JOB, LIBRARY_JOB, SWITCHING } from '../src/session/resources';
 
 function deps(patch: Partial<FactsDeps> = {}) {
   const document = createWorkspaceDocument();
@@ -21,6 +23,7 @@ function deps(patch: Partial<FactsDeps> = {}) {
         selected: true,
         active: false,
         booting: false,
+        lifecycle: 'stopped',
         native: { booting: false },
         staleModules: NO_STALE_MODULES,
       },
@@ -76,7 +79,7 @@ test('an open workspace is mapped from the document owner, the slot, the card an
 test('the firmware, target and defaults are read as plain values', () => {
   const read = facts(
     deps({
-      holds: () => [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }],
+      holds: () => [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }],
       target: () => ({ kind: 'midi', port: 'USB' }),
       firmware: {
         source: () => undefined,
@@ -92,7 +95,7 @@ test('the firmware, target and defaults are read as plain values', () => {
   expect(read).toMatchObject({
     firmware: { source: false, started: true, watching: false },
     emulatorLoaded: true,
-    holds: [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }],
+    holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }],
     appTarget: { kind: 'midi', port: 'USB' },
     appFirmware: null,
     defaults: { runtime: false, dsp: true, restoreCheckpoint: false },
@@ -104,7 +107,7 @@ test('holds list every running job, the emulator first, and a switch or a record
   const jobs = createJobs();
   const [switching, setSwitching] = createSignal(false);
   const [recording, setRecording] = createSignal(false);
-  const read = () => holds({ switching, jobs, recording });
+  const read = () => holds({ switching, jobs, recording, selected: () => 'emulator' });
   expect(read()).toEqual([]);
 
   const release: (() => void)[] = [];
@@ -112,8 +115,8 @@ test('holds list every running job, the emulator first, and a switch or a record
   const library = jobs.runJob('Uploading', { group: 'library' }, hold);
   const emulator = jobs.runJob('Loading', { group: 'emulator', cancel: () => {} }, hold);
   expect(read()).toEqual([
-    { label: 'Loading', job: expect.any(Number), cancellable: true, blocks: 'emulator' }, // a job on the emulator blocks the commands that act on it
-    { label: 'Uploading', job: expect.any(Number), cancellable: false, blocks: 'workspace' },
+    { label: 'Loading', job: expect.any(Number), cancellable: true, claims: EMULATOR_JOB }, // a job on the emulator blocks the commands that act on it
+    { label: 'Uploading', job: expect.any(Number), cancellable: false, claims: LIBRARY_JOB },
   ]);
 
   // a job the session opened is its own run's state, not another owner's hold
@@ -124,8 +127,8 @@ test('holds list every running job, the emulator first, and a switch or a record
   setRecording(true);
   // a switch settles both; a recording holds the workspace and leaves the emulator alone
   expect(read().slice(2)).toEqual([
-    { label: 'the running job', cancellable: false, blocks: 'all' },
-    { label: 'the running job', cancellable: false, blocks: 'workspace' },
+    { label: 'the running job', cancellable: false, claims: SWITCHING },
+    { label: 'the running job', cancellable: false, claims: LIBRARY_JOB },
   ]);
   release.forEach((done) => done());
   await Promise.all([library, emulator, own]);
@@ -133,16 +136,10 @@ test('holds list every running job, the emulator first, and a switch or a record
 });
 
 test('the queue, the quit, a booting card and the working copy are read into the state and the document', () => {
-  const run = {
-    command: 'save',
-    label: 'Saving workspace',
-    background: false,
-    asking: false,
-    booting: false,
-    leaves: false,
-  } as const;
+  const run = fixtureRun();
+  const side = fixtureRun({ label: 'Saving workspace' });
   const { document, made } = deps({
-    queue: { run: () => run, next: () => 'quit', sides: () => ['Saving workspace'] },
+    queue: { run: () => run, next: () => 'quit', sides: () => [side] },
     cardStarting: () => true,
     copied: () => ({ digest: 'd1' }),
   });
@@ -150,11 +147,11 @@ test('the queue, the quit, a booting card and the working copy are read into the
     kind: 'starting',
     run,
     next: 'quit',
-    sides: ['Saving workspace'],
+    sides: [side],
   });
   document.open(workspace(savedDoc()));
   const read = facts(made);
-  expect(read.state).toEqual({ kind: 'open', run, next: 'quit', sides: ['Saving workspace'] });
+  expect(read.state).toEqual({ kind: 'open', run, next: 'quit', sides: [side] });
   expect(read.card).toBe('starting');
   expect(read.document?.copied).toEqual({ digest: 'd1' });
   expect(facts(deps({ quitting: () => true }).made).state).toEqual({ kind: 'quitting' });

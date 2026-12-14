@@ -183,7 +183,7 @@ fn header_define(name: &str) -> u32 {
 }
 
 fn rigs() -> Option<Vec<(String, Rig)>> {
-    let lib = Library::scan_repo_or_skip(&root())?;
+    let lib = common::library::committed_repo();
     let rigs: Vec<(String, Rig)> = devdata::all()
         .iter()
         .filter_map(|d| Rig::new(&lib, &d.short).map(|r| (d.short.clone(), r)))

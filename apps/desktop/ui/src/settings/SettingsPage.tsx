@@ -7,13 +7,13 @@ import type { Platform } from '@digi/workbench-core/platform.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import DefaultModules from '@digi/workbench-core/ui/firmware/DefaultModules.tsx';
 import { palettes, themes, type Appearance } from '../appearance';
-import FirmwareSymbols from '../FirmwareSymbols';
-import ImportedFolderSetting from '../ImportedFolderSetting';
-import KeyboardShortcuts from '../KeyboardShortcuts';
-import LayoutSettings from '../LayoutSettings';
-import PerformanceSettings from '../PerformanceSettings';
-import type { BuildInfo } from '../pgo-warning';
-import type { PaneCommandId } from '../view-commands';
+import FirmwareSymbols from '../firmware/FirmwareSymbols';
+import ImportedFolderSetting from './ImportedFolderSetting';
+import KeyboardShortcuts from '../commands/KeyboardShortcuts';
+import LayoutSettings from '../layout/LayoutSettings';
+import PerformanceSettings from '../profile/PerformanceSettings';
+import type { BuildInfo } from '../emulator/pgo-warning';
+import type { CommandRouter } from '../commands/command-router';
 import SettingsNav from './SettingsNav';
 import { activeSection, sectionIds } from './settings-sections';
 import './SettingsPage.css';
@@ -35,12 +35,8 @@ export interface SettingsPageProps {
   keyHints: { enabled(): boolean; choose(on: boolean): void };
   /** The device of the open workspace; the default modules are its. */
   device: string | undefined;
-  layout: {
-    panes: Record<PaneCommandId, boolean>;
-    toggle(id: PaneCommandId): void;
-    use(): void;
-    reset(): void;
-  };
+  /** The layout settings run, and say their state, through it. */
+  router: CommandRouter;
   symbols: {
     source?: TargetBinding;
     imageRevision?: unknown;
@@ -142,7 +138,7 @@ export default function SettingsPage(props: SettingsPageProps) {
               <DefaultModules device={props.device} note="Modules to install on a new workspace card." />
             </SettingRow>
           </SettingsGroup>
-          <LayoutSettings platform={props.platform} {...props.layout} />
+          <LayoutSettings platform={props.platform} router={props.router} />
           <KeyboardShortcuts platform={props.platform} hints={props.keyHints} />
           <ImportedFolderSetting host={props.host} platform={props.platform} />
           <Show when={props.host.symbols} keyed>

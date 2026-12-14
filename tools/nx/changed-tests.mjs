@@ -1,8 +1,7 @@
 // `mise run test:changed`: what an agent runs while iterating, with nothing to judge (docs/TESTING.md "test:changed").
 // 1. The affected unit, host, lint, type and format tasks (`gate.mjs --level test`) against DIGI_GATE_BASE (default origin/main).
-// 2. The device runs the merge gate would pick for the same change (primary device plus the rotation slice, as test-subset.mjs), planned and
-//    preflighted, not run: the primary-device runs print as one `pnpm nx:pilot run-many` command; what only the merge gate adds (rotation,
-//    device-specific device runs of other devices, the basic device check) prints as one information line.
+// 2. The device runs the merge gate would pick for the same change (the primary device, as test-subset.mjs), planned and
+//    preflighted, not run: the primary-device runs print as one `pnpm nx:pilot run-many` command; what only the merge gate adds (device-specific device runs of other devices, the basic device check) prints as one information line.
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -21,7 +20,7 @@ export const commandOf = (pairs, projects) =>
 
 /**
  * The device plan from the gate's pairs for this change. `now`: the device runs of the primary device (and the conformance tasks), the proof an
- * iteration needs. `merge`: what only the merge gate adds (rotation and device-specific device runs of other devices, the basic device check), as information.
+ * iteration needs. `merge`: what only the merge gate adds (device-specific device runs of other devices, the basic device check), as information.
  * The rig preflight covers all of them. Returns `{ now, merge, deviceRuns, problems }`; `merge` is `{ deviceRuns: string[], basicCheck: boolean }`.
  */
 export const devicePlan = ({ pairs, primary, projects, facts }) => {

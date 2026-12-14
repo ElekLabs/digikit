@@ -373,10 +373,37 @@ export interface AddedEmulator {
   emulator: WorkspaceEmulator;
 }
 
+/** What a native menu entry is: an item (a check item where `checked` is set), a separator or a submenu. The host draws it and knows no command. */
+export type NativeMenuEntry =
+  | {
+      kind: 'item';
+      /** What a click sends back (with `arg`): the command id. */
+      id: string;
+      arg?: string;
+      label: string;
+      accelerator?: string;
+      enabled: boolean;
+      checked?: boolean;
+    }
+  | { kind: 'separator' }
+  | { kind: 'submenu'; label: string; enabled: boolean; items: NativeMenuEntry[] };
+
+/** The items the page puts at the top of a native menu (File, View), in order, replacing what it sent before. */
+export interface NativeMenuSpec {
+  menus: { title: string; items: NativeMenuEntry[] }[];
+}
+
+/** A click on a native item: the command id and argument its entry carried. */
+export interface NativeMenuCommand {
+  id: string;
+  arg?: string;
+}
+
 export interface WorkspaceHost {
-  onAction?(receive: (action: string) => void): Promise<() => void>;
-  /** The native File menu's workspace items, each enabled or not by id (the planner's answer per command); an id not sent keeps its state. */
-  setActionStates?(states: Record<string, boolean>): Promise<void>;
+  /** A click in the native menu (macOS): the command and its argument. The returned function stops listening. */
+  onMenuCommand?(receive: (command: NativeMenuCommand) => void): Promise<() => void>;
+  /** The native menu's items, all at once (macOS): the page sends the whole spec whenever a state, a check or the recent list changes. */
+  setMenu?(spec: NativeMenuSpec): Promise<void>;
   /**
    * The app is asked to close or quit (the window's close button; Cmd+Q on macOS): the host holds the request back and calls `decide`, the
    * page's answer to whether the app may quit now (after it asked the user and saved). A host that gets no call back in time quits anyway.
@@ -445,10 +472,6 @@ export interface WorkspaceHost {
   revealCard(root: string, document: WorkspaceDocument): Promise<void>;
   /** What the unsaved workspace's firmware file is now; the document takes it as an edit that drops the image pin. */
   refollow(root: string): Promise<FollowedFirmware>;
-  /** The native View menu's commands (macOS): the ids of `view-commands.ts`. The returned function stops listening. */
-  onViewAction?(receive: (action: string) => void): Promise<() => void>;
-  /** The check marks of the native View menu's pane items (macOS), by pane id: the page tells the host what it shows. */
-  setViewChecks?(checks: Record<string, boolean>): Promise<void>;
   /** Show the workspace's firmware file in the system's file manager. */
   revealFirmware(root: string): Promise<void>;
   /** The working folder's document of workspace `id`; the page takes it as its edits. Its card files are found there by a mount. */
