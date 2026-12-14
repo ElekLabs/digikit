@@ -9,7 +9,7 @@ import { noDspShorts } from './device-files.mjs';
 export const BUILD_KEY = 'dist/bytes/daemon-build-{device}.key';
 const CHECK_PROJECT = 'tools/gate/device-check-basic/project.json';
 
-/** The `project:target` of the device runs the basic device check waits for (the target names carry the device: `test-device--boot-restart--dt2`). */
+/** The `project:target` of the device runs the basic device check waits for (the target names carry the device). */
 export const guardRuns = (workspaceRoot) => {
   const project = JSON.parse(readFileSync(join(workspaceRoot, CHECK_PROJECT), 'utf8'));
   return new Set(
