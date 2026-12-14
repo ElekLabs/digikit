@@ -355,6 +355,7 @@ const NO_TESTS = new Set([
   'dk-service-rules',
   'dk-service-declarations',
   'patchkit-src-id',
+  'patchkit-wasm',
 ]);
 
 // The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
@@ -517,7 +518,10 @@ const PATCHKIT_LIB_TESTS = (crate) => ({
       '{workspaceRoot}/runtime/core/vectors/workbench-vectors.json',
     ],
 });
-export const LIB_TESTS = patchkitCrates(PATCHKIT_LIB_TESTS);
+// patchkit-wasm has no Rust tests: apps/web/tests/*.wasm.test.ts run its binary.
+export const LIB_TESTS = Object.fromEntries(
+  Object.entries(patchkitCrates(PATCHKIT_LIB_TESTS)).filter(([c]) => c !== 'patchkit-wasm'),
+);
 
 // Normalized repo-relative roots of the path dependencies of a crate (all dependency tables).
 export const pathDeps = (workspaceRoot, crateRoot, kinds = KINDS) => {
