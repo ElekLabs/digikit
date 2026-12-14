@@ -1,7 +1,15 @@
 /* dk_canvas over a firmware drawing surface (canvas_map.h). Pure logic. */
+#include <stddef.h>
 #include "canvas_map.h"
 
 static const ui_canvas_fw *g_fw;
+
+/* The largest coordinate a module's call is taken at: anything farther is off the screen by more than a glyph or a frame is wide, and the arithmetic below then cannot overflow. */
+enum { COORD_LIMIT = 1 << 20 };
+static int32_t coord(int32_t v)
+{
+    return v < -COORD_LIMIT ? -COORD_LIMIT : v > COORD_LIMIT ? COORD_LIMIT : v;
+}
 
 /* Orders the corners and cuts them to the screen. 0 when nothing of the rectangle is on the screen. */
 static int clip(const ui_canvas_fw *fw, int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
@@ -63,6 +71,10 @@ static void c_invert(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 static void c_frame(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
 {
     int32_t t;
+    x0 = coord(x0);
+    y0 = coord(y0);
+    x1 = coord(x1);
+    y1 = coord(y1);
     if (x0 > x1) {
         t = x0;
         x0 = x1;
@@ -105,6 +117,8 @@ static void c_text_in(int32_t x, int32_t y, dk_font font, const char *s)
     int32_t w, f = font_of(font), h;
     if (!fw || !s || !*s)
         return;
+    x = coord(x);
+    y = coord(y);
     h = (int32_t)fw->font_h[f];
     w = fw->text_width(f, s);
     if (x >= (int32_t)fw->width || x + w <= 0 || y >= (int32_t)fw->height || y + h <= 0)
@@ -115,6 +129,69 @@ static void c_text_in(int32_t x, int32_t y, dk_font font, const char *s)
 static void c_text(int32_t x, int32_t y, const char *s)
 {
     c_text_in(x, y, DK_FONT_SMALL, s);
+}
+
+/* The bit order of a word turned around: glyph data has its top row in bit 31, the firmware's Bitmap its bottom row. */
+static uint32_t reverse_bits(uint32_t v)
+{
+    v = ((v >> 1) & 0x55555555u) | ((v & 0x55555555u) << 1);
+    v = ((v >> 2) & 0x33333333u) | ((v & 0x33333333u) << 2);
+    v = ((v >> 4) & 0x0f0f0f0fu) | ((v & 0x0f0f0f0fu) << 4);
+    v = ((v >> 8) & 0x00ff00ffu) | ((v & 0x00ff00ffu) << 8);
+    return (v >> 16) | (v << 16);
+}
+
+/* The columns of the screen and of the largest glyph the canvas turns in one blit; wider bitmaps go in chunks. */
+enum { BLIT_CHUNK = 128 };
+static uint32_t g_pixels[BLIT_CHUNK], g_mask[BLIT_CHUNK];
+
+static void c_blit(const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, int32_t y)
+{
+    const ui_canvas_fw *fw = g_fw;
+    int32_t first, last, row0, row1, i;
+    uint32_t rows;
+    if (!fw || !fw->blit || !columns || !w || !h || h > 32)
+        return;
+    x = coord(x);
+    y = coord(y);
+    first = x < 0 ? -x : 0;
+    last = (int32_t)w;
+    if (last > (int32_t)fw->width - x)
+        last = (int32_t)fw->width - x;
+    row0 = y < 0 ? -y : 0;
+    row1 = (int32_t)h;
+    if (row1 > (int32_t)fw->height - y)
+        row1 = (int32_t)fw->height - y;
+    if (first >= last || row0 >= row1)
+        return;
+    /* the visible glyph rows row0..row1-1 sit in the top h bits of a turned word, row r at bit r + 32 - h */
+    rows = (row1 - row0 == 32 ? 0xffffffffu : ((1u << (row1 - row0)) - 1u))
+           << (row0 + 32 - (int32_t)h);
+    for (i = first; i < last;) {
+        ui_canvas_bitmap src;
+        int32_t n = last - i > BLIT_CHUNK ? BLIT_CHUNK : last - i, j;
+        for (j = 0; j < n; j++) {
+            g_pixels[j] = (reverse_bits(columns[i + j]) << (32 - h)) & rows;
+            g_mask[j] = g_pixels[j];
+        }
+        src.vptr = fw->bitmap_vptr;
+        src.width = (uint32_t)n;
+        src.height = h;
+        src.bands = 1;
+        src.pixels = g_pixels;
+        src.mask = g_mask;
+        fw->blit(fw->bitmap, &src, x + i, (int32_t)fw->height - y - (int32_t)h);
+        i += n;
+    }
+}
+
+static void c_glyph(const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
+{
+    if (!g || !g->frames || !g->frame_count)
+        return;
+    if (frame >= g->frame_count)
+        frame = g->frame_count - 1u;
+    c_blit(g->frames + (size_t)frame * g->w, g->w, g->h, x, y);
 }
 
 void ui_canvas_bind(dk_canvas *c, const ui_canvas_fw *fw)
@@ -129,6 +206,8 @@ void ui_canvas_bind(dk_canvas *c, const ui_canvas_fw *fw)
     c->text_width = c_text_width;
     c->text_in = c_text_in;
     c->text_width_in = c_text_width_in;
+    c->blit = c_blit;
+    c->glyph = c_glyph;
 }
 
 void ui_canvas_unbind(void)

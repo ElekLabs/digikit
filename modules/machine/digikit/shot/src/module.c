@@ -18,16 +18,16 @@ static uint32_t
 static void shot_smp_click(void *arg, uint32_t track);
 
 /* The page callbacks of src/pages.c take no state: these adapt them to dk_page_draw_fn and dk_page_event_fn. */
-static void controls_draw(void *arg, const dk_page_frame *f)
+static void controls_draw(void *arg, const dk_canvas *c, const dk_page_state *f)
 {
     (void)arg;
-    shot_controls_draw(f);
+    shot_controls_draw(c, f);
 }
 
-static void range_draw(void *arg, const dk_page_frame *f)
+static void range_draw(void *arg, const dk_canvas *c, const dk_page_state *f)
 {
     (void)arg;
-    shot_range_draw(f);
+    shot_range_draw(c, f);
 }
 
 static void range_event(void *arg, const dk_page_event *event)
