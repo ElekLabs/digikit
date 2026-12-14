@@ -1538,14 +1538,13 @@ pub struct Build<'a> {
 pub const CORE_MODULE_ROOTS: &[&str] = &["runtime", "services"];
 
 /// The module library's committed roots, in the same order as tools/patchkit/modroots.py.
-pub const REPO_MODULE_ROOTS: &[&str] =
-    &[
-        "modules",
-        "runtime",
-        "services",
-        "tests/fixtures/modules",
-        "tests/fixtures/services",
-    ];
+pub const REPO_MODULE_ROOTS: &[&str] = &[
+    "modules",
+    "runtime",
+    "services",
+    "tests/fixtures/modules",
+    "tests/fixtures/services",
+];
 
 /// Where a module library comes from, besides the repository's module roots and PATCHKIT_MODULES.
 #[cfg(not(target_arch = "wasm32"))]

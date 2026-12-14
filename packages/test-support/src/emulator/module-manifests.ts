@@ -21,7 +21,13 @@ export interface ModuleManifest {
 }
 
 /** Module roots of the repository, as `tools/patchkit/modroots.py` lists them (relative to the repository root). */
-export const MODULE_ROOTS = ['modules', 'runtime', 'services', 'tests/fixtures/modules', 'tests/fixtures/services'] as const;
+export const MODULE_ROOTS = [
+  'modules',
+  'runtime',
+  'services',
+  'tests/fixtures/modules',
+  'tests/fixtures/services',
+] as const;
 
 const cache = new Map<string, Map<string, ModuleManifest>>();
 
