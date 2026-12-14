@@ -10,8 +10,7 @@ time (the stock project may run files in parallel, `REGRESSION_JOBS`, set by the
 | --- | --- | --- |
 | `dt2/` | `stock` | Stock DT2 1.17 UI and transport goldens, zero DSP |
 | `scenarios/` | `fx-dn2`, `fx-dt2` | Stock FX oracles (see [scenarios/README.md](scenarios/README.md)) |
-| `../emulator-daemon/` | `emulator-daemon-tests` | The emulator daemon's device tests with `emulator/checkpoint-resume`: boot and restore, input injection, events, the card mirror (one file per guarantee; [TESTING.md](../../docs/TESTING.md), "Test files") |
-| `emulator/` | `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | Emulator checks that belong to no module: checkpoint resume, stock-firmware reply record, SHARC instruction semantics (one folder and `project.json` each) |
+| `../../packages/emulator/tests/` | `emulator-daemon-tests`, `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | The emulator's device tests, one folder and `project.json` each, owned by the emulator crates: the daemon (boot and restore, input injection, events, the card mirror), checkpoint resume, the stock-firmware reply record, SHARC instruction semantics ([TESTING.md](../../docs/TESTING.md), "Test files") |
 | `runtime/` | none | Helpers (daemon, card, UI and module-install kits) and the `*.contract.test.ts` beside each (project `regression-host`) |
 | `host/` | none (root `regression-host`) | Mocked helper tests, no daemon or firmware |
 
@@ -91,7 +90,7 @@ starts. The device profile (`fxProfile`), the settings seed of a card (`seedSett
 The gate prepares the complete card inventories, including renamed effect packs; manual runs need those
 prepared artifacts, the plusdrive builder and the native patchkit CLI used by store dump.
 
-`emulator/reply-inflight/reply-inflight.device.test.ts` runs stock firmware with the reply-record check. `emulator/sharc-semantics/sharc-semantics.device.test.ts`
+`packages/emulator/tests/reply-inflight/reply-inflight.device.test.ts` runs stock firmware with the reply-record check. `packages/emulator/tests/sharc-semantics/sharc-semantics.device.test.ts`
 runs the SHARC probe modules and compares RECIPS, RSQRTS and the dsp-facts values with the device measurements
 in `tests/fixtures/sharc/`.
 

@@ -4,10 +4,7 @@
 export const include = {
   stock: ['dt2/**/*.test.ts'],
   runtime: [
-    'emulator/**/*.test.ts',
-    '../emulator-daemon/**/*.device.test.ts',
-    '../../{modules,runtime,services}/**/tests/**/*.device.test.ts',
-    '../fixtures/modules/**/tests/**/*.device.test.ts',
+    '../../{modules,packages,runtime,services}/**/tests/**/*.device.test.ts',
   ],
   // Named sampler and DSP proofs (tests/regression/runtime/*.test.ts). Not part of `runtime`: run one by name,
   // `pnpm exec vitest run --project proofs runtime/FILE.test.ts`. New device tests live in their module (`*.device.test.ts`).

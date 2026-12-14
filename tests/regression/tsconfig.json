@@ -30,12 +30,10 @@
     "*.ts",
     "dt2",
     "runtime",
-    "emulator",
-    "../emulator-daemon",
     "host",
     "scenarios",
     "../conformance",
-    "../fixtures/modules/**/tests/**/*.device.test.ts",
+    "../../packages/**/tests/**/*.device.test.ts",
     "../../modules/**/tests/**/*.device.test.ts",
     "../../runtime/**/tests/**/*.device.test.ts",
     "../../services/**/tests/**/*.device.test.ts"

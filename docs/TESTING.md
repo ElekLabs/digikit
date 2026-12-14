@@ -33,7 +33,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 | Any change | `mise run test:changed` (the `test` level plus the printed device command) |
 | TS package, app or host helper | `pnpm nx:pilot run <project>:test-host` and `<project>:typecheck` |
 | Web tests | `pnpm nx:pilot run @digi/web:test-host` (Vitest, no wasm); `@digi/web:test-wasm` (real `public/*.wasm` and the patchkit command line: `tests/*.wasm.test.ts`; builds the wasm first) |
-| Desktop UI or app | `pnpm nx:pilot run @digi/desktop:test-host`, `@digi/desktop:check:ui` (source types); `@digi/desktop:typecheck` for test types. `@digi/desktop:test-host-integration` (level integration: the preview in headless Chromium; menus, shortcuts, screen focus, dock, close question). `wb:preview` and `ui_shots.mjs` for pages ([desktop UI preview](DEVELOPMENT.md#desktop-ui-preview)) |
+| Desktop UI or app | `pnpm nx:pilot run @digi/desktop:test-host`, `@digi/desktop:typecheck` (source and test types). `@digi/desktop:test-host-integration` (level integration: the preview in headless Chromium; menus, shortcuts, screen focus, dock, close question). `wb:preview` and `ui_shots.mjs` for pages ([desktop UI preview](DEVELOPMENT.md#desktop-ui-preview)) |
 | Rust crate | `pnpm nx:pilot run <project>:rust-tests` |
 | Runtime Rust and seams | `core/runtime:rust-tests` (standalone host units, no generated core or daemon); `core/runtime:test-assembly` (the real packed fixtures, service files, port file, runtime object and image info table through the boot's package graph, admission, role checks and installs; seconds, cached; a device without firmware is skipped) |
 | Module DSP | `pnpm nx:pilot run <module-id>:test-dsp`; contract checks `<module-id>:test-dsp-conformance`, or `run-many -t test-dsp-conformance` (cached, on the SHARC-only rig). Kit host tests `@digi/sharc-rig-kit:test-host`; the writer of `dsp_cost_*` is `patchkit uses set` ([rig kit](../packages/sharc-rig-kit/README.md#the-vitest-kit-packagessharc-rig-kit)) |
@@ -48,8 +48,8 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 | DN2 or DT2 FX sources and oracles | `mise run test:fx`, `mise run test:fx:dt2` |
 | Runtime loader fixtures | `machines-lifecycle-tests:test-device` and `fx-lifecycle-tests:test-device` run the shared module lifecycle (load, init, parameter write, process, unload, reload) of a fixture machine and effect on both coupled devices; `core/runtime-service-tests:test-device` covers a zero-DSP service |
 | Empty-store menu fixture | `core/digikit-menu-zero-tests:test-device` checks common menu navigation on both devices with zero DSP; `core/digikit-menu:test-device` keeps the coupled capacity checks |
-| SDK UI fixture | `sdk-ui-zero-tests:test-device` exercises the `test/ui-demo` SDK UI controls on both devices with zero DSP |
-| Public SDK headers | `sdk:test-host` and `sdk-ui-zero-tests:test-device`; add the runtime loader fixtures when load or ABI behaviour is affected |
+| SDK UI fixture | `ui-demo-tests:test-device` exercises the `test/ui-demo` SDK UI controls on both devices with zero DSP |
+| Public SDK headers | `sdk:test-host` and `ui-demo-tests:test-device`; add the runtime loader fixtures when load or ABI behaviour is affected |
 | Framework module, runtime | `core/runtime:rust-tests` and `core/runtime:test-assembly`, then an acceptance owner's `test-device`; `test:plan` lists the affected consumers. The merge gate runs the device tests of the changed areas, the basic device check and `test-conformance` of every affected module. Every affected `test-device` (`-- --all-affected`) belongs to the full tier, at milestone merges on request |
 | SHARC core or transpiler | regenerate the cores, then `test` |
 | Emulator crates | `test`; the crates' Rust tests |
@@ -603,6 +603,7 @@ The convention, in order of weight:
 - **Only a device test boots firmware.** A `*.test.ts` or `*.contract.test.ts` under `tests/regression` or `packages` imports no module that starts an emulator, a daemon or a boot (`start-emulator`, `test-runtime`, `runtime-boot`, `session-handle`, `daemon-owner`, `boot-window-emulator`; type-only imports are fine, and a test of such a helper itself may import it). The rule is an ast-grep rule, `tools/lint/rules/unit-tests-import-no-boot.yml`. The files that still break it are named in `config/test-contract-baseline.json` (`bootImports`: stock and proof tests that boot firmware and still carry a unit name); the list only shrinks.
 - **A shared helper has a contract.** A helper under `tests/regression/runtime/` or in a `harnessGroups` `files` list of `config/gate.json` has a sibling `<name>.contract.test.ts`, in the same folder (a package source: the package's `tests/` folder). The helpers without one are `helpersWithoutContract` in the baseline; the list only shrinks, and a new helper without a contract fails the lint.
 - **"Contract" names contract tests.** A folder or a Vitest file with "contract" in its name holds `*.contract.test.ts` files only; a device test about a lifecycle, a daemon or a chain is named for that.
+- **A type check is `typecheck`.** The `changed` tier runs the target `typecheck` and no other name, so a package.json script that runs `tsc` under another name fails the lint (`tools/lint/rules/tsc-script-is-typecheck.yml`). One project, one `typecheck`: the desktop's runs the UI source and its tests.
 - **No level folders.** Folders are by feature (see "Test names and locations").
 
 To add a helper with its contract: write `tests/regression/runtime/NAME.ts`, then `tests/regression/runtime/NAME.contract.test.ts` that drives its verbs over a fake daemon (`@digi/test-support/fakes/fake-daemon`, `tests/regression/host/panel-rig.ts`) and asserts what the verb sends and what the caller sees. What a fake cannot show stays with a device test. A `*.contract.test.ts` below `tests/regression/runtime/` is run by the `regression-host` project (`vitest.host/regression-host.json`) and excluded from the device `proofs` project. A helper that device-test kits share and that needs a device check as well becomes a group of "Helper contracts". `node tools/lint/test-contract.mjs --write` regenerates the baseline after a helper gets its contract (the list shrinks; the check fails until you commit it).
@@ -680,7 +681,7 @@ A module keeps its tests in its own `tests/` folder. Content modules use `module
   project root) and run by Vitest's `runtime` project. Runtime acceptance is split by concern: `core/runtime-reload-tests` (reload, live, missing; `runtime/core/tests/reload/project.json`),
   `core/runtime-boot-tests`, `core/runtime-transfer-tests`, `core/runtime-diag-tests`,
   `core/runtime-storage-tests` and `core/services/samples-tests` (each in the folder of that name), the emulator checks in
-  `emulator-checkpoint-tests`, `emulator-reply-tests` and `emulator-sharc-tests` (`tests/regression/emulator/<concern>/project.json`), with CF-only service commands and settings in nested
+  `emulator-checkpoint-tests`, `emulator-reply-tests` and `emulator-sharc-tests` (`packages/emulator/tests/<concern>/project.json`), with CF-only service commands and settings in nested
   `core/runtime-service-tests` and `core/runtime-settings-tests` (`service-commands/project.json` and
   `settings/project.json`). Each owner's `test-device` runs its files;
   `mise run module:check core/runtime` discovers and runs all owners serially.
@@ -730,7 +731,7 @@ reuses a fixture before it adds one. Layers: **host** (Vitest or pytest, no devi
 | `lfo-shape-b` | A second shape (name STEP) under another module id, so another shape key: two shapes in one boot (numbers 7 and 8), a gap below the highest number; wrapper of the code of `lfo-shape` | device |
 | `shortcut-demo` | A module with a hard NEED on the `shortcuts` service: a `[[shortcut]]` bound with `dk_shortcuts_open` and `dk_shortcuts_bind`, hold [TRK] and press [YES] (the record, the callbacks as image offsets, the card without the service) | host, assembly |
 | `entry-demo` | The module entry point: `dk_module` with `init`, `tick`, `fini`, `menu`, settings, log, time, an absent optional service; the module that owns a menu object (its `menu` function builds a submenu with `dk_ui_menu_new`, a reload detaches it) | host, device |
-| `ui-views` | The module screens of core/ui: a content module that adds two SETTINGS rows (`dk_ui_settings_row`), opens a full-screen view (frame, text, key handling), the stock text input (`dk_ui_text_input`) and an overlay; an unload closes its view and rows | device (`tests/fixtures/modules/ui-views/tests/live/`) |
+| `ui-views` | The module screens of core/ui: a content module that adds two SETTINGS rows (`dk_ui_settings_row`), opens a full-screen view (frame, text, key handling), the stock text input (`dk_ui_text_input`) and an overlay; an unload closes its view and rows | device (`runtime/platform/ui/tests/ui-views/`) |
 | `dyn-demo` | A raw module loaded from the card store with a counter in its `tick`: load, unload, store format, names | host, assembly, device |
 | `dyn-demo-stray` | The ColdFire memory audit: `dyn-demo` that writes one word outside its block | device |
 | `files-proof` | The public read-only listing boundary of the files API (deferred notifications, no tick) | host, device |
@@ -1041,7 +1042,7 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT and update the golden". Update the golden with `DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine
   -p elektron-native-boot snapshot_bytes_are_pinned`, then set the `format` line if `SNAPSHOT_FORMAT` was bumped (the update keeps it) and `--write`. (Later: once the engine split has extracted serialisers, a full byte golden replaces the structural pin.) What
   the peripherals write into a snapshot is guest code and moves the guest's device keys, not this pin. The device proof of both is the controller contract suite
-  (`tests/emulator-daemon`, project `emulator-daemon-tests`, level `e2e`: it boots firmware): boot and restore (a restore is the cold boot: state digest, frame and LEDs
+  (`packages/emulator/tests/daemon`, project `emulator-daemon-tests`, level `e2e`: it boots firmware): boot and restore (a restore is the cold boot: state digest, frame and LEDs
   at ready and a second later), checkpoint resume (with the PCM of the continuation), input injection at instruction counts, the pushed events and the boot log, and the card
   mirror with `card.sync`. A change to the control, coupled, boot, live or dynlib crates selects it by ownership; DT2 device runs run in the full tier.
 - The controller's contract is pinned by `node tools/nx/contract-pins.mjs` (the `workspace:contract-pins` gate command, a dependency of `lint`; `--write` re-pins).
@@ -1056,8 +1057,8 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT and update the golden". Update the golden with `DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine
   -p elektron-native-boot snapshot_bytes_are_pinned`, then set the `format` line if `SNAPSHOT_FORMAT` was bumped (the update keeps it) and `--write`. (Later: once the engine split has extracted serialisers, a full byte golden replaces the structural pin.) What
   the peripherals write into a snapshot is guest code and moves the guest's device keys, not this pin. The device proof of both is the controller contract suite
-  (`tests/emulator-daemon`, project `emulator-daemon-tests`, level `e2e`: it boots firmware): boot and restore (a restore is the cold boot: state digest, frame and LEDs
-  at ready and a second later), checkpoint resume (`tests/regression/emulator/checkpoint-resume`, project `emulator-checkpoint-tests`, with the PCM of the continuation), input injection at instruction counts, the pushed events and the boot log, and the card
+  (`packages/emulator/tests/daemon`, project `emulator-daemon-tests`, level `e2e`: it boots firmware): boot and restore (a restore is the cold boot: state digest, frame and LEDs
+  at ready and a second later), checkpoint resume (`packages/emulator/tests/checkpoint-resume`, project `emulator-checkpoint-tests`, with the PCM of the continuation), input injection at instruction counts, the pushed events and the boot log, and the card
   mirror with `card.sync`. A change to the control, coupled, boot, live or dynlib crates selects both projects by ownership; DT2 device runs run in the full tier.
 - Feature-gated Rust tests are checked by `node tools/nx/feature-gated-tests.mjs` (the `workspace:feature-gated-tests` gate command, a dependency of `lint`). Test code
   behind a cargo feature (`#[cfg(all(test, feature = "x"))]`, a `tests/*.rs` or `tests.rs` file with a feature cfg, `#[cfg(feature = "x")]` on `mod tests` or a `#[test]` fn,
@@ -1200,7 +1201,7 @@ Cached targets: module `test-device` and `test-conformance`, `gate-stock:stock`,
 `gate-dt2-tone:dt2-tone`, `gate-card:card`, `gate-smoke:smoke`, `gate-fast-roots:fast-roots`; `gate-fast-roots:fixtures`
 stays uncached, because it writes a content-keyed store outside Nx), `typecheck` (set in
 `nx.json` `targetDefaults`; the `typecheck` of `regression` is not cached because its tsconfig reads every
-module's device tests), `@digi/web:check`, `@digi/desktop:build:ui` and `check:ui`, `workspace:lint`, the
+module's device tests), `@digi/web:check`, `@digi/desktop:build:ui` and `typecheck`, `workspace:lint`, the
 host tests, and `rust-tests` of the crates in `HERMETIC` in `tools/nx/cargo.mjs`
 (coldfire, periph, emmc-card, dkheader, dkrt-sdk, dkrt-fit, device-profile, dkupload, dksample, machine,
 sharc-rt, dkmidi) and of patchkit (`LIB_TESTS`: `--lib --features record-rules`; the unit tests read the module

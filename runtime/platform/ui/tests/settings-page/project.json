@@ -1,6 +1,6 @@
 {
-  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
-  "name": "sdk-settings-page-tests",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "ui-settings-page-tests",
   "tags": ["test-only"],
   "implicitDependencies": ["core/runtime", "core/runtime-storage", "core/ui", "core/digikit-menu", "dkrt-sdk"],
   "metadata": {

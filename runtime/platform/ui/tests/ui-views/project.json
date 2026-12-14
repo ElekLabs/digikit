@@ -1,6 +1,6 @@
 {
-  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
-  "name": "sdk-ui-views-tests",
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "ui-views-tests",
   "tags": [
     "test-only"
   ],

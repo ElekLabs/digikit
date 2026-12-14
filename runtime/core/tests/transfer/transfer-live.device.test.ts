@@ -11,7 +11,7 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-cli.ts';
 
-/** `wb transfer` upload (with services), persistence and the selected-but-missing module boot. The folder mirror and `card.sync` are the controller contract's (tests/emulator-daemon/card-mirror.device.test.ts). */
+/** `wb transfer` upload (with services), persistence and the selected-but-missing module boot. The folder mirror and `card.sync` are the controller contract's (packages/emulator/tests/daemon/card-mirror.device.test.ts). */
 async function expectTransferLive({ session, dk }: PatchedSession): Promise<void> {
   const artifacts = liveArtifacts(session, 'transfer-live');
   const device = session.options.device as 'dt2' | 'dn2';

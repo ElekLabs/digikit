@@ -105,9 +105,9 @@ Minutes per half are from Nx task history of all worktrees (successes over 8 s; 
 | `services/shortcuts/tests/device/shortcuts.device.test.ts` | core/services/shortcuts-tests | DT2/DN2 | - | TRK+YES key hook: SETTINGS does not get YES; trig under TRK selects | F | keep | state rules in services/shortcuts tests/state.rs; hook effect F | 3.6 / 3.9 | 3.6 / 12.7 | track-manager |
 | `tests/conformance/load-dn2.device.test.ts` | - | - | - | manual/not registered | - | own step | - | - | - | - (manual, not registered, no Nx project) |
 | `tests/conformance/load-dt2.device.test.ts` | - | - | - | manual/not registered | - | own step | - | - | - | - (manual, not registered, no Nx project) |
-| `tests/fixtures/modules/native-page/tests/native-page.device.test.ts` | native-page-proof-tests | DT2/DN2 | sharc | native page fixture proof (firmware UI + SHARC) | F | keep | device only | 1.5 / 2.3 | 3.8 / 4.1 | ui-demo |
-| `tests/fixtures/modules/ui-demo/tests/zero/ui.device.test.ts` | sdk-ui-zero-tests | DT2/DN2 | - | core/ui rows, list focus, dialogs, toast visible state | F | keep | device only; menu logic host tests | 0.7 / 0.7 | 2.0 / 1.5 | ui-views, menu |
-| `tests/fixtures/modules/ui-views/tests/live/ui-views.device.test.ts` | sdk-ui-views-tests | DT2/DN2 | - | module full-screen views of core/ui: open/close, firmware view stack | F | keep | device only | 1.4 / 1.3 | 2.0 / 2.0 | ui, track-manager |
+| `services/machines/tests/native-page/native-page.device.test.ts` | ui-native-page-tests | DT2/DN2 | sharc | native page fixture proof (firmware UI + SHARC) | F | keep | device only | 1.5 / 2.3 | 3.8 / 4.1 | ui-demo |
+| `runtime/platform/ui/tests/ui-demo/ui.device.test.ts` | ui-demo-tests | DT2/DN2 | - | core/ui rows, list focus, dialogs, toast visible state | F | keep | device only; menu logic host tests | 0.7 / 0.7 | 2.0 / 1.5 | ui-views, menu |
+| `runtime/platform/ui/tests/ui-views/ui-views.device.test.ts` | ui-views-tests | DT2/DN2 | - | module full-screen views of core/ui: open/close, firmware view stack | F | keep | device only | 1.4 / 1.3 | 2.0 / 2.0 | ui, track-manager |
 
 Totals: files 105, classes {'F': 44, 'L': 11, 'M': 46}, minutes (sum of best-run) 471, (sum of p25) 732
 
