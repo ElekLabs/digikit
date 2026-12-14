@@ -1,0 +1,60 @@
+//! One story on the host reference canvas: the production page path of the machines service (`native_page::draw_page`) over the host surface, composited on a screen buffer.
+use crate::c_canvas::{run, CCanvas};
+use crate::font::Fonts;
+use crate::image::Image;
+use crate::screen::Screen;
+use crate::surface::HostSurface;
+use dkrt_svc_machines::native_page::{
+    draw_page, Canvas, Clipped, Content, Draw, NativePage, PageTable, State, View,
+};
+
+/// The view of the page: the first page of machine type 3, track 0.
+struct StoryView;
+impl View for StoryView {
+    fn page_index(&self) -> u32 {
+        0
+    }
+    fn page_count(&self) -> u32 {
+        1
+    }
+    fn native_type(&self) -> i32 {
+        3
+    }
+    fn track(&self) -> u32 {
+        0
+    }
+    fn value(&self, _code: u32) -> i32 {
+        0
+    }
+    fn invalidate(&self) {}
+}
+
+/// The draw callback of the page calls the story with the C table of the canvas.
+struct StoryContent(extern "C" fn(*const CCanvas));
+impl<'a> Content<HostSurface<'a>> for StoryContent {
+    fn draw(&mut self, _page: &NativePage, _state: &State, canvas: &mut Canvas<'_, HostSurface<'a>>) {
+        run(canvas, |table| (self.0)(table));
+    }
+    fn event(&mut self, _page: &NativePage, _track: u32, _control: u32, _delta: i32, _coarse: bool) {}
+}
+
+/// Renders `story` on a `width` x `height` screen.
+pub fn render(story: extern "C" fn(*const CCanvas), fonts: &Fonts, width: usize, height: usize) -> Result<Image, String> {
+    let mut table = PageTable::new(0);
+    let bindings = [[0u32; 3]; 8];
+    table
+        .register(3, 0, 2, 0, b"Story", 0x1000, 0x2000, &bindings, &[], 0, false)
+        .map_err(|()| "the story page was refused".to_string())?;
+    let view = StoryView;
+    let page = table.selected(&view).ok_or("the story page is not selected")?.clone();
+    let mut clipped = Box::new(Clipped::empty());
+    let [plane0, _] = clipped.plane_ptrs();
+    // SAFETY: the planes belong to `clipped`, which is boxed and outlives the surface
+    let mut surface = unsafe { HostSurface::new(plane0, fonts) };
+    let mut screen = Screen::new(width, height);
+    let drawn = draw_page(&page, &view, &mut surface, &mut screen, &mut clipped, &mut StoryContent(story));
+    if drawn != Draw::Handled {
+        return Err("the page was not drawn".into());
+    }
+    Ok(Image { width, height, pixels: screen.pixels().to_vec() })
+}

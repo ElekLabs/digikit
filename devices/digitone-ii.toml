@@ -281,6 +281,11 @@ send_indices = [100]
 
 # The Brain pointer global (the global that the Brain getter tests; the port anchor cf.view.value.brain, checked against ports by tests/regression/host/device-facts.test.ts). This device has no
 # window that ends its boot, so it has no [ui.boot_window] table and the view stack offsets of the Digitakt II file are not needed here.
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 [ui]
 brain_ptr = 0x44648900
 # The view stack: the view manager is the object at Brain + 0x40, its list sentinel at +0x14, a std::list node has next at +0 and prev at +4 and its View pointer at +8. The offsets are those of the

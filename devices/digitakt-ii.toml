@@ -302,6 +302,11 @@ tail_off = 0x8e
 # `view_manager_off` (the offset of the manager member in Brain, from the getter cf.view.fn.brain.view_manager); its std::list of views has the sentinel node at manager + `list_off` (+0 next, +`list_prev_off`
 # prev; libstdc++ node layout); a node holds the View pointer at `node_view_off` (the shared_ptr stored after the links), and the key dispatcher starts at the last node, the top view.
 # The first u32 of a View is its vtable pointer (see [ui.boot_window]).
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 [ui]
 brain_ptr = 0x44f37098
 view_manager_off = 0x40

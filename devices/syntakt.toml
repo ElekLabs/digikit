@@ -90,6 +90,11 @@ apply = "restart"
 # `Menu::addItem` 0x400fa082 and `clearItems` 0x400fa1a4 are the same code as the Digitakt II's (0x401151be, 0x4011527a, 0x4011539c; same instructions, only the vtable and branch addresses differ): items_begin +4 and
 # items_end +8, two words per `shared_ptr<MenuItem>`. The CompactVerticalMenuView constructor 0x400f53e0 stores the View sub-object at +0x38 as the DT2's 0x40110624 does, and
 # DiddySettingsMenu (0x4005f1a0) builds its VerticalMenuView 0x400fed6c on the same Menu base (view at +0x38).
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 [ui]
 brain_ptr = 0x444e2334
 view_manager_off = 0x40

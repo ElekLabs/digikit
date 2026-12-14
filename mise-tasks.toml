@@ -224,6 +224,22 @@ description = "Write a glyph contact sheet PNG (default out/glyphs/<set>.png)"
 run = "node packages/dkglyph/cli/glyphs.mjs json"
 description = "Print the built glyph set as JSON"
 
+["glyphs:font"]
+run = "node packages/dkglyph/cli/glyphs.mjs font header -o sdk/include/dk/design/font_metrics.h"
+description = "Regenerate sdk/include/dk/design/font_metrics.h (the width tables of the digikit font) from the default set's fonts/metrics.mjs"
+
+["stories"]
+run = "node packages/dkstories/cli/stories.mjs"
+description = "Live preview of the SDK stories (sdk/stories) per device: golden, current and difference image; reloads when a story, a component header or a golden changes; builds no site (--no-open, --port N). Compare and accept with stories:check and stories:update"
+
+["stories:check"]
+run = "node packages/dkstories/cli/stories.mjs check"
+description = "Render the SDK stories per device on the host reference canvas and compare them with the goldens; writes out/stories (actual and diff images) and exits 1 on a difference (--device ID, --story NAME). A host test target (@digi/dkstories:test-host), so test:changed and the gate run it"
+
+["stories:update"]
+run = "node packages/dkstories/cli/stories.mjs update"
+description = "Write the goldens of the SDK stories (sdk/stories/golden/<device>/<story>.png): the explicit step that accepts a changed image (--device ID, --story NAME)"
+
 ["runtime-abi:check"]
 run = "node packages/runtime-abi/cli/runtime-abi.mjs check"
 description = "Class of the runtime's interface change: none, additive or breaking (mise run runtime-abi:check -- --base REF [--head REF]; packages/runtime-abi/README.md)"
@@ -516,7 +532,7 @@ run = "node tools/devtools/dk-dev.mjs --module"
 description = "dk:dev preset: a runtime module in the browser faceplate: mise run dk:module ID [--device dn2|dt2] [--stop]; packs the full module with its DSP, selects its card .dkm, opens DIGIKIT MODULES (a machine: its source row) and reloads it without a boot when it changes"
 
 ["dk:ui-demo"]
-run = "node tools/devtools/dk-dev.mjs --ui-demo"
+run = "node tools/devtools/dk-dev.mjs --module test/ui-demo"
 description = "dk:dev preset: the SDK UI component demo in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
 
 ["module:dev"]

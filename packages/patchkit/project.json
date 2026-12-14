@@ -99,7 +99,7 @@
     "repo-check": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Repository checks that are commands, not tests: every generated file is current (`gen --check`: module, SDK and firmware files, and the row layouts against the assembly that reads them), every service crate follows the service layout and declares what its manifest lists (`service-check`), every item of the runtime object has an owner in owners.toml (`owners`), and every gallery lists the devices of its manifest (`tools/nx/check-gallery.mjs`). Run with the packed patchkit CLI; takes about two seconds.",
+      "description": "Repository checks that are commands, not tests: every generated file is current (`gen --check`: module, SDK and firmware files, and the row layouts against the assembly that reads them), every service crate follows the service layout and declares what its manifest lists (`service-check`), every item of the runtime object has an owner in owners.toml (`owners`), every gallery lists the devices of its manifest (`tools/nx/check-gallery.mjs`), and every SDK component header has a story and the font metrics header is current (`tools/nx/check-stories.mjs`). Run with the packed patchkit CLI; takes about two seconds.",
       "inputs": [
         "default",
         "{workspaceRoot}/{modules,runtime,services}/**/*",
@@ -115,7 +115,8 @@
         "{workspaceRoot}/packages/workbench-core/src/gen_resources.ts",
         "{workspaceRoot}/tools/device/dklog_kinds.py",
         "{workspaceRoot}/tools/device/dkproto/*.py",
-        "{workspaceRoot}/tools/nx/{check-gallery,module-manifests}.mjs",
+        "{workspaceRoot}/tools/nx/{check-gallery,check-stories,module-manifests}.mjs",
+        "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
         "{workspaceRoot}/packages/sharc-rig-kit/src/gallery-gaps.mjs",
         {
           "dependentTasksOutputFiles": "**/*",
@@ -129,6 +130,7 @@
           "dist/patchkit/patchkit --root . gen --check",
           "dirs=; for m in services/*/dks/module.toml; do dirs=\"$dirs ${m%/dks/module.toml}\"; done; dist/patchkit/patchkit --root . service-check $dirs",
           "node tools/nx/check-gallery.mjs",
+          "node tools/nx/check-stories.mjs",
           "out=$(mktemp -d) && dist/patchkit/patchkit --root . owners runtime/core/build/runtime.dko.json --owners runtime/core/owners.toml --out \"$out\" > /dev/null; status=$?; rm -rf \"$out\"; exit $status"
         ],
         "parallel": false,

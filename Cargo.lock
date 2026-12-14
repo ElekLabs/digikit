@@ -1500,6 +1500,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkstories"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkrt-svc-bitmap",
+ "dkrt-svc-machines",
+ "png 0.18.1",
+ "serde_json",
+]
+
+[[package]]
 name = "dkui-host"
 version = "0.1.0"
 dependencies = [
