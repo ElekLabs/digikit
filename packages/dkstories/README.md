@@ -13,6 +13,8 @@ mise run stories                       # live preview of the stories: golden, cu
 mise run stories:check                 # render every story on every device in devices/*.toml with a [screen] and compare with the goldens; exit 1 on a difference
 mise run stories:check -- --device ID --story widgets-tune-fraction
 mise run stories:update                # accept: write the goldens (the explicit step; the PR shows the changed images)
+mise run dk:stories                     # the same contract stories drawn by the firmware on the emulator, in a browser faceplate (DN2; -- --device dt2)
+mise run dk:ui-demo                     # the firmware components (confirm, choice, toast), which have no host story
 ```
 
 `stories` opens a small Vite app (`preview/`, from this worktree; `--no-open`, `--port N`). It builds no site: it renders the stories at start and again when a `.c` or `.h` under `sdk/stories` or `sdk/include/dk`
