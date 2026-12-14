@@ -11,7 +11,7 @@ const USAGE: &str = "usage: patchkit dkmod export ID [-o FILE] [--page FILE]
 
 /// Module roots inside a repository, then the PATCHKIT_MODULES folders that are not inside one of them.
 fn roots(root: &Path) -> Vec<PathBuf> {
-    let repo: Vec<PathBuf> = ["modules", "runtime", "services", "tests/fixtures/modules"]
+    let repo: Vec<PathBuf> = crate::module::REPO_MODULE_ROOTS
         .iter()
         .map(|r| root.join(r))
         .collect();
