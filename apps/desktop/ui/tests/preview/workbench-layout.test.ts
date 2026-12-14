@@ -128,7 +128,7 @@ describe('shortcuts', () => {
     await p.click(button);
     await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'false'`);
     expect(await closed()).toBe(true);
-    await p.click('.side-fold');
+    await p.click('.sidebar button[aria-label="Expand sidebar"]');
     await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'true'`);
     expect(await closed()).toBe(false);
     await p.key('0', { shortcut: true });

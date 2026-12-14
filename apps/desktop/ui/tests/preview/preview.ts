@@ -215,6 +215,10 @@ export async function startPreview(): Promise<Preview> {
         deviceScaleFactor: 1,
         mobile: false,
       });
+      // the app turns its animations off for reduced motion: a click then never reads a control's place while it is still moving
+      await tab.cdp.send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      });
       const page = new PreviewPage(tab, base);
       pages.push(page);
       return page;
