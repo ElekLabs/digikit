@@ -2,6 +2,7 @@
 // One check, run first, so a training that cannot run fails at once with one message that names what is missing and how to get it (the workload plan
 // of tools/emulator/pgo_workload.py holds the ready-input, fixture and stale-core checks; its message is passed on). It builds and runs nothing.
 import { join } from 'node:path';
+import { targetOf } from './training-targets.mjs';
 
 const DESKTOP_DIST = 'apps/desktop/ui/dist/index.html';
 
@@ -37,7 +38,7 @@ export class TrainingPreflight {
         throw new Error(
           `missing rustup toolchain ${this.#toolchain.directory()} (rustup toolchain install ${this.#toolchain.name})`,
         );
-      if (device === 'dn2' && !this.#files.isFile(join(this.#root, DESKTOP_DIST)))
+      if (targetOf(device).needsDesktopDist && !this.#files.isFile(join(this.#root, DESKTOP_DIST)))
         throw new Error('apps/desktop/ui/dist is missing: run `mise run workbench:inputs`');
       const cores = this.#cores.select(device);
       return { cores, plan: this.#plans.load(device, cores, fixtures) };

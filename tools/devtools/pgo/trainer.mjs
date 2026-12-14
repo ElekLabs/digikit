@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { PhaseClock } from './phase-clock.mjs';
 import { isCurrentTraining } from './training-inputs.mjs';
 import { trainingRecord } from './training-record.mjs';
+import { targetOf } from './training-targets.mjs';
 
 export class Trainer {
   #inputs;
@@ -52,7 +53,7 @@ export class Trainer {
     const phases = new PhaseClock({ now: this.#host.monotonic, report: log }).begin();
     const { cores, plan } = preflight.check(device, fixtures);
     const info = keys.compute(device, cores);
-    const desktop = device === 'dn2' ? keys.desktopDigest() : undefined;
+    const desktop = targetOf(device).trainsOn === 'desktop' ? keys.desktopDigest() : undefined;
     const inputs = digests.digest(plan, runs);
     phases.done('key');
     const stored = store.findByKey(device, info.key);
@@ -127,7 +128,6 @@ export class Trainer {
 
   /** @returns {[string, string][]} the device and generated core of each library a training of `device` runs instrumented */
   #libraryCores(device, { gen, gen2 }) {
-    if (device === 'both') return [['dn2', gen], ['dt2', gen2]]; // prettier-ignore
-    return [[device, gen]];
+    return targetOf(device).cores.map((core, i) => [core, i === 0 ? gen : gen2]);
   }
 }

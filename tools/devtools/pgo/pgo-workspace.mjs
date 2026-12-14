@@ -145,10 +145,11 @@ export class PgoWorkspace {
     return join(done.stdout.trim(), 'pgo-profiles');
   }
 
-  /** The packed DSP image of the ready state of a device (DIGI_EMU_READY_DIR[_<DEVICE>], DIGI_EMU_DSP_IMAGE for dn2). */
+  /** The packed DSP image of the ready state of a device (the target's readyDirEnv, its dspImageEnv). */
   #readyImage(device) {
-    if (device === 'dn2' && this.#env.DIGI_EMU_DSP_IMAGE) return this.#env.DIGI_EMU_DSP_IMAGE;
-    const override = this.#env[device === 'dn2' ? 'DIGI_EMU_READY_DIR' : `DIGI_EMU_READY_DIR_${device.toUpperCase()}`];
+    const { dspImageEnv, readyDirEnv } = TARGETS[device];
+    if (dspImageEnv && this.#env[dspImageEnv]) return this.#env[dspImageEnv];
+    const override = this.#env[readyDirEnv];
     return join(this.#root, override || this.#cells.find((c) => c.dev === device)?.ready || '', IMAGE);
   }
 

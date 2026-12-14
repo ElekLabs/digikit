@@ -3,6 +3,7 @@
 // trainings (a new path would rebuild every crate). Nothing is written to that directory: a training names its own output through
 // LLVM_PROFILE_FILE, which wins. The core library is built and stored by tools/devtools/core_store.py (`instrument`), once per key for the clone.
 import { join } from 'node:path';
+import { targetOf } from './training-targets.mjs';
 
 const VARIANTS = { dn2: 'pgo-instrument', dt2: 'pgo-dt2-instrument', both: 'pgo-both-instrument' };
 const DESKTOP_PACKAGE = 'digiemu-desktop';
@@ -66,7 +67,7 @@ export class InstrumentedBuild {
    */
   async host(device, log) {
     const { manifest, features } = this.#targets[device];
-    const desktop = device === 'dn2';
+    const desktop = targetOf(device).trainsOn === 'desktop';
     const target = this.#targetDir('', VARIANTS[device]);
     this.#files.makeDir(this.rawFlag(device));
     const triple = this.#toolchain.triple;

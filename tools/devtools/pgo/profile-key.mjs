@@ -7,11 +7,10 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { pythonJson, sha256Text } from './python-json.mjs';
-import { APP_WORKLOAD } from './training-targets.mjs';
+import { APP_WORKLOAD, targetOf } from './training-targets.mjs';
 
 export const FLAGS_TEMPLATE = '-Cprofile-use={profdata}';
 const BOTH_WORKLOAD = 'both-v1';
-const BOTH = 'both';
 // Top-level entries of the desktop crate that are no compiled code: `gen/` is rewritten by every tauri build, `icons/` and `project.json` are no code.
 const DESKTOP_NON_CODE = new Set(['gen', 'icons', 'project.json']);
 
@@ -95,13 +94,15 @@ export class ProfileKey {
       workload: APP_WORKLOAD,
       flags_template: FLAGS_TEMPLATE,
     };
-    if (device === 'dt2') components.workload = dt2WorkloadName(this.#workloads().dt2);
-    if (device === BOTH) {
+    const planWorkload = targetOf(device).planWorkload;
+    if (planWorkload) components.workload = dt2WorkloadName(this.#workloads()[planWorkload]);
+    const { cores: engines } = targetOf(device);
+    if (engines.length > 1) {
       const second = this.#digests.treeIfPresent(gen2, gen2);
       files += second.count;
       components.generated2 = second.digest;
-      components.workload = BOTH_WORKLOAD + (this.#resetFixture() ? '+dn2-reset' : '');
-      components.devices = 'generated=dn2,generated2=dt2';
+      components.workload = BOTH_WORKLOAD + (this.#resetFixture() ? `+${engines[0]}-reset` : '');
+      components.devices = `generated=${engines[0]},generated2=${engines[1]}`;
     }
     this.#digests.save();
     return { components, key: keyOf(components), files, packages: graph.packages };
