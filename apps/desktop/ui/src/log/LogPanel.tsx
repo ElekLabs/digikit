@@ -66,6 +66,16 @@ export default function LogPanel(props: LogPanelProps) {
       },
     }),
   );
+  // the menu's groups and options as keys: <For> keeps a node per key, so options that stay keep their elements
+  const menuLabels = createMemo(() => menu().map((g) => g.label), undefined, { equals: same });
+  const optionValues = (label: string) =>
+    menu()
+      .find((g) => g.label === label)
+      ?.options.map((o) => o.value) ?? [];
+  const optionOf = (label: string, value: string) =>
+    menu()
+      .find((g) => g.label === label)
+      ?.options.find((o) => o.value === value);
   // a module that went away from the menu cannot stay selected
   createEffect(() => {
     const current = logSource();
@@ -167,13 +177,19 @@ export default function LogPanel(props: LogPanelProps) {
           <option value="all" selected={logSource() === 'all'}>
             All
           </option>
-          <For each={menu()}>
-            {(group) => (
-              <optgroup label={group.label}>
-                <For each={group.options}>
-                  {(o) => (
-                    <option value={o.value} disabled={o.disabled} title={o.title} selected={o.value === logSource()}>
-                      {o.label}
+          {/* keyed by label and value, so a late module list adds options and leaves the existing ones (and the selection) alone */}
+          <For each={menuLabels()}>
+            {(label) => (
+              <optgroup label={label}>
+                <For each={optionValues(label)}>
+                  {(value) => (
+                    <option
+                      value={value}
+                      disabled={optionOf(label, value)?.disabled}
+                      title={optionOf(label, value)?.title}
+                      selected={value === logSource()}
+                    >
+                      {optionOf(label, value)?.label}
                     </option>
                   )}
                 </For>
