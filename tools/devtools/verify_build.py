@@ -27,7 +27,6 @@ to --env-out (JSON); a stored file is never rewritten, so the test processes run
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -242,7 +241,9 @@ def build_daemons(
             continue
         binary = ensure_daemon(device, syx, root)
         env[f"DIGI_EMUD_{device.upper()}"] = str(binary)
-        guest_key = emud_key.ask(
+        core, keys = core_env([device])
+        env.update(core)
+        guest_keys[device] = emud_key.ask(
             "emud-key",
             [
                 "guest-key",
@@ -252,15 +253,9 @@ def build_daemons(
                 str(binary.parent),
                 "--keep",
                 device,
+                *(["--core-key", keys[device]] if device in keys else []),
             ],
         )
-        core, keys = core_env([device])
-        env.update(core)
-        if device in keys:
-            guest_key = hashlib.sha256(
-                f"{guest_key}\ncore {keys[device]}".encode()
-            ).hexdigest()
-        guest_keys[device] = guest_key
     return env, guest_keys
 
 

@@ -2,7 +2,7 @@
 //
 //   node tools/nx/emud-key.mjs key (--device DEV | < SPEC)
 //   node tools/nx/emud-key.mjs spec --device DEV                    prints the SPEC of the daemon build of DEV
-//   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT   < SPEC
+//   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT [--core-key KEY]   < SPEC
 //   node tools/nx/emud-key.mjs audit --depfile FILE --target-dir DIR [--daemon] < SPEC
 //   node tools/nx/emud-key.mjs nodsp-key --depfile FILE --target-dir DIR --out FILE
 //
@@ -587,11 +587,14 @@ export const main = (argv) => {
     const names = readFileSync(join(flag(args, 'entry'), 'engine-files.txt'), 'utf8')
       .split(/\s+/)
       .filter(Boolean);
-    return guestKeyOf(inputs, names, cargoClosure(inputs.root), {
+    const guest = guestKeyOf(inputs, names, cargoClosure(inputs.root), {
       root: inputs.root,
       patchkitOnly: patchkitOnlyDirs(inputs.root),
       keep: flag(args, 'keep'),
     });
+    // with the key of the device's core library: the guest key of a host that loads that library
+    const core = flag(args, 'core-key');
+    return core === undefined ? guest : sha256Text(`${guest}\ncore ${core}`);
   }
   if (cmd === 'audit') {
     const inputs = resolveInputs(readSpec(args));
