@@ -795,7 +795,21 @@ class Session:
 
     def key(self, name: str | int) -> int:
         """The wire code of a panel key of this cell's device."""
-        return pk_device.panel_key(self.cell.device, name)
+        try:
+            return pk_device.panel_key(self.cell.device, name)
+        except KeyError:
+            raise HarnessError(
+                f"unknown panel key {name!r} on {self.cell.device}"
+            ) from None
+
+    def encoder(self, name: str | int) -> int:
+        """The encoder code of a named encoder of this cell's device."""
+        try:
+            return pk_device.encoder_code(self.cell.device, name)
+        except KeyError:
+            raise HarnessError(
+                f"unknown encoder {name!r} on {self.cell.device}"
+            ) from None
 
     def run_ms(self, ms: float) -> None:
         emu = self.emu
@@ -897,7 +911,7 @@ class Session:
         emu = self.emu
         assert emu is not None
         self.mark_pcm()
-        emu.turn(pk_device.encoder_code(self.cell.device, enc), by)
+        emu.turn(self.encoder(enc), by)
         self.run_ms(10)
         self.health(f"turn {enc} {by}")
 
@@ -929,7 +943,7 @@ class Session:
         assert emu is not None
         self.mark_pcm()
         for _ in range(events):
-            emu.turn(pk_device.encoder_code(self.cell.device, enc), detents)
+            emu.turn(self.encoder(enc), detents)
             self.run_ms(gap_ms)
         self.run_ms(100)
         self.health(f"burst {enc} {detents}x{events}")
