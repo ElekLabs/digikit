@@ -100,6 +100,8 @@ export interface LibraryHost {
   readMaps(device: string): Promise<LibMaps>;
   /** Keeps the address map of a module the app compiled (`id` is `author/name`) where `readMaps` finds it, replacing the one of an earlier build of the same module. */
   storeMap(device: string, id: string, json: string): Promise<void>;
+  /** Keeps the `.dkm` of a module the app compiled (`id` is `author/name`) as the library file `<id>.dkm`, beside its map, so the host can read it into a card. */
+  storeModule(device: string, id: string, bytes: Uint8Array): Promise<void>;
 }
 
 /** The folder of imported modules and whether the user chose it (`imported_folder`, imported.rs). */
@@ -181,6 +183,8 @@ export interface FirmwareHost {
   /** The built system package, prefixed by the packed runtime version (4 bytes, big endian). */
   systemPackage?(): Promise<ArrayBuffer>;
   systemPackagePlan?: SystemPackage['plan'];
+  /** What the file at `path` is, read without making it the console's file: its device and, for a stock image, its firmware id (16 hex digits). None: not a known image. */
+  identity?(path: string): Promise<{ device: string; fwId: string | null } | null>;
   patchkitWasm(): Promise<ArrayBuffer>;
   /** `dkprof.wasm`: address lookup and load table decoding (the Log pane's names). */
   dkprofWasm(): Promise<ArrayBuffer>;

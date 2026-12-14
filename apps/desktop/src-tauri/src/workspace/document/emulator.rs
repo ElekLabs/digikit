@@ -64,7 +64,7 @@ pub(super) struct Card {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) base_sha256: Option<String>,
     pub(super) checkpoint: Option<String>,
-    /// The app set the card up once (its default modules went on): written by the page, absent on an older document (not set up).
+    /// The card was set up once (its default modules went on): written by the page after an install, or by `create` for a card it prepared; absent on an older document (not set up).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) set_up: bool,
 }
@@ -167,6 +167,11 @@ impl Emulator {
 
     pub(crate) fn set_base_sha256(&mut self, sha: Option<String>) {
         self.card.base_sha256 = sha;
+    }
+
+    /// The card holds the files its setup installs: `create` prepared them before the first boot.
+    pub(crate) fn mark_set_up(&mut self) {
+        self.card.set_up = true;
     }
 
     pub(crate) fn checkpoint(&self) -> Option<&str> {
