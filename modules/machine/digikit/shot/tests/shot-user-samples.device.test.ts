@@ -14,6 +14,9 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { peakBetween, peakTone } from '@digi/signal';
+import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
+import type { Device } from '@digi/test-support';
 import { expectedWindow, onset, setSmp, tone, trackApi as sharedTrackApi } from './shot-support.ts';
 import { emulatedClockMs, expectPollEmulated, pollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -26,6 +29,7 @@ import { emulatedClockMs, expectPollEmulated, pollEmulated } from '@digi/regress
 
 const RATE = 48000;
 const FOLDER = 'shotproof';
+const TRIG_TRACK = 1; // the track TRIG 1 selects (1 based)
 const TRACK = 0; // the pool entry of the played track: SMP is 0 by default
 const HANDLE = 1; // the first module with a pool table (digikit/shot)
 const SECONDS = 6;
@@ -466,15 +470,21 @@ runtimeTests(
       log.smpTurnToB = await setSmp(runtime, readSmp, 0);
       await session.expectNoFault('SMP');
 
-      // 5. Pitch: PITCH is 0.375 semitone per unit (0x100 raw), so +32 units (0x6000 from 0x4000) are one octave. PITCH is encoder A on Shot's
-      // custom control page (SMP D, PLAY B, START E and END H). The stock encoder accelerates by event rate, so the knob is turned in fast
-      // bursts. The read-back is word 4 (PITCH) of `_dv_params`, the parameter words that core/dsp-voice builds every block and passes to SHOT
-      // as R12 (the words SHOT actually reads). The buffer is rewritten only while a voice renders, so TRIG 1 is held during the turn.
-      const PITCH_OCTAVE = 0x6000;
+      // 5. Pitch: PITCH is encoder A on Shot's custom control page (SMP D, PLAY B, START E and END H). A device with a stock TUNE knob
+      // (`[adapter.machine] tune_slot`) shows it on that knob: the voice reads the PITCH word at its default, pinned, and the stock TUNE word, a
+      // semitone for each unit, is the offset, so the turn is read as the knob's stored word and one octave is 12 units (0xc00 from 0x4000).
+      // Without a TUNE slot PITCH is an ordinary word of 0.375 semitone per unit, so +32 units (0x6000 from 0x4000) are one octave, read back as
+      // word 4 of `_dv_params`, the parameter words that core/dsp-voice builds every block and passes to SHOT as R12 (the words SHOT actually
+      // reads); the buffer is rewritten only while a voice renders. The stock encoder accelerates by event rate, so the knob is turned in fast
+      // bursts, with TRIG 1 held.
+      const device = session.options.device as Device;
+      const tuneSlot = deviceProfile(device).adapter?.machine?.tune_slot;
+      const PITCH_OCTAVE = tuneSlot === undefined ? 0x6000 : 0x4000 + 12 * 256;
       const mem = memory(session);
       const paramsPlan = tablePlan;
       const pitchAddress = planSymbol(paramsPlan, '_dv_params') + 4 * 4; // a byte-alias address; one little-endian word per parameter
       const readPitch = async () => {
+        if (tuneSlot !== undefined) return storedKnobWord(runtime, device, TRIG_TRACK, tuneSlot);
         const peek = await mem.dsp(pitchAddress, 4);
         expect(peek.unknown, 'the parameter word is readable').toBe(0);
         return Buffer.from(peek.hex, 'hex').readUInt32LE(0);

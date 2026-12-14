@@ -542,6 +542,27 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     assert_eq!(fw.stored.get(), None);
 }
 
+/// A tune-role parameter is a row of the stock TUNE slot: the turn steps the stock word by the stock row's range (the one the lowering gives it), however the voice reads its own word (pinned
+/// to the default), so the knob turns as the stock TUNE knob does.
+#[test]
+fn a_turn_on_a_tune_role_row_steps_the_stock_word_in_the_stock_range() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, 4 * 256, 124 * 256))
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    fw.value.set(64 * 256);
+    for (counts, want) in [(4, 65 * 256), (-4, 63 * 256), (40, 74 * 256)] {
+        let t = [0u32, 0, 0, 3, counts as u32, 0];
+        assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
+        assert_eq!(fw.stored.get().map(|s| s.2), Some(want), "{counts}");
+    }
+}
+
 /// The turn of a module row with a range below zero steps through zero and clamps at the lower bound (the page's word is a signed halfword).
 #[test]
 fn a_turn_on_a_row_with_a_negative_range_steps_below_zero() {
