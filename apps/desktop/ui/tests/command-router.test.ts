@@ -32,6 +32,7 @@ test('a disabled command runs nothing and announces the planner reason; its stat
   };
   const { router, submit, announce } = setup((command) => (command.kind === 'save' ? refused : allowed));
   expect(router.state('save')).toEqual({
+    visible: true,
     enabled: false,
     reason: 'Wait for Saving workspace to finish',
     holder: 'Saving',
