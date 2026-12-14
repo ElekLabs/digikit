@@ -1420,7 +1420,7 @@ node packages/sharc-rig-kit/src/pin-cli.ts write --wav CAPTURE.wav --pin PIN.jso
 Which ColdFire functions of our loaded code the device tests run, per test. Off by default; `DIGI_COVERAGE=1` turns it on for a device test run:
 
 ```sh
-DIGI_COVERAGE=1 pnpm nx:pilot run core/services/fx-tests:test-device--fx-track-route-knobs--dn2   # the profiles land in dist/coverage/<project root>/<target>/
+DIGI_COVERAGE=1 pnpm nx:pilot run core/services/fx-send-tests:test-device--track-send-knobs--dn2   # the profiles land in dist/coverage/<project root>/<target>/
 node tools/devtools/coverage_report.ts dist/coverage --min-tests 5                                 # totals per module, per test, overlaps; writes coverage.json and coverage.md
 ```
 
