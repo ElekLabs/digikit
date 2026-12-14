@@ -4,7 +4,7 @@ import { supervisor } from '@digi/control-client';
 import { fileHashHex, type LogKindName } from '@digi/dk-session';
 import { reloadModules } from '@digi/workbench-core/modules/dktransfer.ts';
 import { emulatorRead, type Device, type Session } from '../index.ts';
-import { readViewStack, viewStackFacts, type StackView } from '../boot-window.ts';
+import { readTopMenu, readViewStack, viewStackFacts, type StackView } from '../boot-window.ts';
 import { emulatorDk } from '../rig/waits.ts';
 import { withWaitApi } from '../rig/wait-api.ts';
 import type { DspMode } from '../session.ts';
@@ -100,6 +100,10 @@ export function devEmuOf(session: Session, dsp: DspMode): DevEmu {
         return status;
       }),
     stack: (): Promise<StackView[]> => (facts ? readViewStack(read, facts) : Promise.resolve([])),
+    menu: () => {
+      if (!facts) throw new Error(`${device} has no [ui] facts`);
+      return readTopMenu(read, facts);
+    },
     frame: () => session.frameBytes(),
     async waitEvent(kind, withinMs) {
       const events = await rt.listen();

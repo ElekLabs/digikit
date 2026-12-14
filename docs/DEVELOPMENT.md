@@ -539,6 +539,10 @@ Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools
 
 A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a set under the design root (`sdk/design/sets/<set>/`; `default_set` in `sdk/design/design.toml` picks the default, `--set NAME` another). `mise run glyphs:check` validates every set, `glyphs:sheet` writes a contact sheet PNG and `mise run glyphs` (no arguments) opens a live preview, from the worktree you are in, that reloads when a glyph file changes. Details and the file kinds: [packages/dkglyph/README.md](../packages/dkglyph/README.md). The agent skill `.agents/skills/digikit-glyphs/SKILL.md` has the drawing rules and the loop.
 
+### Fonts and stories
+
+The digikit text font (our own 1-bit shapes with the stock metrics) lives under `sdk/design/sets/digikit/fonts/` (`small`, `large`, `metrics.mjs`); `mise run glyphs:font` regenerates `sdk/include/dk/design/font_metrics.h`, the one width table (`dk_ui_px_of` reads it). A story is a C function in `sdk/stories/` that draws one SDK component in one state; `mise run stories` opens a live preview (Vite, no site build) of every story per device with golden, current and difference image; `mise run stories:check` renders every story on the host reference canvas (the machines page canvas compiled for the host) and compares it with the golden in `sdk/stories/golden/` (a host test target, so `test:changed` runs it); `mise run stories:update` writes goldens. The fixture `test/design-stories` draws the same stories on the device ([README](../tests/fixtures/modules/design-stories/README.md)). Details and commands: [packages/dkstories/README.md](../packages/dkstories/README.md).
+
 ## Runtime interface contract
 
 `mise run runtime-abi:check -- --base origin/main` classifies how the runtime's interface to modules and services (`sdk/decl`, `runtime/core/abi.toml`) changed since a ref: `none`, `additive` or `breaking`, with a reason per declaration. Details: [packages/runtime-abi/README.md](../packages/runtime-abi/README.md).
