@@ -23,6 +23,9 @@ extern "C" {
     fn vw_ho_event(code: u32, flags: u32);
     fn vw_ho_state(what: c_int) -> c_int;
     fn vw_poll();
+    fn vw_set_input(h: usize, on: c_int, result: c_int);
+    fn vw_encoder(slot: u32, encoder: u32, delta: i32, coarse: u32) -> c_int;
+    fn vw_input(tag: c_int, field: c_int) -> i32;
     fn vw_set_key_result(r: c_int);
     fn vw_fail_push(on: c_int);
     fn vw_set_key_mode(mode: c_int);
@@ -302,6 +305,137 @@ fn a_full_screen_view_without_key_or_a_closing_one_takes_every_key() {
     assert_eq!(count(KEYS, 1), 0);
 }
 
+// the fields of `vw_input`: the number of calls, then the kind, control, pressed, delta and coarse of the last event
+const CALLS: c_int = 0;
+const KIND: c_int = 1;
+const CONTROL: c_int = 2;
+const PRESSED: c_int = 3;
+const DELTA: c_int = 4;
+const COARSE: c_int = 5;
+const KIND_KEY: i32 = 1;
+const KIND_ENCODER: i32 = 2;
+
+#[test]
+fn an_input_callback_gets_the_keys_instead_of_key_as_events() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_input(h, 1, 1) };
+    assert_eq!(
+        unsafe { vw_walk(slot(h), NAMED, 1) },
+        1,
+        "its answer is used"
+    );
+    assert_eq!(
+        (
+            unsafe { vw_input(0, CALLS) },
+            unsafe { vw_input(0, KIND) },
+            unsafe { vw_input(0, CONTROL) },
+            unsafe { vw_input(0, PRESSED) }
+        ),
+        (1, KIND_KEY, 1, 1)
+    );
+    assert_eq!(count(KEYS, 0), 0, "key is not called");
+    unsafe { vw_set_input(h, 1, 0) };
+    assert_eq!(
+        unsafe { vw_walk(slot(h), NAMED, 0) },
+        1,
+        "the release of a taken key goes to its view and is consumed, whatever the callback answers"
+    );
+    assert_eq!(unsafe { vw_input(0, PRESSED) }, 0, "a release");
+    // taking the callback away gives the keys back to key
+    unsafe { vw_set_input(h, 0, 0) };
+    unsafe { vw_walk(slot(h), NAMED, 1) };
+    assert_eq!((count(KEYS, 0), unsafe { vw_input(0, CALLS) }), (1, 2));
+}
+
+#[test]
+fn a_view_with_only_input_takes_a_key_it_cannot_name_and_a_view_without_key_uses_input() {
+    let _g = fresh();
+    let h = unsafe { vw_open(1, 0, 0, 0, 0) };
+    unsafe { vw_set_input(h, 1, 0) };
+    assert_eq!(unsafe { vw_walk(slot(h), UNNAMED, 1) }, 1);
+    assert_eq!(unsafe { vw_input(0, CALLS) }, 0);
+    assert_eq!(
+        unsafe { vw_walk(slot(h), NAMED, 1) },
+        0,
+        "named: the callback answered 0"
+    );
+    assert_eq!(unsafe { vw_input(0, CALLS) }, 1);
+}
+
+#[test]
+fn an_encoder_turn_reaches_the_input_callback_and_is_used() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_input(h, 1, 0) };
+    assert_eq!(
+        unsafe { vw_encoder(slot(h), 3, -2, 1) },
+        1,
+        "used whatever a key would answer"
+    );
+    assert_eq!(
+        [
+            unsafe { vw_input(0, CALLS) },
+            unsafe { vw_input(0, KIND) },
+            unsafe { vw_input(0, CONTROL) },
+            unsafe { vw_input(0, DELTA) },
+            unsafe { vw_input(0, COARSE) }
+        ],
+        [1, KIND_ENCODER, 3, -2, 1]
+    );
+}
+
+#[test]
+fn a_turn_passes_on_without_an_input_callback_and_for_an_overlay() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    assert_eq!(
+        unsafe { vw_encoder(slot(h), 0, 1, 0) },
+        0,
+        "no callback: as before"
+    );
+    let o = open(1, OVERLAY, 1);
+    unsafe { vw_set_input(o, 1, 1) };
+    assert_eq!(unsafe { vw_encoder(slot(o), 0, 1, 0) }, 0);
+    assert_eq!(
+        unsafe { vw_input(1, CALLS) },
+        0,
+        "an overlay gets no events"
+    );
+    assert_eq!(unsafe { vw_walk(slot(o), NAMED, 1) }, 0);
+    assert_eq!(unsafe { vw_input(1, CALLS) }, 0);
+}
+
+#[test]
+fn a_closing_view_takes_a_turn_without_a_call_and_a_stale_handle_sets_nothing() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_input(h, 1, 0) };
+    unsafe { vw_close(h) };
+    assert_eq!(unsafe { vw_encoder(slot(h), 0, 1, 0) }, 1);
+    assert_eq!(unsafe { vw_input(0, CALLS) }, 0);
+    unsafe { vw_gone(slot(h)) };
+    let g = open(1, 0, 2);
+    // `h` names the earlier use of the slot: it must not reach the view that has the slot now
+    unsafe { vw_set_input(h, 1, 0) };
+    assert_eq!(unsafe { vw_encoder(slot(g), 0, 1, 0) }, 0);
+    assert_eq!(unsafe { vw_input(2, CALLS) }, 0);
+}
+
+#[test]
+fn the_owner_unloading_takes_the_input_callback_with_it() {
+    let _g = fresh();
+    let h = open(7, 0, 0);
+    unsafe { vw_set_input(h, 1, 0) };
+    unsafe { vw_close_owner(7) };
+    assert_eq!(
+        unsafe { vw_encoder(slot(h), 0, 1, 0) },
+        1,
+        "still on the stack: taken"
+    );
+    assert_eq!(unsafe { vw_input(0, CALLS) }, 0);
+}
+
 #[test]
 fn poll_asks_for_a_redraw_of_each_open_view_only() {
     let _g = fresh();
@@ -390,6 +524,31 @@ fn a_view_that_waits_for_its_push_is_not_drawn_or_polled_and_takes_no_key() {
     unsafe { vw_poll() };
     assert_eq!(count(INVALIDATES, 0), 1, "only the open view is redrawn");
     assert_eq!(unsafe { vw_used() }, 2, "but its slot is taken");
+}
+
+/// A view whose push waits for a key release is not on the firmware stack yet: the firmware offers it nothing, and the pool answers a key and a turn alike with "not used" (the
+/// stock view below, which is still the top view, gets both). Once pushed it takes both.
+#[test]
+fn a_view_waiting_for_its_push_takes_neither_a_key_nor_a_turn() {
+    let _g = fresh();
+    let a = open(1, 0, 0);
+    unsafe { vw_set_key_mode(1) };
+    unsafe { vw_set_key_down(1) };
+    assert_eq!(unsafe { vw_walk(slot(a), NAMED, PRESS) }, 0);
+    let b = unsafe { vw_opened() };
+    unsafe { vw_set_input(b, 1, 1) };
+    assert_eq!(unsafe { vw_walk(slot(b), NAMED + 1, PRESS) }, 0, "key");
+    assert_eq!(unsafe { vw_encoder(slot(b), 0, 1, 0) }, 0, "turn");
+    assert_eq!(unsafe { vw_input(1, CALLS) }, 0, "no callback ran");
+    unsafe { vw_set_key_mode(0) };
+    assert_eq!(unsafe { vw_walk(slot(a), NAMED, RELEASE) }, 1);
+    unsafe { vw_defer_poll() };
+    assert_eq!(count(PUSHES, 0), 2, "pushed after the release");
+    assert_eq!(
+        unsafe { vw_encoder(slot(b), 0, 1, 0) },
+        1,
+        "on the stack: taken"
+    );
 }
 
 #[test]

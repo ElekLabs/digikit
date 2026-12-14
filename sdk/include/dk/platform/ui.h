@@ -49,6 +49,7 @@
 #include <stdint.h>
 #include <dk/gen/imports.h>
 #include <dk/platform/canvas.h>
+#include <dk/platform/input_event.h>
 #include <dk/gen/keys.h>
 
 /* Label limits include the terminator. Plain text rows in a list scroll when selected. */
@@ -130,9 +131,15 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
    - `desc` is copied. `arg` is kept: static or module memory, never the stack. Callbacks run in the UI task and must be short.
    `key(arg, key, flags)` gets the logical key (<dk/gen/keys.h>) and the event flags: DK_UI_KEY_DOWN is set for a press and clear for a release; the other bits
    are reserved. A key the device gives no name is not passed to the view and does not act on the stock screen.
+   `dk_ui_view_set_input(view, input)` (runtime 0.17.4) gives the view one callback for keys AND encoder turns: `input(arg, event)` gets a `dk_input_event`
+   (<dk/platform/input_event.h>): DK_INPUT_KEY with the same logical key and press or release as `key`, or DK_INPUT_ENCODER with the encoder (0 = A to 7 = H),
+   the signed detents and the coarse flag. With `input` set the view's `key` is not called. `input` returns 1 when it used a key (0 passes it on, as `key`
+   does); a turn is always used, so it does not edit what the view covers. Without `input` a view gets no turns and they go on to the stock view below, as
+   before. Set it right after `dk_ui_view_open`, in the same callback; NULL takes it away. Not for an overlay: it gets no events.
    A view gets the repeats and the release of every key whose press it took, whichever view is on top when the key comes up, and no release of a key whose press it did not take. When the view
    closes with a key it took still down, `key` gets that key's release first, marked DK_UI_KEY_SYNTHETIC, while the view is still valid (it opens no view then); the real release that follows is not
-   delivered. A view's `key` returning 1 for a press takes the key. */
+   delivered. A view's `key` (or its `input`) returning 1 for a press takes the key. A view with `input` gets the repeats
+   and releases as DK_INPUT_KEY events; the event has no synthetic mark, a release made up at close is a plain release. */
 #define DK_UI_KEY_DOWN 1u
 #define DK_UI_KEY_SYNTHETIC                                                                        \
     0x80000000u /* a release the system made up because the view closed with the key down */

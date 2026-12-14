@@ -62,4 +62,7 @@ int32_t dk_ui_menu_checked(const dk_ui_menu *list, int32_t row);
 /* A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list). Context: ui. Since ui 0.17.1. Needs core/ui: without it the import binds to a stub that returns -1. */
 int32_t dk_ui_message(dk_ui *ui, const char *line1, const char *line2);
 
+/* Give a screen opened with `dk_ui_view_open` an input callback: it gets the keys (instead of `key` of the desc) and the encoder turns of the view as `dk_input_event`s. Without it a full-screen view gets keys through `key` and no turns. A handle that is closed already does nothing; NULL takes the callback away. Context: ui. Since ui 0.17.4. Needs core/ui: without it the import binds to a stub that does nothing. */
+void dk_ui_view_set_input(dk_ui_view *view, dk_ui_view_input_fn *input);
+
 #endif /* DK_GEN_IMPORTS_UI_H */

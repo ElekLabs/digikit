@@ -26,14 +26,12 @@ export interface BrowserSaveDeps {
 
 /** A write into the folder failed after `saved` files were complete; `cause` is the failure. */
 export class PartialSaveError extends Error {
-  readonly saved: number;
-  readonly total: number;
-  override readonly cause: unknown;
-  constructor(saved: number, total: number, cause: unknown) {
+  constructor(
+    readonly saved: number,
+    readonly total: number,
+    override readonly cause: unknown,
+  ) {
     super(`Saved ${saved} of ${total} files, then failed: ${cause instanceof Error ? cause.message : String(cause)}`);
-    this.saved = saved;
-    this.total = total;
-    this.cause = cause;
     this.name = 'PartialSaveError';
   }
 }

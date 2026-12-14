@@ -29,7 +29,7 @@ pub use ui::*;
 pub use usb_bulk::*;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 156] = [
+pub const IMPORT_NAMES: [&str; 157] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -186,6 +186,7 @@ pub const IMPORT_NAMES: [&str; 156] = [
     "dk_sequencer_shape_release",
     "dk_sequencer_track_owner",
     "dk_sequencer_track_length",
+    "dk_ui_view_set_input",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.

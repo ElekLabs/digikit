@@ -10,6 +10,7 @@ mod generated;
 mod json;
 mod uses;
 
+pub use c_files::is_frames_section;
 pub use dkglyph::read_json;
 pub use generated::{Generated, HEADER, SOURCE, generate};
 pub use uses::{Uses, uses_of, uses_of_files};

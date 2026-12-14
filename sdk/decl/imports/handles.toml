@@ -1,5 +1,5 @@
 [handle]
-types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_shortcuts", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_page_event", "dk_shortcut_def"]
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_shortcuts", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_input_event", "dk_shortcut_def"]
 services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large", "shortcuts"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 
@@ -45,6 +45,8 @@ ui_settings_open_fn = "void (void *arg)"
 param_click_fn = "void (void *arg, u32 track)"
 # The draw callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `canvas` is the page's drawing surface (a `const dk_canvas *`, <dk/platform/canvas.h>) and `state` the page's own data (a `const dk_page_state *`, <dk/page/page.h>); both are valid for this call only. Replaces `void DRAW(void *arg, const dk_page_frame *)` of machines 0.11.
 page_draw_fn = "void (void *arg, const dk_canvas *canvas, const dk_page_state *state)"
-# The event callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `event` is a `const dk_page_event *` (<dk/page/page.h>), valid for this call only. Replaces `void EVENT(const dk_page_event *)`.
-page_event_fn = "void (void *arg, const dk_page_event *event)"
+# The input callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `event` is a `const dk_input_event *` (<dk/platform/input_event.h>; an encoder turn, `control` the page's local control) and `state` the page's data (a `const dk_page_state *`, <dk/page/page.h>), both valid for this call only. Replaces `void EVENT(void *arg, const dk_page_event *)` of machines 0.12.
+page_input_fn = "void (void *arg, const dk_input_event *event, const dk_page_state *state)"
+# The input callback of a tool view (`dk_ui_view_set_input`), in the UI task: a key or an encoder turn of the view (a `const dk_input_event *`, <dk/platform/input_event.h>, valid for this call only). Returns 1 when the view used a key (an encoder turn is used whenever a callback is set), 0 to pass the key on to the stock view below.
+ui_view_input_fn = "i32 (void *arg, const dk_input_event *event)"
 

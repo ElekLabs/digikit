@@ -13,6 +13,10 @@
 //!   position of the operand list. Where the decoder knows no instruction, the old opcode rule applies ([`takes_long`]). Scanning every offset
 //!   (not a walk from the start) keeps a data word or a jump table in code from putting the scan out of step.
 //!
+//! The generated glyph frames are exempt: patchkit writes each array in a section of its own name (`build::glyphs::is_frames_section`), they are pixel columns
+//! that no code takes as an address, and a column of lit pixels can equal any window start. The section is skipped only when it holds no
+//! relocation, so a word an author puts there that code uses as a pointer is still scanned.
+//!
 //! A window that starts below [`MIN_CHECKED`] (the Syntakt's FlexBus CS1 at address 0) is checked against absolute symbols only: a literal or
 //! an addend below 64 KiB is an ordinary offset or constant, so a check of those would refuse every module.
 
@@ -221,6 +225,15 @@ pub fn check(id: &str, obj: &Dko, ws: &[Window<'_>], descriptor: Option<&[u8]>) 
             if s.name == WORKBENCH_DESCRIPTOR_SECTION && descriptor == Some(b.as_slice()) {
                 continue;
             }
+            // The generated glyph frames (`build::glyphs::is_frames_section`) are pixel columns: no code reads them as addresses. The
+            // section is named after the generator's symbol, and a frame word never carries a relocation, so a section of that name that does
+            // is the author's. The match is the name and the absence of a relocation, nothing more: a hand-written section of that name holding a plain
+            // address literal would not be scanned, so only patchkit's generator may emit `.rodata.dk_glyph_<id>_frames`.
+            if crate::build::glyphs::is_frames_section(&s.name)
+                && !obj.relocs.iter().any(|r| r.section == s.name)
+            {
+                continue;
+            }
             for off in (0..b.len().saturating_sub(3)).step_by(4) {
                 let v = word(&b, off);
                 if let Some(w) = hit(high.iter().copied(), v) {
@@ -355,6 +368,54 @@ mod tests {
         let benign = [0x20, 0, 0, 0x08, 0, 0, 0, 0];
         let o = with_descriptor_section(&benign);
         check("x/m", &o, &FLASH, Some(&GENERATED)).unwrap();
+    }
+
+    /// The section of the frame array of `dk_glyph_tone_sub_fold`.
+    const FRAMES: &str = ".rodata.dk_glyph_tone_sub_fold_frames";
+
+    /// An object whose glyph-frame section holds `bytes`.
+    fn with_frames_section(bytes: &[u8]) -> Dko {
+        let mut o = obj(&[0x4e, 0x75]);
+        o.sections.push(DkoSection {
+            name: FRAMES.into(),
+            kind: "data".into(),
+            align: 4,
+            size: bytes.len() as u32,
+            hex: hex(bytes),
+        });
+        o
+    }
+
+    #[test]
+    fn glyph_frame_pixels_that_read_as_an_address_are_not_scanned() {
+        let o = with_frames_section(&[0x10, 0, 0, 0x04, 0, 0, 0, 0]);
+        check("x/m", &o, &FLASH, None).unwrap();
+    }
+
+    #[test]
+    fn the_same_word_in_ordinary_data_is_refused() {
+        let mut o = obj(&[0x4e, 0x75]);
+        o.sections.push(DkoSection {
+            name: ".rodata.table".into(),
+            kind: "data".into(),
+            align: 4,
+            size: 4,
+            hex: hex(&[0x10, 0, 0, 0x04]),
+        });
+        assert!(check("x/m", &o, &FLASH, None).is_err());
+    }
+
+    #[test]
+    fn a_frames_section_with_a_relocation_is_scanned() {
+        let mut o = with_frames_section(&[0x10, 0, 0, 0x04]);
+        o.relocs.push(DkoReloc {
+            section: FRAMES.into(),
+            offset: 0,
+            rtype: "cf.32".into(),
+            symbol: "x".into(),
+            addend: 0,
+        });
+        assert!(check("x/m", &o, &FLASH, None).is_err());
     }
 
     #[test]

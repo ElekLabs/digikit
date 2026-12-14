@@ -64,12 +64,10 @@ const lastName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 class Build {
   readonly log: string[] = [];
-  private readonly tools: ToolRunner;
-  private readonly tree: BuildTree;
-  constructor(tools: ToolRunner, tree: BuildTree) {
-    this.tools = tools;
-    this.tree = tree;
-  }
+  constructor(
+    private readonly tools: ToolRunner,
+    private readonly tree: BuildTree,
+  ) {}
 
   private run(tool: ToolName, args: string[]): Promise<string> {
     this.log.push([tool, args.find((a) => /\.(c|s|o)$/.test(a)) ?? ''].join(' ').trim());

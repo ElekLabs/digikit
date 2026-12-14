@@ -12,7 +12,6 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
-    "erasableSyntaxOnly": true,
     "types": ["node"]
   },
   "include": ["src", "ui", "tests"]

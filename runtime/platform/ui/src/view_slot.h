@@ -12,6 +12,7 @@ typedef struct ui_view {
     uintptr_t owner;
     uint32_t fw_view;     /* the firmware view, opaque */
     dk_ui_view_desc desc; /* a copy */
+    dk_ui_view_input_fn *input; /* dk_ui_view_set_input: keys and encoder turns; 0 until set */
 } ui_view;
 
 struct ui_views {
@@ -21,6 +22,9 @@ struct ui_views {
     const ui_view_fw *fw;
     ui_defer *defer; /* the actions that wait for a key release, shared with the text input */
 };
+
+/* A key to the module: the input callback when set (as an event), else `key`. The one place a key reaches a view, for a new down (ui_views_key) and for an up or repeat (ui_views_route). */
+int32_t ui_view_call_key(ui_view *v, dk_key key, uint32_t flags);
 
 /* Clears the desc of a slot, or only its callbacks and argument (the flags stay: they say how the firmware view treats keys until it is gone). */
 void ui_view_clear_desc(ui_view *v);
