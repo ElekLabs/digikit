@@ -14,9 +14,13 @@ fn f32_of(bits: u32) -> f64 {
     f32::from_bits(bits) as f64
 }
 
+/// One kind (service hash, local kind) with its record bodies.
+#[cfg(not(target_arch = "wasm32"))]
+type KindBodies<'a> = ((u32, u32), Vec<&'a [u8]>);
+
 /// The records of the block BYTES grouped by kind, each kind's bodies in file order. The block's layout is the register table's (header of 16 bytes, then for each record the service hash, the local kind and the length as two 16-bit halves, and the body).
 #[cfg(not(target_arch = "wasm32"))]
-fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<((u32, u32), Vec<&[u8]>)>> {
+fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<KindBodies<'_>>> {
     let word = |at: usize| -> Result<u32> {
         bytes
             .get(at..at + 4)
@@ -26,7 +30,7 @@ fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<((u32, u32), Vec<&[u8]>)>> {
     if word(0)? != crate::register::MAGIC || word(4)? != crate::register::VERSION {
         return Err(Error("record block: magic or version".into()));
     }
-    let mut groups: Vec<((u32, u32), Vec<&[u8]>)> = vec![];
+    let mut groups: Vec<KindBodies<'_>> = vec![];
     let mut at = crate::register::HEADER;
     for _ in 0..word(12)? {
         let (service, kind_len) = (word(at)?, word(at + 4)?);
