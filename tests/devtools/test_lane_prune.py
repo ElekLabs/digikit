@@ -62,11 +62,12 @@ def commit_in(lane, name="work"):
 
 
 def merge_into_origin(main, lane_name):
-    git(main, "merge", "-q", f"lane/{lane_name}")
+    git(main, "merge", "-q", "--no-ff", "-m", "Merge PR", f"lane/{lane_name}")
     git(main, "push", "-q", "origin", "HEAD:main")
 
 
-def prune(main, *names, dry=False, extra=(), cwd=None, env=None, rc=0):
+def prune(main, *names, dry=False, extra=(), cwd=None, env=None, rc=0, scan_procs=False):
+    """scan_procs: look at running processes (slow: lsof and ps read them all)."""
     only = [a for n in names for a in ("--only", n)]
     args = ["bash", str(SCRIPT), *only, *extra, *(["--dry-run"] if dry else [])]
     out = subprocess.run(
@@ -74,7 +75,7 @@ def prune(main, *names, dry=False, extra=(), cwd=None, env=None, rc=0):
         cwd=cwd or main,
         capture_output=True,
         text=True,
-        env={**os.environ, **(env or {})},
+        env={**os.environ, **({} if scan_procs else {"LANE_PRUNE_NO_PROC_SCAN": "1"}), **(env or {})},
     )
     assert out.returncode == rc, out.stderr
     return out.stdout
@@ -133,7 +134,7 @@ def test_lane_with_a_running_process_is_kept(repo):
         [sys.executable, "-c", "import time; time.sleep(60)"], cwd=lane
     )
     try:
-        out = prune(repo, "busy")
+        out = prune(repo, "busy", scan_procs=True)
     finally:
         proc.kill()
         proc.wait()
@@ -149,6 +150,31 @@ def test_fresh_lane_that_only_branched_is_kept_until_idle(repo):
     assert lane.exists()
     assert "removed fresh" in prune(repo, "fresh", extra=["--days", "0"])
     assert not lane.exists()
+
+
+def advance_main(main, name="newer"):
+    """Another PR lands on main."""
+    (main / name).write_text("x")
+    git(main, "add", name)
+    git(main, "commit", "-q", "-m", name)
+    git(main, "push", "-q", "origin", "HEAD:main")
+
+
+def test_lane_fast_forwarded_to_newer_main_follows_the_idle_rule(repo):
+    lane = add_lane(repo, "ff")
+    advance_main(repo)
+    git(lane, "merge", "-q", "--ff-only", "main")
+    assert "kept ff: no commits of its own" in prune(repo, "ff")
+    assert lane.exists()
+
+
+def test_lane_that_merged_main_into_itself_follows_the_idle_rule(repo):
+    lane = add_lane(repo, "mm")
+    advance_main(repo)
+    git(lane, "merge", "-q", "--no-ff", "-m", "refresh", "main")
+    merge_into_origin(repo, "mm")  # the refresh merge reaches main, still no work of its own
+    assert "kept mm: no commits of its own" in prune(repo, "mm")
+    assert lane.exists()
 
 
 def test_lane_without_base_file_follows_the_idle_rule(repo):
@@ -178,7 +204,7 @@ def merged_lane(repo, name):
 
 def test_lane_holding_the_pruners_cwd_is_refused(repo):
     lane = merged_lane(repo, "mine")
-    out = prune(repo, "mine", cwd=lane)
+    out = prune(repo, "mine", cwd=lane, scan_procs=True)
     assert "kept mine: the pruner runs inside this lane" in out
     assert lane.exists()
 

@@ -5,8 +5,8 @@
 #
 # A lane is removed at once when it is under the lanes directory, clean (no
 # untracked files either), unused, and its work is merged into origin/main: its
-# HEAD differs from the lane-base lane.sh recorded (it made commits of its own)
-# and is an ancestor of origin/main. A lane with no commits of its own, or with no
+# HEAD is an ancestor of origin/main and some commit of its own (a non-merge commit after the
+# lane-base lane.sh recorded, not on main's first-parent chain) has landed. A lane with no landed commits of its own (fresh, refreshed from main), or no
 # lane-base file (made before it existed), looks merged while empty, so it stays
 # until untouched for N days (--days, default 1; newest mtime of its HEAD, index and
 # logs). Removal also takes out/runs/lanes/NAME and closes the lane's Herdr space.
@@ -77,14 +77,22 @@ newest_mtime() {
   echo "$best"
 }
 
+# Every process's working directory, read once per run (lsof takes over a second).
+cwd_table=""
+# LANE_PRUNE_NO_PROC_SCAN=1 skips this and the other process scans (tests of the selection rules).
+if [[ -z ${LANE_PRUNE_NO_PROC_SCAN:-} ]] && command -v lsof >/dev/null 2>&1; then cwd_table=$(lsof -a -d cwd -Fpn 2>/dev/null </dev/null || true); fi
+
+ps_cmd=""
+ps_comm=""
+if [[ -z ${LANE_PRUNE_NO_PROC_SCAN:-} ]]; then ps_cmd=$(ps -Ao pid,command); ps_comm=$(ps -Ao pid,comm); fi
+
 # Print "PID KIND" for processes whose command line, executable or cwd is inside the lane;
 # KIND is "daemon" for an Nx daemon of any kind, else "proc".
 lane_processes() {
-  local lane=$1 psout
-  psout=$(ps -Ao pid,command)
+  local lane=$1 psout=$ps_cmd
   {
     # The executable itself (a binary started by a relative or shadowed argv[0] has no lane path in its command line).
-    ps -Ao pid,comm | awk -v lane="$lane" -v self="$$" '
+    printf '%s\n' "$ps_comm" | awk -v lane="$lane" -v self="$$" '
       NR > 1 && $1 != self {
         p = substr($0, index($0, $1) + length($1)); sub(/^ +/, "", p)
         if (p == lane || index(p, lane "/") == 1) print $1
@@ -99,8 +107,10 @@ lane_processes() {
           i = j ? i + j : 0
         }
       }'
-    if command -v lsof >/dev/null 2>&1; then
-      lsof -a -d cwd -Fpn 2>/dev/null | awk -v lane="$lane" -v self="$$" '
+    if [[ -n ${LANE_PRUNE_NO_PROC_SCAN:-} ]]; then
+      :
+    elif command -v lsof >/dev/null 2>&1; then
+      printf '%s\n' "$cwd_table" | awk -v lane="$lane" -v self="$$" '
         /^p/ { pid = substr($0, 2) }
         /^n/ { p = substr($0, 2)
                if (pid != self && (p == lane || index(p, lane "/") == 1)) print pid }'
@@ -120,14 +130,22 @@ lane_processes() {
   done
 }
 
-# True when the lane has commits of its own: lane-base (written by lane.sh) exists and
-# HEAD differs from it. Without them "merged into origin/main" says nothing yet.
+# First-parent chain of origin/main, read once: fast-forwarded and merged-in main commits are on it;
+# a PR's own commits land through a merge commit and are not.
+main_chain=$(git -C "$main" rev-list --first-parent origin/main)
+
+# True when the lane has a commit of its own that has landed in origin/main: lane-base (written by
+# lane.sh) exists and some non-merge commit of lane-base..HEAD is not on main's first-parent chain
+# (callers check that HEAD is an ancestor of origin/main). A lane refreshed from main has none.
 lane_has_own_commits() {
-  local gitdir base
+  local gitdir base c
   gitdir=$(git -C "$1" rev-parse --absolute-git-dir)
   [[ -s $gitdir/lane-base ]] || return 1
   base=$(cat "$gitdir/lane-base")
-  [[ $(git -C "$1" rev-parse HEAD) != "$base" ]]
+  while read -r c; do
+    case $'\n'$main_chain$'\n' in *$'\n'"$c"$'\n'*) ;; *) return 0 ;; esac
+  done < <(git -C "$1" rev-list --no-merges "$base..HEAD")
+  return 1
 }
 
 # Working directories of this process and its ancestors, one "PID PATH" per line.
@@ -146,7 +164,8 @@ caller_dirs() {
     [[ -z $d ]] || echo "$p $d"
   done
 }
-caller_cwds=$(caller_dirs)
+caller_cwds=""
+if [[ -z ${LANE_PRUNE_NO_PROC_SCAN:-} ]]; then caller_cwds=$(caller_dirs); fi
 
 # The pid whose cwd (the pruner's own or an ancestor's) is inside the lane, if any.
 caller_inside() {
