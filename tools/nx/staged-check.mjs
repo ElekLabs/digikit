@@ -1,6 +1,6 @@
 // The pre-commit checks (lefthook.yml): one formatter or linter over the STAGED content of each file, not the working tree, so a
 // partly staged file is judged as committed and rustfmt never walks unstaged child modules. A missing tool warns and skips, as a
-// checkout without node_modules or a toolchain must still commit. Usage: staged-check.mjs prettier|ruff|rustfmt|ast-grep FILE...
+// checkout without node_modules or a toolchain must still commit. Usage: staged-check.mjs prettier|ruff|rustfmt|clang-format|ast-grep FILE...
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { isGenerated } from './generated-file.mjs';
@@ -18,6 +18,9 @@ const tools = {
   },
   // the edition and config come from the file's crate, as cargo fmt reads them (rust-edition.mjs)
   rustfmt: { cmd: 'rustfmt', args: rustfmtArgs, compare: true },
+  // the pinned clang-format (mise.toml) as CI's c-format.mjs runs it; the name picks .clang-format, and clang-format itself skips
+  // the files .clang-format-ignore lists (the generated headers), so that file stays the one list
+  'clang-format': { cmd: 'clang-format', args: (f) => ['--assume-filename', f, '--dry-run', '--Werror'] },
 };
 
 function skip(why) {
