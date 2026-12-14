@@ -1,7 +1,7 @@
 // The native menu (macOS) as data: the items of `menuLayout` with the state the router says of each, and the Open Recent submenu from the
 // recent list. The host draws it and knows no command (src-tauri/src/native_menu.rs); a click comes back as the command id and argument.
 import type { NativeMenuEntry, NativeMenuSpec } from '@digi/workbench-core/host/workspace.ts';
-import type { RecentWorkspace } from '../workspaces';
+import type { RecentWorkspace } from '../workspace/workspaces';
 import type { CommandRouter } from './command-router';
 import { labelOf, openRecent, specOf, type CommandId } from './command-table';
 

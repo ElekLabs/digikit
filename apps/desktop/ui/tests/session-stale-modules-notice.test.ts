@@ -1,7 +1,7 @@
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_STALE_MODULES, type StaleModules } from '@digi/workbench-core/modules/stale-modules.ts';
-import { createNotices } from '../src/notices';
+import { createNotices } from '../src/notices/notices';
 import { createStaleModulesNotice } from '../src/session/stale-modules-notice';
 
 function mount() {

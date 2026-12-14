@@ -4,9 +4,9 @@ import { createHistory, type DspView } from '@digi/workbench-core/profile/profil
 import { targetLabel, type TargetApp, type TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import type { ConnectionApp } from '@digi/workbench-core/transfer/connection-state.ts';
 import { failureLine } from '@digi/workbench-core/transfer/wait-core.ts';
-import { createReadGate } from '../read-gate-core';
-import { createSpanIntervals } from '../span-intervals';
-import type { SpanRecording } from '../span-recording';
+import { createReadGate } from '../emulator/read-gate-core';
+import { createSpanIntervals } from './span-intervals';
+import type { SpanRecording } from './span-recording';
 import type { ProfileReading, Recorder } from './recorder';
 
 interface ProfileSessionDeps {

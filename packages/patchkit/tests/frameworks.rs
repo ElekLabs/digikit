@@ -7,6 +7,8 @@ use patchkit::module::{Library, Module};
 use patchkit::port::Registry;
 use std::path::PathBuf;
 
+mod common;
+
 #[path = "frameworks/peer_machine_rows.rs"]
 mod peer_machine_rows;
 #[path = "frameworks/peer_param_rows.rs"]
@@ -30,7 +32,7 @@ fn registry() -> Registry {
 }
 
 fn library(extra: Vec<Module>) -> Option<Library> {
-    let mut lib = Library::scan_repo_or_skip(&root())?;
+    let mut lib = common::library::committed_repo();
     lib.modules.extend(extra);
     Some(lib)
 }

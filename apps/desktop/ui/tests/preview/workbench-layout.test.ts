@@ -2,7 +2,7 @@
 // the top layer in the menus, one shortcut press doing one thing, the enlarged screen, the dock's panes and their survival of a reload,
 // and the close question. The pure rules behind them are host tests (menu-keys, shortcuts, dock-layout, workspace-decisions).
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { closePrompt } from '../../src/workspace-decisions';
+import { closePrompt } from '../../src/workspace/workspace-decisions';
 import { startPreview, type Preview, type PreviewPage } from './preview';
 
 let preview: Preview;

@@ -20,9 +20,9 @@ import {
   type DspView,
   type OwnerKind,
 } from '@digi/workbench-core/profile/profile-core.ts';
-import { cardRefresh } from '../card-state';
+import { cardRefresh } from '../card/card-state';
 import { createDkProfLoader } from '../dkprof-env';
-import { createEmulatorNames, createDeviceNames } from '../log-names-backend';
+import { createEmulatorNames, createDeviceNames } from '../log/log-names-backend';
 import { deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
 import { createRecorder } from './recorder';
 import { createProfileSession } from './session';
@@ -31,11 +31,11 @@ import HotspotTable from './HotspotTable';
 import { fmtPct, resolveSavedHotspots } from './hotspots';
 import { createProfileReference } from './reference';
 import { ReferenceView } from './ReferenceView';
-import SavedSpanSummary from '../SavedSpanSummary';
+import SavedSpanSummary from './SavedSpanSummary';
 import { formatSpanShare } from '@digi/workbench-core/profile/span-summary.ts';
 import { processorLabels } from '@digi/workbench-core/profile/processor.ts';
-import type { PerformanceView } from '../PerformancePanel';
-import type { SpanRecording } from '../span-recording';
+import type { PerformanceView } from './PerformancePanel';
+import type { SpanRecording } from './span-recording';
 import type { PerformanceCapture } from '@digi/workbench-core/profile/performance-capture.ts';
 import {
   calibrationChip,
@@ -43,9 +43,9 @@ import {
   fmtBlockShare,
   fmtCycles,
 } from '@digi/workbench-core/profile/calibration-active.ts';
-import type { CalibrationHub } from '../calibration-hub';
-import '../card-panel.css';
-import '../profile-panel.css';
+import type { CalibrationHub } from './calibration/calibration-hub';
+import '../card/card-panel.css';
+import './profile-panel.css';
 
 const DEBUG_MODULE = 'digikit/debug';
 
