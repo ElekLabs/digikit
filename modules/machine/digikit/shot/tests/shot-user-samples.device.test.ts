@@ -477,7 +477,7 @@ runtimeTests(
       // Without a TUNE slot PITCH is an ordinary word of 0.375 semitone per unit, so +32 units (0x6000 from 0x4000) are one octave, read back as
       // word 4 of `_dv_params`, the parameter words that core/dsp-voice builds every block and passes to SHOT as R12 (the words SHOT actually
       // reads); the buffer is rewritten only while a voice renders. The stock encoder accelerates by event rate, so the knob is turned in fast
-      // bursts, with TRIG 1 held.
+      // bursts, with TRIG 1 held (not on the TUNE slot: see below).
       const device = session.options.device as Device;
       const tuneSlot = deviceProfile(device).adapter?.machine?.tune_slot;
       const PITCH_OCTAVE = tuneSlot === undefined ? 0x6000 : 0x4000 + 12 * 256;
@@ -492,13 +492,16 @@ runtimeTests(
       };
       const pageNow = (await session.client.framebufferGet({ hash: true, data: false })).sha256;
       log.pitchPage = { srcPageHash, pageNow, same: pageNow === srcPageHash };
-      await session.client.inputButton(session.key('TRIG 1'), true);
+      // A held step key makes the turn a p-lock the stock page records, in the stock encoder's own (accelerating) steps; the service steps a module's
+      // tune row only without one (a unit of the stock word for each 4 counts). The TUNE word is read from storage, so no note needs to sound while turning.
+      const holdTrig = tuneSlot === undefined;
+      if (holdTrig) await session.client.inputButton(session.key('TRIG 1'), true);
       let turned: Awaited<ReturnType<ReturnType<typeof scheduledTurns>['turnTo']>>;
       try {
         await expectPollEmulated(session, readPitch, (value) => expect(value).toBe(0x4000), { emulatedMs: 10000, intervalMs: 100 });
         turned = await scheduledTurns(session, runtime.clock).turnTo('ENC A', readPitch, PITCH_OCTAVE);
       } finally {
-        await session.client.inputButton(session.key('TRIG 1'), false);
+        if (holdTrig) await session.client.inputButton(session.key('TRIG 1'), false);
       }
       log.pitchTurn = { address: pitchAddress, value: turned.value, bursts: turned.bursts, trace: turned.trace };
       // The clock counts from the start of the capture, which can lie seconds before the press (the capture waits for the tail of the turn note to
