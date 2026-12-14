@@ -123,7 +123,9 @@ class FakeDevice {
   }
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
     await new Promise((r) => setImmediate(r)); // a link takes a moment: the host's other work (timers) runs between replies
-    if (this.queue.length === 0) {
+    // A reply is queued by `send`, in the same turn as the request. An empty queue after the yield above therefore means the device will not answer (a dropped reply, a
+    // muted link): that is the timeout, with no wall time in it (a loaded host cannot make a reply late). A muted link has no reply to be late, so it alone waits out the timer.
+    if (this.queue.length === 0 && this.mute) {
       await new Promise<void>((resolve) => {
         const done = () => {
           clearTimeout(timer);
