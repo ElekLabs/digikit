@@ -1,0 +1,74 @@
+// Check (a command of `patchkit:repo-check`): every public component of the SDK has a contract story, and the generated font metrics header is current.
+// The components are read from the headers (each dk_page_<name> of sdk/include/dk/page/widgets.h, each sdk/include/dk/ui/<name>.h); a contract story is marked in its declaration in sdk/stories/*.c.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repo = fileURLToPath(new URL('../../', import.meta.url));
+const problems = [];
+
+// The public components, from the headers: each `dk_page_<name>` of dk/page/widgets.h, and each header dk/ui/<name>.h (the component is its file name).
+const components = new Map(); // name -> header
+const widgets = 'sdk/include/dk/page/widgets.h';
+for (const m of readFileSync(join(repo, widgets), 'utf8').matchAll(/^static inline \w+ dk_page_(\w+)\(/gm))
+  components.set(m[1].replaceAll('_', '-'), widgets);
+const uiDir = join(repo, 'sdk/include/dk/ui');
+if (existsSync(uiDir))
+  for (const f of readdirSync(uiDir)) if (f.endsWith('.h')) components.set(f.slice(0, -2), `sdk/include/dk/ui/${f}`);
+
+// The contract marks: the third field of a story declaration, `{"name", draw, "component"}` (sdk/stories/story.h).
+const marked = new Set();
+const sources = readdirSync(join(repo, 'sdk/stories')).filter((f) => f.endsWith('.c'));
+for (const f of sources)
+  for (const m of readFileSync(join(repo, 'sdk/stories', f), 'utf8').matchAll(
+    /\{\s*"[a-z0-9-]+"\s*,\s*\w+\s*,\s*"([a-z0-9-]+)"\s*\}/g,
+  )) {
+    if (components.has(m[1])) marked.add(m[1]);
+    else
+      problems.push(
+        `sdk/stories/${f}: a story is the contract story of "${m[1]}", which is no public component (dk_page_* of widgets.h, dk/ui/<name>.h)`,
+      );
+  }
+for (const [name, header] of components)
+  if (!marked.has(name))
+    problems.push(
+      `${header}: component "${name}" has no contract story: mark one in sdk/stories as {"<story>", <draw>, "${name}"}`,
+    );
+
+// The glyphs the stories draw: the device viewer can resolve only the ids its own table spells (a module links the glyphs its sources name), so every glyph id
+// spelled in a story (a literal like "widget/knob") must be a row of the table of tests/fixtures/modules/design-stories, with its generated C name.
+const viewer = 'tests/fixtures/modules/design-stories/src/design_stories.c';
+const rows = new Map(
+  [...readFileSync(join(repo, viewer), 'utf8').matchAll(/\{"([a-z0-9]+\/[a-z0-9-]+)",\s*&(\w+)\}/g)].map((m) => [
+    m[1],
+    m[2],
+  ]),
+);
+for (const [id, name] of rows)
+  if (name !== `dk_glyph_${id.replace(/[^a-z0-9]/g, '_')}`)
+    problems.push(`${viewer}: the row "${id}" names ${name}, not its generated C name`);
+const used = new Set();
+for (const f of sources)
+  for (const m of readFileSync(join(repo, 'sdk/stories', f), 'utf8').matchAll(/"([a-z0-9]+\/[a-z0-9-]+)"/g))
+    used.add(m[1]);
+for (const id of used)
+  if (!rows.has(id))
+    problems.push(
+      `${viewer}: a story draws the glyph "${id}": add {"${id}", &dk_glyph_${id.replace(/[^a-z0-9]/g, '_')}} to dk_story_glyph, or the device cannot draw it`,
+    );
+
+const font = 'sdk/include/dk/design/font_metrics.h';
+const fresh = execFileSync('node', ['packages/dkglyph/cli/glyphs.mjs', 'font', 'header'], {
+  cwd: repo,
+  encoding: 'utf8',
+});
+if (fresh !== readFileSync(join(repo, font), 'utf8')) problems.push(`${font} is stale: run mise run glyphs:font`);
+
+if (problems.length) {
+  for (const p of problems) console.error(`check-stories: ${p}`);
+  process.exit(1);
+}
+console.log(
+  `check-stories: ${components.size} public component(s) have a contract story, the font metrics header is current`,
+);
