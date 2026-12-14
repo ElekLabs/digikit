@@ -115,9 +115,9 @@ export const buildIndex = ({ decls, hits, ownerOf }) => {
   return out;
 };
 
-/** Whether nobody can be said to be the only reader of an entry: nothing names it, a file no project owns does, or
- * no project is left to select. A change to such an entry is wide. `e`: an index entry, or undefined for an unknown name. */
-export const isWide = (e) => !e || !e.sourced || e.unowned || e.users.size === 0;
+/** Whether a change to an entry cannot be attributed to projects: a file no project owns names it, or it is no entry at all (`e` undefined). An entry nothing names
+ * is not wide: it is defined and unused, so no test sees it and a change to it selects nothing. */
+export const isWide = (e) => !e || e.unowned;
 
 /** Union of indexes (base and head): an edit that drops a use and changes the entry in one commit still selects the old user. */
 export const unionIndex = (...indexes) => {

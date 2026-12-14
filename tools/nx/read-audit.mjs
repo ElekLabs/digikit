@@ -23,6 +23,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { foundationsOf } from './foundations.mjs';
 import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from './device-inputs.mjs';
 import {
   DRIVER_ROOTS,
@@ -250,6 +251,12 @@ export const EXCLUSIONS = [
       !HARNESS_DIRS.some((dir) => path.startsWith(dir)),
   },
   {
+    category: 'foundation',
+    kinds: ['reads', 'modules'],
+    // The files that more than `fanOutLimit` device tests import: no device run holds them, the checks of the gate do (foundations.mjs).
+    match: (path, inputs) => inputs.foundations?.has(`{workspaceRoot}/${path}`) === true,
+  },
+  {
     category: 'run-produced',
     kinds: ['reads'],
     // The boot caches the run claims and fills (docs/TESTING.md "Nx cache": "Not in the key on purpose: dist/session-cache"). The run dirs are named by the
@@ -327,6 +334,7 @@ const nx = async (...args) => {
 };
 const projects = new Map();
 /** The inputs of a task: `files` and `depOutputs` as `nx show target inputs` resolves them now, and `patterns`, the `dependentTasksOutputFiles` globs the target declares. */
+let foundations;
 const taskInputs = async (project, target) => {
   const inputs = await nx('show', 'target', 'inputs', `${project}:${target}`);
   if (!projects.has(project)) projects.set(project, nx('show', 'project', project));
@@ -334,6 +342,7 @@ const taskInputs = async (project, target) => {
   return {
     ...inputs,
     root: (await projects.get(project)).root,
+    foundations: (foundations ??= foundationsOf(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'))),
     driverSubjects: driverSubjectsOf((await projects.get(project)).metadata?.runtimeAcceptance ?? []),
     patterns: declared.map((input) => input?.dependentTasksOutputFiles).filter(Boolean),
   };
