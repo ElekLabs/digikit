@@ -44,7 +44,7 @@ fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<((u32, u32), Vec<&[u8]>)>> {
     Ok(groups)
 }
 
-/// The problems the owning services find in the block BYTES, one sentence each (empty when the block is good). Needs the feature `record-rules` (not for wasm32).
+/// The problems the owning services find in the block BYTES, one sentence each (empty when the block is good). Built for every target except wasm32.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn block_problems(bytes: &[u8]) -> Result<Vec<String>> {
     let mut out = vec![];
@@ -63,7 +63,7 @@ pub fn block_problems(bytes: &[u8]) -> Result<Vec<String>> {
 #[cfg(target_arch = "wasm32")]
 pub fn block_problems(_bytes: &[u8]) -> Result<Vec<String>> {
     Err(Error(
-        "records --check is not available: patchkit is not built with record rules (feature record-rules; not for wasm32)".into(),
+        "records --check is not available: record rules are not built for wasm32".into(),
     ))
 }
 
