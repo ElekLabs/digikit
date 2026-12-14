@@ -1,12 +1,12 @@
 // The Workspace menu: a real menu (MenuButton) over the workspace's commands. Rename opens a small popover with a name field. The
-// commands are the ones in workspace-commands.ts, the same the native File menu carries.
+// commands are the ones of the command table, run through the router: the same the native File menu carries.
 import { Show, createSignal, untrack } from 'solid-js';
 import MenuButton from '@digi/workbench-core/ui/menu/MenuButton.tsx';
 import Popover from '@digi/workbench-core/ui/menu/Popover.tsx';
 import { Icon, WORKSPACE } from './icons';
 import type { Platform } from '@digi/workbench-core/platform.ts';
 import type { WorkspaceSession } from './session/session';
-import { commandOf, type WorkspaceCommandId } from './workspace-commands';
+import type { CommandRouter } from './commands/command-router';
 import { workspaceMenuHeader, workspaceMenuItems, type WorkspaceMenuState } from './workspace-menu-items';
 import './workspace-menu.css';
 
@@ -16,6 +16,8 @@ export interface WorkspaceMenuApi {
 
 export default function WorkspaceMenu(props: {
   workspace: WorkspaceSession;
+  /** Every command of the table runs, and says its state, through it. */
+  router: CommandRouter;
   platform: Platform;
   watching(): boolean;
   firmwarePath(): string | undefined;
@@ -42,6 +44,7 @@ export default function WorkspaceMenu(props: {
     return {
       platform: props.platform,
       explain: s.explain,
+      command: props.router.state,
       name: s.name(),
       empty: s.empty(),
       saved: doc && {
@@ -57,16 +60,10 @@ export default function WorkspaceMenu(props: {
       recent: s.recent(),
     };
   };
-  // every row submits its command: where the row is grey, the command refuses and does nothing
-  const run = (id: WorkspaceCommandId) => {
-    // Rename opens the popover first: its command is submitted with the name
-    if (id === 'rename') s.act(commandOf(id), rename);
-    else void s.submit(commandOf(id));
-  };
+  // every table row goes through the router: where the row is grey, the command refuses and does nothing
   const items = () =>
     workspaceMenuItems(state(), {
-      run,
-      openRecent: (root) => void s.submit({ kind: 'open', root }),
+      run: props.router.run,
       revert: () => void s.submit({ kind: 'revert' }),
       start: () => void s.submit({ kind: 'start' }),
       toggleWatching: props.toggleWatching,

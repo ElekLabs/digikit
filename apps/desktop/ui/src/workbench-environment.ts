@@ -14,5 +14,6 @@ export interface WorkbenchEnvironment {
 /** Async: the edition is asked of the host before the apps exist, so nothing boots before the lists are known. */
 export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment> {
   const host = createTauriHost();
-  return { host, apps: createDesktopApps(host, await resolveEdition(host, supportsDevice)) };
+  const { edition, failure } = await resolveEdition(host, supportsDevice);
+  return { host, apps: createDesktopApps(host, edition), options: { editionFailure: failure } };
 }

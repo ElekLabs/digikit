@@ -1,8 +1,8 @@
-// The bottom dock (InstrumentDock.tsx): one or two panes of instruments above the status bar, shown on the workspace pages. The height and the split between the
+// The bottom dock (InstrumentDock.tsx): one or two panes of instruments above the status bar, shown under every page. The height and the split between the
 // panes are the dock owner's (dock.ts); a drag sets them as it goes and saves at the end. The instruments are drawn by the shell (`render`).
 import { Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { DOCK_KEY_STEP, DOCK_MIN_PX, clampDock, dockAt, dockMax, startDock } from './dock-core';
-import type { Dock as DockOwner } from './dock';
+import type { LayoutOwner as DockOwner } from './layout';
 import DockPane from './DockPane';
 import { SPLIT_MAX, SPLIT_MIN, type Instrument } from './dock-layout';
 
@@ -10,7 +10,6 @@ const SPLIT_STEP = 0.05;
 
 export default function Dock(props: {
   dock: DockOwner;
-  visible: boolean;
   available(instrument: Instrument): boolean;
   render(instrument: Instrument): JSX.Element;
   onDragging(dragging: boolean): void;
@@ -55,7 +54,7 @@ export default function Dock(props: {
   );
 
   return (
-    <Show when={props.visible && dock.open()}>
+    <Show when={dock.open()}>
       <section class="workbench-dock" aria-label="Instruments" ref={section} style={{ height: `${height()}px` }}>
         <div
           class="dock-handle"

@@ -7,9 +7,11 @@ import type { Platform } from '@digi/workbench-core/platform.ts';
 import { Icon, MODULES, PAUSE, PLAY, RELOAD } from './icons';
 import type { EmulatorControls } from './emulator/controls';
 import type { EmulatorFirmware } from './emulator/firmware';
+import type { CommandRouter } from './commands/command-router';
+import { keyOf } from './commands/shortcuts';
 import type { Command } from './session/command';
 import type { Explained } from './session/planner';
-import { keyOf, modulesMenuItems, reloadMenuItems, reloadSummary, type ModulesMenuState } from './run-menu-items';
+import { modulesMenuItems, reloadMenuItems, reloadSummary, type ModulesMenuState } from './run-menu-items';
 
 type RunFirmware = Pick<EmulatorFirmware, 'status' | 'runtimeHere' | 'dspHere' | 'paused'> &
   Pick<
@@ -35,12 +37,12 @@ export default function RunControls(props: {
   device: string;
   /** What the planner says of a command, and the one guard a handler acts through (`session/`). */
   session: { explain(command: Command): Explained; submit(command: Command): Promise<unknown> };
-  canPause: boolean;
   /** The open workspace has a checkpoint, and when it was written. */
   hasCheckpoint: boolean;
   checkpointMs?: number;
   loaded: ModulesMenuState['loaded'];
-  onTogglePause(): void;
+  /** Pause, Reload and Rebuild Modules run, and say their state, through it. */
+  router: CommandRouter;
   onSaveDiagnostics(): void;
   /** Default Modules… in the Modules menu: the Settings page has them. */
   onEditDefaults(): void;
@@ -51,10 +53,10 @@ export default function RunControls(props: {
   const summary = () =>
     reloadSummary({ restoreOn: f.resumeOn(), hasCheckpoint: props.hasCheckpoint, platform: props.platform });
   const explain = (command: Command) => props.session.explain(command);
-  const reload = () => explain({ kind: 'reload', cold: false });
-  const rebuild = () => explain({ kind: 'rebuildModules' });
-  const doReload = () => void props.session.submit({ kind: 'reload', cold: false });
-  const doRebuild = () => void props.session.submit({ kind: 'rebuildModules' });
+  const reload = () => props.router.state('reload');
+  const rebuild = () => props.router.state('rebuild-modules');
+  const doReload = () => props.router.run('reload');
+  const doRebuild = () => props.router.run('rebuild-modules');
   const doUpdateCard = () => void props.session.submit({ kind: 'updateCardModules' });
   const pauseLabel = () => (f.paused() ? 'Run' : 'Pause');
 
@@ -65,7 +67,7 @@ export default function RunControls(props: {
       {
         platform: props.platform,
         reload: reload(),
-        coldBoot: explain({ kind: 'reload', cold: true }),
+        coldBoot: props.router.state('cold-boot'),
         restoreOn: f.resumeOn(),
         restore: explain({ kind: 'setRestoreCheckpoint', restore: !f.resumeOn() }),
         checkpoint: props.hasCheckpoint && props.checkpointMs !== undefined ? clock(props.checkpointMs) : undefined,
@@ -78,7 +80,7 @@ export default function RunControls(props: {
       },
       {
         reload: doReload,
-        coldBoot: () => void props.session.submit({ kind: 'reload', cold: true }),
+        coldBoot: () => props.router.run('cold-boot'),
         chooseRestore: f.chooseResume,
         chooseRuntime: f.chooseRuntime,
         chooseDsp: f.chooseDsp,
@@ -102,11 +104,11 @@ export default function RunControls(props: {
       <button
         type="button"
         class="tb-btn icon"
-        disabled={!props.canPause}
+        disabled={!props.router.state('pause').enabled}
         aria-label={pauseLabel()}
         data-shortcut="pause"
         title={`${pauseLabel()} (${keyOf('pause', props.platform)})`}
-        onClick={() => props.onTogglePause()}
+        onClick={() => props.router.run('pause')}
       >
         <Icon d={f.paused() ? PLAY : PAUSE} />
       </button>

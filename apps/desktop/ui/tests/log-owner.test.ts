@@ -1,47 +1,32 @@
-import { createSignal } from 'solid-js';
 import { describe, expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
-import { createDock } from '../src/dock.ts';
+import { createLayout } from '../src/layout.ts';
 import { createLog, createLogView } from '../src/log.ts';
-import { filterEntries, transferEntry } from '../src/log-core.ts';
+import { filterEntries, jobEntry } from '../src/log-core.ts';
 
 /** A log on the dock the app gives it: the Log is showing when a pane has it, and an error that needs attention shows it. */
 const workbench = (storage = memoryKeyValue()) => {
-  const dock = createDock(storage);
+  const dock = createLayout(storage);
   return {
     dock,
-    ...createLog(
-      storage,
-      createLogView(dock, () => true),
-    ),
+    ...createLog(storage, createLogView(dock)),
   };
 };
 
 describe('Workbench log', () => {
-  test('while the dock is not on screen an error stays unread, the Log is not marked seen and nothing opens', () => {
-    const dock = createDock(memoryKeyValue());
-    const [visible, setVisible] = createSignal(false);
-    const { log, logWriter } = createLog(memoryKeyValue(), createLogView(dock, visible));
-    dock.show('Log');
-    logWriter.logEvent('transfer', 'error', 'Upload failed');
-    expect(log.unread()).toBe(1);
-    dock.hide('Log');
-    logWriter.logEvent('transfer', 'error', 'Upload failed again');
-    expect(log.unread()).toBe(2);
-    expect(dock.shows('Log')).toBe(false);
-    setVisible(true);
-    logWriter.logInput({ source: 'build', level: 'error', text: 'Build failed' });
-    expect(dock.shows('Log')).toBe(true);
-    expect(log.unread()).toBe(0);
-  });
-
   test('a finished or failed Transfer run (Add of a package) is an entry of the Transfer source and an error counts as unread', () => {
     const { dock, log, logWriter } = workbench();
-    const run = { what: 'Adding', target: 'the device', lines: ['Added hello.dkmod (you/hello 0.1.0) to the list'] };
-    logWriter.logInput(transferEntry(run));
+    const line = { group: 'target', level: 'info', text: 'Adding: done in 0.1 s' } as const;
+    logWriter.logInput(jobEntry(line));
     expect(filterEntries(log.entries(), { source: 'transfer', level: 'info' })).toHaveLength(1);
     expect(dock.open()).toBe(false);
-    logWriter.logInput(transferEntry({ ...run, lines: [], error: 'The module compiler did not answer within 10 s' }));
+    logWriter.logInput(
+      jobEntry({
+        group: 'target',
+        level: 'error',
+        text: 'Adding: failed: The module compiler did not answer within 10 s',
+      }),
+    );
     expect(log.entries()).toHaveLength(2);
     expect(log.unread()).toBe(1);
   });

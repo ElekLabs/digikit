@@ -12,6 +12,7 @@ import { CHIP, Icon } from './icons';
 import type { Command } from './session/command';
 import type { Explained } from './session/planner';
 import type { Lifecycle } from './session/target/target';
+import type { CommandRouter } from './commands/command-router';
 import { targetMenuItems } from './target-menu-items';
 
 /** No workspace, no Set Up Emulator. */
@@ -23,6 +24,8 @@ export default function TargetMenu(props: {
   /** The emulator's device and firmware version, once a firmware runs. */
   emulatorDetail?: string;
   onError?: (message: string) => void;
+  /** The commands of the workbench: Stop Emulator is one of them, with the state and the route of the Run menu. */
+  router: CommandRouter;
   /** The open workspace's side of the menu (none: no workspace). */
   workspace?: {
     explain(command: Command): Explained;
@@ -51,6 +54,10 @@ export default function TargetMenu(props: {
     return t.kind === 'emulator' ? 'Emulator' : t.kind === 'none' ? 'No device' : t.port;
   };
   const detail = () => (target().kind === 'emulator' ? props.emulatorDetail : undefined);
+  const stopState = (): Explained => {
+    const { visible, enabled, reason } = props.router.state('stop-emulator');
+    return { visible: visible ?? false, enabled, ...(reason && { reason }) };
+  };
   const items = () => {
     const c = choices();
     return targetMenuItems(
@@ -62,14 +69,14 @@ export default function TargetMenu(props: {
         emulatorDetail: props.emulatorDetail,
         emulatorLifecycle: props.workspace?.emulatorLifecycle() ?? 'stopped',
         pick: (next) => props.workspace?.explain({ kind: 'selectTarget', target: next }) ?? ENABLED,
-        stop: props.workspace?.explain({ kind: 'stopEmulator' }) ?? NO_SET_UP,
+        stop: stopState(),
         setUp: props.workspace?.explain({ kind: 'setUpEmulator' }) ?? NO_SET_UP,
         hardwareDetail: props.workspace?.hardwareDetail(),
         warning: props.workspace?.warning(),
       },
       {
         pick,
-        stopEmulator: () => void props.workspace?.submit({ kind: 'stopEmulator' }),
+        stopEmulator: () => props.router.run('stop-emulator'),
         setUpEmulator: () => void props.workspace?.submit({ kind: 'setUpEmulator' }),
         rescan: () => void rescanButton(),
       },

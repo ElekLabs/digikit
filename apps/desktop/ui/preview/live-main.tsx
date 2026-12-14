@@ -29,7 +29,7 @@ import LogPanel from '../src/LogPanel';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 
 const host = createTauriHost();
-const apps = createDesktopApps(host, await resolveEdition(host, supportsDevice));
+const apps = createDesktopApps(host, (await resolveEdition(host, supportsDevice)).edition);
 const { emulatorSession } = apps.app.target;
 type Page = 'emulator' | 'transfer' | 'remote';
 const query = new URLSearchParams(location.search);
@@ -111,7 +111,7 @@ function Shell() {
               </div>
             </main>
             <Show when={!idle}>
-              <SidePanels dock={apps.dock} host={host} visible={shown()} source={apps.app.target.bindSession()} />
+              <SidePanels dock={apps.layout} host={host} visible={shown()} source={apps.app.target.bindSession()} />
             </Show>
           </div>
           <Show when={page() === 'transfer'}>

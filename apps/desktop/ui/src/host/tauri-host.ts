@@ -13,6 +13,8 @@ import {
   readWorkspaceDocument,
   readWorkspaceEmulator,
   readWorkspaceWritten,
+  type NativeMenuCommand,
+  type NativeMenuSpec,
   type SavedWorkspace,
   type WorkspaceMount,
 } from '@digi/workbench-core/host/workspace.ts';
@@ -47,17 +49,11 @@ export function createTauriHost(): Host {
     invoke('dsp_check_takes', new TextEncoder().encode(JSON.stringify(takeCheckRequest(checks, takes))));
   // Catalog requests stay ordered across tab unmounts so an older request cannot replace the active frame.
   let catalogTail = Promise.resolve();
-  let workspaceMenuTail = Promise.resolve();
-  function setWorkspaceActionStates(states: Record<string, boolean>) {
-    const result = workspaceMenuTail.then(() => invoke<void>('workspace_set_action_states', { states }));
-    workspaceMenuTail = result.catch(() => {});
-    return result;
-  }
-  // the check marks of the native View menu, in order: a late older state never replaces a newer one
-  let viewChecksTail = Promise.resolve();
-  function setViewChecks(checks: Record<string, boolean>) {
-    const result = viewChecksTail.then(() => invoke<void>('workspace_set_view_checks', { checks }));
-    viewChecksTail = result.catch(() => {});
+  // the native menu, in order: a late older spec never replaces a newer one
+  let menuTail = Promise.resolve();
+  function setMenu(spec: NativeMenuSpec) {
+    const result = menuTail.then(() => invoke<void>('workbench_menu_set', { spec }));
+    menuTail = result.catch(() => {});
     return result;
   }
   function catalogFrame(path: string, sha256: string, entry?: number) {
@@ -79,9 +75,9 @@ export function createTauriHost(): Host {
       },
     },
     workspaces: {
-      onAction: (receive) => listen<string>('workbench-workspace-action', ({ payload }) => receive(payload)),
-      setActionStates: setWorkspaceActionStates,
-      setViewChecks,
+      onMenuCommand: (receive) =>
+        listen<NativeMenuCommand>('workbench-menu-command', ({ payload }) => receive(payload)),
+      setMenu,
       // the host holds the quit back until the page says (workspace/quit.rs): the page resets it when it starts, then the acknowledgement,
       // then the decision. A request that comes while the page decides is acknowledged and left to the decision that runs.
       onQuitRequested: async (decide) => {
@@ -144,7 +140,6 @@ export function createTauriHost(): Host {
       exportCard: (root, document, destination) => invoke('workspace_export_card', { root, document, destination }),
       revealCard: (root, document) => invoke('workspace_reveal_card', { root, document }),
       refollow: (root) => invoke('workspace_refollow', { root }),
-      onViewAction: (receive) => listen<string>('workbench-view-action', ({ payload }) => receive(payload)),
       revealFirmware: (root) => invoke('workspace_reveal_firmware', { root }),
       restoreRecovery: async (_root, id) => readWorkspaceDocument(await invoke('workspace_read_working', { id })),
       discardRecovery: (id) => invoke('workspace_discard_working', { id }),
