@@ -3,11 +3,11 @@
 //! (`cpu = "cf"`) entries make output; `gen --check` keeps the files current.
 
 use crate::error::*;
+pub use crate::fwnames::MAX_EXITS;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
-pub use crate::fwnames::MAX_EXITS;
 
 /// The declaration directory, relative to the repository root.
 pub const SOURCE: &str = "ports/fw";
@@ -1213,7 +1213,7 @@ fn known_reg(cf: bool, r: &str) -> bool {
 }
 
 /// The register names of a list, with ranges such as `d0-d3` expanded.
-pub(crate) fn expand_regs(name: &str, cf: bool, list: &[String]) -> Result<Vec<String>> {
+pub fn expand_regs(name: &str, cf: bool, list: &[String]) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for item in list {
         let names: Vec<String> = match item.split_once('-') {

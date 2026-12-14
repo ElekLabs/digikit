@@ -18,7 +18,7 @@ fn real_images_are_judged_by_their_device_file() {
     let registry = plusdrive_format::device_profile::Registry::load().unwrap();
     let mut judged = 0;
     for device in registry.devices() {
-        let id = patchkit::devdata::identities()
+        let id = patchkit_firmware::devdata::identities()
             .iter()
             .find(|i| i.short == device.short)
             .unwrap();

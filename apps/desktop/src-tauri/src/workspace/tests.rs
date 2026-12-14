@@ -18,10 +18,10 @@ use std::{fs, path::Path};
 /// but does not run it.
 pub(super) fn tiny_firmware() -> Vec<u8> {
     let registry = device_profile::Registry::load().unwrap();
-    let info = patchkit::devdata::all()
+    let info = patchkit_firmware::devdata::all()
         .iter()
         .find(|d| {
-            patchkit::syx::Device::from_id(d.syx_id).is_ok()
+            patchkit_firmware::syx::Device::from_id(d.syx_id).is_ok()
                 && registry
                     .devices()
                     .iter()

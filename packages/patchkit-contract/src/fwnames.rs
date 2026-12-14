@@ -143,7 +143,7 @@ impl crate::expr::Env for ExitEnv<'_> {
 }
 
 /// The value of the exit expression `text` with `addr` giving the address of each anchor it names (`patchkit port build` takes them from the committed port).
-pub(crate) fn eval_exit_with(text: &str, addr: &dyn Fn(&str) -> Result<u64>) -> Result<u32> {
+pub fn eval_exit_with(text: &str, addr: &dyn Fn(&str) -> Result<u64>) -> Result<u32> {
     let expr = crate::expr::parse(text)?;
     let mut names = vec![];
     expr.names(&mut names);

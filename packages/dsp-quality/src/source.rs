@@ -4,7 +4,7 @@ use std::{
 };
 
 use device_profile::{DeviceProfile, Registry};
-use patchkit::module::{LibrarySource, ModuleKind, library_with};
+use patchkit_module::module::{LibrarySource, ModuleKind, library_with};
 use serde::Deserialize;
 use sharc_native::GenCore;
 use sharc_peer::dsp_core::core_for_device;

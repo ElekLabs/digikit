@@ -62,9 +62,9 @@ fn main() {
 fn src_id() {
     // The patchkit crate: its `src` and, through its Cargo.toml, every path dependency it links.
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
-        .join("../patchkit")
+        .join("../patchkit-apply")
         .canonicalize()
-        .expect("packages/patchkit");
+        .expect("packages/patchkit-apply");
     let rule = TestSources::read(&manifest);
     let mut roots = vec![manifest.join("src")];
     let mut seen = vec![manifest.clone()];

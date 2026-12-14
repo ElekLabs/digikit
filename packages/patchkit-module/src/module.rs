@@ -1,10 +1,10 @@
 //! Module manifests (`module.toml`) and the library of modules found under `modules/`.
 
+pub use crate::build::REPO_MODULE_ROOTS;
 use crate::dko::Dko;
 use crate::error::*;
 use serde::Deserialize;
 use std::collections::BTreeMap;
-pub use crate::build::REPO_MODULE_ROOTS;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Manifest {
@@ -2458,4 +2458,3 @@ pub fn check_needed_when(
     }
     Ok(())
 }
-

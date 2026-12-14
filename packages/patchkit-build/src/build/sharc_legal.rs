@@ -18,14 +18,14 @@ const INDEXED_MEMORY_FORMS: [&str; 5] = ["3a", "3b", "3d", "15a", "15b"];
 const MODIFIER_FORMS: [&str; 3] = ["3a", "3b", "3d"];
 
 /// Every problem of one instruction, as `{where_}: ...` messages.
-pub(crate) fn legality_problems(d: &Decoded, where_: &str) -> Vec<String> {
+pub fn legality_problems(d: &Decoded, where_: &str) -> Vec<String> {
     let mut out = ureg_class_problems(d, where_);
     out.extend(post_modify_load_problems(d, where_));
     out
 }
 
 /// One instruction of a code run for [`loop_end_problems`]: its address in short words, its length in bytes and its decode.
-pub(crate) type Placed = (u64, u8, Decoded);
+pub type Placed = (u64, u8, Decoded);
 
 /// The end of a hardware loop must be ISA (48-bit): of the last 11 instructions of a `DO` body, none may be a VISA (16- or 32-bit)
 /// instruction, and a body shorter than 11 has none at all (SHARC+ PRM 4-41, "VISA-Related Restrictions on Hardware Loops": the sequencer
@@ -33,7 +33,7 @@ pub(crate) type Placed = (u64, u8, Decoded);
 /// instructions sorted by address. A loop whose end is not the start of an instruction of the run is not judged. The loop forms are
 /// Type 12a (`LCNTR = ..., DO ... UNTIL LCE`) and Type 13a (`DO ... UNTIL cond`); the end is `address + reladdr`. Messages start with
 /// `where_`, positions are the addresses of `code`.
-pub(crate) fn loop_end_problems(code: &[Placed], where_: &str) -> Vec<String> {
+pub fn loop_end_problems(code: &[Placed], where_: &str) -> Vec<String> {
     let mut out = vec![];
     for (i, (at, _, d)) in code.iter().enumerate() {
         if !(d.type_name.starts_with("12a") || d.type_name == "13a") {

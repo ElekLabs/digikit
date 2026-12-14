@@ -12,10 +12,10 @@
 
 use crate::error::*;
 use crate::module::Library;
+pub use crate::shortcut_decl::const_suffix;
 use crate::shortcut_decl::{ShortcutDecls, target_devices};
 use crate::stock_keys::StockKeys;
 use crate::typed::{DevResolved, Knob, Models, RMachine, resolve};
-pub use crate::shortcut_decl::const_suffix;
 
 /// One generated file: path relative to the module directory, and its text.
 pub type GenFile = (String, String);

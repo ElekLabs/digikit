@@ -17,7 +17,8 @@ digi-control = { path = "../emulator/control" }
 digi-coupled = { path = "../emulator/coupled" }
 dkaudio = { path = "../dkaudio" }
 dsp-quality = { path = "../dsp-quality" }
-patchkit = { path = "../patchkit" }
+patchkit-module = { path = "../patchkit-module" }
+patchkit-apply = { path = "../patchkit-apply" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"

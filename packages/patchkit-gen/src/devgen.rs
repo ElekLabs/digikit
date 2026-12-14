@@ -24,10 +24,10 @@
 
 use crate::error::*;
 use crate::module::Library;
+pub use crate::module::check_needed_when;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
-pub use crate::module::check_needed_when;
 
 /// One generated file: path relative to the module directory, and its text.
 pub type GenFile = (String, String);

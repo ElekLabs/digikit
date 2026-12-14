@@ -1,5 +1,6 @@
 use std::fmt;
 
+#[macro_export]
 macro_rules! err {
     ($($t:tt)*) => { $crate::error::Error(format!($($t)*)) };
 }
