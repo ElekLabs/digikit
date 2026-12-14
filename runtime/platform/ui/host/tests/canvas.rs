@@ -15,6 +15,25 @@ extern "C" {
     fn cv_text_width(s: *const c_char) -> c_int;
     fn cv_text_in(x: c_int, y: c_int, font: c_int, s: *const c_char);
     fn cv_text_width_in(font: c_int, s: *const c_char) -> c_int;
+    fn cv_blit_begin();
+    fn cv_blit(columns: *const u32, w: u32, h: u32, x: c_int, y: c_int);
+    fn cv_glyph(g: *const Glyph, frame: u32, x: c_int, y: c_int);
+}
+
+/// `dk_glyph` of <dk/design/glyph.h> on a 64-bit host (the pointers are native).
+#[repr(C)]
+struct Glyph {
+    w: u8,
+    h: u8,
+    kind: u8,
+    range: u8,
+    frame_count: u16,
+    value_count: u16,
+    state_count: u16,
+    reserved: u16,
+    frames: *const u32,
+    value_map: *const u16,
+    state_names: *const *const c_char,
 }
 
 fn log() -> Vec<String> {
@@ -202,5 +221,100 @@ fn text_width_in_asks_the_firmware_with_the_font() {
     assert_eq!(unsafe { cv_text_width_in(1, std::ptr::null()) }, 0);
     // a font number the canvas does not know is the small font
     assert_eq!(unsafe { cv_text_width_in(7, c"ABC".as_ptr()) }, 12);
+    unsafe { cv_end() };
+}
+
+/// Two frames of a 2 x 3 glyph: frame 0 is a dot over a full column, frame 1 two single dots (bit 31 is the top row of the glyph).
+const FRAMES: [u32; 4] = [0x8000_0000, 0xe000_0000, 0x4000_0000, 0x2000_0000];
+
+fn glyph() -> Glyph {
+    Glyph {
+        w: 2,
+        h: 3,
+        kind: 0,
+        range: 0,
+        frame_count: 2,
+        value_count: 0,
+        state_count: 0,
+        reserved: 0,
+        frames: FRAMES.as_ptr(),
+        value_map: std::ptr::null(),
+        state_names: std::ptr::null(),
+    }
+}
+
+#[test]
+fn a_glyph_frame_is_blitted_as_a_one_band_bitmap_turned_bottom_up_with_its_lit_pixels_as_the_mask()
+{
+    let _g = session();
+    unsafe { cv_blit_begin() };
+    let g = glyph();
+    unsafe { cv_glyph(&g, 0, 10, 5) };
+    unsafe { cv_glyph(&g, 1, 10, 5) };
+    // y_up is the screen height less the top row less the glyph height; a glyph row r lands in bit r + 29 of a turned word
+    assert_eq!(
+        log(),
+        [
+            "B 10 56 vptr abcd 2x3 bands 1 20000000/20000000 e0000000/e0000000",
+            "B 10 56 vptr abcd 2x3 bands 1 40000000/40000000 80000000/80000000",
+        ]
+    );
+    unsafe { cv_end() };
+}
+
+#[test]
+fn a_glyph_frame_past_the_last_is_the_last_and_a_bad_glyph_draws_nothing() {
+    let _g = session();
+    unsafe { cv_blit_begin() };
+    let mut g = glyph();
+    unsafe { cv_glyph(&g, 9, 0, 0) };
+    assert_eq!(log().len(), 1);
+    assert!(log()[0].contains("40000000/40000000 80000000/80000000"));
+    g.frame_count = 0;
+    unsafe { cv_glyph(&g, 0, 0, 0) };
+    unsafe { cv_glyph(std::ptr::null(), 0, 0, 0) };
+    assert_eq!(log().len(), 1);
+    unsafe { cv_end() };
+}
+
+#[test]
+fn a_bitmap_is_cut_to_the_screen_by_columns_and_rows() {
+    let _g = session();
+    unsafe { cv_blit_begin() };
+    let cols = [0xe000_0000u32, 0xe000_0000, 0xe000_0000];
+    unsafe { cv_blit(cols.as_ptr(), 3, 3, -1, 0) }; // the first column is off the screen
+    unsafe { cv_blit(cols.as_ptr(), 3, 3, 126, 0) }; // the last column is off the screen
+    unsafe { cv_blit(cols.as_ptr(), 1, 3, 0, -1) }; // the top row is off the screen: rows 1 and 2 stay
+    unsafe { cv_blit(cols.as_ptr(), 1, 3, 0, 63) }; // only the top row of the bitmap is on the screen
+    unsafe { cv_blit(cols.as_ptr(), 3, 3, 128, 0) }; // all off
+    unsafe { cv_blit(cols.as_ptr(), 3, 33, 0, 0) }; // taller than a band: refused
+    assert_eq!(
+        log(),
+        [
+            "B 0 61 vptr abcd 2x3 bands 1 e0000000/e0000000 e0000000/e0000000",
+            "B 126 61 vptr abcd 2x3 bands 1 e0000000/e0000000 e0000000/e0000000",
+            "B 0 62 vptr abcd 1x3 bands 1 c0000000/c0000000",
+            "B 0 -2 vptr abcd 1x3 bands 1 20000000/20000000",
+        ]
+    );
+    unsafe { cv_end() };
+}
+
+#[test]
+fn extreme_module_coordinates_are_cut_to_the_screen_without_overflow() {
+    let _g = session();
+    unsafe { cv_blit_begin() };
+    let (lo, hi) = (i32::MIN, i32::MAX);
+    let cols = [0x8000_0000u32; 2];
+    for (x, y) in [(lo, lo), (lo, hi), (hi, lo), (hi, hi), (lo, 0), (0, lo)] {
+        unsafe { cv_blit(cols.as_ptr(), 2, 1, x, y) };
+        text(x, y, "A");
+        unsafe { cv_text_in(x, y, 1, c"A".as_ptr()) };
+        unsafe { cv_frame(x, y, x, y, 1) };
+        unsafe { cv_fill(x, y, x, y, 1) };
+        unsafe { cv_glyph(&glyph(), 0, x, y) };
+    }
+    unsafe { cv_frame(lo, lo, hi, hi, 1) }; // the edges are far off the screen
+    assert!(log().is_empty(), "{:?}", log());
     unsafe { cv_end() };
 }

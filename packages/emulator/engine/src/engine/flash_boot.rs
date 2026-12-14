@@ -14,10 +14,10 @@ impl FlashBoot {
         flash: &[u8],
         like: &[u8],
         from_epoch: u64,
-    ) -> patchkit::error::Result<(Vec<u8>, Self)> {
-        let image = patchkit::flash::image_from_flash(flash, like)?;
+    ) -> patchkit_firmware::error::Result<(Vec<u8>, Self)> {
+        let image = patchkit_apply::flash::image_from_flash(flash, like)?;
         // This is the container just validated and reconstructed from flash, without the erased tail.
-        let container = patchkit::flash::container_of(&image)?;
+        let container = patchkit_apply::flash::container_of(&image)?;
         let boot = Self {
             from_epoch,
             container_sha256: firmware::sha256_hex(&container),

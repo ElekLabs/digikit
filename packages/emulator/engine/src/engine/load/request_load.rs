@@ -134,7 +134,7 @@ impl Engine {
                     runtime_report = Some(json!({
                         "patched": true, "set": patched.set, "cache_hit": patched.cache_hit,
                         "has_runtime": patched.image_id.is_some(),
-                        "image_id": patched.image_id.map(|id| patchkit::error::hex(&id)),
+                        "image_id": patched.image_id.map(|id| patchkit_firmware::error::hex(&id)),
                         "modules": patched.modules, "base_sha256": patched.base_sha256,
                         "cache_file": patched.cache_file.display().to_string(),
                         "seconds": started.elapsed().as_secs_f64(),

@@ -25,7 +25,7 @@ pub(super) struct Budget {
 
 impl Budget {
     pub(super) fn load(spec: &MachineSpec, built: &MachineBuild) -> Result<Self, String> {
-        let budgets = patchkit::budget_cli::budget_json(
+        let budgets = patchkit_gen::budget_cli::budget_json(
             &[&spec.device],
             None,
             dkprof::budget::DEFAULT_BUDGET_PCT,

@@ -1,5 +1,5 @@
 //! The packed machine voice of the peer voice host, the section of a `.dkm` that `patchkit pack` writes for a `peer.voice` object
-//! (`packages/patchkit/src/peer_voice.rs`, the layout is `runtime/platform/peer-audio/src/peer/payload.h`). All words are big-endian: a
+//! (`packages/patchkit-module/src/peer_voice.rs`, the layout is `runtime/platform/peer-audio/src/peer/payload.h`). All words are big-endian: a
 //! 88-byte header and the position-independent code. The runtime does not read the voice: it hands the whole section, header included, to
 //! the provider that owns the kind. This file only checks what the loader and the menu need before that.
 //!

@@ -44,7 +44,10 @@ const emptyTable = (): HeaderTable => ({
 export class FakeHeaders implements HeaderReader {
   private byFile = new Map<string, FakeHeader>();
 
-  constructor(private readonly plain = false) {}
+  private readonly plain: boolean;
+  constructor(plain = false) {
+    this.plain = plain;
+  }
 
   /** Declares what the header of `bytes` decodes to; the last call for the same name and salt wins. */
   add(bytes: Uint8Array, header: FakeHeader = {}): void {

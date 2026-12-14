@@ -2,11 +2,20 @@
    (text y counted from the screen bottom; rectangle origin set by `rect_from_bottom`). No firmware call is here: canvas_fw.c gives the firmware side as a
    `ui_canvas_fw`, the host test gives a recorder (runtime/platform/ui/host/tests/canvas.rs).
    Clipping: a rectangle is cut to the screen; a frame draws only the edges that lie on the screen (its corners are not moved); a text whose box
-   (its width, the `font_h` rows of its font) does not touch the screen is not drawn; a text that touches it is passed on whole, and the firmware cuts it. */
+   (its width, the `font_h` rows of its font) does not touch the screen is not drawn; a text that touches it is passed on whole, and the firmware cuts it.
+   `blit` and `glyph` cut a bitmap to the screen themselves (the columns and rows that lie off it are dropped) and pass the firmware the bitmap with its rows
+   turned bottom-up, as the firmware's Bitmap holds them, and a mask of the lit pixels (only they are written, as the text is ORed in). */
 #ifndef DK_UI_CANVAS_MAP_H
 #define DK_UI_CANVAS_MAP_H
 #include <stdint.h>
 #include <dk/platform/canvas.h>
+
+/* The firmware's Bitmap as `blit` reads a source (ports/fw/draw.toml `cf.draw.fn.blit`): the vtable word of the bitmap it is drawn onto, width, height, the 32-row
+   bands of a column and the pixel and mask words (one uint32_t per column, bit 31 is the bottom row; 32-bit pointers on the ColdFire). */
+typedef struct ui_canvas_bitmap {
+    uint32_t vptr, width, height, bands;
+    const uint32_t *pixels, *mask;
+} ui_canvas_bitmap;
 
 typedef struct ui_canvas_fw {
     void *bitmap; /* the screen Bitmap of this frame, passed back to every call */
@@ -19,10 +28,14 @@ typedef struct ui_canvas_fw {
     void (*fill)(void *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color);
     void (*invert)(void *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1);
     int32_t (*text_width)(int32_t font, const char *s);
+    uint32_t
+        bitmap_vptr; /* the vtable word of the screen Bitmap, copied into the header of a blitted bitmap */
+    /* The firmware blit: `src` onto `bitmap` with its bottom-left pixel at x, y_up (y counted up from the screen bottom); the mask says which pixels are written */
+    void (*blit)(void *bitmap, const ui_canvas_bitmap *src, int32_t x, int32_t y_up);
 } ui_canvas_fw;
 
 /* Fill `c` with the calls that draw through `fw` (which must stay valid until ui_canvas_unbind). One canvas at a time: the calls of `c` are plain
-   functions without an argument, as `dk_page_canvas_v1`'s are. */
+   functions without an argument. */
 void ui_canvas_bind(dk_canvas *c, const ui_canvas_fw *fw);
 
 /* After the draw callback returned: the calls of the canvas do nothing. */

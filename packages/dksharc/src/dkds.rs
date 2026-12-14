@@ -1,5 +1,5 @@
 //! The container of a DSP section (`DKDS`): header, table offsets and the raw tables. The layout is documented in
-//! `packages/patchkit/src/dkmdsp.rs`. This is the one reader of it: [`Input::from_dkds`](crate::Input::from_dkds) (lenient, for analysis) and
+//! `packages/patchkit-module/src/dkmdsp.rs`. This is the one reader of it: [`Input::from_dkds`](crate::Input::from_dkds) (lenient, for analysis) and
 //! patchkit's `DspSection::parse` (strict, the checks of the runtime) both start here and add their own checks on the fields.
 //!
 //! Integers are big endian. Table accessors check that the table lies inside the section; nothing else is checked here.
