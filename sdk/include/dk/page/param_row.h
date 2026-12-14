@@ -7,7 +7,7 @@
    cell, the label (or value) text 2 rows under the box, the cell body 25 pixels wide and 25 rows high. `x` and `y` are the top-left pixel of the
    first cell, in canvas coordinates; cell k starts at x + k * DK_PARAM_CELL_PITCH. Whatever lies outside the canvas is clipped by the canvas.
    - The knob picture is the cell's glyph (`dk_canvas.glyph`, frame from `dk_glyph_frame_at` over value, min and max), centred in the box. A cell with
-     no glyph shows the plain round knob of <dk/page/widgets.h> (a 270 degree sweep over the range).
+     no glyph shows no knob (the widgets draw a glyph of the module's set; with none there is nothing to draw), only the text.
    - The text is the small font (`dk_canvas.text`), centred under the knob; a text wider than the cell is cut to the whole characters that fit, so it stays in the cell.
    - A selected cell is inverted as a whole (the stock highlight): draw the cell first, the inversion last. */
 #ifndef DK_PARAM_ROW_H
@@ -69,16 +69,6 @@ static inline void dk_param_cell_draw(const dk_canvas *c, int32_t x, int32_t y,
         c->glyph(c, g, dk_glyph_frame_at(g, cell->value, cell->min, cell->max),
                  x + (DK_PARAM_CELL_W - (int32_t)g->w) / 2,
                  y + (DK_PARAM_KNOB_H - (int32_t)g->h) / 2);
-    } else if (!cell->glyph) {
-        int64_t span = (int64_t)cell->max - cell->min, along = (int64_t)cell->value - cell->min;
-        if (span < 1)
-            span = 1;
-        if (along < 0)
-            along = 0;
-        if (along > span)
-            along = span;
-        dk_page_encoder(c, x + (DK_PARAM_CELL_W - 17) / 2, y,
-                        (unsigned)((along * 127 + span / 2) / span));
     }
     dk_param_text(c, x, y + DK_PARAM_TEXT_Y,
                   cell->selected && cell->value_text ? cell->value_text : cell->label);

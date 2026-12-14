@@ -182,18 +182,15 @@ int main(void)
     box(0, 19, 23, 24);
     same();
 
-    /* A cell with no glyph draws the plain round knob of widgets.h at the value mapped to 0..127: 0 in -10..10 is 64. */
+    /* A cell with no glyph draws no knob: with no label either, nothing is drawn. */
     clear();
     cell.glyph = 0;
     cell.label = 0;
     cell.min = -10;
     cell.max = 10;
     cell.value = 0;
-    clear();
-    dk_page_encoder(&c, 4, 0, 64);
-    memcpy(want, px, sizeof want);
-    memset(px, 0, sizeof px);
     dk_param_cell_draw(&c, 0, 0, &cell);
+    memset(want, 0, sizeof want);
     same();
 
     /* Partly outside the canvas: only the pixels inside it are drawn. At (90, 45) the label starts at row 64, below the canvas, so only the
