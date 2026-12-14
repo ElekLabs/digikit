@@ -608,6 +608,14 @@ description = "Install, restart and delete run-time modules on a target, through
 run = "uv run --with python-rtmidi python -m tools.device.dkupload"
 description = "The module store on the card: mise run dk:store -- --port Digitakt info | ls | modules | put FILE.dkm modules/NAME.dkm | rm PATH | clear (or --emu; the target is --emu or --port NAME)"
 
+["sdk:docs"]
+run = "pnpm nx:pilot run @digi/sdkdocs:docs"
+description = "SDK documentation from the public headers (sdk/include/dk/**/*.h): writes Markdown per header, llms.txt and llms-full.txt to out/sdk-docs (ignored). Details: packages/sdkdocs/README.md"
+
+["sdk:docs:check"]
+run = "pnpm nx:pilot run @digi/sdkdocs:docs-check"
+description = "Lists public SDK symbols without a doc comment, @param names that match no parameter, parse errors and what the extractor skipped; exits 1 on @param mismatches and parse errors (missing docs are reported, not failed). Details: packages/sdkdocs/README.md"
+
 ["sdk:hashes"]
 run = "node tools/devtools/sdk_hashes.mjs"
 description = "Byte-identity proof for SDK changes: mise run sdk:hashes -- record|compare [FILE] [--force]. Hashes every packed .dkm (modules and fixtures, each device), every core object and the two patched images into out/sdk-hashes/baseline.json; compare lists each difference and exits 1 on any. Needs dist/patchkit/patchkit; --force rebuilds every object first"
