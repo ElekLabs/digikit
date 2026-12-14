@@ -155,6 +155,7 @@ node tools/devtools/wb.mjs pgo resolve --device both --format json    # {state, 
 node tools/devtools/wb.mjs pgo key --device dt2           # the key a training of dt2 would record, and its components
 node tools/devtools/wb.mjs pgo cores --device both        # {gen, gen2}: the generated cores a profile is keyed with (one rule for Python and TypeScript)
 node tools/devtools/wb.mjs pgo link-current --device both # current.profdata -> the newest stored profile (no key, no policy; removed only when none exists)
+node tools/devtools/wb.mjs pgo train --device all         # train dn2, dt2, both (see "Profile-guided libraries"); a current key is skipped, --force trains again
 ```
 
 The policy is the same for every consumer: a key match is used silently; a drifted key uses the newest stored profile of the device trained from a commit on origin/main (`on_main` in its record; a branch's training is used only by an exact key match, so it never changes everyone's `-Cprofile-use` text) with one warning
@@ -162,22 +163,22 @@ naming the changed components and `mise run perf:pgo`; no profile at all is an e
 that is not macOS arm64 (CI) and a target without a profile (Syntakt) build plain; a stale `Cargo.lock` is an error naming `cargo update -w`; a missing
 generated core is its own error with its fix. The workbench launch (`resolve --launch`, `mise run wb`) never blocks: no profile, no core or a key
 that cannot be computed give one warning and a plain build. `resolve` returns the flag text with the content-named profile file (never the `current.profdata` link: the
-build cache keys on the flag text); `--format flags` prints only that text for a shell. Training and the build commands are still
-`tools/emulator/native_pgo.py` and call this for the key.
+build cache keys on the flag text); `--format flags` prints only that text for a shell. Training is `wb pgo train`
+(`tools/devtools/pgo/trainer.mjs`); the `coupled-build`, `verify` and `clean` commands are still `tools/emulator/native_pgo.py`.
 
 ### Profile-guided libraries
 
 The DSP hot loop (the generated blocks and the interpreter) runs in the library, so PGO covers it only when the library
-is profile-guided. `uv run python -m tools.emulator.native_pgo train [--device dn2|dt2|both]` (`mise run perf:pgo`, or
+is profile-guided. `node tools/devtools/wb.mjs pgo train [--device dn2|dt2|both|all]` (`mise run perf:pgo`, or
 `perf:pgo:dn2`, `perf:pgo:dt2`, `perf:pgo:both`) builds the host and the library of each device it runs with
 `-Cprofile-generate`, runs the workload with `DIGI_SHARC_CORE_LIB_<DEV>` naming the instrumented libraries and merges the
 host's and the libraries' `.profraw` files into one profile per training target. `mise run perf:pgo` trains `dn2`, `dt2` and then `both`
 (the two-core profile of the desktop build; the libraries of the first two trainings are restored from the store, so
 `both` costs a host build and its runs). With a stale `both` profile (its key drifted) the two-core desktop build uses it and prints one warning naming what changed;
-without any `both` profile the workbench launch warns and builds plain, and the gates and other launchers fail with the retrain command (`DIGI_EMU_PGO=0` builds plain). A training whose profile for the current key exists is skipped (`train --force`, or
+without any `both` profile the workbench launch warns and builds plain, and the gates and other launchers fail with the retrain command (`DIGI_EMU_PGO=0` builds plain). A training whose profile for the current key exists is skipped (`pgo train --force`, or
 `mise run perf:pgo:dn2 -- --force`, trains again; a workload edit that keeps the workload name needs `--force`). Trained
 profiles live in one store for all worktrees, `<git common dir>/pgo-profiles/<device>/<triple>/` (`by-key/<key>.json`,
-`profiles/<sha>.profdata`, `manifest.json`, `current.profdata`); a tree finds its profile by its current key, so one
+`profiles/<sha>.profdata`, `manifest.json` (read only: a training writes `by-key` and moves `current.profdata`), `current.profdata`); a tree finds its profile by its current key, so one
 training serves every lane, and a key that matches none is missing or stale as before. Writes are atomic (temp file and
 rename in the store directory); a training keeps the 4 newest keys per device, the key it wrote, the manifest's key and
 every record under an hour old. `DIGI_PGO_PROFILE_STORE` moves it, tests only. Experiment output (`bench-*`, `ab-*`, train
@@ -222,8 +223,8 @@ cores exist (`DIGI_EMU_SECOND_CORE=0` selects one device; daemon launches (`mise
 ### Core library store
 
 A device with a fresh PGO profile gets a profile-guided library as a store entry of its own key (the profile content is in the key,
-the build is `-Cprofile-use` with `--target`, in the target dir variant `pgo-lib-use`). `native_pgo train` builds the instrumented
-libraries (variant `pgo-lib-instrument`, never stored) and loads them in the training run, so the profile covers the host and the DSP
+the build is `-Cprofile-use` with `--target`, in the target dir variant `pgo-lib-use`). `wb pgo train` builds the instrumented
+libraries (`core_store instrument`; variant `pgo-lib-instrument`, kept in the instrument store) and loads them in the training run, so the profile covers the host and the DSP
 hot loop (`packages/emulator/README.md` "Profile-guided libraries"). `verify_build cores --pgo` provides them by hand; `verify_build
 daemons` gives a PGO daemon the library built with its profile and records the plain entry as `DIGI_SHARC_CORE_LIB_<DEV>_PLAIN`
 when it is stored, so the eviction keeps both.
