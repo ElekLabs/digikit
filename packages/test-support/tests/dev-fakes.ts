@@ -52,6 +52,9 @@ export function fakeEmu(over: { dsp?: DspMode; status?: { dsp?: string; audio?: 
           `tap ${String(key)}${o.held !== undefined ? ` held ${String(o.held)}` : ''} until ${Object.keys(o.until)[0]}`,
         );
       },
+      hold: async (key, down, until) => {
+        calls.push(`${down ? 'down' : 'up'} ${String(key)} until ${Object.keys(until)[0]}`);
+      },
       turn: async (enc, by, o) => {
         calls.push(`turn ${String(enc)} ${by} until ${Object.keys(o.until)[0]}`);
       },

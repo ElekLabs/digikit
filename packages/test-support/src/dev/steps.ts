@@ -21,6 +21,8 @@ export function parseKeys(text: string): StepDef[] {
       if (keys.length !== 2) throw new Error(`key script step ${i + 1}: a chord is two keys, the held one first`);
       return { action: 'key', key: keys[1], held: keys[0] };
     }
+    if (s.down !== undefined) return { action: 'down', key: s.down };
+    if (s.up !== undefined) return { action: 'up', key: s.up };
     if (s.tap !== undefined) return { action: 'key', key: s.tap };
     if (typeof s.wait_ms === 'number') return { action: 'wait', ms: s.wait_ms };
     if (s.turn !== undefined) return { action: 'turn', encoder: s.turn, by: typeof s.by === 'number' ? s.by : 1 };
@@ -46,6 +48,7 @@ export interface StepEmu {
   readonly clock: Clock;
   readonly ui: {
     tap(key: Key, opts: { until: Until; held?: Key }): Promise<void>;
+    hold(key: Key, down: boolean, until: Until): Promise<void>;
     turn(encoder: Key, detents: number, opts: { until: Until }): Promise<void>;
     wait(until: Until): Promise<void>;
   };
@@ -109,6 +112,9 @@ const label = (s: StepDef): string => {
   switch (s.action) {
     case 'key':
       return s.held !== undefined ? `tap:${String(s.held)}+${String(s.key)}` : `tap:${String(s.key)}`;
+    case 'down':
+    case 'up':
+      return `${s.action}:${String(s.key)}`;
     case 'turn':
       return `turn:${String(s.encoder)}:${String(s.by)}`;
     case 'wait':
@@ -128,6 +134,7 @@ export async function runSteps(emu: StepEmu, steps: StepDef[], outDir: string): 
     let shot: string | undefined;
     let frame: Uint8Array | undefined;
     if (s.action === 'key') await emu.ui.tap(s.key as Key, { until: DRAINED, held: s.held as Key | undefined });
+    else if (s.action === 'down' || s.action === 'up') await emu.ui.hold(s.key as Key, s.action === 'down', DRAINED);
     else if (s.action === 'turn') await emu.ui.turn(s.encoder as Key, s.by as number, { until: DRAINED });
     else if (s.action === 'wait' && s.event !== undefined) await emu.waitEvent(String(s.event), 10_000);
     else if (s.action === 'wait') await emu.ui.wait({ ms: s.ms as number, why: 'key script wait:MS' });

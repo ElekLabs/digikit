@@ -1,8 +1,9 @@
-/* Host test of src/cf/key_subscribers.c: the slots (first free, full, duplicate, unsubscribe and reuse) and the walk (slot order, the first consumer stops it, empty passes to the stock walker).
- * The walker shim (key-walk.s) and the entries of the info table are the patchkit rig test's (packages/patchkit/tests/key_subscribers.rs). */
+/* Host test of src/cf/key_subscribers.c: the slots (first free, full, duplicate, unsubscribe and reuse) and the walk over them (slot order, every subscriber is called, empty passes to the stock walker).
+ * The capture rules are key-capture-host.c's. The walker shim (key-walk.s) and the entries of the info table are the patchkit rig test's (packages/patchkit/tests/key_subscribers.rs). */
 #include <stdio.h>
 #include <string.h>
 #include "cf/key_subscribers.h"
+#include "cf/key_walk.h"
 
 static int failed;
 #define CHECK(c)                                                                                   \
@@ -68,12 +69,23 @@ static void clear(void)
     calls = 0;
 }
 
+/* a press of a key that is up: each call takes the next key, so the capture table (the rules of key-capture-host.c) never turns a press into a repeat */
+static uint32_t press(void *vc, void *ev)
+{
+    static uint32_t code;
+    ((uint32_t *)ev)[3] = code++ % 60u;
+    return key_walk(vc, ev);
+}
+
 int main(void)
 {
-    int vc, ev;
+    int vc;
+    struct {
+        uint32_t pad[3], code, flags;
+    } ev = {{0}, 0, 1}; /* the KeyEvent: code at +0xc, flags at +0x10 */
 
     /* empty: the stock walker runs */
-    CHECK(key_walk(&vc, &ev) == 0);
+    CHECK(press(&vc, &ev) == 0);
 
     /* slots in order; full; duplicate; null */
     CHECK(key_subscribe(sub0) == 0);
@@ -88,16 +100,16 @@ int main(void)
     CHECK(key_subscribe(0) == KEYS_NONE);
 
     /* none consumes: all run in slot order with the same arguments, the stock walker runs */
-    CHECK(key_walk(&vc, &ev) == 0);
+    CHECK(press(&vc, &ev) == 0);
     CHECK(calls == 4 && order[0] == 0 && order[1] == 1 && order[2] == 2 && order[3] == 3);
     CHECK(seen_vc == &vc && seen_ev == &ev);
 
-    /* the first consumer stops the walk */
+    /* a claim consumes the event; every subscriber is still called, in slot order */
     calls = 0;
     answer[1] = 1;
     answer[2] = 1;
-    CHECK(key_walk(&vc, &ev) == 1);
-    CHECK(calls == 2 && order[0] == 0 && order[1] == 1);
+    CHECK(press(&vc, &ev) == 1);
+    CHECK(calls == 4 && order[0] == 0 && order[1] == 1 && order[2] == 2 && order[3] == 3);
 
     /* a freed slot is reused first (slot order: the walk follows slots, not subscription order) */
     CHECK(key_unsubscribe(sub1) == KEYS_OK);
@@ -107,12 +119,12 @@ int main(void)
     calls = 0;
     memset(answer, 0, sizeof answer);
     answer[4] = 1;
-    CHECK(key_walk(&vc, &ev) == 1);
-    CHECK(calls == 2 && order[0] == 0 && order[1] == 4);
+    CHECK(press(&vc, &ev) == 1);
+    CHECK(calls == 4 && order[0] == 0 && order[1] == 4);
 
     /* every subscriber gone: empty again */
     clear();
-    CHECK(key_walk(&vc, &ev) == 0 && calls == 0);
+    CHECK(press(&vc, &ev) == 0 && calls == 0);
     CHECK(key_subscribe(sub3) == 0);
 
     clear();
