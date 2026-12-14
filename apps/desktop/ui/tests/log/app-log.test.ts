@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import type { AppLogRecord } from '@digi/workbench-core/host/host.ts';
 import { listenAppLog } from '../../src/log/app-log';
-import type { LogSource } from '../../src/log/log-core';
+import type { LogSource } from '@digi/workbench-core/log/log-entry.ts';
 
 test('a record becomes an entry of the source its target names, an unknown target the app', async () => {
   let send!: (record: AppLogRecord) => void;

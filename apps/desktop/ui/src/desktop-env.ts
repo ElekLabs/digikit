@@ -14,7 +14,8 @@ import { windowPageEnv } from './modules/page-modules';
 import { TauriBulkLink } from '@digi/workbench-core/host/bulk-link.ts';
 import { EmuUsbTransport, emulatorMode } from '@digi/workbench-core/host/emu-transport.ts';
 import type { LogWriter } from './log/log';
-import { jobEntry } from './log/log-core';
+import { jobEntry } from '@digi/workbench-core/log/job-entry.ts';
+import type { LogStore } from '@digi/workbench-core/log/log-store.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { BlobStore } from '@digi/workbench-core/blob-store.ts';
 import { importedSource } from '@digi/workbench-core/library/imported-source.ts';
@@ -49,6 +50,7 @@ export function createDesktopEnv(
   host: Host,
   app: () => TransferApp,
   writer: LogWriter,
+  logStore: LogStore,
   samples: SamplesSlot,
   reloadWithRuntime: () => void,
   modules: ModuleBuildDeps,
@@ -159,6 +161,7 @@ export function createDesktopEnv(
       },
     },
     logJob: (line) => writer.logInput(jobEntry(line)),
+    log: logStore,
     extras: {
       samples,
       reloadWithRuntime,
