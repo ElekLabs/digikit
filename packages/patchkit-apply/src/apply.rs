@@ -6,7 +6,7 @@ use crate::dsp::Stream;
 use crate::error::*;
 use crate::firmware::Firmware;
 use crate::link;
-use crate::module::{Library, Module, Op};
+use crate::module::{EXPANSION, Library, Module, Op};
 use crate::port::{Anchor, Port, Registry, Space};
 use crate::prim::{self, on};
 use crate::record::Record;
@@ -863,7 +863,6 @@ struct Patch {
 
 /// The built-in symbols a module may name as an extern.
 const SEGMENTS: &str = "pk.segments";
-const EXPANSION: &str = "core/expansion";
 
 fn uses_expansion(lib: &Library, ids: &[String], dev: &str, port: &Port) -> bool {
     let exp = "cf.expansion";

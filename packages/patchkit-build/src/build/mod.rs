@@ -43,8 +43,13 @@ use std::path::{Path, PathBuf};
 use toolchain::Env;
 
 /// The module library's committed roots, in the same order as tools/patchkit/modroots.py.
-pub const REPO_MODULE_ROOTS: &[&str] =
-    &["modules", "runtime", "services", "tests/fixtures/modules"];
+pub const REPO_MODULE_ROOTS: &[&str] = &[
+    "modules",
+    "runtime",
+    "services",
+    "tests/fixtures/modules",
+    "tests/fixtures/services",
+];
 
 #[derive(Clone, Debug, Default)]
 pub struct BuildOptions {

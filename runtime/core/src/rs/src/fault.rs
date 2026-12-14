@@ -63,8 +63,15 @@ const W_HNAME: usize = W_HDIAG + dkrt_sdk::fault::DIAG_WORDS; // 4 words: the mo
 const W_CRC: usize = W_HNAME + 4;
 const REC_WORDS: usize = W_CRC + 1;
 
+/// The record area of a host test: the keep area of the device is device RAM.
+#[cfg(test)]
+static mut TEST_KEEP: [u32; 1024] = [0; 1024];
+
 fn rec() -> *mut u32 {
-    PLATFORM.keep_base() as usize as *mut u32
+    #[cfg(test)]
+    return addr_of_mut!(TEST_KEEP) as *mut u32;
+    #[cfg(not(test))]
+    return PLATFORM.keep_base() as usize as *mut u32;
 }
 
 /// What `at_boot` found, kept for `dkrt_diag`, the proofs and the boot code.
@@ -115,6 +122,33 @@ static mut IN_EXC: u32 = 0;
 /// Never returns.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_exc(frame: *const u32, saved: *const u32) -> ! {
+    exc(frame, saved, as_abort)
+}
+
+fn as_abort(vec: u32, pc: u32) -> ! {
+    panic_at(vec, pc)
+}
+
+/// The vector of `trap #7`: what the abort of a panic built with `-Cpanic=immediate-abort` executes. No service emits it yet (they panic through `dkc_panic`); the routing is ready for a build with that flag.
+const VEC_ABORT: u32 = 32 + 7;
+/// The bytes of a `trap` instruction; the frame's PC is the one after it.
+const TRAP_BYTES: u32 = 2;
+
+/// Is this exception the abort of a panic in loaded code? `trap #7` with its instruction in the arena, where every module and service file runs. Only a service file's
+/// runtime (`dkrt-svc-rt`) panics by abort, so the arena bounds are the service code ranges for this purpose; a trap anywhere else is a CPU fault as before.
+fn is_service_abort(vec: u32, pc: u32) -> bool {
+    let (lo, hi) = crate::arena::bounds();
+    let at = pc.wrapping_sub(TRAP_BYTES);
+    vec == VEC_ABORT && at >= lo && at < hi
+}
+
+/// `dkrt_exc` with the panic entry given (it gets the vector and the PC of the trap's next instruction), so a host test sees the routing: a service's abort is the
+/// panic record `dkc_panic` wrote before, anything else a CPU fault record.
+unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !) -> ! {
+    let (vec, pc) = ((*frame >> 18) & 0xff, *frame.add(1));
+    if is_service_abort(vec, pc) {
+        on_abort(vec, pc)
+    }
     let r = rec();
     let faults = read_volatile(addr_of!(IN_EXC));
     write_volatile(addr_of_mut!(IN_EXC), faults + 1);
@@ -282,6 +316,12 @@ const PANIC_NAME: [u8; 16] = *b"runtime\0\0\0\0\0\0\0\0\0";
 /// A panic of the runtime's Rust code: `panic_handler` calls this. The toolchain strips the file and line of a panic, so nothing of `PanicInfo` is used;
 /// the record holds the stack (the return addresses lead to the panicking code). The settings store is not touched: the panic may be inside it. Never returns.
 pub extern "C" fn panic() -> ! {
+    panic_at(0, 0)
+}
+
+/// The panic record, with the vector and the PC of the exception that led to it (the abort of a service file, `trap #7`); 0 and 0 for a call of `panic`. The record's
+/// PC and vector words are free in a panic record, and `at_boot` carries the PC into `dk/fault` (`at`), so the fault shows where in the arena the abort sat.
+fn panic_at(vec: u32, pc: u32) -> ! {
     unsafe {
         // the first fault only: a panic inside this function, or after a CPU exception, keeps the record
         if read_volatile(addr_of!(IN_EXC)) != 0 {
@@ -290,6 +330,8 @@ pub extern "C" fn panic() -> ! {
         write_volatile(addr_of_mut!(IN_EXC), 1);
         begin(dkrt_sdk::fault::KIND_PANIC);
         let r = rec();
+        write_volatile(r.add(W_VEC), vec);
+        write_volatile(r.add(W_PC), pc);
         let mark = 0u32;
         let a7 = core::hint::black_box(addr_of!(mark)) as usize as u32;
         write_volatile(r.add(W_A7), a7);
@@ -424,7 +466,7 @@ pub unsafe fn at_boot() -> bool {
         return true;
     }
     if kind == dkrt_sdk::fault::KIND_PANIC {
-        // a panic record: no PC, the stack holds the way to the panic; boot.rs turns it into safe mode (SAFE_PANIC)
+        // a panic record: the PC only for a service's abort (else 0), the stack holds the way to the panic; boot.rs turns it into safe mode (SAFE_PANIC)
         c.panic = 1;
         c.module = module_idx;
         dlog::ev(logk::FAULT_FOUND, e, [kind, v[W_A7], 0, 0, module_idx]);
@@ -527,3 +569,6 @@ pub unsafe fn keep_probe() {
     write_volatile(p.add(2), !ngen);
     PLATFORM.flush(PLATFORM.keep_base() + PROBE_AT, 16);
 }
+
+#[cfg(test)]
+mod tests;

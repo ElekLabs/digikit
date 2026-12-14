@@ -9,18 +9,23 @@ import { fileURLToPath } from 'node:url';
 
 const ts = createRequire(fileURLToPath(new URL('../../tests/regression/package.json', import.meta.url)))('typescript');
 
-/** The JavaScript of one TypeScript source: types and comments gone, layout the compiler's own. */
+/** A declaration file (`.d.ts`, `.d.mts`, `.d.cts`) holds types only: it has no JavaScript, and the compiler emits nothing for it. */
+const isDeclaration = (file) => /\.d\.[cm]?ts$/.test(file);
+
+/** The JavaScript of one TypeScript source: types and comments gone, layout the compiler's own. A declaration file gives the empty text. */
 export const strip = (file, text) =>
-  ts.transpileModule(text, {
-    fileName: file,
-    compilerOptions: {
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-      jsx: ts.JsxEmit.Preserve,
-      removeComments: true,
-      sourceMap: false,
-    },
-  }).outputText;
+  isDeclaration(file)
+    ? ''
+    : ts.transpileModule(text, {
+        fileName: file,
+        compilerOptions: {
+          target: ts.ScriptTarget.ESNext,
+          module: ts.ModuleKind.ESNext,
+          jsx: ts.JsxEmit.Preserve,
+          removeComments: true,
+          sourceMap: false,
+        },
+      }).outputText;
 
 /** True when two texts of the TypeScript file `file` strip to the same JavaScript: the edit between them moves no device test key. */
 export const sameProgram = (file, before, after) => strip(file, before) === strip(file, after);

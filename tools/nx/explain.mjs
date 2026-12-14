@@ -51,6 +51,24 @@ const outputsOf = (id, byName) => {
   return outputs.map((o) => o.replace('{workspaceRoot}/', '').replace('{projectRoot}/', `${project.root}/`));
 };
 
+/** The changed files that the import closure of task `id` holds: the `input-file` reasons of the task itself and of the `device-js` strip tasks it
+ * waits for (device-tests.mjs: the key holds the closure as the stripped build). The device-test plugin generates these inputs, the one walk of the closure. */
+export const closureInputs = (reasons, id) => {
+  const files = new Set();
+  const seen = new Set();
+  const visit = (task) => {
+    if (seen.has(task)) return;
+    seen.add(task);
+    for (const r of reasons.get(task) ?? []) {
+      // the strip task holds the sources; the run itself holds the test files of the closure (`isStripped` leaves them out), and other files it reads by path
+      if (r.kind === 'input-file' && (task !== id || /\.test\.[cm]?tsx?$/.test(r.file))) files.add(r.file);
+      else if (r.kind === 'dependent-output' && /:device-js(--|$)/.test(r.producer)) visit(r.producer);
+    }
+  };
+  visit(id);
+  return files;
+};
+
 /** `feeds(file)`: `{ objects, artifact }` for a changed file that is an input of a task with outputs: the committed objects of the tasks it
  * feeds, and whether it also feeds an uncommitted artifact (a pack, a daemon, a CLI). Undefined when the file feeds no such task. */
 export const fileFeeds = (reasons, projects) => {
