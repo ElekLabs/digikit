@@ -260,7 +260,7 @@ const uint32_t dk_module_shortcuts_count = 1;
 - Plain designated initialisers, no macros. `hold` and `press` are logical keys (`DK_KEY_*`, `dk/gen/keys.h`) or a key group (`DK_KEYGROUP_TRACK`, generated from the `[[group]]` names, the same value space in a 16-bit field); both keep the table device-neutral, and the service or patchkit resolves them per device. `off` and `arg` are optional (`NULL`); the callbacks are `void (*)(void *arg, uint32_t index)`, `index` 0 for a single key and 0 to n-1 within a group, as section 3 (the example in the brief of this change had no `index`; groups such as track-solo's need it, so the type keeps it, **[O]** for Em).
 - **The struct is new and clean** (`sdk/include/dk/platform/shortcuts.h`): `size` first (the byte size of the entry, which is also the stride of the array), then `action`, `label`, `hold`, `press`, `on`, `off`, `arg`. A later field is appended and `size` tells a reader how many it can use; no field is reused. Everything in this API is 0.x: no compatibility reading of the old `dk_shortcut_def` (`id`, `keys[2]`), no old export.
 - **Removed from the design** (none of it is built beyond milestone a, and milestone a's pieces go): `[[shortcut]]` in `module.toml`; `ShortcutDecls` (`packages/patchkit/src/shortcut_decl.rs`); the generated `DK_SHORTCUT_*` constants and the per-device key list in the module header; `scope` in the manifest; `dk_shortcuts_open`, `dk_shortcuts_bind` and `dk_shortcut_add`; the drift checks, the `SHORTCUT_UNBOUND` log and the "declared but unbound" conformance case; the "undeclared name" patchkit error. There is nothing to drift: the table is the declaration and the code. **[C]** against sections 3 and 4a, whose declaration and bind text this section replaces; the key groups, the clash rule and `BindingLayers` stand.
-- **A module that has the table needs the service.** Patchkit writes a hard `NEEDS` entry on `shortcuts` when the extracted table is not empty (the step that writes the record-kind needs, `record_kind_needs`, `packages/patchkit/src/dkm.rs:245-262`), so `extra_services = ["shortcuts"]` is no longer written by hand. (`packages/dkheader/src/inferred_needs.rs` is about memory, not services; see the last bullet of step 4.)
+- **[C] by 8.8b:** a module with only actions needs no service, and default key bindings give a SOFT need on `shortcuts`. Patchkit writes that need when the extracted key-binding table is not empty (the step that writes the record-kind needs, `record_kind_needs`, `packages/patchkit/src/dkm.rs:245-262`), so `extra_services = ["shortcuts"]` is no longer written by hand. (`packages/dkheader/src/inferred_needs.rs` is about memory, not services; see the last bullet of step 4.)
 
 **Pack-time extraction.** Patchkit reads the table from the built module, in `pack`, with no firmware and no running code, the way it reads the `dk_module` record today. `packages/patchkit/src/dkm.rs` has `module_record(image, relocs, at)`, which reads the four function words of `dk_module` at its image offset and requires each to carry a base-relative relocation (an import or a bare nonzero word is an error). The extractor is a sibling function in the same file, `shortcut_table(image, relocs, symbols)`:
 
@@ -297,6 +297,39 @@ dk_ui_view_desc desc = { .size = sizeof(desc), .flags = ..., .draw = ..., .key =
 - The table is copied by pointer, not by value, and must be const module data (the same rule as `arg`: never the stack).
 - `core/ui` calls the service's `scope_opened` row (8.6a), which validates the entries by the pack-time rules at run time (the table never went through patchkit: it is the view's, and a rejected entry is ignored with a `SHORTCUT_VIEW_REJECTED` log), activates it while `ui_top_view` names this view, and drops it at `scope_closed`: on close, unload or fault. View tables are not in the header (they are not known to patchkit); only the global table is.
 - At most 4 per view, counted toward the 16 in total only while the view is open.
+
+#### 8.8b Actions separate from key bindings (Em, 2026-12-14)
+
+The table above mixes what a module offers (an action and its callback) with how it is triggered (keys). Em decided to separate them, so other inputs (a MIDI-mapping service later, see 8.16) can bind the same actions without changing modules. The module exports two const tables under standard names. The callback signatures follow 8.8.
+
+```c
+static void open_page(void *arg, uint32_t index);
+static void set_density(void *arg, uint32_t index, int32_t value);
+
+const dk_action_def dk_module_actions[] = {
+    { .size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page",
+      .kind = DK_ACTION_TRIGGER, .on = open_page },
+    { .size = sizeof(dk_action_def), .id = "density", .label = "Density",
+      .kind = DK_ACTION_VALUE, .min = 0, .max = 32, .set = set_density },
+};
+const uint32_t dk_module_actions_count = 2;
+
+const dk_key_binding_def dk_module_key_bindings[] = {
+    { .size = sizeof(dk_key_binding_def), .action = "mantra",
+      .hold = DK_KEY_TRK, .press = DK_KEY_PAGE },
+};
+const uint32_t dk_module_key_bindings_count = 1;
+```
+
+- **Actions** (`dk_action_def`): `size` first, `id`, `label`, `kind` (`DK_ACTION_TRIGGER` with `on` and an optional `off`; `DK_ACTION_VALUE` with `min`, `max` and `set`), `arg`. A trigger action may also be bound to a key group (the `index` argument, as track-solo needs).
+- **Key bindings** (`dk_key_binding_def`): `size` first, `action` (an action `id` from the same module), `hold`, `press`, with logical keys or a key group as in 8.8. They are only default bindings: the user's overrides (`BindingLayers`) replace keys, never actions. A value action has no key binding today; it is there for the editors and for 8.16.
+- **One registry of actions, one per input of bindings:** the shortcuts service keeps the actions of every loaded module (`ActionRegistry`) and its key bindings (`KeyBindings`). A later MIDI service would keep its own bindings over the same `ActionRegistry`, read through an export of the shortcuts service, so no module is read twice. The manager (milestone c) lists actions with every binding of every input.
+- **Patchkit extracts both tables** in the same step (the `SHORTCUTS` tag carries actions and key bindings, two item kinds, or two tags: decided in step 2a, the smaller header). A binding that names an unknown action is a pack error.
+- **View-scoped (8.8a):** a view passes its own pair of tables when it opens. The same split applies.
+- **Parameters are actions automatically (Em, 2026-12-14).** Every declared parameter is also a value action, with no second declaration: a typed setting in `workbench.toml`, or a generator parameter of sequencer-change.md 12.9. Its id is the parameter's name, its range is the declaration's, and setting it goes through the parameter's own path (the setting write, or the generator parameter's store). A parameter may carry an optional `action` field: a different id, or `false` to opt out. Trigger actions (open a page, next generator) are code, so they stay explicit in `dk_module_actions`.
+- **Actions create no service need.** A module whose header carries only actions needs no input service. The tables are const data in its header and export, at no runtime cost. Only default bindings tie a module to an input: a non-empty `dk_module_key_bindings` gives a SOFT need on `shortcuts`, so it loads without the service and the defaults apply once the service is there. This replaces the hard `NEEDS` on `shortcuts` in 8.8.
+- **Input services discover actions.** When the shortcuts service, or a later MIDI service, loads, it reads the actions of every module already loaded. It also reads each module loaded afterwards, through the loader seam of step 2b. A user can then bind keys (or MIDI) to any action through the manager after the fact, stored as override settings, per project through the overlay. A module's own default bindings apply first; the user's overrides win.
+- **Effect on the order:** step 2a grows by about an hour (two structs, two extractor passes, the action-id check). The service's binding path in step 2b reads actions, then bindings. Mantra's tables (step 4) declare its page trigger and, once 12.9 lands, its generator parameters as value actions.
 
 ### 8.9 Other users of the same path
 
@@ -415,3 +448,18 @@ Steps 1 and 2a can go in one PR if the lane is busy (the first fixes the bug, th
 - **[O]** The loader seam that hands the table to the service (8.8, step 2b), and whether the three view-stack struct offsets read correctly on the Syntakt (8.6a; the struct anchors exist, the device check decides).
 - **[O]** Whether the walker is ever entered with a nonzero interrupt mask (`KEY_MASKED`, 8.5a); the Syntakt address of the encoder dispatcher and the layout of `EncoderEvent` (8.7); whether the firmware encodes key repeats as plain presses on every device (8.5 rule 2 does not depend on it); whether the encoder events reach `mv_key` today (8.7).
 - **[O]** Section 5's device-scope shortcuts-service setting versus the module-setting override of 8.6: one of the two goes; this section prefers module settings.
+### 8.16 Future: other inputs (MIDI) (Em, 2026-12-14, not now)
+
+Actions are the common currency; an input is a way to trigger one. A MIDI-mapping service could bind module actions to incoming MIDI:
+- a CC to a value action, scaled from 0-127 to the action's range;
+- a note, or a CC crossing a threshold, to a trigger action;
+- perhaps program change to a choice.
+
+It would reuse the action registry (8.8b) and the binding layers: module defaults if a module wants any, user overrides as settings, per project through the settings overlay. The manager would show key and MIDI bindings side by side, with clashes per input.
+
+Unknowns before it can be planned:
+- **[O]** where incoming MIDI channel messages (CC, notes) can be hooked in the firmware's MIDI task (the runtime handles only SysEx today), found statically first;
+- **[O]** how mapped CCs coexist with the firmware's own CC handling of its parameters (which channel and which CC numbers are free, or the service consuming a mapped CC so the firmware does not also act on it).
+
+Its own plan when Em wants it.
+
