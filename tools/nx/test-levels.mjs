@@ -33,10 +33,6 @@ export const TARGET_LEVELS = {
   },
   // gate checks that need the patchkit build (dist/patchkit)
   'objects-check': { level: 'integration', note: 'committed objects against their sources: needs the patchkit build' },
-  'objects-publish': {
-    level: 'integration',
-    note: 'publishes the core objects of the committed sidecars to the objects store: needs the patchkit build and the remote',
-  },
   'catalog-check': { level: 'integration', note: 'catalog against the module sources: needs the patchkit build' },
   'repo-check': { level: 'integration', note: 'repository checks that run patchkit' },
   // integration: real built artifacts or the rig, no firmware boot
@@ -44,7 +40,7 @@ export const TARGET_LEVELS = {
     level: 'integration',
     note: 'type-checks the TypeScript patchkit generates from a module Workbench declaration (needs the patchkit build)',
   },
-  'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo test assembly_tests)' },
+  'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo nextest, assembly_tests)' },
   'test-host-integration': {
     level: 'integration',
     note: 'host Vitest projects that read the stock image, the built plusdrive or the system package',

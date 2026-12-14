@@ -60,10 +60,10 @@ describe('use index', () => {
     expect([...got.get('cf.q.site.s.ref.1').users]).toEqual(['p']);
   });
 
-  it('is wide for an entry nothing names, one a file no project owns names, or one no project is left to select', () => {
+  it('is wide for an entry a file no project owns names, not for one nothing names', () => {
     const d = declarations([{ file: 'f', text: '[[data]]\nname = "cf.q.data.z"\n' }]);
     const wide = (hits, ownerOf) => isWide(buildIndex({ decls: d, hits, ownerOf }).get('cf.q.data.z'));
-    expect(wide([], owner)).toBe(true);
+    expect(wide([], owner)).toBe(false);
     expect(wide([{ file: 'x/y', token: 'cf.q.data.z' }], () => undefined)).toBe(true);
     expect(
       wide(

@@ -7,9 +7,10 @@
 run = [
   "uv sync",
   "pnpm install --frozen-lockfile",
-  "git config core.hooksPath .githooks",
+  "git config --unset core.hooksPath || true",
+  "lefthook install",
 ]
-description = "Install the Python and web dependencies and the commit-msg hook"
+description = "Install the Python and web dependencies and the git hooks (lefthook.yml)"
 
 # --- desktop emulator ---
 
@@ -465,7 +466,7 @@ description = "Compile module sources to objects (core/* modules: build/*.dko.js
 
 ["objects:publish"]
 run = "dist/patchkit/patchkit --root . objects publish --push"
-description = "Publish the core objects of the committed sidecars that the objects store (branch objects) does not hold yet: mise run objects:publish. The merge gate runs it after objects-check; CI fails a pull request whose sidecars name unpublished objects (docs/LAYOUT.md \"The objects store\")"
+description = "Publish the core objects of the committed sidecars that the objects store (branch objects) does not hold yet: mise run objects:publish. The pre-push hook publishes the objects of the sidecars a push changes; CI fails a pull request whose sidecars name unpublished objects (docs/LAYOUT.md \"The objects store\")"
 
 ["module:check"]
 run = "uv run python -m tools.patchkit.pk_modcheck"
