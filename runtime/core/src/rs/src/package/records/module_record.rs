@@ -143,6 +143,16 @@ impl ModuleRecord {
         self.set_reg(core::ptr::null(), 0);
     }
 
+    /// Test only: a record for module `rec` that nothing frees, with no settings part (the host tests have no arena block to lay one in). The index holds records, so a
+    /// test that fills it with a bare `ModuleEntry` has the package's reads of the record's own fields run past the entry.
+    #[cfg(test)]
+    pub(crate) fn leaked_for_test(rec: usize) -> &'static mut ModuleRecord {
+        let mut r = std::boxed::Box::new(unsafe { core::mem::zeroed::<ModuleRecord>() });
+        r.entry = ModuleEntry::new();
+        r.rec = rec as u8;
+        std::boxed::Box::leak(r)
+    }
+
     /// The settings part behind the record, or null when the block has none.
     pub(crate) fn ui_part(&mut self) -> *mut u8 {
         if self.ui_at == 0 {
