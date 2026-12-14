@@ -1,5 +1,6 @@
 // The Transfer page's state (Modules mode and the mode), kept for the life of the app: closing the page and opening it again shows the last list at once
 // (it is refreshed behind it), and an install's verify results stay until the next restart. One `TransferState` per app (createTransferApp).
+import { OperationLog } from '../log/operation-log';
 import { batch, createSignal } from 'solid-js';
 import { isDeviceId, runtimeDeviceIds } from '../data/device-profiles';
 import type { JobsApp } from '../jobs/jobs';
@@ -34,7 +35,7 @@ export function createTransferState({
   storage,
   jobs,
 }: {
-  env: Pick<TransferEnv, 'extras' | 'libraryDevices'>;
+  env: Pick<TransferEnv, 'extras' | 'libraryDevices' | 'log'>;
   storage: KeyValue;
   jobs: JobsApp;
 }) {
@@ -100,6 +101,13 @@ export function createTransferState({
   const [readingAfterJob, setReadingAfterJob] = createSignal(false);
   const busy = (): string => jobs.jobs().list.find((j) => j.group === 'target')?.label ?? (reading() ? 'Reading' : '');
   const [error, setError] = createSignal('');
+  /** The warnings and errors of the last write run (its Log entries, kept until the next run or a dismissal, whatever the drawer clears). */
+  const banner = new OperationLog(env.log, 'transfer');
+  /** The banner is cleared: the page's error line and the run it showed. */
+  const clearBanner = (): void => {
+    setError('');
+    banner.dismiss();
+  };
   let readAgain = false;
   let stopAsked = false;
 
@@ -224,6 +232,8 @@ export function createTransferState({
     takeWaiting,
     error,
     setError,
+    banner,
+    clearBanner,
     beginStopWindow,
     jobProgress,
     askStop,

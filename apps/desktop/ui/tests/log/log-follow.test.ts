@@ -4,7 +4,8 @@ import { createRoot, createSignal } from 'solid-js';
 import { test, vi } from 'vitest';
 import { CAP, LOG_KIND } from '@digi/dk-session/gen_proto';
 import type { DkLogEvent, Fault } from '@digi/dk-session';
-import { autoOpens, type LogInput } from '../../src/log/log-core.ts';
+import { autoOpens } from '../../src/log/log-core.ts';
+import { type LogInput } from '@digi/workbench-core/log/log-entry.ts';
 import {
   FROZEN_MS,
   emulatorFollowable,

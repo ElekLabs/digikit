@@ -1,16 +1,10 @@
 // The Log instrument: the header (Source, Show, Follow, the debug module state, Level, Save, Copy, Clear, Close) and the list. The dock around it (its panes and
 // its handle) is Dock.tsx, and the preview puts it in a dock of its own. The rules are in log-core.ts, the runtime logs in log-follow.ts.
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
-import {
-  copyText,
-  filterEntries,
-  formatTime,
-  isLogLevel,
-  levelMark,
-  SHOW_LEVELS,
-  sourceMenu,
-  type Origin,
-} from './log-core';
+import { sourceMenu } from './log-core';
+import { copyText, formatTime, levelMark } from '@digi/workbench-core/log/log-text.ts';
+import { filterEntries, isLogLevel, SHOW_LEVELS } from '@digi/workbench-core/log/log-filter.ts';
+import { type Origin } from '@digi/workbench-core/log/log-entry.ts';
 import { saveLog as saveLogEntries } from './log-save';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { cardLogView } from './log-cardlog-core';
