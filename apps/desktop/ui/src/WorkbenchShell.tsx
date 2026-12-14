@@ -624,7 +624,12 @@ export default function WorkbenchShell(
       },
       // not while the target switches: the workspace's card and target are settling
       holds: () =>
-        holds({ switching: app.target.switching, jobs: app.jobs, recording: () => !!spanRecording()?.running() }),
+        holds({
+          switching: app.target.switching,
+          jobs: app.jobs,
+          recording: () => !!spanRecording()?.running(),
+          selected: () => (app.target.target().kind === 'midi' ? 'device' : 'emulator'),
+        }),
       clearCapture: savedPerformance.returnToLive,
     });
   // the ticks, Reset, the file watcher and the app's start act on the workspace; the native session starts once it exists

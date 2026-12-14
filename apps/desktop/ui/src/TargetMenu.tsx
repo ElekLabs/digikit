@@ -11,10 +11,12 @@ import { errorLine } from '@digi/workbench-core/modules/backend.ts';
 import { CHIP, Icon } from './icons';
 import type { Command } from './session/command';
 import type { Explained } from './session/planner';
+import type { Lifecycle } from './session/target/target';
 import { targetMenuItems } from './target-menu-items';
 
 /** No workspace, no Set Up Emulator. */
 const NO_SET_UP: Explained = { visible: false, enabled: false };
+const ENABLED: Explained = { visible: true, enabled: true };
 
 export default function TargetMenu(props: {
   disabled: boolean;
@@ -27,6 +29,7 @@ export default function TargetMenu(props: {
     /** Every pick is a command: where `explain` disables it, the command refuses and does nothing. */
     submit(command: Command): Promise<unknown>;
     hardwareDetail(): string | undefined;
+    emulatorLifecycle(): Lifecycle;
     warning(): string | undefined;
   };
 }): JSX.Element {
@@ -57,12 +60,16 @@ export default function TargetMenu(props: {
         ports: c.ports,
         labels: c.labels,
         emulatorDetail: props.emulatorDetail,
+        emulatorLifecycle: props.workspace?.emulatorLifecycle() ?? 'stopped',
+        pick: (next) => props.workspace?.explain({ kind: 'selectTarget', target: next }) ?? ENABLED,
+        stop: props.workspace?.explain({ kind: 'stopEmulator' }) ?? NO_SET_UP,
         setUp: props.workspace?.explain({ kind: 'setUpEmulator' }) ?? NO_SET_UP,
         hardwareDetail: props.workspace?.hardwareDetail(),
         warning: props.workspace?.warning(),
       },
       {
         pick,
+        stopEmulator: () => void props.workspace?.submit({ kind: 'stopEmulator' }),
         setUpEmulator: () => void props.workspace?.submit({ kind: 'setUpEmulator' }),
         rescan: () => void rescanButton(),
       },

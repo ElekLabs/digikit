@@ -29,8 +29,7 @@ import {
 } from './explain.mjs';
 import { lazyAbi } from './abi-class.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
-import { breakingConformance, narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
-import { positionOf, ringOf, rotatingSize, windowOf } from './rotating-runs.mjs';
+import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
@@ -291,16 +290,6 @@ export const explainOf = (base) => {
 export const deviceRuns = (tasks) =>
   [...tasks].filter((id) => new RegExp(`^[^:]+:test-device--(?:.+--)?(?:${DEVICES.join('|')})$`).test(id));
 
-// The rotating extra runs that join a selection: all of them when the selection holds a device run, a conformance task or the basic device check, none
-// otherwise (a docs-only or static change needs no device gate).
-export const rotatingJoins = ({ selected, basicCheck = false, rotating }) =>
-  basicCheck ||
-  deviceRuns(selected).length ||
-  conformanceTasks(selected).length ||
-  selected.some((id) => id.includes(':test-conformance--'))
-    ? rotating
-    : [];
-
 // The conformance tasks (`project:test-conformance`) among `tasks`.
 export const conformanceTasks = (tasks) => [...tasks].filter((id) => id.endsWith(':test-conformance'));
 
@@ -479,15 +468,7 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
     ...selectionPairs(tests, projects, [...fixed, ...basicCheck]),
     ...[...deviceRunsOf, ...conformance].map(idPair),
   ];
-  // The rotating extra runs join only a change that selects a device run itself: a docs-only or static change runs no device run.
-  const rotatingDeviceRuns = rotatingJoins({
-    selected: chosen.map((p) => `${p.project}:${p.target}`),
-    basicCheck: basicCheck.length > 0,
-    rotating: selection.rotatingDeviceRuns ?? [],
-  });
-  const pairs = [
-    ...new Map([...chosen, ...rotatingDeviceRuns.map(idPair)].map((p) => [`${p.project}:${p.target}`, p])).values(),
-  ];
+  const pairs = [...new Map(chosen.map((p) => [`${p.project}:${p.target}`, p])).values()];
   return {
     pairs,
     fixed,
@@ -496,17 +477,12 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
     basicWhy,
     conformance,
     deviceRuns: deviceRunsOf,
-    rotatingDeviceRuns,
   };
 };
 
 // The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
-// gate); `allDevices`: keep every device run (no primary-device narrowing, no rotation). `names`: named projects that join as a union.
-export const baseSelection = (
-  root,
-  projects,
-  { base, names = [], gate = false, allDevices = false, rotating = true },
-) => {
+// gate); `allDevices`: keep every device run (no primary-device narrowing). `names`: named projects that join as a union.
+export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false }) => {
   const head = process.env.DIGI_GATE_HEAD || undefined;
   const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
   if (ignoredUntracked)
@@ -577,17 +553,7 @@ export const baseSelection = (
   const named = namedSelection(names, projects);
   // The primary-device policy (primary-device.mjs): the ownership and area tests keep the device runs of the primary device, plus those of a
   // device whose port entries changed; named projects keep every device run.
-  // The rotation: the other device runs of one slice of the selected files also run; the slice comes from the merge base commit.
-  const rotationN = rotationSize(root);
-  const [mergeBase] = rotationN > 1 && !allDevices ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
-  const rotation = mergeBase ? { n: rotationN, slice: sliceOfBase(mergeBase, rotationN) } : undefined;
-  const policy = { primary: primaryDevice(root), extra: owned.deviceRunDevices, allDevices, rotation };
-  // The rotating extra runs (rotating-runs.mjs): the next window of the full tier, in a gate only.
-  const size = gate && rotating && !allDevices ? rotatingSize(root) : 0;
-  const [rotatingBase] = size ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
-  const rotatingDeviceRuns = rotatingBase
-    ? windowOf(ringOf(projects, [DEVICE_CHECK_BASIC.project]), positionOf(root, rotatingBase), size)
-    : [];
+  const policy = { primary: primaryDevice(root), extra: owned.deviceRunDevices, allDevices };
   const narrow = (list) => narrowToPrimary(list, policy);
   const selection = {
     ...owned,
@@ -604,7 +570,6 @@ export const baseSelection = (
     reached,
     inputs: reasonFiles(reasons),
     reasons,
-    rotatingDeviceRuns,
   };
   return { selection, primary: policy };
 };
@@ -734,15 +699,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       `  primary device ${primary.primary}: other device runs run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every device run`,
     );
-  if (primary?.rotation) {
-    const added = tests.flatMap((t) => t.rotated ?? []);
-    console.log(`  rotation slice ${primary.rotation.slice}/${primary.rotation.n}: ${added.length} other-device runs`);
-    for (const x of added) console.log(`    rotation ${x}`);
-  }
-  if (picked.rotatingDeviceRuns.length) {
-    console.log(`  rotating extra runs: ${picked.rotatingDeviceRuns.length} device runs of the full tier`);
-    for (const x of picked.rotatingDeviceRuns) console.log(`    rotating ${x}`);
-  }
   if (deviceFiles.length) console.log(`  device files: every affected device run of ${deviceFiles.join(' ')}`);
   for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
     console.log(
@@ -791,7 +747,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           ran: ranDeviceRuns(pairs, picked.basicDeviceRuns),
           basicDeviceRuns: picked.basicDeviceRuns,
           skipped,
-          rotation: primary?.rotation,
         }),
       );
     } catch (e) {

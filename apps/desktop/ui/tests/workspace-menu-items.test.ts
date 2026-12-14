@@ -12,6 +12,7 @@ import {
   type WorkspaceMenuActions,
   type WorkspaceMenuState,
 } from '../src/workspace-menu-items';
+import { EMULATOR_JOB, LIBRARY_JOB } from '../src/session/resources';
 
 /** The menu state of the session as the planner sees it: every row's visibility, enabled state and reason are `explain` of these facts. */
 const menu = (session: SessionFacts, patch: Partial<WorkspaceMenuState> = {}): WorkspaceMenuState => {
@@ -207,7 +208,7 @@ test('Save and Save As are enabled whenever no job holds the workspace, empty or
     expect(find(workspaceMenuItems(state, actions()), 'Save As…')).toMatchObject({ disabled: false });
   }
   const heldEmpty = menu(
-    facts({ ...s.emptySlot(), holds: [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }] }),
+    facts({ ...s.emptySlot(), holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }] }),
   );
   expect(find(workspaceMenuItems(heldEmpty, actions()), 'Save')).toMatchObject({ disabled: true });
 });
@@ -223,7 +224,7 @@ test('a Load Sample Folder row that is grey keeps its description and gives the 
 
 test('an emulator job greys the emulator rows and the note names it; the workspace rows stay enabled', () => {
   const loading = menu(
-    facts({ ...s.savedRunning(), holds: [{ label: 'Loading Fw.syx', cancellable: true, blocks: 'emulator' }] }),
+    facts({ ...s.savedRunning(), holds: [{ label: 'Loading Fw.syx', cancellable: true, claims: EMULATOR_JOB }] }),
   );
   const items = workspaceMenuItems(loading, actions());
   expect(items[0]).toEqual({ kind: 'info', label: 'Loading Fw.syx…' });
