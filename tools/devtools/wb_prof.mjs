@@ -380,7 +380,8 @@ async function runInfo({ opts, root, fail }, client) {
 }
 
 async function connectDaemon({ opts, root, fail }) {
-  const { connect, readSocket } = await import('../../packages/control-client/src/index.ts');
+  const { connect } = await import('../../packages/control-client/src/index.ts');
+  const { readSocket } = await import('../../packages/control-client/src/daemon/index.ts');
   const runDir = path.resolve(root, opts['run-dir'] ?? 'out/native/run');
   const sock = readSocket(runDir);
   if (!sock)

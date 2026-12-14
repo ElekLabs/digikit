@@ -284,7 +284,7 @@ mise run patch:test -- --cell "dt2-1.17:core/fx,test/cf-demo"   # one cell; modu
 mise run patch:test -- --cell "..." --update                           # record frame goldens for a new module set
 uv run python -m tools.patchkit.pk_harness list                                 # the cells of tests/patchkit/smoke/matrix.toml
 cargo test -p patchkit                                                 # the patching library
-uv run python -m pytest tests/patchkit/test_patchkit.py tests/patchkit/test_pk_prims.py  # codec, linker, primitives (about 2 minutes)
+cargo test -p patchkit --test prims --test codec                       # codec, linker, primitives
 uv run python -m pytest tests/patchkit/smoke --slow                    # the matrix through pytest
 ```
 

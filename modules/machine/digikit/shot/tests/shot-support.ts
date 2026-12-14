@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { emulatorClock, pollUntil, scheduledTurns, waitClock, type Session } from '@digi/test-support';
+import { emulatorClock, pollUntil, scheduledTurns, waitClock } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { peakBetween, stereoOnset, toneAmplitude } from '@digi/signal';
 import { expect } from 'vitest';
-import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';

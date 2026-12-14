@@ -1,4 +1,5 @@
-// The tracked DKO inventory used by the core checksum producer and the E8 byte manifest.
+// The core DKO inventory used by the core checksum producer and the E8 byte manifest. Objects are not tracked (docs/LAYOUT.md "The objects store"):
+// the tracked provenance sidecars name them, and `patchkit build` leaves each object file in the tree.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -6,12 +7,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { read } from './module-manifests.mjs';
 
 export const trackedObjects = (root) => {
-  const files = execFileSync('git', ['ls-files', '-z', '--cached', '--', ':(glob)**/build/*.dko.json'], {
+  const files = execFileSync('git', ['ls-files', '-z', '--cached', '--', ':(glob)**/build/*.dko.prov.json'], {
     cwd: root,
     encoding: 'utf8',
   })
     .split('\0')
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((sidecar) => sidecar.replace(/\.dko\.prov\.json$/, '.dko.json'));
   const manifests = new Map();
   const objects = new Map();
   for (const path of files) {

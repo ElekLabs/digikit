@@ -57,12 +57,12 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 
 from tools.coldfire import arena_safety  # noqa: E402
+from tools.control import emu_session as H  # noqa: E402
 from tools.control.digi_client import Emu, EmuError  # noqa: E402
 from tools.device.dklog_kinds import RUNTIME_PACKED  # noqa: E402
 from tools.firmware import config  # noqa: E402
 from tools.patchkit import pk_device  # noqa: E402
 from tools.patchkit import pk_dkrt_machine as M  # noqa: E402
-from tools.patchkit import pk_harness as H  # noqa: E402
 from tools.patchkit.pk_dkrt import (  # noqa: E402
     DEVICE_SYX,
     Tools,

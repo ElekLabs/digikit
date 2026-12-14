@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 
 /** A native 128 x 64 bitmap (byte `8*x + y/8`, bit `7 - y%8`) as the intro framebuffer holds it: each 8-byte column reversed byte for byte and bit for bit. */
 export function introFramebuffer(native: Uint8Array): Buffer {

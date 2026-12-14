@@ -3,7 +3,7 @@ import { slotsFor } from './device-data.ts';
 import { evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { GAIN, SINE } from './fixtures.ts';
 import { expectSafetyReport } from './lifetime-safety.ts';
-import { runtimeRig } from './rig/runtime-rig.ts';
+import { runtimeRig } from '../device/runtime-rig.ts';
 
 export interface GainFxSessionOptions {
   initial?: 'dry' | 'wet';

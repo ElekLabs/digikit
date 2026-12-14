@@ -1,5 +1,5 @@
 import { PollTimeout } from '@digi/dk-session';
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { timePhase, timingContext } from '../timing.ts';
 import { liveArtifacts, record } from './artifacts.ts';

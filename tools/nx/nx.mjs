@@ -15,6 +15,7 @@ import {
   reserve,
   workCores,
 } from './resources.mjs';
+import { benchlockCommand, isHeavyRun } from './bench-lock.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
 
@@ -47,6 +48,39 @@ export function runSize(args) {
   if (!projects?.length || !targets.length) return Infinity;
   if (projects.some((p) => /[*!~]|^tag:/.test(p)) || flag(['--exclude'])) return Infinity;
   return projects.length * targets.length;
+}
+
+// The tags every project of a run shares that matter for its level: `rust-cached` when the run selects hermetic crates only
+// (a tag filter naming it, or explicit projects all of them), so their rust-tests count as unit level.
+async function runTags(args) {
+  if (args.some((arg) => arg.includes('rust-cached'))) return ['rust-cached'];
+  const spec = args[0] === 'run' ? args[1] : args[0];
+  const named =
+    args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
+    args.find((arg) => arg.startsWith('--projects='))?.slice(11);
+  const projects = named
+    ? named.split(',')
+    : spec?.includes(':') && !spec.startsWith('-')
+      ? [spec.slice(0, spec.lastIndexOf(':'))]
+      : [];
+  if (!projects.length || projects.some((p) => /[*!~]|^tag:/.test(p))) return [];
+  const { HERMETIC, LIB_TESTS } = await import('./cargo.mjs');
+  return projects.every((p) => p in HERMETIC || p in LIB_TESTS) ? ['rust-cached'] : [];
+}
+
+// The explicit projects of a run (`-p a,b`, `--projects=a`, or the project of `run a:target`), or [''] when unnamed.
+function projectsOf(args) {
+  const named =
+    args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
+    args.find((arg) => arg.startsWith('--projects='))?.slice(11);
+  const spec = args[0] === 'run' ? args[1] : args[0];
+  const list = named
+    ? named.split(',')
+    : spec?.includes(':') && !spec.startsWith('-')
+      ? [spec.slice(0, spec.lastIndexOf(':'))]
+      : [];
+  const exact = list.filter((p) => p && !/[*!~]|^tag:/.test(p));
+  return exact.length ? exact : [''];
 }
 
 function targetsOf(args) {
@@ -159,6 +193,12 @@ async function main() {
         '--',
         ...command,
       ];
+    // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
+    // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before.
+    const heavy = isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args))
+      ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), command, process.env)
+      : undefined;
+    if (heavy) command = heavy;
     console.error(
       `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );

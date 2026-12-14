@@ -428,6 +428,14 @@ fn stored_current(path: &Path, want: &str) -> bool {
     }
 }
 
+/// A core object file is the objects store's build of the hash its committed sidecar names (docs/LAYOUT.md "The objects store"): make it so
+/// before judging whether the file is current. A store without the object leaves the file as a local build (and a missing file to be built).
+fn adopt_stored(file: &Path, hash: &str, content: bool) {
+    if !content && Provenance::read(file).is_some_and(|p| p.source_sha256 == hash) {
+        let _ = crate::dko::read_object(file);
+    }
+}
+
 fn object_unchanged(out: &Path, hash: &str, content: bool) -> bool {
     let same = stored_current(out, hash);
     if same && content {
@@ -446,6 +454,7 @@ pub fn module_status(root: &Path, moddir: &Path) -> Result<Vec<(String, bool)>> 
         .map(|o| {
             let hash = source_hash(&env, moddir, o, &m, header.as_ref())?;
             let file = object_file_at(&env, moddir, &m, o, &hash);
+            adopt_stored(&file, &hash, m.is_content());
             Ok((
                 o.path.clone(),
                 object_unchanged(&file, &hash, m.is_content()),
@@ -673,6 +682,7 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
     for o in m.built().filter(|o| !o.sources.is_empty()) {
         let hash = source_hash(&env, moddir, o, &m, header.as_ref())?;
         let stored = |h: &str| object_file_at(&env, moddir, &m, o, h);
+        adopt_stored(&stored(&hash), &hash, m.is_content());
         if !opts.check
             && opts.defines.is_empty()
             && !opts.force

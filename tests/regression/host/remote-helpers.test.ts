@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { HOST_COUNT, HOST_DIR_MAGIC, HOST_DIR_READY, HOST_ID, type DkSession } from '@digi/dk-session';
-import { emulatorClock, type Session } from '@digi/test-support';
+import { emulatorClock } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { withWaitApi } from '../wait-api.ts';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 
 const fake = vi.hoisted(() => ({
   exec: vi.fn(),

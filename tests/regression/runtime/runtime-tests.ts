@@ -1,11 +1,12 @@
-import type { Device, SessionOptions } from '@digi/test-support';
+import type { Device } from '@digi/test-support';
+import type { SessionOptions } from '@digi/test-support/device';
 import { afterEach, describe, test } from 'vitest';
 import { expectRuntimeBoot } from '../runtime-boot.ts';
-import type { TestRuntime } from '../test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { timePhase, timingContext } from '../timing.ts';
 import { FIRMWARE, FULL_TIER, type PatchSet, selectDevices, skipEmptyHalf } from './devices.ts';
 import { traceSection } from '@digi/dk-session';
-import { runtimeRig } from './rig/runtime-rig.ts';
+import { runtimeRig } from '../device/runtime-rig.ts';
 import { replayAfterEach, replayPath } from './trace-replay.ts';
 
 /**

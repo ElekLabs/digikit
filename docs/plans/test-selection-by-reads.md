@@ -361,7 +361,7 @@ Items 1 to 3 ship as one PR through the merge queue; the spike stays on its lane
     additions.
 - **test-performance session (digitakt2-c0):**
   - #939 merged: emu-slot admission; scheduling only.
-  - #941: the contract suite `emulator-contract-tests`, plus `contract-pins.mjs` pinning the RPC surface to
+  - #941: the contract suite `emulator-daemon-tests`, plus `contract-pins.mjs` pinning the RPC surface to
     SCHEMA_VERSION and the snapshot code to SNAPSHOT_FORMAT. It's the proof for plumbing-only changes.
   - #945: LED state in snapshots, SNAPSHOT_FORMAT in snapshot keys.
   - #946: the boot lock answers Ready only after waiting on another process's lock.

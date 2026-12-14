@@ -42,7 +42,7 @@ export const EMU_SLOT = 'node tools/devtools/emu-slot.mjs --';
 
 // The DSP mode of a run target: coupled when a record that lists one of its files says `"dsp": "sharc"`; no field is zero, and so is `"link"` (the DSP link
 // responder runs no DSP, so the task takes the cores of a zero one). emu-slot.mjs takes the cores of the task from it (DIGI_EMU_DSP). A test that needs the DSP
-// and runs in a zero or link record fails in `resolveDsp` (packages/test-support/src/session.ts).
+// and runs in a zero or link record fails in `resolveDsp` (packages/test-support/src/device/session.ts).
 export const taskMode = (tests, recs) => {
   for (const rec of recs)
     if (rec.dsp !== undefined && !isEmulatorDsp(rec.dsp))

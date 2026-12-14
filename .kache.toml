@@ -1,0 +1,15 @@
+# kache settings for every lane (docs/findings/194-rust-artifact-sharing.md). kache reads the
+# nearest .kache.toml, so the shared daemon behaves the same whichever lane starts it. Inert
+# without kache; tools/devtools/kache_env.sh turns the wrapper on. Environment variables win.
+[cache]
+# Local store only; no remote.
+local_only = true
+# The store's cap; kache's default is 5% of the disk (up to 100 GiB), too much on a nearly full disk.
+local_max_size = '40GiB'
+# ColdFire compiles load the GCC codegen backend (-Zcodegen-backend=<path>); kache keys the backend
+# by content. The libgccjit and assembler it loads are keyed through DK_CODEGEN_TOOLCHAIN_SHA256
+# (patchkit toolchain.rs, codegen_gcc_env).
+trust_codegen_backends = true
+key_env_vars = ['DK_CODEGEN_TOOLCHAIN_SHA256']
+# A miss prints its cause (which key input differed) in the build output.
+explain_miss = true

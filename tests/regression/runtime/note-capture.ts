@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { emulatorClock, stepWithProgress, waitClock, type Session } from '@digi/test-support';
+import { emulatorClock, waitClock } from '@digi/test-support';
+import { stepWithProgress, type Session } from '@digi/test-support/device';
 import { record } from './artifacts.ts';
 import { frames, runToFrame } from './dsp-state.ts';
 import { rpc } from './guest-access.ts';

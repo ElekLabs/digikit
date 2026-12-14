@@ -5,7 +5,7 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["tests/fx-contract.device.test.ts"],
+        "files": ["tests/loaded-fx-chain.device.test.ts"],
         "dsp": "sharc",
         "modules": ["test/dyn-fx-gain", "test/sine", "core/services/machines", "core/services/fx"],
         "incidental": [

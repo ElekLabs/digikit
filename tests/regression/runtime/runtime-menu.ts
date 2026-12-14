@@ -9,8 +9,9 @@ import {
   type DkSession,
 } from '@digi/dk-session';
 import { LOAD_STATUS, LOG_KIND } from '@digi/dk-session/gen_proto';
-import { emulatorClock, pollUntil, waitClock, word, type Session } from '@digi/test-support';
-import type { PatchedSession } from '../test-runtime.ts';
+import { emulatorClock, pollUntil, waitClock, word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { record } from './artifacts.ts';
 import { packageSymbol, planSymbol, type RuntimePlan } from './runtime-plan.ts';
 

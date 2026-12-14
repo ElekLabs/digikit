@@ -7,7 +7,7 @@ import { expect, test, vi } from 'vitest';
 const fake = vi.hoisted(() => ({ spawn: vi.fn(), connect: vi.fn() }));
 vi.mock('node:child_process', () => ({ spawn: fake.spawn }));
 vi.mock('../../../packages/control-client/src/client.ts', () => ({ connect: fake.connect }));
-import { spawnDaemon } from '../../../packages/control-client/src/daemon.ts';
+import { spawnDaemon } from '../../../packages/control-client/src/daemon/daemon.ts';
 
 function fakeDaemon(quit: () => Promise<unknown>) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-daemon-test-'));

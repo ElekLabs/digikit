@@ -463,7 +463,11 @@ description = "Create a run-time module from a template in sdk/templates and bui
 
 ["module:build"]
 run = "uv run python -m tools.patchkit.patchkit build"
-description = "Compile module sources to objects (core/* modules: build/*.dko.json, committed; every other module: the cache out/cache/dko): mise run module:build [-- modules/fx/OWNER/NAME] [--check]. Pack, dk:run and the Rust tests build stale objects themselves"
+description = "Compile module sources to objects (core/* modules: build/*.dko.json, ignored build output kept in the objects store with the committed sidecar as key; every other module: the cache out/cache/dko): mise run module:build [-- modules/fx/OWNER/NAME] [--check]. Pack, dk:run and the Rust tests build stale objects themselves"
+
+["objects:publish"]
+run = "dist/patchkit/patchkit --root . objects publish --push"
+description = "Publish the core objects of the committed sidecars that the objects store (branch objects) does not hold yet: mise run objects:publish. The merge gate runs it after objects-check; CI fails a pull request whose sidecars name unpublished objects (docs/LAYOUT.md \"The objects store\")"
 
 ["module:check"]
 run = "uv run python -m tools.patchkit.pk_modcheck"
