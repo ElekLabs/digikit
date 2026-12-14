@@ -178,9 +178,15 @@ const main = (argv) => {
   child.on('close', (code, signal) => {
     // a nextest task keeps its per-test timings in the gate's trace dir (junit-archive.mjs)
     if (head === 'cargo' && rest[0] === 'nextest' && rest[1] === 'run')
-      archiveNextestJunit(junitLabel(rest), env.CARGO_TARGET_DIR, since);
+      archiveNextestJunit(junitLabel(rest), storeRoot(rest), since);
     process.exit(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 0) : 1));
   });
+};
+
+// Where nextest keeps its store: `target` of the workspace of the crate (a standalone crate has its own).
+const storeRoot = (args) => {
+  const manifest = args.indexOf('--manifest-path');
+  return manifest >= 0 ? join(dirname(args[manifest + 1]), 'target') : 'target';
 };
 
 // The report label of a nextest command: its crate (`-p NAME`) or the directory of its manifest.

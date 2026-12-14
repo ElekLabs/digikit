@@ -1062,7 +1062,7 @@ Test builds of `digi-emud` and `coupled-run` use the current PGO profile (`wb pg
 
 A gate run (`mise run test:all`, `test:integration`, `test:e2e`) keeps the per-test timings of the tasks it actually ran in its trace dir, `out/runs/gate/<stamp>/junit/` (the dir the gate prints as `gate: trace dir`), next to `nx-profile.json`:
 
-- `<crate>.xml`, `<crate>-lib.xml`: nextest JUnit of a `rust-tests` task, copied after the task by `tools/nx/junit-archive.mjs` (hermetic crates; `tools/nx/rust-env.mjs` does it for the others). nextest overwrites `target/nextest/default/junit.xml` on every run, so this copy is the only record of a crate's tests.
+- `<crate>.xml`, `<crate>-lib.xml`: nextest JUnit of a `rust-tests` task, copied after the task by `tools/nx/junit-archive.mjs` (hermetic crates; `tools/nx/rust-env.mjs` does it for the others). nextest overwrites `target/nextest/default/junit.xml` on every run, so this copy is the only record of a crate's tests. Hermetic crates share one target dir and so one report store: when two finish together a file can hold the other's suites, which the `testsuite` names (`crate::binary`) tell apart.
 - `vitest-host-<pid>.xml` and `vitest-regression-<pid>.xml`: the Vitest JUnit reports of the host projects and of a device test run.
 
 A cached task replays and writes no report. Sort the `time` attributes of the `<testcase>` elements to find the slow tests. Outside a gate run (no `DIGI_TRACE_DIR`) nothing is written.

@@ -617,7 +617,7 @@ export const createNodesV2 = [
         name in HERMETIC
           ? cachedTests(
               name,
-              `node tools/nx/junit-archive.mjs ${name} dist/cargo-tests -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
+              `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
               }`,
               HERMETIC[name],
@@ -625,7 +625,7 @@ export const createNodesV2 = [
           : name in LIB_TESTS
             ? cachedTests(
                 name,
-                `node tools/nx/junit-archive.mjs ${name}-lib dist/cargo-tests -- rustup run ${rust} cargo nextest run -p ${name} --lib --features ${LIB_TESTS[name].features} --release --locked --offline --target-dir dist/cargo-tests`,
+                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib --features ${LIB_TESTS[name].features} --release --locked --offline --target-dir dist/cargo-tests`,
                 LIB_TESTS[name].inputs,
                 LIB_TESTS[name].env,
               )
