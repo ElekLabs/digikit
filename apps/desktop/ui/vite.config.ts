@@ -25,6 +25,6 @@ export default defineConfig({
   server: {
     fs: { allow: [here('../../..')] },
     // Tauri dev starts Vite long before the window opens (cargo builds in between): transform the entry graph meanwhile.
-    warmup: { clientFiles: ['./src/main.tsx', './src/mount-workbench.tsx', './src/WorkbenchShell.tsx'] },
+    warmup: { clientFiles: ['./src/main.tsx', './src/startup/mount-workbench.tsx', './src/WorkbenchShell.tsx'] },
   },
 });

@@ -1,6 +1,6 @@
 import { createEffect } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
-import type { LogWriter } from './log';
+import type { LogWriter } from './log/log';
 import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 
 const tokenPattern = /var\((--mark-[a-z0-9-]+)\)/g;

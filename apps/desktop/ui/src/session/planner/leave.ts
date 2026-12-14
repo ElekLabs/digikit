@@ -3,7 +3,7 @@
 // persist step succeeding, so a failed save leaves the workspace open: no step after it runs. The plan commits at the step that makes the
 // transition (`setDocument`, or `hostQuit`): what `after` holds (the deletion of the working folder) runs only once it has.
 import { isEmpty } from '@digi/workbench-core/host/workspace.ts';
-import { closePrompt, type LeaveAction } from '../../workspace-decisions';
+import { closePrompt, type LeaveAction } from '../../workspace/workspace-decisions';
 import { ask, cancelled, makePlan, type Inquiry, type Refusal, type Step } from '../plan';
 import type { DocumentFacts, SessionFacts } from '../session-state';
 import type { Answers } from '../plan';

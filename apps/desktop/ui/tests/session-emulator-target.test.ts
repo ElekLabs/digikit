@@ -7,8 +7,8 @@ import type { LoadResult, LoadSpec } from '../src/emulator/firmware';
 import { createEmulatorTarget } from '../src/session/target/emulator';
 import type { NativeDeps } from '../src/session/target/takeover';
 import type { ControllerStatus } from '@digi/workbench-core/runtime/runtime.ts';
-import { createWorkspaceDocument } from '../src/workspace-document';
-import { StartRefused } from '../src/workspace-failure';
+import { createWorkspaceDocument } from '../src/workspace/workspace-document';
+import { StartRefused } from '../src/workspace/workspace-failure';
 
 const STALE = 'loading fw.syx failed: the patched image differs from the saved session';
 

@@ -28,6 +28,7 @@ import grimp
 
 from tools import python_env
 from tools.devtools.test_outcomes import SLOW_SKIP_REASON
+from tools.emulator.digi_env import run_dir
 from tools.patchkit.modroots import SHIPPED_ROOTS
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -692,8 +693,8 @@ def main(argv: list[str] | None = None) -> int:
             cmd.add_argument(
                 "--out",
                 type=Path,
-                default=ROOT / "out" / "runs" / "py-select",
-                help="default out/runs/py-select",
+                default=None,
+                help="default: a new out/runs/py-select/<stamp>/ (digi_env.run_dir)",
             )
     sub.add_parser("checks")
     args = parser.parse_args(argv)
@@ -711,6 +712,7 @@ def main(argv: list[str] | None = None) -> int:
         if not tests:
             print("py_select: no Python tests selected")
             return 0
+        args.out = args.out or run_dir("py-select")
         args.out.mkdir(parents=True, exist_ok=True)
         # DIGI_JOBS sets how many files run at once; if each file read it too, one run could start N*N daemons.
         child_env = {k: v for k, v in python_env().items() if k != "DIGI_JOBS"}

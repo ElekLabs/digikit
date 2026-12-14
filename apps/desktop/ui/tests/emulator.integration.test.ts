@@ -4,10 +4,10 @@ import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createFakeTransferApp } from '@digi/workbench-core/transfer/fake-app.ts';
 import { createRoot } from 'solid-js';
 import { expect, test, vi } from 'vitest';
-import { createEmulatorActions } from '../src/emulator-actions';
+import { createEmulatorActions } from '../src/emulator/emulator-actions';
 import { createEmulatorControls, type ControlsWorkspace } from '../src/emulator/controls';
 import { createWorkbenchEmulator } from '../src/emulator/emulator';
-import { createLog } from '../src/log';
+import { createLog } from '../src/log/log';
 
 test('Reload with runtime patches the running stock firmware and makes Transfer available', async () => {
   const file = { name: 'stock.syx', path: '/tmp/stock.syx', modified_ms: 1, bytes: 1024 };
