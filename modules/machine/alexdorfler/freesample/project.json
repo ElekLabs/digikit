@@ -34,6 +34,31 @@
             "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
           }
         ]
+      },
+      {
+        "files": [
+          "tests/stock-wave-dt2.device.test.ts"
+        ],
+        "firmwareOnly": "the page-2 waveform of a run-time machine, drawn from the card file of its track's stock sample slot through the adapter's window step",
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "alexdorfler/freesample",
+          "digikit/debug",
+          "test/stock-pool",
+          "core/services/machines",
+          "core/services/samples"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
       }
     ]
   }

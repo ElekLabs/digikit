@@ -90,7 +90,9 @@ int32_t dkpool_peaks(const dkpool_handle *h, uint8_t *out, uint32_t capacity);
    record may ignore it. The step reads at most DKPOOL_WINDOW_CHUNK bytes of PCM from frame *cursor on, folds each frame (all
    channels) into out[column].min/.max, and advances *cursor. The caller zeroes out and sets *cursor = first before the first
    step. out is `columns` pairs {min, max} of int16 (the layout of dkpool_peaks). Returns 1: call again; 0: done
-   (*cursor == first + frames); or a negative DKPOOL_E_*. */
+   (*cursor == first + frames); or a negative DKPOOL_E_*. A null path is a slot the project loaded, as dkpool_describe_slot
+   describes it (h->id the slot, h->token its token): an adapter with dkpool_describe_slot reads that slot's file, and returns
+   DKPOOL_E_LOST when the slot's token changed; one without it returns DKPOOL_E_CONTRACT. */
 #define DKPOOL_WINDOW_CHUNK 65536u
 int32_t dkpool_window_step(const dkpool_handle *h, const uint8_t *path, uint32_t first,
                            uint32_t frames, uint32_t columns, int16_t *out, uint32_t *cursor);

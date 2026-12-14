@@ -103,6 +103,8 @@ const WINDOW0: Window = Window {
 /// The peak windows of the owner, one per client.
 pub(crate) struct PeakWindows {
     win: [Window; CLIENTS],
+    /// The window of the stock-slot sample of a track (`stock.rs`): one for all modules, its job in `PeakJobs::stock`.
+    stock: Window,
 }
 
 // ---- the job's cell, outside the owner ----------------------------------------------------------------------------------------------
@@ -186,12 +188,15 @@ impl PeakJob {
 /// The jobs' cells, one for each client: a static of the service file, never a field of the owner.
 pub struct PeakJobs {
     job: [PeakJob; CLIENTS],
+    /// The job of the stock-slot window.
+    stock: PeakJob,
 }
 
 impl PeakJobs {
     pub const fn new() -> PeakJobs {
         PeakJobs {
             job: [const { PeakJob::new() }; CLIENTS],
+            stock: PeakJob::new(),
         }
     }
 }
@@ -214,7 +219,11 @@ unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
     match read_volatile(addr_of!((*d).hook)) {
         Some(hook) => hook(
             addr_of!((*d).handle),
-            addr_of!((*d).path) as *const u8,
+            if read_volatile(addr_of!((*d).path[0])) == 0 {
+                core::ptr::null()
+            } else {
+                addr_of!((*d).path) as *const u8
+            },
             (*d).key.first,
             (*d).key.frames,
             (*d).key.columns,
@@ -361,6 +370,7 @@ impl PeakWindows {
     pub(crate) const fn new() -> PeakWindows {
         PeakWindows {
             win: [WINDOW0; CLIENTS],
+            stock: STOCK_WINDOW0,
         }
     }
 
@@ -373,6 +383,8 @@ impl PeakWindows {
             unsafe { addr_of_mut!((*p).win[i]).write(WINDOW0) };
             i += 1;
         }
+        // SAFETY: as above
+        unsafe { addr_of_mut!((*p).stock).write(STOCK_WINDOW0) };
     }
 
     /// Client teardown (`Samples::release`).
@@ -403,6 +415,10 @@ impl PeakWindows {
                 read_volatile(addr_of!((*d).done)),
             )
         };
+        if client == STOCK_CLIENT {
+            self.finish_stock(core, cell, status, hook, done);
+            return;
+        }
         if client >= CLIENTS {
             return;
         }
@@ -511,5 +527,8 @@ impl PeakWindows {
     }
 }
 
+mod stock;
+pub(crate) use stock::stock_handle;
+use stock::{STOCK_CLIENT, STOCK_WINDOW0};
 #[cfg(test)]
 mod tests;

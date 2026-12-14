@@ -123,83 +123,6 @@
   },
   {
    "addend": 0,
-   "offset": 22,
-   "section": ".text.dkpool_window_step",
-   "symbol": ".sec..text.dkpool_check",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 176,
-   "section": ".text.dkpool_window_step",
-   "symbol": ".sec..rodata.dkpool_window_step.str1.1",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 192,
-   "section": ".text.dkpool_window_step",
-   "symbol": "cf.storage.fn.path.open",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 258,
-   "section": ".text.dkpool_window_step",
-   "symbol": "__muldi3",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 308,
-   "section": ".text.dkpool_window_step",
-   "symbol": "cf.storage.fn.path.close",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 372,
-   "section": ".text.dkpool_window_step",
-   "symbol": ".sec..bss.win_read",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 378,
-   "section": ".text.dkpool_window_step",
-   "symbol": "cf.storage.fn.path.read",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 394,
-   "section": ".text.dkpool_window_step",
-   "symbol": "cf.storage.fn.path.close",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 436,
-   "section": ".text.dkpool_window_step",
-   "symbol": "__udivdi3",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 642,
-   "section": ".text.dkpool_window_step",
-   "symbol": "__udivdi3",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 702,
-   "section": ".text.dkpool_window_step",
-   "symbol": ".sec..bss.win_read",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 36,
    "section": ".text.dkpool_load",
    "symbol": ".sec..bss.tokens_issued",
@@ -476,6 +399,111 @@
    "offset": 226,
    "section": ".text.dkpool_describe_slot",
    "symbol": ".sec..text.sp_geometry",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".text.dkpool_window_step",
+   "symbol": ".sec..text.dkpool_describe_slot",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text.dkpool_window_step",
+   "symbol": ".sec..text.dkpool_check",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 230,
+   "section": ".text.dkpool_window_step",
+   "symbol": "cf.samples.site.slot.keys",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 346,
+   "section": ".text.dkpool_window_step",
+   "symbol": "cf.storage.fn.path.close",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 388,
+   "section": ".text.dkpool_window_step",
+   "symbol": ".sec..rodata.dkpool_window_step.str1.1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 398,
+   "section": ".text.dkpool_window_step",
+   "symbol": "cf.storage.fn.path.open",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 454,
+   "section": ".text.dkpool_window_step",
+   "symbol": ".sec..bss.win_read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 460,
+   "section": ".text.dkpool_window_step",
+   "symbol": "cf.storage.fn.path.read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 482,
+   "section": ".text.dkpool_window_step",
+   "symbol": "cf.storage.fn.path.close",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 534,
+   "section": ".text.dkpool_window_step",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 544,
+   "section": ".text.dkpool_window_step",
+   "symbol": "__udivdi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 604,
+   "section": ".text.dkpool_window_step",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 700,
+   "section": ".text.dkpool_window_step",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 742,
+   "section": ".text.dkpool_window_step",
+   "symbol": "__udivdi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 796,
+   "section": ".text.dkpool_window_step",
+   "symbol": ".sec..bss.win_read",
    "type": "cf.32"
   },
   {
@@ -775,20 +803,6 @@
    "size": 52
   },
   {
-   "align": 1,
-   "hex": "7200",
-   "kind": "data",
-   "name": ".rodata.dkpool_window_step.str1.1",
-   "size": 2
-  },
-  {
-   "align": 2,
-   "hex": "4e56ff8448d73cfc2f2e0008242e000c286e00104eb900000000588f4a80660002e04a8267064aae001c660c70d04cee3cfcff844e5e4e754aae002067ee4aae001867e84aae001467e2206e00082a28001820055380e28866d220280010b9c062ca908cb0ae001465c2206e00202d50ffb4b9eeffb462b4266e0014d7ccb7eeffb465a8da85700148404c450000220b92aeffb4b081640000b8d0aeffb42d40ffcc42aefff0486efff042aefff448790000000042aefff82f0242aefffc4eb9000000004fef000c4a80660000c4243c000010004c4520022d6e0018ffbc42aeffb8202effb42c2effb82e2effbc42aeffc04c0508002d42ffdc2d6e0014ffc44bf9000000000680000000402d40fff4428053879d802d46ffe82d47ffec242effcc280e0684fffffff0b4aeffb462282f044eb900000000b7eeffb452c0206e0020588f20aeffb4710044806000fee02d4bffcc6000ff4c242effcc94aeffb4b4aeffdc6304242effdc36052f04c6c22f034879000000004eb9000000004fef000cb68067102f044eb900000000588f70fd6000fe9ab9eeffb4620000b0202effb4908cb0ae0014640000a2206e0008280b45f900000000206800182f2effbc2f2effb82f0042a72d48ffc84e954fef00102f2effc42f2effc02f012f004e924fef001042aeffe02f2effc42d41ffe426012c2effe02e2effe42f2effc042805287dd802f072f064e952c2effe82e2effec4fef000c2eaeffbc2f2effb8de81dd802f072f064e9298aeffb44fef0010d28cb48464022802d8aeffb4246effb442862d44ffb0b5eeffb06642d5aeffb46000fecc2f2effc42f2effc054832f0342a74e95262effe8282effec4fef000c2eaeffbc2f2effb8d881d7802f042f034eb9000000004fef00102607d28cb5c1650a2e035287beae001865b82003e588206e001cd1c02d48ffd4206e001c41f008022006d0802d48ffd82040d1fc000000002d48ffac4280b0aeffc8660adcaeffc8528a6000ff70206effac54aeffac3258206effd47f497950b8876f023089206effd87950b8876c023089528060c870f16000fd2a",
-   "kind": "text",
-   "name": ".text.dkpool_window_step",
-   "size": 774
-  },
-  {
    "align": 2,
    "hex": "4fefffec48d71c0c266f00204a8b660c70d04cd71c0c4fef00144e754aaf002467ee24390000000070ffb08267e2428045f900000000223c000001244c001800207218004a88666cc0fc01242240d3fc00000000103388006668420047f218001180b824203900000000538041f90000000028500c80000003fe6232203c000003ff47f900000000767fc6804a8367144a330800660e77c0e98b204376ffb6b0c80067325380b0b90000000064da70f06000ff6052807210b2806600ff7a6000ff50138088245288b1fc00000100668470ff6000ff3e760141f900000000d5c142aa000425400010256f00240020256f0018001842aa000c42aa000811830800178308002042528823c80000000041f9000000002602528321830c00254300142f094eb900000000588f70016000fee4",
    "kind": "text",
@@ -829,6 +843,20 @@
    "kind": "text",
    "name": ".text.dkpool_describe_slot",
    "size": 298
+  },
+  {
+   "align": 1,
+   "hex": "7200",
+   "kind": "data",
+   "name": ".rodata.dkpool_window_step.str1.1",
+   "size": 2
+  },
+  {
+   "align": 2,
+   "hex": "4e56ff7848d73cfc246e00082a6e00104a8a674c4aae000c663220120c80000003ff621c486effe42f004eb900000000508f4a80660a202a0004b0aeffe8671a70f14cee3cfcff784e5e4e752f0a4eb900000000588f4a8066e64aae001c660470d060de4aae002067f64aae001867f04aae001467ea2e2a001820075380e28866de202a0010bbc062d6908db0ae001465ce206e00202d50ffa8bbeeffa862c0286e0014d9cdb9eeffa865b4de87700148404c470000220c92aeffa8b081640000b6d0aeffa82d40ffc042aeffe442aeffe842aeffec42aefff04aae000c6600009e201241f900000000e9882050d1c02d50ffe470012d40fff0243c000010004c4720022d6e0018ffb042aeffac202effa82a2effac2c2effb042aeffb44c0708002d42ffcc2d6e0014ffb80680000000402d40ffe8428053869b802d45ffd82d46ffdc242effc0b4aeffa862544aae000c670c486effe44eb900000000588fb9eeffa852c0206e002020aeffa8710044806000fece2d4cffc06000ff4e486effe44879000000002f2e000c4eb9000000004fef000c4a806700ff6070fd6000fea2242effc094aeffa8b4aeffcc6304242effcc3602280e0684ffffffe42f04c6c72f034879000000004eb9000000004fef000cb68067124aae000c67be2f044eb900000000588f60b2bbeeffa8620000b4202effa8908db0ae0014640000a6262a00182f2effb02f2effac2f0042a72d43ffbc4eb9000000004fef001047f9000000002f2effb82f2effb42f012f004e934fef001042aeffd02f2effb82d41ffd42601282effd02a2effd42f2effb442865285d9862f052f044eb900000000282effd82a2effdc4fef000c2eaeffb02f2effacda81d9802f052f044e934fef0010200c90aeffa8d28db48064022002d0aeffa8282effa842852d40ffe0b8aeffe0664cd5aeffa86000fe9a2f2effb82f2effb454832f0342a74eb9000000004fef00102f2effb020402241202effd8222effdc2f2effac2608d289d18326062f012f004eb9000000004fef0010d28db881650a2c035286bcae001865ae2003e588206e001c266e001c41f00802d7c02005d0802d48ffc82040d1fc000000002d48ffa44280b0aeffbc660adaaeffbc52846000ff6a206effa454aeffa432587d492d46ffa07d53bcaeffa06f023689206effc87d50bcaeffa06c023089528060c4",
+   "kind": "text",
+   "name": ".text.dkpool_window_step",
+   "size": 866
   },
   {
    "align": 2,
@@ -915,7 +943,7 @@
    "size": 4672
   }
  ],
- "source_sha256": "35eebdca7828fd6692043fe6c7b0ae2e14e957aee2f53265ed37ac364724ed42",
+ "source_sha256": "0ab3ad31daf49369469bc011dd62543e9848c13d8260026f45f3d0cfefcf4ef2",
  "symbols": [
   {
    "global": false,
@@ -1348,8 +1376,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "1627",
-  "isa_check": "46b2126764093cfa4f4bc90b6146181260933447f7b1d19487bb5dd5d416b2fe",
+  "instructions_redecoded": "1655",
+  "isa_check": "43db976209ddf09c73ece7a697209555539b275f440fe9ea89cfd0747f9d8a7c",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

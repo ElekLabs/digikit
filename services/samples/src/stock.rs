@@ -196,7 +196,7 @@ unsafe fn wanted(pool: &Pool, track: u32, h: &mut Handle) -> (Key, i32, i32) {
 
 /// The stock slot id of a raw Sound word 28. [O] the encoding is read in the emulator (docs/plans/stock-slot-tracks.md); until then the word
 /// is taken as the slot id itself (bank << 7 | index).
-fn slot_of(raw: u32) -> u32 {
+pub(crate) fn slot_of(raw: u32) -> u32 {
     raw & 0x3ff
 }
 

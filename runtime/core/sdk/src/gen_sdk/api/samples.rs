@@ -32,3 +32,9 @@ pub type DkSamplePoolPeaksWindowFn = unsafe extern "C" fn(p: *mut u8, index: u32
 
 /// `dk_sample_stock_open`: Declare that the module's DSP reads the stock-slot track table (`_dv_strk_rec`, `_dv_strk_ctl`: per track the sample the track's own sample slot selects, docs/plans/stock-slot-tracks.md), so the samples service loads and keeps it filled. 0, or DK_E_CONTRACT on a device without a project pool (the table stays closed: the tracks play silence).
 pub type DkSampleStockOpenFn = unsafe extern "C" fn(ctx: *mut u8) -> i32;
+
+/// `dk_sample_stock_info`: Copy the 16-byte dk_sample_info (frames, rate, channels, token) of the sample the track's own sample slot selects (knob D of the stock SRC page). DK_E_NOT_FOUND when the slot is empty, before a kit is loaded or after a reset; DK_E_CONTRACT on a device without a project pool. `out` is untouched on an error.
+pub type DkSampleStockInfoFn = unsafe extern "C" fn(track: u32, out: *mut u8) -> i32;
+
+/// `dk_sample_stock_peaks_window`: Min/max of `columns` equal parts of the frames [first, first + frames) of the sample the track's own sample slot selects (`token` from dk_sample_stock_info), read from the card in the background. Returns `columns` when ready, 0 while it is computed, or a negative error (DK_E_NOT_FOUND when the slot now holds another sample). One window for all modules. Poll from the draw callback.
+pub type DkSampleStockPeaksWindowFn = unsafe extern "C" fn(track: u32, token: u32, first: u32, frames: u32, columns: u32, out: *mut u8, capacity: u32) -> i32;

@@ -63,6 +63,28 @@ pub unsafe extern "C" fn dk_sample_stock_open(ctx: *mut u8) -> i32 {
     owner(|s| s.stock_open())
 }
 
+/// `dk_sample_stock_info`: the sample `track`'s own slot selects.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_sample_stock_info(track: u32, out: *mut u8) -> i32 {
+    owner(|s| s.stock_info(track, out))
+}
+
+/// `dk_sample_stock_peaks_window`: min/max columns of that sample, computed in the background.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_sample_stock_peaks_window(
+    track: u32,
+    token: u32,
+    first: u32,
+    frames: u32,
+    columns: u32,
+    out: *mut u8,
+    capacity: u32,
+) -> i32 {
+    owner(|s| {
+        s.stock_peaks_window(&CORE, &DK_PEAK_JOBS, peak_done, track, token, first, frames, columns, out, capacity)
+    })
+}
+
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_sample_pool_add(p: *mut u8, path: *const u8) -> i32 {
     pool(|| table::pool_add(&POOL_TABLE, &CORE, client(p), path))

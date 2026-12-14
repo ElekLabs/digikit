@@ -8,13 +8,13 @@ use std::vec::Vec;
 
 std::thread_local! {
     /// The `PeakDone` events the job-end entry made, for the test to apply as the owner would.
-    static ENDED: RefCell<Vec<PoolEvent>> = const { RefCell::new(Vec::new()) };
+    pub(super) static ENDED: RefCell<Vec<PoolEvent>> = const { RefCell::new(Vec::new()) };
     /// The test adapter: `HOOK_MORE` steps ask for more, then it fills two values and ends with `HOOK_END`.
     static HOOK_MORE: Cell<u32> = const { Cell::new(0) };
-    static HOOK_END: Cell<i32> = const { Cell::new(0) };
+    pub(super) static HOOK_END: Cell<i32> = const { Cell::new(0) };
 }
 
-unsafe extern "C" fn test_hook(
+pub(super) unsafe extern "C" fn test_hook(
     _h: *const Handle,
     _path: *const u8,
     first: u32,
@@ -77,7 +77,7 @@ impl Env for Ready {
 }
 
 /// The job-end entry of the tests: the cell takes the end, and the event waits for the test to apply it (the file's entry posts it to the owner).
-unsafe extern "C" fn test_done(ctx: *mut u8, status: i32) {
+pub(super) unsafe extern "C" fn test_done(ctx: *mut u8, status: i32) {
     let event = PeakJob::end(ctx, status);
     ENDED.with(|e| e.borrow_mut().push(event));
 }

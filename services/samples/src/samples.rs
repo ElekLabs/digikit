@@ -136,6 +136,50 @@ impl Samples {
         }
     }
 
+    /// `dk_sample_stock_info`: the `dk_sample_info` (frames, rate, channels, token) of the sample `track`'s own slot selects, written to `out`.
+    ///
+    /// # Safety
+    /// `out` is null or writable for 16 bytes; the adapter's calls.
+    pub unsafe fn stock_info(&self, track: u32, out: *mut u8) -> i32 {
+        if out.is_null() || (out as usize & 3) != 0 {
+            return dkrt_sdk::E_CONTRACT;
+        }
+        match crate::peakwin::stock_handle(&self.pool, track) {
+            Ok(h) => {
+                let o = out as *mut u32;
+                core::ptr::write_volatile(o, h.frames);
+                core::ptr::write_volatile(o.add(1), h.rate);
+                core::ptr::write_volatile(o.add(2), h.channels);
+                core::ptr::write_volatile(o.add(3), h.token);
+                0
+            }
+            Err(e) => e,
+        }
+    }
+
+    /// `dk_sample_stock_peaks_window`: min/max columns of a frame range of the sample `track`'s own slot selects (`token` from `stock_info`).
+    ///
+    /// # Safety
+    /// `out` is null or writable for `capacity` bytes.
+    #[allow(clippy::too_many_arguments)]
+    pub unsafe fn stock_peaks_window<C: CoreApi>(
+        &mut self,
+        core: &C,
+        jobs: &PeakJobs,
+        done: JobDoneFn,
+        track: u32,
+        token: u32,
+        first: u32,
+        frames: u32,
+        columns: u32,
+        out: *mut u8,
+        capacity: u32,
+    ) -> i32 {
+        self.peaks.stock_window(
+            core, jobs, done, &self.pool, track, token, first, frames, columns, out, capacity,
+        )
+    }
+
     /// The pool event `pool_done` (applied by `Reentry::apply`, after the call it arrived in): load `req` finished (`result` 0, E_POOL, E_READ or E_FORMAT).
     pub(crate) fn pool_done(&mut self, req: u32, result: i32) {
         self.tracks.pool_done(req, result);

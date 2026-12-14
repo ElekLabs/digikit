@@ -21,8 +21,8 @@ pub enum PoolEvent {
 
 impl<C: CoreApi> Reentry<C> for Samples {
     type Event = PoolEvent;
-    /// One completion for each request that can be in flight (every entry of every client), the loss, and the end of the one peak-window job of each client.
-    const QUEUE: usize = CLIENTS * ENTRIES + 1 + CLIENTS;
+    /// One completion for each request that can be in flight (every entry of every client), the loss, and the end of the one peak-window job of each client and of the stock window.
+    const QUEUE: usize = CLIENTS * ENTRIES + 1 + CLIENTS + 1;
 
     fn apply(&mut self, core: &C, event: PoolEvent) {
         match event {
