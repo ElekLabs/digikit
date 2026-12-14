@@ -7,7 +7,7 @@ a private arena, and calls the `tick` of every loaded record (content modules, t
   `docs/findings/29-runtime-v0.md`.
 - Build: `mise run module:build -- runtime/core` (needs `uv run python -m tools.patchkit.pk_toolchains codegen-gcc` once).
 - Proof in the emulator: `uv run python -m tools.patchkit.pk_dkrt proof [--image dt2-1.17|dn2-1.12]`
-  (about 25 s); tests: `tests/patchkit/test_patchkit_dkrt.py`.
+  (about 25 s); tests: `packages/patchkit/tests`.
 - Try it by hand: `patchkit pack test/dyn-demo -o plus_drive/dt2/digikit/modules/dyn-demo.dkm`, patch with `--modules core/runtime`,
   boot with that `plus_drive/`; put `modules/dyn-demo.dkm` in `plus_drive/dt2/digikit/selection.txt` (or use DIGIKIT > MODULES), and the boot loads it.
 - Layout: `sdk/` is the crate both the runtime and modules use (the imports, result codes); `src/rs/` the runtime (the runtime links no service: the services are crates in `services/NAME` (`machines`, `fx`, `samples`, `lfo`), packed as `.dks` files that the runtime loads from the card at boot; the parameter row writers are the crate `dkrt-svc-rows`, `dsp/` the DSP loader core); `src/rs/src/lib.rs` has the module list, the panic handler;

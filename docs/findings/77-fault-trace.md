@@ -52,7 +52,7 @@ service commands too (before: only `init` and `fini`). Callbacks that `core/ui` 
 
 ## 4. DSP cost
 
-Instructions per block on the concrete core (`pk_adapter_cost`, `test_fx.py`, `test_fx_send.py`; before = HEAD, after = this change; the rig has no `core/dsp-link`, so the
+Instructions per block on the concrete core (`pk_adapter_cost`, `test_fx.py`, `fx-send.rig.test.ts`; before = HEAD, after = this change; the rig has no `core/dsp-link`, so the
 record writes are not in these numbers and are counted from the source):
 
 | Part | Before | After |
