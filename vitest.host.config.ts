@@ -28,6 +28,15 @@ export default defineConfig({
   root,
   test: {
     maxWorkers: 1,
+    // A gate run (DIGI_TRACE_DIR) keeps the per-test timings: <trace dir>/junit/vitest-host-<pid>.xml (docs/TESTING.md "Per-test timings").
+    ...(process.env.DIGI_TRACE_DIR
+      ? {
+          reporters: [
+            'default',
+            ['junit', { outputFile: `${process.env.DIGI_TRACE_DIR}/junit/vitest-host-${process.pid}.xml` }],
+          ],
+        }
+      : {}),
     // desktop-host: the Solid client build (the server build runs no effects), for the tests of reactive code
     projects: projects.map(
       (p: {

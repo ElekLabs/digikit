@@ -66,6 +66,7 @@
         "{workspaceRoot}/rust-toolchain*",
         { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
         "{workspaceRoot}/tools/nx/rust-env.mjs",
+        "{workspaceRoot}/.config/nextest.toml",
         "{workspaceRoot}/runtime/core/build/runtime.dko.json",
         "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
@@ -122,7 +123,7 @@
       ],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked assembly_tests",
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo nextest run --manifest-path runtime/core/src/rs/Cargo.toml --config-file .config/nextest.toml --lib --offline --locked -E 'test(assembly_tests)'",
         "cwd": "."
       }
     }

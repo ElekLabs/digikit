@@ -431,6 +431,12 @@ export const HERMETIC = {
   ],
   'sharc-fast-wasm': [],
   dkaudio: [],
+  // Pass with firmware/, out/ and dist/ absent (the ignored tests are the ones that read them).
+  'dkrt-table-fakes': [],
+  'dkrt-fixture-local-count': [],
+  'plusdrive-format': [],
+  'dsp-fixture': [],
+  'live-audio': [],
   // The HTML report embeds the theme, the style and the player.
   'dsp-quality': [
     '{workspaceRoot}/packages/workbench-core/ui/styles/themes/digikit.css',
@@ -532,17 +538,18 @@ const pathDepNames = (workspaceRoot, crateRoot, seen = new Set(), kinds = KINDS)
 // `rust-tests` of a standalone crate: a crate with its own `[workspace]` and Cargo.lock inside a module directory (the
 // service crates `services/*/dks`), so no member of the root workspace. modules.mjs gives it to every module
 // project whose root holds such a crate. A crate with tests is cached (modules.mjs tags it `rust-cached`, so level `test` runs it):
-// its tests read no firmware, out/ or dist/ data. A crate without tests stays uncached and untagged: nothing to build in CI.
+// its tests read no firmware, out/ or dist/ data. A crate without tests gets no target: `cargo nextest --no-tests=pass` would still
+// compile it and its dependencies in release (minutes cold, while it holds a benchlock slot) to run nothing, and `pack` builds it.
 // The inputs are the project's own files
 // (crate, Cargo.lock, tests), the production files of the projects it depends on by path (listed,
-// transitively, from the Cargo.toml path dependencies) and the toolchain. A crate without tests passes (`--no-tests=pass`).
+// transitively, from the Cargo.toml path dependencies) and the toolchain.
 export const standaloneRustTests = (workspaceRoot, root) => {
   const manifest = join(root, 'Cargo.toml');
   if (!existsSync(join(workspaceRoot, manifest)) || !read(workspaceRoot, manifest).workspace) return null;
-  const tested = hasRustTests(workspaceRoot, root);
+  if (!hasRustTests(workspaceRoot, root)) return null;
   return {
     executor: 'nx:run-commands',
-    cache: tested,
+    cache: true,
     outputs: [],
     inputs: [
       // No `^production`: a module project's Nx dependencies (the module graph) are no inputs of its crate's tests; the
@@ -553,7 +560,7 @@ export const standaloneRustTests = (workspaceRoot, root) => {
       ...rustEnvInputs(read(workspaceRoot, 'mise.toml').tools.rust),
     ],
     options: {
-      command: `node tools/nx/rust-env.mjs -- cargo nextest run --manifest-path ${manifest} --release --locked --offline --no-tests=pass`,
+      command: `node tools/nx/rust-env.mjs -- cargo nextest run --manifest-path ${manifest} --release --locked --offline`,
       cwd: '.',
     },
   };
@@ -610,7 +617,7 @@ export const createNodesV2 = [
         name in HERMETIC
           ? cachedTests(
               name,
-              `rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
+              `node tools/nx/junit-archive.mjs ${name} dist/cargo-tests -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
               }`,
               HERMETIC[name],
@@ -618,7 +625,7 @@ export const createNodesV2 = [
           : name in LIB_TESTS
             ? cachedTests(
                 name,
-                `rustup run ${rust} cargo nextest run -p ${name} --lib --features ${LIB_TESTS[name].features} --release --locked --offline --target-dir dist/cargo-tests`,
+                `node tools/nx/junit-archive.mjs ${name}-lib dist/cargo-tests -- rustup run ${rust} cargo nextest run -p ${name} --lib --features ${LIB_TESTS[name].features} --release --locked --offline --target-dir dist/cargo-tests`,
                 LIB_TESTS[name].inputs,
                 LIB_TESTS[name].env,
               )
