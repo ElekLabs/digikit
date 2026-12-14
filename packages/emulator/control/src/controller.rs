@@ -317,6 +317,7 @@ impl Controller {
             "card.folder" => self.rpc_card_folder().map(Some),
             "card.device_folder" => self.rpc_card_device_folder(&p).map(Some),
             "card.folder_set" => self.rpc_card_folder_set(&p).map(Some),
+            "card.mirror_hold" => self.rpc_card_mirror_hold(&p).map(Some),
             "card.sync" => self.rpc_card_sync().map(Some),
             "card.reset_overlay" => self.rpc_card_reset_overlay().map(Some),
             "job.cancel" => Ok(Some(json!({"cancelled": self.cancel_job()}))),

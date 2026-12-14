@@ -26,6 +26,8 @@ pub struct Mirror {
     quiet_since: Option<u64>,
     /// The last pass did not read the store: while the guest stands still it would read the same, so wait for it to run.
     retry_when_running: bool,
+    /// A hold (`card.mirror_hold`): no pass on its own until released. A flush at the end of a session and `card.sync` still run.
+    held: bool,
     last_sync_ms: Option<u64>,
     last: Value,
     error: Option<String>,
@@ -40,6 +42,7 @@ impl Mirror {
             synced_writes: 0,
             quiet_since: None,
             retry_when_running: false,
+            held: false,
             last_sync_ms: None,
             last: Value::Null,
             error: None,
@@ -67,6 +70,11 @@ impl Mirror {
         }
     }
 
+    /// Hold the mirror's own passes (a test that must see the waiting state), or release them.
+    pub fn hold(&mut self, held: bool) {
+        self.held = held;
+    }
+
     /// A change is waiting for its quiet period.
     pub fn pending(&self) -> bool {
         self.quiet_since.is_some()
@@ -78,6 +86,9 @@ impl Mirror {
         let Some(t) = self.quiet_since else {
             return false;
         };
+        if self.held {
+            return false;
+        }
         if running {
             now_ms.saturating_sub(t) >= QUIET_MS
         } else {
@@ -192,5 +203,17 @@ mod tests {
         m.note_writes(1, 100); // soft reset: the clock counts from zero
         assert!(!m.due(100 + QUIET_MS - 1, true));
         assert!(m.due(100 + QUIET_MS, true));
+    }
+
+    #[test]
+    fn a_hold_keeps_the_mirror_waiting_until_it_is_released() {
+        let t0 = 10_000u64;
+        let mut m = Mirror::new("f".into());
+        m.reset(BTreeSet::new(), 0);
+        m.hold(true);
+        m.note_writes(1, t0);
+        assert!(m.pending() && !m.due(t0, false) && !m.due(t0 + 10 * QUIET_MS, true));
+        m.hold(false);
+        assert!(m.due(t0, false));
     }
 }

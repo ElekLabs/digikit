@@ -235,8 +235,12 @@ fn what_the_first_device_has_not_mirrored_yet_goes_to_its_own_folder() {
     handle
         .call("firmware.load", json!({"syx": dn2.display().to_string(), "replace": true, "card": paths.image.display().to_string()}))
         .unwrap();
-    // The boot writes to the card: step in slices of emulated time until the mirror has a change waiting. Its quiet period
-    // (cardmirror::QUIET_MS) runs on the emulated clock, so a slice shorter than it cannot jump over the waiting state, whatever the load.
+    // Hold the mirror: a stepped daemon stands still between steps, and a standing guest is mirrored at once.
+    handle
+        .call("card.mirror_hold", json!({"hold": true}))
+        .unwrap();
+    // The boot writes to the card: step in slices of emulated time until the mirror has a change waiting. The hold keeps it
+    // waiting, whatever the load.
     let mut behind = false;
     for _ in 0..3_000 {
         handle
@@ -251,7 +255,7 @@ fn what_the_first_device_has_not_mirrored_yet_goes_to_its_own_folder() {
     let module = |device: &str| root.join(device).join("digikit/modules/m.dkm");
     assert!(
         !module("dn2").exists(),
-        "not mirrored yet (the quiet period has not run out)"
+        "not mirrored yet (the mirror is held)"
     );
 
     // The switch to the DT2 finishes the DN2's mirror first, into the DN2's folder.
