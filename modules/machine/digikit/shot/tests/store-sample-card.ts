@@ -12,24 +12,24 @@ type Pack = { name: string; file: string };
 
 /**
  * The card of a SHOT run with one sample in the digikit store (`samples/NAME`): the port file, the services the packs need and the packs, the first two selected.
- * `wav` is the sample (a 0.1 s mono tone by default). Returns the card and its scratch directory, which the caller removes after the run. No pool entry names the file; a caller that wants one seeds the settings.
+ * `extra` are more packs the run selects. `wav` is the sample (a 0.1 s mono tone by default). Returns the card and its scratch directory, which the caller removes after the run. No pool entry names the file; a caller that wants one seeds the settings.
  */
 export async function storeSampleCard(
   device: Parameters<typeof buildCard>[0],
-  { prefix, name, shotPack, debugPack, wav = sampleWav(1) }: { prefix: string; name: string; shotPack: Pack; debugPack: Pack; wav?: Uint8Array },
+  { prefix, name, shotPack, debugPack, wav = sampleWav(1), extra = [] }: { prefix: string; name: string; shotPack: Pack; debugPack: Pack; wav?: Uint8Array; extra?: Pack[] },
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${prefix}-`));
   const wasm = path.join(repoRoot(), 'apps/web/public/dksample.wasm');
   const sample = await Sample.create(Uint8Array.from(fs.readFileSync(wasm)));
   const native = path.join(dir, 'sample.bin');
   fs.writeFileSync(native, prepareUpload(sample, `${name}.wav`, wav).stored);
-  const services = neededServices([shotPack.file, debugPack.file]).map(({ service, moduleId }) => ({
+  const services = neededServices([shotPack.file, debugPack.file, ...extra.map((p) => p.file)]).map(({ service, moduleId }) => ({
     name: servicePath(service), file: moduleArtifact(device, moduleId),
   }));
   const card = await buildCard(device, {
     dir,
-    modules: [cardPortFile(device), ...services, shotPack, debugPack, { name: `samples/${name}`, file: native }],
-    selection: [shotPack.name, debugPack.name],
+    modules: [cardPortFile(device), ...services, shotPack, debugPack, ...extra, { name: `samples/${name}`, file: native }],
+    selection: [shotPack.name, debugPack.name, ...extra.map((p) => p.name)],
   });
   return { card, dir };
 }

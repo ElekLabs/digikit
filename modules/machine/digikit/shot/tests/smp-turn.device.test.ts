@@ -1,4 +1,9 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { Sample, prepareUpload } from '@digi/dk-session/dksample';
+import { openSamples } from '@digi/dk-session/samples';
+import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
+import { trackApi } from './shot-support.ts';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES } from '@digi/regression/runtime/devices.ts';
@@ -10,7 +15,7 @@ import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/reg
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { pollUntil, scheduledTurns } from '@digi/test-support';
+import { pollUntil, repoRoot, scheduledTurns } from '@digi/test-support';
 import { area, grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
 
@@ -25,6 +30,7 @@ const debug = 'digikit/debug';
 const SHOT_TRACK = 3;
 const tap = { holdMs: 40, until: { drained: true } } as const;
 const samplePath = 'turn-fixture';
+const FOLDER = 'turnproof';
 // The stock encoder moves a word of these pages by one unit (0x100) for a turn of 4 detents at the pace of scheduledTurns' default; a single detent is below a unit.
 const STEP = 4;
 // The encoders of SHOT's control page (src/module.c dk_machine_page_bind: PITCH 0, SMP 3); the words they turn sit in the stock slots of [adapter.machine] (param_slots, tune_slot).
@@ -61,6 +67,8 @@ for (const device of DEVICES)
       handle.runtime.session.keepDiagnostics();
     });
     const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
+    // the pool of a device whose samples are the stock +Drive is the borrowed stock pool: entries are added by path once the files are on the card (test/track-select)
+    const stockPool = profile.storage?.samples === 'stock-rpc';
     const shotPack = pack(shot);
     const debugPack = pack(debug);
     const handle = runtimeRig(device, 'SHOT SMP turn', {
@@ -71,11 +79,13 @@ for (const device of DEVICES)
       dsp: 'sharc',
       safety: { policy: 'off' },
       cards: { async cardImage() {
-        const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack });
+        const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack, extra: stockPool ? [pack('test/track-select'), pack('test/stock-pool')] : [] });
         dir = made.dir;
-        // Pool slots 0 and 1 both name the store file.
-        const hex = Buffer.from(samplePath).toString('hex');
-        seedSettingsCard(made.card, device, [[`${shot}/pool.0`, hex], [`${shot}/pool.1`, hex]]);
+        // Pool slots 0 and 1 both name the store file where the device's samples are the digikit store; on the stock backend the files go to the +Drive after boot.
+        if (!stockPool) {
+          const hex = Buffer.from(samplePath).toString('hex');
+          seedSettingsCard(made.card, device, [[`${shot}/pool.0`, hex], [`${shot}/pool.1`, hex]]);
+        }
         return made.card;
       } },
     }).fresh();
@@ -95,6 +105,18 @@ for (const device of DEVICES)
         runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
       });
       await setup.setMachine(SHOT_TRACK - 1, assigned.args[1]!);
+      if (stockPool) {
+        const sample = await Sample.create(Uint8Array.from(fs.readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
+        const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
+        await backend.mkdir(FOLDER);
+        const { select, settle: untilReady } = trackApi(rt);
+        for (const [index, name] of ['a', 'b'].entries()) {
+          const file = prepareUpload(sample, `${name}.wav`, sampleWav(1));
+          await backend.put(FOLDER, file);
+          expect(await select(`/${FOLDER}/${name}`, index), `pool entry ${index} takes ${name}`).toBe(0);
+          expect((await untilReady(index)).state, `pool entry ${index} is ready`).toBe(3);
+        }
+      }
       const machine = profile.adapter!.machine!;
       const smpPosition = machine.param_slots![0]!;
       const smpOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, smpPosition)) >> 8;
