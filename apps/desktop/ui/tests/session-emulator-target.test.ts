@@ -75,6 +75,8 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     reloadModules: vi.fn<(follow?: () => Promise<void>) => Promise<void>>().mockResolvedValue(undefined),
     stop: vi.fn().mockResolvedValue(undefined),
     closeWorkspace: vi.fn(async () => void order.push('stop')),
+    /** What the firmware reports: a test says when the emulator is loaded. */
+    emulatorLoaded: vi.fn(() => false),
   };
   const document = createWorkspaceDocument();
   document.open(open);
@@ -395,6 +397,7 @@ test('detach closes the emulator, releases the card and clears what the card sho
     selected: true,
     active: false,
     booting: false,
+    lifecycle: 'stopped',
     native: { booting: false },
     staleModules: { update: [], noSource: [] },
   });
@@ -444,6 +447,36 @@ describe('the saved running state', () => {
 });
 
 describe('what the planner reads of the target', () => {
+  test('its lifecycle: starting while a load runs (a card mounted for it included), running once it has loaded, stopped after a detach', async () => {
+    const made = setup();
+    expect(made.target.facts().lifecycle).toBe('stopped');
+    await made.target.mountCard();
+    expect(made.target.facts().lifecycle).toBe('starting');
+    let release!: (result: LoadResult) => void;
+    made.load.mockImplementationOnce(() => new Promise<LoadResult>((resolve) => (release = resolve)));
+    const booting = made.target.boot('Started at', signal(), made.run);
+    await vi.waitFor(() => expect(made.load).toHaveBeenCalled());
+    expect(made.target.facts().lifecycle).toBe('starting');
+    release({ kind: 'running', resumed: false });
+    await booting;
+    made.firmware.emulatorLoaded.mockReturnValue(true);
+    expect(made.target.facts().lifecycle).toBe('running');
+    await made.target.detach();
+    made.firmware.emulatorLoaded.mockReturnValue(false);
+    expect(made.target.facts().lifecycle).toBe('stopped');
+  });
+
+  test("its lifecycle is the emulator's own: loaded with no card reads running, a card whose boot failed reads stopped", async () => {
+    const made = setup();
+    made.firmware.emulatorLoaded.mockReturnValue(true);
+    expect(made.target.facts()).toMatchObject({ active: false, lifecycle: 'running' });
+    made.firmware.emulatorLoaded.mockReturnValue(false);
+    await made.target.mountCard();
+    await made.target.boot('Started at', signal(), made.run);
+    // the card is mounted, and the emulator is not loaded (a reload failed, or it stopped): the card does not make it run
+    expect(made.target.facts()).toMatchObject({ active: true, booting: false, lifecycle: 'stopped' });
+  });
+
   test('booting only while a load runs', async () => {
     const made = setup();
     await made.target.mountCard();

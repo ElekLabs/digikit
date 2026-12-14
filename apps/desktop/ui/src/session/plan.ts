@@ -111,9 +111,10 @@ export type Step = { text?: string } &
 
 /**
  * How the queue takes a plan: `run` now; `beside` what runs, with no run of its own (a pure edit, or a Save while a boot runs); `interrupt` the boot that runs, then run;
- * `queue` it behind what runs (one slot); `latest` keep it only as the newest of its kind and run it when idle.
+ * `queue` it behind what runs (one slot); `after` run it once the runs that hold what it needs end, in the order it arrived; `latest` keep
+ * it only as the newest of its kind and run it when what it needs is free.
  */
-export type Admit = 'run' | 'beside' | 'interrupt' | 'queue' | 'latest';
+export type Admit = 'run' | 'beside' | 'interrupt' | 'queue' | 'after' | 'latest';
 
 export interface Plan {
   kind: 'plan';
@@ -127,6 +128,8 @@ export interface Plan {
   /** The steps run as one job (status bar and Log). A pure edit and a quit run none: they run beside a job, or have nothing to show. */
   job: boolean;
   steps: Step[];
+  /** The scope of the job of a plan whose steps have none of their own (a target pick): the job it opens is that of this scope. */
+  scope?: Scope;
   /**
    * The index of the commit step, named by the planner: the step after which the document transition has happened (`setDocument` for a leave,
    * `hostQuit` for a quit, the write for a save). Before it an abort ends the run; the cleanup steps after it run only once it has completed,
@@ -139,7 +142,7 @@ export interface Plan {
 export type Inquiry = {
   kind: 'inquiry';
   /** The question runs as a job of its own (status bar and Log): the plan's steps then run in the same job. `cancel`: the job offers a Cancel. */
-  job?: { label: string; text: string; cancel?: true };
+  job?: { label: string; text: string; cancel?: true; scope?: Scope };
 } & (
   | { ask: 'last' }
   /** Wait for the boot the native side still runs (a page that restarted left it); a stop of the run cancels that boot. */
@@ -180,8 +183,8 @@ export const isCleanup = (step: Step) => step.kind === 'discardWorking';
 /** The steps that boot the emulator: the one thing that can be interrupted once the workspace has changed. */
 export const isBoot = (step: Step) => step.kind === 'boot' || step.kind === 'reboot';
 
-/** The scopes of the jobs: the workspace (the library group) and the emulator. A step runs in the job of its scope. */
-export type Scope = 'workspace' | 'emulator';
+/** The scopes of the jobs: the workspace (the library group), the emulator and the target. A step runs in the job of its scope. */
+export type Scope = 'workspace' | 'emulator' | 'target';
 
 /** The steps of the emulator's scope. */
 const EMULATOR_STEPS: ReadonlySet<Step['kind']> = new Set([
@@ -199,6 +202,8 @@ const NEUTRAL_STEPS: ReadonlySet<Step['kind']> = new Set([
   'edit',
   'offerRecovery',
   'discardWorking',
+  // the target the open workspace selects as part of a leave takes the job of the leave; a pick of its own names its scope (`Plan.scope`)
+  'selectTarget',
 ]);
 
 /** The scope of a step's job; none for a step that runs in whichever job is open. */
@@ -253,7 +258,7 @@ export const ask = (inquiry: Ask): Inquiry => ({ kind: 'inquiry', ...inquiry }) 
 export function makePlan(
   label: string,
   steps: Step[],
-  options: { leaves?: boolean; background?: boolean; job?: boolean; commit?: Step['kind'] } = {},
+  options: { leaves?: boolean; background?: boolean; job?: boolean; commit?: Step['kind']; scope?: Scope } = {},
 ): Plan {
   const job = options.job ?? true;
   const background = options.background ?? false;
@@ -270,6 +275,7 @@ export function makePlan(
     background,
     job,
     steps: all,
+    ...(options.scope && { scope: options.scope }),
     ...(commit !== undefined && { commit }),
   };
 }
