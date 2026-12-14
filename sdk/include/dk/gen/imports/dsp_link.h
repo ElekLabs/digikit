@@ -19,7 +19,7 @@ int32_t dk_dsp_link_open(dk_module_ctx *ctx, dk_dsp_link **out);
 /**
  * Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`,
  * called every block in the block interrupt with the copy of the previous DSP reply record. Keep it
- * short; clear it in fini. See <dk/platform/dsp_link.h>.
+ * short; clear it in fini. See \<dk/platform/dsp_link.h\>.
  *
  * @param dl
  * @param cb

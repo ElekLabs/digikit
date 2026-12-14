@@ -32,11 +32,12 @@ uint32_t dk_project_status(void);
 
 /**
  * The firmware's projects from slot `first_slot` upward into `out`, an array of `max`
- * `dk_project_entry` (19 bytes: slot, flags, name length, 16 name bytes; <dk/platform/project.h>):
- * the number written, at most `max`, empty slots skipped; call again with the last slot + 1 for the
- * next page (the last slot is 127). The flags are DK_PROJECT_CURRENT, DK_PROJECT_DATA (a `.dkp`
- * file of the slot is in the store) and DK_PROJECT_DATA_UNKNOWN (the first listing of the store
- * folder has not ended: bit 1 is not known yet). No card access.
+ * `dk_project_entry` (19 bytes: slot, flags, name length, 16 name bytes;
+ * \<dk/platform/project.h\>): the number written, at most `max`, empty slots skipped; call again
+ * with the last slot + 1 for the next page (the last slot is 127). The flags are
+ * DK_PROJECT_CURRENT, DK_PROJECT_DATA (a `.dkp` file of the slot is in the store) and
+ * DK_PROJECT_DATA_UNKNOWN (the first listing of the store folder has not ended: bit 1 is not known
+ * yet). No card access.
  *
  * @param first_slot
  * @param out
@@ -49,9 +50,9 @@ int32_t dk_project_list(uint32_t first_slot, void *out, uint32_t max);
 /**
  * The summary of project `slot` into `out`, a `dk_project_summary` (name, save stamp, write
  * counter, the module list with each module's id, store hash, number of settings entries and state;
- * <dk/platform/project.h>). The current project is answered at once (0). For another slot the first
- * call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until the read ended;
- * then 0, or DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. The
+ * \<dk/platform/project.h\>). The current project is answered at once (0). For another slot the
+ * first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until the read
+ * ended; then 0, or DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. The
  * service keeps one summary: a call for another slot replaces it, and a change of the slot's file
  * drops it. A module's state is DK_PROJECT_MODULE_LOADED or DK_PROJECT_MODULE_UNKNOWN (the card is
  * not looked at). DK_E_RANGE for a null `out`.
@@ -66,7 +67,7 @@ int32_t dk_project_get(uint32_t slot, void *out);
 /**
  * The modules of project `slot`'s module list from entry `start` (0 for the first) into `out`, an
  * array of `max` `dk_project_module` (40 bytes: id, store hash, number of settings entries, state;
- * <dk/platform/project.h>): the number written, 0 at or past the end of the list. The list has no
+ * \<dk/platform/project.h\>): the number written, 0 at or past the end of the list. The list has no
  * cap: `dk_project_get` holds its first 8 modules, `dk_project_summary.module_total` says how many
  * there are, and this call gives them all, in the same order. Continue at `start` plus the number
  * written until 0. The current project answers at once from its live image. For another slot the
@@ -88,7 +89,7 @@ int32_t dk_project_modules(uint32_t slot, uint32_t start, void *out, uint32_t ma
  * The saved settings of module `module_id` (`id_len` bytes, `<author>/<name>`, 1 to 31) in project
  * `slot`, from entry `cursor` (0 for the first) into `out`, an array of `max` `dk_project_setting`
  * (116 bytes: key without the module's prefix, full value length, the first 64 value bytes;
- * <dk/platform/project.h>): the number written. `*next` (may be NULL) is the cursor of the next
+ * \<dk/platform/project.h\>): the number written. `*next` (may be NULL) is the cursor of the next
  * page, 0 when the module has no more entries. `version` is the write counter of the project
  * (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read
  * the summary again). The current project answers at once from its live image. For another slot the

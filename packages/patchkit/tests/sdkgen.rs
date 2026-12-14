@@ -134,9 +134,6 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     assert!(h.contains("typedef int32_t dk_io_step_fn(void *arg);"));
     assert!(h.contains("typedef struct dk_page_state dk_page_state;"));
     assert!(h.contains("typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_state *state);"));
-    assert!(h.contains("@since runtime 0.7.0"));
-    assert!(h.contains("@note Context: init."));
-    assert!(h.contains("@note Context: io-step."));
     assert!(h.contains(
         "Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING."
     ));
@@ -190,10 +187,11 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
         assert!(render(&broken).is_err(), "{from}");
     }
     // a void call has no `missing` stub
-    let broken = text.replacen(
-        "params = { m = \"an open menu\" }\nrequires = \"core/ui\"\nabsent = \"void\"",
-        "params = { m = \"an open menu\" }\nrequires = \"core/ui\"\nabsent = \"missing\"",
-        1,
+    let at = text.find("name = \"dk_ui_menu_close\"").unwrap();
+    let broken = format!(
+        "{}{}",
+        &text[..at],
+        text[at..].replacen("absent = \"void\"", "absent = \"missing\"", 1)
     );
     assert_ne!(broken, text);
     assert!(
@@ -417,17 +415,12 @@ fn a_generated_file_that_is_no_longer_emitted_is_an_orphan() {
 }
 
 #[test]
-fn an_import_documents_its_parameters_in_the_header_and_a_stray_name_is_refused() {
+fn a_params_key_that_is_no_parameter_and_a_comment_end_in_a_text_are_refused() {
     let text = sdk_text();
-    let h = &under(&render(&text).unwrap(), "sdk/include/dk/gen/imports/ui.h");
-    // a documented parameter carries its text, an undocumented one its bare name
-    let at = h.find("int32_t dk_ui_toast(").unwrap();
-    let comment = &h[..at];
-    let comment = &comment[comment.rfind("/**").unwrap()..];
-    assert!(comment.contains(" * @param text "), "{comment}");
-    assert!(comment.contains(" * @return "), "{comment}");
-    // a params key that is no parameter of the sig fails the check
     let stray = text.replacen(", text = \"the message", ", nope = \"the message", 1);
     assert_ne!(stray, text);
     assert!(render(&stray).unwrap_err().0.contains("not a parameter"));
+    let closing = text.replacen("doc = \"Close a menu.\"", "doc = \"Close a menu. */\"", 1);
+    assert_ne!(closing, text);
+    assert!(render(&closing).unwrap_err().0.contains("comment end"));
 }

@@ -11,7 +11,7 @@
  * Returns DK_E_CONTEXT (`ctx` is not the context of the module whose `init` is running, or `init`
  * is not running), DK_E_CONTRACT (null `out`) or DK_E_BUSY (the service is not running or is busy:
  * call again); `*out` is untouched on an error. A module that opens the service needs it. See
- * <dk/platform/shortcuts.h>.
+ * \<dk/platform/shortcuts.h\>.
  *
  * @param ctx
  * @param out
@@ -40,7 +40,7 @@ int32_t dk_shortcuts_open(dk_module_ctx *ctx, dk_shortcuts **out);
  * (the module that runs now is not the one `sc` belongs to, or `init` is not running) or DK_E_BUSY
  * (the service is not running or is busy: call again) refuse the call without a record. A second
  * module whose binding clashes (the same hold key, a shared press key) is loaded with its binding
- * disabled and a SHORTCUT_CLASH log. See <dk/platform/shortcuts.h>.
+ * disabled and a SHORTCUT_CLASH log. See \<dk/platform/shortcuts.h\>.
  *
  * @param sc
  * @param def

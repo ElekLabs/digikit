@@ -6,13 +6,15 @@
 #include <dk/gen/imports/handles.h>
 
 /**
- * Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only
- * in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or
- * turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>.
+ * Raw value (unit * 256) of parameter word `word` of the calling module on `track`. Only in the
+ * flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn). See
+ * \<dk/platform/param.h\>.
  *
  * @param track track number, 0 to 15
- * @param word parameter word of the calling module
- * @return the raw value (unit * 256), or DK_PARAM_E_STATE outside the flow of a click
+ * @param word the word-th DK_PARAM row of the calling module, in declaration order, from 0
+ * @return the raw value, a halfword from -0x8000 to 0x7fff (unit * 256); DK_PARAM_E_STATE outside
+ * the flow of a click; DK_PARAM_E_ARG when track is above 15, the module has no such word, or (on a
+ * track other than the page's) the firmware has no parameter object for it
  * @since machines 0.12.0
  * @note Context: ui.
  */
@@ -20,44 +22,47 @@ int32_t dk_machine_param_get(uint32_t track, uint32_t word);
 
 /**
  * Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock
- * setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE,
- * DK_PARAM_E_ARG or DK_PARAM_E_HELD.
+ * setter of a knob turn. Same click flow as dk_machine_param_get.
  *
  * @param track track number, 0 to 15
- * @param word parameter word of the calling module
- * @param raw the new value, unit * 256
- * @return 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD
+ * @param word the word-th DK_PARAM row of the calling module, in declaration order, from 0
+ * @param raw the new value, unit * 256; the stock setter clamps it to the parameter's range
+ * @return 0 when written; DK_PARAM_E_STATE outside the flow of a click; DK_PARAM_E_ARG when track
+ * is above 15, the module has no such word, or the firmware has no parameter object for it;
+ * DK_PARAM_E_HELD while a mode key (TRIG, FUNC) is held
  * @since machines 0.12.0
  * @note Context: ui.
  */
 int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
 
 /**
- * Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the
- * position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the
- * keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by
- * the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad
- * index) a placeholder, and the error is reported when `init` returns.
+ * Declare a machine of this module: `index` is its DK_MACHINE_ID_\<ID\> (build/gen/module_ids.h):
+ * the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in
+ * the keys table. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`.
+ * The error of a refused call is reported when `init` returns.
  *
  * @param ctx the module context passed to init
- * @param index the machine's DK_MACHINE_ID_<ID> from build/gen/module_ids.h
- * @param name the long name, NUL-terminated
- * @param short_name the short name, NUL-terminated
- * @return the machine builder handle; a placeholder on an error (reported when init returns)
+ * @param index the machine's DK_MACHINE_ID_\<ID\> from build/gen/module_ids.h; an index that is not
+ * a row of the keys table refuses the module at the commit
+ * @param name the long name, NUL-terminated, 1 to 23 characters
+ * @param short_name the short name, NUL-terminated, 1 to 23 characters
+ * @return the machine handle; a placeholder handle (the setters ignore it) when the call is outside
+ * init, the module declares more machines than its header counts, or a name is NULL, empty or too
+ * long
  * @since machines 0.12.0
  * @note Context: init.
  */
 dk_machine *dk_machine_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
 
 /**
- * Add a page to the machine, after the pages already added: `name` is its title, `short_name` its
- * tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an
- * error).
+ * Add a page to the machine, after the pages already added.
  *
- * @param m the machine from dk_machine_add
- * @param name the page title, NUL-terminated
- * @param short_name the tab label on a device that keeps knobs in page rows
- * @return the page handle; a placeholder on an error
+ * @param m a machine from dk_machine_add
+ * @param name the page title, NUL-terminated, 1 to 23 characters
+ * @param short_name the tab label, NUL-terminated, 1 to 23 characters; used on a device that keeps
+ * knobs in page rows
+ * @return the page handle; a placeholder handle when m is not a machine of this module, the module
+ * declares more pages than its header counts, or a name is NULL, empty or too long
  * @since machines 0.12.0
  * @note Context: init.
  */
@@ -65,14 +70,16 @@ dk_page *dk_machine_add_page(dk_machine *m, const char *name, const char *short_
 
 /**
  * Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127
- * until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a
- * placeholder on an error).
+ * until `dk_machine_param_set_range`).
  *
- * @param p the page from dk_machine_add_page
- * @param name the parameter name, NUL-terminated
- * @param short_name the short name, NUL-terminated
- * @param def default value, within the range (0 to 127 unless set)
- * @return the parameter handle; a placeholder on an error
+ * @param p a page from dk_machine_add_page
+ * @param name the parameter name, NUL-terminated, 1 to 31 characters
+ * @param short_name the short name, NUL-terminated, 1 to 15 characters
+ * @param def the default value in knob units (the raw value is 256 times it); it is not clamped to
+ * the range
+ * @return the parameter handle; a placeholder handle when p is not a page of this module, the
+ * module declares more parameters than its header counts, or a name is NULL, empty or too long
+ * (more parameters than the page has knobs refuses the module at the commit)
  * @since machines 0.12.0
  * @note Context: init.
  */
@@ -82,8 +89,10 @@ dk_param *dk_machine_page_add_param(dk_page *p, const char *name, const char *sh
  * Set the range of a machine parameter (default 0 to 127).
  *
  * @param prm a parameter from dk_machine_page_add_param
- * @param min lowest value
- * @param max highest value
+ * @param min lowest value in knob units (the raw value is 256 times it); it must fit the row
+ * template
+ * @param max highest value in knob units (the raw value is 256 times it); it must fit the row
+ * template
  * @since machines 0.12.0
  * @note Context: init.
  */
@@ -94,19 +103,20 @@ void dk_machine_param_set_range(dk_param *prm, uint32_t min, uint32_t max);
  * commit refuses the module.
  *
  * @param prm a parameter from dk_machine_page_add_param
- * @param row a DK_ROW_* template; the range must fit it
+ * @param row a DK_ROW_* template; a row that is not a template, or one the range does not fit,
+ * refuses the module at the commit
  * @since machines 0.12.0
  * @note Context: init.
  */
 void dk_machine_param_set_row(dk_param *prm, uint32_t row);
 
 /**
- * Draw `glyph` (a `dk_glyph_<family>_<name>` of <dk_glyphs.h>) in the parameter's cell in place of
- * the stock knob; the glyph's frame follows the parameter's value. The text, the value and the
+ * Draw `glyph` (a `dk_glyph_<family>_<name>` of \<dk_glyphs.h\>) in the parameter's cell in place
+ * of the stock knob; the glyph's frame follows the parameter's value. The text, the value and the
  * highlight stay stock. A parameter with no glyph keeps the stock knob.
  *
  * @param prm a parameter from dk_machine_page_add_param
- * @param glyph a dk_glyph_<family>_<name> from <dk_glyphs.h>
+ * @param glyph a dk_glyph_\<family\>_\<name\> of the module, from \<dk_glyphs.h\>
  * @since machines 0.12.0
  * @note Context: init.
  */
@@ -136,10 +146,10 @@ void dk_machine_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
  * Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or
  * 0), `draw` and `event` run in the UI task with `arg`.
  *
- * @param p the page from dk_machine_add_page
+ * @param p a page from dk_machine_add_page
  * @param flags DK_PAGE_STOCK_OVERLAY, DK_PAGE_WIDE_CANVAS or 0
- * @param draw draws the page, in the UI task
- * @param event receives the key and encoder events, in the UI task
+ * @param draw draws the page, called as draw(arg, frame) in the UI task
+ * @param event receives the key and encoder events, called as event(arg, event) in the UI task
  * @param arg passed to draw and event
  * @since machines 0.12.0
  * @note Context: init.
@@ -150,8 +160,9 @@ void dk_machine_page_set_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *dra
  * On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7).
  *
  * @param p a canvas page
- * @param prm a shared parameter of the machine
- * @param slot encoder slot, 0 to 7
+ * @param prm a parameter of the machine, from dk_machine_page_add_param
+ * @param slot encoder slot, 0 to 7; a slot of 8 or more, or a ninth binding of the page, refuses
+ * the module at the commit
  * @since machines 0.12.0
  * @note Context: init.
  */
@@ -163,7 +174,8 @@ void dk_machine_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
  *
  * @param p a canvas page
  * @param local the page's local control number
- * @param slot encoder slot, 0 to 7; its turns arrive in the event callback
+ * @param slot encoder slot, 0 to 7; a slot of 8 or more, or a ninth binding of the page, refuses
+ * the module at the commit; its turns arrive in the event callback
  * @since machines 0.12.0
  * @note Context: init.
  */

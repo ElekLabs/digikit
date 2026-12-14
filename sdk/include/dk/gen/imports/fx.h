@@ -6,7 +6,7 @@
 #include <dk/gen/imports/handles.h>
 
 /**
- * Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the
+ * Declare an effect of this module: `index` is its DK_FX_ID_\<ID\>: the position of the id in the
  * `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name,
  * `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a
  * placeholder on an error, reported at commit).

@@ -25,7 +25,7 @@ void dk_free(void *p);
 
 /**
  * Append `msg` (NUL-terminated, 24 bytes kept) and `value` to the runtime's log ring at `level` (0
- * error, 1 warn, 2 info, 3 debug, 4 trace; above 4 is 4). See <dk/core/log.h>.
+ * error, 1 warn, 2 info, 3 debug, 4 trace; above 4 is 4). See \<dk/core/log.h\>.
  *
  * @param level
  * @param msg
@@ -55,7 +55,7 @@ void dk_log_event(uint32_t kind, uint32_t flags, const uint32_t *a);
  * sink runs in the producer's task with interrupts masked: short, no waiting, no logging. A channel
  * has one owner; the runtime clears it after the owner's fini. Returns 0, DK_E_RANGE (no such
  * channel), DK_E_CONTEXT (no module code is running) or DK_E_BUSY (another module owns the
- * channel). See <dk/core/sink.h>.
+ * channel). See \<dk/core/sink.h\>.
  *
  * @param channel
  * @param sink
@@ -72,7 +72,7 @@ int32_t dk_sink_set(uint32_t channel, uint8_t *sink);
  * `dk_module_ctx_runtime_version(ctx)` against `DK_SPAN_START_TICK_VERSION` before reading that
  * field. (0, 0) clears both. Returns 0, DK_E_CONTEXT (no module code is running) or DK_E_BUSY
  * (another module owns the channel). With no sink or no clock the runtime reads no clock. See
- * <dk/core/sink.h>.
+ * \<dk/core/sink.h\>.
  *
  * @param emit
  * @param clock
@@ -83,7 +83,7 @@ int32_t dk_span_sink_set(uint8_t *emit, uint8_t *clock);
 
 /**
  * The 1500 Hz block clock (wraps), for a module that wants to measure time; 0 when the image has no
- * counter. See <dk/core/time.h>.
+ * counter. See \<dk/core/time.h\>.
  *
  * @since runtime 0.7.0
  * @note Context: any.
@@ -139,7 +139,7 @@ int32_t dk_files_read(dk_files *files, const char *path, void *buf, uint32_t cap
 /**
  * Register the SysEx commands `first .. first + count` with `fn`. The range must lie inside one of
  * the ranges sdk/sdk.toml [protocol.ranges] reserves and overlap no registered one; else it returns
- * DK_E_CMD_RANGE. The range is released with the module. Returns 0. See <dk/platform/host.h>.
+ * DK_E_CMD_RANGE. The range is released with the module. Returns 0. See \<dk/platform/host.h\>.
  *
  * @param first
  * @param count
@@ -159,7 +159,7 @@ int32_t dk_host_register(uint32_t first, uint32_t count, dk_host_cmd_fn *fn);
 uint32_t dk_module_ctx_device(dk_module_ctx *ctx);
 
 /**
- * The runtime version, packed major << 16 | minor << 8 | patch; 0 for a pointer that is not a
+ * The runtime version, packed major \<\< 16 | minor \<\< 8 | patch; 0 for a pointer that is not a
  * context.
  *
  * @param ctx
@@ -188,7 +188,7 @@ int32_t dk_workbench_register(dk_module_ctx *ctx, const uint8_t *descriptor, uin
  * Register this content module's Workbench query table during init, once per load, after
  * `dk_workbench_register`. The runtime keeps the pointer (the table must stay valid while the
  * module is loaded; it is not copied): `count` entries (1 to 16) of `dk_workbench_query`
- * (<dk/query.h>: `{ call; u8 method; u8 reserved[3]; }`, 8 bytes, 2-byte aligned), `method`
+ * (\<dk/query.h\>: `{ call; u8 method; u8 reserved[3]; }`, 8 bytes, 2-byte aligned), `method`
  * strictly increasing from 1. `call` runs on the UI task with `*out_len` set to the room in `out`
  * and returns 0 with `*out_len` the reply length, or an error code the Workbench receives as
  * refused. Returns 0, DK_E_CONTEXT for the wrong owner or phase, DK_E_FORMAT for a bad table, or
@@ -312,9 +312,9 @@ int32_t dk_files_cancel(dk_files *f, uint32_t ticket);
  * DK_FILES_SAMPLES). `hash4`: NULL, or the expected file hash; dk_files_close then checks it.
  * `flags`: 0, DK_FILE_REPLACE (1) or DK_FILE_DEFER (2, a deferred file: dk_files_close checks it
  * but names it in the store only at dk_files_commit or the runtime's own commit). Returns a handle
- * > 0 owned by this module, or a negative status (DK_E_BUSY: try again; DK_E_EXISTS,
+ * \> 0 owned by this module, or a negative status (DK_E_BUSY: try again; DK_E_EXISTS,
  * DK_E_FILE_IN_USE, DK_E_PATH, DK_E_FULL, DK_E_NOSTORE, DK_E_INUSE, DK_E_WRITE; DK_E_CONTEXT
- * outside an I/O step). See <dk/platform/files.h>.
+ * outside an I/O step). See \<dk/platform/files.h\>.
  *
  * @param f
  * @param root
@@ -388,7 +388,7 @@ int32_t dk_files_delete(dk_files *f, uint32_t root, const char *path);
  * file a reader still reads stays pending too (returns 0, the pending count says so;
  * DK_E_FILE_IN_USE when none could commit). The runtime also commits them 1 s after the module's
  * last file call, when its job ends or the module is unloaded. DK_E_CONTEXT outside an I/O step.
- * See <dk/platform/files.h>.
+ * See \<dk/platform/files.h\>.
  *
  * @param f
  * @since runtime 0.8.3
@@ -408,10 +408,10 @@ int32_t dk_files_commit(dk_files *f);
 int32_t dk_files_pending(dk_files *f);
 
 /**
- * Run `step(arg)` on the runtime's I/O task (<dk/platform/io.h>). The step may block and call
+ * Run `step(arg)` on the runtime's I/O task (\<dk/platform/io.h\>). The step may block and call
  * dk_files_create, dk_files_write, dk_files_close, dk_files_abort and dk_files_delete. It returns
  * DK_IO_MORE (run again), DK_IO_WAIT (sleep until dk_io_wake), 0 (done) or a negative error.
- * `done(arg, status)` runs once in the UI task. Returns a job id > 0, DK_E_CONTRACT (no step) or
+ * `done(arg, status)` runs once in the UI task. Returns a job id \> 0, DK_E_CONTRACT (no step) or
  * DK_E_BUSY (8 jobs).
  *
  * @param step
@@ -450,7 +450,7 @@ void dk_io_wake(int32_t id);
  * never overlaps a step's own calls) is not collected; the caller then does the work itself.
  * DK_E_NOT_FOUND: the kernel gave no task (same). DK_E_CONTRACT: no function. DK_E_CONTEXT outside
  * an I/O step. A run the step leaves uncollected is collected when the step returns. See
- * <dk/platform/io.h>.
+ * \<dk/platform/io.h\>.
  *
  * @param work
  * @param arg
@@ -462,7 +462,7 @@ int32_t dk_helper_run(dk_helper_fn *work, void *arg);
 /**
  * Wait until the run started by dk_helper_run has finished (the I/O task sleeps). Returns 0,
  * DK_E_STATE when this module has no run, or DK_E_CONTEXT outside an I/O step. See
- * <dk/platform/io.h>.
+ * \<dk/platform/io.h\>.
  *
  * @since runtime 0.8.3
  * @note Context: io-step.
@@ -471,8 +471,8 @@ int32_t dk_helper_wait(void);
 
 /**
  * Run `step(arg)` on the background worker until it returns 0 or a negative error (DK_JOB_MORE:
- * call again; <dk/platform/job.h>). `done(arg, status)` is called once in the UI task. Returns a
- * job id > 0, DK_E_BUSY (8 jobs are queued) or DK_E_CONTRACT (no step).
+ * call again; \<dk/platform/job.h\>). `done(arg, status)` is called once in the UI task. Returns a
+ * job id \> 0, DK_E_BUSY (8 jobs are queued) or DK_E_CONTRACT (no step).
  *
  * @param step
  * @param done
@@ -493,7 +493,7 @@ int32_t dk_job_post(dk_job_step_fn *step, dk_job_done_fn *done, void *arg);
 int32_t dk_job_cancel(uint32_t id);
 
 /**
- * Start the file hash (the Elektron +Drive content hash, <dk/platform/hash32.h>) in the caller's
+ * Start the file hash (the Elektron +Drive content hash, \<dk/platform/hash32.h\>) in the caller's
  * 28-byte `dk_hash32`.
  *
  * @param state
@@ -528,7 +528,7 @@ uint32_t dk_hash32_finish(void *state);
  * 0 .. ticks-1 (30 ticks a second), or NULL to end the animation; it runs on the intro task, must
  * not block and must not call any import. `done(arg)` (may be NULL) runs once in the UI task at the
  * first UI pass. `ticks` is 1 to 300. Returns 0, DK_E_NOT_FOUND outside init, DK_E_CONTRACT,
- * DK_E_BUSY (taken already) or DK_E_BOOT_ONLY. See <dk/platform/intro.h>.
+ * DK_E_BUSY (taken already) or DK_E_BOOT_ONLY. See \<dk/platform/intro.h\>.
  *
  * @param frame
  * @param done
@@ -624,7 +624,7 @@ int32_t dk_service_declare_resource(dk_module_ctx *ctx, uint32_t resource, uint3
 /**
  * The RAM ranges `[lo, hi)` of the device file's `[digikit] peek`: returns how many there are, and
  * for `i` below that writes `lo, hi` to `out[0..2]`. For a module that implements PEEK. See
- * <dk/platform/debug.h>.
+ * \<dk/platform/debug.h\>.
  *
  * @param i
  * @param out
@@ -637,7 +637,7 @@ uint32_t dk_debug_peek(uint32_t i, uint32_t *out);
  * The profiling clock of the device file (`[digikit] span_clock`): returns the address of a
  * read-only 32-bit free-running counter (0 when the device has none) and, when `out_hz` is not null
  * and there is a clock, writes its frequency in Hz to `*out_hz`. The counter is never written. See
- * <dk/platform/debug.h>.
+ * \<dk/platform/debug.h\>.
  *
  * @param out_hz
  * @since runtime 0.8.1
@@ -664,7 +664,7 @@ uint32_t dk_debug_poll(uint32_t slot, uint32_t *out_fn);
  * snapshots; `clear` is the clear generation, and the DSP clears its counters when it changes. Only
  * the module that owns the span channel (`dk_span_sink_set`) may call it. Returns 0, DK_E_CONTEXT
  * (no module code is running) or DK_E_BUSY (another module owns the span channel, or none does).
- * See <dk/core/trace.h>.
+ * See \<dk/core/trace.h\>.
  *
  * @param on
  * @param clear
@@ -678,7 +678,7 @@ int32_t dk_dsp_stats_ctl(uint32_t on, uint32_t clear);
  * each sweep, or 0 when no sweep of the current clear generation is complete. At most `max` words
  * of 103 are copied: the window of 100 words (4 header words, then 16 rows of 6; zeros when there
  * is no sweep), then the counters of the link's mirror (sweeps published, sweeps ended by a gap,
- * records ignored), which are valid either way. See <dk/core/trace.h>.
+ * records ignored), which are valid either way. See \<dk/core/trace.h\>.
  *
  * @param out
  * @param max
@@ -758,7 +758,7 @@ int32_t dk_debug_heap(uint32_t *out);
  * type afterwards, DK_E_RANGE (op, track or type not offered), or DK_E_STATE: no project yet, the
  * commit is not in the image, or the firmware kept the old type (the machine permit refused it on
  * that track, the project's settings mode makes the setter skip the write, or the read-back
- * differs). See <dk/platform/debug.h>.
+ * differs). See \<dk/platform/debug.h\>.
  *
  * @param op
  * @param track
@@ -804,7 +804,7 @@ void dk_debug_log_sink_set(uint8_t *sink, uint8_t *tick);
  * reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the
  * card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The
  * other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1
- * `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>.
+ * `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See \<dk/platform/debug.h\>.
  *
  * @param clear
  * @param set

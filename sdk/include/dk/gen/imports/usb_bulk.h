@@ -7,7 +7,7 @@
 
 /**
  * Open the USB bulk service: `*out` is the handle, the result 0. Without core/usb-bulk the result
- * is DK_E_MISSING and `*out` is untouched. See <dk/platform/usb_bulk.h>.
+ * is DK_E_MISSING and `*out` is untouched. See \<dk/platform/usb_bulk.h\>.
  *
  * @param ctx
  * @param out
@@ -115,7 +115,7 @@ int32_t dk_usb_bulk_giveback(dk_usb_bulk *ub);
  * the interrupt while the job writes the card; 0: the old 8 slots); a negative `set` only reads.
  * The switch is read when the buffers are allocated (the next take-over or enable) and at every
  * queueing. Returns the result word read with the DK_USB_BULK_RING_* macros of
- * <dk/platform/usb_bulk.h>: the switch in bit 0, bit 1 always set (the service has the ring) and,
+ * \<dk/platform/usb_bulk.h\>: the switch in bit 0, bit 1 always set (the service has the ring) and,
  * in bits 8..15, the receive window in frames of 64 KiB that the live buffers take before the
  * controller NAKs (0: none live, or the old window of 2). 0 without core/usb-bulk or when the
  * adapter has no ring: the old behaviour.

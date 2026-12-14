@@ -17,7 +17,7 @@
 int32_t dk_input_open(dk_module_ctx *ctx, dk_input **out);
 
 /**
- * Press or release a panel key. See <dk/platform/input.h>.
+ * Press or release a panel key. See \<dk/platform/input.h\>.
  *
  * @param inp
  * @param code

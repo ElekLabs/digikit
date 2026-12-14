@@ -25,7 +25,7 @@ int32_t dk_sdhc_large_open(dk_module_ctx *ctx, dk_sdhc_large **out);
  * 1 at every boot). Key 1 reads a counter (val 0 calls of the firmware's block write, 1 of them
  * with the raised limit, 2 calls of the block read, 3 of them with the raised limit; a transfer
  * that the firmware splits counts one call per piece). Other keys return 0. 0 without the module.
- * See <dk/platform/sdhc_large.h>.
+ * See \<dk/platform/sdhc_large.h\>.
  *
  * @param sl
  * @param key

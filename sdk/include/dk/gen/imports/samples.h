@@ -20,7 +20,7 @@ int32_t dk_sample_pool_open(dk_module_ctx *ctx, dk_sample_pool **out);
 /**
  * Add a stereo-capable sample file to the pool (copies the path, no file IO here). Returns the pool
  * index 0..15: the first free entry, or the entry that already holds this path. DK_E_POOL when all
- * 16 are in use; DK_E_SEL_PATH for an empty or too long path. See <dk/sample/pool.h>.
+ * 16 are in use; DK_E_SEL_PATH for an empty or too long path. See \<dk/sample/pool.h\>.
  *
  * @param p
  * @param path

@@ -1709,6 +1709,11 @@ fn status_name(sdk: &Sdk, protocol: bool, n: &str) -> String {
 }
 
 /// `sdk/include/dk/core/status.h`: the status codes of `[load.status]` and `[protocol.status]` as `DK_E_*`.
+///
+/// The status codes (here) and the log kinds (`log_kinds_h`) are C enums: nothing preprocesses them (no `#if`, no assembler, no bindgen reads these two headers), and
+/// a debugger and `-Wswitch` see the names. Every other generated group stays a `#define`: the keys are `DK_KEY_*` macros in `module_ids.h` (`modgen.rs`) and in `keys.h`
+/// (`devgen.rs`), and an enumerator of the same name would be replaced by the macro of the module that includes both; the offsets, limits and `.inc` numbers are
+/// read by the assembler or are unsigned (`0x..u`), which an enum (`int`) would change.
 fn status_h(sdk: &Sdk) -> String {
     let mut s = format!("/* {HEADER} */\n#ifndef DK_CORE_STATUS_H\n#define DK_CORE_STATUS_H\n");
     for (title, protocol, table) in [
@@ -2136,15 +2141,20 @@ fn imports_checked(sdk: &Sdk, with_test: bool) -> Result<Vec<(&Import, Option<Si
         if !matches!(im.kind.as_deref(), None | Some("helper")) {
             return Err(err!("{SOURCE}: {what}: kind is helper"));
         }
-        for text in im
-            .params
-            .values()
-            .chain(im.returns.iter())
-            .chain(im.example.iter())
-        {
+        // every text that goes into a comment of the header
+        let texts = [
+            Some(&im.doc),
+            im.since.as_ref(),
+            im.context.as_ref(),
+            im.requires.as_ref(),
+            im.absent.as_ref(),
+            im.returns.as_ref(),
+            im.example.as_ref(),
+        ];
+        for text in texts.into_iter().flatten().chain(im.params.values()) {
             if text.contains("*/") {
                 return Err(err!(
-                    "{SOURCE}: {what}: params, returns and example hold no comment end"
+                    "{SOURCE}: {what}: a text that goes into the header's comment holds no comment end"
                 ));
             }
         }

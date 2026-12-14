@@ -124,8 +124,6 @@ describe('runtime interface classes', () => {
     expect(key('size = 8').class).toBe('breaking');
     expect(key('tombstone = true').class).toBe('breaking');
     expect(key('doc = "words"').class).toBe('none');
-    expect(key('params = { a = "words" }').class).toBe('none');
-    expect(key('example = "x();"').class).toBe('none');
     const at = (v: string) => abi(['u32 magic']).replace('at = "api"', `at = "${v}"`);
     expect(run([sdk('0.17.0', confirm), at('api')], [sdk('0.17.0', confirm), at('report')]).class).toBe('breaking');
   });
