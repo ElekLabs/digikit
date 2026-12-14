@@ -88,7 +88,7 @@ impl FolderState {
         let due = match self.mirror_mut() {
             Some(m) => {
                 m.note_writes(writes, now);
-                m.due(now, engine.wants_chunk(carding))
+                m.due(now, engine.wants_chunk(carding), wall_ms())
             }
             None => false,
         };
@@ -131,7 +131,7 @@ impl FolderState {
         })();
         let result = outcome.as_ref().map(|_| ()).map_err(Clone::clone);
         if let Some(m) = self.mirror_mut() {
-            m.done(outcome, now);
+            m.done(outcome, now, wall_ms());
         }
         result
     }
@@ -174,4 +174,11 @@ impl Controller {
     pub(super) fn loaded_device(&self) -> Option<&'static str> {
         self.engine.loaded_device()
     }
+}
+
+/// The host clock in milliseconds, for the retry of a failed host write.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
