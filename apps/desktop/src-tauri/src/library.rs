@@ -106,7 +106,7 @@ fn keep(path: &Path, bytes: &[u8]) -> Result<(), String> {
         return Err(format!("{}: not a file path", path.display()));
     };
     std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-    crate::workspace::blob::atomic(parent, name, bytes)
+    crate::workspace::atomic::write(parent, name, bytes)
 }
 
 /// Keep the address map of a module the app compiled, as `<device folder>/<author/name>.addrmap.json` (the map names the build it is of: its key holds the

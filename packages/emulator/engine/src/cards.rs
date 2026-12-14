@@ -417,6 +417,28 @@ mod tests {
         assert_ne!(first.identity, build("c.img").identity);
     }
 
+    #[test]
+    fn no_additions_build_the_card_of_the_folder_alone() {
+        let dir = scratch("no-additions");
+        fs::create_dir_all(dir.join("digikit/modules")).unwrap();
+        fs::write(dir.join("digikit/modules/m.dkm"), b"module one").unwrap();
+        let device = "dn2";
+        let plain = build_card(device, b"", &dir, &dir.join("a.img"), |_, _| {}).unwrap();
+        let with = build_card_with(
+            device,
+            b"",
+            &dir,
+            &CardAdditions::default(),
+            &dir.join("b.img"),
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(plain.identity, with.identity);
+        assert_eq!(plain.samples, with.samples);
+        assert_eq!(plain.image_bytes_written, with.image_bytes_written);
+        assert!(fs::read(dir.join("a.img")).unwrap() == fs::read(dir.join("b.img")).unwrap());
+    }
+
     /// With the DT2 1.17 .syx (`DT2_SYX`, or the one in `firmware/`): a plus_drive-style folder (three WAVs, a
     /// nested folder, a saved project slot, a boot copy and a module file) builds a card whose track N sample is
     /// file N, and a second call reuses the cache.

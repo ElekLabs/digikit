@@ -151,11 +151,15 @@ fn a_card_built_with_additions_holds_them_and_leaves_the_folder_as_it_was() {
     // nothing was staged, linked or written into the folder: the same files, sizes and times
     assert_eq!(snapshot(folder.path()), before);
     assert_eq!(
-        folder_selection(folder.path()).unwrap(),
+        plusdrive_format::folder_selection(folder.path(), &card_layout(&device).unwrap()).unwrap(),
         ["modules/machine/old.dkm"],
         "the page reads the folder's selection to merge the plan's modules into it"
     );
-    assert!(folder_selection(library.path()).unwrap().is_empty());
+    assert!(
+        plusdrive_format::folder_selection(library.path(), &card_layout(&device).unwrap())
+            .unwrap()
+            .is_empty()
+    );
     let view = ImageFile(
         Mutex::new(fs::File::open(&image).unwrap()),
         fs::metadata(&image).unwrap().len(),

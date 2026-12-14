@@ -3,7 +3,6 @@
 //! IPC. The host reads the files from its own store and gives the card build their bytes as additions to the folder it builds from.
 use digi_control::cards::CardAdditions;
 use plusdrive_format::StoreFile;
-use plusdrive_format::{SELECTION_FILE, parse_selection_txt};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -86,15 +85,8 @@ pub(crate) fn drive_selection(
     let Some(folder) = working.device_folder(device)? else {
         return Ok(Vec::new());
     };
-    folder_selection(&folder)
-}
-
-fn folder_selection(folder: &Path) -> Result<Vec<String>, String> {
-    match std::fs::read_to_string(folder.join("digikit").join(SELECTION_FILE)) {
-        Ok(text) => parse_selection_txt(&text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(e.to_string()),
-    }
+    let layout = plusdrive_format::card_layout(device)?;
+    plusdrive_format::folder_selection(&folder, &layout)
 }
 
 #[cfg(test)]
