@@ -92,6 +92,8 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          library: all in this process). MODULE is a directory or a module id; none: every module.
                                          An object whose provenance sidecar (x.dko.prov.json) names the hash of its sources is not compiled
                                          (--force compiles it). --check writes nothing and fails on a stale object.
+                                         --check-hash compares each committed core object's sidecar with the hash of its sources and builds nothing
+                                         (no compiler; ColdFire C and asm objects are left to --check): for CI.
                                          --define NAME[=V] selects an #ifdef of the DSP sources (needs --out; the stored objects
                                          stay). --status prints {module: \"unchanged\"|\"needs build\"} as JSON and builds nothing.
                                          --paths prints {module: {object path: stored file}} for the sources now and builds nothing.
