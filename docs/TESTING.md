@@ -1456,7 +1456,7 @@ The full gate (`mise run test:all`; not `test:changed`, not a delta regate, not 
 { "test": "file name", "device": "dn2", "commit": "<head>", "files": { "services/fx/src/lib.rs": { "sha256": "<content hash>", "lines": [12, 13] } } }
 ```
 
-Each covered file carries the sha256 of its content, so a later change tells the tests whose files are unchanged from those to rerun. The map covers only guest code that ran after the snapshot restore: boot and init code (loader, store, settings, card init) is in no map, so a changed file that no map names must select wide. No selection uses the map yet. A run that sets `DIGI_COVERAGE` has other device cache keys than one without it, so a first gate after a delta reruns what the delta replayed.
+Each covered file carries the sha256 of its content, so a later change tells the tests whose files are unchanged from those to rerun. Run it under `mise x --` when alone (the runtime line tables need the toolchain; the gate has it). The map covers only guest code that ran after the snapshot restore (a test whose load boots cold, `start_used: cold` in its raw file, records its boot too): boot and init code (loader, store, settings, card init) is in no map, so a changed file that no map names must select wide. No selection uses the map yet. A run that sets `DIGI_COVERAGE` has other device cache keys than one without it, so a first gate after a delta reruns what the delta replayed.
 
 ## Semantic traces
 
