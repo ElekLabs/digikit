@@ -17,6 +17,7 @@ import {
   workspace,
   stepsOf,
 } from './fixtures/session-facts';
+import { LIBRARY_JOB } from '../src/session/resources';
 
 const refusal = (why: string, reason?: string, holder?: string) => ({
   kind: 'refused',
@@ -192,7 +193,7 @@ describe('the app starts', () => {
     const opening = refusal('wait', 'Wait for the workspace to open.');
     expect(plan(s.starting(), reload, {})).toEqual(opening);
     expect(plan(s.starting(), { kind: 'rebuildModules' }, {})).toEqual(opening);
-    const held = facts({ ...s.starting(), holds: [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }] });
+    const held = facts({ ...s.starting(), holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }] });
     expect(plan(held, reload, {})).toEqual(opening);
   });
 
@@ -377,7 +378,7 @@ describe('Close', () => {
   test('a job that holds the emulator refuses a Close with the reason before any question or effect', () => {
     const held = facts({
       ...s.savedEdited(),
-      holds: [{ label: 'Uploading', cancellable: false, blocks: 'workspace' }],
+      holds: [{ label: 'Uploading', cancellable: false, claims: LIBRARY_JOB }],
     });
     expect(plan(held, { kind: 'close' }, {})).toEqual(refusal('wait', 'Wait for Uploading to finish', 'Uploading'));
   });

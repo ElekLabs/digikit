@@ -110,8 +110,9 @@ The brand SVG lives in `packages/workbench-core/ui/brand`: `digikit.svg` in fixe
 `out/native/run/cores.json`) and then `tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features`
 directly (without the default `custom-protocol` feature, so the window loads the Vite server instead of a UI built into the
 binary). The app sets its own emulator environment (core libraries from `cores.json`, fast tiers from
-`config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is used when
-`<git common dir>/pgo-profiles/both/<triple>/current.profdata` exists (the shared store of every worktree) (training points it; a stale profile is still used, with a warning). Plain
+`config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is on for
+macOS arm64: `mise run wb` takes the `both` profile from `wb pgo resolve --device both --launch` (the shared store of every worktree; a stale profile is used with
+a warning; no profile, no DT2 core or a key that cannot be computed print one warning naming the fix and build plain; `DIGI_EMU_PGO=0` builds plain; [packages/emulator/README.md](../packages/emulator/README.md#profile-key-store-and-resolution-wb-pgo)). Plain
 `pnpm --filter @digi/desktop dev` works the same once `cores.json` exists. Vite serves the UI with hot reload, including the
 workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
 
@@ -128,8 +129,8 @@ minutes, `assets_building` in `apps/desktop/src-tauri/src/toolchain.rs`) and the
 module build then fails with "run `mise run wb:compiler`".
 
 `mise run wb:app` is the old launch through `tools/emulator/native_emu.py` and `workbench:inputs`. `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
-files in `apps/web/public`, the port files in `dist/ports`, the production services in `dist/modules/<device>` and the
-module toolchain. The system package for card construction and testing (`dist/syspkg/runtime/system.dksp`) is
+files in `apps/web/public`, the port files in `dist/ports`, every production service in `dist/modules/<device>` (all projects tagged `release-service`, that is every non-fixture manifest with `role = "service"`; a new service needs no list edit) and the
+module toolchain. The site packs the same set from the manifests (`apps/web/scripts/gen-modules.mjs`); `apps/web/tests/library-services.wasm.test.ts` checks that every shipped module resolves its services. The system package for card construction and testing (`dist/syspkg/runtime/system.dksp`) is
 `pnpm nx:pilot run core/runtime:package`; the desktop builds its own from the committed runtime objects. Nx restores unchanged
 artifacts from cache. Desktop Workbench and the native Patchkit CLI link their install package from the checkout's
 runtime package and DIGIKIT menu objects. Both drive the actions from `patchkit::syspkg::install_plan` over their own
@@ -266,7 +267,7 @@ Wasm files come from a `WasmSource` (`packages/workbench-core/src/wasm-source.ts
 
 `EmulatorRuntime` (`packages/workbench-core/src/runtime/runtime.ts`) has two implementations that share no code:
 
-- `createNativeRuntime(host, onUpdate)` (`apps/desktop/ui/src/native-runtime.ts`): the controller's session and pump through `Host.emu` and `Host.rpc`; it resolves with `undefined` when `host.emu.inApp()` is false (a plain browser). The Workbench shell composes the desktop emulator through `emulator/emulator.ts`. Its session (`emulator/session.ts`) owns native startup, polling and disposal. The firmware owner (`emulator/firmware.ts`) handles boot, reload and file watching. Test those boundaries with `createFakeHost` in the desktop host suite.
+- `createNativeRuntime(host, onUpdate)` (`apps/desktop/ui/src/native/native-runtime.ts`): the controller's session and pump through `Host.emu` and `Host.rpc`; it resolves with `undefined` when `host.emu.inApp()` is false (a plain browser). The Workbench shell composes the desktop emulator through `emulator/emulator.ts`. Its session (`emulator/session.ts`) owns native startup, polling and disposal. The firmware owner (`emulator/firmware.ts`) handles boot, reload and file watching. Test those boundaries with `createFakeHost` in the desktop host suite.
 - `browserRuntime(onUpdate, { workers, wasm })`: the worker or the two-worker split session; `browserRuntimeDeps()` (`runtime/browser-deps.ts`) makes the browser's `deps`. Test it with fake workers (`apps/web/tests/browser-runtime.test.ts`).
 
 ### Logging (desktop)
@@ -676,7 +677,7 @@ Modules mode also takes `card=orphan|incomplete` (an unused service file; a modu
 1440x900 and at 700 px wide (`--list` lists scenes). Look at the pictures before and after a UI change.
 `?emudev=<id>` shows another device's toolbar on the Emulator page (default `dn2`).
 
-The title bar, the dock and the screen focus have scenes (`titlebar-*`, `dock-split`, `screen-focus`, `settings-layout`, `workspace-new-dialog`). A scene opens an instrument through the dock's picker (`openInstrument`) and a device through the Target menu (`pickTarget`). The preview's workspace has no emulator section, so its Target menu has no Emulator row: `pickTarget(p, 'Emulator')` switches through `window.__sim.selectTarget`. The preview's fake host (`ui/preview/workspace-mock.ts`) holds one saved hardware workspace that Open… finds and records every workspace call in `window.__hostCalls`; `window.__emit('workbench-quit-requested')` sends the window's close request.
+The title bar, the dock and the screen focus have scenes (`titlebar-*`, `dock-split`, `screen-focus`, `settings-layout`, `workspace-new-dialog`). A scene opens an instrument through the dock's picker (`openInstrument`) and a device through the Target menu (`pickTarget`). The preview's fresh workspace has no emulator section, as in the app, so its Target menu has no Emulator row until the workspace is set up: a scene that picks Emulator in the menu opens with `setup` in its address (the workspace as Set Up Emulator leaves it). The preview's fake host (`ui/preview/workspace-mock.ts`) holds one saved hardware workspace that Open… finds and records every workspace call in `window.__hostCalls`; `window.__emit('workbench-quit-requested')` sends the window's close request.
 
 `mise run test:integration` includes `@digi/desktop:test-host-integration`: `ui/tests/preview/workbench-layout.test.ts` drives the preview in headless Chromium (it starts its own Vite server and Chromium on free ports; it needs `dist/workbench-preview`, built by the target's `preview-assets` dependency, and Chromium at `CHROME` or `/Applications`). It covers the menus' keyboard and focus return, one shortcut press doing one thing, screen focus, the dock's panes and their survival of a reload, and the close question. To run it alone: `pnpm nx:pilot run @digi/desktop:test-host-integration`. `DIGI_PREVIEW_URL=http://127.0.0.1:PORT/ mise run preview-assets` takes the images from a preview that already runs on another port.
 

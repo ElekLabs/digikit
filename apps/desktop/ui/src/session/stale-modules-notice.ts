@@ -2,7 +2,7 @@
 // the action that updates them; it goes when the list is empty. The owner of this notice and nothing else.
 import { createEffect } from 'solid-js';
 import type { StaleModules } from '@digi/workbench-core/modules/stale-modules.ts';
-import type { NoticeAction, Notices } from '../notices';
+import type { NoticeAction, Notices } from '../notices/notices';
 
 export const STALE_MODULES_NOTICE = 'stale-modules';
 

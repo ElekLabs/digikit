@@ -1,6 +1,6 @@
 import { onCleanup } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
-import type { createEmulatorActions } from '../emulator-actions';
+import type { createEmulatorActions } from './emulator-actions';
 import { createEmulatorFirmware } from './firmware';
 import { createEmulatorSession } from './session';
 

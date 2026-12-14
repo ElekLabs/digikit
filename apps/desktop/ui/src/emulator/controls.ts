@@ -5,7 +5,7 @@
 import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 import type { WorkspaceSession } from '../session/session';
-import { dspPending, startupDsp } from '../dsp-core';
+import { dspPending, startupDsp } from '../dsp/dsp-core';
 import type { EmulatorFirmware } from './firmware';
 
 /** What the controls need of the workspace: the session's emulator facts and the commands the ticks and the start submit. */

@@ -4,6 +4,9 @@
 use patchkit::apply::{self, Options};
 use patchkit::firmware::Firmware;
 use patchkit::module::{Library, Module};
+
+mod common;
+use common::library::{committed_repo, library, module};
 use patchkit::port::{Hook, Registry};
 use serde_json::json;
 use std::path::PathBuf;
@@ -18,40 +21,27 @@ fn image(name: &str) -> Option<Vec<u8>> {
 
 const DT2: &str = "Digitakt_II_OS1.17.syx";
 
-/// The content modules are built on demand (`Library::scan_repo`): a test that needs one skips without the toolchain.
-macro_rules! need_toolchain {
-    () => {
-        if !patchkit::build::toolchain::Env::new(&root()).m68k_or_skip() {
-            return;
-        }
-    };
-}
-
 fn registry() -> Registry {
     Registry::from_dir(&root().join("ports")).unwrap()
-}
-
-/// The real library (core/expansion, core/fx, ...) plus synthetic modules.
-fn library(extra: Vec<Module>) -> Library {
-    // without the toolchain the content modules are left out; the tests that need one start with `need_toolchain!()`
-    let mut lib = Library::scan_repo_or_skip(&root())
-        .unwrap_or_else(|| Library::scan_repo_for(&root(), true, Some(&[])).unwrap());
-    lib.modules.extend(extra);
-    lib
-}
-
-/// A module whose manifest is `body` after a standard [module] header; `dko` is its only object, if any.
-fn module(id: &str, header_extra: &str, body: &str, dko: Option<serde_json::Value>) -> Module {
-    let text = format!(
-        "[module]\nid = \"{id}\"\nversion = \"1.0.0\"\nname = \"{id}\"\ncategory = \"test\"\ntype = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"synthetic\"\n{header_extra}\n{body}\n"
-    );
-    let read = move |_p: &str| -> patchkit::Result<String> { Ok(dko.clone().unwrap().to_string()) };
-    Module::from_parts(&text, &read).unwrap()
 }
 
 fn write_op(offset: i64, hex: &str) -> String {
     format!(
         "[[op]]\nop = \"write\"\nanchor = \"dsp.master.fn.q31_converter\"\noffset = {offset}\nhex = \"{hex}\"\n"
+    )
+}
+
+/// A module that places a small object and rewrites the first instruction of the DSP FX entry: the smallest module that changes the
+/// image and names an anchor of the port.
+fn fx_module() -> Module {
+    module(
+        "t/fx",
+        "",
+        &format!(
+            "[[object]]\npath = \"x.json\"\nplace = \"cf.expansion\"\n\n[[op]]\nop = \"write\"\nanchor = \"dsp.fx.fn.entry\"\noffset = 0\nhex = \"{}\"\n",
+            "00".repeat(2)
+        ),
+        Some(common::library::cf_obj()),
     )
 }
 
@@ -168,7 +158,6 @@ fn a_region_over_capacity_is_refused() {
 #[test]
 fn an_anchor_hash_mismatch_is_refused() {
     need_image!();
-    need_toolchain!();
     let mut reg = registry();
     for p in reg
         .ports
@@ -179,11 +168,8 @@ fn an_anchor_hash_mismatch_is_refused() {
             a.sha256 = "ab".repeat(32);
         }
     }
-    let lib = library(vec![]);
-    expect_err(
-        run_with(&reg, &lib, &["core/dsp-link", "core/fx"]),
-        "bytes hash",
-    );
+    let lib = library(vec![fx_module()]);
+    expect_err(run_with(&reg, &lib, &["t/fx"]), "bytes hash");
 }
 
 #[test]
@@ -197,108 +183,23 @@ fn a_module_for_another_firmware_is_refused() {
 #[test]
 fn the_container_cap_is_enforced() {
     need_image!();
-    need_toolchain!();
     let mut reg = registry();
     for p in reg
         .ports
         .iter_mut()
         .filter(|p| p.port.version == "1.17" && p.port.device == "dt2")
     {
-        p.limits.container_max = 1_000_000;
+        p.limits.container_max = 1;
     }
-    let lib = library(vec![]);
-    expect_err(
-        run_with(&reg, &lib, &["core/dsp-link", "core/fx"]),
-        "over the",
-    );
-}
-
-/// The emulator set of every device file, on every stock image in `firmware/` that a port knows: without the flash cap it always
-/// applies; with the cap, an image over the device's `container_max` is refused and names the limit.
-#[test]
-fn the_emulator_set_applies_without_the_flash_cap() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
+    let lib = library(vec![fx_module()]);
+    expect_err(run_with(&reg, &lib, &["t/fx"]), "over the");
+    // without the flash cap (the emulator's images) the same selection applies
+    let raw = image(DT2).expect("image");
+    let open = Options {
+        flash_cap: false,
+        ..Options::default()
     };
-    let reg = registry();
-    let mut checked = 0;
-    for dev in patchkit::devdata::all() {
-        let Some(set) = dev.patch_sets.get("emulator") else {
-            continue;
-        };
-        // The device's current OS: the acceptance firmware, else the highest port version.
-        let key = |v: &str| -> Vec<u64> { v.split('.').filter_map(|n| n.parse().ok()).collect() };
-        let Some(current) = dev
-            .identity
-            .acceptance
-            .as_ref()
-            .map(|a| a.firmware.clone())
-            .or_else(|| {
-                reg.ports
-                    .iter()
-                    .filter(|p| p.port.device == dev.short)
-                    .map(|p| p.port.version.clone())
-                    .max_by_key(|v| key(v))
-            })
-        else {
-            continue;
-        };
-        let Ok(files) = std::fs::read_dir(root().join("firmware")) else {
-            continue;
-        };
-        let mut names: Vec<_> = files.flatten().map(|e| e.path()).collect();
-        names.sort();
-        for path in names
-            .iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "syx"))
-        {
-            let Ok(raw) = std::fs::read(path) else {
-                continue;
-            };
-            let Ok(fw) = Firmware::parse(&raw) else {
-                continue;
-            };
-            if fw.device.short() != dev.short {
-                continue;
-            }
-            let Some(port) = reg.find(&fw.syx_sha256) else {
-                continue;
-            };
-            if port.port.version != current {
-                continue;
-            }
-            let (ids, _) = lib.with_requires(set).unwrap();
-            let name = path.display();
-            let open = Options {
-                flash_cap: false,
-                ..Options::default()
-            };
-            let out = apply::apply_with(&raw, &reg, &lib, &ids, open).unwrap_or_else(|e| {
-                panic!("{name}: the emulator set must apply without the cap: {e}")
-            });
-            let bytes = patchkit::verify::verify(&out.syx, Some(&reg), Some(&raw))
-                .unwrap_or_else(|e| panic!("{name}: verify refuses the emulator image: {e}"))
-                .container_bytes;
-            let capped = apply::apply_with(&raw, &reg, &lib, &ids, Options::default());
-            if bytes > dev.container_max {
-                expect_err(
-                    capped,
-                    &format!("over the {}-byte limit", dev.container_max),
-                );
-            } else {
-                assert!(
-                    capped.is_ok(),
-                    "{name}: under the cap, so the cap must not refuse"
-                );
-            }
-            checked += 1;
-        }
-    }
-    if checked == 0 {
-        eprintln!(
-            "SKIPPED the_emulator_set_applies_without_the_flash_cap: no stock image of a device with an emulator set in firmware/"
-        );
-    }
+    apply::apply_with(&raw, &reg, &lib, &["t/fx".to_string()], open).unwrap();
 }
 
 #[test]
@@ -314,15 +215,9 @@ fn sections_2_4_and_8_can_never_change() {
 #[test]
 fn a_patched_image_has_no_port() {
     need_image!();
-    need_toolchain!();
-    let out = run(&library(vec![]), &["core/dsp-link", "core/fx"]).unwrap();
-    let lib = library(vec![]);
-    let again = apply::apply(
-        &out.syx,
-        &registry(),
-        &lib,
-        &["core/dsp-link".to_string(), "core/fx".to_string()],
-    );
+    let out = run(&library(vec![fx_module()]), &["t/fx"]).unwrap();
+    let lib = library(vec![fx_module()]);
+    let again = apply::apply(&out.syx, &registry(), &lib, &["t/fx".to_string()]);
     expect_err(again, "no port for firmware");
 }
 
@@ -470,4 +365,94 @@ fn a_hook_op_that_the_port_lacks_is_skipped_when_it_is_optional() {
     ));
     let e = r.err().expect("refused").0;
     assert!(e.contains("hook cf.no.such.hook"), "{e}");
+}
+
+/// The emulator set of the device `short`, from the committed core objects, on its stock image in `firmware/` that a port knows:
+/// without the flash cap it applies; with the cap, an image over the device's `container_max` is refused and names the limit.
+/// Skipped when no such image is present.
+fn emulator_set_applies_without_the_flash_cap(short: &str) {
+    let lib = committed_repo();
+    let reg = registry();
+    let dev = patchkit::devdata::all()
+        .iter()
+        .find(|d| d.short == short)
+        .unwrap();
+    let set = dev.patch_sets.get("emulator").expect("an emulator set");
+    // The device's current OS: the acceptance firmware, else the highest port version.
+    let key = |v: &str| -> Vec<u64> { v.split('.').filter_map(|n| n.parse().ok()).collect() };
+    let current = dev
+        .identity
+        .acceptance
+        .as_ref()
+        .map(|a| a.firmware.clone())
+        .or_else(|| {
+            reg.ports
+                .iter()
+                .filter(|p| p.port.device == dev.short)
+                .map(|p| p.port.version.clone())
+                .max_by_key(|v| key(v))
+        })
+        .expect("a port of the device");
+    let mut names: Vec<_> = std::fs::read_dir(root().join("firmware"))
+        .map(|d| d.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    names.sort();
+    let mut checked = 0;
+    for path in names
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "syx"))
+    {
+        let Ok(raw) = std::fs::read(path) else {
+            continue;
+        };
+        let Ok(fw) = Firmware::parse(&raw) else {
+            continue;
+        };
+        if fw.device.short() != dev.short {
+            continue;
+        }
+        let Some(port) = reg.find(&fw.syx_sha256) else {
+            continue;
+        };
+        if port.port.version != current {
+            continue;
+        }
+        let (ids, _) = lib.with_requires(set).unwrap();
+        let name = path.display();
+        let open = Options {
+            flash_cap: false,
+            ..Options::default()
+        };
+        let out = apply::apply_with(&raw, &reg, &lib, &ids, open)
+            .unwrap_or_else(|e| panic!("{name}: the emulator set must apply without the cap: {e}"));
+        let bytes = patchkit::verify::verify(&out.syx, Some(&reg), Some(&raw))
+            .unwrap_or_else(|e| panic!("{name}: verify refuses the emulator image: {e}"))
+            .container_bytes;
+        let capped = apply::apply_with(&raw, &reg, &lib, &ids, Options::default());
+        if bytes > dev.container_max {
+            expect_err(
+                capped,
+                &format!("over the {}-byte limit", dev.container_max),
+            );
+        } else {
+            assert!(
+                capped.is_ok(),
+                "{name}: under the cap, so the cap must not refuse"
+            );
+        }
+        checked += 1;
+    }
+    if checked == 0 {
+        eprintln!("SKIPPED the emulator set of {short}: no stock image in firmware/");
+    }
+}
+
+#[test]
+fn the_dt2_emulator_set_applies_without_the_flash_cap() {
+    emulator_set_applies_without_the_flash_cap("dt2");
+}
+
+#[test]
+fn the_dn2_emulator_set_applies_without_the_flash_cap() {
+    emulator_set_applies_without_the_flash_cap("dn2");
 }

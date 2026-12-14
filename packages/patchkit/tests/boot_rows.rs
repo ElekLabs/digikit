@@ -5,9 +5,10 @@
 use patchkit::apply;
 use patchkit::firmware::Firmware;
 use patchkit::live::View;
-use patchkit::module::Library;
 use patchkit::port::Registry;
 use std::path::PathBuf;
+
+mod common;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -72,9 +73,7 @@ fn fill_records(main: &[u8], stock_len: usize) -> usize {
 
 #[test]
 fn memory_after_boot_holds_every_row_the_plan_records_and_the_free_rows_are_the_vacant_row() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let reg = Registry::from_dir(&root().join("ports")).unwrap();
     for (file, raw) in acceptance_images(&reg) {
         let fw = Firmware::parse(&raw).unwrap();

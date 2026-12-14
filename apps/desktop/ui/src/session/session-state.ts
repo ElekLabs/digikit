@@ -3,8 +3,9 @@
 import type { WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { CommandKind } from './command';
+import type { Claims } from './resources';
 import type { EmulatorFacts, TargetFacts } from './target/target';
-import type { WorkspaceDocumentOwner } from '../workspace-document';
+import type { WorkspaceDocumentOwner } from '../workspace/workspace-document';
 
 /** The run in progress: its command, and what the queue needs to know to admit another. */
 export interface RunFacts {
@@ -21,22 +22,24 @@ export interface RunFacts {
   leaves: boolean;
   /** The plan opens jobs (`Plan.job`): a pure edit opens none and has no effect that takes time. */
   opensJobs?: boolean;
+  /** What the run holds until it ends: its command's claims, and only the emulator's while its boot step runs. */
+  claims: Claims;
 }
 
 export type SessionState =
   /** The app has not opened its first workspace. `run`: Startup, Open or New runs (one at a time, as when open). */
-  | { kind: 'starting'; run?: RunFacts; next?: CommandKind; sides?: string[] }
+  | { kind: 'starting'; run?: RunFacts; next?: CommandKind; sides?: RunFacts[] }
   /**
-   * A workspace is open. `run`: one command runs; `next`: a command waits behind it (one slot); `sides`: the labels of the runs admitted beside
-   * the run (a Save beside a boot, an edit), each tracked by the queue.
+   * A workspace is open. `run`: one command runs; `next`: a command waits behind it (one slot); `sides`: the runs admitted beside the run
+   * (a Save beside a boot, a target pick, an edit), each tracked by the queue with what it holds.
    */
-  | { kind: 'open'; run?: RunFacts; next?: CommandKind; sides?: string[] }
+  | { kind: 'open'; run?: RunFacts; next?: CommandKind; sides?: RunFacts[] }
   /** The app is going away: nothing is written. */
   | { kind: 'quitting' };
 
 /**
- * What another owner holds that a command must not run beside: a target switch, a target or emulator job, a recording, a library job. A hold
- * declares what it blocks, so each rule asks for the holds it cares about.
+ * What another owner holds that a command must not run beside: a target switch, a job of the emulator, the library or a target, a recording. A hold
+ * declares the resources it takes, so each command waits for the holds that take what it needs.
  */
 export interface Hold {
   label: string;
@@ -44,18 +47,8 @@ export interface Hold {
   job?: number;
   /** The holder can be asked to stop (a boot can; a recording cannot). */
   cancellable: boolean;
-  /**
-   * The scope of the hold. `emulator`: the emulator is busy (a boot, a reload, a rebuild): the commands that act on the emulator wait,
-   * and a command that stops it (a leave) stops the job first. `workspace`: the document is busy (a library job, a recording): the commands
-   * that change the workspace wait. `all`: a target switch settles both.
-   */
-  blocks: 'emulator' | 'workspace' | 'all';
+  claims: Claims;
 }
-
-/** The hold keeps a command that acts on the emulator waiting. */
-export const holdsEmulator = (hold: Hold) => hold.blocks !== 'workspace';
-/** The hold keeps a command that changes the workspace waiting. */
-export const holdsWorkspace = (hold: Hold) => hold.blocks !== 'emulator';
 
 /** The open workspace's document and what is known about it against its folder. */
 export interface DocumentFacts {
@@ -113,7 +106,7 @@ export interface SessionFacts {
 export interface FactsDeps {
   document: Pick<WorkspaceDocumentOwner, 'current' | 'changed' | 'newer' | 'openedEdited'>;
   /** The queue: the run in progress and the command that waits behind it. */
-  queue: { run(): RunFacts | undefined; next(): CommandKind | undefined; sides(): string[] };
+  queue: { run(): RunFacts | undefined; next(): CommandKind | undefined; sides(): RunFacts[] };
   /** What the targets tell of themselves. */
   targets(): SessionFacts['targets'];
   /** The session is in its `quitting` state. */

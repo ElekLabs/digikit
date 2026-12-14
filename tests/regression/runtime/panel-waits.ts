@@ -11,15 +11,19 @@ export const viewChange = (what: string): Until => ({ view: 'changed', what });
 /** The reason of a fixed wait for the firmware to act on its own (a timer, a retry, a save): nothing observable yet. */
 export const SETTLE = 'emulated time for the firmware to act (no observable state)';
 
-/** The frame hash once the screen holds still: two reads 100 ms of emulated time apart are equal (a redraw may follow the first tap after a boot). */
+/** The frame hash once the screen holds still: two reads at least 100 ms of emulated time apart are equal (a redraw may follow the first tap after a boot).
+ * The poll interval is wall time on a free-running emulator, so the emulated gap is read from the clock: a loaded host that ran the emulator less than 100 ms between two reads cannot make the screen look still. */
 export async function stableFrameHash(rt: Rt): Promise<string> {
-  let last: string | undefined;
+  const STILL_MS = 100;
+  let last: { hash: string; at: number } | undefined;
   const { hash } = await pollUntil(
     rt.clock,
     async () => {
       const hash = await rt.session.frameHash();
-      const stable = hash === last;
-      last = hash;
+      const at = await rt.clock.now();
+      const stable = last !== undefined && hash === last.hash && at - last.at >= STILL_MS;
+      // a changed hash restarts the still period; an equal one keeps the first read of it
+      if (last === undefined || hash !== last.hash) last = { hash, at };
       return { hash, stable };
     },
     (r) => r.stable,

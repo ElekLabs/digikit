@@ -15,7 +15,8 @@ import {
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import { runTransfer } from '@digi/workbench-core/transfer/run-transfer.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
-import type { TransferBulk, TransferRun, TransferTargets } from '@digi/workbench-core/transfer/env.ts';
+import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
+import type { TransferBulk, TransferTargets } from '@digi/workbench-core/transfer/env.ts';
 import { createSamplesApp } from '../src/transfer/samples/app.ts';
 import { SAMPLE_FOLDER_KEY } from '../src/transfer/samples/source.ts';
 
@@ -47,7 +48,7 @@ function windowWith(
   {
     folder = '/samples',
     sessions = createFakeSessions(),
-    logRun = (_run: TransferRun) => {},
+    logJob = (_line: JobLogLine) => {},
     onJobEnd,
     bulk,
     emulatorGeneration,
@@ -55,7 +56,7 @@ function windowWith(
   }: {
     folder?: string;
     sessions?: ReturnType<typeof createFakeSessions>;
-    logRun?: (run: TransferRun) => void;
+    logJob?: (line: JobLogLine) => void;
     onJobEnd?: () => void;
     bulk?: TransferBulk;
     emulatorGeneration?: () => number;
@@ -82,7 +83,7 @@ function windowWith(
     env: {
       extras: { samples: { ...samples.transfer, Mode: () => undefined }, onJobEnd },
       targets: { emulator: true, ports: async () => [], open: openTarget },
-      logRun,
+      logJob,
       bulk,
     },
   });
@@ -567,7 +568,7 @@ test('only a pending read that lost its target binding reports an interruption',
       return silentTransport();
     },
   });
-  const { read, readInterrupted } = samples.transfer;
+  const { read, readInterrupted, listed } = samples.transfer;
   await app.target.selectTarget({ kind: 'midi', port: 'A' });
   const inFlight = read();
   await started.promise;
@@ -578,6 +579,8 @@ test('only a pending read that lost its target binding reports an interruption',
   listing.resolve([]);
   await inFlight;
   assert.equal(readInterrupted(), false);
+  // the device was identified, but the listing that was cut off never arrived: the page reads again
+  assert.equal(listed(), false);
 });
 
 test.each([false, true])(
@@ -626,7 +629,7 @@ test('a chosen local sample uploads through the shared Transfer job and appears 
   const finish = deferred<void>();
   const files = new Map<string, Uint8Array>();
   const listings: string[][] = [];
-  const runs: TransferRun[] = [];
+  const runs: JobLogLine[] = [];
   const sessions = createFakeSessions(() => ({
     ...storeSession(async () => {
       listings.push([...files.keys()]);
@@ -650,7 +653,7 @@ test('a chosen local sample uploads through the shared Transfer job and appears 
     'fs.list': [{ name: 'hit.raw', kind: 'file', size: bytes.length }],
     'fs.read': bytes.buffer,
   });
-  const { samples, app } = windowWith(host, { sessions, logRun: (run) => runs.push(run) });
+  const { samples, app } = windowWith(host, { sessions, logJob: (line) => runs.push(line) });
   await app.target.selectTarget({ kind: 'midi', port: 'Samples fixture' });
   await runTransfer(app, 'Reading', async () => {});
   assert.deepEqual(samples.destination.entries(), []);
@@ -672,8 +675,8 @@ test('a chosen local sample uploads through the shared Transfer job and appears 
   assert.equal(app.state.busy(), '');
   assert.equal(samples.source.selected().size, 0);
   assert.deepEqual(listings.at(-1), ['samples/hit.raw']);
-  assert.equal(runs[0]?.target, 'MIDI: Samples fixture');
-  assert.match(runs[0]?.lines.join('\n') ?? '', /hit.raw.*verified/);
+  const result = runs.find((line) => line.text.startsWith('uploaded 1 file on MIDI: Samples fixture'));
+  assert.match(result?.detail ?? '', /hit.raw.*verified/);
 });
 
 test('target selection closes a late bulk claim before the next target can claim the interface', async () => {

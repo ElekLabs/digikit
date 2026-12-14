@@ -1,8 +1,8 @@
 import { createSignal, onCleanup } from 'solid-js';
 import type { EmuLaunch, Host } from '@digi/workbench-core/host/host.ts';
 import type { EmulatorRuntime, RuntimeUpdate } from '@digi/workbench-core/runtime/runtime.ts';
-import { createNativeRuntime } from '../native-runtime';
-import type { BuildInfo } from '../pgo-warning';
+import { createNativeRuntime } from '../native/native-runtime';
+import type { BuildInfo } from './pgo-warning';
 
 type SessionOptions = {
   host: Pick<Host, 'emu' | 'rpc'>;

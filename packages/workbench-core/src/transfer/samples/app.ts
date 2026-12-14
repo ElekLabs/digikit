@@ -281,6 +281,7 @@ export function createSamplesApp({
 
   const transfer: Omit<SamplesSlot, 'Mode'> = {
     read,
+    listed: () => destination.entries() !== undefined,
     readInterrupted: () => activeRead !== undefined && !activeRead.scope?.current(),
     readLocal: source.read,
     localChanged: source.changed,

@@ -50,13 +50,13 @@ export interface RunHooks {
   /** The queue's last word before the first step: a command that interrupts a boot stops it here, once its questions are answered. */
   gate?(plan: Plan): Promise<void>;
   progress(patch: Partial<RunFacts>): void;
-  /** The run is admitted beside another run (a Save beside a boot): it plans on the queue's facts, the other run being in them. */
-  beside?: boolean;
+  /** The run is admitted beside another run (a Save beside a boot): it plans on the queue's facts, the other runs being in them (not itself). */
+  beside?: { others(): RunFacts[] };
 }
 
 export interface ExecutorDeps {
-  /** The planner on fresh facts, as the run sees them (the queue's own state left out for a run of its own; `beside`: left in). */
-  plan(command: Command, answers: Answers, beside: boolean): Outcome;
+  /** The planner on fresh facts, as the run sees them (the queue's own state left out for a run of its own; `beside`: the other side runs left in). */
+  plan(command: Command, answers: Answers, beside: RunHooks['beside']): Outcome;
   /** Ask the question or make the read. Changes nothing. */
   ask(inquiry: Inquiry, signal: AbortSignal): Promise<Partial<Answers>>;
   perform(step: Step, context: StepContext): Promise<StepResult>;
@@ -73,7 +73,7 @@ interface Segment {
 }
 
 /** The steps in stretches of one scope. A step of no scope of its own (a note, an edit) joins the stretch before it, or the one after it. */
-function segments(steps: Step[]): Segment[] {
+function segments(steps: Step[], fallback: Scope | undefined): Segment[] {
   const list: Segment[] = [];
   let pending: Step[] = [];
   for (const step of steps) {
@@ -88,7 +88,7 @@ function segments(steps: Step[]): Segment[] {
       pending = [];
     }
   }
-  return list.length ? list : [{ scope: undefined, steps: pending }];
+  return list.length ? list : [{ scope: fallback, steps: pending }];
 }
 
 /** The emulator job's name: the boot step's text without its ellipsis, as the firmware's own job was called. */
@@ -100,7 +100,7 @@ export function createExecutor(deps: ExecutorDeps) {
   async function proceed(command: Command, hooks: RunHooks): Promise<Result> {
     const answers: Answers = {};
     for (;;) {
-      const outcome = deps.plan(command, answers, !!hooks.beside);
+      const outcome = deps.plan(command, answers, hooks.beside);
       if (outcome.kind === 'refused') return outcome;
       if (outcome.kind === 'plan') return run(outcome, hooks);
       const { job: named } = outcome;
@@ -112,7 +112,7 @@ export function createExecutor(deps: ExecutorDeps) {
           answers,
           named
             ? await deps.jobs.run(
-                'workspace',
+                named.scope ?? 'workspace',
                 named.label,
                 (job) => {
                   if (named.text) job.progress(undefined, named.text);
@@ -201,7 +201,7 @@ export function createExecutor(deps: ExecutorDeps) {
 
     async function work(): Promise<Result> {
       try {
-        for (const segment of segments(main)) {
+        for (const segment of segments(main, plan.scope)) {
           if ((await stretch(segment)) === 'cancelled') return { kind: 'cancelled' };
         }
         committed = true;

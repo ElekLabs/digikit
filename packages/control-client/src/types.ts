@@ -64,6 +64,10 @@ export interface FirmwareLoadParams {
   initial_buttons?: readonly InitialButton[];
   /** A snapshot pair kept outside the controller's store (a desktop workspace's own folder): plain files, offered to this load (docs/design/emulator-control.md). */
   resume_pair?: ResumePair;
+  /** The sha256 the `syx` file must have: a load of other bytes fails with FIRMWARE_REJECTED (a saved session's firmware changed on disk). */
+  source_sha256?: string;
+  /** The sha256 of the patched image a saved session ran: a load whose patched image differs is rejected (a workspace pins its image). */
+  image_sha256?: string;
 }
 
 /** The snapshot pair of `firmware.load {resume_pair}`: `snap` and `dsp` are paths of plain files, `main` and `core` the boot the pair was saved on. */
