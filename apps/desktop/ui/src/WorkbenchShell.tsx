@@ -630,7 +630,7 @@ export default function WorkbenchShell(
           switching: app.target.switching,
           jobs: app.jobs,
           recording: () => !!spanRecording()?.running(),
-          selected: () => (app.target.current().kind === 'midi' ? 'device' : 'emulator'),
+          selected: () => (app.target.target().kind === 'midi' ? 'device' : 'emulator'),
         }),
       clearCapture: savedPerformance.returnToLive,
     });
