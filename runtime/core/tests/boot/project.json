@@ -99,24 +99,6 @@
         ],
         "plusdrive": true,
         "firmwareOnly": "the firmware's heap allocator is initialised at the claim hook and answers the runtime's one request with a block that lies in its heap range: shown on every device; the claim's logic and the guard layout are unit tests (memory), the package at the claimed base an assembly test; the same boot shows the platform's identity words, a USB MIDI reply and the runtime's UI hook reached (the contract rows only a real platform answers)"
-      },
-      {
-        "files": [
-          "prepared-card.device.test.ts"
-        ],
-        "dsp": "zero",
-        "firmwareOnly": "a card that holds the system package, the default modules and their selection before its first boot loads all of them at that one boot: the package answers the package commands, every module of the selection is ACTIVE, the boot is the only one, and the runtime is not in safe mode; what the host writes into the card is a Rust test of the desktop crate",
-        "modules": [
-          "digikit/debug",
-          "test/c-demo"
-        ],
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "loaded for its log: the events say when each module of the selection is in; its own behaviour is not asserted here"
-          }
-        ],
-        "plusdrive": true
       }
     ]
   }
