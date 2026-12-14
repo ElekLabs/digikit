@@ -114,7 +114,7 @@ def link_current(device: str) -> None:
 
 def build_daemon(device: str) -> Path:
     """The profile-guided `digi-emud` of the patchkit proofs, built when stale (tools/devtools/pgo/daemon-build.mjs). SystemExit names the fix.
-    The build's progress goes to this process's stderr as it happens; only the printed path is captured."""
+    The build output streams to this process's stderr as it happens (the node side forwards each line of cargo); only the printed path is captured."""
     done = subprocess.run(
         ["node", str(CLI), "build", "--target", "daemon", "--device", device],
         cwd=ROOT,

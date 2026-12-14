@@ -26,16 +26,16 @@ export const failedGate = (report) => report?.scenarios?.find((s) => s.gates?.ok
 
 export class WorkloadRunner {
   #files;
-  #exec;
+  #stream;
   #env;
 
   /**
-   * @param {{ files: import('./node-file-system.mjs').NodeFileSystem, exec: (argv: string[], options?: { env?: object, label?: string }) => { status: number | null, stdout: string, stderr: string },
+   * @param {{ files: import('./node-file-system.mjs').NodeFileSystem, stream: (argv: string[], options?: { env?: object, label?: string, echo?: 'stderr' | 'both' }) => Promise<{ status: number | null, stdout: string, stderr: string }>,
    *   env: Record<string, string | undefined> }} options
    */
-  constructor({ files, exec, env }) {
+  constructor({ files, stream, env }) {
     this.#files = files;
-    this.#exec = exec;
+    this.#stream = stream;
     this.#env = env;
   }
 
@@ -43,9 +43,9 @@ export class WorkloadRunner {
    * One pass of the workload.
    * @param {any} plan the training plan
    * @param {{ binary: string, libraries: Record<string, string>, rawDir: string, number: number, outDir: string }} run `libraries`: device -> instrumented library
-   * @returns {{ seconds: number, line?: string }} wall seconds of the pass, and for the app its timing line
+   * @returns {Promise<{ seconds: number, line?: string }>} wall seconds of the pass, and for the app its timing line
    */
-  run(plan, { binary, libraries, rawDir, number, outDir }) {
+  async run(plan, { binary, libraries, rawDir, number, outDir }) {
     this.#files.makeDir(outDir);
     const extra = {
       LLVM_PROFILE_FILE: join(rawDir, `train-${number}-%m.profraw`),
@@ -54,15 +54,19 @@ export class WorkloadRunner {
       ),
     };
     return plan.kind === 'app'
-      ? this.#app(plan, binary, extra, outDir, number)
-      : this.#coupled(plan, binary, extra, outDir);
+      ? await this.#app(plan, binary, extra, outDir, number)
+      : await this.#coupled(plan, binary, extra, outDir);
   }
 
-  #app(plan, binary, extra, outDir, number) {
+  async #app(plan, binary, extra, outDir, number) {
     const env = { ...this.#env, ...plan.env, ...extra, DYLD_LIBRARY_PATH: join(binary, '..') };
     const log = join(outDir, `train-${number}.log`);
     const started = Date.now();
-    const done = this.#exec(['/usr/bin/time', '-lp', binary, '--pgo-train'], { env, label: 'pgo train' });
+    const done = await this.#stream(['/usr/bin/time', '-lp', binary, '--pgo-train'], {
+      env,
+      label: 'pgo train',
+      echo: 'both',
+    });
     const text = `${done.stdout ?? ''}${done.stderr ?? ''}`;
     this.#files.writeText(log, text);
     if (done.status !== 0)
@@ -71,7 +75,7 @@ export class WorkloadRunner {
     return { seconds: (Date.now() - started) / 1000, line: gates.line };
   }
 
-  #coupled(plan, binary, extra, outDir) {
+  async #coupled(plan, binary, extra, outDir) {
     const started = Date.now();
     for (const item of plan.items) {
       const report = join(outDir, `${item.label}.json`);
@@ -80,7 +84,11 @@ export class WorkloadRunner {
         binary, ...item.inputArgs, '--scenarios', item.scenarios, ...item.names.flatMap((n) => ['--scenario', n]),
         ...(item.seconds === null ? [] : ['--seconds', String(item.seconds)]), '--out', report,
       ]; // prettier-ignore
-      const done = this.#exec(argv, { env: { ...this.#env, ...extra, ...item.env }, label: 'pgo train' });
+      const done = await this.#stream(argv, {
+        env: { ...this.#env, ...extra, ...item.env },
+        label: 'pgo train',
+        echo: 'both',
+      });
       const result = this.#files.readJson(report);
       if (done.status !== 0 || !result)
         throw new Error(

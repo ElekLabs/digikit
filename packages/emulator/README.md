@@ -156,6 +156,7 @@ node tools/devtools/wb.mjs pgo key --device dt2           # the key a training o
 node tools/devtools/wb.mjs pgo cores --device both        # {gen, gen2}: the generated cores a profile is keyed with (one rule for Python and TypeScript)
 node tools/devtools/wb.mjs pgo link-current --device both # current.profdata -> the newest stored profile (no key, no policy; removed only when none exists)
 node tools/devtools/wb.mjs pgo train --device all         # train dn2, dt2, both (see "Profile-guided libraries"); a current key is skipped, --force trains again
+node tools/devtools/wb.mjs pgo clean [--dry-run] [--days N]   # remove the experiment output (bench-*, ab-*, raw-*, train-N, target dirs) of every PGO state dir older than N days (default 14)
 ```
 
 The policy is the same for every consumer: a key match is used silently; a drifted key uses the newest stored profile of the device trained from a commit on origin/main (`on_main` in its record; a branch's training is used only by an exact key match, so it never changes everyone's `-Cprofile-use` text) with one warning
@@ -164,7 +165,7 @@ that is not macOS arm64 (CI) and a target without a profile (Syntakt) build plai
 generated core is its own error with its fix. The workbench launch (`resolve --launch`, `mise run wb`) never blocks: no profile, no core or a key
 that cannot be computed give one warning and a plain build. `resolve` returns the flag text with the content-named profile file (never the `current.profdata` link: the
 build cache keys on the flag text); `--format flags` prints only that text for a shell. Training is `wb pgo train`
-(`tools/devtools/pgo/trainer.mjs`); the profile-guided patchkit daemon is `wb pgo build --target daemon`; `verify` (crate hashes) and the `coupled-run` build are still `tools/emulator/native_pgo.py`.
+(`tools/devtools/pgo/trainer.mjs`; the preflight in `training-preflight.mjs` checks the toolchain, the generated cores, the private ready inputs, the replay fixtures and the desktop UI first and fails at once with one message naming what is missing and the fix; the build and workload output streams to stdout as it appears, so `mise run wb` Settings > Performance shows it); the profile-guided patchkit daemon is `wb pgo build --target daemon` (progress on stderr, the path on stdout). The old paired plain-versus-PGO daemon measurement (`pk_emud_pgo bench`) has no replacement: `tools/devtools/coupled_ab.py A=PLAIN_BIN B=PGO_BIN` times two `coupled-run` builds, not `digi-emud`; `verify` (crate hashes) and the `coupled-run` build are still `tools/emulator/native_pgo.py`.
 
 ### Profile-guided libraries
 
@@ -182,7 +183,7 @@ profiles live in one store for all worktrees, `<git common dir>/pgo-profiles/<de
 training serves every lane, and a key that matches none is missing or stale as before. Writes are atomic (temp file and
 rename in the store directory); a training keeps the 4 newest keys per device, the key it wrote, the manifest's key and
 every record under an hour old. `DIGI_PGO_PROFILE_STORE` moves it, tests only. Experiment output (`bench-*`, `ab-*`, train
-logs, the hash cache) stays in the worktree's `out/native/pgo/<device>/<triple>/`; a training clears the old part of it (`tools/devtools/pgo/experiment-output.mjs`: names nothing reads back, older than 14 days; a failed run removes its own raw profiles). The
+logs, the hash cache) stays in the worktree's `out/native/pgo/<device>/<triple>/`; a training clears the old part of it (`tools/devtools/pgo/experiment-output.mjs`: names nothing reads back, older than 14 days; a failed run removes its own raw profiles). `wb pgo clean` does the same for every state dir on demand (`--dry-run` lists, `--days N` sets the age). The
 instrumented libraries are built once per key (the `-Cprofile-generate` directory is fixed per target dir and not in the
 key) and kept in `<git common dir>/sharc-core-pgo-instrument`, shared by all worktrees (the last 4 keys per device stay;
 `DIGI_SHARC_PGO_INSTRUMENT_STORE` moves it, tests only); a training restores them. Each training prints `phase <name>: N s`

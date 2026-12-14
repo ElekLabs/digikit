@@ -72,6 +72,3 @@ pub async fn dev_pgo_train(
     training.end();
     done.map_err(|e| e.to_string())?
 }
-
-#[cfg(test)]
-mod tests;

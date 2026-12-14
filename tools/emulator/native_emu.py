@@ -353,7 +353,10 @@ TRAIN_ESTIMATE = {
 
 
 def train_profile(device: str = "dn2") -> str:
-    """Run `wb pgo train`; returns "" on success, else why it failed."""
+    """Run `wb pgo train`; returns "" on success, else why it failed.
+
+    The trainer checks its inputs first (tools/devtools/pgo/training-preflight.mjs) and prints one message naming what is missing and the fix.
+    """
     try:
         done = subprocess.run(
             ["node", "tools/devtools/wb.mjs", "pgo", "train", "--device", device],

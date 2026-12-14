@@ -3,6 +3,7 @@ import { staleExperiments } from '../pgo/experiment-output.mjs';
 import { ProfilePublisher, staleRecords, unusedProfiles } from '../pgo/profile-publisher.mjs';
 import { ProfileStore } from '../pgo/profile-store.mjs';
 import { Trainer } from '../pgo/trainer.mjs';
+import { TrainingPreflight } from '../pgo/training-preflight.mjs';
 import { TrainingOrigin } from '../pgo/training-origin.mjs';
 import { isCurrentTraining } from '../pgo/training-inputs.mjs';
 import { appGates, failedGate } from '../pgo/workload-runner.mjs';
@@ -105,47 +106,45 @@ const fakeTrainer = ({
 } = {}) => {
   const calls = [];
   const trainer = new Trainer({
-    toolchain: {
-      supportsPgo: true,
-      installed: () => true,
-      rustcVersion: () => 'rustc',
-      directory: () => '/tc',
-      triple: 'T',
-      name: 'N',
+    inputs: {
+      preflight: { check: (device) => (calls.push(['plan', device]), { cores: { gen: '/g1', gen2: '/g2' }, plan }) },
+      keys: {
+        compute: () => ({ key: 'K'.repeat(20), components: {}, packages: [], files: 3 }),
+        desktopDigest: () => 'D',
+        features: () => 'f',
+      },
+      digests: { digest: () => ({ runs: 1 }) },
+      toolchain: { rustcVersion: () => 'rustc', directory: () => '/tc', triple: 'T' },
     },
-    cores: { select: () => ({ gen: '/g1', gen2: '/g2' }) },
-    keys: {
-      compute: () => ({ key: 'K'.repeat(20), components: {}, packages: [], files: 3 }),
-      desktopDigest: () => 'D',
-      features: () => 'f',
-    },
-    store: { findByKey: () => record, profilePath: () => '/p' },
-    plans: { load: (device) => (calls.push(['plan', device]), plan) },
-    inputs: { digest: () => ({ runs: 1 }) },
-    build: {
-      host: (device) => (calls.push(['host', device]), '/bin'),
-      library: (device, gen) => (calls.push(['library', device, gen]), `/lib-${device}`),
+    builds: {
+      host: async (device) => (calls.push(['host', device]), '/bin'),
+      library: async (device, gen) => (calls.push(['library', device, gen]), `/lib-${device}`),
       rawFlag: () => '/raw',
     },
     runner: {
-      run: (_, run) => {
+      run: async (_, run) => {
         calls.push(['run', run.number, run.libraries]);
         if (failRun) throw new Error('workload failed');
         return { seconds: 2 };
       },
     },
-    publisher: {
-      publish: () => (calls.push(['publish']), { path: '/store/p.profdata', sha256: 's', size: 7, merge: ['m'] }),
-      record: (device, r) => (calls.push(['record', device, r]), []),
+    published: {
+      store: { findByKey: () => record, profilePath: () => '/p' },
+      publisher: {
+        publish: () => (calls.push(['publish']), { path: '/store/p.profdata', sha256: 's', size: 7, merge: ['m'] }),
+        record: (device, r) => (calls.push(['record', device, r]), []),
+      },
+      origin: { describe: () => ({ trained_commit: 'abc', on_main: false }) },
     },
-    origin: { describe: () => ({ trained_commit: 'abc', on_main: false }) },
-    files: { isFile: () => true, resetDir: () => {}, removeTree: (dir) => calls.push(['removeTree', dir]) },
-    output: { clean: (dir) => calls.push(['clean', dir]) },
-    stateDir: () => '/state',
-    pid: 1,
-    now: () => 1000,
-    monotonic: () => 0,
-    log: () => {},
+    host: {
+      files: { isFile: () => true, resetDir: () => {}, removeTree: (dir) => calls.push(['removeTree', dir]) },
+      output: { clean: (dir) => calls.push(['clean', dir]) },
+      stateDir: () => '/state',
+      pid: 1,
+      now: () => 1000,
+      monotonic: () => 0,
+      log: () => {},
+    },
   });
   return { trainer, calls };
 };
@@ -250,29 +249,29 @@ describe('TrainingOrigin', () => {
 });
 
 describe('Trainer', () => {
-  it('publishes and records nothing when the workload fails, and still clears its raw profiles', () => {
+  it('publishes and records nothing when the workload fails, and still clears its raw profiles', async () => {
     const { trainer, calls } = fakeTrainer({ failRun: true });
-    expect(() => trainer.train('dt2')).toThrow('workload failed');
+    await expect(trainer.train('dt2')).rejects.toThrow('workload failed');
     expect(calls.map((c) => c[0])).not.toContain('publish');
     expect(calls.map((c) => c[0])).not.toContain('record');
     expect(calls.filter((c) => c[0] === 'removeTree')).toEqual([['removeTree', '/state/raw-1']]);
   });
 
-  it('skips a target whose stored training is current, and trains it again with force', () => {
+  it('skips a target whose stored training is current, and trains it again with force', async () => {
     const record = { profdata: { path: '/p' }, inputs: { runs: 1 }, desktop_sha256: 'D' };
     const current = fakeTrainer({ record });
-    expect(current.trainer.train('dn2').trained).toBe(false);
+    expect((await current.trainer.train('dn2')).trained).toBe(false);
     expect(current.calls.map((c) => c[0])).toEqual(['plan']);
     const forced = fakeTrainer({ record });
-    expect(forced.trainer.train('dn2', { force: true }).trained).toBe(true);
+    expect((await forced.trainer.train('dn2', { force: true })).trained).toBe(true);
   });
 
-  it('builds the library of the device it trains, and both libraries for `both`, each from its own core', () => {
+  it('builds the library of the device it trains, and both libraries for `both`, each from its own core', async () => {
     const one = fakeTrainer();
-    one.trainer.train('dt2');
+    await one.trainer.train('dt2');
     expect(one.calls.filter((c) => c[0] === 'library')).toEqual([['library', 'dt2', '/g1']]);
     const both = fakeTrainer();
-    both.trainer.train('both');
+    await both.trainer.train('both');
     expect(both.calls.filter((c) => c[0] === 'library')).toEqual([
       ['library', 'dn2', '/g1'],
       ['library', 'dt2', '/g2'],
@@ -280,11 +279,41 @@ describe('Trainer', () => {
     expect(both.calls.find((c) => c[0] === 'run')[2]).toEqual({ dn2: '/lib-dn2', dt2: '/lib-dt2' });
   });
 
-  it('records when and where it trained: the commit and whether it is on main', () => {
+  it('records when and where it trained: the commit and whether it is on main', async () => {
     const { trainer, calls } = fakeTrainer();
-    trainer.train('dt2', { runs: 2 });
+    await trainer.train('dt2', { runs: 2 });
     const [, , written] = calls.find((c) => c[0] === 'record');
     expect(written).toMatchObject({ trained_at: 1000, trained_commit: 'abc', on_main: false, profdata: { size: 7 } });
     expect(calls.filter((c) => c[0] === 'run').map((c) => c[1])).toEqual([1, 2]);
+  });
+});
+
+describe('TrainingPreflight', () => {
+  const preflight = ({ supportsPgo = true, installed = true, dist = true, plan } = {}) =>
+    new TrainingPreflight({
+      toolchain: { supportsPgo, installed: () => installed, directory: () => '/tc', name: 'N' },
+      cores: { select: () => ({ gen: '/g' }) },
+      plans: {
+        load: () => {
+          if (plan) throw new Error(plan);
+          return { kind: 'coupled' };
+        },
+      },
+      files: { isFile: () => dist },
+      root: '/r',
+    });
+
+  it('returns the cores and the plan when everything is there', () => {
+    expect(preflight().check('dt2')).toEqual({ cores: { gen: '/g' }, plan: { kind: 'coupled' } });
+  });
+
+  it.each([
+    ['an unsupported host', { supportsPgo: false }, 'only set up for aarch64 macOS'],
+    ['a missing toolchain', { installed: false }, 'rustup toolchain install N'],
+    ['the missing desktop UI of dn2', { dist: false }, 'mise run workbench:inputs'],
+    ['missing private inputs', { plan: 'missing private inputs:\n  x' }, 'missing private inputs'],
+  ])('refuses %s with one message that names the device and the fix', (_, options, fix) => {
+    expect(() => preflight(options).check('dn2')).toThrow(`cannot train dn2: `);
+    expect(() => preflight(options).check('dn2')).toThrow(fix);
   });
 });

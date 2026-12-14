@@ -33,26 +33,24 @@ export const desktopBinary = (messages) => {
 };
 
 export class InstrumentedBuild {
-  #root;
   #targets;
   #toolchain;
   #files;
-  #exec;
+  #stream;
   #targetDir;
   #env;
 
   /**
-   * @param {{ root: string, targets: Record<string, { manifest: string, features: string }>, toolchain: import('./toolchain.mjs').Toolchain,
-   *   files: import('./node-file-system.mjs').NodeFileSystem, exec: (argv: string[], options?: { env?: object, label?: string }) => { status: number | null, stdout: string, stderr: string },
+   * @param {{ targets: Record<string, { manifest: string, features: string }>, toolchain: import('./toolchain.mjs').Toolchain,
+   *   files: import('./node-file-system.mjs').NodeFileSystem, stream: (argv: string[], options?: { env?: object, label?: string }) => Promise<{ status: number | null, stdout: string, stderr: string }>,
    *   targetDir: (gen: string, variant: string) => string, env: Record<string, string | undefined> }} options
-   *   `exec`: runs a command (`label`: under the build lock); `targetDir`: the cargo target dir of a variant (no generated core)
+   *   `stream`: runs a long command, forwarding its output lines (`label`: under the build lock); `targetDir`: the cargo target dir of a variant (no generated core)
    */
-  constructor({ root, targets, toolchain, files, exec, targetDir, env }) {
-    this.#root = root;
+  constructor({ targets, toolchain, files, stream, targetDir, env }) {
     this.#targets = targets;
     this.#toolchain = toolchain;
     this.#files = files;
-    this.#exec = exec;
+    this.#stream = stream;
     this.#targetDir = targetDir;
     this.#env = env;
   }
@@ -64,13 +62,11 @@ export class InstrumentedBuild {
 
   /**
    * Build the host binary of a training target instrumented.
-   * @returns {string} the binary
+   * @returns {Promise<string>} the binary
    */
-  host(device, log) {
+  async host(device, log) {
     const { manifest, features } = this.#targets[device];
     const desktop = device === 'dn2';
-    if (desktop && !this.#files.isFile(join(this.#root, 'apps/desktop/ui/dist/index.html')))
-      throw new Error('apps/desktop/ui/dist is missing: run `mise run workbench:inputs`');
     const target = this.#targetDir('', VARIANTS[device]);
     this.#files.makeDir(this.rawFlag(device));
     const triple = this.#toolchain.triple;
@@ -80,7 +76,7 @@ export class InstrumentedBuild {
       ...(desktop ? ['--message-format=json'] : []),
     ]; // prettier-ignore
     const env = { ...this.#toolchain.buildEnv(this.#env), RUSTFLAGS: `-Cprofile-generate=${this.rawFlag(device)}` };
-    const done = this.#exec(argv, { env, label: 'pgo cargo build' });
+    const done = await this.#stream(argv, { env, label: 'pgo cargo build' });
     this.#files.writeText(log, done.stderr ?? '');
     if (done.status !== 0)
       throw new Error(
@@ -93,10 +89,10 @@ export class InstrumentedBuild {
 
   /**
    * The instrumented core library of a device, built by the core store on a miss (its own log).
-   * @returns {string} the library
+   * @returns {Promise<string>} the library
    */
-  library(device, gen, log) {
-    const done = this.#exec(
+  async library(device, gen, log) {
+    const done = await this.#stream(
       [
         'uv',
         'run',
