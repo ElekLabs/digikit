@@ -16,6 +16,21 @@ describe('isHeavyRun', () => {
   });
 
   it.each([
+    'device',
+    'harness-device-check',
+    'fx-track-ui-device-check',
+    'fx-pages-ui-device-check',
+    'project-menus-device-check',
+    'transfer-cli-device-check',
+  ])('gate-device-check-basic:%s is heavy', (target) => {
+    expect(isHeavyRun([target], [], ['gate-device-check-basic'])).toBe(true);
+  });
+
+  it.each(['objects-check', 'catalog-check', 'repo-check'])('%s is light', (target) => {
+    expect(isHeavyRun([target])).toBe(false);
+  });
+
+  it.each([
     ['rust-tests of hermetic crates', ['rust-tests'], ['rust-cached']],
     [
       'a tier run of unit, static and check targets',

@@ -68,6 +68,21 @@ async function runTags(args) {
   return projects.every((p) => p in HERMETIC || p in LIB_TESTS) ? ['rust-cached'] : [];
 }
 
+// The explicit projects of a run (`-p a,b`, `--projects=a`, or the project of `run a:target`), or [''] when unnamed.
+function projectsOf(args) {
+  const named =
+    args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
+    args.find((arg) => arg.startsWith('--projects='))?.slice(11);
+  const spec = args[0] === 'run' ? args[1] : args[0];
+  const list = named
+    ? named.split(',')
+    : spec?.includes(':') && !spec.startsWith('-')
+      ? [spec.slice(0, spec.lastIndexOf(':'))]
+      : [];
+  const exact = list.filter((p) => p && !/[*!~]|^tag:/.test(p));
+  return exact.length ? exact : [''];
+}
+
 function targetsOf(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -180,7 +195,7 @@ async function main() {
       ];
     // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
     // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before.
-    const heavy = isHeavyRun(targetsOf(args), await runTags(args))
+    const heavy = isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args))
       ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), command, process.env)
       : undefined;
     if (heavy) command = heavy;

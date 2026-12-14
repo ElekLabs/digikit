@@ -66,4 +66,5 @@ def ahead(held: list[dict], queue: list[dict], ticket: str) -> int:
     place = next(
         (k for k, t in enumerate(ordered) if Path(t["_file"]).name == ticket), 0
     )
-    return place + max(0, len(heavy_only(held)) - slots() + 1)
+    cap = slots() + (1 if ordered and ordered[place].get("gate") else 0)
+    return place + max(0, len(heavy_only(held)) - cap + 1)

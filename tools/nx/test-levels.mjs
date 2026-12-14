@@ -213,15 +213,16 @@ export const HEAVY_LEVELS = ['integration', 'e2e'];
  * targets themselves), or undefined for no test. Unlike levelNameOf this keeps no parent exclusion: it answers what the run costs.
  * `tags` are the tags of the project run (`rust-cached`: a hermetic crate's rust-tests are unit level).
  */
-export const levelOfRun = (target, tags = []) => {
+export const levelOfRun = (target, tags = [], projects = ['']) => {
   if (LEVEL_NAMES.includes(target)) return target;
-  const level = levelOfTarget('', target, tags)?.level;
+  const levels = projects.map((project) => levelOfTarget(project, target, tags)?.level);
+  const level = levels.find((l) => HEAVY_LEVELS.includes(l)) ?? levels.find((l) => LEVEL_NAMES.includes(l));
   return LEVEL_NAMES.includes(level) ? level : undefined;
 };
 
 /** Integration-level gate checks (`objects-check`, `catalog-check`, `repo-check`) are no test suites: the iteration tier runs them, so they stay light. */
-const GATE_CHECK = /-check$/;
+const GATE_CHECK = /^(objects|catalog|repo)-check$/;
 
 /** Whether a run of `target` is heavy: a device (e2e) target or an integration-level test suite, not a `*-check` gate target. */
-export const isHeavyTarget = (target, tags = []) =>
-  !GATE_CHECK.test(target) && HEAVY_LEVELS.includes(levelOfRun(target, tags));
+export const isHeavyTarget = (target, tags = [], projects = ['']) =>
+  !GATE_CHECK.test(target) && HEAVY_LEVELS.includes(levelOfRun(target, tags, projects));

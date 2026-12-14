@@ -23,5 +23,6 @@ export const benchlockCommand = (mode, label, command, env = process.env) => {
 
 // Whether an Nx run of these targets is heavy: a target of the `integration` or `e2e` level (tools/nx/test-levels.mjs owns the
 // levels) builds artifacts or boots firmware, per-file device runs and `-full`/`-all-modules` variants included. Unit, lint, type
-// and format targets and runs of no known target take no heavy slot. `tags` are the tags every project of the run shares.
-export const isHeavyRun = (targets, tags = []) => targets.some((target) => isHeavyTarget(target, tags));
+// and format targets and runs of no known target take no heavy slot. `tags` are the tags every project of the run shares; `projects` the explicit projects of the run ('' when unnamed).
+export const isHeavyRun = (targets, tags = [], projects = ['']) =>
+  targets.some((target) => isHeavyTarget(target, tags, projects));
