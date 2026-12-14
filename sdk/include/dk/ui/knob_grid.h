@@ -1,0 +1,43 @@
+/* <dk/ui/knob_grid.h>: the stock knob page's cell grid as boxes (finding 188): cells of DK_PARAM_CELL_W x DK_PARAM_CELL_H pixels at a pitch of DK_PARAM_CELL_PITCH across and
+   DK_PARAM_ROW_PITCH down (<dk/page/param_row.h> holds the numbers: the one source the parameter row draws with). Cell k is at column k % cols, row k / cols. The first cell is
+   at the top-left pixel of the box; a cell that does not lie in the box is cut by it. Stateless plain C; no allocation, no static state, no macro. */
+#ifndef DK_UI_KNOB_GRID_H
+#define DK_UI_KNOB_GRID_H
+#include <stdint.h>
+#include <dk/page/param_row.h>
+#include <dk/platform/sub_canvas.h>
+
+/**
+ * The boxes of `n` knob cells in a grid of `cols` columns, row by row. `cols` = 0 counts as `n` (one row). A component such as `dk_param_cell_draw` draws in a cell with
+ * origin 0, 0.
+ * @param box the box the grid starts in (at its top-left pixel)
+ * @param cols the cells in a row of the grid; 0 for one row of `n`
+ * @param n the number of cells; 0 writes nothing
+ * @param out room for `n` boxes; cell k is `out[k]`
+ */
+static inline void dk_layout_knob_grid(const dk_canvas *box, uint32_t cols, uint32_t n,
+                                       dk_sub_canvas out[])
+{
+    uint32_t k;
+    if (!box || !out)
+        return;
+    if (!cols)
+        cols = n;
+    for (k = 0; k < n; k++)
+        out[k] = dk_canvas_sub(box, (int32_t)(k % cols) * DK_PARAM_CELL_PITCH,
+                               (int32_t)(k / cols) * DK_PARAM_ROW_PITCH, DK_PARAM_CELL_W,
+                               DK_PARAM_CELL_H);
+}
+
+/**
+ * The boxes of `n` knob cells across `box`, one row (the layout of `dk_param_row_draw`).
+ * @param box the box the row starts in
+ * @param n the number of cells; 0 writes nothing
+ * @param out room for `n` boxes, left to right
+ */
+static inline void dk_layout_knob_cells(const dk_canvas *box, uint32_t n, dk_sub_canvas out[])
+{
+    dk_layout_knob_grid(box, 0, n, out);
+}
+
+#endif

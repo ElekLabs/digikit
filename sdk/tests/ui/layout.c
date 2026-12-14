@@ -1,0 +1,262 @@
+/* Checks the layout layer (<dk/ui/split.h>, inset.h, align.h, knob_grid.h, list_area.h, strips.h): the arithmetic of the boxes (sizes, gaps, rounding, empty, negative and oversized
+   inputs, boxes partly outside the parent) and that drawing through a box lights exactly the box's pixels, over a 40 x 30 buffer whose fill calls clip as the providers do. */
+#include <assert.h>
+#include <string.h>
+#include <dk/page/param_row.h>
+#include <dk/ui/align.h>
+#include <dk/ui/inset.h>
+#include <dk/ui/knob_grid.h>
+#include <dk/ui/list_area.h>
+#include <dk/ui/split.h>
+#include <dk/ui/strips.h>
+
+enum { W = 40, H = 30 };
+static unsigned char px[H][W];
+
+static void fill(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+{
+    (void)self;
+    for (int y = b; y <= d; y++)
+        for (int x = a; x <= c; x++)
+            if (x >= 0 && y >= 0 && x < W && y < H)
+                px[y][x] = (unsigned char)(color ? 1 : 0);
+}
+static dk_canvas root;
+static void init_root(void)
+{
+    memset(&root, 0, sizeof root);
+    root.width = W;
+    root.height = H;
+    root.fill_rect = fill;
+    memset(px, 0, sizeof px);
+}
+/* a box as the bounds the arithmetic gave: x, y, w, h */
+static void is(const dk_sub_canvas *b, int x, int y, int w, int h)
+{
+    assert(b->x == x && b->y == y);
+    assert((int)b->canvas.width == w && (int)b->canvas.height == h);
+}
+static void sentinel(dk_sub_canvas *out, int n)
+{
+    for (int i = 0; i < n; i++)
+        out[i] = dk_canvas_sub(&root, 99, 99, 99, 99);
+}
+static void untouched(const dk_sub_canvas *b)
+{
+    is(b, 99, 99, 99, 99);
+}
+/* the pixels lit on the buffer equal the rectangle x..x+w-1, y..y+h-1 of the root, inside the root */
+static void lit_is(int x, int y, int w, int h)
+{
+    for (int j = 0; j < H; j++)
+        for (int i = 0; i < W; i++)
+            assert(px[j][i] == (i >= x && i < x + w && j >= y && j < y + h));
+}
+
+static void equal_split(void)
+{
+    dk_sub_canvas o[8];
+    init_root();
+    /* 30 high, 3 rows, gap 0: 10 each */
+    dk_layout_rows(&root, 3, 0, o);
+    is(&o[0], 0, 0, 40, 10);
+    is(&o[1], 0, 10, 40, 10);
+    is(&o[2], 0, 20, 40, 10);
+    /* 40 wide, 3 columns, gap 2: 36 left, 12 each */
+    dk_layout_cols(&root, 3, 2, o);
+    is(&o[0], 0, 0, 12, 30);
+    is(&o[1], 14, 0, 12, 30);
+    is(&o[2], 28, 0, 12, 30);
+    /* 40 wide, 3 columns, gap 0: 13 13 13 and 1 left, to the first */
+    dk_layout_cols(&root, 3, 0, o);
+    is(&o[0], 0, 0, 14, 30);
+    is(&o[1], 14, 0, 13, 30);
+    is(&o[2], 27, 0, 13, 30);
+    /* 5 rows of 30 with gap 1: 26 left, 5 each and 1 over: 6 5 5 5 5, filling the box exactly */
+    dk_layout_rows(&root, 5, 1, o);
+    is(&o[0], 0, 0, 40, 6);
+    is(&o[4], 0, 25, 40, 5);
+    assert(o[4].y + (int)o[4].canvas.height == H);
+    /* one part is the whole box; a negative gap counts as 0 */
+    dk_layout_rows(&root, 1, 5, o);
+    is(&o[0], 0, 0, 40, 30);
+    dk_layout_cols(&root, 2, -9, o);
+    is(&o[0], 0, 0, 20, 30);
+    is(&o[1], 20, 0, 20, 30);
+}
+
+static void empty_and_oversized(void)
+{
+    dk_sub_canvas o[8];
+    init_root();
+    /* n = 0, NULL box, NULL out write nothing */
+    sentinel(o, 2);
+    dk_layout_rows(&root, 0, 1, o);
+    dk_layout_cols(NULL, 2, 1, o);
+    dk_layout_rows(&root, 2, 1, NULL);
+    untouched(&o[0]);
+    untouched(&o[1]);
+    /* more parts than pixels: the first 3 get one pixel, the rest none, never past the end */
+    dk_layout_cols(&root, 8, 0, o);
+    dk_canvas bar = root;
+    bar.width = 3;
+    dk_layout_cols(&bar, 8, 0, o);
+    is(&o[0], 0, 0, 1, 30);
+    is(&o[2], 2, 0, 1, 30);
+    is(&o[3], 3, 0, 0, 30);
+    is(&o[7], 3, 0, 0, 30);
+    /* gaps larger than the box: parts of no pixels, parked at the end */
+    dk_layout_rows(&root, 4, 20, o);
+    is(&o[0], 0, 0, 40, 0);
+    is(&o[1], 0, 20, 40, 0);
+    is(&o[2], 0, 30, 40, 0);
+    is(&o[3], 0, 30, 40, 0);
+    /* a box with no pixels */
+    bar.height = 0;
+    dk_layout_rows(&bar, 2, 1, o);
+    is(&o[0], 0, 0, 3, 0);
+    is(&o[1], 0, 0, 3, 0);
+    /* an absurd gap and count stay in range */
+    dk_layout_rows(&root, 3, 0x7fffffff, o);
+    is(&o[0], 0, 0, 40, 0);
+}
+
+static void sized_split(void)
+{
+    dk_sub_canvas o[8];
+    int32_t a[3] = {7, 0, 7}, b[4] = {0, 5, 0, 0}, c[2] = {100, 0}, d[3] = {-4, 6, 0};
+    init_root();
+    /* title, body, hint: the body takes the rest */
+    dk_layout_rows_sized(&root, 3, 0, a, o);
+    is(&o[0], 0, 0, 40, 7);
+    is(&o[1], 0, 7, 40, 16);
+    is(&o[2], 0, 23, 40, 7);
+    /* gaps come off before the flexible share: 40 - 3 - 5 = 32 over 3 flexible, 11 11 10 */
+    dk_layout_cols_sized(&root, 4, 1, b, o);
+    is(&o[0], 0, 0, 11, 30);
+    is(&o[1], 12, 0, 5, 30);
+    is(&o[2], 18, 0, 11, 30);
+    is(&o[3], 30, 0, 10, 30);
+    /* an oversized fixed part is cut to what remains; the flexible one gets nothing */
+    dk_layout_cols_sized(&root, 2, 0, c, o);
+    is(&o[0], 0, 0, 40, 30);
+    is(&o[1], 40, 0, 0, 30);
+    /* a negative size is flexible; NULL sizes are all flexible */
+    dk_layout_rows_sized(&root, 3, 0, d, o);
+    is(&o[0], 0, 0, 40, 12);
+    is(&o[1], 0, 12, 40, 6);
+    is(&o[2], 0, 18, 40, 12);
+    dk_layout_rows_sized(&root, 2, 0, NULL, o);
+    is(&o[0], 0, 0, 40, 15);
+    is(&o[1], 0, 15, 40, 15);
+}
+
+static void inset_and_place(void)
+{
+    dk_sub_canvas b, p;
+    init_root();
+    b = dk_layout_inset(&root, 1, 2, 3, 4);
+    is(&b, 1, 2, 36, 24);
+    b = dk_layout_inset(&root, 0, 0, 0, 0);
+    is(&b, 0, 0, 40, 30);
+    b = dk_layout_inset(&root, 30, 40, 30,
+                        40); /* more than the box: empty, at the left and top margin */
+    is(&b, 30, 40, 0, 0);
+    b = dk_layout_inset(&root, -2, -3, -1, 0); /* a negative margin grows the box */
+    is(&b, -2, -3, 43, 33);
+    /* an inset of an inset is relative to the first */
+    b = dk_layout_inset(&root, 5, 5, 5, 5);
+    p = dk_layout_inset(&b.canvas, 1, 1, 1, 1);
+    is(&p, 1, 1, 28, 18);
+    p = dk_layout_place(&root, 10, 6, DK_ALIGN_LEFT, DK_ALIGN_TOP);
+    is(&p, 0, 0, 10, 6);
+    p = dk_layout_place(&root, 10, 6, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    is(&p, 15, 12, 10, 6);
+    p = dk_layout_place(&root, 10, 6, DK_ALIGN_RIGHT, DK_ALIGN_BOTTOM);
+    is(&p, 30, 24, 10, 6);
+    /* odd space rounds the centre down */
+    p = dk_layout_place(&root, 9, 5, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    is(&p, 15, 12, 9, 5);
+    /* a child larger than the box hangs out, centred with the extra pixel on the left; a negative size is 0 */
+    p = dk_layout_place(&root, 45, 31, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    is(&p, -3, -1, 45, 31);
+    p = dk_layout_place(&root, -5, -5, DK_ALIGN_RIGHT, DK_ALIGN_BOTTOM);
+    is(&p, 40, 30, 0, 0);
+}
+
+static void stock_layouts(void)
+{
+    dk_sub_canvas c[8], list, bar, title, body, hint;
+    init_root();
+    dk_layout_knob_cells(&root, 3, c);
+    is(&c[0], 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H);
+    is(&c[1], DK_PARAM_CELL_PITCH, 0, 25, 25);
+    is(&c[2], 2 * DK_PARAM_CELL_PITCH, 0, 25,
+       25); /* partly outside the box: kept, cut when drawn */
+    dk_layout_knob_grid(&root, 4, 6, c);
+    is(&c[3], 3 * DK_PARAM_CELL_PITCH, 0, 25, 25);
+    is(&c[4], 0, DK_PARAM_ROW_PITCH, 25, 25);
+    is(&c[5], DK_PARAM_CELL_PITCH, DK_PARAM_ROW_PITCH, 25, 25);
+    sentinel(c, 1);
+    dk_layout_knob_grid(&root, 4, 0, c);
+    untouched(&c[0]);
+    dk_layout_list_area(&root, &list, &bar);
+    is(&list, 0, 0, 36, 30);
+    is(&bar, 37, 0, 3, 30);
+    assert(list.x + (int)list.canvas.width + DK_LIST_SCROLL_GAP == bar.x);
+    dk_canvas narrow = root;
+    narrow.width = 2;
+    dk_layout_list_area(&narrow, &list, &bar);
+    is(&list, 0, 0, 0, 30);
+    is(&bar, 0, 0, 2, 30);
+    dk_layout_list_area(&root, NULL, &bar);
+    dk_layout_strips(&root, &title, &body, &hint);
+    is(&title, 0, 0, 40, DK_STRIP_TITLE_H);
+    is(&body, 0, DK_STRIP_TITLE_H, 40, 30 - DK_STRIP_TITLE_H - DK_STRIP_HINT_H);
+    is(&hint, 0, 30 - DK_STRIP_HINT_H, 40, DK_STRIP_HINT_H);
+    dk_canvas low = root;
+    low.height = 10;
+    dk_layout_strips(&low, &title, &body, &hint);
+    is(&title, 0, 0, 40, 7);
+    is(&body, 0, 7, 40, 0);
+    is(&hint, 0, 7, 40, 3);
+}
+
+static void drawing_clips(void)
+{
+    dk_sub_canvas o[3], inner;
+    /* a fill far larger than the box lights the box only, and the gaps stay dark */
+    init_root();
+    dk_layout_cols(&root, 2, 4, o);
+    o[1].canvas.fill_rect(&o[1].canvas, -50, -50, 50, 50, 1);
+    lit_is(22, 0, 18, 30);
+    init_root();
+    dk_layout_rows_sized(&root, 3, 2, (const int32_t[3]){5, 0, 5}, o);
+    o[1].canvas.fill_rect(&o[1].canvas, -9, -9, 99, 99, 1);
+    lit_is(0, 7, 40, 16);
+    /* a box nested through inset and place stays inside the outer one */
+    init_root();
+    inner = dk_layout_inset(&o[1].canvas, 3, 3, 3, 3);
+    dk_sub_canvas dot = dk_layout_place(&inner.canvas, 4, 4, DK_ALIGN_RIGHT, DK_ALIGN_BOTTOM);
+    dot.canvas.fill_rect(&dot.canvas, -20, -20, 20, 20, 1);
+    lit_is(33, 16, 4, 4);
+    /* a knob cell partly off the box is cut by the box */
+    init_root();
+    dk_layout_knob_cells(&root, 3, o);
+    o[1].canvas.fill_rect(&o[1].canvas, 0, 0, 24, 24, 1);
+    o[2].canvas.fill_rect(&o[2].canvas, 0, 0, 24, 24, 1);
+    for (int j = 0; j < H; j++)
+        for (int i = 0; i < W; i++)
+            assert(px[j][i] == (i >= 26 && j < 25));
+}
+
+int main(void)
+{
+    equal_split();
+    empty_and_oversized();
+    sized_split();
+    inset_and_place();
+    stock_layouts();
+    drawing_clips();
+    return 0;
+}

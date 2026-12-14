@@ -139,6 +139,19 @@ The digikit menu is not migrated: it is a firmware component (`dk_ui_menu_*`) an
 
 The pattern behind these calls is section 12. A sub-canvas (`dk_canvas_sub(parent, x, y, w, h)`, built) is the box a component draws in: its own coordinates, cut to the box, nesting to any depth; the conformance cases of `sdk/tests/canvas/cases.txt` run it over both providers.
 
+**Layout layer (built, host-tested).** Stateless C functions over a box (any `dk_canvas`, usually a `dk_sub_canvas`) that write boxes into a caller-provided `dk_sub_canvas` array; no state, no allocation, no macro, one header per concept in `sdk/include/dk/ui/`:
+
+| Header | Functions | What |
+| --- | --- | --- |
+| `split.h` | `dk_layout_rows`, `dk_layout_cols`, `dk_layout_rows_sized`, `dk_layout_cols_sized` | N rows or columns with a gap; sized: size above 0 fixed, 0 shares the rest |
+| `inset.h` | `dk_layout_inset` | padding: a box in from each edge |
+| `align.h` | `dk_layout_place` (`dk_align_h`, `dk_align_v`) | a child of w x h at left/centre/right, top/middle/bottom |
+| `knob_grid.h` | `dk_layout_knob_grid`, `dk_layout_knob_cells` | the stock cell grid: 25 x 25 cells at pitch 26 across and 27 down (constants of `dk/page/param_row.h`, the one source) |
+| `list_area.h` | `dk_layout_list_area` | list area and a 3 pixel scrollbar strip at the right edge, 1 pixel apart |
+| `strips.h` | `dk_layout_strips` | title strip (7 rows), body, hint strip (7 rows) |
+
+Rounding: every part gets the floor of its share and the remainder is spread one pixel each over the first parts (sized: the first flexible parts), so parts and gaps fill the box and no two equal parts differ by more than a pixel. Parts never leave the box; a part that no longer fits is cut to what remains, down to 0 pixels. The strip heights and the scrollbar width are the SDK's choice (finding 188 gives the title bar as 7 rows and the page dots column at x 125..127; the stock scrollbar call takes its rectangle from the caller). Tests: `sdk/tests/ui/layout.c` (box arithmetic, and that drawing through the boxes lights exactly them). Stories with goldens come with the story tooling (milestone B).
+
 ## 7. Lifetimes
 
 - Views own their components. A component made in a view is registered with it and released when the view closes. Modules never free UI objects.

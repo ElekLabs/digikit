@@ -17,6 +17,7 @@
 
 enum {
     DK_PARAM_CELL_PITCH = 26, /* from the left edge of one cell to the next */
+    DK_PARAM_ROW_PITCH = 27,  /* from the top edge of one row of cells to the next */
     DK_PARAM_CELL_W = 25,     /* the body of a cell: the width of its highlight */
     DK_PARAM_CELL_H = 25,     /* the rows of a cell: knob box, gap and text */
     DK_PARAM_KNOB_H = 17,     /* the knob box */
