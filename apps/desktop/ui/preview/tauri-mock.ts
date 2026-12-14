@@ -131,6 +131,9 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
         _options?.headers?.['x-restore'] === '1',
         _options?.headers?.['x-set'] ?? '',
       )) as T;
+    case 'firmware_identity':
+      // the preview has no stock image to read a port file id from: its cards are not prepared, so the after-boot install shows
+      return null as T;
     case 'firmware_save':
       return firmware.save(
         decodeURIComponent(_options?.headers?.['x-name'] ?? 'firmware.syx'),
