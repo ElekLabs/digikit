@@ -22,6 +22,7 @@ mod save_as;
 mod settle;
 mod source;
 mod sparse;
+mod store_path;
 mod unsaved;
 mod working;
 mod working_card;

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { DkSession } from '@digi/dk-session';
 import { FakeDevice } from '@digi/test-support/fakedevice';
 import { expect, test } from 'vitest';
-import { cardSeed, planCard, SELECTION_SEED, type CardInputs } from '@digi/workbench-core/firmware/card-plan.ts';
+import { cardRequest, planCard, type CardInputs } from '@digi/workbench-core/firmware/card-plan.ts';
 import {
   DefaultModuleError,
   installDefaults,
@@ -45,6 +45,7 @@ async function setup(ports = [portFile('dt-1')]) {
     deps: depsOf([lfo, fx], { ports }),
     reader: headers,
     identity: IDENTITY,
+    loaded: [],
   };
   const plan: Pick<ProvisionPlan, 'device' | 'systemPackage' | 'defaults'> = {
     device: 'a-device',
@@ -96,24 +97,28 @@ test('the prepared card holds the files and the selection the after-boot install
   assert.deepEqual(card.files[0]!.path, SYSTEM_PACKAGE_PATH);
 });
 
-test('the seed is the card folder: the store is its digikit/ and the selection is a line a path', async () => {
+test('the request names the store paths and where the host reads each, and carries no bytes', async () => {
   const { inputs, plan, installer } = await setup();
   const card = await planCard(plan, installer, inputs);
-  const seed = cardSeed(card);
+  const request = cardRequest(card);
   assert.deepEqual(
-    seed.slice(0, -1).map((f) => f.name),
-    card.files.map((f) => `digikit/${f.path}`),
+    request.files.map((f) => f.path),
+    card.files.map((f) => f.path),
   );
-  const last = seed.at(-1)!;
-  assert.equal(last.name, SELECTION_SEED);
-  assert.equal(new TextDecoder().decode(last.bytes), card.selection.join('\n') + '\n');
+  assert.deepEqual(request.files[0]!.from, { kind: 'package' });
+  assert.deepEqual(request.files.find((f) => f.path === 'services/fx.dks')!.from, {
+    kind: 'library',
+    device: 'a-device',
+    file: 'fx.dks',
+  });
+  assert.ok(request.files.every((f) => !('bytes' in f)));
+  assert.deepEqual(request.selection, card.selection);
 });
 
 test('the plan follows the Provisioner plan: no package step, no defaults', async () => {
   const { inputs, plan, installer } = await setup();
   const none = await planCard({ ...plan, systemPackage: undefined, defaults: false }, installer, inputs);
   assert.deepEqual(none, { files: [], selection: [] });
-  assert.deepEqual(cardSeed(none), []);
   const onlyPackage = await planCard({ ...plan, defaults: false }, installer, inputs);
   assert.deepEqual(
     onlyPackage.files.map((f) => f.path),

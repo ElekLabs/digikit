@@ -27,6 +27,8 @@ use plusdrive_format::{
     write_image_file,
 };
 use serde_json::json;
+
+pub use crate::card_additions::CardAdditions;
 use sha2::{Digest, Sha256};
 
 /// Bump when the card layout or the track mapping changes, so old caches are
@@ -173,6 +175,18 @@ pub fn build_card(
     syx: &[u8],
     dir: &Path,
     image: &Path,
+    progress: impl FnMut(usize, usize),
+) -> Result<CardInfo, String> {
+    build_card_with(device, syx, dir, &CardAdditions::default(), image, progress)
+}
+
+/// [`build_card`] with `additions` on the card beside the folder's files. The folder is only read.
+pub fn build_card_with(
+    device: &str,
+    syx: &[u8],
+    dir: &Path,
+    additions: &CardAdditions,
+    image: &Path,
     mut progress: impl FnMut(usize, usize),
 ) -> Result<CardInfo, String> {
     // only the DT2 has a project to seed (`Dt2Seed`)
@@ -180,7 +194,8 @@ pub fn build_card(
         .then(|| Dt2Seed::from_syx(syx))
         .transpose()?;
     let layout = card_layout(device)?;
-    let scanned = scan_folder(dir, &layout, &mut progress)?;
+    let mut scanned = scan_folder(dir, &layout, &mut progress)?;
+    additions.apply(&mut scanned.tree, &layout)?;
     for line in &scanned.skipped {
         eprintln!("card: skipped {line}");
     }

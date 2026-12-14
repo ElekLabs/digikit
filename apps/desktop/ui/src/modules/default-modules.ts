@@ -17,6 +17,7 @@ import {
   type TransferEvent,
 } from '@digi/workbench-core/modules/dktransfer.ts';
 import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts';
+import { refusedText } from '@digi/workbench-core/modules/install-plan.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import { entries, waitForRuntime } from './default-modules-data';
 
@@ -49,10 +50,7 @@ export function sessionOps(
     waitForRuntime: () => waitForRuntime(s),
     async upload(id) {
       const r = await install(s, headers, [id], library, undefined, deps);
-      if (r.refused?.length)
-        throw new Error(
-          `not installed: it needs the ${r.refused[0]!.service} service and the workbench has no matching one (${r.refused[0]!.kind})`,
-        );
+      if (r.refused?.length) throw new Error(refusedText(r.refused[0]!));
       return r.uploaded.includes(id) ? 'uploaded' : 'same';
     },
     loaded: async () => (await s.modules()).map((m) => m.name),

@@ -1,24 +1,17 @@
 use super::*;
-use digi_control::cards::build_card;
+use digi_control::cards::build_card_with;
 use emmc_card::RandomAccessRead;
 use plusdrive_format::{
     card_layout, current_selection, decode_selection, read_store, read_store_file,
 };
 use std::{
+    fs,
     io::{Read, Seek, SeekFrom},
     sync::Mutex,
 };
 
-fn prepared(files: &[(&str, &[u8])]) -> Prepared {
-    Prepared(
-        files
-            .iter()
-            .map(|(name, bytes)| PreparedFile {
-                name: (*name).into(),
-                bytes: bytes.to_vec(),
-            })
-            .collect(),
-    )
+fn plan(json: serde_json::Value) -> Prepared {
+    serde_json::from_value(json).unwrap()
 }
 
 /// A card image file as the card build writes it, read where the test asks.
@@ -36,61 +29,102 @@ impl RandomAccessRead for ImageFile {
     }
 }
 
-#[test]
-fn staging_adds_the_files_beside_the_folder_and_leaves_the_folder_alone() {
-    let folder = tempfile::tempdir().unwrap();
-    fs::create_dir_all(folder.path().join("digikit")).unwrap();
-    fs::write(folder.path().join("kick.wav"), b"samples").unwrap();
-    fs::write(folder.path().join("digikit/selection.txt"), b"old\n").unwrap();
-    let staged = prepared(&[
-        ("digikit/digikit/system.dksp", b"package"),
-        ("digikit/selection.txt", b"modules/a.dkm\n"),
-    ])
-    .stage(folder.path())
-    .unwrap();
-    let at = |name: &str| fs::read(staged.path().join(name)).unwrap();
-    assert_eq!(at("kick.wav"), b"samples");
-    assert_eq!(at("digikit/digikit/system.dksp"), b"package");
-    // a linked file is replaced, not written through
-    assert_eq!(at("digikit/selection.txt"), b"modules/a.dkm\n");
-    assert_eq!(
-        fs::read(folder.path().join("digikit/selection.txt")).unwrap(),
-        b"old\n"
-    );
-    assert!(!folder.path().join("digikit/digikit").exists());
+/// The names, sizes and modification times of every file under `dir`.
+fn snapshot(dir: &Path) -> Vec<(String, u64, std::time::SystemTime)> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(here) = stack.pop() {
+        for entry in fs::read_dir(&here).unwrap() {
+            let entry = entry.unwrap();
+            let meta = entry.metadata().unwrap();
+            if meta.is_dir() {
+                stack.push(entry.path());
+            } else {
+                out.push((
+                    entry.path().display().to_string(),
+                    meta.len(),
+                    meta.modified().unwrap(),
+                ));
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 #[test]
-fn a_prepared_file_stays_inside_the_store_folder() {
-    let folder = tempfile::tempdir().unwrap();
-    for name in [
-        "kick.wav",
-        "../digikit/x",
-        "/digikit/x",
-        "digikit/../x",
-        "digikit",
+fn the_host_reads_the_files_of_the_plan_from_its_own_store() {
+    let library = tempfile::tempdir().unwrap();
+    fs::create_dir_all(library.path().join("dev")).unwrap();
+    fs::write(library.path().join("dev/fx.dks"), b"service").unwrap();
+    let prepared = plan(serde_json::json!({
+        "files": [
+            { "path": "digikit/system.dksp", "from": { "kind": "package" } },
+            { "path": "services/fx.dks", "from": { "kind": "library", "device": "dev", "file": "fx.dks" } },
+        ],
+        "selection": ["modules/machine/a-b.dkm"],
+    }));
+    let additions = prepared
+        .read(library.path(), || Ok(b"package".to_vec()))
+        .unwrap();
+    let held: Vec<_> = additions
+        .store
+        .iter()
+        .map(|f| (f.path.as_str(), f.bytes.as_slice()))
+        .collect();
+    assert_eq!(
+        held,
+        [
+            ("digikit/system.dksp", &b"package"[..]),
+            ("services/fx.dks", &b"service"[..])
+        ]
+    );
+    assert_eq!(
+        additions.selection.as_deref(),
+        Some(&["modules/machine/a-b.dkm".to_string()][..])
+    );
+}
+
+#[test]
+fn a_plan_that_leaves_the_store_or_the_library_is_refused() {
+    let library = tempfile::tempdir().unwrap();
+    let from_library = |path: &str, file: &str| {
+        plan(serde_json::json!({
+            "files": [{ "path": path, "from": { "kind": "library", "device": "dev", "file": file } }],
+            "selection": [],
+        }))
+    };
+    for prepared in [
+        from_library("../x.dks", "fx.dks"),
+        from_library("services/fx.dks", "../../secret.dks"),
+        plan(serde_json::json!({ "files": [], "selection": ["/etc/passwd"] })),
     ] {
-        assert!(
-            prepared(&[(name, b"x")]).stage(folder.path()).is_err(),
-            "{name}"
-        );
+        assert!(prepared.read(library.path(), || Ok(vec![])).is_err());
     }
 }
 
 #[test]
-fn a_card_built_from_the_staged_folder_holds_the_files_and_the_selection() {
+fn a_card_built_with_additions_holds_them_and_leaves_the_folder_as_it_was() {
     let folder = tempfile::tempdir().unwrap();
-    let files: [(&str, &[u8]); 4] = [
-        ("digikit/digikit/system.dksp", &[7; 3000]),
-        ("digikit/services/fx.dks", &[1; 900]),
-        ("digikit/modules/machine/someone-pluck.dkm", &[2; 1300]),
-        (
-            "digikit/selection.txt",
-            b"modules/machine/someone-pluck.dkm\n",
-        ),
-    ];
-    let staged = prepared(&files).stage(folder.path()).unwrap();
-    let image = folder.path().join("card.img");
+    fs::create_dir_all(folder.path().join("digikit/services")).unwrap();
+    fs::write(folder.path().join("kick.wav"), b"samples").unwrap();
+    fs::write(folder.path().join("digikit/services/fx.dks"), [3u8; 500]).unwrap();
+    fs::write(folder.path().join("digikit/selection.txt"), b"old\n").unwrap();
+    let before = snapshot(folder.path());
+    let library = tempfile::tempdir().unwrap();
+    fs::create_dir_all(library.path().join("dev")).unwrap();
+    fs::write(library.path().join("dev/fx.dks"), [1u8; 900]).unwrap();
+    fs::write(library.path().join("dev/someone-pluck.dkm"), [2u8; 1300]).unwrap();
+    let additions = plan(serde_json::json!({
+        "files": [
+            { "path": "digikit/system.dksp", "from": { "kind": "package" } },
+            { "path": "services/fx.dks", "from": { "kind": "library", "device": "dev", "file": "fx.dks" } },
+            { "path": "modules/machine/someone-pluck.dkm", "from": { "kind": "library", "device": "dev", "file": "someone-pluck.dkm" } },
+        ],
+        "selection": ["modules/machine/someone-pluck.dkm"],
+    }))
+    .read(library.path(), || Ok(vec![7; 3000]))
+    .unwrap();
     // a card with no path filesystem takes only the store and the slots: no firmware is read for it
     let (device, store) = device_profile::Registry::load()
         .unwrap()
@@ -105,9 +139,18 @@ fn a_card_built_from_the_staged_folder_holds_the_files_and_the_selection() {
                 .map(|s| (short, s))
         })
         .unwrap();
-    build_card(&device, b"", staged.path(), &image, |_, _| {}).unwrap();
-    let file = fs::File::open(&image).unwrap();
-    let view = ImageFile(Mutex::new(file), fs::metadata(&image).unwrap().len());
+    let image = library.path().join("card.img");
+    build_card_with(&device, b"", folder.path(), &additions, &image, |_, _| {}).unwrap();
+    // nothing was staged, linked or written into the folder: the same files, sizes and times
+    assert_eq!(snapshot(folder.path()), before);
+    assert_eq!(
+        fs::read(folder.path().join("digikit/selection.txt")).unwrap(),
+        b"old\n"
+    );
+    let view = ImageFile(
+        Mutex::new(fs::File::open(&image).unwrap()),
+        fs::metadata(&image).unwrap().len(),
+    );
     let held = read_store(
         &view,
         store.first_sector,
@@ -126,14 +169,13 @@ fn a_card_built_from_the_staged_folder_holds_the_files_and_the_selection() {
             "services/fx.dks"
         ]
     );
-    for entry in &held.entries {
-        let bytes = read_store_file(&view, store.first_sector, entry).unwrap();
-        let (_, sent) = files
-            .iter()
-            .find(|(name, _)| *name == format!("digikit/{}", entry.path))
-            .unwrap();
-        assert_eq!(&bytes, sent, "{}", entry.path);
-    }
+    let bytes_of = |path: &str| {
+        let entry = held.entries.iter().find(|e| e.path == path).unwrap();
+        read_store_file(&view, store.first_sector, entry).unwrap()
+    };
+    // an addition replaces the folder's file at the same store path
+    assert_eq!(bytes_of("services/fx.dks"), [1u8; 900]);
+    assert_eq!(bytes_of("digikit/system.dksp"), [7u8; 3000]);
     let copy = |sector: u64| {
         let mut buf = [0u8; 512];
         view.read_at(sector * 512, &mut buf);

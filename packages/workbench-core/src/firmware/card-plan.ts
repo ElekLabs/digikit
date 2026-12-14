@@ -1,11 +1,12 @@
 // The files of a card that the Provisioner would install after a boot, worked out on the host before there is a boot: the system package, the port file and
 // the services the ticked modules need, the modules, and the selection that enables them. The plan of WHAT to install is the Provisioner's own
-// (`ProvisionPlan`: a package step or none, the defaults or none) and the same rules the after-boot install applies (`resolveServices`, `requireBuilt`,
-// `selectionPaths`); only the writer differs: the after-boot install puts these files over the runtime's protocol, `cardSeed` lays them out as the files
-// of the card's `digikit/` folder, where the card build (`build_card`) encodes them into the store.
+// (`ProvisionPlan`: a package step or none, the defaults or none) and the same rules the after-boot install applies (`resolveModules`, `longPathOf`,
+// `requireBuilt`, `selectionPaths`); only the writer differs: the after-boot install puts these files over the runtime's protocol, the desktop host reads
+// them from its own store (`cardRequest` names where) and the card build (`build_card`) encodes them into the module store.
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { servicePath } from '../modules/card-store.ts';
-import { readNeeds, resolveServices, tableProblem, type RuntimeIdentity } from '../modules/services.ts';
+import { longPathOf, refusedText, resolveModules } from '../modules/install-plan.ts';
+import type { RuntimeIdentity } from '../modules/services.ts';
 import type { InstallDeps, LibraryModule } from '../modules/transfer-types.ts';
 import { SYSTEM_PACKAGE_PATH } from '../runtime/system-package.ts';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
@@ -13,9 +14,13 @@ import { DefaultModuleError, requireBuilt, selectionPaths } from './default-modu
 import type { ModuleInstaller } from './module-installer.ts';
 import type { ProvisionPlan } from './provisioner.ts';
 
-/** A file of the card's module store: its store path (`modules/<kind>/<author>-<name>.dkm`) and its bytes. */
+/** Where the host reads a store file: the checkout's built system package, or a file of the device's library folder (`lib_read`). */
+export type StoreSource = { kind: 'package' } | { kind: 'library'; device: string; file: string };
+
+/** A file of the card's module store: its store path (`modules/<kind>/<author>-<name>.dkm`), where the host reads it, and the bytes the page holds of it. */
 export interface StoreFile {
   path: string;
+  from: StoreSource;
   bytes: Uint8Array;
 }
 
@@ -33,15 +38,15 @@ export interface CardInputs {
   deps: InstallDeps;
   reader: HeaderReader;
   identity: RuntimeIdentity;
+  /** The ids the card has loaded before the install: none on a fresh card, where nothing has run (the after-boot install asks the runtime). */
+  loaded: string[];
 }
 
-/** The text of a module the service check refused: the one the after-boot install reports. */
-export const refusedText = (service: string, kind: string): string =>
-  `not installed: it needs the ${service} service and the workbench has no matching one (${kind})`;
+const libraryFile = (device: string, file: string): StoreSource => ({ kind: 'library', device, file });
+const baseName = (path: string): string => path.split('/').pop() ?? path;
 
 /**
- * The card of `plan` for the runtime of `inputs.identity`, as a fresh card: nothing is on it, nothing is loaded. A failure names the module, as the after-boot
- * install does.
+ * The card of `plan` for the runtime of `inputs.identity`. A failure names the module, as the after-boot install does.
  */
 export async function planCard(
   plan: Pick<ProvisionPlan, 'device' | 'systemPackage' | 'defaults'>,
@@ -49,47 +54,46 @@ export async function planCard(
   inputs: CardInputs,
 ): Promise<CardPlan> {
   const files: StoreFile[] = [];
-  if (plan.systemPackage) files.push({ path: SYSTEM_PACKAGE_PATH, bytes: await readPackage(plan.systemPackage.read) });
+  if (plan.systemPackage)
+    files.push({
+      path: SYSTEM_PACKAGE_PATH,
+      from: { kind: 'package' },
+      bytes: await readPackage(plan.systemPackage.read),
+    });
   const ids = plan.defaults ? installer.ticked(plan.device) : [];
   if (ids.length === 0) return { files, selection: [] };
-  const { library, failures, deps, reader, identity } = inputs;
+  const { library, failures, deps, reader, identity, loaded } = inputs;
   const by = new Map(library.map((m) => [m.id, m]));
   requireBuilt(ids, failures, (id) => by.get(id)?.path);
-  const longId = ids.map((id) => by.get(id)!).find((m) => m.path_error);
+  const longId = longPathOf(ids, by);
   if (longId) throw new DefaultModuleError(longId.id, longId.path_error!);
-  const resolved = resolveServices(
-    ids.map((id) => {
-      const { bytes } = by.get(id)!;
-      return { id, needs: readNeeds(reader, bytes), tableProblem: tableProblem(reader, bytes) };
-    }),
-    deps.services,
-    identity,
-    deps.runtimeServices,
-    deps.ports,
-  );
+  const resolved = resolveModules(reader, ids, by, deps, identity);
   const refusal = resolved.refused[0];
-  if (refusal) throw new DefaultModuleError(refusal.module, refusedText(refusal.service, refusal.kind));
-  if (resolved.port) files.push({ path: resolved.port.path, bytes: resolved.port.bytes });
-  for (const s of resolved.order) files.push({ path: servicePath(s.stem), bytes: s.bytes });
-  for (const id of ids) files.push({ path: by.get(id)!.path, bytes: by.get(id)!.bytes });
-  return { files, selection: selectionPaths([], ids, (id) => by.get(id)?.path, ids[0]!) };
+  if (refusal) throw new DefaultModuleError(refusal.module, refusedText(refusal));
+  if (resolved.port)
+    files.push({
+      path: resolved.port.path,
+      from: libraryFile(plan.device, baseName(resolved.port.path)),
+      bytes: resolved.port.bytes,
+    });
+  for (const s of resolved.order)
+    files.push({ path: servicePath(s.stem), from: libraryFile(plan.device, baseName(s.path)), bytes: s.bytes });
+  for (const id of ids) {
+    const m = by.get(id)!;
+    files.push({ path: m.path, from: libraryFile(plan.device, m.entry ?? m.path), bytes: m.bytes });
+  }
+  return { files, selection: selectionPaths(loaded, ids, (id) => by.get(id)?.path, ids[0]!) };
 }
 
 const readPackage = async (read: () => Promise<SystemPackage>): Promise<Uint8Array> => (await read()).bytes;
 
-/** A file of the card's +Drive folder: its path relative to the folder's root. */
-export interface SeedFile {
-  name: string;
-  bytes: Uint8Array;
+/** The plan as the host takes it (`workspace_create`'s `prepared`): the store paths, where to read each, and the selection. No bytes cross the IPC. */
+export interface CardRequest {
+  files: { path: string; from: StoreSource }[];
+  selection: string[];
 }
 
-/** The selection file of the folder's `digikit/` (`plusdrive_format::SELECTION_FILE`): one store path a line, load order. */
-export const SELECTION_SEED = 'digikit/selection.txt';
-
-/** The plan as the files of the card's folder: the store is the folder `digikit/`, so a store path `p` is `digikit/p`. A plan with no selection writes no selection file. */
-export function cardSeed(plan: CardPlan): SeedFile[] {
-  const seed = plan.files.map((f) => ({ name: `digikit/${f.path}`, bytes: f.bytes }));
-  if (plan.selection.length)
-    seed.push({ name: SELECTION_SEED, bytes: new TextEncoder().encode(plan.selection.join('\n') + '\n') });
-  return seed;
-}
+export const cardRequest = (plan: CardPlan): CardRequest => ({
+  files: plan.files.map(({ path, from }) => ({ path, from })),
+  selection: plan.selection,
+});

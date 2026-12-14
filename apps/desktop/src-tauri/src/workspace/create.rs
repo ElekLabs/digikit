@@ -10,9 +10,12 @@ use super::{
     sparse,
     unsaved::card_for,
 };
-use digi_control::cards::build_card;
+use digi_control::cards::{CardAdditions, build_card_with};
 use serde::Deserialize;
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 /// Where the card of a new workspace comes from. The page asks only for `Built`; the slot may give a card the user chose.
 #[derive(Default)]
@@ -40,12 +43,25 @@ pub(crate) struct Create {
     /// What the user chose is imported; the unsaved slot says when the app built the card.
     #[serde(skip)]
     origin: Origin,
-    /// Files the new card is built with beyond its folder: the system package and the default modules (`prepared`). Only a card the app builds takes them.
+    /// The plan of the files the new card is prepared with: the system package and the default modules. The host reads them (`prepare`); only a card
+    /// the app builds takes them.
     #[serde(default)]
     prepared: Prepared,
+    #[serde(skip)]
+    additions: CardAdditions,
 }
 
 impl Create {
+    /// Read the files of the plan from the host's store: the library folder, and the system package when a file is it.
+    pub(crate) fn prepare(
+        &mut self,
+        library: &Path,
+        package: impl FnOnce() -> Result<Vec<u8>, String>,
+    ) -> Result<(), String> {
+        self.additions = self.prepared.read(library, package)?;
+        Ok(())
+    }
+
     /// The unsaved slot: a card image or +Drive folder (a folder of nothing for none).
     pub(super) fn unsaved(
         destination: PathBuf,
@@ -66,6 +82,7 @@ impl Create {
             dsp,
             restore_checkpoint,
             prepared: Prepared::default(),
+            additions: CardAdditions::default(),
         }
     }
 }
@@ -88,7 +105,7 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
         CardSource::Built => card_for(working, &device, None, empty.path()),
         CardSource::Imported(card) => (card.clone(), input.origin),
     };
-    if !input.prepared.is_empty() && origin != Origin::Built {
+    if !input.additions.is_empty() && origin != Origin::Built {
         return Err("a card the user gave is their own: nothing is prepared on it".into());
     }
     let mut doc = Document::new(
@@ -112,14 +129,19 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
     let base = build.path().join("base.img");
     let identity = if card.is_dir() {
         // the image's identity comes from the builder's ranges: the 4 GB file is never read back
-        let prepared = (!input.prepared.is_empty())
-            .then(|| input.prepared.stage(&card))
-            .transpose()?;
-        let folder = prepared
-            .as_ref()
-            .map_or(card.as_path(), |staged| staged.path());
-        build_card(&device, &firmware_bytes, folder, &base, |_, _| {})?.identity
+        build_card_with(
+            &device,
+            &firmware_bytes,
+            &card,
+            &input.additions,
+            &base,
+            |_, _| {},
+        )?
+        .identity
     } else {
+        if !input.additions.is_empty() {
+            return Err("a card image takes no prepared files".into());
+        }
         let meta = fs::metadata(&card).map_err(problem)?;
         if !meta.is_file() || meta.len() == 0 || meta.len() % 512 != 0 {
             return Err("card image must be a nonempty, 512-byte-aligned file".into());
