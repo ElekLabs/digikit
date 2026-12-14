@@ -449,6 +449,14 @@ export class MachineRig {
 
   /** DT2: the odd voice of the pair, called after `block` the way the engine does: it copies the even voice's block unless the even voice wrote R. Returns its 32 floats (NaN where nothing wrote). */
   async oddBlock(ctx: Context | 'friendly' = 'friendly'): Promise<number[]> {
+    return (await this.oddBlockReads(ctx)).samples;
+  }
+
+  /** `oddBlock` with DM words read after the call (`extraReads`, byte addresses as for `block`): what the odd voice consumed or left. */
+  async oddBlockReads(
+    ctx: Context | 'friendly' = 'friendly',
+    extraReads: [address: number, count: number][] = [],
+  ): Promise<{ samples: number[]; extra: (number | null)[][] }> {
     if (this.device !== 'dt2') throw new Error('only the Digitakt II has a voice pair');
     const context = resolveContext(ctx, this.ctxRng);
     const v = 2 * this.track + 1;
@@ -461,13 +469,13 @@ export class MachineRig {
         pc: this.built.symbols._dv_entry!,
         regs: { ...regs, R4: RECORDS + v * REC, R8: OUT + v * 0x80, R14: 32 - v },
         max_steps: this.stepLimit,
-        reads: [[nw(OUT + v * 0x80), 32]],
+        reads: [[nw(OUT + v * 0x80), 32], ...extraReads.map(([a, n]): [number, number] => [nw(a), n])],
         read_regs: ['I6', 'I7'],
       },
     });
     const [res] = (await this.port.run(q.take())) as [CallResult];
     if (res.halt !== 'breakpoint') throw new Error(`odd voice call halted: ${res.halt}`);
-    return words(res.reads[0], 32);
+    return { samples: words(res.reads[0], 32), extra: res.reads.slice(1) };
   }
 
   // -- the write set --------------------------------------------------------------------------------------------------------

@@ -192,7 +192,7 @@ Rig tests (the adapter on the machine rig is Python):
 2. `modules/core/adapters/dsp-voice/tests/dsp-stereo-twins.rig.test.ts`: each twin against two isolated mono channels over 3 to 9 blocks with changing controls, callee-saved registers, unstamped slot is the stock call; negative controls (shared history, controls copied after the L call, no scaling on R for the late shaper); the R ring is its own, at the profile base; the dirty-ring decision with its negative control.
 3. `modules/core/adapters/dsp-voice/tests/dsp-stereo-identity.rig.test.ts`: with the same audio in L and R, R equals L bit for bit through every twin over seven blocks with changing controls and a reset in the middle of the note (the reset wrappers); negative control: the stock reset without the mirror breaks it.
 4. `modules/core/adapters/dsp-voice/tests/dsp-stereo-lifecycle.rig.test.ts`: the reset mirrors against the real stock resets (L is the stock reset, R's private words are set, no other slot is touched), a pointer that is no slot, the guard (one refusal counted per stage, `_gs_health`), a mono slot goes straight to the stock stage.
-5. `modules/core/adapters/dsp-voice/tests/test_dsp_voice_stereo_dn2.py`: the adapter on the machine rig: stamp, latch, R scaling, bad R, cap, counters and health word, note-on clear of every R record, gap, retrigger, mono unchanged, the proof module cannot be installed with it.
+5. `runtime/platform/dsp-voice/tests/dsp-stereo-slot-machine.rig.test.ts`: the adapter on the machine rig: stamp, latch, R scaling, bad R, cap, counters and health word, note-on clear of every R record, gap, retrigger, mono unchanged, the proof module cannot be installed with it.
 
 ## 6. Phase 2 as built
 

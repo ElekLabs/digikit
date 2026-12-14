@@ -32,10 +32,22 @@ You need [mise](https://mise.jdx.dev/) (it installs the pinned Rust and pnpm) an
 
 ```sh
 mise install
-mise run setup      # uv sync, pnpm install
+mise run setup      # uv sync, pnpm install, lefthook install
 ```
 
 `mise tasks` lists every task.
+
+### Git hooks
+
+[lefthook](https://lefthook.dev) (pinned in `mise.toml`) owns the hooks, configured in `lefthook.yml`; `mise run setup` installs them
+into the shared git dir, so every worktree and lane runs them (by hand: `lefthook install`). `LEFTHOOK=0 git ...` skips them once. The hooks are shared by all worktrees: on a branch without `lefthook.yml` (before it has merged `main`) lefthook finds no config and runs nothing, so merge `main` into a lane before running `lefthook install`.
+
+- `commit-msg`: commitlint ([commits](COMMITS.md)).
+- `pre-commit`: format checks (prettier, `ruff format`, rustfmt) of the staged content of each file (`tools/nx/staged-check.mjs`) and the ast-grep rules, under a few seconds. No
+  type check or tests: `mise run test:changed` does those.
+- `pre-push`: `tools/nx/push-objects.mjs` publishes the core objects of the sidecars the pushed commits changed, read as committed at the pushed tip, to the `objects` branch
+  of `DIGI_OBJECT_REMOTE` (default `origin`) whichever remote you push to ([objects store](LAYOUT.md#the-objects-store)). A tool missing from `node_modules` warns and skips the hook command. It needs the patchkit build (`pnpm nx run patchkit:cli`) and built objects. `DIGI_PUSH_OBJECTS_DRY=1`
+  lists what it would publish without pushing.
 
 ## Review DSP reports in Workbench
 
@@ -313,7 +325,7 @@ mise run scenario:all         # every DN2 scenario; fails when a pinned PCM hash
 mise run scenario trig1-taps --wav
 ```
 
-Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). fixed waits in device tests (ratchet, `--write` to lower, `--report`): `node tools/nx/fixed-waits.mjs` ([TESTING.md, "Fixed waits"](TESTING.md#cpu-budget-of-the-gate)); measured minutes per device run of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). what the machine is doing for Nx runs (slots, waiters, locks, other load) and task history across lanes: `mise run status` (live page: `mise run status -- --serve`) `node tools/nx/gate-history.mjs --all-lanes`, and per-test records with `node tools/nx/gate-history.mjs --tests` (slowest, flaky, sharc without DSP use; [TESTING.md, "Per-test records and live task bars"](TESTING.md#per-test-records-and-live-task-bars)), the cache key of one task, without running it: `node tools/nx/task-hash.mjs PROJECT:TARGET` ([TESTING.md, "Nx cache"](TESTING.md#nx-cache)); what selected the device runs of a gate run and what they cost with `node tools/nx/gate-history.mjs --selection` ([TESTING.md, "Selection record and report"](TESTING.md#selection-record-and-report)) ([TESTING.md, "Machine status"](TESTING.md#machine-status)); the cap on concurrent heavy jobs, `DIGI_BENCH_SLOTS` and `benchlock status`: [TESTING.md, "Benchlock slots"](TESTING.md#benchlock-slots); each heavy run's core share (no QoS clamp on macOS): [TESTING.md, "CPU budget of the gate"](TESTING.md#cpu-budget-of-the-gate). Test file suffixes, what each may import and the helper contract rule (`node tools/lint/test-contract.mjs`, ast-grep rules in `tools/lint/rules`): [TESTING.md, "Test files"](TESTING.md#test-files). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md) (the `test` level runs in CI on a clean runner: [TESTING.md, "Test levels"](TESTING.md#test-levels)); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
+Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). fixed waits in device tests (ratchet, `--write` to lower, `--report`): `node tools/nx/fixed-waits.mjs` ([TESTING.md, "Fixed waits"](TESTING.md#cpu-budget-of-the-gate)); measured minutes per device run of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). what the machine is doing for Nx runs (slots, waiters, locks, other load) and task history across lanes: `mise run status` (live page: `mise run status -- --serve`) `node tools/nx/gate-history.mjs --all-lanes`, and per-test records with `node tools/nx/gate-history.mjs --tests` (slowest, flaky, sharc without DSP use; [TESTING.md, "Per-test records and live task bars"](TESTING.md#per-test-records-and-live-task-bars)), the cache key of one task, without running it: `node tools/nx/task-hash.mjs PROJECT:TARGET` ([TESTING.md, "Nx cache"](TESTING.md#nx-cache)); what selected the device runs of a gate run and what they cost with `node tools/nx/gate-history.mjs --selection` ([TESTING.md, "Selection record and report"](TESTING.md#selection-record-and-report)) ([TESTING.md, "Machine status"](TESTING.md#machine-status)); the cap on concurrent heavy jobs, `DIGI_BENCH_SLOTS` and `benchlock status`, and the cap on concurrent whole heavy runs, `DIGI_HEAVY_SLOTS` (the rest queue; see the queue with `benchlock status`): [TESTING.md, "Benchlock slots"](TESTING.md#benchlock-slots); each heavy run's core share (no QoS clamp on macOS): [TESTING.md, "CPU budget of the gate"](TESTING.md#cpu-budget-of-the-gate). Test file suffixes, what each may import and the helper contract rule (`node tools/lint/test-contract.mjs`, ast-grep rules in `tools/lint/rules`): [TESTING.md, "Test files"](TESTING.md#test-files). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md) (the `test` level runs in CI on a clean runner: [TESTING.md, "Test levels"](TESTING.md#test-levels)); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
 
 ```sh
 dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
