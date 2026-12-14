@@ -50,7 +50,7 @@ listing=$(git worktree list --porcelain)
 main=$(printf '%s\n' "$listing" | awk '/^worktree / && !n {print substr($0, 10); n=1}')
 lanes_dir="$(dirname "$main")/lanes"
 if [[ -d $lanes_dir ]]; then lanes_dir=$(cd "$lanes_dir" && pwd -P); fi
-if ! git -C "$main" fetch -q origin main; then
+if ! git -C "$main" fetch -q origin; then
   echo "lane prune: git fetch origin failed; nothing removed" >&2
   exit 1
 fi
