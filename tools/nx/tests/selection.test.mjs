@@ -740,6 +740,13 @@ describe('device check for a change confined to harness groups (config/gate.json
     expect(area.basicCheck).toEqual([DEVICE_CHECK_BASIC]);
   });
 
+  it('adds the harness canary, not the full check, for a change to test code alone', () => {
+    const rig = 'packages/test-support/src/emulator/write-safety.ts';
+    expect(choose({ changed: [rig] }).basicCheck).toEqual([groupDeviceCheck('harness')]);
+    expect(choose({ changed: [rig, 'docs/x.md'], read: [rig] }).basicCheck).toEqual([groupDeviceCheck('harness')]);
+    expect(choose({ changed: [rig, 'r/x.rs'] }).basicCheck).toEqual([DEVICE_CHECK_BASIC]);
+  });
+
   it('lets a changed file that no task reads (a document) ride with the group files', () => {
     const got = choose({ changed: [pages, 'docs/x.md'], read: [pages] });
     expect(got.basicCheck).toEqual([groupDeviceCheck('fx-pages-ui')]);

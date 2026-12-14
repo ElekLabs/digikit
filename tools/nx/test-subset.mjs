@@ -60,6 +60,8 @@ export const FIXED = [
 
 // The fixed cross-service basic device check of the gate (tools/gate/device-check-basic, docs/TESTING.md "Basic device check").
 export const DEVICE_CHECK_BASIC = { project: 'gate-device-check-basic', target: 'device' };
+// The harness group whose device check is the canary of every test-code change.
+export const CANARY_GROUP = 'harness';
 // The device check of a harness group (`deviceCheck` of the group in config/gate.json: two to four device runs of the primary device, a target of `gate-device-check-basic`); the same
 // project, so every pair of it is the basic device check.
 export const groupDeviceCheck = (name) => ({
@@ -425,7 +427,15 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   // `groupImporters`): any other changed file, or a group file with an importer outside its group, keeps the full basic device check.
   const harnessOnly = selection.groupOnly === true;
   const groups = harnessOnly ? selection.groupNames : [];
-  const checkSets = harnessOnly ? groups.map(groupDeviceCheck) : [DEVICE_CHECK_BASIC];
+  // A change to test code alone (`isTestCode`) adds the canary: the device check of the `harness` group, never the full basic device check. Its own unit and contract tests
+  // and the device test files that changed prove the rest; the milestone full run is the net.
+  const productFiles = selection.changed.filter((f) => !isTestCode(f) && !f.endsWith('.md'));
+  const testCodeOnly = !harnessOnly && !productFiles.length && selection.changed.some(isTestCode);
+  const checkSets = harnessOnly
+    ? groups.map(groupDeviceCheck)
+    : testCodeOnly
+      ? [groupDeviceCheck(CANARY_GROUP)]
+      : [DEVICE_CHECK_BASIC];
   // The basic device check runs the device runs `affected` reaches, when it reaches one.
   const reached = [...new Set(checkSets.flatMap((check) => reachedBasicDeviceRuns(projects, affected, check)))];
   // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the basic device check; the hubs of a change confined to group files are none.
@@ -436,9 +446,8 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const others = selection.changed.filter((f) => !setFiles.includes(f) && selection.inputs.has(f));
   const bySets = setFiles.length > 0 && !others.length;
   const basicBySets = bySets && deviceRunsOfSets(reached, selection.deviceSets ?? {}, projects).length > 0;
-  // Test code (`isTestCode`) never adds the basic device check: its own unit and contract tests and the device test files that changed prove it.
-  // The device check of a harness group is the group's own, narrower check (`harnessOnly`), and stays.
-  const product = harnessOnly || selection.changed.some((f) => !isTestCode(f) && !f.endsWith('.md'));
+  // A change of documents alone adds none; test code adds only the canary (`testCodeOnly`), a harness group only its own check (`harnessOnly`).
+  const product = harnessOnly || testCodeOnly || productFiles.length > 0;
   const basicCheck = base && product && reached.length && (hubBasic || !bySets || basicBySets) ? checkSets : [];
   // Why the basic device check joined, for selection.json: the hub files, or `affected` selecting a device run.
   const basicWhy = hubBasic
