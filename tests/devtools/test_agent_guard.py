@@ -36,7 +36,7 @@ BLOCKED = [
 
 ALLOWED = [
     "sleep 60",
-    "uv run pytest tests/patchkit/test_patchkit.py",
+    "uv run pytest tests/patchkit/test_pk_current.py",
     "mise run test",
     'git commit -m "the hook blocks --tier full, test:full and sleep 300"',
     "echo 'tail -f x'",
