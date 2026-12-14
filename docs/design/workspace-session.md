@@ -302,6 +302,8 @@ There is no module-level state. The app object builds `createWorkspaceSession(de
 | `effects.ts` | the steps, bound to their owners |
 | `boot-spec.ts` | `bootSpec` |
 
+The `workspace-*.ts` files below now sit in `apps/desktop/ui/src/workspace/` and `startup-plan.ts` in `apps/desktop/ui/src/startup/`.
+
 | Existing file | Change |
 | --- | --- |
 | `workspace.ts` | Deleted. `open`, `closeWorkspace`, `saveAs`, `newFromFirmware`, `setUpEmulator`, `locate`, `revert` and `startup` become planner rows. `start` and `bootCard` go to `workspace-card.ts`, and `write` goes to `effects.ts`. `run`, `attempt`, `stopRunning`, `disabled`, `setUp*` and `leaveBlock` go away. |
@@ -311,7 +313,7 @@ There is no module-level state. The app object builds `createWorkspaceSession(de
 | `workspace-card.ts` | Becomes `session/target/emulator.ts`, the emulator-session owner. Replace and Export become plans. |
 | `workspace-autosaver.ts` | The timer submits the tick, and `ready` goes. |
 | `emulator/firmware.ts` | Split into `emulator/firmware/*` and `controls.ts`, as described in "The emulator session". |
-| `emulator/workspace-menu-actions.ts`, `*-menu-items.ts`, `RunControls.tsx`, `WorkbenchShell.tsx` | Call `submit` and `explain`. `blocked()` becomes `holds()`. |
+| `commands/` (the router), `*-menu-items.ts`, `RunControls.tsx`, `WorkbenchShell.tsx` | Call `submit` and `explain`. `blocked()` becomes `holds()`. |
 | `workspace-quit.ts`, `workspace-persister.ts`, `workspace-document.ts`, `workspace-edits.ts`, `workspace-machine.ts`, `startup-plan.ts`, `workspace-failure.ts`, `quit.rs` | Unchanged. |
 
 ## Tests
@@ -395,4 +397,4 @@ Risks:
 
 - **[C] Reload re-sent an old `resumePair`.** Corrected in step 5: the pair is read per load via `workspace_resume_pair`, so a Save's newer pair is the one offered.
 - **`lastSeen` is the one write a device event makes.** If "never change the document" must be strict, `lastSeen` has to move out of the document, which changes the storage contract.
-- **The native File menu takes the planner's answer per item** (`workspace_set_action_states`, from `nativeStates` in `workspace-commands.ts`); it cannot hide an item, so a hidden command is a disabled one. A command a shortcut reaches while refused says why in the status bar.
+- **The native File menu takes the planner's answer per item** (the page sends the whole menu with `workbench_menu_set`, built from the command router's state in `commands/native-menu.ts`); it cannot hide an item, so a hidden command is a disabled one. A command a shortcut reaches while refused says why in the status bar.

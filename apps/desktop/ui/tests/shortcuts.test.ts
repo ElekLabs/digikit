@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { isBrowserChord, resolveShortcut, shortcutTable } from '../src/shortcuts';
+import { isBrowserChord, resolveShortcut, shortcutTable } from '../src/commands/shortcuts';
 
 const ev = (
   key: string,

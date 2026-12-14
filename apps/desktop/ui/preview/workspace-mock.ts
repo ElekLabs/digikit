@@ -1,5 +1,6 @@
 // The workspace commands of the browser preview: one saved hardware workspace on disk that Open… finds, and the quit handshake of the
 // window. Every call is recorded in `window.__hostCalls` ({ cmd, args }), so a script reads what the page asked of the host.
+import { previewBootFile } from './card-mock';
 import { deviceNameOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 
 const ROOT = '/preview/workspaces/demo';
@@ -22,6 +23,17 @@ const saved = () => ({
 
 const SLOT = '/preview/unsaved';
 /** The unsaved workspace the app opens for a firmware file: an emulator workspace on the device the file's name says. */
+const emulatorSection = (input: { firmware: string; runtime: boolean; dsp: boolean }) => ({
+  firmware: {
+    path: input.firmware,
+    sha256: 'a'.repeat(64),
+    runtime: input.runtime,
+    dsp: input.dsp,
+    imageSha256: null,
+  },
+  restoreCheckpoint: true,
+  card: { origin: 'built', checkpoint: null },
+});
 const unsaved = (input: { firmware: string; runtime: boolean; dsp: boolean }) => ({
   root: SLOT,
   document: {
@@ -30,17 +42,7 @@ const unsaved = (input: { firmware: string; runtime: boolean; dsp: boolean }) =>
     name: 'Untitled Workspace',
     device: deviceOfFirmware(input.firmware),
     target: 'emulator',
-    emulator: {
-      firmware: {
-        path: input.firmware,
-        sha256: 'a'.repeat(64),
-        runtime: input.runtime,
-        dsp: input.dsp,
-        imageSha256: null,
-      },
-      restoreCheckpoint: true,
-      card: { origin: 'built', checkpoint: null },
-    },
+    emulator: emulatorSection(input),
   },
 });
 
@@ -49,6 +51,23 @@ const emptySlot = () => ({
   root: SLOT,
   document: { schema: 'dk.workspace/3', id: 'preview-slot', name: 'Untitled Workspace' },
 });
+
+/** The slot after Set Up Emulator: the emulator section the set-up step writes, so the Target menu has an Emulator row (scene parameter `setup`). */
+const setUpSlot = () => {
+  const empty = emptySlot();
+  return {
+    ...empty,
+    document: {
+      ...empty.document,
+      emulator: emulatorSection({
+        firmware: previewBootFile(new URLSearchParams(location.search)),
+        runtime: true,
+        dsp: true,
+      }),
+    },
+  };
+};
+const slot = () => (new URLSearchParams(location.search).has('setup') ? setUpSlot() : emptySlot());
 
 type Calls = { cmd: string; args: unknown }[];
 const calls = ((window as unknown as { __hostCalls?: Calls }).__hostCalls ??= []);
@@ -62,7 +81,7 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
       return { value: SLOT };
     case 'workspace_open_slot':
     case 'workspace_reset_slot':
-      return { value: emptySlot() };
+      return { value: slot() };
     case 'workspace_create_unsaved':
       return { value: unsaved(args.input) };
     case 'workspace_mount':
@@ -79,7 +98,7 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
       return { value: ROOT };
     case 'workspace_open':
       // the unsaved slot is a folder of its own: opening it is how the app finds it again
-      return { value: args.file === SLOT ? emptySlot() : saved() };
+      return { value: args.file === SLOT ? slot() : saved() };
     case 'workspace_persist':
       return { value: { root: args.input.root } };
     case 'workspace_quit_listen':
@@ -90,8 +109,6 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
     case 'workspace_release':
     case 'workspace_preserve':
     case 'workspace_discard_working':
-    case 'workspace_set_action_states':
-    case 'workspace_set_view_checks':
       return { value: undefined };
     default:
       return undefined;

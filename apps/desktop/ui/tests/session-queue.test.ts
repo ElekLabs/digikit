@@ -5,7 +5,7 @@ import type { RunHooks } from '../src/session/executor';
 import { dropped, wait, type Admit, type Plan, type Refusal, type Result } from '../src/session/plan';
 import { createQueue, settleWrites, type SlowChoice } from '../src/session/queue';
 import { BOOTING, claims, type Claims } from '../src/session/resources';
-import { slowPrompt } from '../src/workspace-decisions';
+import { slowPrompt } from '../src/workspace/workspace-decisions';
 
 const save: Command = { kind: 'save' };
 const close: Command = { kind: 'close' };

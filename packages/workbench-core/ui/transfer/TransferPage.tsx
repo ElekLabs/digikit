@@ -50,7 +50,6 @@ export default function TransferPage(props: {
   const {
     activeMode,
     busy,
-    deviceInfo,
     error,
     halted,
     jobProgress,
@@ -73,6 +72,8 @@ export default function TransferPage(props: {
     setHalted(false);
     void runTransfer(app, 'Reading', async () => {});
   };
+  /** The Samples device side has no listing yet: the device is identified before it is listed, so its info alone does not say. */
+  const unlisted = () => !env.extras?.samples?.listed();
   const autoRead = () => {
     if (!halted()) readNow();
   };
@@ -102,7 +103,7 @@ export default function TransferPage(props: {
     const job = busy();
     if (
       !job ||
-      (job === 'Reading' && activeMode() === 'samples' && !deviceInfo() && env.extras?.samples?.readInterrupted())
+      (job === 'Reading' && activeMode() === 'samples' && unlisted() && env.extras?.samples?.readInterrupted())
     )
       void runTransfer(app, 'Reading', async () => {});
   });
@@ -115,7 +116,7 @@ export default function TransferPage(props: {
         setDeviceInfo(undefined);
         setDelTicks(new Set<string>());
         readNow();
-      } else if (wasChanging && activeMode() === 'samples' && !deviceInfo()) {
+      } else if (wasChanging && activeMode() === 'samples' && unlisted()) {
         readNow();
       }
     }),

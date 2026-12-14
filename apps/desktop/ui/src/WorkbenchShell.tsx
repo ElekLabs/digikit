@@ -24,10 +24,10 @@ import {
 import { emulatedClock, emuMidiSink, identifyDevice, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
 import ModulePageView from '@digi/workbench-core/ui/module-ui/ModulePageView.tsx';
 import { hasModuleEntry } from '@digi/workbench-core/module-ui/module-page-tabs.ts';
-import { moduleFilePage, moduleFilePages } from './module-file-pages';
-import { runtimeModulePages } from './runtime-module-pages';
+import { moduleFilePage, moduleFilePages } from './modules/module-file-pages';
+import { runtimeModulePages } from './modules/runtime-module-pages';
 import { pace } from './session/target/pace';
-import { modulePageLoaders } from './module-page-loaders';
+import { modulePageLoaders } from './modules/module-page-loaders';
 import { createDeviceChannelFactory } from '@digi/workbench-core/module-ui/device-channel-factory.ts';
 import type { ModuleChannelFactory } from '@digi/workbench-core/module-ui/module-channel-factory.ts';
 import {
@@ -39,93 +39,90 @@ import { defaultFaceplate, panels } from '@digi/workbench-core/data/faceplates.t
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { runHostFixture } from '@digi/workbench-core/audition/host-fixture.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
-import { bootingStatus } from './boot-core';
-import { createBootMonitor } from './boot-monitor';
-import { bumpCardRefresh, cardRefresh } from './card-state';
-import CardPanel from './CardPanel';
-import WorkspaceMenu, { type WorkspaceMenuApi } from './WorkspaceMenu';
-import WorkspaceDraftDialog from './WorkspaceDraftDialog';
-import Notices from './Notice';
-import { createNotices } from './notices';
+import { bootingStatus } from './startup/boot-core';
+import { createBootMonitor } from './startup/boot-monitor';
+import { bumpCardRefresh, cardRefresh } from './card/card-state';
+import CardPanel from './card/CardPanel';
+import WorkspaceMenu, { type WorkspaceMenuApi } from './workspace/WorkspaceMenu';
+import WorkspaceDraftDialog from './workspace/WorkspaceDraftDialog';
+import Notices from './notices/Notice';
+import { createNotices } from './notices/notices';
+import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
 import { cardRows, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { modulesLoaded } from './emulator/modules-loaded';
 import { createWorkspaceSession } from './session/session';
-import { createWorkspaces } from './workspaces';
-import { createWorkspaceConfirm } from './workspace-confirm';
-import type { LeaveChoice } from './workspace-decisions';
+import { createWorkspaces } from './workspace/workspaces';
+import { createWorkspaceConfirm } from './workspace/workspace-confirm';
+import type { LeaveChoice } from './workspace/workspace-decisions';
 import type { SlowChoice } from './session/queue';
-import WorkspaceConfirm from './WorkspaceConfirm';
+import WorkspaceConfirm from './workspace/WorkspaceConfirm';
 import { connectionView } from '@digi/workbench-core/transfer/connection-core.ts';
 import { targetLabel } from '@digi/workbench-core/transfer/target.ts';
-import { createTargetHealth } from './target-health';
-import type { SpanRecording } from './span-recording';
-import type { PerformanceView } from './PerformancePanel';
-import { createSavedPerformance } from './saved-performance';
-import { createUtilizationHistory, type UtilizationPoint } from './utilization-history';
-import { percent } from './device-health';
+import { createTargetHealth } from './target/target-health';
+import type { SpanRecording } from './profile/span-recording';
+import type { PerformanceView } from './profile/PerformancePanel';
+import { createSavedPerformance } from './profile/saved-performance';
+import { createUtilizationHistory, type UtilizationPoint } from './profile/utilization-history';
+import { percent } from './target/device-health';
 import type { Page } from './page-core';
 import ScreenFocusView from '@digi/workbench-core/ui/screen/ScreenFocusView.tsx';
 import { createScreenFocus } from '@digi/workbench-core/ui/screen/screen-focus.ts';
 import { createScreenFrame } from '@digi/workbench-core/ui/screen/screen-frame.ts';
-import { markStartup, startupLine, startupMarks } from './startup-timing';
-import { healthChanges, healthStart } from './log-core';
+import { markStartup, startupLine, startupMarks } from './startup/startup-timing';
+import { healthChanges, healthStart } from './log/log-core';
 import { createEmulatorControls } from './emulator/controls';
 import { createWorkbenchEmulator } from './emulator/emulator';
 import type { Appearance } from './appearance';
 import SettingsPage from './settings/SettingsPage';
 import { syncAppIcon } from './app-icon';
-import { createLogFollow, followSession, type FollowEnv } from './log-follow';
+import { createLogFollow, followSession, type FollowEnv } from './log/log-follow';
 import { createDkProfLoader } from './dkprof-env';
-import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log-names-backend';
-import { emulatorFollowable, windowShown } from './log-follow-core';
+import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log/log-names-backend';
+import { emulatorFollowable, windowShown } from './log/log-follow-core';
 import type { DesktopApps } from './desktop-app';
-import InstrumentDock from './InstrumentDock';
+import InstrumentDock from './layout/InstrumentDock';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
-import { bindWorkspaceLayout } from './workspace-layout';
-import { createWorkspaceDocument } from './workspace-document';
-import { isPaneCommand, isViewCommand } from './view-commands';
-import { underrunRate, type UnderrunReading } from './underrun-rate';
-import type { Instrument } from './dock-layout';
+import { bindWorkspaceLayout } from './workspace/workspace-layout';
+import { createWorkspaceDocument } from './workspace/workspace-document';
+import { createCommands } from './commands/create-commands';
+import { createPauseControl } from './emulator/pause-control';
+import { underrunRate, type UnderrunReading } from './profile/underrun-rate';
+import type { Instrument } from './layout/dock-layout';
 import DspPage from './dsp/DspPage';
 import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
-import LogPanel from './LogPanel';
-import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
+import LogPanel from './log/LogPanel';
+import FirmwareCatalog, { type CatalogSelection } from './firmware/FirmwareCatalog';
 import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
 import type { Host } from '@digi/workbench-core/host/host.ts';
-import SidePanels from './SidePanels';
+import SidePanels from './layout/SidePanels';
 import TitleBar from './TitleBar';
 import RemotePage from './remote/RemotePage';
 import RemoteAudio from './remote/RemoteAudio';
 import { createRemoteAudio } from './remote/audio';
 import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { useFirmwareApp, useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
-import { audioProcessorLabel, dspLine } from './dsp-core';
+import { audioProcessorLabel, dspLine } from './dsp/dsp-core';
 import { running as flashRunning } from '@digi/workbench-core/firmware/firmware-core.ts';
 import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
-import RunControls from './RunControls';
-import { keyOf } from './run-menu-items';
-import { isBrowserChord, resolveShortcut, type ShortcutId } from './shortcuts';
+import RunControls from './emulator/RunControls';
+import { keyOf } from './commands/shortcuts';
 import { createPrefs } from './prefs';
-import KeyHints from './KeyHints';
-import { createKeyHintsOwner } from './key-hints-owner';
-import { bindWorkspaceMenu } from './emulator/workspace-menu-actions';
-import { bindQuit } from './workspace-quit';
+import KeyHints from './commands/KeyHints';
+import { createKeyHintsOwner } from './commands/key-hints-owner';
+import { bindQuit } from './workspace/workspace-quit';
 import { holds } from './session/holds';
-import { commandOf } from './workspace-commands';
-import { bindAppLog } from './app-log';
+import { bindAppLog } from './log/app-log';
 import Navigation from './shell/Navigation';
 import StatusBar from './shell/StatusBar';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 import { targetOps } from '@digi/workbench-core/target-ops/session-store.ts';
 import FilesPage from '@digi/workbench-core/ui/files/FilesPage.tsx';
 
-const SIDEBAR_KEY = 'digikit.sidebar';
-
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-const PerformancePanel = lazy(() => import('./PerformancePanel'));
+const PerformancePanel = lazy(() => import('./profile/PerformancePanel'));
 const AnalyzerPanel = lazy(() => import('./analyzer/AnalyzerPanel'));
 
 export interface WorkbenchShellOptions {
@@ -134,11 +131,14 @@ export interface WorkbenchShellOptions {
   /** The module pages to load. The default is the pages of the modules in this checkout; the preview adds the fixtures'. */
   modulePageLoaders?: ModulePageLoaders;
   initialPage?: Page;
+  /** The preview served to a browser: its simulated emulator has no reload of its own, so the browser's reload stays outside the emulator page. */
   browserPreview?: boolean;
   logSources?: Pick<FollowEnv, 'emulator' | 'device'>;
   initialDockHeight?: number;
   /** The preview only: utilization samples the emulator history starts with (a minute of readings without the wait). */
   utilizationSeed?: (now: number) => UtilizationPoint[];
+  /** The host could not name its edition: the app runs as the user edition and says so in an error notice. */
+  editionFailure?: Error;
 }
 
 export default function WorkbenchShell(
@@ -146,7 +146,7 @@ export default function WorkbenchShell(
     appearance: Appearance;
     host: Host;
     analyzerWorkers: WorkerFactory<'analyzer'>;
-    tools: Pick<DesktopApps, 'dock' | 'log' | 'logWriter' | 'emulatorActions' | 'setDockVisible'>;
+    tools: Pick<DesktopApps, 'layout' | 'log' | 'logWriter' | 'emulatorActions'>;
   },
 ) {
   const app = useTransferApp();
@@ -159,12 +159,14 @@ export default function WorkbenchShell(
   });
   onCleanup(app.connection.dispose);
   const fw = useFirmwareApp();
-  const { dock, log, logWriter, emulatorActions, setDockVisible } = untrack(() => props.tools);
+  const { layout, log, logWriter, emulatorActions } = untrack(() => props.tools);
   const { logEvent, logInput } = logWriter;
   const notices = createNotices({
     log: (level, text, detail) => logEvent('app', level, text, detail),
     showLog: () => showInDock('Log'),
   });
+  const editionFailure = untrack(() => props.editionFailure);
+  if (editionFailure) notices.post({ tone: 'error', text: editionFailureText(editionFailure) });
   /** A failure to tell the user: a notice, which writes the Log line unless a job or the executor wrote it (`cause`). */
   const reportError = (cause: unknown) => notices.post({ tone: 'error', text: message(cause) }, cause);
   /** The emulator's own error line: it replaces the one before, and '' ends it. */
@@ -172,7 +174,7 @@ export default function WorkbenchShell(
     text ? notices.post({ key: 'firmware', tone: 'error', text }) : notices.clear('firmware');
   const savedPerformance = createSavedPerformance();
   // the preview starts with a dock of this height
-  if (props.initialDockHeight) dock.setHeight(props.initialDockHeight);
+  if (props.initialDockHeight) layout.setHeight(props.initialDockHeight);
   const { emulatorSession, lastMidiPort, lastMidiSession, target } = app.target;
   const { busy, currentJob, jobs, starting, syncControllerJob } = app.jobs;
   const flashRun = fw.state.run;
@@ -299,11 +301,10 @@ export default function WorkbenchShell(
 
   // a memo: `status` is set once per display frame, and the panels must hear of a change of this value only
   const sidePanelsShown = createMemo(() => page() === 'run');
-  // the dock and the inspector belong to the workspace pages: the device and the DSP checks
+  // the inspector belongs to the workspace pages: the device and the DSP checks; the dock sits under every page
   const workspacePage = createMemo(() => page() === 'run' || page() === 'dsp');
-  createEffect(() => setDockVisible(workspacePage()));
-  const logOpen = () => workspacePage() && dock.shows('Log');
-  const performanceOpen = () => workspacePage() && dock.shows('Performance');
+  const logOpen = () => layout.shows('Log');
+  const performanceOpen = () => layout.shows('Performance');
   // the Log on screen: what arrives is seen
   createEffect(() => logOpen() && log.markSeen());
   const selected = createMemo(() =>
@@ -321,7 +322,7 @@ export default function WorkbenchShell(
       host: props.host.analyzer,
       workers: props.analyzerWorkers,
       target: () => selected().target,
-      active: () => workspacePage() && (dock.shows('Scope') || dock.shows('Spectrum')),
+      active: () => layout.shows('Scope') || layout.shows('Spectrum'),
     });
   const targetBusy = createMemo(() => busy('target'));
   const emulatorBusy = createMemo(() => busy('emulator') || !!booting());
@@ -523,11 +524,8 @@ export default function WorkbenchShell(
 
   const [performanceView, setPerformanceView] = createSignal<PerformanceView>('Utilization');
   const [spanRecording, setSpanRecording] = createSignal<SpanRecording>();
-  // an instrument is asked for from another page: the dock shows it on the device page
-  const showInDock = (instrument: Instrument) => {
-    if (!workspacePage()) setPage('run');
-    dock.show(instrument);
-  };
+  // an instrument is asked for from any page: the dock shows it and the page stays
+  const showInDock = (instrument: Instrument) => layout.show(instrument);
   const showPerformance = (view: PerformanceView) => {
     setPerformanceView(view);
     showInDock('Performance');
@@ -535,8 +533,8 @@ export default function WorkbenchShell(
   const showCaptureControls = (view?: PerformanceView) => showPerformance(view ?? performanceView());
   const showProfile = () => {
     setPage('run');
-    dock.setInspectorTab('profile');
-    dock.setInspectorOpen(true);
+    layout.setInspectorTab('profile');
+    layout.setInspectorOpen(true);
   };
   let captureInput: HTMLInputElement | undefined;
   const openCapture = async (file: Pick<File, 'name' | 'text'>) => {
@@ -550,7 +548,7 @@ export default function WorkbenchShell(
   const workspaceDocument = createWorkspaceDocument();
   const workspaceLayout = bindWorkspaceLayout({
     storage: app.storage,
-    dock,
+    layout,
     id: () => workspaceDocument.current()?.id,
   });
   const workspaceConfirm = createWorkspaceConfirm();
@@ -645,8 +643,6 @@ export default function WorkbenchShell(
   onCleanup(emulatorActions.registerReloadWithRuntime(controls.reloadWithRuntime));
   onMount(() => void startEmulator({ applyLaunch: controls.applyLaunch, pollSource: controls.pollSource }));
   const platform = detectPlatform();
-  // the native menu owns its keys on macOS in the app; the browser preview has none (browserPreview)
-  const nativeMenu = platform === 'macos' && !props.browserPreview;
   let workspaceMenu: WorkspaceMenuApi | undefined;
   // a modal question (the draft dialog, the confirm) is open: the native workspace actions wait behind it
   const modalOpen = () => !!workspace?.draft() || !!workspaceConfirm.question();
@@ -654,35 +650,8 @@ export default function WorkbenchShell(
   const emulatorStarting = () => starting() !== undefined || !!booting() || !!workspace?.starting();
   // the Workspace menu shows for every target on every page; it waits while the target switches
   const workspaceMenuVisible = () => !app.target.switching();
-  let workspaceActions: ReturnType<typeof bindWorkspaceMenu> | undefined;
-  if (workspace && workspaceHost && untrack(() => props.host.emu.inApp())) {
-    workspaceActions = bindWorkspaceMenu({
-      host: workspaceHost,
-      session: workspace,
-      // the native File menu's items follow the planner one by one (a switch, a job and an open question are holds or a run there)
-      explain: workspace.explain,
-      announce: setReloadNote,
-      rename: () => workspace.act(commandOf('rename'), () => workspaceMenu?.rename()),
-      report: reportError,
-    });
-  }
   bindAppLog({ host: props.host, writer: logWriter, report: reportError });
   if (workspace && workspaceHost) bindQuit({ host: workspaceHost, decide: workspace.quit, report: reportError });
-  // the View commands of the native menu (macOS)
-  if (workspace && workspaceHost) {
-    onMount(() => {
-      let stop: (() => void) | undefined;
-      let gone = false;
-      void workspaceHost
-        .onViewAction?.((action) => (isViewCommand(action) || isPaneCommand(action)) && commands[action]())
-        .then((unlisten) => (gone ? unlisten() : (stop = unlisten)))
-        .catch(reportError);
-      onCleanup(() => {
-        gone = true;
-        stop?.();
-      });
-    });
-  }
   // The Settings page, scrolled to a section: Default Modules… in the Modules menu, the PGO warning of the status bar
   const showSettings = (section: string) => {
     setPage('settings');
@@ -694,62 +663,29 @@ export default function WorkbenchShell(
   const { readPref, writePref } = createPrefs(untrack(() => app.storage));
   const keyHints = createKeyHintsOwner({ platform, readPref, writePref });
   onMount(() => onCleanup(keyHints.listen()));
-  const [sidebarOpen, setSidebarOpen] = createSignal(readPref(SIDEBAR_KEY) !== 'closed');
-  const toggleSidebar = () => {
-    const next = !sidebarOpen();
-    setSidebarOpen(next);
-    writePref(SIDEBAR_KEY, next ? 'open' : 'closed');
-  };
-  const toggleInstruments = dock.toggle;
-  const toggleInspector = dock.toggleInspector;
-  // the check marks of the native View menu follow the panes, whichever way they changed
-  createEffect(() => {
-    const checks = { sidebar: sidebarOpen(), instruments: dock.open(), inspector: dock.inspectorOpen() };
-    void workspaceHost?.setViewChecks?.(checks).catch(reportError);
+  // The commands of the workbench (commands/): the native menu, the menus, the buttons and the keys run and read through the router.
+  const { router, onKey: runKey } = createCommands({
+    platform,
+    layout,
+    workspace,
+    nativeMenuHost: untrack(() => props.host.emu.inApp()) ? workspaceHost : undefined,
+    browserPreview: !!props.browserPreview,
+    emulatorPage: () => page() === 'run' && isEmulator(),
+    pause: createPauseControl({
+      firmware,
+      run: () => selected().run,
+      switching: app.target.switching,
+      busy: app.jobs.busy,
+      report: reportError,
+    }),
+    openRename: () => workspaceMenu?.rename(),
+    blocked: () => modalOpen() || aboutOpen(),
+    announce: setReloadNote,
+    report: reportError,
   });
-  const canPause = () => !!status() && !app.target.switching() && !busy('emulator') && !!selected().run.pause;
-  const togglePause = () => void runControl(paused() ? 'resume' : 'pause');
-  // The in-app commands by id (shortcuts.ts). A workspace command is the native menu's on macOS: it never gets here from a key.
-  const commands: Record<ShortcutId, () => void> = {
-    reload: () => void workspace?.submit({ kind: 'reload', cold: false }),
-    'cold-boot': () => void workspace?.submit({ kind: 'reload', cold: true }),
-    'rebuild-modules': () => void workspace?.submit({ kind: 'rebuildModules' }),
-    pause: () => isEmulator() && canPause() && togglePause(),
-    instruments: toggleInstruments,
-    sidebar: toggleSidebar,
-    inspector: toggleInspector,
-    new: () => workspaceActions?.run('new'),
-    open: () => workspaceActions?.run('open'),
-    save: () => workspaceActions?.run('save'),
-    'save-as': () => workspaceActions?.run('save-as'),
-    rename: () => workspaceActions?.run('rename'),
-    close: () => workspaceActions?.run('close'),
-    'use-layout-default': dock.saveDefault,
-    'reset-layout': dock.reset,
-  };
-  const typing = (target: EventTarget | null) =>
-    target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && screenFocus.focused()) {
-      screenFocus.exit();
-      return;
-    }
-    // the webview's own reload and zoom chords never reach it; our command is dispatched only below
-    const chord = isBrowserChord(e, platform, nativeMenu);
-    if (chord) e.preventDefault();
-    // a modal question, a text field or an open menu keeps its keys
-    if (modalOpen() || aboutOpen() || typing(e.target) || document.querySelector(':popover-open')) return;
-    const id = resolveShortcut(e, platform, nativeMenu);
-    if (!id) return;
-    // the preview in a browser keeps the browser's own reload outside the emulator page
-    if (
-      props.browserPreview &&
-      (id === 'reload' || id === 'cold-boot' || id === 'rebuild-modules') &&
-      (page() !== 'run' || !isEmulator())
-    )
-      return;
-    e.preventDefault();
-    commands[id]();
+    if (e.key === 'Escape' && screenFocus.focused()) screenFocus.exit();
+    else runKey(e);
   };
   onMount(() => {
     // About opens at the window size: generate its board once the shell is idle.
@@ -768,13 +704,6 @@ export default function WorkbenchShell(
   onMount(() => window.addEventListener('keydown', onKey));
   onCleanup(() => window.removeEventListener('keydown', onKey));
 
-  const runControl = async (op: 'pause' | 'resume') => {
-    try {
-      await selected().run[op]?.();
-    } catch (error) {
-      reportError(error);
-    }
-  };
   const saveDiagnostics = async () => {
     try {
       const r = runtime();
@@ -930,12 +859,7 @@ export default function WorkbenchShell(
       <TitleBar
         frame={platform === 'macos' ? 'overlay' : 'native'}
         platform={platform}
-        sidebarOpen={sidebarOpen()}
-        instrumentsOpen={dock.open()}
-        inspectorOpen={dock.inspectorOpen()}
-        onToggleSidebar={toggleSidebar}
-        onToggleInstruments={toggleInstruments}
-        onToggleInspector={toggleInspector}
+        router={router}
         emulatorDetail={status() ? `${status()!.device.toUpperCase()} ${status()!.version}` : undefined}
         onError={reportError}
         targetWorkspace={workspace}
@@ -944,6 +868,7 @@ export default function WorkbenchShell(
             {(current) => (
               <WorkspaceMenu
                 workspace={current()}
+                router={router}
                 platform={platform}
                 watching={firmware.watching}
                 firmwarePath={() => firmware.source()?.path}
@@ -971,11 +896,10 @@ export default function WorkbenchShell(
                 platform={platform}
                 device={device()}
                 session={current()}
-                canPause={canPause()}
                 hasCheckpoint={!!workspace?.saved()?.document.emulator?.card.checkpoint}
                 checkpointMs={workspace?.saved()?.document.emulator?.resume?.savedMs}
                 loaded={app.inventory.modules()}
-                onTogglePause={togglePause}
+                router={router}
                 onSaveDiagnostics={() => void saveDiagnostics()}
                 onEditDefaults={() => showSettings('settings-workspaces')}
               />
@@ -999,11 +923,11 @@ export default function WorkbenchShell(
 
       <div class="shell">
         <Navigation
-          open={sidebarOpen()}
+          open={layout.sidebarOpen()}
           page={page()}
           modules={modulePages()}
           moduleId={moduleId()}
-          onToggle={toggleSidebar}
+          onToggle={() => router.run('sidebar')}
           onNavigate={setPage}
           onOpenModule={openModule}
           onAbout={() => setAboutOpen(true)}
@@ -1178,12 +1102,7 @@ export default function WorkbenchShell(
             buildInfo={buildInfo()}
             keyHints={keyHints}
             device={device()}
-            layout={{
-              panes: { sidebar: sidebarOpen(), instruments: dock.open(), inspector: dock.inspectorOpen() },
-              toggle: (id) => commands[id](),
-              use: commands['use-layout-default'],
-              reset: commands['reset-layout'],
-            }}
+            router={router}
             symbols={{
               source: symbolSource(),
               imageRevision: isEmulator() ? info() : connectionState(),
@@ -1196,7 +1115,7 @@ export default function WorkbenchShell(
         <Show when={!app.target.switching() && selected()} keyed>
           {(source) => (
             <SidePanels
-              dock={dock}
+              dock={layout}
               host={props.host}
               visible={workspacePage()}
               liveDsp={performanceOpen() && performanceView() === 'DSP blocks' && !savedPerformance.current()}
@@ -1221,8 +1140,7 @@ export default function WorkbenchShell(
       </div>
 
       <InstrumentDock
-        dock={dock}
-        visible={workspacePage()}
+        dock={layout}
         available={(instrument) => (instrument === 'Scope' || instrument === 'Spectrum' ? !!analyzerFeed : true)}
         onDragging={setDockDrag}
         render={(instrument) => (
@@ -1233,7 +1151,7 @@ export default function WorkbenchShell(
                   host={props.host}
                   follow={logFollow}
                   log={log}
-                  close={() => dock.hide('Log')}
+                  close={() => layout.hide('Log')}
                   emulatorRunning={props.logSources?.emulator.running ?? (() => !!status())}
                   devicePort={props.logSources?.device.port ?? lastMidiPort}
                   toggleKey={logKey}

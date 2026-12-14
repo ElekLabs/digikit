@@ -142,6 +142,29 @@ device is accepted, and the engine interprets what its blocks do not cover. Exam
 the host does not have: `DIGI_SHARC_CORE_LIB_DT2: /path/dt2.dylib: core library refused: sharc-rt source sha256: library
 ..., host ...`. The loader is `sharc_native::core_lib::load`; the library is never unloaded.
 
+### Profile key, store and resolution (`wb pgo`)
+
+One TypeScript owner (`tools/devtools/pgo/`, the CLI is `tools/devtools/wb_pgo.mjs`, also reachable as `node tools/devtools/wb.mjs pgo ...`)
+computes the key of a profile, reads the store and decides which profile a build uses; the Python launchers, the daemon key
+(`tools/nx/emud-key.mjs`) and `mise run wb` ask it. From a clean checkout:
+
+```sh
+node tools/devtools/wb.mjs pgo check                      # dn2: stale changed: sources, locked   (ok <profile>, stale <what changed>, or missing (<why>))
+node tools/devtools/wb.mjs pgo status                     # per device: state, profile in use, when it was trained
+node tools/devtools/wb.mjs pgo resolve --device both --format json    # {state, detail, profile, flags, warning, error, info}
+node tools/devtools/wb.mjs pgo key --device dt2           # the key a training of dt2 would record, and its components
+node tools/devtools/wb.mjs pgo cores --device both        # {gen, gen2}: the generated cores a profile is keyed with (one rule for Python and TypeScript)
+node tools/devtools/wb.mjs pgo link-current --device both # current.profdata -> the newest stored profile (no key, no policy; removed only when none exists)
+```
+
+The policy is the same for every consumer: a key match is used silently; a drifted key uses the newest stored profile of the device trained from a commit on origin/main (`on_main` in its record; a branch's training is used only by an exact key match, so it never changes everyone's `-Cprofile-use` text) with one warning
+naming the changed components and `mise run perf:pgo`; no profile at all is an error naming that command and `DIGI_EMU_PGO=0`; `DIGI_EMU_PGO=0`, a host
+that is not macOS arm64 (CI) and a target without a profile (Syntakt) build plain; a stale `Cargo.lock` is an error naming `cargo update -w`; a missing
+generated core is its own error with its fix. The workbench launch (`resolve --launch`, `mise run wb`) never blocks: no profile, no core or a key
+that cannot be computed give one warning and a plain build. `resolve` returns the flag text with the content-named profile file (never the `current.profdata` link: the
+build cache keys on the flag text); `--format flags` prints only that text for a shell. Training and the build commands are still
+`tools/emulator/native_pgo.py` and call this for the key.
+
 ### Profile-guided libraries
 
 The DSP hot loop (the generated blocks and the interpreter) runs in the library, so PGO covers it only when the library
@@ -151,7 +174,7 @@ is profile-guided. `uv run python -m tools.emulator.native_pgo train [--device d
 host's and the libraries' `.profraw` files into one profile per training target. `mise run perf:pgo` trains `dn2`, `dt2` and then `both`
 (the two-core profile of the desktop build; the libraries of the first two trainings are restored from the store, so
 `both` costs a host build and its runs). With a stale `both` profile (its key drifted) the two-core desktop build uses it and prints one warning naming what changed;
-without any `both` profile it fails with the retrain command (`DIGI_EMU_PGO=0` builds plain). A training whose profile for the current key exists is skipped (`train --force`, or
+without any `both` profile the workbench launch warns and builds plain, and the gates and other launchers fail with the retrain command (`DIGI_EMU_PGO=0` builds plain). A training whose profile for the current key exists is skipped (`train --force`, or
 `mise run perf:pgo:dn2 -- --force`, trains again; a workload edit that keeps the workload name needs `--force`). Trained
 profiles live in one store for all worktrees, `<git common dir>/pgo-profiles/<device>/<triple>/` (`by-key/<key>.json`,
 `profiles/<sha>.profdata`, `manifest.json`, `current.profdata`); a tree finds its profile by its current key, so one

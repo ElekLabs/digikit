@@ -5,8 +5,8 @@ import { provision, type ProvisionTarget } from '@digi/workbench-core/firmware/p
 import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
 import { JobBusyError, type JobHandle, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 import type { activateSystemPackage, SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
-import type { LogWriter } from '../../log';
-import { failureEntry } from '../../log-core';
+import type { LogWriter } from '../../log/log';
+import { failureEntry } from '../../log/log-core';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 

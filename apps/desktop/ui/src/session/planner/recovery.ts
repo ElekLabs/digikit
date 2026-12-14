@@ -1,7 +1,7 @@
 // What an open does with the work its working folder holds that the saved folder lacks (the recovery copy): offer it when it is newer, delete
 // it when the folder was saved since. The unsaved slot has its own working state and is never offered one.
 import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
-import { recoveryOffer } from '../../workspace-decisions';
+import { recoveryOffer } from '../../workspace/workspace-decisions';
 import type { Step } from '../plan';
 import type { SessionFacts } from '../session-state';
 

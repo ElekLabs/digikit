@@ -32,44 +32,92 @@ reported output size.
 
 `tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...` removes
 lanes that are finished and lists every other lane with the reason it was kept.
-`--only NAME` (repeatable) limits the run to these lanes. A lane goes only when
-all five rules hold:
+`--only NAME` (repeatable) limits the run to these lanes. A lane goes at once,
+with no idle wait, when all of these hold:
 
 1. It is a worktree directly under the lanes directory (next to the main tree);
    the main worktree, `.claude/worktrees/*` and `/private/tmp/*` are never touched.
 2. It is clean: `git status --porcelain` is empty (no untracked files that are not ignored).
 3. It is merged: after `git fetch origin main`, its HEAD is an ancestor of `origin/main`.
-4. It is idle for at least N days (default 7): the newest mtime of the worktree
-   gitdir's `index`, `HEAD` and `logs/HEAD` and of the lane directory itself.
-5. It is not in use: no process has the lane in its command line or working
-   directory. An Nx daemon of the lane does not count; it is stopped first
-   (`node_modules/.bin/nx daemon --stop`) and the check runs again.
+4. It is not in use: no process other than an idle shell (one with no child process)
+   has the lane in its command line, executable or working directory. An Nx daemon
+   of the lane does not count; it is stopped first (`node_modules/.bin/nx daemon --stop`)
+   and the check runs again. The pruner never removes a lane that is its own working
+   directory or that of any ancestor process.
+5. Its Herdr terminals are idle: every terminal of a space whose folder is the lane
+   (or inside it) is a plain shell without a child process. A terminal with an `app`
+   (claude-code, ...), sub-agents, a foreground program such as `node`, `cargo` or an
+   editor, or a shell with a child keeps the lane. The foreground comes from `hc get`;
+   a terminal it cannot classify keeps the lane too ("open Herdr space; close it to let
+   prune remove the lane"). Closing a space kills every terminal in it.
+6. It has work of its own: `lane.sh` records the commit it created or reset the lane at
+   in `<worktree gitdir>/lane-base`. Prompt removal needs HEAD to differ from it. A lane
+   with no commits of its own, or with no `lane-base` (made before it existed), is
+   an empty branch at some commit of `origin/main`, so rule 3 holds before any work
+   starts. It stays until untouched `--days` days (default 1), measured by the newest
+   mtime of the worktree gitdir's `index`, `HEAD` and `logs/HEAD` and of the lane
+   directory.
 
-A pruned lane loses its ignored files too (`dist/`, and `out/` run results and
-logs): copy anything you need out of `out/runs/` first. A warm lane reset to main
-and untouched for N days is pruned by design; it costs a cold build when the
-name is used again. Use a larger `--days` to keep warm lanes longer.
+Own commits (rule 6) are non-merge commits on the lane's own first-parent chain after
+`lane-base` that are not on `origin/main`'s first-parent chain. PR commits that arrive
+by merging `origin/main` into the lane are not the lane's own. This repo lands PRs as
+merge commits, so a branch that was squash- or rebase-merged is never selected by the
+merged rule (its commits are not in `origin/main`); remove such lanes by hand.
 
-Removal runs `git worktree remove` (never `--force`), `git branch -d` on the
-lane branch (kept with a note when git refuses) and `git worktree prune`. Remote
-branches stay. Run `--dry-run` first; it changes nothing:
+The rules in short:
+
+- Only direct children of the lanes directory; clean; not in use; HEAD an ancestor of
+  `origin/main`.
+- Never with unmerged commits: HEAD an ancestor of `origin/main` (both rules), and a
+  remote-tracking `origin/<branch>`, when one exists, also an ancestor ("unmerged commits
+  on origin/<branch>"). A detached HEAD has no branch, so only the HEAD check applies.
+- At least one own commit has landed, else the lane waits `--days` idle days.
+- Any Herdr terminal running an agent or program, or one that cannot be classified,
+  keeps the lane. If `herdr-app` is installed but `herdr-app ls` fails, times out or
+  is unparseable, every lane is kept ("Herdr state unknown"). Without `herdr-app`
+  there are no spaces.
+- A failed `git fetch origin main` aborts the run with nothing removed (exit 1).
+- `LANE_PRUNE_NO_PROC_SCAN=1` is for the tests only: it turns the process checks off,
+  prints a warning, and a real (non `--dry-run`) prune refuses it unless
+  `LANE_PRUNE_TEST=1` (set by `tests/devtools/test_lane_prune.py`).
+
+When unsure the lane is kept. A failed space close prints a `WARNING` line and makes
+the run exit 1 after the other lanes are done.
+
+A new lane per branch is the normal way: compiled crates come from kache and the
+Nx cache, so nothing is lost by removing a lane. Removal takes the lane's own
+leftovers and nothing shared:
+
+- `git worktree remove` (never `--force`), which deletes its ignored files
+  (`dist/`, `node_modules/`); `git branch -d` on the lane branch (kept with a
+  note when git refuses); `git worktree prune`. Remote branches stay.
+- `out/runs/lanes/NAME` in the shared main-tree `out/` (the run directory
+  `lane.sh` makes). `out/` inside the lane is a symlink to the main tree's, so
+  other run results are not the lane's and stay.
+- The lane's Herdr spaces (rule 5), when `herdr-app` and `jq` are on `PATH`: the local
+  spaces whose folder is the lane path or inside it are closed with
+  `herdr-app do space.close`. No match, no `herdr-app`: skipped silently.
+
+Run `--dry-run` first; it changes nothing and lists the run directory and Herdr
+spaces it would remove:
 
 ```text
 $ tools/devtools/lane.sh --prune --dry-run
 kept bootscreen-transfer: not merged into origin/main
-kept cap-fix: idle 1d, under 7d
 kept deps: uncommitted or untracked files
+would remove old-fix (branch lane/old-fix, idle 2d)
+  would delete /path/to/out/runs/lanes/old-fix
+  would close Herdr space sp7c87f0...
 ...
-would remove 0, kept 40
+would remove 1, kept 40
 ```
 
-A real run prints `removed NAME (branch B, idle Nd)` per lane. A pruned lane
-costs a cold build (about 25 minutes) when its name is used again.
+A real run prints `removed NAME (branch B, idle Nd)` per lane.
 
 ### Disk hygiene of kept lanes
 
 A lane that is kept is not left to grow. For every kept lane that no process
-uses (the same check as rule 5, without stopping an Nx daemon), `--prune`:
+uses (the same check as rule 4, without stopping an Nx daemon), `--prune`:
 
 - **Sweeps** `dist/native-target`: `cargo sweep --time 7` runs on each Cargo
   target directory in it (every directory with a `.rustc_info.json`: one per
