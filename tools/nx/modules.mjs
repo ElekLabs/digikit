@@ -169,7 +169,7 @@ export const createNodesV2 = [
       const rustTests = standaloneRustTests(ctx.workspaceRoot, root);
       if (rustTests) {
         targets['rust-tests'] = rustTests;
-        if (rustTests.cache) project.tags.push('rust-cached');
+        project.tags.push('rust-cached');
       }
       // sound checks on the SHARC-only rig (packages/sharc-rig-kit, docs/TESTING.md "Sound checks"): tests/rig/*.toml run by tests/*.rig.test.ts
       const rig = moduleRigConformance(ctx.workspaceRoot, f, doc);

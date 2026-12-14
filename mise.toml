@@ -17,6 +17,7 @@ wasm-tools = "1.261.0"
 "github:mstange/samply" = "samply-v0.13.1"
 "github:nextest-rs/nextest" = "cargo-nextest-0.9.144"
 "pipx:clang-format" = "22.1.4"
+"github:evilmartians/lefthook" = { version = "v2.3.2", rename_exe = "lefthook" }
 
 [task_config]
 includes = ["mise-tasks.toml"]

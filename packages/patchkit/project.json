@@ -96,22 +96,6 @@
         "cwd": "."
       }
     },
-    "objects-publish": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "description": "Publishes the core objects of the committed sidecars to the objects store (branch `objects`, docs/LAYOUT.md) when it does not hold them yet; runs after `objects-check`, so a stale object is never published. CI cannot build objects (no m68k toolchain): the developer's gate is what makes a new sidecar readable. Needs the remote.",
-      "inputs": [
-        "{workspaceRoot}/{runtime,services}/**/build/*.dko.prov.json",
-        { "dependentTasksOutputFiles": "dist/patchkit/patchkit" },
-        { "externalDependencies": [] }
-      ],
-      "dependsOn": ["cli", "objects-check"],
-      "outputs": [],
-      "options": {
-        "command": "dist/patchkit/patchkit --root . objects publish --push",
-        "cwd": "."
-      }
-    },
     "repo-check": {
       "executor": "nx:run-commands",
       "cache": false,
