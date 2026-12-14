@@ -40,11 +40,15 @@ def add_lane(main, name, base_file=True):
     if base_file:
         gitdir = subprocess.run(
             ["git", "-C", str(lane), "rev-parse", "--absolute-git-dir"],
-            check=True, capture_output=True, text=True,
+            check=True,
+            capture_output=True,
+            text=True,
         ).stdout.strip()
         head = subprocess.run(
             ["git", "-C", str(lane), "rev-parse", "HEAD"],
-            check=True, capture_output=True, text=True,
+            check=True,
+            capture_output=True,
+            text=True,
         ).stdout.strip()
         (Path(gitdir) / "lane-base").write_text(head + "\n")
     (main / "out/runs/lanes" / name).mkdir(parents=True)
@@ -66,7 +70,10 @@ def prune(main, *names, dry=False, extra=(), cwd=None, env=None, rc=0):
     only = [a for n in names for a in ("--only", n)]
     args = ["bash", str(SCRIPT), *only, *extra, *(["--dry-run"] if dry else [])]
     out = subprocess.run(
-        args, cwd=cwd or main, capture_output=True, text=True,
+        args,
+        cwd=cwd or main,
+        capture_output=True,
+        text=True,
         env={**os.environ, **(env or {})},
     )
     assert out.returncode == rc, out.stderr
@@ -218,8 +225,12 @@ fi
 
         def space(self, folder, terminals):
             spaces = [
-                {"id": "sp1", "folder": str(folder), "machine": None,
-                 "tabs": [{"terminals": terminals}]}
+                {
+                    "id": "sp1",
+                    "folder": str(folder),
+                    "machine": None,
+                    "tabs": [{"terminals": terminals}],
+                }
             ]
             (state / "ls.json").write_text(json.dumps({"spaces": spaces}))
 
@@ -240,7 +251,9 @@ def term(tid, app=None):
 
 def start(script):
     return subprocess.Popen(
-        ["bash", "-c", script], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+        ["bash", "-c", script],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
         start_new_session=True,
     )
 
@@ -272,7 +285,9 @@ def test_shell_with_a_child_process_keeps_the_lane(repo, herdr):
         out = prune(repo, "busy", env=herdr.env)
     finally:
         stop(busy)
-    assert "kept busy: in use: Herdr terminal t1 has a shell with a running child" in out
+    assert (
+        "kept busy: in use: Herdr terminal t1 has a shell with a running child" in out
+    )
     assert lane.exists() and not herdr.closed.exists()
 
 
