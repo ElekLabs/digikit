@@ -3,9 +3,13 @@
 #
 #   tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...
 #
-# A lane is removed only when it is under the lanes directory, clean, merged
-# into origin/main, idle for N days (default 7) and unused. Every other lane is
-# listed with the reason it was kept. Lanes that are kept and not in use also
+# A lane is removed at once when it is under the lanes directory, clean, merged
+# into origin/main and unused (no process but an idle shell has it as its
+# working directory). One exception: a lane with no history of its own (its
+# worktree log has no commit, checkout or merge) looks merged while it is still empty, so
+# it stays until it has been idle N days (--days, default 1). Removal also takes
+# out/runs/lanes/NAME and closes the lane's Herdr space (herdr-app, when found).
+# Every other lane is listed with the reason it was kept. Lanes that are kept and not in use also
 # get their build output trimmed (docs/DEVELOPMENT.md "Disk hygiene"):
 #   - cargo-sweep 0.8.0 (through mise exec) removes artifacts of dist/native-target unused for 7 days;
 #   - --trim-idle DAYS deletes dist/native-target whole when its newest build
@@ -15,7 +19,7 @@
 # bash 3.2 (macOS).
 set -euo pipefail
 
-days=7
+days=1
 trim_idle=""
 sweep_days=7
 dry=0
@@ -110,39 +114,41 @@ lane_processes() {
   done
 }
 
+# True when the lane's worktree log has no commit, checkout, merge or rebase: only its
+# creation. Nothing was ever done there, so "merged into origin/main" says
+# nothing yet.
+lane_is_new() {
+  local gitdir
+  gitdir=$(git -C "$1" rev-parse --absolute-git-dir)
+  ! grep -Eq '	(commit|checkout|merge|rebase|pull|cherry-pick|am)' "$gitdir/logs/HEAD" 2>/dev/null
+}
+
 # Why a lane is kept ("" when it may go).
 keep_reason() {
-  local lane=$1 head newest users idle_days st
+  local lane=$1 head newest users busy idle_days st
   if ! st=$(git --no-optional-locks -C "$lane" status --porcelain </dev/null 2>/dev/null); then echo "git status failed"; return; fi
   if [[ -n $st ]]; then echo "uncommitted or untracked files"; return; fi
   head=$(git -C "$lane" rev-parse HEAD)
   if ! git -C "$main" merge-base --is-ancestor "$head" origin/main; then echo "not merged into origin/main"; return; fi
   if ! newest=$(newest_mtime "$lane"); then echo "cannot read idle time"; return; fi
   idle_days=$(((now - newest) / 86400))
-  if ((now - newest < days * 86400)); then echo "idle ${idle_days}d, under ${days}d"; return; fi
+  if lane_is_new "$lane" && ((now - newest < days * 86400)); then echo "new lane without commits, idle ${idle_days}d, under ${days}d"; return; fi
   users=$(lane_processes "$lane")
-  if [[ -x $lane/node_modules/.bin/nx ]]; then
-    if [[ $dry == 0 && $users == *daemon* ]]; then
-      (cd "$lane" && ./node_modules/.bin/nx daemon --stop >/dev/null 2>&1 </dev/null) || true
-      sleep 1
-      users=$(lane_processes "$lane")
-    fi
-    # A daemon the real run can stop does not count as use.
-    users=$(printf '%s\n' "$users" | grep -v ' daemon$' || true)
+  if [[ -x $lane/node_modules/.bin/nx && $dry == 0 && $users == *daemon* ]]; then
+    (cd "$lane" && ./node_modules/.bin/nx daemon --stop >/dev/null 2>&1 </dev/null) || true
+    sleep 1
   fi
-  if [[ -n $users ]]; then
+  # A daemon the real run can stop does not count as use; without an nx binary nothing can stop it.
+  if [[ ! -x $lane/node_modules/.bin/nx ]]; then
     local dpid
-    dpid=$(printf '%s\n' "$users" | awk '$2 == "daemon" {print $1; exit}')
-    if [[ -n $dpid && -z $(printf '%s\n' "$users" | awk '$2 != "daemon"') ]]; then
-      echo "in use by pid $dpid (nx daemon, no nx binary to stop it)"
-      return
-    fi
-    echo "in use by pid $(printf '%s\n' "$users" | awk '{printf "%s%s", s, $1; s=","}')"
-    return
+    dpid=$(lane_processes "$lane" | awk '$2 == "daemon" {print $1; exit}')
+    if [[ -n $dpid ]]; then echo "in use by pid $dpid (nx daemon, no nx binary to stop it)"; return; fi
   fi
+  busy=$(lane_busy "$lane")
+  if [[ -n $busy ]]; then echo "in use by pid $busy"; fi
 }
 
-# Processes using the lane's build output, as a comma list. An Nx daemon (stopped on demand) and an idle
+# Processes using the lane, as a comma list. An Nx daemon (stopped on demand) and an idle
 # interactive shell that only has the lane as its working directory do not count.
 lane_busy() {
   local pid kind comm out=""
@@ -241,11 +247,23 @@ lane_hygiene() {
   else echo "  $name: swept $(gb "$kb") unused for ${sweep_days}d from dist/native-target"; fi
 }
 
+# Ids of the local Herdr spaces whose folder is exactly the lane (herdr-app ls); nothing when herdr-app or
+# jq is absent or the listing fails. Never matches by name or prefix.
+herdr_spaces() {
+  command -v herdr-app >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+  herdr-app ls </dev/null 2>/dev/null | jq -r --arg a "$1" --arg b "$2" \
+    '.spaces[]? | select(.machine == null and (.folder == $a or .folder == $b)) | .id' 2>/dev/null || true
+}
+
+# The lane's run directory in the shared out/ (created by lane.sh).
+lane_run_dir() { echo "$main/out/runs/lanes/$1"; }
+
 removed=0
 kept=0
 seen=" "
 while IFS= read -r lane <&3; do
   [[ -n $lane ]] || continue
+  lane_listed=$lane
   lane=$(resolve "$lane")
   # Only direct children of the lanes directory.
   [[ $lane == "$lanes_dir"/* ]] || continue
@@ -268,8 +286,12 @@ while IFS= read -r lane <&3; do
     continue
   fi
   idle_days=$(((now - $(newest_mtime "$lane")) / 86400))
+  spaces=$(herdr_spaces "$lane" "$lane_listed")
+  rundir=$(lane_run_dir "$name")
   if [[ $dry == 1 ]]; then
     echo "would remove $name (branch ${branch:-none}, idle ${idle_days}d)"
+    if [[ -d $rundir ]]; then echo "  would delete $rundir"; fi
+    for sp in $spaces; do echo "  would close Herdr space $sp"; done
     removed=$((removed + 1)); continue
   fi
   if ! git -C "$main" worktree remove "$lane" </dev/null; then
@@ -280,6 +302,8 @@ while IFS= read -r lane <&3; do
     if ! git -C "$main" branch -d "$branch" >/dev/null 2>&1 </dev/null; then note="; branch $branch kept: git refuses a safe delete"; fi
   fi
   git -C "$main" worktree prune </dev/null || true
+  rm -rf "$rundir"
+  for sp in $spaces; do herdr-app do space.close --id "$sp" --confirmed true </dev/null >/dev/null 2>&1 || note="$note; Herdr space $sp not closed"; done
   echo "removed $name (branch ${branch:-none}, idle ${idle_days}d)$note"
   removed=$((removed + 1))
 done 3< <(printf '%s\n' "$listing" | awk '/^worktree / { print substr($0, 10) }')

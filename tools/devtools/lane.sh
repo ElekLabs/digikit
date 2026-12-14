@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# A persistent lane worktree for parallel agent work. Lanes are reused so their
-# Rust build directories stay warm (a fresh worktree pays about 25 minutes of
-# cold builds).
+# A lane worktree for parallel agent work: one new lane per branch. Compiled
+# crates come from the shared kache and Nx caches, so only what the lane
+# changes rebuilds. `--prune` removes merged lanes and their leftovers.
 #
 #   tools/devtools/lane.sh NAME [BASE]     # prints the lane's path
 #   tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...
@@ -38,5 +38,5 @@ else
   git -C "$lane" checkout -q -B "lane/$name" "$base"
 fi
 (cd "$lane" && "$lane/tools/devtools/worktree-setup.sh" "$base" >&2)
-mkdir -p "$main/out/runs/lanes"
+mkdir -p "$main/out/runs/lanes/$name"
 echo "$lane"
