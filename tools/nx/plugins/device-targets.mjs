@@ -27,6 +27,7 @@ import {
 import { primaryDevice } from '../primary-device.mjs';
 import { conformancePatchSet } from '../../../tests/conformance/manifests.ts';
 import { testImportInputs } from '../ts-imports.mjs';
+import { checkTargets, foundationFiles } from '../foundations.mjs';
 import { pythonImportInputs } from '../py-imports.mjs';
 
 export const createNodesV2 = [
@@ -35,6 +36,9 @@ export const createNodesV2 = [
     // Lazy for manifests without device targets (including small plugin fixtures).
     let imports;
     const importInputs = (files) => (imports ??= testImportInputs(ctx.workspaceRoot, { whole: true }))(files);
+    // the files more than `fanOutLimit` device tests import: no device run holds them, the checks of the gate do (foundations.mjs)
+    let hubs;
+    const foundations = () => (hubs ??= foundationFiles(ctx.workspaceRoot, importInputs));
     let py;
     const pythonInputs = (seeds) => (py ??= pythonImportInputs(ctx.workspaceRoot))(seeds);
     const byId = manifestsById(ctx.workspaceRoot, manifestFiles(matched));
@@ -62,6 +66,7 @@ export const createNodesV2 = [
             serviceIds: serviceIds(byId),
             projectDevices: devices,
             ownId: m.id,
+            foundations: foundations(),
             moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
             base: ctx.workspaceRoot,
           }),
@@ -97,7 +102,11 @@ export const createNodesV2 = [
       pythonInputs,
       nodes,
       imageModulesOf(ctx.workspaceRoot, byId),
+      foundations,
     );
+    // the checks of the gate hold the foundations (and the files of the harness groups): a change of one reaches them
+    const gate = matched.find((f) => f === 'tools/gate/device-check-basic/project.json');
+    if (gate) nodes.push([gate, { projects: { [dirname(gate)]: { targets: checkTargets(foundations()) } } }]);
     return nodes;
   },
 ];

@@ -501,6 +501,7 @@ export const testOnlyNodes = (
   pythonInputs,
   nodes,
   imageModules,
+  foundations,
 ) => {
   const modulesUnderTestDefined = new Set();
   for (const [file, config] of testOwners) {
@@ -569,6 +570,7 @@ export const testOnlyNodes = (
         moduleUnderTestRoots,
         services: serviceLeaves(byId),
         serviceIds: services,
+        foundations: foundations(),
         base: workspaceRoot,
       },
     );

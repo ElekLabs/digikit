@@ -23,6 +23,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { foundationsOf } from './foundations.mjs';
 import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from './device-inputs.mjs';
 import {
   DRIVER_ROOTS,
@@ -31,6 +32,9 @@ import {
   DRIVER_SUBJECT_FILES,
   HARNESS_DIRS,
 } from './device-test-keys.mjs';
+
+let held;
+const foundations = () => (held ??= foundationsOf(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')));
 
 // Paths the run itself produces or the toolchain owns: never inputs. Narrow prefixes only: the rest of out/ (ready dirs, gen dirs, core outputs, stale
 // run outputs) is a generated input the key must hold, so it is checked (a proxy below, or a gap).
@@ -248,6 +252,12 @@ export const EXCLUSIONS = [
       !(inputs.driverSubjects ?? []).includes(path) &&
       !DRIVER_SUBJECT_DIRS.some((dir) => path.startsWith(dir)) &&
       !HARNESS_DIRS.some((dir) => path.startsWith(dir)),
+  },
+  {
+    category: 'foundation',
+    kinds: ['reads', 'modules'],
+    // The files that more than `fanOutLimit` device tests import: no device run holds them, the checks of the gate do (foundations.mjs).
+    match: (path) => /\.tsx?$/.test(path) && foundations().has(`{workspaceRoot}/${path}`),
   },
   {
     category: 'run-produced',

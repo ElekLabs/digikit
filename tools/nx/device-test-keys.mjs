@@ -502,7 +502,8 @@ export const deviceInputs = (
   const cardCache = imports.includes(CARD_CACHE_USER);
   const needsPlusdrive = cardCache && opts.narrow && !recs.some((r) => r.plusdrive);
   // the imports the key holds: the driver packages only a full key keeps are out; the TypeScript among them is held by its stripped build
-  const held = driverless ? withoutDriver(imports) : imports;
+  // A foundation (foundations.mjs) is held by the checks of the gate, not by a device run.
+  const held = driverless ? withoutDriver(imports).filter((p) => !opts.foundations?.has(p)) : imports;
   const stripping = !!opts.stripOut;
   const stripped = held.filter((p) => stripping && isStripped(p)).map((p) => p.slice('{workspaceRoot}/'.length));
   const inputs = [
@@ -513,7 +514,14 @@ export const deviceInputs = (
     ...(needsPlusdrive ? outputFiles([PLUSDRIVE_FILE]) : []),
     // the protocol and log layout files a driverless key keeps whether or not the closure reaches them by name (a barrel loads them all)
     ...(driverless
-      ? [...DRIVER_SUBJECT_FILES, ...DRIVER_SUBJECT_DIRS.map((dir) => `${dir}**/*`)].map(workspaceFile)
+      ? [
+          ...DRIVER_SUBJECT_FILES.map(workspaceFile).filter((p) => !opts.foundations?.has(p)),
+          ...DRIVER_SUBJECT_DIRS.map((dir) => workspaceFile(`${dir}**/*`)),
+          // the foundations among the files the globs hold
+          ...[...(opts.foundations ?? [])]
+            .filter((p) => DRIVER_SUBJECT_DIRS.some((dir) => p.startsWith(workspaceFile(dir))))
+            .map((p) => `!${p}`),
+        ]
       : []),
     ...(patchkitWasm ? [{ dependentTasksOutputFiles: 'apps/web/public/patchkit.wasm', transitive: true }] : []),
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
