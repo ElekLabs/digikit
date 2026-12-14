@@ -10,8 +10,6 @@ const problems = [];
 
 // The public components, from the headers: each header dk/ui/<tier>/<name>.h of the tiers widgets and components (the component is its file name). The metrics are
 // numbers, the layout is geometry (tested in sdk/tests/ui/layout.c) and the stock tier is drawn by the firmware: none of them has a story of its own.
-// The parameter row has no story yet (it was outside the checked headers before the tiers): a debt, listed here until its story is added.
-const noStoryYet = new Set(['param_row']);
 const components = new Map(); // name -> header
 for (const tier of ['widgets', 'components']) {
   const dir = join(repo, 'sdk/include/dk/ui', tier);
@@ -23,7 +21,7 @@ for (const tier of ['widgets', 'components']) {
         problems.push(
           `sdk/include/dk/ui/${tier}/${f}: a public header name is lower case with underscores (title_bar.h), no hyphen`,
         );
-      if (!noStoryYet.has(f.slice(0, -2))) components.set(f.slice(0, -2), `sdk/include/dk/ui/${tier}/${f}`);
+      components.set(f.slice(0, -2), `sdk/include/dk/ui/${tier}/${f}`);
     }
 }
 

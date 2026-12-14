@@ -91,7 +91,7 @@ int main(void)
     /* Unselected, value at the minimum: frame 0, 3 x 3 centred in the 25 x 17 box: x (25 - 3) / 2 = 11, y (17 - 3) / 2 = 7. Label of 12 wide at
        x (25 - 12) / 2 = 6 from the cell, y 19. A cell at (2, 1) shifts both. */
     clear();
-    dk_param_cell_draw(&c, 2, 1, &cell);
+    dk_param_cell_draw(&c, 2, 1, &cell, 0);
     set(want, 2 + 11, 1 + 7, 1);
     box(2 + 6, 1 + 19, 2 + 6 + 11, 1 + 19 + 5);
     same();
@@ -99,7 +99,7 @@ int main(void)
     /* The value at the maximum picks frame 1 (bottom-right pixel). */
     clear();
     cell.value = 127;
-    dk_param_cell_draw(&c, 2, 1, &cell);
+    dk_param_cell_draw(&c, 2, 1, &cell, 0);
     set(want, 2 + 11 + 2, 1 + 7 + 2, 1);
     box(2 + 6, 1 + 19, 2 + 6 + 11, 1 + 19 + 5);
     same();
@@ -108,11 +108,11 @@ int main(void)
     clear();
     cell.value = 6;
     cell.max = 10;
-    dk_param_cell_draw(&c, 0, 0, &cell);
+    dk_param_cell_draw(&c, 0, 0, &cell, 0);
     assert(px[7 + 2][11 + 2] == 1 && px[7][11] == 0);
     clear();
     cell.max = 127;
-    dk_param_cell_draw(&c, 0, 0, &cell);
+    dk_param_cell_draw(&c, 0, 0, &cell, 0);
     assert(px[7][11] == 1 && px[7 + 2][11 + 2] == 0);
 
     /* Selected: the value text replaces the label and the whole 25 x 25 cell is inverted. */
@@ -120,7 +120,7 @@ int main(void)
     cell.value = 0;
     cell.selected = 1;
     cell.value_text = "123";
-    dk_param_cell_draw(&c, 0, 0, &cell);
+    dk_param_cell_draw(&c, 0, 0, &cell, 0);
     set(want, 11, 7, 1);
     box(3, 19, 3 + 17, 19 + 5); /* 3 characters: 18 wide at (25 - 18) / 2 = 3 */
     for (int y = 0; y < 25; y++)
@@ -131,7 +131,7 @@ int main(void)
     /* Selected without a value text keeps the label. */
     clear();
     cell.value_text = 0;
-    dk_param_cell_draw(&c, 0, 0, &cell);
+    dk_param_cell_draw(&c, 0, 0, &cell, 0);
     set(want, 11, 7, 1);
     box(6, 19, 17, 24);
     for (int y = 0; y < 25; y++)
@@ -148,7 +148,7 @@ int main(void)
         row[1].label = "A";
         row[2].label = 0;
         clear();
-        dk_param_row_draw(&c, 3, 2, row, 3);
+        dk_param_row_draw(&c, 3, 2, row, 3, 0);
         set(want, 3 + 11, 2 + 7, 1);
         box(3 + 6, 2 + 19, 3 + 17, 2 + 24);
         set(want, 3 + 26 + 11, 2 + 7, 1);
@@ -166,7 +166,7 @@ int main(void)
     clear();
     cell.selected = 0;
     cell.label = "ABCDE"; /* 30 wide */
-    dk_param_cell_draw(&c, 10, 0, &cell);
+    dk_param_cell_draw(&c, 10, 0, &cell, 0);
     set(want, 10 + 11, 7, 1);
     box(10, 19, 10 + 23, 24);
     same();
@@ -177,20 +177,25 @@ int main(void)
     /* A text longer than the looked-at limit is cut the same way and does not overrun. */
     clear();
     cell.label = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    dk_param_cell_draw(&c, 0, 0, &cell);
+    dk_param_cell_draw(&c, 0, 0, &cell, 0);
     set(want, 11, 7, 1);
     box(0, 19, 23, 24);
     same();
 
-    /* A cell with no glyph draws no knob: with no label either, nothing is drawn. */
+    /* A cell with no glyph draws the default knob through the encoder widget at the value mapped to 0..127 (0 in -10..10 is 64); with no default knob, nothing. */
     clear();
     cell.glyph = 0;
     cell.label = 0;
     cell.min = -10;
     cell.max = 10;
     cell.value = 0;
-    dk_param_cell_draw(&c, 0, 0, &cell);
-    memset(want, 0, sizeof want);
+    dk_encoder_draw(&c, &g3, 4, 0, 64);
+    memcpy(want, px, sizeof want);
+    memset(px, 0, sizeof px);
+    dk_param_cell_draw(&c, 0, 0, &cell, &g3);
+    same();
+    clear();
+    dk_param_cell_draw(&c, 0, 0, &cell, 0);
     same();
 
     /* Partly outside the canvas: only the pixels inside it are drawn. At (90, 45) the label starts at row 64, below the canvas, so only the
@@ -201,23 +206,23 @@ int main(void)
     cell.min = 0;
     cell.max = 127;
     cell.value = 0;
-    dk_param_cell_draw(&c, 90, 45, &cell);
+    dk_param_cell_draw(&c, 90, 45, &cell, 0);
     set(want, 90 + 11, 45 + 7, 1);
     same();
     /* A cell that lies wholly left of and above the canvas leaves it untouched. */
     clear();
-    dk_param_cell_draw(&c, -20, -10, &cell);
+    dk_param_cell_draw(&c, -20, -10, &cell, 0);
     same();
     /* Past the right edge: the label box is cut at column 98. */
     clear();
-    dk_param_cell_draw(&c, 85, 0, &cell);
+    dk_param_cell_draw(&c, 85, 0, &cell, 0);
     set(want, 85 + 11, 7, 1);
     box(85 + 6, 19, 98, 24);
     same();
 
     /* Nothing for a missing canvas, cell or text. */
-    dk_param_cell_draw(0, 0, 0, &cell);
-    dk_param_cell_draw(&c, 0, 0, 0);
-    dk_param_row_draw(&c, 0, 0, &cell, 0);
+    dk_param_cell_draw(0, 0, 0, &cell, 0);
+    dk_param_cell_draw(&c, 0, 0, 0, 0);
+    dk_param_row_draw(&c, 0, 0, &cell, 0, 0);
     return 0;
 }
