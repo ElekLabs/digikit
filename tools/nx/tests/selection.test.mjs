@@ -314,7 +314,7 @@ describe('gate context against the base', () => {
     expect(got.wide).toBe(true);
   });
 
-  it('is wide when the changed entry is named by nothing at either ref', () => {
+  it('selects nothing when the changed entry is named by nothing at either ref', () => {
     const file = `ports/${DEV}-1.0.toml`;
     const sources = { head: { hits: [] } };
     const got = ctx({
@@ -322,7 +322,7 @@ describe('gate context against the base', () => {
       before: { [file]: GENERATED('replace') },
       sources,
     }).portEntries(file);
-    expect(got.wide).toBe(true);
+    expect(got).toEqual({ users: [], wide: false });
   });
 
   it('reads a generated port file against the base text', () => {
