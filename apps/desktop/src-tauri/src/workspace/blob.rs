@@ -116,7 +116,7 @@ impl Writer for Disk {
 }
 
 /// Write `bytes` as `dir/name`: a temp file in `dir`, fsynced, renamed over the name, the folder fsynced.
-pub(super) fn atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     let mut tmp = NamedTempFile::new_in(dir).map_err(problem)?;
     tmp.write_all(bytes).map_err(problem)?;
     tmp.as_file().sync_all().map_err(problem)?;

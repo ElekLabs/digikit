@@ -95,15 +95,18 @@ fn module_file(library: &Path, device: &str, id: &str, suffix: &str) -> Result<P
     Ok(dir.join(format!("{id}{suffix}")))
 }
 
-/// Write `bytes` to `path`, making its folder; a file that already holds them is not written again.
+/// Write `bytes` to `path`, making its folder, as one rename of a temp file (a reader never sees half a file); a file that already holds them is not
+/// written again.
 fn keep(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if std::fs::read(path).ok().as_deref() == Some(bytes) {
         return Ok(());
     }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-    }
-    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
+    else {
+        return Err(format!("{}: not a file path", path.display()));
+    };
+    std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    crate::workspace::blob::atomic(parent, name, bytes)
 }
 
 /// Keep the address map of a module the app compiled, as `<device folder>/<author/name>.addrmap.json` (the map names the build it is of: its key holds the
