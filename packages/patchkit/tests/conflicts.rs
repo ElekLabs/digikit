@@ -374,7 +374,7 @@ fn emulator_set_applies_without_the_flash_cap(short: &str) {
     let lib = committed_repo();
     let reg = registry();
     let dev = patchkit::devdata::all()
-        .into_iter()
+        .iter()
         .find(|d| d.short == short)
         .unwrap();
     let set = dev.patch_sets.get("emulator").expect("an emulator set");
