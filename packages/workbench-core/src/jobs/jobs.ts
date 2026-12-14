@@ -38,6 +38,8 @@ export interface JobHandle {
   /** A line in the Log while the job runs (the progress detail is written too, when it changes); `level` and `detail` as in a JobLogLine. */
   note(text: string, extra?: { level?: LogLevel; detail?: string }): void;
   disableCancel?(): void;
+  /** The result no longer belongs to anything (the run's session was left): the job writes no end line, neither done nor failed. */
+  discard(): void;
 }
 
 /** `log`: where the jobs write their start, notes and end (the app's Log); none in a test that does not look. Every job's lifecycle lines are written here and nowhere else. */
@@ -58,10 +60,13 @@ export function createJobs(log: JobLogger = () => {}) {
       owner?: string;
       /** How a failure reads in the Log: the reason after `<label>: failed: ` and the detail under it (default: the error's message, its lines as detail). */
       failure?: (e: unknown) => { reason: string; detail?: string };
+      /** An error that is the job's stop (the user's cancel, seen as an error) and not a failure: the end line reads `cancelled`. */
+      stopped?: (e: unknown) => boolean;
     },
     work: (job: JobHandle) => Promise<T>,
   ): Promise<T> {
     let cancelled = false;
+    let discarded = false;
     const began = Date.now();
     const added = addJob(
       jobs(),
@@ -94,23 +99,27 @@ export function createJobs(log: JobLogger = () => {}) {
         note: (text, extra) =>
           log({ group, level: extra?.level ?? 'info', text, ...(extra?.detail && { detail: extra.detail }) }),
         disableCancel: () => setJobs((s) => updateJob(s, id, { cancel: undefined })),
+        discard: () => void (discarded = true),
       });
-      log({
-        group,
-        level: 'info',
-        text: cancelled ? `${label}: cancelled` : `${label}: done in ${((Date.now() - began) / 1000).toFixed(1)} s`,
-      });
+      if (!discarded)
+        log({
+          group,
+          level: 'info',
+          text: cancelled ? `${label}: cancelled` : `${label}: done in ${((Date.now() - began) / 1000).toFixed(1)} s`,
+        });
       return result;
     } catch (e) {
-      if (cancelled) log({ group, level: 'info', text: `${label}: cancelled` });
-      else {
-        const message = e instanceof Error ? e.message : String(e);
-        const [first = ''] = message.split('\n');
-        const { reason, detail } = opts.failure?.(e) ?? {
-          reason: first,
-          ...(message !== first && { detail: message }),
-        };
-        log({ group, level: 'error', text: `${label}: failed: ${reason}`, ...(detail && { detail }) });
+      if (!discarded) {
+        if (cancelled || opts.stopped?.(e)) log({ group, level: 'info', text: `${label}: cancelled` });
+        else {
+          const message = e instanceof Error ? e.message : String(e);
+          const [first = ''] = message.split('\n');
+          const { reason, detail } = opts.failure?.(e) ?? {
+            reason: first,
+            ...(message !== first && { detail: message }),
+          };
+          log({ group, level: 'error', text: `${label}: failed: ${reason}`, ...(detail && { detail }) });
+        }
       }
       markReported(e);
       throw e;

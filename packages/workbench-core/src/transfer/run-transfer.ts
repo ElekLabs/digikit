@@ -116,6 +116,7 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
       {
         group: 'target',
         cancel: cancellable(what) ? () => cancelJob(app) : undefined,
+        stopped: isCancelled,
         // a failed run keeps the run's own lines and the page's wording
         failure: (e) => ({ reason: failureLine(e, label), ...(lines().length && { detail: lines().join('\n') }) }),
       },
@@ -123,7 +124,7 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
         try {
           // a job that the user stopped is not a failure: no error line, the log says so, and both sides are read again
           const result = await f();
-          if (samples && !current()) return;
+          if (samples && !current()) return job.discard();
           state.setHalted(false);
           state.setNoRuntime(false);
           const summary = runSummary({
@@ -135,6 +136,12 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
           });
           job.note(summary.text, { level: summary.level, detail: summary.detail });
         } catch (e) {
+          // a run of a session that was left says nothing; a stopped run keeps its per-file lines
+          if (samples && !current()) job.discard();
+          else if (isCancelled(e)) {
+            const stopped = runSummary({ what, target: label, lines: lines(), cancelled: '' });
+            job.note(stopped.text, { level: stopped.level, detail: stopped.detail });
+          }
           skipRead = failRun(app, run, e);
           throw e;
         } finally {

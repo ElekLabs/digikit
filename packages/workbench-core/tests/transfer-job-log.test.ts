@@ -150,3 +150,58 @@ test('a note the library repeats (it restores the one before a nested step) is l
     ['Adding…', 'Compiling x.dkmod for a device…', 'Building library…', 'Adding: done in 0.0 s'],
   );
 });
+
+// what the run did stays in the Log when it is stopped, and a run of a session that was left says nothing
+test('a stopped run logs its file lines as detail and one cancelled line', async () => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  await runTransfer(app, 'Uploading', async () => {
+    app.state.setLog(['Uploading a.dkm (10 bytes)', 'b.dkm already on the card']);
+    throw Object.assign(new Error('stopped'), { kind: 'cancelled' });
+  });
+  assert.deepEqual(
+    got.map((l) => [l.level, l.text, l.detail]),
+    [
+      ['info', 'Uploading…', undefined],
+      ['info', 'uploading cancelled', 'Uploading a.dkm (10 bytes)\nb.dkm already on the card'],
+      ['info', 'Uploading: cancelled', undefined],
+    ],
+  );
+});
+
+test('a run that returns its counts when stopped logs them with the file lines', async () => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  await runTransfer(app, 'Uploading', async () => {
+    app.state.setLog(['Uploading a.dkm (10 bytes)']);
+    return { cancelled: '1 of 3 uploaded, 2 not sent' };
+  });
+  assert.deepEqual(
+    got.slice(1, 2).map((l) => [l.text, l.detail]),
+    [['uploading cancelled: 1 of 3 uploaded, 2 not sent', 'Uploading a.dkm (10 bytes)']],
+  );
+});
+
+test.each([
+  ['returns', async () => {}],
+  [
+    'throws',
+    async () => {
+      throw new Error('boom');
+    },
+  ],
+])('a run whose session was left while it %s logs only its start', async (_name, work) => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({
+    env: { ...env, extras: { samples: { lines: () => ['a.wav: verified'] } as never } },
+  });
+  app.state.setMode('samples');
+  await runTransfer(app, 'Uploading', async () => {
+    app.target.startOn({ kind: 'midi', port: 'other' });
+    await work();
+  });
+  assert.deepEqual(
+    got.map((l) => l.text),
+    ['Uploading…'],
+  );
+});
