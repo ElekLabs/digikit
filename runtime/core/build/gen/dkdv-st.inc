@@ -34,8 +34,8 @@ dkrt_dev:
     .long 0x10    /* key_codes[13]: the panel code of logical key 13 (0: none) */
     .long 0xf    /* key_codes[14]: the panel code of logical key 14 (0: none) */
     .long 0x11    /* key_codes[15]: the panel code of logical key 15 (0: none) */
-    .long 0x1    /* key_codes[16]: the panel code of logical key 16 (0: none) */
-    .long 0x2    /* key_codes[17]: the panel code of logical key 17 (0: none) */
+    .long 0x2    /* key_codes[16]: the panel code of logical key 16 (0: none) */
+    .long 0x1    /* key_codes[17]: the panel code of logical key 17 (0: none) */
     .long 0x0    /* key_codes[18]: the panel code of logical key 18 (0: none) */
     .long 0x9    /* key_codes[19]: the panel code of logical key 19 (0: none) */
     .long 0xa    /* key_codes[20]: the panel code of logical key 20 (0: none) */
