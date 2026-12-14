@@ -1,5 +1,5 @@
 //! Copy the report and its portable listening evidence into the workspace folder. The folder name goes into the document as an edit.
-use super::{blob::atomic, document::problem};
+use super::{atomic, document::problem};
 use crate::dsp_quality::parse_report;
 use digi_control::firmware::sha256_hex;
 use dsp_fixture::valid_module_id;
@@ -203,7 +203,7 @@ fn copy_report(root: &Path, source: &ReportSource, module: &str) -> Result<Strin
                 .file_name()
                 .and_then(|name| name.to_str())
                 .expect("validated report file name");
-            atomic(parent, name, bytes)
+            atomic::write(parent, name, bytes)
         },
     )?;
     let folder = dir.join(digest);

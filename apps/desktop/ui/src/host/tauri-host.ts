@@ -120,6 +120,7 @@ export function createTauriHost(): Host {
       copyDspReport: (root, module, source) => invoke('workspace_copy_dsp_report', { root, module, source }),
       preserve: (card) => invoke('workspace_preserve', { card }),
       slotRoot: () => invoke('workspace_slot_root'),
+      driveSelection: (device) => invoke('workspace_drive_selection', { device }),
       createUnsaved: (input) => read(invoke('workspace_create_unsaved', { input })),
       digest: (card) => invoke('workspace_card_digest', { card }),
       track: (document, root) => invoke('workspace_track', { document, root }),
@@ -159,6 +160,9 @@ export function createTauriHost(): Host {
     dspCapture: {
       start: (source) => invoke('dsp_capture_start', { source }),
       finish: (id, cancel) => invoke('dsp_capture_finish', { id, cancel }),
+    },
+    pgo: {
+      train: (device, onLine) => invoke('dev_pgo_train', { device, lines: new Channel<string>(onLine) }),
     },
     dspQuality: {
       listModules: () => invoke('dsp_quality_modules'),
@@ -202,6 +206,10 @@ export function createTauriHost(): Host {
       read: (device, path) => invoke('lib_read', { device, path }),
       readMaps: (device) => invoke('lib_maps', { device }),
       storeMap: (device, id, json) => invoke('lib_store_map', { device, id, json }),
+      storeModule: (device, id, bytes) =>
+        invoke('lib_store_module', bytes, {
+          headers: { 'x-device': encodeURIComponent(device), 'x-id': encodeURIComponent(id) },
+        }),
       manifests: () => invoke('lib_manifests'),
       package: (id) => invoke('lib_package', { id }),
       services: (device) => invoke('lib_services', { device }),
@@ -251,6 +259,7 @@ export function createTauriHost(): Host {
       save: (bytes, name) => invoke('firmware_save', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
       systemPackage: () => invoke('system_package'),
       systemPackagePlan: (input) => invoke('system_package_plan', { ...input }),
+      identity: (path) => invoke('firmware_identity', { path }),
       patchkitWasm: () => invoke('patchkit_wasm'),
       dkprofWasm: () => invoke('dkprof_wasm'),
       sampleWasm: () => invoke('sample_wasm'),

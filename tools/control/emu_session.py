@@ -27,7 +27,7 @@ ROOT = HERE.parent.parent
 
 from tools import python_env  # noqa: E402
 from tools.control.digi_client import Emu, EmuError  # noqa: E402
-from tools.devtools import pid_dirs, size_cap  # noqa: E402
+from tools.devtools import pid_dirs, size_cap, wb_pgo  # noqa: E402
 from tools.emulator import card_check  # noqa: E402
 from tools.firmware import config  # noqa: E402
 from tools.patchkit import pk_device, pk_dsp_budget, pk_hostdir  # noqa: E402
@@ -136,7 +136,7 @@ _BINARIES: dict[tuple[str, bool], Path] = {}
 def daemon_binary(device: str, syx: Path, pgo: bool | None = None) -> Path:
     """The `digi-emud` for the device's generated core (built when stale; the build holds benchlock).
 
-    The profile-guided build of tools/patchkit/pk_emud_pgo.py is used when it exists (PGO None); DIGI_PK_PGO=0 or `pgo=False`
+    The profile-guided build (`wb pgo build --target daemon`) is used when it exists (PGO None); DIGI_PK_PGO=0 or `pgo=False`
     picks the plain build. DIGI_EMUD_<DEV> / DIGI_EMUD name a binary outright."""
     override = os.environ.get(f"DIGI_EMUD_{device.upper()}") or os.environ.get(
         "DIGI_EMUD"
@@ -147,13 +147,10 @@ def daemon_binary(device: str, syx: Path, pgo: bool | None = None) -> Path:
         pgo = os.environ.get("DIGI_PK_PGO") != "0"
     if pgo and (device, True) not in _BINARIES:
         try:
-            from tools.patchkit import pk_emud_pgo
-
-            path = pk_emud_pgo.binary_path(device)
-            if path.is_file():
+            path = _pgo_binary_path(device)
+            if path is not None and path.is_file():
                 # cargo is a no-op when the sources have not changed since the build
-                path = pk_emud_pgo.build(device)
-                _BINARIES[(device, True)] = path
+                _BINARIES[(device, True)] = wb_pgo.build_daemon(device)
         except (SystemExit, Exception) as e:  # noqa: BLE001  a PGO problem must not stop a proof
             print(
                 f"note: no PGO daemon for {device} ({e}); using the plain build",
@@ -208,10 +205,13 @@ def daemon_identity(device: str) -> str:
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:8]
 
 
-def _pgo_binary_path(device: str) -> Path:
-    from tools.patchkit import pk_emud_pgo
+_PGO_PATHS: dict[str, Path | None] = {}
 
-    return pk_emud_pgo.binary_path(device)
+
+def _pgo_binary_path(device: str) -> Path | None:
+    if device not in _PGO_PATHS:
+        _PGO_PATHS[device] = wb_pgo.daemon_path(device)
+    return _PGO_PATHS[device]
 
 
 def _core_library(device: str) -> Path | None:

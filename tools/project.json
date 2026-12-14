@@ -6,7 +6,7 @@
       "{workspaceRoot}/tools/**/*",
       "!{workspaceRoot}/tools/**/*.md",
       "{workspaceRoot}/tests/**/*",
-      "{workspaceRoot}/packages/patchkit/**/*",
+      "{workspaceRoot}/packages/patchkit*/**/*",
       "{workspaceRoot}/packages/dkheader/**/*",
       "{workspaceRoot}/packages/emulator/control/**/*",
       "{workspaceRoot}/packages/emulator/engine/**/*",

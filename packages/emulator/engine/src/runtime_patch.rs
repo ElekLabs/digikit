@@ -11,7 +11,9 @@
 use std::path::{Path, PathBuf};
 
 use elektron_native_boot::WindowBases;
-use patchkit::{apply, devdata, firmware::Firmware, module::Library, port::Registry, verify};
+use patchkit_apply::{apply, verify};
+use patchkit_firmware::{devdata, firmware::Firmware, port::Registry};
+use patchkit_module::module::Library;
 use sha2::{Digest, Sha256};
 
 /// What `firmware.load` reports about the runtime patch.
@@ -40,11 +42,14 @@ pub enum Outcome {
 /// The short device name (`dt2`, `dn2`) of a .syx, from the device byte of its framing message; no decoding. `None` for anything
 /// that is not a framed .syx of a known device.
 pub fn device_short(syx: &[u8]) -> Option<&'static str> {
-    let first = patchkit::syx::messages(syx).ok()?.into_iter().next()?;
+    let first = patchkit_firmware::syx::messages(syx)
+        .ok()?
+        .into_iter()
+        .next()?;
     let id = *first.get(1..first.len().checked_sub(1)?)?.get(3)?;
-    patchkit::syx::Device::from_id(id)
+    patchkit_firmware::syx::Device::from_id(id)
         .ok()
-        .map(patchkit::syx::Device::short)
+        .map(patchkit_firmware::syx::Device::short)
 }
 
 /// The repository root: `configured`, else `$DIGI_REPO_ROOT`, else the nearest directory from the working directory up that
@@ -120,10 +125,10 @@ pub fn cache_key(
         part(&f.to_string_lossy(), &text);
     }
     // a port is a folder: its files joined as `Port::from_dir` reads them
-    for d in
-        patchkit::port::port_dirs(&root.join("ports")).map_err(|e| format!("runtime: {}", e.0))?
+    for d in patchkit_firmware::port::port_dirs(&root.join("ports"))
+        .map_err(|e| format!("runtime: {}", e.0))?
     {
-        let text = patchkit::port::port_text(&d)
+        let text = patchkit_firmware::port::port_text(&d)
             .map_err(|e| format!("runtime: {}: {}", d.display(), e.0))?;
         part(&d.to_string_lossy(), text.as_bytes());
     }
@@ -157,7 +162,7 @@ pub fn prepare(
     stock: &[u8],
     set: &str,
 ) -> Result<Outcome, String> {
-    let e = |x: patchkit::Error| x.to_string();
+    let e = |x: patchkit_firmware::Error| x.to_string();
     if verify::patch_record(stock).map_err(e)?.is_some() {
         return Ok(Outcome::AlreadyPatched);
     }
@@ -187,7 +192,7 @@ pub fn prepare(
             .ok()
             .flatten()
             .is_some_and(|r| r.base_sha256 == base_sha256)
-        && let Ok(image_id) = patchkit::imageid::read_syx(&syx)
+        && let Ok(image_id) = patchkit_apply::imageid::read_syx(&syx)
         && !matches!(image_id, Some((_, false)))
     {
         // the same `id@version` names an apply reports (`plan.modules`), so a cache hit and a build list alike
@@ -230,7 +235,7 @@ pub fn reapply(
     ids: &[String],
     needs: &[&str],
 ) -> Result<Reapplied, String> {
-    let e = |x: patchkit::Error| x.to_string();
+    let e = |x: patchkit_firmware::Error| x.to_string();
     // objects are loaded for the modules of the record only; a content module of it is built when stale
     let lib = Library::scan_repo_for(root, false, Some(ids)).map_err(e)?;
     let reg = Registry::from_dir(&root.join("ports")).map_err(|x| e(x.into()))?;
@@ -268,20 +273,20 @@ pub struct ImageMaps {
 /// `dev.reload` makes the plan from `stock` (nothing is cached or written). The map follows the image that runs: after a swap of module
 /// code by `dev.reload` the caller asks again.
 pub fn image_maps(root: &Path, stock: &[u8], current: &[u8]) -> Result<ImageMaps, String> {
-    let e = |x: patchkit::Error| x.to_string();
+    let e = |x: patchkit_firmware::Error| x.to_string();
     let record = verify::patch_record(current)
         .map_err(e)?
         .ok_or("the running image has no patch record")?;
     let ids: Vec<String> = record
         .modules
         .iter()
-        .map(|t| patchkit::live::owner_id(t).to_string())
+        .map(|t| patchkit_apply::live::owner_id(t).to_string())
         .collect();
     let re = reapply(root, stock, &ids, &[])?;
     let plan = &re.applied.plan;
     Ok(ImageMaps {
-        ship: patchkit::addrmap::ship_map(plan).to_json(),
-        symbols: patchkit::addrmap::load_symbols(plan),
+        ship: patchkit_apply::ship_map::ship_map(plan).to_json(),
+        symbols: patchkit_apply::ship_map::load_symbols(plan),
         matches: re.applied.syx == current,
     })
 }
@@ -290,14 +295,14 @@ pub fn image_maps(root: &Path, stock: &[u8], current: &[u8]) -> Result<ImageMaps
 /// links them into its code, so they are read from the plan the image's own modules make from `stock`. Refuses an image that is not
 /// what those modules build now (an object changed on disk), whose counts could differ, and one without a code channel hook.
 pub fn dsp_window_rows(root: &Path, stock: &[u8], current: &[u8]) -> Result<DspLinkImage, String> {
-    let e = |x: patchkit::Error| x.to_string();
+    let e = |x: patchkit_firmware::Error| x.to_string();
     let record = verify::patch_record(current)
         .map_err(e)?
         .ok_or("the image has no patch record")?;
     let ids: Vec<String> = record
         .modules
         .iter()
-        .map(|t| patchkit::live::owner_id(t).to_string())
+        .map(|t| patchkit_apply::live::owner_id(t).to_string())
         .collect();
     let re = reapply(root, stock, &ids, &[])?;
     if re.applied.syx != current {
@@ -330,7 +335,7 @@ pub struct DspLinkImage {
     /// The row counts of the code channel's windows 1 and 2.
     pub window_rows: [u32; 2],
     /// The widenings of the DSPI2 wire the image makes (the sample pool's 16-byte reply extension): each is the DSP's own answer.
-    pub wire_extensions: Vec<patchkit::apply::WireExtension>,
+    pub wire_extensions: Vec<patchkit_apply::apply::WireExtension>,
     /// Where those windows sit in the DSP's memory.
     pub bases: WindowBases,
 }
@@ -352,16 +357,16 @@ pub struct BuildSummary {
     pub skipped: Vec<String>,
 }
 
-/// Build the stale objects of the modules `ids` (a patch record's modules) in this process: `patchkit::build::build_module` for each,
+/// Build the stale objects of the modules `ids` (a patch record's modules) in this process: `patchkit_build::build::build_module` for each,
 /// which writes a `core/*` module's objects into the module and a content module's into `out/cache/dko`. Compiler output of a
 /// failed build is in the error. SHARC+ objects are built in this process too (Selache as a library).
 pub fn build_modules(root: &Path, ids: &[String]) -> Result<BuildSummary, String> {
-    let dirs = patchkit::build::module_dirs(root, ids).map_err(|e| e.to_string())?;
+    let dirs = patchkit_build::build::module_dirs(root, ids).map_err(|e| e.to_string())?;
     build_dirs(root, &dirs)
 }
 
 fn build_dirs(root: &Path, dirs: &[(String, PathBuf)]) -> Result<BuildSummary, String> {
-    use patchkit::build::{BuildOptions, Status};
+    use patchkit_build::build::{BuildOptions, Status};
     let opts = BuildOptions {
         root: root.to_path_buf(),
         ..Default::default()
@@ -369,7 +374,7 @@ fn build_dirs(root: &Path, dirs: &[(String, PathBuf)]) -> Result<BuildSummary, S
     let mut sum = BuildSummary::default();
     for (id, dir) in dirs {
         let started = std::time::Instant::now();
-        let report = patchkit::build::build_module(dir, &opts)
+        let report = patchkit_build::build::build_module(dir, &opts)
             .map_err(|e| format!("build of {id} failed:\n{e}"))?;
         let objects: Vec<PathBuf> = report
             .objects
@@ -453,7 +458,7 @@ mod tests {
 
     #[test]
     fn a_reload_build_writes_stale_objects_once_and_reports_c_errors() {
-        if patchkit::build::toolchain::Env::new(&root())
+        if patchkit_build::build::toolchain::Env::new(&root())
             .m68k("gcc")
             .is_err()
         {
@@ -653,7 +658,8 @@ mod tests {
             Outcome::Patched(p) => p,
             Outcome::AlreadyPatched => panic!("stock has no patch record"),
         };
-        let flash = patchkit::flash::prepare_in_repo(&root(), &stock, false, "device").unwrap();
+        let flash =
+            patchkit_apply::flash::prepare_in_repo(&root(), &stock, false, "device").unwrap();
         assert!(flash.ok(), "{:?}", flash.failed());
         assert_eq!(flash.recipe.as_deref(), Some(device_recipe.set.as_str()));
         let mut flashed_modules = verify::patch_record(&flash.image).unwrap().unwrap().modules;
@@ -661,7 +667,7 @@ mod tests {
         assert_eq!(flashed_modules, sorted(&device_recipe));
         assert!(device_recipe.image_id.is_some());
         assert_eq!(
-            patchkit::imageid::read_syx(&device_recipe.syx).unwrap(),
+            patchkit_apply::imageid::read_syx(&device_recipe.syx).unwrap(),
             device_recipe.image_id.map(|id| (id, true))
         );
         // The patched image goes on as it is.
