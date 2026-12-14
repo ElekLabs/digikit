@@ -3,7 +3,7 @@
 // commits not yet on the remote decide which objects the push needs. `objectsForPush` is the decision, the rest is I/O.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SIDECAR = /(^|\/)build\/[^/]+\.dko\.prov\.json$/;
