@@ -96,6 +96,7 @@ function main() {
     linkTools(cache);
     mkdirSync(join(cache, 'target'), { recursive: true });
   }
+  timed('cargo fetch', () => run('cargo', ['fetch', '--locked']));
   if (!args.includes('--skip-toolchains')) timed('toolchains', ensureToolchains);
   const targetDir = cache ? join(cache, 'target') : join(ROOT, 'dist', 'cargo');
   timed('patchkit binary', () =>
