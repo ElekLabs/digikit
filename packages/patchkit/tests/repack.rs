@@ -21,6 +21,21 @@ fn registry() -> Registry {
     Registry::from_dir(&root().join("ports")).unwrap()
 }
 
+/// The modules of one named patch set of a device and what they require, loaded from the repository, with the device.
+/// `None` without the m68k toolchain (the objects of content modules are built).
+fn patch_set(
+    short: &str,
+    set: &str,
+) -> Option<(&'static patchkit::devdata::DeviceInfo, Library, Vec<String>)> {
+    let dev = patchkit::devdata::all()
+        .iter()
+        .find(|d| d.short == short)
+        .unwrap();
+    let lib = Library::scan_repo_selected_or_skip(&root(), &dev.patch_sets[set])?;
+    let (ids, _) = lib.with_requires(&dev.patch_sets[set]).unwrap();
+    Some((dev, lib, ids))
+}
+
 /// A module with no object and the given manifest body.
 fn module(id: &str, body: &str) -> Module {
     let text = format!(
@@ -49,7 +64,8 @@ fn claim(raw: &[u8], edit: impl Fn(&mut u64, &mut u64, &mut String, &mut String)
 }
 
 fn run(raw: &[u8], mods: Vec<Module>, cap: bool) -> patchkit::Result<apply::Applied> {
-    let mut lib = Library::scan_repo_for(&root(), true, Some(&[])).unwrap();
+    // synthetic modules claim and require nothing: the repository's modules play no part
+    let mut lib = Library::default();
     let ids: Vec<String> = mods.iter().map(|m| m.id().to_string()).collect();
     lib.modules.extend(mods);
     // no record: a set of synthetic modules without an object has nowhere to put it
@@ -152,15 +168,10 @@ fn a_buffer_layout_whose_unpack_would_overwrite_unread_stream_bytes_is_refused()
 #[test]
 fn the_syntakt_emulator_set_fits_the_flash_container_with_section_7_stored_packed() {
     let Some(raw) = image() else { return };
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
+    let reg = registry();
+    let Some((dev, lib, ids)) = patch_set("st", "emulator") else {
         return;
     };
-    let reg = registry();
-    let dev = patchkit::devdata::all()
-        .iter()
-        .find(|d| d.short == "st")
-        .unwrap();
-    let (ids, _) = lib.with_requires(&dev.patch_sets["emulator"]).unwrap();
     // with the flash cap: the set is refused when the container is over the limit
     let out = apply::apply(&raw, &reg, &lib, &ids).unwrap();
     let report = patchkit::verify::verify(&out.syx, Some(&reg), Some(&raw)).unwrap();
@@ -174,15 +185,10 @@ fn the_syntakt_emulator_set_fits_the_flash_container_with_section_7_stored_packe
 #[test]
 fn verify_accepts_a_packed_section_only_when_a_module_of_the_record_claims_it() {
     let Some(raw) = image() else { return };
-    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
+    let reg = registry();
+    let Some((_, mut lib, ids)) = patch_set("st", "emulator") else {
         return;
     };
-    let reg = registry();
-    let dev = patchkit::devdata::all()
-        .iter()
-        .find(|d| d.short == "st")
-        .unwrap();
-    let (ids, _) = lib.with_requires(&dev.patch_sets["emulator"]).unwrap();
     let out = apply::apply(&raw, &reg, &lib, &ids).unwrap();
     // the claiming module is in the record: the claim and the layout hold
     let report =
@@ -193,6 +199,7 @@ fn verify_accepts_a_packed_section_only_when_a_module_of_the_record_claims_it() 
             .iter()
             .any(|c| c.contains("its module declares the same"))
     );
+    let fresh = lib.clone();
     // the same image, with a library where no module claims the role: refused
     for m in lib.modules.iter_mut() {
         m.manifest.repack.clear();
@@ -202,7 +209,7 @@ fn verify_accepts_a_packed_section_only_when_a_module_of_the_record_claims_it() 
         .0;
     assert!(e.contains("does not declare the repack"), "{e}");
     // a module whose declared layout is not the record's is refused too
-    let mut tight = Library::scan_repo_or_skip(&root()).unwrap();
+    let mut tight = fresh;
     for m in tight.modules.iter_mut() {
         for r in m.manifest.repack.iter_mut() {
             r.stage_end = r.dest + 1000;
@@ -237,15 +244,10 @@ fn a_repack_declaration_the_record_cannot_hold_is_refused_when_the_manifest_is_r
 #[test]
 fn verify_without_a_library_needs_the_repack_entry_of_the_patch_record() {
     let Some(raw) = image() else { return };
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
+    let reg = registry();
+    let Some((_, lib, ids)) = patch_set("st", "emulator") else {
         return;
     };
-    let reg = registry();
-    let dev = patchkit::devdata::all()
-        .iter()
-        .find(|d| d.short == "st")
-        .unwrap();
-    let (ids, _) = lib.with_requires(&dev.patch_sets["emulator"]).unwrap();
     let out = apply::apply(&raw, &reg, &lib, &ids).unwrap();
     // flash, preflight and the wasm callers have no library: the record's entry is what they check
     let report = patchkit::verify::verify(&out.syx, Some(&reg), Some(&raw)).unwrap();
@@ -279,16 +281,11 @@ fn verify_without_a_library_needs_the_repack_entry_of_the_patch_record() {
 #[test]
 fn the_step_a_set_carries_the_peer_image_and_its_claim_but_no_runtime() {
     let Some(raw) = image() else { return };
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
+    let reg = registry();
+    // the optional first flash (`device-peer`): the peer image and what it needs to be loaded, no runtime, with its repack claim in the record
+    let Some((_, lib, ids)) = patch_set("st", "device-peer") else {
         return;
     };
-    let reg = registry();
-    let dev = patchkit::devdata::all()
-        .iter()
-        .find(|d| d.short == "st")
-        .unwrap();
-    // the optional first flash (`device-peer`): the peer image and what it needs to be loaded, no runtime, with its repack claim in the record
-    let (ids, _) = lib.with_requires(&dev.patch_sets["device-peer"]).unwrap();
     let a = apply::apply(&raw, &reg, &lib, &ids).unwrap();
     let rec = patchkit::verify::verify(&a.syx, Some(&reg), Some(&raw))
         .unwrap()
@@ -306,15 +303,10 @@ fn the_step_a_set_carries_the_peer_image_and_its_claim_but_no_runtime() {
 #[test]
 fn the_syntakt_device_set_keeps_the_bootstrap_margin_and_fits_the_container() {
     let Some(raw) = image() else { return };
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
+    let reg = registry();
+    let Some((dev, lib, ids)) = patch_set("st", "device") else {
         return;
     };
-    let reg = registry();
-    let dev = patchkit::devdata::all()
-        .iter()
-        .find(|d| d.short == "st")
-        .unwrap();
-    let (ids, _) = lib.with_requires(&dev.patch_sets["device"]).unwrap();
     // apply refuses an image below the floor and a container over the cap, so success is the proof; the numbers are read back
     let out = apply::apply(&raw, &reg, &lib, &ids).unwrap();
     let fw = Firmware::parse(&out.syx).unwrap();
@@ -347,15 +339,10 @@ fn the_digitakt_and_digitone_device_images_have_no_literal_tail() {
         let Ok(raw) = std::fs::read(root().join("firmware").join(name)) else {
             continue;
         };
-        let Some(lib) = Library::scan_repo_or_skip(&root()) else {
+        let reg = registry();
+        let Some((_, lib, ids)) = patch_set(short, "device") else {
             return;
         };
-        let reg = registry();
-        let dev = patchkit::devdata::all()
-            .iter()
-            .find(|d| d.short == short)
-            .unwrap();
-        let (ids, _) = lib.with_requires(&dev.patch_sets["device"]).unwrap();
         let out = apply::apply(&raw, &reg, &lib, &ids).unwrap();
         let fw = Firmware::parse(&out.syx).unwrap();
         let main = fw.main().unwrap();
