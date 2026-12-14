@@ -151,7 +151,8 @@ int main(void)
     /* title bar: the bar is lit, the text cut out; no text still draws the bar; without invert_rect nothing */
     memset(pixels, 0, sizeof pixels);
     dk_title_bar_draw(&c, 3, 0);
-    assert(lit_in(0, 3, W - 1, 11) == W * 9 && lit_in(0, 12, W - 1, 20) == 0);
+    assert(lit_in(0, 3, W - 1, 3 + DK_STRIP_TITLE_H - 1) == W * DK_STRIP_TITLE_H &&
+           lit_in(0, 3 + DK_STRIP_TITLE_H, W - 1, 20) == 0);
     memset(pixels, 0, sizeof pixels);
     {
         dk_canvas bare = c;

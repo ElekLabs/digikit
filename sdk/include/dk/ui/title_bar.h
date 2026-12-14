@@ -1,18 +1,17 @@
-/* <dk/ui/title_bar.h>: the title bar of a screen: a lit bar across the full width of the canvas (it takes no x or width), 9 rows high from `y`, with `text` in the small font cut out of it (inverted),
-   from x 2. Long text runs to the canvas edge and is clipped there. The caller starts the content below `y + DK_TITLE_BAR_HEIGHT`. */
+/* <dk/ui/title_bar.h>: the title bar of a screen: a lit bar across the full width of the canvas (it takes no x or width), DK_STRIP_TITLE_H rows high from `y` (the stock title: 7 rows and the separator, <dk/ui/strips.h>), with `text` in the small font cut out of it (inverted),
+   from x 2. Long text runs to the canvas edge and is clipped there. The caller starts the content below `y + DK_STRIP_TITLE_H`. */
 #ifndef DK_UI_TITLE_BAR_H
 #define DK_UI_TITLE_BAR_H
 #include <dk/platform/canvas.h>
-
-enum { DK_TITLE_BAR_HEIGHT = 9 };
+#include <dk/ui/strips.h>
 
 static inline void dk_title_bar_draw(const dk_canvas *c, int32_t y, const char *text)
 {
     if (!c || !c->fill_rect || !c->invert_rect || !c->text)
         return;
-    c->fill_rect(c, 0, y, (int32_t)c->width - 1, y + DK_TITLE_BAR_HEIGHT - 1, 0);
+    c->fill_rect(c, 0, y, (int32_t)c->width - 1, y + DK_STRIP_TITLE_H - 1, 0);
     if (text)
-        c->text(c, 2, y + 2, text);
-    c->invert_rect(c, 0, y, (int32_t)c->width - 1, y + DK_TITLE_BAR_HEIGHT - 1);
+        c->text(c, 2, y + 1, text);
+    c->invert_rect(c, 0, y, (int32_t)c->width - 1, y + DK_STRIP_TITLE_H - 1);
 }
 #endif
