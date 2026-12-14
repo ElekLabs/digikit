@@ -10,6 +10,9 @@
 # lane-base file (made before it existed), looks merged while empty, so it stays
 # until untouched for N days (--days, default 1; newest mtime of its HEAD, index and
 # logs). Removal also takes out/runs/lanes/NAME and closes the lane's Herdr space.
+# A lane whose branch has commits not in origin/main is never removed, locally (HEAD) or pushed
+# (a remote-tracking origin/<branch> that is not an ancestor of origin/main). A detached HEAD has
+# no branch: only the HEAD check applies.
 # When unsure the lane is kept: a closed Herdr space kills every terminal in it, so a lane
 # stays while a process other than a childless idle shell has it as cwd or in its command
 # line, while any Herdr terminal of its space runs an agent or program (or cannot be
@@ -194,6 +197,12 @@ keep_reason() {
   if [[ -n $users ]]; then echo "the pruner runs inside this lane (pid $users has it as working directory)"; return; fi
   head=$(git -C "$lane" rev-parse HEAD)
   if ! git -C "$main" merge-base --is-ancestor "$head" origin/main; then echo "not merged into origin/main"; return; fi
+  # Commits pushed to origin/<branch> count as unmerged work too, whatever the local branch says.
+  branch=$(git -C "$lane" symbolic-ref -q --short HEAD || true)
+  if [[ -n $branch ]] && git -C "$main" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null \
+    && ! git -C "$main" merge-base --is-ancestor "refs/remotes/origin/$branch" origin/main; then
+    echo "unmerged commits on origin/$branch"; return
+  fi
   if ! newest=$(newest_mtime "$lane"); then echo "cannot read idle time"; return; fi
   idle_days=$(((now - newest) / 86400))
   if ! lane_has_own_commits "$lane" && ((now - newest < days * 86400)); then echo "no commits of its own, idle ${idle_days}d, under ${days}d"; return; fi

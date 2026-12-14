@@ -68,6 +68,9 @@ The rules in short:
 
 - Only direct children of the lanes directory; clean; not in use; HEAD an ancestor of
   `origin/main`.
+- Never with unmerged commits: HEAD an ancestor of `origin/main` (both rules), and a
+  remote-tracking `origin/<branch>`, when one exists, also an ancestor ("unmerged commits
+  on origin/<branch>"). A detached HEAD has no branch, so only the HEAD check applies.
 - At least one own commit has landed, else the lane waits `--days` idle days.
 - Any Herdr terminal running an agent or program, or one that cannot be classified,
   keeps the lane. If `herdr-app` is installed but `herdr-app ls` fails, times out or

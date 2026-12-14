@@ -133,6 +133,30 @@ def test_work_in_progress_is_kept(repo, setup, reason):
     assert lane.exists()
 
 
+def test_pushed_commits_beyond_the_merged_branch_keep_the_lane(repo):
+    lane = add_lane(repo, "pushed")
+    commit_in(lane)
+    merge_into_origin(repo, "pushed")
+    git(lane, "push", "-q", "origin", "HEAD:refs/heads/lane/pushed")
+    # Someone pushed one more commit to the branch after it was merged.
+    other = repo.parent / "other"
+    git(repo.parent, "clone", "-q", "-b", "lane/pushed", "origin.git", "other")
+    commit_in(other, "extra")
+    git(other, "push", "-q", "origin", "lane/pushed")
+    git(repo, "fetch", "-q", "origin")
+    out = prune(repo, "pushed")
+    assert "kept pushed: unmerged commits on origin/lane/pushed" in out
+    assert lane.exists()
+
+
+def test_idle_lane_with_unmerged_local_commits_is_kept(repo):
+    lane = add_lane(repo, "idle")
+    commit_in(lane)
+    out = prune(repo, "idle", extra=["--days", "0"])
+    assert "kept idle: not merged into origin/main" in out
+    assert lane.exists()
+
+
 def test_lane_with_a_running_process_is_kept(repo):
     lane = add_lane(repo, "busy")
     commit_in(lane)
