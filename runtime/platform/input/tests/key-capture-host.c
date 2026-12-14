@@ -288,7 +288,7 @@ static void a_key_index_of_64_or_more_passes_untracked_and_is_counted(void)
     CHECK(!key_capture_new_down(&cap, 64));
 }
 
-static void the_trig_keys_of_the_syntakt_index_24_to_39_record_and_release_like_any_key(void)
+static void trig_keys_at_firmware_index_24_to_39_record_and_release_like_any_key(void)
 {
     reset();
     CHECK(walk(24, DOWN) == 0 && entry(24) == receiver_firmware());
@@ -438,7 +438,7 @@ static const named_case cases[] = {
     CASE(a_subscriber_that_went_away_with_the_key_down_has_its_up_consumed_and_counted),
     CASE(a_subscriber_put_in_the_slot_of_the_one_that_left_receives_its_up_uncounted),
     CASE(a_key_index_of_64_or_more_passes_untracked_and_is_counted),
-    CASE(the_trig_keys_of_the_syntakt_index_24_to_39_record_and_release_like_any_key),
+    CASE(trig_keys_at_firmware_index_24_to_39_record_and_release_like_any_key),
     CASE(a_routed_key_with_no_route_function_is_consumed_as_an_orphan),
     CASE(the_trigger_of_a_chord_is_consumed_and_the_hold_released_first_goes_to_the_firmware),
     CASE(the_trigger_released_first_leaves_the_hold_with_the_firmware),

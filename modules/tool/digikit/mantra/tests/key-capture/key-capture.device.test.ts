@@ -10,7 +10,7 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 /**
  * What only the firmware shows of the key capture of core/input: the stock `TrackSelectionView` is pushed by the TRK press and leaves on the TRK release, so the release must reach it
  * although a module page (mantra's, opened by [TRK]+[PAGE]) is the top view by then. Hold TRK, tap PAGE, release TRK inside the page, tap NO, tap PLAY (the stock "clear TRK preset" dialog
- * is TRK held + PLAY): the stack is what it was before the script, no dialog opened, and the capture table is empty. The page opens on every device (Syntakt included: its TRK is firmware key id 2, devices/syntakt.toml). Waits are on view-stack changes, never wall time. The capture rules are unit tests (`key-subscribers.test.ts`, `runtime/platform/ui/host/tests/views.rs`).
+ * is TRK held + PLAY): the stack is what it was before the script, no dialog opened, and the capture table is empty. The page opens on every device (each device's TRK key id comes from its device file). Waits are on view-stack changes, never wall time. The capture rules are unit tests (`key-subscribers.test.ts`, `runtime/platform/ui/host/tests/views.rs`).
  */
 const MANTRA = 'digikit/mantra';
 const INFO = 'input_keys_info';
