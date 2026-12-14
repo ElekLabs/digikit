@@ -1,21 +1,35 @@
 // Publishes a training into the store (`<git common dir>/pgo-profiles/<device>/<triple>/`, layout in profile-store.mjs): merges the raw profiles of the
 // runs, stores the merged profile under its content name, writes the by-key record, evicts old keys and points `current.profdata` at the newest profile.
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { isOnMain } from './profile-store.mjs';
 
 const KEEP = 4; // by-key records kept per device (tools/devtools/store.py KEEP)
 const FRESH_SECONDS = 3600; // a record or profile used less than this long ago is never evicted (store.py FRESH_SECONDS)
 
 /**
- * The by-key records to remove: keeps the KEEP most recently used, the pinned keys and every record younger than FRESH_SECONDS.
- * @param {{ name: string, used: number }[]} records by-key files, `used`: modification time in seconds
+ * The by-key records to remove: keeps the KEEP most recently used, the pinned keys, every record younger than FRESH_SECONDS, the newest record
+ * trained from main (the stale fallback of every other lane) and the record whose profile the shared link resolves to.
+ * @param {{ name: string, used: number, trainedAt: number, onMain: boolean, profile: string | undefined }[]} records by-key files, `used`: modification time in seconds
  * @param {Set<string>} pinned keys that stay (the one just trained)
+ * @param {string | undefined} linked the profile file name `current.profdata` resolves to
  * @returns {string[]} the file names to remove
  */
-export const staleRecords = (records, pinned, now) =>
-  [...records]
+export const staleRecords = (records, pinned, now, linked) => {
+  const newestMain = records
+    .filter((r) => r.onMain)
+    .sort((a, b) => b.trainedAt - a.trainedAt || b.used - a.used || (a.name < b.name ? 1 : -1))[0];
+  return [...records]
     .sort((a, b) => b.used - a.used || (a.name < b.name ? 1 : -1))
-    .filter((r, rank) => rank >= KEEP && !pinned.has(r.name.replace(/\.json$/, '')) && now - r.used >= FRESH_SECONDS)
+    .filter(
+      (r, rank) =>
+        rank >= KEEP &&
+        r !== newestMain &&
+        !(linked && r.profile === linked) &&
+        !pinned.has(r.name.replace(/\.json$/, '')) &&
+        now - r.used >= FRESH_SECONDS,
+    )
     .map((r) => r.name);
+};
 
 /**
  * The profile files that no kept record names and that are not fresh (a tmp file starts with a dot and is never removed here).
@@ -88,18 +102,20 @@ export class ProfilePublisher {
         .filter(keep)
         .map((name) => ({ name, used: used(join(dir, sub, name)) }))
         .filter((e) => e.used !== undefined);
-    const manifestKey = String(this.#files.readJson(join(dir, 'manifest.json'))?.key);
-    const gone = staleRecords(
-      stamped('by-key', (n) => n.endsWith('.json')),
-      new Set([keepKey, manifestKey]),
-      now,
-    );
-    if (!gone.length) return [];
+    const records = stamped('by-key', (n) => n.endsWith('.json')).map((entry) => {
+      const record = this.#files.readJson(join(dir, 'by-key', entry.name));
+      return {
+        ...entry,
+        trainedAt: typeof record?.trained_at === 'number' ? record.trained_at : 0,
+        onMain: Boolean(record) && isOnMain(record, () => false),
+        profile: this.#profileName(record),
+      };
+    });
+    const linked = this.#linkedProfile(dir);
+    const gone = staleRecords(records, new Set([keepKey]), now, linked);
     for (const name of gone) this.#files.remove(join(dir, 'by-key', name));
-    const kept = new Set();
-    for (const name of this.#files.list(join(dir, 'by-key')).filter((n) => n.endsWith('.json')))
-      kept.add(this.#profileName(this.#files.readJson(join(dir, 'by-key', name))));
-    kept.add(this.#profileName(this.#files.readJson(join(dir, 'manifest.json'))));
+    const kept = new Set(records.filter((r) => !gone.includes(r.name)).map((r) => r.profile));
+    if (linked) kept.add(linked);
     for (const name of unusedProfiles(
       stamped('profiles', () => true),
       kept,
@@ -107,6 +123,15 @@ export class ProfilePublisher {
     ))
       this.#files.remove(join(dir, 'profiles', name));
     return gone.map((n) => n.replace(/\.json$/, ''));
+  }
+
+  /** @returns {string | undefined} the profile file name the shared link resolves to now */
+  #linkedProfile(dir) {
+    try {
+      return basename(this.#files.realpath(join(dir, 'current.profdata')));
+    } catch {
+      return undefined;
+    }
   }
 
   #profileName(record) {

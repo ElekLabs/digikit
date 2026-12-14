@@ -58,12 +58,25 @@ describe('appGates', () => {
 });
 
 describe('store eviction', () => {
-  const rec = (n, used) => ({ name: `k${n}.json`, used });
+  const rec = (n, used, more = {}) => ({
+    name: `k${n}.json`,
+    used,
+    trainedAt: used,
+    onMain: false,
+    profile: `p${n}`,
+    ...more,
+  });
 
   it('keeps the four newest records, the pinned key and every fresh record', () => {
     const records = [rec(1, 100), rec(2, 200), rec(3, 300), rec(4, 400), rec(5, 500), rec(6, 600), rec(7, 99_000)];
     const gone = staleRecords(records, new Set(['k1']), 100_000);
     expect(gone.sort()).toEqual(['k2.json', 'k3.json']); // k7 is fresh, k1 is pinned, k4..k6 are the newest four with k7
+  });
+
+  it('keeps the newest main record and the record the link resolves to, however old', () => {
+    const records = [rec(1, 100, { onMain: true }), rec(2, 200), rec(3, 300), rec(4, 400), rec(5, 500), rec(6, 600)];
+    expect(staleRecords(records, new Set(['k6']), 100_000, 'p2').sort()).toEqual([]); // k1 is main, k2 is linked, k3..k6 are the newest four
+    expect(staleRecords(records, new Set(), 100_000, undefined)).toEqual(['k2.json']);
   });
 
   it('removes the profiles no kept record names, but not fresh or temporary ones', () => {
