@@ -2,11 +2,14 @@
 // with a fake that implements the same methods.
 import { createHash } from 'node:crypto';
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -110,7 +113,16 @@ export class NodeFileSystem {
 
   /** @param {string} path @returns {string} the sha256 hex of the content; throws ENOENT when the file is gone */
   sha256(path) {
-    return createHash('sha256').update(readFileSync(path)).digest('hex');
+    const hash = createHash('sha256');
+    const fd = openSync(path, 'r'); // streamed: a ready image is larger than a Buffer can be
+    try {
+      const chunk = Buffer.allocUnsafe(1 << 24);
+      for (let n = readSync(fd, chunk, 0, chunk.length, null); n > 0; n = readSync(fd, chunk, 0, chunk.length, null))
+        hash.update(chunk.subarray(0, n));
+    } finally {
+      closeSync(fd);
+    }
+    return hash.digest('hex');
   }
 
   realpath(path) {
