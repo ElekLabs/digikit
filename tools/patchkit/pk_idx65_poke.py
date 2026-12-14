@@ -21,8 +21,8 @@ from pathlib import Path
 
 import numpy as np
 
+from tools.control import emu_session as H
 from tools.patchkit import hook_ab
-from tools.patchkit import pk_harness as H
 
 KIT_PTR = 0x800052A0  # the firmware's pointer to the live kit object (devices/digitone-ii.toml [fx] kit_ptr)
 SOUND_OFF, SOUND_STRIDE, ARRAY_OFF = (

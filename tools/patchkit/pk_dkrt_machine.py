@@ -24,10 +24,10 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 
 from tools.coldfire import arena_safety  # noqa: E402
+from tools.control import emu_session as H  # noqa: E402
 from tools.control.digi_client import Emu  # noqa: E402
 from tools.device.dkproto import SETTINGS_SECTORS  # noqa: E402
 from tools.patchkit import hook_ab, pk_device, pk_hostdir  # noqa: E402
-from tools.patchkit import pk_harness as H  # noqa: E402
 from tools.patchkit.pk_dkrt import (  # noqa: E402
     ProofError,
 )

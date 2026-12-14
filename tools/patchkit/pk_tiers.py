@@ -26,7 +26,7 @@ import re
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from tools.patchkit import pk_harness as H  # noqa: E402
+from tools.control import emu_session as H  # noqa: E402
 
 # name -> (modules, hold TRIG 1)
 CONFIGS: dict[str, tuple[list[str], bool]] = {

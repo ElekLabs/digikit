@@ -8,8 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from tools.control import emu_session
 from tools.devtools import benchlock
-from tools.patchkit import patchkit, pk_harness, pk_modcheck
+from tools.patchkit import patchkit, pk_modcheck
 
 
 def test_only_the_nx_graph_test_device_target_declares_device_acceptance(
@@ -239,7 +240,7 @@ def test_owned_target_preserves_both_current_devices_and_legacy_overrides(
         cells.append((cell.device, cell.firmware))
         return tmp_path / f"{cell.device}.syx", tmp_path
 
-    daemon_binary = pk_harness.daemon_binary
+    daemon_binary = emu_session.daemon_binary
 
     def binary(device, syx, pgo):
         assert held and pgo is None
@@ -256,8 +257,8 @@ def test_owned_target_preserves_both_current_devices_and_legacy_overrides(
         return SimpleNamespace(returncode=11)
 
     monkeypatch.setattr(benchlock, "hold", lock)
-    monkeypatch.setattr(pk_harness, "firmware_inputs", inputs)
-    monkeypatch.setattr(pk_harness, "daemon_binary", binary)
+    monkeypatch.setattr(emu_session, "firmware_inputs", inputs)
+    monkeypatch.setattr(emu_session, "daemon_binary", binary)
     monkeypatch.setattr(pk_modcheck.subprocess, "run", child)
     assert (
         pk_modcheck.run_device_targets(
@@ -326,8 +327,8 @@ def test_device_option_resolves_and_runs_only_that_device(tmp_path, monkeypatch)
         return SimpleNamespace(returncode=7)
 
     monkeypatch.setattr(benchlock, "hold", lock)
-    monkeypatch.setattr(pk_harness, "firmware_inputs", inputs)
-    monkeypatch.setattr(pk_harness, "daemon_binary", binary)
+    monkeypatch.setattr(emu_session, "firmware_inputs", inputs)
+    monkeypatch.setattr(emu_session, "daemon_binary", binary)
     monkeypatch.setattr(pk_modcheck.subprocess, "run", child)
     assert (
         pk_modcheck.run_device_targets(

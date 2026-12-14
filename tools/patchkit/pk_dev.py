@@ -29,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
 from tools import python_env  # noqa: E402
+from tools.control import emu_session  # noqa: E402
 from tools.firmware import device as device_files  # noqa: E402
 from tools.patchkit import modroots, patchkit  # noqa: E402
 from tools.patchkit import pk_harness as h  # noqa: E402
@@ -51,15 +52,15 @@ def watched(modules: list[str]) -> dict[Path, float]:
 class Dev:
     """The loop's state: the cell, the daemon session, the last image."""
 
-    def __init__(self, cell: h.Cell, tests: bool = True):
+    def __init__(self, cell: emu_session.Cell, tests: bool = True):
         self.cell, self.tests = cell, tests
-        self.goldens = h.Goldens()
+        self.goldens = emu_session.Goldens()
         # fixed run dir: the interactive daemon's socket is attached to by path (`--emu --run-dir`)
-        self.session = h.Session(
+        self.session = emu_session.Session(
             cell,
             self.goldens,
             run_name=f"dev-{cell.device}",
-            run_dir=h.OUT / f"run-dev-{cell.device}",
+            run_dir=emu_session.OUT / f"run-dev-{cell.device}",
         )
         self.opened = False
         self.out = ROOT / "out" / "patch" / f"dev-{cell.device}-{cell.firmware}.syx"
@@ -99,7 +100,7 @@ class Dev:
             text=True,
         )
         if r.returncode:
-            raise h.HarnessError((r.stderr or r.stdout).strip()[-1200:])
+            raise emu_session.HarnessError((r.stderr or r.stdout).strip()[-1200:])
         return time.monotonic() - started
 
     def iterate(self, edited_at: float | None = None) -> str:
@@ -114,7 +115,7 @@ class Dev:
             report = self.session.load(self.out)
             tl = time.monotonic() - t
         except (patchkit.BuildError, Exception) as e:  # noqa: BLE001 - one line per failure, the loop goes on
-            kind = "load" if isinstance(e, h.LoadFailure) else "build/patch"
+            kind = "load" if isinstance(e, emu_session.LoadFailure) else "build/patch"
             return f"{stamp} FAIL {kind}: {e}"
         running = time.time() - edited_at
         line = f"{stamp} OK   build {tb:.1f} s  patch {tp:.1f} s  load {tl:.1f} s ({report.get('start_used', '?')})"
@@ -153,7 +154,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--no-tests", action="store_true")
     a = ap.parse_args(argv)
     fw = a.firmware or {"dt2": "1.17", "dn2": "1.12"}[a.device]
-    cell = h.Cell(a.device, fw, [m for m in a.modules.split(",") if m])
+    cell = emu_session.Cell(a.device, fw, [m for m in a.modules.split(",") if m])
     for m in cell.modules:
         modroots.module_dir(m)
     dev = Dev(cell, tests=not a.no_tests)
@@ -184,7 +185,7 @@ def main(argv: list[str]) -> int:
                 print(dev.iterate(edited_at=edited), flush=True)
     except KeyboardInterrupt:
         return 0
-    except h.HarnessError as e:
+    except emu_session.HarnessError as e:
         print(f"setup: {e}", file=sys.stderr)
         return 2
     finally:

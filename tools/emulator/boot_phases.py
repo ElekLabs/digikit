@@ -26,9 +26,9 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from tools.control import emu_session as H
 from tools.control.digi_client import Emu
 from tools.patchkit import pk_device
-from tools.patchkit import pk_harness as H
 
 ROOT = H.ROOT
 FIRMWARE = {"dt2": "1.17", "dn2": "1.12"}
