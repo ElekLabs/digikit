@@ -20,6 +20,7 @@
 pub mod cf;
 pub mod elf;
 pub mod glyphs;
+pub mod hashcheck;
 pub mod lines;
 pub mod module_files;
 pub mod module_lines;

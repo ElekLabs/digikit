@@ -52,7 +52,7 @@ pub fn split(text: &str) -> Result<Decl> {
         files.entry(route(&c)?).or_default().push_str(&c.text);
     }
     let mut list = String::from(
-        "# The imports in the order of the import table (its byte layout): every `[[import]]` name of imports/*.toml once. Append at the end of the list to add one.\norder = [\n",
+        "# Every `[[import]]` name of imports/*.toml once, in the order of the runtime's own tables (`BUILTIN_NAMES`, the optional-import tables), generated from this list and rebuilt with the runtime. A module names its imports in its header and the loader binds them by name, so the order is not part of the module ABI. Append at the end to add one.\norder = [\n",
     );
     for n in &order {
         list.push_str(&format!("    {n},\n"));

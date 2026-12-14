@@ -84,6 +84,14 @@ describe('runtime interface classes', () => {
     it('does not count the imports without requires as positional', () => {
       expect(order(confirm + message, message + confirm).class).toBe('none');
     });
+
+    it('is additive when an import without requires is inserted mid-list: modules bind it by name', () => {
+      const extra = `[[import]]\nname = "dk_ui_extra"\nsig = "i32 (dk_ui *ui)"\n`;
+      expect(order(a + confirm + b, a + confirm + extra + b)).toEqual({
+        class: 'additive',
+        reasons: [{ id: 'import:dk_ui_extra', class: 'additive', what: 'added' }],
+      });
+    });
   });
 
   it('is breaking when a struct grows, moves or changes a field', () => {

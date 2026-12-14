@@ -240,7 +240,7 @@
   "packages/emulator/coupled/src/tests.rs": 5,
   "packages/emulator/device-profile/src/lib.rs": 85,
   "packages/emulator/engine/Cargo.toml": 1,
-  "packages/emulator/engine/src/cards.rs": 37,
+  "packages/emulator/engine/src/cards.rs": 38,
   "packages/emulator/engine/src/engine.rs": 1,
   "packages/emulator/engine/src/engine/access.rs": 2,
   "packages/emulator/engine/src/engine/card_boot.rs": 1,

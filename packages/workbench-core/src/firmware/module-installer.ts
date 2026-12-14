@@ -3,7 +3,7 @@
 // and keeps the Firmware page's `postRun` state. Callers (the Provisioner) own when it runs; the ticked list is the user's choice over the edition's list.
 import { createSignal } from 'solid-js';
 import { isCancelled } from '../modules/backend.ts';
-import { DefaultModuleError, type DefaultProgress } from './default-modules-core.ts';
+import { DefaultModuleError, installsDefaults, type DefaultProgress } from './default-modules-core.ts';
 import type { FirmwareEnv } from './env.ts';
 
 /** The run of the default modules after a flash, as the Firmware page shows it. */
@@ -49,7 +49,7 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
    */
   async function run(device: string, opts: InstallOptions = {}): Promise<InstallOutcome> {
     const ids = ticked(device);
-    if (!install || ids.length === 0) return { kind: 'skipped' };
+    if (!install || !installsDefaults(ids)) return { kind: 'skipped' };
     const { where = 'device', progress: onProgress, signal, stillBooting, page = true } = opts;
     const show = (state: PostRun) => {
       if (page) setPostRun(state);
@@ -90,6 +90,6 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
     if (!postWorking()) setPostRun({ kind: 'idle' });
   };
 
-  return { postRun, postWorking, resetPostRun, run };
+  return { postRun, postWorking, resetPostRun, run, ticked };
 }
 export type ModuleInstaller = ReturnType<typeof createModuleInstaller>;

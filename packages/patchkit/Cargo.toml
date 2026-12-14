@@ -16,6 +16,11 @@ path = "src/lib.rs"
 name = "patchkit"
 path = "src/main.rs"
 
+[features]
+default = ["midi"]
+# `flash` and `syspkg install` talk MIDI (midir, ALSA on Linux). CI's hash check builds `--no-default-features`: it needs no audio library.
+midi = ["dep:midir"]
+
 # The command line and the facade of the concept crates (docs/plans/patchkit-split.md).
 [dependencies]
 patchkit-firmware = { path = "../patchkit-firmware" }
@@ -44,7 +49,7 @@ rustc-demangle = "0.1"
 dkrt-sdk = { path = "../../runtime/core/sdk" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-midir = "0.11"
+midir = { version = "0.11", optional = true }
 tempfile = "3"
 plusdrive-format = { path = "../emulator/plusdrive" }
 emmc-card = { path = "../emulator/card" }
