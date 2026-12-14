@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import type { Device } from '@digi/test-support';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';

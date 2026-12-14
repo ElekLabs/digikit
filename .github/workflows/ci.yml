@@ -43,6 +43,15 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         run: echo "$TITLE" | pnpm exec commitlint
 
+  # The core objects are not committed (docs/LAYOUT.md "The objects store"): the sidecars name them, and each must be on the `objects` branch.
+  objects:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: node tools/nx/check-objects-published.mjs
+
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

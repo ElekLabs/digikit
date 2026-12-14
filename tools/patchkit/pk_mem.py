@@ -128,8 +128,8 @@ def runtime_line(rt: dict[str, int]) -> str:
 
 def apply_plan(device: str, firmware: str, modules: list[str]) -> dict[str, Any]:
     """Apply MODULES to the stock image and return the plan; SystemExit(1) with the placement's message when refused."""
+    from tools.control import emu_session as h
     from tools.patchkit import patchkit
-    from tools.patchkit import pk_harness as h
 
     syx = config.stock(h.FIRMWARE[(device, firmware)]["syx"])
     if not syx.is_file():

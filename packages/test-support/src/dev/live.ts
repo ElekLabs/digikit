@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readSocket } from '@digi/control-client';
+import { readSocket } from '@digi/control-client/daemon';
 import { daemonBinary, FIRMWARE, rigPlan, snapshotStore } from '../emulator/devices.ts';
-import { Session, type Device } from '../index.ts';
+import { type Device } from '../index.ts';
+import { Session } from '../device/session.ts';
 import { emulatorDk } from '../rig/waits.ts';
 import { daemonPid } from './emu.ts';
 

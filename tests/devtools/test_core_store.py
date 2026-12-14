@@ -289,8 +289,8 @@ def test_a_generic_gen_dir_of_another_device_is_not_used(tmp_path: Path) -> None
 def test_a_daemon_without_its_core_library_is_an_error_with_the_build_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from tools.control import emu_session as pk_harness
     from tools.devtools import verify_build
-    from tools.patchkit import pk_harness
 
     monkeypatch.setenv("DIGI_SHARC_CORE_STORE", str(tmp_path / "store"))
 

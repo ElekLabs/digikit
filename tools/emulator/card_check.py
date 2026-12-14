@@ -123,7 +123,7 @@ def judge(track: int, result: dict) -> tuple[bool, str]:
 def build_daemon(syx: pathlib.Path) -> pathlib.Path:
     """The `digi-emud` for the DT2 core: DIGI_EMUD_DT2 (the PGO copy that verify's build-daemons pinned), else
     what the patchkit harness uses (the profile-guided build when there is one, else the plain build, made here)."""
-    from tools.patchkit import pk_harness
+    from tools.control import emu_session as pk_harness
 
     return pathlib.Path(pk_harness.daemon_binary("dt2", syx))
 

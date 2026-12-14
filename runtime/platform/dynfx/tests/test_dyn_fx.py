@@ -1,6 +1,6 @@
 """Run-time effects, the static side (F4 step 1; docs/design/digikit-dkm.md "DSP section", effect records): the fixture `test/dyn-fx-gain` packs into a `.dkm` whose
 header says fx 1.0 and no machine, its DSP section (version 4) holds one effect record that the reference loader and the packer's own numbers agree on, and the needs
-the file infers are one effect slot and no row of any other kind. The emulator proof is runtime/platform/dynfx/tests/fx-chain.device.test.ts (both devices)."""
+the file infers are one effect slot and no row of any other kind. The committed objects are current by `patchkit:objects-check` and the module build checks (tools/nx/module-build.mjs). The emulator proof is runtime/platform/dynfx/tests/fx-chain.device.test.ts (both devices)."""
 
 import re
 import struct
@@ -12,20 +12,14 @@ ROOT = REPO_ROOT
 
 from tools.device import dkneeds, dkproto  # noqa: E402
 from tools.patchkit import (  # noqa: E402
-    modroots,
     pk_device,
     pk_dkrt,
     pk_dkrt_machine,
     pk_sdk_decl,
-    pk_toolchains,
 )
-from tools.patchkit import patchkit as front_end  # noqa: E402
 
 pytestmark = [pytest.mark.integration, pytest.mark.port]
 
-needs_selache = pytest.mark.skipif(
-    pk_toolchains.selache_dir() is None, reason="SHARC+ assembler not installed"
-)
 FX = "test/dyn-fx-gain"
 
 
@@ -38,12 +32,6 @@ def packed(tmp_path_factory):
     tools.patchkit_run("pack", FX, "--device", "dt2", "-o", again)
     assert out.read_bytes() == again.read_bytes()  # deterministic
     return tools, out
-
-
-@needs_selache
-@pytest.mark.parametrize("mod", ["core/dynfx", FX])
-def test_committed_objects_are_current(mod):
-    front_end.build_module(modroots.module_dir(mod), check=True)
 
 
 def test_the_header_has_no_contract_pairs(packed):

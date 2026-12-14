@@ -8,17 +8,18 @@ amp = 0.5
 
 [[case.step]]
 params_f32 = [0.25, 63, 0.5, 1]
-blocks = 12300
+blocks = 6300
 
 [[case.step]]
 params_f32 = [0.25, -64, 0.5, 1]
-blocks = 12300
+blocks = 6300
 
-# Two turns per window separate the original tone from both possible sidebands.
+# One beat period (4 s at 0.25 Hz, 6000 blocks) per window: the original tone and a sideband 0.25 Hz away complete exactly one beat in it, so the fits of the
+# three frequencies stay orthogonal and tell the original from both possible sidebands (two periods only doubled the blocks per case).
 [[case.check]]
 kind = "tone-fit"
 channel = "left"
-blocks = [300, 12300]
+blocks = [300, 6300]
 freq = 1500
 amp = 0.25
 tol = 0.002
@@ -26,7 +27,7 @@ tol = 0.002
 [[case.check]]
 kind = "tone-fit"
 channel = "left"
-blocks = [300, 12300]
+blocks = [300, 6300]
 freq = 1500.25
 amp = 0.25
 tol = 0.002
@@ -34,7 +35,7 @@ tol = 0.002
 [[case.check]]
 kind = "tone-fit"
 channel = "left"
-blocks = [300, 12300]
+blocks = [300, 6300]
 freq = 1499.75
 amp = 0.0
 tol = 0.003
@@ -42,7 +43,7 @@ tol = 0.003
 [[case.check]]
 kind = "tone-fit"
 channel = "right"
-blocks = [12600, 24600]
+blocks = [6600, 12600]
 freq = 1500
 amp = 0.25
 tol = 0.002
@@ -50,7 +51,7 @@ tol = 0.002
 [[case.check]]
 kind = "tone-fit"
 channel = "right"
-blocks = [12600, 24600]
+blocks = [6600, 12600]
 freq = 1499.75
 amp = 0.25
 tol = 0.002
@@ -58,7 +59,7 @@ tol = 0.002
 [[case.check]]
 kind = "tone-fit"
 channel = "right"
-blocks = [12600, 24600]
+blocks = [6600, 12600]
 freq = 1500.25
 amp = 0.0
 tol = 0.003

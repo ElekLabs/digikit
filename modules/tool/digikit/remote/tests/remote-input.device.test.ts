@@ -1,7 +1,7 @@
 import { deviceKeys, Input, emulatorClock, waitClock } from '@digi/test-support';
 import { SERVICE_CMD } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
 import { timePhase } from '@digi/regression/timing.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';

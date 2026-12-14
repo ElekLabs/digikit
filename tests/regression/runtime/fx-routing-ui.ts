@@ -1,12 +1,5 @@
-import {
-  type Device,
-  emulatorRead,
-  readTopMenuItems,
-  readViewStack,
-  repoRoot,
-  viewStackFacts,
-  word,
-} from '@digi/test-support';
+import { type Device, readTopMenuItems, readViewStack, repoRoot, viewStackFacts, word } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import { plainItem, readChoiceWindow, type ChoiceWindow } from './choice-window.ts';
 import { REDRAW, type Rt } from './panel-waits.ts';
 import { rows } from './dsp-state.ts';

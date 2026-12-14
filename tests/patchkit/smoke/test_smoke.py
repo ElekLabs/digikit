@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 
+from tools.control import emu_session
 from tools.patchkit import pk_harness as h
 
 pytestmark = [pytest.mark.slow, pytest.mark.integration]
@@ -20,7 +21,7 @@ CELLS = h.load_matrix(h.DEFAULT_MATRIX)
 
 @pytest.mark.parametrize("cell", CELLS, ids=[c.name for c in CELLS])
 def test_matrix_cell(cell):
-    ok, line, session = h.run_cell(cell, h.Goldens())
+    ok, line, session = h.run_cell(cell, emu_session.Goldens())
     if line.startswith("FAIL") and ": setup:" in line:
         pytest.skip(line)
     assert ok, (

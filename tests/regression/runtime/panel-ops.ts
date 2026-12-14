@@ -1,4 +1,5 @@
-import { encoder, type Session } from '@digi/test-support';
+import { encoder } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { SETTLE, type Rt } from './panel-waits.ts';
 
 /** Turn an encoder (Python `do_turn` + `run_ms`). */

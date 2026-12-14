@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot, type Session } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { startNoProgressWatchdog } from '@digi/test-support/emulator/watchdog';
 import { timePhase, timingContext } from '../timing.ts';
 

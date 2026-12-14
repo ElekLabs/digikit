@@ -144,7 +144,7 @@ describe('tasks', () => {
     expect(kindOf('x:python-tests')).toBe('python');
     expect(kindOf('x:test-host')).toBe('ts');
     expect(kindOf('x:lint')).toBe('lint');
-    expect(kindOf('@digi/desktop:check:ui')).toBe('lint');
+    expect(kindOf('@digi/web:check')).toBe('lint');
     expect(kindOf('x:build:ui')).toBe('build');
   });
 

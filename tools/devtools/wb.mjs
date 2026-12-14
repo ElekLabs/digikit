@@ -414,7 +414,8 @@ function connect(timeoutMs = 60000) {
 
 /** The running emulator of `--run-dir` (default out/native/run) as the link: the same SysEx session over its control socket (the emulator runs in real time). */
 async function connectEmu(timeoutMs = 60000) {
-  const { connect: connectControl, readSocket } = await import('../../packages/control-client/src/index.ts');
+  const { connect: connectControl } = await import('../../packages/control-client/src/index.ts');
+  const { readSocket } = await import('../../packages/control-client/src/daemon/index.ts');
   const runDir = path.resolve(root, opts['run-dir'] ?? 'out/native/run');
   const sock = readSocket(runDir);
   if (!sock) fail(`no emulator socket in ${runDir} (start one: mise run emu:serve)`, 1);

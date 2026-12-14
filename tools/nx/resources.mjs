@@ -153,7 +153,8 @@ export function benchHolders(
   }
   return names.filter((name) => {
     try {
-      return alive(JSON.parse(readFileSync(`${dir}/${name}`, 'utf8')).pid);
+      const holder = JSON.parse(readFileSync(`${dir}/${name}`, 'utf8'));
+      return holder.mode !== 'heavy' && alive(holder.pid); // a heavy-run holder is the run itself, not a build slot
     } catch {
       return false;
     }

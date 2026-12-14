@@ -51,6 +51,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
 from tools import python_env  # noqa: E402
+from tools.control import emu_session  # noqa: E402
 from tools.patchkit import pk_harness as H  # noqa: E402
 
 MAX_POOL = 3  # live daemons per process
@@ -135,11 +136,13 @@ class Lease:
     """`with proof.session(...) as s:` — the session goes back to the pool on a clean exit and is dropped when the
     block raised (a faulted daemon must not serve the next part)."""
 
-    def __init__(self, proof: Proof, key: tuple, session: H.Session, pooled: bool):
+    def __init__(
+        self, proof: Proof, key: tuple, session: emu_session.Session, pooled: bool
+    ):
         self.proof, self.key, self.session, self.pooled = proof, key, session, pooled
         proof.busy[key] = proof.busy.get(key, 0) + 1
 
-    def __enter__(self) -> H.Session:
+    def __enter__(self) -> emu_session.Session:
         return self.session
 
     def __exit__(self, exc_type: object, *exc: object) -> None:
@@ -172,11 +175,13 @@ class Proof:
         self.out = out
         self.quick = quick
         self.part = part
-        self.cache_dir = cache_dir if cache_dir is not None else H.SHARED_CACHE
+        self.cache_dir = (
+            cache_dir if cache_dir is not None else emu_session.SHARED_CACHE
+        )
         out.mkdir(parents=True, exist_ok=True)
         self.results: list[CheckResult] = []
         self.failed: list[str] = []
-        self.pool: dict[tuple, H.Session] = {}
+        self.pool: dict[tuple, emu_session.Session] = {}
         self.busy: dict[
             tuple, int
         ] = {}  # sessions inside a `with` block (never evicted)
@@ -266,11 +271,11 @@ class Proof:
             if not idle:
                 break
             self.drop(idle[0])
-        cell = H.Cell(device, fw, list(mods))
+        cell = emu_session.Cell(device, fw, list(mods))
         name = slug(f"{self.tool}-{self.part}-{tag or cell.modset}-{device}{fw}")
-        s = H.Session(
+        s = emu_session.Session(
             cell,
-            H.Goldens(),
+            emu_session.Goldens(),
             log=None,
             run_name=name,
             env=env,
@@ -291,7 +296,7 @@ class Proof:
             self.absorb(s)
             s.close()
 
-    def absorb(self, s: H.Session) -> None:
+    def absorb(self, s: emu_session.Session) -> None:
         for k, v in s.timings.items():
             self.timings[k] = self.timings.get(k, 0.0) + v
 
@@ -307,7 +312,7 @@ class Proof:
         for key in list(self.pool):
             self.drop(key)
 
-    def snap(self, s: H.Session, name: str) -> str:
+    def snap(self, s: emu_session.Session, name: str) -> str:
         """Save the OLED frame as PNG; the hash of its bytes."""
         from tools.control.digi_client import oled_png
 
@@ -459,7 +464,7 @@ def run_tool(
         names = [p.name for p in parts if p.quick]
     else:
         names = [p.name for p in parts if p.full]
-    cache_dir = H.SHARED_CACHE
+    cache_dir = emu_session.SHARED_CACHE
     label = label or Path(script).stem
     started = time.monotonic()
     records: list[dict[str, Any]] = []
@@ -594,15 +599,17 @@ def run_parallel(
 # ----- verify-restore -------------------------------------------------------------------------------------------
 
 
-def _probe(cell: H.Cell, cache: Path, env: dict[str, str], tag: str) -> dict[str, Any]:
+def _probe(
+    cell: emu_session.Cell, cache: Path, env: dict[str, str], tag: str
+) -> dict[str, Any]:
     """Open the cell's image on CACHE and run one fixed script; the digests."""
     import numpy as np  # noqa: F401
 
     from tools.patchkit import hook_ab
 
-    s = H.Session(
+    s = emu_session.Session(
         cell,
-        H.Goldens(),
+        emu_session.Goldens(),
         log=None,
         run_name=f"verify-restore-{tag}",
         env=env,
@@ -638,7 +645,7 @@ def _probe(cell: H.Cell, cache: Path, env: dict[str, str], tag: str) -> dict[str
 def verify_restore(a: argparse.Namespace) -> int:
     mods = [m for m in a.mods.split(",") if m]
     env = dict(kv.split("=", 1) for kv in a.env)
-    cell = H.Cell(a.device, a.fw, mods)
+    cell = emu_session.Cell(a.device, a.fw, mods)
     cache = ROOT / "out" / "runs" / "patchkit" / f".verify-restore-{slug(cell.name)}"
     if cache.exists():
         subprocess.run(["rm", "-rf", str(cache)], check=True)

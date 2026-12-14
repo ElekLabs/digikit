@@ -1,4 +1,5 @@
-import type { Device, Session } from '@digi/test-support';
+import type { Device } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import { portHead } from './runtime/device-data.ts';
 
 export interface FreeRegion {

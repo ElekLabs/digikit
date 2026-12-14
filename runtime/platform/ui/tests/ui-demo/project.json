@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "ui-demo-tests",
+  "tags": [
+    "test-only"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "ui.device.test.ts"
+        ],
+        "modules": [
+          "test/ui-demo"
+        ],
+        "sources": ["sdk/decl/imports/ui.toml"]
+      }
+    ]
+  },
+  "implicitDependencies": ["core/ui"]
+}

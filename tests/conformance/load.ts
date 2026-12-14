@@ -4,15 +4,15 @@ import { describe, test } from 'vitest';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { timePhase, timingContext } from '@digi/regression/timing.ts';
 import { FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
-import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 
 import { loadRuntimeModules, scanRuntimeModules as scanManifests, supportsDevice, type RuntimeModule } from './manifests.ts';
 
 import { expectModuleLoad, expectSeededCard } from './assert-load.ts';
 import { loadCard } from './load-card.ts';
-import { expectFxCase } from '../../services/fx/tests/contract/case.ts';
-import { expectMachineCase } from '../../services/machines/tests/contract/case.ts';
+import { expectFxCase } from '../../services/fx/tests/lifecycle/case.ts';
+import { expectMachineCase } from '../../services/machines/tests/lifecycle/case.ts';
 
 export { expectModuleLoad } from './assert-load.ts';
 export type { RuntimeModule } from './manifests.ts';
@@ -38,7 +38,7 @@ export function conformanceSuite(device: Device): void {
     return;
   }
   for (const module of modules) {
-    // A machine or effect runs its surface's per-module case (load, parameter write, unload: services/<surface>/tests/contract/case.ts); the fixture suites own the rest of the lifecycle (reload).
+    // A machine or effect runs its surface's per-module case (load, parameter write, unload: services/<surface>/tests/lifecycle/case.ts); the fixture suites own the rest of the lifecycle (reload).
     // Tools and LFO shape packs have no surface case: the load alone.
     const surfaceCase = module.type === 'machine' ? expectMachineCase : module.type === 'fx' ? expectFxCase : undefined;
     const surface = surfaceCase ? `${module.type} module` : 'module file';
