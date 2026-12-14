@@ -34,6 +34,8 @@ export type Command =
   | { kind: 'selectTarget'; target: Target }
   | { kind: 'setUpEmulator' }
   | { kind: 'start' }
+  /** Stop the emulator and let go of its card (the Target menu): a boot that runs is cancelled. */
+  | { kind: 'stopEmulator' }
   | { kind: 'locateFirmware' }
   | { kind: 'useCurrentFirmware' }
   | { kind: 'changeFirmware' }
