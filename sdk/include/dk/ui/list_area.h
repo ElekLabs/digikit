@@ -1,4 +1,4 @@
-/* <dk/ui/list_area.h>: a list beside its scrollbar, as the stock compact menu draws it (finding 188; CompactVerticalMenuView paint, DT2 0x40110970, DN2 0x401122e4, ST 0x400f572c): the
+/* <dk/ui/list_area.h>: a list beside its scrollbar, as the stock compact menu draws it (finding 188 section 3.1, with the addresses; CompactVerticalMenuView paint): the
    scrollbar is a strip DK_LIST_SCROLL_W = 5 pixels wide, flush with the right edge of the list rectangle (x+w-5 .. x+w-1), and the item text is w-6 wide, so DK_LIST_SCROLL_GAP = 1
    pixel lies between list and strip. Both are as high as the box. Some stock lists (sample, mod destination, machine) use a 4 pixel strip; this is the menu-style width. The stock
    draws the scrollbar only when the list has more items than rows: that is the caller's decision, the split is the same either way. A box narrower than strip and gap gives a list
