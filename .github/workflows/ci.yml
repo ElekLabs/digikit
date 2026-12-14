@@ -59,6 +59,16 @@ jobs:
         with:
           install: false
       - run: mise install rust
+      # the patchkit build, kept between runs like the test job's Rust builds
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: objects-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-${{ github.sha }}
+          restore-keys: objects-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-
       - run: cargo run --release -p patchkit -- --root . build --check-hash --tree runtime
       - run: cargo run --release -p patchkit -- --root . build --check-hash --tree services
 
