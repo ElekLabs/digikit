@@ -160,6 +160,9 @@ export function createTauriHost(): Host {
       start: (source) => invoke('dsp_capture_start', { source }),
       finish: (id, cancel) => invoke('dsp_capture_finish', { id, cancel }),
     },
+    pgo: {
+      train: (device, onLine) => invoke('dev_pgo_train', { device, lines: new Channel<string>(onLine) }),
+    },
     dspQuality: {
       listModules: () => invoke('dsp_quality_modules'),
       listReports: (module) => invoke('dsp_quality_reports', { module }),
