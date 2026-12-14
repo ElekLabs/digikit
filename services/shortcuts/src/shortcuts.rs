@@ -1,6 +1,6 @@
 //! `Shortcuts`: the owner object of the service and its state machine. One key event goes in (`on_key`), the verdict says whether the stock firmware may see it.
 //!
-//! A binding is complete when its hold key is held and a key of its press range is pressed. The press key and its release (and its repeats) are swallowed: the stock views
+//! A binding is complete when its hold key is held and a key of its press range is pressed. The press key is claimed (a `Swallow` verdict on a press is a claim to core/input, which then sends the key's repeats and release to this service alone): the stock views
 //! never see them, so a combination like [TRK]+[YES] does not also act as YES. The hold key is never swallowed (the stock firmware needs [TRK] itself). `on` runs with the index of
 //! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
@@ -8,7 +8,7 @@ use crate::binding_layers::BindingLayers;
 use crate::bindings::{Binding, BindingTable};
 use crate::builder::Builder;
 use crate::keys::KeyState;
-use crate::subscription::{subscribe, KeyRoutine};
+use crate::subscription::{KeyRoutine, subscribe};
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
@@ -138,8 +138,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
     }
 
     /// Drop the bindings of `owner` (its module unloads) and the calls of it that wait for `run_pending`. An active binding of the owner ends first, without calling `off`: its code is going away. The key state stays as it is,
-    /// because the keys are still physically down: the first key stays held (a binding added later completes with it), and the press of the second key stays swallowed, so its release is
-    /// swallowed once (the stock firmware never saw the press).
+    /// because the keys are still physically down: the first key stays held (a binding added later completes with it), and core/input still routes the second key's release to this service's slot (a reload turns it into an orphan).
     fn drop_owner(&mut self, owner: u8) {
         if let Some(b) = self.active() {
             if b.owner == owner {
@@ -191,11 +190,6 @@ impl<R: KeyRoutine> Shortcuts<R> {
         }
         if flags & key_flags::RELEASE != 0 {
             self.held.release(key);
-            let verdict = if self.held.take_swallowed(key) {
-                Verdict::Swallow
-            } else {
-                Verdict::Pass
-            };
             if let Some(b) = self.active().copied() {
                 if u32::from(b.keys.hold()) == key || key == u32::from(self.active_key) {
                     let index = b.keys.press().contains(u32::from(self.active_key));
@@ -203,18 +197,13 @@ impl<R: KeyRoutine> Shortcuts<R> {
                     self.defer(b.off, index.unwrap_or(0));
                 }
             }
-            return verdict;
+            // the verdict of an up is ignored: core/input sends it to the receiver of the press
+            return Verdict::Pass;
         }
+        // a repeat: the receiver of the press has it, and no binding fires twice. The flag decides, not `held`: a press of a key that is held already is a new down whose release never
+        // came (a skipped event), and it starts again from the true state, as core/input does with its entry (docs/plans/shortcuts.md 8.5a)
         if flags & key_flags::REPEAT != 0 {
-            return if self.held.is_swallowed(key) {
-                Verdict::Swallow
-            } else {
-                Verdict::Pass
-            };
-        }
-        // a press of a key whose press was swallowed and not released yet is a repeat that the firmware encodes as a plain press
-        if self.held.is_swallowed(key) {
-            return Verdict::Swallow;
+            return Verdict::Pass;
         }
         self.held.press(key);
         let held = self.held;
@@ -229,7 +218,6 @@ impl<R: KeyRoutine> Shortcuts<R> {
                     }
                     self.active = i + 1;
                     self.active_key = key as u8;
-                    self.held.swallow(key);
                     self.defer(b.on, index);
                     return Verdict::Swallow;
                 }
