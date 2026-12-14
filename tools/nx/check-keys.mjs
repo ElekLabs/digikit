@@ -279,7 +279,7 @@ if (consumerGroups.length) {
       profile: 'profile a',
       rustc: 'rustc 1',
       flags: {
-        device: 'dt2',
+        device: 'a-device',
         features: 'sharc,play',
         argv: 'cargo build --features sharc,play',
         rustflags: '-Cprofile-use=<profdata sha256 aaaa> -Ctarget-feature=+a -Cllvm-args=-no-pgo-warn-mismatch',
