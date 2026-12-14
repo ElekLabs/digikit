@@ -40,7 +40,7 @@ mise run setup      # uv sync, pnpm install, lefthook install
 ### Git hooks
 
 [lefthook](https://lefthook.dev) (pinned in `mise.toml`) owns the hooks, configured in `lefthook.yml`; `mise run setup` installs them
-into the shared git dir, so every worktree and lane runs them (by hand: `lefthook install`). `LEFTHOOK=0 git ...` skips them once.
+into the shared git dir, so every worktree and lane runs them (by hand: `lefthook install`). `LEFTHOOK=0 git ...` skips them once. The hooks are shared by all worktrees: on a branch without `lefthook.yml` (before it has merged `main`) lefthook finds no config and runs nothing, so merge `main` into a lane before running `lefthook install`.
 
 - `commit-msg`: commitlint ([commits](COMMITS.md)).
 - `pre-commit`: format checks (prettier, `ruff format`, rustfmt) and the ast-grep rules on the staged files only, under a few seconds. No
