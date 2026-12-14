@@ -68,12 +68,12 @@ export const SITES = [
     why: 'finds the repository root by the presence of the folder; reads nothing',
   },
   {
-    file: /^packages\/patchkit\/src\/fixture_card\.rs$/,
+    file: /^packages\/patchkit-apply\/src\/fixture_card\.rs$/,
     line: /store\.join\("ports"\)/,
     why: 'the card store folder `ports/` the fixture card writes the packed port file into',
   },
   {
-    file: /^packages\/patchkit\/src\/(pack|port|svccheck)\.rs$/,
+    file: /^packages\/(patchkit-module\/src\/pack|patchkit-firmware\/src\/port|patchkit\/src\/svccheck)\.rs$/,
     line: /\.\.\/\.\.\/ports"\)/,
     why: 'a patchkit unit test hands the ports root to dkports Registry::from_dir (the owner, in another crate)',
   },
