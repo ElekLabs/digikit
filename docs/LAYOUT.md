@@ -116,8 +116,10 @@ output (`.gitignore`); one test fixture without a sidecar (`packages/dksharc/tes
 - Build and publish: `patchkit build` writes new or changed objects (m68k toolchain, so on a developer's machine only). The one publish command
   is `patchkit objects publish [--push] [--remote NAME] [OBJECT.dko.json...]`; without files it takes every object of a committed sidecar.
   Dry run by default (lists what would be added); with `--push` it adds one commit holding only new files on top of the branch and pushes without
-  force. A file already there with other bytes is an error, so publishing never conflicts and never rewrites history. The merge gate runs it
-  (`patchkit:objects-publish`, after `objects-check`); by hand: `mise run objects:publish`.
+  force. A file already there with other bytes is an error, so publishing never conflicts and never rewrites history. The `pre-push` hook
+  (`lefthook.yml`, `tools/nx/push-objects.mjs`) runs it for the objects of the sidecars the pushed commits changed, and skips when none changed;
+  a changed sidecar whose object is neither built here nor on the store fails the push naming the build command. By hand:
+  `mise run objects:publish`.
 - CI (`ci.yml`, job `objects`): every committed sidecar's `source_sha256` must exist on `origin/objects`; the failure names the missing
   objects and the command that publishes them.
 - Readers that list core objects take the committed sidecars as the inventory and read the object files `patchkit build` leaves in the tree:
