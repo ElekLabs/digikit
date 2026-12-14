@@ -28,7 +28,7 @@ test('the Source menu keeps its options and goes from transfer back to All', asy
       el.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
   const options = `[...document.querySelector(${JSON.stringify(SOURCE)}).options]`;
-  await p.eval(`${options}.forEach((o) => (o.dataset.kept = '1'))`);
+  const marked = await p.eval<number>(`${options}.filter((o) => (o.dataset.kept = '1')).length`);
   const all = await header();
   await choose('transfer');
   await p.until(`document.querySelector(${JSON.stringify(SOURCE)}).value === 'transfer'`);
@@ -41,7 +41,6 @@ test('the Source menu keeps its options and goes from transfer back to All', asy
   expect(back).toMatch(/^\d+ entries$/);
   expect(Number.parseInt(back)).toBeGreaterThanOrEqual(Number.parseInt(all));
   expect(transfer).not.toBe(all);
-  expect(await p.eval<number>(`${options}.filter((o) => o.dataset.kept).length`)).toBe(
-    await p.eval<number>(`${options}.length`),
-  );
+  // every option marked at the start is still the same element; options the module list adds later are new ones
+  expect(await p.eval<number>(`${options}.filter((o) => o.dataset.kept).length`)).toBe(marked);
 });

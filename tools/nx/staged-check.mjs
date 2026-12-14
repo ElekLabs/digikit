@@ -3,6 +3,8 @@
 // checkout without node_modules or a toolchain must still commit. Usage: staged-check.mjs prettier|ruff|rustfmt|ast-grep FILE...
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { isGenerated } from './generated-file.mjs';
+import { takenFromEitherParent } from './merge-skip.mjs';
 import { rustfmtArgs } from './rust-edition.mjs';
 
 const [tool, ...files] = process.argv.slice(2);
@@ -33,10 +35,18 @@ if (!t) {
   process.exit(2);
 }
 if (t.cmd.startsWith('node_modules') && !existsSync(t.cmd)) skip(`${t.cmd} is missing: pnpm install`);
+const git = (...args) => spawnSync('git', args, { encoding: 'utf8' });
+const merging = git('rev-parse', '-q', '--verify', 'MERGE_HEAD').status === 0;
+const blob = (rev) => {
+  const r = git('rev-parse', '-q', '--verify', rev);
+  return r.status === 0 ? r.stdout.trim() : null;
+};
 let failed = false;
 for (const f of files) {
+  if (merging && takenFromEitherParent(blob(`:${f}`), blob(`HEAD:${f}`), blob(`MERGE_HEAD:${f}`))) continue;
   const staged = spawnSync('git', ['show', `:${f}`], { maxBuffer: 1 << 28 });
   if (staged.status !== 0) continue; // not in the index (deleted or intent-to-add)
+  if (tool === 'rustfmt' && isGenerated(staged.stdout.toString())) continue; // generated output, as cargo fmt skips it
   const r = spawnSync(t.cmd, t.args(f), { input: staged.stdout, encoding: 'utf8' });
   if (r.error?.code === 'ENOENT') skip(`${t.cmd} is not installed`);
   const bad = t.compare ? r.status !== 0 || r.stdout !== staged.stdout.toString() : r.status !== 0;

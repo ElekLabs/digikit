@@ -6,6 +6,7 @@ import { readTransfer } from './read-transfer';
 import { targetLabel } from './target';
 import { failureLine } from './wait-core';
 import { runSummary } from './run-summary';
+import { NothingInstalledError } from './transfer-core';
 
 /** A stopped job reports what it completed to the Log. */
 export interface CancelledRun {
@@ -56,12 +57,12 @@ const endRun = async (app: TransferApp, { binding, current, samples }: RunBindin
   app.env.extras?.onJobEnd?.();
 };
 
-/** A run failed: the page shows the error and halts reading after "no reply" or "no runtime". True when the device is not asked again at once
- * (that would wait the whole time a second time). */
-const failRun = (app: TransferApp, { current, samples }: RunBinding, e: unknown): boolean => {
+/** A run failed: reading halts after "no reply" or "no runtime". The page says why itself only for a read; a write's failure is its job's error
+ * line in the Log, which the banner shows (`say`). True when the device is not asked again at once (that would wait the whole time a second time). */
+const failRun = (app: TransferApp, { current, samples }: RunBinding, e: unknown, say: boolean): boolean => {
   if (samples && !current()) return false;
   haltOn(app, e);
-  app.state.setError(failureLine(e, targetLabel(app.target.target())));
+  if (say) app.state.setError(failureLine(e, targetLabel(app.target.target())));
   return isCancelled(e) || isTimeout(e) || isNoRuntime(e);
 };
 
@@ -71,7 +72,7 @@ const runRead = async (app: TransferApp, f: () => Promise<unknown>) => {
   if (!state.beginRead()) return;
   const run = bindRun(app);
   noteActivity();
-  state.setError('');
+  state.clearBanner();
   let skipRead = false;
   try {
     await f();
@@ -80,7 +81,7 @@ const runRead = async (app: TransferApp, f: () => Promise<unknown>) => {
       state.setNoRuntime(false);
     }
   } catch (e) {
-    skipRead = failRun(app, run, e);
+    skipRead = failRun(app, run, e, true);
   }
   await endRun(app, run, () => !skipRead && (!run.samples || run.current()));
 };
@@ -105,7 +106,7 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
   const modules = () => state.activeMode() === 'modules';
   const lines = () => (modules() ? state.log() : (app.env.extras?.samples?.lines?.() ?? []));
   noteActivity();
-  state.setError('');
+  state.clearBanner();
   state.beginStopWindow();
   // after a cancel or a "no reply" the device is not asked again at once (that would wait the whole time a second time)
   let skipRead = false;
@@ -118,9 +119,16 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
         cancel: cancellable(what) ? () => cancelJob(app) : undefined,
         stopped: isCancelled,
         // a failed run keeps the run's own lines and the page's wording
-        failure: (e) => ({ reason: failureLine(e, label), ...(lines().length && { detail: lines().join('\n') }) }),
+        failure: (e) => ({
+          reason: failureLine(e, label),
+          // the warnings of a refused install already carry the run's lines: the error refers to them and does not repeat them
+          ...(e instanceof NothingInstalledError
+            ? { data: { kind: 'install-failed', modules: e.modules } }
+            : lines().length && { detail: lines().join('\n') }),
+        }),
       },
       async (job) => {
+        state.banner.begin(job.id);
         try {
           // a job that the user stopped is not a failure: no error line, the log says so, and both sides are read again
           const result = await f();
@@ -142,7 +150,7 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
             const stopped = runSummary({ what, target: label, lines: lines(), cancelled: '' });
             job.note(stopped.text, { level: stopped.level, detail: stopped.detail });
           }
-          skipRead = failRun(app, run, e);
+          skipRead = failRun(app, run, e, false);
           throw e;
         } finally {
           // taken inside the job, so the page never sees a moment with no busy action between the job and its read

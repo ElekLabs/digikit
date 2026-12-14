@@ -46,11 +46,16 @@ test('a failed library job logs an error line and keeps the page error', async (
   await runLibrary(app, 'Importing x.dkmod', async () => {
     throw new Error('no compiler');
   });
-  assert.deepEqual(got.at(-1), { group: 'library', level: 'error', text: 'Importing x.dkmod: failed: no compiler' });
+  assert.deepEqual(got.at(-1), {
+    group: 'library',
+    job: 1,
+    level: 'error',
+    text: 'Importing x.dkmod: failed: no compiler',
+  });
   assert.equal(app.state.libraryError(), 'no compiler');
 });
 
-test('a target job logs its start, its result line and its end, and a failure at error level, and the page error stays', async () => {
+test('a target job logs its start, its result line and its end, and a failure at error level, which the banner shows and not a second page error', async () => {
   const { got, env } = lines();
   const app = createFakeTransferApp({ env });
   await runTransfer(app, 'Deleting', async () => {});
@@ -73,7 +78,8 @@ test('a target job logs its start, its result line and its end, and a failure at
       ['target', 'error', 'Deleting: failed: refused'],
     ],
   );
-  assert.match(app.state.error(), /refused/);
+  // the banner shows the job's error line (bannerEntries); the page keeps no error text of its own for a write
+  assert.doesNotMatch(app.state.error(), /refused/);
 });
 
 test('a failed run keeps the lines of the run as detail, and a no reply reads as the page says it', async () => {
