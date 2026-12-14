@@ -75,6 +75,22 @@ test('a daemon that never answers a poll trips after the unanswered limit, not b
   expect(dog.tripped).toMatch(/no reply to 18 status polls in a row/);
 });
 
+test('a daemon that never answers but burns CPU is not closed; one whose CPU time stands still is', async () => {
+  let cpu = 0;
+  let spinning = true;
+  const close = vi.fn(async () => {});
+  const session: WatchedSession = { status: () => new Promise(() => {}), close, daemonPid: () => 42 };
+  const dog = startNoProgressWatchdog(session, {
+    ...options,
+    cpuTime: async () => String(spinning ? cpu++ : cpu),
+  });
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(close).not.toHaveBeenCalled();
+  spinning = false;
+  await vi.advanceTimersByTimeAsync(100_000);
+  expect(dog.tripped).toMatch(/no reply to 18 status polls/);
+});
+
 test('the unanswered limit is larger than the stalled limit by default', async () => {
   const close = vi.fn(async () => {});
   const session: WatchedSession = { status: () => new Promise(() => {}), close };
