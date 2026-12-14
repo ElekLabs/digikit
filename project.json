@@ -75,6 +75,7 @@
         "{workspaceRoot}/packages/*/src/**/*.ts",
         "{workspaceRoot}/**/*.test.ts",
         "{workspaceRoot}/**/*.test.mjs",
+        "{workspaceRoot}/**/package.json",
         { "externalDependencies": ["@ast-grep/cli"] }
       ],
       "outputs": [],
@@ -82,7 +83,7 @@
         "command": "node tools/lint/test-contract.mjs",
         "cwd": "."
       },
-      "description": "The test-file convention: a unit or contract test imports no boot or daemon helper (ast-grep rules in tools/lint/rules), a shared helper has a sibling `<name>.contract.test.ts`, a name with \"contract\" holds contract tests only. The first two ratchet against config/test-contract-baseline.json (`--write` regenerates it; `lint` depends on it)."
+      "description": "The test-file convention: a unit or contract test imports no boot or daemon helper (ast-grep rules in tools/lint/rules), a shared helper has a sibling `<name>.contract.test.ts`, a name with \"contract\" holds contract tests only, a tsc script is named `typecheck`. The first two ratchet against config/test-contract-baseline.json (`--write` regenerates it; `lint` depends on it)."
     },
     "fixed-waits": {
       "executor": "nx:run-commands",

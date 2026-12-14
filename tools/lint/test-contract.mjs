@@ -30,8 +30,8 @@ const files = () =>
 
 const isTest = (f) => /\.test\.(?:ts|tsx|mjs)$/.test(f);
 
-/** ast-grep matches of the boot-import rule, minus the code under test: file -> imports. */
-export const bootImports = () => {
+/** Every ast-grep match of tools/lint/rules, parsed. */
+const scan = () => {
   // ast-grep exits 1 when a rule matches; a run that wrote nothing and failed is a broken rule.
   const run = spawnSync(join(root, 'node_modules/.bin/ast-grep'), ['scan', '--json=stream'], {
     cwd: root,
@@ -40,8 +40,16 @@ export const bootImports = () => {
   });
   if (run.status !== 0 && run.status !== 1)
     throw new Error(`ast-grep failed (${run.status}): ${run.stderr.slice(0, 500)}`);
-  return found(run.stdout.split('\n'));
+  return run.stdout
+    .split('\n')
+    .filter((l) => l.startsWith('{'))
+    .map((l) => JSON.parse(l));
 };
+/** The matches of the boot-import rule, minus the code under test: file -> imports. */
+export const bootImports = (matches) => found(matches.filter((m) => m.ruleId === 'unit-tests-import-no-boot'));
+/** The matches of every other rule: no baseline, each is a failure. */
+const otherFindings = (matches) =>
+  matches.filter((m) => m.ruleId !== 'unit-tests-import-no-boot').map((m) => `${m.file}: ${m.message} (${m.ruleId})`);
 const typeOnly = (statement) => {
   const names =
     /\{([^}]*)\}/
@@ -51,11 +59,9 @@ const typeOnly = (statement) => {
       .filter(Boolean) ?? [];
   return names.length > 0 && names.every((n) => n.startsWith('type '));
 };
-const found = (lines) => {
+const found = (matches) => {
   const byFile = new Map();
-  for (const line of lines) {
-    if (!line.startsWith('{')) continue;
-    const m = JSON.parse(line);
+  for (const m of matches) {
     if (typeOnly(m.lines)) continue; // `import { type A }` loads nothing
     const imported = basename(m.text).replace(/\.ts$/, '');
     const stem = basename(m.file).replace(/(?:\.contract)?\.test\.ts$/, '');
@@ -104,7 +110,8 @@ const ratchet = (label, now, was, hint) => {
 
 const main = () => {
   const all = files();
-  const boot = [...bootImports().keys()].sort();
+  const matches = scan();
+  const boot = [...bootImports(matches).keys()].sort();
   const missing = helpers(all).filter((h) => !contractOf(h).some((c) => all.includes(c)));
   if (process.argv.includes('--write')) {
     writeFileSync(
@@ -128,6 +135,7 @@ const main = () => {
       was.helpersWithoutContract,
       'a shared helper needs a sibling `<name>.contract.test.ts`',
     ),
+    ...otherFindings(matches),
     ...contractNames(all).map(
       (f) => `${f}: "contract" in the name of a test that is not a \`*.contract.test.ts\`: rename it or its directory`,
     ),
