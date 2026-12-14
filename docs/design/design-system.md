@@ -4,11 +4,30 @@ Status (2026-12-15): phases R, 1, 4 and 4b done; phase 3 step 1 (PR #1157) is me
 
 ## 1. Goal
 
+**Stock-faithful by default, extensible by design.** A template looks exactly like the stock UI: its measurements come from the firmware (finding 188), its glyphs are in the stock style and its encoders feel like the stock encoders. We own the drawing, so a module can compose layouts the stock never had; a real stock window (a menu, a dialog) is used only where the firmware must draw it.
+
 A digikit design system for module UI on the device and in the apps.
 
 - One glyph set, authored in TypeScript (`.glyph.mjs`, previewed live). It is generated into the SDK as C and into the apps as JSON.
 - SDK UI components with two styles. The stock style is the firmware's own components, the default look of each device. The digikit style is drawn with our glyphs and looks the same on every device.
 - Our own machines and FX default to the digikit glyphs for their parameters, with overrides.
+
+### Tiers
+
+The public headers are one folder per tier under `sdk/include/dk/ui/`; `sdk/include/dk/ui.h` includes the tiers that draw (not `stock/`). A tier uses only the tiers above it in this table, and the tier is the folder, so a function name stays short (`dk_title_bar_draw`, not `dk_ui_components_title_bar_draw`).
+
+| Tier | Folder | Holds |
+| --- | --- | --- |
+| metrics | `ui/metrics/` | The measurements, one source each, citing their finding: strips (title and hint heights), scrollbar (width and gap), knob grid (pitch 26 x 27, cell size), font metrics (generated). The screen size comes from `devices/*.toml` `[screen]`. |
+| widgets | `ui/widgets/` | Show one value from a glyph: `value_glyph`, `encoder`, `level`, `tune`, `slot`, `zoom`. |
+| components | `ui/components/` | Drawn pieces of a screen: `title_bar`, `hint_strip`, `page_dots`, `scrollbar`, `selection_row`, `value_bar`, `param_row` (with its cell). |
+| layout | `ui/layout/` | Geometry functions that write boxes: `split`, `inset`, `align`, `knob_grid`, `list_area`, `strips`; their constants are in metrics. |
+| screens | `ui/screens/` | Templates of whole screens (machine page, FX page, list screen, settings page); empty until the demo fixtures bring them. |
+| stock | `ui/stock/` | What the firmware draws: menus (`menu.h`) and dialogs (`dialogs.h`: confirm, choice, message, toast, text input). The headers re-export `dk/platform/ui.h`: the generated import header of the service `ui` is one file per service and is not split by kind, and the view calls (open, set_input, tick) and the handle are not stock UI. |
+
+### Naming
+
+Names a user sees (labels, docs, menus) follow the Elektron manual's terms: page, parameter, knob, menu, popup. The firmware's class names stay in `ports/` and the runtime and never appear in the SDK.
 
 ## 2. Vocabulary
 
@@ -115,7 +134,7 @@ The knob cell grid, page dots and FX page tab are paint code inside the stock pa
 
 Canvas gains `blit` and `glyph` (built, step 1). `dk_page_canvas_v1` is gone: `dk_canvas` (`sdk/include/dk/platform/canvas.h`) is the one drawing surface, with nothing machine-specific in it, and both providers hand it out: `runtime/platform/ui` for tool screens (C: `blit` and `glyph` turn the glyph's rows bottom-up, as the firmware's Bitmap holds them, and call the stock blit; a thin wrapper, no glyph format beyond the row order) and the machines service for a canvas page (`native_page`: every call, over the clipped bitmap, through the one blit of `dkrt-svc-bitmap` that the knob cells use too). A page's own data moved to `dk_page_state` (version, size, track, PARAM values, parameter snapshot, level), and the draw callback is `draw(arg, const dk_canvas *, const dk_page_state *)` (machines 0.12.0, a clean break). A canvas has no size or version field: a module that calls the new calls needs the provider that has them, through the `since` of the import that hands out the canvas (`dk_ui_view_open` runtime 0.17.3, `dk_machine_page_set_canvas` machines 0.12.0). The value-to-frame rule is in the C header (`dk_glyph_frame_at`) and in `services/bitmap` (`Shape::frame`), both tested against `sdk/tests/glyph/frame-at.golden`. The knob glyph drawing of section 11 uses the shared crate's blit, which the page canvas also uses, so a glyph looks the same in a stock cell and on a custom page. Step 4 is built (milestone C part 1): the widgets draw through `glyph` and the drawn components and the sub-canvas exist (status below); the migrations of track-manager and the menu are not built. Long term, a service may draw a whole stock page with these components (section 11, rejected for now).
 
-Device components. Drawn in C over `dk_canvas`, one header each in `sdk/include/dk/ui/` with stories (built): `encoder`, `level`, `tune` (one glyph each, through `value_glyph.h`; the tune ring carries no number: the value shows on pressing the encoder or holding the page key), `slot` (icon and number, the SMP cell), `zoom` (icon and xN), `title_bar`, `selection_row`, `hint_strip`, `page_dots` (the stock shape of `dots.rs`), `value_bar`, `scrollbar`, and `sub_canvas_c` (superseded by `dk_canvas_sub` when milestone A merges; a clipped, translated box over any canvas; the calls carry no context pointer, so the box in use is a static of the including file and boxes nest strictly; text clips by whole characters, glyphs and fills by pixel). The glyph widgets take the glyph as an argument (the set is the module's, `dk_glyphs.h`). The widgets were written by hand, not generated: four 10-line wrappers over one rule (`dk_glyph_frame_at`) gain nothing from a generator. `widgets.h` stays as the include of the widgets. Open: progress and toast/hint as firmware wrappers (part 2); knob-page cell (`dk_param_row_draw`, milestone A). Every component has one `-contract` story, the one the on-device viewer draws.
+Device components. Drawn in C over `dk_canvas`, one header each in `sdk/include/dk/ui/widgets/` and `sdk/include/dk/ui/components/` with stories (built): `encoder`, `level`, `tune` (one glyph each, through `value_glyph.h`; the tune ring carries no number: the value shows on pressing the encoder or holding the page key), `slot` (icon and number, the SMP cell), `zoom` (icon and xN), `title_bar`, `selection_row`, `hint_strip`, `page_dots` (the stock shape of `dots.rs`), `value_bar`, `scrollbar`, and `sub_canvas_c` (superseded by `dk_canvas_sub` when milestone A merges; a clipped, translated box over any canvas; the calls carry no context pointer, so the box in use is a static of the including file and boxes nest strictly; text clips by whole characters, glyphs and fills by pixel). The glyph widgets take the glyph as an argument (the set is the module's, `dk_glyphs.h`). The widgets were written by hand, not generated: four 10-line wrappers over one rule (`dk_glyph_frame_at`) gain nothing from a generator. `widgets.h` stays as the include of the widgets. Open: progress and toast/hint as firmware wrappers (part 2); knob-page cell (`dk_param_row_draw`, milestone A). Every component has one `-contract` story, the one the on-device viewer draws.
 
 **Sub-canvas.** `dk_canvas_sub(parent, x, y, w, h)` returns a `dk_sub_canvas` value (`<dk/platform/sub_canvas.h>`; its `canvas` member is a clipped box inside the parent, origin moved to the box); a component draws in its region without knowing where it sits. Canvas calls take the canvas as `self`, so a sub-canvas is an ordinary value and needs no provider call. `text_height_in` measures text for a given font, with the one width table (`font_metrics.h`) behind `dk_ui_px_of`.
 
@@ -368,3 +387,14 @@ The public headers are the contract, and today they are documented by one-line p
 3. `packages/sdkdocs` (TypeScript): `web-tree-sitter` with `tree-sitter-c` reads all public headers, generated and hand-written; `comment-parser` reads the comment blocks. It needs no clang or Doxygen, so it runs in CI. Output: Markdown with frontmatter (one page per header or concept), `llms.txt` (index of the Markdown pages) and `llms-full.txt` (all docs in one file).
 4. HTML lives inside the existing Astro and Solid site, with its layout and theme (`Base.astro`, `data-theme`, `data-palette`, the token files in `styles/themes/`), not in Starlight. The site reads the generated Markdown as a content collection through Astro's `glob()` loader pointed at the output (nothing generated is committed into `apps/web`). Route `/sdk/[...slug]` with an `SdkDoc` layout that wraps `Base.astro`; Solid islands for the story viewer (golden per device, device switch) and a copy button; `@astrojs/mdx` only if components inside pages are needed; Pagefind for static search. Component pages embed their story goldens. Package names and versions are verified against the Astro version in use when building.
 5. A completeness check in the gate, in the same tool: every public symbol documented, every parameter documented with matching names, every non-void call documents its return; for imports it reads `sdk/decl`. `clang -Wdocumentation` stays a local second opinion.
+
+## 15. Interaction layer (stub)
+
+A behaviour (a menu list's cursor and scroll, a value row's step, a popup's choice) is a pure function paired with draw-only components: the caller owns the state struct, time arrives as tick events, and actions come out as values; the function draws nothing and calls nothing. It lives beside the tiers and is proven four ways:
+
+1. Unit key-script tables are the contract: a list of (event, expected state and actions) rows per behaviour.
+2. Interaction stories: one frame per step of a script, with goldens like the other stories.
+3. A Behaviours row in `ui-demo` beside each stock equivalent, so the two can be compared by eye.
+4. One conformance device test per behaviour compares traces with a stock menu at the gate.
+
+This section must be filled in before C part 2's module migrations land; the details follow from the interaction study.
