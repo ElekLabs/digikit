@@ -33,7 +33,7 @@ export const NOT_COMPILED = NOT_BUILD_INPUTS;
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
 const CLI = {
   patchkit: {
-    build: 'cargo build -p patchkit --features record-rules --release --offline --target-dir dist/cargo',
+    build: 'cargo build -p patchkit --release --offline --target-dir dist/cargo',
     bin: 'patchkit',
     dir: 'patchkit',
     key: 'node tools/nx/patchkit-key.mjs', // dist/bytes/patchkit-test-<device>.key, the key of live device tests
@@ -202,13 +202,14 @@ const DAEMON_BUILD_SOURCES = [
   '!{workspaceRoot}/packages/emulator/README.md',
   '{workspaceRoot}/packages/dkaddrmap/**/*',
   '{workspaceRoot}/packages/dkports/**/*',
-  '{workspaceRoot}/packages/dkprof/**/*',
   '{workspaceRoot}/packages/dksharc/**/*',
   '{workspaceRoot}/packages/dkheader/**/*',
   '{workspaceRoot}/packages/dkdecl/**/*',
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
-  '{workspaceRoot}/packages/patchkit/**/*',
+  ...['firmware', 'object', 'contract', 'build', 'module', 'apply'].map(
+    (c) => `{workspaceRoot}/packages/patchkit-${c}/**/*`,
+  ),
   ...NOT_COMPILED,
   '{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
@@ -356,6 +357,7 @@ const NO_TESTS = new Set([
   'dk-service-rules',
   'dk-service-declarations',
   'patchkit-src-id',
+  'patchkit-wasm',
 ]);
 
 // The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
@@ -473,45 +475,61 @@ const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATUR
 const EMBEDS_UI = new Set(['digiemu-desktop']);
 export const LINKS_GEN = new Set(['sharc-native', 'sharc-rig']);
 
+// The crates of the patchkit split (docs/plans/patchkit-split.md). Each reads the same files outside its folder, so they share one list.
+const PATCHKIT_CRATES = [
+  'patchkit-firmware',
+  'patchkit-object',
+  'patchkit-contract',
+  'patchkit-build',
+  'patchkit-module',
+  'patchkit-apply',
+  'patchkit-gen',
+  'patchkit-wasm',
+  'patchkit',
+];
+const patchkitCrates = (entry) => Object.fromEntries(PATCHKIT_CRATES.map((c) => [c, entry(c)]));
+
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
-const COMPILE_SOURCE = {
-  patchkit: [
-    '{workspaceRoot}/sdk/decl/**/*.toml',
-    '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
-    '{workspaceRoot}/runtime/core/abi.toml',
-    '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
-    '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
-    '{workspaceRoot}/devices/*.toml',
-    '{workspaceRoot}/devices/*.json', // cycle-factors.json: `include_str!`
-    '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
-    '{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json',
-    '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
-  ],
-};
+const PATCHKIT_COMPILE_SOURCE = [
+  '{workspaceRoot}/sdk/decl/**/*.toml',
+  '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
+  '{workspaceRoot}/runtime/core/abi.toml',
+  '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
+  '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
+  '{workspaceRoot}/devices/*.toml',
+  '{workspaceRoot}/devices/*.json', // cycle-factors.json: `include_str!`
+  '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
+  '{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json',
+  '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
+];
+const COMPILE_SOURCE = patchkitCrates(() => PATCHKIT_COMPILE_SOURCE);
 
 // Crates whose library unit tests are cached while their integration tests (`tests/*.rs`, the binary's tests) stay uncached.
 // Unit tests of patchkit read the module library, ports, devices and the toolchain pins at run time; those files are inputs
 // besides what cargo compiles in (the list is also an input of the integration tests, which select on the same files). They read no firmware and no `out/` data
 // (checked with both absent); `DIGI_REQUIRE_TOOLCHAINS=1` makes a missing toolchain a failure, so no skip is ever cached.
-export const LIB_TESTS = {
-  patchkit: {
-    features: 'record-rules',
-    env: { DIGI_REQUIRE_TOOLCHAINS: '1' },
-    inputs: [
-      ...COMPILE_SOURCE.patchkit,
-      '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
-      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
-      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
-      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*',
-      '{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*',
-      '{workspaceRoot}/ports/*-*/**/*.toml',
-      '{workspaceRoot}/ports/fw/**/*',
-      '{workspaceRoot}/tools/patchkit/toolchain/**/*',
-      '{workspaceRoot}/config/test-source-patterns.json',
-      '{workspaceRoot}/runtime/core/vectors/workbench-vectors.json',
-    ],
-  },
-};
+const PATCHKIT_LIB_TESTS = (crate) => ({
+  env: { DIGI_REQUIRE_TOOLCHAINS: '1' },
+  // only the crate with tests/*.rs and the binary has an integration target
+  integration: crate === 'patchkit',
+  inputs: [
+    ...PATCHKIT_COMPILE_SOURCE,
+    '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
+    '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
+    '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
+    '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*',
+    '{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*',
+    '{workspaceRoot}/ports/*-*/**/*.toml',
+    '{workspaceRoot}/ports/fw/**/*',
+    '{workspaceRoot}/tools/patchkit/toolchain/**/*',
+    '{workspaceRoot}/config/test-source-patterns.json',
+    '{workspaceRoot}/runtime/core/vectors/workbench-vectors.json',
+  ],
+});
+// patchkit-wasm has no Rust tests: apps/web/tests/*.wasm.test.ts run its binary.
+export const LIB_TESTS = Object.fromEntries(
+  Object.entries(patchkitCrates(PATCHKIT_LIB_TESTS)).filter(([c]) => c !== 'patchkit-wasm'),
+);
 
 // Normalized repo-relative roots of the path dependencies of a crate (all dependency tables).
 export const pathDeps = (workspaceRoot, crateRoot, kinds = KINDS) => {
@@ -626,7 +644,7 @@ export const createNodesV2 = [
           : name in LIB_TESTS
             ? cachedTests(
                 name,
-                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib --features ${LIB_TESTS[name].features} --release --locked --offline --target-dir dist/cargo-tests`,
+                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests`,
                 LIB_TESTS[name].inputs,
                 LIB_TESTS[name].env,
               )
@@ -659,7 +677,7 @@ export const createNodesV2 = [
           '{workspaceRoot}/devices/**/*',
         ],
         options: {
-          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --bins --test '*' --features ${LIB_TESTS[name].features} --release --locked --offline`,
+          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --bins --test '*'${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline`,
           cwd: '.',
           env: LIB_TESTS[name].env,
         },
@@ -702,7 +720,7 @@ export const createNodesV2 = [
           targets: {
             'rust-clippy': rustClippy(name),
             ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
-            ...(name in LIB_TESTS && { 'rust-tests-integration': rustTestsIntegration(name) }),
+            ...(LIB_TESTS[name]?.integration && { 'rust-tests-integration': rustTestsIntegration(name) }),
             ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),
             ...(CLI[name] && {
               cli: cliTarget({

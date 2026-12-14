@@ -702,10 +702,10 @@ test('install with every module refused uploads nothing and finds nothing on the
   assert.equal(dev.files.size, 0);
 });
 
-test('installOutcome: all refused is an error naming the modules, some refused names them, a module on the card counts as installed', () => {
+test('installOutcome: all refused names the modules (the install fails; the Log has the reasons), some refused names them, a module on the card counts as installed', () => {
   const r = (module: string) => ({ module, service: 'fx', kind: 'no-port' as const });
   const all = installOutcome({ uploaded: [], onCard: [], refused: [r('a/one'), r('a/two')] }, DONE_ON_CARD);
-  assert.deepEqual(all, { error: 'nothing installed: a/one, a/two' });
+  assert.deepEqual(all, { nothing: ['a/one', 'a/two'] });
   const some = installOutcome({ uploaded: ['a/plain'], onCard: [], refused: [r('a/one')] }, DONE_ON_CARD);
   assert.deepEqual(some, { message: `${DONE_ON_CARD} Not installed: a/one.` });
   const same = installOutcome({ uploaded: [], onCard: ['a/plain'], refused: [r('a/one')] }, DONE_ON_CARD);

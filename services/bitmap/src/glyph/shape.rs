@@ -56,6 +56,11 @@ impl<'a> Shape<'a> {
         })
     }
 
+    /// Whether `addr` can hold a `dk_glyph`: a module that passes none (a NULL pointer) has no glyph, and address 0 is never read.
+    pub fn is_address(addr: u32) -> bool {
+        addr != 0
+    }
+
     /// The glyph at `addr` in a module's image (a `dk_glyph` it passed to the builder call); `None` when it is empty or has a size the blit does not take. Only on the ColdFire,
     /// where an address is 32 bits.
     ///
@@ -63,6 +68,9 @@ impl<'a> Shape<'a> {
     /// `addr` is a `dk_glyph` of a loaded module, its arrays as long as its counts say, valid for `'a`.
     #[cfg(target_pointer_width = "32")]
     pub unsafe fn read(addr: u32) -> Option<Shape<'a>> {
+        if !Self::is_address(addr) {
+            return None;
+        }
         let p = addr as usize as *const u8;
         let half = |off: usize| u16::from_be_bytes([*p.add(off), *p.add(off + 1)]);
         let word = |off: usize| {

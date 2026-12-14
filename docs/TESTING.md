@@ -1223,7 +1223,7 @@ stays uncached, because it writes a content-keyed store outside Nx), `typecheck`
 module's device tests), `@digi/web:check`, `@digi/desktop:build:ui` and `typecheck`, `workspace:lint`, the
 host tests, and `rust-tests` of the crates in `HERMETIC` in `tools/nx/cargo.mjs`
 (coldfire, periph, emmc-card, dkheader, dkrt-sdk, dkrt-fit, device-profile, dkupload, dksample, machine,
-sharc-rt, dkmidi) and of patchkit (`LIB_TESTS`: `--lib --features record-rules`; the unit tests read the module
+sharc-rt, dkmidi) and of patchkit (`LIB_TESTS`: `--lib`; the unit tests read the module
 library, ports, devices and toolchain pins at run time, so those files are inputs, and they read no firmware or `out/`
 data). `patchkit:rust-tests-integration` (`tests/*.rs` and the binary's tests; firmware, toolchains, `out/`; uncached,
 `DIGI_REQUIRE_TOOLCHAINS=1`; its inputs are the crate, the module library, the fixtures, the devices and the ports, so an edit there selects it, as it selected `gate-rust-modules` before) is a merge-gate target and not part of `test`. The HERMETIC crates run

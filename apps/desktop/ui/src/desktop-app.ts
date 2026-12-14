@@ -18,6 +18,7 @@ import { indexedDbBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createDesktopFirmwareEnv } from './firmware/desktop-firmware';
 import { createLayout, type LayoutOwner } from './layout/layout';
 import { WIDE_PX } from './layout/dock-layout';
+import type { LogStore } from '@digi/workbench-core/log/log-store.ts';
 import { createLog, createLogView, type LogReader, type LogWriter } from './log/log';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 
@@ -28,6 +29,8 @@ export interface DesktopApps {
   layout: LayoutOwner;
   log: LogReader;
   logWriter: LogWriter;
+  /** The entries both are views over; the Transfer page's banner reads them too. */
+  logStore: LogStore;
   emulatorActions: ReturnType<typeof createEmulatorActions>;
 }
 
@@ -63,6 +66,7 @@ export function createDesktopApps(
       host,
       getApp,
       tools.logWriter,
+      tools.logStore,
       createSamplesSlot(samples),
       emulatorActions.reloadWithRuntime,
       modules,

@@ -1,6 +1,6 @@
 //! What the analysis reads: the text of a module's DSP image as 16-bit parcels, its relocations, imports, entry points and text symbols.
 //!
-//! [`Input::from_dkds`] reads the DKDS section of a `.dkm` (layout: `packages/patchkit/src/dkmdsp.rs`) and the `.dko.json` of the DSP
+//! [`Input::from_dkds`] reads the DKDS section of a `.dkm` (layout: `packages/patchkit-module/src/dkmdsp.rs`) and the `.dko.json` of the DSP
 //! object (symbols and the size of the text section). Other callers fill the struct themselves.
 
 use crate::dkds::{Dkds, FX_LEN};

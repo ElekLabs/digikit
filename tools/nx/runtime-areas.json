@@ -276,7 +276,8 @@
         "runtime/platform/input/**"
       ],
       "tests": [
-        "core/input:*"
+        "core/input:*",
+        "digikit/mantra-key-capture-tests:*"
       ]
     },
     "platform-introblank": {
@@ -472,11 +473,12 @@
     },
     "platform-ui-views": {
       "globs": [
-        "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input}.{c,h}",
+        "runtime/platform/ui/src/{module_views,view_pool,view_slot,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,view_route,view_unwind,view_cookie,key_input}.{c,h}",
         "runtime/platform/ui/src/{panel_keys.c,screen_event.h}"
       ],
       "tests": [
-        "ui-views-tests:*"
+        "ui-views-tests:*",
+        "digikit/mantra-key-capture-tests:*"
       ],
       "note": "module views, their canvas and keys, and the text input (the stock NameView): ui-views opens a full-screen view and an overlay, takes YES to the name view and unloads with a view open. The native page runs in the machines service, not in core/ui, so its test stays with the shared area only"
     },

@@ -1,7 +1,7 @@
 use super::canvas::{Canvas, Clipped, MASK_WORDS, ORIGIN_X, WIDTH};
 use super::dots::dots;
-use super::frame::Frame;
 use super::page::{NativePage, FLAG_STOCK_OVERLAY};
+use super::state::State;
 use super::surface::{Stock, Surface};
 use super::table::PageTable;
 use super::view::{Content, View};
@@ -23,15 +23,15 @@ fn paint<S: Surface>(
     track: u32,
     content: &mut impl Content<S>,
 ) {
-    let width = Frame::width_of(page);
-    let f = Frame::read(view, page, track, width);
+    let width = Canvas::<'_, S>::width_of(page);
+    let state = State::read(view, page, track);
     let origin_x = ORIGIN_X - (width - WIDTH);
     let is_overlay = page.flags() & FLAG_STOCK_OVERLAY != 0;
     let mut mask = [0u32; MASK_WORDS];
     clipped.reset(width);
     {
         let mut canvas = Canvas::new(clip, width, is_overlay, &mut mask);
-        content.draw(page, &f, &mut canvas);
+        content.draw(page, &state, &mut canvas);
     }
     if is_overlay {
         clipped.use_mask(&mask);

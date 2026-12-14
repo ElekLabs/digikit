@@ -1084,7 +1084,7 @@ dependencies = [
  "elektron-native-boot",
  "emmc-card",
  "libc",
- "patchkit",
+ "patchkit-firmware",
  "plusdrive-format",
  "serde_json",
  "sha2",
@@ -1113,7 +1113,10 @@ dependencies = [
  "dt2-firmware-loader",
  "elektron-native-boot",
  "emmc-card",
- "patchkit",
+ "patchkit-apply",
+ "patchkit-build",
+ "patchkit-firmware",
+ "patchkit-module",
  "patchkit-src-id",
  "plusdrive-format",
  "serde_json",
@@ -1161,7 +1164,9 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
- "patchkit",
+ "patchkit-apply",
+ "patchkit-firmware",
+ "patchkit-module",
  "plusdrive-format",
  "rusqlite",
  "serde",
@@ -1581,7 +1586,8 @@ dependencies = [
  "dkaudio",
  "dsp-quality",
  "libc",
- "patchkit",
+ "patchkit-apply",
+ "patchkit-module",
  "serde",
  "serde_json",
  "tempfile",
@@ -1594,7 +1600,10 @@ version = "0.0.1"
 dependencies = [
  "device-profile",
  "dkprof",
- "patchkit",
+ "patchkit-build",
+ "patchkit-firmware",
+ "patchkit-gen",
+ "patchkit-module",
  "serde",
  "serde_json",
  "sha2",
@@ -1655,7 +1664,9 @@ dependencies = [
  "emmc-card",
  "live-audio",
  "machine",
- "patchkit",
+ "patchkit-apply",
+ "patchkit-firmware",
+ "patchkit-module",
  "periph",
  "plusdrive-format",
  "serde",
@@ -3671,32 +3682,73 @@ version = "0.1.0"
 dependencies = [
  "coldfire",
  "dk-service-rules",
- "dkaddrmap",
  "dkdecl",
  "dkheader",
- "dkports",
- "dkprof",
  "dkrt-abi",
- "dkrt-fit",
  "dkrt-sdk",
  "dkrt-svc-lfo",
  "dkrt-svc-rows",
- "dksharc",
  "dkupload",
  "dt2-firmware-loader",
  "emmc-card",
- "flate2",
- "gimli",
  "machine",
  "midir",
  "object",
- "patchkit-src-id",
+ "patchkit-apply",
+ "patchkit-build",
+ "patchkit-contract",
+ "patchkit-firmware",
+ "patchkit-gen",
+ "patchkit-module",
+ "patchkit-object",
  "plusdrive-format",
  "proc-macro2",
+ "regex-lite",
+ "rustc-demangle",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "patchkit-apply"
+version = "0.1.0"
+dependencies = [
+ "coldfire",
+ "dkaddrmap",
+ "dkheader",
+ "dkrt-fit",
+ "dkrt-sdk",
+ "dkupload",
+ "dt2-firmware-loader",
+ "patchkit-build",
+ "patchkit-contract",
+ "patchkit-firmware",
+ "patchkit-module",
+ "patchkit-object",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sharc-rt",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "patchkit-build"
+version = "0.1.0"
+dependencies = [
+ "coldfire",
+ "dkrt-sdk",
+ "dksharc",
+ "gimli",
+ "object",
+ "patchkit-contract",
+ "patchkit-firmware",
+ "patchkit-object",
  "prost-reflect",
  "protox",
  "regex-lite",
- "rustc-demangle",
  "selas",
  "selelf",
  "selinstr",
@@ -3704,6 +3756,89 @@ dependencies = [
  "serde_json",
  "sha2",
  "sharc-rt",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "patchkit-contract"
+version = "0.1.0"
+dependencies = [
+ "dkdecl",
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dksharc",
+ "patchkit-firmware",
+ "serde",
+ "serde_json",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "patchkit-firmware"
+version = "0.1.0"
+dependencies = [
+ "dkports",
+ "dkupload",
+ "dt2-firmware-loader",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "patchkit-gen"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkprof",
+ "dkrt-abi",
+ "patchkit-contract",
+ "patchkit-firmware",
+ "patchkit-module",
+ "serde",
+ "serde_json",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "patchkit-module"
+version = "0.1.0"
+dependencies = [
+ "coldfire",
+ "dkaddrmap",
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dksharc",
+ "flate2",
+ "machine",
+ "object",
+ "patchkit-build",
+ "patchkit-contract",
+ "patchkit-firmware",
+ "patchkit-object",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "patchkit-object"
+version = "0.1.0"
+dependencies = [
+ "coldfire",
+ "dkaddrmap",
+ "dksharc",
+ "object",
+ "patchkit-firmware",
+ "rustc-demangle",
+ "serde",
+ "serde_json",
+ "sha2",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -3711,6 +3846,21 @@ dependencies = [
 [[package]]
 name = "patchkit-src-id"
 version = "0.1.0"
+
+[[package]]
+name = "patchkit-wasm"
+version = "0.1.0"
+dependencies = [
+ "object",
+ "patchkit-apply",
+ "patchkit-build",
+ "patchkit-contract",
+ "patchkit-firmware",
+ "patchkit-gen",
+ "patchkit-module",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "percent-encoding"
