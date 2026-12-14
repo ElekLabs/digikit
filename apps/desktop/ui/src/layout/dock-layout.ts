@@ -1,5 +1,5 @@
 // The pure part of the workbench layout (dock.ts): what the bottom dock and the inspector hold, the built-in default, the check of a layout
-// that came from outside (a file, the app default), and the steps that change one. Host tests: apps/desktop/ui/tests/dock-layout.test.ts.
+// that came from outside (a file, the app default), and the steps that change one. Host tests: apps/desktop/ui/tests/layout/dock-layout.test.ts.
 import { DOCK_MIN_PX } from './dock-core';
 import { TABS, type InspectorTab } from './inspector-core';
 

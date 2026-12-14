@@ -1,5 +1,5 @@
 // The pure logic of the card-folder strip (CardPanel.tsx, on the Files page) (no DOM, no Tauri): the folder status of `card.folder` and its texts.
-// Host tests: apps/desktop/ui/tests/card.test.ts.
+// Host tests: apps/desktop/ui/tests/card/card.test.ts.
 
 export interface CardFile {
   /** Relative to `digikit/` of the folder. */

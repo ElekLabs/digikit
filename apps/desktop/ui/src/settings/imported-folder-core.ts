@@ -1,5 +1,5 @@
 // The pure part of the "Imported modules" setting (ImportedFolderSetting.tsx): which folder holds the imported `.dkmod` and `.dkm` files, and
-// changing it. Host tests: apps/desktop/ui/tests/imported-folder.test.ts.
+// changing it. Host tests: apps/desktop/ui/tests/settings/imported-folder.test.ts.
 import type { Host, ImportedFolder } from '@digi/workbench-core/host/host.ts';
 
 type FolderHost = Pick<Host, 'fs' | 'imported'>;

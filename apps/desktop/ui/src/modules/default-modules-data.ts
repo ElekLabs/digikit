@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 // The data side of the desktop's default modules: the edition's list (edition/edition.ts) with the one-line summary of each
-// module's own module.toml, and the manifests' device filter and the wait for the runtime. The install itself is in default-modules.ts. Host tests: apps/desktop/ui/tests/default-modules.test.ts.
+// module's own module.toml, and the manifests' device filter and the wait for the runtime. The install itself is in default-modules.ts. Host tests: apps/desktop/ui/tests/modules/default-modules.test.ts.
 import { parse } from 'smol-toml';
 import { DkError, type DkSession } from '@digi/dk-session';
 import type { Edition, SupportsDevice } from '@digi/workbench-core/edition/edition.ts';

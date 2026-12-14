@@ -1,5 +1,5 @@
 // The pure logic of the Memory panel (no DOM, no Tauri): the pools a device reports, one bar each, split into one segment per loaded module.
-// Host tests: apps/desktop/ui/tests/memory.test.ts.
+// Host tests: apps/desktop/ui/tests/memory/memory.test.ts.
 //
 // The data is CAPACITY (every pool: limit, used, largest, limit kind), MODULES (which modules are loaded) and, per module, what its file takes (`needs_of` of
 // packages/dkheader, through patchkit.wasm: packages/workbench-core/src/modules/dkneeds.ts): the memory and the claims on pools, from the matching file of the local

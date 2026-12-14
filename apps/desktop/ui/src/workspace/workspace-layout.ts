@@ -1,7 +1,7 @@
 // The layout of the open workspace (what the dock and the inspector hold, not the sidebar): page storage per workspace id, `digikit.layout.<id>`, through the
 // injected KeyValue. It is not part of the document and never marks the workspace changed; the saved folder is not touched by it. When a
 // workspace opens its layout is applied, else the app default (layout.ts); every change of the dock is stored under the open workspace's id.
-// A Save As gives the copy a new id: `adopt` hands the layout over. Host tests: tests/workspace-layout.test.ts.
+// A Save As gives the copy a new id: `adopt` hands the layout over. Host tests: tests/workspace/workspace-layout.test.ts.
 import { createEffect, createMemo, on, type Accessor } from 'solid-js';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import type { LayoutOwner } from '../layout/layout';

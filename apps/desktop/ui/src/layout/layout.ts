@@ -3,7 +3,7 @@
 // `layout()`, that a workspace saves in its own file (workspace-layout.ts) and `apply` takes back. The current layout is kept in the profile's
 // storage, and so is the app default (`digikit.layoutDefault`). The sidebar (folded to icons or open) is the owner's too, but global: one
 // value for the profile, outside `layout()`, so no workspace saves it and Reset Layout leaves it. Pure steps: dock-layout.ts.
-// Host tests: tests/layout-owner.test.ts.
+// Host tests: tests/layout/layout-owner.test.ts.
 import { createSignal } from 'solid-js';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import {

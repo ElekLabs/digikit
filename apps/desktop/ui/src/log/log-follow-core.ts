@@ -1,6 +1,6 @@
 // Following the runtime log of one origin (the emulator or a device): the pure part, with no timers and no Tauri. One `tick` asks the origin
 // for the events it has not seen, and the follower says what it found as log entries. The rules and texts are those of `dklog.py follow`
-// (`Follower.poll`); the Source menu, the timers and the sessions are in log-follow.ts. Host tests: apps/desktop/ui/tests/log-follow.test.ts.
+// (`Follower.poll`); the Source menu, the timers and the sessions are in log-follow.ts. Host tests: apps/desktop/ui/tests/log/log-follow.test.ts.
 import {
   faultDetail,
   faultSummary,

@@ -1,6 +1,6 @@
 // The underrun rate of the status bar. The emulator reports a count since the session began; the bar shows how often it happens now, as
 // underruns per minute over the last minute. The shell keeps the readings between polls the way it keeps the last audio reading. Host tests:
-// apps/desktop/ui/tests/underrun-rate.test.ts.
+// apps/desktop/ui/tests/profile/underrun-rate.test.ts.
 
 /** One poll: the cumulative count and the session's wall clock (seconds) when it was read. */
 export interface UnderrunReading {

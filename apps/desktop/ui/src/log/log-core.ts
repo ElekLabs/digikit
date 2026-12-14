@@ -1,5 +1,5 @@
 // The pure logic of the workbench Log drawer (no DOM, no Tauri): the entries and their cap, the filters, the badge, the copy text, the
-// rule that opens the drawer by itself, and the one-line texts of the events the app logs. Host tests: apps/desktop/ui/tests/log.test.ts.
+// rule that opens the drawer by itself, and the one-line texts of the events the app logs. Host tests: apps/desktop/ui/tests/log/log.test.ts.
 import { firmwarePatchSetLabel, hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import { LOG_LEVELS, type LogLevel } from '@digi/workbench-core/log-level.ts';
 import type { RuntimePatch } from '@digi/workbench-core/runtime/runtime.ts';

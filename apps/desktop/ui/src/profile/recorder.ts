@@ -1,7 +1,7 @@
 // What the Profile pane reads and does (ProfilePanel.tsx): the runtime's span counters of the debug module over the target's session (dk-session
 // profileState / profileAll, PROFILE_STATE and PROFILE_READ), and on the emulator also `cf.profile` and `sharc.profile` of the controller (the
 // Host's `rpc`). One recorder per panel: no module state; the session, the rpc, the library and dkprof.wasm are arguments, so a test gives fakes.
-// The preview replaces this module (preview/profile-backend.mock.ts). Host tests: tests/profile-backend.test.ts.
+// The preview replaces this module (preview/profile-backend.mock.ts). Host tests: tests/profile/profile-backend.test.ts.
 import { latestDeviceHealth } from '../target/device-health';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { DkError, poolOf, type DkSession, type PollSlot } from '@digi/dk-session';

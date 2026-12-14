@@ -1,5 +1,5 @@
 // The pure part of the emulator loading state: what the status bar and the Log say while a firmware starts.
-// Host tests: apps/desktop/ui/tests/boot.test.ts.
+// Host tests: apps/desktop/ui/tests/startup/boot.test.ts.
 import { deviceNameOf, type DeviceId } from '@digi/workbench-core/data/device-profiles.ts';
 
 export type BootDevice = DeviceId;

@@ -1,5 +1,5 @@
 // The Card log button of the Log drawer, the pure part: what the button shows for the state the debug module reports. No DOM and no timers.
-// The state comes from LOGCFG op 2 (log-follow.ts); host tests: apps/desktop/ui/tests/log-cardlog.test.ts.
+// The state comes from LOGCFG op 2 (log-follow.ts); host tests: apps/desktop/ui/tests/log/log-cardlog.test.ts.
 import type { CardLogState } from '@digi/dk-session';
 
 export const NO_CARD_LOG = 'This debug module has no card log';

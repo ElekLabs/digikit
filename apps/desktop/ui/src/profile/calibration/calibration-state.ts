@@ -1,6 +1,6 @@
 // The Calibration tab (CalibrationPanel.tsx) owns the run state and handlers. The run keeps its captures when the tab is hidden or a target restart
 // resets readings. The tab creates this state with its calibrator and disposes it when unmounted, aborting any run in progress.
-// Host tests live in tests/calibration-state.test.ts.
+// Host tests live in tests/profile/calibration/calibration-state.test.ts.
 import { createMemo, createResource, createSignal } from 'solid-js';
 import {
   fitView,
