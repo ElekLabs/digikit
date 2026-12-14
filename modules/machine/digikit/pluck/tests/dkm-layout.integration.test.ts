@@ -36,5 +36,5 @@ test('the DSP section of the packed pluck holds one voice type with its entry po
     voices: section.readUInt32BE(voice + 52),
   }).toEqual({ entry: 0x3b6, noteOn: 0x1ee, stateBytes: 16512, clearBytes: 16512, voices: 16 });
   // the parameter ranges are builder calls in init, so the file carries none
-  expect(Array.from({ length: 8 }, (_, k) => section.readUInt32BE(voice + 20 + 4 * k))).toEqual(new Array(8).fill(0));
+  expect(Array.from({ length: 8 }, (_, k) => section.readUInt32BE(voice + 20 + 4 * k))).toEqual(Array.from({ length: 8 }, () => 0));
 });
