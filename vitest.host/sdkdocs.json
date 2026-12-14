@@ -1,0 +1,5 @@
+{
+  "name": "sdkdocs",
+  "dir": "packages/sdkdocs",
+  "include": "tests/*.test.ts"
+}
