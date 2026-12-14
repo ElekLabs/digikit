@@ -28,6 +28,9 @@ pub(crate) trait BootEnv {
     unsafe fn keep_probe(&self);
     /// The keep area's crash record of the boot before: logged and cleared; true when there was one.
     unsafe fn crash_at_boot(&self) -> bool;
+    /// The last step of a boot that ran: zero the firmware heap's free blocks (`memory::heap_scrub`), so that the singletons the firmware builds next read as on a stock
+    /// boot. Nothing in a fake.
+    unsafe fn scrub_heap(&self) {}
     /// Claim the runtime's memory (the module arena and the system package block) and set up the arena. An `Err` leaves both empty: stage 1 then has no room, and the boot is core-only.
     unsafe fn claim_memory(&self) -> Result<(), MemoryRefusal>;
     /// Stage 1: find the system package on the card, place it in the package block and check that the resident table fits it. What it found is the one input of the level
@@ -78,6 +81,10 @@ impl BootEnv for RealBootEnv {
     }
     unsafe fn crash_at_boot(&self) -> bool {
         fault::at_boot()
+    }
+    unsafe fn scrub_heap(&self) {
+        #[cfg(not(test))]
+        crate::memory::scrub_firmware_heap();
     }
     unsafe fn claim_memory(&self) -> Result<(), MemoryRefusal> {
         crate::memory::claim_for_device()?;

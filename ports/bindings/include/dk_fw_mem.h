@@ -10,5 +10,13 @@
 void dk_fw_mem_free(uint8_t *p) __asm__("cf.mem.fn.free");
 /* operator new and its free (the 32 MiB buddy allocator, finding 01): void *f(u32), void f(void *) */
 uint8_t * dk_fw_mem_new(uint32_t size) __asm__("cf.mem.fn.new");
+/* The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics. */
+extern const uint8_t dk_fw_mem_heap_desc_lit __asm__("cf.mem.site.heap.desc_lit");
+/* The 4-byte literal at +0x14 of operator new (`lea lock,a2`): the address of the firmware's mutex lock function. core/health calls it to take the heap mutex. */
+extern const uint8_t dk_fw_mem_heap_lock_lit __asm__("cf.mem.site.heap.lock_lit");
+/* `operator new` (the 32 MiB buddy allocator, finding 01), the same code on all four images: its first lines take the heap mutex (`pea mutex; lea lock,a2; jsr (a2)`), test the descriptor (`tst.l desc`) and later release the mutex (`lea unlock,a5`). */
+extern const uint8_t dk_fw_mem_heap_mutex_lit __asm__("cf.mem.site.heap.mutex_lit");
+/* The 4-byte literal at +0x92 of operator new (`lea unlock,a5`): the address of the firmware's mutex unlock function. core/health calls it to release the heap mutex. */
+extern const uint8_t dk_fw_mem_heap_unlock_lit __asm__("cf.mem.site.heap.unlock_lit");
 
 #endif

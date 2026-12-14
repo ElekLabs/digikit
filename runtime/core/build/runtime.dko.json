@@ -19989,30 +19989,65 @@
   },
   {
    "addend": 0,
-   "offset": 6,
+   "offset": 10,
    "section": ".text.dkrt_boot",
    "symbol": ".sec..text._RNvNtCskn7AEpp8LWS_4dkrt5state9init_once",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 12,
+   "offset": 16,
    "section": ".text.dkrt_boot",
    "symbol": ".sec..text._RNvNtCskn7AEpp8LWS_4dkrt3dev5valid",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 46,
+   "offset": 50,
    "section": ".text.dkrt_boot",
    "symbol": ".sec..data.DKRT_BOOT",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 62,
+   "offset": 74,
    "section": ".text.dkrt_boot",
    "symbol": ".sec..text._RINvNtCskn7AEpp8LWS_4dkrt4boot3runNtNtB4_8boot_env11RealBootEnvEB4_",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text.dkrt_boot",
+   "symbol": "cf.mem.site.heap.desc_lit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 90,
+   "section": ".text.dkrt_boot",
+   "symbol": "cf.mem.site.heap.mutex_lit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 100,
+   "section": ".text.dkrt_boot",
+   "symbol": "cf.mem.site.heap.lock_lit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 106,
+   "section": ".text.dkrt_boot",
+   "symbol": "cf.mem.site.heap.unlock_lit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 344,
+   "section": ".text.dkrt_boot",
+   "symbol": "memset",
    "type": "cf.32"
   },
   {
@@ -32661,10 +32696,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffd84eb9000000004eb90000000042413d41ffda42aeffe23d41ffe642aefffc4a00670e203c444b4254b0b90000000066044e5e4e75486effda4eb900000000588f60ee",
+   "hex": "4e56ffb02f0a2f024eb9000000004eb90000000042413d41ffda42aeffe23d41ffe642aefffc4a00670e243c444b4254b4b900000000660c242effa8246effac4e5e4e75486effda4eb9000000002479000000002d4affbc2439000000002d42ffb42079000000002479000000002d4affb8588f4aaeffbc67be4a8267ba4a8867b64a8a67b22f024e90588f246effbc4a92676e204a41e80010701fb0906562242a00042d42ffc8226a000c2050246a00142d4affc4240852822d42ffcc70ffb088673e41f18c002d48ffd442aeffbc53aeffcc246effd420124a806d1a721fc2aeffcc7410e3aa2d42ffb00682fffffff02d42ffd0602a59aeffd44aaeffcc66ce2f2effb4246effb84e92588f6000ff2852aeffbc246effc0202a00084a806dd6b0aeffc464da246effbcb5fc0001000064cee988246effc8d5c02d4affc07010b0aeffb064ca2f2effd042a7246effc0486a00104eb9000000004fef000c60b0",
    "kind": "text",
    "name": ".text.dkrt_boot",
-   "size": 70
+   "size": 354
   },
   {
    "align": 2,
@@ -35985,7 +36020,7 @@
    "size": 24
   }
  ],
- "source_sha256": "84d0b52aaf27047e4abab208568452158663e303dbea636b53e74d99bd42f20d",
+ "source_sha256": "e8fa109202891204e4e70c63e3dee39abbffafa4ccfabf191882e5a4d6a60cca",
  "symbols": [
   {
    "global": false,
@@ -41341,6 +41376,30 @@
   },
   {
    "global": true,
+   "name": "cf.mem.site.heap.desc_lit",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "cf.mem.site.heap.lock_lit",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "cf.mem.site.heap.mutex_lit",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "cf.mem.site.heap.unlock_lit",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "cf.midi.fn.send",
    "section": null,
    "value": 0
@@ -42386,8 +42445,8 @@
  ],
  "toolchain": {
   "exports": "DKRT_AUX_TASK DKRT_BOOT DKRT_CARD DKRT_CRASH DKRT_DSP_STOPPED DKRT_HEALTH DKRT_HOST_DIR DKRT_INDEX DKRT_IO_TASK DKRT_LOG DKRT_LOG_COUNT DKRT_MAILBOX DKRT_MEM DKRT_PD_CUT DKRT_POLLS DKRT_POLL_OWNER DKRT_SAVE_MODE DKRT_SDK_BUF DKRT_SECBUF DKRT_SESSION_IDLE DKRT_SET DKRT_SETTINGS DKRT_SETTINGS_HDR DKRT_STABLE_BLOCKS DKRT_STAGE DKRT_STATE DKRT_STORE_CAP DKRT_STORE_FP DKRT_STORE_PEEK DKRT_UI_START DKRT_UNLOAD_OBSERVERS DKRT_UPLOAD_BUF DKRT_UPLOAD_COUNT DKRT_UPLOAD_CUT DKRT_UPLOAD_DROPPED DKRT_UPLOAD_FLIP DKRT_UPLOAD_LAST DKRT_UPLOAD_TEAR DKRT_UPLOAD_WRITES dk_debug_log_sink_set dk_log_event dk_sink_set dk_span_sink_set dkrt_aux_run dkrt_aux_wait dkrt_blocks dkrt_boot dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_ctx_owner dkrt_diag dkrt_exc dkrt_fit dkrt_fx dkrt_health dkrt_heap_refresh dkrt_io_wake dkrt_job_cancel dkrt_job_post dkrt_live dkrt_live_state dkrt_load dkrt_menu_built dkrt_menu_release dkrt_midi_rx dkrt_module dkrt_module_header dkrt_phase dkrt_poll_add dkrt_poll_remove dkrt_record_name dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_add dkrt_selection_begin dkrt_selection_commit dkrt_selection_count dkrt_selection_get dkrt_selection_path dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_put dkrt_speed_flags dkrt_status dkrt_store_lease dkrt_store_read dkrt_store_stat dkrt_store_unlease dkrt_tick dkrt_ui_settings_rows dkrt_unload_observer_add dkrt_unload_observer_remove",
-  "instructions_redecoded": "40642",
-  "isa_check": "90bbcb710b94934921b2a85fa3ae08845dca11b738a09a928fe5f29627d78c5c",
+  "instructions_redecoded": "40731",
+  "isa_check": "af77092ade921a86e0c60e6a5c58434be0fcf05f082439983f1cdea950f4ecc7",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

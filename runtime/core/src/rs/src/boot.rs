@@ -166,6 +166,7 @@ pub(crate) unsafe fn enter<E: BootEnv>(device_valid: bool, env: &E) {
         return; // the constructor ran once already: a second call is a bug, not a second boot
     }
     run(env);
+    env.scrub_heap();
 }
 
 /// The boot over `env` (`dkrt_boot` with the device's, the host tests with a fake card): the selection record, the safe-mode decision, the boot counter, the tables of the

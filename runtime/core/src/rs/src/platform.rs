@@ -643,6 +643,25 @@ unsafe fn firmware_view_word(address: u32) -> Option<u32> {
     Some(read_volatile(address as *const u32))
 }
 
+/// `body` over the firmware heap's allocator descriptor while the heap's mutex is held (the literals of operator new, `cf.mem.site.heap.*`). `None` when a literal is 0.
+#[cfg(not(test))]
+pub(crate) unsafe fn with_heap_locked<R>(body: impl FnOnce(dkrt_abi::dev_addr::DevAddr) -> R) -> Option<R> {
+    let lit = |p: *const u8| read_volatile(p as *const u32);
+    let desc = lit(addr_of!(dkfw::mem::HEAP_DESC_LIT));
+    let mutex = lit(addr_of!(dkfw::mem::HEAP_MUTEX_LIT));
+    let lock = lit(addr_of!(dkfw::mem::HEAP_LOCK_LIT));
+    let unlock = lit(addr_of!(dkfw::mem::HEAP_UNLOCK_LIT));
+    if desc == 0 || mutex == 0 || lock == 0 || unlock == 0 {
+        return None;
+    }
+    let lock: unsafe extern "C" fn(u32) = core::mem::transmute(lock as usize);
+    let unlock: unsafe extern "C" fn(u32) = core::mem::transmute(unlock as usize);
+    lock(mutex);
+    let r = body(dkrt_abi::dev_addr::DevAddr::new(desc));
+    unlock(mutex);
+    Some(r)
+}
+
 /// The firmware's heap and block read as the `dk_fw_alloc`, `dk_fw_free` and `dk_fw_block_read` imports.
 pub use dkfw::mem::{free as fw_free, new as fw_alloc};
 pub use dkfw::storage::block_read as fw_block_read;
