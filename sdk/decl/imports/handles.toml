@@ -1,5 +1,5 @@
 [handle]
-types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_shortcuts", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_input_event", "dk_shortcut_def"]
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_ui_popup", "dk_ui_progress", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_shortcuts", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_input_event", "dk_shortcut_def"]
 services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large", "shortcuts"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 

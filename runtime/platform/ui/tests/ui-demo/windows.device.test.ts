@@ -1,0 +1,113 @@
+import { emulatorSetHas, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
+import { expect } from 'vitest';
+import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
+import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
+import { shot } from '@digi/regression/runtime/fx-session.ts';
+import { devicesOf } from '@digi/regression/runtime/devices.ts';
+import { installModule } from '@digi/regression/runtime/module-install.ts';
+import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
+import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+
+/**
+ * What only the firmware shows of the stock Popup and Progress windows of core/ui (`dk_ui_popup_*`, `dk_ui_progress_*`; finding 188), on the rows POPUP and PROGRESS of the fixture
+ * `test/ui-demo`. The screen is read from firmware state, never from pixels alone: the view stack (the `[ui]` facts of the device files) says whether a window is pushed, and the
+ * Progress window's own fields (`cf.window.struct.ProgressWindow`: value at +0x6c, max at +0x70) say what the firmware was told. Each wait is on the stack or on the module's event
+ * counter, in emulated time, never a fixed delay. The destructor and the heap are proven below this level (host test `runtime/platform/ui/host/tests/window_life.rs`); here the
+ * firmware's sweep must take the windows off the stack and an unload must close one that is open.
+ */
+const REPORT = 0x0f;
+/** The rows of the demo menu (`ui_demo.c` `fill_main`). */
+const ROW_POPUP = 11;
+const ROW_PROGRESS = 12;
+/** `PROGRESS_MAX` of the fixture. */
+const PROGRESS_MAX = 10;
+/** Offsets of `cf.window.struct.ProgressWindow`. */
+const PROGRESS_VALUE = 0x6c;
+const PROGRESS_MAX_AT = 0x70;
+
+runtimeTests(
+  'SDK stock popup and progress windows',
+  async (rt) => {
+    const { session, dk } = rt;
+    const device = session.options.device as Device;
+    const artifacts = liveArtifacts(session, 'sdk-ui-windows');
+    await installModule(dk, 'test/ui-demo', moduleArtifact(device, 'test/ui-demo'), { device, session });
+    const events = async () => {
+      const reply = await dk.request(REPORT);
+      expect(reply.status, 'the module registered its command in init').toBe(0);
+      return Buffer.from(reply.body).readInt32BE(16);
+    };
+    const press = (key: string) => rt.ui.tap(key, { until: { ms: 300, why: REDRAW } });
+    const frame = (tag: string) => shot(session, artifacts, tag);
+    const facts = viewStackFacts(device);
+    if (!facts) throw new Error(`${device} has no [ui] facts`);
+    const readMem = emulatorRead(session);
+    const stack = () => readViewStack(readMem, facts, 32);
+    const depth = async () => (await stack()).length;
+    const depthIs = (n: number, message: string) => pollEmulated(session, depth, (d) => d === n, { emulatedMs: 20_000, message, retry: true });
+    const word = async (view: number, at: number) => Buffer.from(await readMem(view + at, 4)).readUInt32BE(0);
+
+    // SETTINGS, then the module's row (the last), then the demo menu
+    const main = await pollEmulated(session, depth, (n) => n > 0, { emulatedMs: 30_000, message: 'the main screen is not on the view stack', retry: true });
+    await rt.ui.tap('SETTINGS', { until: { state: depth, done: (n: number) => n > main, withinMs: 10_000, what: 'SETTINGS on the view stack' } });
+    const rows = await readTopMenuItems(readMem, facts);
+    for (let i = 0; i < rows; i++) await press('UP');
+    for (let i = 0; i < rows - 1; i++) await press('DOWN');
+    await press('YES');
+    let row = 0;
+    const go = async (target: number) => {
+      while (row !== target) {
+        await press(row < target ? 'DOWN' : 'UP');
+        row += row < target ? 1 : -1;
+      }
+    };
+    const menuDepth = await depth();
+
+    // the Popup: one new view on the stack, gone by itself when the firmware's countdown ends
+    await go(ROW_POPUP);
+    const beforePopup = await events();
+    await press('YES');
+    expect(await events(), 'the row ran').toBe(beforePopup + 1);
+    await depthIs(menuDepth + 1, 'the popup is not on the view stack');
+    const popup = await frame('popup');
+    const popupVptr = (await stack())[0]!.vptr;
+    await depthIs(menuDepth, 'the popup did not close by itself');
+    expect(await frame('popup-timed-out')).not.toBe(popup);
+
+    // and on NO: the same window, closed by its own key handler before the countdown ends
+    await press('YES');
+    await depthIs(menuDepth + 1, 'the second popup is not on the view stack');
+    expect((await stack())[0]!.vptr, 'the same window class again').toBe(popupVptr);
+    await press('NO');
+    await depthIs(menuDepth, 'the popup did not close on NO');
+
+    // the Progress: a new top view whose own fields follow what the module sets, closed by the module when the bar is full
+    await go(ROW_PROGRESS);
+    const beforeProgress = await events();
+    await press('YES');
+    await depthIs(menuDepth + 1, 'the progress is not on the view stack');
+    const progress = (await stack())[0]!;
+    expect(progress.vptr, 'a different window class from the popup').not.toBe(popupVptr);
+    expect(await word(progress.view, PROGRESS_MAX_AT), 'the module set the bar to its range').toBe(PROGRESS_MAX);
+    const first = await frame('progress');
+    const seen = await pollEmulated(session, () => word(progress.view, PROGRESS_VALUE), (v) => v >= 3, { emulatedMs: 30_000, message: 'the progress value did not rise' });
+    expect(seen).toBeLessThanOrEqual(PROGRESS_MAX);
+    expect(await frame('progress-advanced'), 'the bar moved').not.toBe(first);
+    // a window that takes every key: NO does not close it (the module does)
+    await press('NO');
+    expect(await depth(), 'the progress took the key').toBe(menuDepth + 1);
+    await depthIs(menuDepth, 'the module did not close the progress when the bar was full');
+    expect((await events()) - beforeProgress, 'one event for the open and one per step').toBe(PROGRESS_MAX + 1);
+
+    // an unload with a progress open closes it: the window is modal and the module that would close it is gone
+    await go(ROW_PROGRESS);
+    await press('YES');
+    await depthIs(menuDepth + 1, 'the second progress is not on the view stack');
+    expect(await dk.unloadAndWait(moduleStorePath(device, 'test/ui-demo')), 'the unload of a module with a progress open').toEqual({ result: 0, unloaded: true });
+    await depthIs(menuDepth, 'the unload did not close the progress');
+    await session.expectNoFault('popup and progress windows and the unload of the module that owned one');
+  },
+  { dsp: 'zero', devices: devicesOf((device) => emulatorSetHas(device, 'core/ui')) },
+);

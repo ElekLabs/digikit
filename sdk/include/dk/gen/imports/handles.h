@@ -14,6 +14,8 @@ typedef struct dk_sample_pool dk_sample_pool;
 typedef struct dk_ui dk_ui;
 typedef struct dk_ui_menu dk_ui_menu;
 typedef struct dk_ui_view dk_ui_view;
+typedef struct dk_ui_popup dk_ui_popup;
+typedef struct dk_ui_progress dk_ui_progress;
 typedef struct dk_input dk_input;
 typedef struct dk_usb_bulk dk_usb_bulk;
 typedef struct dk_dsp_link dk_dsp_link;

@@ -450,13 +450,13 @@
     },
     "platform-ui-dialogs": {
       "globs": [
-        "runtime/platform/ui/src/{dialog_windows,dialog_slot,dialog_queue,message_text}.{c,h}"
+        "runtime/platform/ui/src/{dialog_windows,dialog_slot,dialog_queue,message_text,popup_window,progress_window,window_pool,window_life,fw_win_calls}.{c,h}"
       ],
       "tests": [
         "ui-demo-tests:*",
         "ui-settings-page-tests:*"
       ],
-      "note": "confirm, choice and toast windows: ui-demo asks each; the settings page test picks an enum in the stock choice popup"
+      "note": "confirm, choice, toast, popup and progress windows: ui-demo asks each; the settings page test picks an enum in the stock choice popup"
     },
     "platform-ui-settings-list": {
       "globs": [
