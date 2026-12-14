@@ -87,14 +87,14 @@ def one(
     emu.step(PRESS_OFFSET)
     wav = work / f"m{machine}-v{value:04x}.wav"
     emu.call("pcm.tap", action="capture", path=str(wav))
-    emu.button(H.button("TRIG 1"), True)
+    emu.button(s.key("TRIG 1"), True)
     emu.call("run_until", frames=TRIG_FRAME + 200)
     dump = bytes.fromhex(
         emu.dsp_peek(FRAMES_BASE, FRAMES_BYTES)["hex"].replace("??", "00")
     )
     emu.call("run_until", frames=TRIG_FRAME + NOTE_FRAMES)
     emu.call("pcm.tap", action="capture_stop")
-    emu.button(H.button("TRIG 1"), False)
+    emu.button(s.key("TRIG 1"), False)
     back = struct.unpack(
         ">H", peek_bytes(emu, kit + SOUND_OFF + ARRAY_OFF + 2 * index, 2)
     )[0]

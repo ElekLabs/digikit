@@ -26,9 +26,10 @@ import re
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+from tools.patchkit import pk_device  # noqa: E402
 from tools.patchkit import pk_harness as H  # noqa: E402
 
-TRIG1 = H.button("TRIG 1")
+TRIG1 = pk_device.panel_key("dt2", "TRIG 1")
 
 # name -> (modules, hold TRIG 1)
 CONFIGS: dict[str, tuple[list[str], bool]] = {

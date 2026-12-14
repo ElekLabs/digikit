@@ -11,6 +11,7 @@ from support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
 from tools.firmware import config  # noqa: E402
+from tools.patchkit import pk_device  # noqa: E402
 from tools.patchkit import pk_harness as h  # noqa: E402
 
 
@@ -44,7 +45,8 @@ def test_the_default_matrix_and_tour_parse():
             assert len(actions) == 1, step
             for key in [step["tap"]] if "tap" in step else []:
                 for name in key if isinstance(key, list) else [key]:
-                    h.button(name)
+                    for device in ("dt2", "dn2"):
+                        pk_device.panel_key(device, name)
 
 
 def test_module_tests_are_found_by_device():

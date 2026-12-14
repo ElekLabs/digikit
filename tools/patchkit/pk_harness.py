@@ -19,8 +19,8 @@ main-loop stall (status.heartbeat, the controller's `stall` events), and its own
 golden SHA-256 (tests/patchkit/smoke/goldens.json, keyed `DEV-FW/<module set>/<segment>/<checkpoint>`; **only hashes are
 committed**, the PNGs go to out/runs/patchkit/frames/), `expect_pcm_db` over the PCM tap's 100 ms windows.
 
-Step format (TOML `[[segment.step]]` / `[[step]]`, exactly one action key each; names are the panel names of
-`BUTTONS`, case-insensitive; numbers are raw codes):
+Step format (TOML `[[segment.step]]` / `[[step]]`, exactly one action key each; names are the key labels and aliases of
+`devices/<stem>-leds.toml`, case-insensitive; numbers are raw codes):
 
     tap = "TRIG 1"                 press and release (hold_ms, default 20)
     tap = ["TRK", "TRIG 2"]        chord: the first key is held while the others are tapped
@@ -82,7 +82,6 @@ from tools.emulator import card_check  # noqa: E402
 from tools.firmware import config  # noqa: E402
 from tools.patchkit import modroots, pk_device, pk_dsp_budget, pk_hostdir  # noqa: E402
 
-MS = 132_000  # ColdFire instructions per emulated millisecond (the oracle clock)
 OUT = ROOT / "out" / "runs" / "patchkit"
 GOLDENS = ROOT / "tests" / "patchkit" / "smoke" / "goldens.json"
 TOURS = ROOT / "tests" / "patchkit" / "smoke" / "tours"
@@ -140,63 +139,6 @@ FIRMWARE: dict[tuple[str, str], dict[str, str]] = {
     (short, version): {"syx": syx, "ready": pk_device.ready_dir(short, version)}
     for (short, version), syx in pk_device.port_firmware().items()
 }
-
-BUTTONS: dict[str, int] = {
-    "PAGE TRIG": 1,
-    "SRC": 2,
-    "SYN": 2,
-    "FLTR": 3,
-    "AMP": 4,
-    "FX": 5,
-    "MOD": 6,
-    "PRESET": 7,
-    "SETTINGS": 8,
-    "TEMPO": 9,
-    "YES": 10,
-    "UP": 11,
-    "NO": 12,
-    "LEFT": 13,
-    "DOWN": 14,
-    "RIGHT": 15,
-    "TRK": 16,
-    "FUNC": 17,
-    "KEYBOARD": 18,
-    "RECORD": 19,
-    "PLAY": 20,
-    "STOP": 21,
-    "PAGE": 22,
-    "PTN": 23,
-    "SONG": 24,
-    "LEVEL PUSH": 49,
-    **{f"TRIG {n}": 24 + n for n in range(1, 17)},
-    **{f"PUSH {c}": 41 + i for i, c in enumerate("ABCDEFGH")},
-}
-ENCODERS: dict[str, int] = {
-    **{f"ENC {c}": 1 + i for i, c in enumerate("ABCDEFGH")},
-    "LEVEL": 9,
-}
-
-
-def _norm(name: str) -> str:
-    return re.sub(r"[\s_]+", " ", name.strip().upper())
-
-
-def button(name: str | int) -> int:
-    if isinstance(name, int):
-        return name
-    try:
-        return BUTTONS[_norm(name)]
-    except KeyError:
-        raise HarnessError(f"unknown button {name!r}") from None
-
-
-def encoder(name: str | int) -> int:
-    if isinstance(name, int):
-        return name
-    try:
-        return ENCODERS[_norm(name)]
-    except KeyError:
-        raise HarnessError(f"unknown encoder {name!r}") from None
 
 
 class HarnessError(RuntimeError):
@@ -961,10 +903,19 @@ class Session:
             f"phase={cf['phase']} main_ui={cf['main_ui_reached']} fs={cf.get('filesystem_verified')}",
         )
 
+    @property
+    def ms(self) -> int:
+        """ColdFire instructions per emulated millisecond on this cell's device."""
+        return pk_device.instructions_per_ms(self.cell.device)
+
+    def key(self, name: str | int) -> int:
+        """The wire code of a panel key of this cell's device."""
+        return pk_device.panel_key(self.cell.device, name)
+
     def run_ms(self, ms: float) -> None:
         emu = self.emu
         assert emu is not None
-        n = int(ms * MS)
+        n = int(ms * self.ms)
         self.timings["emu_ms"] = self.timings.get("emu_ms", 0.0) + ms
         started = time.monotonic()
         try:
@@ -1035,11 +986,11 @@ class Session:
         assert emu is not None
         self.mark_pcm()
         seq = keys if isinstance(keys, list) else [keys]
-        held = [button(k) for k in seq[:-1]]
+        held = [self.key(k) for k in seq[:-1]]
         for code in held:
             emu.button(code, True)
             self.run_ms(5)
-        emu.tap(button(seq[-1]), hold=int(hold_ms * MS))
+        emu.tap(self.key(seq[-1]), hold=int(hold_ms * self.ms))
         self.run_ms(hold_ms + 5)
         for code in reversed(held):
             emu.button(code, False)
@@ -1050,7 +1001,7 @@ class Session:
         emu = self.emu
         assert emu is not None
         self.mark_pcm()
-        code = button(key)
+        code = self.key(key)
         emu.button(code, True)
         self.run_ms(ms)
         emu.button(code, False)
@@ -1061,7 +1012,7 @@ class Session:
         emu = self.emu
         assert emu is not None
         self.mark_pcm()
-        emu.turn(encoder(enc), by)
+        emu.turn(pk_device.encoder_code(self.cell.device, enc), by)
         self.run_ms(10)
         self.health(f"turn {enc} {by}")
 
@@ -1093,7 +1044,7 @@ class Session:
         assert emu is not None
         self.mark_pcm()
         for _ in range(events):
-            emu.turn(encoder(enc), detents)
+            emu.turn(pk_device.encoder_code(self.cell.device, enc), detents)
             self.run_ms(gap_ms)
         self.run_ms(100)
         self.health(f"burst {enc} {detents}x{events}")
@@ -1350,7 +1301,7 @@ class Session:
 
         self.reset()
         self.run_ms(1500)
-        emu.button(button("TRIG 1"), True)
+        emu.button(self.key("TRIG 1"), True)
         self.run_ms(100)  # the note-on settles
         first = last = tiers()
         worst = 0.0
@@ -1361,7 +1312,7 @@ class Session:
             if part is not None:
                 worst = max(worst, part)
             last = now
-        emu.button(button("TRIG 1"), False)
+        emu.button(self.key("TRIG 1"), False)
         self.health("dsp budget window")
         mean = pk_dsp_budget.busy_per_block(first, last)
         if mean is None:
