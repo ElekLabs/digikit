@@ -147,10 +147,10 @@ The pattern behind these calls is section 12. A sub-canvas (`dk_canvas_sub(paren
 | `inset.h` | `dk_layout_inset` | padding: a box in from each edge |
 | `align.h` | `dk_layout_place` (`dk_align_h`, `dk_align_v`) | a child of w x h at left/centre/right, top/middle/bottom |
 | `knob_grid.h` | `dk_layout_knob_grid`, `dk_layout_knob_cells` | the stock cell grid: 25 x 25 cells at pitch 26 across and 27 down (constants of `dk/page/param_row.h`, the one source) |
-| `list_area.h` | `dk_layout_list_area` | list area and a 3 pixel scrollbar strip at the right edge, 1 pixel apart |
-| `strips.h` | `dk_layout_strips` | title strip (7 rows), body, hint strip (7 rows) |
+| `list_area.h` | `dk_layout_list_area` | list area and a 5 pixel scrollbar strip at the right edge, 1 pixel apart |
+| `strips.h` | `dk_layout_strips` | title strip (7 rows and a separator), body, hint strip (8 rows, digikit choice) |
 
-Rounding: every part gets the floor of its share and the remainder is spread one pixel each over the first parts (sized: the first flexible parts), so parts and gaps fill the box and no two equal parts differ by more than a pixel. Parts never leave the box; a part that no longer fits is cut to what remains, down to 0 pixels. The strip heights and the scrollbar width are the SDK's choice (finding 188 gives the title bar as 7 rows and the page dots column at x 125..127; the stock scrollbar call takes its rectangle from the caller). Tests: `sdk/tests/ui/layout.c` (box arithmetic, and that drawing through the boxes lights exactly them). Stories with goldens come with the story tooling (milestone B).
+Rounding: every part gets the floor of its share and the remainder is spread one pixel each over the first parts (sized: the first flexible parts), so parts and gaps fill the box and no two equal parts differ by more than a pixel. Parts and gaps stay inside the box (splits, strips, list area, aligned children); a part that no longer fits is cut to what remains, down to 0 pixels. Two cases leave the box on purpose: a knob grid cell that lies past the box is kept and cut when drawn, and an over-inset box (margins larger than the box) gives a 0-pixel box at (left, top), which may lie outside the parent and must not be drawn on. The scrollbar is 5 pixels with a 1 pixel gap and the title is 7 rows plus a separator row, both read from the stock menu (finding 188 section 3.1, [D]); the hint strip has no stock counterpart and is a digikit choice. Tests: `sdk/tests/ui/layout.c` (box arithmetic, and that drawing through the boxes lights exactly them). Stories with goldens come with the story tooling (milestone B).
 
 ## 7. Lifetimes
 

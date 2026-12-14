@@ -1,14 +1,15 @@
-/* <dk/ui/list_area.h>: a list beside its scrollbar. The scrollbar is a strip DK_LIST_SCROLL_W pixels wide on the right edge of the box (the width of the stock page dots
-   column, x 125..127 of the 128 pixel screen, finding 188; the stock scrollbar call takes its rectangle from the caller, so the width is the SDK's choice), DK_LIST_SCROLL_GAP
-   pixels from the list, which takes the rest of the width. Both are as high as the box. A box narrower than strip and gap gives a list with no pixels. Stateless plain C; no
-   allocation, no static state, no macro. */
+/* <dk/ui/list_area.h>: a list beside its scrollbar, as the stock compact menu draws it (finding 188; CompactVerticalMenuView paint, DT2 0x40110970, DN2 0x401122e4, ST 0x400f572c): the
+   scrollbar is a strip DK_LIST_SCROLL_W = 5 pixels wide, flush with the right edge of the list rectangle (x+w-5 .. x+w-1), and the item text is w-6 wide, so DK_LIST_SCROLL_GAP = 1
+   pixel lies between list and strip. Both are as high as the box. Some stock lists (sample, mod destination, machine) use a 4 pixel strip; this is the menu-style width. The stock
+   draws the scrollbar only when the list has more items than rows: that is the caller's decision, the split is the same either way. A box narrower than strip and gap gives a list
+   with no pixels. Stateless plain C; no allocation, no static state, no macro. */
 #ifndef DK_UI_LIST_AREA_H
 #define DK_UI_LIST_AREA_H
 #include <stdint.h>
 #include <dk/platform/sub_canvas.h>
 
 enum {
-    DK_LIST_SCROLL_W = 3,  /* the scrollbar strip */
+    DK_LIST_SCROLL_W = 5,  /* the scrollbar strip */
     DK_LIST_SCROLL_GAP = 1 /* between the list and the strip */
 };
 

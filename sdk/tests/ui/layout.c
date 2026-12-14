@@ -1,6 +1,7 @@
 /* Checks the layout layer (<dk/ui/split.h>, inset.h, align.h, knob_grid.h, list_area.h, strips.h): the arithmetic of the boxes (sizes, gaps, rounding, empty, negative and oversized
    inputs, boxes partly outside the parent) and that drawing through a box lights exactly the box's pixels, over a 40 x 30 buffer whose fill calls clip as the providers do. */
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 #include <dk/page/param_row.h>
 #include <dk/ui/align.h>
@@ -200,15 +201,26 @@ static void stock_layouts(void)
     sentinel(c, 1);
     dk_layout_knob_grid(&root, 4, 0, c);
     untouched(&c[0]);
+    /* cells far past the box are clamped like dk_sub_coord, not wrapped */
+    {
+        enum { N = 45000 };
+        dk_sub_canvas *big = malloc(N * sizeof *big);
+        assert(big);
+        dk_layout_knob_grid(&root, 1, N, big);
+        assert(big[N - 1].y == DK_SUB_COORD_LIMIT && big[N - 1].x == 0);
+        dk_layout_knob_grid(&root, N, N, big);
+        assert(big[N - 1].x == DK_SUB_COORD_LIMIT && big[N - 1].y == 0);
+        free(big);
+    }
     dk_layout_list_area(&root, &list, &bar);
-    is(&list, 0, 0, 36, 30);
-    is(&bar, 37, 0, 3, 30);
+    is(&list, 0, 0, 34, 30);
+    is(&bar, 35, 0, 5, 30);
     assert(list.x + (int)list.canvas.width + DK_LIST_SCROLL_GAP == bar.x);
     dk_canvas narrow = root;
-    narrow.width = 2;
+    narrow.width = 4;
     dk_layout_list_area(&narrow, &list, &bar);
     is(&list, 0, 0, 0, 30);
-    is(&bar, 0, 0, 2, 30);
+    is(&bar, 0, 0, 4, 30);
     dk_layout_list_area(&root, NULL, &bar);
     dk_layout_strips(&root, &title, &body, &hint);
     is(&title, 0, 0, 40, DK_STRIP_TITLE_H);
@@ -217,9 +229,9 @@ static void stock_layouts(void)
     dk_canvas low = root;
     low.height = 10;
     dk_layout_strips(&low, &title, &body, &hint);
-    is(&title, 0, 0, 40, 7);
-    is(&body, 0, 7, 40, 0);
-    is(&hint, 0, 7, 40, 3);
+    is(&title, 0, 0, 40, 8);
+    is(&body, 0, 8, 40, 0);
+    is(&hint, 0, 8, 40, 2);
 }
 
 static void drawing_clips(void)

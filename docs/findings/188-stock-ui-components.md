@@ -164,6 +164,28 @@ vslot 45 on a foreign view: it needs a live page view (`view+0x68` object and
   `0x40037b3c` has the same opening (slot 47 with 8) **[V]** DT2 and DN2 bytes,
   ST opening only.
 
+### 3.1 Scrollbar geometry and title height (2026-12-15, static, DT2 1.17 / DN2 1.12 / ST 1.42)
+
+Scrollbar draw: DT2 `0x401143f2(bitmap, x0, y0, x1, y1, offset, visible, count)`, DN2 `0x40115d66`, ST `0x400f91fa`
+(strict hash equal). The rectangle is inclusive, so the strip is x1-x0+1 pixels wide (it needs 3 or more). Drawn
+by the caller only when the list has more items than rows.
+
+| List | Strip | Where | Source |
+| --- | --- | --- | --- |
+| CompactVerticalMenuView | 5 px | x+w-5 .. x+w-1, y .. y+h'-1 (h' = h-8 when titled); text width w-6, so a 1 px gap | DT2 paint `0x40110970`, call `0x40110ada`; DN2 `0x401122e4` @ `0x4011244e`; ST `0x400f572c` @ `0x400f5896`; text width `0x4011059a` |
+| VerticalMenuView | 5 px | x 123..127, full height 0..H-1 | DT2 `0x4011a234` @ `0x4011a2fa`; DN2 `0x4011bba8`; ST `0x400feff0` |
+| VerticalSettingsMenuView | 5 px | flush right of its own width and height fields | DT2 `0x4011ad24` @ `0x4011adf2` |
+| TagSelector | 5 px | x 123..127, y 0..63 | DT2 `0x4010af2e` @ `0x4010afda` |
+| SampleListView, ModDestListView, MachineListView | 4 px | x+w-4 .. x+w-1 | DT2 `0x4001e78a`, `0x401046c2`, `0x4005e7b4` |
+
+Title height: the compact menu constructor sets +0x84 = 7 (DT2 `0x401106d0`, DN2 `0x40112044`, ST `0x400f548c`).
+The paint clears 7 rows and the list area loses 8 (scrollbar height h-8 at `0x40110996`; row count
+(h+1)/pitch minus the title flag), so the title is 7 rows plus a 1 row separator. **[D]** read once on each
+device; DN2 and ST callers have the same argument setup as DT2 (compared by push lines, not by a second agent).
+
+**[O]** No stock hint or footer strip found (atlas search for hint, footer and statusbar, not exhaustive); a hint
+strip in the SDK is a digikit choice.
+
 ## 4. Parameter rows and templates
 
 ### 4.1 What `tpl[6]` holds

@@ -19,14 +19,19 @@ static inline void dk_layout_knob_grid(const dk_canvas *box, uint32_t cols, uint
                                        dk_sub_canvas out[])
 {
     uint32_t k;
+    const int64_t limit = DK_SUB_COORD_LIMIT;
     if (!box || !out)
         return;
     if (!cols)
         cols = n;
-    for (k = 0; k < n; k++)
-        out[k] = dk_canvas_sub(box, (int32_t)(k % cols) * DK_PARAM_CELL_PITCH,
-                               (int32_t)(k / cols) * DK_PARAM_ROW_PITCH, DK_PARAM_CELL_W,
-                               DK_PARAM_CELL_H);
+    for (k = 0; k < n; k++) {
+        /* clamp before the pitch multiply so a huge n or cols cannot overflow int32 */
+        int64_t x = (int64_t)(k % cols) * DK_PARAM_CELL_PITCH;
+        int64_t y = (int64_t)(k / cols) * DK_PARAM_ROW_PITCH;
+        x = x > limit ? limit : x;
+        y = y > limit ? limit : y;
+        out[k] = dk_canvas_sub(box, (int32_t)x, (int32_t)y, DK_PARAM_CELL_W, DK_PARAM_CELL_H);
+    }
 }
 
 /**
