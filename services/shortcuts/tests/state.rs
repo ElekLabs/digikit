@@ -182,8 +182,8 @@ fn holding_the_first_key_and_pressing_the_second_calls_on_then_off_on_release() 
     assert_eq!(*log, ["on0"]);
     assert!(s.active().is_some());
     // its repeats and its release are swallowed, and the release calls `off`
-    assert_eq!(key(&mut s, &p, C_YES, REPEAT), Verdict::Swallow);
-    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
+    assert_eq!(key(&mut s, &p, C_YES, REPEAT), Verdict::Pass);
+    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Pass);
     assert_eq!(*log, ["on0", "off0"]);
     assert!(s.active().is_none());
     // releasing the first key afterwards passes and calls nothing
@@ -254,15 +254,15 @@ fn a_callback_of_a_module_whose_slot_was_loaded_again_is_not_run() {
 }
 
 #[test]
-fn releasing_the_first_key_first_calls_off_once_and_still_swallows_the_second_keys_release() {
+fn releasing_the_first_key_first_calls_off_once_and_the_second_keys_release_changes_nothing() {
     let p = device();
     let (mut s, log) = with_shortcut(&p);
     key(&mut s, &p, C_TRK, 0);
     key(&mut s, &p, C_YES, 0);
     assert_eq!(key(&mut s, &p, C_TRK, RELEASE), Verdict::Pass);
     assert_eq!(*log, ["on0", "off0"]);
-    // the stock firmware never saw the press of the second key, so it does not see its release
-    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
+    // the release of the second key is core/input's (it follows the receiver of its press): nothing here changes
+    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Pass);
     assert_eq!(*log, ["on0", "off0"]);
     // a later plain press of the second key is not a swallowed one
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Pass);
@@ -324,7 +324,7 @@ fn detaching_the_owner_of_the_active_binding_ends_it_without_calling_its_code() 
     assert!(s.active().is_none() && s.table().len() == 0);
     assert_eq!(*log, ["on0"], "the module's code is gone: no `off`");
     // the key state stays (the keys are still down): the second key's release is swallowed once, as the stock firmware never saw the press
-    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
+    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Pass);
     assert_eq!(
         key(&mut s, &p, C_YES, RELEASE),
         Verdict::Pass,
@@ -337,7 +337,7 @@ fn detaching_the_owner_of_the_active_binding_ends_it_without_calling_its_code() 
     assert_eq!(*log2, ["on0"]);
     // nothing is bound once that module is gone too
     detach(&mut s, 2);
-    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
+    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Pass);
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Pass);
 }
 
@@ -405,7 +405,7 @@ fn the_hook_runs_no_module_code_the_ui_pass_makes_the_calls_in_order() {
     assert!(log.is_empty(), "on_key called no module code");
     assert_eq!(s.pending(), 1);
     // a fast tap: the release comes before the UI pass; on is still called before off
-    assert_eq!(event(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
+    assert_eq!(event(&mut s, &p, C_YES, RELEASE), Verdict::Pass);
     assert!(log.is_empty());
     assert_eq!(s.pending(), 2);
     pass(&mut s, tick_phase::EARLY);
@@ -436,16 +436,61 @@ fn a_detach_drops_the_calls_of_that_owner_that_wait() {
 }
 
 #[test]
-fn a_press_of_a_swallowed_key_is_swallowed_again_and_calls_on_once() {
-    // the firmware may encode a repeat as a plain press
+fn a_press_with_the_repeat_flag_of_a_held_trigger_calls_on_once() {
     let p = device();
     let (mut s, log) = with_shortcut(&p);
     key(&mut s, &p, C_TRK, 0);
     assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Swallow);
-    assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Swallow);
+    assert_eq!(key(&mut s, &p, C_YES, REPEAT), Verdict::Pass);
     assert_eq!(*log, ["on0"]);
-    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Swallow);
+    assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Pass);
     assert_eq!(*log, ["on0", "off0"]);
+}
+
+#[test]
+fn a_new_down_of_a_key_whose_release_never_came_starts_again_from_the_true_state() {
+    // the release of the trigger was skipped (a masked event): its next press is a new down, not a repeat, so the chord fires again and the hold's state is as the events say
+    let p = device();
+    let (mut s, log) = with_shortcut(&p);
+    key(&mut s, &p, C_TRK, 0);
+    assert_eq!(key(&mut s, &p, C_YES, 0), Verdict::Swallow);
+    assert_eq!(
+        key(&mut s, &p, C_YES, 0),
+        Verdict::Swallow,
+        "no release in between: the press is a new down"
+    );
+    assert_eq!(
+        *log,
+        ["on0", "off0", "on0"],
+        "the earlier press is over first, so every on has its off"
+    );
+}
+
+#[test]
+fn the_hold_keys_release_reaches_the_service_so_the_next_trigger_does_not_fire_from_a_stale_hold() {
+    // core/input offers every event to every subscriber: the hold's release is seen even when the trigger's page is open and a view took the release in the old design
+    let p = device();
+    let (mut s, log) = with_shortcut(&p);
+    key(&mut s, &p, C_TRK, 0);
+    key(&mut s, &p, C_YES, 0);
+    key(&mut s, &p, C_TRK, RELEASE);
+    key(&mut s, &p, C_YES, RELEASE);
+    assert!(!s_is_held(&mut s, &p));
+    assert_eq!(*log, ["on0", "off0"]);
+    assert_eq!(
+        key(&mut s, &p, C_YES, 0),
+        Verdict::Pass,
+        "no hold: no chord"
+    );
+    assert_eq!(*log, ["on0", "off0"]);
+}
+
+fn s_is_held(s: &mut Shortcuts, p: &DeviceProfile) -> bool {
+    // a trigger press with the hold up fires nothing: the binding is complete only when the hold is held
+    let before = s.pending();
+    let verdict = key(s, p, C_YES, 0);
+    key(s, p, C_YES, RELEASE);
+    verdict == Verdict::Swallow && s.pending() > before
 }
 
 /// The firmware's flags word is read with the device's bits: a clear press bit is a release whatever the other bits say; the repeat bit on a press is a repeat.
@@ -600,7 +645,7 @@ fn a_press_in_a_group_calls_on_with_its_index_and_off_when_it_is_released() {
     assert_eq!(key(&mut s, &p, C_TRK, 0), Verdict::Pass);
     assert_eq!(key(&mut s, &p, C_TRIG3, 0), Verdict::Swallow);
     assert_eq!(*log, ["on2"]);
-    assert_eq!(key(&mut s, &p, C_TRIG3, RELEASE), Verdict::Swallow);
+    assert_eq!(key(&mut s, &p, C_TRIG3, RELEASE), Verdict::Pass);
     assert_eq!(*log, ["on2", "off2"]);
     assert_eq!(key(&mut s, &p, C_TRIG2, 0), Verdict::Swallow);
     assert_eq!(
@@ -620,9 +665,9 @@ fn while_the_hold_key_stays_down_each_press_in_the_group_fires_again_with_the_ea
     assert_eq!(key(&mut s, &p, C_TRIG2, 0), Verdict::Swallow);
     assert_eq!(*log, ["on0", "off0", "on1"]);
     // both releases are swallowed (the stock firmware saw neither press); only the latest key's release calls off
-    assert_eq!(key(&mut s, &p, C_TRIG1, RELEASE), Verdict::Swallow);
+    assert_eq!(key(&mut s, &p, C_TRIG1, RELEASE), Verdict::Pass);
     assert_eq!(*log, ["on0", "off0", "on1"]);
-    assert_eq!(key(&mut s, &p, C_TRIG2, RELEASE), Verdict::Swallow);
+    assert_eq!(key(&mut s, &p, C_TRIG2, RELEASE), Verdict::Pass);
     assert_eq!(*log, ["on0", "off0", "on1", "off1"]);
     // the hold key is never swallowed
     assert_eq!(key(&mut s, &p, C_TRK, RELEASE), Verdict::Pass);

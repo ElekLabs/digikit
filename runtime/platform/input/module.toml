@@ -56,11 +56,12 @@ place = "cf.expansion"
 devices = ["st"]
 
 # The key subscribers: every key event of the panel passes the firmware's key walker once, in the UI task, before any view. This module takes the entry of the walker (`cf.input.hook.key_event`,
-# ports/fw/input.toml) to `input_key_walk_hook` (src/cf/key-walk.s), which offers the event to the subscribers of `key_subscribers.c` in slot order: the first that
-# returns nonzero consumes it, else the stock walker runs through the tail of the site. A service file subscribes its routine through `input_keys_info` (below) instead of taking the site.
+# ports/fw/input.toml) to `input_key_walk_hook` (src/cf/key-walk.s), which offers the event to the subscribers of `key_subscribers.c` in slot order, every subscriber
+# every event (key_walk.c); a nonzero answer on a new down claims the key. KeyCapture (key_capture.c) then decides who receives the event: the claimant, a module view of core/ui, or the stock walker through the tail of the site.
+# A service file subscribes its routine through the platform table `key_subscribers` instead of taking the site.
 [[object]]
 path = "build/key-subscribers.dko.json"
-sources = ["src/cf/key_subscribers.c", "src/cf/key-walk.s"]
+sources = ["src/cf/key_subscribers.c", "src/cf/key_walk.c", "src/cf/key_capture.c", "src/cf/key_seams.c", "src/cf/keys_info.c", "src/cf/key-walk.s"]
 place = "cf.expansion"
 
 [object.externs]
@@ -74,7 +75,7 @@ to = "input_key_walk_hook"
 [[claim]]
 resource = "cf.input.site.key_event_walk"
 
-# The calls and the size of the table, for the services that subscribe (CoreApi::info "input_keys_info"; key_subscribers.h: 'KEYS', version 1, slots, subscribe, unsubscribe).
+# The calls and the tables (keys_info.h: 'KEYS', version 2: slots, subscribe, unsubscribe, the seams of core/ui, the capture table and the counters).
 [[info]]
 name = "input_keys_info"
 symbol = "input_keys_info"

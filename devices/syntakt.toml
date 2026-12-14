@@ -476,11 +476,11 @@ backend = "panel-uart"
 # These are not the wire codes that `dk_input_key` injects.
 # The names that the panel labels the same way as the SDK's logical keys (sdk/sdk.toml `[keys] order`) are listed too, so that a service can bind them (core/services/shortcuts):
 # each id is the table word of the decoder table (0x401d7a48, indexed by the wire position) at the key's position, read from the image **[D]**; the ids do not follow the wire code
-# by a formula: SETTINGS (panel code 25 in syntakt-leds.toml) = 6, TRK 18 = 1, FUNC 17 = 2, PTN 34 = 3, PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key").
+# by a formula: SETTINGS (panel code 25 in syntakt-leds.toml) = 6, TRK 17 = 2, FUNC 18 = 1, PTN 34 = 3, PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key").
 # A name the panel has no key for (SRC, MOD, PRESET, PAGE_TRIG, KEYBOARD, SONG, ENC1..8: see [input.click]) is absent and maps to 0.
 [input.keys]
-TRK = 1
-FUNC = 2
+TRK = 2
+FUNC = 1
 PTN = 3
 SETTINGS = 6
 FX = 7

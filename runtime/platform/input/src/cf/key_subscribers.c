@@ -1,4 +1,4 @@
-/* core/input: the table of key subscribers. The slots belong to this file and to the platform table that names them: callers subscribe and unsubscribe, the walker of key-walk.s calls key_walk. */
+/* core/input: the table of key subscribers. The slots belong to this file and to the platform table that names them: callers subscribe and unsubscribe, key_walk.c offers events to them. */
 #include <stdint.h>
 #include "cf/key_subscribers.h"
 
@@ -9,12 +9,6 @@
 
 /* an empty slot is null; the file's .bss starts all empty. Global: it is the column of the platform table `key_subscribers` (module.toml `[[table]]`), whose vacant value is null */
 key_subscriber key_slots[KEY_SUBSCRIBER_SLOTS];
-
-/* the data table of this module (the image's info table, name "input_keys_info"): the addresses are link-time constants, so the words are pointer-sized */
-const uintptr_t input_keys_info[KEYS_INFO_WORDS] = {
-    KEYS_INFO_MAGIC,          KEYS_INFO_VERSION,          KEY_SUBSCRIBER_SLOTS,
-    (uintptr_t)key_subscribe, (uintptr_t)key_unsubscribe,
-};
 
 int32_t key_subscribe(key_subscriber fn)
 {
@@ -43,14 +37,4 @@ int32_t key_unsubscribe(key_subscriber fn)
         }
     }
     return KEYS_NONE;
-}
-
-uint32_t key_walk(void *vc, void *ev)
-{
-    for (uint32_t i = 0; i < KEY_SUBSCRIBER_SLOTS; i++) {
-        key_subscriber fn = key_slots[i];
-        if (fn && fn(vc, ev))
-            return 1;
-    }
-    return 0;
 }

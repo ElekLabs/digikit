@@ -7,6 +7,7 @@
 #include "fw_block.h"
 #include "fw_operands.h"
 #include "fw_view.h"
+#include "key_input.h"
 #include "module_views.h"
 #include "owner_unload.h"
 #include "defer_queue.h"
@@ -14,6 +15,7 @@
 #include "screen_event.h"
 #include "std_fn.h"
 #include "view_pool.h"
+#include "view_slot.h"
 
 static ui_views g_views;
 
@@ -38,6 +40,12 @@ static uint32_t mv_key(uint8_t *view, uint8_t *ev)
 {
     return (uint32_t)ui_views_key(&g_views, read_u32(view + VIEW_SLOT_AT), read_u32(ev + 0xc),
                                   read_u32(ev + 0x10));
+}
+
+/* core/input's route function: an event of a key that a module view took, whatever view is on top. */
+static int32_t mv_route(uint32_t cookie, uint32_t code, uint32_t flags)
+{
+    return ui_views_route(&g_views, cookie, code, flags);
 }
 
 /* The detach callback of the firmware view (registered through slot 16): the view left the stack. */
@@ -117,13 +125,16 @@ static void fwv_emit(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, u
     emit_event(kind, flags, owner, a, b);
 }
 
-static const ui_view_fw g_view_fw = {0,         fwv_poll_start, fwv_push,
-                                     fwv_close, fwv_invalidate, fwv_emit};
+static const ui_view_fw g_view_fw = {
+    0,        fwv_poll_start,     fwv_push,        fwv_close,       fwv_invalidate,
+    fwv_emit, key_input_new_down, key_input_claim, key_input_unwind};
 
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
 {
-    if (!g_views.fw)
+    if (!g_views.fw) {
         ui_views_init(&g_views, &g_view_fw, ui_defer_queue_get());
+        key_input_start(mv_route);
+    }
     return (dk_ui_view *)ui_views_open(&g_views, owner_of(ui), d);
 }
 

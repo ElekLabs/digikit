@@ -3,6 +3,7 @@
 // checkout without node_modules or a toolchain must still commit. Usage: staged-check.mjs prettier|ruff|rustfmt|ast-grep FILE...
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { rustfmtArgs } from './rust-edition.mjs';
 
 const [tool, ...files] = process.argv.slice(2);
 const bin = (name) => `node_modules/.bin/${name}`;
@@ -13,7 +14,8 @@ const tools = {
     cmd: 'uv',
     args: (f) => ['run', 'python', '-m', 'ruff', 'format', '--check', '--no-cache', '--stdin-filename', f, '-'],
   },
-  rustfmt: { cmd: 'rustfmt', args: () => ['--edition', '2024', '--emit', 'stdout'], compare: true },
+  // the edition and config come from the file's crate, as cargo fmt reads them (rust-edition.mjs)
+  rustfmt: { cmd: 'rustfmt', args: rustfmtArgs, compare: true },
 };
 
 function skip(why) {
