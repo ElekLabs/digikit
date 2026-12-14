@@ -156,8 +156,15 @@ fn a_popup_that_closes_itself_frees_its_handle_and_its_close_does_nothing() {
         wl_fw_close(0); // the firmware's countdown (or NO) flagged it
         wl_sweep();
         assert_clean();
+        let calls = wl_log_len();
         wl_popup_close(h);
+        wl_unload(OWNER);
         assert_eq!(wl_closes(), 0, "we never called close");
+        assert_eq!(
+            wl_log_len(),
+            calls,
+            "after the detach notice the handle is stale: no firmware call of any kind on that view"
+        );
         for _ in 0..WINDOWS {
             assert_ne!(popup(OWNER, "FREE SLOT"), 0, "the slot came back");
             wl_sweep();

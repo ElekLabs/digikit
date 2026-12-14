@@ -3,7 +3,6 @@ import { emulatorSetHas, pollUntil, readTopMenuItems, readViewStack, viewStackFa
 import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
-import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
 import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
@@ -44,7 +43,7 @@ runtimeTests(
       expect(reply.status, 'the module registered its command in init').toBe(0);
       return Buffer.from(reply.body).readInt32BE(16);
     };
-    const press = (key: string) => rt.ui.tap(key, { until: { ms: 300, why: REDRAW } });
+    const press = (key: string) => rt.ui.tap(key, { until: { drained: true } });
     const frame = (tag: string) => shot(session, artifacts, tag);
     const facts = viewStackFacts(device);
     if (!facts) throw new Error(`${device} has no [ui] facts`);
