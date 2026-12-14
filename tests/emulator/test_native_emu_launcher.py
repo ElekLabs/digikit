@@ -94,6 +94,14 @@ def test_fast_regions_follow_the_firmware_hash(monkeypatch, tmp_path):
 def _build_run_setup(monkeypatch):
     scope = launcher()
     monkeypatch.setenv("DIGI_EMU_PGO", "0")
+    from tools.devtools import wb_pgo
+
+    # the decision of `wb pgo resolve` is a node process: the test's subprocess stand-in must not see it
+    monkeypatch.setattr(
+        wb_pgo,
+        "resolve",
+        lambda *a, **k: {"state": "off", "detail": "DIGI_EMU_PGO=0", "error": ""},
+    )
     calls = []
 
     def run(command, **_kwargs):

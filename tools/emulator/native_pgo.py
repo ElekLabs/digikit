@@ -129,7 +129,7 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from tools.devtools import store  # noqa: E402
+from tools.devtools import store, wb_pgo  # noqa: E402
 from tools.emulator import digi_env  # noqa: E402
 
 MANIFEST_PATH = "apps/desktop/src-tauri/Cargo.toml"
@@ -141,14 +141,22 @@ TRIPLE = digi_env.TRIPLE
 # (the run-time ColdFire profile compiled in, switched off), so the trained profile matches the binary that uses it.
 FEATURES = "sharc,play,cf-profile"
 BOTH = "both"
-BOTH_WORKLOAD_NAME = "both-v1"
+COUPLED_MANIFEST = "packages/emulator/coupled/Cargo.toml"
 TEST_NAME = "desktop_runtime::coupled::tests::coupled_ready_exactness"
 WORKLOAD = "desktop-bin"
 EXPECTED_FRAMES = 1139
 # The workload is deterministic: one pass gave host instruction counts within 0.03% of four
 # on dn2-reset, dn2 and dt2 (sharc_cells, 2026-11-07), so training runs it once.
 TRAIN_RUNS = 1
-FLAGS_TEMPLATE = "-Cprofile-use={profdata}"
+# The workload lists of the trainings (also read by the key of tools/devtools/pgo/profile-key.mjs): (scenario file, scenario names) per device;
+# the DN2 half is the `coupled_ready_exactness` workload as a coupled-run scenario. REPLAYS: one runtime replay per device (scenario file,
+# scenario, seconds or None for the scenario's own); instrumented runs are 2 to 3 times slower than plain ones: keep them short.
+_WORKLOADS = json.loads((ROOT / "tests" / "scenarios" / "pgo-train.json").read_text())
+DN2_WORKLOAD: list[tuple[str, list[str]]] = [(f, n) for f, n in _WORKLOADS["dn2"]]
+DT2_WORKLOAD: list[tuple[str, list[str]]] = [(f, n) for f, n in _WORKLOADS["dt2"]]
+REPLAYS: dict[str, tuple[str, str, float | None]] = {
+    device: (f, n, seconds) for device, (f, n, seconds) in _WORKLOADS["replays"].items()
+}
 SKIP_DIRS = {
     "target",
     "out",
@@ -199,77 +207,22 @@ def generated_dir(
     return digi_env.generated_dir(environ)
 
 
-NO_CORE = "no generated"  # the start of the error of a missing generated core (not a missing profile)
-
-
 def device_generated(
     device: str, environ: dict[str, str] | os._Environ[str] | None = None
 ) -> pathlib.Path:
     """The generated core a profile of DEVICE is keyed with: the one resolution of training, lookup and `coupled-build`
-    (a pure lookup: no card build, no ready state).
-
-    dn2: :func:`generated_dir`. both: its DN2 core (:func:`both_generated`, which also takes SHARC_GEN_DIR_DN2 and the
-    registered core). dt2: SHARC_GEN_DIR_DT2, else the core registered for the DT2 ready DSP image (the card-ready state
-    holds the same image). The launcher's SHARC_GEN_DIR is the DN2 core and never decides for dt2. Raises SystemExit when
-    no DT2 core is known."""
-    environ = os.environ if environ is None else environ
-    if device == BOTH:
-        return both_generated(environ)[0]
-    if device == "dt2":
-        found = second_generated(environ)
-        if found is None:
-            raise SystemExit(
-                f"{NO_CORE} DT2 core registered for the DT2 DSP image "
-                "(mise run perf:aot -- dt2 --card-image IMG, or set SHARC_GEN_DIR_DT2)"
-            )
-        return found
-    return generated_dir(environ)
-
-
-def second_generated(
-    environ: dict[str, str] | os._Environ[str] | None = None,
-) -> pathlib.Path | None:
-    """The DT2 core of the profile of device ``both``: SHARC_GEN_DIR_DT2, else the one registered for the DT2 ready DSP image,
-    None when there is none."""
-    environ = os.environ if environ is None else environ
-    value = environ.get("SHARC_GEN_DIR_DT2")
-    if value:
-        return pathlib.Path(value)
-    return digi_env.gen_for_image(
-        digi_env.ready_inputs(environ, device="dt2")["DSP image"]
-    )
+    (`wb pgo cores`, tools/devtools/pgo/generated-cores.mjs, is the one owner). both: its DN2 core. Raises SystemExit
+    with the fix when no core is known."""
+    return wb_pgo.cores(device, environ)[0]
 
 
 def both_generated(
     environ: dict[str, str] | os._Environ[str] | None = None,
 ) -> tuple[pathlib.Path, pathlib.Path]:
-    """The cores of the profile of device ``both``: (DN2 core, DT2 core).
-
-    SHARC_GEN_DIR_DN2 (else SHARC_GEN_DIR) and SHARC_GEN_DIR_DT2 name them; without them the
-    core registered for each device's ready DSP image is used (DN2: the default
-    core), as the launcher finds them (native_emu.other_core).
-    """
-    environ = os.environ if environ is None else environ
-    dn2 = digi_env.gen_for_image(
-        digi_env.ready_inputs(environ, device="dn2")["DSP image"]
-    )
-    gen1 = (
-        pathlib.Path(environ["SHARC_GEN_DIR_DN2"])
-        if environ.get("SHARC_GEN_DIR_DN2")
-        else pathlib.Path(environ["SHARC_GEN_DIR"])
-        if environ.get("SHARC_GEN_DIR")
-        else (dn2 or DEFAULT_GENERATED)
-    )
-    gen2 = second_generated(environ)
-    if gen2 is None:
-        raise SystemExit(
-            "no generated DT2 core registered for the DT2 DSP image "
-            "(mise run perf:aot -- dt2 --card-image IMG, or set SHARC_GEN_DIR_DT2)"
-        )
-    for name, gen in (("DN2", gen1), ("DT2", gen2)):
-        if not gen.is_dir():
-            raise SystemExit(f"generated {name} core not found: {gen}")
-    return gen1, gen2
+    """The cores of the profile of device ``both``: (DN2 core, DT2 core). Raises SystemExit when one is missing."""
+    gen, gen2 = wb_pgo.cores(BOTH, environ)
+    assert gen2 is not None
+    return gen, gen2
 
 
 def rustc_version() -> str:
@@ -333,218 +286,6 @@ def tree_files(top: pathlib.Path) -> list[pathlib.Path]:
     return found
 
 
-DIGEST_ATTEMPTS = 3
-
-
-def tree_digest(
-    hasher: FileHasher, top: pathlib.Path, base: pathlib.Path, skip_top: set[str]
-) -> tuple[str, int]:
-    """Digest of (relative path, sha256) over a tree; skip_top names top-level dirs to leave out.
-
-    Another lane may rewrite a shared tree (the generator empties and refills the gen dir in place), so
-    a listed file can vanish before it is hashed. The whole tree is then listed and hashed again; a tree
-    that still changes after DIGEST_ATTEMPTS passes is an error, never a partial digest.
-    """
-    for _ in range(DIGEST_ATTEMPTS):
-        try:
-            return _tree_digest_once(hasher, top, base, skip_top)
-        except FileNotFoundError as err:
-            gone = err.filename
-    raise RuntimeError(
-        f"tree changing under a concurrent writer: {top} (missing {gone}) "
-        f"after {DIGEST_ATTEMPTS} attempts; wait for the other writer and rerun"
-    )
-
-
-def _tree_digest_once(
-    hasher: FileHasher, top: pathlib.Path, base: pathlib.Path, skip_top: set[str]
-) -> tuple[str, int]:
-    outer = hashlib.sha256()
-    count = 0
-    for path in tree_files(top):
-        rel = path.relative_to(top)
-        if rel.parts[0] in skip_top and len(rel.parts) > 1:
-            continue
-        outer.update(f"{path.relative_to(base)}\0{hasher.digest(path)}\n".encode())
-        count += 1
-    return outer.hexdigest(), count
-
-
-DESKTOP_DIR = str(pathlib.PurePosixPath(MANIFEST_PATH).parent)
-
-
-# Crates of the core libraries (not in the host's build graph): sharc-rt is, the generated core and the library crate are not.
-LIBRARY_CRATES = ("packages/emulator/sharc-gen", "packages/emulator/sharc-core-lib")
-
-COUPLED_MANIFEST = "packages/emulator/coupled/Cargo.toml"
-# The binary a device's profile is trained on and used by: manifest and features (the run-time ColdFire profile compiled in, switched
-# off). dn2 trains on the desktop app; dt2 and both on coupled-run (``both`` is also used by the desktop app, whose crate hashes
-# match because coupled/Cargo.toml carries the features Tauri adds). Any other device has no profile.
-PGO_BINARIES = {
-    "dn2": (MANIFEST_PATH, FEATURES),
-    "dt2": (COUPLED_MANIFEST, "sharc,play,cf-profile"),
-    BOTH: (COUPLED_MANIFEST, "sharc,play,cf-profile"),
-}
-
-
-def has_pgo(device: str) -> bool:
-    """True for the devices with a trained profile (dn2, dt2, both); a target without one (Syntakt) builds plain by design."""
-    return device in PGO_BINARIES
-
-
-def is_emulation_package(rel: str) -> bool:
-    """True for a crate that shapes hot code; the UI shell under apps/ does not.
-
-    The profile is keyed by the emulation code only. LLVM ignores profile data for functions whose CFG hash changed, so a
-    desktop-crate edit costs nothing.
-    """
-    return pathlib.PurePosixPath(rel).parts[:1] != ("apps",)
-
-
-@dataclasses.dataclass(frozen=True)
-class Graph:
-    """What a profile key takes from the build graph of one binary: its local emulation crates (repo-relative
-    directories) and ``locked``, the digest of every crate of the graph as resolved (name, version, source, features)."""
-
-    packages: list[str]
-    locked: str
-
-
-def locked_failure(manifest: str, stderr: str) -> str:
-    """The one error for a `cargo metadata --locked` that failed: the same cause `cargo build --locked` stops on."""
-    detail = (stderr.strip().splitlines() or ["cargo metadata failed"])[-1]
-    return (
-        f"native PGO: Cargo.lock is out of date for {manifest} ({detail}). Update it with `cargo update -w` "
-        "or a build that updates the lock, then retry"
-    )
-
-
-def binary_graph(device: str) -> Graph:
-    """The one owner of "the crates of the binary DEVICE's profile is trained on and used by" (see PGO_BINARIES): the
-    resolved graph of its manifest and features for TRIPLE, without dev dependencies. A crate or lock entry outside it
-    cannot change the binary, so it does not move the key."""
-    manifest, features = PGO_BINARIES[device]
-    done = subprocess.run(
-        [
-            "rustup",
-            "run",
-            TOOLCHAIN,
-            "cargo",
-            "metadata",
-            "--format-version",
-            "1",
-            "--locked",
-            "--manifest-path",
-            manifest,
-            "--features",
-            features,
-            "--filter-platform",
-            TRIPLE,
-        ],  # fmt: skip
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        raise SystemExit(locked_failure(manifest, done.stderr))
-    doc = json.loads(done.stdout)
-    info = {package["id"]: package for package in doc["packages"]}
-    nodes = {node["id"]: node for node in doc["resolve"]["nodes"]}
-    seen: set[str] = set()
-    todo = [doc["resolve"]["root"]]
-    while todo:
-        current = todo.pop()
-        if current in seen:
-            continue
-        seen.add(current)
-        todo.extend(
-            dep["pkg"]
-            for dep in nodes[current]["deps"]
-            if any(kind["kind"] != "dev" for kind in dep["dep_kinds"])
-        )
-    dirs = {
-        str(pathlib.Path(info[pkg]["manifest_path"]).parent.relative_to(ROOT))
-        for pkg in seen
-        if info[pkg]["source"] is None
-    }
-    # the core libraries are built apart from the host and trained with it: their crates shape the profile too
-    dirs.update(LIBRARY_CRATES)
-    entries = sorted(
-        (
-            info[pkg]["name"],
-            info[pkg]["version"],
-            info[pkg]["source"] or "",
-            ",".join(sorted(nodes[pkg]["features"])),
-        )
-        for pkg in seen
-    )
-    locked = hashlib.sha256(json.dumps(entries).encode()).hexdigest()
-    return Graph(sorted(d for d in dirs if is_emulation_package(d)), locked)
-
-
-def _graph_key(device: str) -> str:
-    """Cache key of `tree_graph`: Cargo.lock, every Cargo.toml of the tree (a feature edit changes the graph without a lock
-    edit), the binary and this file's source."""
-    digest = hashlib.sha256()
-    digest.update((ROOT / "Cargo.lock").read_bytes() + b"\0")
-    listed = subprocess.run(
-        [
-            "git",
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "--",
-            "*Cargo.toml",
-        ],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    for name in sorted(filter(None, listed.split("\0"))):
-        with contextlib.suppress(OSError):
-            digest.update(name.encode() + b"\0" + (ROOT / name).read_bytes() + b"\0")
-    digest.update("\0".join(PGO_BINARIES[device]).encode() + b"\0")
-    digest.update(pathlib.Path(__file__).read_bytes())
-    return digest.hexdigest()
-
-
-_GRAPH_MEMO: dict[str, Graph] = {}
-
-
-def tree_graph(device: str) -> Graph:
-    """`binary_graph(device)` of this tree, without a `cargo metadata` call when nothing changed: kept once per process and in
-    `dist/pgo-graph-<device>.json` under `_graph_key` (the file is per worktree: `dist/` is ignored)."""
-    key = _graph_key(device)
-    memo = f"{device}:{key}"
-    if memo in _GRAPH_MEMO:
-        return _GRAPH_MEMO[memo]
-    cache = ROOT / "dist" / f"pgo-graph-{device}.json"
-    try:
-        saved = json.loads(cache.read_text())
-        if saved.get("key") == key:
-            _GRAPH_MEMO[memo] = Graph(list(saved["packages"]), str(saved["locked"]))
-            return _GRAPH_MEMO[memo]
-    except (OSError, ValueError, KeyError, AttributeError):
-        pass
-    graph = binary_graph(device)
-    _GRAPH_MEMO[memo] = graph
-    partial = cache.with_suffix(f".{os.getpid()}.part")
-    try:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        partial.write_text(
-            json.dumps({"key": key, "packages": graph.packages, "locked": graph.locked})
-        )
-        os.replace(partial, cache)
-    except OSError:
-        with contextlib.suppress(OSError):
-            partial.unlink()
-    return graph
-
-
 def _pgo_tiers(environ: dict[str, str] | os._Environ[str] | None):
     environ = os.environ if environ is None else environ
     return digi_env.resolve_tiers("pgo", digi_env.firmware(environ), "", environ)
@@ -567,55 +308,6 @@ def fallback_regions(environ: dict[str, str] | os._Environ[str] | None = None) -
 def blocktrans_roots(environ: dict[str, str] | os._Environ[str] | None = None) -> str:
     """The SHARC_BLOCKTRANS cluster roots a coupled run uses ("" when none)."""
     return _pgo_tiers(environ).effective("SHARC_BLOCKTRANS")
-
-
-def compute_components(
-    graph: Graph,
-    gen: pathlib.Path,
-    hasher: FileHasher,
-    fast: str = "",
-    blocktrans: str = "",
-    gen2: pathlib.Path | None = None,
-) -> tuple[dict[str, str], int]:
-    """The profile key components.
-
-    ``fast`` and ``blocktrans`` are kept for signature compatibility only: the
-    fast-region lists are read at run time and do not change the binary, so
-    they no longer enter the key. ``gen2`` is the DT2 core of device ``both``:
-    its digest and the workload name of that device enter the key, and so does the device order.
-    """
-    outer = hashlib.sha256()
-    files = 0
-    for rel in graph.packages:
-        digest, count = tree_digest(hasher, ROOT / rel, ROOT, {"gen"})
-        outer.update(f"{rel}\0{digest}\n".encode())
-        files += count
-    gen_digest, gen_count = (
-        tree_digest(hasher, gen, gen, set()) if gen.is_dir() else ("absent", 0)
-    )
-    components = {
-        "sources": outer.hexdigest(),
-        "locked": graph.locked,
-        "generated": gen_digest,
-        "rustc": hashlib.sha256(rustc_version().encode()).hexdigest(),
-        "triple": TRIPLE,
-        "features": FEATURES,
-        "workload": WORKLOAD,
-        "flags_template": FLAGS_TEMPLATE,
-    }
-    if gen2 is not None:
-        gen2_digest, gen2_count = (
-            tree_digest(hasher, gen2, gen2, set()) if gen2.is_dir() else ("absent", 0)
-        )
-        components["generated2"] = gen2_digest
-        components["workload"] = BOTH_WORKLOAD_NAME
-        components["devices"] = "generated=dn2,generated2=dt2"
-        gen_count += gen2_count
-    return components, files + gen_count
-
-
-def key_of(components: dict[str, str]) -> str:
-    return hashlib.sha256(json.dumps(components, sort_keys=True).encode()).hexdigest()
 
 
 PROFILE_STORE_NAME = "pgo-profiles"
@@ -661,7 +353,7 @@ def evict_store(device: str, keep_key: str, now: float | None = None) -> list[st
         except OSError:
             continue
     records.sort(key=lambda item: (item[0], item[1].name), reverse=True)
-    manifest = read_manifest(device) or {}
+    manifest = wb_pgo.record(device)["record"] or {}
     pinned = {keep_key, str(manifest.get("key"))}
     removed, kept_profiles = [], set()
     for rank, (used, entry) in enumerate(records):
@@ -689,54 +381,8 @@ def evict_store(device: str, keep_key: str, now: float | None = None) -> list[st
     return removed
 
 
-def trained_at(record: dict[str, object]) -> float:
-    """When a record was trained (``trained_at``, written by :func:`save_manifest`); 0 for a record from before it."""
-    value = record.get("trained_at")
-    return float(value) if isinstance(value, (int, float)) else 0.0
-
-
-def read_manifest(device: str = "dn2") -> dict[str, object] | None:
-    """The newest stored profile record of a device: the by-key record with the latest recorded training time, or the
-    shared ``manifest.json`` (the last main-tree trainer) when no by-key record is newer. Records from before the time
-    was recorded count as oldest, so they resolve through the manifest, else by file time. None only when the device
-    has no profile at all."""
-    manifest = None
-    manifest_time = 0.0
-    with contextlib.suppress(OSError, ValueError):
-        manifest_file = store_dir(device) / "manifest.json"
-        manifest = json.loads(manifest_file.read_text())
-        # A manifest from before the time was recorded counts as written when its file was.
-        manifest_time = trained_at(manifest) or manifest_file.stat().st_mtime
-    newest: tuple[float, float, dict[str, object]] | None = None
-    for entry in _entries(store_dir(device) / "by-key"):
-        if entry.suffix != ".json" or not entry.is_file():
-            continue
-        try:
-            record = json.loads(entry.read_text())
-            if not profdata_path(record, device).is_file():
-                continue
-            rank = (trained_at(record), entry.stat().st_mtime)
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        if newest is None or rank > newest[:2]:
-            newest = (*rank, record)
-    if manifest is None:
-        return newest[2] if newest else None
-    if newest is not None and newest[0] > manifest_time:
-        return newest[2]
-    return manifest
-
-
 def by_key_dir(device: str = "dn2") -> pathlib.Path:
     return store_dir(device) / "by-key"
-
-
-def read_by_key(device: str, key: str) -> dict[str, object] | None:
-    """The manifest of the profile trained for exactly KEY, or None."""
-    try:
-        return json.loads((by_key_dir(device) / f"{key}.json").read_text())
-    except (OSError, ValueError):
-        return None
 
 
 def write_json_atomic(path: pathlib.Path, data: dict[str, object]) -> None:
@@ -786,6 +432,20 @@ def git_rev(ref: str) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def trained_origin() -> dict[str, object]:
+    """``trained_commit`` (HEAD) and ``on_main`` (HEAD is an ancestor of origin/main) of a
+    training, written into its record: the stale-key fallback takes records from main only."""
+    head = git_rev("HEAD")
+    if head is None:
+        return {}
+    done = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", head, "origin/main"],
+        cwd=ROOT,
+        capture_output=True,
+    )
+    return {"trained_commit": head, "on_main": done.returncode == 0}
+
+
 def save_manifest(
     device: str, manifest: dict[str, object], set_current: bool = False
 ) -> None:
@@ -798,7 +458,7 @@ def save_manifest(
     """
     state = store_dir(device)
     key = str(manifest["key"])
-    manifest = {"trained_at": time.time(), **manifest}
+    manifest = {"trained_at": time.time(), **trained_origin(), **manifest}
     write_json_atomic(by_key_dir(device) / f"{key}.json", manifest)
     if set_current or not in_linked_worktree():
         write_json_atomic(state / "manifest.json", manifest)
@@ -815,177 +475,6 @@ def save_manifest(
     link_current(device)
 
 
-def profdata_path(manifest: dict[str, object], device: str = "dn2") -> pathlib.Path:
-    """The manifest's profile file: the same name in the store when it is there (a record may name a path of an
-    older location), else the recorded path."""
-    path = pathlib.Path(str(manifest["profdata"]["path"]))  # type: ignore[index]
-    local = store_dir(device) / "profiles" / path.name
-    return local if local.is_file() else path
-
-
-def current_profile(
-    device: str = "dn2",
-    gen: pathlib.Path | None = None,
-    gen2: pathlib.Path | None = None,
-) -> str | None:
-    """The profile file for this tree (exact by-key match, else the shared manifest's, even
-    when stale), or None."""
-    manifest = resolve(device, gen, gen2).manifest
-    if not manifest:
-        return None
-    path = profdata_path(manifest, device)
-    return str(path) if path.is_file() else None
-
-
-# Top-level entries of the desktop crate that do not change its compiled Rust code: `gen/` is rewritten by every tauri
-# build (schemas, gitignored), `icons/` and `project.json` (Nx) are no code. The UI build output (`apps/desktop/ui/dist`)
-# lies outside the crate and is never hashed.
-DESKTOP_NON_CODE = {"gen", "icons", "project.json"}
-
-
-def desktop_digest(hasher: FileHasher) -> str:
-    """Digest of the desktop crate's code inputs (see DESKTOP_NON_CODE). It decides whether a dn2 training is current
-    (`current_training`), because the dn2 training builds this crate; it is not part of the profile key."""
-    top = ROOT / DESKTOP_DIR
-    outer = hashlib.sha256()
-    for path in tree_files(top):
-        rel = path.relative_to(top)
-        if rel.parts[0] in DESKTOP_NON_CODE:
-            continue
-        outer.update(f"{path.relative_to(ROOT)}\0{hasher.digest(path)}\n".encode())
-    return outer.hexdigest()
-
-
-@dataclasses.dataclass
-class Resolved:
-    """The profile chosen for this tree: its manifest (None when missing) and how well it fits."""
-
-    manifest: dict[str, object] | None
-    status: str  # ok, stale or missing
-    detail: str
-    desktop_changed: bool = False
-
-
-def resolve(
-    device: str = "dn2",
-    gen: pathlib.Path | None = None,
-    gen2: pathlib.Path | None = None,
-    fast: str = "",
-    blocktrans: str = "",
-) -> Resolved:
-    """Choose the profile of DEVICE for this tree.
-
-    1. Compute the current key from this tree's :func:`tree_graph`. If ``by-key/<key>.json`` exists and its profile file
-       is there, that is an exact match: ``ok``. A key covers every input listed in compute_components. It does not cover
-       the fixtures' content (only the workload name), the fast-region lists or the apps/ crates; a profile trained on
-       other fixtures or lists is at worst slightly less tuned, never wrong (LLVM drops counters of changed functions).
-    2. No exact match: the newest stored profile of the device (the shared manifest, else the newest by-key record, see
-       :func:`read_manifest`) is ``stale``: still used, the detail names the components that differ.
-    3. No profile at all: ``missing``.
-
-    DEVICE selects the profile (``train --device``); a DT2 profile's key also
-    carries the DT2 workload name. For ``both``, GEN is the DN2 core (slot 1) and
-    GEN2 the DT2 core (slot 2); they default to the registered cores.
-    """
-    manifest = read_manifest(device)
-    if manifest is None:
-        return Resolved(None, "missing", "no manifest")
-    profdata = profdata_path(manifest, device)
-    if not profdata.is_file():
-        return Resolved(None, "missing", f"profile file {profdata} is gone")
-    if not toolchain_dir().is_dir():
-        return Resolved(
-            manifest, "stale", f"rustup toolchain {TOOLCHAIN} is not installed"
-        )
-    hasher = FileHasher(state_dir(device=device) / "hash-cache.json")
-    if device == BOTH:
-        default1, default2 = both_generated()
-        gen, gen2 = gen or default1, gen2 or default2
-    gen = gen or generated_dir()
-    components, _ = key_components(device, gen, hasher, fast, blocktrans, gen2)
-    if device == BOTH:
-        components["workload"] = both_workload_name(reset_fixture_present())
-    desktop = desktop_digest(hasher)
-    hasher.save()
-    exact = read_by_key(device, key_of(components))
-    if exact is not None and profdata_path(exact, device).is_file():
-        return Resolved(
-            exact,
-            "ok",
-            str(profdata_path(exact, device)),
-            exact.get("desktop_sha256") != desktop,
-        )
-    old = manifest["components"]
-    changed = [name for name, value in components.items() if old.get(name) != value]  # type: ignore[attr-defined]
-    if changed:
-        return Resolved(manifest, "stale", "changed: " + ", ".join(changed))
-    return Resolved(
-        manifest, "ok", str(profdata), manifest.get("desktop_sha256") != desktop
-    )
-
-
-def key_components(
-    device: str,
-    gen: pathlib.Path,
-    hasher: FileHasher,
-    fast: str = "",
-    blocktrans: str = "",
-    gen2: pathlib.Path | None = None,
-) -> tuple[dict[str, str], int]:
-    """The key components of ``device`` on this tree: the one owner for training and :func:`resolve`.
-
-    The device picks the package graph, so a profile trained for a device is keyed like its check.
-    Device ``both`` sets its workload name at the caller (it depends on the reset fixture).
-    """
-    components, nfiles = compute_components(
-        tree_graph(device),
-        gen,
-        hasher,
-        fast,
-        blocktrans,
-        gen2 if device == BOTH else None,
-    )
-    if device == "dt2":
-        components["workload"] = DT2_WORKLOAD_NAME
-    return components, nfiles
-
-
-def check_state(
-    gen: pathlib.Path | None = None,
-    fast: str = "",
-    blocktrans: str = "",
-    device: str = "dn2",
-    gen2: pathlib.Path | None = None,
-) -> tuple[str, str, bool]:
-    """Return (status, detail, desktop_changed); status is ok, stale (a component differs: the newest profile is used
-    with a warning) or missing. See :func:`resolve`."""
-    r = resolve(device, gen, gen2, fast, blocktrans)
-    return r.status, r.detail, r.desktop_changed
-
-
-def check(
-    gen: pathlib.Path | None = None,
-    fast: str = "",
-    blocktrans: str = "",
-    device: str = "dn2",
-    gen2: pathlib.Path | None = None,
-) -> tuple[str, str]:
-    """Return (status, detail): status is ok, stale or missing."""
-    status, detail, _ = check_state(gen, fast, blocktrans, device, gen2)
-    return status, detail
-
-
-def profile_use_flags(profdata: str, resolve: bool = True) -> str:
-    # Not part of the profile key: it only silences partial-mismatch warnings.
-    # Resolved so every worktree gives the same flag string for the build cache.
-    # A cache key passes a stand-in for the path (`resolve=False`): resolving it would prefix the worktree's own folder.
-    if resolve:
-        profdata = str(pathlib.Path(profdata).resolve())
-    return (
-        FLAGS_TEMPLATE.format(profdata=profdata) + " -Cllvm-args=-no-pgo-warn-mismatch"
-    )
-
-
 @dataclasses.dataclass
 class LaunchPlan:
     prefix: list[str]
@@ -993,79 +482,6 @@ class LaunchPlan:
     env: dict[str, str]
     profdata: str = ""  # the profile of the plan: the core libraries of its devices are built with it too
     device: str = "dn2"  # the training target of the profile: dn2, dt2 or both
-
-
-def pgo_state(
-    environ: dict[str, str] | os._Environ[str] | None = None,
-    device: str = "dn2",
-) -> tuple[str, str]:
-    """The launcher's view of the profile: (status, detail).
-
-    Status is off (DIGI_EMU_PGO=0, a host without PGO or a target without a profile: stay silent; the detail says
-    which), skipped (RUSTFLAGS is set), or what :func:`check` returns: ok, stale, missing.
-    """
-    environ = os.environ if environ is None else environ
-    if environ.get("DIGI_EMU_PGO") == "0":
-        return "off", "DIGI_EMU_PGO=0"
-    if not supported_host():
-        return "off", "no PGO on this host (macOS arm64 only)"
-    if not has_pgo(device):
-        return "off", f"no PGO for target {device}"
-    if environ.get("RUSTFLAGS") or environ.get("CARGO_ENCODED_RUSTFLAGS"):
-        return "skipped", "RUSTFLAGS is set"
-    try:
-        gen = device_generated(device, environ)
-    except SystemExit as exc:
-        return "no-core", str(exc)
-    return check(
-        gen,
-        environ.get("SHARC_FAST_REGIONS", ""),
-        environ.get("SHARC_BLOCKTRANS", ""),
-        device,
-        second_generated(environ) if device == BOTH else None,
-    )
-
-
-def newest_profile(
-    device: str, environ: dict[str, str] | os._Environ[str] | None = None
-) -> str | None:
-    """The device's newest usable profile file, whatever its status (ok or stale), else None."""
-    environ = os.environ if environ is None else environ
-    status, detail = pgo_state(environ, device)
-    if status == "ok":
-        return detail
-    if status != "stale":
-        return None
-    try:
-        gen = device_generated(device, environ)
-        second = second_generated(environ) if device == BOTH else None
-        return current_profile(device, gen, second)
-    except SystemExit:
-        return None
-
-
-def link_current(
-    device: str, environ: dict[str, str] | os._Environ[str] | None = None
-) -> pathlib.Path | None:
-    """Point `current.profdata` in the device's state directory at its newest profile (the symlink is replaced
-    atomically; relative when the profile is inside the state directory). No profile: remove the link."""
-    state = store_dir(device)
-    link = state / "current.profdata"
-    profile = newest_profile(device, environ)
-    if not profile or not pathlib.Path(profile).exists():
-        link.unlink(missing_ok=True)
-        print(f"native PGO off for {device}: no profile")
-        return None
-    target = pathlib.Path(profile).resolve()
-    with contextlib.suppress(ValueError):
-        target = target.relative_to(state.resolve())
-    state.mkdir(parents=True, exist_ok=True)
-    tmp = state / f"current.profdata.{os.getpid()}.tmp"
-    tmp.unlink(missing_ok=True)
-    tmp.symlink_to(target)
-    tmp.replace(link)
-    print(f"native PGO {device}: {link} -> {target}")
-    return link
 
 
 def pgo_variant(
@@ -1102,6 +518,75 @@ def plan_for(
         profdata=profdata,
         device=device,
     )
+
+
+def pgo_state(
+    environ: dict[str, str] | os._Environ[str] | None = None,
+    device: str = "dn2",
+) -> tuple[str, str]:
+    """The launcher's view of the profile: (state, detail), from `wb pgo resolve` (the policy is tools/devtools/pgo/profile-resolver.mjs).
+
+    State is off (DIGI_EMU_PGO=0, a host without PGO or a target without a profile: stay silent), skipped (RUSTFLAGS is set), no-core,
+    ok, stale or missing."""
+    found = wb_pgo.resolve(device, environ)
+    return found["state"], found["detail"]
+
+
+def current_profile(
+    device: str = "dn2",
+    gen: pathlib.Path | None = None,
+    gen2: pathlib.Path | None = None,
+) -> str | None:
+    """The profile file for this tree (exact by-key match, else the newest stored one, even when stale), or None."""
+    return wb_pgo.check(device, gen, gen2).get("profile")
+
+
+def profile_use_flags(profdata: str, resolve: bool = True) -> str:
+    """The RUSTFLAGS text of a profile-use build; a cache key passes a stand-in for the path (`resolve=False`)."""
+    return wb_pgo.use_flags(profdata, stand_in=not resolve)
+
+
+def link_current(device: str) -> None:
+    wb_pgo.link_current(device)
+
+
+def launch_plan(
+    environ: dict[str, str] | os._Environ[str] | None = None,
+    device: str = "dn2",
+    required: bool = True,
+) -> tuple[LaunchPlan | None, str]:
+    """Decide whether the launcher can use the PGO build; returns (plan, notice) as `wb pgo resolve` decides.
+
+    A stale profile is used with its one warning; a missing profile or core raises SystemExit unless REQUIRED is false, which gives
+    (None, the message). (None, "") means build plain by design. RUSTFLAGS set gives (None, notice)."""
+    found = wb_pgo.resolve(device, environ)
+    if found["state"] == "off":
+        return None, ""
+    if found["error"]:
+        if required:
+            raise SystemExit(found["error"])
+        return None, found["error"]
+    if found["state"] == "skipped":
+        return None, found["warning"]
+    plan = plan_for(found["profile"], environ, device)
+    return plan, found["info"] or found["warning"]
+
+
+def profile_for_tests(
+    device: str,
+    gen: pathlib.Path,
+    environ: dict[str, str] | os._Environ[str] | None = None,
+) -> tuple[str | None, str, str]:
+    """(profile or None, state, message) for a test build of DEVICE's core GEN.
+
+    state is ok, stale (the newest profile is returned, the message is the warning) or off (no profile by design:
+    DIGI_EMU_PGO=0, a host or a target without PGO). A device with PGO and no profile raises SystemExit."""
+    found = wb_pgo.resolve(device, environ, gen=gen)
+    if found["state"] == "off":
+        return None, "off", ""
+    if found["error"]:
+        raise SystemExit(found["error"])
+    return found["profile"], found["state"], found["warning"]
 
 
 def profile_devices(device: str) -> tuple[str, ...]:
@@ -1141,67 +626,6 @@ def fresh_profiles(
     return found
 
 
-RETRAIN = (
-    "`mise run perf:pgo` (dn2, dt2 and both), `mise run perf:pgo:dn2`, `mise run perf:pgo:dt2` or "
-    "`mise run perf:pgo:both` (the two-core desktop build)"
-)
-
-
-def train_hint(device: str = "dn2") -> str:
-    return (
-        f"uv run python -m tools.emulator.native_pgo train --device {device}"
-        if device in ("dt2", BOTH)
-        else "uv run python -m tools.emulator.native_pgo train"
-    )
-
-
-def missing_message(detail: str, device: str = "dn2") -> str:
-    """The error for a device that has PGO but no profile at all: there is no plain fallback unless DIGI_EMU_PGO=0."""
-    return (
-        f"native PGO: no profile for {device} ({detail}). Train one with {RETRAIN}, "
-        "or set DIGI_EMU_PGO=0 to build without PGO"
-    )
-
-
-def stale_notice(detail: str = "", device: str = "dn2") -> str:
-    """The one line printed when a stale profile is used: what changed and how to retrain."""
-    return (
-        f"WARNING: native PGO: the {device} profile is stale ({detail}); using the newest stored profile "
-        f"(slightly less tuned). Retrain with {RETRAIN}"
-    )
-
-
-def profile_for_tests(
-    device: str,
-    gen: pathlib.Path,
-    environ: dict[str, str] | os._Environ[str] | None = None,
-) -> tuple[str | None, str, str]:
-    """(profile or None, state, message) for a test build of DEVICE's core GEN.
-
-    state is ok, stale (the newest profile is returned, the message is the warning) or off (no profile by design:
-    DIGI_EMU_PGO=0, a host or a target without PGO). A device with PGO and no profile raises SystemExit.
-    """
-    environ = os.environ if environ is None else environ
-    status, detail = pgo_state(environ, device)
-    if status == "off":
-        return None, "off", ""
-    r = resolve(
-        device,
-        gen,
-        None,
-        environ.get("SHARC_FAST_REGIONS", ""),
-        environ.get("SHARC_BLOCKTRANS", ""),
-    )
-    if r.status == "missing" or r.manifest is None:
-        raise SystemExit(missing_message(r.detail, device))
-    path = profdata_path(r.manifest, device)
-    return (
-        str(path),
-        r.status,
-        stale_notice(r.detail, device) if r.status == "stale" else "",
-    )
-
-
 _REPORTED: list[str] = []
 
 
@@ -1236,47 +660,6 @@ def training_blocker(
     except SystemExit as exc:
         return str(exc)
     return ""
-
-
-def launch_plan(
-    environ: dict[str, str] | os._Environ[str] | None = None,
-    device: str = "dn2",
-    required: bool = True,
-) -> tuple[LaunchPlan | None, str]:
-    """Decide whether the launcher can use the PGO build; returns (plan, notice).
-
-    A stale profile (any component of the key changed) is used, with the :func:`stale_notice` line: the newest
-    stored profile of the device. No profile at all raises SystemExit (:func:`missing_message`) unless REQUIRED is
-    false, which gives (None, that message). (None, "") means build plain by design: DIGI_EMU_PGO=0, a host or a
-    target without PGO. RUSTFLAGS set gives (None, notice).
-    """
-    environ = os.environ if environ is None else environ
-    status, detail = pgo_state(environ, device)
-    if status == "off":
-        return None, ""
-    if status == "no-core":
-        if required:
-            raise SystemExit(detail)
-        return None, detail
-    if status == "missing":
-        if required:
-            raise SystemExit(missing_message(detail, device))
-        return None, missing_message(detail, device)
-    if status != "ok" and status != "stale":
-        return None, fallback_notice(status, detail)
-    if status == "ok":
-        label = f"{device.upper()} " if device != "dn2" else ""
-        return plan_for(
-            detail, environ, device
-        ), f"native PGO: using {label}profile {pathlib.Path(detail).name}"
-    profile = current_profile(
-        device,
-        device_generated(device, environ),
-        second_generated(environ) if device == BOTH else None,
-    )
-    if profile is None:
-        raise SystemExit(missing_message("profile file is gone", device))
-    return plan_for(profile, environ, device), stale_notice(detail, device)
 
 
 # --- crate-hash guard ------------------------------------------------------------
@@ -1694,8 +1077,9 @@ def current_training(
     that changes in a way none of them sees needs --force. Nothing is written unless SET_CURRENT applies."""
     if force:
         return False
-    manifest = read_by_key(device, key)
-    if manifest is None or not profdata_path(manifest, device).is_file():
+    found = wb_pgo.record(device, key)
+    manifest = found["record"]
+    if manifest is None or not pathlib.Path(found["profile"]).is_file():
         return False
     if manifest.get("inputs") != inputs:
         return False
@@ -1782,16 +1166,16 @@ def cmd_train(args: argparse.Namespace) -> None:
     require_inputs(gen)
     state = state_dir()
     phases = Phases()
-    hasher = FileHasher(state / "hash-cache.json")
+    hasher = FileHasher(state / "hash-cache-train.json")
     fast = fast_regions()
     blocktrans = blocktrans_roots()
-    components, nfiles = key_components("dn2", gen, hasher, fast, blocktrans)
-    desktop = desktop_digest(hasher)
+    info = wb_pgo.key("dn2", gen)
+    components, nfiles, desktop = info["components"], info["files"], info["desktop"]
     inputs = training_inputs(
         "dn2", hasher, [fast, fallback_regions(), blocktrans], args.runs
     )
     hasher.save()
-    key = key_of(components)
+    key = info["key"]
     phases.done("key")
     if current_training(
         "dn2", key, args.force, args.set_current, inputs, desktop=desktop
@@ -1848,7 +1232,7 @@ def cmd_train(args: argparse.Namespace) -> None:
     manifest = {
         "key": key,
         "components": components,
-        "packages": tree_graph("dn2").packages,
+        "packages": info["packages"],
         "desktop_sha256": desktop,
         "inputs": inputs,
         "generated_dir": str(gen),
@@ -1883,29 +1267,6 @@ def cmd_train(args: argparse.Namespace) -> None:
     auto_clean()
 
 
-def cmd_check(_: argparse.Namespace) -> int:
-    began = time.monotonic()
-    r = resolve("dn2", None, None, fast_regions(), blocktrans_roots())
-    status, detail, desktop = r.status, r.detail, r.desktop_changed
-    manifest = r.manifest or {}
-    fast_changed = status == "ok" and (
-        manifest.get("fast_regions", "") != fast_regions()
-        or manifest.get("fallback_regions", "") != fallback_regions()
-        or manifest.get("blocktrans", "") != blocktrans_roots()
-    )
-    if status == "ok" and desktop:
-        print("ok (desktop crate changed; profile reused)")
-    elif fast_changed:
-        print(
-            "ok (fast regions changed since training; the profile still applies, "
-            "retrain at a milestone)"
-        )
-    else:
-        print(f"{status} {detail}" if status != "missing" else f"missing ({detail})")
-    print(f"check took {time.monotonic() - began:.3f} s", file=sys.stderr)
-    return 0 if status == "ok" else 1
-
-
 # `verify` exit code for a crate mismatch; any other non-zero exit (1, SystemExit) is an error, not a mismatch.
 VERIFY_MISMATCH = 3
 
@@ -1936,19 +1297,6 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 # --- DT2: instrumented coupled-run on the one-sample card -----------------------
-
-# (scenario file, scenario names): 3 s trig of the card's sample, then FX.
-DT2_WORKLOAD: list[tuple[str, list[str]]] = [
-    ("tests/scenarios/dt2.json", ["dt2-sample-trig"]),
-    ("tests/regression/scenarios/dt2-trackfx.ts", ["tf-br-127"]),
-    (
-        "tests/regression/scenarios/dt2-sendfx.ts",
-        ["sf-del-ppwidth-u50", "sf-rev-decay-u50", "sf-mst-thr0"],
-    ),
-]
-DT2_WORKLOAD_NAME = "coupled-run-dt2:" + ",".join(
-    f"{f}={'+'.join(n)}" for f, n in DT2_WORKLOAD
-)
 
 
 def coupled_module():
@@ -2116,12 +1464,13 @@ def cmd_train_dt2(args: argparse.Namespace) -> None:
     digi_env.check_generated(gen)
     state = state_dir(device="dt2")
     phases = Phases()
-    hasher = FileHasher(state / "hash-cache.json")
-    components, nfiles = key_components("dt2", gen, hasher)
+    hasher = FileHasher(state / "hash-cache-train.json")
+    info = wb_pgo.key("dt2", gen)
+    components, nfiles = info["components"], info["files"]
     fast_env = dt2_fast_env()
     inputs = training_inputs("dt2", hasher, fast_env, args.runs)
     hasher.save()
-    key = key_of(components)
+    key = info["key"]
     phases.done("key")
     if current_training("dt2", key, args.force, args.set_current, inputs):
         return
@@ -2170,7 +1519,7 @@ def cmd_train_dt2(args: argparse.Namespace) -> None:
     manifest = {
         "key": key,
         "components": components,
-        "packages": tree_graph("dt2").packages,
+        "packages": info["packages"],
         "generated_dir": str(gen),
         "fast_env": fast_env,
         "inputs": inputs,
@@ -2199,31 +1548,8 @@ def cmd_train_dt2(args: argparse.Namespace) -> None:
     auto_clean()
 
 
-def cmd_check_dt2() -> int:
-    r = resolve("dt2", dt2_generated())
-    if r.status == "missing":
-        print(f"missing ({r.detail})")
-        return 1
-    if r.status == "ok":
-        print(f"ok {r.detail}")
-        return 0
-    print(f"{r.status} {r.detail}")
-    return 1
-
-
 # --- both: the two-core build, instrumented coupled-run -------------------------
 
-# The DN2 half of the workload is the `coupled_ready_exactness` workload as a coupled-run
-# scenario (QA prelude, Trig 1 down at +60M instructions, up at +100M, ended at +100M).
-DN2_WORKLOAD: list[tuple[str, list[str]]] = [
-    ("tests/scenarios/dn2.json", ["exactness-100m"]),
-]
-# One runtime replay per device (scenario file, scenario, seconds or None for the scenario's own).
-# Instrumented runs are 2 to 3 times slower than plain ones: keep them short.
-REPLAYS: dict[str, tuple[str, str, float | None]] = {
-    "dn2": ("tests/scenarios/dn2.json", "trig1-hold", 5.0),
-    "dt2": ("tests/scenarios/dt2.json", "dt2-sample-trig", None),
-}
 FIXTURE_ROOT = ROOT / "out" / "fixtures" / "runtime"
 FIXTURE_FILES = ("firmware", "dsp_image", "dsp_state", "cf_snapshot", "card")
 
@@ -2323,11 +1649,6 @@ def load_reset_fixture(directory: pathlib.Path | None = None) -> Fixture | None:
     return load_fixture("dn2", directory)
 
 
-def both_workload_name(with_reset: bool) -> str:
-    """The workload identity of the two-core profile; it names the reset input when that is trained."""
-    return BOTH_WORKLOAD_NAME + ("+dn2-reset" if with_reset else "")
-
-
 def both_items(
     fixtures: dict[str, Fixture], reset: Fixture | None = None
 ) -> list[WorkItem]:
@@ -2413,13 +1734,13 @@ def cmd_train_both(args: argparse.Namespace) -> None:
     items = both_items(fixtures, reset)
     state = state_dir(device=BOTH)
     phases = Phases()
-    hasher = FileHasher(state / "hash-cache.json")
-    components, nfiles = key_components(BOTH, gen, hasher, gen2=gen2)
-    components["workload"] = both_workload_name(reset is not None)
+    hasher = FileHasher(state / "hash-cache-train.json")
+    info = wb_pgo.key(BOTH, gen, gen2)
+    components, nfiles = info["components"], info["files"]
     fast_env = both_fast_env(items)
     inputs = training_inputs(BOTH, hasher, fast_env, args.runs)
     hasher.save()
-    key = key_of(components)
+    key = info["key"]
     phases.done("key")
     records = {
         **{device: fx.record() for device, fx in fixtures.items()},
@@ -2485,7 +1806,7 @@ def cmd_train_both(args: argparse.Namespace) -> None:
     manifest = {
         "key": key,
         "components": components,
-        "packages": tree_graph(BOTH).packages,
+        "packages": info["packages"],
         # Device order: generated_dir is the DN2 core, generated_dir_2 the DT2 core.
         "generated_dir": str(gen),
         "generated_dir_2": str(gen2),
@@ -2516,13 +1837,6 @@ def cmd_train_both(args: argparse.Namespace) -> None:
         f"in {phases.total()} s"
     )
     auto_clean()
-
-
-def cmd_check_both() -> int:
-    gen, gen2 = both_generated()
-    status, detail, _ = check_state(gen, "", "", BOTH, gen2)
-    print(f"{status} {detail}")
-    return 0 if status == "ok" else 1
 
 
 def cmd_coupled_build(args: argparse.Namespace) -> None:
@@ -2939,10 +2253,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     clean.add_argument("--days", type=float, default=CLEAN_DAYS)
     clean.add_argument("--dry-run", action="store_true")
-    check = sub.add_parser(
-        "check", help="print ok/stale/missing for the current profile"
-    )
-    check.add_argument("--device", choices=["dn2", "dt2", BOTH], default="dn2")
     cb = sub.add_parser(
         "coupled-build", help="build coupled-run (plain, or with --profile)"
     )
@@ -2954,11 +2264,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     verify.add_argument("--binary", help="default: the launcher's pgo-use app binary")
     verify.add_argument("--device", choices=["dn2", "dt2", BOTH], default="dn2")
-    link = sub.add_parser(
-        "link-current",
-        help="point current.profdata in the state dir at the newest profile (none: remove it)",
-    )
-    link.add_argument("--device", choices=["dn2", "dt2", BOTH], default=BOTH)
     build = sub.add_parser(
         "build", help="plain release workload test binary for a generated core"
     )
@@ -2994,14 +2299,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_coupled_build(args)
     elif args.command == "build":
         cmd_build(args)
-    elif args.command == "check":
-        if args.device == BOTH:
-            return cmd_check_both()
-        return cmd_check_dt2() if args.device == "dt2" else cmd_check(args)
     elif args.command == "verify":
         return cmd_verify(args)
-    elif args.command == "link-current":
-        link_current(args.device)
     return 0
 
 

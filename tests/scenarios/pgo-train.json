@@ -1,0 +1,15 @@
+{
+  "dn2": [["tests/scenarios/dn2.json", ["exactness-100m"]]],
+  "dt2": [
+    ["tests/scenarios/dt2.json", ["dt2-sample-trig"]],
+    ["tests/regression/scenarios/dt2-trackfx.ts", ["tf-br-127"]],
+    [
+      "tests/regression/scenarios/dt2-sendfx.ts",
+      ["sf-del-ppwidth-u50", "sf-rev-decay-u50", "sf-mst-thr0"]
+    ]
+  ],
+  "replays": {
+    "dn2": ["tests/scenarios/dn2.json", "trig1-hold", 5.0],
+    "dt2": ["tests/scenarios/dt2.json", "dt2-sample-trig", null]
+  }
+}

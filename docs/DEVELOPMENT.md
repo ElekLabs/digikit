@@ -110,8 +110,9 @@ The brand SVG lives in `packages/workbench-core/ui/brand`: `digikit.svg` in fixe
 `out/native/run/cores.json`) and then `tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features`
 directly (without the default `custom-protocol` feature, so the window loads the Vite server instead of a UI built into the
 binary). The app sets its own emulator environment (core libraries from `cores.json`, fast tiers from
-`config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is used when
-`<git common dir>/pgo-profiles/both/<triple>/current.profdata` exists (the shared store of every worktree) (training points it; a stale profile is still used, with a warning). Plain
+`config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is on for
+macOS arm64: `mise run wb` takes the `both` profile from `wb pgo resolve --device both --launch` (the shared store of every worktree; a stale profile is used with
+a warning; no profile, no DT2 core or a key that cannot be computed print one warning naming the fix and build plain; `DIGI_EMU_PGO=0` builds plain; [packages/emulator/README.md](../packages/emulator/README.md#profile-key-store-and-resolution-wb-pgo)). Plain
 `pnpm --filter @digi/desktop dev` works the same once `cores.json` exists. Vite serves the UI with hot reload, including the
 workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
 
