@@ -58,7 +58,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   pack-all --device SHORT --out DIR ID...  pack many modules for a device in one process into DIR/<last part of id>.dkm (.dks for a service), one JSON line each:
                                          {id, file, bytes, sha256}, {id, error} or {id, skipped: \"patch-only\"}; exit 1 when a module failed
   synth-dkm SPEC.toml --device SHORT -o OUT.dkm [--size]   a synthetic .dkm of a chosen size, machines, parameters and DSP voices (capacity tests;
-                                         the spec keys are in packages/patchkit/src/dkmsynth.rs)
+                                         the spec keys are in packages/patchkit-module/src/dkmsynth.rs)
   dkm-info FILE.dkm                      check a .dkm and list what it holds
   port    facts --firmware FW.syx [--port DIR|FILE|-]   the site facts (len, kind, check) of the hooks that services use, as JSON; the port TOML on stdin, in FILE or the port folder DIR
                                          (`tools/patchkit/port_resolve.py` calls it and writes them into the port folders ports/<device>-<version>/)
@@ -80,7 +80,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...   the [[import]] entries of sdk/decl that the files link, by service;
                                          exit 1 when one is neither linked nor in the allow-list (docs/TESTING.md, SDK-surface coverage)
   sdk-split [--from FILE] [--to DIR]     convert an sdk/sdk.toml into the folder sdk/decl/ (default: in place; nothing to do on a split tree);
-                                         for open branches, until 2026-12-24 (packages/patchkit/src/sdkgen/split.rs)
+                                         for open branches, until 2026-12-24 (packages/patchkit-contract/src/sdkgen/split.rs)
   dkm-dsp-image FILE BASE [NAME=VALUE..]  the relocated DSP image of a .dkm at the L2 byte address BASE (hex)
   pack-section IN OUT                    aPLib-pack a raw file as a section stream (for tests)
   store dump IMAGE [--device dt2|dn2] [--overlay FILE] [--base-sector N] [--json]   digikit's own data on a card image or a raw sector dump:
@@ -304,7 +304,6 @@ fn run(a: Args) -> Result<()> {
             let count = Library::catalog_check(&a.root)?;
             let generated = patchkit::catalog_check::core_generation(&a.root)?;
             patchkit::catalog_check::abi_boundaries(&a.root)?;
-            #[cfg(feature = "record-rules")]
             patchkit::catalog_check::record_owners()?;
             println!(
                 "catalog ok: {count} module manifests, {generated} generated files of the core modules, abi boundary files, record owners"
@@ -507,7 +506,7 @@ fn run(a: Args) -> Result<()> {
                 if let Some(p) = addrmap {
                     write(
                         &p,
-                        patchkit::addrmap::ship_map(&out.plan).to_json().as_bytes(),
+                        patchkit::ship_map::ship_map(&out.plan).to_json().as_bytes(),
                     )?;
                 }
                 let o = out.plan.output.as_ref().unwrap();
@@ -602,7 +601,7 @@ fn run(a: Args) -> Result<()> {
                 }
             }
             if scope.as_deref() != Some("modules") {
-                let mut files = patchkit::sdkgen::generate(&a.root)?;
+                let mut files = patchkit::devgen::sdk_files(&a.root)?;
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
                 files.extend(patchkit::chaingen::generate(&a.root)?);
                 let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();

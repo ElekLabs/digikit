@@ -4,7 +4,7 @@
 use super::*;
 
 /// The callback type `page_draw_fn` of `[handle.callbacks]`.
-pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, frame: *const u8);
+pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, canvas: *const u8, state: *const u8);
 
 /// The callback type `page_event_fn` of `[handle.callbacks]`.
 pub type PageEventFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8);

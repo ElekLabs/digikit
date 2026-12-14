@@ -24,18 +24,17 @@ static int text_width(const char *s)
 }
 
 /* Draws s centred on centre2 / 2 (doubled coordinate, so half pixels work), rounding down. */
-static void text_centered(const dk_page_canvas_v1 *canvas, int centre2, int y, const char *s)
+static void text_centered(const dk_canvas *canvas, int centre2, int y, const char *s)
 {
     int w = text_width(s);
     int left = (centre2 - (w ? w - 1 : 0)) / 2;
     canvas->text(left, y, s);
 }
 
-/* Canvas row between the value row (text y 46 covers rows 42..46) and the label row (y 52 covers rows 48..52). */
+/* Canvas row between the value row (the 6-row text box at y 41 covers rows 41..46) and the label row (y 47 covers rows 47..52). */
 #define MARK_ROW 47
 
-static void page_number(const dk_page_canvas_v1 *canvas, int centre2, int y, unsigned value,
-                        int underline)
+static void page_number(const dk_canvas *canvas, int centre2, int y, unsigned value, int underline)
 {
     char text[12];
     char *at = text + sizeof(text) - 1;
@@ -65,15 +64,14 @@ static unsigned smp_slot(int32_t raw)
     return value > 15 ? 15 : value;
 }
 
-static void region_values(const dk_page_frame *f, int end_active)
+static void region_values(const dk_canvas *c, const dk_page_state *f, int end_active)
 {
-    const dk_page_canvas_v1 *c = &f->canvas;
     /* Names sit on page 1's label row; values one row above, centred on the names.
        The active marker's value is underlined. */
-    c->text(5, 52, "START");
-    c->text(87, 52, "END");
-    page_number(c, 31, 46, unit(f->word_values[SHOT_P_START]), !end_active);
-    page_number(c, 187, 46, unit(f->word_values[SHOT_P_END]), end_active);
+    c->text(5, 47, "START");
+    c->text(87, 47, "END");
+    page_number(c, 31, 41, unit(f->word_values[SHOT_P_START]), !end_active);
+    page_number(c, 187, 41, unit(f->word_values[SHOT_P_END]), end_active);
 }
 
 static unsigned sample_visual(int ready, int status)
@@ -84,11 +82,10 @@ static unsigned sample_visual(int ready, int status)
                                         : DK_WIDGET_SAMPLE_LOADING;
 }
 
-void shot_controls_draw(const dk_page_frame *f)
+void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
 {
     if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < SHOT_P_COUNT)
         return;
-    const dk_page_canvas_v1 *c = &f->canvas;
     left_range[f->track] = 1;
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
@@ -107,7 +104,7 @@ void shot_controls_draw(const dk_page_frame *f)
 }
 
 /* "x" + ratio: one decimal below 10 (x1.4), none from 10 (x512), xMAX above 9999. 5 characters at most. */
-static void zoom_number(const dk_page_canvas_v1 *c, int centre2, int y, unsigned ratio)
+static void zoom_number(const dk_canvas *c, int centre2, int y, unsigned ratio)
 {
     char text[6];
     unsigned tenths = (ratio * 10u + 128u) / 256u;
@@ -154,7 +151,7 @@ static uint32_t word_frame(uint32_t frames, unsigned unit_value)
     return frame > frames ? frames : frame;
 }
 
-void shot_range_draw(const dk_page_frame *f)
+void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
 {
     if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < SHOT_P_COUNT)
         return;
@@ -230,11 +227,11 @@ void shot_range_draw(const dk_page_frame *f)
     /* Exact window not ready: keep drawing the last ready one (rescaled) where it covers the viewport. */
     if (real && !window)
         prev = sample_view_last_window(&shot_samples, slot, info.token, &pfirst, &pspan, &pcols);
-    dk_sample_view_draw_detail(&f->canvas, plot, frames, first, span, peaks, bins, window, count,
-                               prev, pfirst, pspan, pcols, start_frame, end_frame, 2048);
-    region_values(f, focus_end[f->track]);
-    f->canvas.text(58, 52, "ZOOM");
-    zoom_number(&f->canvas, 135, 46, ratio);
+    dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
+                               pfirst, pspan, pcols, start_frame, end_frame, 2048);
+    region_values(c, f, focus_end[f->track]);
+    c->text(58, 47, "ZOOM");
+    zoom_number(c, 135, 41, ratio);
 }
 
 void shot_range_event(const dk_page_event *event)

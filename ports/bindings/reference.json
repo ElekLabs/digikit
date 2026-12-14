@@ -243,7 +243,8 @@
       "sig": "void (u8 *bitmap, i32 x0, i32 y0, i32 x1, i32 y1, i32 color)",
       "subsystem": "draw",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/services/machines"
       ],
       "was": []
     },
@@ -21406,7 +21407,8 @@
       "sig": "void (u32 *s, const char *cstr, const u8 *alloc)",
       "subsystem": "string",
       "users": [
-        "core/digikit-menu"
+        "core/digikit-menu",
+        "core/services/machines"
       ],
       "was": [
         "cf.menu.fn.str_ctor",
@@ -21470,7 +21472,8 @@
       "sig": "void (u32 *s)",
       "subsystem": "string",
       "users": [
-        "core/digikit-menu"
+        "core/digikit-menu",
+        "core/services/machines"
       ],
       "was": [
         "cf.menu.fn.str_dtor",
@@ -21659,7 +21662,8 @@
       },
       "subsystem": "text",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/services/machines"
       ],
       "was": []
     },
@@ -21720,7 +21724,8 @@
       "sig": "i32 (u8 *bitmap, u8 *font, i32 x, i32 y, i32 maxw, const char *s)",
       "subsystem": "text",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/services/machines"
       ],
       "was": []
     },
@@ -21905,7 +21910,8 @@
       "sig": "i32 (u8 *fontdata, i32 maxlen, const u32 *str)",
       "subsystem": "text",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/services/machines"
       ],
       "was": []
     },

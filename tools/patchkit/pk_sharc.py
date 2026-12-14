@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SHARC+ test support: the Rust build (packages/patchkit/src/build/sharc_obj.rs) for rigs that place an object themselves, and the
+"""SHARC+ test support: the Rust build (packages/patchkit-build/src/build/sharc_obj.rs) for rigs that place an object themselves, and the
 runner of the concrete SHARC+ core.
 
 `patchkit build` makes the SHARC+ objects of the modules: Selache as a library assembles, the encoding-bug guards and fix-ups apply, and

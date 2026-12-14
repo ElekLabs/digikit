@@ -2,12 +2,12 @@
 //
 //   node tools/nx/emud-key.mjs key (--device DEV | < SPEC)
 //   node tools/nx/emud-key.mjs spec --device DEV                    prints the SPEC of the daemon build of DEV
-//   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT   < SPEC
+//   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT [--core-key KEY]   < SPEC
 //   node tools/nx/emud-key.mjs audit --depfile FILE --target-dir DIR [--daemon] < SPEC
 //   node tools/nx/emud-key.mjs nodsp-key --depfile FILE --target-dir DIR --out FILE
 //
 // SPEC is `{ root?, globs?, drop?, files?, gen?, profdata?, rustc, flags }`. `--device DEV` builds the spec of the daemon of DEV here (`daemonSpec`: the PGO
-// profile through tools/devtools/pgo, `rustc -vV`, the build flags); the core library keys (tools/devtools/core_store.py) pass their own spec on stdin.
+// profile through tools/devtools/pgo, `rustc -vV`, the build flags); the core library keys are tools/nx/core-key.mjs (it reuses this file's hashing).
 // `key` is a sha256 over the source files (SOURCE_GLOBS, content), the recipe scripts (RECIPE_FILES), the PGO profile (content), `rustc -vV` and the flags
 // (including the toolchain pin). The daemon holds no generated core (it loads the core library of each device, whose key is in the test key).
 // `guest-key` is the key of a device test that does not run patchkit: the files of digi-engine only, without the files of the other devices, plus the RPC
@@ -32,6 +32,19 @@ import { useFlags } from '../devtools/pgo/profile-flags.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+// The concept crates of packages/patchkit that the daemon links (through digi-engine). The generator, wasm and CLI crates are not in the list:
+// an edit of them selects no device test and moves no daemon key.
+const PATCHKIT_DAEMON_CRATES = [
+  'patchkit-firmware',
+  'patchkit-object',
+  'patchkit-contract',
+  'patchkit-build',
+  'patchkit-module',
+  'patchkit-apply',
+];
+// Every crate of the patchkit split (the daemon links six of them): the test key leaves their sources out.
+const PATCHKIT_CRATES = [...PATCHKIT_DAEMON_CRATES, 'patchkit-gen', 'patchkit-wasm', 'patchkit'];
+
 // git pathspecs (glob magic) of the repository files cargo reads for digi-emud with sharc,play.
 export const SOURCE_GLOBS = [
   'Cargo.toml',
@@ -46,10 +59,9 @@ export const SOURCE_GLOBS = [
   'packages/dkheader/**',
   'packages/chain/**',
   'packages/dkdecl/**',
-  'packages/dkprof/**',
   'packages/dksample/**',
   'packages/dkupload/**',
-  'packages/patchkit/**',
+  ...PATCHKIT_DAEMON_CRATES.map((c) => `packages/${c}/**`),
   'packages/patchkit-src-id/**',
   // patchkit compiles in the test-source patterns (include_str! in src/build/test_source.rs), and this key reads them
   'config/test-source-patterns.json',
@@ -82,10 +94,10 @@ export const RECIPE_FILES = [
   'tools/devtools/store.py',
   'tools/emulator/digi_env.py',
   'tools/emulator/native_pgo.py',
+  'tools/devtools/wb_pgo.py',
   'tools/devtools/pgo/*.mjs',
   'tools/emulator/native_target.py',
   'tools/emulator/native_emu.py',
-  'tools/patchkit/pk_emud_pgo.py',
 ];
 
 const MANIFEST = 'packages/emulator/control/Cargo.toml';
@@ -95,7 +107,7 @@ const BIN = 'digi-emud';
 const CONTROL = 'packages/emulator/control/';
 const ENGINE_CRATE = 'digi-engine';
 // The test key leaves out the patchkit sources: a test result follows the patched image bytes (dist/bytes/images.sha256).
-const TEST_KEY_EXCLUDED = ['packages/patchkit/', 'out/'];
+const TEST_KEY_EXCLUDED = [...PATCHKIT_CRATES.map((c) => `packages/${c}/`), 'out/'];
 // `keep` value: leave no device's files out (the no-DSP daemon serves devices without a cell).
 const ALL_DEVICES = '*';
 // Where a test directory is a unit-test source: the top-level `tests/` holds fixtures that builds read (tools/nx/not-build-inputs.mjs TEST_ROOTS).
@@ -225,12 +237,12 @@ const workspaceGraph = (root, features) => {
   return { graph, packages: new Map(meta.packages.map((p) => [p.id, p])), manifest: resolve(root, MANIFEST) };
 };
 
-const reach = ({ graph, packages }, start, skip = null) => {
+const reach = ({ graph, packages }, start, skip = () => false) => {
   const seen = new Set();
   const todo = [start];
   while (todo.length) {
     const node = todo.pop();
-    if (seen.has(node) || (skip && packages.get(node).name === skip)) continue;
+    if (seen.has(node) || skip(packages.get(node).name)) continue;
     seen.add(node);
     todo.push(...(graph.get(node) ?? []));
   }
@@ -249,11 +261,11 @@ const crateDirs = ({ packages }, nodes, root) => {
     .sort(cmp);
 };
 
-/** The workspace crates reached only through patchkit (reachable from the daemon crate with it, not without it). */
+/** The workspace crates reached only through the patchkit crates (reachable from the daemon crate with them, not without them). */
 export const patchkitOnlyDirs = (root = ROOT, features = FEATURES) => {
   const g = workspaceGraph(root, features);
   const start = [...g.packages.values()].find((p) => resolve(p.manifest_path) === g.manifest).id;
-  const without = reach(g, start, 'patchkit');
+  const without = reach(g, start, (name) => PATCHKIT_CRATES.includes(name));
   return crateDirs(
     g,
     [...reach(g, start)].filter((n) => !without.has(n)),
@@ -424,7 +436,7 @@ export const parseDepfile = (text) => {
 };
 
 // Path.resolve() of Python (symlinks of the existing part resolved, the rest kept).
-const resolved = (path) => {
+export const resolved = (path) => {
   const abs = resolve(path);
   for (let p = abs, tail = ''; ; p = dirname(p)) {
     try {
@@ -588,11 +600,14 @@ export const main = (argv) => {
     const names = readFileSync(join(flag(args, 'entry'), 'engine-files.txt'), 'utf8')
       .split(/\s+/)
       .filter(Boolean);
-    return guestKeyOf(inputs, names, cargoClosure(inputs.root), {
+    const guest = guestKeyOf(inputs, names, cargoClosure(inputs.root), {
       root: inputs.root,
       patchkitOnly: patchkitOnlyDirs(inputs.root),
       keep: flag(args, 'keep'),
     });
+    // with the key of the device's core library: the guest key of a host that loads that library
+    const core = flag(args, 'core-key');
+    return core === undefined ? guest : sha256Text(`${guest}\ncore ${core}`);
   }
   if (cmd === 'audit') {
     const inputs = resolveInputs(readSpec(args));

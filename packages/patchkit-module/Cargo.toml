@@ -1,0 +1,37 @@
+[package]
+name = "patchkit-module"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "patchkit: Manifests, the module library, typed sections, the packed file (`.dkm`) and the system package."
+
+[lib]
+name = "patchkit_module"
+path = "src/lib.rs"
+
+[dependencies]
+coldfire = { path = "../emulator/coldfire" }
+dkaddrmap = { path = "../dkaddrmap" }
+dksharc = { path = "../dksharc" }
+dkheader = { path = "../dkheader" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+toml = "0.9.12"
+object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }
+dkrt-sdk = { path = "../../runtime/core/sdk" }
+patchkit-firmware = { path = "../patchkit-firmware" }
+patchkit-object = { path = "../patchkit-object" }
+patchkit-contract = { path = "../patchkit-contract" }
+patchkit-build = { path = "../patchkit-build" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tempfile = "3"
+dkrt-abi = { path = "../../runtime/core/abi" }
+
+[dev-dependencies]
+machine = { path = "../emulator/machine" }

@@ -39,4 +39,39 @@ struct dk_glyph {
     /* states glyph: the state names, state i is frame i; else NULL */
     const char *const *state_names;
 };
+
+/* The frame of `g` for the value `value` of a parameter of the range `min` to `max` (`value` is in the units of the range; a knob's raw value is its unit times 256).
+   The services draw a parameter's glyph with the same rule (services/bitmap, `Shape::frame`), and both are tested against sdk/tests/glyph/frame-at.json.
+   - static: frame 0;
+   - value: sample i of the n entries of value_map is the value min + (max - min) * i / (n - 1), so the nearest sample picks value_map[i]; a glyph with no map
+     spreads its frames the same way (one map entry: that frame);
+   - states: state i is the knob unit i above the minimum, that is `value - min` in 256ths, rounded.
+   The result is below frame_count for a well-formed glyph; a canvas `glyph` call clamps it anyway. */
+static inline uint32_t dk_glyph_frame_at(const dk_glyph *g, int32_t value, int32_t min, int32_t max)
+{
+    int64_t span = (int64_t)max - min, along;
+    int64_t n;
+    if (span < 1)
+        span = 1;
+    along = (int64_t)value - min;
+    if (along < 0)
+        along = 0;
+    if (along > span)
+        along = span;
+    if (g->kind == DK_GLYPH_KIND_VALUE) {
+        n = g->value_map ? g->value_count : 0;
+        if (n > 1)
+            return g->value_map[(along * (n - 1) + span / 2) / span];
+        if (n == 1)
+            return g->value_map[0];
+        n = g->frame_count;
+        return (uint32_t)((along * (n > 0 ? n - 1 : 0) + span / 2) / span);
+    }
+    if (g->kind == DK_GLYPH_KIND_STATES) {
+        int64_t last = g->state_count > 1 ? g->state_count - 1 : 0;
+        int64_t i = ((int64_t)value - min > 0 ? ((int64_t)value - min + 128) / 256 : 0);
+        return (uint32_t)(i < last ? i : last);
+    }
+    return 0;
+}
 #endif

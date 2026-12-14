@@ -1,0 +1,25 @@
+[package]
+name = "patchkit-wasm"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "patchkit: The C ABI of patchkit for the browser (`wasm32`)."
+
+[lib]
+name = "patchkit_wasm"
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }
+patchkit-firmware = { path = "../patchkit-firmware" }
+patchkit-contract = { path = "../patchkit-contract" }
+patchkit-build = { path = "../patchkit-build" }
+patchkit-module = { path = "../patchkit-module" }
+patchkit-apply = { path = "../patchkit-apply" }
+patchkit-gen = { path = "../patchkit-gen" }
