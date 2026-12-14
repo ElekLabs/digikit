@@ -1,6 +1,6 @@
 // The layout's commands for the router: the pane toggles (check items) and the two layout commands. The layout owner (layout.ts) knows
 // nothing of commands.
-import type { LayoutOwner } from '../layout';
+import type { LayoutOwner } from '../layout/layout';
 import type { ActionOwner } from './command-router';
 import type { CommandId } from './command-table';
 

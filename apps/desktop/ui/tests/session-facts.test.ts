@@ -2,7 +2,7 @@
 import { createSignal } from 'solid-js';
 import { expect, test } from 'vitest';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
-import { createWorkspaceDocument } from '../src/workspace-document';
+import { createWorkspaceDocument } from '../src/workspace/workspace-document';
 import { run as fixtureRun } from './fixtures/session-facts';
 import { holds } from '../src/session/holds';
 import { SESSION } from '../src/session/jobs';

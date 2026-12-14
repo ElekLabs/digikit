@@ -6,7 +6,7 @@ import { emulatorOf } from '@digi/workbench-core/host/workspace.ts';
 import type { WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import type { DocumentFacts } from '../session-state';
 import type { NativeFacts } from '../target/target';
-import { startupPlan } from '../../startup-plan';
+import { startupPlan } from '../../startup/startup-plan';
 import { ask, cancelled, makePlan, type Outcome, type Step } from '../plan';
 import type { Answers } from '../plan';
 import type { Command, CommandKind } from '../command';

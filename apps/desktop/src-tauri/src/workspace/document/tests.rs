@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::{Value, json};
 
-// The same fixture is read by apps/desktop/ui/tests/workspace-document.test.ts: the two sides must agree on every field.
+// The same fixture is read by apps/desktop/ui/tests/workspace/workspace-document.test.ts: the two sides must agree on every field.
 const FIXTURE: &str = include_str!("../../../../ui/tests/fixtures/workspace-documents.json");
 
 #[test]

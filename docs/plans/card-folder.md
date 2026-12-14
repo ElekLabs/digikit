@@ -21,7 +21,7 @@ while the emulator runs, a card-folder strip on the Files page (emulator target)
 - **Where:** all of it runs in the emulator (`packages/emulator/plusdrive/src/mirror.rs`, `packages/emulator/control/src/cardmirror.rs` and the controller).
   The app starts no process. The store's place on the card comes from the device profile (`[card.store]`).
 - **Front door:** `card.folder` (`{folder, continuous, files, last_sync, behind, error}`) and `card.sync` over `emu_call` or the control socket (docs/CONTROL.md).
-- **Card-folder strip** (`apps/desktop/ui/src/CardPanel.tsx`): shown on the Files page when the target is the emulator: the device and the folder, "Choose folder...", "Use default", "Show in Finder" (a native command that
+- **Card-folder strip** (`apps/desktop/ui/src/card/CardPanel.tsx`): shown on the Files page when the target is the emulator: the device and the folder, "Choose folder...", "Use default", "Show in Finder" (a native command that
   opens only the controller's folder, through the official `tauri-plugin-opener`), the time of the last sync, "Sync now", "Reset card changes", "Reload now". It reads
   after every Transfer job and on a 2 s poll while visible. The file list is the Files page tree, read over SysEx.
 
@@ -43,7 +43,7 @@ process; a load of another device did not touch it. The DT2 card of an Open... a
   `<app data>/dev.digiemu.panel/card-folders.json` (the controller reads and writes it; the app starts no process). "Use default" removes it. A saved folder that is gone falls back to
   the default and the strip says so. The DN2 mirrors to the new folder at once; the DT2 shows "Reload now" (the Restart path).
 - **Tests:** `devicefolders.rs` (order of choice, first-load folder and default; the file), `cards.rs` (`device_files`, keys), `packages/emulator/control/tests/device_folders.rs` (each device to its folder; a
-  choice per device, saved, applied as the device needs; the flush; a load builds the card from the folder), `apps/desktop/ui/tests/card.test.ts`, the launcher tests.
+  choice per device, saved, applied as the device needs; the flush; a load builds the card from the folder), `apps/desktop/ui/tests/card/card.test.ts`, the launcher tests.
 - **[O]** The DN2's immediate mirror pass replaces files of the chosen folder that have the card's path but other bytes (the old file goes to `out/plusdrive/backup/`).
 - **[O]** The DT2 card build of the app is synchronous in `firmware.load` (the old launcher build was too); a big sample folder delays an Open....
 
@@ -61,7 +61,7 @@ build; the mirror removes it.
 ## Tests
 
 `plusdrive_format::mirror` (a store image written, mirrored, replaced, deleted, emptied; a blank start removes nothing; a torn store is an error to retry; the
-folder listing), `cardmirror` (the quiet period and its restart), `apps/desktop/ui/tests/card.test.ts` (the strip's texts), `modules/core/runtime/tests/transfer-live.device.test.ts` on DT2 and
+folder listing), `cardmirror` (the quiet period and its restart), `apps/desktop/ui/tests/card/card.test.ts` (the strip's texts), `modules/core/runtime/tests/transfer-live.device.test.ts` on DT2 and
 DN2 (explicit/full-only runtime acceptance) (a free-running daemon with `--mirror-dir`: install through `dktransfer`, the file appears in the folder with the card's sha256, `card.folder` lists it,
 delete and `card.sync` remove it).
 

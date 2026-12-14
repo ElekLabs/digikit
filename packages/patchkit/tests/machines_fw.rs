@@ -8,9 +8,10 @@ use coldfire::{Bus, BusError, Cpu};
 use patchkit::build::link_sources;
 use patchkit::build::toolchain::Env as Toolchain;
 use patchkit::expr::{self, Env};
-use patchkit::module::Library;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+
+mod common;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -1103,9 +1104,7 @@ impl Env for Ctx {
 /// The rows the copies of the stock tables get for a registry row: the clone's name hint, permission mask, per-type byte and DSP selector word, and the lengths of the copies.
 #[test]
 fn the_stock_table_copies_append_the_clones_row() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let section = |module: &str, name: &str| {
         lib.get(module)
             .unwrap()

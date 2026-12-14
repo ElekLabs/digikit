@@ -4,7 +4,7 @@ import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { SaveResult } from '@digi/module-ui';
 import { createSaveFiles } from './save-files';
-import { createFirmwareSymbols } from '../firmware-symbols';
+import { createFirmwareSymbols } from '../firmware/firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';

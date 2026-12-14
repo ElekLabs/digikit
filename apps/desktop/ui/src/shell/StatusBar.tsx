@@ -1,10 +1,10 @@
 import { Show, type JSX } from 'solid-js';
 import type { Job } from '@digi/workbench-core/jobs/jobs-core.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
-import { percent, type DeviceHealth } from '../device-health';
+import { percent, type DeviceHealth } from '../target/device-health';
 import { Icon, SPEAKER, WARNING } from '../icons';
-import { pgoWarning, type BuildInfo } from '../pgo-warning';
-import { formatUnderrunRate } from '../underrun-rate';
+import { pgoWarning, type BuildInfo } from '../emulator/pgo-warning';
+import { formatUnderrunRate } from '../profile/underrun-rate';
 
 function Meter(props: { value: number; worst?: number; tone?: 'teal' | 'amber'; indeterminate?: boolean }) {
   const pct = (v: number) => `${Math.max(0, Math.min(100, v))}%`;

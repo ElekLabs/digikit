@@ -15,13 +15,7 @@ use coldfire::{Bus, Cpu};
 use common::Ram;
 use patchkit::dko::Dko;
 use patchkit::link;
-use patchkit::module::Library;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
 
 const STUB: u64 = 0x1000;
 const ENTRY: u32 = 0x4000;
@@ -118,7 +112,7 @@ struct Rig {
 
 impl Rig {
     fn new() -> Option<Rig> {
-        let lib = Library::scan_repo_or_skip(&root())?;
+        let lib = common::library::committed_repo();
         let m = lib
             .get("core/runtime")
             .expect("core/runtime is in the library");
