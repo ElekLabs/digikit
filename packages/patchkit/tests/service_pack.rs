@@ -251,7 +251,8 @@ fn local_service_packages_declare_the_export_order_and_a_bound_versioned_need() 
 
 /// The big-endian bytes of `word` occur in a section of the committed object `path` (a `.dko.json`).
 fn object_holds_word(path: &Path, word: u32) -> bool {
-    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let v: serde_json::Value =
+        serde_json::from_str(&patchkit::dko::read_object(path).unwrap()).unwrap();
     let want: String = word
         .to_be_bytes()
         .iter()

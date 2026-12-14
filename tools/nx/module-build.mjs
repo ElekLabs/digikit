@@ -113,6 +113,20 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
   },
 });
 
+// A test that reads a core module's object gets it from the objects store, never from a build (CI has no m68k toolchain):
+// `patchkit objects fetch` makes each object file equal to the store's build of its committed sidecar.
+export const fetchObjectsTarget = (root, objects) => {
+  const files = objects.filter((o) => o.sources?.length).map((o) => `${root}/${o.path}`);
+  return {
+    executor: 'nx:run-commands',
+    cache: false,
+    description: 'Materialise the module core objects from the objects store (patchkit objects fetch); never builds.',
+    dependsOn: ['patchkit:cli'],
+    outputs: files.map((f) => `{workspaceRoot}/${f}`),
+    options: { command: `${PK} objects fetch ${files.join(' ')}`, cwd: '.' },
+  };
+};
+
 // `patchkit services` maps the NEEDS of a packed file to the service modules of all manifests: their manifests are inputs of the pack target besides its closure.
 const serviceManifests = (byId) =>
   [...byId.values()].filter(({ manifest }) => manifest.role === 'service').map(({ file }) => file);

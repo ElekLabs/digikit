@@ -46,11 +46,14 @@ def check_file(path: Path) -> int:
 
 
 def committed_objects(root: Path = ROOT) -> list[Path]:
-    """The committed objects: those of the core modules (content-module objects are build output, see `cached_objects`)."""
+    """The objects of the core modules (content-module objects are build output, see `cached_objects`), by their committed sidecars:
+    the object files are not committed, `patchkit dko isa-check` makes each equal to the objects store's build (docs/LAYOUT.md)."""
     from tools.patchkit.modroots import CORE_ROOTS
 
     return sorted(
-        obj for tree in CORE_ROOTS for obj in (root / tree).glob("**/build/*.dko.json")
+        side.with_name(side.name.replace(".dko.prov.json", ".dko.json"))
+        for tree in CORE_ROOTS
+        for side in (root / tree).glob("**/build/*.dko.prov.json")
     )
 
 

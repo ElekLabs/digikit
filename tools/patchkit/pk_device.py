@@ -5,12 +5,16 @@
     pk_device.runtime_devices()  # short names of the runtime targets (`[digikit]`)
     pk_device.store_devices()    # the ones of them that have a module store
     pk_device.dsp_devices()      # the ones of them that have a module store and a DSP
+    pk_device.panel_key(DEV, "TRIG 1")  # the wire code of a panel key (label or alias of devices/<stem>-leds.toml)
+    pk_device.encoder_code(DEV, "ENC A")  # the rotation code of an encoder
+    pk_device.instructions_per_ms(DEV)  # ColdFire instructions per emulated millisecond
 
 The store area is per device (docs/design/digikit-store.md): the runtime reads it from its device object (`devices/*.toml [card.store]`).
 """
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass
 from functools import cache
@@ -247,3 +251,58 @@ def ready_dir(short: str, version: str) -> str:
     if acc.get("firmware") == version and "ready_dir" in acc:
         return acc["ready_dir"]
     return f"out/ready-{short}-{version.replace('.', '')}"
+
+
+@cache
+def _key_table(short: str) -> dict[str, int]:
+    """Normalised label or alias -> wire code, from the key map next to the device file (`devices/<stem>-leds.toml`: the one
+    place that names the panel keys; `@digi/devices` reads the same table)."""
+    path = _device_file(short).with_name(_device_file(short).stem + "-leds.toml")
+    doc = tomllib.loads(path.read_text())
+    table = {_norm(k["label"]): int(k["code"]) for k in doc.get("key", [])}
+    for alias, label in doc.get("key_aliases", {}).items():
+        table[_norm(alias)] = table[_norm(label)]
+    return table
+
+
+@cache
+def _device_file(short: str) -> Path:
+    for f in sorted((ROOT / "devices").glob("*.toml")):
+        d = tomllib.loads(f.read_text())
+        if d.get("device", {}).get("short") == short:
+            return f
+    raise KeyError(f"no device file for {short!r}")
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[\s_]+", " ", name.strip().upper())
+
+
+def panel_key(short: str, name: str | int) -> int:
+    """The wire code of a panel key of a device: a label or alias of its key map (case and spacing do not matter), or a code."""
+    if isinstance(name, int):
+        return name
+    try:
+        return _key_table(short)[_norm(name)]
+    except KeyError:
+        raise KeyError(
+            f"{short}: unknown key {name!r} (labels: {sorted(_key_table(short))})"
+        ) from None
+
+
+def encoder_code(short: str, name: str | int) -> int:
+    """The rotation code of an encoder: `ENC A` to `ENC H` are 1 to 8 and `LEVEL` is the last (`[panel] encoders`)."""
+    if isinstance(name, int):
+        return name
+    norm = _norm(name)
+    if norm == "LEVEL":
+        return int(load(short)["panel"]["encoders"])
+    m = re.fullmatch(r"ENC ([A-H])", norm)
+    if m is None:
+        raise KeyError(f"{short}: unknown encoder {name!r}")
+    return ord(m.group(1)) - 64
+
+
+def instructions_per_ms(short: str) -> int:
+    """ColdFire instructions per emulated millisecond (the oracle clock): the profiling clock of `[digikit] span_clock_hz`."""
+    return int(load(short)["digikit"]["span_clock_hz"]) // 1000

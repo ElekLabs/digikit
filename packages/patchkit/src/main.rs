@@ -87,7 +87,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          the store header and files, the selection record, the settings record (both copies, the one in use,
                                          every entry decoded); `store dump --record FILE` reads one settings record file (docs/design/digikit-store.md)
   build   [MODULE...] [--check] [--force] [--define NAME]... [--out DIR] [--status] [--paths] [--tree DIR]
-                                         module sources -> objects: build/*.dko.json for a core/* module (committed), else the cache
+                                         module sources -> objects: build/*.dko.json for a core/* module (ignored; the objects store holds it, docs/LAYOUT.md), else the cache
                                          out/cache/dko/v<N>/<module id>/<src12>/<path> (ColdFire C, asm and Rust, and SHARC+ with Selache as a
                                          library: all in this process). MODULE is a directory or a module id; none: every module.
                                          An object whose provenance sidecar (x.dko.prov.json) names the hash of its sources is not compiled
@@ -120,6 +120,9 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          recover module support on a matching core-only runtime; use this build's package when FILE.dksp is omitted
   owners RUNTIME.dko.json [--owners runtime/core/owners.toml] --out DIR
                                          one sha256 file per owner of the runtime object (docs/TESTING.md, Owner hashes)
+  objects publish [--push] [--remote NAME] [OBJECT.dko.json...]
+                                         add the core objects of the committed sidecars to the objects store (dry run without --push)
+  objects fetch [OBJECT.dko.json...]     make the object files equal to the store's build of their sidecars
   lines MODULE... --out DIR              the source lines of the module's Rust code (module-relative address ranges; a build with line tables that must match the object on disk): DIR/<id>.lines.json
   dko show FILE.dko.json [--relocs]      arch, toolchain record, sections, symbols and relocations of an object
   dko isa-digest FILE.dko.json           the ISA check record the object's bytes need (toolchain.isa_check)

@@ -373,6 +373,26 @@ describe('changedFiles', () => {
   });
 });
 
+describe('a changed object sidecar', () => {
+  const F = 'runtime/core/build/runtime.dko.prov.json';
+  const side = (hash) => JSON.stringify({ source_sha256: hash });
+  const ctx = (blobs) =>
+    gateContext('/x', 'main', {
+      read: () => side('new'),
+      show: () => side('old'),
+      objectBlob: (_root, text) => blobs[JSON.parse(text).source_sha256],
+    });
+
+  it('selects nothing when the store holds the same bytes for the old and the new hash', () => {
+    expect(ctx({ old: 'b1', new: 'b1' }).provenanceOnly(F)).toBe(true);
+  });
+
+  it('selects when the bytes differ or the new object is not published', () => {
+    expect(ctx({ old: 'b1', new: 'b2' }).provenanceOnly(F)).toBe(false);
+    expect(ctx({ old: 'b1' }).provenanceOnly(F)).toBe(false);
+  });
+});
+
 describe('committed objects during a gate run', () => {
   const state = (o) => new Map(Object.entries(o));
 
@@ -387,7 +407,7 @@ describe('committed objects during a gate run', () => {
     expect(objectChangeMessage([])).toBe('');
     const message = objectChangeMessage(['runtime/core/build/runtime.dko.json']);
     expect(message).toContain('runtime/core/build/runtime.dko.json');
-    expect(message).toContain('rebuild and commit');
+    expect(message).toContain('patchkit objects publish');
   });
 });
 
