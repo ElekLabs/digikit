@@ -14,14 +14,43 @@ export interface ModuleManifest {
   /** `[module] role`: `service` for a module that packs to a `.dks`. */
   role?: string;
   requires: string[];
+  /** `[module] service`: the name of the service a `role = "service"` module provides. */
+  service?: string;
   /** `[[object]]`: where each object is placed. */
   objects: { place?: string }[];
 }
 
 /** Module roots of the repository, as `tools/patchkit/modroots.py` lists them (relative to the repository root). */
-export const MODULE_ROOTS = ['modules', 'runtime', 'services', 'tests/fixtures/modules'] as const;
+export const MODULE_ROOTS = [
+  'modules',
+  'runtime',
+  'services',
+  'tests/fixtures/modules',
+  'tests/fixtures/services',
+] as const;
 
 const cache = new Map<string, Map<string, ModuleManifest>>();
+
+/** The manifest in FILE (a `module.toml`); `undefined` when it names no module id. */
+function manifestOf(file: string): ModuleManifest | undefined {
+  const doc = parse(fs.readFileSync(file, 'utf8')) as {
+    module?: Record<string, unknown>;
+    object?: { place?: string }[];
+  };
+  const m = doc.module ?? {};
+  const id = String(m.id ?? '');
+  if (!id) return undefined;
+  return {
+    id,
+    dir: path.dirname(file),
+    type: m.type as string | undefined,
+    category: m.category as string | undefined,
+    role: m.role as string | undefined,
+    service: m.service as string | undefined,
+    requires: Array.isArray(m.requires) ? m.requires.map(String) : [],
+    objects: (doc.object ?? []).map((o) => ({ place: o.place })),
+  };
+}
 
 /** Every module below ROOT by id (cached per root). Two modules with one id are an error. */
 export function moduleManifests(root: string = repoRoot()): Map<string, ModuleManifest> {
@@ -35,25 +64,11 @@ export function moduleManifests(root: string = repoRoot()): Map<string, ModuleMa
       cwd: base,
       exclude: (name) => name === 'node_modules' || name === 'target' || name === 'build',
     })) {
-      const dir = path.dirname(path.join(base, file));
-      const doc = parse(fs.readFileSync(path.join(base, file), 'utf8')) as {
-        module?: Record<string, unknown>;
-        object?: { place?: string }[];
-      };
-      const m = doc.module ?? {};
-      const id = String(m.id ?? '');
-      if (!id) continue;
-      const other = found.get(id);
-      if (other) throw new Error(`duplicate module id ${id}: ${other.dir} and ${dir}`);
-      found.set(id, {
-        id,
-        dir,
-        type: m.type as string | undefined,
-        category: m.category as string | undefined,
-        role: m.role as string | undefined,
-        requires: Array.isArray(m.requires) ? m.requires.map(String) : [],
-        objects: (doc.object ?? []).map((o) => ({ place: o.place })),
-      });
+      const m = manifestOf(path.join(base, file));
+      if (!m) continue;
+      const other = found.get(m.id);
+      if (other) throw new Error(`duplicate module id ${m.id}: ${other.dir} and ${m.dir}`);
+      found.set(m.id, m);
     }
   }
   cache.set(root, found);
@@ -61,7 +76,7 @@ export function moduleManifests(root: string = repoRoot()): Map<string, ModuleMa
 }
 
 /** The manifest of a module id; throws on an unknown id. */
-export function readManifest(id: string, root?: string): ModuleManifest {
+export function readManifest(id: string, root: string = repoRoot()): ModuleManifest {
   const m = moduleManifests(root).get(id);
   if (!m) throw new Error(`unknown module ${JSON.stringify(id)}`);
   return m;
