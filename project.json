@@ -287,6 +287,9 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/vitest.host/nx-selection.json",
+        "{workspaceRoot}/vitest.host/contract.json",
+        "{workspaceRoot}/**/*.{ts,tsx}",
+        "!{workspaceRoot}/**/node_modules/**",
         "{workspaceRoot}/tools/nx/*.{mjs,json}",
         "{workspaceRoot}/tools/nx/tests/*",
         "!{workspaceRoot}/tools/nx/tests/*.md",
@@ -301,10 +304,10 @@
       "outputs": [],
       "options": {
         "forwardAllArgs": false,
-        "command": "pnpm exec vitest run --config vitest.host.config.ts --project nx-selection",
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project nx-selection --project contract",
         "cwd": "."
       },
-      "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
+      "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists, and every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once)."
     },
     "lint": {
       "dependsOn": ["device-literals", "test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
