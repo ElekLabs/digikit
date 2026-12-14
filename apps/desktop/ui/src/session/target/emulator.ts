@@ -286,7 +286,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       const workspace = document.workspace();
       if (!workspace) throw new Error('No workspace is open.');
       // the card is built from the document: the pin (runtime, DSP) and the checkpoint
-      const mounted = await cardState.build(workspace.root, workspace.document, replacement);
+      const mounted = await host.mount(workspace.root, workspace.document, replacement);
       const pin = emulatorOf(workspace.document).firmware;
       if (mounted.firmwarePath !== pin.path) document.edit((doc) => withFirmwarePath(doc, mounted.firmwarePath));
       cardState.begin(mounted);
@@ -341,7 +341,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       if (result.kind === 'refused') throw new Error(result.reason ?? 'The load failed. See the Log.');
       if (result.kind === 'cancelled') return { kind: 'cancelled' };
       cleanStop.watch();
-      if (fw) cardState.choose(current.card, { runtime: fw.runtime, dsp: fw.dsp });
+      if (fw) cardState.choose({ runtime: fw.runtime, dsp: fw.dsp });
       if (!result.resumed && current.card !== undefined) options.booted();
     },
 
@@ -371,7 +371,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
           // stopped, or not known to be running: either way the target no longer holds the card
           cardState.forget();
         }
-        if (card) await cardState.release(card);
+        if (card) await host.release(card);
       }
       stale.clear();
       options.clearCapture();

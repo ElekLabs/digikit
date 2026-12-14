@@ -2,7 +2,7 @@
 // emulator runs with the choices it booted with, and the baseline digest of that card. The emulator target changes them only through these
 // methods, and everything outside the target reads them through the target's own accessors.
 import { createSignal } from 'solid-js';
-import type { WorkspaceDocument, WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
+import type { WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 
 /** A card that was mounted for a start. */
 export interface Mounted {
@@ -33,6 +33,9 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
   /** The digest of the live card when its workspace started: what "unchanged" means while no checkpoint exists yet. */
   let baseline: string | undefined;
 
+  /** A card whose start ended without running is let go, quietly. */
+  const drop = (card: string) => host.release(card).catch(() => {});
+
   return {
     /** The working card the emulator runs, from the first boot's success on. */
     mount,
@@ -47,9 +50,6 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
     /** The emulator runs something: a card, or the launcher's file. */
     loaded: () => !!mount() || !!running(),
 
-    /** Build the working card from the document: its pin and its checkpoint, on the firmware `replacement` when given. */
-    build: (root: string, document: WorkspaceDocument, replacement?: string): Promise<Mounted> =>
-      host.mount(root, document, replacement),
     /** The card is mounted and about to boot. */
     begin: (mounted: Mounted) => setStarting({ card: mounted.card, firmwarePath: mounted.firmwarePath }),
     /** The start is over, whatever came of it. */
@@ -66,9 +66,10 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
     },
     /** The emulator the launcher loaded runs with these choices and has no card. */
     holdLauncher: (choices: { runtime: boolean; dsp: boolean }) => setRunning({ card: undefined, ...choices }),
-    /** A reload booted `card` with other choices. */
-    choose: (card: string | undefined, choices: { runtime: boolean; dsp: boolean }) => {
-      if (card !== undefined) setRunning({ card, ...choices });
+    /** A reload booted the running card with other choices; a detach that ended the reload left no card, so nothing is recorded. */
+    choose: (choices: { runtime: boolean; dsp: boolean }) => {
+      const current = running();
+      if (current?.card !== undefined) setRunning({ card: current.card, ...choices });
     },
 
     /** The card against the last checkpoint, or the baseline while none exists: the digest when it differs. */
@@ -89,11 +90,10 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
       const pending = starting();
       if (pending) {
         setStarting(undefined);
-        await host.release(pending.card).catch(() => {});
+        await drop(pending.card);
       }
     },
-    /** A card whose start ended without running is let go, quietly. */
-    drop: (card: string) => host.release(card).catch(() => {}),
+    drop,
     /** The card no longer runs: the state is forgotten. Returns the card to release, when there was one. */
     forget(): string | undefined {
       const card = mount();
@@ -102,8 +102,6 @@ export function createWorkspaceCard({ host }: WorkspaceCardDeps) {
       baseline = undefined;
       return card;
     },
-    /** Release a card that was forgotten. */
-    release: (card: string) => host.release(card),
   };
 }
 

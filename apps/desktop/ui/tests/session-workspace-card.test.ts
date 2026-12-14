@@ -6,8 +6,11 @@ const doc = {} as WorkspaceDocument;
 
 function setup(digests: Record<string, string> = {}) {
   const host = {
-    mount: vi.fn(async () => ({ card: 'card-1', firmwarePath: '/fw.syx' })),
-    release: vi.fn(async () => {}),
+    mount: vi.fn(async (_root: string, _doc: WorkspaceDocument, _fw?: string) => ({
+      card: 'card-1',
+      firmwarePath: '/fw.syx',
+    })),
+    release: vi.fn(async (_card: string) => {}),
     preserve: vi.fn(async () => {}),
     digest: vi.fn(async (card: string) => digests[card] ?? 'd0'),
   };
@@ -17,7 +20,7 @@ function setup(digests: Record<string, string> = {}) {
 describe('WorkspaceCard', () => {
   it('holds a mounted card as starting, then as the workspace card once it runs', async () => {
     const { host, card } = setup();
-    const mounted = await card.build('/ws', doc);
+    const mounted = await host.mount('/ws', doc, undefined);
     expect(host.mount).toHaveBeenCalledWith('/ws', doc, undefined);
     card.begin(mounted);
     expect(card.active()).toBe(true);
@@ -45,7 +48,7 @@ describe('WorkspaceCard', () => {
     await card.hold('c', { runtime: true, dsp: true });
     const gone = card.forget();
     expect(gone).toBe('c');
-    await card.release(gone!);
+    await host.release(gone!);
     expect(host.release).toHaveBeenCalledWith('c');
     expect(card.loaded()).toBe(false);
     expect(await card.changed(undefined)).toBeUndefined();
@@ -53,7 +56,7 @@ describe('WorkspaceCard', () => {
 
   it('lets go of a card mounted for a start that never began', async () => {
     const { host, card } = setup();
-    card.begin(await card.build('/ws', doc));
+    card.begin(await host.mount('/ws', doc, undefined));
     await card.releasePending();
     expect(host.release).toHaveBeenCalledWith('card-1');
     expect(card.active()).toBe(false);
@@ -66,5 +69,22 @@ describe('WorkspaceCard', () => {
     expect(card.running()).toEqual({ card: undefined, runtime: false, dsp: false });
     expect(card.loaded()).toBe(true);
     expect(card.active()).toBe(false);
+  });
+
+  it('records the choices a reload booted a running card with', async () => {
+    const { card } = setup();
+    await card.hold('c', { runtime: false, dsp: false });
+    card.choose({ runtime: true, dsp: true });
+    expect(card.running()).toEqual({ card: 'c', runtime: true, dsp: true });
+    expect(card.choices()).toEqual({ card: 'c', runtime: true, dsp: true });
+  });
+
+  it('records nothing when a detach ended the reload', async () => {
+    const { card } = setup();
+    await card.hold('c', { runtime: false, dsp: false });
+    card.forget();
+    card.choose({ runtime: true, dsp: true });
+    expect(card.running()).toBeUndefined();
+    expect(card.loaded()).toBe(false);
   });
 });
