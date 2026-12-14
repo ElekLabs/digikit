@@ -476,7 +476,7 @@ fn build_files<'a>(
     parts: impl IntoIterator<Item = &'a Path>,
 ) -> Result<(Vec<u8>, u16, u16)> {
     let read_object = |path: &Path| {
-        let text = std::fs::read_to_string(path).map_err(|e| err!("{}: {e}", path.display()))?;
+        let text = crate::dko::read_object(path)?;
         Dko::parse(&text).map_err(|e| err!("{}: {e}", path.display()))
     };
     let mut obj = read_object(object)?;
