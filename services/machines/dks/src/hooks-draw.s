@@ -1,4 +1,4 @@
-| machines.dks, the machine page's draw entry (SourcePageView, MultiSourcePageView and, on the Syntakt, the shared MachineParameterPageView::vfunc_4; the peer-audio file takes it too). It continues in the
+| machines.dks, the machine page's draw entry (SourcePageView, MultiSourcePageView and a shared MachineParameterPageView::vfunc_4; the peer-audio file takes it too). It continues in the
 | stock code through the tail the port file makes (`dk_tail_<hash of the hook>`), calls the stock draw from its first instruction (`mf_stock_draw`) for an overlay page and leaves as `rts` through
 | `jmp mf_ret_draw` (the aliases are the `[object.externs]` of module.toml). At the entry 0(sp) = the return address, 4(sp) = the view, 8(sp) = the canvas; d0/d1/a0/a1 are free.
 | `dks_native_draw` and `dks_native_overlay` are Rust (`native.rs`): 0 resumes the stock draw, 1 the page is drawn, 2 asks for the stock draw first and the overlay after it.
