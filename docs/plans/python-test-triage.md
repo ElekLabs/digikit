@@ -57,7 +57,7 @@ Ported to the SHARC-only rig (`runtime/platform/dsp-voice/tests/`):
 
 | Removed | Now |
 | --- | --- |
-| `test_dsp_guard_contract.py` | `dsp-guard-contract.rig.test.ts` (contract guard, clamp, latched word, source track; both devices) |
+| `test_dsp_guard_contract.py` | `dsp-guard-adapter.rig.test.ts` (contract guard, clamp, latched word, source track; both devices) |
 | `test_dsp_voice_stereo.py` | `dsp-stereo-pair-machine.rig.test.ts` (the odd voice keeps R, guard on R, pair gate) |
 | `test_dsp_voice_stereo_dn2.py` | `dsp-stereo-slot-machine.rig.test.ts` (R stage, stamp, cap, health word); its "private observer" refusal is the generic `conflicts.rs` "both claim" case |
 | `test_dsp_voice_input.py` | `dsp-voice-input.rig.test.ts` (words and gate handed to a machine) |
