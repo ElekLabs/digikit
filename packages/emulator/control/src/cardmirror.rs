@@ -306,7 +306,7 @@ mod tests {
         m.hold(false);
         m.done(issue(), 0, wall); // the last try: given up, the error stays
         assert!(!m.pending());
-        assert_eq!(m.status(vec![])["last_sync"].is_u64(), true);
+        assert!(m.status(vec![])["last_sync"].is_u64());
         assert_eq!(m.status(vec![])["error"], "write: disk full");
     }
 }
