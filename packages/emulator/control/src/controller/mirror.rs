@@ -77,8 +77,8 @@ impl FolderState {
         }
     }
 
-    /// Once per pass of the run loop: the card's write count, and the pass itself when the quiet period has run out.
-    pub(super) fn mirror_tick(&mut self, engine: &Engine) {
+    /// Once per pass of the run loop: the card's write count, and the pass itself when the quiet period has run out, or at once while the guest stands still (`carding`: a worker has the floor).
+    pub(super) fn mirror_tick(&mut self, engine: &Engine, carding: bool) {
         let Some(writes) = engine.card_write_count() else {
             return;
         };
@@ -88,7 +88,7 @@ impl FolderState {
         let due = match self.mirror_mut() {
             Some(m) => {
                 m.note_writes(writes, now);
-                m.due(now)
+                m.due(now, engine.wants_chunk(carding))
             }
             None => false,
         };
@@ -158,7 +158,8 @@ impl Controller {
     }
 
     pub(super) fn mirror_tick(&mut self) {
-        self.folder_state.mirror_tick(&self.engine);
+        let carding = self.card_job.is_some() || self.engine.patch_booting();
+        self.folder_state.mirror_tick(&self.engine, carding);
     }
 
     pub(super) fn mirror_pass(&mut self) -> Result<(), String> {

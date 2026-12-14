@@ -24,6 +24,8 @@ pub struct Mirror {
     writes: u64,
     synced_writes: u64,
     quiet_since: Option<u64>,
+    /// The last pass did not read the store: while the guest stands still it would read the same, so wait for it to run.
+    retry_when_running: bool,
     last_sync_ms: Option<u64>,
     last: Value,
     error: Option<String>,
@@ -37,6 +39,7 @@ impl Mirror {
             writes: 0,
             synced_writes: 0,
             quiet_since: None,
+            retry_when_running: false,
             last_sync_ms: None,
             last: Value::Null,
             error: None,
@@ -49,12 +52,17 @@ impl Mirror {
         self.writes = writes;
         self.synced_writes = writes;
         self.quiet_since = None;
+        self.retry_when_running = false;
     }
 
-    /// The card's write count now: a change starts (or restarts) the quiet period.
+    /// The card's write count now: a change starts (or restarts) the quiet period. A clock that went back (a new runtime counts from
+    /// zero) restarts a period begun on the old one.
     pub fn note_writes(&mut self, writes: u64, now_ms: u64) {
         if writes != self.writes {
             self.writes = writes;
+            self.quiet_since = Some(now_ms);
+            self.retry_when_running = false;
+        } else if self.quiet_since.is_some_and(|t| t > now_ms) {
             self.quiet_since = Some(now_ms);
         }
     }
@@ -64,10 +72,17 @@ impl Mirror {
         self.quiet_since.is_some()
     }
 
-    /// The quiet period has run out.
-    pub fn due(&self, now_ms: u64) -> bool {
-        self.quiet_since
-            .is_some_and(|t| now_ms.saturating_sub(t) >= QUIET_MS)
+    /// Time to mirror: the quiet period has run out while the guest runs, or the guest stands still (paused, or not running: the
+    /// emulated clock does not move, and it cannot write any more), so nothing is gained by waiting.
+    pub fn due(&self, now_ms: u64, running: bool) -> bool {
+        let Some(t) = self.quiet_since else {
+            return false;
+        };
+        if running {
+            now_ms.saturating_sub(t) >= QUIET_MS
+        } else {
+            !self.retry_when_running
+        }
     }
 
     /// Record the outcome of a pass. A store that did not read (the guest is in the middle of an upload) is tried again after another
@@ -77,6 +92,7 @@ impl Mirror {
             Ok(report) => {
                 self.synced_writes = self.writes;
                 self.quiet_since = None;
+                self.retry_when_running = false;
                 self.last_sync_ms = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .ok()
@@ -90,6 +106,7 @@ impl Mirror {
             Err(e) => {
                 self.error = Some(e);
                 self.quiet_since = Some(now_ms);
+                self.retry_when_running = true;
             }
         }
     }
@@ -125,11 +142,11 @@ mod tests {
         m.note_writes(5, t0); // no new write
         assert!(!m.pending());
         m.note_writes(6, t0);
-        assert!(m.pending() && m.behind() && !m.due(t0));
-        assert!(!m.due(t0 + QUIET_MS - 1));
+        assert!(m.pending() && m.behind() && !m.due(t0, true));
+        assert!(!m.due(t0 + QUIET_MS - 1, true));
         m.note_writes(7, t0 + 1000); // another write: the period starts over
-        assert!(!m.due(t0 + QUIET_MS));
-        assert!(m.due(t0 + 1000 + QUIET_MS));
+        assert!(!m.due(t0 + QUIET_MS, true));
+        assert!(m.due(t0 + 1000 + QUIET_MS, true));
         m.done(Ok(MirrorReport::default()), t0 + 4000);
         assert!(!m.pending() && !m.behind());
         assert!(m.status(vec![])["last_sync"].is_u64());
@@ -143,8 +160,37 @@ mod tests {
         m.note_writes(1, t0);
         m.done(Err("module store: table checksum".into()), t0 + QUIET_MS);
         assert!(m.pending() && m.behind());
-        assert!(!m.due(t0 + QUIET_MS));
-        assert!(m.due(t0 + QUIET_MS + QUIET_MS));
+        assert!(!m.due(t0 + QUIET_MS, true));
+        assert!(m.due(t0 + QUIET_MS + QUIET_MS, true));
         assert_eq!(m.status(vec![])["error"], "module store: table checksum");
+    }
+
+    #[test]
+    fn a_standing_emulator_mirrors_at_once_and_a_running_one_waits() {
+        let t0 = 10_000u64;
+        let mut m = Mirror::new("f".into());
+        m.reset(BTreeSet::new(), 0);
+        assert!(!m.due(t0, false)); // nothing pending
+        m.note_writes(1, t0);
+        assert!(!m.due(t0 + QUIET_MS - 1, true));
+        assert!(m.due(t0 + QUIET_MS, true));
+        assert!(m.due(t0, false)); // paused, the period is moot
+        // A store that did not read is not read again while the clock stands still.
+        m.done(Err("module store: table checksum".into()), t0);
+        assert!(!m.due(t0, false));
+        assert!(m.due(t0 + QUIET_MS, true));
+        m.note_writes(2, t0 + QUIET_MS);
+        assert!(m.due(t0 + QUIET_MS, false));
+    }
+
+    #[test]
+    fn a_clock_that_went_back_restarts_the_period() {
+        let mut m = Mirror::new("f".into());
+        m.reset(BTreeSet::new(), 0);
+        m.note_writes(1, 50_000);
+        m.done(Err("x".into()), 90_000); // stamped on the old runtime's clock
+        m.note_writes(1, 100); // soft reset: the clock counts from zero
+        assert!(!m.due(100 + QUIET_MS - 1, true));
+        assert!(m.due(100 + QUIET_MS, true));
     }
 }
