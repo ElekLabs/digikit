@@ -1,0 +1,490 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 28,
+   "section": ".text",
+   "symbol": "key_walk",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 52,
+   "section": ".text",
+   "symbol": "key_capture_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text",
+   "symbol": "input_key_tail",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.key_subscribe",
+   "symbol": ".sec..bss.key_slots",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 18,
+   "section": ".text.key_unsubscribe",
+   "symbol": ".sec..bss.key_slots",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 32,
+   "section": ".text.key_walk_with",
+   "symbol": "key_slots",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 46,
+   "section": ".text.key_walk_with",
+   "symbol": "key_capture_begin",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 86,
+   "section": ".text.key_walk_with",
+   "symbol": "key_capture_claim_subscriber",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 122,
+   "section": ".text.key_walk_with",
+   "symbol": "key_capture_dispatch",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 10,
+   "section": ".text.key_walk",
+   "symbol": "key_capture_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text.key_walk",
+   "symbol": ".sec..text.key_walk_with",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.key_capture_claim_view",
+   "symbol": ".sec..text.key_capture_new_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 6,
+   "section": ".text.key_new_down",
+   "symbol": ".sec..bss.key_capture_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".text.key_new_down",
+   "symbol": "key_capture_new_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 10,
+   "section": ".text.key_claim",
+   "symbol": ".sec..bss.key_capture_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text.key_claim",
+   "symbol": "key_capture_claim_view",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 6,
+   "section": ".text.key_route_set",
+   "symbol": ".sec..bss.key_capture_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".text.key_route_set",
+   "symbol": "key_capture_route_set",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 18,
+   "section": ".text.key_unwind",
+   "symbol": ".sec..bss.key_capture_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".text.key_unwind",
+   "symbol": "key_capture_unwind",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".rodata.input_keys_info",
+   "symbol": "key_subscribe",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".rodata.input_keys_info",
+   "symbol": "key_unsubscribe",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 20,
+   "section": ".rodata.input_keys_info",
+   "symbol": "key_new_down",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".rodata.input_keys_info",
+   "symbol": "key_claim",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 28,
+   "section": ".rodata.input_keys_info",
+   "symbol": "key_route_set",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 32,
+   "section": ".rodata.input_keys_info",
+   "symbol": "key_unwind",
+   "type": "cf.32"
+  },
+  {
+   "addend": 28,
+   "offset": 36,
+   "section": ".rodata.input_keys_info",
+   "symbol": "key_capture_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".rodata.input_keys_info",
+   "symbol": "key_capture_state",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "4feffff048d7030340c002800000070066202f2f00182f2f00184eb900000000508f4a8067124cd703034fef001070014e7552b9000000004cd703034fef00104ef900000000",
+   "kind": "text",
+   "name": ".text",
+   "size": 70
+  },
+  {
+   "align": 2,
+   "hex": "2f0a2f02226f000c4a89673841f900000000428170ff24482410b3c2672a58884a82660874ffb4806602200152817410b48166e472ffb280670425890c00241f245f4e7570fd60f670fe60f2",
+   "kind": "text",
+   "name": ".text.key_subscribe",
+   "size": 76
+  },
+  {
+   "align": 2,
+   "hex": "2f02222f00084a81660670fd241f4e7541f90000000042802248b290660842b10c00428060e6588852807410b48066ea60d8",
+   "kind": "text",
+   "name": ".text.key_unsubscribe",
+   "size": 50
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.key_slots",
+   "size": 64
+  },
+  {
+   "align": 2,
+   "hex": "4fefffdc48d71c7c246f00304282262f002842842f6f002c00202a2a001047f9000000002f052f2a000c2f034eb9000000004fef000c205b4a8867207001e5a82f0a2f2f002488804e90508f4a80670c2f022f034eb900000000508f52827010b08266d22f4400302f45002c2f4300284cd71c7c4fef00244ef900000000",
+   "kind": "text",
+   "name": ".text.key_walk_with",
+   "size": 126
+  },
+  {
+   "align": 2,
+   "hex": "2f2f00082f2f00084879000000004eb9000000004fef000c4e75",
+   "kind": "text",
+   "name": ".text.key_walk",
+   "size": 26
+  },
+  {
+   "align": 2,
+   "hex": "2f027401222f0010206f0008202f000cc4812140012011420125424231420126743fb48054c232422409448211420124743fb480640852a80004241f4e757409c28253814a8166f25e804ab00c00670452a800187401223c0100000021810c001142012660d4",
+   "kind": "text",
+   "name": ".text.key_capture_begin",
+   "size": 102
+  },
+  {
+   "align": 2,
+   "hex": "206f00044a280126660442804e754a28012766f6222f00087001028100ffffff11400127202801205e8008c1001921810c00700152a8001060d2",
+   "kind": "text",
+   "name": ".text.key_capture_claim_subscriber",
+   "size": 58
+  },
+  {
+   "align": 2,
+   "hex": "206f00044a280126660442804e754a28012766f6222f0008b2a8012057c07100448060e8",
+   "kind": "text",
+   "name": ".text.key_capture_new_down",
+   "size": 36
+  },
+  {
+   "align": 2,
+   "hex": "2f0a246f00082f2f000c2f0a4eb900000000508f4a8067227001222f000c15400127202f0010028000ffffff00800300000025801c1c52aa0014245f4e75",
+   "kind": "text",
+   "name": ".text.key_capture_claim_view",
+   "size": 62
+  },
+  {
+   "align": 2,
+   "hex": "2f0a2f02246f000c4a2a01246770226a0120741822329c1c2001e4a87403b48067367404b480671455804a80664c028100ffffff202f00140300660452aa000870014a2a0125660a222a01205e8142b21c00241f245f4e75206a011c4a8867dc028100ffffff52aa000c2f2f00102f092f014e904fef000c60c6428060c4428060d0",
+   "kind": "text",
+   "name": ".text.key_capture_dispatch",
+   "size": 130
+  },
+  {
+   "align": 2,
+   "hex": "4feffff448d7040c262f00144282246f0010028300ffffff45ea001c008303000000b69a662e203c040000002540fffc4aaf0018671e226f00102069011c4a8867122f3c800000002f022f2f001c4e904fef000c52827040b08266c64cd7040c4fef000c4e75",
+   "kind": "text",
+   "name": ".text.key_capture_unwind",
+   "size": 102
+  },
+  {
+   "align": 2,
+   "hex": "206f0004216f0008011c4e75",
+   "kind": "text",
+   "name": ".text.key_capture_route_set",
+   "size": 12
+  },
+  {
+   "align": 2,
+   "hex": "2f2f00044879000000004eb900000000508f4e75",
+   "kind": "text",
+   "name": ".text.key_new_down",
+   "size": 20
+  },
+  {
+   "align": 2,
+   "hex": "2f2f00082f2f00084879000000004eb9000000004fef000c4e75",
+   "kind": "text",
+   "name": ".text.key_claim",
+   "size": 26
+  },
+  {
+   "align": 2,
+   "hex": "2f2f00044879000000004eb900000000508f4e75",
+   "kind": "text",
+   "name": ".text.key_route_set",
+   "size": 20
+  },
+  {
+   "align": 2,
+   "hex": "4aaf000856c0710044802f002f2f00084879000000004eb9000000004fef000c4e75",
+   "kind": "text",
+   "name": ".text.key_unwind",
+   "size": 34
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.key_capture_state",
+   "size": 296
+  },
+  {
+   "align": 2,
+   "hex": "4b455953000000020000001000000000000000000000000000000000000000000000000000000000000000400000000000000007",
+   "kind": "data",
+   "name": ".rodata.input_keys_info",
+   "size": 52
+  }
+ ],
+ "symbols": [
+  {
+   "global": false,
+   "name": ".sec..bss.key_capture_state",
+   "section": ".bss.key_capture_state",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.key_slots",
+   "section": ".bss.key_slots",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.key_capture_new_down",
+   "section": ".text.key_capture_new_down",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.key_walk_with",
+   "section": ".text.key_walk_with",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "input_key_tail",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "input_key_walk_hook",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "input_keys_info",
+   "section": ".rodata.input_keys_info",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_capture_begin",
+   "section": ".text.key_capture_begin",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_capture_claim_subscriber",
+   "section": ".text.key_capture_claim_subscriber",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_capture_claim_view",
+   "section": ".text.key_capture_claim_view",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_capture_dispatch",
+   "section": ".text.key_capture_dispatch",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_capture_new_down",
+   "section": ".text.key_capture_new_down",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_capture_route_set",
+   "section": ".text.key_capture_route_set",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_capture_state",
+   "section": ".bss.key_capture_state",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_capture_unwind",
+   "section": ".text.key_capture_unwind",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_claim",
+   "section": ".text.key_claim",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_new_down",
+   "section": ".text.key_new_down",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_route_set",
+   "section": ".text.key_route_set",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_slots",
+   "section": ".bss.key_slots",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_subscribe",
+   "section": ".text.key_subscribe",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_unsubscribe",
+   "section": ".text.key_unsubscribe",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_unwind",
+   "section": ".text.key_unwind",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_walk",
+   "section": ".text.key_walk",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_walk_with",
+   "section": ".text.key_walk_with",
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "313",
+  "isa_check": "b9175e8e86b963909937fb1d2fab50c3db9230cd7b5c9fe7512ed6858066db0c",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}
