@@ -103,7 +103,7 @@ const buildFiles = (sources, workspaceRoot) => {
 /** The key text of each device (a Map short -> text). `facts`: { rustc, profileEnv, rustflags }, strings. */
 export const patchkitKeys = ({ depText, workspaceRoot = root, facts }) => {
   const read = repoFilesOfDepfile(depText, workspaceRoot);
-  if (!read.some((name) => name.startsWith('packages/patchkit/')))
+  if (!read.some((name) => name.startsWith('packages/patchkit')))
     throw new Error(`${DEPFILE} lists no patchkit source: it is not the dependency file of the patchkit build`);
   // A test source is read by the build (rustc reads a `#[cfg(test)] mod x;` file) but not compiled: the key leaves it out.
   // The cfg(test) guard of tools/nx/test-source.mjs (a host test) proves that the exclusion is honest.

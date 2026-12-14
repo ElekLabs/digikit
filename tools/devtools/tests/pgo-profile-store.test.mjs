@@ -79,6 +79,7 @@ describe('ProfileStore.findNewest', () => {
       [`${D}/manifest.json`]: { json: record('m', 10), mtime: 1 },
       [`${D}/by-key/a.json`]: { json: record('a', 11) },
       [`${D}/profiles/a.profdata`]: {},
+      [`${D}/profiles/m.profdata`]: {},
     };
     expect(store(entries).store.findNewest('dn2').name).toBe('a');
     entries[`${D}/by-key/a.json`].json = record('a', 9);
@@ -88,6 +89,15 @@ describe('ProfileStore.findNewest', () => {
     expect(store(entries).store.findNewest('dn2').name).toBe('m');
     entries[`${D}/by-key/a.json`].json = record('a', 6);
     expect(store(entries).store.findNewest('dn2').name).toBe('a');
+  });
+
+  it('skips a manifest whose profile file is gone, so the link never loses its target to it', () => {
+    const { store: s } = store({
+      [`${D}/manifest.json`]: { json: record('m', 10), mtime: 1 },
+      [`${D}/by-key/a.json`]: { json: record('a', 5) },
+      [`${D}/profiles/a.profdata`]: {},
+    });
+    expect(s.findNewest('dn2').name).toBe('a');
   });
 
   it('ignores a newer record trained on a branch, and counts a record without the field as trained on main', () => {

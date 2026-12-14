@@ -55,7 +55,13 @@ export default function Dock(props: {
 
   return (
     <Show when={dock.open()}>
-      <section class="workbench-dock" aria-label="Instruments" ref={section} style={{ height: `${height()}px` }}>
+      <section
+        class="workbench-dock"
+        data-testid="instrument-dock"
+        aria-label="Instruments"
+        ref={section}
+        style={{ height: `${height()}px` }}
+      >
         <div
           class="dock-handle"
           role="separator"

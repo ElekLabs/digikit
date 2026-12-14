@@ -77,7 +77,7 @@ export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnviron
 /** The loading screen when the page brought none of its own. */
 function loadingScreen(): Element {
   return (
-    <div class="boot" role="status" aria-label="Starting digikit">
+    <div class="boot" data-testid="boot-screen" role="status" aria-label="Starting digikit">
       <span class="boot-mark">Starting…</span>
     </div>
   ) as Element;

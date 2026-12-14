@@ -3,7 +3,10 @@
 import { emulatorOf, type SavedWorkspace, type WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import type { JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
 import { describe, expect, test, vi } from 'vitest';
+import type { ModuleState } from '@digi/dk-session';
 import type { LoadResult, LoadSpec } from '../src/emulator/firmware';
+import { STALE_CODES } from '@digi/workbench-core/modules/stale-modules.ts';
+import { ranCard } from './fixtures/session-harness';
 import { createEmulatorTarget } from '../src/session/target/emulator';
 import type { NativeDeps } from '../src/session/target/takeover';
 import type { ControllerStatus } from '@digi/workbench-core/runtime/runtime.ts';
@@ -43,7 +46,8 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     }),
   };
   const runtime = {
-    modulesLoaded: () => new Promise<never[]>((resolve) => (boot.ready = () => resolve([]))),
+    modulesLoaded: vi.fn(() => new Promise<ModuleState[]>((resolve) => (boot.ready = () => resolve([])))),
+    loadStates: vi.fn(async (): Promise<ModuleState[]> => []),
     session: async () => session as never,
     debug: () => {},
   };
@@ -65,10 +69,10 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
   };
   const load = vi.fn<
     (spec: LoadSpec, why: string, run: { job: JobHandle; signal: AbortSignal }) => Promise<LoadResult>
-  >(async () => ({ kind: 'running', resumed: false }));
+  >(async () => ranCard());
   const takeOver = vi.fn<
     (spec: LoadSpec, why: string, run: { job: JobHandle; signal: AbortSignal }) => Promise<LoadResult>
-  >(async () => ({ kind: 'running', resumed: false }));
+  >(async () => ranCard());
   const firmware = {
     load,
     takeOver,
@@ -78,9 +82,11 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     /** What the firmware reports: a test says when the emulator is loaded. */
     emulatorLoaded: vi.fn(() => false),
   };
+  const cardModules = { rows: vi.fn().mockResolvedValue([]), update: vi.fn() };
   const document = createWorkspaceDocument();
   document.open(open);
   const booted = vi.fn();
+  const coldNotice = vi.fn();
   const clearCapture = vi.fn();
   const select = vi.fn().mockResolvedValue(undefined);
   const target = createEmulatorTarget({
@@ -93,10 +99,10 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     booted,
     runtime,
     native,
-    cardModules: { rows: vi.fn().mockResolvedValue([]), update: vi.fn() },
+    cardModules,
     log: vi.fn(),
     app: () => ({ path: '/launched.syx', runtime: false, dsp: false }),
-    coldNotice: vi.fn(),
+    coldNotice,
     clearCapture,
   });
   const job = { id: 1, progress: vi.fn(), note: vi.fn() } as unknown as JobHandle;
@@ -119,6 +125,9 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     takeOver,
     document,
     booted,
+    coldNotice,
+    runtime,
+    cardModules,
     clearCapture,
     job,
     run,
@@ -184,26 +193,95 @@ describe('what a load is given, read from the document at that boot', () => {
     expect(spec(made).workspace).toMatchObject({ needsSetUp });
   });
 
-  test('the setup is recorded in the document as a machine field, and the resume record is read and dropped through it', async () => {
-    const made = setup(workspace({ card: { origin: 'built', checkpoint: 'c'.repeat(64) }, resume }));
+  test("a load that installed the defaults is recorded as the card's setup: a machine field, no edit of the user's", async () => {
+    const made = setup(workspace({ card: { origin: 'built', checkpoint: null } }));
+    made.load.mockResolvedValueOnce(ranCard({ installed: true }));
     await made.started();
-    const { workspace: hooks } = spec(made);
-    hooks!.setUpDone();
     expect(made.document.current()?.emulator?.card.setUp).toBe(true);
     expect(made.document.changed(), 'a fact about the card, written with the next save').toBe(false);
-    expect(hooks!.resume()?.resume?.token).toBe('t'.repeat(32));
-    await hooks!.dropResume();
-    expect(made.document.current()?.emulator?.resume).toBeUndefined();
   });
+
+  test('a card the load did not set up is not recorded, and a prepared card (set up at its creation) is not set up again', async () => {
+    const plain = setup();
+    await plain.started();
+    expect(plain.document.current()?.emulator?.card.setUp).toBeUndefined();
+    const prepared = setup(workspace({ card: { origin: 'built', checkpoint: null, setUp: true } }));
+    await prepared.started();
+    expect(spec(prepared).workspace.needsSetUp).toBe(false);
+  });
+
+  test('the resume record is read at the spec, and a checkpoint the load did not use is dropped by the owner, who tells the cold start', async () => {
+    const made = setup(workspace({ card: { origin: 'built', checkpoint: 'c'.repeat(64) }, resume }));
+    made.load.mockResolvedValueOnce({
+      kind: 'running',
+      outcome: { kind: 'cold', reason: 'firmware changed', dropToken: true },
+      installed: false,
+    });
+    await made.started();
+    expect(spec(made).workspace.resume?.resume?.token).toBe('t'.repeat(32));
+    expect(made.document.current()?.emulator?.resume).toBeUndefined();
+    expect(made.coldNotice).toHaveBeenCalledWith('Started cold: firmware changed since the checkpoint.');
+  });
+
+  test.each([
+    ['refused', { kind: 'refused', reason: undefined }],
+    ['stopped', { kind: 'cancelled', started: true }],
+  ] as const)(
+    'a cold boot that ended %s after it ran still drops the stale checkpoint and tells the cold start',
+    async (_name, end) => {
+      const made = setup(workspace({ card: { origin: 'built', checkpoint: 'c'.repeat(64) }, resume }));
+      made.load.mockResolvedValueOnce({
+        ...end,
+        outcome: { kind: 'cold', reason: 'firmware changed', dropToken: true },
+      });
+      await made.started().catch(() => {});
+      expect(made.document.current()?.emulator?.resume).toBeUndefined();
+      expect(made.coldNotice).toHaveBeenCalledWith('Started cold: firmware changed since the checkpoint.');
+    },
+  );
 
   test.each([
     ['a cold boot', false, 1],
     ['a resume of the checkpoint', true, 0],
   ])('%s raises the booted event once the card runs, or not', async (_name, resumed, raised) => {
     const made = setup();
-    made.load.mockResolvedValueOnce({ kind: 'running', resumed });
+    made.load.mockResolvedValueOnce(ranCard({ resumed }));
     await made.started();
     expect(made.booted).toHaveBeenCalledTimes(raised);
+  });
+});
+
+describe("the runtime's verdict on the modules of a boot, as an event the target reads", () => {
+  const refused: ModuleState[] = [
+    { index: 0, name: 'a-pluck.dkm', state: 'REFUSED', result: STALE_CODES[0]!, detail: [0, 0] },
+  ];
+  const row = { id: 'a/pluck', path: 'modules/machine/a-pluck.dkm' } as never;
+  const used = () => setup(workspace({ card: { origin: 'built', checkpoint: null, setUp: true } }));
+
+  test('a used or prepared card (set up) reads the codes when the runtime says its modules are loaded: a service it refused shows as stale, the repair path of Update Card Modules', async () => {
+    const made = used();
+    made.runtime.modulesLoaded.mockResolvedValue(refused);
+    made.cardModules.rows.mockResolvedValue([row]);
+    await made.started();
+    await vi.waitFor(() => expect(made.target.facts().staleModules).toEqual({ update: ['a/pluck'], noSource: [] }));
+    expect(made.runtime.loadStates).not.toHaveBeenCalled();
+  });
+
+  test('a resume has no module-load event to wait for: the codes are read at once', async () => {
+    const made = used();
+    made.load.mockResolvedValueOnce(ranCard({ resumed: true }));
+    made.runtime.loadStates.mockResolvedValue(refused);
+    made.cardModules.rows.mockResolvedValue([row]);
+    await made.started();
+    await vi.waitFor(() => expect(made.target.facts().staleModules.update).toEqual(['a/pluck']));
+  });
+
+  test('a card that is not set up yet is not read: its defaults were just installed', async () => {
+    const made = setup();
+    made.runtime.modulesLoaded.mockResolvedValue(refused);
+    await made.started();
+    expect(made.cardModules.rows).not.toHaveBeenCalled();
+    expect(made.target.facts().staleModules).toEqual({ update: [], noSource: [] });
   });
 });
 
@@ -457,7 +535,7 @@ describe('what the planner reads of the target', () => {
     const booting = made.target.boot('Started at', signal(), made.run);
     await vi.waitFor(() => expect(made.load).toHaveBeenCalled());
     expect(made.target.facts().lifecycle).toBe('starting');
-    release({ kind: 'running', resumed: false });
+    release(ranCard());
     await booting;
     made.firmware.emulatorLoaded.mockReturnValue(true);
     expect(made.target.facts().lifecycle).toBe('running');
@@ -485,14 +563,14 @@ describe('what the planner reads of the target', () => {
     const booting = made.target.boot('Started at', signal(), made.run);
     await vi.waitFor(() => expect(made.load).toHaveBeenCalled());
     expect(made.target.facts().booting).toBe(true);
-    release({ kind: 'running', resumed: false });
+    release(ranCard());
     await booting;
     expect(made.target.facts().booting).toBe(false);
     made.load.mockImplementationOnce(() => new Promise<LoadResult>((resolve) => (release = resolve)));
     const reloading = made.target.reboot('reload', 'Reloaded at', signal(), made.run);
     await vi.waitFor(() => expect(made.load).toHaveBeenCalledTimes(2));
     expect(made.target.facts().booting).toBe(true);
-    release({ kind: 'running', resumed: false });
+    release(ranCard());
     await reloading;
     expect(made.target.facts().booting).toBe(false);
   });
@@ -542,7 +620,7 @@ describe('the boot counter before a stop of the workbench', () => {
     ['a RETRY that fails still stops', true, 'detach', { retryFails: true }, ['retry', 'stop']],
   ] as const)('%s', async (_name, ready, how, patch, expected) => {
     const made = setup();
-    made.load.mockImplementation(async () => (made.order.push('load'), { kind: 'running', resumed: false }));
+    made.load.mockImplementation(async () => (made.order.push('load'), ranCard()));
     await made.started();
     made.order.length = 0;
     Object.assign(made.boot, patch);
@@ -582,7 +660,7 @@ describe('a boot another page started', () => {
     const made = setup();
     made.host.cardOwner.mockResolvedValue(owner);
     made.native.status.mockResolvedValue(ran);
-    made.takeOver.mockResolvedValue({ kind: 'running', resumed });
+    made.takeOver.mockResolvedValue(ranCard({ resumed }));
     await made.target.observe();
     await made.target.adopt(signal(), made.run);
     const [taken] = made.takeOver.mock.calls[0]!;

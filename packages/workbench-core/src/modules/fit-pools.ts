@@ -4,7 +4,7 @@
 import type { PoolEntry } from '@digi/dk-session';
 import { POOLS, poolByHash, type PoolInfo } from '../gen_resources.ts';
 
-/** One pool of a `pk_fit` request (packages/patchkit/src/fit.rs). */
+/** One pool of a `pk_fit` request (packages/patchkit-apply/src/fit.rs). */
 export type FitPool = {
   owner: number;
   name: number;

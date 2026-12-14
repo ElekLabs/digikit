@@ -19,6 +19,9 @@ pre-commit:
     rustfmt:
       glob: '*.rs'
       run: node tools/nx/staged-check.mjs rustfmt {staged_files}
+    clang-format:
+      glob: '*.{c,h}'
+      run: node tools/nx/staged-check.mjs clang-format {staged_files}
     ast-grep:
       glob: '*.{ts,tsx}'
       run: node tools/nx/staged-check.mjs ast-grep {staged_files}

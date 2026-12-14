@@ -1,15 +1,15 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
 import time
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from tools.devtools import core_store, daemon_key, store
+from tools.devtools import core_store, store
 
 LOCKFILE = """
 version = 4
@@ -32,49 +32,6 @@ dependencies = ["sharc-rt"]
 name = "sharc-rt"
 version = "0.0.1"
 """
-
-
-def metadata(root: Path, *, external: bool = False) -> dict:
-    ids = [f"path+{(root / crate).as_uri()}#0.0.1" for crate in core_store.CORE_CRATES]
-    local = [
-        {
-            "id": ident,
-            "source": None,
-            "version": "0.0.1",
-            "manifest_path": str(root / crate / "Cargo.toml"),
-        }
-        for ident, crate in zip(ids, core_store.CORE_CRATES, strict=True)
-    ]
-    registry = {
-        "id": "registry+https://example.invalid/index#dependency@1.0.0",
-        "source": "registry+https://example.invalid/index",
-        "version": "1.0.0",
-        "manifest_path": "/cargo/registry/dependency-1.0.0/Cargo.toml",
-    }
-    links = {
-        ids[0]: ids[1:],
-        ids[1]: [ids[2]],
-        ids[2]: [registry["id"]] if external else [],
-        registry["id"]: [],
-    }
-    return {
-        "packages": [*local, registry],
-        "resolve": {
-            "root": ids[0],
-            "nodes": [
-                {"id": ident, "dependencies": deps, "features": []}
-                for ident, deps in links.items()
-            ],
-        },
-    }
-
-
-@pytest.fixture(autouse=True)
-def cargo_graph(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Keep store unit tests independent of Cargo installation and registry cache.
-    monkeypatch.setattr(
-        core_store, "cargo_metadata", lambda _plan, _triple, root: metadata(root)
-    )
 
 
 def make_repo(tmp_path: Path) -> Path:
@@ -113,134 +70,6 @@ def make_plan(tmp_path: Path, **env: str) -> core_store.Plan:
     )
 
 
-def key(repo: Path, plan: core_store.Plan, rustc: str = "rustc 1") -> str:
-    return daemon_key.key_of(core_store.key_inputs(plan, "t", rustc, repo))
-
-
-def test_key_follows_every_input(tmp_path: Path) -> None:
-    repo = make_repo(tmp_path)
-    plan = make_plan(tmp_path)
-    base = key(repo, plan)
-    assert key(repo, plan) == base
-    for name in (
-        "Cargo.toml",
-        "packages/emulator/sharc-gen/src/lib.rs",
-        "packages/emulator/sharc-gen/build.rs",
-        "packages/emulator/sharc-rt/src/lib.rs",
-        "packages/emulator/sharc-core-lib/src/lib.rs",
-    ):
-        path = repo / name
-        old = path.read_text()
-        path.write_text(old + "\n// edit")
-        assert key(repo, plan) != base, name
-        path.write_text(old)
-    # a crate the library does not link stays out of the key
-    other = repo / "packages/emulator/other/src/lib.rs"
-    other.write_text("changed")
-    assert key(repo, plan) == base
-    # the tooling that builds it is not an input: what it decides (argv, environment, flags) is in the plan
-    for script in ("tools/devtools/core_store.py", "tools/emulator/digi_env.py"):
-        (repo / script).write_text("recipe 2")
-    assert key(repo, plan) == base
-    assert key(repo, plan, "rustc 2") != base
-    (plan.gen / "new.rs").write_text("")
-    assert key(repo, plan) != base
-
-
-def test_unrelated_lockfile_change_does_not_invalidate_local_core(
-    tmp_path: Path,
-) -> None:
-    main = make_repo(tmp_path / "main")
-    lane = make_repo(tmp_path / "lane")
-    plan = make_plan(tmp_path)
-    (lane / "Cargo.lock").write_text(
-        LOCKFILE.replace(
-            'name = "patchkit"\nversion = "1.0.0"',
-            'name = "patchkit"\nversion = "2.0.0"',
-        )
-    )
-    assert key(main, plan) == key(lane, plan)
-
-
-@pytest.mark.parametrize("reason", ["external dependency", "malformed metadata"])
-def test_unproven_resolution_falls_back_to_whole_lockfile(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str
-) -> None:
-    repo = make_repo(tmp_path)
-    plan = make_plan(tmp_path)
-
-    def cargo(_plan: core_store.Plan, _triple: str, root: Path) -> dict:
-        if reason == "malformed metadata":
-            raise json.JSONDecodeError("bad", "", 0)
-        return metadata(root, external=True)
-
-    monkeypatch.setattr(core_store, "cargo_metadata", cargo)
-    base = key(repo, plan)
-    (repo / "Cargo.lock").write_text(LOCKFILE + "\n# changed")
-    assert key(repo, plan) != base
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        subprocess.TimeoutExpired("cargo", 1),
-        subprocess.CalledProcessError(101, "cargo"),
-        FileNotFoundError("cargo"),
-    ],
-)
-def test_a_cargo_that_fails_to_run_is_an_error_not_a_new_key(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
-) -> None:
-    repo = make_repo(tmp_path)
-
-    def cargo(_plan: core_store.Plan, _triple: str, _root: Path) -> dict:
-        raise failure
-
-    monkeypatch.setattr(core_store, "cargo_metadata", cargo)
-    with pytest.raises(core_store.CoreStoreError, match="cargo metadata"):
-        key(repo, make_plan(tmp_path))
-
-
-def test_key_follows_the_flags_the_build_runs_with(tmp_path: Path) -> None:
-    repo = make_repo(tmp_path)
-    base = key(repo, make_plan(tmp_path))
-    assert key(repo, make_plan(tmp_path, RUSTFLAGS="-Ctarget-cpu=native")) != base
-    assert key(repo, make_plan(tmp_path, CARGO_PROFILE_RELEASE_LTO="fat")) != base
-    changed = make_plan(tmp_path)
-    changed.argv += ["--features", "x"]
-    assert key(repo, changed) != base
-    moved = make_plan(tmp_path)
-    moved.argv[-1] = str(tmp_path / "elsewhere")  # the target dir is no input
-    assert key(repo, moved) == base
-
-
-def instrument_plan(tmp_path: Path, lane: str) -> core_store.Plan:
-    """An instrumented-library plan as built in lane LANE: the raw dir and the target dir are lane paths."""
-    plan = make_plan(tmp_path)
-    target = tmp_path / lane / "target"
-    raw = target / "profraw"
-    plan.argv[-1] = str(target)
-    plan.env = {"RUSTFLAGS": f"-Cprofile-generate={raw}"}
-    plan.instrument = raw
-    return plan
-
-
-def test_the_instrumented_key_is_the_same_in_every_lane(tmp_path: Path) -> None:
-    repo = make_repo(tmp_path)
-    one = instrument_plan(tmp_path, "lane-a")
-    two = instrument_plan(tmp_path, "lane-b")
-    assert one.env != two.env
-    assert key(repo, one) == key(repo, two)
-    assert key(repo, one) != key(
-        repo, make_plan(tmp_path)
-    )  # not the plain library's key
-    before = key(repo, one)
-    (one.gen / "new.rs").write_text(
-        ""
-    )  # both plans share this gen dir: compare one plan's key before and after
-    assert key(repo, one) != before  # a changed gen file is another key
-
-
 class Stand:
     """A stand-in library build over a changing key."""
 
@@ -255,13 +84,25 @@ class Stand:
     def device(self) -> str:
         return core_store.gen_image(self.plan.gen).partition("-")[0]
 
-    def resolve(self) -> tuple[core_store.Plan, daemon_key.Inputs]:
-        return self.plan, core_store.key_inputs(self.plan, "t", "rustc 1", self.repo)
+    def resolve(self) -> tuple[core_store.Plan, core_store.Keyed]:
+        """The key of a stand-in recipe (core-key.mjs owns the real one): the sharc-rt source and the gen files, not Cargo.lock.
+        The legacy key is the one that still names Cargo.lock."""
+        digest = hashlib.sha256()
+        rt = self.repo / "packages/emulator/sharc-rt/src/lib.rs"
+        for part in (
+            rt.read_bytes(),
+            *(p.read_bytes() for p in sorted(self.plan.gen.iterdir())),
+        ):
+            digest.update(part)
+        key = digest.hexdigest()
+        lock = (self.repo / "Cargo.lock").read_bytes()
+        legacy = hashlib.sha256(key.encode() + lock).hexdigest()
+        return self.plan, core_store.Keyed(key, legacy, {}, {})
 
     def key(self) -> str:
-        return daemon_key.key_of(self.resolve()[1])
+        return self.resolve()[1].key
 
-    def build(self, _plan: core_store.Plan, _inputs: daemon_key.Inputs) -> Path:
+    def build(self, _plan: core_store.Plan, _inputs: core_store.Keyed) -> Path:
         self.builds += 1
         library = self.tmp_path / "built" / core_store.lib_name()
         library.parent.mkdir(exist_ok=True)
@@ -297,14 +138,8 @@ def test_miss_hit_and_header(tmp_path: Path) -> None:
 def test_exact_legacy_hit_seeds_a_hit_for_another_worktree(tmp_path: Path) -> None:
     stand = Stand(tmp_path / "base")
     root = tmp_path / "store"
-    _, inputs = stand.resolve()
     # A cache entry written before the lockfile projection.
-    legacy = replace(
-        inputs,
-        files={**inputs.files, "Cargo.lock": stand.repo / "Cargo.lock"},
-        flags={k: v for k, v in inputs.flags.items() if k != core_store.LOCK_CLOSURE},
-    )
-    old_key = daemon_key.key_of(legacy)
+    old_key = stand.resolve()[1].legacy
     group = root / stand.device
     make_entry(group, old_key, time.time())
     assert stand.ensure(root).read_bytes() == b"x"
@@ -510,7 +345,7 @@ def test_library_env_names_the_build_command_when_a_library_cannot_be_built(
         core_store.library_env(["dn2"], tmp_path, environ={})
 
 
-def test_a_pgo_library_has_its_own_key_from_the_profile_content(
+def test_a_pgo_library_builds_apart_with_profile_use(
     tmp_path: Path,
 ) -> None:
     gen = tmp_path / "gen"
@@ -518,12 +353,6 @@ def test_a_pgo_library_has_its_own_key_from_the_profile_content(
     (gen / "image.rs").write_text('pub const IMAGE: &str = "dn2-1.12";\n')
     profile = tmp_path / "p.profdata"
     profile.write_text("profile 1")
-    repo = make_repo(tmp_path)
-
-    def pgo_key() -> str:
-        plan = core_store.build_plan("dn2", gen=gen, profdata=profile)
-        return daemon_key.key_of(core_store.key_inputs(plan, "t", "rustc 1", repo))
-
     plain = core_store.build_plan("dn2", gen=gen)
     plan = core_store.build_plan("dn2", gen=gen, profdata=profile)
     # profile-use flags go through --target, so they skip build scripts, into a target dir of their own
@@ -532,19 +361,6 @@ def test_a_pgo_library_has_its_own_key_from_the_profile_content(
     assert (
         plan.target != plain.target and plan.library.parent.parent.parent == plan.target
     )
-    plain_key = daemon_key.key_of(core_store.key_inputs(plain, "t", "rustc 1", repo))
-    first = pgo_key()
-    assert first != plain_key
-    # the key holds the profile's content, not its path
-    moved = tmp_path / "other" / "p.profdata"
-    moved.parent.mkdir()
-    moved.write_text("profile 1")
-    profile_path = profile
-    profile = moved
-    assert pgo_key() == first
-    profile = profile_path
-    profile.write_text("profile 2")
-    assert pgo_key() != first
 
 
 def test_an_instrumented_library_builds_apart_with_profile_generate(
@@ -579,3 +395,37 @@ def test_library_env_gives_a_device_with_a_profile_its_pgo_entry(
         ["dn2", "dt2"], tmp_path, environ={}, profiles={"dt2": profile}
     )
     assert seen == {"dn2": None, "dt2": profile}
+
+
+def test_an_instrumented_library_is_restored_by_key_and_built_when_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tools.emulator import digi_env
+
+    gen = tmp_path / "gen"
+    gen.mkdir()
+    (gen / "blocks_00.rs").write_text("fn a() {}")
+    (gen / "image.rs").write_text('pub const IMAGE: &str = "dn2-1.12";\n')
+    builds = []
+
+    def build(plan, inputs, log=None):
+        builds.append(log)
+        lib = tmp_path / "built" / core_store.lib_name()
+        lib.parent.mkdir(exist_ok=True)
+        lib.write_bytes(b"library")
+        return lib
+
+    monkeypatch.setenv("DIGI_SHARC_PGO_INSTRUMENT_STORE", str(tmp_path / "store"))
+    monkeypatch.setattr(digi_env, "check_generated", lambda gen: None)
+    monkeypatch.setattr(digi_env, "rustc_version", lambda: "rustc 1")
+    monkeypatch.setattr(core_store, "build_core", build)
+    log = tmp_path / "lib.log"
+    first = core_store.instrumented("dn2", gen, log)
+    assert first.read_bytes() == b"library" and builds == [log]
+    # the same key: restored, no second build
+    assert core_store.instrumented("dn2", gen, log) == first
+    assert len(builds) == 1
+    # another gen file content: another key, built again
+    (gen / "blocks_00.rs").write_text("fn b() {}")
+    assert core_store.instrumented("dn2", gen, log) != first
+    assert len(builds) == 2
