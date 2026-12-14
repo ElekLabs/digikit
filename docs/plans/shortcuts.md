@@ -297,6 +297,36 @@ dk_ui_view_desc desc = { .size = sizeof(desc), .flags = ..., .draw = ..., .key =
 - `core/ui` calls the service's `scope_opened` row (8.6a), which validates the entries by the pack-time rules at run time (the table never went through patchkit: it is the view's, and a rejected entry is ignored with a `SHORTCUT_VIEW_REJECTED` log), activates it while `ui_top_view` names this view, and drops it at `scope_closed`: on close, unload or fault. View tables are not in the header (they are not known to patchkit); only the global table is.
 - At most 4 per view, counted toward the 16 in total only while the view is open.
 
+#### 8.8b Actions separate from key bindings (Em, 2026-12-14)
+
+The table above mixes what a module offers (an action and its callback) with how it is triggered (keys). Em decided to separate them, so other inputs (a MIDI-mapping service later, see 8.16) can bind the same actions without changing modules. The module exports two const tables under standard names. The callback signatures follow 8.8.
+
+```c
+static void open_page(void *arg, uint32_t index);
+static void set_density(void *arg, uint32_t index, int32_t value);
+
+const dk_action_def dk_module_actions[] = {
+    { .size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page",
+      .kind = DK_ACTION_TRIGGER, .on = open_page },
+    { .size = sizeof(dk_action_def), .id = "density", .label = "Density",
+      .kind = DK_ACTION_VALUE, .min = 0, .max = 32, .set = set_density },
+};
+const uint32_t dk_module_actions_count = 2;
+
+const dk_key_binding_def dk_module_key_bindings[] = {
+    { .size = sizeof(dk_key_binding_def), .action = "mantra",
+      .hold = DK_KEY_TRK, .press = DK_KEY_PAGE },
+};
+const uint32_t dk_module_key_bindings_count = 1;
+```
+
+- **Actions** (`dk_action_def`): `size` first, `id`, `label`, `kind` (`DK_ACTION_TRIGGER` with `on` and an optional `off`; `DK_ACTION_VALUE` with `min`, `max` and `set`), `arg`. A trigger action may also be bound to a key group (the `index` argument, as track-solo needs).
+- **Key bindings** (`dk_key_binding_def`): `size` first, `action` (an action `id` from the same module), `hold`, `press`, with logical keys or a key group as in 8.8. They are only default bindings: the user's overrides (`BindingLayers`) replace keys, never actions. A value action has no key binding today; it is there for the editors and for 8.16.
+- **One registry of actions, one per input of bindings:** the shortcuts service keeps the actions of every loaded module (`ActionRegistry`) and its key bindings (`KeyBindings`). A later MIDI service would keep its own bindings over the same `ActionRegistry`, read through an export of the shortcuts service, so no module is read twice. The manager (milestone c) lists actions with every binding of every input.
+- **Patchkit extracts both tables** in the same step (the `SHORTCUTS` tag carries actions and key bindings, two item kinds, or two tags: decided in step 2a, the smaller header). A binding that names an unknown action is a pack error.
+- **View-scoped (8.8a):** a view passes its own pair of tables when it opens. The same split applies.
+- **Effect on the order:** step 2a grows by about an hour (two structs, two extractor passes, the action-id check). The service's binding path in step 2b reads actions, then bindings. Mantra's tables (step 4) declare its page trigger and, once 12.9 lands, its generator parameters as value actions.
+
 ### 8.9 Other users of the same path
 
 - **track-solo** (hold NO, press a track key): no view, only `on` and `off` in the UI pass (`modules/tool/digikit/track-solo/src/c/track_solo.c`). It has no stuck-key exposure today, since it never takes a key from the firmware. It has the weaker flaw of rule 3 of 8.3: if `shortcuts` reloads while the track key is down, the swallowed set is zeroed (`start_in`, `shortcuts.rs:256-260`) and the track key's up reaches the stock firmware without its down. 8.5 rule 5 closes it. Its declaration becomes a const table (step 2).
@@ -414,3 +444,18 @@ Steps 1 and 2a can go in one PR if the lane is busy (the first fixes the bug, th
 - **[O]** The loader seam that hands the table to the service (8.8, step 2b), and whether the three view-stack struct offsets read correctly on the Syntakt (8.6a; the struct anchors exist, the device check decides).
 - **[O]** Whether the walker is ever entered with a nonzero interrupt mask (`KEY_MASKED`, 8.5a); the Syntakt address of the encoder dispatcher and the layout of `EncoderEvent` (8.7); whether the firmware encodes key repeats as plain presses on every device (8.5 rule 2 does not depend on it); whether the encoder events reach `mv_key` today (8.7).
 - **[O]** Section 5's device-scope shortcuts-service setting versus the module-setting override of 8.6: one of the two goes; this section prefers module settings.
+### 8.16 Future: other inputs (MIDI) (Em, 2026-12-14, not now)
+
+Actions are the common currency; an input is a way to trigger one. A MIDI-mapping service could bind module actions to incoming MIDI:
+- a CC to a value action, scaled from 0-127 to the action's range;
+- a note, or a CC crossing a threshold, to a trigger action;
+- perhaps program change to a choice.
+
+It would reuse the action registry (8.8b) and the binding layers: module defaults if a module wants any, user overrides as settings, per project through the settings overlay. The manager would show key and MIDI bindings side by side, with clashes per input.
+
+Unknowns before it can be planned:
+- **[O]** where incoming MIDI channel messages (CC, notes) can be hooked in the firmware's MIDI task (the runtime handles only SysEx today), found statically first;
+- **[O]** how mapped CCs coexist with the firmware's own CC handling of its parameters (which channel and which CC numbers are free, or the service consuming a mapped CC so the firmware does not also act on it).
+
+Its own plan when Em wants it.
+
