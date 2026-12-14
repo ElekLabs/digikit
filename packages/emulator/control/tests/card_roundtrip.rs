@@ -87,30 +87,54 @@ fn boot_to_main(handle: &Handle) -> f64 {
     panic!("the DT2 did not reach the main screen");
 }
 
-/// Step until the save has reached the card: the guest's card writes (`card.overlay`) have grown and then stand still for `SETTLED_SLICES`
-/// slices of emulated time (the save is a burst of writes, about half an emulated second; a fixed 3 s wait only measured the host).
-fn wait_for_card_writes_to_settle(handle: &Handle, dir: &Path) {
-    const SETTLED_SLICES: u32 = 5;
-    let overlay = dir.join("settle-overlay.bin").display().to_string();
-    let writes = || {
-        handle
-            .call("card.overlay", json!({"path": overlay}))
-            .unwrap()["writes"]
-            .as_u64()
-            .unwrap()
+/// The sectors the guest has written over the card (`card.overlay`): the sector number and its 512 bytes, in file order.
+fn card_overlay(handle: &Handle, path: &str) -> (u64, Vec<(u64, Vec<u8>)>) {
+    let reply = handle.call("card.overlay", json!({"path": path})).unwrap();
+    let writes = reply["writes"].as_u64().unwrap();
+    let bytes = fs::read(path).unwrap();
+    let (records, _) = bytes.as_chunks::<{ 8 + 64 + 512 }>();
+    let sectors = records
+        .iter()
+        .map(|r| {
+            (
+                u64::from_le_bytes(r[..8].try_into().unwrap()),
+                r[72..].to_vec(),
+            )
+        })
+        .collect();
+    (writes, sectors)
+}
+
+/// Step until the save is on the card: project slot 0 carries the project magic in the guest's writes, and the writes then stand still
+/// (no new write command, slot 0's first sector unchanged) for `SETTLED_SLICES` slices of emulated time. The save is a burst of about half an
+/// emulated second, so the margin is four times that; a fixed 3 s wait only measured the host. Bounded in emulated time.
+fn wait_for_the_project_on_the_card(handle: &Handle, dir: &Path) {
+    const SETTLED_SLICES: u32 = 20; // 100 ms each: 2 s of emulated time
+    let path = dir.join("settle-overlay.bin").display().to_string();
+    let look = || {
+        let (writes, sectors) = card_overlay(handle, &path);
+        let first = sectors
+            .iter()
+            .find(|(n, d)| *n == PROJECT_SLOT_0 && d[..4] == [0xbe, 0xef, 0xba, 0xce])
+            .map(|(_, d)| d.clone());
+        (writes, first)
     };
-    let before = writes();
-    let (mut last, mut still) = (before, 0);
-    for _ in 0..100 {
+    let mut last = look();
+    let mut still = 0;
+    for _ in 0..300 {
         step_ms(handle, 100);
-        let now = writes();
+        let now = look();
         still = if now == last { still + 1 } else { 0 };
         last = now;
-        if last > before && still >= SETTLED_SLICES {
+        if last.1.is_some() && still >= SETTLED_SLICES {
             return;
         }
     }
-    panic!("the save made no settled card writes ({before} before, {last} now)");
+    panic!(
+        "the project did not settle on the card (slot 0 written: {}, {} writes)",
+        last.1.is_some(),
+        last.0
+    );
 }
 
 fn read_image(image: &Path, sector: u64, len: usize) -> Vec<u8> {
@@ -164,7 +188,7 @@ fn a_saved_project_survives_quit_export_rebuild_and_boot() {
         .unwrap();
     step_ms(&handle, 300);
     tap(&handle, YES);
-    wait_for_card_writes_to_settle(&handle, &dir);
+    wait_for_the_project_on_the_card(&handle, &dir);
     let quit_started = Instant::now();
     handle.call("quit", json!({})).unwrap();
     drop(handle);

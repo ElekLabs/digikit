@@ -82,7 +82,9 @@ impl FolderState {
         let Some(writes) = engine.card_write_count() else {
             return;
         };
-        let now = Instant::now();
+        let Some(now) = engine.emulated_ms() else {
+            return;
+        };
         let due = match self.mirror_mut() {
             Some(m) => {
                 m.note_writes(writes, now);
@@ -97,7 +99,7 @@ impl FolderState {
 
     /// Mirror the store now. The outcome is kept for `card.folder`.
     pub(super) fn mirror_pass(&mut self, engine: &Engine) -> Result<(), String> {
-        let now = Instant::now();
+        let now = engine.emulated_ms().unwrap_or(0);
         let Some(dir) = self.mirror().map(|m| m.dir.clone()) else {
             return Err("no folder is set for the module store".into());
         };

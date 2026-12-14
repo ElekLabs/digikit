@@ -235,9 +235,8 @@ fn what_the_first_device_has_not_mirrored_yet_goes_to_its_own_folder() {
     handle
         .call("firmware.load", json!({"syx": dn2.display().to_string(), "replace": true, "card": paths.image.display().to_string()}))
         .unwrap();
-    // The boot writes to the card: step in small slices of emulated time until the mirror has a change waiting. The quiet period that
-    // flushes it is wall time (cardmirror::QUIET, 2 s), so a slice must stay far below it even on a loaded host: a big step takes
-    // longer than that and the mirror pass runs inside it, before the test can look.
+    // The boot writes to the card: step in slices of emulated time until the mirror has a change waiting. Its quiet period
+    // (cardmirror::QUIET_MS) runs on the emulated clock, so a slice shorter than it cannot jump over the waiting state, whatever the load.
     let mut behind = false;
     for _ in 0..3_000 {
         handle

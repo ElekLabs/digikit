@@ -6,14 +6,15 @@
 use std::{
     collections::BTreeSet,
     path::PathBuf,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use plusdrive_format::mirror::MirrorReport;
 use serde_json::{Value, json};
 
-/// The time without a card write after which the store is mirrored.
-pub const QUIET: Duration = Duration::from_secs(2);
+/// The emulated time (milliseconds) without a card write after which the store is mirrored. Emulated, not wall: a loaded host that
+/// runs the guest slowly neither mirrors in the middle of an upload nor lets a test step past the moment the change is waiting.
+pub const QUIET_MS: u64 = 2000;
 
 pub struct Mirror {
     pub dir: PathBuf,
@@ -22,7 +23,7 @@ pub struct Mirror {
     /// The card's write count at the last look, and the one the last mirror pass covered.
     writes: u64,
     synced_writes: u64,
-    quiet_since: Option<Instant>,
+    quiet_since: Option<u64>,
     last_sync_ms: Option<u64>,
     last: Value,
     error: Option<String>,
@@ -51,10 +52,10 @@ impl Mirror {
     }
 
     /// The card's write count now: a change starts (or restarts) the quiet period.
-    pub fn note_writes(&mut self, writes: u64, now: Instant) {
+    pub fn note_writes(&mut self, writes: u64, now_ms: u64) {
         if writes != self.writes {
             self.writes = writes;
-            self.quiet_since = Some(now);
+            self.quiet_since = Some(now_ms);
         }
     }
 
@@ -64,14 +65,14 @@ impl Mirror {
     }
 
     /// The quiet period has run out.
-    pub fn due(&self, now: Instant) -> bool {
+    pub fn due(&self, now_ms: u64) -> bool {
         self.quiet_since
-            .is_some_and(|t| now.duration_since(t) >= QUIET)
+            .is_some_and(|t| now_ms.saturating_sub(t) >= QUIET_MS)
     }
 
     /// Record the outcome of a pass. A store that did not read (the guest is in the middle of an upload) is tried again after another
     /// quiet period.
-    pub fn done(&mut self, outcome: Result<MirrorReport, String>, now: Instant) {
+    pub fn done(&mut self, outcome: Result<MirrorReport, String>, now_ms: u64) {
         match outcome {
             Ok(report) => {
                 self.synced_writes = self.writes;
@@ -88,7 +89,7 @@ impl Mirror {
             }
             Err(e) => {
                 self.error = Some(e);
-                self.quiet_since = Some(now);
+                self.quiet_since = Some(now_ms);
             }
         }
     }
@@ -117,7 +118,7 @@ mod tests {
 
     #[test]
     fn a_write_starts_the_quiet_period_and_the_next_write_restarts_it() {
-        let t0 = Instant::now();
+        let t0 = 10_000u64;
         let mut m = Mirror::new("f".into());
         m.reset(BTreeSet::new(), 5);
         assert!(!m.pending() && !m.behind());
@@ -125,25 +126,25 @@ mod tests {
         assert!(!m.pending());
         m.note_writes(6, t0);
         assert!(m.pending() && m.behind() && !m.due(t0));
-        assert!(!m.due(t0 + QUIET - Duration::from_millis(1)));
-        m.note_writes(7, t0 + Duration::from_secs(1)); // another write: the period starts over
-        assert!(!m.due(t0 + QUIET));
-        assert!(m.due(t0 + Duration::from_secs(1) + QUIET));
-        m.done(Ok(MirrorReport::default()), t0 + Duration::from_secs(4));
+        assert!(!m.due(t0 + QUIET_MS - 1));
+        m.note_writes(7, t0 + 1000); // another write: the period starts over
+        assert!(!m.due(t0 + QUIET_MS));
+        assert!(m.due(t0 + 1000 + QUIET_MS));
+        m.done(Ok(MirrorReport::default()), t0 + 4000);
         assert!(!m.pending() && !m.behind());
         assert!(m.status(vec![])["last_sync"].is_u64());
     }
 
     #[test]
     fn a_store_that_did_not_read_is_tried_again_after_another_quiet_period() {
-        let t0 = Instant::now();
+        let t0 = 10_000u64;
         let mut m = Mirror::new("f".into());
         m.reset(BTreeSet::new(), 0);
         m.note_writes(1, t0);
-        m.done(Err("module store: table checksum".into()), t0 + QUIET);
+        m.done(Err("module store: table checksum".into()), t0 + QUIET_MS);
         assert!(m.pending() && m.behind());
-        assert!(!m.due(t0 + QUIET));
-        assert!(m.due(t0 + QUIET + QUIET));
+        assert!(!m.due(t0 + QUIET_MS));
+        assert!(m.due(t0 + QUIET_MS + QUIET_MS));
         assert_eq!(m.status(vec![])["error"], "module store: table checksum");
     }
 }
