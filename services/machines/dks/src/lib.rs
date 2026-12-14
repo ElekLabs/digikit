@@ -53,6 +53,7 @@ dkrt_svc_rt::service!(
     &KINDS_MACHINES,
     parts = [Records, Processor, Tick, Describe, State],
     hooks = [
+        ("cf.page.hook.source_draw", hooks::mf_draw_hook),
         ("cf.page.hook.source_key", hooks::mf_key_hook),
         ("cf.page.hook.source_turn", hooks::mf_turn_hook),
     ],

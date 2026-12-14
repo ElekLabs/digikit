@@ -122,6 +122,7 @@ fn the_offsets_the_assembler_names_are_the_word_indexes_of_the_table() {
     // the common file reads no word of the table any more (its native page entries are Rust); each device's file names the words it reads
     assert!(equates(include_str!("../src/hooks-common.s")).is_empty());
     assert!(equates(include_str!("../src/hooks-click.s")).is_empty());
+    assert!(equates(include_str!("../src/hooks-draw.s")).is_empty());
     for file in [
         include_str!("../src/hooks-dt2.s"),
         include_str!("../src/hooks-dn2.s"),
@@ -155,6 +156,7 @@ fn the_tail_a_hook_names_is_the_hash_of_its_hook() {
     let all = [
         include_str!("../src/hooks-common.s"),
         include_str!("../src/hooks-click.s"),
+        include_str!("../src/hooks-draw.s"),
         include_str!("../src/hooks-dt2.s"),
         include_str!("../src/hooks-dn2.s"),
     ]
@@ -200,6 +202,7 @@ fn the_firmware_aliases_of_the_assembler_are_the_externs_of_the_module() {
     let all = [
         include_str!("../src/hooks-common.s"),
         include_str!("../src/hooks-click.s"),
+        include_str!("../src/hooks-draw.s"),
         include_str!("../src/hooks-dt2.s"),
         include_str!("../src/hooks-dn2.s"),
     ]

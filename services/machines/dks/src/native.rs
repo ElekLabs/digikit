@@ -61,6 +61,10 @@ mod fwcall {
             || dkfw::page::native_track_sound(sounds as *mut u8, track) as *const u8,
         )
     }
+    /// The address of the SRC page's key handler (`cf.page.fn.source_key`), 0 where the firmware has none.
+    pub fn source_key() -> usize {
+        dkfw::page::source_key as usize
+    }
     pub unsafe fn invalidate(view: *const u8) {
         call_if_bound(dkfw::view::invalidate as usize, (), || {
             dkfw::view::invalidate(view as *mut u8)
@@ -100,10 +104,22 @@ mod fwcall {
     pub unsafe fn track_sound(_: *const u8, _: u32) -> *const u8 {
         core::ptr::null()
     }
+    pub fn source_key() -> usize {
+        0
+    }
     pub unsafe fn invalidate(_: *const u8) {}
     pub unsafe fn fill_rect(_: *mut u8, _: i32, _: i32, _: i32, _: i32, _: i32) {}
     pub unsafe fn blit(_: *mut u8, _: *mut u8, _: i32) {}
     pub unsafe fn text(_: *mut u8, _: i32, _: i32, _: *const u8) {}
+}
+
+/// Is `view` the machine's SRC page? The draw and turn routines are shared with other pages where the firmware has one routine for them (the AMP and MIDI pages of one device inherit
+/// them), so a hook there sees every such view; the SRC page's is the one whose vtable holds the SRC key handler in slot 2 (`cf.page.fn.source_key`). Where that handler is not
+/// bound, every view is taken for it, as before.
+unsafe fn is_source_page(view: *const u8) -> bool {
+    const VT_KEY: usize = 4 * 2;
+    let key = fwcall::source_key();
+    key == 0 || word(word(view, 0) as *const u8, VT_KEY) as usize == key
 }
 
 /// The machine type of the selected sound of the view, as the image's `mf_native_type` gave it. A device whose type reader is hooked (the image gives the copy of the stock
@@ -265,6 +281,9 @@ impl Content<FwSurface> for FwContent {
 /// hook).
 #[inline(never)]
 unsafe fn target_of(view: *const u8) -> Option<(u32, i32)> {
+    if !is_source_page(view) {
+        return None;
+    }
     target(|| word(view, VIEW_PAGE), || machine_type(view))
 }
 

@@ -124,7 +124,7 @@ devices = ["dt2", "dn2"]
 [[hook]]
 name = "cf.page.hook.source_draw"
 entry = "mf_draw_hook"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[hook]]
 name = "cf.page.hook.source_code"
@@ -269,6 +269,8 @@ place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
 
-# The peer file takes the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
+# The peer file takes the page click (hooks-click.s) and the page draw (hooks-draw.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
 [object.externs]
+mf_stock_draw = "hook.cf.page.hook.source_draw.stock"
+mf_ret_draw = "hook.cf.page.hook.source_draw.ret"
 mf_ret_turn = "hook.cf.page.hook.source_turn.ret"

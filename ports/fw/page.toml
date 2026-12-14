@@ -38,12 +38,13 @@ doc = "The page descriptor accessor `row = f(int page)`: entry `moveq N,D1; move
 [[fn]]
 name = "cf.page.fn.source_key"
 cpu = "cf"
+sig = "void (u8 *view, u8 *event)"
 rule.dt2 = { kind = "cf_func", hash = "ad9ba58a44b65973c8df406df251a462", offset = 0x0, len = 8 }
 rule.dn2 = { kind = "cf_func", hash = "31077f691362b318983bb20482d9b46f", offset = 0x0, len = 8 }
 rule.st = { kind = "cf_vtable_slot", class = "SourcePageView", slot = 2, offset = 0x0, len = 6, mark = "V" }
 mark = "D"
-users = ["core/runtime"]
-doc = "Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions)."
+users = ["core/runtime", "core/services/machines"]
+doc = "Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Its address is also the word of slot 2 in the vtable of the SRC page's view, which is how the machines service tells that view from the AMP and MIDI views that share the draw and turn routines. Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions)."
 
 [[fn]]
 name = "cf.page.fn.source_turn"
@@ -319,9 +320,10 @@ name = "cf.page.fn.source_draw"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "cbe8bf9e6b77989b0032eba45c39a8f2", offset = 0, len = 8 }
 rule.dn2 = { kind = "cf_func", hash = "f17e974be13fbdb831879bfc866600c8", offset = 0, len = 8 }
+rule.st = { kind = "cf_func", hash = "62bcb69596b4fc926f7eee390e8afeaf", offset = 0, len = 8 }
 mark = "D"
 users = ["core/rows"]
-doc = "Native source-page draw entry, stack (view, Bitmap*). A callback page may draw and return before the displaced prologue; ordinary pages resume unchanged."
+doc = "Native source-page draw entry, stack (view, Bitmap*). A callback page may draw and return before the displaced prologue; ordinary pages resume unchanged. On the Syntakt (1.42, 0x40030b84; `lea -0x20(SP),SP; movem.l ...`, 8 bytes) it is `MachineParameterPageView::vfunc_4`, which `SourcePageView`, `MidiParameterPageView` and (called from `AmpPageView::vfunc_4`) the AMP page all reach: it draws the stock page through `ParameterPageView::vfunc_4` and then the badge; the service answers only for the view whose vtable slot 2 is `cf.page.fn.source_key` (the SRC page)."
 
 [[fn]]
 name = "cf.page.fn.source_code"
@@ -368,9 +370,10 @@ name = "cf.page.data.native_font_operand"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "763528900f7319c8f10026dea9cf938c", offset = 0xdc, len = 4 }
 rule.dn2 = { kind = "cf_func", hash = "d9f47657c8c7d0976980dee490d55065", offset = 0xdc, len = 4 }
+rule.st = { kind = "cf_func", hash = "40b0aff937851b7a232e92daea86697f", offset = 0xfc, len = 4 }
 mark = "D"
 users = ["core/rows", "core/services/machines"]
-doc = "Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text."
+doc = "Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text. Syntakt 1.42: the operand (0x443db230) of the `pea` before the label `draw_fmt` call of `ParameterPageView::vfunc_4` (0x4003a244, +0xfa)."
 
 [[hook]]
 name = "cf.page.hook.source_draw"
@@ -379,7 +382,7 @@ cpu = "cf"
 mode = "replace"
 tail = true
 regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 mark = "D"
 context = "ui"
 users = ["core/services/machines"]

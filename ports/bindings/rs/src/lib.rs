@@ -180,7 +180,7 @@ pub mod machine {
     };
 
     unsafe extern "C" {
-        /// DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it.
+        /// DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it. Syntakt 1.42 (0x40030622, called by `MachineParameterPageView::vfunc_4`): the machine type of the view's selected sound (the browser's when `view+0x6c` says so, else the track's at `view+0x74`/`+0x78`), -1 without one (`FUN_400249ce` reads the byte at +0xa2 of the sound record).
         #[link_name = "cf.machine.fn.current_track_type"]
         pub fn current_track_type(view: *mut u8) -> i32;
     }
@@ -222,7 +222,7 @@ pub mod machine {
     }
 
     unsafe extern "C" {
-        /// Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row.
+        /// Syntakt 1.42: a 132-byte (33-word) table per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row. [C] It is not a page map: its readers are `TrigModListView`'s (0x4004e47e and 0x4004eb46), so it is the per-type list of mute destinations (finding 177 corrected).
         #[link_name = "cf.machine.data.pagemap.table"]
         pub static PAGEMAP_TABLE: u8;
     }
@@ -651,7 +651,11 @@ pub mod page {
 
     // cf.page.fn.source_draw: no sig yet
 
-    // cf.page.fn.source_key: no sig yet
+    unsafe extern "C" {
+        /// Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Its address is also the word of slot 2 in the vtable of the SRC page's view, which is how the machines service tells that view from the AMP and MIDI views that share the draw and turn routines. Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions).
+        #[link_name = "cf.page.fn.source_key"]
+        pub fn source_key(view: *mut u8, event: *mut u8);
+    }
 
     // cf.page.fn.source_turn: no sig yet
 
@@ -674,7 +678,7 @@ pub mod page {
     }
 
     unsafe extern "C" {
-        /// Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text.
+        /// Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text. Syntakt 1.42: the operand (0x443db230) of the `pea` before the label `draw_fmt` call of `ParameterPageView::vfunc_4` (0x4003a244, +0xfa).
         #[link_name = "cf.page.data.native_font_operand"]
         pub static NATIVE_FONT_OPERAND: u8;
     }
