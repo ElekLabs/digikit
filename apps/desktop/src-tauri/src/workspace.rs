@@ -13,6 +13,7 @@ mod gzip;
 mod location;
 mod mount;
 mod persist;
+mod prepared;
 mod quit;
 mod replace_card;
 mod resume;

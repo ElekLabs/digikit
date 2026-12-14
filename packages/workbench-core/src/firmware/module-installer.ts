@@ -90,6 +90,6 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
     if (!postWorking()) setPostRun({ kind: 'idle' });
   };
 
-  return { postRun, postWorking, resetPostRun, run };
+  return { postRun, postWorking, resetPostRun, run, ticked };
 }
 export type ModuleInstaller = ReturnType<typeof createModuleInstaller>;
