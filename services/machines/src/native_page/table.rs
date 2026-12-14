@@ -1,4 +1,4 @@
-use super::page::{ENCODERS, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS, NativePage, PageSpec};
+use super::page::{NativePage, PageSpec, ENCODERS, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
 use super::view::View;
 
 /// The machine types a module can have pages for: the run-time types the image reserves (`[limits] machine_rows` of the device data), numbered from `first`.

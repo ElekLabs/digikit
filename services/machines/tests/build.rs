@@ -3,7 +3,7 @@
 use core::mem::size_of;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{ConsumerId, Provider, Records};
-use dkrt_abi::service::{ModuleCommitCtx, RecordSink, commit_phase};
+use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
 use dkrt_sdk::records::{
     KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, SERVICE_MACHINE,
 };
@@ -11,8 +11,8 @@ use dkrt_sdk::*;
 use dkrt_svc_machines::build::*;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w;
-use dkrt_svc_rows::{Carver, MACHINE, PAGES, RowTable};
-use dkrt_test_support::{FakeCore, load_scratch};
+use dkrt_svc_rows::{Carver, RowTable, MACHINE, PAGES};
+use dkrt_test_support::{load_scratch, FakeCore};
 use std::boxed::Box;
 use std::vec::Vec;
 
@@ -244,8 +244,8 @@ fn full_pools() -> (Box<Build>, Vec<*mut u8>) {
 }
 
 #[test]
-fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_understates_them_is_refused()
- {
+fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_understates_them_is_refused(
+) {
     let (b, _) = full_pools();
     assert_eq!(b.err, 0, "every pool fills");
     assert_eq!((b.nm, b.np, b.nparam), (MAX_M, MAX_PG, MAX_PA));
@@ -1176,8 +1176,8 @@ fn the_lowered_records_of_the_golden_cases_are_the_recorded_bytes() {
 }
 
 #[test]
-fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_leaves_them_as_they_were()
- {
+fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_leaves_them_as_they_were(
+) {
     let mut owner = Box::new(Machines::new());
     let mut core = FakeCore::new();
     core.set_rows_info(rows_info(&DN2));
@@ -1311,8 +1311,8 @@ fn the_scratch_is_the_bytes_of_the_collection_the_header_counts_allow() {
 }
 
 #[test]
-fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_and_writes_nothing_past_the_block()
- {
+fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_and_writes_nothing_past_the_block(
+) {
     let mut owner = Box::new(Machines::new());
     let core = FakeCore::new();
     let k = keys(&[KEY], (1, 1, 1));

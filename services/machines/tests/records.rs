@@ -12,8 +12,8 @@ use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::records::*;
 use dkrt_svc_machines::slots;
 use dkrt_svc_rows::rows_info::w;
-use dkrt_svc_rows::{MACHINE, RowTable};
-use dkrt_test_support::{FakeCore, FakeFw, SERVICE_PACKAGE, ServiceCall};
+use dkrt_svc_rows::{RowTable, MACHINE};
+use dkrt_test_support::{FakeCore, FakeFw, ServiceCall, SERVICE_PACKAGE};
 use std::sync::Mutex;
 use std::vec::Vec;
 
@@ -435,11 +435,10 @@ fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothi
         E_FORMAT
     );
     // an image without the table `machines_info` does not matter to a native page any more: no call of the image is made
-    assert!(
-        core.calls()
-            .iter()
-            .all(|c| !matches!(c, ServiceCall::Fw { .. }))
-    );
+    assert!(core
+        .calls()
+        .iter()
+        .all(|c| !matches!(c, ServiceCall::Fw { .. })));
 }
 
 #[test]

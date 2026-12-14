@@ -3,10 +3,10 @@
 
 use crate::build::ApplyArgs;
 use crate::machines::Glyphs;
-use crate::native_page::PageTable;
 use crate::native_page::record;
+use crate::native_page::PageTable;
 use crate::parking::Parking;
-use crate::registry::{KNOB_PARAM, KNOBS, MAX_PAGE, MAX_PARAM, copy_text, machine_text};
+use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
 use crate::slots::Slots;
 use crate::steps::Steps;
 use dkrt_abi::core_api::CoreApi;
@@ -17,7 +17,7 @@ use dkrt_sdk::records::{
     SERVICE_PAGE, SERVICE_PARAM,
 };
 use dkrt_sdk::*;
-use dkrt_svc_rows::rows_info::{MACH_TEXT, RegState, w};
+use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
 
 /// The parameter codes of the records `fill_rows` has written and the native pages seen so far: the state between `attach` and the per-record `apply` of one section (the
 /// registry applies one module at a time, in the UI task). It belongs to the owner.

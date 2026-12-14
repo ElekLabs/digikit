@@ -1,5 +1,5 @@
 use super::canvas::HEIGHT;
-use super::page::{ENCODERS, FLAG_WIDE_CANVAS, NativePage};
+use super::page::{NativePage, ENCODERS, FLAG_WIDE_CANVAS};
 use super::view::View;
 
 /// `dk_page_frame` (sdk/include/dk/page/page.h) without the canvas function pointers: `version`, `size`, `track`, `params[8]`, the canvas width and height, `word_count`,
