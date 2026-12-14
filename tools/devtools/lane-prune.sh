@@ -47,7 +47,10 @@ listing=$(git worktree list --porcelain)
 main=$(printf '%s\n' "$listing" | awk '/^worktree / && !n {print substr($0, 10); n=1}')
 lanes_dir="$(dirname "$main")/lanes"
 if [[ -d $lanes_dir ]]; then lanes_dir=$(cd "$lanes_dir" && pwd -P); fi
-git -C "$main" fetch -q origin main
+if ! git -C "$main" fetch -q origin main; then
+  echo "lane prune: git fetch origin failed; nothing removed" >&2
+  exit 1
+fi
 now=$(date +%s)
 
 if [[ $(uname -s) == Darwin ]]; then
@@ -79,7 +82,15 @@ newest_mtime() {
 
 # Every process's working directory, read once per run (lsof takes over a second).
 cwd_table=""
-# LANE_PRUNE_NO_PROC_SCAN=1 skips this and the other process scans (tests of the selection rules).
+# LANE_PRUNE_NO_PROC_SCAN=1 skips this and the other process scans: tests only. It makes every lane
+# look unused, so a real (non --dry-run) prune refuses it unless LANE_PRUNE_TEST=1 (set by the tests).
+if [[ -n ${LANE_PRUNE_NO_PROC_SCAN:-} ]]; then
+  echo "WARNING: LANE_PRUNE_NO_PROC_SCAN is set: process checks are off (tests only)" >&2
+  if [[ $dry == 0 && -z ${LANE_PRUNE_TEST:-} ]]; then
+    echo "lane prune: refusing a real prune with LANE_PRUNE_NO_PROC_SCAN set (tests only)" >&2
+    exit 2
+  fi
+fi
 if [[ -z ${LANE_PRUNE_NO_PROC_SCAN:-} ]] && command -v lsof >/dev/null 2>&1; then cwd_table=$(lsof -a -d cwd -Fpn 2>/dev/null </dev/null || true); fi
 
 ps_cmd=""
@@ -135,8 +146,10 @@ lane_processes() {
 main_chain=$(git -C "$main" rev-list --first-parent origin/main)
 
 # True when the lane has a commit of its own that has landed in origin/main: lane-base (written by
-# lane.sh) exists and some non-merge commit of lane-base..HEAD is not on main's first-parent chain
-# (callers check that HEAD is an ancestor of origin/main). A lane refreshed from main has none.
+# lane.sh) exists and some non-merge commit on the LANE's first-parent chain (lane-base..HEAD) is not
+# on main's first-parent chain (callers check that HEAD is an ancestor of origin/main). PR commits
+# that came in through `git merge origin/main` are on a second parent of the lane, so they are not
+# its own; a lane only refreshed from main has none.
 lane_has_own_commits() {
   local gitdir base c
   gitdir=$(git -C "$1" rev-parse --absolute-git-dir)
@@ -144,7 +157,7 @@ lane_has_own_commits() {
   base=$(cat "$gitdir/lane-base")
   while read -r c; do
     case $'\n'$main_chain$'\n' in *$'\n'"$c"$'\n'*) ;; *) return 0 ;; esac
-  done < <(git -C "$1" rev-list --no-merges "$base..HEAD")
+  done < <(git -C "$1" rev-list --first-parent --no-merges "$base..HEAD")
   return 1
 }
 
@@ -321,8 +334,13 @@ herdr_inspect() {
   local a=$1 b=$2 ls rows sp t app sub got name pid
   HERDR_SPACES=""; HERDR_BLOCK=""
   command -v herdr-app >/dev/null 2>&1 || return 0
-  ls=$(herdr-app ls </dev/null 2>/dev/null) || return 0
-  [[ -n $ls ]] || return 0
+  # Installed but unreadable: the space state is unknown, and a closed space kills live sessions.
+  local unknown="Herdr state unknown (herdr-app ls failed or gave nothing parseable)" tmo=""
+  if command -v timeout >/dev/null 2>&1; then tmo="timeout 20"; elif command -v gtimeout >/dev/null 2>&1; then tmo="gtimeout 20"; fi
+  if ! ls=$($tmo herdr-app ls </dev/null 2>/dev/null) || [[ -z $ls ]]; then HERDR_BLOCK=$unknown; return 0; fi
+  if command -v jq >/dev/null 2>&1 && ! printf '%s' "$ls" | jq -e 'type == "object"' >/dev/null 2>&1; then
+    HERDR_BLOCK=$unknown; return 0
+  fi
   if ! command -v jq >/dev/null 2>&1 || ! rows=$(printf '%s' "$ls" | jq -r --arg a "$a" --arg b "$b" '
       .spaces[]? | select(.machine == null and (.folder | type) == "string"
         and (.folder == $a or .folder == $b or (.folder | startswith($a + "/")) or (.folder | startswith($b + "/"))))

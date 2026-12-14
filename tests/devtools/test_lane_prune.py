@@ -79,6 +79,7 @@ def prune(
         text=True,
         env={
             **os.environ,
+            "LANE_PRUNE_TEST": "1",
             **({} if scan_procs else {"LANE_PRUNE_NO_PROC_SCAN": "1"}),
             **(env or {}),
         },
@@ -182,6 +183,18 @@ def test_lane_that_merged_main_into_itself_follows_the_idle_rule(repo):
         repo, "mm"
     )  # the refresh merge reaches main, still no work of its own
     assert "kept mm: no commits of its own" in prune(repo, "mm")
+    assert lane.exists()
+
+
+def test_lane_refreshed_from_main_after_another_pr_follows_the_idle_rule(repo):
+    lane = add_lane(repo, "fresh")
+    other = add_lane(repo, "other")
+    commit_in(other)
+    merge_into_origin(repo, "other")
+    git(lane, "fetch", "-q", "origin", "main")
+    git(lane, "merge", "-q", "--no-ff", "-m", "refresh", "origin/main")
+    merge_into_origin(repo, "fresh")
+    assert "kept fresh: no commits of its own" in prune(repo, "fresh")
     assert lane.exists()
 
 
@@ -359,3 +372,39 @@ def test_failed_space_close_warns_and_fails_the_run(repo, herdr):
     assert "WARNING: could not close Herdr space sp1" in out
     assert "removed stuck" in out
     assert not lane.exists()
+
+
+def test_failing_herdr_app_keeps_the_lane(repo, herdr, tmp_path):
+    lane = merged_lane(repo, "unsure")
+    (tmp_path / "bin/herdr-app").write_text("#!/usr/bin/env bash\nexit 1\n")
+    out = prune(repo, "unsure", env=herdr.env)
+    assert "kept unsure: Herdr state unknown" in out
+    assert lane.exists()
+
+
+def test_real_prune_refuses_the_test_only_scan_switch(repo):
+    lane = merged_lane(repo, "guard")
+    out = subprocess.run(
+        ["bash", str(SCRIPT), "--only", "guard"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "LANE_PRUNE_NO_PROC_SCAN": "1", "LANE_PRUNE_TEST": ""},
+    )
+    assert out.returncode == 2 and "tests only" in out.stderr
+    assert lane.exists()
+
+
+def test_failed_fetch_removes_nothing(repo):
+    lane = merged_lane(repo, "nofetch")
+    git(repo, "remote", "set-url", "origin", str(repo.parent / "missing.git"))
+    out = subprocess.run(
+        ["bash", str(SCRIPT), "--only", "nofetch"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "LANE_PRUNE_NO_PROC_SCAN": "1", "LANE_PRUNE_TEST": "1"},
+    )
+    assert out.returncode == 1
+    assert "git fetch origin failed; nothing removed" in out.stderr
+    assert lane.exists()

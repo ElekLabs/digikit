@@ -58,6 +58,26 @@ with no idle wait, when all of these hold:
    mtime of the worktree gitdir's `index`, `HEAD` and `logs/HEAD` and of the lane
    directory.
 
+Own commits (rule 6) are non-merge commits on the lane's own first-parent chain after
+`lane-base` that are not on `origin/main`'s first-parent chain. PR commits that arrive
+by merging `origin/main` into the lane are not the lane's own. This repo lands PRs as
+merge commits, so a branch that was squash- or rebase-merged is never selected by the
+merged rule (its commits are not in `origin/main`); remove such lanes by hand.
+
+The rules in short:
+
+- Only direct children of the lanes directory; clean; not in use; HEAD an ancestor of
+  `origin/main`.
+- At least one own commit has landed, else the lane waits `--days` idle days.
+- Any Herdr terminal running an agent or program, or one that cannot be classified,
+  keeps the lane. If `herdr-app` is installed but `herdr-app ls` fails, times out or
+  is unparseable, every lane is kept ("Herdr state unknown"). Without `herdr-app`
+  there are no spaces.
+- A failed `git fetch origin main` aborts the run with nothing removed (exit 1).
+- `LANE_PRUNE_NO_PROC_SCAN=1` is for the tests only: it turns the process checks off,
+  prints a warning, and a real (non `--dry-run`) prune refuses it unless
+  `LANE_PRUNE_TEST=1` (set by `tests/devtools/test_lane_prune.py`).
+
 When unsure the lane is kept. A failed space close prints a `WARNING` line and makes
 the run exit 1 after the other lanes are done.
 
