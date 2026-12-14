@@ -17,7 +17,6 @@ fn built_object() -> patchkit::dko::Dko {
     o
 }
 
-
 fn opts() -> dkm::Options {
     dkm::Options {
         name: "test/x".into(),

@@ -169,8 +169,7 @@ fn an_anchor_hash_mismatch_is_refused() {
         }
     }
     let lib = library(vec![fx_module()]);
-    expect_err(run_with(&reg, &lib, &["t/fx"]), "bytes hash",
-    );
+    expect_err(run_with(&reg, &lib, &["t/fx"]), "bytes hash");
 }
 
 #[test]
@@ -218,12 +217,7 @@ fn a_patched_image_has_no_port() {
     need_image!();
     let out = run(&library(vec![fx_module()]), &["t/fx"]).unwrap();
     let lib = library(vec![fx_module()]);
-    let again = apply::apply(
-        &out.syx,
-        &registry(),
-        &lib,
-        &["t/fx".to_string()],
-    );
+    let again = apply::apply(&out.syx, &registry(), &lib, &["t/fx".to_string()]);
     expect_err(again, "no port for firmware");
 }
 

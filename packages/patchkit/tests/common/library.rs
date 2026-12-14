@@ -87,12 +87,7 @@ pub fn try_module(
     Module::from_parts(&text, &read)
 }
 
-pub fn module(
-    id: &str,
-    header_extra: &str,
-    body: &str,
-    dko: Option<serde_json::Value>,
-) -> Module {
+pub fn module(id: &str, header_extra: &str, body: &str, dko: Option<serde_json::Value>) -> Module {
     try_module(id, header_extra, body, dko).unwrap()
 }
 

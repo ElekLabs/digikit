@@ -17,7 +17,6 @@ fn built_object() -> patchkit::dko::Dko {
     o
 }
 
-
 const RUNTIME_WORD: usize = 0x30;
 
 fn opts() -> dkm::Options {
