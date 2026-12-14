@@ -1,4 +1,5 @@
-import { type Session, word } from '@digi/test-support';
+import { word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 /** The NUL-terminated string at `addr`, read by words. */

@@ -2,7 +2,7 @@ import { be32, eventLine, hasCap, moduleNames, runtimeEvent, type DkLogEvent } f
 import { CMD, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/gen_proto';
 import { scheduledTurns } from '@digi/test-support';
 import { expect } from 'vitest';
-import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
 import { waitFrames } from '@digi/regression/runtime/debug-kit.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';

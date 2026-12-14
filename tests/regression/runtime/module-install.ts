@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { fileHashHex, poll, RUNTIME_SERVICE_NAMES, RuntimeEvents, type DkSession } from '@digi/dk-session';
-import { libraryModuleOf, nodeHeaderReader, type Device, type Session } from '@digi/test-support';
+import { libraryModuleOf, nodeHeaderReader, type Device } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { install } from '@digi/workbench-core/modules/install.ts';
 import { nameHash, portFileOf, serviceFileOf } from '@digi/workbench-core/modules/services.ts';
 import type { InstallDeps } from '@digi/workbench-core/modules/transfer-types.ts';

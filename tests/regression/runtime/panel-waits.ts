@@ -1,5 +1,5 @@
 import { pollUntil } from '@digi/test-support';
-import type { TestRuntime } from '../test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import type { Until } from './ui.ts';
 
 /** What the panel helpers need of a runtime: the session, the wait API's `ui` and its clock. */

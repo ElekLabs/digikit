@@ -64,27 +64,6 @@
       "description": "Everything the production-mode app reads: the UI built into the binary, wb-assets (which include the module toolchain).",
       "dependsOn": ["build:ui", "wb-assets"]
     },
-    "check:ui": {
-      "cache": true,
-      "inputs": [
-        "{workspaceRoot}/modules/*/*/*/workbench/**/*",
-        "{workspaceRoot}/tests/fixtures/modules/*/workbench/**/*",
-        "source",
-        {
-          "input": "production",
-          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
-        },
-        "jsToolchain",
-        "desktopPackages",
-        "{workspaceRoot}/modules/*/*/*/module.toml",
-        "{workspaceRoot}/modules/*/*/*/workbench.toml",
-        "{workspaceRoot}/config/emulator.json",
-        "{workspaceRoot}/devices/*.toml",
-        "{workspaceRoot}/devices/calibration/**/*",
-        "{workspaceRoot}/modules/*/*/*/calibration.toml"
-      ],
-      "outputs": []
-    },
     "test-host": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -173,7 +152,13 @@
           "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
         },
         "jsToolchain",
-        "desktopPackages"
+        "desktopPackages",
+        "{workspaceRoot}/modules/*/*/*/module.toml",
+        "{workspaceRoot}/modules/*/*/*/workbench.toml",
+        "{workspaceRoot}/config/emulator.json",
+        "{workspaceRoot}/devices/*.toml",
+        "{workspaceRoot}/devices/calibration/**/*",
+        "{workspaceRoot}/modules/*/*/*/calibration.toml"
       ]
     }
   }

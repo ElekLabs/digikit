@@ -1,4 +1,5 @@
-import { BackstopError, RpcError, supervisor, type Supervisor } from '@digi/control-client';
+import { RpcError } from '@digi/control-client';
+import { BackstopError, supervisor, type Supervisor } from '@digi/control-client';
 
 /** The daemon's control error for a request that cannot run while a job is running (`BUSY`, docs/CONTROL.md). */
 export const BUSY_CODE = 3;

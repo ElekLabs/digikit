@@ -2,7 +2,7 @@ import type { DkSession } from '@digi/dk-session';
 import { word } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
-import { type TestRuntime } from '@digi/regression/test-runtime.ts';
+import { type TestRuntime } from '@digi/test-support/device/test-runtime';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';

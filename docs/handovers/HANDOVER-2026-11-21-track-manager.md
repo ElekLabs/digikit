@@ -5,7 +5,7 @@ Start from this file and `docs/plans/track-manager.md` (on branch `feat/track-ma
 ## State
 
 - PR #658 merged into main as d75d9fe51 (2026-11-21). Layout A (large-font names on the manager screen and in the hint) is in. Final proof on the merged branch: shortcuts, track-manager and ui-views device halves on DT2 and DN2, Nx-selected host checks, test-assembly, gen --check.
-- Proof: device tests of `sdk-ui-views-tests`, `sdk-ui-zero-tests`, `core/services/shortcuts-tests`, `digikit/track-manager` on DT2 1.17 and DN2 1.12, gate-smoke and gate-pins (60/60) before the main merge; after merging origin/main the Nx-selected host tasks against origin/main and the shortcuts and track-manager halves on both devices (4/4). Full tier belongs to the next batch.
+- Proof: device tests of `ui-views-tests`, `ui-demo-tests`, `core/services/shortcuts-tests`, `digikit/track-manager` on DT2 1.17 and DN2 1.12, gate-smoke and gate-pins (60/60) before the main merge; after merging origin/main the Nx-selected host tasks against origin/main and the shortcuts and track-manager halves on both devices (4/4). Full tier belongs to the next batch.
 - Red on main, not from this branch: `@digi/web:check` (gallery.wasm.test.ts:158), `rust-clippy` (dkmidi `Range::contains`).
 - Finding 155 (key event path, module views, naming screen, key release) is on main. Module command numbers 0x0b-0x0f are reserved for test fixtures (main's debug SETUP took 0x0a). Runtime SDK 0.10.5.
 - Sub-branches already merged into it: `feat/track-manager-ui` (lane `lfo-shapes`), `feat/track-manager-module` (lane `emu-companion`). Em removes lanes and branches.

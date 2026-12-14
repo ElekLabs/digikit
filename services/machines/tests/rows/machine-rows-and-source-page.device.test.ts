@@ -1,5 +1,6 @@
 import { expectNoRefusedCalls } from '@digi/regression/runtime/service-symbols.ts';
-import { emulatorRead, frameRows, litPixels, pollUntil, readViewStack, readWord, viewStackFacts, type Device, type Session } from '@digi/test-support';
+import { frameRows, litPixels, pollUntil, readViewStack, readWord, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorRead, type Session } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';

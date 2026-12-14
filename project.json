@@ -62,6 +62,29 @@
       },
       "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, arrows, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks the packed `patchkit build --paths` (patchkit:cli, replayed from the cache) where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
     },
+    "test-contract": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/lint/test-contract.mjs",
+        "{workspaceRoot}/tools/lint/rules/*.yml",
+        "{workspaceRoot}/sgconfig.yml",
+        "{workspaceRoot}/config/test-contract-baseline.json",
+        "{workspaceRoot}/config/gate.json",
+        "{workspaceRoot}/tests/regression/**/*.ts",
+        "{workspaceRoot}/packages/*/src/**/*.ts",
+        "{workspaceRoot}/**/*.test.ts",
+        "{workspaceRoot}/**/*.test.mjs",
+        "{workspaceRoot}/**/package.json",
+        { "externalDependencies": ["@ast-grep/cli"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/lint/test-contract.mjs",
+        "cwd": "."
+      },
+      "description": "The test-file convention: a unit or contract test imports no boot or daemon helper (ast-grep rules in tools/lint/rules), a shared helper has a sibling `<name>.contract.test.ts`, a name with \"contract\" holds contract tests only, a tsc script is named `typecheck`. The first two ratchet against config/test-contract-baseline.json (`--write` regenerates it; `lint` depends on it)."
+    },
     "fixed-waits": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -264,6 +287,9 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/vitest.host/nx-selection.json",
+        "{workspaceRoot}/vitest.host/contract.json",
+        "{workspaceRoot}/**/*.{ts,tsx}",
+        "!{workspaceRoot}/**/node_modules/**",
         "{workspaceRoot}/tools/nx/*.{mjs,json}",
         "{workspaceRoot}/tools/nx/tests/*",
         "!{workspaceRoot}/tools/nx/tests/*.md",
@@ -278,13 +304,13 @@
       "outputs": [],
       "options": {
         "forwardAllArgs": false,
-        "command": "pnpm exec vitest run --config vitest.host.config.ts --project nx-selection",
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project nx-selection --project contract",
         "cwd": "."
       },
-      "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
+      "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists, and every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once)."
     },
     "lint": {
-      "dependsOn": ["device-literals", "test-names", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
+      "dependsOn": ["device-literals", "test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
