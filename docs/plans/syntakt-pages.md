@@ -14,7 +14,7 @@ Goal: the shot's extra pages work on the Syntakt as on DT2 and DN2: the "control
 - [read] `ParameterPageView::ctor` 0x4003a472 copies the vector with exact capacity (1), stores begin/end at +0x7c/+0x80, the current page at +0x90 and the view id at +0x88.
 - [read] Paging is generic in `ParameterPageView::vfunc_2` 0x4003bc74: the own key advances +0x90 modulo count; keys 0xe/0xf step when count >= 2.
 - [read] Knob codes come from `SourcePageView::vfunc_47` 0x40044c54 via FUN_4007ba62 (44-byte stride, table 0x41b9fc0c) and ignore the page index. Paint 0x40030b84 is shared with `MachineParameterPageView`.
-- [C] The 132-byte per-type table at 0x4022b390 (FUN_400a6598) is a mute-destination list, not a page map. [Finding 177](../findings/177-st-source-page-table.md) is corrected.
+- [C] The 132-byte per-type table at 0x4022b390 (FUN_400a6598) is a mute-destination list, not a page map. [Finding 177](../findings/177-syntakt-machine-registration.md) is corrected.
 
 ## Phases
 
