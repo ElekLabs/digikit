@@ -24,9 +24,9 @@
         ],
         "sources": [
           "runtime/platform/usb-bulk/src/**/*",
-          "runtime/platform/usb-bulk/build/usb-bulk.dko.json",
+          "runtime/platform/usb-bulk/build/usb-bulk.dko.prov.json",
           "runtime/platform/usb-bulk-audio/src/**/*",
-          "runtime/platform/usb-bulk-audio/build/usb-bulk-audio.dko.json"
+          "runtime/platform/usb-bulk-audio/build/usb-bulk-audio.dko.prov.json"
         ]
       }
     ]
