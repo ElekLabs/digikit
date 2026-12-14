@@ -5,10 +5,11 @@ import { copyToClipboard } from '@digi/workbench-core/clipboard.ts';
 import FilePath from '@digi/workbench-core/ui/components/FilePath.tsx';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
+import PgoTrainingSetting from './PgoTrainingSetting';
 import { pgoState, type BuildInfo } from './pgo-warning';
 
 export default function PerformanceSettings(props: {
-  host: Pick<Host, 'shell'>;
+  host: Pick<Host, 'shell' | 'pgo'>;
   platform: Platform;
   buildInfo: BuildInfo | undefined;
 }) {
@@ -45,6 +46,7 @@ export default function PerformanceSettings(props: {
           <Button onClick={() => void copyToClipboard(state().command)}>Copy Command</Button>
         </Show>
       </SettingRow>
+      <PgoTrainingSetting host={props.host} />
       <Show when={state().invalid}>
         <SettingsMessage>
           <ErrorLine message={state().fix} detail={state().reason || undefined} />
