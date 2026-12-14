@@ -6,6 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./device": "./src/device/index.ts",
+    "./device/*": "./src/device/*.ts",
     "./commit-records": "./src/commit-records.ts",
     "./fakedevice": "./src/fakedevice.ts",
     "./sdk-decl": "./src/sdk-decl.ts",

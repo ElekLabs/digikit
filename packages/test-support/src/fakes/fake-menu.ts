@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Session } from '../session.ts';
+import type { Session } from '../device/session.ts';
 import { fakeSession } from './fake-session.ts';
 
 /** A guest word reader: the word at an address, or `null`/`undefined` where nothing is mapped. */

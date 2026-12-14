@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Session } from '../src/index.ts';
-import { DaemonOwner, daemonPolicy } from '../src/rig/daemon-owner.ts';
+import type { Session } from '../src/device/index.ts';
+import { DaemonOwner, daemonPolicy } from '../src/device/daemon-owner.ts';
 import { KEPT_TEST_ENV } from '../src/dev/kept-test.ts';
 
 describe('daemon policy', () => {

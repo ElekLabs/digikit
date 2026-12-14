@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 import { emulatorClock, freeClock } from '../src/emulated-clock.ts';
-import { MS } from '../src/session.ts';
+import { MS } from '../src/session-policy.ts';
 
 beforeEach(() => {
   vi.useFakeTimers();

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { SYSTEM_PACKAGE_STORE_PATH } from '@digi/regression/runtime/system-package.ts';
@@ -11,7 +11,7 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-cli.ts';
 
-/** `wb transfer` upload (with services), persistence and the selected-but-missing module boot. The folder mirror and `card.sync` are the controller contract's (tests/emulator-contract/card-mirror.device.test.ts). */
+/** `wb transfer` upload (with services), persistence and the selected-but-missing module boot. The folder mirror and `card.sync` are the controller contract's (packages/emulator/tests/daemon/card-mirror.device.test.ts). */
 async function expectTransferLive({ session, dk }: PatchedSession): Promise<void> {
   const artifacts = liveArtifacts(session, 'transfer-live');
   const device = session.options.device as 'dt2' | 'dn2';

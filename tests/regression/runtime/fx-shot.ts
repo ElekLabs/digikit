@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Session } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { record } from './artifacts.ts';
 
 /** Preserve the exact decoded OLED image and hash for pixel comparisons. */

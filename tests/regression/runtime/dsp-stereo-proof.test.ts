@@ -3,9 +3,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { encoder, repoRoot, resolveInputs, stepWithProgress } from '@digi/test-support';
+import { encoder, repoRoot, resolveInputs } from '@digi/test-support';
+import { stepWithProgress } from '@digi/test-support/device';
 import { describe, expect, test } from 'vitest';
-import { withSession } from '../session-handle.ts';
+import { withSession } from '../device/session-handle.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 import { optInPatchkit } from './patchkit.ts';
 

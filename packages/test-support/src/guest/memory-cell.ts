@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Device, repoRoot, type Session, word } from '../index.ts';
+import { type Device, repoRoot, word } from '../index.ts';
+import type { Session } from '../device/session.ts';
 import { parse } from 'smol-toml';
 import { portAnchorAddress } from '../emulator/device-data.ts';
 import { planSymbol, type RuntimePlan } from '../rig/runtime-plan.ts';

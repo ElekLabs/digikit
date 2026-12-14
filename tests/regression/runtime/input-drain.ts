@@ -1,4 +1,4 @@
-import { type Session } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { pollEmulated } from './waits.ts';
 
 /** Wait until the boot input has finished, so the run can pause. */
