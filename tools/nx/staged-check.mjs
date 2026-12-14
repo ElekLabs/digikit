@@ -2,7 +2,7 @@
 // partly staged file is judged as committed and rustfmt never walks unstaged child modules. A missing tool warns and skips, as a
 // checkout without node_modules or a toolchain must still commit. Usage: staged-check.mjs prettier|ruff|rustfmt|clang-format|ast-grep FILE...
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { isGenerated } from './generated-file.mjs';
 import { takenFromEitherParent } from './merge-skip.mjs';
 import { rustfmtArgs } from './rust-edition.mjs';
@@ -30,7 +30,27 @@ function skip(why) {
 
 if (tool === 'ast-grep') {
   if (!existsSync(bin('ast-grep'))) skip(`${bin('ast-grep')} is missing: pnpm install`);
-  process.exit(spawnSync(bin('ast-grep'), ['scan', ...files], { stdio: 'inherit' }).status ?? 1);
+  const gitq = (...a) => spawnSync('git', a, { encoding: 'utf8' });
+  const rev = (r) => {
+    const x = gitq('rev-parse', '-q', '--verify', r);
+    return x.status === 0 ? x.stdout.trim() : null;
+  };
+  const merging = rev('MERGE_HEAD') !== null;
+  const own = files.filter(
+    (f) => !(merging && takenFromEitherParent(rev(`:${f}`), rev(`HEAD:${f}`), rev(`MERGE_HEAD:${f}`))),
+  );
+  if (own.length === 0) process.exit(0);
+  const run = spawnSync(bin('ast-grep'), ['scan', '--json=stream', ...own], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (run.status !== 0 && run.status !== 1) {
+    console.error(run.stderr);
+    process.exit(1);
+  }
+  // judged as CI does (tools/lint/test-contract.mjs): a baselined file passes, any other finding fails
+  const { findingProblems, parseFindings } = await import('../lint/test-contract.mjs');
+  const was = JSON.parse(readFileSync('config/test-contract-baseline.json', 'utf8'));
+  const problems = findingProblems(parseFindings(run.stdout), was);
+  for (const p of problems) console.error(`ast-grep: ${p}`);
+  process.exit(problems.length > 0 ? 1 : 0);
 }
 const t = tools[tool];
 if (!t) {
