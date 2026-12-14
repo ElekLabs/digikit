@@ -264,7 +264,9 @@ def build_profile_daemon(device: str) -> Path:
     """The daemon of DEVICE with the `sharc-profile` feature (`sharc.profile`, `sharc.tier_report` counting), built by the daemon
     launcher (`native_emu --daemon --sharc-profile`) into its own cargo target dir. It is not in the store: it is for
     `mise run module:cost`, not for tests. The core library comes with it in `--env-out` (`DIGI_SHARC_CORE_LIB_<DEV>`)."""
-    syx, _ready = emu_session.firmware_inputs(emu_session.Cell(device, FIRMWARE[device]))
+    syx, _ready = emu_session.firmware_inputs(
+        emu_session.Cell(device, FIRMWARE[device])
+    )
     # shared like every build (a nested shared hold, e.g. under the Nx launcher, passes through)
     with benchlock.hold("shared", f"verify_build profile-daemon {device}"):
         done = subprocess.run(
