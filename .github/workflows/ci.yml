@@ -69,8 +69,8 @@ jobs:
             target
           key: objects-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-${{ github.sha }}
           restore-keys: objects-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-
-      - run: cargo run --release -p patchkit -- --root . build --check-hash --tree runtime
-      - run: cargo run --release -p patchkit -- --root . build --check-hash --tree services
+      - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree runtime
+      - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree services
 
   test:
     runs-on: ubuntu-24.04

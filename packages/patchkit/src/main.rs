@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod build_cli;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "midi"))]
 mod flash_cli;
 #[cfg(not(target_arch = "wasm32"))]
 mod storedump;
@@ -377,7 +377,7 @@ fn run(a: Args) -> Result<()> {
         #[cfg(not(target_arch = "wasm32"))]
         "objects" => patchkit::objstore::publish::run(&a.root, rest)?,
         "service-check" => patchkit::svccheck::run(rest)?,
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "midi"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "install") => {
             flash_cli::recover_system_package(&a.root, &rest[1..])?;
         }
@@ -525,7 +525,7 @@ fn run(a: Args) -> Result<()> {
                 }
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "midi"))]
         "flash" => {
             flash_cli::run(&a.root, &library_source(rest), rest)?;
         }
