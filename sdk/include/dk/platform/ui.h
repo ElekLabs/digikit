@@ -160,13 +160,16 @@ dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc);
 
 /* ---- Stock popup and progress windows ----
    Two more firmware windows (finding 188), pushed like the dialogs, each held by a handle that the caller closes itself: there is no cleanup macro, and a module never frees a window.
-     dk_ui_popup *dk_ui_popup_open(ui, text)       the stock Popup: a short box with `text` (23 characters at most) that closes by itself after the firmware's timeout and on NO;
-                                                   every other key is swallowed while it is open. NULL when out of memory or no handle is free.
+     dk_ui_popup *dk_ui_popup_open(ui, text)       the stock Popup: a short box with `text` (23 characters at most) that closes by itself after the firmware's timeout;
+                                                   NO closes it on the Digitakt II and Digitone II (the stock key handler), on the
+                                                   Syntakt that is open until the device test has shown it; every other key is
+                                                   swallowed while it is open. NULL when out of memory or no handle is free.
      void dk_ui_popup_close(popup)                 closes it before its timeout. The handle stays valid until the firmware has removed the window, however it closed (timeout, NO or this
                                                    call), so closing a popup that closed itself is a no-op.
      dk_ui_progress *dk_ui_progress_open(ui, title) the stock Progress: a box with `title` (23 characters at most) and a bar at 0 of 1. It takes every key and never closes by itself:
                                                    the owner must close it (a module that forgets leaves the screen blocked until it unloads, which closes it).
-     void dk_ui_progress_set(progress, value, max) the bar shows value / max (empty when max < 1, full when value > max) and the window redraws.
+     void dk_ui_progress_set(progress, value, max) the bar shows value / max and the window redraws. value is held to 0..max (below 0 empty, above max full); max < 1 is an
+                                                   empty bar; a max above 1048575 is scaled down with value (same proportion), so nothing overflows.
      void dk_ui_progress_close(progress)           closes it.
    Release is close, then the firmware's own sweep runs the window's destructor and frees it (finding 188, section 5); nothing is pushed, popped or closed from a destructor or a detach
    callback. Room for DK_UI_WINDOWS popups and progress windows together, shared by all modules; a window of a module that unloads is closed. Context: ui. Since runtime 0.17.5. */

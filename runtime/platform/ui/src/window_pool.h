@@ -1,5 +1,5 @@
 /* The handles of the stock popup and progress windows (dk_ui_popup_open, dk_ui_progress_open): a small table with no firmware and no runtime call, so the host can test it
-   (runtime/platform/ui/host/tests/window_pool.rs). window_life.c owns the one table.
+   (runtime/platform/ui/host/tests/window_life.rs runs it through window_life.c, which owns the one table).
 
    A handle is a serial number, never 0 and never reused, so a handle that is closed already (or one whose window the firmware removed) finds no slot and does nothing. A slot
    is RESERVED while its window is built, OPEN once the firmware window is pushed, CLOSING after a close was asked (the firmware has not swept the window yet: it only flags

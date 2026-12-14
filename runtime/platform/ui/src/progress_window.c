@@ -5,6 +5,7 @@
 #include "fw_block.h"
 #include "label.h"
 #include "owner_unload.h"
+#include "progress_range.h"
 #include "window_life.h"
 #include "window_pool.h"
 
@@ -27,8 +28,10 @@ dk_ui_progress *dk_ui_progress_open(dk_ui *ui, const char *title)
 void dk_ui_progress_set(dk_ui_progress *progress, int32_t value, int32_t max)
 {
     uint8_t *win = ui_window_get((uint32_t)(uintptr_t)progress, UI_WINDOW_PROGRESS);
-    if (win)
-        dk_fw_window_progress_set(win, value, max);
+    if (!win)
+        return;
+    ui_progress_range(value, max, &value, &max);
+    dk_fw_window_progress_set(win, value, max);
 }
 
 void dk_ui_progress_close(dk_ui_progress *progress)

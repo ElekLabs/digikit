@@ -1,6 +1,7 @@
-//! The life of the stock popup and progress windows of core/ui, on the sources the module links (tests/c/window_life.c) over a fake of the firmware that models the make_shared block,
-//! the view manager's sweep and the window's destructor. What the tests prove is the order and the pairing of the firmware calls, the level below an assembly test: no harness constructs
-//! firmware views (docs/design/design-system.md section 12, rule 6). On the device the ui-demo test shows the windows on the screen.
+//! The stock popup and progress windows of core/ui, on the sources the module links (tests/c/window_life.c) over a fake of the firmware that records the calls core/ui makes. What the tests
+//! prove is what our code decides: the pool slots and handles, the order of open, close, unload, full table and refused push, that our close calls the firmware close at most once per
+//! window and never a destructor, that the use count we hold is released exactly once and that the strings we make are destroyed, and the range the bar is given. The firmware's destructor and
+//! the heap are not modelled here: the ui-demo device test reads the free heap before and after (docs/design/design-system.md section 12, rule 6: no harness constructs firmware views).
 use dkui_host::session;
 use std::ffi::{c_char, c_int, CStr, CString};
 
@@ -9,10 +10,11 @@ extern "C" {
     fn wl_sweep();
     fn wl_fw_close(i: c_int);
     fn wl_blocks() -> c_int;
-    fn wl_heap() -> c_int;
     fn wl_str_made() -> c_int;
     fn wl_str_freed() -> c_int;
-    fn wl_dtors() -> c_int;
+    fn wl_released(i: c_int) -> c_int;
+    fn wl_flagged(i: c_int) -> c_int;
+    fn wl_slots_in_use() -> c_int;
     fn wl_closes() -> c_int;
     fn wl_on_stack() -> c_int;
     fn wl_kind(i: c_int) -> c_int;
@@ -57,22 +59,24 @@ fn log() -> Vec<String> {
         .collect()
 }
 
-/// Nothing of the firmware is left: every block and every string made was freed, and no window is on the stack.
+/// Nothing of ours is left: every string made was destroyed, every block's use count that we hold was released once, no slot is taken and no window is on the stack.
 fn assert_clean() {
     unsafe {
-        assert_eq!(wl_heap(), 0, "the firmware heap is back to its start");
         assert_eq!(
             wl_str_made(),
             wl_str_freed(),
             "every std::string made was destroyed"
         );
-        assert_eq!(wl_dtors(), wl_blocks(), "every window's destructor ran");
+        for i in 0..wl_blocks() {
+            assert_eq!(wl_released(i), 1, "block {i}: our use count released once");
+        }
+        assert_eq!(wl_slots_in_use(), 0, "every slot is free");
         assert_eq!(wl_on_stack(), 0, "no window is on the view stack");
     }
 }
 
 #[test]
-fn a_popup_is_built_pushed_and_destroyed_by_the_sweep() {
+fn a_popup_is_built_pushed_flagged_by_our_close_and_freed_in_our_pool_by_the_sweep() {
     let _g = session();
     unsafe {
         wl_reset();
@@ -94,26 +98,52 @@ fn a_popup_is_built_pushed_and_destroyed_by_the_sweep() {
             ]
         );
         assert_eq!(wl_on_stack(), 1);
-        assert_eq!(
-            wl_dtors(),
-            0,
-            "our release does not destroy it: the stack holds it"
-        );
+        assert_eq!(wl_released(0), 1, "our use count was released once");
         wl_popup_close(h);
         assert_eq!(wl_closes(), 1);
+        assert_eq!(wl_flagged(0), 1);
         assert_eq!(
-            wl_dtors(),
-            0,
+            wl_on_stack(),
+            1,
             "close only flags: the sweep removes the window"
         );
         wl_popup_close(h);
         assert_eq!(wl_closes(), 1, "a second close finds the window flagged");
         wl_sweep();
-        assert_eq!(wl_dtors(), 1);
         assert_clean();
         wl_popup_close(h);
         assert_eq!(wl_closes(), 1, "a handle whose window is gone does nothing");
         assert_ne!(popup(OWNER, "AGAIN"), h, "a handle is not reused");
+    }
+}
+
+#[test]
+fn a_close_after_the_firmware_flagged_the_popup_is_the_same_flag_not_a_second_removal() {
+    let _g = session();
+    unsafe {
+        wl_reset();
+        let h = popup(OWNER, "FLAGGED");
+        wl_fw_close(0); // the countdown ended or NO was pressed: flagged, not yet swept
+        wl_popup_close(h);
+        assert_eq!(
+            wl_closes(),
+            1,
+            "slot 10 only sets the flag: calling it on a flagged window changes nothing"
+        );
+        assert_eq!(wl_flagged(0), 1);
+        assert_eq!(wl_on_stack(), 1, "the sweep, not our close, removes it");
+        wl_popup_close(h);
+        assert_eq!(wl_closes(), 1, "our pool knows the close was asked");
+        wl_sweep();
+        assert_clean();
+
+        let g = progress(OWNER, "UNLOADED");
+        wl_fw_close(1);
+        wl_unload(OWNER);
+        assert_eq!(wl_closes(), 2, "an unload closes the flagged window once");
+        wl_progress_close(g);
+        wl_sweep();
+        assert_clean();
     }
 }
 
@@ -195,7 +225,7 @@ fn a_handle_closes_only_what_it_opened() {
 }
 
 #[test]
-fn an_unload_closes_its_windows_and_the_sweep_destroys_them() {
+fn an_unload_closes_its_windows_and_the_sweep_frees_their_handles() {
     let _g = session();
     unsafe {
         wl_reset();
@@ -208,9 +238,8 @@ fn an_unload_closes_its_windows_and_the_sweep_destroys_them() {
             2,
             "its two windows were closed, the other owner's was not"
         );
-        assert_eq!(wl_dtors(), 0, "the close only flags");
+        assert_eq!(wl_on_stack(), 3, "the close only flags");
         wl_sweep();
-        assert_eq!(wl_dtors(), 2);
         assert_eq!(wl_on_stack(), 1, "the other owner's window stays");
         wl_progress_set(mine_b, 1, 2);
         wl_popup_close(mine_a);
@@ -238,7 +267,7 @@ fn a_window_that_is_being_closed_is_not_closed_again_by_an_unload() {
 }
 
 #[test]
-fn a_full_table_refuses_the_next_window_without_touching_the_heap() {
+fn a_full_table_refuses_the_next_window_and_builds_nothing_for_it() {
     let _g = session();
     unsafe {
         wl_reset();
@@ -257,7 +286,7 @@ fn a_full_table_refuses_the_next_window_without_touching_the_heap() {
 }
 
 #[test]
-fn a_refused_push_destroys_the_window_and_frees_the_handle() {
+fn a_refused_push_frees_the_handle_and_releases_our_use_count_once() {
     let _g = session();
     unsafe {
         wl_reset();
@@ -265,11 +294,12 @@ fn a_refused_push_destroys_the_window_and_frees_the_handle() {
         assert_eq!(popup(OWNER, "REFUSED"), 0);
         assert_eq!(progress(OWNER, "REFUSED"), 0);
         assert_eq!(
-            wl_dtors(),
-            2,
-            "our release was the last use: the destructor ran"
+            (wl_released(0), wl_released(1)),
+            (1, 1),
+            "our release is the only use of a block the manager refused"
         );
-        assert_eq!(wl_heap(), 0);
+        assert_eq!(wl_on_stack(), 0);
+        assert_eq!(wl_slots_in_use(), 0);
         assert_eq!(wl_str_made(), wl_str_freed());
         assert_eq!(wl_detach_added(0), 1);
         wl_fail_push(0);
@@ -280,5 +310,33 @@ fn a_refused_push_destroys_the_window_and_frees_the_handle() {
                 "the refused ones left no slot taken"
             );
         }
+    }
+}
+
+#[test]
+fn the_bar_gets_a_range_inside_the_window_and_free_of_32_bit_overflow() {
+    let _g = session();
+    unsafe {
+        wl_reset();
+        let h = progress(OWNER, "BAR");
+        let cases: [(i32, i32, (i32, i32)); 7] = [
+            (3, 10, (3, 10)),
+            (-5, 10, (0, 10)),  // a negative value is an empty bar
+            (15, 10, (10, 10)), // above the range is a full bar
+            (5, 0, (0, 1)),     // no range: an empty bar
+            (5, -3, (0, 1)),
+            (i32::MAX, i32::MAX, (0xfffff, 0xfffff)), // the whole range, scaled to fit
+            (i32::MAX / 2, i32::MAX, (0x7ffff, 0xfffff)),
+        ];
+        for (n, (value, max, want)) in cases.into_iter().enumerate() {
+            wl_progress_set(h, value, max);
+            assert_eq!((wl_value(0), wl_max(0)), want, "set({value}, {max})");
+            assert_eq!(wl_sets(0), n as i32 + 1);
+            // the firmware multiplies by the bar width in 32 bits: the product of the largest bar (0x7ff pixels) must fit
+            assert!(i64::from(wl_value(0)) * 0x7ff <= i64::from(i32::MAX));
+        }
+        wl_progress_close(h);
+        wl_sweep();
+        assert_clean();
     }
 }
