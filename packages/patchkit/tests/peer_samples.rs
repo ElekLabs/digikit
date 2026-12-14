@@ -1,6 +1,8 @@
 //! The default emulator image supplies both peer tables the packed samples service needs.
-use patchkit::{apply, module::Library, pack, port::Registry};
+use patchkit::{apply, pack, port::Registry};
 use std::path::Path;
+
+mod common;
 
 #[test]
 fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
@@ -26,9 +28,7 @@ fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
     let Some(raw) = raw else {
         return;
     };
-    let Some(lib) = Library::scan_repo_or_skip(&root) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let packed = pack::pack_module(
         &lib,
         "core/services/samples",

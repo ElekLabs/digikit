@@ -7,9 +7,7 @@ use coldfire::Cpu;
 use common::Ram;
 use patchkit::boot_fill::{self, Seg};
 use patchkit::link;
-use patchkit::module::Library;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 const LOADER: u32 = 0x1000;
 const CHAIN: u32 = 0x2000;
@@ -19,10 +17,7 @@ const EXPANSION: u32 = 0x8000;
 
 #[test]
 fn the_loader_builds_the_rows_of_a_hole_before_it_returns() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let Some(lib) = Library::scan_repo_or_skip(&root) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = lib.get("core/expansion").unwrap();
     let dko = &m.objects[0];
     let externs: BTreeMap<String, u64> = [

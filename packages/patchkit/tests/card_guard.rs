@@ -6,6 +6,8 @@ use patchkit::module::Library;
 use patchkit::port::Registry;
 use std::path::PathBuf;
 
+mod common;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -36,7 +38,7 @@ fn registry() -> Registry {
 
 /// The plan of a patched image as JSON (the fields of `Plan`; a stable record of what was installed where).
 fn plan_of(raw: &[u8], set: &str) -> serde_json::Value {
-    let lib = Library::scan_repo_or_skip(&root()).expect("the library");
+    let lib = common::library::committed_repo();
     let st = patchkit::devdata::all()
         .iter()
         .find(|d| d.short == "st")
@@ -51,9 +53,6 @@ fn plan_of(raw: &[u8], set: &str) -> serde_json::Value {
 fn the_entry_hooks_are_installed_at_the_firmware_entries_with_their_displaced_instructions_and_tails()
  {
     let Some(raw) = image() else { return };
-    if Library::scan_repo_or_skip(&root()).is_none() {
-        return;
-    }
     for set in ["device", "emulator"] {
         let plan = plan_of(&raw, set);
         let hooks = plan["hooks"].as_array().unwrap();
@@ -160,9 +159,7 @@ fn the_entry_hooks_are_installed_at_the_firmware_entries_with_their_displaced_in
 #[test]
 fn a_set_with_the_runtime_and_without_the_guard_is_refused_by_apply() {
     let Some(raw) = image() else { return };
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let reg = registry();
     let st = patchkit::devdata::all()
         .iter()
