@@ -6,12 +6,12 @@ export type ToolName = 'cc1' | 'as' | 'ld' | 'nm' | 'objcopy';
 
 /** A tool that exited with an error: its output is the compiler's message. */
 export class ToolFailure extends Error {
-  constructor(
-    readonly tool: ToolName,
-    readonly code: number,
-    output: string,
-  ) {
+  readonly tool: ToolName;
+  readonly code: number;
+  constructor(tool: ToolName, code: number, output: string) {
     super(`${tool} failed (${code}):\n${output}`);
+    this.tool = tool;
+    this.code = code;
     this.name = 'ToolFailure';
   }
 }
@@ -56,7 +56,7 @@ export interface GlyphFiles {
   files: Record<string, string>;
 }
 
-/** The calls of patchkit.wasm that the build makes (packages/patchkit/src/wasm.rs). */
+/** The calls of patchkit.wasm that the build makes (packages/patchkit-wasm/src/wasm.rs). */
 export interface PatchkitTools {
   /** The checked package: identity and manifest (`pk_dkmod_read`). */
   dkmodInfo(dkmod: Uint8Array): DkmodInfo;

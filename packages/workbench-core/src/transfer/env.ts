@@ -14,6 +14,7 @@ import type { ManifestNeed } from '../library/manifest.ts';
 import type { Target } from './target';
 import type { ImportedPage } from '../module-ui/imported-page-loader.ts';
 import type { BarInfo } from './transfer-core';
+import type { LogStore } from '../log/log-store';
 import type { PageCtx } from '../../ui/transfer/TransferParts';
 
 /** A built module file of the library: the path inside the device's folder and its size. */
@@ -142,6 +143,8 @@ export interface TransferEnv {
   moduleFiles?(id: string): ModuleFilesSpec | undefined;
   /** The app's Log, one line of a running job (its start, a note, a library result): the page keeps no run lines of its own. */
   logJob(line: JobLogLine): void;
+  /** The entries `logJob` wrote and the app's other writers wrote: what a page's banner shows. */
+  log: LogStore;
   /** The devices whose library can be browsed before a device answers. */
   libraryDevices?: string[];
   /** Only the desktop app has these; the pane shows a part only when it is given. */

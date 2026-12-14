@@ -1,6 +1,6 @@
 // Which modules the site ships as prebuilt .dkm files (the Transfer page's library): the run-time content modules of modules/machine,
 // modules/fx and modules/tool. The shared rule is `ModuleInfo::is_runtime`
-// (packages/patchkit/src/module.rs, the desktop library's rule); the site adds its own filters (module roots, `site = false`, targets).
+// (packages/patchkit-module/src/module.rs, the desktop library's rule); the site adds its own filters (module roots, `site = false`, targets).
 // Written without TS-only syntax: scripts/gen-modules.mjs (node) and data/modules.ts (vite) both import it.
 
 export const SHIPPED_KINDS = ['machine', 'fx', 'tool'];

@@ -56,7 +56,7 @@ CG_DIR = TOOLS / "codegen-gcc"
 CG_PATCHES = pathlib.Path(__file__).resolve().parent / "toolchain"
 _PINS = tomllib.loads(
     (CG_PATCHES / "pins.toml").read_text()
-)  # also read by packages/patchkit/src/build/
+)  # also read by packages/patchkit-build/src/build/
 RUST_NIGHTLY = _PINS["rust_nightly"]
 CG_URL = "https://github.com/rust-lang/rustc_codegen_gcc"
 CG_REV = _PINS["cg_rev"]

@@ -1,6 +1,6 @@
 // The module build in the browser and the desktop app: the files of a `.dkmod` to the `.dkm` of one device, with gcc's `cc1`, `as`, `ld`, `nm`
 // and `objcopy` as WebAssembly and patchkit.wasm for what patchkit does itself. The steps and flags are those of `patchkit build` and `pack`
-// (packages/patchkit/src/build/cf.rs; finding 160 has the table). The output is byte-identical to the native build.
+// (packages/patchkit-build/src/build/cf.rs; finding 160 has the table). The output is byte-identical to the native build.
 //
 // `inputs` is the repository's side of the build: the include folders, `sdk/src` and the glyph design root `sdk/design` below `ROOT`, gcc's headers in `/gcc-include` and the ColdFire libgcc.
 import { glyphJsonOf, memorySource } from '@digi/dkglyph/build';
@@ -64,10 +64,12 @@ const lastName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 class Build {
   readonly log: string[] = [];
-  constructor(
-    private readonly tools: ToolRunner,
-    private readonly tree: BuildTree,
-  ) {}
+  private readonly tools: ToolRunner;
+  private readonly tree: BuildTree;
+  constructor(tools: ToolRunner, tree: BuildTree) {
+    this.tools = tools;
+    this.tree = tree;
+  }
 
   private run(tool: ToolName, args: string[]): Promise<string> {
     this.log.push([tool, args.find((a) => /\.(c|s|o)$/.test(a)) ?? ''].join(' ').trim());

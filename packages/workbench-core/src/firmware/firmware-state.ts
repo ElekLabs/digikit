@@ -34,11 +34,10 @@ const MAX_BYTES = 16 * 1024 * 1024;
 
 /** A flash that stopped or failed: the job around it ends with `message`, and the page shows `state`. */
 class FlashEnded extends Error {
-  constructor(
-    readonly state: Extract<FlashState, { phase: 'failed' | 'stopped' }>,
-    message: string,
-  ) {
+  readonly state: Extract<FlashState, { phase: 'failed' | 'stopped' }>;
+  constructor(state: Extract<FlashState, { phase: 'failed' | 'stopped' }>, message: string) {
     super(message);
+    this.state = state;
   }
 }
 

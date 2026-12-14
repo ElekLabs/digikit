@@ -52,7 +52,10 @@ impl Loaded {
         if self.base.as_deref() != Some(self.current.as_slice()) {
             return Ok(());
         }
-        let Some(record) = patchkit::verify::patch_record(&self.current).ok().flatten() else {
+        let Some(record) = patchkit_apply::verify::patch_record(&self.current)
+            .ok()
+            .flatten()
+        else {
             return Ok(());
         };
         if record.base_sha256 == self.base_sha {

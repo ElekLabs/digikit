@@ -26,7 +26,7 @@ export const webWasmImports = (workspaceRoot) => {
 };
 
 /**
- * What `patchkit`'s load_object hashes for a core module (packages/patchkit/src/build/mod.rs): a core module's committed object is used
+ * What `patchkit`'s load_object hashes for a core module (packages/patchkit-build/src/build/mod.rs): a core module's committed object is used
  * while the `source_sha256` of its provenance sidecar matches the sources, else it is rebuilt from them. So the object sources of every core module, the headers
  * and Cargo crates they reach (the inputs of the `build-objects` targets, packSourceInputs without `own`) are inputs of a test that applies
  * patches. A content module's sources are not: tests that need one load a declared bundle.
