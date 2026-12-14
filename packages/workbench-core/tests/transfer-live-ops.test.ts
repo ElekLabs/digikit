@@ -428,7 +428,7 @@ test('a module that did not compile is told with its log, leaves the steps, and 
   expect(eventText(event)).toBe('em/bad did not compile and was not installed:\nx.c:1: error: bad');
   expect(applyEvent(start, event).modules.map((m) => m.id)).toEqual(['em/a']);
   expect(installOutcome({ uploaded: [], onCard: [], refused: [], failed: ['em/bad'] }, 'done')).toEqual({
-    error: 'nothing installed: em/bad',
+    nothing: ['em/bad'],
   });
   expect(installOutcome({ uploaded: ['em/a'], onCard: [], refused: [], failed: ['em/bad'] }, 'done.')).toEqual({
     message: 'done. Not installed: em/bad.',

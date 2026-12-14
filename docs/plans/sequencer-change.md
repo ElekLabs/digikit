@@ -1,16 +1,27 @@
 # Sequencer stage 2, Change: trig shaping
 
-Status: scoping draft for Em, 2026-12-12 (branch `plan/sequencer-change`, from PR #1069); Em's decisions of 2026-12-12 are folded in. Builds on [sequencer](sequencer.md) (the pipeline), [site-relay](site-relay.md) and finding 196 (the step path). Static evidence only: `fw.py` on DT2 1.17, DN2 1.12, Syntakt 1.42; nothing was run. Marks: **[D]** read once, **[O]** open (finding 196 convention).
+Status: revised for Em, 2026-12-12 (branch `plan/rhythm-generators`): the first module is now `mantra`, with pluggable generators (section 1.1). The first draft merged as #1105. Em's decisions of 2026-12-12 are folded in. Builds on [sequencer](sequencer.md) (the pipeline), [site-relay](site-relay.md) and finding 196 (the step path). Static evidence only: `fw.py` on DT2 1.17, DN2 1.12, Syntakt 1.42; nothing was run. Marks: **[D]** read once, **[O]** open (finding 196 convention).
 
 ## 1. Goal and design
 
-Stage 2 lets modules shape a trig that Silence let through: play it only on some passes, with a probability, skip it, shift its note, scale its velocity or length. The service feature and SDK surface are called **trig shaping**; the first module is `trig-shaper` (`modules/tool/digikit/trig-shaper`).
+Stage 2 lets modules shape a trig that Silence let through: play it or rest it on a given pass, and later shift its note or scale its velocity or length. The service feature and SDK surface are called **trig shaping** (`dk_sequencer_shape_*`).
+
+### 1.1 The first module: `mantra`, with pluggable generators (Em, 2026-12-12)
+
+The first draft's `trig-shaper` (every Nth pass, probability, skip) mostly re-implemented stock trig conditions. The [stock feature inventory](sequencer-stock-features.md) (the three manuals, **[D]**) shows that stock A:B, probability, Euclid, LFOs, p-locks and song mode already cover per-step gating, and that no LFO or other modulator reaches trig-level values. The first module is therefore `mantra` (`modules/tool/digikit/mantra`): per track, a **generator** computes which steps play on each pass. The first two:
+
+- **spiral** (golden ratio): hits spread as evenly as Euclid's, but at an irrational ratio, so the pattern never exactly repeats: each pass is a near-copy of the last with one hit displaced. Parameters: density (hits per pass on average) and offset. Stock Euclid works only with whole-number ratios within the track length.
+- **gravity** (beat weight): each step has a fixed weight from its place in the bar (the downbeat strongest, then quarters, offbeats, 16ths), and a density threshold picks the steps above it. Raising density adds hits in order of musical weight, so each setting is a groove. A second parameter picks the weight map (four-on-the-floor, offbeat-led, broken). Stock probability is fixed per trig, and no knob or LFO reaches it.
+
+Generators are pluggable: one C file each, behind one interface (section 5.1). A new generator is a file and a table entry, not a module. Generators only choose among **programmed** trigs: the user fills the track (every step, with any p-locks), and the generator rests the rest. Placing trigs on empty steps is the Create stage (section 3), not this milestone.
 
 **Decided (Em, 2026-12-12): rules, not callbacks.** No module code ever runs in the sequencer interrupt (vector 121, INTC level 2, up to 16 builder calls per tick). The core attributes a fault, but a stray write, a hang with interrupts masked or a slow tick still takes down playback, and ColdFire has no MMU. docs/ARCHITECTURE.md "Calling module code" already says callbacks run on a task. So a module writes declarative rule words from a task; service code applies them in the interrupt. Module callbacks in the interrupt are not built.
 
-The dynamic path stays: the module rewrites its rules from task context, for example once per bar, through a bar clock (`dk_sequencer_on_bar`, a task callback through `ModuleCallback`, like shortcuts' `on`). The rule table is the same data; the line is "rules a task can write", not "code in the interrupt".
+The dynamic path stays: the module computes from task context, once per pass, through a pass clock (`dk_sequencer_on_pass`, a task callback through `ModuleCallback`, like shortcuts' `on`). The line is "data a task can write", not "code in the interrupt".
 
-What rules can say: every Nth pass, pass k of N, first pass, probability, skip, relative note, velocity and length changes, a random spread, "only if the previous trig played" (one service bit per track). What they cannot: a computed function of live state, another track's note, arbitrary maths. Failure mode: a wrong rule changes what plays (indices checked, values clamped), never a crash; a late module leaves the previous rules in force.
+**M1 publishes step masks, not rules (Em, 2026-12-12).** A generator's output is a step mask: one bit per step of the track (128 at most). The module publishes the mask for the next pass, tagged with that pass number; at the pass wrap the interrupt switches to it and admits a trig only if its step bit is set. There is no rule decoding in the interrupt: one bit test per trig. A module that is late leaves the previous mask in force, and the service logs it. Rule words (below) move to M2, where per-trig edits need them.
+
+M2 rule words, later: every Nth pass, pass k of N, first pass, probability, skip, relative note, velocity and length changes, a random spread, "only if the previous trig played" (one service bit per track). What they cannot: a computed function of live state, another track's note, arbitrary maths. Failure mode: a wrong rule changes what plays (indices checked, values clamped), never a crash; a late module leaves the previous rules in force.
 
 **Rules are an overlay (decided).** They never write the pattern or the project. Unloading the module or releasing a track restores the original playback exactly.
 
@@ -33,20 +44,20 @@ What rules can say: every Nth pass, pass k of N, first pass, probability, skip, 
 | note, velocity, length | track defaults +0x485, +0x480, +0x481; per-trig note records of 6 bytes at pattern+0x6a50+6*idx, idx a s16 at pattern+(track*0x80+s+0x9528)*2 | event+0x26, +0x27, +0x28; **filled only when idx < 0**, else the event carries idx at +0x20 and the record base at +0x1c |
 | micro-timing | record byte +5 | out_time pointer (argument word 5) |
 
-Consequence **[D]**: a panel-placed trig has a note record (DN2 measurement, finding 196 s14), so writing event+0x26.. alone is not enough. An edit must set event+0x20 to -1 and write all three bytes from the record. **[O]** whether the event's consumers honour idx = -1 with filled bytes, and the record's velocity and length bytes (255 may mean "track default"). This is the main firmware risk for edits, and why a consumer check sits between the milestones (section 7).
+Consequence **[D]**: a panel-placed trig has a note record (DN2 measurement, finding 196 s14), so writing event+0x26.. alone is not enough. An edit must set event+0x20 to -1 and write all three bytes from the record. **[O]** whether the event's consumers honour idx = -1 with filled bytes, and the record's velocity and length bytes (255 may mean "track default"). This is the main firmware risk for edits, and why a consumer check sits before M2 (section 9).
 
 ### 2.3 Pass counting
 
 The stock condition code evaluates "every Nth pass" as `pass % N == k` over a per-track u32 counter that `pass_wrap` bumps (DT2 0x44e6669c, the first read in `FUN_401385e4` **[D]**; DN2 0x4463fcbc, Syntakt 0x444db318, the same first read **[D]**). The service reads the counter and needs no module code. Declare `cf.sequencer.value.pass_counter` for DN2 and Syntakt (today DT2 only). **[O]** the counter's value for a step on the pass boundary, settled by the device test. The service must not call the stock evaluator: it writes per-track "last result" state (DT2 0x44e66669) that the user's own conditions read. A trig dropped before the builder never updates that state, as a Silence drop already does **[O]** whether that matters for neighbour-style conditions.
 
-Stock offers every-Nth conditions up to 8 and a step probability. Trig shaping adds periods past 8 with phases, rules that never touch the pattern, and note, velocity and length variation.
+Stock offers A:B conditions and a step probability (the A:B maximum is not printed in the manuals; the firmware reading says 8). Per-step gating alone is therefore not a reason for a module; the step masks of M1 exist for generators, whose patterns stock cannot produce (section 1.1).
 
 ## 3. Feature placement
 
 | Feature | Stage | Site | Devices |
 | --- | --- | --- | --- |
-| every Nth pass, pass k of N, first pass | Change gate | call site | all three |
-| probability, skip | Change gate | call site | all three |
+| step mask per pass (rhythm generators, M1) | Change gate | call site | all three |
+| every Nth pass, pass k of N, probability (rule words, later) | Change gate | call site | all three |
 | note shift, velocity and length change, spread | Change edit | call-through or exit | DT2, DN2; Syntakt **[O]** |
 | nudge (timing) | Change edit | out_time pointer, argument word 5 | **[O]**, later |
 | ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]** |
@@ -70,15 +81,28 @@ Service crate `services/sequencer`, new files:
 | Owner | What it is | State (private) | Verbs |
 | --- | --- | --- | --- |
 | `TrackOwners` | which module owns which track, shared by Change and Create; task side | one owner slot per track | `claim(consumer, tracks)`, `release(consumer)`, `owner(track)` |
-| `ShapeBanks` | the shape rules per holder; task side | per holder (8, as `HOLDERS`): two banks of rule words per owned track | `open(consumer)`, `write(consumer, track, step, rule)`, `publish(consumer)`, `clear(consumer, track)` |
-| `ShapeRule` | one rule word (8 bytes): decoded fields, no state | period, phase, probability, skip, note delta, velocity delta, length delta, spread | `decode(word)`, `gate(pass, prng) -> bool`, `edit(&mut Edit)` |
-| `ShapeTable` | the published pointers the interrupt reads, a `Shared` static like `DKRT_SEQ_SILENCE` | one pointer per track (one owner per track) | `publish` (owner only), `lookup(track, step)` |
-| `Change` (exists, empty) | stage 2 run by `TrigPipeline` over the statics | none | `admit(core, &TrigBuild) -> Verdict`, `edit(core, &TrigBuild, event)` |
-| `ShapeRandom` | the stage's own generator, never the firmware's PRNG state | one u32, seeded at start | `next(core)` |
+| `StepMasks` (M1) | the published step masks, a `Shared` static the interrupt reads | per track: the mask in force and the next mask, each tagged with its pass number (16 bytes plus 4 each; about 640 bytes for 16 tracks) | `publish(consumer, track, pass, mask)` (owner only, task side), `admits(track, step, pass)` (interrupt, one masked read), `clear(track)` |
+| `PassClock` (M1) | tells modules that a track wrapped, on the task side | the last pass seen per track | `poll(core)` from the service task: for each track whose pass counter moved, call the owner's `on_pass` |
+| `ShapeBanks` (M2) | the shape rules per holder; task side | per holder (8, as `HOLDERS`): two banks of rule words per owned track | `open(consumer)`, `write(consumer, track, step, rule)`, `publish(consumer)`, `clear(consumer, track)` |
+| `ShapeRule` (M2) | one rule word (8 bytes): decoded fields, no state | period, phase, probability, skip, note delta, velocity delta, length delta, spread | `decode(word)`, `gate(pass, prng) -> bool`, `edit(&mut Edit)` |
+| `ShapeTable` (M2) | the published pointers the interrupt reads, a `Shared` static like `DKRT_SEQ_SILENCE` | one pointer per track (one owner per track) | `publish` (owner only), `lookup(track, step)` |
+| `Change` (exists, empty) | stage 2 run by `TrigPipeline` over the statics | none | `admit(core, &TrigBuild) -> Verdict` (M1: `StepMasks::admits`), `edit(core, &TrigBuild, event)` (M2) |
+| `ShapeRandom` (M2) | the stage's own generator, never the firmware's PRNG state | one u32, seeded at start | `next(core)` |
 
 Interrupt code never enters `ShapeBanks` or `TrackOwners`; it reads `ShapeTable` inside one masked section, as `Silence::admits` does. Because a track has one owner, the table is one pointer per track, not per holder. Absolute "set" edits are allowed within one owner (order no longer matters across modules).
 
-Trig-shaper module (`modules/tool/digikit/trig-shaper`, policy only): owner `Shaper` holds its rules per track and step; verbs `set(track, step, rule)`, `clear(track)`, `reroll(track)`; each change calls `dk_sequencer_shape_write` and `dk_sequencer_shape_publish`. Input and editing UI come from the shortcuts service and a page, as track-solo did.
+### 5.1 The `mantra` module (policy and UI only)
+
+| Owner | File | What it is | Verbs |
+| --- | --- | --- | --- |
+| `Generator` | `generator.h` | the interface: id, name, parameter list, and `mask(params, pass, length, out)`; pure, no state, no device calls | - |
+| `Generators` | `generators.c` | the table of generators; the settings' generator choice is built from the same list | `find(id)`, `count()` |
+| spiral | `spiral.c` | the golden-ratio generator | `spiral_mask` |
+| gravity | `gravity.c` | the beat-weight generator and its weight maps | `gravity_mask` |
+| `Mantra` | `mantra.c` | which tracks the module drives and their settings; claims tracks, publishes the next mask on each pass | `drive(track)`, `release(track)`, `on_pass(track, pass)` |
+| `MantraPage` | `mantra_page.c` | the device page (section 8.1) | `draw`, `on_key` |
+
+The module calls `dk_sequencer_shape_claim` once per driven track and, in `on_pass`, computes the mask for pass + 1 and calls `dk_sequencer_shape_mask`. Generators live in the module until a second module needs them; then they move to an SDK library unchanged.
 
 ## 6. Resources and conflicts
 
@@ -90,63 +114,212 @@ Trig-shaper module (`modules/tool/digikit/trig-shaper`, policy only): owner `Sha
 
 ## 7. SDK surface
 
-Handle based, as `dk_sequencer_open` and `dk_sequencer_skip_tracks`; no C macros, plain functions, per-surface versioning (`services/sequencer/dks/surface.toml`):
+M1:
 
 ```c
 int dk_sequencer_shape_claim(dk_sequencer_t *seq, uint16_t tracks);
+int dk_sequencer_shape_mask(dk_sequencer_t *seq, uint8_t track, uint32_t pass, const uint8_t mask[16]);
+int dk_sequencer_shape_release(dk_sequencer_t *seq, uint8_t track);
+int dk_sequencer_on_pass(dk_sequencer_t *seq, dk_sequencer_pass_fn fn, void *ctx);
+int dk_sequencer_track_owner(dk_sequencer_t *seq, uint8_t track, uint32_t *owner);
+```
+
+M2 adds the rule calls:
+
+Handle based, as `dk_sequencer_open` and `dk_sequencer_skip_tracks`; no C macros, plain functions, per-surface versioning (`services/sequencer/dks/surface.toml`):
+
+```c
 int dk_sequencer_shape_write(dk_sequencer_t *seq, uint8_t track, uint8_t step, const dk_shape_rule_t *rule);
 int dk_sequencer_shape_clear(dk_sequencer_t *seq, uint8_t track);
 int dk_sequencer_shape_publish(dk_sequencer_t *seq);
-int dk_sequencer_track_owner(dk_sequencer_t *seq, uint8_t track, uint32_t *owner);
 ```
 
 `dk_shape_rule_t` is a plain struct with fixed-width fields and a `size` field first. Errors as the skip call: `E_CONTEXT`, `E_RANGE`, `E_DECL_FULL`, `E_BUSY`, plus `E_CLAIMED` for a track another module owns (the log record names that module). Additive, so a runtime patch bump (site-relay 3.9).
 
-## 8. Milestones and build order
+## 8. Display and workbench
 
-Order decided by Em:
+### 8.1 On the device
+
+The firmware draws the trigs that are programmed, so on the stock sequencer page a filled track shows all its trig keys lit while the generator plays only some. The playhead moves as usual. The module therefore has its **own page**, as track-solo has its controls: for each driven track, the current pass's mask as a step row, the generator and its parameters, and density on a knob. A shortcut opens it, through the shortcuts service. Drawing on the trig LEDs means hooking the firmware's LED refresh: later, unscoped. The trig LEDs are not tied to playback on DT2 1.17 **[D]** (decompile read, 2026-12-12): the grid refresh (`PatternGridView::vfunc_18`, 0x4006fc6e) lights the programmed trig bits (via 0x400542ca) and the playhead step (0x400f5600) and reads no played-this-tick state, so a rested step looks like any other trig. Showing rested steps would mean hooking the per-key setter call near the end of that loop (about 0x40070384, exact site **[O]**) to pass another colour for steps the mask rests: roughly 30 to 60 bytes of ColdFire plus a mask read. DN2 and Syntakt are **[O]**.
+
+### 8.2 In the workbench
+
+Through the module UI path ([workbench module UI](workbench-module-ui.md)):
+
+- **Typed settings** in `workbench.toml`: per track, the generator (a choice built from the generator table), density, offset and weight map, plus the driven tracks. Patchkit generates the C getters and the TypeScript schema; the workbench shows the generic form at once. The device page and the workbench edit the same settings (one source of truth), and the project saves them with the module's settings, so a project recalls its mantra settings.
+- **A query** in `workbench/mantra.proto`: `Patterns` returns each driven track's mask for the current pass and the pass number. A Solid page (`workbench/Panel.tsx`, as project-manager has) draws a live step grid.
+- The page asks the device for masks; it never runs the generators in TypeScript (one implementation). Its preview and tests use the memory channel, as project-manager's do.
+
+## 9. Milestones and build order
+
+Order decided by Em (M1 revised 2026-12-12):
 
 | Step | Content | Payoff | Confidence | Size |
 | --- | --- | --- | --- | --- |
-| **M1: gates** | | | | |
-| 1 | Port rows: `pass_counter` on DN2 and Syntakt, a `step` accessor on `TrigBuild` for all three | enables gates everywhere | high | 0.5 day |
-| 2 | `TrackOwners`, `ShapeRule`, `ShapeRandom`, `ShapeBanks`, `ShapeTable`, `Change::admit` (gates only), unit tests | every Nth, 1 of N, probability, skip | high | 2 days, about 600 lines |
-| 3 | SDK calls, `surface.toml`, generated exports, claim resource, fixture module | modules can write rules | high | 1 day |
-| 4 | `trig-shaper` (gates), device test on DT2 and DN2; Syntakt by hardware check (relay test runs there) | first shippable feature | high on DT2/DN2, medium on Syntakt | 2 days |
+| **M1: rhythm generators** (about 2 to 3 days of agent work plus one batched device run) | | | | |
+| 1 | Port rows: `pass_counter` on DN2 and Syntakt, a `step` accessor on `TrigBuild`; static check whether played trigs light their key | enables masks everywhere | high | part of a day |
+| 2 | Service: `TrackOwners`, `StepMasks`, `PassClock`, `Change::admit`; SDK calls, `surface.toml`, generated exports; unit tests | modules can publish masks | high | 1 day |
+| 3 | `mantra` module: generator table, spiral, gravity, `Mantra`, device page, `workbench.toml` settings (generic form in the workbench); host C tests of the generators | first shippable feature | high | 1 day |
+| 4 | Device test on DT2 and DN2 in one batched run; Syntakt by hardware check | proof | high on DT2/DN2, medium on Syntakt | one gate run |
+| **Follow-up** | | | | |
+| 5 | Workbench grid page: `mantra.proto` `Patterns` query and `Panel.tsx` | live view in the workbench | high | about a day |
 | **Check** | | | | |
-| 5 | Firmware check of the consumers of the built event: static read, plus one emulator check on DT2 (idx = -1 with filled bytes) | settles the note-record risk (2.2) | medium | 1 day |
+| 6 | Firmware check of the consumers of the built event: static read, plus one emulator check on DT2 (idx = -1 with filled bytes) | settles the note-record risk (2.2) | medium | 1 day |
 | **M2: edits** | | | | |
-| 6 | Call-through spike (resolve `build_trig`, edit the event; exit site as fallback) in the assembly tier, then `Change::edit` (note, velocity, length) and device test on DT2 and DN2 | edits | medium after step 5 | 3 days |
-| 7 | Syntakt edits, after its event layout is established | parity | low (**[O]** layout) | 1 to 2 days, may stay gate-only |
+| 7 | Call-through spike (resolve `build_trig`, edit the event; exit site as fallback) in the assembly tier, then `Change::edit` (note, velocity, length) and device test on DT2 and DN2 | edits | medium after step 6 | 3 days |
+| 8 | Syntakt edits, after its event layout is established | parity | low (**[O]** layout) | 1 to 2 days, may stay gate-only |
 | **Later** | | | | |
-| 8 | Bar clock (`dk_sequencer_on_bar`) and a rerolling mode | dynamic shaping without interrupt code | medium | 1 day |
 | 9 | **Bake**: write the resolved result into the recorded trigs and release the rule. Fixed offsets bake exactly; per-pass gates (probability, every Nth) either freeze one outcome or map onto the firmware's own trig conditions where an equivalent exists, checked per device. Needs a pattern-write path, probably through the project service, so it is its own milestone | keep a shaped result | low until the write path is read | own milestone |
-| 10 | **Owner screen**: a sequencer screen to choose, per track, which module owns it (none, trig-shaper, a generator), over `TrackOwners::owner` | user control of combination | medium | follow-up |
+| 10 | **Owner screen**: a sequencer screen to choose, per track, which module owns it (none, mantra, a later module), over `TrackOwners::owner` | user control of combination | medium | follow-up |
 
-Total for M1 and the check about 6.5 days; M2 about 4 to 5 days. M1 has high confidence on DT2 and DN2. **Confidence for the edit site is low-to-medium** until step 5: the call site and the exit join are verified by reading, but the idx rule and the Syntakt layout are open.
+M1 is small: about 200 lines of service code, about 300 lines of module C and generated SDK calls; the device run is the long pole. M2 waits for a module that needs edits. M1 has high confidence on DT2 and DN2. **Confidence for the edit site is low-to-medium** until step 6: the call site and the exit join are verified by reading, but the idx rule and the Syntakt layout are open.
 
-## 9. Tests (pyramid)
+## 10. Tests (pyramid)
 
-- **Unit** (`FakeCore`, no firmware): `ShapeRule::gate` over pass counters (period 1..16, every phase, first pass); probability with a seeded `ShapeRandom` (rate over many draws, extremes 0 and 100); `Change::admit` and `edit` over a fake frame (silenced track wins; deltas clamp; step 128 and track 16 refused); `TrackOwners` (second claim refused and names the owner, release on detach, shared with a generator claim); `ShapeBanks` (claim refusal at the limit, publish swaps whole banks).
+- **Unit, M1** (`FakeCore` and host C, no firmware):
+  - `StepMasks`: a mask published for pass p+1 takes effect at the wrap, not before; a late publish leaves the previous mask; a step bit decides admit; release clears it.
+  - `PassClock`: one `on_pass` per wrap and track.
+  - Generators:
+    - spiral: hits over many passes equal density × passes ± 1, and no pass sequence repeats within 64 passes;
+    - gravity: raising density only adds steps (each mask contains the previous one), and the order follows the chosen map.
+- **Unit, M2** (`FakeCore`, no firmware): `ShapeRule::gate` over pass counters (period 1..16, every phase, first pass); probability with a seeded `ShapeRandom` (rate over many draws, extremes 0 and 100); `Change::admit` and `edit` over a fake frame (silenced track wins; deltas clamp; step 128 and track 16 refused); `TrackOwners` (second claim refused and names the owner, release on detach, shared with a generator claim); `ShapeBanks` (claim refusal at the limit, publish swaps whole banks).
 - **Assembly or integration** (real service `.dks`, no firmware): the relay row with the new hook loads, a claim and publish reach the `ShapeTable` static, a detach clears it. The call-through spike lives here (M2).
-- **Device, SHARC devices (DT2, DN2)**: `trig-shaper` test beside `sequencer-audio`: a trig on every step sounds on all steps; "every 2nd pass, phase 1" gives the tone level on alternate passes only (PCM per pass window); probability 0 gives silence, 100 changes nothing; unloading the module restores the stock sound. M2 adds a note shift of +7 moving the tone to the expected bin. Waits are on emulated time and the pass counter, never wall time. The asserts name the reason: the firmware's pass counter and builder decide what a pass is.
-- **Syntakt** (no SHARC audio): the relay test runs there (a gate drops a trig, seen as the builder not returning an event through a service-owned counter word readable by symbol); sound is a hardware check at the end of M1, added to the running Syntakt checklist.
+- **Device, SHARC devices (DT2, DN2), M1**: a `mantra` test beside `sequencer-audio`. A track with a trig on every step, driven by gravity at density 4, sounds only on the four quarter steps (onsets per step window in the PCM); unloading the module restores all 16. Spiral is proven in the unit tier; the device test proves only that a published mask decides what sounds. M2 adds a note shift of +7 moving the tone to the expected bin. Waits are on emulated time and the pass counter, never wall time. The asserts name the reason: the firmware's pass counter and builder decide what a pass is.
+- **Syntakt** (no SHARC audio): the relay test runs there (a rested step is seen as the builder not called, through a service-owned counter word readable by symbol); sound is a hardware check at the end of M1, added to docs/HARDWARE-CHECKS.md.
+- **Workbench page** (follow-up): a page test over the memory channel, as project-manager's.
 - Not tested: rule-word layout against itself, the surface text, the tail recipe bytes (a gate command).
 
-## 10. Decisions for Em
+## 11. Decisions for Em
 
 Decided 2026-12-12:
 
 1. **Rules, not callbacks** (option A). Module callbacks in the interrupt are not built; the dynamic path is rules rewritten from a task.
-2. **Name:** trig shaping, `dk_sequencer_shape_*`, module `trig-shaper`.
+2. **Name:** trig shaping, `dk_sequencer_shape_*`. (The module name `trig-shaper` is replaced by decision 6.)
 3. **Order:** M1 gates, then the consumer check, then M2 edits, Syntakt edits last. (Also decided; kept here for the record.)
 4. **Combination:** per-track ownership, no composition; Silence stays a union.
 5. **Overlay only:** rules never write the pattern; unloading restores playback exactly.
+6. **First module: `mantra`, with pluggable generators** (spiral, golden ratio, and gravity, beat weight, first; names chosen by Em), not a re-implementation of stock conditions (section 1.1).
+7. **M1 publishes step masks per pass from a task;** rule words wait for M2.
+8. **Display:** the module's own page on the device, LEDs later; in the workbench, typed settings (generic form) first, then a grid page over a `mantra.proto` query.
 
 Open (**[O]**):
 
-- The service's memory budget for shape banks (sets `shape_tracks`).
+- The LED colour hook for rested steps: its exact site on DT2, and the refresh path on DN2 and Syntakt (section 8.1).
+- The service's memory budget for M2's shape banks (sets `shape_tracks`); M1's masks need about 640 bytes.
 - Syntakt's event layout, and so whether Syntakt edits are possible.
 - Nudge (micro-timing) through the out_time pointer: whether it is in scope, and its site.
 - Whether skipped trigs may leave the user's neighbour-style condition state un-updated.
+- **A track-length export is deferred to 12.1** (a `dk_sequencer_track_length` read for mantra instead of its `steps` setting). Finding 196 records a track length u16 at track base +0x48c, and DT2 1.17 and DN2 1.12 read it at matching sites (the per-tick handler and transport start), but it is the length only when the pattern mode byte (pattern +0x1db79) is non-zero; in mode 0 the length is the pattern's u16 at pattern +0x1db74, and a non-zero byte at track +0x5a4 (a step list of up to 128 s16 at +0x5a5, the bake path of finding 196) overrides both for the wrap. The effective length is therefore three fields and two modes, so it needs four port values (the three offsets and the mode) and a decision on the step list, not one value row. Syntakt's record is 0x499 bytes and the field is not located there **[O]**. Until then mantra keeps the `steps` setting.
 - Whether `TrackOwners` moves into the core's resource ledger once RC3 packs resources, or stays a service check.
+
+## 12. Mantra after M1 (proposal, 2026-12-13; for Em)
+
+M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; this section orders them. Sizes are agent time.
+
+### 12.1 Track length from the firmware (first)
+
+- **Why:** the `steps` setting must match the track's real length by hand. When it does not, steps past it always play and nothing warns.
+- **What:** a sequencer service call `dk_sequencer_track_length(seq, track, *len)`, read in task context, owned by one service owner (`TrackLength`) that applies the firmware's rule: the track's u16 at +0x48c when the pattern mode byte (pattern +0x1db79) is non-zero, else the pattern's u16 at +0x1db74, with the step list at track +0x5a4 overriding both for the wrap. Four port values (the three offsets and the mode). Mantra reads it each pass and the `steps` setting goes away.
+- **Devices:** DT2 1.17 and DN2 1.12 read the same fields **[D]**. Syntakt's record (0x499 bytes) has no located field **[O]**: until it is found, the call returns `E_NOT_FOUND` there and mantra uses 16, noted in docs/HARDWARE-CHECKS.md.
+- **Tests:** unit over `FakeCore` for the rule (both modes, the step-list override); the mantra device test drops its `steps` setting.
+- **Size:** about a day; medium confidence (Syntakt open).
+
+### 12.2 Generated descriptor header for host tests (alongside)
+
+`workbench_descriptor.h` is the last generated file hand-copied into mantra's host tests: patchkit writes it only into a build's temporary folder. Patchkit writes it as a tracked generated file with a freshness check, and the host test includes it. About half a day.
+
+### 12.3 Every voice track, each off by default
+
+- **Why:** mantra drives at most three tracks today, because each driven track takes four typed settings and a module's settings descriptor is capped at 512 bytes. The service and the generators already work on any voice track.
+- **What:** mantra keeps its per-track configuration (on or off, generator, density, offset or map) as its own record, saved with the project, instead of typed settings. Every voice track of the device profile is listed, each **off by default**, so mantra never touches a track until the user turns it on. The device page and the workbench editor (12.4) edit the record through mantra's `mantra.proto`. No runtime change.
+- **Alternative not chosen:** a per-track table kind in the runtime's typed settings: useful to other modules too, but a runtime change; revisit if a second module needs it.
+- **Tests:** host C tests of the record (defaults, round trip, the claims it implies); the device test turns on one track.
+- **Size:** 1 to 2 days; high confidence.
+
+### 12.4 Workbench editor: per-track settings, the generator list and a preview
+
+- **Not a live step view:** what is playing is better heard; the stock grid and the device page already show the pass.
+- **Per-track editor:** each voice track with on or off, its generator and that generator's parameters, with the generator's description.
+- **Generator list:** each generator's name, description and parameters, from the generator table (one source: the device answers a `Generators` query).
+- **Preview:** the pattern a track's settings produce over the next 8 to 16 passes, drawn as a grid, so density and offset can be judged before listening. Since 12.9 it runs the real generators compiled to wasm in the workbench, with no device query.
+- **Size:** about 2 days; high confidence.
+
+### 12.5 The effective pattern on the trig LEDs (widened by Em, 2026-12-14)
+
+Like stock Euclid mode, the trig keys show the pattern a track will actually play. While a generator's parameters are being edited, the LEDs update as an encoder turns; steps the mask rests show dim or off. The playhead keeps advancing over them as it does today (Em, 2026-12-14): the firmware lights the playhead step separately from the trig bits (0x400f5600 and `FUN_4003094a`, section 8.1), so the hook changes only the colour of rested trig steps and never the playhead.
+- A rested step is a step with a programmed trig that mantra does not play on this pass. Today the LEDs show programmed trigs only, so a rested step lights like a playing one.
+- **Route:** a hook at the per-key LED setter of the grid refresh (DT2 about 0x40070384, exact site **[O]**; DN2 and Syntakt refresh paths **[O]**) takes mantra's mask through the sequencer service and passes another colour for rested steps.
+- **[O]** whether a module view may drive the trig LEDs directly while it is open (an LED API in core/ui), which would avoid the hook while the page is shown. A static read decides which, first.
+- About 2 to 3 days; medium confidence.
+
+### 12.6 Later: generators made and uploaded by the user
+
+Generators become their own small loadable units in the 12.9 layout (a generator module kind), found by their standard entry, instead of entries compiled into mantra's table. The workbench could then build a generator from a template and upload it, and the editor (12.4) lists it like the built-in ones. Its own milestone, with its own plan.
+
+### 12.8 Hardware feedback and the redesign of 12.3 and 12.4 (Em, 2026-12-14)
+
+Em's first hardware test on DN2 found:
+- the device page is not an editor. TRK + PAGE showed "no lane drives a track", with nothing to do there;
+- the workbench form edits three "lanes" (track, generator, density, offset or map). The lanes are an artefact of the 512-byte typed-settings descriptor, not a musical concept, and the form's layout and wording are confusing;
+- Save from the workbench fails with `E_MODULE_UI_SCOPE` while project settings are active;
+- a stuck key: the page took the hold key's release (handled separately, docs/plans/shortcuts.md "Key capture and release").
+
+12.3 and 12.4 merge into one step:
+
+- **The device page is the editor.** TRK + PAGE opens mantra for the currently selected track. The target is the existing page pattern (parameters on the encoders, with the encoder glyphs, as the machine and FX pages do). It has:
+  - on/off;
+  - generator (a choice: spiral, gravity), with its one-line description;
+  - the generator's own parameters, as it declares them (12.9): for spiral, density and offset; for gravity, density and map (four-on-the-floor, offbeat-led, broken).
+  
+  This pass's steps are drawn below. TRK + trig changes the track being edited, as everywhere on the device. With no track on, the page still shows the selected track, off, ready to turn on.
+- **On/off first (Em, 2026-12-14):** each generator page starts with an on/off control, drawn as a toggle glyph once the design-system components land. "Toggle this track's generator" is also a trigger action (docs/plans/shortcuts.md 8.8b), so it can be bound to a key chord, or later a MIDI note, and used without opening the page.
+- **How it is built now, and later (design-system session, 2026-12-14):** a tool module cannot use the machine and FX knob page (`dk_param` and the stock knob glyphs ride on a Sound's or Fx's firmware parameter rows), and tool views get keys only until encoder turns reach them (design-system phase 3 step 3, `dk_input_event`). So the editor is built **now** as a core/ui menu in the stock look, which works today: `dk_ui_menu_add_toggle` for on/off, `dk_ui_choice` for the generator and for choice parameters, and `add_value` rows the encoder changes for value parameters, all built from the generator's declaration (12.9). It moves to an encoder-labelled knob page when design-system steps 3 (encoder input for tool views) and 5 (components: parameter rows and knob cells) land. Those components are stateless draws that take the label and range on each draw, which the generator declarations supply ([design-system](../design/design-system.md)).
+- **Per-track configuration** in mantra's own settings keys (one entry per voice track, from the device profile's track count), written with `dk_settings_*`. Scope is the runtime's concern: device scope without the project service, the project overlay with it. Mantra never sees the scope. No lanes, no typed-settings limit; `workbench.toml` keeps no per-track fields.
+- **The workbench mantra page** has one row per voice track (on/off, generator with description, the generator's own parameters) and a preview of the next 8 to 16 passes (12.9). Edits go to mantra through `mantra.proto` (Get, Set), and mantra writes them with `dk_settings_*`, as the device page does, so they work under the project overlay today.
+- **Size:** about 3 to 4 days.
+
+**A separate runtime item, open (owner: the runtime settings and module-UI owner):** workbench edits of module settings should work generally and safely while project settings are active. Today `module_ui` refuses every mutation when an overlay is loaded (`runtime/core/src/rs/src/package/module_ui/tick.rs:156`). The rule came with the first workbench settings contract (7568f18c4, 2026-11-23), with no recorded reason. A module's own writes already go through the overlay on the same UI task: the project image in memory, persisted to the `.dkp` on the project save, and through to the record.
+- The fix routes workbench edits through the same `settings::module_put` path.
+- It gives the compare-and-set revision to the effective value (whichever layer answers), not only the record's.
+- It covers this with tests at the module-UI and overlay level.
+
+### 12.9 The generator convention (Em, 2026-12-14)
+
+A generator follows one convention, modelled on shader playgrounds such as ShaderToy: a standard entry function, standard inputs, and declared parameters that become the controls.
+
+- **Layout:** one folder per generator, `generators/<name>/`:
+  - `generator.toml` holds the name, a one-line description and `[[param]]` entries: name, label, kind (`value` with a range, or `choice` with labels) and default. At most four parameters per generator.
+  - `generate.c` holds the standard function.
+- **The standard function:** `void generate(const <name>_params *p, const dk_generator_inputs *in, uint8_t mask[16])`.
+  - `in` carries the built-in inputs: pass number, track length, track index and a seed.
+  - It is pure and deterministic: no SDK calls, no globals, no allocation. That is what makes a generator safe to load from a user, cheap to test (host tests over the function) and previewable.
+  - Steps past the track length stay owned by `generators_mask`, as today.
+- **Parameters are declared in the manifest, not in C** (no C macros in the SDK). Patchkit generates, from `generator.toml`, a typed params struct per generator (`p->density`, `p->map`) and the table of generators, as `workbench.toml` generates settings getters today. That one declaration drives the C code, the device menu and the workbench page.
+- **Several built-ins in one binary:** they cannot all export `generate`, so patchkit generates a wrapper per generator (a unique symbol) and the table. The author writes only the standard function.
+- **Storage:** values are stored per track and per generator (switching a track's generator keeps the other generator's values), in mantra's own settings keys (12.8).
+- **The UI is built from the declarations:** the device menu (12.8) and the workbench page (12.4) list a track's generator, then that generator's parameters with their labels and ranges. Nothing in the UI is generator-specific; "variation follows generator" disappears, since each generator names its own parameters.
+- **The preview runs the real generators:** the workbench compiles the same `generate.c` to wasm with its existing C toolchain. The preview needs no device and still has one implementation.
+- **User generators (12.6)** use the same folder layout, uploaded as their own loadable unit. Mantra finds the standard entry by name, as the loader finds `dk_module`.
+- **Later, if a generator needs memory** (a mutating loop): an optional state buffer, the counterpart of ShaderToy's buffers. Not in the first version.
+- **The two existing generators move to this layout:** spiral (density, offset) and gravity (density, map: four-on-the-floor, offbeat-led, broken).
+- **Size:** about one day on top of 12.8.
+
+### 12.10 Bake: record the generated trigs into the pattern (Em, 2026-12-14)
+
+A bake writes what mantra plays into the track's real trigs and turns mantra off for the track, so the result stays as ordinary trigs to edit.
+- **What a bake keeps:** the current pass's mask, or a chosen pass from the preview. The rested steps' trigs are cleared and the playing ones kept, with their locks as they are. A generator whose pattern changes every pass (spiral) bakes one pass faithfully. Where a pattern repeats on a cycle that a stock trig condition expresses (A:B), a bake may write conditions instead; that is a refinement, not the first version.
+- **Bake is a trigger action** (shortcuts.md 8.8b) with a default key binding, and a page command.
+- **The risk:** a safe pattern-write path. It writes the trig bits and the note records (2.2), goes through the project service so the project's dirty or save state and undo stay correct, and never writes mid-pass (the bar line or a stopped transport). Start with a static read of how the firmware itself writes and undoes trigs (the panel's trig toggle and its undo), and settle whether undo can cover a bake.
+- **Tests:** unit tests of mask to trig bits over a fake pattern; one device test that a baked track with mantra off sounds like the generated pass.
+- Its own milestone, after 12.8 and 12.9. It is the mantra form of item 9, Bake, in section 9.
+
+### 12.7 Order
+
+1. 12.1 track length (merged, #1155), with 12.2 alongside.
+2. The stuck-key fix (docs/plans/shortcuts.md "Key capture and release") before any more key-driven pages.
+3. 12.3 and 12.4 as one step (12.8), with the generator convention (12.9): the device page as the editor, per-track configuration, the workbench mantra page with the wasm preview.
+4. 12.5 the effective pattern on the LEDs.
+5. 12.10 bake.
+6. 12.6 later, planned separately.
+
+Shortcuts milestone c (the workbench list of every module's shortcuts with clash and stock marks, docs/plans/shortcuts.md) is independent and can go before or after 12.8.
