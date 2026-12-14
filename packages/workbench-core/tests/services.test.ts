@@ -104,6 +104,25 @@ test('readNeeds names the service needs and gives [] without a table', () => {
   assert.deepEqual(readNeeds(headers, new Uint8Array(4)), []);
 });
 
+test('an unknown-hash refusal names the service when the repository has one of that hash, else shows the hash', () => {
+  const r = resolveServices(
+    [
+      { id: 'a', needs: [need('sequencer')] },
+      { id: 'b', needs: [need('nothing')] },
+    ],
+    [],
+    RT,
+    RUNTIME,
+  );
+  assert.deepEqual(
+    r.refused.map((x) => [x.module, x.kind, x.service]),
+    [
+      ['a', 'unknown-hash', 'sequencer'],
+      ['b', 'unknown-hash', `0x${nameHash('nothing').toString(16).padStart(8, '0')}`],
+    ],
+  );
+});
+
 test('a module with no readable header table is refused, not installed with no needs', () => {
   const old = build({ noTable: true });
   assert.ok(tableProblem(headers, old));

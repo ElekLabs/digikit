@@ -99,4 +99,5 @@ fn the_typescript_lists_every_pool_by_its_hashes() {
     assert!(ts.contains("limit: '40',"));
     assert!(ts.contains("title: 'CPU memory',"));
     assert!(ts.contains("aggregate: 'sum',"));
+    assert!(ts.contains(&format!("[{:#010x}, 'demo'],", name_hash("demo"))));
 }
