@@ -81,10 +81,9 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 
 - Live "Edited" tracking: the dot and header follow real card changes, not only a rename.
 - Only the Tauri host implements `revealFirmware`.
-- Scenes that still fail (they also fail on main): `workbench-card-roundtrip` (the installed module is missing from the device listing: the preview has no compiler, so installing a manifest-listed module builds nothing), `modules-device-deps` (the installed shot services are missing from the destination tooltip) and `run-stock-remote` (the stock device never displays its screenshot: the preview emulator boots stock firmware without finishing). The preview now lists the library from manifests made from the pack fixtures and reports the developer edition, so `transfer-live`, `transfer-live-ticked` and the samples scenes pass.
+- Scenes: all 171 pass on the preview (`node tools/devtools/ui_shots.mjs --url http://127.0.0.1:5193/`) when `patchkit.wasm` is current. The preview's module compiler answers with the prebuilt pack of the module, and the library lists manifests made from the pack fixtures. A stale `apps/web/public/patchkit.wasm` (the `wb:preview` task rebuilds it through `wasm:patchkit`) cannot read the FW item of the current port files, so Transfer refuses the install of a module that needs the port service (`workbench-card-roundtrip`: "needs the port file for this firmware version"). Run `mise run wasm:patchkit` and the scene passes.
 - In the preview's Transfer page the device pane is narrower than its container (the right column stops near 60% of the width).
 - The preview has no Emulator row in the Target menu (its workspace has no emulator section); a scene returns to the emulator through `window.__sim.selectTarget`.
-- The stock-firmware scene (`run-stock-remote`) never leaves "Identifying the device…": the preview emulator boots stock firmware without finishing.
 - Pointer drags of the dock separators are tested by keyboard: a synthetic pointer from the DevTools protocol does not keep its capture on the separator.
 
 ## Follow-ups

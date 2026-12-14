@@ -1,8 +1,8 @@
 // The card-folder strip of the Files page (emulator only): the host folder of the loaded device's card (`plus_drive/<device>/` or the folder
 // the user chose for the device). The module store is mirrored to it (kept up to date by the emulator itself about 2 s after the guest's last
 // card write; one way, card to folder) and the card of a load is built from it. It shows the device and the folder, the time of the last
-// sync, "Choose folder...", "Use default", "Show in Finder", "Sync now" and "Reset card changes". A device whose card is built
-// from the folder (the Digitakt II) takes a new folder at the next load: the strip says so and offers "Reload now". The emulator does the
+// sync, "Choose Folder...", "Use Default", "Show in Finder", "Sync Now" and "Discard Card Changes". A device whose card is built
+// from the folder (the Digitakt II) takes a new folder at the next load: the strip says so and offers "Reload Now". The emulator does the
 // work and keeps the choice per device (`card.folder`, `card.folder_set`, `card.sync` through `emu_call`); this strip only asks.
 import { Show, createEffect, createSignal, onCleanup, untrack, type JSX } from 'solid-js';
 import { errorLine } from '@digi/workbench-core/modules/backend.ts';

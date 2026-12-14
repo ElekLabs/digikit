@@ -112,6 +112,9 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       return { path: '', custom: false } as T;
     case 'imported_scan':
       return [] as T;
+    case 'workbench_menu_set':
+      // the native menu: a browser has none, so the spec is accepted and nothing is drawn
+      return undefined as T;
     case 'assets_building':
       return false as T;
     case 'app_edition':
