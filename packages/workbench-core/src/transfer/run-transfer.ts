@@ -1,9 +1,11 @@
 import { isCancelled, isNoRuntime, isTimeout } from '../modules/backend';
+import { jobReported } from '../jobs/jobs';
 import { noteActivity } from './activity';
 import type { TransferApp } from './app';
 import { readTransfer } from './read-transfer';
 import { targetLabel } from './target';
 import { failureLine } from './wait-core';
+import { runSummary } from './run-summary';
 
 /** A stopped job reports what it completed to the Log. */
 export interface CancelledRun {
@@ -15,17 +17,8 @@ const haltOn = (app: TransferApp, e: unknown): void => {
   app.state.setNoRuntime(isNoRuntime(e));
 };
 
-/** The one busy action. It is not made by the page: a job goes on when the page is left, and the old and the new page share it. */
-export const runTransfer = async (app: TransferApp, what: string, f: () => Promise<void | CancelledRun>) => {
-  const { target } = app.target;
-  const { activeMode, beginJob, endJob, error, log, progress, setError, setHalted, setNoRuntime } = app.state;
-  // A read asked for during a job runs when it ends (beginJob remembers it); any other action waits, in sight, and starts after it.
-  const behind = app.state.busy();
-  if (what !== 'Reading' && behind) {
-    app.state.queueJob({ group: 'target', what, behind, start: () => void runTransfer(app, what, f) });
-    return;
-  }
-  if (!beginJob(what, cancellable(what) ? () => cancelJob(app) : undefined)) return;
+/** The binding of the run to its session, and whether it still holds (the target may change while a run goes on). */
+const bindRun = (app: TransferApp) => {
   const binding = app.target.bindSession();
   const current = () => {
     try {
@@ -35,62 +28,133 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
       return false;
     }
   };
-  const samples = activeMode() === 'samples';
-  noteActivity();
-  setError('');
-  if (what !== 'Reading')
-    app.env.logJob({ group: 'target', level: 'info', text: `${what} on ${targetLabel(target())}` });
-  // after a cancel or a "no reply" the device is not asked again at once (that would wait the whole time a second time)
-  let skipRead = false;
-  // a read is not logged (the page reads by itself); every other run is, with its result
-  const logRun = (failure?: unknown, cancelled?: string) => {
-    if (what === 'Reading') return;
-    const modules = activeMode() === 'modules';
-    app.env.logRun({
-      what,
-      target: targetLabel(target()),
-      lines: modules ? log() : (app.env.extras?.samples?.lines?.() ?? []),
-      message: modules ? progress()?.message : undefined,
-      ...(failure === undefined
-        ? cancelled === undefined
-          ? {}
-          : { cancelled: true, counts: cancelled }
-        : { error: failureLine(failure, targetLabel(target())), cancelled: isCancelled(failure) }),
-    });
-  };
-  try {
-    // a job that the user stopped is not a failure: no error line, the log says so, and both sides are read again
-    const result = await f();
-    if (samples && !current()) return;
-    setHalted(false);
-    setNoRuntime(false);
-    logRun(undefined, result ? result.cancelled : undefined);
-  } catch (e) {
-    if (samples && !current()) return;
-    skipRead = isCancelled(e) || isTimeout(e) || isNoRuntime(e);
-    haltOn(app, e);
-    setError(failureLine(e, targetLabel(target())));
-    logRun(e);
-  } finally {
-    if (!skipRead && (!samples || current())) {
-      app.state.beginReadback();
-      try {
-        await readTransfer(app);
-      } catch (e) {
-        if (!samples || current()) {
-          haltOn(app, e);
-          if (!error()) setError(failureLine(e, targetLabel(target())));
-        }
+  return { binding, current, samples: app.state.activeMode() === 'samples' };
+};
+type RunBinding = ReturnType<typeof bindRun>;
+
+/** What follows a run: the device is read (unless the run says it is not to be asked again), then the next waiting job, or a read asked for in
+ * the meantime, starts. */
+const endRun = async (app: TransferApp, { binding, current, samples }: RunBinding, readBack: () => boolean) => {
+  const { state } = app;
+  const label = () => targetLabel(app.target.target());
+  if (readBack()) {
+    try {
+      await readTransfer(app);
+    } catch (e) {
+      if (!samples || current()) {
+        haltOn(app, e);
+        if (!state.error()) state.setError(failureLine(e, label()));
       }
     }
-    // The target may have changed while Transfer was unmounted and unable to request a read.
-    const again = endJob();
-    const next = app.state.takeWaiting('target');
-    if (next) next.start();
-    else if (again || (samples && binding.target !== target() && activeMode() === 'samples'))
-      void runTransfer(app, 'Reading', async () => {});
-    app.env.extras?.onJobEnd?.();
   }
+  // The target may have changed while Transfer was unmounted and unable to request a read.
+  const again = state.endRead();
+  const next = state.takeWaiting('target');
+  if (next) next.start();
+  else if (again || (samples && binding.target !== app.target.target() && state.activeMode() === 'samples'))
+    void runTransfer(app, 'Reading', async () => {});
+  app.env.extras?.onJobEnd?.();
+};
+
+/** A run failed: the page shows the error and halts reading after "no reply" or "no runtime". True when the device is not asked again at once
+ * (that would wait the whole time a second time). */
+const failRun = (app: TransferApp, { current, samples }: RunBinding, e: unknown): boolean => {
+  if (samples && !current()) return false;
+  haltOn(app, e);
+  app.state.setError(failureLine(e, targetLabel(app.target.target())));
+  return isCancelled(e) || isTimeout(e) || isNoRuntime(e);
+};
+
+/** The page's read of the device: no job, no Log line (the page reads by itself). Its work `f` is what runs before the read. */
+const runRead = async (app: TransferApp, f: () => Promise<unknown>) => {
+  const { state } = app;
+  if (!state.beginRead()) return;
+  const run = bindRun(app);
+  noteActivity();
+  state.setError('');
+  let skipRead = false;
+  try {
+    await f();
+    if (!run.samples || run.current()) {
+      state.setHalted(false);
+      state.setNoRuntime(false);
+    }
+  } catch (e) {
+    skipRead = failRun(app, run, e);
+  }
+  await endRun(app, run, () => !skipRead && (!run.samples || run.current()));
+};
+
+/**
+ * The one busy action. It is not made by the page: a job goes on when the page is left, and the old and the new page share it. A write is a
+ * `target` job of the shared store, run by the one job lifecycle (`runJob`: its start, done, failed and cancelled lines are the Log's) and
+ * followed by a read of the device. An action asked for during a job waits, in sight, and starts after it; a read ('Reading') asked for then
+ * is remembered and runs once at its end.
+ */
+export const runTransfer = async (app: TransferApp, what: string, f: () => Promise<void | CancelledRun>) => {
+  if (what === 'Reading') return runRead(app, f);
+  const { state } = app;
+  const behind = state.busy();
+  if (behind) {
+    state.queueJob({ group: 'target', what, behind, start: () => void runTransfer(app, what, f) });
+    return;
+  }
+  const run = bindRun(app);
+  const { current, samples } = run;
+  const label = targetLabel(app.target.target());
+  const modules = () => state.activeMode() === 'modules';
+  const lines = () => (modules() ? state.log() : (app.env.extras?.samples?.lines?.() ?? []));
+  noteActivity();
+  state.setError('');
+  state.beginStopWindow();
+  // after a cancel or a "no reply" the device is not asked again at once (that would wait the whole time a second time)
+  let skipRead = false;
+  const readBack = () => !skipRead && (!samples || current());
+  try {
+    await app.jobs.runJob(
+      what,
+      {
+        group: 'target',
+        cancel: cancellable(what) ? () => cancelJob(app) : undefined,
+        stopped: isCancelled,
+        // a failed run keeps the run's own lines and the page's wording
+        failure: (e) => ({ reason: failureLine(e, label), ...(lines().length && { detail: lines().join('\n') }) }),
+      },
+      async (job) => {
+        try {
+          // a job that the user stopped is not a failure: no error line, the log says so, and both sides are read again
+          const result = await f();
+          if (samples && !current()) return job.discard();
+          state.setHalted(false);
+          state.setNoRuntime(false);
+          const summary = runSummary({
+            what,
+            target: label,
+            lines: lines(),
+            message: modules() ? state.progress()?.message : undefined,
+            ...(result && { cancelled: result.cancelled }),
+          });
+          job.note(summary.text, { level: summary.level, detail: summary.detail });
+        } catch (e) {
+          // a run of a session that was left says nothing; a stopped run keeps its per-file lines
+          if (samples && !current()) job.discard();
+          else if (isCancelled(e)) {
+            const stopped = runSummary({ what, target: label, lines: lines(), cancelled: '' });
+            job.note(stopped.text, { level: stopped.level, detail: stopped.detail });
+          }
+          skipRead = failRun(app, run, e);
+          throw e;
+        } finally {
+          // taken inside the job, so the page never sees a moment with no busy action between the job and its read
+          if (readBack()) state.beginReadback();
+        }
+      },
+    );
+  } catch (e) {
+    // a run that failed is in the Log (its job's line) and on the page; anything else (a busy group) is a bug and is thrown on
+    if (!jobReported(e)) throw e;
+  }
+  await endRun(app, run, readBack);
 };
 
 /** The jobs whose Cancel is safe: a file is atomic on the card (the store changes at END only, and a cut-off upload is ABORTed), so a cancel

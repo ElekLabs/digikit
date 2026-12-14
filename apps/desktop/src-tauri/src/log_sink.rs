@@ -1,7 +1,7 @@
 //! The app's one log sink. Every message the desktop crate has goes through the `log` facade (`log::error!(target: "workspace", ...)`):
 //! the sink prints each record to stderr and sends it to the page as one `app-log` event, where the Log panel shows it. The target of
 //! the record names the Log source (`source_of`). Every record joins one bounded tail; the page that says it is ready (`app_log_ready`,
-//! also after a reload) gets the whole tail, in order, and then the live records. The UI side is `apps/desktop/ui/src/app-log.ts`.
+//! also after a reload) gets the whole tail, in order, and then the live records. The UI side is `apps/desktop/ui/src/log/app-log.ts`.
 use std::{
     collections::VecDeque,
     io::Write,

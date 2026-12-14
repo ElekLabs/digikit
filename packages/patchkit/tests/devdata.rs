@@ -8,15 +8,15 @@ use patchkit::module::Library;
 use patchkit::typed::Models;
 use std::path::PathBuf;
 
+mod common;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 #[test]
 fn the_runtime_constants_are_the_device_files_numbers() {
-    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let mut lib = common::library::committed_repo();
     lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
         .unwrap();
     let facts = Facts::from_dir(&root().join("devices")).unwrap();
@@ -117,9 +117,7 @@ fn the_runtime_constants_are_the_device_files_numbers() {
 
 #[test]
 fn a_device_without_a_span_clock_gets_zero() {
-    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let mut lib = common::library::committed_repo();
     lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
         .unwrap();
     let text = std::fs::read_to_string(root().join("devices/digitone-ii.toml")).unwrap();
@@ -146,7 +144,7 @@ fn generate_with(
     path: &str,
     uses: &[&str],
 ) -> Option<patchkit::error::Result<Vec<(String, String)>>> {
-    let mut lib = Library::scan_repo_or_skip(&root())?;
+    let mut lib = common::library::committed_repo();
     lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
         .unwrap();
     let facts = Facts::from_dir(&root().join("devices")).unwrap();
@@ -237,9 +235,7 @@ fn peek_and_keep_ranges_are_checked() {
 
 #[test]
 fn a_fact_that_devices_disagree_on_becomes_data_of_the_device_object() {
-    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let mut lib = common::library::committed_repo();
     lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
         .unwrap();
     let dt2 = std::fs::read_to_string(root().join("devices/digitakt-ii.toml")).unwrap();
@@ -358,9 +354,7 @@ fn a_send_page_cell_needs_a_parameter_row() {
 
 #[test]
 fn machine_rows_are_the_run_time_machine_types_of_types_toml() {
-    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let mut lib = common::library::committed_repo();
     lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
         .unwrap();
     let (dt2, dn2) = device_texts();
@@ -378,9 +372,7 @@ fn machine_rows_are_the_run_time_machine_types_of_types_toml() {
 
 #[test]
 fn a_device_without_a_dsp_takes_its_run_time_types_from_the_rows_reservation() {
-    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let mut lib = common::library::committed_repo();
     lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
         .unwrap();
     let (first, second) = device_texts();
@@ -431,9 +423,7 @@ fn a_device_without_a_dsp_takes_its_run_time_types_from_the_rows_reservation() {
 #[test]
 fn the_effect_page_rows_are_eight_parameter_rows_for_each_fx_slot() {
     // the effect pages take 7 knobs and MIX for each effect slot; the device file's [fx] has a value index for each of them (docs/design/digikit-registry.md "Effect pages")
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let m = lib.get("core/services/fx").unwrap();
     // the rows themselves are core/rows' (the count of each block against the device file: tests/rows.rs)
     assert!(
@@ -496,9 +486,7 @@ fn the_effect_page_rows_are_eight_parameter_rows_for_each_fx_slot() {
 
 #[test]
 fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     // Nothing in these sets installs a content machine or a SHARC module.
     for dev in devdata::all()
         .iter()
@@ -653,7 +641,7 @@ fn only_runtime_targets_enter_the_shared_constants() {
 
 /// The words of a device's `dkrt_dev` as generated for `core/runtime`.
 fn device_object(facts: &Facts, dev: &str) -> Vec<u64> {
-    let lib = Library::scan_repo_or_skip(&root()).expect("the repository's modules");
+    let lib = common::library::committed_repo();
     let files = devgen::generate(&lib, facts, "core/runtime").unwrap();
     let text = &files
         .iter()
@@ -764,9 +752,7 @@ fn the_logical_key_numbers_are_the_order_of_the_sdk_list_and_do_not_depend_on_th
 
 #[test]
 fn a_module_that_needs_device_tables_gets_a_device_that_has_them() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     // every device of the repository has the tables of the modules in its patch sets
     let facts = Facts::from_dir(&root().join("devices")).unwrap();
     patchkit::devgen::check_device_tables(&lib, &facts).unwrap();
@@ -823,9 +809,7 @@ fn ui_constants(lib: &Library, facts: &Facts, file: &str) -> String {
 /// core/ui's four keys come from `[input.keys]` by name: YES, LEVEL_PUSH (the second YES), NO and RIGHT, each device with its own ids.
 #[test]
 fn the_ui_keys_are_resolved_by_name_from_the_input_keys() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let facts = Facts::from_dir(&root().join("devices")).unwrap();
     for (file, yes, yes2, no, right) in [
         ("ui-dt2.inc", "0xa", "0x31", "0xc", "0xf"),
@@ -873,9 +857,7 @@ fn a_device_without_one_of_the_ui_keys_is_refused() {
 /// `[input.key_flags]` names the bits of a key event's flags word by meaning: it is generated for core/ui and the device object, range checked, distinct and required.
 #[test]
 fn the_key_flag_table_is_generated_and_checked() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let st = std::fs::read_to_string(root().join("devices/syntakt.toml")).unwrap();
     let facts = Facts::from_texts([st.as_str()]).unwrap();
     // core/ui reads the press and release bits; the device object has all four (after the key codes)
@@ -962,9 +944,7 @@ fn syntakt_with(from: &str, to: &str) -> String {
 
 #[test]
 fn a_device_that_turns_the_card_guard_on_needs_it_in_every_set_with_the_runtime() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     // the repository's own sets are consistent (also checked by `patchkit gen`)
     let facts = Facts::from_dir(&root().join("devices")).unwrap();
     patchkit::devgen::check_device_tables(&lib, &facts).unwrap();
@@ -1000,9 +980,7 @@ fn a_device_that_turns_the_card_guard_on_needs_it_in_every_set_with_the_runtime(
 
 #[test]
 fn the_card_guard_module_is_refused_where_the_switch_is_off() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let off = syntakt_with(
         "[card.guard]\nenabled = true",
         "[card.guard]\nenabled = false",
@@ -1035,9 +1013,7 @@ fn the_card_guard_module_is_refused_where_the_switch_is_off() {
 #[test]
 fn the_resolved_selection_of_apply_is_checked_the_same_way() {
     use std::collections::BTreeMap;
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
+    let lib = common::library::committed_repo();
     let on: BTreeMap<String, bool> = [("card.guard.enabled".to_string(), true)].into();
     let off: BTreeMap<String, bool> = BTreeMap::new();
     let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();

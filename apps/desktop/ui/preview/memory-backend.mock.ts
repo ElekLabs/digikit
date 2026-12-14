@@ -11,12 +11,12 @@ import { stockFirmware } from '@digi/devices';
 import { poolHash } from '@digi/dk-session';
 import { isDeviceId, registry, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 import { HEALTH_FLAG } from '@digi/dk-session/gen_host_dir';
-import { buildBars, memoryWarning, type KnownModule } from '../src/memory-core';
+import { buildBars, memoryWarning, type KnownModule } from '../src/memory/memory-core';
 import { heapPool, pool } from './heap-capacity';
 import { PAUSED } from '../src/desktop-env';
 
 export { PAUSED };
-import { readMemory as readTargetMemory, type MemoryReading } from '../src/memory-backend';
+import { readMemory as readTargetMemory, type MemoryReading } from '../src/memory/memory-backend';
 
 const query = new URLSearchParams(location.search);
 const asked = query.get('card') ?? '';

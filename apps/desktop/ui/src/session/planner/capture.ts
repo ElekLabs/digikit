@@ -3,7 +3,7 @@
 // last good overlay and checkpoint. The target says whether it boots (its own fact, not the run's): a Save beside a boot, the autosave and a
 // command that interrupts one all see it.
 import type { WorkspaceCapture } from '@digi/workbench-core/host/workspace.ts';
-import { captureOf, saveScope } from '../../workspace-decisions';
+import { captureOf, saveScope } from '../../workspace/workspace-decisions';
 import type { Step } from '../plan';
 import { EMULATOR, takes } from '../resources';
 import type { SessionFacts } from '../session-state';

@@ -2,11 +2,19 @@
 
 use patchkit::dkm;
 use patchkit::error::{hex, unhex};
-use patchkit::module::Library;
-use std::path::PathBuf;
+mod common;
 
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+/// A ColdFire object with its ISA check record, as `patchkit build` leaves it.
+fn built_object() -> patchkit::dko::Dko {
+    let m = common::library::module(
+        "t/obj",
+        "",
+        "[[object]]\npath = \"x.json\"\nplace = \"cf.expansion\"\n",
+        Some(common::library::packable_obj()),
+    );
+    let mut o = m.objects.into_iter().find(|o| o.arch == "cf").unwrap();
+    o.stamp_isa();
+    o
 }
 
 fn opts() -> dkm::Options {
@@ -24,11 +32,7 @@ fn opts() -> dkm::Options {
 /// A committed object packs; the same object with a byte of its code changed (no new record) is refused by `pack`.
 #[test]
 fn pack_refuses_a_tampered_object() {
-    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
-        return;
-    };
-    let m = lib.get("test/dyn-crash").unwrap();
-    let o = m.objects.iter().find(|o| o.arch == "cf").unwrap();
+    let o = &built_object();
     assert!(dkm::pack(o, &opts()).is_ok());
     let mut t = o.clone();
     let s = t.sections.iter_mut().find(|s| s.kind == "text").unwrap();

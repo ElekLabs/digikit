@@ -1,13 +1,19 @@
 // The edition of a running app: the host says which one runs (`Host.edition()`). The app awaits this while it is built, before anything can boot,
-// so a boot at startup sees the real lists. It is the one native answer the window waits for: the edition decides which modules a new card
-// gets, so a guess would install the wrong set. A host that fails or stays silent past the bound is an error the loading screen shows.
+// so a boot at startup sees the real lists. A host that fails or stays silent past the bound does not stop the app: it starts as the user
+// edition (the one that installs nothing by default) and the result carries the failure for the app to tell the user.
 import type { Host } from '../host/host.ts';
 import { createEdition, type Edition, type SupportsDevice } from './edition.ts';
 
 /** How long the window waits for the host to name its edition. */
 export const HOST_EDITION_TIMEOUT_MS = 10_000;
 
-export async function resolveEdition(host: Pick<Host, 'edition'>, supports: SupportsDevice): Promise<Edition> {
+/** The edition to run with, and why it is the user edition when the host could not name one. */
+export interface ResolvedEdition {
+  edition: Edition;
+  failure?: Error;
+}
+
+export async function resolveEdition(host: Pick<Host, 'edition'>, supports: SupportsDevice): Promise<ResolvedEdition> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const silent = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -19,8 +25,17 @@ export async function resolveEdition(host: Pick<Host, 'edition'>, supports: Supp
     );
   });
   try {
-    return createEdition((await Promise.race([host.edition(), silent])).kind, supports);
+    return { edition: createEdition((await Promise.race([host.edition(), silent])).kind, supports) };
+  } catch (e) {
+    return {
+      edition: createEdition('user', supports),
+      failure: e instanceof Error ? e : new Error(String(e)),
+    };
   } finally {
     clearTimeout(timer);
   }
 }
+
+/** The text of the error notice for a failed edition call. */
+export const editionFailureText = (failure: Error): string =>
+  `The edition of the app could not be read, so it runs as the user edition. ${failure.message}`;

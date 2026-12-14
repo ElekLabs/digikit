@@ -27,12 +27,12 @@ mod local;
 mod log_save;
 mod log_sink;
 mod midi_port;
+mod native_menu;
 mod remote_audio;
 mod state_dirs;
 mod symbols;
 mod toolchain;
 mod workspace;
-mod workspace_menu;
 use dsp_fixture::call_method;
 use serde_json::Value;
 use std::sync::mpsc;
@@ -747,11 +747,12 @@ fn main() {
         },
     };
     let builder = tauri::Builder::default();
-    // the native menu carries the workspace shortcuts on macOS only; elsewhere the app handles them (ui/src/shortcuts.ts)
+    // the native menu (macOS only) is drawn from the page's spec; elsewhere the app handles the keys (ui/src/commands/shortcuts.ts)
     #[cfg(target_os = "macos")]
     let builder = builder
-        .menu(workspace_menu::build)
-        .on_menu_event(workspace_menu::dispatch);
+        .manage(native_menu::State::default())
+        .menu(native_menu::build)
+        .on_menu_event(native_menu::dispatch);
     let app = builder
         // the frame's close button (Windows and Linux; the red button on macOS): the page decides (workspace/quit.rs)
         .on_window_event(|window, event| {
@@ -817,8 +818,7 @@ fn main() {
             workspace::workspace_open,
             workspace::workspace_create,
             workspace::workspace_mount,
-            workspace_menu::workspace_set_action_states,
-            workspace_menu::workspace_set_view_checks,
+            native_menu::workbench_menu_set,
             workspace::workspace_release,
             workspace::workspace_persist,
             workspace::workspace_save_as,

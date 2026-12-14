@@ -78,7 +78,7 @@ export function previewEmulator(query: URLSearchParams) {
   const device = previewEmulatorDevice(query);
   const release = deviceProfiles[device]?.firmware.at(-1);
   const name = query.has('boot') ? bootFile : (release?.filename ?? device);
-  const pending = query.get('page') === 'run' || query.get('boot') === 'loading';
+  const pending = query.get('boot') === 'loading';
   const failed = query.get('boot') === 'failed';
   let loaded = !pending && !failed && query.get('boot') !== 'empty';
   let startedAt = performance.now();

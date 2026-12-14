@@ -2,7 +2,7 @@
 // the top layer in the menus, one shortcut press doing one thing, the enlarged screen, the dock's panes and their survival of a reload,
 // and the close question. The pure rules behind them are host tests (menu-keys, shortcuts, dock-layout, workspace-decisions).
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { closePrompt } from '../../src/workspace-decisions';
+import { closePrompt } from '../../src/workspace/workspace-decisions';
 import { startPreview, type Preview, type PreviewPage } from './preview';
 
 let preview: Preview;
@@ -117,6 +117,49 @@ describe('shortcuts', () => {
     await p.key('j', { shortcut: true });
     await p.until(`!!document.querySelector('.workbench-dock') === ${before}`);
     expect(await dockChanges(p)).toBe(2);
+  });
+
+  test('the sidebar runs once per click of its button, its fold arrow and its shortcut, and is one state', async () => {
+    const p = await page();
+    const button = 'button[aria-label="Sidebar"]';
+    const pressed = () => p.eval<string>(`document.querySelector('${button}').getAttribute('aria-pressed')`);
+    const closed = () => p.eval<boolean>(`document.querySelector('.sidebar').classList.contains('closed')`);
+    expect(await pressed()).toBe('true');
+    await p.click(button);
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'false'`);
+    expect(await closed()).toBe(true);
+    await p.click('.sidebar button[aria-label="Expand sidebar"]');
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'true'`);
+    expect(await closed()).toBe(false);
+    await p.key('0', { shortcut: true });
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'false'`);
+    // one press, one flip: the next press brings it back rather than leaving it where two flips would
+    await p.key('0', { shortcut: true });
+    await p.until(`document.querySelector('${button}').getAttribute('aria-pressed') === 'true'`);
+    expect(await closed()).toBe(false);
+  });
+
+  test('Open… asks the host once from its menu row and once from its shortcut', async () => {
+    const p = await page();
+    await p.click(WORKSPACE_BUTTON);
+    await p.until(`document.querySelector('${WORKSPACE_MENU}').matches(':popover-open')`);
+    await p.eval(`[...document.querySelectorAll('.menu-row')].find((r) => r.textContent.startsWith('Open…')).click()`);
+    await p.until(`window.__hostCalls.some((c) => c.cmd === 'workspace_pick')`);
+    expect(await p.calls('workspace_pick')).toHaveLength(1);
+    await p.key('o', { shortcut: true });
+    await p.until(`window.__hostCalls.filter((c) => c.cmd === 'workspace_pick').length === 2`);
+    expect(await p.calls('workspace_pick')).toHaveLength(2);
+  });
+
+  test('a shortcut works while a notice shows: the notice is not a menu', async () => {
+    const p = await preview.newPage();
+    // boot=failed: the start of the emulator fails and posts an error notice, which stays in the top layer
+    await p.openClean('page=emulator&boot=failed');
+    await p.workspaceOpen();
+    await p.until(`document.querySelector('.notices')?.matches(':popover-open')`, 'the notice strip to show');
+    const before = await dockShown(p);
+    await p.key('j', { shortcut: true });
+    await p.until(`!!document.querySelector('.workbench-dock') === ${!before}`);
   });
 
   test('the in-app shortcut does not fire while a text field has focus or a menu is open', async () => {
