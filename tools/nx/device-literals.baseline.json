@@ -800,7 +800,6 @@
   "tests/fixtures/modules/intro-ticks/module.toml": 2,
   "tests/fixtures/modules/lfo-shape-b/module.toml": 2,
   "tests/fixtures/modules/lfo-shape/module.toml": 2,
-  "tests/fixtures/modules/local-count-poison/module.toml": 2,
   "tests/fixtures/modules/local-count-user-b/module.toml": 2,
   "tests/fixtures/modules/local-count-user/module.toml": 2,
   "tests/fixtures/modules/local-ping-old-user/module.toml": 2,

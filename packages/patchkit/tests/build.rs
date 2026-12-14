@@ -587,11 +587,11 @@ fn a_selection_does_not_pull_in_the_service_that_owns_its_record_kinds() {
     let root = root();
     let Some(lib) = patchkit::module::Library::scan_repo_selected_or_skip(
         &root,
-        &["test/local-count-poison".to_string()],
+        &["test/local-count-user".to_string()],
     ) else {
         return;
     };
-    assert!(lib.get("test/local-count-poison").is_some());
+    assert!(lib.get("test/local-count-user").is_some());
     assert!(
         lib.get("test/local-count").is_none(),
         "the owner of the record kind is not in the closure"

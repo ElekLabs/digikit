@@ -36,17 +36,6 @@
       },
       {
         "files": [
-          "service-panic.device.test.ts"
-        ],
-        "dsp": "zero",
-        "modules": [
-          "digikit/debug",
-          "test/local-count",
-          "test/local-count-poison"
-        ]
-      },
-      {
-        "files": [
           "crash-capture.device.test.ts"
         ],
         "devices": [
