@@ -3,7 +3,7 @@
 // its next boot. The debug module's state has its own indicator in LogPanel.tsx; the levels exist only while the module is loaded.
 import { For, Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
 import Popover from '@digi/workbench-core/ui/menu/Popover.tsx';
-import type { Origin } from './log-core';
+import type { Origin } from '@digi/workbench-core/log/log-entry.ts';
 import type { LogFollow } from './log-follow';
 import { levelChoices, levelLabel, type LevelChange, type LevelView } from './log-level-core';
 

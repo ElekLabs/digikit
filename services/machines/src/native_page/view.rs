@@ -1,6 +1,6 @@
 use super::canvas::Canvas;
-use super::frame::Frame;
 use super::page::NativePage;
+use super::state::State;
 use super::surface::Surface;
 
 /// The firmware view as the page logic needs it. The service implements it over the view's fields (`+0x90` page index, `+0x7c`/`+0x80` page vector, `+0x68`, `+0x74`, `+0x78`) and its
@@ -19,8 +19,8 @@ pub trait View {
     fn invalidate(&self);
 }
 
-/// The module's callbacks of a page: draw gets the frame and a canvas, event gets the local control event.
+/// The module's callbacks of a page: draw gets the canvas and the page's state, event gets the local control event.
 pub trait Content<S: Surface> {
-    fn draw(&mut self, page: &NativePage, frame: &Frame, canvas: &mut Canvas<'_, S>);
+    fn draw(&mut self, page: &NativePage, state: &State, canvas: &mut Canvas<'_, S>);
     fn event(&mut self, page: &NativePage, track: u32, control: u32, delta: i32, coarse: bool);
 }

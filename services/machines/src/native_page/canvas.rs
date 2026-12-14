@@ -1,4 +1,6 @@
-use super::surface::Surface;
+use super::page::{NativePage, FLAG_WIDE_CANVAS};
+use super::surface::{Surface, FONT_LARGE, FONT_SMALL};
+use dkrt_svc_bitmap::glyph::{blit_rows, Cover, Shape};
 
 pub const WIDTH: u32 = 99;
 pub const WIDE_WIDTH: u32 = 107;
@@ -71,6 +73,13 @@ pub fn mask_rect(mask: &mut [u32], width: i32, height: i32, x0: i32, y0: i32, x1
     }
 }
 
+/// The largest coordinate a module's call is taken at: anything farther is off the canvas by more than a glyph or a frame is wide, and the clipping arithmetic then cannot overflow.
+const COORD_LIMIT: i32 = 1 << 20;
+/// A module's coordinate cut to `COORD_LIMIT` either way (before any arithmetic on it).
+fn coord(v: i32) -> i32 {
+    v.clamp(-COORD_LIMIT, COORD_LIMIT)
+}
+
 /// What the content callback draws on: top-origin local coordinates, clipped to the page canvas, drawn into the bitmap bottom-origin.
 pub struct Canvas<'a, S: Surface> {
     surface: &'a mut S,
@@ -92,21 +101,26 @@ impl<'a, S: Surface> Canvas<'a, S> {
             mask,
         }
     }
+    /// The canvas width of a page.
+    pub(super) fn width_of(page: &NativePage) -> u32 {
+        if page.flags() & FLAG_WIDE_CANVAS != 0 {
+            WIDE_WIDTH
+        } else {
+            WIDTH
+        }
+    }
     pub fn width(&self) -> u32 {
         self.width
     }
-    pub fn text(&mut self, x: i32, y: i32, text: &[u8]) {
-        if x < 0 || x >= self.width as i32 || !(0..HEIGHT).contains(&y) {
-            return;
-        }
-        let end = text
-            .iter()
-            .take(32)
-            .position(|&b| b == 0)
-            .unwrap_or(text.len().min(32));
-        self.surface.text(x, HEIGHT - 1 - y, &text[..end]);
+    pub fn height(&self) -> u32 {
+        HEIGHT as u32
     }
-    pub fn fill_rect(&mut self, mut x0: i32, mut y0: i32, mut x1: i32, mut y1: i32, color: i32) {
+    /// `text` in the native font with the top row of its glyph box at `y` (the same for both fonts: a module's y is the top row).
+    pub fn text(&mut self, x: i32, y: i32, text: &[u8]) {
+        self.text_in(x, y, FONT_SMALL, text);
+    }
+    /// The rectangle with its corners ordered and cut to the canvas; `None` when nothing of it is on the canvas.
+    fn clipped(&self, mut x0: i32, mut y0: i32, mut x1: i32, mut y1: i32) -> Option<[i32; 4]> {
         if x0 > x1 {
             core::mem::swap(&mut x0, &mut x1);
         }
@@ -115,11 +129,16 @@ impl<'a, S: Surface> Canvas<'a, S> {
         }
         let w = self.width as i32;
         if x1 < 0 || y1 < 0 || x0 >= w || y0 >= HEIGHT {
-            return;
+            return None;
         }
-        let (x0, y0, x1, y1) = (x0.max(0), y0.max(0), x1.min(w - 1), y1.min(HEIGHT - 1));
+        Some([x0.max(0), y0.max(0), x1.min(w - 1), y1.min(HEIGHT - 1)])
+    }
+    pub fn fill_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
+        let Some([x0, y0, x1, y1]) = self.clipped(x0, y0, x1, y1) else {
+            return;
+        };
         if self.overlay {
-            mask_rect(self.mask, w, HEIGHT, x0, y0, x1, y1);
+            mask_rect(self.mask, self.width as i32, HEIGHT, x0, y0, x1, y1);
         }
         self.surface.fill_rect(
             x0,
@@ -128,6 +147,109 @@ impl<'a, S: Surface> Canvas<'a, S> {
             HEIGHT - 1 - y0,
             (color != 0) as i32,
         );
+    }
+    /// Inverts the pixels of the rectangle. On an overlay page the rectangle counts as drawn (the stock pixels under it are not known to the page's own planes).
+    pub fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        let Some([x0, y0, x1, y1]) = self.clipped(x0, y0, x1, y1) else {
+            return;
+        };
+        if self.overlay {
+            mask_rect(self.mask, self.width as i32, HEIGHT, x0, y0, x1, y1);
+        }
+        self.surface
+            .invert_rect(x0, HEIGHT - 1 - y1, x1, HEIGHT - 1 - y0);
+    }
+    /// The one-pixel outline: the four edges as lines, each cut to the canvas on its own (an edge outside it is not drawn); left and right skip the rows of the top and bottom edge.
+    pub fn frame_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
+        let (mut x0, mut y0, mut x1, mut y1) = (coord(x0), coord(y0), coord(x1), coord(y1));
+        if x0 > x1 {
+            core::mem::swap(&mut x0, &mut x1);
+        }
+        if y0 > y1 {
+            core::mem::swap(&mut y0, &mut y1);
+        }
+        self.fill_rect(x0, y0, x1, y0, color);
+        if y1 > y0 {
+            self.fill_rect(x0, y1, x1, y1, color);
+        }
+        if y1 - y0 >= 2 {
+            self.fill_rect(x0, y0 + 1, x0, y1 - 1, color);
+            if x1 > x0 {
+                self.fill_rect(x1, y0 + 1, x1, y1 - 1, color);
+            }
+        }
+    }
+    /// `text` in `font` with the top row of its glyph box at `y`: the large font only when the firmware has one (the surface says); only a text whose left edge and top row are on the canvas is drawn.
+    pub fn text_in(&mut self, x: i32, y: i32, font: u32, text: &[u8]) {
+        if x < 0 || x >= self.width as i32 || !(0..HEIGHT).contains(&y) {
+            return;
+        }
+        let large = font == FONT_LARGE;
+        let bottom = HEIGHT - y - self.surface.box_height(font);
+        if large {
+            self.surface.text_large(x, bottom, Self::bounded(text));
+        } else {
+            self.surface.text(x, bottom, Self::bounded(text));
+        }
+    }
+    /// The width of `text` in the native font; the large font for `FONT_LARGE`.
+    pub fn text_width_in(&mut self, font: u32, text: &[u8]) -> i32 {
+        let font = if font == FONT_LARGE {
+            FONT_LARGE
+        } else {
+            FONT_SMALL
+        };
+        self.surface.text_width(font, Self::bounded(text))
+    }
+    /// A bitmap of `columns` (one `u32` each, bit 31 the top row, `height` rows at most 32) with its top-left pixel at (x, y): the lit pixels are set, the others stay. Cut to the canvas.
+    pub fn blit(&mut self, columns: &[u32], height: u32, x: i32, y: i32) {
+        if height == 0 || height > 32 {
+            return;
+        }
+        let (x, y) = (coord(x), coord(y));
+        let first = (-x).max(0) as usize;
+        let last = (columns.len() as i32).min(self.width as i32 - x).max(0) as usize;
+        let (row0, row1) = (
+            (-y).max(0) as u32,
+            (height as i32).min(HEIGHT - y).max(0) as u32,
+        );
+        if first >= last || row0 >= row1 {
+            return;
+        }
+        let columns = &columns[first..last];
+        let x = x + first as i32;
+        if self.overlay {
+            // an overlay composites only what the page drew: the lit pixels
+            for (i, column) in columns.iter().enumerate() {
+                for r in row0..row1 {
+                    if column >> (31 - r) & 1 != 0 {
+                        let (px, py) = (x + i as i32, y + r as i32);
+                        mask_rect(self.mask, self.width as i32, HEIGHT, px, py, px, py);
+                    }
+                }
+            }
+        }
+        blit_rows(
+            &mut *self.surface,
+            columns,
+            height,
+            row0..row1,
+            Cover::Lit,
+            x,
+            HEIGHT - y - height as i32,
+        );
+    }
+    /// Frame `frame` of a glyph (the last frame for a larger number) with its top-left pixel at (x, y).
+    pub fn glyph(&mut self, glyph: &Shape<'_>, frame: usize, x: i32, y: i32) {
+        self.blit(glyph.columns(frame), glyph.height(), x, y);
+    }
+    fn bounded(text: &[u8]) -> &[u8] {
+        let end = text
+            .iter()
+            .take(32)
+            .position(|&b| b == 0)
+            .unwrap_or(text.len().min(32));
+        &text[..end]
     }
 }
 
