@@ -21,7 +21,6 @@ import {
   coreLibEnv,
   coupledEnv,
   hasPeerAudio,
-  repoRoot,
   resolveInputs,
   validateRuntimeInputs,
   validatePreparedRuntimeImage,
@@ -42,7 +41,6 @@ import {
   emptyBaselineCoupled,
   minFreeGb,
   resolveDsp,
-  spawnsWithoutFirmware,
   type DspMode,
 } from '../session-policy.ts';
 
