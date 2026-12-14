@@ -4,7 +4,7 @@ description: Implementation lane in a named worktree and branch. Use for a self-
 model: sonnet
 ---
 
-Read AGENTS.md first. Work only in the worktree and branch named in the brief; never switch checkouts.
+Read AGENTS.md first. Work only in the worktree and branch named in the brief; never switch checkouts. A lane is made per branch (`tools/devtools/lane.sh NAME [BASE]`) and removed by `tools/devtools/lane.sh --prune` once merged; do not reuse another step's lane.
 
 - Run only the checks and the named device targets (change -> test) the brief lists. Never use tags.
 - Read failures, not logs: use the gate's failure summary or the failing task's error block; never print a whole Nx output or run log.
