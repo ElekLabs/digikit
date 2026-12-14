@@ -342,14 +342,16 @@ fn stage(
     Ok(dest.join("Cargo.toml"))
 }
 
-/// The cargo target dir, shared by every module, worktree and lane that uses the same toolchain pin.
+/// The cargo target dir, shared by every module, worktree and lane that uses the same toolchain pin and wrapper generation (cargo
+/// does not fingerprint the wrapper: units built with another `-C metadata` must not be reused).
 pub fn target_dir(env: &Env) -> PathBuf {
     let p = tc::pins();
     tc::canon(&env.root.join("out/cache/rust")).join(format!(
-        "{}-cg{}-jit{}",
+        "{}-cg{}-jit{}-w{}",
         p.rust_nightly,
         &p.cg_rev[..12],
-        &p.gcc_jit_rev[..12]
+        &p.gcc_jit_rev[..12],
+        super::rustc_wrapper::GENERATION
     ))
 }
 
