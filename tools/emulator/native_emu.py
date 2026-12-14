@@ -485,7 +485,6 @@ def verify_pgo(
                 sys.executable,
                 "-m",
                 "tools.emulator.native_pgo",
-                "verify",
                 "--device",
                 device,
                 *(

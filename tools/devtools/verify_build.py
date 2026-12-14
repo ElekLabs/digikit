@@ -44,33 +44,35 @@ from tools.devtools import (  # noqa: E402
     daemon_key,
     stablebin,
     store,
+    wb_pgo,
 )
-from tools.patchkit import pk_emud_pgo, pk_harness  # noqa: E402
+from tools.emulator import digi_env, native_pgo  # noqa: E402
+from tools.patchkit import pk_device, pk_harness  # noqa: E402
+
+FIRMWARE = pk_device.ready_firmware()  # the harness' default firmware per device
 
 
 def cargo_target_dir(binary: Path) -> Path:
     """The cargo target dir of `<target>[/<triple>]/release/<bin>`."""
     target = binary.parent.parent
-    return target.parent if target.name == pk_emud_pgo.digi_env.TRIPLE else target
+    return target.parent if target.name == digi_env.TRIPLE else target
 
 
 def daemon_pgo(device: str) -> tuple[str | None, str, str]:
     """How the daemon of DEVICE is built: the profile (None: plain by design, see `profile_for_tests`), its state and
     message (the stale warning)."""
-    return pk_emud_pgo.native_pgo.profile_for_tests(
-        device, pk_emud_pgo.generated_core(device)
-    )
+    return native_pgo.profile_for_tests(device, daemon=True)
 
 
 def build_one(device: str, syx: Path) -> tuple[Path, Path]:
     """Build the daemon of DEVICE as `daemons` does: (release binary, cargo target dir)."""
-    pgo = pk_emud_pgo.native_pgo
     profile, state, message = daemon_pgo(device)
-    pgo.report_profile(state, message)
+    native_pgo.report_profile(state, message)
     if profile is None:
         plain = pk_harness.daemon_binary(device, syx, pgo=False)
         return plain, cargo_target_dir(plain)
-    return pk_emud_pgo.build(device), pk_emud_pgo.target_dir(device)
+    built = wb_pgo.build_daemon(device)
+    return built, cargo_target_dir(built)
 
 
 def store_root() -> Path:
@@ -161,7 +163,7 @@ def core_env(devices: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     keys: dict[str, str] = {}
     root = core_store.store_root()
     for device in devices:
-        profile = daemon_pgo(device)[0] if device in pk_emud_pgo.FIRMWARE else None
+        profile = daemon_pgo(device)[0] if device in FIRMWARE else None
         profdata = Path(str(profile)) if profile else None
         try:
             library = core_store.ensure_core(
@@ -213,7 +215,7 @@ def build_daemons(
     guest_keys: dict[str, str] = {}
     root = store_root()
     for device in devices:
-        cell = pk_harness.Cell(device, pk_emud_pgo.FIRMWARE[device])
+        cell = pk_harness.Cell(device, FIRMWARE[device])
         try:
             syx, _ready = pk_harness.firmware_inputs(cell)
         except pk_harness.HarnessError as exc:
@@ -238,9 +240,7 @@ def build_profile_daemon(device: str) -> Path:
     """The daemon of DEVICE with the `sharc-profile` feature (`sharc.profile`, `sharc.tier_report` counting), built by the daemon
     launcher (`native_emu --daemon --sharc-profile`) into its own cargo target dir. It is not in the store: it is for
     `mise run module:cost`, not for tests. The core library comes with it in `--env-out` (`DIGI_SHARC_CORE_LIB_<DEV>`)."""
-    syx, _ready = pk_harness.firmware_inputs(
-        pk_harness.Cell(device, pk_emud_pgo.FIRMWARE[device])
-    )
+    syx, _ready = pk_harness.firmware_inputs(pk_harness.Cell(device, FIRMWARE[device]))
     # shared like every build (a nested shared hold, e.g. under the Nx launcher, passes through)
     with benchlock.hold("shared", f"verify_build profile-daemon {device}"):
         done = subprocess.run(
@@ -274,7 +274,7 @@ def build_cores(
     library of a device with a fresh profile (`native_pgo` status ok or stale) is the one built with it."""
     try:
         env: dict[str, str] = {}
-        profiles = pk_emud_pgo.native_pgo.fresh_profiles(devices) if pgo else {}
+        profiles = native_pgo.fresh_profiles(devices) if pgo else {}
         for device in devices:
             # standalone: every library is built, whatever the daemon build of the device is
             root = core_store.store_root()
@@ -316,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     devices = [d for d in args.device.split(",") if d]
     if args.what == "cores":
         return build_cores(devices, args.env_out, args.pgo)
-    unknown = sorted(set(devices) - set(pk_emud_pgo.FIRMWARE))
+    unknown = sorted(set(devices) - set(FIRMWARE))
     if unknown:
         ap.error(f"unknown devices: {', '.join(unknown)}")
     if args.what == "profile-daemon":

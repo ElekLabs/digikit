@@ -81,10 +81,10 @@ export const RECIPE_FILES = [
   'tools/devtools/store.py',
   'tools/emulator/digi_env.py',
   'tools/emulator/native_pgo.py',
+  'tools/devtools/wb_pgo.py',
   'tools/devtools/pgo/*.mjs',
   'tools/emulator/native_target.py',
   'tools/emulator/native_emu.py',
-  'tools/patchkit/pk_emud_pgo.py',
 ];
 
 const MANIFEST = 'packages/emulator/control/Cargo.toml';

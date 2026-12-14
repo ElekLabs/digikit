@@ -164,7 +164,7 @@ that is not macOS arm64 (CI) and a target without a profile (Syntakt) build plai
 generated core is its own error with its fix. The workbench launch (`resolve --launch`, `mise run wb`) never blocks: no profile, no core or a key
 that cannot be computed give one warning and a plain build. `resolve` returns the flag text with the content-named profile file (never the `current.profdata` link: the
 build cache keys on the flag text); `--format flags` prints only that text for a shell. Training is `wb pgo train`
-(`tools/devtools/pgo/trainer.mjs`); the `coupled-build` and `verify` commands are still `tools/emulator/native_pgo.py`.
+(`tools/devtools/pgo/trainer.mjs`); the profile-guided patchkit daemon is `wb pgo build --target daemon`; `verify` (crate hashes) and the `coupled-run` build are still `tools/emulator/native_pgo.py`.
 
 ### Profile-guided libraries
 

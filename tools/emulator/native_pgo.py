@@ -14,8 +14,8 @@ core store (``DIGI_SHARC_CORE_LIB_<DEV>``). A profile covers the host and the li
 Cargo target dirs come from tools/emulator/native_target.py. Host builds use the no-core dir (``out/native/target/nogen``): the plain
 release build in the dir itself, the profile builds in ``pgo-use/`` and ``pgo-use-<device>/`` below it.
 
-Commands: ``verify`` (the profile's crate hashes against a built app) and ``coupled-build``
-(``coupled-run`` plain or with a profile). Training is `wb pgo train` (`mise run perf:pgo`).
+Command: ``verify`` (the profile's crate hashes against a built app; `native_emu` runs it). Training is `wb pgo train` (`mise run perf:pgo`);
+the daemon of the patchkit proofs is `wb pgo build --target daemon`.
 
 The toolchain must be the rustup one pinned in mise.toml: a Homebrew rustc has the same version string but different LLVM, and cannot
 read these profiles.
@@ -29,23 +29,16 @@ import dataclasses
 import json
 import os
 import pathlib
-import platform
 import re
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from tools.devtools import store, wb_pgo  # noqa: E402
+from tools.devtools import wb_pgo  # noqa: E402
 from tools.emulator import digi_env  # noqa: E402
 
-MANIFEST_PATH = "apps/desktop/src-tauri/Cargo.toml"
-DEFAULT_GENERATED = digi_env.DEFAULT_GENERATED
-READY = digi_env.READY
 TOOLCHAIN = digi_env.TOOLCHAIN
 TRIPLE = digi_env.TRIPLE
-# The features of the PGO use build (tools/emulator/native_emu.py: COUPLED_FEATURES + cf-profile). Training builds the same set
-# (the run-time ColdFire profile compiled in, switched off), so the trained profile matches the binary that uses it.
-FEATURES = "sharc,play,cf-profile"
 BOTH = "both"
 COUPLED_MANIFEST = "packages/emulator/coupled/Cargo.toml"
 
@@ -64,28 +57,11 @@ def benchlock(mode: str, label: str):
     return module.hold(mode, label)
 
 
-def supported_host() -> bool:
-    return sys.platform == "darwin" and platform.machine() == "arm64"
-
-
-def state_dir(triple: str = TRIPLE, device: str = "dn2") -> pathlib.Path:
-    return ROOT / "out" / "native" / "pgo" / device / triple
-
-
 def toolchain_dir() -> pathlib.Path:
     home = pathlib.Path(
         os.environ.get("RUSTUP_HOME") or pathlib.Path.home() / ".rustup"
     )
     return home / "toolchains" / f"{TOOLCHAIN}-{TRIPLE}"
-
-
-PROFILE_STORE_NAME = "pgo-profiles"
-
-
-def profile_store_root() -> pathlib.Path:
-    """The one store of trained profiles for every worktree of the clone: ``<git common dir>/pgo-profiles``
-    (``DIGI_PGO_PROFILE_STORE`` moves it, tests only; tools/devtools/pgo/profile-store.mjs is its owner)."""
-    return store.store_root(PROFILE_STORE_NAME, "DIGI_PGO_PROFILE_STORE")
 
 
 def coupled_module():
@@ -94,37 +70,8 @@ def coupled_module():
     return module
 
 
-def dt2_generated() -> pathlib.Path:
-    """The DT2 core of `coupled-build` (see :func:`device_generated`)."""
-    return device_generated("dt2")
-
-
 def llvm_profdata() -> pathlib.Path:
     return toolchain_dir() / "lib" / "rustlib" / TRIPLE / "bin" / "llvm-profdata"
-
-
-def generated_dir(
-    environ: dict[str, str] | os._Environ[str] | None = None,
-) -> pathlib.Path:
-    return digi_env.generated_dir(environ)
-
-
-def device_generated(
-    device: str, environ: dict[str, str] | os._Environ[str] | None = None
-) -> pathlib.Path:
-    """The generated core a profile of DEVICE is keyed with: the one resolution of training, lookup and `coupled-build`
-    (`wb pgo cores`, tools/devtools/pgo/generated-cores.mjs, is the one owner). both: its DN2 core. Raises SystemExit
-    with the fix when no core is known."""
-    return wb_pgo.cores(device, environ)[0]
-
-
-def both_generated(
-    environ: dict[str, str] | os._Environ[str] | None = None,
-) -> tuple[pathlib.Path, pathlib.Path]:
-    """The cores of the profile of device ``both``: (DN2 core, DT2 core). Raises SystemExit when one is missing."""
-    gen, gen2 = wb_pgo.cores(BOTH, environ)
-    assert gen2 is not None
-    return gen, gen2
 
 
 @dataclasses.dataclass
@@ -184,15 +131,6 @@ def pgo_state(
     return found["state"], found["detail"]
 
 
-def current_profile(
-    device: str = "dn2",
-    gen: pathlib.Path | None = None,
-    gen2: pathlib.Path | None = None,
-) -> str | None:
-    """The profile file for this tree (exact by-key match, else the newest stored one, even when stale), or None."""
-    return wb_pgo.check(device, gen, gen2).get("profile")
-
-
 def profile_use_flags(profdata: str, resolve: bool = True) -> str:
     """The RUSTFLAGS text of a profile-use build; a cache key passes a stand-in for the path (`resolve=False`)."""
     return wb_pgo.use_flags(profdata, stand_in=not resolve)
@@ -222,14 +160,15 @@ def launch_plan(
 
 def profile_for_tests(
     device: str,
-    gen: pathlib.Path,
+    gen: pathlib.Path | None = None,
     environ: dict[str, str] | os._Environ[str] | None = None,
+    daemon: bool = False,
 ) -> tuple[str | None, str, str]:
-    """(profile or None, state, message) for a test build of DEVICE's core GEN.
+    """(profile or None, state, message) for a test build of DEVICE's core GEN (DAEMON: the core of its patchkit daemon).
 
     state is ok, stale (the newest profile is returned, the message is the warning) or off (no profile by design:
     DIGI_EMU_PGO=0, a host or a target without PGO). A device with PGO and no profile raises SystemExit."""
-    found = wb_pgo.resolve(device, environ, gen=gen)
+    found = wb_pgo.resolve(device, environ, gen=gen, daemon=daemon)
     if found["state"] == "off":
         return None, "off", ""
     if found["error"]:
@@ -431,41 +370,32 @@ VERIFY_MISMATCH = 3
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
-    environ = os.environ
-    if args.device == BOTH:
-        gen, _gen2 = both_generated()
-        environ = {**os.environ, "SHARC_GEN_DIR": str(gen)}
-    # The profile of this tree for DEVICE: its key holds the device's own core, so name it;
-    # without it dt2 would hash the DN2 core, miss its by-key manifest and fall back to the shared manifest.json
-    # (whatever tree trained last), and verify would compare the binary with another tree's profile.
-    gen = device_generated(args.device) if args.device == "dt2" else None
-    profile = current_profile(args.device, gen)
-    profdata = pathlib.Path(profile) if profile else None
-    if profdata is None:
+    profile = wb_pgo.check(args.device).get("profile")
+    if not profile:
         print("no trained profile to verify against")
         return 1
     binary = (
-        pathlib.Path(args.binary) if args.binary else pgo_binary(environ, args.device)
+        pathlib.Path(args.binary)
+        if args.binary
+        else pgo_binary(os.environ, args.device)
     )
     if not binary.is_file():
         print(f"no binary at {binary}")
         return 1
-    lines = verify_binary(binary, profdata, args.device)
+    lines = verify_binary(binary, profile, args.device)
     print("\n".join(lines) if lines else "ok")
     return VERIFY_MISMATCH if lines else 0
 
 
-# --- DT2: instrumented coupled-run on the one-sample card -----------------------
+# --- the profile-use build of coupled-run -------------------------------------
 
 
 def build_coupled(
     target_dir: pathlib.Path,
     rustflags: str | None,
-    gen: pathlib.Path,
     log: pathlib.Path,
 ) -> pathlib.Path:
-    """Build packages/emulator/coupled's ``coupled-run`` (RUSTFLAGS builds use --target). GEN only names the target dir
-    and the key: the binary holds no generated core."""
+    """Build packages/emulator/coupled's ``coupled-run`` (RUSTFLAGS builds use --target); the binary holds no generated core."""
     env = base_env()
     if rustflags:
         env["RUSTFLAGS"] = rustflags
@@ -494,61 +424,13 @@ def build_coupled(
     return binary
 
 
-# --- both: the two-core build, instrumented coupled-run -------------------------
-
-
-def cmd_coupled_build(args: argparse.Namespace) -> None:
-    """Build ``coupled-run`` for a device's core (``both``: the two-core build), plain or with a profile."""
-    gen2 = None
-    if args.device == BOTH:
-        gen, gen2 = both_generated()
-        digi_env.check_generated(gen2)
-    else:
-        gen = (
-            dt2_generated()
-            if args.device == "dt2"
-            else coupled_module().generated("dn2")
-        )
-    digi_env.check_generated(gen)
-    flags = None
-    profile = args.profile
-    if profile == "current":
-        profile = current_profile(args.device, gen, gen2)
-        if profile is None:
-            raise SystemExit(f"no {args.device} profile")
-    if profile:
-        profile = str(pathlib.Path(profile).resolve())
-        flags = profile_use_flags(profile)
-    target = native_target().target_dir(
-        "", args.variant or ("pgo-cr-" + args.device if flags else "")
-    )
-    binary = build_coupled(target, flags, gen, target / "build.log")
-    print(binary)
-    if profile:
-        lines = crate_mismatches(profile_crates(profile), binary_crates(binary))
-        print("\n".join(lines) if lines else "crate hashes: ok")
-
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    sub = parser.add_subparsers(dest="command", required=True)
-    cb = sub.add_parser(
-        "coupled-build", help="build coupled-run (plain, or with --profile)"
+    parser = argparse.ArgumentParser(
+        description="check the profile's crate hashes against the app binary"
     )
-    cb.add_argument("--device", choices=["dn2", "dt2", BOTH], default="dt2")
-    cb.add_argument("--profile", help="profdata path, or 'current' for the device's")
-    cb.add_argument("--variant", help="target-dir variant (default pgo-cr-<device>)")
-    verify = sub.add_parser(
-        "verify", help="check the profile's crate hashes against the app binary"
-    )
-    verify.add_argument("--binary", help="default: the launcher's pgo-use app binary")
-    verify.add_argument("--device", choices=["dn2", "dt2", BOTH], default="dn2")
-    args = parser.parse_args(argv)
-    if args.command == "coupled-build":
-        cmd_coupled_build(args)
-    elif args.command == "verify":
-        return cmd_verify(args)
-    return 0
+    parser.add_argument("--binary", help="default: the launcher's pgo-use app binary")
+    parser.add_argument("--device", choices=["dn2", "dt2", BOTH], default="dn2")
+    return cmd_verify(parser.parse_args(argv))
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 //
 //     wb pgo check   [--device dn2|dt2|both|all]            ok / stale / missing of this tree's key; exit 0 only when every device is ok
 //     wb pgo status  [--device ...] [--format json]         per device: the state, the profile in use and when it was trained
-//     wb pgo resolve --device D [--gen DIR] [--gen2 DIR] [--launch] [--format json|flags]
+//     wb pgo resolve --device D [--gen DIR] [--gen2 DIR] [--daemon] [--launch] [--format json|flags]
 //                                                          the decision for a build: {state, detail, profile, flags, warning, error, info};
 //                                                          --gen: a test build of that core (no RUSTFLAGS and core checks);
 //                                                          --launch: the workbench dev launch, which never blocks: no profile, no core or a key
@@ -14,6 +14,8 @@
 //     wb pgo record  --device D [--key K]                   {record, profile}: the record of K, else the newest record
 //     wb pgo flags   PROFILE [--stand-in]                   the RUSTFLAGS text of a profile-use build (--stand-in: PROFILE is not a file)
 //     wb pgo link-current --device D                        point <store>/<D>/<triple>/current.profdata at the newest stored profile
+//     wb pgo build   --target daemon --device D [--path]    build the profile-guided digi-emud of the patchkit proofs and print its path (--path: print the
+//                                                          path only, built or not); resolve --daemon decides with the daemon's core
 //     wb pgo train   --device dn2|dt2|both|all [--force] [--runs N] [--fixture-dn2 DIR] [--fixture-dt2 DIR]
 //                                                          train the profile of each device (about 45 to 60 minutes cold for `all`): instrumented build, workload
 //                                                          (tests/scenarios/pgo-train.json), merge, publish into the store. A training whose key is current is
@@ -28,12 +30,19 @@ import { PgoWorkspace } from './pgo/pgo-workspace.mjs';
 import { TARGETS } from './pgo/training-targets.mjs';
 import { TrainingWorkspace } from './pgo/training-workspace.mjs';
 
-export const pgoUsage = `wb pgo check [--device dn2|dt2|both|all] | status [--device D] [--format json] | resolve --device D [--gen DIR] [--gen2 DIR] [--launch] [--format json|flags]
+export const pgoUsage = `wb pgo check [--device dn2|dt2|both|all] | status [--device D] [--format json] | resolve --device D [--gen DIR] [--gen2 DIR] [--daemon] [--launch] [--format json|flags]
        | cores --device D | key --device D [--gen DIR] [--gen2 DIR] | record --device D [--key K] | flags PROFILE [--stand-in] | link-current --device D
+       | build --target daemon --device D [--path]
        | train --device dn2|dt2|both|all [--force] [--runs N] [--fixture-dn2 DIR] [--fixture-dt2 DIR]`;
 
-const VALUE = new Set(['device', 'gen', 'gen2', 'format', 'key', 'runs', 'fixture-dn2', 'fixture-dt2']);
-const SWITCH = { '--stand-in': 'standIn', '--launch': 'launch', '--force': 'force' };
+const VALUE = new Set(['device', 'gen', 'gen2', 'format', 'key', 'runs', 'target', 'fixture-dn2', 'fixture-dt2']);
+const SWITCH = {
+  '--stand-in': 'standIn',
+  '--launch': 'launch',
+  '--force': 'force',
+  '--daemon': 'daemon',
+  '--path': 'path',
+};
 const DEVICES = Object.keys(TARGETS);
 
 const parse = (args) => {
@@ -72,7 +81,8 @@ const cores = (opts) => ({ gen: opts.gen && resolvePath(opts.gen), gen2: opts.ge
  * Run one `wb pgo` command.
  * @param {string[]} args the words after `pgo`
  * @param {{ env?: Record<string, string | undefined>, out?: Pick<Console, 'log' | 'error'>, workspace?: () => PgoWorkspace,
- *   trainer?: (pgo: PgoWorkspace) => import('./pgo/trainer.mjs').Trainer }} [io]  `workspace`: builds the objects once the arguments parse; `trainer`: builds the trainer
+ *   trainer?: (pgo: PgoWorkspace) => import('./pgo/trainer.mjs').Trainer,
+ *   daemon?: (pgo: PgoWorkspace) => import('./pgo/daemon-build.mjs').DaemonBuild }} [io]  `workspace`: builds the objects once the arguments parse; `trainer`, `daemon`: build the trainer and the daemon build
  * @returns {number} the exit status
  */
 export const pgoMain = (
@@ -82,6 +92,7 @@ export const pgoMain = (
     out = console,
     workspace: build = () => PgoWorkspace.forHost({ env }),
     trainer: buildTrainer = (pgo) => TrainingWorkspace.forHost({ pgo, env, log: (line) => out.log(line) }).trainer,
+    daemon: buildDaemon = (pgo) => TrainingWorkspace.forHost({ pgo, env, log: (line) => out.error(line) }).daemon,
   } = {},
 ) => {
   let built;
@@ -93,7 +104,11 @@ export const pgoMain = (
     check: () => workspace().report.check(devices(opts), { cores: cores(opts), json }),
     status: () => workspace().report.status(devices(opts), { json }),
     resolve: () =>
-      workspace().report.resolve(target(opts), { cores: cores(opts), format: opts.format, launch: opts.launch }),
+      workspace().report.resolve(target(opts), {
+        cores: opts.daemon ? { gen: workspace().daemonCore(target(opts)) } : cores(opts),
+        format: opts.format,
+        launch: opts.launch,
+      }),
     cores: () => workspace().report.cores(target(opts)),
     key: () => workspace().report.key(target(opts), { cores: cores(opts) }),
     record: () => workspace().report.record(target(opts), opts.key),
@@ -102,6 +117,12 @@ export const pgoMain = (
       return workspace().report.flags(words[0], { standIn: opts.standIn });
     },
     'link-current': () => workspace().report.linkCurrent(target(opts)),
+    build: () => {
+      if (opts.target !== 'daemon') throw new Error('build needs --target daemon');
+      const daemon = buildDaemon(workspace());
+      if (opts.path) return { out: [daemon.binaryPath(target(opts))], err: [], status: 0 };
+      return { out: [daemon.build(target(opts))], err: [], status: 0 };
+    },
     train: () => {
       const targets = trainTargets(opts);
       const trainer = buildTrainer(workspace());

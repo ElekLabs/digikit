@@ -1,9 +1,10 @@
-// The trainer of a repository wired together: the PGO objects (pgo-workspace.mjs) plus the effects a training needs (processes, the clock, the
+// The trainer and the daemon build of a repository wired together: the PGO objects (pgo-workspace.mjs) plus the effects a training needs (processes, the clock, the
 // output). `forHost` builds them for this machine. Nothing is touched when the object is built.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { benchlockCommand } from '../../nx/bench-lock.mjs';
 import { targetDir } from '../../nx/rust-env.mjs';
+import { DaemonBuild } from './daemon-build.mjs';
 import { ExperimentOutput } from './experiment-output.mjs';
 import { InstrumentedBuild } from './instrumented-build.mjs';
 import { ProcessRunner } from './process-runner.mjs';
@@ -17,6 +18,7 @@ import { WorkloadRunner } from './workload-runner.mjs';
 
 export class TrainingWorkspace {
   #trainer;
+  #daemon;
 
   /**
    * @param {{ pgo: import('./pgo-workspace.mjs').PgoWorkspace, env: Record<string, string | undefined>, processes: ProcessRunner, log: (line: string) => void, pid: number,
@@ -26,6 +28,15 @@ export class TrainingWorkspace {
   constructor({ pgo, env, processes, log, pid, now, monotonic, targetDir: dirOf = targetDir }) {
     const exec = (argv, options) => processes.run(argv, options);
     const run = (argv) => processes.run(argv);
+    this.#daemon = new DaemonBuild({
+      resolver: pgo.resolver,
+      daemonCore: (device) => pgo.daemonCore(device),
+      toolchain: pgo.toolchain,
+      files: pgo.files,
+      exec,
+      targetDir: dirOf,
+      env,
+    });
     this.#trainer = new Trainer({
       toolchain: pgo.toolchain,
       cores: pgo.cores,
@@ -51,6 +62,11 @@ export class TrainingWorkspace {
 
   get trainer() {
     return this.#trainer;
+  }
+
+  /** @returns {DaemonBuild} the profile-guided daemon of the patchkit proofs */
+  get daemon() {
+    return this.#daemon;
   }
 
   /** The training workspace of this machine. */

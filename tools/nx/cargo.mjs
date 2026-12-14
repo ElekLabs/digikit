@@ -269,9 +269,9 @@ const GATE = {
         '{workspaceRoot}/tools/devtools/core_store.py',
         '{workspaceRoot}/tools/emulator/digi_env.py',
         '{workspaceRoot}/tools/emulator/native_pgo.py',
+        '{workspaceRoot}/tools/devtools/wb_pgo.py',
         '{workspaceRoot}/tools/emulator/native_target.py',
         '{workspaceRoot}/tools/emulator/native_emu.py',
-        '{workspaceRoot}/tools/patchkit/pk_emud_pgo.py',
       ],
       options: {
         commands: [
