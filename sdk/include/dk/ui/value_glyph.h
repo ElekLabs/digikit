@@ -14,6 +14,6 @@ static inline void dk_value_glyph_draw(const dk_canvas *c, const dk_glyph *g, in
         value = min;
     if (value > max)
         value = max;
-    c->glyph(g, dk_glyph_frame_at(g, value, min, max), x, y);
+    c->glyph(c, g, dk_glyph_frame_at(g, value, min, max), x, y);
 }
 #endif

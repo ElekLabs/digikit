@@ -4,7 +4,6 @@
 #include <string.h>
 #include <dk/page/widgets.h>
 #include <dk/sample/view.h>
-#include <dk/ui/sub_canvas_c.h>
 
 static unsigned char pixels[53][99];
 static uint32_t last_frame;
@@ -17,23 +16,26 @@ static dk_glyph value_glyph = {.w = 3,
                                .frame_count = 25,
                                .frames = cols};
 
-static void rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
+    (void)self;
     assert(a >= 0 && b >= 0 && c < 99 && d < 53 && a <= c && b <= d);
     for (int y = b; y <= d; y++)
         for (int x = a; x <= c; x++)
             pixels[y][x] = color != 0;
 }
-static void glyph_call(const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
+static void glyph_call(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
 {
+    (void)self;
     (void)g;
     (void)x;
     (void)y;
     last_frame = frame;
     glyphs++;
 }
-static void blit_call(const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, int32_t y)
+static void blit_call(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, int32_t y)
 {
+    (void)self;
     for (uint32_t c = 0; c < w; c++)
         for (uint32_t r = 0; r < h; r++)
             if (columns[c] & (0x80000000u >> r)) {
@@ -44,25 +46,29 @@ static void blit_call(const uint32_t *columns, uint32_t w, uint32_t h, int32_t x
     blits++;
 }
 static char last_text[16];
-static void text_call(int32_t x, int32_t y, const char *s)
+static void text_call(const dk_canvas *self, int32_t x, int32_t y, const char *s)
 {
+    (void)self;
     (void)x;
     (void)y;
     strcpy(last_text, s);
 }
-static int32_t text_width_call(const char *s)
+static int32_t text_width_call(const dk_canvas *self, const char *s)
 {
+    (void)self;
     return (int32_t)strlen(s) * 4;
 }
-static void text_in_call(int32_t x, int32_t y, dk_font f, const char *s)
+static void text_in_call(const dk_canvas *self, int32_t x, int32_t y, dk_font f, const char *s)
 {
+    (void)self;
     (void)f;
-    text_call(x, y, s);
+    text_call(self, x, y, s);
 }
-static int32_t text_width_in_call(dk_font f, const char *s)
+static int32_t text_width_in_call(const dk_canvas *self, dk_font f, const char *s)
 {
+    (void)self;
     (void)f;
-    return text_width_call(s);
+    return text_width_call(self, s);
 }
 
 int main(void)
@@ -114,54 +120,6 @@ int main(void)
         assert(!strcmp(z, "x512"));
         dk_zoom_text(z, 10000u * 256);
         assert(!strcmp(z, "xMAX"));
-    }
-    /* a sub canvas translates and clips on all four edges */
-    {
-        dk_sub_canvas sub, inner;
-        const dk_canvas *box = dk_sub_canvas_open(&sub, &canvas, 10, 10, 20, 10);
-        assert(box->width == 20 && box->height == 10);
-        memset(pixels, 0, sizeof pixels);
-        box->fill_rect(-50, -50, 100, 100, 1);
-        assert(pixels[10][10] && pixels[19][29] && !pixels[9][10] && !pixels[10][9] &&
-               !pixels[20][29] && !pixels[19][30]);
-        memset(pixels, 0, sizeof pixels);
-        box->fill_rect(30, 0, 40, 5, 1); /* wholly outside */
-        box->fill_rect(0, 30, 5, 40, 1);
-        for (int y = 0; y < 53; y++)
-            for (int x = 0; x < 99; x++)
-                assert(!pixels[y][x]);
-        box->frame_rect(-5, -5, 5, 5, 1); /* only the inside bars of the outline remain */
-        assert(pixels[15][10] && pixels[10][15] && !pixels[9][15] && !pixels[15][9]);
-        /* a glyph blit keeps the rows and columns inside */
-        {
-            static const uint32_t ones[4] = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu};
-            dk_glyph full = {.w = 4, .h = 32, .frame_count = 1, .frames = ones};
-            memset(pixels, 0, sizeof pixels);
-            box->glyph(&full, 0, -2, -3);
-            assert(pixels[10][10] && pixels[10][11] && !pixels[10][12] && pixels[19][10] &&
-                   !pixels[20][10]);
-        }
-        /* text is drawn by whole characters */
-        last_text[0] = 0;
-        box->text(-4, 2, "AB"); /* A (4 wide) is cut by the left edge: only B is drawn */
-        assert(!strcmp(last_text, "B"));
-        box->text(2, 2, "AB");
-        assert(!strcmp(last_text, "AB"));
-        last_text[0] = 0;
-        box->text(2, -2, "AB"); /* cut by the top edge: nothing */
-        assert(last_text[0] == 0);
-        /* a box on a box clips to both and closing returns to the outer box */
-        {
-            const dk_canvas *in = dk_sub_canvas_open(&inner, box, 15, 5, 20, 20);
-            memset(pixels, 0, sizeof pixels);
-            in->fill_rect(0, 0, 19, 19, 1);
-            assert(pixels[15][25] && pixels[19][29] && !pixels[20][25] && !pixels[15][30]);
-            dk_sub_canvas_close(&inner);
-            memset(pixels, 0, sizeof pixels);
-            box->fill_rect(0, 0, 0, 0, 1);
-            assert(pixels[10][10]);
-        }
-        dk_sub_canvas_close(&sub);
     }
     for (unsigned mode = 0; mode < 4; mode++) {
         dk_canvas fills = {.width = 99, .height = 53, .fill_rect = rect};

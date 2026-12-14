@@ -6,7 +6,7 @@
 #include <dk/ui/page_dots.h>
 #include <dk/ui/scrollbar.h>
 #include <dk/ui/selection_row.h>
-#include <dk/ui/sub_canvas_c.h>
+#include <dk/platform/sub_canvas.h>
 #include <dk/ui/title_bar.h>
 #include <dk/ui/value_bar.h>
 #include "stories.h"
@@ -40,7 +40,7 @@ static void encoder_contract(const dk_canvas *c)
 /* a NULL glyph draws nothing: the box is only marked */
 static void encoder_null_glyph(const dk_canvas *c)
 {
-    c->frame_rect(39, 17, 57, 35, 1);
+    c->frame_rect(c, 39, 17, 57, 35, 1);
     dk_encoder_draw(c, 0, 40, 18, 64);
 }
 
@@ -58,7 +58,7 @@ static void level_max(const dk_canvas *c)
 }
 static void level_null_glyph(const dk_canvas *c)
 {
-    c->frame_rect(39, 17, 57, 35, 1);
+    c->frame_rect(c, 39, 17, 57, 35, 1);
     dk_level_draw(c, 0, 40, 18, 64);
 }
 static void level_contract(const dk_canvas *c)
@@ -78,7 +78,7 @@ static void tune_negative(const dk_canvas *c)
 }
 static void tune_null_glyph(const dk_canvas *c)
 {
-    c->frame_rect(39, 17, 57, 35, 1);
+    c->frame_rect(c, 39, 17, 57, 35, 1);
     dk_tune_draw(c, 0, 40, 18, 20);
 }
 static void tune_limits(const dk_canvas *c)
@@ -113,7 +113,7 @@ static void slot_missing(const dk_canvas *c)
 }
 static void slot_null_glyph(const dk_canvas *c)
 {
-    c->frame_rect(37, 17, 60, 35, 1);
+    c->frame_rect(c, 37, 17, 60, 35, 1);
     dk_slot_draw(c, 0, 38, 18, 42, DK_SLOT_READY);
 }
 /* every state, one digit and two, and a slot past 99 (clamps) */
@@ -145,7 +145,7 @@ static void zoom_max(const dk_canvas *c)
 }
 static void zoom_null_glyph(const dk_canvas *c)
 {
-    c->frame_rect(37, 17, 60, 35, 1);
+    c->frame_rect(c, 37, 17, 60, 35, 1);
     dk_zoom_draw(c, 0, 49, 22, 256);
 }
 static void zoom_contract(const dk_canvas *c)
@@ -166,7 +166,7 @@ static void value_glyph_clamp(const dk_canvas *c)
 }
 static void value_glyph_null_glyph(const dk_canvas *c)
 {
-    c->frame_rect(39, 17, 57, 35, 1);
+    c->frame_rect(c, 39, 17, 57, 35, 1);
     dk_value_glyph_draw(c, 0, 40, 18, 0, -127, 127);
 }
 static void value_glyph_contract(const dk_canvas *c)
@@ -228,12 +228,10 @@ static void selection_row_contract(const dk_canvas *c)
     dk_selection_row_draw(c, 0, 0, 33, 99, "", 1);
 }
 
-/* a canvas without `glyph`: a row with an icon draws its text only */
+/* a row without an icon draws its text only (a canvas without `glyph` is a copy, which a canvas must not be: tests/page/components.c holds that case) */
 static void selection_row_no_glyph(const dk_canvas *c)
 {
-    dk_canvas bare = *c;
-    bare.glyph = 0;
-    dk_selection_row_draw(&bare, dk_story_glyph("nav/enter"), 0, 10, 99, "NO GLYPH CALL", 1);
+    dk_selection_row_draw(c, 0, 0, 10, 99, "NO GLYPH CALL", 1);
 }
 
 static void hint_strip_short(const dk_canvas *c)
@@ -271,7 +269,7 @@ static void page_dots_many(const dk_canvas *c)
 }
 static void page_dots_none(const dk_canvas *c)
 {
-    c->frame_rect(88, 4, 94, 50, 1); /* the column's place: nothing inside */
+    c->frame_rect(c, 88, 4, 94, 50, 1); /* the column's place: nothing inside */
     dk_page_dots_draw(c, 90, 26, 0, 0);
 }
 /* more pages than rows: the first ones that fit are drawn */
@@ -356,90 +354,19 @@ static void scrollbar_contract(const dk_canvas *c)
 /* The marker: the box's outline, one pixel outside it. */
 static void mark(const dk_canvas *c, int x, int y, int w, int h)
 {
-    c->frame_rect(x - 1, y - 1, x + w, y + h, 1);
+    c->frame_rect(c, x - 1, y - 1, x + w, y + h, 1);
 }
 
-/* rectangles that cross each of the four edges */
-static void sub_canvas_fill(const dk_canvas *c)
-{
-    dk_sub_canvas sub;
-    const dk_canvas *box = dk_sub_canvas_open(&sub, c, 30, 14, 40, 24);
-    mark(c, 30, 14, 40, 24);
-    box->fill_rect(-10, 8, 6, 12, 1);  /* left */
-    box->fill_rect(34, 8, 50, 12, 1);  /* right */
-    box->fill_rect(18, -10, 22, 5, 1); /* top */
-    box->fill_rect(18, 18, 22, 40, 1); /* bottom */
-    box->invert_rect(-5, -5, 3, 3);    /* the top-left corner: inside part only */
-    dk_sub_canvas_close(&sub);
-}
-/* outlines that leave the box on one side each: only their inside edges show */
-static void sub_canvas_frame(const dk_canvas *c)
-{
-    dk_sub_canvas sub;
-    const dk_canvas *box = dk_sub_canvas_open(&sub, c, 30, 14, 40, 24);
-    mark(c, 30, 14, 40, 24);
-    box->frame_rect(-6, 4, 12, 20, 1);
-    box->frame_rect(28, 4, 50, 20, 1);
-    box->frame_rect(14, -6, 26, 8, 1);
-    box->frame_rect(14, 16, 26, 34, 1);
-    dk_sub_canvas_close(&sub);
-}
-/* a glyph cut by each edge in turn */
-static void sub_canvas_glyph(const dk_canvas *c)
-{
-    dk_sub_canvas sub;
-    const dk_glyph *g = dk_story_glyph("widget/knob");
-    const dk_canvas *box = dk_sub_canvas_open(&sub, c, 30, 14, 40, 24);
-    mark(c, 30, 14, 40, 24);
-    if (g) {
-        box->glyph(g, 12, -9, 4);
-        box->glyph(g, 12, 32, 4);
-        box->glyph(g, 12, 11, -9);
-        box->glyph(g, 12, 11, 16);
-    }
-    dk_sub_canvas_close(&sub);
-}
-/* text drawn by whole characters: a character that does not fit is left out */
-static void sub_canvas_text(const dk_canvas *c)
-{
-    dk_sub_canvas sub;
-    const dk_canvas *box = dk_sub_canvas_open(&sub, c, 30, 14, 40, 24);
-    mark(c, 30, 14, 40, 24);
-    box->text(-8, 1, "LEFT EDGE");
-    box->text(14, 8, "RIGHT EDGE");
-    box->text(2, 15, "INSIDE");
-    box->text(26, 15, "TOP");
-    box->text(2, -3, "ABOVE"); /* a character cut by the top or bottom edge is not drawn at all */
-    box->text(26, 20, "BELOW");
-    dk_sub_canvas_close(&sub);
-}
-/* a box on a box: the inner one clips to the outer */
-static void sub_canvas_nested(const dk_canvas *c)
-{
-    dk_sub_canvas outer, inner;
-    const dk_canvas *a = dk_sub_canvas_open(&outer, c, 20, 8, 60, 36);
-    const dk_canvas *b;
-    mark(c, 20, 8, 60, 36);
-    b = dk_sub_canvas_open(&inner, a, 40, 20, 40,
-                           30); /* sticks out of the outer box on the right and bottom */
-    b->fill_rect(0, 0, 39, 29, 1);
-    b->fill_rect(4, 4, 35, 25, 0);
-    b->text(6, 8, "NESTED");
-    dk_sub_canvas_close(&inner);
-    a->frame_rect(0, 0, 8, 8, 1); /* the outer box is current again */
-    dk_sub_canvas_close(&outer);
-}
 /* a component in a box: the same bar in a box that cuts it, and the contract of the box's size */
 static void sub_canvas_contract(const dk_canvas *c)
 {
-    dk_sub_canvas sub;
-    const dk_canvas *box = dk_sub_canvas_open(&sub, c, 14, 10, 70, 30);
+    dk_sub_canvas sub = dk_canvas_sub(c, 14, 10, 70, 30);
+    const dk_canvas *box = &sub.canvas;
     mark(c, 14, 10, 70, 30);
     dk_value_bar_draw(box, 4, 4, 80, 100, 127); /* 80 wide: cut at the right edge */
     dk_value_bar_draw(box, 4, 24, 40, 64, 127); /* 7 high from row 24: cut at the bottom */
-    box->text(30, 14, "HELLO WORLD");
-    dk_sub_canvas_close(&sub);
-    c->text(1, 46, "OUTSIDE");
+    box->text(box, 30, 14, "HELLO WORLD");
+    c->text(c, 1, 46, "OUTSIDE");
 }
 
 static const dk_story stories[] = {
@@ -508,12 +435,7 @@ static const dk_story stories[] = {
     {"scrollbar-no-visible", scrollbar_no_visible, 0},
     {"scrollbar-tiny-thumb", scrollbar_tiny_thumb, 0},
     {"scrollbar-contract", scrollbar_contract, "scrollbar"},
-    {"sub-canvas-fill", sub_canvas_fill, 0},
-    {"sub-canvas-frame", sub_canvas_frame, 0},
-    {"sub-canvas-glyph", sub_canvas_glyph, 0},
-    {"sub-canvas-text", sub_canvas_text, 0},
-    {"sub-canvas-nested", sub_canvas_nested, 0},
-    {"sub-canvas-contract", sub_canvas_contract, "sub_canvas_c"},
+    {"sub-canvas-contract", sub_canvas_contract, 0},
 };
 
 const dk_story *dk_stories_widgets(unsigned *count)

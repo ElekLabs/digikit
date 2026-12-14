@@ -22,9 +22,9 @@ static inline void dk_page_dots_draw(const dk_canvas *c, int32_t x, int32_t y, u
     for (uint32_t page = 0; page < count; page++) {
         int32_t row = first + DK_PAGE_DOTS_PITCH * (int32_t)page;
         if (page == current)
-            c->fill_rect(x, row - 1, x + 2, row + 1, 1);
+            c->fill_rect(c, x, row - 1, x + 2, row + 1, 1);
         else
-            c->fill_rect(x + 1, row, x + 1, row, 1);
+            c->fill_rect(c, x + 1, row, x + 1, row, 1);
     }
 }
 #endif

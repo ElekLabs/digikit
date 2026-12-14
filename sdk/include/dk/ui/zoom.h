@@ -46,8 +46,8 @@ static inline void dk_zoom_draw(const dk_canvas *c, const dk_glyph *icon, int32_
     if (!c || !c->glyph || !c->text || !c->text_width || !icon)
         return;
     dk_zoom_text(text, ratio);
-    left = x - ((int32_t)icon->w + 1 + c->text_width(text)) / 2;
-    c->glyph(icon, 0, left, y);
-    c->text(left + (int32_t)icon->w + 1, y + ((int32_t)icon->h - 6) / 2, text);
+    left = x - ((int32_t)icon->w + 1 + c->text_width(c, text)) / 2;
+    c->glyph(c, icon, 0, left, y);
+    c->text(c, left + (int32_t)icon->w + 1, y + ((int32_t)icon->h - 6) / 2, text);
 }
 #endif

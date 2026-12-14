@@ -36,13 +36,13 @@ static inline void dk_slot_draw(const dk_canvas *c, const dk_glyph *icon, int32_
         text[at++] = '-';
     }
     text[at] = 0;
-    total = (int32_t)icon->w + 2 + c->text_width(text);
+    total = (int32_t)icon->w + 2 + c->text_width(c, text);
     left = x + (DK_SLOT_WIDTH - total) / 2;
     if (left < x)
         left = x; /* wider than the box: starts at its left edge and runs out on the right */
-    c->glyph(icon, 0, left, y + 4);
+    c->glyph(c, icon, 0, left, y + 4);
     if (state == DK_SLOT_MISSING && c->invert_rect)
-        c->invert_rect(left, y + 4, left + (int32_t)icon->w - 1, y + 4 + (int32_t)icon->h - 1);
-    c->text(left + (int32_t)icon->w + 2, y + 6, text);
+        c->invert_rect(c, left, y + 4, left + (int32_t)icon->w - 1, y + 4 + (int32_t)icon->h - 1);
+    c->text(c, left + (int32_t)icon->w + 2, y + 6, text);
 }
 #endif

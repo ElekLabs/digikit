@@ -83,18 +83,20 @@ static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
         strcpy(zoom_label, s);
     }
 }
-static int32_t text_width(const char *s)
+static int32_t text_width(const dk_canvas *self, const char *s)
 {
+    (void)self;
     return (int32_t)strlen(s) * 4;
 }
-static void glyph(const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
+static void glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
 {
+    (void)self;
     (void)g;
     (void)frame;
     (void)x;
     (void)y;
 }
-static void rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
     (void)self;
     if (range_draw && b != 47)

@@ -13,8 +13,8 @@ static inline void dk_scrollbar_draw(const dk_canvas *c, int32_t x, int32_t y, i
     uint32_t inner, thumb, top;
     if (!c || !c->fill_rect || !c->frame_rect || h < 5 || count <= visible)
         return;
-    c->fill_rect(x, y, x + DK_SCROLLBAR_WIDTH - 1, y + h - 1, 0);
-    c->frame_rect(x, y, x + DK_SCROLLBAR_WIDTH - 1, y + h - 1, 1);
+    c->fill_rect(c, x, y, x + DK_SCROLLBAR_WIDTH - 1, y + h - 1, 0);
+    c->frame_rect(c, x, y, x + DK_SCROLLBAR_WIDTH - 1, y + h - 1, 1);
     inner = (uint32_t)h - 2;
     thumb = (uint32_t)(((uint64_t)visible * inner + count / 2) / count);
     if (thumb < 1)
@@ -25,6 +25,6 @@ static inline void dk_scrollbar_draw(const dk_canvas *c, int32_t x, int32_t y, i
         offset = count - visible;
     top = (uint32_t)(((uint64_t)offset * (inner - thumb) + (count - visible) / 2) /
                      (count - visible));
-    c->fill_rect(x + 1, y + 1 + (int32_t)top, x + 1, y + (int32_t)top + (int32_t)thumb, 1);
+    c->fill_rect(c, x + 1, y + 1 + (int32_t)top, x + 1, y + (int32_t)top + (int32_t)thumb, 1);
 }
 #endif

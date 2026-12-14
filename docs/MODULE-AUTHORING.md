@@ -673,8 +673,8 @@ The draw callback is `void draw(void *arg, const dk_canvas *canvas, const dk_pag
 The SDK draws components over the canvas (`<dk/ui/*.h>`, one header each; `<dk/page/widgets.h>` includes the widgets). They are plain functions with no state of their own: the caller passes the
 canvas, the glyph (after the canvas, for the components that draw one), `x, y` and the value, and nothing is allocated. `dk_zoom_draw` centres on its `x`; `dk_title_bar_draw` and `dk_hint_strip_draw` span the canvas width. The glyph widgets take a glyph of the module's set (`#include <dk_glyphs.h>`, `&dk_glyph_widget_knob`): `dk_encoder_draw` (knob, 17 x 17,
 0..127), `dk_level_draw` (fader, 17 x 17), `dk_tune_draw` (tune ring, signed eighths of a semitone, no number), `dk_slot_draw` (slot icon and number, 22 x 17), `dk_zoom_draw` (zoom icon and "xN").
-Drawn components: `dk_title_bar_draw`, `dk_selection_row_draw`, `dk_hint_strip_draw`, `dk_page_dots_draw`, `dk_value_bar_draw`, `dk_scrollbar_draw`. `<dk/ui/sub_canvas_c.h>` opens a clipped box
-inside a canvas so a component draws in a region (`dk_sub_canvas_open`, then close). Coordinates are top-left canvas pixels and drawing clips to the canvas. They clear only what their header says
+Drawn components: `dk_title_bar_draw`, `dk_selection_row_draw`, `dk_hint_strip_draw`, `dk_page_dots_draw`, `dk_value_bar_draw`, `dk_scrollbar_draw`. `dk_canvas_sub` (`<dk/platform/sub_canvas.h>`) makes a clipped box
+inside a canvas so a component draws in a region. Coordinates are top-left canvas pixels and drawing clips to the canvas. They clear only what their header says
 and never edit a parameter. `mise run stories` shows each component in its states. `<dk/sample/view.h>` draws a waveform with its handles (`dk_sample_view_rect_q8`).
 Draw order, clipping and explicit opaque rectangles are the contract. Firmware calls and bitmap layout are internal to the adapter. See
 [native machine pages](design/native-machine-pages.md).

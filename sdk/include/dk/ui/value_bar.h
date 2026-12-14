@@ -12,13 +12,13 @@ static inline void dk_value_bar_draw(const dk_canvas *c, int32_t x, int32_t y, i
     uint32_t inner, fill;
     if (!c || !c->fill_rect || !c->frame_rect || w < 3)
         return;
-    c->fill_rect(x, y, x + w - 1, y + DK_VALUE_BAR_HEIGHT - 1, 0);
-    c->frame_rect(x, y, x + w - 1, y + DK_VALUE_BAR_HEIGHT - 1, 1);
+    c->fill_rect(c, x, y, x + w - 1, y + DK_VALUE_BAR_HEIGHT - 1, 0);
+    c->frame_rect(c, x, y, x + w - 1, y + DK_VALUE_BAR_HEIGHT - 1, 1);
     inner = (uint32_t)w - 2;
     if (value > max)
         value = max;
     fill = max ? (uint32_t)(((uint64_t)value * inner + max / 2) / max) : 0;
     if (fill)
-        c->fill_rect(x + 1, y + 1, x + 1 + (int32_t)fill - 1, y + DK_VALUE_BAR_HEIGHT - 2, 1);
+        c->fill_rect(c, x + 1, y + 1, x + 1 + (int32_t)fill - 1, y + DK_VALUE_BAR_HEIGHT - 2, 1);
 }
 #endif

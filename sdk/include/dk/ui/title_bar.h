@@ -10,9 +10,9 @@ static inline void dk_title_bar_draw(const dk_canvas *c, int32_t y, const char *
 {
     if (!c || !c->fill_rect || !c->invert_rect || !c->text)
         return;
-    c->fill_rect(0, y, (int32_t)c->width - 1, y + DK_TITLE_BAR_HEIGHT - 1, 0);
+    c->fill_rect(c, 0, y, (int32_t)c->width - 1, y + DK_TITLE_BAR_HEIGHT - 1, 0);
     if (text)
-        c->text(2, y + 2, text);
-    c->invert_rect(0, y, (int32_t)c->width - 1, y + DK_TITLE_BAR_HEIGHT - 1);
+        c->text(c, 2, y + 2, text);
+    c->invert_rect(c, 0, y, (int32_t)c->width - 1, y + DK_TITLE_BAR_HEIGHT - 1);
 }
 #endif

@@ -22,38 +22,44 @@ static void put(int32_t x, int32_t y, int v)
     assert(x >= 0 && y >= 0 && x < W && y < H);
     pixels[y][x] = (unsigned char)v;
 }
-static void fill(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static void fill(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
+    (void)self;
     for (int32_t y = b; y <= d; y++)
         for (int32_t x = a; x <= c; x++)
             put(x, y, color != 0);
 }
-static void invert(int32_t a, int32_t b, int32_t c, int32_t d)
+static void invert(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d)
 {
+    (void)self;
     for (int32_t y = b; y <= d; y++)
         for (int32_t x = a; x <= c; x++)
             put(x, y, !pixels[y][x]);
 }
-static void frame(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static void frame(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
-    fill(a, b, c, b, color);
-    fill(a, d, c, d, color);
-    fill(a, b, a, d, color);
-    fill(c, b, c, d, color);
+    (void)self;
+    fill(self, a, b, c, b, color);
+    fill(self, a, d, c, d, color);
+    fill(self, a, b, a, d, color);
+    fill(self, c, b, c, d, color);
 }
-static void text(int32_t x, int32_t y, const char *s)
+static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
 {
+    (void)self;
     text_x = x;
     text_y = y;
     text_calls++;
     strcpy(last_text, s);
 }
-static int32_t text_width(const char *s)
+static int32_t text_width(const dk_canvas *self, const char *s)
 {
+    (void)self;
     return (int32_t)strlen(s) * (wide ? 10 : 4);
 }
-static void glyph(const dk_glyph *g, uint32_t f, int32_t x, int32_t y)
+static void glyph(const dk_canvas *self, const dk_glyph *g, uint32_t f, int32_t x, int32_t y)
 {
+    (void)self;
     (void)g;
     (void)f;
     (void)y;

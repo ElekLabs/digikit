@@ -93,10 +93,10 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     int ready = sample_view_update(&shot_samples, slot, &info, 0);
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
        encoders and the separate physical LEV fader stay untouched. */
-    c->fill_rect(0, 0, 22, 19, 0);
+    c->fill_rect(c, 0, 0, 22, 19, 0);
     dk_tune_draw(c, &dk_glyph_widget_tune, 2, 0,
                  ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * 3);
-    c->fill_rect(24, 0, 47, 19, 0);
+    c->fill_rect(c, 24, 0, 47, 19, 0);
     dk_sample_view_play_glyph(c, 29, 7, unit(f->word_values[SHOT_P_PLAY]));
     c->fill_rect(c, 76, 0, 98, 19, 0);
     int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);

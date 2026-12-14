@@ -12,13 +12,13 @@ static inline void dk_hint_strip_draw(const dk_canvas *c, const char *text)
     if (!c || !c->fill_rect || !c->text || !c->text_width || c->height < DK_HINT_STRIP_HEIGHT)
         return;
     top = (int32_t)c->height - DK_HINT_STRIP_HEIGHT;
-    c->fill_rect(0, top, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
+    c->fill_rect(c, 0, top, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     for (int32_t x = 0; x < (int32_t)c->width; x += 2)
-        c->fill_rect(x, top, x, top, 1);
+        c->fill_rect(c, x, top, x, top, 1);
     if (!text)
         return;
-    width = c->text_width(text);
+    width = c->text_width(c, text);
     left = ((int32_t)c->width - width) / 2;
-    c->text(left < 0 ? 0 : left, top + 2, text);
+    c->text(c, left < 0 ? 0 : left, top + 2, text);
 }
 #endif
