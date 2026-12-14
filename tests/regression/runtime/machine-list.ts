@@ -182,11 +182,12 @@ export async function landOnPage(
   watch: ViewWatch,
   pageKey: string,
   base: FirmwareView,
-  facts: Pick<MachineListFacts, 'cancelKey'> = factsOf(rt),
+  facts?: Pick<MachineListFacts, 'cancelKey'>,
 ): Promise<string> {
   const now = await watch.current();
+  // the list's cancel key is a fact of a device that has a machine list: a device without one is never above the main screen here
   if (now.object !== base.object)
-    await rt.ui.tap(facts.cancelKey, { until: viewChanged(watch, (c) => c.view === base.object) });
+    await rt.ui.tap((facts ?? factsOf(rt)).cancelKey, { until: viewChanged(watch, (c) => c.view === base.object) });
   await rt.ui.tap(pageKey, { until: { drained: true } });
   return stableFrameHash(rt);
 }
