@@ -1,0 +1,46 @@
+// The pre-commit checks (lefthook.yml): one formatter or linter over the STAGED content of each file, not the working tree, so a
+// partly staged file is judged as committed and rustfmt never walks unstaged child modules. A missing tool warns and skips, as a
+// checkout without node_modules or a toolchain must still commit. Usage: staged-check.mjs prettier|ruff|rustfmt|ast-grep FILE...
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+
+const [tool, ...files] = process.argv.slice(2);
+const bin = (name) => `node_modules/.bin/${name}`;
+const tools = {
+  // prettier and rustfmt exit 0 on stdin whatever they find, so they format to stdout and the output is compared with the input.
+  prettier: { cmd: bin('prettier'), args: (f) => ['--stdin-filepath', f], compare: true },
+  ruff: {
+    cmd: 'uv',
+    args: (f) => ['run', 'python', '-m', 'ruff', 'format', '--check', '--no-cache', '--stdin-filename', f, '-'],
+  },
+  rustfmt: { cmd: 'rustfmt', args: () => ['--edition', '2024', '--emit', 'stdout'], compare: true },
+};
+
+function skip(why) {
+  console.error(`pre-commit: ${tool} skipped (${why})`);
+  process.exit(0);
+}
+
+if (tool === 'ast-grep') {
+  if (!existsSync(bin('ast-grep'))) skip(`${bin('ast-grep')} is missing: pnpm install`);
+  process.exit(spawnSync(bin('ast-grep'), ['scan', ...files], { stdio: 'inherit' }).status ?? 1);
+}
+const t = tools[tool];
+if (!t) {
+  console.error(`staged-check: unknown tool ${tool}`);
+  process.exit(2);
+}
+if (t.cmd.startsWith('node_modules') && !existsSync(t.cmd)) skip(`${t.cmd} is missing: pnpm install`);
+let failed = false;
+for (const f of files) {
+  const staged = spawnSync('git', ['show', `:${f}`], { maxBuffer: 1 << 28 });
+  if (staged.status !== 0) continue; // not in the index (deleted or intent-to-add)
+  const r = spawnSync(t.cmd, t.args(f), { input: staged.stdout, encoding: 'utf8' });
+  if (r.error?.code === 'ENOENT') skip(`${t.cmd} is not installed`);
+  const bad = t.compare ? r.status !== 0 || r.stdout !== staged.stdout.toString() : r.status !== 0;
+  if (bad) {
+    failed = true;
+    console.error(`${tool}: ${f} (staged) is not formatted ${t.compare ? r.stderr : r.stdout + r.stderr}`.trimEnd());
+  }
+}
+process.exit(failed ? 1 : 0);
