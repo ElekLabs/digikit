@@ -15,6 +15,7 @@ import {
   reserve,
   workCores,
 } from './resources.mjs';
+import { benchlockCommand, isHeavyRun } from './bench-lock.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
 
@@ -159,6 +160,12 @@ async function main() {
         '--',
         ...command,
       ];
+    // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
+    // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before.
+    const heavy = isHeavyRun(targetsOf(args))
+      ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), command, process.env)
+      : undefined;
+    if (heavy) command = heavy;
     console.error(
       `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );

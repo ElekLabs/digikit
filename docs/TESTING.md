@@ -250,6 +250,12 @@ uv run python -m tools.devtools.benchlock run --shared --label build -- cargo bu
 DIGI_BENCH_SLOTS=2 uv run python -m tools.devtools.benchlock run --shared --label nx -- sleep 20
 ```
 
+**Heavy-run slots.** The build slots bound builds, not whole runs: after a "resume" every lane starts its device run at once and the machine (16 cores) sat at load 120 with no idle. A device or integration run therefore holds one of N machine-wide heavy-run slots for its whole duration (`DIGI_HEAVY_SLOTS`, default 3), and the rest queue. The Nx launcher (`tools/nx/nx.mjs`) takes the slot when a run names a target of the `integration` or `e2e` level (`isHeavyRun` in `tools/nx/bench-lock.mjs`); unit, lint, type and format runs take none, and a gate that calls the launcher is nested, so one run takes one slot (`DIGI_HEAVY_HOLDER`). It is the `heavy` mode of the same lock (`tools/devtools/heavy_admission.py` holds the decisions): a class apart from the build slots, so the builds a heavy run starts take build slots as before and never wait on a heavy waiter. The queue order is the merge gate's lane first (one reserved slot above N), then first in, first out; a crashed holder (dead pid) frees its slot at the next acquire or `status`. A waiter prints `waiting for a heavy-run slot (N ahead)` and reprints when N changes. See the queue with `benchlock status` (holders: lane, label, age; then the waiters); `BENCHLOCK=0` disables the lock.
+
+```bash
+DIGI_HEAVY_SLOTS=2 uv run python -m tools.devtools.benchlock run --heavy --label demo -- sleep 20   # a third concurrent run waits
+```
+
 A waiter prints once, to stderr, whom it waits behind and its place, then a line when admitted:
 
 ```text
