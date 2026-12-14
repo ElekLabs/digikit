@@ -86,8 +86,8 @@ pub(super) fn create_unsaved(
             input.runtime,
             input.dsp,
             input.restore_checkpoint,
-            input.additions,
-        ),
+        )
+        .with_additions(input.additions),
     )
     .inspect_err(|_| {
         let _ = fs::remove_dir_all(&staging);

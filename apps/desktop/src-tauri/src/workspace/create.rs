@@ -71,7 +71,6 @@ impl Create {
         runtime: bool,
         dsp: bool,
         restore_checkpoint: Option<bool>,
-        additions: CardAdditions,
     ) -> Self {
         Self {
             origin,
@@ -83,8 +82,14 @@ impl Create {
             dsp,
             restore_checkpoint,
             prepared: Prepared::default(),
-            additions,
+            additions: CardAdditions::default(),
         }
+    }
+
+    /// The files the card is prepared with (a card the app builds).
+    pub(super) fn with_additions(mut self, additions: CardAdditions) -> Self {
+        self.additions = additions;
+        self
     }
 }
 
