@@ -1,4 +1,4 @@
-import { type Session } from '../index.ts';
+import type { Session } from '../device/session.ts';
 import { liveMemory, runtimeCode } from '../guest/memory-cell.ts';
 import { type RuntimePlan } from '../rig/runtime-plan.ts';
 

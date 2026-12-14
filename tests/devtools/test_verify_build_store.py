@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.control import emu_session as pk_harness
 from tools.devtools import verify_build
-from tools.patchkit import pk_harness
 
 
 class Fake:

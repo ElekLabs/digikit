@@ -11,7 +11,7 @@ import { neededServices, cardPortFile, servicePath } from '@digi/regression/runt
 import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { area, found, glyphById, glyphSet, picture, settledGlyph } from '@digi/regression/runtime/glyph-screen.ts';
-import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { repoRoot, scheduledTurns } from '@digi/test-support';

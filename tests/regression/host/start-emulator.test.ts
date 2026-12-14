@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
-import type { Device, Session } from '@digi/test-support';
-import { startEmulator, type EmulatorSteps } from '../runtime/emulator/start-emulator.ts';
+import type { Device } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
+import { startEmulator, type EmulatorSteps } from '@digi/test-support/device/start-emulator';
 import type { Watchdog } from '../watchdog.ts';
 
 /** A placeholder device id: the steps are fakes, so no device data is read. */

@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { RpcFiles } from '@digi/dk-session/rpcfiles';
 import { repoRoot, resolveInputs } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
-import { withSession } from '../session-handle.ts';
+import { withSession } from '../device/session-handle.ts';
 import { moduleArtifact } from './module-artifact.ts';
 import { liveProtocol } from './protocol.ts';
 import { linkedRuntimeNeed, runtimeVersion } from './upload-kit.ts';

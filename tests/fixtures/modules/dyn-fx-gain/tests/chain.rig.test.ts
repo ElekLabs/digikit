@@ -2,7 +2,7 @@ import { FxRig, MAX_ROWS, f2w, fxSpec } from '@digi/sharc-rig-kit';
 import { expect, test } from 'vitest';
 
 // The serial gain chain of core/fx on the SHARC-only rig: n rows of test/dyn-fx-gain, each with p0 = 0.5 as the runtime publishes it, make the
-// master the input times 0.5**n. The fx-contract device test (runtime/platform/dynfx/tests/fx-contract.device.test.ts, case "full") proves the
+// master the input times 0.5**n. The loaded-fx-chain device test (runtime/platform/dynfx/tests/loaded-fx-chain.device.test.ts, case "full") proves the
 // same with PCM on the emulator for the device's fx_slots rows (3); the rig reaches the chain's limit of MAX_ROWS (4) rows too.
 const effect = fxSpec('test/dyn-fx-gain')!;
 const f32 = Math.fround;

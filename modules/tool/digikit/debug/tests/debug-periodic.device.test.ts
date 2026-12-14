@@ -1,6 +1,6 @@
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { waitFrames } from '@digi/regression/runtime/debug-kit.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';

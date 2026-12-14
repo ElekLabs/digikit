@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { growth } from '../lint/ratchet.mjs';
 
 export const TEST_SOURCES = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../config/test-source-patterns.json', import.meta.url)), 'utf8'),
@@ -148,9 +149,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes(
   const baseline = JSON.parse(readFileSync(join(root, 'config/inline-tests-baseline.json'), 'utf8')).files;
   const files = trackedRustFiles(root);
   const inline = inlineTestModules(root, files);
+  const grown = growth(root, 'config/inline-tests-baseline.json', (j) => j.files);
   const fresh = inline.filter((f) => !baseline.includes(f));
   const stale = baseline.filter((f) => !inline.includes(f));
-  if (fresh.length > 0 || stale.length > 0) {
+  if (fresh.length > 0 || stale.length > 0 || grown.length > 0) {
+    for (const f of grown)
+      console.error(`  ${f}: joined config/inline-tests-baseline.json since the merge-base; the baseline only shrinks`);
     for (const f of fresh)
       console.error(`  ${f}: inline test module: move it to <file>/tests.rs behind #[cfg(test)] mod tests;`);
     for (const f of stale)

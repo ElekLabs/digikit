@@ -101,8 +101,8 @@ def _daemon(device: str) -> str:
     given = os.environ.get(f"DIGI_EMUD_{device.upper()}")
     if given:
         return given
+    from tools.control import emu_session as pk_harness
     from tools.devtools import benchlock
-    from tools.patchkit import pk_harness
 
     version = {"dt2": "1.17", "dn2": "1.12"}[device]
     with benchlock.hold("shared", f"module:check daemon resolution {device}"):
@@ -455,8 +455,8 @@ def run_device_targets(mid: str, targets: list[str], device: str | None = None) 
     project's `test-device`, uncached and with `DIGIKIT_TIER=full`. With DEVICE only that device's inputs are resolved (a missing image of the other device does not matter) and
     only the run halves of the owners run: `test-device--<file>--<device>`, or `test-device--<device>` in a project with one test file;
     with none, there is nothing to run and the result is 0."""
+    from tools.control import emu_session as pk_harness
     from tools.devtools import benchlock
-    from tools.patchkit import pk_harness
 
     pairs = (("dt2", "1.17"), ("dn2", "1.12"))
     selected = [p for p in pairs if device is None or p[0] == device]

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import net from 'node:net';
-import { readSocket } from '@digi/control-client';
+import { readSocket } from '@digi/control-client/daemon';
 import { repoRoot } from '../index.ts';
 
 /** A free local port. */

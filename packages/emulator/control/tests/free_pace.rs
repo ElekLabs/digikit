@@ -53,7 +53,21 @@ fn click(handle: &Handle, code: u64, hold: Duration) {
     handle
         .call("input.button", json!({"code": code, "down": false}))
         .unwrap();
-    sleep(Duration::from_millis(600));
+}
+
+/// Wait, in emulated time, until the frame is `want` (the firmware answered); the bound is 10 emulated seconds.
+fn wait_frame(handle: &Handle, want: &str) {
+    let limit = elapsed(handle) + 10 * 1000 * MS;
+    loop {
+        if frame_hash(handle) == want {
+            return;
+        }
+        assert!(
+            elapsed(handle) <= limit,
+            "SETTINGS did not open the settings screen"
+        );
+        sleep(Duration::from_millis(20));
+    }
 }
 
 #[test]
@@ -85,6 +99,25 @@ fn a_free_running_coldfire_only_runtime_follows_the_wall_clock_and_a_click_is_a_
         .unwrap();
     step_ms(&handle, 400);
     let main_screen = frame_hash(&handle);
+    // The settings screen as the stepped (deterministic) runtime draws it, then back to the main screen: the reference the free-run click must reach.
+    handle
+        .call("input.tap", json!({"code": SETTINGS, "hold": 20 * MS}))
+        .unwrap();
+    step_ms(&handle, 600);
+    let settings_screen = frame_hash(&handle);
+    assert_ne!(
+        settings_screen, main_screen,
+        "SETTINGS opens nothing when stepped"
+    );
+    handle
+        .call("input.tap", json!({"code": NO, "hold": 20 * MS}))
+        .unwrap();
+    step_ms(&handle, 600);
+    assert_eq!(
+        frame_hash(&handle),
+        main_screen,
+        "NO did not close the settings"
+    );
 
     handle.call("run.mode", json!({"mode": "free"})).unwrap();
     sleep(Duration::from_millis(300));
@@ -94,17 +127,16 @@ fn a_free_running_coldfire_only_runtime_follows_the_wall_clock_and_a_click_is_a_
         start.elapsed().as_secs_f64(),
         (elapsed(&handle) - before) as f64 / 132e6,
     );
+    // Pacing is a ceiling: the emulated clock never outruns the wall clock (unpaced it ran about 20 times faster). How far below the ceiling it stays
+    // depends on the host (a loaded one cannot keep up), so here the floor is only that it advanced; the pacer's rate is pinned with an injected
+    // clock in `digi-engine` (`pacing_follows_the_clock_it_is_given`).
     assert!(
-        (0.5 * wall..=1.3 * wall).contains(&ran),
+        ran > 0.0 && ran <= 1.3 * wall,
         "free running paced: {ran:.2} emulated s in {wall:.2} s of wall time"
     );
 
-    // a click of 150 ms of wall time opens the settings, as on a Digitone II
+    // a click of 150 ms of wall time opens the settings, as on a Digitone II: the frame reaches the settings screen drawn when stepped
     click(&handle, SETTINGS, Duration::from_millis(150));
-    let settings = frame_hash(&handle);
-    assert_ne!(
-        settings, main_screen,
-        "SETTINGS did not open the settings screen"
-    );
+    wait_frame(&handle, &settings_screen);
     handle.call("quit", json!({})).ok();
 }

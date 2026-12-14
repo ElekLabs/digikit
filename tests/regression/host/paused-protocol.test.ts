@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { withPausedFxProtocol } from '../runtime/fx-session.ts';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { fakeSession } from '@digi/test-support/fakes/fake-session';
 
 const runtimeOf = (call: () => Promise<unknown>) =>

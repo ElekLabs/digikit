@@ -114,6 +114,39 @@ impl Store {
     }
 }
 
+impl Store {
+    /// The object files of the committed sidecars (`**/build/*.dko.prov.json`) that exist in the working tree.
+    fn committed_objects(&self) -> Result<Vec<PathBuf>> {
+        Ok(self
+            .committed_objects_listed()?
+            .into_iter()
+            .filter(|o| o.is_file())
+            .collect())
+    }
+
+    /// The object files of the committed sidecars, present or not.
+    fn committed_objects_listed(&self) -> Result<Vec<PathBuf>> {
+        let out = git(
+            &self.top,
+            &["ls-files", "-z", "--", ":(glob)**/build/*.dko.prov.json"],
+        )?;
+        if !out.status.success() {
+            return Err(err!(
+                "git ls-files: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(|p| {
+                self.top
+                    .join(p.trim_end_matches(".dko.prov.json").to_string() + ".dko.json")
+            })
+            .collect())
+    }
+}
+
 fn rev(top: &Path, name: &str) -> Option<String> {
     let out = git(
         top,
@@ -171,15 +204,19 @@ fn hash_object(top: &Path, bytes: &[u8], write: bool) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// `patchkit objects publish [--push] [--remote NAME] OBJECT...`: the dry run lists what would be added.
+/// `patchkit objects publish [--push] [--remote NAME] [OBJECT...]`: the dry run lists what would be added. Without objects: every object
+/// of a committed sidecar whose file is in the tree (a sidecar without its file has nothing new to add).
+/// `patchkit objects fetch [OBJECT...]`: makes each object file equal to the store's build of its sidecar (every committed sidecar's
+/// object without arguments), for a reader that opens the files itself (the site's module data).
 pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let mut push = false;
     let mut remote = std::env::var(super::REMOTE_VAR).unwrap_or_else(|_| "origin".into());
     let mut files = vec![];
     let mut it = args.iter();
-    if it.next().map(String::as_str) != Some("publish") {
+    let verb = it.next().map(String::as_str);
+    if verb != Some("publish") && verb != Some("fetch") {
         return Err(err!(
-            "usage: patchkit objects publish [--push] [--remote NAME] OBJECT.dko.json..."
+            "usage: patchkit objects publish [--push] [--remote NAME] [OBJECT.dko.json...] | patchkit objects fetch [OBJECT.dko.json...]"
         ));
     }
     while let Some(a) = it.next() {
@@ -196,6 +233,19 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     }
     let store = Store::open(root, &remote)
         .ok_or_else(|| err!("{}: not in a git repository", root.display()))?;
+    if verb == Some("fetch") {
+        if files.is_empty() {
+            files = store.committed_objects_listed()?;
+        }
+        for f in &files {
+            store.object_text(f)?;
+        }
+        println!("{} object(s) in the tree", files.len());
+        return Ok(());
+    }
+    if files.is_empty() {
+        files = store.committed_objects()?;
+    }
     for (f, o) in store.publish(&files, push)? {
         println!(
             "{} {}",

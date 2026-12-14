@@ -6,7 +6,7 @@
 //   node tools/devtools/link_memory_equiv.mjs -- pnpm nx:pilot run <the test-device target of one file> --skip-nx-cache
 //
 // The command runs twice, with `DIGI_DSP_FORCE=sharc` and with `DIGI_DSP_FORCE=link`, and `DIGI_DSP_PEEK_LOG` set to a file in DIR (default a
-// temporary directory): the session appends every `dsp.peek` and `dsp.peek_word` the test makes, with the answer (`packages/test-support/src/session.ts`).
+// temporary directory): the session appends every `dsp.peek` and `dsp.peek_word` the test makes, with the answer (`packages/test-support/src/device/session.ts`).
 // Pass `--skip-nx-cache` (or run the vitest file directly): a cached result would boot nothing. Reads are compared by address, not by order: a test that
 // polls makes different numbers of reads per mode. `--from DIR` compares the logs a former run left in DIR without running anything.
 //

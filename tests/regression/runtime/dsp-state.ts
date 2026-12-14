@@ -1,4 +1,4 @@
-import { runUntilFramesWithProgress, type Session } from '@digi/test-support';
+import { runUntilFramesWithProgress, type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { rpc } from './guest-access.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';

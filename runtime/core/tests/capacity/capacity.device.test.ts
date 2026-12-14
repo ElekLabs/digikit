@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { DkModule } from '@digi/dk-session';
 import { hasCap } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import type { PatchedSession } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { arenaBounds } from '@digi/regression/runtime/memory-cell.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';

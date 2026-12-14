@@ -24,7 +24,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
 from tools.patchkit import hook_ab  # noqa: E402
-from tools.patchkit import pk_harness as H  # noqa: E402
 from tools.patchkit import pk_proofkit as K  # noqa: E402
 from tools.patchkit.pk_proofkit import aligned_equal, analyse  # noqa: E402
 
@@ -84,7 +83,7 @@ class Proof(K.Proof):
             )  # quick: the machine menu needs no sample to load
             wav = self.out / f"{name}.wav"
             s.emu.call("pcm.tap", action="capture", path=str(wav))
-            s.emu.tap(25, hold=int(1000 * H.MS))
+            s.emu.tap(25, hold=int(1000 * s.ms))
             s.run_ms(1300)
             s.emu.call("pcm.tap", action="capture_stop")
             s.health(f"render {name}")
