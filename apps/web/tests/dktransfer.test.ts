@@ -28,17 +28,10 @@ import {
   refreshServices,
   restartDevice,
   uploadProgress,
-  type InstallDeps,
 } from '@digi/workbench-core/modules/dktransfer.ts';
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { setFitReader } from '@digi/workbench-core/modules/fit.ts';
-import {
-  nameHash,
-  portFileOf,
-  serviceFileOf,
-  type PortFile,
-  type ServiceFile,
-} from '@digi/workbench-core/modules/services.ts';
+import { nameHash } from '@digi/workbench-core/modules/services.ts';
 import { concat, fileHashHex, hexOf, poolHash, poolOf } from '@digi/dk-session';
 import {
   deletePaths,
