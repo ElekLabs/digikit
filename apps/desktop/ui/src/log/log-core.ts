@@ -1,141 +1,20 @@
-// The pure logic of the workbench Log drawer (no DOM, no Tauri): the entries and their cap, the filters, the badge, the copy text, the
-// rule that opens the drawer by itself, and the one-line texts of the events the app logs. Host tests: apps/desktop/ui/tests/log/log.test.ts.
+// The desktop's own logic of the workbench Log drawer (no DOM, no Tauri; the entries, filters and copy text are workbench-core's, log/): the
+// Source menu, the rule that opens the drawer by itself, the Save file, and the one-line texts of the events the app logs. Host tests: apps/desktop/ui/tests/log/log.test.ts.
 import { firmwarePatchSetLabel, hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
-import { LOG_LEVELS, type LogLevel } from '@digi/workbench-core/log-level.ts';
+import {
+  APP_SOURCES,
+  type LogEntry,
+  type LogInput,
+  type LogSource,
+  type Origin,
+} from '@digi/workbench-core/log/log-entry.ts';
+import { originKey } from '@digi/workbench-core/log/log-filter.ts';
+import { formatTime, levelMark, two } from '@digi/workbench-core/log/log-text.ts';
 import type { RuntimePatch } from '@digi/workbench-core/runtime/runtime.ts';
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
 import type { FirmwareRun } from '@digi/workbench-core/firmware/env.ts';
-import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
 import type { CardFolder, OverlayReset } from '../card/card-core.ts';
 import { shortFolder } from '../card/card-core.ts';
-import type { RuntimeEvent } from '@digi/dk-session';
-
-/** What the app logs about itself. */
-export const APP_SOURCES = [
-  'reload',
-  'build',
-  'firmware',
-  'card',
-  'transfer',
-  'library',
-  'reset',
-  'workspace',
-  'app',
-] as const;
-/** The origins of a runtime log: the emulator's and the real device's. */
-export const ORIGINS = ['emulator', 'device'] as const;
-export type Origin = (typeof ORIGINS)[number];
-/** `emulator` is also the app's own entries about the emulator (health, faults, stalls, pause). */
-export const LOG_SOURCES = [...APP_SOURCES, 'emulator', 'device'] as const;
-export type LogSource = (typeof LOG_SOURCES)[number];
-export type { LogLevel };
-/** `error` and `warn` mark an entry; `debug` entries show only when the panel's Show filter is Debug. */
-export const levelMark = (level: LogLevel): string => (level === 'error' ? ' ✕' : level === 'warn' ? ' !' : '');
-
-/** What an entry has when it comes from the runtime log of an origin (and not from the app). */
-export interface RuntimeMeta {
-  origin: Origin;
-  /** The module that wrote the event; '' for the runtime itself. */
-  module: string;
-  /** The event, for the Save file; entries made from the log (a fault, a gap, a note) have none. */
-  event?: RuntimeEvent;
-  /** The readable line of the event (as `dklog` writes it), for the Save file. */
-  line?: string;
-}
-
-export interface LogInput {
-  source: LogSource;
-  level: LogLevel;
-  /** One line. */
-  text: string;
-  /** Longer output (a compiler log); shown when the entry is expanded. */
-  detail?: string;
-  /** Set for the entries of a runtime log. */
-  rt?: RuntimeMeta;
-}
-export interface LogEntry extends LogInput {
-  id: number;
-  /** ms since the epoch. */
-  at: number;
-}
-export interface LogState {
-  entries: LogEntry[];
-  /** Ids only grow, also after a clear, so a "seen" mark never matches a later entry by mistake. */
-  nextId: number;
-}
-
-/** The log keeps this many entries of the app; the oldest go first. */
-export const LOG_CAP = 500;
-/** The same for the runtime log of each origin (the device's ring holds 512 events). */
-export const RUNTIME_CAP = 2000;
-
-export const emptyLog = (): LogState => ({ entries: [], nextId: 1 });
-
-/** The entries that share a cap: the app's, and each origin's runtime log. */
-const bucket = (e: LogInput): string => (e.rt ? `rt:${e.rt.origin}` : 'app');
-const capOf = (b: string): number => (b === 'app' ? LOG_CAP : RUNTIME_CAP);
-
-/** Add entries received at `at` (a batch from one poll). */
-export function addEntries(state: LogState, inputs: LogInput[], at: number): LogState {
-  if (inputs.length === 0) return state;
-  let nextId = state.nextId;
-  let entries = [...state.entries, ...inputs.map((input): LogEntry => ({ ...input, id: nextId++, at }))];
-  const count = new Map<string, number>();
-  for (const e of entries) count.set(bucket(e), (count.get(bucket(e)) ?? 0) + 1);
-  const drop = new Map([...count].map(([b, n]) => [b, n - capOf(b)] as const).filter(([, over]) => over > 0));
-  if (drop.size)
-    entries = entries.filter((e) => {
-      const over = drop.get(bucket(e));
-      if (!over) return true;
-      drop.set(bucket(e), over - 1);
-      return false;
-    });
-  return { entries, nextId };
-}
-
-export const addEntry = (state: LogState, input: LogInput, at: number): LogState => addEntries(state, [input], at);
-
-export const clearEntries = (state: LogState): LogState => ({ entries: [], nextId: state.nextId });
-
-/**
- * What the Source menu selects: `all`; an app source (`reload`, `build`, `firmware`, `card`, `transfer`, `library`, `reset`, `workspace`, `app`) or `emulator` (the app's
- * entries about the emulator: health, faults, stalls); or an origin's runtime log, `emulator:all`, `emulator:runtime`, `emulator:mod:NAME`
- * and the same for `device`.
- */
-export interface LogFilter {
-  source: string;
-  /** The least serious level shown: `error` shows errors only, `debug` shows everything. */
-  level: LogLevel;
-}
-
-/** The choices of the panel's Show filter, most serious first, and what the app starts with. */
-export const SHOW_LEVELS: readonly { level: LogLevel; label: string }[] = [
-  { level: 'error', label: 'Errors' },
-  { level: 'warn', label: 'Warnings' },
-  { level: 'info', label: 'Info' },
-  { level: 'debug', label: 'Debug' },
-];
-export const DEFAULT_SHOW: LogLevel = 'info';
-export const isLogLevel = (value: string | null): value is LogLevel => LOG_LEVELS.some((l) => l === value);
-/** An entry is shown when it is at least as serious as the filter's level. */
-export const showsLevel = (entry: LogLevel, shown: LogLevel): boolean =>
-  LOG_LEVELS.indexOf(entry) <= LOG_LEVELS.indexOf(shown);
-
-export const originKey = (origin: Origin, part: 'all' | 'runtime' | { module: string }): string =>
-  typeof part === 'string' ? `${origin}:${part}` : `${origin}:mod:${part.module}`;
-
-export function matchesSource(e: LogEntry, source: string): boolean {
-  if (source === 'all') return true;
-  const [origin, part, ...name] = source.split(':');
-  if (part === undefined) return e.source === source && !e.rt;
-  if (e.source !== origin) return false;
-  if (part === 'all') return true;
-  if (!e.rt) return false;
-  return part === 'runtime' ? e.rt.module === '' : e.rt.module === name.join(':');
-}
-
-export const filterEntries = (entries: LogEntry[], filter: LogFilter): LogEntry[] =>
-  entries.filter((e) => matchesSource(e, filter.source) && showsLevel(e.level, filter.level));
 
 export interface SourceOption {
   value: string;
@@ -181,10 +60,6 @@ export function sourceMenu(o: { emulator: OriginMenu; device: OriginMenu & { por
   ];
 }
 
-/** Errors logged after the entry `seenId` (the last one on screen when the drawer was open): the badge of the Log button. */
-export const unseenErrors = (entries: LogEntry[], seenId: number): number =>
-  entries.filter((e) => e.level === 'error' && e.id > seenId).length;
-
 /**
  * The drawer opens by itself for a failed reload, a failed build, and the app's own emulator errors (a guest fault, stall or DSP halt). Of the
  * runtime logs (origin `emulator` and `device`) only the `fault: …` entry the follower makes from dk/fault opens it; an error row does not
@@ -195,30 +70,6 @@ export const autoOpens = (e: Pick<LogInput, 'source' | 'level' | 'text' | 'rt'>)
   if (e.rt) return !e.rt.event && e.text.startsWith('fault:');
   return e.source === 'reload' || e.source === 'build' || e.source === 'emulator';
 };
-
-const two = (n: number) => String(n).padStart(2, '0');
-/** HH:MM:SS in the local time. */
-export function formatTime(at: number): string {
-  const d = new Date(at);
-  return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
-}
-
-const TIME_WIDTH = 8;
-const SOURCE_WIDTH = 8;
-/** One entry as text; a detail follows on indented lines. */
-export function entryText(e: LogEntry): string {
-  const head = `${formatTime(e.at)}  ${(e.source + levelMark(e.level)).padEnd(SOURCE_WIDTH + 2)}${e.text}`;
-  if (!e.detail) return head;
-  const indent = ' '.repeat(TIME_WIDTH + 2);
-  return `${head}\n${e.detail
-    .trimEnd()
-    .split('\n')
-    .map((l) => indent + l)
-    .join('\n')}`;
-}
-
-/** The text that Copy puts on the clipboard: the entries given (the visible ones), details included. */
-export const copyText = (entries: LogEntry[]): string => entries.map(entryText).join('\n');
 
 // ----- the file that Save writes -----
 
@@ -352,12 +203,6 @@ export function overlayResetEntry(r: OverlayReset): LogInput {
     level: 'info',
     text: `reset card changes: set aside ${r.overlay} as ${r.set_aside}; the firmware reloads without them`,
   };
-}
-
-/** One log entry for a line of a running job: its start, a note, a library result. Library jobs have their own source; target jobs are `transfer`. */
-export function jobEntry(line: JobLogLine): LogInput {
-  const source: LogSource = line.group === 'library' ? 'library' : line.group === 'emulator' ? 'emulator' : 'transfer';
-  return { source, level: line.level, text: line.text, ...(line.detail ? { detail: line.detail } : {}) };
 }
 
 // ----- emulator health -----

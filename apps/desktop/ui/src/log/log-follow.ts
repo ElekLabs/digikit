@@ -3,7 +3,7 @@
 // packages/workbench-core/src/transfer/target.ts, so their requests take their turn with the Transfer pane's.
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { readFault, type CardLogState, type DkSession, type LogConfig } from '@digi/dk-session';
-import type { LogInput, Origin } from './log-core.ts';
+import type { LogInput, Origin } from '@digi/workbench-core/log/log-entry.ts';
 import { changeLevel, configOf, readLevels, type LevelChange, type LevelView } from './log-level-core.ts';
 import { LogFollower, POLL_MS, pace, type FollowSession, type OriginStatus } from './log-follow-core.ts';
 import type { LogNames } from '@digi/dk-session/log-names';

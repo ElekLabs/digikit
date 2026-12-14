@@ -23,10 +23,10 @@ import Segmented from '../components/Segmented';
 import UsageBar, { type UsagePart } from '../components/UsageBar';
 import AutoRefresh from './AutoRefresh';
 import ConnectionBadge from './ConnectionBadge';
-import CopyErrorButton from '../components/CopyErrorButton';
 import { useTransferApp } from '../../src/transfer/app-context';
 import ModulesMode from './ModulesMode';
 import SourcePanel from './SourcePanel';
+import TransferBanner from './TransferBanner';
 import TransferBar from './TransferBar';
 import { MODES, installBytes, modulesBar, parseMode } from '../../src/transfer/transfer-core';
 import type { ModulePageLinks } from '../../src/module-ui/page-open-action';
@@ -50,17 +50,16 @@ export default function TransferPage(props: {
   const {
     activeMode,
     busy,
-    error,
     halted,
     jobProgress,
     lastView,
-    noRuntime,
     progress,
     readingAfterJob,
     sampleUsage,
     setDelTicks,
     setDeviceInfo,
     setError,
+    clearBanner,
     setHalted,
     setMode,
     ticks,
@@ -124,7 +123,7 @@ export default function TransferPage(props: {
   // another mode: the device line is the mode's own (its free space), so read it again
   const changeMode = (value: string) => {
     setMode(parseMode(value));
-    setError('');
+    clearBanner();
     setDeviceInfo(undefined);
     void runTransfer(app, 'Reading', async () => {});
   };
@@ -215,22 +214,7 @@ export default function TransferPage(props: {
         )}
       </For>
 
-      <Show when={error()}>
-        {(message) => (
-          <p class="err" role="alert">
-            <span class="msg">{message()}</span>
-            <CopyErrorButton text={message()} />
-            <button type="button" class="act small" disabled={!!busy()} onClick={readNow}>
-              Try Again
-            </button>
-            <Show when={noRuntime() && target().kind === 'emulator' && env.extras?.reloadWithRuntime}>
-              <button type="button" class="act small" onClick={() => env.extras?.reloadWithRuntime?.()}>
-                Reload with Runtime
-              </button>
-            </Show>
-          </p>
-        )}
-      </Show>
+      <TransferBanner onRetry={readNow} onFlash={props.onFlash} onEmulator={props.onEmulator} />
 
       <Show when={storage()}>
         {(st) => (
@@ -245,7 +229,7 @@ export default function TransferPage(props: {
 
       <Switch>
         <Match when={activeMode() === 'modules'}>
-          <ModulesMode ctx={ctx} onFlash={props.onFlash} onEmulator={props.onEmulator} pages={props.pages} />
+          <ModulesMode ctx={ctx} pages={props.pages} />
         </Match>
         <Match when={activeMode() === 'samples' && samples()}>
           {(slot) => <Dynamic component={slot().Mode} ctx={ctx} />}
