@@ -1078,6 +1078,7 @@
   "tools/devtools/pgo/trainer.mjs": 7,
   "tools/devtools/pgo/training-inputs.mjs": 2,
   "tools/devtools/pgo/training-plan.mjs": 11,
+  "tools/devtools/pgo/training-preflight.mjs": 5,
   "tools/devtools/pgo/training-targets.mjs": 6,
   "tools/devtools/reference_project.ts": 1,
   "tools/devtools/render_cache.py": 5,

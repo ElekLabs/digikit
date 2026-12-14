@@ -56,7 +56,11 @@ export class ProcessRunner {
   stream(argv, { env = this.#env, label, echo = 'stderr' } = {}) {
     const command = this.#command(argv, env, label);
     return new Promise((resolve) => {
-      const child = this.#start(command[0], command.slice(1), { cwd: this.#root, env });
+      const child = this.#start(command[0], command.slice(1), {
+        cwd: this.#root,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
       const text = { stdout: '', stderr: '' };
       const forward = (name) => {
         let pending = '';
