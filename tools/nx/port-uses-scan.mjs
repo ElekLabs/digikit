@@ -30,14 +30,15 @@ let fetched = false;
 const storeObjects = (git, root, ref) => {
   const remote = process.env.DIGI_OBJECT_REMOTE ?? 'origin';
   const tracking = `refs/remotes/${remote}/objects`;
-  if (!fetched && git('rev-parse', '--verify', '-q', tracking).status !== 0) {
+  const fetchStore = () => {
     fetched = true;
     const done = git('fetch', '--quiet', remote, `+objects:${tracking}`);
     if (done.status !== 0)
       throw new Error(
         `the objects store is not readable (git fetch ${remote} objects failed: ${done.stderr.trim()}); the use index would miss every object user`,
       );
-  }
+  };
+  if (!fetched && git('rev-parse', '--verify', '-q', tracking).status !== 0) fetchStore();
   const sidecars =
     ref === undefined
       ? git('ls-files', '-z', '--cached')
@@ -54,7 +55,7 @@ const storeObjects = (git, root, ref) => {
     const repoPath = sidecar.replace(/\.dko\.prov\.json$/, '.dko.json');
     out.push({ spec: `objects/${hash}/${basename(repoPath)}`, repoPath });
   }
-  return { tracking, objects: out };
+  return { tracking, objects: out, fetchStore: () => !fetched && (fetchStore(), true) };
 };
 
 /** { declarations: [{ file, text }], hits: [{ file, token }], generated: { file: project } } at `ref` (the working tree, tracked and new files, when undefined). */
@@ -93,12 +94,19 @@ export const usesSource = (root, ref) => {
     hits.push({ file: path.slice(0, a), token: path.slice(b + 1) });
   }
   // the core objects, read from the store and named by the path of their sidecar's object
-  const { tracking, objects } = storeObjects(git, root, ref);
+  const { tracking, objects, fetchStore } = storeObjects(git, root, ref);
   if (objects.length) {
     const byStore = new Map(objects.map((o) => [o.spec, o.repoPath]));
     // an object missing from the store has no text to read: that is an error, never "no users"
-    const present = new Set(git('ls-tree', '-r', '--name-only', tracking, '--', ...byStore.keys()).stdout.split('\n'));
-    const missing = [...byStore].filter(([spec]) => !present.has(spec)).map(([, repoPath]) => repoPath);
+    const missingOf = () => {
+      const present = new Set(
+        git('ls-tree', '-r', '--name-only', tracking, '--', ...byStore.keys()).stdout.split('\n'),
+      );
+      return [...byStore].filter(([spec]) => !present.has(spec)).map(([, repoPath]) => repoPath);
+    };
+    // a stale tracking ref lacks newer objects: fetch once and recheck before failing
+    let missing = missingOf();
+    if (missing.length && fetchStore()) missing = missingOf();
     if (missing.length) throw new Error(`objects missing from the store (${tracking}): ${missing.join(', ')}`);
     const grep = git('grep', '-a', '-o', '-n', '-E', TOKEN_PATTERN, tracking, '--', ...byStore.keys());
     if (grep.status !== 0 && grep.status !== 1)
