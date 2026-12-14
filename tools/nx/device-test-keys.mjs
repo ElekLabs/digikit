@@ -502,7 +502,7 @@ export const deviceInputs = (
   const cardCache = imports.includes(CARD_CACHE_USER);
   const needsPlusdrive = cardCache && opts.narrow && !recs.some((r) => r.plusdrive);
   // the imports the key holds: the driver packages only a full key keeps are out; the TypeScript among them is held by its stripped build
-  // A foundation (foundations.mjs) is held by the checks of the gate, not by a device run.
+  // A foundation (foundations.mjs) is held by the checks of the gate, not by a device run (the final filter below takes it from the other lists).
   const held = driverless ? withoutDriver(imports).filter((p) => !opts.foundations?.has(p)) : imports;
   const stripping = !!opts.stripOut;
   const stripped = held.filter((p) => stripping && isStripped(p)).map((p) => p.slice('{workspaceRoot}/'.length));
@@ -515,7 +515,7 @@ export const deviceInputs = (
     // the protocol and log layout files a driverless key keeps whether or not the closure reaches them by name (a barrel loads them all)
     ...(driverless
       ? [
-          ...DRIVER_SUBJECT_FILES.map(workspaceFile).filter((p) => !opts.foundations?.has(p)),
+          ...DRIVER_SUBJECT_FILES.map(workspaceFile),
           ...DRIVER_SUBJECT_DIRS.map((dir) => workspaceFile(`${dir}**/*`)),
           // the foundations among the files the globs hold
           ...[...(opts.foundations ?? [])]
@@ -607,6 +607,6 @@ export const deviceInputs = (
     ...(seeds.length ? pythonInputs(seeds) : []),
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),
-  ];
+  ].filter((input) => typeof input !== 'string' || !opts.foundations?.has(input));
   return { inputs, patchkitLive, patchkitWasm, needsPlusdrive, stripped };
 };
