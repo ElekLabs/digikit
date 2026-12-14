@@ -6,7 +6,9 @@
 #include <dk/platform/param.h>
 #include <dk/sample/pool.h>
 #include <dk/sample/view.h>
-#include <dk/page/widgets.h>
+#include <dk/ui/slot.h>
+#include <dk/ui/tune.h>
+#include <dk/ui/zoom.h>
 #include <dk/platform/ui.h>
 #include "shot_params.h"
 #include "sample_view.h"

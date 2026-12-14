@@ -1,7 +1,7 @@
 /* The stories of the build in one list (story.h). Add a file's list here. */
 #include "stories.h"
 
-enum { DK_STORY_MAX = 128 };
+enum { DK_STORY_MAX = 256 };
 
 const dk_story *dk_story_list(unsigned *count)
 {

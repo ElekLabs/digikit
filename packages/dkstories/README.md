@@ -11,7 +11,7 @@ From a clean checkout (`pnpm install` and a Rust toolchain; no firmware, no emul
 ```sh
 mise run stories                       # live preview of the stories: golden, current and difference per device; reloads when a story, a header or a golden changes
 mise run stories:check                 # render every story on every device in devices/*.toml with a [screen] and compare with the goldens; exit 1 on a difference
-mise run stories:check -- --device ID --story widgets-tune-fraction
+mise run stories:check -- --device ID --story tune-fraction
 mise run stories:update                # accept: write the goldens (the explicit step; the PR shows the changed images)
 mise run dk:stories                     # the same contract stories drawn by the firmware on the emulator, in a browser faceplate (DN2; -- --device dt2)
 mise run dk:ui-demo                     # the firmware components (confirm, choice, toast), which have no host story
@@ -41,7 +41,7 @@ Because the text is our font, the letter shapes in goldens are not the device's:
 Write a function in a file of `sdk/stories/`, list it in that file's `stories[]` with a name `<component>-<state>` (letters, digits, '-'; for
 `dk/page/widgets.h` the component is `widgets`), and add the file's list to `index.c`. `mise run stories:update`, look at the new PNGs. Every public
 component (each `dk_page_<name>` of `dk/page/widgets.h`, each `sdk/include/dk/ui/<name>.h`) needs at least one contract story: mark it with the component's name as the third field,
-`{"widgets-tune-fraction", tune_fraction, "tune"}` (0 for the others). `tools/nx/check-stories.mjs`, a command of `patchkit:repo-check`, reads the components from the headers and fails one without a contract story.
+`{"tune-contract", tune_contract, "tune"}` (0 for the others). `tools/nx/check-stories.mjs`, a command of `patchkit:repo-check`, reads the components from the headers and fails one without a contract story.
 Only contract stories run on the device. A story gets a glyph with `dk_story_glyph("widget/knob")` (any glyph of the default set on the host). The device viewer links only the glyphs its sources name, so a glyph a story draws needs a row in the table of `dk_story_glyph` in `tests/fixtures/modules/design-stories/src/design_stories.c`; `tools/nx/check-stories.mjs` fails a story glyph with no row.
 `check` also fails on a `--story` that names no story, on a golden whose story is gone, and on an image of another size than its golden.
 

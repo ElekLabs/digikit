@@ -1,4 +1,4 @@
-/* Host test of the SHOT pages and the pool view: region draw, per-token peak failure cache, empty slot and zoom label. */
+/* Host test of the SHOT pages and the pool view: region draw, per-token peak failure cache, empty slot and zoom readout. */
 #include <assert.h>
 #include <string.h>
 #include "shot.h"
@@ -67,8 +67,6 @@ static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
     if (range_draw && y == 47) {
         if (!strcmp(s, "START"))
             assert(x == 5);
-        if (!strcmp(s, "ZOOM"))
-            assert(x == 58);
         if (!strcmp(s, "END"))
             assert(x == 87);
     }
@@ -80,12 +78,23 @@ static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
         end_x = x;
     if (y == 41 && !strcmp(s, "10"))
         two_digit_x = x;
-    if (y == 41 && s[0] == 'x') {
+    if (y == 39 && s[0] == 'x') {
         assert(strlen(s) < sizeof(zoom_label));
         strcpy(zoom_label, s);
     }
 }
-static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static int32_t text_width(const char *s)
+{
+    return (int32_t)strlen(s) * 4;
+}
+static void glyph(const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
+{
+    (void)g;
+    (void)frame;
+    (void)x;
+    (void)y;
+}
+static void rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
     (void)self;
     if (range_draw && b != 47)
@@ -101,7 +110,12 @@ static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t
 int main(void)
 {
     static int pool_token;
-    dk_canvas canvas = {.width = 107, .height = 53, .text = text, .fill_rect = rect};
+    dk_canvas canvas = {.width = 107,
+                        .height = 53,
+                        .text = text,
+                        .fill_rect = rect,
+                        .text_width = text_width,
+                        .glyph = glyph};
     dk_page_state f = {.version = 1,
                        .size = sizeof(f),
                        .track = 0,
@@ -151,7 +165,7 @@ int main(void)
     current_token = 4;
     shot_range_draw(&canvas, &f);
     assert(queries == 4);
-    /* Zoom is observed in the ZOOM label on the value row (y 41); "x1.0" is 14 wide, left 61. */
+    /* Zoom is observed in the readout beside the zoom icon (text at y 39). */
     dk_input_event event = {.kind = DK_INPUT_ENCODER, .control = 0, .delta = 1, .coarse = 0};
     /* One detent is one step of 2^(1/8); a delta clamps to 16 steps per event. */
     shot_range_input(&event, &f);

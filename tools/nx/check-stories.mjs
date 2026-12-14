@@ -12,17 +12,25 @@ const problems = [];
 const components = new Map(); // name -> header
 const widgets = 'sdk/include/dk/page/widgets.h';
 for (const m of readFileSync(join(repo, widgets), 'utf8').matchAll(/^static inline \w+ dk_page_(\w+)\(/gm))
-  components.set(m[1].replaceAll('_', '-'), widgets);
+  components.set(m[1], widgets);
 const uiDir = join(repo, 'sdk/include/dk/ui');
 if (existsSync(uiDir))
-  for (const f of readdirSync(uiDir)) if (f.endsWith('.h')) components.set(f.slice(0, -2), `sdk/include/dk/ui/${f}`);
+  for (const f of readdirSync(uiDir))
+    if (f.endsWith('.h')) {
+      // a header is lower-case words joined with underscores (title_bar.h), as in the rest of the SDK; the component is its base name
+      if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*\.h$/.test(f))
+        problems.push(
+          `sdk/include/dk/ui/${f}: a public header name is lower case with underscores (title_bar.h), no hyphen`,
+        );
+      components.set(f.slice(0, -2), `sdk/include/dk/ui/${f}`);
+    }
 
 // The contract marks: the third field of a story declaration, `{"name", draw, "component"}` (sdk/stories/story.h).
 const marked = new Set();
 const sources = readdirSync(join(repo, 'sdk/stories')).filter((f) => f.endsWith('.c'));
 for (const f of sources)
   for (const m of readFileSync(join(repo, 'sdk/stories', f), 'utf8').matchAll(
-    /\{\s*"[a-z0-9-]+"\s*,\s*\w+\s*,\s*"([a-z0-9-]+)"\s*\}/g,
+    /\{\s*"[a-z0-9-]+"\s*,\s*\w+\s*,\s*"([a-z0-9_-]+)"\s*\}/g,
   )) {
     if (components.has(m[1])) marked.add(m[1]);
     else

@@ -1,4 +1,5 @@
 #include "shot.h"
+#include <dk_glyphs.h>
 
 /* UI-only state. The existing START/END words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
@@ -74,12 +75,12 @@ static void region_values(const dk_canvas *c, const dk_page_state *f, int end_ac
     page_number(c, 187, 41, unit(f->word_values[SHOT_P_END]), end_active);
 }
 
-static unsigned sample_visual(int ready, int status)
+static dk_slot_state sample_visual(int ready, int status)
 {
-    return ready == 0                   ? DK_WIDGET_SAMPLE_READY
-           : status == DK_SAMPLE_UNUSED ? DK_WIDGET_SAMPLE_EMPTY
-           : status < 0                 ? DK_WIDGET_SAMPLE_MISSING
-                                        : DK_WIDGET_SAMPLE_LOADING;
+    return ready == 0                   ? DK_SLOT_READY
+           : status == DK_SAMPLE_UNUSED ? DK_SLOT_EMPTY
+           : status < 0                 ? DK_SLOT_MISSING
+                                        : DK_SLOT_LOADING;
 }
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
@@ -92,47 +93,14 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     int ready = sample_view_update(&shot_samples, slot, &info, 0);
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
        encoders and the separate physical LEV fader stay untouched. */
-    c->fill_rect(c, 0, 0, 22, 19, 0);
-    dk_page_tune(c, 0, 0, ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * 3);
-    c->fill_rect(c, 24, 0, 47, 19, 0);
+    c->fill_rect(0, 0, 22, 19, 0);
+    dk_tune_draw(c, &dk_glyph_widget_tune, 2, 0,
+                 ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * 3);
+    c->fill_rect(24, 0, 47, 19, 0);
     dk_sample_view_play_glyph(c, 29, 7, unit(f->word_values[SHOT_P_PLAY]));
     c->fill_rect(c, 76, 0, 98, 19, 0);
     int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
-    dk_page_sample(c, 76, 0, slot, sample_visual(ready, status));
-}
-
-/* "x" + ratio: one decimal below 10 (x1.4), none from 10 (x512), xMAX above 9999. 5 characters at most. */
-static void zoom_number(const dk_canvas *c, int centre2, int y, unsigned ratio)
-{
-    char text[6];
-    unsigned tenths = (ratio * 10u + 128u) / 256u;
-    text[0] = 'x';
-    if (tenths < 100) {
-        text[1] = (char)('0' + tenths / 10);
-        text[2] = '.';
-        text[3] = (char)('0' + tenths % 10);
-        text[4] = 0;
-    } else {
-        unsigned value = (ratio + 128u) / 256u;
-        if (value > 9999) {
-            text[1] = 'M';
-            text[2] = 'A';
-            text[3] = 'X';
-            text[4] = 0;
-        } else {
-            char *at = text + sizeof(text) - 1;
-            *at = 0;
-            do {
-                *--at = (char)('0' + value % 10);
-                value /= 10;
-            } while (value);
-            char *out = text + 1;
-            while (*at)
-                *out++ = *at++;
-            *out = 0;
-        }
-    }
-    text_centered(c, centre2, y, text);
+    dk_slot_draw(c, &dk_glyph_play_slot, 76, 0, slot, sample_visual(ready, status));
 }
 
 /* Q8 ratio of zoom step z: 2^(z/8). */
@@ -228,8 +196,7 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
                                pfirst, pspan, pcols, start_frame, end_frame, 2048);
     region_values(c, f, focus_end[f->track]);
-    c->text(c, 58, 47, "ZOOM");
-    zoom_number(c, 135, 41, ratio);
+    dk_zoom_draw(c, &dk_glyph_play_zoom, 67, 38, ratio);
 }
 
 void shot_range_input(const dk_input_event *event, const dk_page_state *state)

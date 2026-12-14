@@ -9,7 +9,7 @@ typedef struct dk_story {
     const char *
         name; /* lower-case letters, digits and '-': the file name of its images; starts with the component's name */
     void (*draw)(const dk_canvas *canvas);
-    /* The public component this story is the contract story of (for example "encoder"; a `dk/ui/<name>.h` component is its file name), or 0.
+    /* The public component this story is the contract story of (for example "encoder"; a `dk/ui/<name>.h` component is its base name, with underscores: "title_bar"), or 0.
        Every public component has at least one: tools/nx/check-stories.mjs derives the components from the headers and fails one without. Only contract stories run on the device. */
     const char *contract;
 } dk_story;

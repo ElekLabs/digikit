@@ -51,6 +51,10 @@ const dk_glyph *dk_story_glyph(const char *id)
         {"widget/knob-bipolar", &dk_glyph_widget_knob_bipolar},
         {"widget/fader", &dk_glyph_widget_fader},
         {"widget/switch", &dk_glyph_widget_switch},
+        {"widget/tune", &dk_glyph_widget_tune},
+        {"play/slot", &dk_glyph_play_slot},
+        {"play/zoom", &dk_glyph_play_zoom},
+        {"nav/enter", &dk_glyph_nav_enter},
     };
     for (unsigned i = 0; i < sizeof table / sizeof table[0]; i++) {
         const char *a = table[i].id;

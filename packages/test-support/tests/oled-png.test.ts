@@ -45,7 +45,7 @@ describe('readGrayPng', () => {
   it('reads a committed story golden, which is 1-bit: every pixel 0 or 255, some lit', () => {
     const root = new URL('../../../sdk/stories/golden/', import.meta.url);
     const [device] = fs.readdirSync(root);
-    const image = readGrayPng(fs.readFileSync(new URL(`${device}/widgets-level-max.png`, root)));
+    const image = readGrayPng(fs.readFileSync(new URL(`${device}/level-max.png`, root)));
     expect(image.pixels).toHaveLength(image.width * image.height);
     expect(new Set(image.pixels)).toEqual(new Set([0, 255]));
   });
