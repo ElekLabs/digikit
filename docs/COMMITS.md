@@ -35,7 +35,7 @@ part; the commit mark is for readers.
 
 `mise run setup` runs `lefthook install`; the hooks sit in the shared git dir, so every worktree has them
 (`lefthook.yml` is the one config, see [development](DEVELOPMENT.md#git-hooks)). The `commit-msg` hook runs
-commitlint. CI checks every commit of a pull
+commitlint locally, but only once lefthook is installed (`mise run setup`); CI always checks every commit of a pull
 request and the pull request title.
 
 ## Examples

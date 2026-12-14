@@ -4,23 +4,24 @@ commit-msg:
   commands:
     conventional-commits:
       # Conventional Commits (docs/COMMITS.md); the same rules CI checks.
-      run: node_modules/.bin/commitlint --edit {1}
+      run: |
+        if [ -x node_modules/.bin/commitlint ]; then node_modules/.bin/commitlint --edit {1}; else echo 'commit-msg: commitlint skipped (node_modules/.bin/commitlint is missing: pnpm install)' >&2; fi
 
 pre-commit:
   parallel: true
   commands:
     prettier:
       glob: '*.{js,mjs,cjs,ts,tsx,jsx,json,css,astro,md}'
-      run: node_modules/.bin/prettier --check {staged_files}
+      run: node tools/nx/staged-check.mjs prettier {staged_files}
     ruff-format:
       glob: '*.py'
-      run: uv run python -m ruff format --check --no-cache {staged_files}
+      run: node tools/nx/staged-check.mjs ruff {staged_files}
     rustfmt:
       glob: '*.rs'
-      run: rustfmt --check --edition 2021 {staged_files}
+      run: node tools/nx/staged-check.mjs rustfmt {staged_files}
     ast-grep:
       glob: '*.{ts,tsx}'
-      run: node_modules/.bin/ast-grep scan {staged_files}
+      run: node tools/nx/staged-check.mjs ast-grep {staged_files}
 
 pre-push:
   commands:

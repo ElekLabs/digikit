@@ -1,42 +1,71 @@
-// The decision of the pre-push hook: which objects a push needs, from the files its commits changed.
+// The decisions of the pre-push hook: which refs and commits a push covers, which objects it needs, where they come from, and
+// what a failed publish means. Git results are inputs; nothing here runs git.
 import { describe, expect, it } from 'vitest';
-import { objectsForPush, pushRanges } from '../push-objects.mjs';
+import { objectsNeeded, onPublishFailure, pushedRefs, rangeFor, resolveObjects } from '../push-objects.mjs';
 
-const hashOf = (f) => `h:${f}`;
+const Z = '0'.repeat(40);
+const side = (h) => JSON.stringify({ source_sha256: h });
+const none = { cached: () => null, local: () => null };
 
-describe('objectsForPush', () => {
-  it('names the object of each changed sidecar once, in order', () => {
-    const files = [
-      'runtime/core/build/runtime.dko.prov.json',
-      'docs/x.md',
-      'runtime/core/build/runtime.dko.prov.json',
-      'services/fx/dks/build/fx.dko.prov.json',
-    ];
-    expect(objectsForPush(files, hashOf, () => true)).toEqual([
-      {
-        sidecar: 'runtime/core/build/runtime.dko.prov.json',
-        object: 'runtime/core/build/runtime.dko.json',
-        hash: 'h:runtime/core/build/runtime.dko.prov.json',
-      },
-      {
-        sidecar: 'services/fx/dks/build/fx.dko.prov.json',
-        object: 'services/fx/dks/build/fx.dko.json',
-        hash: 'h:services/fx/dks/build/fx.dko.prov.json',
-      },
-    ]);
+describe('pushedRefs and rangeFor', () => {
+  it('skips deleted refs and keeps several', () => {
+    const refs = pushedRefs(`a A b B\n(delete) ${Z} refs/heads/d D\nc C d ${Z}\n`);
+    expect(refs.map((r) => r.local)).toEqual(['A', 'C']);
   });
-  it('needs nothing when no sidecar changed or the sidecar was deleted', () => {
-    expect(objectsForPush(['a.ts', 'b/build/x.dko.json'], hashOf, () => true)).toEqual([]);
-    expect(objectsForPush(['runtime/core/build/runtime.dko.prov.json'], hashOf, () => false)).toEqual([]);
+  it('uses remote..local when the remote commit is known', () => {
+    expect(rangeFor({ local: 'L', remote: 'R' }, 's', () => true)).toEqual(['R..L']);
+  });
+  it('uses the commits not on the store remote for a new branch', () => {
+    expect(rangeFor({ local: 'L', remote: Z }, 's', () => true)).toEqual(['L', '--not', '--remotes=s']);
+  });
+  it('uses the same fallback for a force-push over a commit that is not here', () => {
+    expect(rangeFor({ local: 'L', remote: 'R' }, 's', () => false)).toEqual(['L', '--not', '--remotes=s']);
   });
 });
 
-describe('pushRanges', () => {
-  it('uses remote..local for an existing ref, the unpushed commits for a new one, and skips a deletion', () => {
-    const z = '0'.repeat(40);
-    const out = pushRanges(
-      `refs/heads/a aaa refs/heads/a bbb\nrefs/heads/n ccc refs/heads/n ${z}\n(delete) ${z} refs/heads/d ddd\n`,
-    );
-    expect(out).toEqual([['bbb..aaa'], ['ccc', '--not', '--remotes']]);
+describe('objectsNeeded', () => {
+  it('names each committed sidecar text once, with its hash taken from the committed text', () => {
+    const got = objectsNeeded([
+      { sidecar: 'b/build/y.dko.prov.json', text: side('h2') },
+      { sidecar: 'a/build/x.dko.prov.json', text: side('h1') },
+      { sidecar: 'a/build/x.dko.prov.json', text: side('h1') },
+    ]);
+    expect(got.map((o) => [o.sidecar, o.hash, o.name, o.module])).toEqual([
+      ['a/build/x.dko.prov.json', 'h1', 'x.dko.json', 'a'],
+      ['b/build/y.dko.prov.json', 'h2', 'y.dko.json', 'b'],
+    ]);
+  });
+});
+
+describe('resolveObjects', () => {
+  const objects = objectsNeeded([{ sidecar: 'mod/build/m.dko.prov.json', text: side('h1') }]);
+  it('publishes the cached object, else a local build of the committed sidecar', () => {
+    const cached = resolveObjects(objects, { cached: (h) => `/c/${h}`, local: () => '/l' }, null, '', 's');
+    expect(cached.publish[0].file).toBe('/c/h1');
+    const local = resolveObjects(objects, { cached: () => null, local: () => '/l' }, null, '', 's');
+    expect(local.publish[0].file).toBe('/l');
+  });
+  it('needs nothing from an object the store already holds', () => {
+    const r = resolveObjects(objects, none, new Set(['objects/h1/m.dko.json']), '', 's');
+    expect(r).toEqual({ publish: [], errors: [] });
+  });
+  it('fails with a message naming the module and hash for an object built nowhere', () => {
+    const r = resolveObjects(objects, none, new Set(), '', 's');
+    expect(r.errors.join('\n')).toContain("object for mod at h1 isn't built; run");
+  });
+  it('reports why the store could not be read, and still fails for the missing object', () => {
+    const r = resolveObjects(objects, none, null, 'git fetch s failed: no such remote', 's');
+    const text = r.errors.join('\n');
+    expect(text).toContain('could not read the objects store: git fetch s failed: no such remote');
+    expect(text).toContain("isn't built");
+  });
+});
+
+describe('onPublishFailure', () => {
+  it('fails a push to the store remote and lets a push elsewhere go on, with a note', () => {
+    expect(onPublishFailure('store', 'store', 2).code).toBe(1);
+    const other = onPublishFailure('https://example.invalid/fork.git', 'store', 2);
+    expect(other.code).toBe(0);
+    expect(other.note).toContain('remote store');
   });
 });
