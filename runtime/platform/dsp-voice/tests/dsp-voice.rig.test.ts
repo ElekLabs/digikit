@@ -1,6 +1,6 @@
 /**
  * core/dsp-voice and a raw sine routine (tests/support/raw_sine.s) on the SHARC-only rig.
- * Port of the rig tests of test_dsp_voice.py (T1g phase 5); the test that builds the module with an excluded store stays in Python.
+ * Port of the rig tests of test_dsp_voice.py (T1g phase 5).
  *
  * The wrapper and the sine routine are assembled from the module sources, linked at test bases with the firmware symbols stood in by test
  * addresses, and run the way the engine calls them: R4 = voice record, R8 = output block, R14 = loop counter, a frame built by the
@@ -559,6 +559,17 @@ describe('core/dsp-voice build variants on the rig', () => {
     expect(path).not.toContain('BIT SET MODE1');
     expect(path).not.toContain('BIT CLR MODE1');
     expect(path, 'the read stays (harmless); only the writes are gone').toContain('R3 = MODE1;');
+  });
+
+  it('no build of the dispatch source stores a same-DAG register through an index register', () => {
+    // Finding 49 section 10: a store through DM(Ia) cannot take a DAG1 register (UREGXDAG1, PRM 15-7); the stock image has none. The frame save
+    // goes through R2 in every build. The assembler's own refusal of such a store is the patchkit tests (sharc_legal.rs, dspscan.rs).
+    const stores = (defines: string[]): string[] =>
+      applyConditionals(readFileSync(VOICE_DISPATCH, 'utf8'), defines)
+        .split('\n')
+        .map((x) => x.trim())
+        .filter((x) => /^DM\(-?\d+, I6\) = [IMLB][0-7]\b;/.test(x));
+    for (const defines of [[], ...Object.values(C3_VARIANTS)]) expect(stores(defines)).toEqual([]);
   });
 
   it('every build restores B3 before I3', () => {
