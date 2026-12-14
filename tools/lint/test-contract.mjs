@@ -42,12 +42,14 @@ const scan = () => {
   });
   if (run.status !== 0 && run.status !== 1)
     throw new Error(`ast-grep failed (${run.status}): ${run.stderr.slice(0, 500)}`);
-  return run.stdout
+  return parseFindings(run.stdout);
+};
+/** The matches of the boot-import rule, minus the code under test: file -> imports. */
+export const parseFindings = (stdout) =>
+  stdout
     .split('\n')
     .filter((l) => l.startsWith('{'))
     .map((l) => JSON.parse(l));
-};
-/** The matches of the boot-import rule, minus the code under test: file -> imports. */
 export const bootImports = (matches) => found(matches.filter((m) => m.ruleId === 'unit-tests-import-no-boot'));
 /** The matches of every other rule: no baseline, each is a failure. */
 const otherFindings = (matches) =>
@@ -100,6 +102,20 @@ export const contractNames = (all) =>
     const named = /contract/.test(f.split('/').slice(0, -1).join('/')) || /contract/.test(basename(f));
     return named && !/\.contract\.test\.tsx?$/.test(f);
   });
+
+/**
+ * The ast-grep findings that fail, judged as CI does: a boot-import file passes when the baseline lists it, every finding of another
+ * rule fails. One owner for the check and for the pre-commit hook (tools/nx/staged-check.mjs).
+ */
+export const findingProblems = (matches, was) => [
+  ...[...bootImports(matches).keys()]
+    .filter((f) => !was.bootImports.includes(f))
+    .map(
+      (f) =>
+        `${f}: a unit or contract test imports a boot or daemon helper: name it \`.device.test.ts\` or drop the import`,
+    ),
+  ...otherFindings(matches),
+];
 
 const baseline = () => JSON.parse(readFileSync(BASELINE, 'utf8'));
 const ratchet = (label, now, was, hint) => {
