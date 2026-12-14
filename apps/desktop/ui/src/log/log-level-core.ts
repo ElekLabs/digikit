@@ -2,7 +2,7 @@
 // 10-byte set request the runtime takes (default level, 8 module records, 0xff = the default). No DOM and no timers. Host tests: apps/desktop/ui/tests/log/log-level.test.ts.
 import type { DkModule, LogConfig } from '@digi/dk-session';
 import { CAP, LOG_LEVELS } from '@digi/dk-session/gen_proto';
-import type { Origin } from './log-core.ts';
+import type { Origin } from '@digi/workbench-core/log/log-entry.ts';
 
 /** The level a module record has when it follows the default. */
 export const USE_DEFAULT = 0xff;

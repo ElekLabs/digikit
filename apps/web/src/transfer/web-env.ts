@@ -35,6 +35,9 @@ import {
   type MidiOutputLike,
 } from '../modules/webmidi';
 import { WebUsbBulkLink, webUsbAvailable, webUsbOpener } from '../modules/webusb-bulk';
+import { jobEntry } from '@digi/workbench-core/log/job-entry.ts';
+import { logToConsole } from '@digi/workbench-core/log/console-sink.ts';
+import { LogStore } from '@digi/workbench-core/log/log-store.ts';
 import './transfer-site.css';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/?$/, '/');
@@ -74,12 +77,17 @@ export function createWebEnv(
     wasm = fetchWasmSource(BASE),
     createKit,
     storage = localStorageKeyValue(),
+    log = new LogStore(),
   }: {
     wasm?: WasmSource;
+    /** The site's log: what the pages' jobs write, and what their banners show. */
+    log?: LogStore;
     storage?: KeyValue;
     createKit?: (bytes: ArrayBuffer, bundle: string) => Promise<PatchKitLike>;
   } = {},
 ): { env: TransferEnv; usablePorts: () => Promise<string[]> } {
+  // the site has no drawer: the console is its sink of the log
+  logToConsole(log);
   let accessPromise: Promise<MidiAccessLike> | undefined;
   /** The Web MIDI access, asked for once; a failure is asked again at the next call. */
   function access(): Promise<MidiAccessLike> {
@@ -187,12 +195,8 @@ export function createWebEnv(
         });
       },
     },
-    logJob(line) {
-      (line.level === 'error' ? console.warn : console.info)(
-        `[transfer] ${line.text}`,
-        ...(line.detail ? [line.detail] : []),
-      );
-    },
+    logJob: (line) => log.write(jobEntry(line)),
+    log,
   };
   return { env: webEnv, usablePorts: () => access().then(usablePorts) };
 }

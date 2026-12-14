@@ -33,7 +33,7 @@ digi-engine = { path = "../engine" }
 elektron-native-boot = { path = "../boot" }
 sharc-peer = { path = "../sharc-peer" }
 emmc-card = { path = "../card" }
-patchkit = { path = "../../patchkit" }
+patchkit-firmware = { path = "../../patchkit-firmware" }
 plusdrive-format = { path = "../plusdrive" }
 libc = "0.2"
 serde_json = "1"

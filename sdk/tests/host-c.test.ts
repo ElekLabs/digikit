@@ -44,3 +44,10 @@ it('the native page callback reports H and level independently and rejects short
     includes: ['.', 'sdk/include', 'tests/fixtures/modules/native-page/build/gen'],
   }).run({ timeoutMs: 10_000 });
 }, 40_000);
+
+it('picks the glyph frame for a value as the golden table says', () => {
+  buildCHarness({ sources: ['sdk/tests/glyph/frame_at.c'], includes: ['sdk/include'] }).run({
+    args: ['sdk/tests/glyph/frame-at.golden'],
+    timeoutMs: 10_000,
+  });
+}, 40_000);

@@ -45,11 +45,10 @@ export interface ImportedFile {
 
 /** An imported file whose module id is already in the library (`LibraryDeps.refuseKnown`). */
 export class AlreadyInLibraryError extends Error {
-  constructor(
-    readonly id: string,
-    name: string,
-  ) {
+  readonly id: string;
+  constructor(id: string, name: string) {
     super(`${name} was not added: ${id} is already in the library`);
+    this.id = id;
     this.name = 'AlreadyInLibraryError';
   }
 }

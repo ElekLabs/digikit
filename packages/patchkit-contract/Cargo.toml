@@ -1,0 +1,26 @@
+[package]
+name = "patchkit-contract"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "patchkit: The SDK contract and the declarations of services, shortcuts and platform tables, with the generators that render from them."
+
+[lib]
+name = "patchkit_contract"
+path = "src/lib.rs"
+
+[dependencies]
+dksharc = { path = "../dksharc" }
+dkheader = { path = "../dkheader" }
+dkdecl = { path = "../dkdecl" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9.12"
+dkrt-sdk = { path = "../../runtime/core/sdk" }
+patchkit-firmware = { path = "../patchkit-firmware" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+dkrt-abi = { path = "../../runtime/core/abi" }

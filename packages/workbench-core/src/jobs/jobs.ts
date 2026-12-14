@@ -21,6 +21,10 @@ export interface JobLogLine {
   level: LogLevel;
   text: string;
   detail?: string;
+  /** The id of the job that wrote the line: the lines of one run share it. */
+  job?: number;
+  /** What the line says beyond its text, for a reader that acts on it (a banner's recovery); the log keeps it as is. */
+  data?: unknown;
 }
 export type JobLogger = (line: JobLogLine) => void;
 const reported = new WeakSet<object>();
@@ -36,7 +40,7 @@ export interface JobHandle {
   id: number;
   progress(fraction?: number, detail?: string): void;
   /** A line in the Log while the job runs (the progress detail is written too, when it changes); `level` and `detail` as in a JobLogLine. */
-  note(text: string, extra?: { level?: LogLevel; detail?: string }): void;
+  note(text: string, extra?: { level?: LogLevel; detail?: string; data?: unknown }): void;
   disableCancel?(): void;
   /** The result no longer belongs to anything (the run's session was left): the job writes no end line, neither done nor failed. */
   discard(): void;
@@ -59,7 +63,7 @@ export function createJobs(log: JobLogger = () => {}) {
       cancel?: () => void;
       owner?: string;
       /** How a failure reads in the Log: the reason after `<label>: failed: ` and the detail under it (default: the error's message, its lines as detail). */
-      failure?: (e: unknown) => { reason: string; detail?: string };
+      failure?: (e: unknown) => { reason: string; detail?: string; data?: unknown };
       /** An error that is the job's stop (the user's cancel, seen as an error) and not a failure: the end line reads `cancelled`. */
       stopped?: (e: unknown) => boolean;
     },
@@ -85,7 +89,16 @@ export function createJobs(log: JobLogger = () => {}) {
     const id = added.id;
     setJobs(added.state);
     const group = opts.group;
-    log({ group, level: 'info', text: `${label}…` });
+    const line = (level: LogLevel, text: string, extra?: { detail?: string; data?: unknown }) =>
+      log({
+        group,
+        level,
+        text,
+        job: id,
+        ...(extra?.detail && { detail: extra.detail }),
+        ...(extra?.data !== undefined && { data: extra.data }),
+      });
+    line('info', `${label}…`);
     // a phase that repeats the label is not a second start line
     let last: string | undefined = `${label}…`;
     try {
@@ -93,32 +106,30 @@ export function createJobs(log: JobLogger = () => {}) {
         id,
         progress: (fraction, detail) => {
           setJobs((s) => updateJob(s, id, { progress: fraction, detail }));
-          if (detail && detail !== last) log({ group, level: 'info', text: detail });
+          if (detail && detail !== last) line('info', detail);
           last = detail;
         },
-        note: (text, extra) =>
-          log({ group, level: extra?.level ?? 'info', text, ...(extra?.detail && { detail: extra.detail }) }),
+        note: (text, extra) => line(extra?.level ?? 'info', text, extra),
         disableCancel: () => setJobs((s) => updateJob(s, id, { cancel: undefined })),
         discard: () => void (discarded = true),
       });
       if (!discarded)
-        log({
-          group,
-          level: 'info',
-          text: cancelled ? `${label}: cancelled` : `${label}: done in ${((Date.now() - began) / 1000).toFixed(1)} s`,
-        });
+        line(
+          'info',
+          cancelled ? `${label}: cancelled` : `${label}: done in ${((Date.now() - began) / 1000).toFixed(1)} s`,
+        );
       return result;
     } catch (e) {
       if (!discarded) {
-        if (cancelled || opts.stopped?.(e)) log({ group, level: 'info', text: `${label}: cancelled` });
+        if (cancelled || opts.stopped?.(e)) line('info', `${label}: cancelled`);
         else {
           const message = e instanceof Error ? e.message : String(e);
           const [first = ''] = message.split('\n');
-          const { reason, detail } = opts.failure?.(e) ?? {
+          const { reason, detail, data } = opts.failure?.(e) ?? {
             reason: first,
             ...(message !== first && { detail: message }),
           };
-          log({ group, level: 'error', text: `${label}: failed: ${reason}`, ...(detail && { detail }) });
+          line('error', `${label}: failed: ${reason}`, { detail, data });
         }
       }
       markReported(e);
@@ -127,12 +138,28 @@ export function createJobs(log: JobLogger = () => {}) {
       setJobs((s) => removeJob(s, id));
     }
   }
+  /** A line from the running job of `group` (its id on it), for the code that sees an event of the job but not its handle. */
+  const noteTo = (
+    group: JobGroup,
+    text: string,
+    extra?: { level?: LogLevel; detail?: string; data?: unknown },
+  ): void => {
+    const running = jobs().list.find((j) => j.group === group);
+    log({
+      group,
+      level: extra?.level ?? 'info',
+      text,
+      ...(running && { job: running.id }),
+      ...(extra?.detail && { detail: extra.detail }),
+      ...(extra?.data !== undefined && { data: extra.data }),
+    });
+  };
   // the emulator is starting (a firmware boot job runs): its phase line, '' without one, undefined otherwise. Status bar, Log and Memory read this.
   const [starting, setStarting] = createSignal<string | undefined>();
   const syncControllerJob = (job: ControllerJob | null | undefined, cancel: () => void): void => {
     setStarting(startingPhase(job));
     setJobs((s) => syncController(s, job, Date.now(), cancel));
   };
-  return { jobs, setJobs, busy, currentJob, runJob, syncControllerJob, starting };
+  return { jobs, setJobs, busy, currentJob, runJob, noteTo, syncControllerJob, starting };
 }
 export type JobsApp = ReturnType<typeof createJobs>;

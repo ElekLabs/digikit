@@ -64,7 +64,7 @@ impl Engine {
         }
         let loaded = self.loaded().ok_or_else(EngineError::no_firmware)?;
         let current = loaded.current.clone();
-        let record = patchkit::verify::patch_record(&current)
+        let record = patchkit_apply::verify::patch_record(&current)
             .map_err(|e| rejected(e.to_string()))?
             .ok_or_else(|| rejected("the running image has no patch record (load a patched image or `runtime: true`)".into()))?;
         let root =
@@ -73,7 +73,7 @@ impl Engine {
         let ids: Vec<String> = record
             .modules
             .iter()
-            .map(|t| patchkit::live::owner_id(t).to_string())
+            .map(|t| patchkit_apply::live::owner_id(t).to_string())
             .collect();
         let build = if build_requested {
             let sum = runtime_patch::build_modules(&root, &ids).map_err(&rejected)?;
@@ -108,7 +108,7 @@ impl Engine {
                 .filter(|c| Some(*c) != own.as_ref())
                 .cloned()
         };
-        let stock_main_len = patchkit::firmware::Firmware::parse(&stock)
+        let stock_main_len = patchkit_firmware::firmware::Firmware::parse(&stock)
             .map_err(|e| rejected(e.to_string()))?
             .section(3)
             .map(|s| s.data.len())
@@ -117,7 +117,7 @@ impl Engine {
         let (new_syx, plan) = (re.applied.syx, re.applied.plan);
         let baseline = self.reload_baseline(&current);
         let diff_of = |from: &[u8]| {
-            patchkit::live::diff(from, &new_syx, stock_main_len, &plan)
+            patchkit_apply::live::diff(from, &new_syx, stock_main_len, &plan)
                 .map_err(|e| rejected(e.to_string()))
         };
         // Nothing to do when the running image already is the new one; otherwise the writes are the baseline's difference (a state
@@ -144,7 +144,7 @@ impl Engine {
                 .chain(re.requirers)
                 .collect(),
         };
-        let differing: Vec<&patchkit::live::Change> =
+        let differing: Vec<&patchkit_apply::live::Change> =
             diff.changes.iter().filter(|c| c.differs).collect();
         let blocker = if !diff.other_sections.is_empty() {
             Some(format!("sections {:?} changed", diff.other_sections))

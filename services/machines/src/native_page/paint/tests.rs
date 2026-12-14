@@ -3,7 +3,7 @@ use crate::native_page::fake_firmware::*;
 use crate::native_page::*;
 
 #[test]
-fn draw_hands_content_the_frame_and_refuses_bad_tracks() {
+fn draw_hands_content_the_state_and_refuses_bad_tracks() {
     let t = table(0, 1);
     let mut v = FakeView::new().set(40, 112 << 8);
     let (mut clip, mut fw, mut m, mut cl) = (
@@ -16,13 +16,13 @@ fn draw_hands_content_the_frame_and_refuses_bad_tracks() {
         draw(&t, &v, &mut clip, &mut fw, &mut cl, &mut m),
         Draw::Handled
     );
-    assert_eq!(m.frames.len(), 1);
+    assert_eq!(m.states.len(), 1);
     v.track = 16;
     assert_eq!(
         draw(&t, &v, &mut clip, &mut fw, &mut cl, &mut m),
         Draw::Stock
     );
-    assert_eq!(m.frames.len(), 1);
+    assert_eq!(m.states.len(), 1);
     v.track = 0;
     v.ty = 4; // another machine type: stock
     assert_eq!(
@@ -65,7 +65,6 @@ fn wide_canvas_moves_the_origin_left() {
     );
     draw(&t, &FakeView::new(), &mut clip, &mut fw, &mut cl, &mut m);
     assert_eq!((fw.blits[0].0, fw.blits[0].1), (17, 107));
-    assert_eq!(m.frames[0].width(), 107);
 }
 
 #[test]
@@ -84,9 +83,9 @@ fn overlay_page_draws_in_two_steps_and_masks_only_filled_rectangles() {
         draw(&t, &v, &mut clip, &mut fw, &mut cl, &mut m),
         Draw::StockThenOverlay
     );
-    assert!(m.frames.is_empty() && fw.blits.is_empty());
+    assert!(m.states.is_empty() && fw.blits.is_empty());
     overlay(&t, &v, &mut clip, &mut fw, &mut cl, &mut m);
-    assert_eq!(m.frames.len(), 1);
+    assert_eq!(m.states.len(), 1);
     assert!(
         fw.fills.is_empty(),
         "an overlay clears nothing and draws no dots"
@@ -98,7 +97,7 @@ fn overlay_page_draws_in_two_steps_and_masks_only_filled_rectangles() {
     assert_eq!(plane1[2 * 23], 0);
     // revalidation: the view changed under the stock draw
     v.ty = 9;
-    let before = m.frames.len();
+    let before = m.states.len();
     overlay(&t, &v, &mut clip, &mut fw, &mut cl, &mut m);
-    assert_eq!(m.frames.len(), before);
+    assert_eq!(m.states.len(), before);
 }

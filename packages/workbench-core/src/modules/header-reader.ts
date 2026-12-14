@@ -1,4 +1,4 @@
-// The decoded header of a .dkm, .dks or port file, as `pk_decode_header` of patchkit.wasm (packages/patchkit/src/header_decode.rs) gives it. The format
+// The decoded header of a .dkm, .dks or port file, as `pk_decode_header` of patchkit.wasm (packages/patchkit-module/src/header_decode.rs) gives it. The format
 // is read once, in Rust (packages/dkheader); the workbench has no reader of the header table of its own: everything here is a type and a seam a fake can stand in for.
 import type { Group } from './module-path.ts';
 
