@@ -57,6 +57,23 @@ export class Toolchain {
     return this.#files.isDir(this.directory());
   }
 
+  /** @returns {string} the rustc of the toolchain: every build names it (RUSTC), or cargo takes the one on PATH, which may have another LLVM */
+  rustc() {
+    return join(this.directory(), 'bin', 'rustc');
+  }
+
+  /** @returns {string} the llvm-profdata of the toolchain, which merges the raw profiles of a training */
+  profdata() {
+    return join(this.directory(), 'lib', 'rustlib', this.#triple, 'bin', 'llvm-profdata');
+  }
+
+  /** @returns {Record<string, string | undefined>} `env` for a host build: the toolchain's rustc, no RUSTFLAGS and no generated core (a host links none) */
+  buildEnv(env) {
+    const out = { ...env, RUSTC: this.rustc() };
+    for (const name of ['RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'SHARC_GEN_DIR']) delete out[name];
+    return out;
+  }
+
   /** @returns {string} the `rustc -vV` text of the toolchain */
   rustcVersion() {
     return this.#spawn(join(this.directory(), 'bin', 'rustc'), ['-vV'], { encoding: 'utf8' }).stdout ?? '';

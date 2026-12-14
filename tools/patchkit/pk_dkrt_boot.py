@@ -270,7 +270,7 @@ class Env:
         return out
 
     def synth(self, spec: str, file: str) -> Path:
-        """Pack the synthetic module SPEC (TOML text, keys in packages/patchkit/src/dkmsynth.rs) for this device into the store folder."""
+        """Pack the synthetic module SPEC (TOML text, keys in packages/patchkit-module/src/dkmsynth.rs) for this device into the store folder."""
         specs = self.work / "synth-specs"
         specs.mkdir(parents=True, exist_ok=True)
         src = specs / f"{file}.toml"

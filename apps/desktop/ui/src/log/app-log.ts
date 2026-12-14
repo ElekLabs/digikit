@@ -2,7 +2,7 @@
 // and this feeds each one to the Log. Bound for the life of the shell, as the quit request is (workspace-quit.ts).
 import type { AppLogHost, AppLogRecord } from '@digi/workbench-core/host/host.ts';
 import { onCleanup, onMount } from 'solid-js';
-import { LOG_SOURCES, type LogSource } from './log-core';
+import { LOG_SOURCES, type LogSource } from '@digi/workbench-core/log/log-entry.ts';
 import type { LogWriter } from './log';
 
 /** The Log source of a record's target; a target that is no source (a record of a library the app uses) is the app's own. */

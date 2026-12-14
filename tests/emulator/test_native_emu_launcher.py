@@ -456,7 +456,7 @@ def test_only_the_mismatch_exit_of_verify_is_a_pgo_mismatch(
         "run",
         lambda cmd, **kw: subprocess.CompletedProcess(
             cmd,
-            returncode if "verify" in cmd else 0,
+            returncode if "tools.emulator.native_pgo" in cmd else 0,
             "MISMATCH crate foo: x\n" if code == "mismatch" else "",
             "cargo update -w\n" if code == 1 else "",
         ),

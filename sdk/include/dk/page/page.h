@@ -5,21 +5,17 @@
 #define DK_PAGE_H
 #include <stdint.h>
 #include <dk/gen/page_consts.h>
+#include <dk/platform/canvas.h>
 
-/* Canvas page (machines 0.8.2). PARAM bindings edit existing words through the firmware; LOCAL bindings never edit a stored word.
+/* Canvas page (machines 0.12.0). The draw callback of `dk_machine_page_set_canvas` is `void draw(void *arg, const dk_canvas *canvas, const dk_page_state *state)`:
+   `canvas` is the one drawing surface of <dk/platform/canvas.h>, here the page's own area, and `state` the page's data below.
+   PARAM bindings edit existing words through the firmware; LOCAL bindings never edit a stored word.
    Canvas coordinates are local to its clipped content rectangle. Functions are valid only during draw.
-   Callbacks run in the UI task. Do not retain the frame/event or call canvas functions outside draw. */
-typedef struct dk_page_canvas_v1 {
-    uint32_t width, height;
-    void (*text)(int32_t x, int32_t y, const char *text);
-    void (*fill_rect)(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color);
-} dk_page_canvas_v1;
-
-typedef struct dk_page_frame dk_page_frame; /* also declared by <dk/gen/imports.h> */
-struct dk_page_frame {
+   Callbacks run in the UI task. Do not retain the canvas, the state or the event, or call canvas functions outside draw. */
+typedef struct dk_page_state dk_page_state; /* also declared by <dk/gen/imports.h> */
+struct dk_page_state {
     uint32_t version, size, track;
     int32_t params[8]; /* current native PARAM values, indexed by encoder position */
-    dk_page_canvas_v1 canvas;
     /* Snapshot of this machine's declared parameters, in declaration order.
        word_count is 0..8; registration rejects a larger snapshot. Independent
        of encoder bindings; read-only and valid for this draw only. */

@@ -412,7 +412,7 @@ def fixture_store(device: str) -> pathlib.Path:
 
 def ensure_fixture(device: str, state: str = "first-boot") -> tuple[object, str]:
     """(Fixture, key) of the current runtime in STATE; built on a cache miss by tools/devtools/runtime_fixture.ts."""
-    from tools.emulator import native_pgo
+    from tools.emulator import runtime_fixture
 
     key = current_key(device, state)
     store = fixture_store(device)
@@ -449,7 +449,7 @@ def ensure_fixture(device: str, state: str = "first-boot") -> tuple[object, str]
         from tools.devtools import verify_build
 
         verify_build.evict(store, key)
-    return native_pgo.load_fixture(device, final), key
+    return runtime_fixture.load_fixture(device, final), key
 
 
 def measure(

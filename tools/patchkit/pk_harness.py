@@ -86,9 +86,6 @@ from tools.control.emu_session import (  # noqa: E402
 )
 from tools.patchkit import modroots, pk_device, pk_dsp_budget  # noqa: E402
 
-# tools/patchkit/pk_emud_pgo.py reads these names through this module; it goes with its PGO PR, then this line goes too.
-_ = (Cell, Goldens, Session, daemon_binary, firmware_inputs)
-
 TOURS = ROOT / "tests" / "patchkit" / "smoke" / "tours"
 
 

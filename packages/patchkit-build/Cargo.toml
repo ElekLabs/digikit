@@ -1,0 +1,34 @@
+[package]
+name = "patchkit-build"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "patchkit: Module sources to objects: ColdFire C, asm and Rust, SHARC+ and the wire schema."
+
+[lib]
+name = "patchkit_build"
+path = "src/lib.rs"
+
+[dependencies]
+coldfire = { path = "../emulator/coldfire" }
+dksharc = { path = "../dksharc" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+toml = "0.9.12"
+object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }
+gimli = { version = "0.33", default-features = false, features = ["read"] }
+selas = { git = "https://github.com/ElekLabs/selache", rev = "967c1d1e4d02e41f483181964f0ba333558a1fa7" }
+selelf = { git = "https://github.com/ElekLabs/selache", rev = "967c1d1e4d02e41f483181964f0ba333558a1fa7" }
+selinstr = { git = "https://github.com/ElekLabs/selache", rev = "967c1d1e4d02e41f483181964f0ba333558a1fa7" }
+sharc-rt = { path = "../emulator/sharc-rt" }
+regex-lite = "0.1"
+dkrt-sdk = { path = "../../runtime/core/sdk" }
+protox = "0.10.0"
+prost-reflect = "0.16.5"
+patchkit-firmware = { path = "../patchkit-firmware" }
+patchkit-object = { path = "../patchkit-object" }
+patchkit-contract = { path = "../patchkit-contract" }

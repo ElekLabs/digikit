@@ -1,7 +1,7 @@
 /* test/ui-views: a content module that uses the module screens of core/ui (<dk/platform/ui.h>).
  *
  * init:  opens core/ui, adds two SETTINGS rows (dk_ui_settings_row) and registers the report command.
- * row 1: opens a full-screen view: a frame and a line of text, drawn on every frame. YES opens the stock text input (title NAME, start text AB, 8
+ * row 1: opens a full-screen view: a frame, a line of text and a glyph (dk_canvas `glyph`, at x 100, y 4), drawn on every frame. YES opens the stock text input (title NAME, start text AB, 8
  *        characters); NO closes the view; any other key is not used.
  * row 2: opens an overlay (a filled box with text). An overlay gets no keys: the command 0x0f with a body byte asks `tick` (the UI task) to close it.
  *
@@ -13,6 +13,7 @@
  */
 #include <dk/core/bytes.h>
 #include <dk/core/module.h>
+#include <dk/design/glyph.h>
 #include <dk/platform/host.h>
 #include <dk/platform/ui.h>
 
@@ -23,6 +24,13 @@ static uint32_t draws_full, draws_overlay, closed_full, closed_overlay, done_n, 
 static char done_text[16];
 static volatile uint32_t close_overlay;
 
+/* The view's own glyph: a 9 x 9 box outline (one frame); bit 31 of a column is its top row. The canvas `glyph` call draws it. */
+static const uint32_t box_frames[9] = {0xff800000u, 0x80800000u, 0x80800000u,
+                                       0x80800000u, 0x80800000u, 0x80800000u,
+                                       0x80800000u, 0x80800000u, 0xff800000u};
+static const dk_glyph box = {
+    .w = 9, .h = 9, .kind = DK_GLYPH_KIND_STATIC, .frame_count = 1, .frames = box_frames};
+
 static void draw_full(void *arg, const dk_canvas *c)
 {
     (void)arg;
@@ -30,6 +38,7 @@ static void draw_full(void *arg, const dk_canvas *c)
     c->fill_rect(0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     c->frame_rect(0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 1);
     c->text(4, 4, "UI VIEW");
+    c->glyph(&box, 0, 100, 4);
 }
 
 static void draw_overlay(void *arg, const dk_canvas *c)

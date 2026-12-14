@@ -11,73 +11,48 @@ description = "Firmware modules for Digitakt II and Digitone II: port lockfiles,
 [lib]
 name = "patchkit"
 path = "src/lib.rs"
-crate-type = ["rlib", "cdylib"]
 
 [[bin]]
 name = "patchkit"
 path = "src/main.rs"
 
-# The patch-time tool: no generated SHARC core, no toolchain. Builds in seconds and for wasm32.
+# The command line and the facade of the concept crates (docs/plans/patchkit-split.md).
 [dependencies]
+patchkit-firmware = { path = "../patchkit-firmware" }
+patchkit-object = { path = "../patchkit-object" }
+patchkit-contract = { path = "../patchkit-contract" }
+patchkit-build = { path = "../patchkit-build" }
+patchkit-module = { path = "../patchkit-module" }
+patchkit-apply = { path = "../patchkit-apply" }
+patchkit-gen = { path = "../patchkit-gen" }
 dt2-firmware-loader = { path = "../emulator/loader" }
 coldfire = { path = "../emulator/coldfire" }
-dkaddrmap = { path = "../dkaddrmap" }
-dksharc = { path = "../dksharc" }
 dkheader = { path = "../dkheader" }
 # The one loader of sdk/decl/ (re-exported as `sdkgen::decl`).
 dkdecl = { path = "../dkdecl" }
-# The port types and the one reader of the port folders (re-exported as `port`).
-dkports = { path = "../dkports" }
 dkupload = { path = "../dkupload" }
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-# The zip container of a `.dkmod` (pure Rust deflate: builds for wasm32).
-flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 toml = "0.9.12"
 # `patchkit build`: reads the ELF objects of the ColdFire toolchain. Read-only, no_std features: builds for wasm32.
 object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }
-# `patchkit lines`: the DWARF line program of a ColdFire object (read only, no_std features).
-gimli = { version = "0.33", default-features = false, features = ["read"] }
-# `patchkit build` for SHARC+: the public Selache assembler as a library, at the commit tools/patchkit/pk_toolchains.py pins
-# (SELACHE_REV; a test keeps the two equal). Pure Rust, std only: builds for wasm32.
-selas = { git = "https://github.com/ElekLabs/selache", rev = "967c1d1e4d02e41f483181964f0ba333558a1fa7" }
-selelf = { git = "https://github.com/ElekLabs/selache", rev = "967c1d1e4d02e41f483181964f0ba333558a1fa7" }
-selinstr = { git = "https://github.com/ElekLabs/selache", rev = "967c1d1e4d02e41f483181964f0ba333558a1fa7" }
-# The instruction decoder of the SHARC+ runtime (public ISA table): the re-decode of every assembled instruction. No dependencies.
-sharc-rt = { path = "../emulator/sharc-rt" }
 regex-lite = "0.1"
 # Readable names of Rust symbols in the address map (no_std features: builds for wasm32).
 proc-macro2 = { version = "1", default-features = false } # tokenize Rust for service-check
 rustc-demangle = "0.1"
 # The settings record's decoder (the code the runtime uses); no_std, builds for every target.
 dkrt-sdk = { path = "../../runtime/core/sdk" }
-# The fit rule (the code the DIGIKIT menu runs); no_std, builds for every target.
-dkrt-fit = { path = "../../runtime/core/fit" }
-# Module query schemas (`.proto`): parsed in pure Rust (no protoc) by `build::wire`; builds for wasm32.
-protox = "0.10.0"
-prost-reflect = "0.16.5"
 
-# `patchkit store dump` reads card images, `patchkit flash` sends to a MIDI port: the binary only (not wasm32).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 midir = "0.11"
 tempfile = "3"
 plusdrive-format = { path = "../emulator/plusdrive" }
 emmc-card = { path = "../emulator/card" }
-# `patchkit budget` reads the rule of dkprof; dkprof has its own wasm, so patchkit.wasm leaves it out and stays small.
-dkprof = { path = "../dkprof" }
 # Native system package validation uses the resident ABI of this build.
 dkrt-abi = { path = "../../runtime/core/abi" }
 # `patchkit records --check` runs the inherent `validate` of the service that owns each record kind (src/record_rules.rs): no core, no host fake. The crate `service-rules` names
-# the service crates (generated from the manifests). It is optional (feature `record-rules`): a library user (digi-control, the app) does not build them.
-dk-service-rules = { path = "../service-rules", optional = true }
-# Only to forward the feature `record-rules` to the hash crate (its build script reads this manifest): a build of the binary with the services hashes them in. Not linked.
-patchkit-src-id = { path = "../patchkit-src-id", optional = true }
-
-[features]
-# `patchkit records --check`: the validators of the services. Enabled for the patchkit binary build and the patchkit tests (tools/nx/cargo.mjs), not for
-# library users (the daemons), so the services' sources are no build input of a daemon. Not for wasm32.
-record-rules = ["dep:dk-service-rules", "dep:patchkit-src-id", "patchkit-src-id/record-rules"]
+# the service crates (generated from the manifests).
+dk-service-rules = { path = "../service-rules" }
 
 [dev-dependencies]
 dkrt-svc-rows = { path = "../../services/rows" }

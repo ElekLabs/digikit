@@ -10,7 +10,7 @@ import {
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { targetLabel, type TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import type { LogInput } from '../log/log-core.ts';
+import type { LogInput } from '@digi/workbench-core/log/log-entry.ts';
 import { windowShown } from '../log/log-follow-core.ts';
 
 const LOADING = 1; // The boot result for a module whose DSP part is still loading.

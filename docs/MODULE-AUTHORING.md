@@ -659,8 +659,8 @@ pages. A machine has one knob page and may add canvas pages.
 | `dk_machine_page_bind(page, prm, slot)` | Binds a parameter of the machine to the encoder `slot` (0 to 7). Turns edit the parameter as on a knob page. |
 | `dk_machine_page_bind_local(page, local, slot)` | Binds a control that exists only on this page. Its turns arrive in `event`. |
 
-The draw callback is `void draw(void *arg, const dk_page_frame *frame)`. The event callback is `void event(void *arg, const dk_page_event *event)`.
-Both structs are valid for the call only. `frame->canvas` is the drawing surface.
+The draw callback is `void draw(void *arg, const dk_canvas *canvas, const dk_page_state *state)`. The event callback is `void event(void *arg, const dk_page_event *event)`.
+`canvas` is the one drawing surface of `<dk/platform/canvas.h>` (the same type a tool screen draws on: text, rectangles, inversion, the outline, text in two fonts and their widths, `blit` and `glyph`); `state` is the page's own data (track, PARAM values, the parameter snapshot, the level). Both are valid for the call only. A page that calls `blit` or `glyph` needs machines 0.12.0 (the loader refuses it on an older one).
 
 - `DK_PAGE_STOCK_OVERLAY` (the first canvas page of the machine only): the stock widgets draw first, then the callback on the same 99 x 53 canvas (global x25..123).
   Clear the rectangles you want to draw in with `fill_rect(..., 0)` before text or glyphs; only filled rectangles are composited. The LEVEL
@@ -834,7 +834,7 @@ See `modules/tool/tools/bootscreen`.
 
 ### 5.9a Drawing a digikit glyph
 
-A module can read the digikit glyphs as data today; drawing one comes with the canvas blit (design phase 3, `docs/design/design-system.md`). `#include <dk_glyphs.h>` in a C source and name a glyph as `dk_glyph_<family>_<name>` (`widget/knob-bipolar` is `dk_glyph_widget_knob_bipolar`). The record is `dk_glyph` (`<dk/design/glyph.h>`): size, kind, frames as one `uint32_t` per column (bit 31 is row 0), the value map of a value glyph and the state names of a states glyph. Patchkit generates the header and its source in every build that needs them, from the default glyph set (`sdk/design/`) with the module's own `glyphs/` folder laid over it (`mise run glyphs:check --module DIR`); this needs `node`. Only the glyphs a source names are linked in. Include the header from the module's first C object, which takes the generated sources (as it takes the generated queries).
+A module reads the digikit glyphs as data, and draws one with the canvas call `glyph(&dk_glyph_<family>_<name>, frame, x, y)` (a tool screen from runtime 0.17.3, a canvas page from machines 0.12.0; `dk_glyph_frame_at` of `<dk/design/glyph.h>` picks the frame of a value; design phase 3, `docs/design/design-system.md`). `#include <dk_glyphs.h>` in a C source and name a glyph as `dk_glyph_<family>_<name>` (`widget/knob-bipolar` is `dk_glyph_widget_knob_bipolar`). The record is `dk_glyph` (`<dk/design/glyph.h>`): size, kind, frames as one `uint32_t` per column (bit 31 is row 0), the value map of a value glyph and the state names of a states glyph. Patchkit generates the header and its source in every build that needs them, from the default glyph set (`sdk/design/`) with the module's own `glyphs/` folder laid over it (`mise run glyphs:check --module DIR`); this needs `node`. Only the glyphs a source names are linked in. Include the header from the module's first C object, which takes the generated sources (as it takes the generated queries).
 
 ### 5.10 An LFO shape module
 
@@ -875,7 +875,7 @@ The generated files are in `sdk/include/dk/gen/`, `sdk/dsp/contract/` and `sdk/i
 | `<dk/core/path.h>` | `dk_path_join` (refuses over 255 bytes), `dk_path_parent`, `dk_path_leaf`. The packer links `sdk/src/core/path.c`. | Modules that handle file paths. |
 | `<dk/gen/machine.h>` | `dk_voice_in`, `dk_machine_desc` and the constants. | The machine's DSP data and C helpers. |
 | `<dk/gen/fx.h>` | `dk_fx_in`, `dk_fx_desc` and the constants. | The effect's DSP data and C helpers. |
-| `<dk/page/page.h>` | `dk_page_frame`, `dk_page_event`, the canvas and the page flags of a canvas page. | Modules with a canvas page. |
+| `<dk/page/page.h>` | `dk_page_state`, `dk_page_event` and the page flags of a canvas page (the canvas is `<dk/platform/canvas.h>`). | Modules with a canvas page. |
 | `<dk/gen/page_consts.h>` | The row templates (`DK_ROW_*`), the display of an effect parameter (`DK_PERCENT`, `DK_BIPOLAR`) and the routes (`DK_ROUTE_*`). | Modules with a glyph or an effect. |
 | `sdk/dsp/contract/dk_machine.inc` | The machine constants and field offsets for assembly. | The machine's `.s`. |
 | `sdk/dsp/contract/dk_fx.inc` | The effect constants and field offsets for assembly. | The effect's `.s`. |
