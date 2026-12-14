@@ -291,7 +291,7 @@ if (consumerGroups.length) {
   const listsBuildKey = (target) =>
     (target.inputs ?? []).some((i) => typeof i === 'object' && /daemon-build-/.test(i.dependentTasksOutputFiles ?? ''));
   let guarded = 0;
-  for (const [name, node] of Object.entries(nodes)) {
+  for (const node of Object.values(nodes)) {
     for (const [target, def] of Object.entries(node.data.targets)) {
       const id = `${node.name}:${target}`;
       const device = /--([a-z0-9]+)$/.exec(target)?.[1];
