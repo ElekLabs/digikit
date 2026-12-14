@@ -12,11 +12,12 @@
 // The closure here is read with a plain regular expression, not with `tools/nx/ts-imports.mjs` that builds the key, so a fault of that
 // reader shows. Run it through its Nx task (`pnpm nx:pilot run workspace:device-keys`): that is the supported entry point; it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 import { execFileSync } from 'node:child_process';
-import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildKeyOf, guestKeyOf } from './emud-key.mjs';
+import { buildKeyOf, guestKeyOf, keyOf, resolveInputs } from './emud-key.mjs';
+import { coreGuestKey } from './core-key.mjs';
 import { buildKeyInputs, guardRuns } from './build-guard.mjs';
 import { readTaskGraph } from './project-graph.mjs';
 import { outputPatternProblems } from './output-patterns.mjs';
@@ -259,49 +260,119 @@ if (consumerGroups.length) {
   }
 }
 
-// The guest key of a device test holds emulation inputs only: the PGO profile, rustc and the build flags are the build key (`buildKeyOf`), which only the guard set
-// of device runs (the basic device check, tools/nx/build-guard.mjs) lists as an input. A retrain or a flag edit must rekey that set and no other device run.
+// The guest keys of the device tests (the daemon's `guestKeyOf` and the core library's `coreGuestKey`) hold everything of the build except the PGO profile and its
+// flags (`withoutPgo`): a retrain leaves them alone and changes the build key, which only the guard set of device runs (tools/nx/build-guard.mjs) follows. Run on
+// a realistic spec in a scratch repository: a non-empty file list, generated core, the profile, rustc and the build flags.
 {
   const dir = mkdtempSync(join(tmpdir(), 'check-keys-'));
   try {
-    const profile = (text) => {
-      writeFileSync(join(dir, 'p.profdata'), text);
-      return join(dir, 'p.profdata');
+    const put = (name, text) => {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), text);
     };
-    const inputs = (text, rustc, rustflags) => ({ gen: {}, profdata: profile(text), rustc, flags: { rustflags } });
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    put('src/a.rs', 'a');
+    put('gen/x.rs', 'x');
+    put('tools/emulator/digi_env.py', 'env 1');
+    put('tools/devtools/pgo/train.mjs', 'train 1');
+    const base = {
+      profile: 'profile a',
+      rustc: 'rustc 1',
+      flags: {
+        device: 'dt2',
+        features: 'sharc,play',
+        argv: 'cargo build --features sharc,play',
+        rustflags: '-Cprofile-use=<profdata sha256 aaaa> -Ctarget-feature=+a -Cllvm-args=-no-pgo-warn-mismatch',
+        'env:RUSTFLAGS': '-Cprofile-use=<profdata> -Ctarget-feature=+a',
+        'env:CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS': 'false',
+        pgo: 'profdata',
+      },
+    };
+    const spec = ({ profile, rustc, flags }) => {
+      put('p.profdata', profile);
+      return {
+        root: dir,
+        globs: ['src/**'],
+        gen: { gen: join(dir, 'gen') },
+        profdata: join(dir, 'p.profdata'),
+        rustc,
+        flags,
+      };
+    };
     const versions = { SCHEMA_VERSION: 1, SNAPSHOT_FORMAT: 1 };
-    const guest = (i) => guestKeyOf(i, [], 'closure', { root, keep: null, versions });
-    const a = inputs('profile a', 'rustc 1', 'flags 1');
-    const guestA = guest(a);
-    const guestB = guest(inputs('profile b', 'rustc 2', 'flags 2'));
-    const buildA = buildKeyOf(a, root);
-    if (guestA !== guestB)
-      problems.push('the guest key of the device tests follows the PGO profile, rustc or the build flags');
-    for (const [what, other] of [
-      ['the profile', inputs('profile b', 'rustc 1', 'flags 1')],
-      ['rustc', inputs('profile a', 'rustc 2', 'flags 1')],
-      ['the flags', inputs('profile a', 'rustc 1', 'flags 2')],
+    const keys = (variant) => {
+      const inputs = resolveInputs(spec(variant));
+      return {
+        daemonGuest: guestKeyOf(inputs, ['src/a.rs'], 'closure', { root: dir, keep: null, versions }),
+        coreGuest: coreGuestKey(spec(variant)),
+        build: buildKeyOf(inputs, dir),
+        store: keyOf(inputs), // the store key of the daemon and of the core library (core-key.mjs reuses it)
+      };
+    };
+    const flagged = (flags) => ({ ...base, flags: { ...base.flags, ...flags } });
+    const was = keys(base);
+    // (a) a retrain: another profile and the flag text that names it. Guest keys stay, the build key and the store keys move.
+    const retrained = keys({
+      ...flagged({
+        rustflags: base.flags.rustflags.replace('aaaa', 'bbbb'),
+        'env:RUSTFLAGS': base.flags['env:RUSTFLAGS'],
+      }),
+      profile: 'profile b',
+    });
+    for (const name of ['daemonGuest', 'coreGuest'])
+      if (retrained[name] !== was[name]) problems.push(`the ${name} key follows the PGO profile or its flags`);
+    for (const name of ['build', 'store'])
+      if (retrained[name] === was[name]) problems.push(`the ${name} key ignores the PGO profile`);
+    // (c) the store keys and the build key follow the flags, whatever they are
+    for (const [what, flags] of [
+      ['a build flag', { 'env:CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS': 'true' }],
+      ['a PGO flag', { rustflags: '-Ctarget-feature=+a' }],
     ])
-      if (buildKeyOf(other, root) === buildA) problems.push(`the build key of the guard set ignores ${what}`);
+      for (const name of ['build', 'store'])
+        if (keys(flagged(flags))[name] === was[name]) problems.push(`the ${name} key ignores ${what}`);
+    // (b) what changes emulation moves the guest keys: overflow checks, features, target features, rustc and the recipe scripts that set env defaults
+    const touch = (what, variant) => {
+      const changed = keys(variant);
+      for (const name of ['daemonGuest', 'coreGuest'])
+        if (changed[name] === was[name]) problems.push(`the ${name} key ignores ${what}`);
+    };
+    touch('overflow-checks', flagged({ 'env:CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS': 'true' }));
+    touch('the cargo features', flagged({ features: 'sharc', argv: 'cargo build --features sharc' }));
+    touch(
+      'a target feature',
+      flagged({
+        rustflags: base.flags.rustflags.replace('+a', '+b'),
+        'env:RUSTFLAGS': base.flags['env:RUSTFLAGS'].replace('+a', '+b'),
+      }),
+    );
+    touch('rustc', { ...base, rustc: 'rustc 2' });
+    put('tools/emulator/digi_env.py', 'env 2');
+    const edited = keys(base).daemonGuest;
+    if (edited === was.daemonGuest) problems.push('the daemonGuest key ignores a recipe env file');
+    put('tools/devtools/pgo/train.mjs', 'train 2');
+    if (keys(base).daemonGuest !== edited) problems.push('the daemonGuest key follows a PGO script');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  // only the guard set lists the build key of its device, and every guard run of a device with a DSP does
+  // only the guard set lists the build key of its device, and every guard run of a device with a DSP does; a run is matched by the guard predicate, not by its name
   const guard = guardRuns(root);
   const listsBuildKey = (target) =>
     (target.inputs ?? []).some((i) => typeof i === 'object' && /daemon-build-/.test(i.dependentTasksOutputFiles ?? ''));
+  const seen = new Set();
   let guarded = 0;
   for (const node of Object.values(nodes)) {
     for (const [target, def] of Object.entries(node.data.targets)) {
       const id = `${node.name}:${target}`;
-      const device = /--([a-z0-9]+)$/.exec(target)?.[1];
+      const inGuard = guard.has(id);
+      if (inGuard) seen.add(id);
       if (listsBuildKey(def)) {
         guarded += 1;
-        if (!guard.has(id)) problems.push(`${id} lists the daemon build key but is no run of the basic device check`);
-      } else if (guard.has(id) && device && def.options?.command && buildKeyInputs(device).length)
+        if (!inGuard) problems.push(`${id} lists the daemon build key but is no run of the basic device check`);
+      } else if (inGuard && buildKeyInputs(def.options?.env?.DIGI_DEVICE).length)
         problems.push(`${id} is a run of the basic device check and does not list the daemon build key`);
     }
   }
+  for (const id of guard) if (!seen.has(id)) problems.push(`${id} is named by the basic device check and is no target`);
   if (!guarded) problems.push('no device run lists the daemon build key: the guard set is empty');
   console.log(`check-keys: ${guarded} device runs (the guard set) follow the daemon build key; no other does`);
 }

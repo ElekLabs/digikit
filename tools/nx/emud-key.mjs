@@ -3,7 +3,7 @@
 //   node tools/nx/emud-key.mjs key (--device DEV | < SPEC)
 //   node tools/nx/emud-key.mjs spec --device DEV                    prints the SPEC of the daemon build of DEV
 //   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT [--core-key KEY]   < SPEC
-//   node tools/nx/emud-key.mjs build-key --device DEV [--core-key KEY]   the build key (profile, rustc, flags, recipe): only the guard set follows it
+//   node tools/nx/emud-key.mjs build-key --device DEV [--core-key KEY]   the build key (the guest key's inputs and the PGO profile): only the guard set follows it
 //   node tools/nx/emud-key.mjs audit --depfile FILE --target-dir DIR [--daemon] < SPEC
 //   node tools/nx/emud-key.mjs nodsp-key --depfile FILE --target-dir DIR --out FILE
 //
@@ -12,7 +12,7 @@
 // `key` is a sha256 over the source files (SOURCE_GLOBS, content), the recipe scripts (RECIPE_FILES), the PGO profile (content), `rustc -vV` and the flags
 // (including the toolchain pin). The daemon holds no generated core (it loads the core library of each device, whose key is in the test key).
 // `guest-key` is the key of a device test that does not run patchkit: the files of digi-engine only, without the files of the other devices, plus the RPC
-// SCHEMA_VERSION and the SNAPSHOT_FORMAT, without the PGO profile, rustc, the flags and the recipe scripts (those are the build key); `verify_build daemons` writes it to dist/bytes/daemon-test-<device>.key and daemon-guest-<device>.key.
+// SCHEMA_VERSION and the SNAPSHOT_FORMAT, with everything of the build except the PGO profile, its flags (`withoutPgo`) and the scripts that only make profiles; `verify_build daemons` writes it to dist/bytes/daemon-test-<device>.key and daemon-guest-<device>.key.
 // `audit` reads the dependency file cargo wrote (`digi-emud.d`) and reports what the key does not cover. Files under the cargo target directory (build-script
 // OUT_DIR files, the binary) are build outputs and allowed. Registry crates are not listed by cargo; Cargo.lock (in SOURCE_GLOBS) covers them. With --daemon it
 // also reports the files of the control crate that the engine build read, and the workspace crates of the daemon's closure that SOURCE_GLOBS does not name
@@ -99,6 +99,30 @@ export const RECIPE_FILES = [
   'tools/emulator/native_target.py',
   'tools/emulator/native_emu.py',
 ];
+
+// The scripts that only produce PGO profiles: the one part of RECIPE_FILES the test keys leave out.
+const PGO_RECIPE_FILES = ['tools/emulator/native_pgo.py', 'tools/devtools/wb_pgo.py', 'tools/devtools/pgo/*.mjs'];
+const GUEST_RECIPE_FILES = RECIPE_FILES.filter((f) => !PGO_RECIPE_FILES.includes(f));
+
+/** The text of build flags without the PGO flags: `-Cprofile-use=` and `-Cprofile-generate=` (with their profile path or directory), the warning switch that
+ * goes with a profile, and the `plain` marker of a build with none. Everything else stays. */
+export const withoutPgoFlags = (text) =>
+  text
+    .replace(/-Cprofile-(?:use|generate)=(?:<[^>]*>|\S*)/g, ' ') // the path, or the stand-in `<profdata sha256 ...>` of a key
+    .split(/\s+/)
+    .filter((t) => t && t !== '-Cllvm-args=-no-pgo-warn-mismatch' && t !== 'plain')
+    .join(' ');
+
+/** The inputs of a build without the PGO profile and its flags (the deny-list of the test keys: nothing else is left out). */
+export const withoutPgo = (inputs) => ({
+  ...inputs,
+  profdata: null,
+  flags: Object.fromEntries(
+    Object.entries(inputs.flags ?? {})
+      .filter(([name]) => name !== 'pgo')
+      .map(([name, value]) => [name, typeof value === 'string' ? withoutPgoFlags(value) : value]),
+  ),
+});
 
 const MANIFEST = 'packages/emulator/control/Cargo.toml';
 const FEATURES = 'sharc,play';
@@ -356,6 +380,7 @@ export const nonCellDevicePrefixes = (root = ROOT, keep = null) =>
 
 /** The daemon part of the cache key of a device test that does not run patchkit itself: the files of `names` without the test-key exclusions. */
 const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) => {
+  const bare = withoutPgo(inputs);
   const excluded = [
     ...TEST_KEY_EXCLUDED,
     ...patchkitOnly,
@@ -370,10 +395,10 @@ const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) =
         .sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1])),
       closure,
       gen: genRecord(inputs.gen),
-      // Emulation inputs only. The PGO profile, `rustc -vV`, the build flags and the build recipe (RECIPE_FILES) change how fast the daemon runs, never
-      // what it computes: they are in `buildKeyOf`, which only the guard set of device runs follows. The one flag that changes emulation is the bench
-      // override of the SHARC region solution; it stays.
-      regionSolution: inputs.flags?.SHARC_REGIONBENCH_SOL ?? '',
+      // Everything the build had except the PGO profile and its flags (`withoutPgo`), and except the scripts that only make profiles.
+      recipe: hashed(repoFiles(root, GUEST_RECIPE_FILES).map((n) => [n, join(root, n)])),
+      rustc: bare.rustc,
+      flags: bare.flags,
       ...extra,
     }),
   );
@@ -405,10 +430,9 @@ export const guestKeyOf = (
   });
 
 /**
- * The build key of the daemon of a device: what decides how fast it runs and not what it computes. The PGO profile, `rustc -vV`, the build flags, the build
- * recipe scripts (RECIPE_FILES, by content) and the key of the core library the build loads (`coreKey`, whose own record holds its profile and flags).
- * The daemon binary store key (`keyOf`) covers this and the sources; the guest key (`guestKeyOf`) holds none of it. Only the guard set of device runs
- * follows this key (dist/bytes/daemon-build-<device>.key), so a retrain or a flag edit reruns that set and no other device test.
+ * The build key of the daemon of a device: the whole of its build, PGO profile and flags included, and the key of the core library the build loads
+ * (`coreKey`). The guest key holds all of it but the PGO profile and its flags, so a retrain leaves every device test alone and changes this key. Only the
+ * guard set of device runs follows it (dist/bytes/daemon-build-<device>.key): a retrain reruns that set, which proves the new binary still boots and plays.
  */
 export const buildKeyOf = (inputs, root = ROOT, coreKey = '') =>
   sha256Text(
