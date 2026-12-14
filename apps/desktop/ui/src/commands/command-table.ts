@@ -51,6 +51,8 @@ export const commandTable = {
     group: 'run',
     session: () => ({ kind: 'rebuildModules' }),
   },
+  // in the Target menu, beside the emulator's row
+  'stop-emulator': { label: 'Stop Emulator', group: 'run', session: () => ({ kind: 'stopEmulator' }) },
   pause: { label: 'Pause/Run', accelerator: 'CmdOrCtrl+.', group: 'run' },
   sidebar: { label: 'Sidebar', accelerator: 'CmdOrCtrl+0', group: 'pane' },
   instruments: { label: 'Instruments', accelerator: 'CmdOrCtrl+J', group: 'pane' },

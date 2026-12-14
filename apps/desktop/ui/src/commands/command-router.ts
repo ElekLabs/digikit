@@ -10,6 +10,8 @@ export interface CommandState {
   enabled: boolean;
   /** A toggle's state: set for the commands that are check items. */
   checked?: boolean;
+  /** A session command's planner answer says it is not offered at all (Stop Emulator without a running emulator); unset for an owner's action. */
+  visible?: boolean;
   /** Why it is not enabled, in short plain English. */
   reason?: string;
   /** The hold that keeps it waiting, by its label: the menus say it once. */
@@ -40,8 +42,8 @@ export function createCommandRouter(options: {
     const command = sessionCommandOf(id, arg);
     if (command) {
       if (!session) return { enabled: false };
-      const { enabled, reason, holder } = session.explain(command);
-      return { enabled, ...(reason && { reason }), ...(holder && { holder }) };
+      const { visible, enabled, reason, holder } = session.explain(command);
+      return { visible, enabled, ...(reason && { reason }), ...(holder && { holder }) };
     }
     return owners[id]?.state() ?? { enabled: false };
   };

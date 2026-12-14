@@ -80,6 +80,7 @@ export default function TitleBar(props: {
           emulatorDetail={props.emulatorDetail}
           onError={props.onError}
           workspace={props.targetWorkspace}
+          router={props.router}
         />
         <span class="sp" data-tauri-drag-region={drag()} />
         {props.run}

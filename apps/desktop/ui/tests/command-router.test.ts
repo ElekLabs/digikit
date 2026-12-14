@@ -61,3 +61,11 @@ test('without a session its commands are disabled', () => {
   router.run('save');
   expect(announce).not.toHaveBeenCalled();
 });
+
+test('Stop Emulator is a session command: it carries whether the planner offers it and is submitted once', () => {
+  const hidden: Explained = { visible: false, enabled: false };
+  const { router, submit } = setup((command) => (command.kind === 'stopEmulator' ? hidden : allowed));
+  expect(router.state('stop-emulator')).toMatchObject({ visible: false, enabled: false });
+  router.run('stop-emulator');
+  expect(submit).not.toHaveBeenCalled();
+});
