@@ -42,7 +42,8 @@ export function createCommands(options: {
   if (workspace && nativeMenuHost) {
     bindNativeMenu({ host: nativeMenuHost, router, recent: workspace.recent, report: options.report });
   }
-  const nativeMenu = platform === 'macos' && !!nativeMenuHost;
+  // the browser preview takes the menu's spec but draws no menu: the page keeps every key there
+  const nativeMenu = platform === 'macos' && !!nativeMenuHost && !browserPreview;
   // the browser preview keeps its own reload keys outside the emulator page: the session's Run commands (Reload and the like) wait for it
   const keepsBrowserKey = (id: CommandId) =>
     browserPreview && !emulatorPage() && specOf(id).group === 'run' && !!specOf(id).session;

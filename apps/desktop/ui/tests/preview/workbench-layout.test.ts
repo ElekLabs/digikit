@@ -151,6 +151,17 @@ describe('shortcuts', () => {
     expect(await p.calls('workspace_pick')).toHaveLength(2);
   });
 
+  test('a shortcut works while a notice shows: the notice is not a menu', async () => {
+    const p = await preview.newPage();
+    // boot=failed: the start of the emulator fails and posts an error notice, which stays in the top layer
+    await p.openClean('page=emulator&boot=failed');
+    await p.workspaceOpen();
+    await p.until(`document.querySelector('.notices')?.matches(':popover-open')`, 'the notice strip to show');
+    const before = await dockShown(p);
+    await p.key('j', { shortcut: true });
+    await p.until(`!!document.querySelector('.workbench-dock') === ${!before}`);
+  });
+
   test('the in-app shortcut does not fire while a text field has focus or a menu is open', async () => {
     const p = await page();
     const before = await dockShown(p);
