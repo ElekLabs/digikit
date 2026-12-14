@@ -17,4 +17,6 @@ if [ "${DIGI_KACHE:-1}" != "0" ] && [ -z "${RUSTC_WRAPPER:-}" ] \
   # (patchkit toolchain.rs, codegen_gcc_env).
   export KACHE_TRUST_CODEGEN_BACKENDS=1
   export KACHE_KEY_ENV_VARS=DK_CODEGEN_TOOLCHAIN_SHA256
+  # A miss prints its cause (which key input differed) in the build output.
+  export KACHE_EXPLAIN_MISS=1
 fi
