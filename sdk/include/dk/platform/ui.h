@@ -129,8 +129,13 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
      (without a `closed` call, as the module is gone), so a module with views stays unloadable.
    - `desc` is copied. `arg` is kept: static or module memory, never the stack. Callbacks run in the UI task and must be short.
    `key(arg, key, flags)` gets the logical key (<dk/gen/keys.h>) and the event flags: DK_UI_KEY_DOWN is set for a press and clear for a release; the other bits
-   are reserved. A key the device gives no name is not passed to the view and does not act on the stock screen. */
+   are reserved. A key the device gives no name is not passed to the view and does not act on the stock screen.
+   A view gets the repeats and the release of every key whose press it took, whichever view is on top when the key comes up, and no release of a key whose press it did not take. When the view
+   closes with a key it took still down, `key` gets that key's release first, marked DK_UI_KEY_SYNTHETIC, while the view is still valid (it opens no view then); the real release that follows is not
+   delivered. A view's `key` returning 1 for a press takes the key. */
 #define DK_UI_KEY_DOWN 1u
+#define DK_UI_KEY_SYNTHETIC                                                                        \
+    0x80000000u /* a release the system made up because the view closed with the key down */
 enum {
     DK_UI_VIEW_OVERLAY = 1,
 };
