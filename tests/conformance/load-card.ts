@@ -1,5 +1,5 @@
 import { seededCard, serviceEntries } from '@digi/regression/runtime/card-builder.ts';
-import type { Device } from '@digi/test-support';
+import { cardNeedsPortFile, type Device } from '@digi/test-support';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -21,5 +21,5 @@ export function loadCardFiles(device: Device, moduleId: string) {
   const paths = ids.map((id) => moduleStorePath(device, id));
   const modules = ids.map((id, i) => ({ name: paths[i]!.replace(/^modules\//, ''), file: moduleArtifact(device, id) }));
   const services = serviceEntries(device, modules.map((m) => m.file));
-  return { modules, services, port: services.length ? cardPortFile(device) : undefined, storePaths: paths };
+  return { modules, services, port: cardNeedsPortFile(services) ? cardPortFile(device) : undefined, storePaths: paths };
 }

@@ -3,6 +3,10 @@
 #include <stdint.h>
 #include <string.h>
 #include "../../../src/view_pool.h"
+#include "../../../src/view_slot.h"
+#include "cf/key_capture.h"
+#include "cf/key_walk.h"
+#include "cf/key_subscribers.h"
 
 #define TAGS 8
 
@@ -13,6 +17,8 @@ static int
     key_mode; /* what the key callback does on a press: 0 nothing, 1 open a view (tag 5), 2 close the view `self_handle` */
 static uintptr_t self_handle, opened_handle;
 static ui_view_fw fake;
+/* core/input's KeyCapture, the real one: the fake firmware's key seams are its verbs (the owner of the receivers; src/cf/key_capture.c) */
+static key_capture cap;
 static int draws[TAGS], keys[TAGS], closed[TAGS];
 static uint32_t last_key[TAGS], last_flags[TAGS];
 static int key_result;
@@ -27,10 +33,10 @@ static uint32_t last_canvas_w;
 static uint32_t ev[16][5];
 static int ev_n;
 
-/* Panel codes 100 and 101 have names (1 and 2); every other code has none. */
+/* Panel codes 10 and 11 have names (1 and 2); every other code has none (core/input tracks the indices below 64). */
 dk_key ui_key_of_code(uint32_t code)
 {
-    return code == 100 ? 1 : code == 101 ? 2 : DK_KEY_NONE;
+    return code == 10 ? 1 : code == 11 ? 2 : DK_KEY_NONE;
 }
 
 static int32_t defer_start(void *ctx)
@@ -77,6 +83,27 @@ static void f_emit(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, uin
     }
 }
 
+static int32_t f_new_down(void *fw, uint32_t code, uint32_t flags)
+{
+    (void)fw;
+    (void)flags;
+    return key_capture_new_down(&cap, code);
+}
+static void f_claim(void *fw, uint32_t code, uint32_t cookie)
+{
+    (void)fw;
+    key_capture_claim_view(&cap, code, cookie);
+}
+static void f_unwind(void *fw, uint32_t cookie, int call)
+{
+    (void)fw;
+    key_capture_unwind(&cap, cookie, call);
+}
+static int32_t f_route(uint32_t cookie, uint32_t code, uint32_t flags)
+{
+    return ui_views_route(&pool, cookie, code, flags);
+}
+
 static void f_invalidate(void *fw, uint32_t view)
 {
     (void)fw;
@@ -97,6 +124,11 @@ static int32_t d_key(void *arg, dk_key key, uint32_t flags)
     keys[t]++;
     last_key[t] = key;
     last_flags[t] = flags;
+    if (key_mode == 3) {
+        dk_ui_view_desc nd = {0, d_draw, 0, d_closed, (void *)(intptr_t)5};
+        opened_handle = ui_views_open(&pool, 1, &nd);
+        ui_views_close(&pool, self_handle);
+    }
     if (flags & DK_UI_KEY_DOWN) {
         if (key_mode == 1) {
             dk_ui_view_desc nd = {0, d_draw, 0, d_closed, (void *)(intptr_t)5};
@@ -133,6 +165,11 @@ void vw_reset(void)
     fake.close = f_close;
     fake.invalidate = f_invalidate;
     fake.emit = f_emit;
+    fake.key_new_down = f_new_down;
+    fake.key_claim = f_claim;
+    fake.key_unwind = f_unwind;
+    memset(&cap, 0, sizeof cap);
+    key_capture_route_set(&cap, f_route);
     ev_n = 0;
     memset(&pool, 0, sizeof pool);
     memset(&defer, 0, sizeof defer);
@@ -187,6 +224,20 @@ void vw_draw(uint32_t slot)
 int vw_key(uint32_t slot, uint32_t code, uint32_t flags)
 {
     return ui_views_key(&pool, slot, code, flags);
+}
+/* One key event of the panel as the owner walks it, with the view of `slot` as the only module view on the stack: core/input decides first (a claimed key goes to its receiver), the stock walker then
+   offers a new down to the view. Returns 1 when the event is consumed or taken by the view. */
+int vw_walk(uint32_t slot, uint32_t code, uint32_t flags)
+{
+    key_capture_begin(&cap, code, flags);
+    if (key_capture_dispatch(&cap, flags, 0))
+        return 1;
+    return ui_views_key(&pool, slot, code, flags);
+}
+/* The capture table: the receiver of `code`. */
+uint32_t vw_receiver(uint32_t code)
+{
+    return cap.entry[code];
 }
 void vw_poll(void)
 {
@@ -285,4 +336,90 @@ uint32_t vw_event(int i, int field)
 uint32_t vw_canvas_width(void)
 {
     return last_canvas_w;
+}
+
+/* A cookie that a view of `slot` would give now, and a route call that core/input could make with it. */
+uint32_t vw_cookie(uint32_t slot)
+{
+    return cookie_make(slot, pool.v[slot].count);
+}
+int vw_route(uint32_t cookie, uint32_t code, uint32_t flags)
+{
+    return ui_views_route(&pool, cookie, code, flags);
+}
+uint32_t vw_counter(int which)
+{
+    return cap.counter[which];
+}
+
+/* ---- the hand-off of the stuck TRK (docs/plans/shortcuts.md 8.1): the real core/input walk (key_walk_with over `cap`) and the real pool; stock firmware is a model ----
+   TRK (a key without a logical name) is held; PAGE completes a binding in a subscriber (the shortcuts service), which opens a full-screen page whose key callback uses every key
+   and closes the page on a press (key mode 2). The model of the stock TrackSelectionView enters on the TRK press and leaves on the TRK release. PLAY with it open is the stock preset-clear dialog. */
+#define HO_TRK 20u
+#define HO_PAGE 21u
+#define HO_PLAY 22u
+static int ho_trk_held, ho_want_page, ho_tsv, ho_dialog, ho_page_open, ho_closes_seen;
+static uintptr_t ho_page;
+
+static uint32_t ho_sub(void *vc, const void *ev)
+{
+    const uint32_t *w = ev;
+    uint32_t code = w[3], flags = w[4];
+    (void)vc;
+    if (code == HO_TRK)
+        ho_trk_held = (flags & 1) != 0;
+    if (code == HO_PAGE && (flags & 1) && ho_trk_held) {
+        ho_want_page = 1;
+        return 1;
+    }
+    return 0;
+}
+
+void vw_ho_start(void)
+{
+    vw_reset();
+    ho_trk_held = ho_want_page = ho_tsv = ho_dialog = ho_page_open = ho_closes_seen = 0;
+    ho_page = 0;
+    key_unsubscribe(ho_sub);
+    key_subscribe(ho_sub);
+}
+void vw_ho_end(void)
+{
+    key_unsubscribe(ho_sub);
+}
+
+/* One key event of the panel: the walk of core/input, then the stock walker (the page first, as the top view; then the stock views), then the UI pass. */
+void vw_ho_event(uint32_t code, uint32_t flags)
+{
+    uint32_t ev[5] = {0, 0, 0, code, flags};
+    if (!key_walk_with(&cap, 0, ev)) {
+        int taken =
+            ho_page_open && ui_views_key(&pool, (uint32_t)((ho_page & 0xff) - 1), code, flags);
+        if (!taken) {
+            if (code == HO_TRK)
+                ho_tsv = (flags & 1) != 0;
+            if (code == HO_PLAY && (flags & 1) && ho_tsv)
+                ho_dialog = 1;
+        }
+    }
+    /* the UI pass: the shortcut's `on` opens the page; the deferred close runs; the firmware sweeps a view that was asked to close */
+    if (ho_want_page) {
+        ho_want_page = 0;
+        dk_ui_view_desc d = {0, d_draw, d_key, d_closed, (void *)(intptr_t)0};
+        ho_page = ui_views_open(&pool, 1, &d);
+        ho_page_open = ho_page != 0;
+        self_handle = ho_page; /* the page closes itself on a press */
+        key_mode = 2;
+        key_result = 1;
+    }
+    ui_defer_poll(&defer, is_down, 0);
+    if (closes > ho_closes_seen) {
+        ho_closes_seen = closes;
+        ui_views_gone(&pool, (uint32_t)((ho_page & 0xff) - 1));
+        ho_page_open = 0;
+    }
+}
+int vw_ho_state(int what)
+{
+    return what == 0 ? ho_tsv : what == 1 ? ho_dialog : ho_page_open;
 }

@@ -8,6 +8,8 @@ fn main() {
         root.join("../../../../sdk/include"),
         root.join("../../../core/include"),
         root.join("../include"),
+        // KeyCapture of core/input, the owner of the receivers (tests/c/views.c runs the real one)
+        root.join("../../input/src"),
         // tests/c/menu_detach.c includes core/ui's menu files, which include the firmware bindings
         root.join("../../../../ports/bindings/include"),
     ];
@@ -57,5 +59,21 @@ fn main() {
     ] {
         build.file(ui_src.join(f));
     }
+    // the pool's close and route paths and core/input's KeyCapture
+    for f in ["view_route.c", "view_unwind.c"] {
+        build.file(ui_src.join(f));
+    }
+    for f in [
+        "key_capture.c",
+        "key_walk.c",
+        "key_subscribers.c",
+        "key_seams.c",
+    ] {
+        build.file(root.join("../../input/src/cf").join(f));
+    }
+    println!(
+        "cargo:rerun-if-changed={}",
+        root.join("../../input/src/cf").display()
+    );
     build.compile("dkuisample");
 }
