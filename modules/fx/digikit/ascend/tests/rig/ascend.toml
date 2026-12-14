@@ -14,7 +14,8 @@ blocks = 6300
 params_f32 = [0.25, -64, 0.5, 1]
 blocks = 6300
 
-# One beat period (4 s at 0.25 Hz, 6000 blocks) per window separates the original tone from both possible sidebands.
+# One beat period (4 s at 0.25 Hz, 6000 blocks) per window: the original tone and a sideband 0.25 Hz away complete exactly one beat in it, so the fits of the
+# three frequencies stay orthogonal and tell the original from both possible sidebands (two periods only doubled the blocks per case).
 [[case.check]]
 kind = "tone-fit"
 channel = "left"

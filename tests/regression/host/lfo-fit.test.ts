@@ -51,11 +51,15 @@ function synth(shape: (phase: number) => number): Sample[] {
 const TRIALS = 8;
 
 // CPU-bound (about 14 s idle for all 288 grid fits). One test per true shape: each is bounded by its own 48 fits (about 2.4 s idle) and has its own timeout, so a loaded
-// host slows each test and a slow host never pushes the whole sweep past one limit. Each test seeds its own synthetic reads.
+// host slows each test and a slow host never pushes the whole sweep past one limit. Each test replays the reads it saw in the single sequential sweep.
 test.each(Object.keys(SHAPES))(
   'the true shape %s fits under OK and every other shape stays above the margin',
   (name) => {
-    seed = 12345 + Object.keys(SHAPES).indexOf(name);
+    // the reads this shape saw in the one sequential sweep: draw (and drop) the reads of the shapes before it, which costs no fits
+    seed = 12345;
+    for (const earlier of Object.keys(SHAPES).slice(0, Object.keys(SHAPES).indexOf(name))) {
+      for (let trial = 0; trial < TRIALS; trial++) synth(SHAPES[earlier]!);
+    }
     const shape = SHAPES[name]!;
     let worst = 0;
     let closest = Infinity;

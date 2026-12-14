@@ -1,7 +1,12 @@
 // `DkSession.put` with several DATA requests in flight, against a fake device that keeps the runtime's DATA rule (the next offset, or the exact repeat of the last chunk).
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { afterEach, beforeEach, test, vi } from 'vitest';
 import { DkError, DkSession, decode8in7, encode8in7, fileHash } from '../src/index.ts';
+
+// The session measures its deadlines with `Date.now()`. Only the fake device moves that clock (a reply arriving late, a timeout running out), so a loaded host
+// cannot make a wait run out; the timers of the muted link and of the cancel test stay real.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
+afterEach(() => void vi.useRealTimers());
 
 const E_OFFSET = -54;
 const E_WRITE = -57;
@@ -46,10 +51,20 @@ class FakeDevice {
   failAt = new Map<number, number>();
   /** DATA ordinal whose first payload byte is flipped on the way in (the device then holds a different hash at END). */
   flipAt = -1;
+  /** reply ordinals to deliver late: ordinal -> milliseconds of the device's clock after the request */
+  lateReply = new Map<number, number>();
   /** Never deliver replies (a stalled link). */
   mute = false;
   private dataWaits: { n: number; resolve: () => void }[] = [];
   private queue: Uint8Array[] = [];
+  /** The device's clock, in ms: it moves only when `recv` waits (a reply arriving late, a timeout running out), never with the wall clock. */
+  private clock = 0;
+  private readonly start = Date.now();
+  private advance(to: number) {
+    this.clock = to;
+    vi.setSystemTime(this.start + to);
+  }
+  private late: { at: number; msg: Uint8Array }[] = [];
   private waiter: (() => void) | null = null;
   constructor(depth?: number) {
     this.dataDepth = depth;
@@ -116,6 +131,12 @@ class FakeDevice {
       this.outstanding--;
       return;
     }
+    const delay = this.lateReply.get(ordinal);
+    if (delay !== undefined && !this.mute) {
+      this.late.push({ at: this.clock + delay, msg: reply(cmd, seq, status) });
+      this.late.sort((a, b) => a.at - b.at);
+      return;
+    }
     this.out(cmd, seq, status);
   }
   private out(cmd: number, seq: number, status: number, body?: Uint8Array) {
@@ -123,8 +144,9 @@ class FakeDevice {
   }
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
     await new Promise((r) => setImmediate(r)); // a link takes a moment: the host's other work (timers) runs between replies
-    // A reply is queued by `send`, in the same turn as the request. An empty queue after the yield above therefore means the device will not answer (a dropped reply, a
-    // muted link): that is the timeout, with no wall time in it (a loaded host cannot make a reply late). A muted link has no reply to be late, so it alone waits out the timer.
+    // A reply is queued by `send`, in the same turn as the request, so an empty queue after the yield above is a wait on the device's clock, with no wall time
+    // in it (a loaded host cannot make a reply late): a late reply that falls within `timeoutMs` is delivered, otherwise the timeout runs out and the reply
+    // stays on its way (the next wait may meet it). A muted link has nothing on its way and waits for the abort or the timer.
     if (this.queue.length === 0 && this.mute) {
       await new Promise<void>((resolve) => {
         const done = () => {
@@ -136,6 +158,14 @@ class FakeDevice {
         this.waiter = done;
         signal?.addEventListener('abort', done, { once: true });
       });
+    } else if (this.queue.length === 0 && !signal?.aborted) {
+      const next = this.late[0];
+      if (next && next.at <= this.clock + timeoutMs) {
+        this.advance(Math.max(this.clock, next.at));
+        this.queue.push(this.late.shift()!.msg);
+      } else {
+        this.advance(this.clock + timeoutMs);
+      }
     }
     const m = this.queue.shift() ?? null;
     if (m) this.outstanding--;
@@ -213,6 +243,21 @@ test('a lost reply with nothing behind it (the last chunk, and the last of a win
     assert.ok(d.dataSent > 12, 'the lost chunk was sent again');
     assert.equal(log.at(-1), data.length);
     progressOf(log);
+  }
+});
+
+test('a reply just inside the timeout is taken, one just after it is sent again and the late one is ignored', async () => {
+  for (const [delay, resent] of [
+    [59, false],
+    [61, true],
+  ] as const) {
+    const d = new FakeDevice();
+    d.lateReply.set(11, delay); // the last chunk: nothing behind it to show it was done
+    const data = bytes(CH * 12);
+    await session(d, 2).put('f', data); // timeoutMs 60
+    assert.equal(Buffer.compare(Buffer.from(d.got), Buffer.from(data)), 0, `delay ${delay}`);
+    assert.equal(d.ended, true, `delay ${delay}`);
+    assert.equal(d.dataSent > 12, resent, `delay ${delay}: sent ${d.dataSent}`);
   }
 });
 
