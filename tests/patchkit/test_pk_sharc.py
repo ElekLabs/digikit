@@ -1,6 +1,6 @@
 """SHARC+ patchkit toolchain: a module source built by `patchkit sharc` (Selache as a library, our decoder re-decodes) runs on the core.
 
-The guards, the fix-ups and the decoder checks of the build are tested in packages/patchkit/src/build/sharc_obj.rs. Skips when Selache's
+The guards, the fix-ups and the decoder checks of the build are tested in packages/patchkit-build/src/build/sharc_obj.rs. Skips when Selache's
 C compiler is not built (uv run python -m tools.patchkit.pk_toolchains selache)."""
 
 import struct

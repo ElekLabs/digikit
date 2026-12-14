@@ -28,6 +28,19 @@ import { TOOLCHAIN } from './rust-env.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+// The concept crates of packages/patchkit that the daemon links (through digi-engine). The generator, wasm and CLI crates are not in the list:
+// an edit of them selects no device test and moves no daemon key.
+const PATCHKIT_DAEMON_CRATES = [
+  'patchkit-firmware',
+  'patchkit-object',
+  'patchkit-contract',
+  'patchkit-build',
+  'patchkit-module',
+  'patchkit-apply',
+];
+// Every crate of the patchkit split (the daemon links six of them): the test key leaves their sources out.
+const PATCHKIT_CRATES = [...PATCHKIT_DAEMON_CRATES, 'patchkit-gen', 'patchkit-wasm', 'patchkit'];
+
 // git pathspecs (glob magic) of the repository files cargo reads for digi-emud with sharc,play.
 export const SOURCE_GLOBS = [
   'Cargo.toml',
@@ -44,7 +57,7 @@ export const SOURCE_GLOBS = [
   'packages/dkprof/**',
   'packages/dksample/**',
   'packages/dkupload/**',
-  'packages/patchkit/**',
+  ...PATCHKIT_DAEMON_CRATES.map((c) => `packages/${c}/**`),
   'packages/patchkit-src-id/**',
   // patchkit compiles in the test-source patterns (include_str! in src/build/test_source.rs), and this key reads them
   'config/test-source-patterns.json',
@@ -96,7 +109,7 @@ export const tripleOf = (root = ROOT) => {
 const CONTROL = 'packages/emulator/control/';
 const ENGINE_CRATE = 'digi-engine';
 // The test key leaves out the patchkit sources: a test result follows the patched image bytes (dist/bytes/images.sha256).
-const TEST_KEY_EXCLUDED = ['packages/patchkit/', 'out/'];
+const TEST_KEY_EXCLUDED = [...PATCHKIT_CRATES.map((c) => `packages/${c}/`), 'out/'];
 // `keep` value: leave no device's files out (the no-DSP daemon serves devices without a cell).
 const ALL_DEVICES = '*';
 // Where a test directory is a unit-test source: the top-level `tests/` holds fixtures that builds read (tools/nx/not-build-inputs.mjs TEST_ROOTS).
@@ -242,12 +255,12 @@ const workspaceGraph = (root, features) => {
   return { graph, packages: new Map(meta.packages.map((p) => [p.id, p])), manifest: resolve(root, MANIFEST) };
 };
 
-const reach = ({ graph, packages }, start, skip = null) => {
+const reach = ({ graph, packages }, start, skip = () => false) => {
   const seen = new Set();
   const todo = [start];
   while (todo.length) {
     const node = todo.pop();
-    if (seen.has(node) || (skip && packages.get(node).name === skip)) continue;
+    if (seen.has(node) || skip(packages.get(node).name)) continue;
     seen.add(node);
     todo.push(...(graph.get(node) ?? []));
   }
@@ -266,11 +279,11 @@ const crateDirs = ({ packages }, nodes, root) => {
     .sort(cmp);
 };
 
-/** The workspace crates reached only through patchkit (reachable from the daemon crate with it, not without it). */
+/** The workspace crates reached only through the patchkit crates (reachable from the daemon crate with them, not without them). */
 export const patchkitOnlyDirs = (root = ROOT, features = FEATURES) => {
   const g = workspaceGraph(root, features);
   const start = [...g.packages.values()].find((p) => resolve(p.manifest_path) === g.manifest).id;
-  const without = reach(g, start, 'patchkit');
+  const without = reach(g, start, (name) => PATCHKIT_CRATES.includes(name));
   return crateDirs(
     g,
     [...reach(g, start)].filter((n) => !without.has(n)),

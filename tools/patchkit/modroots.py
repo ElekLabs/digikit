@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The built objects of content modules (every module but category "core"): packages/patchkit/src/build/mod.rs `cache_dir`.
+# The built objects of content modules (every module but category "core"): packages/patchkit-build/src/build/mod.rs `cache_dir`.
 # An entry is `out/cache/dko/v<N>/<module id>/<src12>/<object path>`: ask `object_path`, which asks patchkit for the key of the sources now.
 
 # module roots inside a repository, relative to its root

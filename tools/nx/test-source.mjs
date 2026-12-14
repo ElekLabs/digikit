@@ -1,7 +1,7 @@
 // What counts as a unit-test source: it holds tests, not the product, so an edit of it selects no device or conformance test.
 // The rule is data, config/test-source-patterns.json, and this file is its one TS reader: it derives the Nx globs and the name
 // test, and it owns the cfg(test) guard. The other readers are tools/nx/emud-key.mjs and
-// packages/patchkit/src/build/test_source.rs. The `production` input of nx.json is static JSON and is checked against `testSourceGlobs`
+// packages/patchkit-build/src/build/test_source.rs. The `production` input of nx.json is static JSON and is checked against `testSourceGlobs`
 // by tools/nx/check-keys.mjs (the `device-keys` target).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';

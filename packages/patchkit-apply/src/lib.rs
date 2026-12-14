@@ -38,15 +38,15 @@ pub(crate) use patchkit_firmware::syx;
 pub(crate) use patchkit_module::dkm;
 pub(crate) use patchkit_module::fwgen;
 pub(crate) use patchkit_module::module;
-#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use patchkit_module::pack;
 pub(crate) use patchkit_module::prim;
 pub(crate) use patchkit_module::relocator;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use patchkit_module::services;
-#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use patchkit_module::syspkg;
-#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use patchkit_module::typed;
 pub(crate) use patchkit_object::addrmap;
 pub(crate) use patchkit_object::dko;

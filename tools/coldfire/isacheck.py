@@ -5,7 +5,7 @@
     uv run python -m tools.coldfire.isacheck --committed      # every committed object (under runtime/ and services/)
     uv run python -m tools.coldfire.isacheck --cached         # every built object in the cache out/cache/dko
 
-This is a front end of `patchkit dko isa-check` (packages/patchkit/src/build/cf.rs `check_isa`), the one copy of the check. Every
+This is a front end of `patchkit dko isa-check` (packages/patchkit-build/src/build/cf.rs `check_isa`), the one copy of the check. Every
 executable section is decoded with our own decoder (the `coldfire` crate, generated from tools/coldfire/cfisa/coldfire.json). A
 68020+ form (`divs.l` 64-bit, `bfextu`, `cmp2`, ...), an FPU form, a privileged form other than `cpushl` and an
 illegal word are refused. A 68020-only word that the trap handler of a V4e meets is an illegal-instruction exception,
@@ -56,7 +56,7 @@ def committed_objects(root: Path = ROOT) -> list[Path]:
 
 def cached_objects(root: Path = ROOT) -> list[Path]:
     """The built objects of content modules and fixtures (`out/cache/dko`)."""
-    # `out/cache/dko/v<N>`: N is DKO_CACHE_FORMAT in packages/patchkit/src/build/mod.rs; older formats stay unread beside it
+    # `out/cache/dko/v<N>`: N is DKO_CACHE_FORMAT in packages/patchkit-build/src/build/mod.rs; older formats stay unread beside it
     formats = sorted(
         (root / "out/cache/dko").glob("v[0-9]*"), key=lambda d: int(d.name[1:])
     )

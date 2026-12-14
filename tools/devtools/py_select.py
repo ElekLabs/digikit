@@ -70,8 +70,8 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (
         "digikit-boot",
         (
-            "packages/patchkit/src/dkm.rs",
-            "packages/patchkit/src/register.rs",
+            "packages/patchkit-module/src/dkm.rs",
+            "packages/patchkit-module/src/register.rs",
             "packages/emulator/plusdrive/",
             "tools/patchkit/pk_dkrt",
             "tools/patchkit/pk_digikit_",
