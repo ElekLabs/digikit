@@ -244,9 +244,13 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 - **Preview:** the pattern a track's settings produce over the next 8 to 16 passes, drawn as a grid, so density and offset can be judged before listening. Since 12.9 it runs the real generators compiled to wasm in the workbench, with no device query.
 - **Size:** about 2 days; high confidence.
 
-### 12.5 Rested steps on the trig LEDs
+### 12.5 The effective pattern on the trig LEDs (widened by Em, 2026-12-14)
 
-A rested step is a step with a programmed trig that mantra does not play on this pass. The trig LEDs show programmed trigs only, so a rested step lights like a playing one. A hook at the per-key LED setter of the grid refresh (DT2 about 0x40070384, exact site **[O]**) passes another colour for steps the mask rests; DN2 and Syntakt refresh paths are **[O]**. 2 to 3 days; medium confidence.
+Like stock Euclid mode, the trig keys show the pattern a track will actually play. While a generator's parameters are being edited, the LEDs update as an encoder turns; steps the mask rests show dim or off.
+- A rested step is a step with a programmed trig that mantra does not play on this pass. Today the LEDs show programmed trigs only, so a rested step lights like a playing one.
+- **Route:** a hook at the per-key LED setter of the grid refresh (DT2 about 0x40070384, exact site **[O]**; DN2 and Syntakt refresh paths **[O]**) takes mantra's mask through the sequencer service and passes another colour for rested steps.
+- **[O]** whether a module view may drive the trig LEDs directly while it is open (an LED API in core/ui), which would avoid the hook while the page is shown. A static read decides which, first.
+- About 2 to 3 days; medium confidence.
 
 ### 12.6 Later: generators made and uploaded by the user
 
@@ -268,6 +272,7 @@ Em's first hardware test on DN2 found:
   - the generator's own parameters, as it declares them (12.9): for spiral, density and offset; for gravity, density and map (four-on-the-floor, offbeat-led, broken).
   
   This pass's steps are drawn below. TRK + trig changes the track being edited, as everywhere on the device. With no track on, the page still shows the selected track, off, ready to turn on.
+- **On/off first (Em, 2026-12-14):** each generator page starts with an on/off control, drawn as a toggle glyph once the design-system components land. "Toggle this track's generator" is also a trigger action (docs/plans/shortcuts.md 8.8b), so it can be bound to a key chord, or later a MIDI note, and used without opening the page.
 - **How it is built now, and later (design-system session, 2026-12-14):** a tool module cannot use the machine and FX knob page (`dk_param` and the stock knob glyphs ride on a Sound's or Fx's firmware parameter rows), and tool views get keys only until encoder turns reach them (design-system phase 3 step 3, `dk_input_event`). So the editor is built **now** as a core/ui menu in the stock look, which works today: `dk_ui_menu_add_toggle` for on/off, `dk_ui_choice` for the generator and for choice parameters, and `add_value` rows the encoder changes for value parameters, all built from the generator's declaration (12.9). It moves to an encoder-labelled knob page when design-system steps 3 (encoder input for tool views) and 5 (components: parameter rows and knob cells) land. Those components are stateless draws that take the label and range on each draw, which the generator declarations supply ([design-system](../design/design-system.md)).
 - **Per-track configuration** in mantra's own settings keys (one entry per voice track, from the device profile's track count), written with `dk_settings_*`. Scope is the runtime's concern: device scope without the project service, the project overlay with it. Mantra never sees the scope. No lanes, no typed-settings limit; `workbench.toml` keeps no per-track fields.
 - **The workbench mantra page** has one row per voice track (on/off, generator with description, the generator's own parameters) and a preview of the next 8 to 16 passes (12.9). Edits go to mantra through `mantra.proto` (Get, Set), and mantra writes them with `dk_settings_*`, as the device page does, so they work under the project overlay today.
@@ -299,12 +304,22 @@ A generator follows one convention, modelled on shader playgrounds such as Shade
 - **The two existing generators move to this layout:** spiral (density, offset) and gravity (density, map: four-on-the-floor, offbeat-led, broken).
 - **Size:** about one day on top of 12.8.
 
+### 12.10 Bake: record the generated trigs into the pattern (Em, 2026-12-14)
+
+A bake writes what mantra plays into the track's real trigs and turns mantra off for the track, so the result stays as ordinary trigs to edit.
+- **What a bake keeps:** the current pass's mask, or a chosen pass from the preview. The rested steps' trigs are cleared and the playing ones kept, with their locks as they are. A generator whose pattern changes every pass (spiral) bakes one pass faithfully. Where a pattern repeats on a cycle that a stock trig condition expresses (A:B), a bake may write conditions instead; that is a refinement, not the first version.
+- **Bake is a trigger action** (shortcuts.md 8.8b) with a default key binding, and a page command.
+- **The risk:** a safe pattern-write path. It writes the trig bits and the note records (2.2), goes through the project service so the project's dirty or save state and undo stay correct, and never writes mid-pass (the bar line or a stopped transport). Start with a static read of how the firmware itself writes and undoes trigs (the panel's trig toggle and its undo), and settle whether undo can cover a bake.
+- **Tests:** unit tests of mask to trig bits over a fake pattern; one device test that a baked track with mantra off sounds like the generated pass.
+- Its own milestone, after 12.8 and 12.9. It is the mantra form of item 9, Bake, in section 9.
+
 ### 12.7 Order
 
 1. 12.1 track length (merged, #1155), with 12.2 alongside.
 2. The stuck-key fix (docs/plans/shortcuts.md "Key capture and release") before any more key-driven pages.
 3. 12.3 and 12.4 as one step (12.8), with the generator convention (12.9): the device page as the editor, per-track configuration, the workbench mantra page with the wasm preview.
-4. 12.5 the LEDs.
-5. 12.6 later, planned separately.
+4. 12.5 the effective pattern on the LEDs.
+5. 12.10 bake.
+6. 12.6 later, planned separately.
 
 Shortcuts milestone c (the workbench list of every module's shortcuts with clash and stock marks, docs/plans/shortcuts.md) is independent and can go before or after 12.8.
