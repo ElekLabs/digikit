@@ -225,7 +225,7 @@ Menu+0x10, the selected row index. `FUN_40114bf6` clamps it and
 | 0x0c | count 0x40114a9c | 0x40116410 |
 | 0x10 | itemAt(idx) 0x40114ebe | 0x40116832 |
 | 0x14 | clear 0x4011539c | 0x40116d10 |
-| 0x18 | move(delta), wraps 0x40114aac | 0x40116420 |
+| 0x18 | move(delta), clamps at both ends **[C]** ([202](202-stock-interaction-conventions.md)) 0x40114aac | 0x40116420 |
 | 0x1c | select(idx, mode 0/1/2 = scroll policy) 0x40114f44 | 0x401168b8 |
 | 0x20 | selectById(id, mode) 0x40115060 | not given |
 | 0x24 | selection getter 0x40114bf6 | 0x4011656a |
