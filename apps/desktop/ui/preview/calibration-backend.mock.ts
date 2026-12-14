@@ -3,7 +3,7 @@
 // budget the worst ratio) over the worst-case pairs, without wasm. The numbers show layout, not measurements. `cal=slow` stretches a capture to 3 s.
 import { loadCalibrationFiles, parseRunLine, worstValues } from '@digi/workbench-core/profile/calibration-view.ts';
 import type { CalibrationDoc, CalProfileDoc } from '@digi/workbench-core/profile/calibration-view.ts';
-import type { Calibrator, CalibrationDeps } from '../src/calibration-backend';
+import type { Calibrator, CalibrationDeps } from '../src/profile/calibration/calibration-backend';
 
 const slow = new URLSearchParams(location.search).get('cal') === 'slow';
 

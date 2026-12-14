@@ -16,12 +16,12 @@ import {
   type HardwareFacts,
   type LeaveAction,
   type LeaveChoice,
-} from '../workspace-decisions';
-import { createAutosaver } from '../workspace-autosaver';
-import type { WorkspaceDocumentOwner } from '../workspace-document';
-import type { WorkspaceLayout } from '../workspace-layout';
-import { createWorkspaceTarget } from '../workspace-target';
-import type { Workspaces } from '../workspaces';
+} from '../workspace/workspace-decisions';
+import { createAutosaver } from '../workspace/workspace-autosaver';
+import type { WorkspaceDocumentOwner } from '../workspace/workspace-document';
+import type { WorkspaceLayout } from '../workspace/workspace-layout';
+import { createWorkspaceTarget } from '../workspace/workspace-target';
+import type { Workspaces } from '../workspace/workspaces';
 import type { Command, Draft } from './command';
 import { createDraftDialog } from './draft-dialog';
 import { createEffects } from './effects';
@@ -40,7 +40,7 @@ import type { CardModules } from './target/stale-modules';
 import type { NativeDeps } from './target/takeover';
 import { createStaleModulesNotice } from './stale-modules-notice';
 import { createSessionView, NOTICE } from './view';
-import type { NoticeAction, Notices } from '../notices';
+import type { NoticeAction, Notices } from '../notices/notices';
 import { createWorkingCopy } from './working-copy';
 import { createWriter } from './writer';
 

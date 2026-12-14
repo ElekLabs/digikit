@@ -1,7 +1,7 @@
 // Binds the native menu (macOS) to the page: the spec goes to the host whenever it changes, and a click runs its command.
 import type { WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import { createEffect, createMemo, onCleanup, onMount, type Accessor } from 'solid-js';
-import type { RecentWorkspace } from '../workspaces';
+import type { RecentWorkspace } from '../workspace/workspaces';
 import type { CommandRouter } from './command-router';
 import { isCommandId } from './command-table';
 import { nativeMenuSpec } from './native-menu-spec';
