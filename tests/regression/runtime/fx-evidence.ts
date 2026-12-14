@@ -2,7 +2,7 @@ import path from 'node:path';
 import { readSettingsRecordIfPresent, settingsValue, type DkModule } from '@digi/dk-session';
 import { expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { record } from './artifacts.ts';
 import { dspBytes, FREE_PC, rows } from './dsp-state.ts';
 import { claimedUnits, type FxExpectations } from './dkm-parse.ts';

@@ -8,7 +8,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { cardPortTestFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { savePanelProject } from '@digi/regression/runtime/project-menus.ts';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { relayCalls } from './relay-calls.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 

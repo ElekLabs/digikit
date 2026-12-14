@@ -1,15 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import {
-  emulatorRead,
-  freeClock,
-  pollUntil,
-  readViewStack,
-  viewStackFacts,
-  waitClock,
-  type Device,
-  type Session,
-} from '@digi/test-support';
-import { withSession } from '../session-handle.ts';
+import { freeClock, pollUntil, readViewStack, viewStackFacts, waitClock, type Device } from '@digi/test-support';
+import { emulatorRead, type Session } from '@digi/test-support/device';
+import { withSession } from '../device/session-handle.ts';
 
 // dsp 'sharc': the gate reads the peak of the audio the DSP renders; a zero or link responder produces none, so it would never sleep.
 // A stock session stands paused at the ready point, so each test decides when the guest runs.

@@ -4,7 +4,7 @@
 //
 //   1. RPC surface, against `SCHEMA_VERSION` (proto.rs): the sorted method names `Controller::rpc` matches on, and the types of
 //      proto.rs (struct and enum names, field names and types, variants, attributes). The controller contract suite
-//      (`emulator-contract-tests`) proves what each call does.
+//      (`emulator-daemon-tests`) proves what each call does.
 //   2. Snapshot bytes, against `SNAPSHOT_FORMAT` (snapshot_store.rs): the golden files `snapshot-golden.txt` of the machine and boot crates (each in its own
 //      crate root, so editing one invalidates that crate's cached test), whose hashes the unit tests of `Board::snap_save` (BORD,
 //      DMA, ESDH, timers, gate, PEE3) and `PanelLeds::snap_save` (LED2) check against their serialised bytes on fixed values, and

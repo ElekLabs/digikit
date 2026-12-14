@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { MS, stepWithProgress, type Device, type Session } from '@digi/test-support';
+import { MS, type Device } from '@digi/test-support';
+import { stepWithProgress, type Session } from '@digi/test-support/device';
 import {
   checkCapture,
   deviceBlockFrames,

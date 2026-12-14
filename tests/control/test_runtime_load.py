@@ -14,10 +14,10 @@ import pytest
 from support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
+from tools.control import emu_session as pk_harness  # noqa: E402
 from tools.control.digi_client import Emu, EmuError  # noqa: E402
 from tools.device.dkupload import EmuTransport, Uploader  # noqa: E402
 from tools.emulator import card_check  # noqa: E402
-from tools.patchkit import pk_harness  # noqa: E402
 
 pytestmark = pytest.mark.integration
 

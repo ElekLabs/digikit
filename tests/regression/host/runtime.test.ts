@@ -27,7 +27,7 @@ const fake = vi.hoisted(() => {
     settleBootWindow: vi.fn(),
   };
 });
-vi.mock('@digi/control-client', async (original) => ({
+vi.mock('@digi/control-client/daemon', async (original) => ({
   ...(await original<object>()),
   spawnDaemon: fake.spawn,
 }));
@@ -38,12 +38,13 @@ vi.mock('../../../packages/test-support/src/firmware-inputs.ts', async (original
   coreLibEnv: fake.coreLibEnv,
   resolveInputs: () => ({ syx: '/stock.syx', cfSnapshot: '/ready.snap', dspImage: '/dsp.bin', dspState: '/dsp.snap' }),
 }));
-vi.mock('../../../packages/test-support/src/boot-window-emulator.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/device/boot-window-emulator.ts', async (original) => ({
   ...(await original<object>()),
   settleEmulatorBootWindow: fake.settleBootWindow,
 }));
-import { Session, type Device, type SessionOptions } from '@digi/test-support';
-import { runtimeRig, type RigSteps } from '../runtime/rig/runtime-rig.ts';
+import { type Device } from '@digi/test-support';
+import { Session, type SessionOptions } from '@digi/test-support/device';
+import { runtimeRig, type RigSteps } from '../device/runtime-rig.ts';
 import { startNoProgressWatchdog } from '../watchdog.ts';
 
 /** A fresh rig runtime on the fake daemon: the rig's start sequence around a `Session.start` of these options (no image, no run dir claim). */

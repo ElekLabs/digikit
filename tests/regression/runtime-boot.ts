@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import { patchSetOf } from '@digi/test-support/rig/declared-patch-sets';
 import { pollEmulated } from './runtime/waits.ts';
-import type { PatchedSession } from './test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { timingContext, timePhase } from './timing.ts';
 
 /** Boot identity and health only: runtime patch sets do not install remote-control modules. */

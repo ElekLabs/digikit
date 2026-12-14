@@ -1,7 +1,8 @@
 import { asciiOf, be32, type DkLogEvent, type DkSession } from '@digi/dk-session';
 import { CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
-import { emulatorClock, type Session, waitClock, word } from '@digi/test-support';
-import type { PatchedSession } from '../test-runtime.ts';
+import { emulatorClock, waitClock, word } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { rpc } from './guest-access.ts';
 import { withPausedFxProtocol } from './fx-session.ts';
 

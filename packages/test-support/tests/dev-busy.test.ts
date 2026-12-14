@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createSupervisor, RpcError } from '@digi/control-client';
+import { RpcError } from '@digi/control-client';
+import { createSupervisor } from '@digi/control-client';
 import { retryBusy } from '../src/dev/busy.ts';
 
 const busy = () => new RpcError(3, 'a job is running');

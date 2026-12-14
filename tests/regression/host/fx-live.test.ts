@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { button, deviceIds, type Session } from '@digi/test-support';
+import { button, deviceIds } from '@digi/test-support';
+import { type Session } from '@digi/test-support/device';
 import { expect, test, vi } from 'vitest';
 import { withWaitApi } from '../wait-api.ts';
-import { type PatchedSession } from '../test-runtime.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { evidence } from '../runtime/fx-evidence.ts';
 import { pickSine } from '../runtime/panel-waits.ts';
 import { fakeClock } from '@digi/test-support/fakes/fake-clock';

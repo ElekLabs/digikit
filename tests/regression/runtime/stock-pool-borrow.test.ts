@@ -5,7 +5,7 @@ import { openSamples } from '@digi/dk-session/samples';
 import { RpcFiles } from '@digi/dk-session/rpcfiles';
 import { repoRoot } from '@digi/test-support';
 import { expect } from 'vitest';
-import type { PatchedSession } from '../test-runtime.ts';
+import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from './artifacts.ts';
 import { installModule } from './module-install.ts';
 import { moduleArtifact } from './module-artifact.ts';

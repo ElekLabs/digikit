@@ -1,0 +1,6 @@
+{
+  "name": "contract",
+  "dir": ".",
+  "include": "**/*.contract.test.ts",
+  "exclude": ["**/node_modules/**", "**/dist/**", "**/out/**"]
+}

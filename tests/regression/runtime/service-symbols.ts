@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import type { Session } from '@digi/test-support';
+import type { Session } from '@digi/test-support/device';
 import { readLoadTable } from './addrmap.ts';
 import { planSymbol, rememberShipMap, shipMapOf, type RuntimePlan } from './runtime-plan.ts';
 import { serviceMapPath } from './service-files.ts';
