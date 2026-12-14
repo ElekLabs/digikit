@@ -67,3 +67,24 @@ const void *shim_dsp_host_table(void)
     memset(&sample_store_state, 0, sizeof(sample_store_state));
     return &dsp_host_info;
 }
+
+/* MAIN's link to the peer (peer_link.c) is real over a fake peer that is always up: its mailbox window holds the version and an epoch, and each read of
+ * the runtime's block clock moves the clock and the peer's heartbeat. The reconcile of the owners is a stub that is done at once (it has tests of its own). */
+static PeerAudioWire fake_wire = {.version = PEER_AUDIO_V9, .epoch = 1};
+volatile PeerAudioWire *const peer_audio_mailbox = &fake_wire;
+
+uint32_t dkrt_blocks(void)
+{
+    static uint32_t blocks;
+    ++fake_wire.heartbeat;
+    return blocks += 10;
+}
+
+void peer_reconcile_begin(void)
+{
+}
+
+int32_t peer_reconcile_step(void)
+{
+    return 0;
+}

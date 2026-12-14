@@ -31,6 +31,8 @@ test("a store sample published into SHOT's pool is audible through the real peer
         join(peerAudio, "src/peer/frame.c"),
         join(peerAudio, "src/main/transport.c"),
         join(peerAudio, "src/main/pump.c"),
+        join(peerAudio, "src/main/peer_link.c"),
+        join(peerAudio, "src/main/peer_heartbeat.c"),
         join(directory, "../src/voice/peer/shot.c"),
         "-lm",
         "-o",

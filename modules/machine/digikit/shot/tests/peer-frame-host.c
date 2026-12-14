@@ -265,6 +265,20 @@ static void a_takeover_by_another_owner_empties_the_pool(void)
     assert(trigger_peak(TRACK) == 0);
 }
 
+/* MAIN's link to the peer (peer_link.c) is real: the runtime's block clock is a counter. The reconcile of the owners is a stub that is done at once (it has tests of its own). */
+static uint32_t fake_blocks;
+uint32_t dkrt_blocks(void)
+{
+    return fake_blocks;
+}
+void peer_reconcile_begin(void)
+{
+}
+int32_t peer_reconcile_step(void)
+{
+    return 0;
+}
+
 int main(void)
 {
     every_track_plays_in_its_own_lane();
