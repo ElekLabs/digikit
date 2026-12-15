@@ -16,8 +16,7 @@ enum {
     OPTIONS_MAX = 8,
     PAGES_MAX = 32,
     TILE_GAP = 1,
-    TEXT_CHARS_ZOOM = 5, /* the longest zoom text, "x512" and "xMAX", in characters */
-    LIST_ROW_W = 80     /* the width of a list row tile */
+    TEXT_CHARS_ZOOM = 5 /* the longest zoom text, "x512" and "xMAX", in characters */
 };
 
 typedef enum sample_kind { S_VALUE, S_TOGGLE, S_CHOICE, S_INDICATOR, S_SLOT, S_ZOOM } sample_kind;
@@ -82,8 +81,8 @@ static void tile_size(context_id c, int32_t page_w, int32_t *w, int32_t *h)
         *h = DK_PARAM_CELL_H;
         break;
     case C_LIST_ROW:
-        *w = LIST_ROW_W;
-        *h = DK_SELECTION_ROW_HEIGHT;
+        *w = DK_LIST_SETTINGS_BAR_W;
+        *h = DK_LIST_SETTINGS_BAR_H;
         break;
     case C_SETTINGS_ROW:
         *w = DK_LIST_SETTINGS_BAR_W;
@@ -139,7 +138,7 @@ static void chrome(context_id c, const dk_canvas *tile)
         break;
     }
     case C_SETTINGS_ROW: {
-        const dk_selection_row_style s = dk_selection_row_style_stock_settings();
+        const dk_selection_row_style s = dk_selection_row_style_stock();
         dk_selection_row_draw_value(tile, 0, "NAME", 0, 0, &s);
         break;
     }

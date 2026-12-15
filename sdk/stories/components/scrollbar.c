@@ -11,8 +11,8 @@ static void scrollbar_showcase(const dk_canvas *c)
     uint32_t visible;
     dk_layout_strips(c, &title, &body, &hint);
     dk_layout_list_area(&body.canvas, &list, &bar);
-    visible = dk_layout_list_visible(&list.canvas, DK_SELECTION_ROW_HEIGHT);
-    dk_layout_list_rows(&list.canvas, DK_SELECTION_ROW_HEIGHT, visible, row);
+    visible = dk_layout_list_visible(&list.canvas, dk_selection_row_style_stock().pitch);
+    dk_layout_list_rows(&list.canvas, dk_selection_row_style_stock().pitch, visible, row);
     dk_title_bar_draw(&title.canvas, "DRUMS", 0);
     for (uint32_t i = 0; i < visible; i++)
         dk_selection_row_draw(&row[i].canvas, 0, names[i], i == 1, 0);
@@ -76,7 +76,7 @@ static void scrollbar_contract(const dk_canvas *c)
     static const char *names[] = {"KICK", "SNARE", "HAT", "CLAP"};
     dk_sub_canvas list, bar, row[4];
     dk_layout_list_area(c, &list, &bar);
-    dk_layout_list_rows(&list.canvas, DK_SELECTION_ROW_HEIGHT, 4, row);
+    dk_layout_list_rows(&list.canvas, dk_selection_row_style_stock().pitch, 4, row);
     for (int i = 0; i < 4; i++)
         dk_selection_row_draw(&row[i].canvas, 0, names[i], i == 1, 0);
     dk_scrollbar_draw(&bar.canvas, 2, 4, 10, 0);

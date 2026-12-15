@@ -209,9 +209,9 @@ int main(void)
 
     /* selection row: the text starts after the icon; without a glyph call the icon is left out and the text starts at the plain position */
     text_calls = glyph_calls = 0;
-    dk_selection_row_draw(box(&c, 10, 10, 50, DK_SELECTION_ROW_HEIGHT), &g9, "AB", 0, 0);
-    assert(glyph_calls == 1 && text_x == 22 && text_y == 13 && !strcmp(last_text, "AB"));
-    dk_selection_row_draw(box(&c, 10, 10, 50, DK_SELECTION_ROW_HEIGHT), 0, "AB", 0, 0);
+    dk_selection_row_draw(box(&c, 10, 10, 50, DK_LIST_SETTINGS_BAR_H), &g9, "AB", 0, 0);
+    assert(glyph_calls == 1 && text_x == 22 && text_y == 12 && !strcmp(last_text, "AB"));
+    dk_selection_row_draw(box(&c, 10, 10, 50, DK_LIST_SETTINGS_BAR_H), 0, "AB", 0, 0);
     assert(glyph_calls == 1 && text_x == 13);
     {
         dk_canvas bare = c;
@@ -220,8 +220,8 @@ int main(void)
         assert(glyph_calls == 1 && text_x == 3 && !strcmp(last_text, "CD"));
     }
     memset(pixels, 0, sizeof pixels);
-    dk_selection_row_draw(box(&c, 10, 10, 50, DK_SELECTION_ROW_HEIGHT), 0, 0, 1, 0); /* selected, no text: the row is inverted whole */
-    assert(lit_in(10, 10, 59, 20) == 50 * 11);
+    dk_selection_row_draw(box(&c, 10, 10, 50, DK_LIST_SETTINGS_BAR_H), 0, 0, 1, 0); /* selected, no text: the row is inverted whole but for its four corners */
+    assert(lit_in(10, 10, 59, 20) == 50 * 11 - 4);
 
     /* tune: the ring only, no text; a NULL glyph draws nothing */
     text_calls = 0;

@@ -1,5 +1,4 @@
-/* <dk/ui/layout/list_rows.h>: the rows of a list as boxes: one under the other from the top of the box at a pitch (<dk/ui/metrics/list.h>: DK_SELECTION_ROW_HEIGHT for digikit's list, the
-   stock lists have their own), as wide as the box; a selection row component draws in each (its style's `pitch` is the pitch to pass). Stateless plain C; no allocation, no static state, no macro. */
+/* <dk/ui/layout/list_rows.h>: the rows of a list as boxes: one under the other from the top of the box at a pitch (<dk/ui/metrics/list.h>: DK_LIST_SETTINGS_PITCH for the stock settings list, DK_LIST_COMPACT_PITCH for the popup list), as wide as the box; a selection row component draws in each (its style's `pitch` is the pitch to pass). Stateless plain C; no allocation, no static state, no macro. */
 #ifndef DK_UI_LAYOUT_LIST_ROWS_H
 #define DK_UI_LAYOUT_LIST_ROWS_H
 #include <stdint.h>
