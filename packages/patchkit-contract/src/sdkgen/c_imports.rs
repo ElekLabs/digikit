@@ -1,7 +1,8 @@
 //! `sdk/include/dk/gen/imports.h` and `sdk/include/dk/gen/imports/`: the prototypes of the service imports (`[[import]]` with `service`; the ones with
 //! `kind = "helper"` keep the prototype of their hand-written header). `imports/handles.h` holds the handles and the callback types, `imports/<service>.h` the
-//! prototypes of one service, with the context and the runtime version in the comment; `imports.h` includes them all, so a module includes one header.
+//! prototypes of one service, with a Doxygen comment (`import_doc.rs`); `imports.h` includes them all, so a module includes one header.
 
+use super::import_doc;
 use super::*;
 
 /// The folder of the service headers, relative to the repository root.
@@ -69,13 +70,8 @@ fn service_h(svc: &str, imps: &[(&Import, Option<Sig>)]) -> Option<String> {
             (Some(r), None) => format!(" Needs {r}: the import is not found without it."),
             _ => String::new(),
         };
-        let _ = writeln!(
-            s,
-            "\n/* {} Context: {}. Since {svc} {}.{need} */",
-            im.doc,
-            im.context.as_deref().unwrap_or_default(),
-            im.since.as_deref().unwrap_or_default()
-        );
+        s.push('\n');
+        s.push_str(&import_doc::comment(im, sig, svc, &need));
         let _ = writeln!(
             s,
             "{};",
