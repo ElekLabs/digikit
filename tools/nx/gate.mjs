@@ -371,7 +371,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);
   }
   console.log(`gate: ${commands[0][0]} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
-  // The repo-wide checks (device-literals, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
+  // The repo-wide checks (test-names, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
   // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.
   // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint` and test-plans.mjs reads it.
   if (tier && !tier.runMany && tier.targets?.includes('lint'))

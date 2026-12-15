@@ -6,6 +6,8 @@ use super::json::{Glyph, GlyphSet, Kind, Range};
 use crate::error::*;
 use std::fmt::Write as _;
 
+pub use patchkit_object::protect::is_frames_section;
+
 /// The C name of a glyph: `widget/knob-bipolar` is `dk_glyph_widget_knob_bipolar`.
 fn c_name(id: &str) -> Result<String> {
     let name: String = id
@@ -38,6 +40,12 @@ fn c_string(id: &str, s: &str) -> Result<String> {
     }
     out.push('"');
     Ok(out)
+}
+
+/// The C symbol of the frame array of the glyph `name` (a [`c_name`]). The build gives every data object its own section
+/// (`-fdata-sections`: `.rodata.<symbol>`), which the pack guard recognises by name: `patchkit_object::protect::is_frames_section`.
+fn frames_symbol(name: &str) -> String {
+    format!("{name}_frames")
 }
 
 pub(super) struct Files {
@@ -84,7 +92,12 @@ fn record(out: &mut String, g: &Glyph, name: &str) -> Result<()> {
             g.frames.len()
         ));
     }
-    write!(out, "\nstatic const uint32_t {name}_frames[] = {{").unwrap();
+    write!(
+        out,
+        "\nstatic const uint32_t {}[] = {{",
+        frames_symbol(name)
+    )
+    .unwrap();
     for (f, hex) in g.frames.iter().enumerate() {
         write!(out, "\n    /* frame {f} */").unwrap();
         for (i, word) in pack(&g.id, g.w, g.h, hex)?.iter().enumerate() {

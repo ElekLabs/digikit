@@ -146,8 +146,6 @@ order = [
     "dk_debug_heap",
     "dk_debug_setup",
     "dk_device_track_count",
-    "dk_shortcuts_open",
-    "dk_shortcuts_bind",
     "dk_sequencer_open",
     "dk_sequencer_skip_tracks",
     "dk_selected_track",
@@ -159,4 +157,5 @@ order = [
     "dk_sequencer_shape_release",
     "dk_sequencer_track_owner",
     "dk_sequencer_track_length",
+    "dk_ui_view_set_input",
 ]

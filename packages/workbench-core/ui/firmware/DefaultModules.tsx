@@ -1,10 +1,10 @@
 // The Default modules drop-down: the run-time modules that are installed and enabled together with the firmware (the desktop app: the edition's list). The same control stands in the Firmware pane and next to the emulator's firmware file. The user can
 // untick an entry; the choice is kept per device (default-modules-state.ts). Renders nothing where the app gives no default modules (the site).
 import { Show, createMemo, createSignal, createUniqueId, type JSX } from 'solid-js';
-import { defaultsLabel } from '../../src/firmware/default-modules-core';
-import { useFirmwareApp } from '../../src/transfer/app-context';
-import Popover from '../menu/Popover';
-import DefaultModulesList from './DefaultModulesList';
+import { defaultsLabel } from '../../src/firmware/default-modules-core.ts';
+import { useFirmwareApp } from '../../src/transfer/app-context.ts';
+import Popover from '../menu/Popover.tsx';
+import DefaultModulesList from './DefaultModulesList.tsx';
 import './default-modules.css';
 
 export interface DefaultModulesProps {

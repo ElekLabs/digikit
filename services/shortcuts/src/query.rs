@@ -1,6 +1,6 @@
 //! `shortcuts` service, the `Query` part: `Q_LIST` lists every binding with the module that registered it (docs/plans/extensibility.md, section 7).
 //!
-//! An item is one binding, in the order of the table: its key is the hold key and the first press key (`hold << 8 | first`), its kind `KIND_SHORTCUT`, its consumer the module record + 1 that
+//! An item is one binding, in the order of the table: its key is the hold key and the first press key (`hold << 8 | first`), its kind `LIST_KIND_BINDING`, its consumer the module record + 1 that
 //! registered it. The body is the binding's action id hash (4 bytes, big-endian), its label (24) and four bytes: disabled (another owner keeps keys that clash), inactive (a key has no panel
 //! code on this device), the press count, then one reserved.
 use crate::bindings::{LABEL_BYTES, MAX_BINDINGS};
@@ -9,8 +9,10 @@ use crate::subscription::KeyRoutine;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::query_list::{ListItem, ListReply, ListRequest, Q_LIST};
 use dkrt_abi::provider::{Query, Status};
-use dkrt_sdk::records::KIND_SHORTCUT;
 use dkrt_sdk::E_NOT_FOUND;
+
+/// The kind of the items `Q_LIST` gives: a binding.
+pub const LIST_KIND_BINDING: u16 = 1;
 
 /// Bytes of the body of one listed binding.
 pub const BODY_BYTES: usize = 4 + LABEL_BYTES + 4;
@@ -25,7 +27,7 @@ impl<C: CoreApi, R: KeyRoutine> Query<C> for Shortcuts<R> {
         let mut head = [(0u32, 0u8); MAX_BINDINGS];
         let mut bodies = [[0u8; BODY_BYTES]; MAX_BINDINGS];
         let mut n = 0;
-        for b in (0..MAX_BINDINGS).filter_map(|i| self.table().get(i)) {
+        for b in (0..MAX_BINDINGS).filter_map(|i| self.bindings().get(i)) {
             head[n] = (
                 u32::from(b.keys.hold()) << 8 | u32::from(b.keys.press().first()),
                 b.owner,
@@ -43,7 +45,7 @@ impl<C: CoreApi, R: KeyRoutine> Query<C> for Shortcuts<R> {
             .zip(&bodies)
             .map(|(&(key, consumer), body)| ListItem {
                 key,
-                kind: KIND_SHORTCUT as u16,
+                kind: LIST_KIND_BINDING,
                 consumer,
                 body,
             });

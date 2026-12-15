@@ -34,11 +34,14 @@ typedef struct ui_canvas_fw {
     void (*blit)(void *bitmap, const ui_canvas_bitmap *src, int32_t x, int32_t y_up);
 } ui_canvas_fw;
 
-/* Fill `c` with the calls that draw through `fw` (which must stay valid until ui_canvas_unbind). One canvas at a time: the calls of `c` are plain
-   functions without an argument. */
-void ui_canvas_bind(dk_canvas *c, const ui_canvas_fw *fw);
+/* A tool screen's canvas: the `dk_canvas` a module draws on (first, so `self` of every call is a pointer to it) and the firmware side it draws through. */
+typedef struct ui_canvas {
+    dk_canvas canvas;
+    const ui_canvas_fw *fw;
+} ui_canvas;
 
-/* After the draw callback returned: the calls of the canvas do nothing. */
-void ui_canvas_unbind(void);
+/* Fill `c` with the calls that draw through `fw` (which must stay valid as long as `c` is used: the draw callback). The state is in `c`, so any number of
+   canvases can exist; a canvas is never copied. Nothing to release. */
+void ui_canvas_bind(ui_canvas *c, const ui_canvas_fw *fw);
 
 #endif

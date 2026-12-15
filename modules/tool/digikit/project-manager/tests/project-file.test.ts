@@ -4,10 +4,13 @@ import { readProjectFile, type Pm } from '../workbench/project-file';
 const ok = <T>(value: T) => Promise.resolve({ ok: true as const, value });
 const noWait = () => Promise.resolve();
 
-function service(parts: { get?: object; readFile: (offset: number) => object }) {
+function service(parts: { get?: object; readFile?: (offset: number) => object }) {
   return {
     get: () => ok({ found: true, loading: false, name: 'A', counter: 1, ...parts.get }),
-    readFile: (request: { offset: number }) => ok(parts.readFile(request.offset)),
+    readFile: (request: { offset: number }) => {
+      if (!parts.readFile) throw new Error('readFile was not expected');
+      return ok(parts.readFile(request.offset));
+    },
   } as unknown as Pm;
 }
 

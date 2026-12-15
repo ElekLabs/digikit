@@ -1,4 +1,6 @@
+use super::input_event::InputEvent;
 use super::page::NativePage;
+use super::state::State;
 use super::surface::Surface;
 use super::table::PageTable;
 use super::view::{Content, View};
@@ -10,7 +12,7 @@ pub struct Event {
     pub coarse: bool,
 }
 
-/// 0 lets the stock edit run (one native PARAM edit), 1 consumes the event. A LOCAL binding calls the content's event callback and invalidates the view;
+/// 0 lets the stock edit run (one native PARAM edit), 1 consumes the event. A LOCAL binding calls the content's input callback with the page state and invalidates the view;
 /// an unused encoder on a native page is consumed so it cannot edit a hidden parameter.
 pub fn turn<S: Surface>(
     table: &PageTable,
@@ -40,7 +42,12 @@ pub fn turn_page<S: Surface>(
             if b[0] == 1 {
                 return 0;
             }
-            content.event(page, view.track(), b[1], event.delta, event.coarse);
+            let state = State::read(view, page, view.track());
+            content.input(
+                page,
+                &state,
+                &InputEvent::encoder(b[1], event.delta, event.coarse),
+            );
             view.invalidate();
             return 1;
         }

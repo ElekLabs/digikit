@@ -1,0 +1,74 @@
+---
+// The documentation shell: the site navigation (Base), a left menu, the page, and "on this page". The SDK pages are static HTML from the generated
+// Markdown; only the search box is a Solid island.
+import { getCollection } from 'astro:content';
+import type { MarkdownHeading } from 'astro';
+import DocsSearch from '../docs/DocsSearch';
+import SdkMenuGroup from '../docs/SdkMenuGroup.astro';
+import { sdkHref } from '../docs/sdk-route.mjs';
+import { sdkMenu } from '../docs/sdk-tree';
+import '../docs/docs.css';
+import Base from './Base.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+  /** The id of the SDK page shown; none on the landing page. */
+  current?: string;
+  headings?: MarkdownHeading[];
+}
+const { title, description, current, headings = [] } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const sdk = sdkHref(base, 'index');
+const menu = sdkMenu(await getCollection('sdkDocs'));
+const inSdk = current !== undefined;
+const outline = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+
+<Base title={title} description={description} active="docs">
+  <div class="wrap docs">
+    <aside class="docs-menu" data-pagefind-ignore>
+      <input type="checkbox" id="docs-menu-toggle" class="docs-menu-toggle" checked={!inSdk} />
+      <label for="docs-menu-toggle" class="docs-menu-label">
+        Menu
+      </label>
+      <div class="docs-menu-body">
+        <DocsSearch client:load base={base} />
+        <nav aria-label="Documentation">
+          <ul class="docs-sections">
+            {/* Add "Getting started" above this entry when that section exists. */}
+            <li>
+              <a href={sdk} aria-current={current === 'index' ? 'page' : undefined}>
+                SDK documentation
+              </a>
+              {inSdk && (
+                <ul class="docs-tree">
+                  {menu.areas.map((area) => (
+                    <SdkMenuGroup group={area} base={base} current={current} />
+                  ))}
+                </ul>
+              )}
+            </li>
+          </ul>
+        </nav>
+      </div>
+    </aside>
+    <main class="docs-body">
+      <article data-pagefind-body>
+        <slot />
+      </article>
+    </main>
+    {outline.length > 0 && (
+      <nav class="docs-outline" aria-label="On this page" data-pagefind-ignore>
+        <p class="eyebrow">On this page</p>
+        <ul>
+          {outline.map((h) => (
+            <li class={`d${h.depth}`}>
+              <a href={`#${h.slug}`}>{h.text}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )}
+  </div>
+</Base>

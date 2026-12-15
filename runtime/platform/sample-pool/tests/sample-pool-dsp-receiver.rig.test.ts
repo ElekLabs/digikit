@@ -52,7 +52,10 @@ const INCLUDES = [path.join(REPO, 'sdk/dsp/contract'), path.join(REPO, 'sdk'), p
 
 /** A fresh core with the three objects placed (the receiver, its boot window and the driver stand-ins), data at 0x20080000. */
 class Pool {
-  private constructor(readonly rig: RawRig) {}
+  readonly rig: RawRig;
+  private constructor(rig: RawRig) {
+    this.rig = rig;
+  }
 
   static async fresh(): Promise<Pool> {
     const bases = [0xb90000, 0xba0000, 0xbc0000];

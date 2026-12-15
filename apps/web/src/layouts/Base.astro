@@ -12,7 +12,7 @@ import { SHOW_EMULATOR } from '../../site.config.mjs';
 interface Props {
   title: string;
   description?: string;
-  active?: 'home' | 'firmware' | 'emulator' | 'modules' | 'transfer';
+  active?: 'home' | 'firmware' | 'emulator' | 'modules' | 'transfer' | 'docs';
   /** The page fills the window instead of scrolling (the emulator). */
   fill?: boolean;
 }
@@ -70,6 +70,9 @@ const cardAlt = 'digikit: new machines and effects for your Digitakt II and Digi
           </a>
           <a href={`${base}transfer/`} aria-current={current('transfer')}>
             Transfer
+          </a>
+          <a href={`${base}docs/`} aria-current={current('docs')}>
+            Docs
           </a>
         </nav>
         <a class="nav-source" href="https://github.com/ElekLabs/digikit">

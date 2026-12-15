@@ -8,7 +8,8 @@
 #include <string.h>
 
 #include <dk/core/module.h>
-#include <dk/platform/shortcuts.h>
+#include <dk/platform/actions.h>
+#include <dk/platform/key_bindings.h>
 
 #include "../src/c/generators/generators.h"
 #include "../src/c/mantra_page.h"
@@ -59,22 +60,6 @@ int32_t dk_workbench_register(dk_module_ctx *ctx, const uint8_t *d, uint32_t n)
     (void)ctx;
     (void)d;
     (void)n;
-    return 0;
-}
-int32_t dk_shortcuts_open(dk_module_ctx *ctx, dk_shortcuts **out)
-{
-    (void)ctx;
-    *out = (dk_shortcuts *)1;
-    return 0;
-}
-int32_t dk_shortcuts_bind(dk_shortcuts *sc, const dk_shortcut_def *def, dk_shortcuts_action_fn *on,
-                          dk_shortcuts_action_fn *off, void *arg)
-{
-    (void)sc;
-    (void)def;
-    (void)on;
-    (void)off;
-    (void)arg;
     return 0;
 }
 uint32_t dk_device_track_count(void)

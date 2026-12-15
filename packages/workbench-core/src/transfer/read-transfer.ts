@@ -1,8 +1,8 @@
 import { batch } from 'solid-js';
-import { isDeviceId, runtimeDeviceIds } from '../data/device-profiles';
-import type { TransferApp } from './app';
-import { reconcileLiveResults } from './live-ops';
-import { rowKey, storageLine, type TransferView } from './transfer-core';
+import { isDeviceId, runtimeDeviceIds } from '../data/device-profiles.ts';
+import type { TransferApp } from './app.ts';
+import { reconcileLiveResults } from './live-ops.ts';
+import { rowKey, storageLine, type TransferView } from './transfer-core.ts';
 
 /** Tick the modules named in the page URL (`?add=`) once the list has them; a row's id is the full module id (`<author>/<name>`). */
 export function applyPendingAdd(app: TransferApp, view: TransferView): void {

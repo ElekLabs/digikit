@@ -51,7 +51,7 @@ out/                Ignored generated artifacts and run outputs
 - Never name, copy or quote the vendor DSP toolchain or its files. Cite public manuals listed in [SHARC sources](docs/sharc/SOURCES.md).
 - Put results in `docs/findings/`, one topic per file, indexed from `docs/FINDINGS.md`; handovers describe ongoing work. Marks: **[V]** verified here, **[D]** measured or read once, **[O]** open, **[C]** corrects an earlier claim. Before marking [V], a second agent must check against image bytes. An empty caller list does not prove dead code.
 - Before work likely to take more than a day, state payoff and confidence; recommend stopping when they are weak.
-- Device facts come from `devices/*.toml` ([device data](docs/design/device-data.md)); code branches on `[capabilities]`, never on a device name. `lint` runs `tools/nx/device-literals.mjs`, which fails when a file's count of device ids differs from its baseline; after removing literals, run `node tools/nx/device-literals.mjs --write`.
+- Device facts come from `devices/*.toml` ([device data](docs/design/device-data.md)); code branches on `[capabilities]`, never on a device name. The ast-grep rule `tools/lint/rules/no-device-branch.yml` fails a new branch in product code.
 - Use static evidence first. Bound emulator runs with `--limit` or `--seconds`. Stop only your own PIDs or run directories; never use `pkill` or `killall` on emulators.
 - For performance claims, give the ceiling first, then one paired A/B using `tools/devtools/coupled_ab.py`. Host instruction ratios (`cpu.dsp_thread_insns_per_audio_s`, `sharc_matrix` `insn_ratios_B_over_A`) repeat within 0.02% on a busy host: use them to judge path-length changes, and keep the paired timing A/B as the final check. `tools/devtools/sharc_cells.py` produces these counts, parity and exit tables for two binaries. A generated-core or transpiler change is compared by giving each label its library: build the B library with `verify_build cores` from the B gen dir (or point at one) and pass `--env B:DIGI_SHARC_CORE_LIB_<DEV>=PATH` to `coupled_ab.py`, `sharc_cells.py` or `sharc_matrix.py run`; without it both labels load the same stored core and the tool prints "both labels use core <key>".
 
@@ -77,11 +77,12 @@ Tests come in three levels, split at the firmware line ([testing](docs/TESTING.m
 | `integration` | Real built artifacts across a seam (assembly, wasm, the SHARC rig), no firmware | `mise run test:integration` |
 | `e2e` | Boots firmware on the emulator; `dsp: 'link'` by default, `sharc` only with a reason, `zero` for no-DSP behaviour | `mise run test:e2e` |
 
-Three steps, no judging which tests to run:
+Four steps, no judging which tests to run:
 
 1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems.
 2. **Device proof:** run exactly the printed `device proof now` command (primary device) batched at a milestone; the `at merge` line is information, not a command. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
 3. **Before merge:** `mise run test:all` once; quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; `mise run test:full` only when Em asks.
+4. **Merging:** queue merges with `gh pr merge --auto` once the device gate (and any overlap re-proof, [testing](docs/TESTING.md) "Re-proving after main moves") is green and Em has approved; the merge queue tests and merges. Until the queue is switched on, the keeper session's merge slot still applies.
 
 The per-work targets for a single project are in [testing](docs/TESTING.md) "Which check for which change".
 

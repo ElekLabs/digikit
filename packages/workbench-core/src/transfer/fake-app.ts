@@ -1,14 +1,14 @@
 // A TransferApp over fakes, for tests (the way `createFakeHost` serves the Host): an in-memory KeyValue, a SessionHub whose sessions are objects
 // the test gives, and a TransferEnv of stubs that a test overrides in part. `createTransferApp` is the real one; only what it is given is fake.
 import type { DkInfoFull, DkSession, DkTransport } from '@digi/dk-session';
-import type { NeedsLike } from '../modules/dkneeds';
-import { FakeHeaders } from '../modules/fake-headers';
-import { memoryKeyValue, type KeyValue } from '../storage';
-import { createTransferApp, type TransferApp } from './app';
-import type { TransferEnv } from './env';
-import { jobEntry } from '../log/job-entry';
-import { LogStore } from '../log/log-store';
-import type { SessionHub, SessionHubOptions } from './session-core';
+import type { NeedsLike } from '../modules/dkneeds.ts';
+import { FakeHeaders } from '../modules/fake-headers.ts';
+import { memoryKeyValue, type KeyValue } from '../storage.ts';
+import { createTransferApp, type TransferApp } from './app.ts';
+import type { TransferEnv } from './env.ts';
+import { jobEntry } from '../log/job-entry.ts';
+import { LogStore } from '../log/log-store.ts';
+import type { SessionHub, SessionHubOptions } from './session-core.ts';
 
 /** A transport that never answers and ignores what is sent. */
 export const silentTransport = (): DkTransport => ({ send: () => {}, recv: async () => null });

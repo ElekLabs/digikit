@@ -274,6 +274,8 @@ function nodeBulk(bin: string | undefined): BulkHost {
         .filter(Boolean)
         .map((line) => {
           const [id, name, , flag] = line.split('\t');
+          if (id === undefined || name === undefined)
+            throw new Error(`dkbulk list: malformed line ${JSON.stringify(line)}`);
           return { id, name, out_only: flag === 'out-only' };
         });
     },

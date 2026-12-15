@@ -87,5 +87,5 @@ test('a paused daemon is stepped on an empty poll instead of waited for', async 
     calls.map((c) => c.method),
     ['midi.usb.out', 'step', 'midi.usb.out', 'step', 'midi.usb.out'],
   );
-  assert.deepEqual(calls[1].params, { instructions: 400_000 });
+  assert.deepEqual(calls[1]?.params, { instructions: 400_000 });
 });

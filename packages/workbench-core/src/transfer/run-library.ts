@@ -1,7 +1,7 @@
-import { jobReported } from '../jobs/jobs';
-import { errorLine } from '../modules/backend';
-import type { TransferApp } from './app';
-import { readLibrary } from './read-library';
+import { jobReported } from '../jobs/jobs.ts';
+import { errorLine } from '../modules/backend.ts';
+import type { TransferApp } from './app.ts';
+import { readLibrary } from './read-library.ts';
 
 /**
  * Run a local library operation (import, compile, remove) as a job of the `library` group: it never waits on or is refused by the target's job or a

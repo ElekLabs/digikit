@@ -1,10 +1,10 @@
 import { createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import type { Panel } from '../../src/data/faceplates';
-import type { EmulatorRuntime, RuntimeSnapshot } from '../../src/runtime/runtime';
-import { LED_COUNT, defaultLedColor, ledLight, parseLeds, WARM_WHITE } from '../../src/runtime/leds';
-import PanelArt from './PanelArt';
-import DeviceScreen from '../screen/DeviceScreen';
-import { createScreenFrame, type ScreenFrame } from '../screen/screen-frame';
+import type { Panel } from '../../src/data/faceplates.ts';
+import type { EmulatorRuntime, RuntimeSnapshot } from '../../src/runtime/runtime.ts';
+import { LED_COUNT, defaultLedColor, ledLight, parseLeds, WARM_WHITE } from '../../src/runtime/leds.ts';
+import PanelArt from './PanelArt.tsx';
+import DeviceScreen from '../screen/DeviceScreen.tsx';
+import { createScreenFrame, type ScreenFrame } from '../screen/screen-frame.ts';
 import '../screen/device-screen.css';
 
 export interface LivePanelApi {
@@ -87,6 +87,8 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
     width: `${((props.panel.glass[2] - props.panel.glass[0]) / 215) * 100}%`,
     height: `${((props.panel.glass[3] - props.panel.glass[1]) / 176) * 100}%`,
   });
+  // A rejected runtime call (the device went away mid-press) reaches the panel's error line.
+  const reported = (call: Promise<unknown> | undefined) => void call?.catch((error) => props.onError(String(error)));
   const emit = (code: number, down: boolean) => {
     const count = owners.get(code) ?? 0;
     const nextCount = down ? count + 1 : Math.max(0, count - 1);
@@ -99,8 +101,7 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
         else next.delete(code);
         return next;
       });
-      const result = down ? props.runtime()?.press(code) : props.runtime()?.release(code);
-      void result?.catch((error) => props.onError(String(error)));
+      reported(down ? props.runtime()?.press(code) : props.runtime()?.release(code));
     }
   };
   // Knob drags listen on window, not on the SVG with pointer capture: WebKit (the Tauri webview, Safari)
@@ -113,10 +114,7 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
     if (Math.abs(e.clientY - drag.y) > 3) drag.moved = true;
     if (detents) {
       spin(drag.encoder, detents);
-      void props
-        .runtime()
-        ?.turn(drag.encoder, detents)
-        ?.catch((error) => props.onError(String(error)));
+      reported(props.runtime()?.turn(drag.encoder, detents));
       drag.y -= detents * 8;
     }
   };
@@ -149,7 +147,7 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
   };
   const releaseAll = () => {
     funcLatched = false;
-    for (const code of pressed()) props.runtime()?.release(code);
+    for (const code of pressed()) reported(props.runtime()?.release(code));
     owners.clear();
     setPressed(new Set<number>());
     pointers.clear();
@@ -223,7 +221,7 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
         e.preventDefault();
         const detents = e.shiftKey ? Math.sign(-e.deltaY) * 10 : Math.sign(-e.deltaY);
         if (detents) spin(knob.encoder, detents);
-        props.runtime()?.turn(knob.encoder, detents);
+        reported(props.runtime()?.turn(knob.encoder, detents));
       }}
       onKeyPointerDown={(key, e) => {
         if (key.code === FUNC()) {

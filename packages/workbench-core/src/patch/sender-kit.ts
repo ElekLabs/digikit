@@ -1,7 +1,7 @@
 // The Rust sender and RPC flash machine of the Firmware page come from one instance of patchkit.wasm that needs no firmware or modules (an
 // empty bundle). `senderKit(wasm)` loads it once from the app's WasmSource; a failed load is tried again at the next use.
-import type { WasmSource } from '../wasm-source';
-import { PatchKit, type PatchKitLike } from './patchkit-core';
+import type { WasmSource } from '../wasm-source.ts';
+import { PatchKit, type PatchKitLike } from './patchkit-core.ts';
 
 const EMPTY_BUNDLE = '{"ports":[],"modules":[]}';
 

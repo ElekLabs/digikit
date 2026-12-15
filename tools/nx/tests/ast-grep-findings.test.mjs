@@ -18,7 +18,14 @@ describe('ast-grep findings judged as CI does', () => {
     expect(findingProblems([boot('a/new.test.ts')], was)).toHaveLength(1);
   });
   it('fails a finding of a rule without a baseline', () => {
-    const other = { ruleId: 'other-rule', file: 'a/old.test.ts', message: 'm', text: '', lines: '' };
+    const other = {
+      ruleId: 'other-rule',
+      file: 'a/old.test.ts',
+      message: 'm',
+      text: '',
+      lines: '',
+      range: { start: { line: 0 } },
+    };
     expect(findingProblems([other], was)).toHaveLength(1);
   });
 });

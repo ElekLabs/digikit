@@ -112,6 +112,13 @@ test('a missing bridge binary says which one', async () => {
   await expect(createNodeHost({ root: dir }).ports.bulk.list()).rejects.toThrow(/no dkbulk binary given/);
 });
 
+test('the bulk list fails on a line without an id and a name instead of listing an interface with none', async () => {
+  const bin = program('dkbulk-bad', "process.stdout.write('1:2\\tPair\\tx\\t\\nnotabs\\n');");
+  await expect(createNodeHost({ root: dir, dkbulkBin: bin }).ports.bulk.list()).rejects.toThrow(
+    /malformed line "notabs"/,
+  );
+});
+
 test('the bulk bridge: the list marks the OUT-only interfaces and an OUT-only link writes frames to the bridge', async () => {
   const sink = at('bulk-out.bin');
   const bin = program(
@@ -153,7 +160,7 @@ test('the emulator RPC goes over the control socket, and without one it says so'
   try {
     expect(await host.rpc.call('status', { a: 1 }, 7)).toEqual({ method: 'status', params: { a: 1 } });
   } finally {
-    host.close();
+    await host.close();
     server.close();
   }
   await expect(createNodeHost({ root: dir }).rpc.call('status')).rejects.toThrow(/no control socket/);

@@ -60,8 +60,8 @@ Stock offers A:B conditions and a step probability (the A:B maximum is not print
 | every Nth pass, pass k of N, probability (rule words, later) | Change gate | call site | all three |
 | note shift, velocity and length change, spread | Change edit | call-through or exit | DT2, DN2; Syntakt **[O]** |
 | nudge (timing) | Change edit | out_time pointer, argument word 5 | **[O]**, later |
-| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]** |
-| generate a trig on an empty step | Create | event alloc and schedule | later |
+| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]**. Each stage needs one declared capability in `[capabilities]`, since the anchors are DT2-only **[O]**; converts with the facet work (service shape 2.9, step 4) |
+| generate a trig on an empty step | Create | event alloc and schedule | later; also needs a declared capability **[O]**, same as Repeat |
 
 A gate runs at the call site before any event exists, so it shares `Verdict::Skip` with Silence. Silence stays first and wins: a silenced track never reaches a rule.
 
@@ -220,7 +220,8 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 
 - **Why:** the `steps` setting must match the track's real length by hand. When it does not, steps past it always play and nothing warns.
 - **What:** a sequencer service call `dk_sequencer_track_length(seq, track, *len)`, read in task context, owned by one service owner (`TrackLength`) that applies the firmware's rule: the track's u16 at +0x48c when the pattern mode byte (pattern +0x1db79) is non-zero, else the pattern's u16 at +0x1db74, with the step list at track +0x5a4 overriding both for the wrap. Four port values (the three offsets and the mode). Mantra reads it each pass and the `steps` setting goes away.
-- **Devices:** DT2 1.17 and DN2 1.12 read the same fields **[D]**. Syntakt's record (0x499 bytes) has no located field **[O]**: until it is found, the call returns `E_NOT_FOUND` there and mantra uses 16, noted in docs/HARDWARE-CHECKS.md.
+- **Devices:** DT2 1.17 and DN2 1.12 read the same fields **[D]**. Syntakt's record (0x499 bytes) has no located field **[O]**; it is being located statically, findings to follow. Until it is found, the call returns `E_NOT_FOUND` there and mantra uses 16, noted in docs/HARDWARE-CHECKS.md.
+- **Capability, not error:** the Syntakt track length must become a declared device capability in `[capabilities]` (`devices/*.toml`), so code branches on the capability, not on `E_NOT_FOUND`. `E_NOT_FOUND` stays only as a guard, and mantra's fallback of 16 comes from device data **[O]**. This converts with the facet work of the Syntakt/machines session (service shape 2.9, step 4).
 - **Tests:** unit over `FakeCore` for the rule (both modes, the step-list override); the mantra device test drops its `steps` setting.
 - **Size:** about a day; medium confidence (Syntakt open).
 
@@ -248,7 +249,7 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 
 Like stock Euclid mode, the trig keys show the pattern a track will actually play. While a generator's parameters are being edited, the LEDs update as an encoder turns; steps the mask rests show dim or off. The playhead keeps advancing over them as it does today (Em, 2026-12-14): the firmware lights the playhead step separately from the trig bits (0x400f5600 and `FUN_4003094a`, section 8.1), so the hook changes only the colour of rested trig steps and never the playhead.
 - A rested step is a step with a programmed trig that mantra does not play on this pass. Today the LEDs show programmed trigs only, so a rested step lights like a playing one.
-- **Route:** a hook at the per-key LED setter of the grid refresh (DT2 about 0x40070384, exact site **[O]**; DN2 and Syntakt refresh paths **[O]**) takes mantra's mask through the sequencer service and passes another colour for rested steps.
+- **Route:** a hook at the per-key LED setter of the grid refresh (sites for all three devices in [finding 205](../findings/205-trig-leds-and-trig-writes.md), **[D]**: read once, not yet tried on the emulator) takes mantra's mask through the sequencer service and passes another colour for rested steps.
 - **[O]** whether a module view may drive the trig LEDs directly while it is open (an LED API in core/ui), which would avoid the hook while the page is shown. A static read decides which, first.
 - About 2 to 3 days; medium confidence.
 
@@ -309,17 +310,21 @@ A generator follows one convention, modelled on shader playgrounds such as Shade
 A bake writes what mantra plays into the track's real trigs and turns mantra off for the track, so the result stays as ordinary trigs to edit.
 - **What a bake keeps:** the current pass's mask, or a chosen pass from the preview. The rested steps' trigs are cleared and the playing ones kept, with their locks as they are. A generator whose pattern changes every pass (spiral) bakes one pass faithfully. Where a pattern repeats on a cycle that a stock trig condition expresses (A:B), a bake may write conditions instead; that is a refinement, not the first version.
 - **Bake is a trigger action** (shortcuts.md 8.8b) with a default key binding, and a page command.
+- **What the firmware does today** ([finding 205](../findings/205-trig-leds-and-trig-writes.md), DT2, **[D]**): its setters keep the note records right, so a bake calls them. Trig edits have no undo; UNDO CLEAR restores a one-slot clipboard of the whole track. What marks the project as changed is **[O]**.
 - **The risk:** a safe pattern-write path. It writes the trig bits and the note records (2.2), goes through the project service so the project's dirty or save state and undo stay correct, and never writes mid-pass (the bar line or a stopped transport). Start with a static read of how the firmware itself writes and undoes trigs (the panel's trig toggle and its undo), and settle whether undo can cover a bake.
+- **No hard need on project:** bake must not make the sequencer service or mantra hard-depend on the project service; both work without it. Either the bake path sits where a hard need on project is acceptable (for example a separate bake module), or it uses a soft need (today's meaning: never refuses its consumer, used if loaded; load-if-available is deferred, docs/plans/shortcuts.md 8.8b). Decide when 12.10 is planned **[O]**.
 - **Tests:** unit tests of mask to trig bits over a fake pattern; one device test that a baked track with mantra off sounds like the generated pass.
 - Its own milestone, after 12.8 and 12.9. It is the mantra form of item 9, Bake, in section 9.
 
 ### 12.7 Order
 
-1. 12.1 track length (merged, #1155), with 12.2 alongside.
-2. The stuck-key fix (docs/plans/shortcuts.md "Key capture and release") before any more key-driven pages.
-3. 12.3 and 12.4 as one step (12.8), with the generator convention (12.9): the device page as the editor, per-track configuration, the workbench mantra page with the wasm preview.
+1. 12.1 track length: merged (#1155). 12.2 alongside: open.
+2. The key-handling steps the editor waits on (docs/plans/shortcuts.md section 8.13): step 1, key capture (merged, #1189); step 2a, action and key-binding tables (merged, #1212); step 2b, the service binds from the tables (PR #1222); step 2c, key capture in Rust (PR #1230); then step 3, view-scoped tables, and step 4, opt-in pass-through, the encoder hook and mantra's page using them.
+3. 12.3 and 12.4 as one step (12.8), with the generator convention (12.9): the device page as the editor, per-track configuration, the workbench mantra page with the wasm preview. 12.8 and 12.9 wait for steps 3 and 4 of item 2.
 4. 12.5 the effective pattern on the LEDs.
 5. 12.10 bake.
 6. 12.6 later, planned separately.
+
+Related: docs/plans/shortcuts.md 8.17 (actions and binders) describes how mantra's generator parameters become value or choice actions later; docs/design/domain-model.md (draft, Syntakt/machines session) is related.
 
 Shortcuts milestone c (the workbench list of every module's shortcuts with clash and stock marks, docs/plans/shortcuts.md) is independent and can go before or after 12.8.

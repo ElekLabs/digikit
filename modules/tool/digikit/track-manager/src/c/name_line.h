@@ -14,10 +14,11 @@ static inline void name_line_draw(const dk_canvas *canvas, int32_t x, int32_t y,
                                   const char *name)
 {
     const char *text = name[0] ? name : "-";
-    if (canvas->text_width_in(DK_FONT_LARGE, text) <= avail)
-        canvas->text_in(x, y, DK_FONT_LARGE, text);
+    if (canvas->text_width_in(canvas, DK_FONT_LARGE, text) <= avail)
+        canvas->text_in(canvas, x, y, DK_FONT_LARGE, text);
     else
-        canvas->text_in(x, y + (NAME_LINE_H_ROWS - NAME_LINE_SMALL_ROWS) / 2, DK_FONT_SMALL, text);
+        canvas->text_in(canvas, x, y + (NAME_LINE_H_ROWS - NAME_LINE_SMALL_ROWS) / 2, DK_FONT_SMALL,
+                        text);
 }
 
 #endif

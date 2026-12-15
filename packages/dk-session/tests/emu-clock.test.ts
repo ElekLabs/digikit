@@ -180,7 +180,7 @@ test('a probe whose every clock reading rejects is cut after M readings, not bef
 
 test('a probe is cut at once when the connection is closed', async () => {
   vi.useRealTimers();
-  const probe = emulatedProbe({ now: async () => 0 }, undefined, { closedReason: () => new Error('socket closed') });
+  const probe = emulatedProbe({ now: async () => 0 }, { closedReason: () => new Error('socket closed') });
   const out = await probe(
     ({ signal }) =>
       new Promise<string>((resolve) => signal.addEventListener('abort', () => resolve('aborted'), { once: true })),

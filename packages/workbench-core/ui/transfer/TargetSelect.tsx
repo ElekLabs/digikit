@@ -2,17 +2,17 @@
 // of the site, and once in the desktop app's title bar (TitleBar.tsx), which every page shares. The list of ports is read when the page opens and with the rescan button (a page with its own Refresh passes `reload`: the
 // list is read again when that number changes, and the button is left out); the port in use stays in the list.
 import { For, Show, type JSX } from 'solid-js';
-import { createPortList } from './port-list';
-import { errorLine } from '../../src/modules/backend';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { targetLabel } from '../../src/transfer/target';
+import { createPortList } from './port-list.ts';
+import { errorLine } from '../../src/modules/backend.ts';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { targetLabel } from '../../src/transfer/target.ts';
 import {
   targetChoices,
   targetFromValue,
   targetValue,
   VALUE_EMULATOR,
   VALUE_NONE,
-} from '../../src/transfer/target-choices';
+} from '../../src/transfer/target-choices.ts';
 import './target-select.css';
 
 export default function TargetSelect(props: {

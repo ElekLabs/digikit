@@ -1,13 +1,13 @@
 import { createLinkBuffer, LinkServer } from '../sab-link.ts';
-import { wasmModule, type WasmSource } from '../wasm-source';
-import type { WorkerFactory, WorkerPort } from '../workers';
+import { wasmModule, type WasmSource } from '../wasm-source.ts';
+import type { WorkerFactory, WorkerPort } from '../workers.ts';
 import type { DspStart } from '../dsp-worker.ts';
 import type { DspStats, FastDefault, FastRegions } from '../split-session.ts';
-import fastRegionTable from '../../../../config/emulator.json';
-import { sha256Hex } from './local-inputs';
-import type { CardBridge } from './cards';
-import type { ReloadReport } from './reload';
-import type { ControllerJob } from '../jobs/jobs-core';
+import fastRegionTable from '../../../../config/emulator.json' with { type: 'json' };
+import { sha256Hex } from './local-inputs.ts';
+import type { CardBridge } from './cards.ts';
+import type { ReloadReport } from './reload.ts';
+import type { ControllerJob } from '../jobs/jobs-core.ts';
 
 const pcs = (list: string | undefined) =>
   (list ?? '')
@@ -279,15 +279,19 @@ export const drawFrame = (canvas: HTMLCanvasElement, frame: Uint8Array) => {
   const context = canvas.getContext('2d');
   if (!context) return;
   const pixels = context.createImageData(128, 64);
-  for (let y = 0; y < 64; y += 1)
-    for (let x = 0; x < 128; x += 1) {
-      const on = (frame[7 - Math.floor(y / 8) + 8 * x] & (1 << (y % 8))) !== 0;
-      const at = (y * 128 + x) * 4;
+  // byte i holds 8 vertical pixels of column i >> 3, in page 7 - (i & 7) from the top
+  for (const [i, byte] of frame.entries()) {
+    const x = i >> 3;
+    const page = 7 - (i & 7);
+    for (let bit = 0; bit < 8; bit += 1) {
+      const on = (byte & (1 << bit)) !== 0;
+      const at = ((page * 8 + bit) * 128 + x) * 4;
       pixels.data[at] = on ? 242 : 8;
       pixels.data[at + 1] = on ? 244 : 9;
       pixels.data[at + 2] = on ? 249 : 12;
       pixels.data[at + 3] = 255;
     }
+  }
   context.putImageData(pixels, 0, 0);
 };
 

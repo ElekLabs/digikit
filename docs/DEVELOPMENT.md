@@ -45,9 +45,7 @@ into the shared git dir, so every worktree and lane runs them (by hand: `lefthoo
 - `commit-msg`: commitlint ([commits](COMMITS.md)).
 - `pre-commit`: format checks (prettier, `ruff format`, rustfmt, clang-format) of the staged content of each file (`tools/nx/staged-check.mjs`) and the ast-grep rules, under a few seconds. No
   type check or tests: `mise run test:changed` does those.
-- `pre-push`: `tools/nx/push-objects.mjs` publishes the core objects of the sidecars the pushed commits changed, read as committed at the pushed tip, to the `objects` branch
-  of `DIGI_OBJECT_REMOTE` (default `origin`) whichever remote you push to ([objects store](LAYOUT.md#the-objects-store)). A tool missing from `node_modules` warns and skips the hook command. It needs the patchkit build (`pnpm nx run patchkit:cli`) and built objects. `DIGI_PUSH_OBJECTS_DRY=1`
-  lists what it would publish without pushing.
+- No `pre-push` hook: developers never publish objects. CI builds and publishes them when the sidecars merge to `main` ([objects store](LAYOUT.md#the-objects-store)).
 
 ## Review DSP reports in Workbench
 
@@ -330,6 +328,7 @@ Test runs print compact output by default; read a failed task with `node tools/n
 ```sh
 dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
 mise run test:changed         # while iterating: level test, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
+node tools/nx/overlap.mjs --gated SHA   # does what landed on main since a gated head overlap the branch? the device tasks to re-prove, or none (docs/TESTING.md "Re-proving after main moves")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
 mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
 mise run test:e2e             # level e2e: the device tests of the changed areas plus the basic device check
@@ -554,7 +553,7 @@ A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a
 
 ## SDK documentation
 
-`mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `out/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md).
+`mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `dist/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md). `mise run sdk:docs:view` shows the pages as the site's Docs section ("On the site" in that README).
 
 ## Runtime interface contract
 

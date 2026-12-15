@@ -60,8 +60,24 @@ pub struct DeviceProfile {
     pub tracks: u32,
     /// `[input.keys]`: the id of each logical key (`dk_key`, `sdk/include/dk/gen/keys.h`) in the firmware's key events, indexed by the key's number; 0 where the device has no such key.
     pub key_codes: [u8; KEY_SLOTS],
+    /// The logical keys of each key group on this device (`DK_KEYGROUP_*` of `sdk/include/dk/gen/keys.h`, in the order of their numbers, the first is `KEY_GROUP_BASE + 1`), from the
+    /// device's keys file. A group the device lacks has no keys.
+    pub key_groups: &'static [KeyGroup],
     /// `[input.key_flags]`: the bits of a key event's flags word.
     pub key_flags: KeyFlagBits,
+}
+
+/// The keys of one key group on a device: `count` consecutive logical keys from `first`. No keys (0, 0): the device lacks the group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyGroup {
+    pub first: u8,
+    pub count: u8,
+}
+
+impl KeyGroup {
+    pub const fn new(first: u8, count: u8) -> KeyGroup {
+        KeyGroup { first, count }
+    }
 }
 
 /// The bit numbers of the flags word of a key event (`KeyEvent+0x10`), named by meaning (`[input.key_flags]`).
@@ -102,6 +118,15 @@ impl DeviceProfile {
             .iter()
             .position(|c| u32::from(*c) == code)
             .map_or(0, |i| i as u32)
+    }
+
+    /// The keys of the key group `group` (a press of a key binding above `KEY_GROUP_BASE`) on this device; `None` for a number that names no group and for a group the device lacks.
+    pub fn key_group(&self, group: u32) -> Option<KeyGroup> {
+        let i = group.checked_sub(crate::profiles::KEY_GROUP_BASE + 1)?;
+        self.key_groups
+            .get(i as usize)
+            .copied()
+            .filter(|g| g.count != 0)
     }
 
     /// Is `t` one of the run-time machine types?
@@ -378,6 +403,25 @@ pub fn locked<P: Platform, T>(p: &P, f: impl FnOnce() -> T) -> T {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A key group is a range of logical keys of the device's keys file; a number that names no group, and a group the device lacks, have none.
+    #[test]
+    fn a_profile_gives_the_keys_of_a_key_group_it_has() {
+        use crate::profiles::KEY_GROUP_BASE;
+        const GROUPS: [KeyGroup; 3] = [
+            KeyGroup::new(29, 16),
+            KeyGroup::new(0, 0),
+            KeyGroup::new(9, 6),
+        ];
+        let mut p = crate::profiles::ALL[0];
+        p.key_groups = &GROUPS;
+        assert_eq!(p.key_group(KEY_GROUP_BASE + 1), Some(KeyGroup::new(29, 16)));
+        assert_eq!(p.key_group(KEY_GROUP_BASE + 3), Some(KeyGroup::new(9, 6)));
+        assert_eq!(p.key_group(KEY_GROUP_BASE + 2), None, "the device lacks it");
+        assert_eq!(p.key_group(KEY_GROUP_BASE + 4), None, "no such group");
+        assert_eq!(p.key_group(KEY_GROUP_BASE), None, "the base is no group");
+        assert_eq!(p.key_group(5), None, "a logical key is no group");
+    }
 
     /// A logical key maps to the device's panel code and back; a key the device lacks, `DK_KEY_NONE` and a number past the table are 0.
     #[test]

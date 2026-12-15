@@ -362,7 +362,7 @@ const fileTargets = (
   // One key per file: every test file takes the narrow key. The full tier (DIGIKIT_TIER=full, no cache replay) runs these targets.
   // The key follows the type-stripped build of the TypeScript the file imports: the strip task `device-js` of the file (`stripTarget`).
   const stripName = (suffix) => (suffix ? `device-js--${suffix}` : 'device-js');
-  const build = (list, recList = recs, siblingTests = [], suffix = undefined, stripOut = undefined) =>
+  const build = (list, recList = recs, siblingTests = [], suffix, stripOut) =>
     deviceParts(root, list, recList, imageInput, importInputs, pythonInputs, uploadable, {
       ...opts,
       narrow: true,

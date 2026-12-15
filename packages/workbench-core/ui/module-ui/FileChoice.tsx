@@ -2,9 +2,9 @@ import { For, Show, createEffect, createMemo, createResource, createSignal } fro
 import { Button, ErrorLine, Select, SettingRow, SettingsGroup } from '@digi/module-ui/ui';
 import { settled } from '../settled.ts';
 import type { DynamicSettings, FileNameSetting } from '@digi/module-ui';
-import { moduleFilePath } from '../../src/modules/dktransfer';
-import { errorLine } from '../../src/modules/backend';
-import type { PageCtx } from '../transfer/TransferParts';
+import { moduleFilePath } from '../../src/modules/dktransfer.ts';
+import { errorLine } from '../../src/modules/backend.ts';
+import type { PageCtx } from '../transfer/TransferParts.tsx';
 
 type Saved = { value: string | null; revision: number };
 

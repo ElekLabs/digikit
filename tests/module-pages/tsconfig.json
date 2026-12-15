@@ -1,0 +1,23 @@
+{
+  "extends": "../../modules/tsconfig.workbench-panels.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "typeRoots": ["../regression/node_modules/@types"],
+    "paths": {
+      "@digi/module-ui/ui": ["../../packages/module-ui/ui/index.ts"],
+      "@digi/module-ui/testing": ["../../packages/module-ui/testing/handlers-for.ts"],
+      "@digi/module-ui": ["../../packages/module-ui/src/index.ts"],
+      "solid-js": ["../../packages/module-ui/node_modules/solid-js/types/index.d.ts"],
+      "solid-js/web": ["../../packages/module-ui/node_modules/solid-js/web/types/index.d.ts"],
+      "solid-js/store": ["../../packages/module-ui/node_modules/solid-js/store/types/index.d.ts"]
+    }
+  },
+  // The tests of the panels; the panel sources are the project modules/tsconfig.workbench-panels.json, whose settings these tests share.
+  "include": [
+    "../../modules/**/tests/*.page.test.ts",
+    "../../modules/**/tests/dkp-spans.test.ts",
+    "../../modules/**/tests/project-file.test.ts",
+    "../../modules/**/tests/project-text.test.ts"
+  ]
+}
