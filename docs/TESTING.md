@@ -1463,7 +1463,7 @@ Audit (`coverage.md`, `audit.json`, `html/audit.html`). Coverage is a candidate 
 
 ### Coverage map
 
-The full gate (`mise run test:all`; not `test:changed`, not a delta regate, not `dk:dev`) sets `DIGI_COVERAGE=1` for every device test it runs (`tools/nx/gate.mjs`), so each case writes its raw file into its run's `dist/coverage/...` as above. After the run the gate calls `node tools/devtools/coverage_map.ts` (also runnable alone on `dist/coverage`), which resolves the raw files to source files and lines through the same tools as `coverage:html` and writes `out/coverage-map/<device>/<test id>.json` (never committed):
+The full gate (`mise run test:all`; not `test:changed`, not a delta regate, not `dk:dev`) sets `DIGI_GATE_COVERAGE=1`, which the command of every device test turns into `DIGI_COVERAGE=1` (`tools/nx/gate.mjs`, `tools/nx/device-tests.mjs`; host tasks never see it), so each case writes its raw file into its run's `dist/coverage/...` as above. After the run the gate calls `node tools/devtools/coverage_map.ts` (also runnable alone on `dist/coverage`), which resolves the raw files to source files and lines through the same tools as `coverage:html` and writes `out/coverage-map/<device>/<test id>.json` (never committed):
 
 ```json
 { "test": "file name", "device": "dn2", "commit": "<head>", "files": { "services/fx/src/lib.rs": { "sha256": "<content hash>", "lines": [12, 13] } } }

@@ -409,6 +409,7 @@
   "packages/test-support/src/fakedevice.ts": 1,
   "packages/test-support/src/firmware-inputs.ts": 16,
   "packages/test-support/src/guest-memory.ts": 1,
+  "packages/test-support/tests/coverage-start.test.ts": 3,
   "packages/test-support/tests/dev-cli.test.ts": 26,
   "packages/test-support/tests/dev-fakes.ts": 1,
   "packages/test-support/tests/dev-kept.test.ts": 8,
