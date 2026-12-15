@@ -7,10 +7,10 @@ use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{ConsumerId, Provider, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_svc_shortcuts::bindings::{Added, Binding, BindingTable, MAX_BINDINGS};
-use dkrt_svc_shortcuts::chords::KeyState;
+use dkrt_svc_shortcuts::chords::{KeyFlags, KeyState};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
-use dkrt_svc_shortcuts::shortcuts::{key_flags, Verdict};
+use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 
 mod support;
@@ -27,8 +27,8 @@ const C_TRK: u32 = 16;
 const C_YES: u32 = 10;
 const C_TRIG1: u32 = 25;
 const C_OTHER: u32 = 11;
-const RELEASE: u32 = key_flags::RELEASE;
-const REPEAT: u32 = key_flags::REPEAT;
+const RELEASE: u32 = KeyFlags::RELEASE;
+const REPEAT: u32 = KeyFlags::REPEAT;
 
 type Log = Vec<String>;
 
@@ -496,32 +496,31 @@ fn s_is_held(s: &mut Shortcuts, p: &DeviceProfile) -> bool {
 /// The firmware's flags word is read with the device's bits: a clear press bit is a release whatever the other bits say; the repeat bit on a press is a repeat.
 #[test]
 fn the_firmware_flags_become_release_repeat_or_press() {
-    use dkrt_svc_shortcuts::shortcuts::classify_flags;
     for p in ALL {
         let b = p.key_flags;
         let bit = |n: u8| 1u32 << n;
-        assert_eq!(classify_flags(&p, bit(b.press)), 0, "{}: press", p.name);
+        assert_eq!(KeyFlags::classify(&p, bit(b.press)), 0, "{}: press", p.name);
         assert_eq!(
-            classify_flags(&p, bit(b.press) | bit(b.func)),
+            KeyFlags::classify(&p, bit(b.press) | bit(b.func)),
             0,
             "{}: press with FUNC",
             p.name
         );
         assert_eq!(
-            classify_flags(&p, bit(b.press) | bit(b.repeat)),
+            KeyFlags::classify(&p, bit(b.press) | bit(b.repeat)),
             REPEAT,
             "{}: repeat",
             p.name
         );
         assert_eq!(
-            classify_flags(&p, bit(b.release)),
+            KeyFlags::classify(&p, bit(b.release)),
             RELEASE,
             "{}: release",
             p.name
         );
-        assert_eq!(classify_flags(&p, 0), RELEASE, "{}: no bit", p.name);
+        assert_eq!(KeyFlags::classify(&p, 0), RELEASE, "{}: no bit", p.name);
         assert_eq!(
-            classify_flags(&p, bit(b.repeat)),
+            KeyFlags::classify(&p, bit(b.repeat)),
             RELEASE,
             "{}: a clear press bit is a release",
             p.name
