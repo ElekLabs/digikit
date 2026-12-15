@@ -5,7 +5,7 @@
    whole state is the returned value, which lives on the caller's stack. Hand-written.
 
      dk_sub_canvas box = dk_canvas_sub(canvas, 40, 10, 60, 30);
-     dk_param_row_draw(&box.canvas, 0, 0, cells, 2);
+     dk_param_row_draw(&box.canvas, cells, 2, knob, 0);
 
    Pass `&box.canvas`: it is the `self` of every call. The parent must outlive the box (the same callback), and a box must not outlive its parent. A `dk_sub_canvas` value
    may be moved or copied only before it is first used, and only while its parent is alive; once a call has been made on it, pass `&box.canvas` of the one value and never a

@@ -1,27 +1,93 @@
-/* <dk/ui/components/selection_row.h>: one row of a list: 11 rows high at (x, y), `w` wide, with an optional 9x9 `icon` (NULL: none) and `text` in the small font. The selected
-   row is inverted as a whole (the stock selection bar). Text is not shortened and the row does not clip it: it runs past the row's right edge to the canvas edge, so a caller draws
-   a list in a box (`dk_canvas_sub`) to cut it at the row. A NULL `icon`, or a canvas without `glyph`, draws a text-only row. The caller
-   draws the rows one `DK_SELECTION_ROW_HEIGHT` apart. */
+/* <dk/ui/components/selection_row.h>: one row of a list. It fills the width of the box it is given and `style->height` rows from its top: an optional 9x9 `icon`
+   (NULL: none) and `text` in the small font, the selected row inverted as a whole (the stock selection bar). Text is not shortened: it runs to the box's right edge and is cut there.
+   The box is a row of `dk_layout_list_rows` (<dk/ui/layout/list_rows.h>); one component, three styles: digikit's own, the stock compact popup and the stock settings list. A NULL `icon`, or a canvas without `glyph`, draws a text-only row. */
 #ifndef DK_UI_COMPONENTS_SELECTION_ROW_H
 #define DK_UI_COMPONENTS_SELECTION_ROW_H
 #include <dk/platform/canvas.h>
+#include <dk/ui/metrics/list.h>
 
-enum { DK_SELECTION_ROW_HEIGHT = 11 };
+/** The measurements of a selection row, with the two stock styles of the list as functions below. Plain data: copy the stock value, change a field, pass it. */
+typedef struct dk_selection_row_style {
+    int32_t pitch;       /**< rows from one row of a list to the next; the layout cuts the boxes (`dk_layout_list_rows`) */
+    int32_t height;      /**< rows of the row and of its highlight */
+    int32_t text_x;      /**< the text's left column in a row without an icon */
+    int32_t text_x_icon; /**< the text's left column in a row with an icon */
+    int32_t text_y;      /**< the text's top row */
+    int32_t icon_x;      /**< the icon's left column */
+    int32_t icon_y;      /**< the icon's top row */
+} dk_selection_row_style;
 
-static inline void dk_selection_row_draw(const dk_canvas *c, const dk_glyph *icon, int32_t x,
-                                         int32_t y, int32_t w, const char *text, int selected)
+/**
+ * digikit's own list style (pitch 11), from <dk/ui/metrics/list.h>: the default (a NULL style).
+ * @return the measurements
+ */
+static inline dk_selection_row_style dk_selection_row_style_stock(void)
 {
-    int32_t at = x + 3;
-    if (!c || !c->fill_rect || !c->invert_rect || !c->text || w < 1)
+    dk_selection_row_style s = {DK_SELECTION_ROW_HEIGHT, DK_SELECTION_ROW_HEIGHT,
+                                DK_SELECTION_TEXT_X,     DK_SELECTION_TEXT_X_ICON,
+                                DK_SELECTION_TEXT_Y,     DK_SELECTION_ICON_X,
+                                DK_SELECTION_ICON_Y};
+    return s;
+}
+
+/**
+ * The stock compact popup list style: pitch 8, a 7 row highlight, the text at the bar's left (values provisional, <dk/ui/metrics/list.h>). The icon keeps digikit's place.
+ * @return the measurements
+ */
+static inline dk_selection_row_style dk_selection_row_style_stock_compact(void)
+{
+    dk_selection_row_style s = dk_selection_row_style_stock();
+    s.pitch = DK_LIST_COMPACT_PITCH;
+    s.height = DK_LIST_COMPACT_BAR_H;
+    s.text_x = DK_LIST_COMPACT_TEXT_X;
+    s.text_y = DK_LIST_COMPACT_TEXT_Y;
+    return s;
+}
+
+/**
+ * The stock settings list style: pitch 13, an 11 row bar (values provisional, <dk/ui/metrics/list.h>). The icon keeps digikit's place.
+ * @return the measurements
+ */
+static inline dk_selection_row_style dk_selection_row_style_stock_settings(void)
+{
+    dk_selection_row_style s = dk_selection_row_style_stock();
+    s.pitch = DK_LIST_SETTINGS_PITCH;
+    s.height = DK_LIST_SETTINGS_BAR_H;
+    s.text_x = DK_LIST_SETTINGS_TEXT_X;
+    s.text_y = DK_LIST_SETTINGS_TEXT_Y;
+    return s;
+}
+
+/**
+ * Draws one row of a list in `c`, which is its box.
+ * @param c the box; NULL or a canvas without the calls draws nothing
+ * @param icon a 9x9 glyph of the module's set, or NULL for none
+ * @param text the row's text; NULL for none
+ * @param selected nonzero for the highlighted row
+ * @param style the measurements; NULL for the stock style
+ */
+static inline void dk_selection_row_draw(const dk_canvas *c, const dk_glyph *icon,
+                                         const char *text, int selected,
+                                         const dk_selection_row_style *style)
+{
+    dk_selection_row_style stock;
+    int32_t at, right;
+    if (!c || !c->fill_rect || !c->invert_rect || !c->text || c->width < 1)
         return;
-    c->fill_rect(c, x, y, x + w - 1, y + DK_SELECTION_ROW_HEIGHT - 1, 0);
+    if (!style) {
+        stock = dk_selection_row_style_stock();
+        style = &stock;
+    }
+    right = (int32_t)c->width - 1;
+    at = style->text_x;
+    c->fill_rect(c, 0, 0, right, style->height - 1, 0);
     if (icon && c->glyph) {
-        c->glyph(c, icon, 0, x + 1, y + 1);
-        at = x + 12;
+        c->glyph(c, icon, 0, style->icon_x, style->icon_y);
+        at = style->text_x_icon;
     }
     if (text)
-        c->text(c, at, y + 3, text);
+        c->text(c, at, style->text_y, text);
     if (selected)
-        c->invert_rect(c, x, y, x + w - 1, y + DK_SELECTION_ROW_HEIGHT - 1);
+        c->invert_rect(c, 0, 0, right, style->height - 1);
 }
 #endif

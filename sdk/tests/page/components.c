@@ -67,6 +67,35 @@ static void glyph(const dk_canvas *self, const dk_glyph *g, uint32_t f, int32_t 
     glyph_calls++;
 }
 
+/* a box draws text through its parent's `text_in` and measures with `text_width_in` and `text_height_in` */
+static void text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *s)
+{
+    (void)font;
+    text(self, x, y, s);
+}
+static int32_t text_width_in(const dk_canvas *self, dk_font font, const char *s)
+{
+    (void)font;
+    return text_width(self, s);
+}
+static int32_t text_height_in(const dk_canvas *self, dk_font font)
+{
+    (void)self;
+    (void)font;
+    return 6;
+}
+/* a box draws a glyph through its parent's `blit`: it counts like a glyph call */
+static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, int32_t y)
+{
+    (void)self;
+    (void)columns;
+    (void)w;
+    (void)h;
+    (void)y;
+    glyph_x = x;
+    glyph_calls++;
+}
+
 static unsigned lit(void)
 {
     unsigned n = 0;
@@ -84,6 +113,14 @@ static unsigned lit_in(int32_t a, int32_t b, int32_t c, int32_t d)
     return n;
 }
 
+static dk_sub_canvas the_box;
+/* the box (x, y, w, h) of `parent`, valid until the next call */
+static const dk_canvas *box(const dk_canvas *parent, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    the_box = dk_canvas_sub(parent, x, y, w, h);
+    return &the_box.canvas;
+}
+
 int main(void)
 {
     static const uint32_t cols[17 * 3] = {0};
@@ -96,108 +133,110 @@ int main(void)
                    .invert_rect = invert,
                    .frame_rect = frame,
                    .text_width = text_width,
-                   .glyph = glyph};
+                   .glyph = glyph,
+                   .blit = blit,
+                   .text_in = text_in,
+                   .text_width_in = text_width_in,
+                   .text_height_in = text_height_in};
 
     /* value bar: the inside fills in proportion, clamps, and has no fill for max 0; narrower than 3 draws nothing */
     memset(pixels, 0, sizeof pixels);
-    dk_value_bar_draw(&c, 10, 10, 2, 5, 10);
+    dk_value_bar_draw(box(&c, 10, 10, 2, DK_VALUE_BAR_HEIGHT), 5, 10, 0);
     assert(lit() == 0);
-    dk_value_bar_draw(&c, 10, 10, 22, 0, 10); /* inside 20 */
+    dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 0, 10, 0); /* inside 20 */
     assert(lit_in(11, 11, 30, 15) == 0 && pixels[10][10] && pixels[16][31]);
-    dk_value_bar_draw(&c, 10, 10, 22, 5, 10);
+    dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 5, 10, 0);
     assert(lit_in(11, 11, 20, 15) == 50 && lit_in(21, 11, 30, 15) == 0);
-    dk_value_bar_draw(&c, 10, 10, 22, 99, 10); /* clamps to full */
+    dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 99, 10, 0); /* clamps to full */
     assert(lit_in(11, 11, 30, 15) == 100);
-    dk_value_bar_draw(&c, 10, 10, 22, 7, 0); /* max 0: the empty frame */
+    dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 7, 0, 0); /* max 0: the empty frame */
     assert(lit_in(11, 11, 30, 15) == 0 && pixels[10][10]);
-    dk_value_bar_draw(&c, 10, 10, 22, 0xffffffffu, 0xffffffffu); /* no overflow */
+    dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 0xffffffffu, 0xffffffffu, 0); /* no overflow */
     assert(lit_in(11, 11, 30, 15) == 100);
 
     /* scroll bar: nothing for h < 5 or when all rows are visible; the thumb is at least a row and clamps at the end */
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(&c, 5, 5, 4, 0, 4, 12);
-    dk_scrollbar_draw(&c, 5, 5, 44, 0, 12, 12);
-    dk_scrollbar_draw(&c, 5, 5, 44, 0, 20, 12);
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 4), 0, 4, 12, 0);
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 12, 12, 0);
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 20, 12, 0);
     assert(lit() == 0);
-    dk_scrollbar_draw(&c, 5, 5, 44, 0, 4, 12); /* inside 42, thumb 14 at the top */
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 4, 12, 0); /* inside 42, thumb 14 at the top */
     assert(lit_in(6, 6, 6, 19) == 14 && pixels[20][6] == 0);
-    dk_scrollbar_draw(&c, 5, 5, 44, 99, 4, 12); /* past the end: the thumb sits at the bottom */
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 99, 4, 12, 0); /* past the end: the thumb sits at the bottom */
     assert(pixels[47][6] && !pixels[33][6] && lit_in(6, 6, 6, 47) == 14);
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(&c, 5, 5, 44, 1, 0, 1000000); /* visible 0: one row */
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 1, 0, 1000000, 0); /* visible 0: one row */
     assert(lit_in(6, 6, 6, 47) == 1);
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(&c, 5, 5, 5, 3, 1, 4); /* h 5: inside 3, thumb 1 */
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 5), 3, 1, 4, 0); /* h 5: inside 3, thumb 1 */
     assert(lit_in(6, 6, 6, 8) == 1);
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(&c, 5, 5, 44, 0xffffffffu, 3, 0xffffffffu); /* no overflow */
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0xffffffffu, 3, 0xffffffffu, 0); /* no overflow */
     assert(lit_in(6, 6, 6, 47) >= 1);
 
     /* page dots: nothing for 0 and 1; a huge count draws a bounded column that fits the canvas */
     memset(pixels, 0, sizeof pixels);
-    dk_page_dots_draw(&c, 60, 32, 0, 0);
-    dk_page_dots_draw(&c, 60, 32, 0, 1);
+    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 0, 0, 0);
+    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 0, 1, 0);
     assert(lit() == 0);
-    dk_page_dots_draw(&c, 60, 32, 1, 3); /* two single pixels and one 3x3 square */
+    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 1, 3, 0); /* two single pixels and one 3x3 square */
     assert(lit() == 2 + 9);
     memset(pixels, 0, sizeof pixels);
-    dk_page_dots_draw(&c, 60, 32, 2,
-                      0xffffffffu); /* capped to H / 7 = 9 pages: 8 dots and one square */
+    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 2, 0xffffffffu, 0); /* capped to H / 7 = 9 pages: 8 dots and one square */
     assert(lit() == 8 + 9);
     memset(pixels, 0, sizeof pixels);
-    dk_page_dots_draw(&c, 60, 32, 50, 4); /* current past the end: no square */
+    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 50, 4, 0); /* current past the end: no square */
     assert(lit() == 4);
 
     /* title bar: the bar is lit, the text cut out; no text still draws the bar; without invert_rect nothing */
     memset(pixels, 0, sizeof pixels);
-    dk_title_bar_draw(&c, 3, 0);
+    dk_title_bar_draw(box(&c, 0, 3, W, DK_STRIP_TITLE_H), 0, 0);
     assert(lit_in(0, 3, W - 1, 3 + DK_STRIP_TITLE_H - 1) == W * DK_STRIP_TITLE_H &&
            lit_in(0, 3 + DK_STRIP_TITLE_H, W - 1, 20) == 0);
     memset(pixels, 0, sizeof pixels);
     {
         dk_canvas bare = c;
         bare.invert_rect = 0;
-        dk_title_bar_draw(&bare, 0, "X");
+        dk_title_bar_draw(&bare, "X", 0);
         assert(lit() == 0);
     }
 
     /* selection row: the text starts after the icon; without a glyph call the icon is left out and the text starts at the plain position */
     text_calls = glyph_calls = 0;
-    dk_selection_row_draw(&c, &g9, 10, 10, 50, "AB", 0);
+    dk_selection_row_draw(box(&c, 10, 10, 50, DK_SELECTION_ROW_HEIGHT), &g9, "AB", 0, 0);
     assert(glyph_calls == 1 && text_x == 22 && text_y == 13 && !strcmp(last_text, "AB"));
-    dk_selection_row_draw(&c, 0, 10, 10, 50, "AB", 0);
+    dk_selection_row_draw(box(&c, 10, 10, 50, DK_SELECTION_ROW_HEIGHT), 0, "AB", 0, 0);
     assert(glyph_calls == 1 && text_x == 13);
     {
         dk_canvas bare = c;
         bare.glyph = 0;
-        dk_selection_row_draw(&bare, &g9, 10, 10, 50, "CD", 1);
-        assert(glyph_calls == 1 && text_x == 13 && !strcmp(last_text, "CD"));
+        dk_selection_row_draw(&bare, &g9, "CD", 1, 0);
+        assert(glyph_calls == 1 && text_x == 3 && !strcmp(last_text, "CD"));
     }
     memset(pixels, 0, sizeof pixels);
-    dk_selection_row_draw(&c, 0, 10, 10, 50, 0,
-                          1); /* selected, no text: the row is inverted whole */
+    dk_selection_row_draw(box(&c, 10, 10, 50, DK_SELECTION_ROW_HEIGHT), 0, 0, 1, 0); /* selected, no text: the row is inverted whole */
     assert(lit_in(10, 10, 59, 20) == 50 * 11);
 
     /* tune: the ring only, no text; a NULL glyph draws nothing */
     text_calls = 0;
-    dk_tune_draw(&c, &g17, 0, 0, -20);
-    dk_tune_draw(&c, 0, 0, 0, 5);
+    dk_tune_draw(&c, DK_PLACE_CENTER, &g17, -20);
+    dk_tune_draw(&c, DK_PLACE_CENTER, 0, 5);
     assert(text_calls == 0);
 
     /* slot: content wider than its box starts at the left edge instead of before it */
     wide = 1;
     glyph_calls = 0;
-    dk_slot_draw(&c, &g9, 30, 5, 99, DK_SLOT_READY); /* 9 + 2 + 20 = 31 > 22 */
+    dk_slot_draw(box(&c, 30, 5, DK_SLOT_WIDTH, DK_SLOT_HEIGHT), DK_PLACE_CENTER, &g9, 99, DK_SLOT_READY, 0); /* 9 + 2 + 20 = 31 > 22 */
     assert(glyph_calls == 1 && glyph_x == 30);
     wide = 0;
-    dk_slot_draw(&c, &g9, 30, 5, 99, DK_SLOT_READY);
+    dk_slot_draw(box(&c, 30, 5, DK_SLOT_WIDTH, DK_SLOT_HEIGHT), DK_PLACE_CENTER, &g9, 99, DK_SLOT_READY, 0);
     assert(glyph_x > 30);
-    dk_slot_draw(&c, 0, 30, 5, 9, DK_SLOT_READY);
+    dk_slot_draw(box(&c, 30, 5, DK_SLOT_WIDTH, DK_SLOT_HEIGHT), DK_PLACE_CENTER, 0, 9, DK_SLOT_READY, 0);
     assert(glyph_calls == 2);
 
     /* hint strip: text wider than the canvas starts at x 0 */
     wide = 1;
-    dk_hint_strip_draw(&c, "AAAAAAAAAAAAAA");
+    dk_hint_strip_draw(&c, "AAAAAAAAAAAAAA", 0);
     assert(text_x == 0);
     wide = 0;
     return 0;

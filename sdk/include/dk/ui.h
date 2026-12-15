@@ -4,10 +4,18 @@
 #ifndef DK_UI_H
 #define DK_UI_H
 #include <dk/ui/metrics/font_metrics.h>
+#include <dk/ui/metrics/font_narrow.h>
+#include <dk/ui/metrics/list.h>
+#include <dk/ui/metrics/page_dots.h>
+#include <dk/ui/metrics/slot.h>
+#include <dk/ui/metrics/value_bar.h>
+#include <dk/ui/metrics/zoom.h>
 #include <dk/ui/metrics/knob_grid.h>
 #include <dk/ui/metrics/scrollbar.h>
 #include <dk/ui/metrics/strips.h>
+#include <dk/ui/widgets/choice_icon.h>
 #include <dk/ui/widgets/encoder.h>
+#include <dk/ui/widgets/indicator.h>
 #include <dk/ui/widgets/level.h>
 #include <dk/ui/widgets/slot.h>
 #include <dk/ui/widgets/tune.h>
@@ -24,6 +32,7 @@
 #include <dk/ui/layout/inset.h>
 #include <dk/ui/layout/knob_grid.h>
 #include <dk/ui/layout/list_area.h>
+#include <dk/ui/layout/list_rows.h>
 #include <dk/ui/layout/split.h>
 #include <dk/ui/layout/strips.h>
 #endif

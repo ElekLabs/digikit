@@ -94,13 +94,19 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
        encoders and the separate physical LEV fader stay untouched. */
     c->fill_rect(c, 0, 0, 22, 19, 0);
-    dk_tune_draw(c, &dk_glyph_widget_tune, 2, 0,
-                 ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * 3);
+    {
+        /* the boxes are the stock cells the glyphs replace, so they sit at screen positions */
+        dk_sub_canvas tune_box = dk_canvas_sub(c, 2, 0, 17, 17);
+        dk_tune_draw(&tune_box.canvas, DK_PLACE_CENTER, &dk_glyph_widget_tune,
+                     ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * 3);
+    }
     c->fill_rect(c, 24, 0, 47, 19, 0);
     dk_sample_view_play_glyph(c, 29, 7, unit(f->word_values[SHOT_P_PLAY]));
     c->fill_rect(c, 76, 0, 98, 19, 0);
     int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
-    dk_slot_draw(c, &dk_glyph_play_slot, 76, 0, slot, sample_visual(ready, status));
+    dk_sub_canvas slot_box = dk_canvas_sub(c, 76, 0, DK_SLOT_WIDTH, DK_SLOT_HEIGHT);
+    dk_slot_draw(&slot_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_slot, slot,
+                 sample_visual(ready, status), 0);
 }
 
 /* Q8 ratio of zoom step z: 2^(z/8). */
@@ -196,7 +202,9 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
                                pfirst, pspan, pcols, start_frame, end_frame, 2048);
     region_values(c, f, focus_end[f->track]);
-    dk_zoom_draw(c, &dk_glyph_play_zoom, 67, 38, ratio);
+    /* an odd box centred on column 67 keeps the stock rounding of the centred pair */
+    dk_sub_canvas zoom_box = dk_canvas_sub(c, 43, 38, 49, 9);
+    dk_zoom_draw(&zoom_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_zoom, ratio, 0);
 }
 
 void shot_range_input(const dk_input_event *event, const dk_page_state *state)

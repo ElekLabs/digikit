@@ -8,6 +8,7 @@
 #include <dk/ui/layout/inset.h>
 #include <dk/ui/layout/knob_grid.h>
 #include <dk/ui/layout/list_area.h>
+#include <dk/ui/layout/list_rows.h>
 #include <dk/ui/layout/split.h>
 #include <dk/ui/layout/strips.h>
 
@@ -222,6 +223,23 @@ static void stock_layouts(void)
     is(&list, 0, 0, 0, 30);
     is(&bar, 0, 0, 4, 30);
     dk_layout_list_area(&root, NULL, &bar);
+    /* the rows of a list: a pitch apart from the top, as wide as the box; as many as fit */
+    assert(dk_layout_list_visible(&root, 11) == 2 && dk_layout_list_visible(&root, 8) == 3);
+    assert(dk_layout_list_visible(&root, 0) == 0);
+    dk_layout_list_rows(&root, 8, 3, c);
+    is(&c[0], 0, 0, 40, 8);
+    is(&c[2], 0, 16, 40, 8);
+    /* the places of a child in a box: corners, edges, the centre */
+    {
+        dk_sub_canvas p = dk_layout_place_at(&root, 10, 6, DK_PLACE_TOP_RIGHT);
+        is(&p, 30, 0, 10, 6);
+        p = dk_layout_place_at(&root, 10, 6, DK_PLACE_BOTTOM);
+        is(&p, 15, 24, 10, 6);
+        p = dk_layout_place_at(&root, 10, 6, DK_PLACE_LEFT);
+        is(&p, 0, 12, 10, 6);
+        p = dk_layout_place_at(&root, 10, 6, DK_PLACE_CENTER);
+        is(&p, 15, 12, 10, 6);
+    }
     dk_layout_strips(&root, &title, &body, &hint);
     is(&title, 0, 0, 40, DK_STRIP_TITLE_H);
     is(&body, 0, DK_STRIP_TITLE_H, 40, 30 - DK_STRIP_TITLE_H - DK_STRIP_HINT_H);

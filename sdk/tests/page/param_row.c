@@ -51,6 +51,32 @@ static void glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int3
             if (g->frames[frame * g->w + c] >> (31 - r) & 1)
                 set(px, x + (int)c, y + (int)r, 1);
 }
+/* a box draws text through its parent's `text_in` and measures with `text_width_in` and `text_height_in` */
+static void text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *s)
+{
+    (void)font;
+    text(self, x, y, s);
+}
+static int32_t text_width_in(const dk_canvas *self, dk_font font, const char *s)
+{
+    (void)font;
+    return text_width(self, s);
+}
+static int32_t text_height_in(const dk_canvas *self, dk_font font)
+{
+    (void)self;
+    (void)font;
+    return 6;
+}
+/* a box draws a glyph through its parent's `blit` */
+static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, int32_t y)
+{
+    (void)self;
+    for (unsigned c = 0; c < w; c++)
+        for (unsigned r = 0; r < h; r++)
+            if (columns[c] >> (31 - r) & 1)
+                set(px, x + (int)c, y + (int)r, 1);
+}
 static void clear(void)
 {
     memset(px, 0, sizeof px);
@@ -77,6 +103,14 @@ static const dk_glyph g3 = {.w = 3,
                             .frames = frames};
 /* frame 1 column 2 holds bit 29: row 2. frames[3..5] is frame 1: column 2 is frames[5]. */
 
+static dk_sub_canvas the_box;
+/* the box (x, y, w, h) of `parent`, valid until the next call */
+static const dk_canvas *at(const dk_canvas *parent, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    the_box = dk_canvas_sub(parent, x, y, w, h);
+    return &the_box.canvas;
+}
+
 int main(void)
 {
     dk_canvas c = {.width = W,
@@ -85,13 +119,17 @@ int main(void)
                    .fill_rect = rect,
                    .invert_rect = invert,
                    .text_width = text_width,
-                   .glyph = glyph};
+                   .glyph = glyph,
+                   .blit = blit,
+                   .text_in = text_in,
+                   .text_width_in = text_width_in,
+                   .text_height_in = text_height_in};
     dk_param_cell cell = {.label = "AB", .glyph = &g3, .value = 0, .min = 0, .max = 127};
 
     /* Unselected, value at the minimum: frame 0, 3 x 3 centred in the 25 x 17 box: x (25 - 3) / 2 = 11, y (17 - 3) / 2 = 7. Label of 12 wide at
        x (25 - 12) / 2 = 6 from the cell, y 19. A cell at (2, 1) shifts both. */
     clear();
-    dk_param_cell_draw(&c, 2, 1, &cell, 0);
+    dk_param_cell_draw(at(&c, 2, 1, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     set(want, 2 + 11, 1 + 7, 1);
     box(2 + 6, 1 + 19, 2 + 6 + 11, 1 + 19 + 5);
     same();
@@ -99,7 +137,7 @@ int main(void)
     /* The value at the maximum picks frame 1 (bottom-right pixel). */
     clear();
     cell.value = 127;
-    dk_param_cell_draw(&c, 2, 1, &cell, 0);
+    dk_param_cell_draw(at(&c, 2, 1, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     set(want, 2 + 11 + 2, 1 + 7 + 2, 1);
     box(2 + 6, 1 + 19, 2 + 6 + 11, 1 + 19 + 5);
     same();
@@ -108,11 +146,11 @@ int main(void)
     clear();
     cell.value = 6;
     cell.max = 10;
-    dk_param_cell_draw(&c, 0, 0, &cell, 0);
+    dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     assert(px[7 + 2][11 + 2] == 1 && px[7][11] == 0);
     clear();
     cell.max = 127;
-    dk_param_cell_draw(&c, 0, 0, &cell, 0);
+    dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     assert(px[7][11] == 1 && px[7 + 2][11 + 2] == 0);
 
     /* Selected: the value text replaces the label and the whole 25 x 25 cell is inverted. */
@@ -120,7 +158,7 @@ int main(void)
     cell.value = 0;
     cell.selected = 1;
     cell.value_text = "123";
-    dk_param_cell_draw(&c, 0, 0, &cell, 0);
+    dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     set(want, 11, 7, 1);
     box(3, 19, 3 + 17, 19 + 5); /* 3 characters: 18 wide at (25 - 18) / 2 = 3 */
     for (int y = 0; y < 25; y++)
@@ -131,7 +169,7 @@ int main(void)
     /* Selected without a value text keeps the label. */
     clear();
     cell.value_text = 0;
-    dk_param_cell_draw(&c, 0, 0, &cell, 0);
+    dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     set(want, 11, 7, 1);
     box(6, 19, 17, 24);
     for (int y = 0; y < 25; y++)
@@ -148,7 +186,7 @@ int main(void)
         row[1].label = "A";
         row[2].label = 0;
         clear();
-        dk_param_row_draw(&c, 3, 2, row, 3, 0);
+        dk_param_row_draw(at(&c, 3, 2, W - 3, DK_PARAM_CELL_H), row, 3, 0, 0);
         set(want, 3 + 11, 2 + 7, 1);
         box(3 + 6, 2 + 19, 3 + 17, 2 + 24);
         set(want, 3 + 26 + 11, 2 + 7, 1);
@@ -166,7 +204,7 @@ int main(void)
     clear();
     cell.selected = 0;
     cell.label = "ABCDE"; /* 30 wide */
-    dk_param_cell_draw(&c, 10, 0, &cell, 0);
+    dk_param_cell_draw(at(&c, 10, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     set(want, 10 + 11, 7, 1);
     box(10, 19, 10 + 23, 24);
     same();
@@ -177,7 +215,7 @@ int main(void)
     /* A text longer than the looked-at limit is cut the same way and does not overrun. */
     clear();
     cell.label = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    dk_param_cell_draw(&c, 0, 0, &cell, 0);
+    dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     set(want, 11, 7, 1);
     box(0, 19, 23, 24);
     same();
@@ -189,13 +227,13 @@ int main(void)
     cell.min = -10;
     cell.max = 10;
     cell.value = 0;
-    dk_encoder_draw(&c, &g3, 4, 0, 64);
+    dk_encoder_draw(at(&c, 4, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H), DK_PLACE_CENTER, &g3, 64);
     memcpy(want, px, sizeof want);
     memset(px, 0, sizeof px);
-    dk_param_cell_draw(&c, 0, 0, &cell, &g3);
+    dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, &g3, 0);
     same();
     clear();
-    dk_param_cell_draw(&c, 0, 0, &cell, 0);
+    dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     same();
 
     /* Partly outside the canvas: only the pixels inside it are drawn. At (90, 45) the label starts at row 64, below the canvas, so only the
@@ -206,23 +244,23 @@ int main(void)
     cell.min = 0;
     cell.max = 127;
     cell.value = 0;
-    dk_param_cell_draw(&c, 90, 45, &cell, 0);
+    dk_param_cell_draw(at(&c, 90, 45, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     set(want, 90 + 11, 45 + 7, 1);
     same();
     /* A cell that lies wholly left of and above the canvas leaves it untouched. */
     clear();
-    dk_param_cell_draw(&c, -20, -10, &cell, 0);
+    dk_param_cell_draw(at(&c, -20, -10, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     same();
     /* Past the right edge: the label box is cut at column 98. */
     clear();
-    dk_param_cell_draw(&c, 85, 0, &cell, 0);
+    dk_param_cell_draw(at(&c, 85, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &cell, 0, 0);
     set(want, 85 + 11, 7, 1);
     box(85 + 6, 19, 98, 24);
     same();
 
     /* Nothing for a missing canvas, cell or text. */
-    dk_param_cell_draw(0, 0, 0, &cell, 0);
-    dk_param_cell_draw(&c, 0, 0, 0, 0);
-    dk_param_row_draw(&c, 0, 0, &cell, 0, 0);
+    dk_param_cell_draw(0, &cell, 0, 0);
+    dk_param_cell_draw(&c, 0, 0, 0);
+    dk_param_row_draw(&c, &cell, 0, 0, 0);
     return 0;
 }

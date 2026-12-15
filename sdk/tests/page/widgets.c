@@ -83,28 +83,28 @@ int main(void)
                         .blit = blit_call,
                         .glyph = glyph_call};
     /* encoder and level: 0..127, larger values clamp; tune: +/-192 eighths */
-    dk_encoder_draw(&canvas, &value_glyph, 0, 0, 0);
+    dk_encoder_draw(&canvas, DK_PLACE_CENTER, &value_glyph, 0);
     assert(last_frame == 0);
-    dk_encoder_draw(&canvas, &value_glyph, 0, 0, 127);
+    dk_encoder_draw(&canvas, DK_PLACE_CENTER, &value_glyph, 127);
     assert(last_frame == 24);
-    dk_encoder_draw(&canvas, &value_glyph, 0, 0, 5000);
+    dk_encoder_draw(&canvas, DK_PLACE_CENTER, &value_glyph, 5000);
     assert(last_frame == 24);
-    dk_level_draw(&canvas, &value_glyph, 0, 0, 64);
+    dk_level_draw(&canvas, DK_PLACE_CENTER, &value_glyph, 64);
     assert(last_frame == 12);
-    dk_tune_draw(&canvas, &value_glyph, 0, 0, -1000);
+    dk_tune_draw(&canvas, DK_PLACE_CENTER, &value_glyph, -1000);
     assert(last_frame == 0);
-    dk_tune_draw(&canvas, &value_glyph, 0, 0, 0);
+    dk_tune_draw(&canvas, DK_PLACE_CENTER, &value_glyph, 0);
     assert(last_frame == 12);
     glyphs = 0;
-    dk_encoder_draw(&canvas, 0, 0, 0, 0);
-    dk_encoder_draw(0, &value_glyph, 0, 0, 0);
+    dk_encoder_draw(&canvas, DK_PLACE_CENTER, 0, 0);
+    dk_encoder_draw(0, DK_PLACE_CENTER, &value_glyph, 0);
     assert(glyphs == 0);
     /* the slot: the icon and the number; the zoom: the icon and "xN" */
-    dk_slot_draw(&canvas, &value_glyph, 0, 0, 150, DK_SLOT_READY);
+    dk_slot_draw(&canvas, DK_PLACE_CENTER, &value_glyph, 150, DK_SLOT_READY, 0);
     assert(!strcmp(last_text, "99"));
-    dk_slot_draw(&canvas, &value_glyph, 0, 0, 3, DK_SLOT_EMPTY);
+    dk_slot_draw(&canvas, DK_PLACE_CENTER, &value_glyph, 3, DK_SLOT_EMPTY, 0);
     assert(!strcmp(last_text, "-"));
-    dk_slot_draw(&canvas, &value_glyph, 0, 0, 3, DK_SLOT_LOADING);
+    dk_slot_draw(&canvas, DK_PLACE_CENTER, &value_glyph, 3, DK_SLOT_LOADING, 0);
     assert(!strcmp(last_text, "..."));
     {
         char z[6];

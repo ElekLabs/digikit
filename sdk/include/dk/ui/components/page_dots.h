@@ -1,30 +1,60 @@
-/* <dk/ui/components/page_dots.h>: the page dots of the stock screens (finding 188; reference: services/machines native_page/dots.rs): a column of one pixel per page, 7 rows apart, with
-   the current page as a 3x3 square. Nothing for `count` of 1 or fewer. `x` is the left column of the 3-wide column (the dots sit at x + 1) and `y` the anchor row: page 0
-   is at row `y - count * 7 / 2` and each next page 7 rows lower, so the column is centred about `y` (stock: x 125, y 40 on the 128x64 screen). A `current` of
-   `count` or more shows no square. `count` is capped to the pages that fit the canvas height (`height / 7`: 9 on a 64-row canvas), the first ones, so a huge `count` costs a bounded loop. */
+/* <dk/ui/components/page_dots.h>: the page dots of the stock screens (finding 188; reference: services/machines native_page/dots.rs): a column of one pixel per page, `style->pitch`
+   (7) rows apart, with the current page as a square. The column is centred in the box it is given, across and down. Nothing for `count` of 1 or fewer. A `current` of `count` or more
+   shows no square. `count` is capped to the pages that fit the box height (`height / pitch`: 9 in a 64-row box), the first ones, so a huge `count` costs a bounded loop. */
 #ifndef DK_UI_COMPONENTS_PAGE_DOTS_H
 #define DK_UI_COMPONENTS_PAGE_DOTS_H
 #include <dk/platform/canvas.h>
+#include <dk/ui/metrics/page_dots.h>
 
-enum { DK_PAGE_DOTS_PITCH = 7, DK_PAGE_DOTS_WIDTH = 3 };
+/** The measurements inside the page dots. Plain data: copy the stock value, change a field, pass it. */
+typedef struct dk_page_dots_style {
+    int32_t pitch; /**< rows from one dot to the next; at least 1 */
+    int32_t width; /**< columns of the dots column, the side of the current page's square; odd */
+} dk_page_dots_style;
 
-static inline void dk_page_dots_draw(const dk_canvas *c, int32_t x, int32_t y, uint32_t current,
-                                     uint32_t count)
+/**
+ * The stock style, from <dk/ui/metrics/page_dots.h>.
+ * @return the stock measurements
+ */
+static inline dk_page_dots_style dk_page_dots_style_stock(void)
 {
-    int32_t first;
+    dk_page_dots_style s = {DK_PAGE_DOTS_PITCH, DK_PAGE_DOTS_WIDTH};
+    return s;
+}
+
+/**
+ * Draws the page dots in `c`, which is their box.
+ * @param c the box; NULL or a canvas without `fill_rect` draws nothing
+ * @param current the current page; `count` or more for none
+ * @param count the pages; capped to what fits the box
+ * @param style the measurements; NULL for the stock style
+ */
+static inline void dk_page_dots_draw(const dk_canvas *c, uint32_t current, uint32_t count,
+                                     const dk_page_dots_style *style)
+{
+    dk_page_dots_style stock;
+    int32_t first, left, side;
     if (!c || !c->fill_rect)
         return;
-    if (count > c->height / DK_PAGE_DOTS_PITCH)
-        count = c->height / DK_PAGE_DOTS_PITCH;
+    if (!style) {
+        stock = dk_page_dots_style_stock();
+        style = &stock;
+    }
+    if (style->pitch < 1)
+        return;
+    if (count > c->height / (uint32_t)style->pitch)
+        count = c->height / (uint32_t)style->pitch;
     if (count <= 1)
         return;
-    first = y - (int32_t)count * DK_PAGE_DOTS_PITCH / 2;
+    side = style->width / 2;
+    left = ((int32_t)c->width - style->width) / 2 + side; /* the dots' column */
+    first = (int32_t)c->height / 2 - (int32_t)count * style->pitch / 2;
     for (uint32_t page = 0; page < count; page++) {
-        int32_t row = first + DK_PAGE_DOTS_PITCH * (int32_t)page;
+        int32_t row = first + style->pitch * (int32_t)page;
         if (page == current)
-            c->fill_rect(c, x, row - 1, x + 2, row + 1, 1);
+            c->fill_rect(c, left - side, row - side, left + side, row + side, 1);
         else
-            c->fill_rect(c, x + 1, row, x + 1, row, 1);
+            c->fill_rect(c, left, row, left, row, 1);
     }
 }
 #endif
