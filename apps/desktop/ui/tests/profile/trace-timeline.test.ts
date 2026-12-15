@@ -10,6 +10,7 @@ import {
   traceTimeline,
   zoomTraceView,
 } from '../../src/profile/trace-timeline';
+import { at } from '@digi/workbench-core/tests/at.ts';
 
 describe('ColdFire trace timeline', () => {
   const timeline = traceTimeline({
@@ -27,7 +28,7 @@ describe('ColdFire trace timeline', () => {
     expect(timeline.end).toBe(28);
     expect(timeline.lanes.map(({ owner }) => owner)).toEqual([1, 2]);
     const view = { start: 6, span: 10 };
-    expect([...traceBars(timeline.lanes[1], view, 100)].map(({ left, width }) => [left, width])).toEqual([
+    expect([...traceBars(at(timeline.lanes, 1), view, 100)].map(({ left, width }) => [left, width])).toEqual([
       [0, 40],
       [20, 80],
     ]);
@@ -35,28 +36,28 @@ describe('ColdFire trace timeline', () => {
 
   it('keeps the recording-relative origin and exact event start in the time labels', () => {
     expect(formatTraceTicks(timeline.origin, 1_000_000)).toBe('18446744073709.5515 s');
-    const event = timeline.lanes[1].events[1];
+    const event = at(at(timeline.lanes, 1).events, 1);
     expect(formatTraceTicks(event.startTicks, 1_000_000)).toBe('18446744073709.551508 s');
     expect(formatTraceTicks(event.duration, 1_000_000)).toBe('20 µs');
   });
 
   it('hits the topmost overlapping bar and minimum-width pulses', () => {
     const view = { start: 0, span: 28 };
-    expect(traceHit(timeline.lanes[1], view, 28, 9)?.start).toBe(8);
-    expect(traceHit(timeline.lanes[1], view, 28, 5)?.start).toBe(4);
-    expect(traceHit(timeline.lanes[0], view, 28, 9)).toBeUndefined();
-    expect(traceHit(timeline.lanes[0], view, 28, 27.5)?.start).toBe(28);
+    expect(traceHit(at(timeline.lanes, 1), view, 28, 9)?.start).toBe(8);
+    expect(traceHit(at(timeline.lanes, 1), view, 28, 5)?.start).toBe(4);
+    expect(traceHit(at(timeline.lanes, 0), view, 28, 9)).toBeUndefined();
+    expect(traceHit(at(timeline.lanes, 0), view, 28, 27.5)?.start).toBe(28);
   });
 
   it('can inspect a one-pixel call nearby without hiding direct hits', () => {
     const view = { start: 0, span: 28 };
-    expect(traceHit(timeline.lanes[0], view, 28, 6, 3)?.start).toBe(0);
-    expect(traceHit(timeline.lanes[0], view, 28, 9, 3)).toBeUndefined();
-    expect(traceHit(timeline.lanes[1], view, 28, 9, 3)?.start).toBe(8);
+    expect(traceHit(at(timeline.lanes, 0), view, 28, 6, 3)?.start).toBe(0);
+    expect(traceHit(at(timeline.lanes, 0), view, 28, 9, 3)).toBeUndefined();
+    expect(traceHit(at(timeline.lanes, 1), view, 28, 9, 3)?.start).toBe(8);
   });
 
   it('zooms straight to a short event at a useful scale', () => {
-    const [lane] = traceTimeline({
+    const lanes = traceTimeline({
       hz: 1_000_000,
       dropped: 0,
       events: [
@@ -64,7 +65,8 @@ describe('ColdFire trace timeline', () => {
         { owner: 1, startTicks: '5000', durationTicks: 5 },
       ],
     }).lanes;
-    const view = focusTraceEvent(lane.events[1], 10000);
+    const lane = at(lanes, 0);
+    const view = focusTraceEvent(at(lane.events, 1), 10000);
     expect(view.span).toBe(60);
     expect([...traceBars(lane, view, 600)][0]).toMatchObject({ left: 275, width: 50 });
   });
@@ -93,7 +95,7 @@ describe('ColdFire trace timeline', () => {
         { owner: 1, startTicks: '10', durationTicks: 2 },
       ],
     });
-    expect([...traceBars(model.lanes[0], { start: 5, span: 5 }, 20)]).toEqual([]);
+    expect([...traceBars(at(model.lanes, 0), { start: 5, span: 5 }, 20)]).toEqual([]);
   });
 
   it('keeps time under the pointer when zooming and clamps to capture and tick limits', () => {
@@ -107,7 +109,7 @@ describe('ColdFire trace timeline', () => {
 });
 
 it('keeps saved workload markers aligned with retained events in the same clock', () => {
-  const [saved] = readPerformanceCaptures(
+  const captures = readPerformanceCaptures(
     {
       schema: 'dk.calcaptures/1',
       side: 'emu',
@@ -131,13 +133,14 @@ it('keeps saved workload markers aligned with retained events in the same clock'
     },
     'run.json',
   );
+  const saved = at(captures, 0);
   expect(saved.label).toBe('emu-fx-1');
   expect(saved.trace!.names.get(256)).toBe('early');
   expect(saved.trace!.trace.dropped).toBe(3);
   const timeline = traceTimeline(saved.trace!.trace);
   expect(timeline.end).toBe(100);
   expect(timeline.retained).toEqual({ start: 20, end: 25 });
-  expect(timeline.lanes[0].events[0].start).toBe(20);
+  expect(at(at(timeline.lanes, 0).events, 0).start).toBe(20);
   expect(timeline.markers.map(({ offset }) => offset)).toEqual([0, 100]);
   expect(() => readPerformanceCaptures({ schema: 'dk.profile/1' }, 'no-trace.json')).toThrow('no profiling data');
 });

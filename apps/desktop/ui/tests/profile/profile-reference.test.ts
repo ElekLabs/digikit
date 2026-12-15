@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import type { SavedEvidence, SavedProfile } from '../../src/profile/hotspots';
 import { createProfileReference } from '../../src/profile/reference';
 import { createSavedPerformance } from '../../src/profile/saved-performance';
+import { at } from '@digi/workbench-core/tests/at.ts';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -30,7 +31,8 @@ test('late file and symbol reads leave the latest selected comparison intact', a
     const reference = createProfileReference({
       capture: saved.current,
       visible: () => true,
-      resolve: (profile) => (profile.pcs.cf[0].addr === 1 ? firstSymbols.promise : Promise.resolve({ pcs: latestPcs })),
+      resolve: (profile) =>
+        at(profile.pcs.cf, 0).addr === 1 ? firstSymbols.promise : Promise.resolve({ pcs: latestPcs }),
     });
     return { dispose, saved, reference };
   });

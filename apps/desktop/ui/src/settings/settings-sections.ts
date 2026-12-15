@@ -38,6 +38,9 @@ export function activeSection(
   if (scrollHeight > viewportHeight && scrollTop + viewportHeight >= scrollHeight - 1) return ids[ids.length - 1];
   const line = scrollTop + viewportHeight * READING_LINE;
   let current = ids[0];
-  for (const [index, id] of ids.entries()) if (tops[index] <= line) current = id;
+  for (const [index, id] of ids.entries()) {
+    const top = tops[index];
+    if (top !== undefined && top <= line) current = id;
+  }
   return current;
 }

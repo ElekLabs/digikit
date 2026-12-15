@@ -6,7 +6,7 @@
 // work and keeps the choice per device (`card.folder`, `card.folder_set`, `card.sync` through `emu_call`); this strip only asks.
 import { Show, createEffect, createSignal, onCleanup, untrack, type JSX } from 'solid-js';
 import { errorLine } from '@digi/workbench-core/modules/backend.ts';
-import { panels } from '@digi/workbench-core/data/faceplates.ts';
+import { panelOf, panels } from '@digi/workbench-core/data/faceplates.ts';
 import { canUseDefault, folderNotice, shortFolder, statusText, type CardFolder } from './card-core';
 import { cardApi } from './card-api';
 import { cardRefresh } from './card-state';
@@ -19,7 +19,7 @@ import './card-panel.css';
 const POLL_MS = 2000;
 /** The device's name as the faceplate gives it. */
 const deviceName = (id: string | undefined) =>
-  id && Object.hasOwn(panels, id) ? panels[id as keyof typeof panels].name : (id ?? '').toUpperCase();
+  id && Object.hasOwn(panels, id) ? panelOf(id).name : (id ?? '').toUpperCase();
 
 /** `reload`: start the loaded firmware again (the Restart button's path), which builds the card from the folder in use. */
 export default function CardPanel(props: {
