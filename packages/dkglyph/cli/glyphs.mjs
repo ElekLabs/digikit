@@ -7,7 +7,7 @@
 //     node packages/dkglyph/cli/glyphs.mjs check [ROOT] [--set NAME] [--module DIR]   errors, warnings, coverage; every set without --set; exit 1 on errors
 //     node packages/dkglyph/cli/glyphs.mjs sheet [ROOT] [--set NAME] [-o PNG]   contact sheet, default out/glyphs/<set>.png
 //     node packages/dkglyph/cli/glyphs.mjs json [ROOT] [--set NAME] [--module DIR]       the built set as JSON on stdout
-//     node packages/dkglyph/cli/glyphs.mjs font header|json [ROOT] [--set NAME] [-o FILE]   the font metrics as the C header or as JSON (to FILE or stdout)
+//     node packages/dkglyph/cli/glyphs.mjs font data|files|json [ROOT] [--set NAME] [-o DIR|FILE]   the font metrics as the .inc data files (data writes them into DIR, files prints them as JSON) or as JSON (to FILE or stdout)
 //     node packages/dkglyph/cli/glyphs.mjs dev [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N]   Vite preview that reloads when a glyph file changes
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, watch, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   checkSet,
-  fontHeader,
+  fontData,
   fontMetricsOf,
   glyphJsonOf,
   loadDesign,
@@ -27,7 +27,7 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const usage =
-  'usage: node packages/dkglyph/cli/glyphs.mjs [dev] [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N] (default command) | check [ROOT] [--set NAME] [--module DIR] | sheet [ROOT] [--set NAME] [-o PNG] | json [ROOT] [--set NAME] [--module DIR] | font header|json [ROOT] [--set NAME] [-o FILE]';
+  'usage: node packages/dkglyph/cli/glyphs.mjs [dev] [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N] (default command) | check [ROOT] [--set NAME] [--module DIR] | sheet [ROOT] [--set NAME] [-o PNG] | json [ROOT] [--set NAME] [--module DIR] | font data|files|json [ROOT] [--set NAME] [-o DIR|FILE]';
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -121,9 +121,15 @@ async function json(dir, name, module) {
 }
 
 async function font(dir, name, kind, out) {
-  if (kind !== 'header' && kind !== 'json') usageError('font needs header or json');
+  if (!['data', 'files', 'json'].includes(kind)) usageError('font needs data, files or json');
   const metrics = await fontMetricsOf(nodeSource, dir, name);
-  const text = kind === 'header' ? fontHeader(metrics) : JSON.stringify(metrics);
+  if (kind === 'data') {
+    if (!out) usageError('font data needs -o DIR');
+    for (const [file, text] of Object.entries(fontData(metrics)))
+      writeFileSync(path.join(path.resolve(out), file), text);
+    return;
+  }
+  const text = JSON.stringify(kind === 'files' ? fontData(metrics) : metrics);
   if (out) writeFileSync(path.resolve(out), text);
   else process.stdout.write(text);
 }

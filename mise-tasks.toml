@@ -227,8 +227,8 @@ run = "node packages/dkglyph/cli/glyphs.mjs json"
 description = "Print the built glyph set as JSON"
 
 ["glyphs:font"]
-run = "node packages/dkglyph/cli/glyphs.mjs font header -o sdk/include/dk/ui/metrics/font_metrics.h"
-description = "Regenerate sdk/include/dk/ui/metrics/font_metrics.h (the width tables of the digikit font) from the default set's fonts/metrics.mjs"
+run = "node packages/dkglyph/cli/glyphs.mjs font data -o sdk/include/dk/ui/metrics"
+description = "Regenerate the data files font_metrics.h includes (sdk/include/dk/ui/metrics/font_*.inc: the width tables and constants of the digikit font) from the default set's fonts/metrics.mjs"
 
 ["stories"]
 run = "node packages/dkstories/cli/stories.mjs"

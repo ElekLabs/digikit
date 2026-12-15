@@ -1,7 +1,7 @@
-// Check (a command of `patchkit:repo-check`): every public component of the SDK has a contract story, and the generated font metrics header is current.
+// Check (a command of `patchkit:repo-check`): every public component of the SDK has a contract story, and the generated font data files are current.
 // The components are read from the headers (each sdk/include/dk/ui/{widgets,components}/<name>.h); a contract story is marked in its declaration in sdk/stories/**/*.c.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { declaredStories, discoverComponents, storySources } from '../../packages/dkstories/cli/components.mjs';
@@ -68,17 +68,18 @@ for (const id of used)
       `${viewer}: a story draws the glyph "${id}": add {"${id}", &dk_glyph_${id.replace(/[^a-z0-9]/g, '_')}} to dk_story_glyph, or the device cannot draw it`,
     );
 
-const font = 'sdk/include/dk/ui/metrics/font_metrics.h';
-const fresh = execFileSync('node', ['packages/dkglyph/cli/glyphs.mjs', 'font', 'header'], {
-  cwd: repo,
-  encoding: 'utf8',
-});
-if (fresh !== readFileSync(join(repo, font), 'utf8')) problems.push(`${font} is stale: run mise run glyphs:font`);
+const fontDir = 'sdk/include/dk/ui/metrics';
+const fresh = JSON.parse(
+  execFileSync('node', ['packages/dkglyph/cli/glyphs.mjs', 'font', 'files'], { cwd: repo, encoding: 'utf8' }),
+);
+for (const [file, text] of Object.entries(fresh))
+  if (!existsSync(join(repo, fontDir, file)) || text !== readFileSync(join(repo, fontDir, file), 'utf8'))
+    problems.push(`${fontDir}/${file} is stale: run mise run glyphs:font`);
 
 if (problems.length) {
   for (const p of problems) console.error(`check-stories: ${p}`);
   process.exit(1);
 }
 console.log(
-  `check-stories: ${components.size} public component(s) have a contract story, the font metrics header is current`,
+  `check-stories: ${components.size} public component(s) have a contract story, the font data files are current`,
 );
