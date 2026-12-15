@@ -59,7 +59,7 @@ rule.dt2 = { kind = "cf_func", hash = "9a76292be32cf9c7a8fd2e7c031c41d9", offset
 rule.dn2 = { kind = "cf_func", hash = "7f68bc71629aaed41f2ffa075e03c222", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "f7397b41ff55f42ea0c66bf04fcf25cd", offset = 0x0, len = 4, mark = "O" }
 mark = "D"
-users = ["core/runtime"]
+users = ["core/runtime", "core/services/machines"]
 doc = "`int f(Kit *, int track)`: the machine type of a track of a kit, -1 when the track does not exist. core/runtime uses it for the machine-change watch."
 
 [[fn]]

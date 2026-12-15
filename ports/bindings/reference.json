@@ -16688,7 +16688,8 @@
       "sig": "i32 (u32 kit, i32 track)",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/machines"
       ],
       "was": [
         "dkrt.fw.track_type"

@@ -277,9 +277,9 @@ fn the_packed_machines_service_carries_no_stock_hooks_and_no_dsp_section_on_the_
     };
     let peer = pack("st");
     let keys = PackageHeader::parse(&peer.register).unwrap();
-    // The peer carries exactly the ColdFire page hooks it runs: the three page hooks (the
-    // machine page's key, turn and draw entries) and the patch of the Sound class's knob method, which
-    // draws a parameter glyph (finding 189). It carries none of the stock page hooks that bind
+    // The peer carries exactly the ColdFire page hooks it runs: the page hooks (the machine page's key,
+    // turn, draw, code and multi-track entries), the capacity patch of the source view's page vector
+    // (finding 200) and the patch of the Sound class's knob method, which draws a parameter glyph (finding 189). It carries none of the stock page hooks that bind
     // SHARC page data.
     let mut hooked: Vec<u32> = keys.hooks().map(|h| h.a).collect();
     hooked.sort_unstable();
@@ -287,6 +287,9 @@ fn the_packed_machines_service_carries_no_stock_hooks_and_no_dsp_section_on_the_
         dkheader::name_hash("cf.page.hook.source_key"),
         dkheader::name_hash("cf.page.hook.source_turn"),
         dkheader::name_hash("cf.page.hook.source_draw"),
+        dkheader::name_hash("cf.page.hook.source_code"),
+        dkheader::name_hash("cf.page.hook.source_multi"),
+        dkheader::name_hash("cf.page.hook.source_pages.capacity"),
         dkheader::name_hash("cf.page.hook.sound_param_set.knob"),
     ];
     expected.sort_unstable();
