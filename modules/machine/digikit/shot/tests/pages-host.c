@@ -96,6 +96,33 @@ static void glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int3
     (void)x;
     (void)y;
 }
+/* a box (dk_canvas_sub) draws text through its parent's `text_in`, glyphs through `blit`, and measures with `text_width_in` and `text_height_in` */
+static void text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *s)
+{
+    (void)font;
+    text(self, x, y, s);
+}
+static int32_t text_width_in(const dk_canvas *self, dk_font font, const char *s)
+{
+    (void)font;
+    return text_width(self, s);
+}
+static int32_t text_height_in(const dk_canvas *self, dk_font font)
+{
+    (void)self;
+    (void)font;
+    return 6;
+}
+static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x,
+                 int32_t y)
+{
+    (void)self;
+    (void)columns;
+    (void)w;
+    (void)h;
+    (void)x;
+    (void)y;
+}
 static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
     (void)self;
@@ -117,7 +144,11 @@ int main(void)
                         .text = text,
                         .fill_rect = rect,
                         .text_width = text_width,
-                        .glyph = glyph};
+                        .glyph = glyph,
+                        .blit = blit,
+                        .text_in = text_in,
+                        .text_width_in = text_width_in,
+                        .text_height_in = text_height_in};
     dk_page_state f = {.version = 1,
                        .size = sizeof(f),
                        .track = 0,
