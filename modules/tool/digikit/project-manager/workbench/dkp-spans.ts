@@ -58,16 +58,19 @@ const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   return c >>> 0;
 });
+/** The byte at `at`, 0 past the end: a length field that lies must not stop the decoder, which only reads what the file holds. */
+const byteAt = (b: Uint8Array, at: number) => b[at] ?? 0;
 /** CRC-32 (zlib polynomial) over the given byte ranges in order. */
 export function crc32(bytes: Uint8Array, ranges: [number, number][]): number {
   let crc = 0xffffffff;
-  for (const [from, to] of ranges) for (let at = from; at < to; at++) crc = CRC_TABLE[(crc ^ bytes[at]) & 0xff] ^ (crc >>> 8);
+  for (const [from, to] of ranges) for (let at = from; at < to; at++) crc = (CRC_TABLE[(crc ^ byteAt(bytes, at)) & 0xff] ?? 0) ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;
 }
 const textOf = (bytes: Uint8Array) => [...bytes].map((byte) => (byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : '?')).join('');
 
-const u16 = (b: Uint8Array, at: number) => (b[at] << 8) | b[at + 1];
-const u32 = (b: Uint8Array, at: number) => ((b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3]) >>> 0;
+const u16 = (b: Uint8Array, at: number) => (byteAt(b, at) << 8) | byteAt(b, at + 1);
+const u32 = (b: Uint8Array, at: number) =>
+  ((byteAt(b, at) << 24) | (byteAt(b, at + 1) << 16) | (byteAt(b, at + 2) << 8) | byteAt(b, at + 3)) >>> 0;
 
 /** The spans of `bytes` in order and without gaps from 0, or undefined when the bytes are not a file of a version this page knows. */
 export function dkpSpans(bytes: Uint8Array): Span[] | undefined {
@@ -100,11 +103,11 @@ export function decodeDkp(bytes: Uint8Array): Decoded | undefined {
     const end = Math.min(offset + length, limit);
     if (end > offset) fields.push({ label, offset, length: end - offset, value, section, ...(size === undefined ? {} : { size }) });
   };
-  const nameLength = Math.min(bytes[9], 16);
+  const nameLength = Math.min(byteAt(bytes, 9), 16);
   field('magic', 0, 4, 'DKPJ', 'Header');
   field('version', 4, 2, String(u16(bytes, 4)), 'Header');
   field('device', 6, 2, String(u16(bytes, 6)), 'Header');
-  field('slot', 8, 1, String(bytes[8]), 'Header');
+  field('slot', 8, 1, String(byteAt(bytes, 8)), 'Header');
   field('name', 9, 17, textOf(bytes.slice(10, 10 + nameLength)), 'Header');
   field('stamp', 26, 4, hex32(u32(bytes, 26)), 'Header');
   field('write counter', 30, 4, String(u32(bytes, 30)), 'Header');
@@ -115,14 +118,14 @@ export function decodeDkp(bytes: Uint8Array): Decoded | undefined {
     claimed >= HEADER && claimed <= bytes.length && crc32(bytes, [[0, 38], [HEADER, claimed]]) === u32(bytes, 38) ? 'ok' : 'mismatch';
   let at = HEADER;
   while (at + 3 <= used) {
-    const tag = bytes[at];
+    const tag = byteAt(bytes, at);
     const end = Math.min(at + 3 + u16(bytes, at + 1), used);
     put(at, 3, 'section');
     let pos = at + 3;
     limit = end;
     if (tag === TAG_MODULES) {
       while (pos < end) {
-        const length = bytes[pos];
+        const length = byteAt(bytes, pos);
         if (pos + 1 + length + 4 > end) break;
         field('module', pos, 1 + length, textOf(bytes.slice(pos + 1, pos + 1 + length)), 'Modules');
         pos = put(pos, 1 + length, 'module-id');
@@ -130,13 +133,13 @@ export function decodeDkp(bytes: Uint8Array): Decoded | undefined {
         pos = put(pos, 4, 'module-hash');
       }
     } else if (tag === TAG_DATA) {
-      const ownerLength = bytes[pos] ?? 0;
+      const ownerLength = byteAt(bytes, pos);
       const owner = textOf(bytes.slice(pos + 1, Math.min(pos + 1 + ownerLength, end)));
       const section = `Settings ${owner}`;
       field('owner', pos, 1 + ownerLength, owner, section);
       pos = put(pos, 1 + ownerLength, 'owner');
       while (pos < end) {
-        const keyLength = bytes[pos];
+        const keyLength = byteAt(bytes, pos);
         if (pos + 1 + keyLength + 2 > end) break;
         const keyAt = pos;
         const key = textOf(bytes.slice(pos + 1, pos + 1 + keyLength));
@@ -165,6 +168,7 @@ export function kindAt(spans: Span[], index: number): SpanKind | undefined {
   while (low <= high) {
     const mid = (low + high) >> 1;
     const span = spans[mid];
+    if (span === undefined) return undefined;
     if (index < span.start) high = mid - 1;
     else if (index >= span.end) low = mid + 1;
     else return span.kind;

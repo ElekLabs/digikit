@@ -201,7 +201,7 @@ describe('verify', () => {
     const { fake, dev } = open();
     const p = prepared('v', 20);
     await dev.put('', p);
-    fake.card[fake.off(1) + 0x43] ^= 1;
+    fake.card[fake.off(1) + 0x43] = (fake.card[fake.off(1) + 0x43] ?? 0) ^ 1;
     const v = await dev.verify('', p);
     expect(v.ok).toBe(false);
     expect(v.mismatchAt).toBe(0x43);

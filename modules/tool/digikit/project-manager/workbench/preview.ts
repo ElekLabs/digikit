@@ -100,6 +100,7 @@ export default function previewQueries(): MemoryQueryService {
     list: ({ firstSlot }) => {
       const rest = projects.filter((p) => p.slot >= firstSlot);
       const page = rest.slice(0, PAGE);
+      const lastOfPage = rest.length > PAGE ? page.at(-1) : undefined;
       return {
         items: page.map((p) => ({
           slot: p.slot,
@@ -108,7 +109,7 @@ export default function previewQueries(): MemoryQueryService {
           hasData: p.hasData,
           dataUnknown: p.dataUnknown ?? false,
         })),
-        next: rest.length > PAGE ? page[page.length - 1].slot + 1 : 0,
+        next: lastOfPage ? lastOfPage.slot + 1 : 0,
       };
     },
     get: ({ slot }) => {

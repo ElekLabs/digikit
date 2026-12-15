@@ -14,11 +14,18 @@ fn canvas_clips_and_flips_to_the_bitmap() {
     c.fill_rect(-5, -5, 200, 100, 7); // clamps, color becomes 1
     c.fill_rect(99, 0, 120, 5, 1); // outside
     c.fill_rect(0, 53, 5, 60, 1); // outside
-    c.text(-1, 0, b"x");
+    c.text(-1, 0, b"x"); // 4 wide: its last column is on the canvas, the firmware cuts the rest
+    c.text(-4, 0, b"x"); // wholly left of the canvas
     c.text(0, 53, b"x");
     c.text(3, 4, b"hello\0world");
     assert_eq!(clip.fills, [[5, 52 - 20, 10, 52 - 2, 1], [0, 0, 98, 52, 1]]);
-    assert_eq!(clip.texts, [(3, 53 - 4 - 6, b"hello".to_vec())]); // the bottom edge of the 6-row box under the top row 4
+    assert_eq!(
+        clip.texts,
+        [
+            (-1, 53 - 6, b"x".to_vec()),
+            (3, 53 - 4 - 6, b"hello".to_vec()) // the bottom edge of the 6-row box under the top row 4
+        ]
+    );
 }
 
 #[test]
@@ -322,15 +329,19 @@ fn text_and_widths_pass_the_bounded_string_and_the_font() {
     );
     c.text_in(0, 52, FONT_LARGE, b"Z"); // the last row
     c.text_in(98, 0, FONT_LARGE, b"Z"); // the last column
-    c.text_in(-1, 0, FONT_LARGE, b"Z");
+    c.text_in(-1, 0, FONT_LARGE, b"Z"); // partly left: passed whole, the firmware cuts it
+    c.text_in(-8, 0, FONT_LARGE, b"Z"); // wholly left
     c.text_in(99, 0, FONT_LARGE, b"Z");
     c.text_in(0, 53, FONT_LARGE, b"Z");
-    c.text_in(0, -1, FONT_LARGE, b"Z");
+    c.text_in(0, -1, FONT_LARGE, b"Z"); // the top row is cut by the firmware
+    c.text_in(0, -15, FONT_LARGE, b"Z"); // wholly above
     assert_eq!(
         clip.larges,
         [
             (0, 53 - 52 - 15, b"Z".to_vec()),
-            (98, 53 - 15, b"Z".to_vec())
+            (98, 53 - 15, b"Z".to_vec()),
+            (-1, 53 - 15, b"Z".to_vec()),
+            (0, 53 + 1 - 15, b"Z".to_vec())
         ]
     );
 }
