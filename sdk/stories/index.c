@@ -9,7 +9,6 @@ const dk_story *dk_story_list(unsigned *count)
     static unsigned n;
     if (!n) {
         const dk_story *(*const lists[])(unsigned *) = {
-            dk_stories_glyphs,
             dk_stories_text,
             dk_stories_widgets_encoder,
             dk_stories_widgets_level,
@@ -17,7 +16,8 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_widgets_slot,
             dk_stories_widgets_zoom,
             dk_stories_widgets_value_glyph,
-            dk_stories_widgets_all,
+            dk_stories_widgets_choice_icon,
+            dk_stories_widgets_indicator,
             dk_stories_components_title_bar,
             dk_stories_components_selection_row,
             dk_stories_components_hint_strip,
@@ -25,7 +25,13 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_components_value_bar,
             dk_stories_components_scrollbar,
             dk_stories_components_param_row,
-            dk_stories_components_sub_canvas,
+            dk_stories_layout_split,
+            dk_stories_layout_inset,
+            dk_stories_layout_align,
+            dk_stories_layout_knob_grid,
+            dk_stories_layout_list_area,
+            dk_stories_layout_list_rows,
+            dk_stories_layout_strips,
         };
         for (unsigned i = 0; i < sizeof lists / sizeof lists[0]; i++) {
             unsigned k;

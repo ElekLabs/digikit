@@ -10,6 +10,7 @@ pub struct CStory {
     name: *const c_char,
     draw: extern "C" fn(*const CCanvas),
     contract: *const c_char,
+    desc: *const c_char,
 }
 
 extern "C" {
@@ -21,6 +22,15 @@ pub struct Story {
     pub draw: extern "C" fn(*const CCanvas),
     /// The public component this is the contract story of.
     pub contract: Option<String>,
+    /// The one-line caption of the preview.
+    pub desc: String,
+}
+
+impl Story {
+    /// The one clean story of a component (`<component>-showcase`, sdk/stories/story.h): it must not clip.
+    pub fn is_showcase(&self) -> bool {
+        self.name.ends_with("-showcase")
+    }
 }
 
 pub fn stories() -> Vec<Story> {
@@ -30,10 +40,20 @@ pub fn stories() -> Vec<Story> {
     list.iter()
         .map(|s| Story {
             // SAFETY: a string literal of the story table
-            name: unsafe { CStr::from_ptr(s.name) }.to_string_lossy().into_owned(),
+            name: unsafe { CStr::from_ptr(s.name) }
+                .to_string_lossy()
+                .into_owned(),
             draw: s.draw,
             // SAFETY: NULL or a string literal of the story table
-            contract: (!s.contract.is_null()).then(|| unsafe { CStr::from_ptr(s.contract) }.to_string_lossy().into_owned()),
+            contract: (!s.contract.is_null()).then(|| {
+                unsafe { CStr::from_ptr(s.contract) }
+                    .to_string_lossy()
+                    .into_owned()
+            }),
+            // SAFETY: a string literal of the story table
+            desc: unsafe { CStr::from_ptr(s.desc) }
+                .to_string_lossy()
+                .into_owned(),
         })
         .collect()
 }

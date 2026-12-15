@@ -1,40 +1,37 @@
 /* Stories of the tune widget (<dk/ui/widgets/tune.h>). */
 #include <dk/ui.h>
+#include "../outline.h"
 #include "../stories.h"
 
-static void tune_zero(const dk_canvas *c)
+/* the tune ring over its range: the lowest, a negative, zero, a positive and the highest pitch */
+static void tune_showcase(const dk_canvas *c)
 {
-    dk_tune_draw(c, dk_story_glyph("widget/tune"), 40, 18, 0);
+    static const int32_t eighths[5] = {-192, -56, 0, 20, 192};
+    dk_sub_canvas col[5];
+    dk_layout_cols(c, 5, 0, col);
+    for (unsigned i = 0; i < 5; i++)
+        dk_tune_draw(&col[i].canvas, DK_PLACE_CENTER, dk_story_glyph("widget/tune"), eighths[i]);
 }
-static void tune_negative(const dk_canvas *c)
-{
-    dk_tune_draw(c, dk_story_glyph("widget/tune"), 40, 18, -56);
-}
-static void tune_null_glyph(const dk_canvas *c)
-{
-    c->frame_rect(c, 39, 17, 57, 35, 1);
-    dk_tune_draw(c, 0, 40, 18, 20);
-}
+/* values past +/-24 semitones clamp to the end frames */
 static void tune_limits(const dk_canvas *c)
 {
     const dk_glyph *g = dk_story_glyph("widget/tune");
-    dk_tune_draw(c, g, 20, 18, -1000);
-    dk_tune_draw(c, g, 62, 18, 1000);
+    dk_sub_canvas col[2];
+    dk_layout_cols(c, 2, 0, col);
+    dk_tune_draw(&col[0].canvas, DK_PLACE_CENTER, g, -1000);
+    dk_tune_draw(&col[1].canvas, DK_PLACE_CENTER, g, 1000);
 }
-static void tune_contract(const dk_canvas *c)
+/* a NULL glyph draws nothing: the box is only marked */
+static void tune_null_glyph(const dk_canvas *c)
 {
-    const dk_glyph *g = dk_story_glyph("widget/tune");
-    static const int eighths[] = {-192, -56, 0, 20, 192};
-    for (unsigned i = 0; i < 5; i++)
-        dk_tune_draw(c, g, 3 + (int)i * 19, 18, eighths[i]);
+    dk_sub_canvas box = dk_layout_place(c, 19, 19, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    dk_story_outline(&box, 0);
+    dk_tune_draw(&box.canvas, DK_PLACE_CENTER, 0, 20);
 }
-
 static const dk_story stories[] = {
-    {"tune-zero", tune_zero, 0},
-    {"tune-negative", tune_negative, 0},
-    {"tune-null-glyph", tune_null_glyph, 0},
-    {"tune-limits", tune_limits, 0},
-    {"tune-contract", tune_contract, "tune"},
+    {"tune-showcase", tune_showcase, "tune", "the tune ring at -24, -7, 0, +2.5 and +24 semitones"},
+    {"tune-limits", tune_limits, 0, "values past +/-24 semitones clamp to the end frames"},
+    {"tune-null-glyph", tune_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked"},
 };
 
 const dk_story *dk_stories_widgets_tune(unsigned *count)

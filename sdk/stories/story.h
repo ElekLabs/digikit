@@ -5,13 +5,21 @@
 #define DK_STORY_H
 #include <dk/platform/canvas.h>
 
+/* A story is declared as `{"name", draw, contract, "desc"}`: tools read the declarations from the sources, so keep each on one statement with plain string literals.
+   - `name`: lower-case letters, digits and '-'; the file name of its images. It starts with the component's name (`title-bar-long` belongs to `title_bar`).
+   - `<component>-showcase`: the one clean story of the component: typical use, centred through the layout tier, nothing clipped (stories:check fails a showcase with a clipped pixel).
+     The preview lists it first; every other story of the component is under "Edge cases".
+   - `draw`: draws the story on the canvas it is given (the page of the screen). Geometry comes from the layout tier; a literal number is a value or a text. An edge case that clips
+     on purpose may offset a box explicitly and says so in its `desc`.
+   - `contract`: the public component this story is the contract story of (for example "encoder"; a `dk/ui/widgets/<name>.h` or `dk/ui/components/<name>.h` component is its base name,
+     with underscores: "title_bar"), or 0. Every public component has exactly one: tools/nx/check-stories.mjs derives the components from the headers. Only contract stories run on the
+     device.
+   - `desc`: one line for the preview's caption: what the image shows. */
 typedef struct dk_story {
-    const char *
-        name; /* lower-case letters, digits and '-': the file name of its images; starts with the component's name */
+    const char *name;
     void (*draw)(const dk_canvas *canvas);
-    /* The public component this story is the contract story of (for example "encoder"; a `dk/ui/widgets/<name>.h` or `dk/ui/components/<name>.h` component is its base name, with underscores: "title_bar"), or 0.
-       Every public component has at least one: tools/nx/check-stories.mjs derives the components from the headers and fails one without. Only contract stories run on the device. */
     const char *contract;
+    const char *desc;
 } dk_story;
 
 /* The glyph of the default set with this id (for example "widget/knob"), or NULL: the runner builds it from the set. */

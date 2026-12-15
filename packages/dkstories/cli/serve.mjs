@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, watch } from 'node:fs';
 import path from 'node:path';
 import { SECTIONS, classify, COMPONENT_TIERS, declaredStories, discoverComponents } from './components.mjs';
+import { glyphSheets } from './glyph_sheets.mjs';
 import { golden, out, renderStories, root } from './render.mjs';
 
 function openBrowser(url) {
@@ -34,13 +35,14 @@ function catalogue(manifest) {
   return { ...manifest, devices, sections: [...SECTIONS, ...extra] };
 }
 
-const WATCHED = ['sdk/stories', 'sdk/include/dk'];
+const WATCHED = ['sdk/stories', 'sdk/include/dk', 'sdk/design'];
 
 export async function serve(flags) {
   const { createServer } = await import('vite');
   let state = { running: false, error: '', exit: undefined };
   let again = false;
   let server;
+  let sheets = await glyphSheets(path.join(root, 'sdk/design'));
   const push = () => server?.ws.send({ type: 'custom', event: 'stories:update', data: {} });
   // One render at a time; a change that arrives while it runs asks for one more.
   const render = async () => {
@@ -77,8 +79,22 @@ export async function serve(flags) {
           const manifest = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { devices: [] };
           return send(
             'application/json',
-            JSON.stringify({ ...catalogue(manifest), running: state.running, error: state.error }),
+            JSON.stringify({
+              ...catalogue(manifest),
+              glyphSheets: sheets.map(({ group, glyphs }) => ({ group, glyphs })),
+              running: state.running,
+              error: state.error,
+            }),
           );
+        }
+        const sheet = /^\/img\/glyphs\/([a-z0-9-]+)\.png$/.exec(url);
+        if (sheet) {
+          const found = sheets.find((x) => x.group === sheet[1]);
+          if (!found) {
+            res.statusCode = 404;
+            return res.end();
+          }
+          return send('image/png', found.png);
         }
         const m = /^\/img\/(golden|actual)\/([^/]+)\/([^/]+)\.png$/.exec(url);
         if (!m) return next();
@@ -98,7 +114,12 @@ export async function serve(flags) {
           clearTimeout(timer);
           timer = setTimeout(() => {
             console.log(`changed: ${dir}/${name}`);
-            if (name.endsWith('.png')) push();
+            if (dir === 'sdk/design') {
+              void glyphSheets(path.join(root, 'sdk/design')).then((fresh) => {
+                sheets = fresh;
+                push();
+              });
+            } else if (name.endsWith('.png')) push();
             else if (/\.[ch]$/.test(name)) void render();
           }, 100);
         }).unref();

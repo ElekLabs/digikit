@@ -4,13 +4,19 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** The sections of the catalogue, in order; the tiers of dk/ui that have public components come first-class, glyphs and text are the story files of the same names. */
-export const SECTIONS = ['glyphs', 'text', 'widgets', 'components', 'layout', 'screens'];
+/**
+ * The sections of the catalogue, in order: the tiers of dk/ui that have public components, the text specimens (the story file text.c) and the glyph sheets (generated from the set,
+ * not stories: serve.mjs).
+ */
+export const SECTIONS = ['glyphs', 'text', 'widgets', 'components', 'layout', 'scenarios'];
 /** The tiers whose headers are components (metrics are numbers, stock is drawn by the firmware). */
 export const COMPONENT_TIERS = ['widgets', 'components', 'layout'];
 
-/** A story declaration in a source: `{"name", draw, contract}`; group 1 is the name, group 2 the contract (a component name) or 0. */
-export const STORY_DECL = /\{\s*"([a-z0-9-]+)"\s*,\s*\w+\s*,\s*(?:"([a-z0-9_-]+)"|0)\s*\}/g;
+/** A story declaration in a source: `{"name", draw, contract, "desc"}`; group 1 is the name, group 2 the contract (a component name) or 0, group 3 the caption. */
+export const STORY_DECL = /\{\s*"([a-z0-9-]+)"\s*,\s*\w+\s*,\s*(?:"([a-z0-9_-]+)"|0)\s*,\s*"((?:[^"\\]|\\.)*)"\s*\}/g;
+
+/** The name of a component's one clean story: `<component>-showcase` (sdk/stories/story.h). */
+export const SHOWCASE_SUFFIX = '-showcase';
 
 /** The public components of `tiers`: Map name -> {tier, header}, and the header names that break the naming rule (lower case with underscores). */
 export function discoverComponents(repo, tiers = COMPONENT_TIERS) {
@@ -43,12 +49,13 @@ export function storySources(repo) {
   return found.sort();
 }
 
-/** Every story declaration of the sources: [{name, contract, file}]. */
+/** Every story declaration of the sources: [{name, contract, desc, file}]. */
 export function declaredStories(repo, sources = storySources(repo)) {
   return sources.flatMap((file) =>
     [...readFileSync(join(repo, file), 'utf8').matchAll(STORY_DECL)].map((m) => ({
       name: m[1],
       contract: m[2] ?? null,
+      desc: m[3],
       file,
     })),
   );

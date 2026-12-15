@@ -1,44 +1,37 @@
 /* Stories of the zoom widget (<dk/ui/widgets/zoom.h>). */
 #include <dk/ui.h>
+#include "../outline.h"
 #include "../stories.h"
 
-static void zoom_one(const dk_canvas *c)
+/* four ratios in a grid of two rows and two columns: x1.0, x1.5, x512 and the cap xMAX */
+static void zoom_showcase(const dk_canvas *c)
 {
-    dk_zoom_draw(c, dk_story_glyph("play/zoom"), 49, 22, 256);
+    static const uint32_t ratios[4] = {256, 395, 512u * 256, 20000u * 256};
+    dk_sub_canvas row[2], cell[2];
+    dk_layout_rows(c, 2, 0, row);
+    for (unsigned r = 0; r < 2; r++) {
+        dk_layout_cols(&row[r].canvas, 2, 0, cell);
+        for (unsigned k = 0; k < 2; k++)
+            dk_zoom_draw(&cell[k].canvas, DK_PLACE_CENTER, dk_story_glyph("play/zoom"),
+                         ratios[r * 2 + k], 0);
+    }
 }
+/* a fraction: one decimal below 10 */
 static void zoom_fraction(const dk_canvas *c)
 {
-    dk_zoom_draw(c, dk_story_glyph("play/zoom"), 49, 22, 362);
+    dk_zoom_draw(c, DK_PLACE_CENTER, dk_story_glyph("play/zoom"), 362, 0);
 }
-static void zoom_large(const dk_canvas *c)
-{
-    dk_zoom_draw(c, dk_story_glyph("play/zoom"), 49, 22, 512 * 256);
-}
-static void zoom_max(const dk_canvas *c)
-{
-    dk_zoom_draw(c, dk_story_glyph("play/zoom"), 49, 22, 20000u * 256);
-}
+/* a NULL glyph draws nothing: the box is only marked */
 static void zoom_null_glyph(const dk_canvas *c)
 {
-    c->frame_rect(c, 37, 17, 60, 35, 1);
-    dk_zoom_draw(c, 0, 49, 22, 256);
+    dk_sub_canvas box = dk_layout_place(c, 24, 19, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    dk_story_outline(&box, 0);
+    dk_zoom_draw(&box.canvas, DK_PLACE_CENTER, 0, 256, 0);
 }
-static void zoom_contract(const dk_canvas *c)
-{
-    const dk_glyph *g = dk_story_glyph("play/zoom");
-    dk_zoom_draw(c, g, 25, 10, 256);
-    dk_zoom_draw(c, g, 74, 10, 395);
-    dk_zoom_draw(c, g, 25, 34, 512 * 256);
-    dk_zoom_draw(c, g, 74, 34, 20000u * 256);
-}
-
 static const dk_story stories[] = {
-    {"zoom-one", zoom_one, 0},
-    {"zoom-fraction", zoom_fraction, 0},
-    {"zoom-large", zoom_large, 0},
-    {"zoom-max", zoom_max, 0},
-    {"zoom-null-glyph", zoom_null_glyph, 0},
-    {"zoom-contract", zoom_contract, "zoom"},
+    {"zoom-showcase", zoom_showcase, "zoom", "the zoom readout at x1.0, x1.5, x512 and the cap xMAX"},
+    {"zoom-fraction", zoom_fraction, 0, "a fraction shows one decimal below 10"},
+    {"zoom-null-glyph", zoom_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked"},
 };
 
 const dk_story *dk_stories_widgets_zoom(unsigned *count)

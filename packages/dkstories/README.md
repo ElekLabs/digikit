@@ -25,16 +25,19 @@ red lit only in the current image) appear beside it when the story differs from 
 
 ### Sections
 
-The sections are, in order: Glyphs, Text, Widgets, Components, Layout, Screens (empty until the demo fixtures give it templates). Nothing is listed by hand; `cli/components.mjs` derives both from the tree
+The sections are, in order: Glyphs, Text, Widgets, Components, Layout, Scenarios (empty until the demo fixtures give it user flows: screen sequences driven by key scripts; a Contexts gallery of every widget in standard contexts is the next step). Nothing is listed by hand; `cli/components.mjs` derives them from the tree
 (and `tools/nx/check-stories.mjs` reads the same discovery):
 
 - A story's component is the leading component name of the story name (`title-bar-long` is `title_bar`; the longest match wins). The components are the headers `sdk/include/dk/ui/{widgets,components,layout}/<name>.h`
   by base name, and the section is the header's tier folder.
-- A story whose name starts with no header (`glyph-*`, `text-*`, `widgets-all`, the sub-canvas) takes the place of its source: `sdk/stories/<tier>/<component>.c` is that tier and component, `sdk/stories/<section>.c`
-  (`glyphs.c`, `text.c`) is a section of its own name.
-- Within a section the stories are grouped per component, the component name as heading and its `-contract` story first, the others in list order.
+- A story whose name starts with no header (`text-*`) takes the place of its source: `sdk/stories/text.c` is the Text section.
+- **Glyphs are not stories.** The Glyphs section is generated from the glyph set (`sdk/design/sets/digikit`): one contact sheet per category, drawn by the glyph tool's own export (`packages/dkglyph`
+  `sheetPng`, the one implementation also behind `mise run glyphs:sheet`) by `cli/glyph_sheets.mjs`. A static glyph shows once, a states glyph in each state, a value glyph at its first, middle and last frame; the
+  caption lists the glyph names and kinds. The font glyphs are in the Text section. A change under `sdk/design` redraws the sheets.
+- Within a section the stories are grouped per component. A component's **showcase** (`<component>-showcase`) is listed first; every other story is an edge case in the collapsed "Edge cases" fold,
+  the contract story first. Each story has a one-line caption (its `desc`) and the contract story is marked "contract (runs on the device)".
 
-`stories:check` prints one line per story and device (`pass`, `fail`, `missing`). It writes `out/stories/<device>/<story>.actual.png` for every story, a
+`stories:check` prints one line per story and device (`pass`, `fail`, `missing`, `clipped`). It writes `out/stories/<device>/<story>.actual.png` for every story, a
 `<story>.diff.png` (a lit pixel is a difference) next to a failing one, and `out/stories/manifest.json` (the list the preview reads). `out/` is ignored.
 Goldens are `sdk/stories/golden/<device>/<story>.png`, 1-bit grayscale, lit pixel white; the comparison is on the pixels, exact.
 `stories:check` is the `test-host` target of `@digi/dkstories` (with the unit test of the preview's difference image), so `mise run test:changed` and the gate run it when a story, an SDK header, the
@@ -49,13 +52,30 @@ routines of the firmware over the page bitmap, with the digikit font in place of
 device file, that the page bitmap is composited on; a page canvas sits at its place on the screen (25, 11) with the area around it dark.
 Because the text is our font, the letter shapes in goldens are not the device's: layout and metrics are.
 
-## Adding a story
+## Writing a story
 
-Write a function in the story file of its component, `sdk/stories/<tier>/<component>.c` (`widgets/` or `components/`, the file named after the header's base name; a new component is a new file with a `dk_stories_<tier>_<component>` list), list it in that file's `stories[]` with a name `<component>-<state>` (letters, digits, '-'; the header's base name with hyphens), and for a new file add its list to `index.c` and the file to the sources of `tests/fixtures/modules/design-stories/module.toml` (`check-stories` fails a file missing from either). `mise run stories:update`, look at the new PNGs. Every public
-component (each `sdk/include/dk/ui/widgets/<name>.h` and `sdk/include/dk/ui/components/<name>.h`) needs at least one contract story: mark it with the component's name as the third field,
-`{"tune-contract", tune_contract, "tune"}` (0 for the others). `tools/nx/check-stories.mjs`, a command of `patchkit:repo-check`, reads the components from the headers and fails one without a contract story.
-Only contract stories run on the device. A story gets a glyph with `dk_story_glyph("widget/knob")` (any glyph of the default set on the host). The device viewer links only the glyphs its sources name, so a glyph a story draws needs a row in the table of `dk_story_glyph` in `tests/fixtures/modules/design-stories/src/design_stories.c`; `tools/nx/check-stories.mjs` fails a story glyph with no row.
-`check` also fails on a `--story` that names no story, on a golden whose story is gone, and on an image of another size than its golden.
+A story is written the way a module is: screen box -> layout (`dk_layout_strips`, `list_area`, `list_rows`, `knob_grid`, `rows`/`cols`, `inset`, `place`) -> boxes -> components, which fill the box they are given. A literal number
+is a value or a text, never geometry (docs/design/design-system.md "Composition"). Write a function in the story file of its component, `sdk/stories/<tier>/<component>.c` (`widgets/`, `components/` or
+`layout/`, the file named after the header's base name; a new component is a new file with a `dk_stories_<tier>_<component>` list), and declare it in that file's `stories[]` as
+`{"<name>", <draw>, <contract or 0>, "<caption>"}` (`story.h`; one statement, plain string literals):
+
+- `<component>-showcase`: exactly one per component (each header of `widgets`, `components` and `layout`): the clean story, typical use, centred through the layout tier, nothing clipped. A layout showcase draws the boxes
+  the functions produce as outlines with short labels (`sdk/stories/outline.h`), so the Layout section documents the tier. Every other story of the component is an edge case; it may offset a box explicitly to clip on
+  purpose, and its caption says so.
+- The contract story is the one the device viewer draws: marked with the component's name as the third field (`"tune"`), exactly one per widget and component (a showcase may be the contract story, as `tune-showcase`).
+- Names are the header's base name with hyphens, then the state (letters, digits, '-').
+
+Then `mise run stories:update` and look at the new PNGs. A story gets a glyph with `dk_story_glyph("widget/knob")` (any glyph of the default set on the host). The device viewer links only the glyphs its sources name, so a
+glyph a story draws needs a row in the table of `dk_story_glyph` in `tests/fixtures/modules/design-stories/src/design_stories.c`, and a new story file is listed in its `module.toml` and in `index.c`; `tools/nx/check-stories.mjs`
+fails a missing row, file, showcase or contract, and an empty caption. `check` also fails on a `--story` that names no story, on a golden whose story is gone, and on an image of another size than its golden.
+
+### Guards
+
+- **Clip guard.** The reference canvas counts the pixels a story draws outside the canvas (`src/c_canvas.rs`: rectangles, frames, text boxes and lit glyph pixels outside it). A showcase story with any fails `stories:check`
+  (`clipped` in the output; `clipped` and `showcase` are in `out/stories/manifest.json`); edge-case stories may clip. A box that cuts its own content inside the canvas is not counted.
+- **Geometry rule.** The ast-grep rule `tools/lint/rules/stories-showcase-no-geometry.yml` fails an integer literal in a `dk_canvas_sub` or a canvas call (`fill_rect`, `text`, `glyph`, ...) inside a `*_showcase` function. The
+  components and widgets take no x or y, so these are the only places a literal could still place something. It allows literals in layout calls (margins, gaps) and style initialisers, and it does not look into a helper a
+  showcase calls.
 
 ## On the device
 

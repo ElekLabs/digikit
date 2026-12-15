@@ -30,7 +30,11 @@ impl View for StoryView {
 }
 
 /// The draw callback of the page calls the story with the C table of the canvas.
-struct StoryContent(extern "C" fn(*const CCanvas));
+struct StoryContent {
+    story: extern "C" fn(*const CCanvas),
+    /// The pixels the story drew outside the page canvas.
+    clipped: u64,
+}
 impl<'a> Content<HostSurface<'a>> for StoryContent {
     fn draw(
         &mut self,
@@ -38,18 +42,19 @@ impl<'a> Content<HostSurface<'a>> for StoryContent {
         _state: &State,
         canvas: &mut Canvas<'_, HostSurface<'a>>,
     ) {
-        run(canvas, |table| (self.0)(table));
+        let story = self.story;
+        self.clipped = run(canvas, |table| story(table)).1;
     }
     fn input(&mut self, _page: &NativePage, _state: &State, _event: &InputEvent) {}
 }
 
-/// Renders `story` on a `width` x `height` screen.
+/// Renders `story` on a `width` x `height` screen; the image, and the pixels the story drew outside its canvas.
 pub fn render(
     story: extern "C" fn(*const CCanvas),
     fonts: &Fonts,
     width: usize,
     height: usize,
-) -> Result<Image, String> {
+) -> Result<(Image, u64), String> {
     let mut table = PageTable::new(0);
     let bindings = [[0u32; 3]; 8];
     table
@@ -77,20 +82,24 @@ pub fn render(
     // SAFETY: the planes belong to `clipped`, which is boxed and outlives the surface
     let mut surface = unsafe { HostSurface::new(plane0, fonts) };
     let mut screen = Screen::new(width, height);
+    let mut content = StoryContent { story, clipped: 0 };
     let drawn = draw_page(
         &page,
         &view,
         &mut surface,
         &mut screen,
         &mut clipped,
-        &mut StoryContent(story),
+        &mut content,
     );
     if drawn != Draw::Handled {
         return Err("the page was not drawn".into());
     }
-    Ok(Image {
-        width,
-        height,
-        pixels: screen.pixels().to_vec(),
-    })
+    Ok((
+        Image {
+            width,
+            height,
+            pixels: screen.pixels().to_vec(),
+        },
+        content.clipped,
+    ))
 }

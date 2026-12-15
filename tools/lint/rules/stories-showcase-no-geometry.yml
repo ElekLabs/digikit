@@ -1,0 +1,34 @@
+# A showcase story (`static void <component>_showcase(...)` in sdk/stories) is built from the layout tier: its geometry comes from boxes, never from literal numbers (docs/design/design-system.md "Composition").
+# The components and widgets take a box and no x or y, so the only places a literal could still say where something goes are the box makers and the raw canvas calls: this rule forbids an
+# integer literal (also a negative one) among the arguments of `dk_canvas_sub` and of a canvas call (`fill_rect`, `invert_rect`, `frame_rect`, `text`, `text_in`, `glyph`, `blit`) inside such a
+# function. The layout calls (`dk_layout_*`: margins, gaps, sizes) may take literals, as may a style initialiser. It does not look into a helper function the showcase calls (name it
+# `*_showcase` or keep geometry out of it), and edge-case stories are free to offset a box on purpose.
+id: stories-showcase-no-geometry
+language: c
+severity: error
+message: A showcase story takes its geometry from the layout tier; no integer literal in a box or canvas call here (an edge case may offset a box on purpose).
+files:
+  - 'sdk/stories/**/*.c'
+rule:
+  kind: call_expression
+  all:
+    - any:
+        - has:
+            field: function
+            regex: '^dk_canvas_sub$'
+        - has:
+            field: function
+            kind: field_expression
+            regex: '->(fill_rect|invert_rect|frame_rect|text|text_in|glyph|blit)$'
+    - has:
+        field: arguments
+        has:
+          any:
+            - kind: number_literal
+            - kind: unary_expression
+  inside:
+    kind: function_definition
+    stopBy: end
+    has:
+      field: declarator
+      regex: '_showcase\('

@@ -7,6 +7,7 @@ const app = createApp(document, {
     return (await res.json()) as Stories;
   },
   imageUrl: (kind, device, name) => `/img/${kind}/${device}/${name}.png?t=${Date.now()}`,
+  glyphSheetUrl: (group) => `/img/glyphs/${group}.png?t=${Date.now()}`,
   onChange: (listener) => import.meta.hot?.on('stories:update', listener),
 });
 await app.load();

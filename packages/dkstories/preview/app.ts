@@ -3,8 +3,14 @@ import { difference } from './diff.ts';
 
 export interface StoryEntry {
   name: string;
-  status: 'pass' | 'fail' | 'size' | 'missing' | 'unreadable';
+  status: 'pass' | 'fail' | 'size' | 'missing' | 'unreadable' | 'clipped';
   contract?: string | null;
+  /** the one-line caption (sdk/stories/story.h) */
+  desc?: string;
+  /** the component's showcase story: clean, nothing clipped */
+  showcase?: boolean;
+  /** pixels the story drew outside its canvas */
+  clipped?: number;
   golden: boolean;
   section: string;
   component: string;
@@ -15,8 +21,14 @@ export interface DeviceEntry {
   height: number;
   stories: StoryEntry[];
 }
+/** One category of the glyph set as the server drew its contact sheet (/img/glyphs/<group>.png). */
+export interface GlyphSheet {
+  group: string;
+  glyphs: { id: string; kind: string }[];
+}
 export interface Stories {
   devices: DeviceEntry[];
+  glyphSheets?: GlyphSheet[];
   sections: string[];
   running: boolean;
   error: string;
@@ -26,6 +38,7 @@ export interface Stories {
 export interface StoriesHost {
   load(): Promise<Stories>;
   imageUrl(kind: 'golden' | 'actual', device: string, name: string): string;
+  glyphSheetUrl(group: string): string;
   onChange(listener: () => void): void;
 }
 
@@ -35,6 +48,7 @@ const LABEL: Record<StoryEntry['status'], string> = {
   size: 'size differs',
   missing: 'no golden',
   unreadable: 'unreadable golden',
+  clipped: 'showcase clipped',
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -112,8 +126,11 @@ export function createApp(doc: Document, host: StoriesHost) {
     const card = el(doc, 'article', { class: 'story', 'data-status': s.status });
     const title = el(doc, 'h4', {}, `${s.name} `);
     title.append(el(doc, 'span', { class: 'status' }, LABEL[s.status]));
+    if (s.contract) title.append(' ', el(doc, 'span', { class: 'contract' }, 'contract (runs on the device)'));
     const panes = el(doc, 'div', { class: 'panes' });
-    card.append(title, panes);
+    card.append(title);
+    if (s.desc) card.append(el(doc, 'p', { class: 'desc' }, s.desc));
+    card.append(panes);
     const [g, c] = await Promise.all([
       s.golden ? pixels(doc, host.imageUrl('golden', d.id, s.name)) : undefined,
       pixels(doc, host.imageUrl('actual', d.id, s.name)),
@@ -165,15 +182,31 @@ export function createApp(doc: Document, host: StoriesHost) {
       entry.append(link);
       const section = el(doc, 'section', { id: `sec-${sec.id}` });
       section.append(el(doc, 'h2', {}, title));
-      if (sec.groups.length === 0)
+      if (sec.groups.length === 0 && sec.id !== 'glyphs')
         section.append(
           el(
             doc,
             'p',
             { class: 'none' },
-            sec.id === 'screens' ? 'templates arrive with the demo fixtures' : 'no stories yet',
+            sec.id === 'scenarios' ? 'user flows arrive with the demo fixtures' : 'no stories yet',
           ),
         );
+      if (sec.id === 'glyphs') {
+        for (const sheet of data.glyphSheets ?? []) {
+          const gid = `cmp-glyphs-${sheet.group}`;
+          const group = el(doc, 'div', { class: 'component', id: gid });
+          group.append(el(doc, 'h3', {}, sheet.group));
+          entry.append(el(doc, 'a', { href: `#${gid}`, class: 'cmp' }, sheet.group));
+          const card = el(doc, 'article', { class: 'story' });
+          card.append(
+            el(doc, 'p', { class: 'desc' }, sheet.glyphs.map((g) => `${g.id.split('/')[1]} (${g.kind})`).join(', ')),
+          );
+          const img = el(doc, 'img', { src: host.glyphSheetUrl(sheet.group), alt: `the ${sheet.group} glyphs` });
+          card.append(img);
+          group.append(card);
+          section.append(group);
+        }
+      }
       const lone = sec.groups.length === 1 && sec.groups[0]!.component === sec.id;
       for (const g of sec.groups) {
         const gid = `cmp-${sec.id}-${g.component}`;
@@ -182,7 +215,13 @@ export function createApp(doc: Document, host: StoriesHost) {
           group.append(el(doc, 'h3', {}, g.component));
           entry.append(el(doc, 'a', { href: `#${gid}`, class: 'cmp' }, g.component));
         }
-        for (const x of g.stories) group.append(cards.get(x.name)!);
+        for (const x of g.first) group.append(cards.get(x.name)!);
+        if (g.edge.length > 0) {
+          const fold = el(doc, 'details', { class: 'edge' });
+          fold.append(el(doc, 'summary', {}, `Edge cases (${g.edge.length})`));
+          for (const x of g.edge) fold.append(cards.get(x.name)!);
+          group.append(fold);
+        }
         section.append(group);
       }
       index.append(entry);

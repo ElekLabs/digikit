@@ -1,35 +1,67 @@
-// Check (a command of `patchkit:repo-check`): every public component of the SDK has a contract story, and the generated font data files are current.
+// Check (a command of `patchkit:repo-check`): every public component of the SDK has one contract story (widgets and components) and one showcase story (also the layout tier), every story has a
+// caption, and the generated font data files are current.
 // The components are read from the headers (each sdk/include/dk/ui/{widgets,components}/<name>.h); a contract story is marked in its declaration in sdk/stories/**/*.c.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { declaredStories, discoverComponents, storySources } from '../../packages/dkstories/cli/components.mjs';
+import {
+  SHOWCASE_SUFFIX,
+  declaredStories,
+  discoverComponents,
+  storySources,
+} from '../../packages/dkstories/cli/components.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const problems = [];
 
 // The public components, from the headers (sdk/include/dk/ui/{widgets,components}/<name>.h; the component is its file name). The metrics are numbers, the layout
-// is geometry (tested in sdk/tests/ui/layout.c) and the stock tier is drawn by the firmware: none of them has a story of its own. One discovery with the preview.
+// is geometry (tested in sdk/tests/ui/layout.c; its stories draw the boxes) and the stock tier is drawn by the firmware. One discovery with the preview.
 const { components, problems: headerProblems } = discoverComponents(repo, ['widgets', 'components']);
 problems.push(...headerProblems);
 
+// The showcase stories: each component of the three tiers has exactly one, `<component>-showcase` (sdk/stories/story.h); the layout tier is geometry and has no contract story.
+const { components: layoutComponents } = discoverComponents(repo, ['layout']);
+const declared = declaredStories(repo);
+for (const [name, { header }] of [...components, ...layoutComponents]) {
+  const showcase = `${name.replace(/_/g, '-')}${SHOWCASE_SUFFIX}`;
+  const count = declared.filter((s) => s.name === showcase).length;
+  if (count !== 1)
+    problems.push(
+      `${header}: component "${name}" has ${count} stories named ${showcase}, it needs exactly one (its clean story: typical use, centred through the layout tier)`,
+    );
+}
+for (const s of declared) {
+  if (!s.desc.trim()) problems.push(`${s.file}: story ${s.name} has an empty caption (the fourth field)`);
+  if (
+    s.name.endsWith(SHOWCASE_SUFFIX) &&
+    ![...components, ...layoutComponents].some(([n]) => s.name === `${n.replace(/_/g, '-')}${SHOWCASE_SUFFIX}`)
+  )
+    problems.push(`${s.file}: ${s.name} is a showcase of no public component`);
+}
+
 // The contract marks: the third field of a story declaration, `{"name", draw, "component"}` (sdk/stories/story.h).
-const marked = new Set();
+const marked = new Map();
 const sources = storySources(repo);
-for (const s of declaredStories(repo, sources)) {
+for (const s of declared) {
   if (!s.contract) continue;
-  if (components.has(s.contract)) marked.add(s.contract);
+  if (components.has(s.contract)) marked.set(s.contract, [...(marked.get(s.contract) ?? []), s.name]);
   else
     problems.push(
       `${s.file}: a story is the contract story of "${s.contract}", which is no public component (dk/ui/{widgets,components}/<name>.h)`,
     );
 }
-for (const [name, { header }] of components)
-  if (!marked.has(name))
+for (const [name, { header }] of components) {
+  const names = marked.get(name) ?? [];
+  if (names.length === 0)
     problems.push(
-      `${header}: component "${name}" has no contract story: mark one in sdk/stories as {"<story>", <draw>, "${name}"}`,
+      `${header}: component "${name}" has no contract story: mark one in sdk/stories as {"<story>", <draw>, "${name}", "<caption>"}`,
     );
+  else if (names.length > 1)
+    problems.push(
+      `${header}: component "${name}" has ${names.length} contract stories (${names.join(', ')}), it needs exactly one`,
+    );
+}
 
 // The story files are listed by hand in two places that cannot glob: index.c (one list function per file) and the module.toml of the device viewer.
 const index = readFileSync(join(repo, 'sdk/stories/index.c'), 'utf8');
@@ -81,5 +113,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `check-stories: ${components.size} public component(s) have a contract story, the font data files are current`,
+  `check-stories: ${components.size} public component(s) have a contract story, every component has a showcase, the font data files are current`,
 );

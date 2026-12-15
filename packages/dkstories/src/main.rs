@@ -52,7 +52,11 @@ fn parse() -> Result<Args, String> {
             "--device" => {
                 let (id, size) = value.split_once(':').ok_or("--device ID:WxH")?;
                 let (w, h) = size.split_once('x').ok_or("--device ID:WxH")?;
-                a.devices.push((id.to_string(), w.parse().map_err(|_| "width")?, h.parse().map_err(|_| "height")?));
+                a.devices.push((
+                    id.to_string(),
+                    w.parse().map_err(|_| "width")?,
+                    h.parse().map_err(|_| "height")?,
+                ));
             }
             _ => return Err(format!("unknown option {flag}")),
         }
@@ -71,7 +75,11 @@ fn orphans(dir: &Path, stories: &[story::Story]) -> Result<Vec<String>, String> 
     };
     let mut names = vec![];
     for entry in entries {
-        let name = entry.map_err(|e| e.to_string())?.file_name().to_string_lossy().into_owned();
+        let name = entry
+            .map_err(|e| e.to_string())?
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
         if let Some(story) = name.strip_suffix(".png") {
             if !stories.iter().any(|s| s.name == story) {
                 names.push(story.to_string());
@@ -107,8 +115,11 @@ fn go() -> Result<bool, String> {
     let mut devices = vec![];
     for (device, width, height) in &a.devices {
         let mut entries = vec![];
-        for s in stories.iter().filter(|s| a.only.as_ref().is_none_or(|o| *o == s.name)) {
-            let actual = render::render(s.draw, &fonts, *width, *height)?;
+        for s in stories
+            .iter()
+            .filter(|s| a.only.as_ref().is_none_or(|o| *o == s.name))
+        {
+            let (actual, clipped) = render::render(s.draw, &fonts, *width, *height)?;
             let file = format!("{}.png", s.name);
             let golden_path = a.golden.join(device).join(&file);
             let actual_path = a.out.join(device).join(format!("{}.actual.png", s.name));
@@ -130,11 +141,18 @@ fn go() -> Result<bool, String> {
                     }
                 },
             };
+            // a showcase draws nothing outside its canvas; an edge case may clip on purpose
+            let differs = status == "fail";
+            let status = if s.is_showcase() && clipped > 0 {
+                "clipped"
+            } else {
+                status
+            };
             if status != "pass" {
                 all_ok = false;
             }
             println!("{device} {} {status}", s.name);
-            entries.push(json!({ "name": s.name, "status": status, "contract": s.contract, "golden": golden_path.exists(), "diff": status == "fail" }));
+            entries.push(json!({ "name": s.name, "status": status, "contract": s.contract, "desc": s.desc, "showcase": s.is_showcase(), "clipped": clipped, "golden": golden_path.exists(), "diff": differs }));
         }
         // a golden whose story is gone (removed or renamed) is a failure too; only a full run knows them all
         if a.only.is_none() {
