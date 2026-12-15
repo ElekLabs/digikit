@@ -1,5 +1,5 @@
 //! `ChordMatcher`: the decisions of a press and a release over a table of bindings, with no core and no callbacks (a binding with no callback still carries its index).
-use dkrt_svc_shortcuts::bindings::{Binding, BindingTable};
+use dkrt_svc_shortcuts::bindings::{Binding, KeyBindings};
 use dkrt_svc_shortcuts::chords::{ChordMatcher, Verdict};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
@@ -21,8 +21,8 @@ fn indexes(fires: &dkrt_svc_shortcuts::chords::Fires) -> Vec<u32> {
 
 #[test]
 fn a_press_in_a_group_reports_its_index_and_a_press_without_the_hold_key_passes() {
-    let mut t = BindingTable::new();
-    t.add(group(1));
+    let mut t = KeyBindings::new();
+    t.bind(group(1));
     let mut m = ChordMatcher::new();
     assert_eq!(m.press(TRIG1 + 1, &t).0, Verdict::Pass, "no hold key");
     m.release(TRIG1 + 1, &t);
@@ -39,8 +39,8 @@ fn a_press_in_a_group_reports_its_index_and_a_press_without_the_hold_key_passes(
 
 #[test]
 fn a_second_press_of_the_group_ends_the_first_press_before_it_starts() {
-    let mut t = BindingTable::new();
-    t.add(group(1));
+    let mut t = KeyBindings::new();
+    t.bind(group(1));
     let mut m = ChordMatcher::new();
     m.press(TRK, &t);
     m.press(TRIG1, &t);
@@ -52,8 +52,8 @@ fn a_second_press_of_the_group_ends_the_first_press_before_it_starts() {
 
 #[test]
 fn the_release_of_the_press_key_or_the_hold_key_ends_the_binding_once() {
-    let mut t = BindingTable::new();
-    t.add(group(1));
+    let mut t = KeyBindings::new();
+    t.bind(group(1));
     let mut m = ChordMatcher::new();
     m.press(TRK, &t);
     m.press(TRIG1 + 1, &t);
@@ -68,8 +68,8 @@ fn the_release_of_the_press_key_or_the_hold_key_ends_the_binding_once() {
 
 #[test]
 fn an_active_binding_of_a_module_that_goes_ends_without_a_call() {
-    let mut t = BindingTable::new();
-    t.add(group(4));
+    let mut t = KeyBindings::new();
+    t.bind(group(4));
     let mut m = ChordMatcher::new();
     m.press(TRK, &t);
     m.press(TRIG1, &t);

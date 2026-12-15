@@ -219,6 +219,10 @@ pub struct FakeCore {
     /// The loaded content modules (`CoreApi::module_name` and `module_path`): (id, path), each NUL terminated, by record. Empty: `module_name` answers `name` and no module has a path.
     /// An entry with an empty id is an unloaded record (`unload_module`); `CoreApi::call_module` runs only a callback of a loaded one.
     pub loaded: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
+    /// The callbacks `CoreApi::call_module` was asked to run, in order: (owner, the function's address, the argument's address, index).
+    pub module_calls: RefCell<Vec<(u8, usize, usize, u32)>>,
+    /// The module code is not code of this process (a test's image holds addresses of a 32-bit machine): `call_module` records the call in `module_calls` and runs nothing.
+    pub module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
     generations: RefCell<Vec<u16>>,
     /// The store files `CoreApi::store_find` searches, by path.
@@ -388,6 +392,8 @@ impl FakeCore {
             selection_adds: RefCell::new(Vec::new()),
             selection_result: Cell::new(0),
             loaded: RefCell::new(Vec::new()),
+            module_calls: RefCell::new(Vec::new()),
+            module_code_is_fake: Cell::new(false),
             generations: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
             jobs: RefCell::new(Vec::new()),
@@ -859,6 +865,12 @@ impl CoreApi for FakeCore {
             return dkrt_sdk::E_NOT_FOUND;
         }
         self.rec(ServiceCall::CallModule { owner, index });
+        self.module_calls
+            .borrow_mut()
+            .push((owner, f as usize, arg as usize, index));
+        if self.module_code_is_fake.get() {
+            return dkrt_sdk::OK;
+        }
         let prev = self.source.replace(owner);
         f(arg, index);
         self.source.set(prev);

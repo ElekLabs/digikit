@@ -5,7 +5,7 @@
 //! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
 use super::KeyState;
-use crate::bindings::{Binding, BindingTable};
+use crate::bindings::{Binding, KeyBindings};
 use dkrt_abi::module_callback::ModuleCallback;
 
 /// What the key-dispatch hook does with the event.
@@ -67,7 +67,7 @@ impl ChordMatcher {
 
     /// The logical key `key` went down as a new press (a repeat never reaches here): the verdict, and the calls to queue. The press of a key that is held already is a new down whose
     /// release never came (a skipped event), and it starts again from the true state, as core/input does with its entry (docs/plans/shortcuts.md 8.5a).
-    pub fn press(&mut self, key: u32, table: &BindingTable) -> (Verdict, Fires) {
+    pub fn press(&mut self, key: u32, table: &KeyBindings) -> (Verdict, Fires) {
         self.held.press(key);
         let held = self.held;
         // another binding of the same hold key does not start while one is active; a press of the active binding's range fires it again
@@ -96,7 +96,7 @@ impl ChordMatcher {
     }
 
     /// The logical key `key` went up: the `off` of the active binding when this key or its hold key ended it.
-    pub fn release(&mut self, key: u32, table: &BindingTable) -> Option<Fire> {
+    pub fn release(&mut self, key: u32, table: &KeyBindings) -> Option<Fire> {
         self.held.release(key);
         let b = self.active(table).copied()?;
         if u32::from(b.keys.hold()) == key || key == u32::from(self.active_key) {
@@ -111,14 +111,14 @@ impl ChordMatcher {
     }
 
     /// The active binding ends without its `off`, when it belongs to `owner` (its code is going away). The held keys stay as they are, because the keys are still physically down.
-    pub fn end_owner(&mut self, owner: u8, table: &BindingTable) {
+    pub fn end_owner(&mut self, owner: u8, table: &KeyBindings) {
         if self.active(table).is_some_and(|b| b.owner == owner) {
             self.active = NONE;
         }
     }
 
     /// The binding that is active now (for a hint or a test).
-    pub fn active<'a>(&self, table: &'a BindingTable) -> Option<&'a Binding> {
+    pub fn active<'a>(&self, table: &'a KeyBindings) -> Option<&'a Binding> {
         self.active.checked_sub(1).and_then(|i| table.get(i))
     }
 }

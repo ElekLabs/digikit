@@ -1235,7 +1235,6 @@ dependencies = [
  "dkrt-svc-fx",
  "dkrt-svc-lfo",
  "dkrt-svc-machines",
- "dkrt-svc-shortcuts",
 ]
 
 [[package]]
@@ -1464,7 +1463,6 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
- "dkrt-svc-rows",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]

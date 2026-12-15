@@ -4,18 +4,23 @@
 //! never see them, so a combination like [TRK]+[YES] does not also act as YES. The hold key is never swallowed (the stock firmware needs [TRK] itself). `on` runs with the index of
 //! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
-use crate::bindings::{Binding, BindingLayers, BindingTable};
-use crate::builder::Builder;
+use crate::actions::ActionRegistry;
+use crate::bindings::{lacks_key, Added, Binding, KeyBindings};
 pub use crate::chords::Verdict;
 use crate::chords::{ChordMatcher, Fire, KeyFlags};
 use crate::subscription::{subscribe, KeyRoutine};
+use crate::tables::ModuleTables;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::platform::DeviceProfile;
-use dkrt_abi::provider::{ConsumerId, Provider, Status, Ticker};
+use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
+use dkrt_sdk::{logk, E_TABLE_FULL};
+
+/// The warn level flag of a log record.
+const LOG_WARN: u16 = logk::L_WARN << logk::LEVEL_SHIFT;
 
 /// Calls the hook has decided on and `run_pending` has not made yet.
 pub const PENDING_MAX: usize = 16;
@@ -37,11 +42,9 @@ pub struct Shortcuts<R: KeyRoutine> {
     len: usize,
     /// The held keys and the active binding.
     chords: ChordMatcher,
-    table: BindingTable,
-    /// Which keys each action has (`records.rs` resolves a record through it).
-    layers: BindingLayers,
-    /// The builder calls `dk_shortcuts_open` and `dk_shortcuts_bind` and their collection (`Records::begin`, `commit`).
-    builder: Builder,
+    /// The actions of every loaded module.
+    actions: ActionRegistry,
+    bindings: KeyBindings,
     /// The routine of the key walk: the service's row of `key_subscribers` is made in `start_in` and cleared by the table when the service stops (`subscription.rs`).
     _routine: PhantomData<R>,
 }
@@ -56,9 +59,8 @@ impl<R: KeyRoutine> Shortcuts<R> {
             head: 0,
             len: 0,
             chords: ChordMatcher::new(),
-            table: BindingTable::new(),
-            layers: BindingLayers::new(),
-            builder: Builder::new(),
+            actions: ActionRegistry::new(),
+            bindings: KeyBindings::new(),
             _routine: PhantomData,
         }
     }
@@ -92,19 +94,24 @@ impl<R: KeyRoutine> Shortcuts<R> {
         self.len
     }
 
-    pub fn table(&self) -> &BindingTable {
-        &self.table
+    pub fn actions(&self) -> &ActionRegistry {
+        &self.actions
     }
 
-    pub fn table_mut(&mut self) -> &mut BindingTable {
-        &mut self.table
+    pub fn bindings(&self) -> &KeyBindings {
+        &self.bindings
+    }
+
+    pub fn bindings_mut(&mut self) -> &mut KeyBindings {
+        &mut self.bindings
     }
 
     /// Drop the bindings of `owner` (its module unloads) and the calls of it that wait for `run_pending`. An active binding of the owner ends first, without calling `off`: its code is going away. The key state stays as it is,
     /// because the keys are still physically down: the first key stays held (a binding added later completes with it), and core/input still routes the second key's release to this service's slot (a reload turns it into an orphan).
     fn drop_owner(&mut self, owner: u8) {
-        self.chords.end_owner(owner, &self.table);
-        self.table.remove(owner);
+        self.chords.end_owner(owner, &self.bindings);
+        self.bindings.unbind(owner);
+        self.actions.remove(owner);
         let mut kept = 0;
         let mut i = 0;
         let mut q = self.pending;
@@ -121,16 +128,6 @@ impl<R: KeyRoutine> Shortcuts<R> {
         self.len = kept;
     }
 
-    /// The layers that decide which keys an action has (`Records::apply`).
-    pub(crate) fn layers(&self) -> &BindingLayers {
-        &self.layers
-    }
-
-    /// The builder of `dk_shortcuts_open` and `dk_shortcuts_bind` and the records' commit (`Builder::add`, `begin`, `commit`).
-    pub fn builder(&mut self) -> &mut Builder {
-        &mut self.builder
-    }
-
     /// One key event of the panel for the dispatch hook: `code` is the key's id in the event, `flags` the event's flags word (read with `[input.key_flags]`) of the device
     /// `core` runs as; a device the table does not know passes everything. It decides and queues the module's calls; it runs no module code (the UI pass does, `Ticker::tick`).
     pub fn dispatch<C: CoreApi>(&mut self, core: &C, code: u32, flags: u32) -> Verdict {
@@ -140,7 +137,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
         }
     }
 
-    /// One key event of the panel: `code` is the device's panel code, `flags` are [`KeyFlags`]. A code that no logical key of the device has passes.
+    /// One key event of the panel: `code` is the device's panel code, `flags` are [`key_flags`]. A code that no logical key of the device has passes.
     /// It only decides: the `on` and `off` of a binding are queued (`run_pending` makes them in the UI pass), so no module code runs inside the firmware's key walker.
     pub fn on_key(&mut self, profile: &DeviceProfile, code: u32, flags: u32) -> Verdict {
         let key = profile.logical_key(code);
@@ -148,7 +145,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
             return Verdict::Pass;
         }
         if flags & KeyFlags::RELEASE != 0 {
-            if let Some(fire) = self.chords.release(key, &self.table) {
+            if let Some(fire) = self.chords.release(key, &self.bindings) {
                 self.defer(fire);
             }
             // the verdict of an up is ignored: core/input sends it to the receiver of the press
@@ -158,16 +155,79 @@ impl<R: KeyRoutine> Shortcuts<R> {
         if flags & KeyFlags::REPEAT != 0 {
             return Verdict::Pass;
         }
-        let (verdict, fires) = self.chords.press(key, &self.table);
+        let (verdict, fires) = self.chords.press(key, &self.bindings);
         for fire in fires.iter() {
             self.defer(fire);
         }
         verdict
     }
 
+    /// Bind the action `action` of module `owner` to the keys `hold` and `press` name on the device of `profile`. An action the module does not declare, or one that fires nothing, is
+    /// no binding. A clash with an earlier owner's keys, and a key the device lacks, are logged and keep the binding disabled; only a full table is an error.
+    fn bind<C: CoreApi>(
+        &mut self,
+        core: &C,
+        owner: u8,
+        profile: Option<&DeviceProfile>,
+        action: u32,
+        hold: u16,
+        press: u16,
+    ) -> Result<(), Status> {
+        let Some(found) = self.actions.find(owner, action).filter(|a| a.is_trigger()) else {
+            return Ok(());
+        };
+        let keys = self
+            .bindings
+            .resolve(action, self.bindings.declared(profile, hold, press));
+        let b = Binding {
+            owner,
+            keys,
+            disabled: false,
+            inactive: lacks_key(profile, keys),
+            on: found.on(),
+            off: found.off(),
+            action,
+            label: found.label(),
+        };
+        let log_keys = [u32::from(keys.hold()), u32::from(keys.press().first())];
+        match self.bindings.bind(b) {
+            Added::Enabled => Ok(()),
+            Added::Disabled { owner: keeper } => {
+                // not an error: the module loads, its shortcut does nothing
+                // SAFETY: a plain log record of the core.
+                unsafe {
+                    core.log(
+                        logk::SHORTCUT_CLASH,
+                        LOG_WARN,
+                        [
+                            u32::from(owner),
+                            u32::from(keeper),
+                            log_keys[0],
+                            log_keys[1],
+                            0,
+                        ],
+                    )
+                };
+                Ok(())
+            }
+            Added::Inactive => {
+                // SAFETY: as above.
+                unsafe {
+                    core.log(
+                        logk::SHORTCUT_INACTIVE,
+                        LOG_WARN,
+                        [u32::from(owner), log_keys[0], log_keys[1], 0, 0],
+                    )
+                };
+                Ok(())
+            }
+            Added::Full => Err(E_TABLE_FULL),
+        }
+    }
+
     /// The binding that is active now (for a hint or a test).
     pub fn active(&self) -> Option<&Binding> {
-        self.chords.active(&self.table)
+        self.chords.active(&self.bindings)
     }
 }
 
@@ -186,10 +246,37 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
         subscribe::<C, R>(core)
     }
 
+    /// A module comes up: its actions are registered, then each default key binding it declares binds the action it names (`ModuleTables` reads both tables). A binding that clashes
+    /// with another module's keys stays, disabled, and the log says so; a module whose tables do not fit is refused (`E_TABLE_FULL`) and the core detaches it.
+    fn attach(&mut self, core: &C, consumer: &Consumer<'_>) -> Result<(), Status> {
+        let owner = consumer.id().get();
+        let tables = ModuleTables::of(core, consumer);
+        let mut result = Ok(());
+        tables.actions(|action| {
+            if result.is_ok() {
+                result = self.actions.register(action);
+            }
+        })?;
+        result?;
+        let profile = DeviceProfile::by_id(core.device_id());
+        tables.key_bindings(|item| {
+            if result.is_ok() {
+                result = self.bind(
+                    core,
+                    owner,
+                    profile.as_ref(),
+                    item.action(),
+                    item.hold(),
+                    item.press(),
+                );
+            }
+        })?;
+        result
+    }
+
     /// A module unloads (also one that never attached, or only in part): close its collection and drop its bindings and queued calls (`drop_owner`). It never calls module
     /// code, `off` of an active binding included.
     fn detach(&mut self, _core: &C, consumer: ConsumerId) {
-        self.builder.end();
         self.drop_owner(consumer.get());
     }
 }

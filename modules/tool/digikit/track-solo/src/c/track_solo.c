@@ -1,11 +1,11 @@
-/* digikit/track-solo: hold NO and press a track key to solo that track; press it again to unsolo. `init` opens the shortcuts and the sequencer services and binds the action
- * `solo` (declared in module.toml). Every press changes `solo` and sends its skip mask to the sequencer service, which silences the trigs of the other tracks. Unloading the module
+/* digikit/track-solo: hold NO and press a track key to solo that track; press it again to unsolo. `init` opens the sequencer service; the action `solo` and its default keys are the
+ * const tables below (the shortcuts service binds them when the module loads). Every press changes `solo` and sends its skip mask to the sequencer service, which silences the trigs of the other tracks. Unloading the module
  * releases the tracks (the service lifts the module's claim). The soloed tracks are not kept across a reload of either service. */
 
 #include <dk/core/module.h>
-#include <dk/platform/shortcuts.h>
+#include <dk/platform/actions.h>
+#include <dk/platform/key_bindings.h>
 
-#include "module_ids.h"
 #include "solo.h"
 
 static dk_sequencer *sequencer;
@@ -21,14 +21,25 @@ static void on_solo(void *arg, uint32_t index)
 static int32_t init(dk_module_ctx *ctx)
 {
     solo_init(dk_device_track_count());
-    int32_t r = dk_sequencer_open(ctx, &sequencer);
-    if (r != DK_OK)
-        return r;
-    dk_shortcuts *shortcuts = 0;
-    r = dk_shortcuts_open(ctx, &shortcuts);
-    if (r != DK_OK)
-        return r;
-    return dk_shortcuts_bind(shortcuts, &DK_SHORTCUT_SOLO, on_solo, 0, 0);
+    return dk_sequencer_open(ctx, &sequencer);
 }
+
+/* Hold NO and press any track key of the device: the index is the track. */
+const dk_action_def dk_module_actions[] = {
+    {.size = sizeof(dk_action_def),
+     .id = "solo",
+     .label = "Solo track",
+     .kind = DK_ACTION_TRIGGER,
+     .on = on_solo},
+};
+const uint32_t dk_module_actions_count = 1;
+
+const dk_key_binding_def dk_module_key_bindings[] = {
+    {.size = sizeof(dk_key_binding_def),
+     .action = "solo",
+     .hold = DK_KEY_NO,
+     .press = DK_KEYGROUP_TRACK},
+};
+const uint32_t dk_module_key_bindings_count = 1;
 
 const dk_module_def dk_module = {.init = init};

@@ -72,10 +72,9 @@ pub struct Manifest {
     /// first word of the record's body. The keys go in the KEYS entry of the header table, where the boot planner checks that the kind has an owner and that no other module has the key.
     #[serde(default, rename = "record")]
     pub records: Vec<RecordKey>,
-    /// `[[shortcut]] action, label, default = { hold, press }`: the actions the module binds with `dk_shortcuts_bind` (`crate::shortcut_decl`). `patchkit gen` writes each as the
-    /// constant `DK_SHORTCUT_<ACTION>` in `build/gen/module_ids.h`.
+    /// `[[shortcut]]` is no longer read (a module declares actions and default keys as const tables, <dk/platform/actions.h>): the section is kept only to refuse it with that hint.
     #[serde(default, rename = "shortcut")]
-    pub shortcuts: Vec<crate::shortcut_decl::ShortcutDecl>,
+    shortcut_old: Option<toml::Value>,
     /// A service outside sdk/decl declares its exported functions as `[[export]]`. Any service can declare a resident query. Their hashes and entry offsets go in `EXPORTS`.
     #[serde(default, rename = "export")]
     pub exports: Vec<ExportDef>,
@@ -210,7 +209,6 @@ impl Manifest {
                 return Err(err!("[[record]] id {:?} is declared twice", r.id));
             }
         }
-        crate::shortcut_decl::ShortcutDecls::parse(&self.module.id, &self.shortcuts)?;
         for (name, old) in [
             ("param", &self.param_old),
             ("page", &self.page_old),
@@ -221,6 +219,11 @@ impl Manifest {
                     "[[{name}]] is no longer read: declare machines and effects with `dk_machine_add` / `dk_fx_add` in init and list their ids as [[machine]] / [[fx]] in module.toml"
                 ));
             }
+        }
+        if self.shortcut_old.is_some() {
+            return Err(err!(
+                "[[shortcut]] is no longer read: declare actions and default keys as the const tables `dk_module_actions` and `dk_module_key_bindings` (<dk/platform/actions.h>, <dk/platform/key_bindings.h>)"
+            ));
         }
         Ok(())
     }
