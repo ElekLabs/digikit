@@ -182,11 +182,12 @@ async function expectUiViews(rt: TestRuntime): Promise<void> {
   const coarse = await turned('ENC C', 2, 3, 'the view got no coarse turn');
   await rt.session.client.inputButton(push, false);
   expect(coarse.encoder, 'a turn of C with C pushed in: control 2, coarse').toEqual({ control: 2, delta: 2, coarse: 1 });
-  // a key that the view does not use (UP) reaches the callback as a press and then a release; the view stays open and the callback is told which key
+  // a key that the view does not use (UP) reaches the callback as a press, told which key; the release belongs to whoever took the press (core/input), so the view hears none
   const keysBefore = (await report(rt)).keyEvents;
   await tap('UP');
-  const up = await until(rt, (r) => r.keyEvents >= keysBefore + 2, 'the view got no press and release of UP');
-  expect(up.lastKey, 'the last key event is the release of UP').toEqual({ control: DK_KEY_UP, pressed: 0 });
+  const up = await until(rt, (r) => r.keyEvents >= keysBefore + 1, 'the view got no press of UP');
+  expect(up.keyEvents, 'an unused press is not followed by a release for the view').toBe(keysBefore + 1);
+  expect(up.lastKey, 'the last key event is the press of UP').toEqual({ control: DK_KEY_UP, pressed: 1 });
   expect(up.fullOpen, 'an unused key does not close the view').toBe(1);
 
   // YES in the view opens the stock text input (another top view); NO leaves it without a call of `done`.
