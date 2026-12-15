@@ -1,6 +1,5 @@
 //! `core/rows` on the peer-CPU device's real image: the whole parameter descriptor table relocated to the expansion region with the run-time rows appended, every reader repointed and bounded,
 //! and the hooks of the readers that index a table by machine id. What the patch writes is read back from the patched MAIN OS, and the readers run on the ColdFire core.
-// device-literals: allow
 use super::peer_rows::{END, Memory};
 use super::*;
 use coldfire::Bus;

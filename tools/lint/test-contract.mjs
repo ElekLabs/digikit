@@ -56,7 +56,7 @@ export const bootImports = (matches) => found(matches.filter((m) => m.ruleId ===
 const otherFindings = (matches) =>
   matches
     .filter((m) => m.ruleId !== 'unit-tests-import-no-boot' && m.ruleId !== 'preview-selectors')
-    .map((m) => `${m.file}: ${m.message} (${m.ruleId})`);
+    .map((m) => `${m.file}:${m.range.start.line + 1}: ${m.message} (${m.ruleId})`);
 const typeOnly = (statement) => {
   const names =
     /\{([^}]*)\}/
