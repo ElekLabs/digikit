@@ -319,6 +319,14 @@ describe('glyph JSON from a file tree', () => {
       ),
     );
     files.set('/mod/glyphs/own/pos.mjs', text('export const x = 4;'));
+    // a helper whose own source holds quotes, imported through another helper: its data URL sits in a quoted specifier
+    files.set(
+      '/mod/glyphs/own/quoted.glyph.mjs',
+      text(
+        "import font from './font.mjs'; export default { title: 'Quoted', size: 'knob', draw(p) { p.rect(font.rows.length, 3, 2, 2); } };",
+      ),
+    );
+    files.set('/mod/glyphs/own/font.mjs', text("export default { rows: ['#.#', \"'#'\"] };"));
     return {
       get(p: string) {
         const f = files.get(p);
@@ -335,7 +343,8 @@ describe('glyph JSON from a file tree', () => {
     expect(fromTree.errors).toEqual([]);
     const own = fromTree.glyphs.find((g) => g.id === 'own/dot');
     expect(own?.origin).toBe('module');
+    expect(fromTree.glyphs.find((g) => g.id === 'own/quoted')?.origin).toBe('module');
     // every glyph of the set, including those that import ../wave/shape.mjs, comes out the same
-    expect(fromTree.glyphs.filter((g) => g.id !== 'own/dot')).toEqual(fromDisk.glyphs);
+    expect(fromTree.glyphs.filter((g) => g.id !== 'own/dot' && g.id !== 'own/quoted')).toEqual(fromDisk.glyphs);
   });
 });
