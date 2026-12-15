@@ -77,27 +77,6 @@ static void param_row_grid(const dk_canvas *c)
     for (unsigned k = 0; k < 6; k++)
         dk_param_cell_draw(&cells[k].canvas, &cell, 0, 0);
 }
-/* four cells from the box's left edge, the first cut by the screen's left edge (the box is offset on purpose): knob, bipolar knob, selected fader, switch */
-static void param_row_contract(const dk_canvas *c)
-{
-    const dk_param_cell cells[4] = {
-        {.label = "CUTOFF", .glyph = dk_story_glyph("widget/knob"), .value = 40, .max = 127},
-        {.label = "PAN",
-         .glyph = dk_story_glyph("widget/knob-bipolar"),
-         .value = -20,
-         .min = -64,
-         .max = 63},
-        {.label = "LEVEL",
-         .value_text = "-6.0DB",
-         .glyph = dk_story_glyph("widget/fader"),
-         .value = 100,
-         .max = 127,
-         .selected = 1},
-        {.label = "MODE", .glyph = dk_story_glyph("widget/switch"), .value = 1, .max = 1},
-    };
-    dk_sub_canvas row = dk_canvas_sub(c, -1, 6, 4 * DK_PARAM_CELL_PITCH, DK_PARAM_CELL_H);
-    dk_param_row_draw(&row.canvas, cells, 4, dk_story_glyph("widget/knob"), 0);
-}
 
 static const dk_story param_row_stories[] = {
     {"param-row-showcase", param_row_showcase, 0, "three cells centred in the screen: knob, bipolar knob, and a selected fader showing its value"},
@@ -105,7 +84,6 @@ static const dk_story param_row_stories[] = {
     {"param-row-wide-text", param_row_wide_text, 0, "a label and a value text wider than the cell are cut to the characters that fit"},
     {"param-row-limits", param_row_limits, 0, "the minimum and maximum of the range, and a value past the maximum"},
     {"param-row-grid", param_row_grid, 0, "cells in the boxes of the knob grid: two rows of three"},
-    {"param-row-contract", param_row_contract, "param_row", "four cells, the first cut by the screen's left edge (box offset on purpose)"},
 };
 
 const dk_story *dk_stories_components_param_row(unsigned *count)

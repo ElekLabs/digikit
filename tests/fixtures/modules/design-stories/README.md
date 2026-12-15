@@ -2,7 +2,7 @@
 
 A tool fixture (`.dkm`, loaded from the card, no DSP) that draws the stories of [`sdk/stories`](../../../../sdk/stories) on the **real `dk_canvas`** of a full-screen view (`dk_ui_view_open`). It is the on-device half of the canvas contract tests ([design system](../../../../docs/design/design-system.md) sections 8 and 12): the host reference canvas draws the same story into a golden, and the device test compares the two.
 
-The stories are the C sources of the host runner (`packages/dkstories`, listed in `module.toml`): one source, no copy. The view clears the screen, draws a contract story (`dk_story_contracts`: the stories marked as the contract of a component) in a box (`dk_canvas_sub`) at (25, 11) where the golden has the machines page canvas (99 x 53) and writes `n/N name` in the strip above it (rows 0 to 7). The fixture's SETTINGS row is **STORIES**.
+The stories are the C sources of the host runner (`packages/dkstories`): the viewer compiles only the contract story files `sdk/stories/<tier>/<component>.contract.c`, `run.c` and `contracts.c` (listed in `module.toml`, kept equal to the files by `check-stories`): one source, no copy. The view clears the screen, draws a contract story (`dk_story_contracts`: the stories marked as the contract of a component) in a box (`dk_canvas_sub`) at (25, 11) where the golden has the machines page canvas (99 x 53) and writes `n/N name` in the strip above it (rows 0 to 7). The fixture's SETTINGS row is **STORIES**.
 
 Keys: RIGHT and DOWN show the next story, LEFT and UP the previous one (they wrap), NO closes the view. Any encoder steps the stories too (a clockwise turn forward, counter-clockwise back): the view takes keys and turns through the one `input` callback (`dk_ui_view_set_input`, `dk_input_event`).
 

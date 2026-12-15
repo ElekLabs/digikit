@@ -63,12 +63,12 @@ is a value or a text, never geometry (docs/design/design-system.md "Composition"
 - `<component>-showcase`: exactly one per component (each header of `widgets`, `components` and `layout`): the clean story, typical use, centred through the layout tier, nothing clipped. A layout showcase draws the boxes
   the functions produce as outlines with short labels (`sdk/stories/outline.h`), so the Layout section documents the tier. Every other story of the component is an edge case; it may offset a box explicitly to clip on
   purpose, and its caption says so.
-- The contract story is the one the device viewer draws: marked with the component's name as the third field (`"tune"`), exactly one per widget and component (a showcase may be the contract story, as `tune-showcase`).
+- The contract story is the one the device viewer draws: marked with the component's name as the third field (`"tune"`), exactly one per widget and component (a showcase may be the contract story, as `tune-showcase`). It stands in its own file, `sdk/stories/<tier>/<component>.contract.c` (list function `dk_stories_<tier>_<component>_contract`, added to `contracts.c`), and no other file holds a marked story: the ast-grep rules `stories-contract-in-contract-file` and `stories-contract-file-only-contracts` (`tools/lint/rules`, run by `lint`) fail a mark outside such a file and an unmarked story (`0`) inside one. A helper that the component's other stories share with its contract story is declared in `stories.h` and defined in the contract file (compiled once; the viewer has no other story file).
 - Names are the header's base name with hyphens, then the state (letters, digits, '-').
 
 Then `mise run stories:update` and look at the new PNGs. A story gets a glyph with `dk_story_glyph("widget/knob")` (any glyph of the default set on the host). The device viewer links only the glyphs its sources name, so a
-glyph a story draws needs a row in the table of `dk_story_glyph` in `tests/fixtures/modules/design-stories/src/design_stories.c`, and a new story file is listed in its `module.toml` and in `index.c`; `tools/nx/check-stories.mjs`
-fails a missing row, file, showcase or contract, and an empty caption. `check` also fails on a `--story` that names no story, on a golden whose story is gone, and on an image of another size than its golden.
+glyph a story draws needs a row in the table of `dk_story_glyph` in `tests/fixtures/modules/design-stories/src/design_stories.c`, and a new contract file is listed in its `module.toml` (the viewer compiles the contract files, `run.c` and `contracts.c` only) and in `contracts.c`, any other new story file in `index.c`; `tools/nx/check-stories.mjs`
+fails (the cross-file rules: one contract file and one contract story per component, the viewer's sources and the lists equal to the files, a glyph row that is missing or that no contract story draws) a missing row, file, showcase or contract, and an empty caption. `check` also fails on a `--story` that names no story, on a golden whose story is gone, and on an image of another size than its golden.
 
 ### Guards
 

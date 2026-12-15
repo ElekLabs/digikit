@@ -36,10 +36,10 @@ typedef struct dk_story_glyph_entry {
 } dk_story_glyph_entry;
 const dk_story_glyph_entry *dk_story_glyph_list(unsigned *count);
 
-/* Every story of the build and its count: sdk/stories/index.c. */
+/* Every story of the host runner and its count: sdk/stories/index.c. */
 const dk_story *dk_story_list(unsigned *count);
 
-/* The contract stories only (those with a `contract`), in the order of the list: what the device viewer shows. */
+/* The contract stories only (the files `<component>.contract.c`): what the device viewer shows. sdk/stories/contracts.c. */
 const dk_story *dk_story_contracts(unsigned *count);
 
 #endif

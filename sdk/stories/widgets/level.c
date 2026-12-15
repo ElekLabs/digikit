@@ -19,20 +19,10 @@ static void level_null_glyph(const dk_canvas *c)
     dk_story_outline(&box, 0);
     dk_level_draw(&box.canvas, DK_PLACE_CENTER, 0, 64);
 }
-/* four values across the screen, from the first to the last frame */
-static void level_contract(const dk_canvas *c)
-{
-    const dk_glyph *g = dk_story_glyph("widget/fader");
-    dk_sub_canvas col[4];
-    dk_layout_cols(c, 4, 0, col);
-    for (unsigned i = 0; i < 4; i++)
-        dk_level_draw(&col[i].canvas, DK_PLACE_CENTER, g, i * 42);
-}
 
 static const dk_story level_stories[] = {
     {"level-showcase", level_showcase, 0, "the fader at four values of its range 0..127"},
     {"level-null-glyph", level_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked"},
-    {"level-contract", level_contract, "level", "four values across the screen, from the first to the last frame"},
 };
 
 const dk_story *dk_stories_widgets_level(unsigned *count)

@@ -57,16 +57,6 @@ static void selection_row_values(const dk_canvas *c)
     for (unsigned i = 0; i < 3; i++)
         dk_selection_row_draw_value(&row[i].canvas, 0, labels[i], values[i], i == 1, &settings);
 }
-/* four rows, the icon rows first and the selected ones second and fourth */
-static void selection_row_contract(const dk_canvas *c)
-{
-    dk_sub_canvas row[ROWS];
-    dk_layout_list_rows(c, dk_selection_row_style_stock().pitch, ROWS, row);
-    dk_selection_row_draw(&row[0].canvas, dk_story_glyph("nav/enter"), "ONE", 0, 0);
-    dk_selection_row_draw(&row[1].canvas, dk_story_glyph("nav/enter"), "TWO", 1, 0);
-    dk_selection_row_draw(&row[2].canvas, 0, "THREE", 0, 0);
-    dk_selection_row_draw(&row[3].canvas, 0, "", 1, 0);
-}
 
 static const dk_story selection_row_stories[] = {
     {"selection-row-showcase", selection_row_showcase, 0, "a list of rows with an icon in the rows of the list layout; the second is selected"},
@@ -75,7 +65,6 @@ static const dk_story selection_row_stories[] = {
     {"selection-row-empty", selection_row_empty, 0, "a selected row with no text: the bar only"},
     {"selection-row-stock-compact", selection_row_stock_compact, 0, "the stock compact popup list: pitch 8, a plain 7 row bar (finding 203 section 3)"},
     {"selection-row-values", selection_row_values, 0, "the default, the stock settings list: rounded 11 row bar of 82 columns, label at the left, value column (finding 203 section 4)"},
-    {"selection-row-contract", selection_row_contract, "selection_row", "four rows: with and without an icon, selected and not"},
 };
 
 const dk_story *dk_stories_components_selection_row(unsigned *count)

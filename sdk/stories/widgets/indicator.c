@@ -29,24 +29,11 @@ static void indicator_clamp(const dk_canvas *c)
     dk_indicator_draw(&col[0].canvas, DK_PLACE_CENTER, dk_story_glyph("status/progress"), 99, 12);
     dk_indicator_draw(&col[1].canvas, DK_PLACE_CENTER, dk_story_glyph("status/health"), 99, 0);
 }
-/* the spinner over a full turn and the progress over its range */
-static void indicator_contract(const dk_canvas *c)
-{
-    dk_sub_canvas row[2], col[8];
-    dk_layout_rows(c, 2, 0, row);
-    dk_layout_cols(&row[0].canvas, 8, 0, col);
-    for (unsigned k = 0; k < 8; k++)
-        dk_indicator_draw(&col[k].canvas, DK_PLACE_CENTER, dk_story_glyph("status/busy"), k, 7);
-    dk_layout_cols(&row[1].canvas, 8, 0, col);
-    for (unsigned k = 0; k < 8; k++)
-        dk_indicator_draw(&col[k].canvas, DK_PLACE_CENTER, dk_story_glyph("status/progress"), k * 12 / 7, 12);
-}
 
 static const dk_story indicator_stories[] = {
     {"indicator-showcase", indicator_showcase, 0,
      "status glyphs: the busy spinner and the progress at four values, then load, health and LED states"},
     {"indicator-clamp", indicator_clamp, 0, "a value past the maximum, and a state past the last, show the last frame"},
-    {"indicator-contract", indicator_contract, "indicator", "the spinner over a full turn and the progress over its range"},
 };
 
 const dk_story *dk_stories_widgets_indicator(unsigned *count)

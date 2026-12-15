@@ -1,4 +1,4 @@
-/* The stories of the build in one list (story.h). Add a file's list here. */
+/* The stories of the host runner in one list (story.h): the contract stories (contracts.c), then every other story file's list, which is added here. */
 #include "stories.h"
 
 enum { DK_STORY_MAX = 256 };
@@ -33,6 +33,10 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_layout_list_rows,
             dk_stories_layout_strips,
         };
+        unsigned c;
+        const dk_story *contracts = dk_story_contracts(&c);
+        for (unsigned j = 0; j < c && n < DK_STORY_MAX; j++)
+            all[n++] = contracts[j];
         for (unsigned i = 0; i < sizeof lists / sizeof lists[0]; i++) {
             unsigned k;
             const dk_story *s = lists[i](&k);
@@ -42,19 +46,4 @@ const dk_story *dk_story_list(unsigned *count)
     }
     *count = n;
     return all;
-}
-
-const dk_story *dk_story_contracts(unsigned *count)
-{
-    static dk_story contracts[DK_STORY_MAX];
-    static unsigned n;
-    if (!n) {
-        unsigned all_count;
-        const dk_story *all = dk_story_list(&all_count);
-        for (unsigned i = 0; i < all_count; i++)
-            if (all[i].contract)
-                contracts[n++] = all[i];
-    }
-    *count = n;
-    return contracts;
 }

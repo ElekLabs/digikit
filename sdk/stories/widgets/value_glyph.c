@@ -46,15 +46,6 @@ static void value_glyph_null_glyph(const dk_canvas *c)
     dk_story_outline(&box, 0);
     dk_value_glyph_draw(&box.canvas, DK_PLACE_CENTER, 0, 0, -127, 127);
 }
-/* four values over the range of the bipolar knob */
-static void value_glyph_contract(const dk_canvas *c)
-{
-    const dk_glyph *g = dk_story_glyph("widget/knob-bipolar");
-    dk_sub_canvas col[4];
-    dk_layout_cols(c, 4, 0, col);
-    for (int i = 0; i < 4; i++)
-        dk_value_glyph_draw(&col[i].canvas, DK_PLACE_CENTER, g, -127 + i * 85, -127, 127);
-}
 
 static const dk_story value_glyph_stories[] = {
     {"value-glyph-showcase", value_glyph_showcase, 0,
@@ -63,8 +54,6 @@ static const dk_story value_glyph_stories[] = {
      "a value below and above the range clamps to the first and last frame"},
     {"value-glyph-places", value_glyph_places, 0, "the glyph placed at the corners and edges of its box"},
     {"value-glyph-null-glyph", value_glyph_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked"},
-    {"value-glyph-contract", value_glyph_contract, "value_glyph",
-     "four values over the bipolar range"},
 };
 
 const dk_story *dk_stories_widgets_value_glyph(unsigned *count)

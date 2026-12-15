@@ -34,16 +34,6 @@ static void page_dots_style(const dk_canvas *c)
     style.width = 1;
     dk_page_dots_draw(c, 1, 6, &style);
 }
-/* three columns at the boxes of three offset places, as the first contract (boxes offset on purpose) */
-static void page_dots_contract(const dk_canvas *c)
-{
-    dk_sub_canvas a = dk_canvas_sub(c, 29, 0, 3, 53);
-    dk_sub_canvas b = dk_canvas_sub(c, 59, 0, 3, 53);
-    dk_sub_canvas d = dk_canvas_sub(c, 89, 0, 3, 53);
-    dk_page_dots_draw(&a.canvas, 0, 4, 0);
-    dk_page_dots_draw(&b.canvas, 2, 5, 0);
-    dk_page_dots_draw(&d.canvas, 9, 3, 0);
-}
 
 static const dk_story page_dots_stories[] = {
     {"page-dots-showcase", page_dots_showcase, 0, "page dots centred in their boxes: page 1 of 4, page 3 of 5 and page 3 of 3"},
@@ -51,7 +41,6 @@ static const dk_story page_dots_stories[] = {
     {"page-dots-huge", page_dots_huge, 0, "more pages than rows: the first ones that fit are drawn"},
     {"page-dots-none-current", page_dots_none_current, 0, "a current page past the end shows dots and no square"},
     {"page-dots-style", page_dots_style, 0, "a style: a closer column with single-pixel marks"},
-    {"page-dots-contract", page_dots_contract, "page_dots", "three columns: first, third and none current (boxes offset on purpose)"},
 };
 
 const dk_story *dk_stories_components_page_dots(unsigned *count)

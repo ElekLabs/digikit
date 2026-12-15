@@ -7,7 +7,7 @@
       {
         "files": ["design-stories.device.test.ts"],
         "modules": ["test/design-stories"],
-        "sources": ["sdk/stories/*.{c,h}", "sdk/stories/golden/**/*", "sdk/decl/imports/ui.toml"]
+        "sources": ["sdk/stories/*.{c,h}", "sdk/stories/*/*.contract.c", "sdk/stories/golden/**/*", "sdk/decl/imports/ui.toml"]
       }
     ]
   },

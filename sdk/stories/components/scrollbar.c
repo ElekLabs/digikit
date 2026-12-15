@@ -70,17 +70,6 @@ static void scrollbar_narrow(const dk_canvas *c)
     bar = dk_layout_place(&col[1].canvas, DK_LIST_SCROLL_W_NARROW, (int32_t)c->height, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
     dk_scrollbar_draw(&bar.canvas, 2, 4, 12, &narrow);
 }
-/* a list: four rows of a selection row with the bar beside them */
-static void scrollbar_contract(const dk_canvas *c)
-{
-    static const char *names[] = {"KICK", "SNARE", "HAT", "CLAP"};
-    dk_sub_canvas list, bar, row[4];
-    dk_layout_list_area(c, &list, &bar);
-    dk_layout_list_rows(&list.canvas, dk_selection_row_style_stock().pitch, 4, row);
-    for (int i = 0; i < 4; i++)
-        dk_selection_row_draw(&row[i].canvas, 0, names[i], i == 1, 0);
-    dk_scrollbar_draw(&bar.canvas, 2, 4, 10, 0);
-}
 
 static const dk_story scrollbar_stories[] = {
     {"scrollbar-showcase", scrollbar_showcase, 0, "a list screen: title, the list beside its scrollbar, hint strip; the bar at the second page of ten rows"},
@@ -90,7 +79,6 @@ static const dk_story scrollbar_stories[] = {
     {"scrollbar-no-visible", scrollbar_no_visible, 0, "visible 0: the thumb rounds to no rows and draws 2, at the offset"},
     {"scrollbar-tiny-thumb", scrollbar_tiny_thumb, 0, "a thousand rows: the thumb rounds to no rows and draws 2 (no minimum size)"},
     {"scrollbar-narrow", scrollbar_narrow, 0, "the menu strip of 5 columns (left) and the 4 column strip of the sample, machine and mod destination lists (right)"},
-    {"scrollbar-contract", scrollbar_contract, "scrollbar", "four rows of a list with the bar beside them, over the whole screen"},
 };
 
 const dk_story *dk_stories_components_scrollbar(unsigned *count)
