@@ -136,6 +136,22 @@ static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t
         center_lines++;
 }
 
+static void invert(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d)
+{
+    (void)self;
+    for (int y = b; y <= d; y++)
+        for (int x = a; x <= c; x++)
+            if (x >= 0 && x < 107 && y >= 0 && y < 53)
+                bitmap[y][x] = !bitmap[y][x];
+}
+static void frame(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+{
+    rect(self, a, b, c, b, color);
+    rect(self, a, d, c, d, color);
+    rect(self, a, b, a, d, color);
+    rect(self, c, b, c, d, color);
+}
+
 int main(void)
 {
     static int pool_token;
@@ -143,6 +159,8 @@ int main(void)
                         .height = 53,
                         .text = text,
                         .fill_rect = rect,
+                        .invert_rect = invert,
+                        .frame_rect = frame,
                         .text_width = text_width,
                         .glyph = glyph,
                         .blit = blit,

@@ -1,9 +1,13 @@
 #include "shot.h"
 #include <dk_glyphs.h>
+#include <dk/ui/layout/inset.h>
+#include <dk/ui/layout/knob_grid.h>
+#include <dk/ui/layout/split.h>
 
 /* UI-only state. The existing START/END words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
+enum { PLOT_ROWS = 37, PLOT_GAP = 1, ZOOM_ROWS = 9, ZOOM_X = 43, ZOOM_W = 49 }; /* page 2: the plot's rows (6 above it free), a gap, then the zoom strip; the zoom readout sits at column 43 of it */
 #define ZOOM_STEPS_MAX 128    /* 16 doublings */
 static int32_t page_zoom[16]; /* per track step index z: ratio 2^(z/8), one detent = one step */
 static uint32_t last_start[16], last_end[16]; /* words seen at the last draw */
@@ -83,6 +87,32 @@ static dk_slot_state sample_visual(int ready, int status)
                                         : DK_SLOT_LOADING;
 }
 
+/* The overlay canvas holds the stock knob grid (finding 203 section 7): cell k is a box of `dk_layout_knob_grid`, the first one column left of the canvas. The glyphs this page
+   replaces sit in their stock sprite places inside those boxes (measured, in columns and rows from the cell's box), and the rows they clear are the sprite rows of a cell. */
+enum {
+    GRID_LEFT = -1,       /* the grid's first column, from the canvas's left */
+    CELL_PLAY = 1,        /* the cells whose stock glyphs are replaced: the first (A), PLAY (B) and SLOT (D) */
+    CELL_SLOT = 3,
+    TUNE_X = DK_PARAM_KNOB_X, /* the tune knob: the stock knob box of its cell */
+    TUNE_CLEAR_X = 1,     /* the columns each replaced glyph clears, from its cell's box */
+    TUNE_CLEAR_W = 23,
+    PLAY_X = 4,           /* the loop mark's left column and centre row in its cell */
+    PLAY_Y = 7,
+    PLAY_CLEAR_X = -1,
+    PLAY_CLEAR_W = 24,
+    SLOT_X = -1,          /* the slot sprite, one column left of its cell's box */
+    SLOT_CLEAR_X = -1,
+    SLOT_CLEAR_W = 23,
+    CLEAR_ROWS = DK_PARAM_KNOB_H + 3 /* the rows a replaced glyph clears: the knob box and the rows under it */
+};
+
+/* Clears the sprite rows of `cell` at columns x..x+w-1 of the cell's box. */
+static void clear_cell(const dk_canvas *cell, int x, int w)
+{
+    dk_sub_canvas area = dk_canvas_sub(cell, x, 0, w, CLEAR_ROWS);
+    area.canvas.fill_rect(&area.canvas, 0, 0, w - 1, CLEAR_ROWS - 1, 0);
+}
+
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
 {
     if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < SHOT_P_COUNT)
@@ -91,22 +121,26 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
     int ready = sample_view_update(&shot_samples, slot, &info, 0);
+    int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
+    dk_sub_canvas grid = dk_layout_inset(c, GRID_LEFT, 0, 0, 0);
+    dk_sub_canvas cell[CELL_SLOT + 1];
+    dk_layout_knob_grid(&grid.canvas, 0, CELL_SLOT + 1, cell);
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
        encoders and the separate physical LEV fader stay untouched. */
-    c->fill_rect(c, 0, 0, 22, 19, 0);
+    clear_cell(&cell[0].canvas, TUNE_CLEAR_X, TUNE_CLEAR_W);
     {
-        /* the boxes are the stock cells the glyphs replace, so they sit at screen positions */
-        dk_sub_canvas tune_box = dk_canvas_sub(c, 2, 0, 17, 17);
+        dk_sub_canvas tune_box = dk_canvas_sub(&cell[0].canvas, TUNE_X, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H);
         dk_tune_draw(&tune_box.canvas, DK_PLACE_CENTER, &dk_glyph_widget_tune,
                      ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * 3);
     }
-    c->fill_rect(c, 24, 0, 47, 19, 0);
-    dk_sample_view_play_glyph(c, 29, 7, unit(f->word_values[SHOT_P_PLAY]));
-    c->fill_rect(c, 76, 0, 98, 19, 0);
-    int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
-    dk_sub_canvas slot_box = dk_canvas_sub(c, 76, 0, DK_SLOT_WIDTH, DK_SLOT_HEIGHT);
-    dk_slot_draw(&slot_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_slot, slot,
-                 sample_visual(ready, status), 0);
+    clear_cell(&cell[CELL_PLAY].canvas, PLAY_CLEAR_X, PLAY_CLEAR_W);
+    dk_sample_view_play_glyph(&cell[CELL_PLAY].canvas, PLAY_X, PLAY_Y, unit(f->word_values[SHOT_P_PLAY]));
+    clear_cell(&cell[CELL_SLOT].canvas, SLOT_CLEAR_X, SLOT_CLEAR_W);
+    {
+        dk_sub_canvas slot_box = dk_canvas_sub(&cell[CELL_SLOT].canvas, SLOT_X, 0, DK_SLOT_WIDTH, DK_SLOT_HEIGHT);
+        dk_slot_draw(&slot_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_slot, slot,
+                     sample_visual(ready, status), 0);
+    }
 }
 
 /* Q8 ratio of zoom step z: 2^(z/8). */
@@ -202,9 +236,14 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
                                pfirst, pspan, pcols, start_frame, end_frame, 2048);
     region_values(c, f, focus_end[f->track]);
-    /* an odd box centred on column 67 keeps the stock rounding of the centred pair */
-    dk_sub_canvas zoom_box = dk_canvas_sub(c, 43, 38, 49, 9);
-    dk_zoom_draw(&zoom_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_zoom, ratio, 0);
+    {
+        /* the strip under the plot holds the zoom readout; an odd box centred on column 67 keeps the stock rounding of the centred pair */
+        const int32_t sizes[2] = {PLOT_ROWS, ZOOM_ROWS};
+        dk_sub_canvas part[2];
+        dk_layout_rows_sized(c, 2, PLOT_GAP, sizes, part);
+        dk_sub_canvas zoom_box = dk_canvas_sub(&part[1].canvas, ZOOM_X, 0, ZOOM_W, ZOOM_ROWS);
+        dk_zoom_draw(&zoom_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_zoom, ratio, 0);
+    }
 }
 
 void shot_range_input(const dk_input_event *event, const dk_page_state *state)
