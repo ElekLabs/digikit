@@ -30,6 +30,7 @@ int32_t dk_sample_pool_info(dk_sample_pool *p, uint32_t i, void *out)
     memcpy(out, &value, sizeof(value));
     return 0;
 }
+static int32_t peaks_error = DK_SAMPLE_E_READ;
 int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t i, uint32_t token, void *out, uint32_t cap)
 {
     (void)p;
@@ -42,7 +43,6 @@ int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t i, uint32_t token, void
     memset(out, 0, cap);
     return 512;
 }
-static int32_t peaks_error = DK_SAMPLE_E_READ;
 static int window_fail,
     no_detail; /* window_fail: the backing has no window; no_detail: the page said NO DETAIL */
 static unsigned window_calls, window_ready_after = 2, window_columns, window_first, window_span;

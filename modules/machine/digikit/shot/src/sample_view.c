@@ -31,13 +31,13 @@ int sample_view_update(sample_view *v, unsigned slot, dk_sample_info *info, int 
         v->peak_count = 0;
     }
     if (want_peaks && v->peak_count == 0 && v->peak_failed[slot] != info->token) {
-        if (v->pool)
-            v->peak_count =
-                dk_sample_pool_peaks(v->pool, slot, info->token, v->peaks, sizeof(v->peaks));
+        int32_t r =
+            v->pool ? dk_sample_pool_peaks(v->pool, slot, info->token, v->peaks, sizeof(v->peaks))
+                    : 0;
         /* A hard error is cached for this token. E_CHANGED (the backing's overview is another entry's, a recount is queued) and E_BUSY (not answered yet) are "ask again next draw". */
-        if (v->peak_count <= 0 && v->peak_count != DK_SAMPLE_E_CHANGED &&
-            v->peak_count != DK_SAMPLE_E_BUSY)
+        if (r <= 0 && r != DK_SAMPLE_E_CHANGED && r != DK_SAMPLE_E_BUSY)
             v->peak_failed[slot] = info->token;
+        v->peak_count = r > 0 ? r : 0;
     }
     return 0;
 }
@@ -65,6 +65,7 @@ const dk_sample_peak *sample_view_window(sample_view *v, unsigned slot, uint32_t
                v->win_token == token && v->win_first == first && v->win_span == span &&
                v->win_columns == columns;
     if (r > 0) {
+        v->win_error = 0;
         v->win_slot = slot;
         v->win_token = token;
         v->win_first = first;
