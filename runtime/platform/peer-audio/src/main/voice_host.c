@@ -1,16 +1,16 @@
 #include "voice_host.h"
 #include "owner_map.h"
+#include "peer_link.h"
 #include "sample_store.h"
+#include "voice_payload.h"
 #include <dk/core/status.h>
 #include <dk/gen/machine.h>
 #include <dk/sample/pool.h>
 
-/* VoiceHost 1.0 of the peer (see voice_host.h). Every operation is a small state machine: a step
- * submits one mailbox command, and a later call polls its ticket. A call returns DK_VH_LOADING until
- * the last step is acknowledged. The payload is copied into `staging` by the first install call, so
- * nothing refers to the caller's memory afterwards. */
-
-extern volatile const PeerAudioStats *const peer_audio_stats;
+/* VoiceHost 1.0 of the peer (see voice_host.h). Every operation is a small state machine (VoiceJob, voice_job.h): a step submits one mailbox command, and a later call polls its
+ * ticket. A call returns DK_VH_LOADING until the last step is acknowledged. The payload is copied into the host's copy of its slot by the first install call, so nothing refers to the
+ * caller's memory afterwards. Every call first asks PeerLink whether the peer is ready (peer_link.h); a peer that is not ready makes the call answer DK_VH_LOADING until
+ * PEER_LINK_WAIT_BLOCKS have passed, then it fails. */
 
 VoiceHostState voice_host_state;
 
@@ -37,63 +37,25 @@ _Static_assert(sizeof(PeerVoiceCounters) == sizeof(dk_voice_stats), "the counter
 _Static_assert(PEER_AUDIO_VOICE_RANGES == DK_VH_RANGES, "the install carries the machine ranges");
 _Static_assert(DK_VH_LOADING == PEER_AUDIO_PENDING, "the transport's pending is LOADING");
 
-static uint32_t be32(const uint8_t *p)
-{
-    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
-}
-
-static uint32_t header_word(const uint8_t *payload, uint32_t index)
-{
-    return be32(payload + 4 * index);
-}
-
 static void put16(uint8_t *p, uint16_t v)
 {
     p[0] = v >> 8;
     p[1] = v;
 }
 
-/* One mailbox command of the call in progress: submit it, then poll its ticket on later calls.
- * DK_OK: the peer acknowledged it. DK_VH_LOADING: not yet (or the mailbox is another client's).
- * Anything else is the refusal; the call is over. */
-static int32_t exchange(VoiceHostState *h, const PeerAudioRequest *request, const uint8_t *data,
-                        uint32_t bytes)
-{
-    if (h->have_ticket) {
-        int32_t status = peer_audio_info.poll(h->ticket);
-        if (status == PEER_AUDIO_PENDING)
-            return DK_VH_LOADING;
-        h->have_ticket = 0;
-        if (status == DK_OK)
-            return DK_OK;
-        /* The peer says IN_USE for an installed type; every other refusal is a bad command. */
-        return status == DK_E_BUSY ? DK_E_TYPE_USED : status;
-    }
-    int32_t status = peer_audio_info.submit(request, data, bytes, &h->ticket);
-    if (status == DK_E_BUSY)
-        return DK_VH_LOADING; /* another client's command, or no peer frame yet */
-    if (status != DK_OK)
-        return status;
-    h->have_ticket = 1;
-    return DK_VH_LOADING;
-}
-
-/* The call in progress ends, with its command still in flight or not. */
+/* The client's call ends, with its command still in flight or not. */
 static void finish(VoiceHostState *h)
 {
-    if (h->have_ticket)
-        peer_audio_info.abandon(h->ticket);
-    if (h->op == VH_OP_INSTALL)
+    if (h->call.op == VH_OP_INSTALL)
         owner_map_cancel(&owner_map); /* an install that ends without its type owns nothing */
-    h->have_ticket = 0;
-    h->op = VH_OP_NONE;
+    voice_job_finish(&h->call);
 }
 
-static int32_t command(VoiceHostState *h, uint32_t cmd, uint32_t type, uint32_t generation,
+static int32_t command(VoiceJob *job, uint32_t cmd, uint32_t type, uint32_t generation,
                        uint32_t offset, uint32_t count, const uint8_t *data, uint32_t bytes)
 {
     PeerAudioRequest request = {cmd, type, generation, offset, count};
-    return exchange(h, &request, data, bytes);
+    return voice_job_exchange(job, &request, data, bytes);
 }
 
 static void forget_type(VoiceHostState *h, uint32_t type)
@@ -104,6 +66,7 @@ static void forget_type(VoiceHostState *h, uint32_t type)
     h->type_voices[type - 1] = 0;
     h->pool_entries[type - 1] = 0;
     h->pool_offset[type - 1] = 0;
+    h->payload_words[type - 1] = 0;
     owner_map_drop(&owner_map, type);
     h->kit[type - 1] = 0;
 }
@@ -117,136 +80,111 @@ static uint32_t slot_of(const VoiceHostState *h, uint32_t kit)
     return 0;
 }
 
-enum { PH_RETIRE_OLD = 0, PH_WRITE, PH_INSTALL };
-
-/* The install in progress, from the step it is at. */
-static int32_t install_steps(VoiceHostState *h)
+/* The commits of an install that the client's job makes and PeerReconcile's does not: the peer re-installed what MAIN already holds. */
+static void commit_install(VoiceHostState *h, const VoiceJob *job)
 {
-    const uint32_t type = h->type;
+    const uint32_t type = job->type;
+    if (!job->keep_pool)
+        sample_store_forget_type(&sample_store_state,
+                                 type); /* the install empties the pool on the peer */
+    if (job->words) {
+        h->pool_entries[type - 1] = job->target_pool_entries;
+        h->pool_offset[type - 1] = job->target_pool_offset;
+    }
+    h->type_state[type - 1] = job->target_state;
+    h->type_voices[type - 1] = job->target_voices;
+    h->kit[type - 1] = job->target_kit;
+    h->payload_words[type - 1] = job->words;
+    for (uint32_t i = 0; i < 2 * PEER_AUDIO_VOICE_RANGES; ++i)
+        h->kept_ranges[type - 1][i] = job->ranges[i];
+    owner_map_commit(&owner_map);
+}
+
+/* The install of `job`, from the step it is at. */
+int32_t voice_host_install_steps(VoiceHostState *h, VoiceJob *job)
+{
+    const uint32_t type = job->type;
+    const int client = job == &h->call;
     for (;;) {
         int32_t status;
-        switch (h->phase) {
+        switch (job->phase) {
         case PH_RETIRE_OLD:
             /* A parked or silent type that gets code (or a voice that is parked) is retired first; the tracks of its machine type play
              * silence until the new voice is in. */
-            status = command(h, PEER_AUDIO_VOICE_RETIRE, type, 0, h->keep_pool, 0, 0, 0);
+            status = command(job, PEER_AUDIO_VOICE_RETIRE, type, 0, job->keep_pool, 0, 0, 0);
             if (status != DK_OK)
                 return status;
-            h->replace = 0;
-            if (!h->keep_pool) {
+            if (!job->keep_pool) {
                 sample_store_forget_type(&sample_store_state, type);
                 h->pool_entries[type - 1] = 0;
                 h->pool_offset[type - 1] = 0;
             }
             /* the old owner goes; the new one commits with the install */
             owner_map_release(&owner_map, type);
-            h->phase = h->words ? PH_WRITE : PH_INSTALL;
+            job->phase = job->words ? PH_WRITE : PH_INSTALL;
             break;
         case PH_WRITE: {
-            uint32_t chunk = h->words - h->sent;
+            uint32_t chunk = job->words - job->sent;
             if (chunk > PEER_AUDIO_CHUNK_FRAMES)
                 chunk = PEER_AUDIO_CHUNK_FRAMES;
-            status = command(h, PEER_AUDIO_VOICE_WRITE, type, h->generation, h->sent, chunk,
-                             h->staging + 2 * h->sent, 2 * chunk);
+            status = command(job, PEER_AUDIO_VOICE_WRITE, type, job->generation, job->sent, chunk,
+                             h->payload[type - 1] + 2 * job->sent, 2 * chunk);
             if (status != DK_OK)
                 return status;
-            h->sent += chunk;
-            if (h->sent == h->words)
-                h->phase = PH_INSTALL;
+            job->sent += chunk;
+            if (job->sent == job->words)
+                job->phase = PH_INSTALL;
             break;
         }
         case PH_INSTALL: {
             uint8_t ranges[4 * PEER_AUDIO_VOICE_RANGES];
             for (uint32_t i = 0; i < 2 * PEER_AUDIO_VOICE_RANGES; ++i)
-                put16(ranges + 2 * i, h->ranges[i]);
+                put16(ranges + 2 * i, job->ranges[i]);
             /* offset: bit 0 keeps the pool, bits 8 .. 15 the machine type that selects the voice */
-            status = command(h, PEER_AUDIO_VOICE_INSTALL, type, h->generation,
-                             h->keep_pool | (uint32_t)h->target_kit << 8, h->words, ranges,
+            status = command(job, PEER_AUDIO_VOICE_INSTALL, type, job->generation,
+                             job->keep_pool | (uint32_t)job->target_kit << 8, job->words, ranges,
                              sizeof(ranges));
             if (status != DK_OK)
                 return status;
-            if (!h->keep_pool)
-                sample_store_forget_type(&sample_store_state,
-                                         type); /* the install empties the pool on the peer */
-            if (h->words) {
-                h->pool_entries[type - 1] = h->target_pool_entries;
-                h->pool_offset[type - 1] = h->target_pool_offset;
+            if (client) {
+                commit_install(h, job);
+                finish(h);
+            } else {
+                voice_job_finish(job);
             }
-            h->type_state[type - 1] = h->target_state;
-            h->type_voices[type - 1] = h->target_voices;
-            h->kit[type - 1] = h->target_kit;
-            owner_map_commit(&owner_map);
-            finish(h);
             return DK_OK;
         }
         }
     }
 }
 
-/* The checks of a payload that MAIN can make: the header of peer/payload.h, and the host's limits.
- * The header is the only description of the voice. DK_E_FORMAT for a bad payload, DK_E_NOMEM for one
- * that does not fit. */
-static int32_t check_payload(const dk_voice_install *req)
-{
-    const uint8_t *p = (const uint8_t *)req->payload;
-    uint32_t bytes = req->payload_bytes;
-    if (!p || bytes < PEER_VOICE_HEADER_BYTES + 2 || (bytes & 1) ||
-        header_word(p, PEER_VOICE_W_MAGIC) != PEER_VOICE_MAGIC ||
-        header_word(p, PEER_VOICE_W_ABI) != PEER_VOICE_ABI ||
-        header_word(p, PEER_VOICE_W_DEVICE) != PA_DEVICE_ID)
-        return DK_E_FORMAT;
-    uint32_t code_bytes = header_word(p, PEER_VOICE_W_CODE_BYTES);
-    uint32_t note_on = header_word(p, PEER_VOICE_W_NOTE_ON);
-    uint32_t render = header_word(p, PEER_VOICE_W_RENDER);
-    uint32_t contract = header_word(p, PEER_VOICE_W_CONTRACT);
-    uint32_t voices = header_word(p, PEER_VOICE_W_VOICES);
-    uint32_t state_bytes = header_word(p, PEER_VOICE_W_STATE_BYTES);
-    uint32_t clear_bytes = header_word(p, PEER_VOICE_W_STATE_CLEAR_BYTES);
-    uint32_t pool_offset = header_word(p, PEER_VOICE_W_POOL_OFFSET);
-    uint32_t pool_entries = header_word(p, PEER_VOICE_W_POOL_ENTRIES);
-    uint32_t n_params = header_word(p, PEER_VOICE_W_N_PARAMS);
-    /* The pool table lies in the state, after the bytes that note_on clears, in whole words. */
-    if (pool_entries > PEER_AUDIO_POOL_ENTRIES || (pool_offset & 3) ||
-        (pool_entries == 0 && pool_offset != 0) ||
-        (pool_entries != 0 &&
-         (pool_offset < clear_bytes || pool_offset > state_bytes ||
-          pool_entries * sizeof(dk_sample_pool_entry) > state_bytes - pool_offset)))
-        return DK_E_FORMAT;
-    if (code_bytes < 2 || (code_bytes & 1) || bytes != PEER_VOICE_HEADER_BYTES + code_bytes ||
-        note_on >= code_bytes || render >= code_bytes || ((note_on | render) & 1) ||
-        (contract & 0xff) != DK_MACHINE_V1 || (contract & DK_MACHINE_STEREO) ||
-        (contract & ~(0xffu | DK_MACHINE_GATE)) || n_params > DK_MAX_PARAMS || (state_bytes & 3) ||
-        clear_bytes > state_bytes || voices < 1)
-        return DK_E_FORMAT;
-    for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i) {
-        uint32_t d = header_word(p, PEER_VOICE_W_DEFAULT + i);
-        if (d != PEER_VOICE_NO_DEFAULT && (d > 0xffffu || i >= n_params))
-            return DK_E_FORMAT;
-    }
-    for (uint32_t i = 0; i < DK_VH_RANGES; ++i)
-        if (req->range_min[i] < 0 || req->range_max[i] > 0xffff ||
-            req->range_min[i] > req->range_max[i])
-            return DK_E_FORMAT;
-    if (bytes > VOICE_HOST_PAYLOAD_MAX || voices > PEER_AUDIO_TRACKS ||
-        state_bytes > VOICE_HOST_STATE_MAX ||
-        (uint64_t)voices * state_bytes > VOICE_HOST_STATE_MAX ||
-        (uint64_t)req->cost * voices > PA_VOICE_BUDGET)
-        return DK_E_NOMEM;
-    return DK_OK;
-}
-
 /* The call in progress ends with a refusal. A type the peer no longer holds is free. */
 static void fail(VoiceHostState *h)
 {
-    uint32_t phase = h->phase;
+    uint32_t phase = h->call.phase;
     finish(h);
     if (phase == PH_WRITE || phase == PH_INSTALL)
-        forget_type(h, h->type);
+        forget_type(h, h->call.type);
+}
+
+/* PeerLink's answer for a call (peer_link.h): DK_OK to go on, DK_VH_LOADING while the peer is not ready, or the status that ends the call and the one in progress with it. */
+static int32_t gate(VoiceHostState *h)
+{
+    int32_t status = peer_link_acquire();
+    if (status == DK_OK)
+        return DK_OK;
+    if (status == DK_E_BUSY)
+        return DK_VH_LOADING;
+    if (h->call.op == VH_OP_INSTALL)
+        fail(h);
+    else
+        finish(h);
+    return status;
 }
 
 static int32_t install_run(VoiceHostState *h)
 {
-    int32_t status = install_steps(h);
+    int32_t status = voice_host_install_steps(h, &h->call);
     if (status != DK_OK && status != DK_VH_LOADING)
         fail(h);
     return status;
@@ -258,19 +196,25 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
     if (!h || !req || !type_out)
         return DK_E_FORMAT;
     const uint32_t asked = *type_out;
-    if (h->op != VH_OP_NONE) {
+    int32_t ready = gate(h);
+    if (ready != DK_OK) {
+        if (h->call.op == VH_OP_NONE)
+            *type_out = 0; /* not accepted: no type is held for this call */
+        return ready;
+    }
+    if (h->call.op != VH_OP_NONE) {
         /* The install in progress again: a call with the type it occupies (the host wrote it to
          * `type_out` when it answered LOADING) and a NULL payload. Any other call finds the host
          * busy, also a call that is identical to the one in progress: the host has one staging
          * buffer and only the type tells a continuation from another client's request. Only
          * `retire` of the type gives the install up and frees the buffer. */
-        if (h->op != VH_OP_INSTALL || req->payload || asked != h->target_kit) {
+        if (h->call.op != VH_OP_INSTALL || req->payload || asked != h->call.target_kit) {
             *type_out = 0; /* not accepted: no type is held for this call */
             return DK_VH_LOADING;
         }
         int32_t status = install_run(h);
         if (status == DK_OK)
-            *type_out = h->target_kit;
+            *type_out = h->call.target_kit;
         return status;
     }
     /* The type is the machine type of the frame: the host cannot choose one. */
@@ -278,7 +222,7 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
         return DK_E_TYPE_RANGE;
     const int silent = !req->payload && req->payload_bytes == 0;
     if (!silent) {
-        int32_t status = check_payload(req);
+        int32_t status = voice_payload_check(req);
         if (status != DK_OK)
             return status;
     }
@@ -300,45 +244,48 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
         return owned;
 
     /* The pool stays when the owner of the type installs it again (a parked type is taken over, or a voice is parked) and the new voice has the pool the type holds. */
-    h->keep_pool = held != VH_FREE && req->owner != 0 && owner_map.owner[type - 1] == req->owner;
-    h->target_pool_entries = 0;
-    h->target_pool_offset = 0;
+    h->call.keep_pool =
+        held != VH_FREE && req->owner != 0 && owner_map.owner[type - 1] == req->owner;
+    h->call.target_pool_entries = 0;
+    h->call.target_pool_offset = 0;
     if (!silent) {
-        h->target_pool_entries = (uint8_t)header_word(req->payload, PEER_VOICE_W_POOL_ENTRIES);
-        h->target_pool_offset = header_word(req->payload, PEER_VOICE_W_POOL_OFFSET);
-        if (h->target_pool_entries == 0 || h->target_pool_entries != h->pool_entries[type - 1] ||
-            h->target_pool_offset != h->pool_offset[type - 1])
-            h->keep_pool = 0;
+        h->call.target_pool_entries =
+            (uint8_t)voice_payload_word(req->payload, PEER_VOICE_W_POOL_ENTRIES);
+        h->call.target_pool_offset = voice_payload_word(req->payload, PEER_VOICE_W_POOL_OFFSET);
+        if (h->call.target_pool_entries == 0 ||
+            h->call.target_pool_entries != h->pool_entries[type - 1] ||
+            h->call.target_pool_offset != h->pool_offset[type - 1])
+            h->call.keep_pool = 0;
     }
-    h->type = (uint8_t)type;
-    h->target_kit = (uint8_t)asked;
-    h->replace = held != VH_FREE;
-    h->phase = h->replace ? PH_RETIRE_OLD : silent ? PH_INSTALL : PH_WRITE;
+    h->call.type = (uint8_t)type;
+    h->call.target_kit = (uint8_t)asked;
+    h->call.phase = held != VH_FREE ? PH_RETIRE_OLD : silent ? PH_INSTALL : PH_WRITE;
     h->generation = h->generation + 1 ? h->generation + 1 : 1;
-    h->have_ticket = 0;
-    h->sent = 0;
+    h->call.generation = h->generation;
+    h->call.have_ticket = 0;
+    h->call.sent = 0;
     if (silent) {
-        h->words = 0; /* no code: the peer installs its silent type */
-        h->target_state = VH_SILENT;
-        h->target_voices = PEER_AUDIO_TRACKS;
+        h->call.words = 0; /* no code: the peer installs its silent type */
+        h->call.target_state = VH_SILENT;
+        h->call.target_voices = PEER_AUDIO_TRACKS;
         for (uint32_t i = 0; i < 2 * PEER_AUDIO_VOICE_RANGES; ++i)
-            h->ranges[i] = 0;
+            h->call.ranges[i] = 0;
     } else {
         const uint8_t *p = req->payload;
         for (uint32_t i = 0; i < req->payload_bytes; ++i)
-            h->staging[i] = p[i];
-        h->words = req->payload_bytes / 2;
-        h->target_state = VH_VOICE;
-        h->target_voices = (uint8_t)header_word(req->payload, PEER_VOICE_W_VOICES);
+            h->payload[type - 1][i] = p[i];
+        h->call.words = req->payload_bytes / 2;
+        h->call.target_state = VH_VOICE;
+        h->call.target_voices = (uint8_t)voice_payload_word(req->payload, PEER_VOICE_W_VOICES);
         for (uint32_t i = 0; i < PEER_AUDIO_VOICE_RANGES; ++i) {
-            h->ranges[i] = (uint16_t)req->range_min[i];
-            h->ranges[PEER_AUDIO_VOICE_RANGES + i] = (uint16_t)req->range_max[i];
+            h->call.ranges[i] = (uint16_t)req->range_min[i];
+            h->call.ranges[PEER_AUDIO_VOICE_RANGES + i] = (uint16_t)req->range_max[i];
         }
     }
-    h->op = VH_OP_INSTALL;
+    h->call.op = VH_OP_INSTALL;
     int32_t status = install_run(h);
     if (status == DK_OK || status == DK_VH_LOADING)
-        *type_out = h->target_kit;
+        *type_out = h->call.target_kit;
     return status;
 }
 
@@ -349,27 +296,31 @@ int32_t voice_host_retire(void *ctx, uint32_t kit)
         return DK_E_FORMAT;
     if (kit == 0 || kit > 255)
         return DK_E_TYPE_RANGE;
+    int32_t ready = gate(h);
+    if (ready != DK_OK)
+        return ready;
     int forced = 0;
     uint32_t type = slot_of(h, kit);
-    if (h->op == VH_OP_INSTALL && h->target_kit == kit) {
+    if (h->call.op == VH_OP_INSTALL && h->call.target_kit == kit) {
         /* The install of the type is given up. A command of it in flight is abandoned (the mailbox
          * is reused only after the peer answered it); the peer may hold staged words of it. */
-        type = h->type;
+        type = h->call.type;
         finish(h);
         forced = 1;
-    } else if (h->op != VH_OP_NONE && !(h->op == VH_OP_RETIRE && h->target_kit == kit)) {
+    } else if (h->call.op != VH_OP_NONE &&
+               !(h->call.op == VH_OP_RETIRE && h->call.target_kit == kit)) {
         return DK_VH_LOADING;
-    } else if (h->op == VH_OP_RETIRE) {
-        type = h->type;
+    } else if (h->call.op == VH_OP_RETIRE) {
+        type = h->call.type;
     }
-    if (h->op == VH_OP_NONE) {
+    if (h->call.op == VH_OP_NONE) {
         if (type == 0 || (h->type_state[type - 1] == VH_FREE && !forced))
             return DK_E_NOT_FOUND;
-        h->op = VH_OP_RETIRE;
-        h->type = (uint8_t)type;
-        h->target_kit = (uint8_t)kit;
+        h->call.op = VH_OP_RETIRE;
+        h->call.type = (uint8_t)type;
+        h->call.target_kit = (uint8_t)kit;
     }
-    int32_t status = command(h, PEER_AUDIO_VOICE_RETIRE, type, 0, 0, 0, 0, 0);
+    int32_t status = command(&h->call, PEER_AUDIO_VOICE_RETIRE, type, 0, 0, 0, 0, 0);
     if (status == DK_OK) {
         finish(h);
         forget_type(h, type); /* the peer freed the voice and its states: only now MAIN does */
@@ -405,11 +356,14 @@ int32_t voice_host_count(void *ctx, uint32_t on, uint32_t overrun_ticks)
     VoiceHostState *h = ctx;
     if (!h || on > 1)
         return DK_E_FORMAT;
-    if (h->op != VH_OP_NONE && !(h->op == VH_OP_COUNT && h->arg == on))
+    int32_t ready = gate(h);
+    if (ready != DK_OK)
+        return ready;
+    if (h->call.op != VH_OP_NONE && !(h->call.op == VH_OP_COUNT && h->call.arg == on))
         return DK_VH_LOADING;
-    h->op = VH_OP_COUNT;
-    h->arg = on;
-    int32_t status = command(h, PEER_AUDIO_VOICE_COUNT, 0, 0, overrun_ticks, on, 0, 0);
+    h->call.op = VH_OP_COUNT;
+    h->call.arg = on;
+    int32_t status = command(&h->call, PEER_AUDIO_VOICE_COUNT, 0, 0, overrun_ticks, on, 0, 0);
     if (status != DK_VH_LOADING)
         finish(h);
     return status;
@@ -425,13 +379,26 @@ int32_t voice_host_stats(void *ctx, uint32_t kit, dk_voice_stats *out)
     const uint32_t type = slot_of(h, kit);
     if (type == 0)
         return DK_E_NOT_FOUND;
-    /* The peer writes the block while it runs: read the words of the type, once each. */
-    volatile const PeerVoiceCounters *c = &peer_audio_stats->type[type - 1];
-    out->calls = c->calls;
-    out->sum = c->sum;
-    out->max_call = c->max_call;
-    out->max_block = c->max_block;
-    out->overruns = c->overruns;
-    out->faults = c->faults;
-    return DK_OK;
+    int32_t ready = gate(h);
+    if (ready != DK_OK)
+        return ready;
+    /* The counters live in the peer's own memory: ask for the block with STATS and read it from the reply (DK_VH_LOADING until the peer has answered). */
+    if (h->call.op != VH_OP_NONE && h->call.op != VH_OP_STATS)
+        return DK_VH_LOADING;
+    h->call.op = VH_OP_STATS;
+    int32_t status = command(&h->call, PEER_AUDIO_STATS, 0, 0, 0, 0, 0, 0);
+    if (status == DK_OK) {
+        PeerAudioStats block;
+        if (!peer_audio_reply_words((uint32_t *)&block, sizeof(block) / 4))
+            return DK_VH_LOADING; /* the reply was reused: ask again on the next call */
+        out->calls = block.type[type - 1].calls;
+        out->sum = block.type[type - 1].sum;
+        out->max_call = block.type[type - 1].max_call;
+        out->max_block = block.type[type - 1].max_block;
+        out->overruns = block.type[type - 1].overruns;
+        out->faults = block.type[type - 1].faults;
+    }
+    if (status != DK_VH_LOADING)
+        finish(h);
+    return status;
 }

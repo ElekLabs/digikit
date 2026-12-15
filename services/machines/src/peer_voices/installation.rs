@@ -20,6 +20,8 @@ pub(super) enum Phase {
 #[derive(Clone, Copy)]
 pub(super) struct Installation {
     pub(super) owner: ConsumerId,
+    /// The machine key of the module's machine: what the commit's declared ranges are named by.
+    pub(super) key: u32,
     /// The machine type the host plays the voice for: the type of the track's machine in the firmware's tables.
     pub(super) ty: u32,
     pub(super) phase: Phase,

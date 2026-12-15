@@ -24,6 +24,19 @@ impl Controller {
         Ok(json!({"addr": addr, "len": len, "hex": hex}))
     }
 
+    /// `mem.peer.write {addr, hex}`: write bytes into the peer CPU's private memory (its SDRAM or SRAM), at most 64 KiB per call like
+    /// `mem.peer.peek`. Not part of the replay record.
+    pub(super) fn rpc_mem_peer_write(&mut self, p: &Params) -> RpcResult {
+        let addr = u32::try_from(p.u64("addr")?)
+            .map_err(|_| RpcError::bad_params("addr is a 32-bit byte address"))?;
+        let bytes = decode_hex(p.str("hex")?).map_err(RpcError::bad_params)?;
+        if bytes.is_empty() || bytes.len() > 65_536 {
+            return Err(RpcError::bad_params("hex is 1 to 65536 bytes"));
+        }
+        self.engine.peer_write(addr, &bytes)?;
+        Ok(json!({"addr": addr, "len": bytes.len()}))
+    }
+
     /// `flash.status`: what the guest wrote to the container area of the flash since the boot (the OS upgrade): `{erases, programs, bytes}`.
     pub(super) fn rpc_flash_status(&mut self) -> RpcResult {
         let w = self.engine.flash_writes()?;

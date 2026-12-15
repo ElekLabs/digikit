@@ -72,6 +72,7 @@ const E_POOL: i32 = -16;
 const E_CHANGED: i32 = -17;
 const E_SEL_PATH: i32 = -40;
 const E_CONTRACT: i32 = -48;
+const E_PEER_NOT_READY: i32 = -95;
 const QUEUED: i32 = 1;
 const LOADING: i32 = 2;
 const READY: i32 = 3;
@@ -212,6 +213,7 @@ fn row_text_per_state_and_error_code() {
         (E_CHANGED, "!CHANGED", "FILE HAS CHANGED"),
         (E_SEL_PATH, "!BAD PATH", "PATH TOO LONG OR BAD"),
         (E_CONTRACT, "NO SAMPLE POOL", "NO SAMPLE POOL"),
+        (E_PEER_NOT_READY, "!NO PEER", "PEER NOT READY"),
         (-99, "!ERR -99", "ERR -99"),
     ];
     for (code, tail, info) in cases {

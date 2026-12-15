@@ -62,7 +62,7 @@ fn read_maps(db: &Connection, cpu: Cpu) -> Result<Vec<SymbolMap>, String> {
             ));
         }
         let expected = match cpu {
-            Cpu::Cf => port.main,
+            Cpu::Cf | Cpu::Peer => port.main,
             Cpu::Sharc => {
                 if meta(db, &image, "cpu")?.is_some_and(|declared| declared != "sharc") {
                     return Err(format!("{image}: expected a SHARC database"));
@@ -117,7 +117,7 @@ fn entries(db: &Connection, cpu: Cpu, image: &str) -> Result<Vec<Entry>, String>
         )
         .map_err(sql_error)?;
     let (start, end, label) = match cpu {
-        Cpu::Cf => ("entry", "end", "NULL"),
+        Cpu::Cf | Cpu::Peer => ("entry", "end", "NULL"),
         Cpu::Sharc => ("entry_sw", "end_sw", "f.label"),
     };
     let name = if has_names {
@@ -150,7 +150,7 @@ fn entry(row: &Row<'_>, cpu: Cpu) -> rusqlite::Result<Entry> {
         .filter(|s| !s.is_empty())
         .or_else(|| label.filter(|s| !s.is_empty()))
         .unwrap_or_else(|| match cpu {
-            Cpu::Cf => format!("FUN_{addr:08x}"),
+            Cpu::Cf | Cpu::Peer => format!("FUN_{addr:08x}"),
             Cpu::Sharc => format!("FUN_{addr:06x}"),
         });
     Ok(Entry {

@@ -52,6 +52,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_page *knobs = dk_machine_add_page(m, "SHOT", "SHT");
     dk_param *smp = dk_machine_page_add_param(knobs, "Sample", "SMP", SHOT_D_SMP);
     dk_machine_param_set_range(smp, 0, 15);
+    dk_machine_param_set_glyph(smp, &dk_glyph_play_sample);
     dk_machine_param_set_latched(smp);
     dk_machine_param_on_click(smp, shot_smp_click, 0);
     dk_param *start = dk_machine_page_add_param(knobs, "Start", "START", SHOT_D_START);
@@ -64,6 +65,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_row(play, DK_ROW_PLAY);
     dk_param *pitch = dk_machine_page_add_param(knobs, "Pitch", "TUNE", SHOT_D_PITCH);
     dk_machine_param_set_glyph(pitch, &dk_glyph_widget_tune);
+    /* A device with a stock TUNE knob shows this param on it, once; the voice then reads PITCH neutral and the stock TUNE is folded into the note. */
+    dk_machine_param_set_role(pitch, DK_ROLE_TUNE);
 
     dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");
     dk_machine_page_set_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);

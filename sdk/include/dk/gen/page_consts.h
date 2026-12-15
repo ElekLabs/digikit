@@ -15,6 +15,10 @@
 #define DK_ROW_TUNE 4
 /* Row template: a play-mode knob, values 0 .. 3 (REV, REV.L, FWD.L, FWD on the Digitakt II; the Digitone II shows 0 .. 3). */
 #define DK_ROW_PLAY 5
+/* Parameter role: none, an ordinary knob (the default). */
+#define DK_ROLE_NONE 0
+/* Parameter role: the pitch offset of the machine in semitones around 64. On a device whose machine page has a stock TUNE knob the service maps the parameter onto that knob (no knob of its own; the voice sees the parameter in its declared units: 3/8 of a semitone for each unit, neutral 64; a page frame gives the display step of the word in `word_steps`: 8 eighths of a semitone for each unit on the stock TUNE knob, 3 on the parameter's own knob); elsewhere it is an ordinary knob. */
+#define DK_ROLE_TUNE 1
 /* A knob shown as 0 .. 127 (the default). */
 #define DK_PERCENT 1
 /* A knob shown as -64 .. +63. */

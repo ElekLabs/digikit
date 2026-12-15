@@ -20,12 +20,15 @@ export interface DeviceProfile {
     string | boolean | undefined
   >;
   adapter?: {
+    /** `[adapter.machine]`: the knob positions of a module's parameters; `tune_slot` is absent on a device without a stock TUNE knob. */
+    machine?: { param_slots?: number[]; tune_slot?: number };
     peer_audio?: {
       state_base: number;
       main_mailbox: number;
       main_frame: number;
       stock_frame: number;
       tune_center: number;
+      tune_slot: number;
     };
   };
   modules?: {

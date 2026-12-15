@@ -5,6 +5,8 @@ import { GUARD_KINDS, LOAD_STATUS, LOG_FLAGS, LOG_KIND, LOG_KINDS, LOG_LEVELS } 
 import type { DkLogEvent } from './dkupload-core.ts';
 import { faultRows, type Fault } from './fault.ts';
 import { lifecycleFields } from './lifecycle-event.ts';
+import type { AddrCpu } from './dkprof.ts';
+import { PEER_STEP_ENTERED, peerEventFields, peerStageFields } from './peer-event.ts';
 
 /** LOG time is in audio blocks of the device. */
 export const BLOCKS_PER_SECOND = 1500;
@@ -174,6 +176,12 @@ export function fieldsOf(kindId: number, a: number[]): Record<string, FieldValue
       break;
     case 'LIFECYCLE':
       f = lifecycleFields(a);
+      break;
+    case 'PEER_STAGE':
+      f = peerStageFields(a);
+      break;
+    case 'PEER_EVENT':
+      f = peerEventFields(a);
       break;
     case 'SETUP_DONE':
       f.status = signed(a[4]!);
@@ -408,14 +416,14 @@ export const moduleOf = (source: number, names: ReadonlyMap<number, string>): st
  * holds it. `ret`: the address is a return address, looked up one instruction earlier. The workbench makes it from the address maps and the
  * load table (packages/dk-session/src/log-names.ts); without one every address stays hex.
  */
-export type AddrNamer = (cpu: 'cf' | 'sharc', addr: number, ret?: boolean) => string | null;
+export type AddrNamer = (cpu: AddrCpu, addr: number, ret?: boolean) => string | null;
 
 /**
  * A name for an address of a record from an earlier boot (a crash, a fault): code of a module is placed by the load addresses of the boot that
  * reads the record, so a module name is marked `unverified` (the crash boot may have loaded the modules elsewhere; docs/ADDRMAP.md). The
  * runtime's and the firmware's names do not move and are not marked.
  */
-function recordName(resolve: AddrNamer, cpu: 'cf' | 'sharc', addr: number, ret = false): string | null {
+function recordName(resolve: AddrNamer, cpu: AddrCpu, addr: number, ret = false): string | null {
   const n = resolve(cpu, addr, ret);
   return n && n.includes(': ') ? `${n}, unverified` : n;
 }
@@ -427,6 +435,11 @@ function addressNames(d: RuntimeEvent, resolve?: AddrNamer): Record<string, stri
   if (d.kind === 'CRASH_FOUND') {
     const n = recordName(resolve, 'cf', d.args[0]!);
     if (n) out.pc = n;
+  }
+  // step 1 of a peer boot records the program counter of the peer's entry: the peer's own address space (docs/INSTRUMENTATION.md "Peer events")
+  if (d.kind === 'PEER_STAGE' && d.args[1] === PEER_STEP_ENTERED) {
+    const n = resolve('peer', d.args[2]!);
+    if (n) out.detail = n;
   }
   return out;
 }

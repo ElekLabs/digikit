@@ -7,9 +7,9 @@
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] ports
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] info
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] screen OUT.png [--every S --count N] [--scale N]   (the firmware's own screenshot, MidiRpc 0x04, as a PNG: `mise run dk:screen`; wb_screen.mjs)
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples ls [FOLDER]
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples put FILE... [--folder F] [--slot N] [--bulk auto|off|force] [--bulk-bin PATH] [--verify auto|always|never] [--speed MASK]
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples rm FOLDER...
+//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples ls [[LOCATION/]FOLDER]
+//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples put FILE... [--folder [LOCATION/]F] [--slot N] [--bulk auto|off|force] [--bulk-bin PATH] [--verify auto|always|never] [--speed MASK]
+//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples rm [LOCATION/]FOLDER...
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store ls [PREFIX]
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store put LOCAL REMOTE
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store rm REMOTE
@@ -31,6 +31,8 @@
 // The `--format` line above is the offline group (no device, no dkmidi): names for addresses, module DSP analysis and profiles, through dkprof.wasm (`mise run wasm:dkprof`).
 // Its options and output are in tools/devtools/wb_prof.mjs and docs/ADDRMAP.md, docs/INSTRUMENTATION.md and packages/dksharc/README.md.
 //
+// Samples paths follow the Samples pane: a device with two or more sample locations (for example stock-slots and digikit) lists them for `samples ls` and starts every
+// path at one (`samples ls digikit/test`, `samples put F --folder digikit/test`, `samples put F --folder stock-slots --slot 3`, `samples rm digikit/test`); a device with one takes paths as they are.
 // `log card` prints the card log state of the debug module (the log written to data/digikit/debug on the card, kept across restarts); `on` / `off` switch it;
 // `get` reads the card log files and writes each raw (.bin) and decoded (.txt) to DIR (default out/runs/cardlog/<YYYYmmdd-HHMMSS>/), the older boot first.
 // `store` works on the card's store by path (for example data/tools/bootscreen/x.dkbs); `store put` verifies the file after the upload.
@@ -72,7 +74,13 @@ import {
 } from '../../packages/dk-session/src/index.ts';
 import { ProcessTransport } from '../../packages/dk-session/src/process-transport.ts';
 import { Sample, converterOf } from '../../packages/dk-session/src/dksample.ts';
-import { openSamples, samplesUseBulk, skipVerifyAfterBulk } from '../../packages/dk-session/src/samples.ts';
+import {
+  openSamples,
+  resolveSamplePath,
+  sampleLocations,
+  samplesUseBulk,
+  skipVerifyAfterBulk,
+} from '../../packages/dk-session/src/samples.ts';
 import { loadWorkbenchDevices } from '../../packages/workbench-core/src/node/workbench-devices.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
@@ -88,7 +96,7 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [FOLDER] | samples put FILE... [--folder F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
@@ -272,6 +280,22 @@ async function infoAndKind(session) {
     );
   }
   return { id: who.id, info: who.info, kind: kindOf(who.id), storage: storageOf(who.id) };
+}
+
+/**
+ * The sample location a path names, by the model of the Samples pane (`sampleLocations` and `resolveSamplePath` of dk-session): the device's locations,
+ * the one the path starts at and the folder inside it. A device with one location takes the path as it is. Without the INFO (--device) a lone
+ * location is not checked for availability, as before.
+ */
+function locate(found, arg, intent) {
+  const { info, storage } = found;
+  let locations = sampleLocations(storage.samples, info, storage.slots?.apply);
+  if (!info && locations.length === 1) locations = locations.map((l) => ({ ...l, unavailable: undefined }));
+  try {
+    return { locations, ...resolveSamplePath(locations, arg, intent) };
+  } catch (e) {
+    fail(e instanceof Error ? e.message : String(e));
+  }
 }
 
 const SPANS = words[0] === 'profile' && words[1] === 'spans';
@@ -724,9 +748,20 @@ if (SPANS) {
 } else if (cmd === 'samples' && sub === 'ls') {
   const sample = await loadSample();
   await withSession(async (session) => {
-    const { kind, storage } = await infoAndKind(session);
+    const found = await infoAndKind(session);
+    const { storage } = found;
+    const { locations, location, folder } = locate(found, rest[0] ?? '', {});
+    if (!location) {
+      // the locations as the pane's top level lists them
+      for (const l of locations) {
+        const notes = [l.unavailable, l.readOnly && 'read-only', l.apply === 'restart' && 'applies after a restart'];
+        console.log([`${l.kind}/`, l.label, ...notes.filter(Boolean)].join('\t'));
+      }
+      return;
+    }
+    const { kind } = location;
     const backend = openSamples(kind, { session, hashOf: (d) => sample.hash(d), slots: storage.slots });
-    for (const e of await backend.list(rest[0] ?? ''))
+    for (const e of await backend.list(folder))
       console.log(
         `${e.slot !== undefined ? `${e.slot}\t` : ''}${e.kind === 'folder' ? `${e.name}/` : e.name}\t${e.size}`,
       );
@@ -753,16 +788,18 @@ if (SPANS) {
       if (speedMask !== undefined) await setSpeed(holder.link.session, speedMask);
       const session = holder.link.session;
       // the profile names the backend (`[storage] samples`); the Digitakt II is the stock +Drive, the Digitone II the digikit store
-      const { info: devInfo, kind, storage } = await infoAndKind(session);
+      const found = await infoAndKind(session);
+      const { info: devInfo, storage } = found;
+      const at = locate(found, opts.folder, { write: true, slot: opts.slot !== undefined });
+      const { kind } = at.location;
+      const folder = at.folder;
       // a numbered-slot device has no bulk link: never open or report one
       if (samplesUseBulk(kind)) bulk = await connectBulk(holder);
-      if (opts.slot !== undefined && kind !== 'stock-slots')
-        fail('--slot works only on a device with numbered sample slots');
       const backend = uploadBackend(session, kind, storage, sample, bulk?.session);
       const link = () => (backend.bulkState === 'bulk' ? 'bulk' : 'sysex');
-      if (opts.folder) await backend.mkdir(opts.folder);
+      if (folder) await backend.mkdir(folder);
       // one listing of the folder for the whole run: the `exists` hint of every put (REPLACE when the name is there); each put adds its name
-      const names = new Set((await backend.list(opts.folder)).filter((e) => e.kind === 'file').map((e) => e.name));
+      const names = new Set((await backend.list(folder)).filter((e) => e.kind === 'file').map((e) => e.name));
       let total = 0;
       let tPrep = 0;
       let tPut = 0;
@@ -784,12 +821,12 @@ if (SPANS) {
                   ? 'verify skipped'
                   : `device hash checked at END${saved ? ', saved by the batch commit' : ''}`,
             }
-          : await backend.verify(opts.folder, prepared);
+          : await backend.verify(folder, prepared);
         const ver = performance.now() - t;
         tVerify += ver;
         const s = putMs / 1000;
         console.log(
-          `${v.ok ? 'ok  ' : 'FAIL'} ${kind === 'digikit' ? 'samples' : kind === 'stock-slots' ? 'slot' : '+Drive'}/${opts.folder ? `${opts.folder}/` : ''}${prepared.name}  ${v.message}  ${n} bytes ${s.toFixed(2)} s ${(n / 1e6 / s).toFixed(2)} MB/s via ${link()} prep ${prep.toFixed(0)} ms put ${putMs.toFixed(0)} ms verify ${ver.toFixed(0)} ms`,
+          `${v.ok ? 'ok  ' : 'FAIL'} ${kind === 'digikit' ? 'samples' : kind === 'stock-slots' ? 'slot' : '+Drive'}/${folder ? `${folder}/` : ''}${prepared.name}  ${v.message}  ${n} bytes ${s.toFixed(2)} s ${(n / 1e6 / s).toFixed(2)} MB/s via ${link()} prep ${prep.toFixed(0)} ms put ${putMs.toFixed(0)} ms verify ${ver.toFixed(0)} ms`,
         );
         if (!v.ok) status = 1;
       };
@@ -817,7 +854,7 @@ if (SPANS) {
           if (got.error) throw got.error;
           const { prepared, prep } = got;
           const t = performance.now();
-          const r = await backend.put(opts.folder, prepared, undefined, {
+          const r = await backend.put(folder, prepared, undefined, {
             exists: names.has(prepared.name),
             folderReady: true,
             defer: backend.commit !== undefined,
@@ -870,7 +907,7 @@ if (SPANS) {
       console.log(
         `phases prep ${tPrep.toFixed(0)} ms put ${tPut.toFixed(0)} ms commit ${tCommit.toFixed(0)} ms verify ${tVerify.toFixed(0)} ms, ${count} files ${(count / s).toFixed(2)} files/s`,
       );
-      if (storage.slots?.apply === 'restart')
+      if (at.location.apply === 'restart')
         console.log('the device uses new samples after it restarts (wb transfer restart)');
     })();
   } finally {
@@ -879,15 +916,19 @@ if (SPANS) {
   }
 } else if (cmd === 'samples' && sub === 'rm') {
   if (rest.length === 0) fail(usage);
-  // the folders are cleaned first: a bad name stops the run before the device is touched
-  const folders = rest.map((arg) => {
-    const f = arg.replace(/\/+$/, '');
-    if (f === '' || f === '.' || arg.split('/').includes('..')) fail(`refusing to remove "${arg}"`);
-    return f.replace(/^\/+/, '');
-  });
   const sample = await loadSample();
   await withSession(async (session) => {
-    const { kind, storage } = await infoAndKind(session);
+    const found = await infoAndKind(session);
+    const { storage } = found;
+    // each argument is resolved to its location first: a bad name stops the run before the device is touched
+    const targets = rest.map((arg) => {
+      const at = locate(found, arg, { write: true });
+      if (at.folder === '' || at.folder === '.' || arg.split('/').includes('..')) fail(`refusing to remove "${arg}"`);
+      return at;
+    });
+    const kind = targets[0].location.kind;
+    if (targets.some((t) => t.location.kind !== kind)) fail('remove from one sample location at a time');
+    const folders = targets.map((t) => t.folder);
     const backend = openSamples(kind, {
       session,
       hashOf: (d) => sample.hash(d),
@@ -896,7 +937,7 @@ if (SPANS) {
     });
     if (kind === 'stock-slots') {
       // numbered slots have no folders: each argument is the name `samples ls` shows
-      for (const name of rest) {
+      for (const name of folders) {
         try {
           await backend.remove('', name);
           console.log(`removed ${name}`);

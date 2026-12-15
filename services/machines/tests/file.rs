@@ -18,7 +18,7 @@ use file::builder::{
 };
 use file::fw::{
     click_tick, dk_machine_param_get, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
-    param_get, param_set,
+    param_get, param_set, row_turn,
 };
 pub use file::{builder, fw, glyph, native, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
@@ -182,6 +182,12 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
 struct ReentrantFw {
     refused: std::rc::Rc<std::cell::Cell<u32>>,
     stored: std::rc::Rc<std::cell::Cell<Option<(usize, u32, i32, u32)>>>,
+    /// A step (trig) key is held: the turn is a p-lock, the stock page's.
+    step_held: std::rc::Rc<std::cell::Cell<bool>>,
+    /// The page's value of the row, raw.
+    value: std::rc::Rc<std::cell::Cell<i32>>,
+    /// The code the page maps every encoder to (`None`: the encoder number).
+    code: std::rc::Rc<std::cell::Cell<Option<i32>>>,
 }
 
 impl ReentrantFw {
@@ -189,6 +195,9 @@ impl ReentrantFw {
         ReentrantFw {
             refused: Default::default(),
             stored: Default::default(),
+            step_held: Default::default(),
+            value: std::rc::Rc::new(std::cell::Cell::new(0x1200)),
+            code: Default::default(),
         }
     }
     /// The owner is entered, as a hook of the firmware does it: `Some` when it was idle.
@@ -205,8 +214,11 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
     fn mode_key_held(&self) -> bool {
         false
     }
+    fn leaves_turn_to_stock(&self) -> bool {
+        self.step_held.get()
+    }
     fn page_value(&self, _: usize, _: u32) -> i32 {
-        self.enter().map_or(-7, |()| 0x1200)
+        self.enter().map_or(-7, |()| self.value.get())
     }
     fn object(&self, _: usize, _: u32, _: u32) -> usize {
         0x77
@@ -223,7 +235,8 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
         self.enter().map_or(99, |()| 5)
     }
     fn param_code(&self, _: usize, enc: u32) -> i32 {
-        self.enter().map_or(-1, |()| enc as i32)
+        self.enter()
+            .map_or(-1, |()| self.code.get().unwrap_or(enc as i32))
     }
 }
 
@@ -495,4 +508,149 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
             "no callback runs (action cleared: {clear_action})"
         );
     }
+}
+
+/// A turn of the encoder under a module's parameter row steps the value by the row's range and stores it through the stock setter; a page with no module row loaded leaves the turn to the stock page.
+#[test]
+fn a_turn_of_a_module_row_is_stepped_by_the_service() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    // the stub image has no registry: the first parameter code is u32::MAX, so the code of encoder 2 (the fake answers the encoder as the code) is row 3
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, 0, 15 << 8))
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let ev = |enc: u32, delta: i32| [0u32, 0, 0, enc + 1, delta as u32, 0];
+    let fw = ReentrantFw::new();
+    let turn = ev(2, 1);
+    // SAFETY: the view and the event are zeroed words of the size the hook reads
+    let consumed = unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) };
+    assert!(consumed, "one detent on a module row is the service's");
+    assert_eq!(
+        fw.stored.get(),
+        Some((0x77, 2, 0x0f00, 5)),
+        "the page's value (18) plus one unit is above the range 0 to 15: the range clamps it; stored for the page's track"
+    );
+    assert_eq!(fw.refused.get(), 0, "the page never found the owner busy");
+    // with no module row loaded the stock page edits
+    own_rows(0);
+    fw.stored.set(None);
+    let other = ev(2, 1);
+    assert!(!unsafe { row_turn(|_| fw.clone(), v, other.as_ptr() as *const u8) });
+    assert_eq!(fw.stored.get(), None);
+}
+
+/// A tune-role parameter is a row of the stock TUNE slot: the turn steps the stock word by the stock row's range (the one the lowering gives it), however the voice reads its own word (pinned
+/// to the default), so the knob turns as the stock TUNE knob does.
+#[test]
+fn a_turn_on_a_tune_role_row_steps_the_stock_word_in_the_stock_range() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, 4 * 256, 124 * 256))
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    fw.value.set(64 * 256);
+    for (counts, want) in [(4, 65 * 256), (-4, 63 * 256), (40, 74 * 256)] {
+        let t = [0u32, 0, 0, 3, counts as u32, 0];
+        assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
+        assert_eq!(fw.stored.get().map(|s| s.2), Some(want), "{counts}");
+    }
+}
+
+/// The turn of a module row with a range below zero steps through zero and clamps at the lower bound (the page's word is a signed halfword).
+#[test]
+fn a_turn_on_a_row_with_a_negative_range_steps_below_zero() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, -5 << 8, 5 << 8))
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    let turn = |counts: i32| [0u32, 0, 0, 3, counts as u32, 0];
+    for (value, counts, want) in [(0, -1, -0x100), (-0x400, -2, -0x500), (0xfe00, 1, -0x100)] {
+        fw.value.set(value);
+        let t = turn(counts);
+        assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
+        assert_eq!(
+            fw.stored.get().map(|s| s.2),
+            Some(want),
+            "{value:#x} {counts}"
+        );
+    }
+}
+
+/// A held step key makes the turn a p-lock: the stock page records it (the service stores into the base value, which would be a different edit), so the turn passes.
+#[test]
+fn a_turn_with_a_step_key_held_is_left_to_the_stock_page() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, 0, 15 << 8))
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    fw.step_held.set(true);
+    let t = [0u32, 0, 0, 3, 1, 0];
+    assert!(!unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
+    assert_eq!(fw.stored.get(), None, "the base value is untouched");
+    fw.step_held.set(false);
+    assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
+    assert!(fw.stored.get().is_some(), "released: the service steps it");
+}
+
+/// A row that no module owns (a stock row, or a code outside the table) is the stock page's, with another module's rows loaded; a row of any loaded module is stepped by the service.
+#[test]
+fn a_turn_on_a_stock_row_passes_and_on_any_modules_row_is_stepped() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    // another module (owner 7) has rows loaded
+    own_rows(7);
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, 0, 15 << 8))
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    let t = [0u32, 0, 0, 3, 1, 0];
+    // an encoder the page maps to no parameter, and a code beyond the module rows of the table
+    for code in [Some(-1), Some(0x7fff_0000)] {
+        fw.code.set(code);
+        assert!(
+            !unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) },
+            "{code:?}"
+        );
+    }
+    assert_eq!(fw.stored.get(), None);
+    fw.code.set(None);
+    assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
+    assert!(fw.stored.get().is_some());
+}
+
+/// A turn of no counts stores nothing (the row keeps the word it has).
+#[test]
+fn a_turn_of_no_counts_stores_nothing() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, 0, 15 << 8))
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    fw.value.set(0x0180);
+    let t = [0u32, 0, 0, 3, 0, 0];
+    assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
+    assert_eq!(fw.stored.get(), None);
 }

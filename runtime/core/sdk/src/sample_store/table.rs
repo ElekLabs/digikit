@@ -5,7 +5,7 @@ pub const MAGIC: u32 = 0x444b_5353;
 /// The major version this crate speaks. A host of another major is refused.
 pub const MAJOR: u16 = 1;
 /// The newest minor this crate knows. A host with a lower minor is refused.
-pub const MINOR: u16 = 1;
+pub const MINOR: u16 = 2;
 /// `DK_SS_STEREO`: the host keeps stereo PCM; without it a write folds stereo to mono.
 pub const FLAG_STEREO: u16 = 1;
 
@@ -16,6 +16,7 @@ pub(super) type WriteFn =
 pub(super) type PublishFn = unsafe extern "C" fn(*mut c_void, u32, u32, u32) -> i32;
 pub(super) type ClearFn = unsafe extern "C" fn(*mut c_void, u32, u32) -> i32;
 pub(super) type FreeFn = unsafe extern "C" fn(*mut c_void, *mut u32) -> i32;
+pub(super) type EpochFn = unsafe extern "C" fn(*mut c_void) -> u32;
 
 /// `dk_sample_store_v1`, as the host wrote it.
 #[derive(Clone, Copy)]
@@ -35,4 +36,5 @@ pub(super) struct Table {
     pub(super) publish: Option<PublishFn>,
     pub(super) clear: Option<ClearFn>,
     pub(super) free: Option<FreeFn>,
+    pub(super) epoch: Option<EpochFn>,
 }

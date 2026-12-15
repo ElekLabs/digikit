@@ -23,6 +23,7 @@ pub use patchkit_firmware::syx;
 pub use patchkit_firmware::{Error, Result};
 #[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::budget_cli;
+pub use patchkit_gen::chaingen;
 pub use patchkit_gen::devgen;
 pub use patchkit_module::fwgen;
 pub use patchkit_object::addrmap;

@@ -25,6 +25,9 @@ test("the peer plays voices from the stock frame, guards them, and acknowledges 
         join(directory, "frame-host.c"),
         join(directory, "../src/peer/frame.c"),
         join(directory, "../src/main/transport.c"),
+        join(directory, "../src/main/pump.c"),
+        join(directory, "../src/main/peer_link.c"),
+        join(directory, "../src/main/peer_heartbeat.c"),
         // the native square-wave voice with fault triggers that this host test drives
         join(directory, "square-voice.c"),
         "-o",

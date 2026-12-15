@@ -21,7 +21,7 @@ static PeerAudioState state;
 static int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2];
 static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
 static PeerFrame stock;
-static PeerAudioStats stats;
+static PeerAudioEvents events;
 static volatile uint32_t timer;
 static PeerRecord records[PEER_AUDIO_TRACKS];
 static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
@@ -47,7 +47,7 @@ const int16_t *shot_host_pcm(uint32_t base)
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, &timer, arena, records);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &timer, arena, records, &events);
 }
 
 static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,
@@ -69,7 +69,7 @@ static void reset(void)
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
     memset(&stock, 0, sizeof(stock));
-    memset(&stats, 0, sizeof(stats));
+    memset(&events, 0, sizeof(events));
     memset(arena, 0, sizeof(arena));
     timer = 0;
     frame();
@@ -263,6 +263,20 @@ static void a_takeover_by_another_owner_empties_the_pool(void)
     assert(install_shot(1, 0) == PEER_AUDIO_OK);
     knobs(TRACK, 0);
     assert(trigger_peak(TRACK) == 0);
+}
+
+/* MAIN's link to the peer (peer_link.c) is real: the runtime's block clock is a counter. The reconcile of the owners is a stub that is done at once (it has tests of its own). */
+static uint32_t fake_blocks;
+uint32_t dkrt_blocks(void)
+{
+    return fake_blocks;
+}
+void peer_reconcile_begin(void)
+{
+}
+int32_t peer_reconcile_step(void)
+{
+    return 0;
 }
 
 int main(void)

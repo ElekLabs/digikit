@@ -7,7 +7,7 @@ use crate::mailbox::mailbox_select;
 use crate::platform::st;
 use crate::state::{init_once, DKRT_MAILBOX, DKRT_POLLS, POLLS};
 use crate::{
-    admin_cmds, card, dlog, fault, intro, io, safe_mode, settings, store_writer, watch, worker,
+    admin_cmds, card, dlog, fault, intro, io, peer_events, safe_mode, settings, store_writer, watch, worker,
 };
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::hooks::tick_phase;
@@ -65,6 +65,7 @@ pub unsafe extern "C" fn dkrt_tick() {
     s.ticks = s.ticks.wrapping_add(1);
     intro::ui_pass();
     safe_mode::ui_pass();
+    peer_events::ui_pass();
     admin_cmds::restart_poll();
     hooks::tick(tick_phase::POLL_JOB);
     // a module load or unload runs in that phase: the guards of the runtime's blocks
