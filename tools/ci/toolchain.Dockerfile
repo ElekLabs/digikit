@@ -15,6 +15,7 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-to
 # only the recipe: the files pk_toolchains.py reads
 WORKDIR /opt/digikit
 COPY tools/__init__.py tools/
+COPY tools/coldfire/__init__.py tools/coldfire/isacheck.py tools/coldfire/
 COPY tools/patchkit/__init__.py tools/patchkit/pk_toolchains.py tools/patchkit/
 COPY tools/patchkit/toolchain tools/patchkit/toolchain
 RUN python3 -m tools.patchkit.pk_toolchains m68k

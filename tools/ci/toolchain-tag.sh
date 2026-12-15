@@ -11,6 +11,8 @@ files=(
   tools/ci/TOOLCHAIN-SOURCES.md
   tools/ci/toolchain-tag.sh
   tools/__init__.py
+  tools/coldfire/__init__.py
+  tools/coldfire/isacheck.py
   tools/patchkit/__init__.py
   tools/patchkit/pk_toolchains.py
   tools/patchkit/toolchain/*
