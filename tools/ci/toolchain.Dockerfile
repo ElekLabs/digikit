@@ -17,7 +17,7 @@ FROM ubuntu:24.04@${UBUNTU_DIGEST} AS base
 ARG UBUNTU_SNAPSHOT=20261214T000000Z
 RUN rm -f /etc/apt/sources.list \
     && printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/%s\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' "$UBUNTU_SNAPSHOT" > /etc/apt/sources.list.d/ubuntu.sources \
-    && printf 'Acquire::Check-Valid-Until "false";\nAcquire::https::Verify-Peer "false";\n' > /etc/apt/apt.conf.d/99snapshot
+    && printf 'Acquire::Retries "8";\nAcquire::Check-Valid-Until "false";\nAcquire::https::Verify-Peer "false";\n' > /etc/apt/apt.conf.d/99snapshot
 
 FROM base AS build
 ENV DEBIAN_FRONTEND=noninteractive
