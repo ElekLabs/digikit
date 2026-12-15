@@ -6,12 +6,12 @@ export type ToolName = 'cc1' | 'as' | 'ld' | 'nm' | 'objcopy';
 
 /** A tool that exited with an error: its output is the compiler's message. */
 export class ToolFailure extends Error {
-  constructor(
-    readonly tool: ToolName,
-    readonly code: number,
-    output: string,
-  ) {
+  readonly tool: ToolName;
+  readonly code: number;
+  constructor(tool: ToolName, code: number, output: string) {
     super(`${tool} failed (${code}):\n${output}`);
+    this.tool = tool;
+    this.code = code;
     this.name = 'ToolFailure';
   }
 }
