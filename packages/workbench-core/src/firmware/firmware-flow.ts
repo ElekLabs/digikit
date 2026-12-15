@@ -2,7 +2,7 @@
 // over Web MIDI, in the desktop app over midir, and run headless against the emulator). Rust paces it: `flash::Sender` (through patchkit.wasm)
 // says when the next message goes out. The device sends no reply while it receives (finding 75), so the verdict comes from the restart:
 // the port goes away and comes back, then INFO (runtime and image id) or, for a restore, SoftwareVersion.
-import type { FlashSender, PreparedFlash, RpcFailCode, RpcMachine } from '../patch/patchkit-core';
+import type { FlashSender, PreparedFlash, RpcFailCode, RpcMachine } from '../patch/patchkit-core.ts';
 import {
   CANCEL_TEXT,
   NO_ANSWER_TEXT,
@@ -14,7 +14,7 @@ import {
   sendFailedText,
   type Answer,
   type FlashState,
-} from './firmware-core';
+} from './firmware-core.ts';
 
 export interface FlowOps {
   /** The Rust sender for this many messages. */

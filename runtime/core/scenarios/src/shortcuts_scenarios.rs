@@ -5,8 +5,8 @@ use dkrt_abi::provider::name_hash;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
-use dkrt_sdk::records::{KINDS_SHORTCUTS, KIND_SHORTCUT};
 use dkrt_svc_shortcuts::bindings::Binding;
+use dkrt_svc_shortcuts::query::LIST_KIND_BINDING;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
@@ -29,7 +29,7 @@ impl Recipe for ShortcutsRecipe {
     type P = Shortcuts<Routine>;
     const NAME: &'static str = "shortcuts";
     fn parts(b: RowBuilder<Self::P>) -> RowBuilder<Self::P> {
-        b.records(&KINDS_SHORTCUTS).tick().query()
+        b.tick().query()
     }
 }
 
@@ -75,7 +75,7 @@ fn list(d: &Driven, core: &FakeCore) -> Vec<(u32, u8, String)> {
     assert_eq!(items.next_cursor(), CURSOR_END);
     items
         .map(|i| {
-            assert_eq!(i.kind, KIND_SHORTCUT as u16);
+            assert_eq!(i.kind, LIST_KIND_BINDING);
             let id = i.body[4..28].split(|&c| c == 0).next().unwrap();
             (i.key, i.consumer, String::from_utf8(id.to_vec()).unwrap())
         })
@@ -93,9 +93,9 @@ fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
     let core = core_with_the_table();
     let d = <Driven as Driver>::start(&core);
     d.with_instance(|s| {
-        s.table_mut().add(binding(1, [1, 2], "hint"));
-        s.table_mut().add(binding(2, [1, 3], "other"));
-        s.table_mut().add(binding(2, [1, 4], "third"));
+        s.bindings_mut().bind(binding(1, [1, 2], "hint"));
+        s.bindings_mut().bind(binding(2, [1, 3], "other"));
+        s.bindings_mut().bind(binding(2, [1, 4], "third"));
     });
     let key = |a: u32, b: u32| a << 8 | b;
     assert_eq!(
@@ -112,7 +112,7 @@ fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
         list(&d, &core).iter().map(|i| i.1).collect::<Vec<_>>(),
         [2, 2]
     );
-    d.with_instance(|s| s.table_mut().add(binding(1, [1, 2], "hint")));
+    d.with_instance(|s| s.bindings_mut().bind(binding(1, [1, 2], "hint")));
     assert_eq!(list(&d, &core).len(), 3);
 }
 

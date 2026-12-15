@@ -1,6 +1,6 @@
 // The running jobs of the app: one signal with the state of jobs-core.ts. One `JobsApp` per app (built by createTransferApp).
 import { createSignal } from 'solid-js';
-import type { LogLevel } from '../log-level';
+import type { LogLevel } from '../log-level.ts';
 import {
   addJob,
   emptyJobs,
@@ -12,7 +12,7 @@ import {
   type ControllerJob,
   type Job,
   type JobGroup,
-} from './jobs-core';
+} from './jobs-core.ts';
 
 export class JobBusyError extends Error {}
 /** One line a job writes to the app's Log: its start (`<label>…`), a note as it runs, its end (`<label>: done in 0.1 s`, `: failed: <reason>`, `: cancelled`). */

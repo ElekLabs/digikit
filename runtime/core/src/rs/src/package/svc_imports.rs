@@ -22,8 +22,15 @@ pub mod shims {
         REAL_CORE.boot_index()
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_keys_of(at: u32, service: u32, kind: u32, out: *mut u32) -> u32 {
-        REAL_CORE.keys_of(at, service, kind, &mut *(out as *mut [u32; 8])) as u32
+    pub unsafe extern "C" fn dkc_header_items(at: u32, tag: u32, out: *mut u8, len: u32) -> u32 {
+        match REAL_CORE.header_items(
+            at,
+            tag as u16,
+            core::slice::from_raw_parts_mut(out, len as usize),
+        ) {
+            Ok(count) => count as u32,
+            Err(_) => dkrt_abi::core_api::ITEMS_TOO_SMALL,
+        }
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_legacy_state(out: *mut u8) {

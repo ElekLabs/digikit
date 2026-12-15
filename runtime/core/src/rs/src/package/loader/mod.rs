@@ -114,7 +114,7 @@ use load_scratch::LoadScratch;
 #[cfg(test)]
 #[cfg(test)]
 pub(crate) use plan::test_accept;
-pub use plan::{capture, find_providers, keys_of, reserve_boot_settle, reset_plan};
+pub use plan::{capture, find_providers, header_items, reserve_boot_settle, reset_plan};
 use plan::{parse_provs, service_import_owner, table_of_file, table_span};
 #[cfg(test)]
 use plan::{unmet_needs, WANT_MAX};

@@ -21,6 +21,7 @@ import { coreGuestKey } from './core-key.mjs';
 import { buildKeyInputs, guardRuns } from './build-guard.mjs';
 import { readTaskGraph } from './project-graph.mjs';
 import { outputPatternProblems } from './output-patterns.mjs';
+import { outOutputProblems } from './out-outputs.mjs';
 import { isStripped, moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES, groupImporters, HARNESS_GROUPS, harnessGroupOf as harnessGroupName } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
@@ -376,6 +377,8 @@ if (consumerGroups.length) {
   if (!guarded) problems.push('no device run lists the daemon build key: the guard set is empty');
   console.log(`check-keys: ${guarded} device runs (the guard set) follow the daemon build key; no other does`);
 }
+
+problems.push(...outOutputProblems(nodes));
 
 if (problems.length) {
   console.error(`check-keys: ${problems.length} problem(s) in the cache keys:`);

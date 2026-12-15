@@ -1,5 +1,5 @@
 //! A real packed module read back through the header: the actions and key bindings a module exports reach its `ACTIONS` and `KEY_BINDINGS` entries, and the key bindings (and
-//! only they) put a soft need on the shortcuts service. Most cases use a fixture object built here; `a_compiled_module_...` packs `test/action-tables`, built by the ColdFire compiler.
+//! only they) put a hard need on the shortcuts service. Most cases use a fixture object built here; `a_compiled_module_...` packs `test/action-tables`, built by the ColdFire compiler.
 
 use dkheader::{PackageHeader, ShortcutsTable, action_kind, name_hash};
 use patchkit::dkm::{self, Dkm};
@@ -42,13 +42,13 @@ fn rel(offset: u64, symbol: &str, addend: i64) -> DkoReloc {
     }
 }
 
-/// `dk_module` (init only), two actions, and `bindings` key bindings of the action named at `rodata` offset `action`; the tables are exported when `export_bindings` is set.
-fn object(bindings: u32, action: i64) -> Dko {
-    object_with(bindings, action, false)
+/// `dk_module` (init only), two actions, and one key binding for each `(hold, press)` of `keys`, of the action named at `rodata` offset `action`.
+fn object(keys: &[(u16, u16)], action: i64) -> Dko {
+    object_with(keys, action, false)
 }
 
 /// [`object`], and when `import` a word that points at the import `dk_shortcuts_open` (the module then has a hard need of the shortcuts service).
-fn object_with(bindings: u32, action: i64, import: bool) -> Dko {
+fn object_with(keys: &[(u16, u16)], action: i64, import: bool) -> Dko {
     let mut d = vec![];
     for w in [0u32, 0, 0, 0] {
         word(&mut d, w); // dk_module at 0
@@ -79,14 +79,22 @@ fn object_with(bindings: u32, action: i64, import: bool) -> Dko {
         sym("dk_module_actions", ".data", 16),
         sym("dk_module_actions_count", ".data", 96),
     ];
-    if bindings > 0 {
-        word(&mut d, 12); // key binding at 100
-        word(&mut d, 0);
-        d.extend_from_slice(&[0, 16, 0, 22]); // hold TRK, press PAGE
-        word(&mut d, bindings); // count at 112
-        relocs.push(rel(104, "ro", action));
-        symbols.push(sym("dk_module_key_bindings", ".data", 100));
-        symbols.push(sym("dk_module_key_bindings_count", ".data", 112));
+    if !keys.is_empty() {
+        let first = d.len() as u64; // the key bindings at 100
+        for (i, (hold, press)) in keys.iter().enumerate() {
+            word(&mut d, 12);
+            word(&mut d, 0);
+            d.extend_from_slice(&hold.to_be_bytes());
+            d.extend_from_slice(&press.to_be_bytes());
+            relocs.push(rel(first + 12 * i as u64 + 4, "ro", action));
+        }
+        word(&mut d, keys.len() as u32);
+        symbols.push(sym("dk_module_key_bindings", ".data", first));
+        symbols.push(sym(
+            "dk_module_key_bindings_count",
+            ".data",
+            first + 12 * keys.len() as u64,
+        ));
     }
     if import {
         relocs.push(rel(d.len() as u64, "dk_shortcuts_open", 0));
@@ -131,8 +139,8 @@ fn header(file: &[u8]) -> PackageHeader<'static> {
 }
 
 #[test]
-fn a_packed_module_lists_its_actions_and_key_bindings_and_needs_the_input_service_softly() {
-    let file = dkm::pack(&object(1, 0), &opts()).unwrap();
+fn a_packed_module_lists_its_actions_and_key_bindings_and_needs_the_input_service() {
+    let file = dkm::pack(&object(&[(16, 22)], 0), &opts()).unwrap();
     let h = header(&file);
     let t = ShortcutsTable::of(h);
     let actions: Vec<_> = t.actions().collect();
@@ -155,7 +163,7 @@ fn a_packed_module_lists_its_actions_and_key_bindings_and_needs_the_input_servic
         .needs()
         .find(|n| n.service == name_hash("shortcuts"))
         .unwrap();
-    assert!(!need.hard);
+    assert!(need.hard);
     // the check reads the same binding from the packed file, named by its action's label
     let bindings = BindingKeys::of_file(&file).unwrap();
     assert_eq!(
@@ -166,7 +174,7 @@ fn a_packed_module_lists_its_actions_and_key_bindings_and_needs_the_input_servic
 
 #[test]
 fn a_module_with_actions_only_has_no_need_on_the_input_service() {
-    let file = dkm::pack(&object(0, 0), &opts()).unwrap();
+    let file = dkm::pack(&object(&[], 0), &opts()).unwrap();
     let h = header(&file);
     assert_eq!(ShortcutsTable::of(h).actions().count(), 2);
     assert!(h.needs().all(|n| n.service != name_hash("shortcuts")));
@@ -175,13 +183,13 @@ fn a_module_with_actions_only_has_no_need_on_the_input_service() {
 #[test]
 fn a_binding_of_an_action_the_module_does_not_declare_stops_the_pack() {
     // rodata offset 35 is "nope"
-    let e = dkm::pack(&object(1, 35), &opts()).unwrap_err();
+    let e = dkm::pack(&object(&[(16, 22)], 35), &opts()).unwrap_err();
     assert!(e.0.contains("names action \"nope\""), "{}", e.0);
 }
 
 #[test]
-fn a_hard_need_of_the_input_service_stays_the_one_entry_when_key_bindings_add_a_soft_one() {
-    let file = dkm::pack(&object_with(1, 0, true), &opts()).unwrap();
+fn a_hard_need_of_the_input_service_stays_the_one_entry_when_key_bindings_add_theirs() {
+    let file = dkm::pack(&object_with(&[(16, 22)], 0, true), &opts()).unwrap();
     let needs: Vec<_> = header(&file)
         .needs()
         .filter(|n| n.service == name_hash("shortcuts"))
@@ -239,6 +247,50 @@ fn a_compiled_module_has_its_tables_read_at_the_offsets_the_compiler_gave_them()
     );
     assert!(
         h.needs()
-            .any(|n| n.service == name_hash("shortcuts") && !n.hard)
+            .any(|n| n.service == name_hash("shortcuts") && n.hard)
     );
+}
+
+/// A library of the module `test/keys` (for every runtime device) whose one object is `dko`: what `pack_module` takes, as the browser's packer builds it.
+fn library(dko: &Dko) -> patchkit::module::Library {
+    let manifest = "[module]\nid = \"test/keys\"\nversion = \"0.1.0\"\nname = \"Keys\"\ncategory = \"test\"\ntype = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\n[[object]]\npath = \"keys.dko.json\"\nplace = \"cf.expansion\"\n";
+    // the object file format has the section kinds text, data and bss: the read-only data is data
+    let mut file = dko.clone();
+    for section in &mut file.sections {
+        if section.kind == "rodata" {
+            section.kind = "data".into();
+        }
+    }
+    file.stamp_isa();
+    let json = serde_json::to_string(&file).unwrap();
+    patchkit::module::Library {
+        modules: vec![
+            patchkit::module::Module::from_parts(manifest, &|_| Ok(json.clone())).unwrap(),
+        ],
+    }
+}
+
+fn pack_keys(keys: &[(u16, u16)]) -> Result<Vec<u8>, String> {
+    patchkit::pack::pack_module(
+        &library(&object(keys, 0)),
+        "test/keys",
+        &patchkit::pack::PackOptions::default(),
+    )
+    .map(|p| p.bytes)
+    .map_err(|e| e.0)
+}
+
+/// The rules run in `pack_module`, which every path that packs goes through (the CLI, the browser, a card build), not in the CLI alone.
+#[test]
+fn pack_module_refuses_two_bindings_of_a_module_that_take_the_same_keys() {
+    assert!(pack_keys(&[(16, 22), (17, 22)]).is_ok());
+    let e = pack_keys(&[(16, 22), (16, 22)]).unwrap_err();
+    assert!(e.contains("overlapping keys under one hold key"), "{e}");
+}
+
+#[test]
+fn pack_module_refuses_a_hold_key_inside_the_press_group() {
+    let trig1 = patchkit::stock_keys::logical_key("TRIG 1").unwrap();
+    let e = pack_keys(&[(u16::from(trig1), 0x101)]).unwrap_err();
+    assert!(e.contains("inside the press range"), "{e}");
 }

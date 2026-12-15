@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { MidiOut, ModuleLoadRefused, type Clock } from '@digi/dk-session';
 import type { MidiMap } from '@digi/devices';
-import { addModuleCases, parseCalCase, parseCalProfile } from '../src/calibration/calprofile';
-import { profileTracks, runCalibration, splitCapture, type Rig, type RunInput } from '../src/calibration/runner';
-import { parseStepFile, type StepLibrary } from '../src/calibration/steps';
-import type { DspStats, StatsSource } from '../src/calibration/stats';
+import { addModuleCases, parseCalCase, parseCalProfile } from '../src/calibration/calprofile.ts';
+import { profileTracks, runCalibration, splitCapture, type Rig, type RunInput } from '../src/calibration/runner.ts';
+import { parseStepFile, type StepLibrary } from '../src/calibration/steps.ts';
+import type { DspStats, StatsSource } from '../src/calibration/stats.ts';
 
 const midi: MidiMap = {
   trackChannels: [1, 2],

@@ -19,15 +19,6 @@ name = "dkrt-sdk"
 version = "0.1.0"
 
 [[package]]
-name = "dkrt-svc-rows"
-version = "0.1.0"
-dependencies = [
- "dkheader",
- "dkrt-abi",
- "dkrt-sdk",
-]
-
-[[package]]
 name = "dkrt-svc-rt"
 version = "0.1.0"
 dependencies = [
@@ -42,7 +33,6 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
- "dkrt-svc-rows",
 ]
 
 [[package]]

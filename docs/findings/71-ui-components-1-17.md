@@ -607,3 +607,12 @@ Written while building `modules/core/adapters/ui` and checked in the emulator on
   closed.
 - **Compact paint [D].** The title is drawn with `draw_fmt(canvas, font, 0x40, 0x41 - [view+0x84], 2, title)`; `[view+0x84]` is 7.
 - **MultiChoice paint reads `selected` only for the highlight [D].** The paint (DT2 0x4011693c, DN2 0x401182b0) compares each item index with `[+0x9c]` to draw the highlight box; item positions come from the item and title vectors, `vertical` (+0xac) and the layout fields (+0xa0, +0xb0, +0xb4), so a start index stored before the first paint (`dk_ui_choice_at`) moves no scroll offset.
+
+## 10. Encoder input of a module view (static check for `dk_ui_view_set_input`)
+
+What `runtime/platform/ui/src/module_views.c` (`mv_encoder`, `own_encoder_vtable`) relies on, checked against the images with `tools.coldfire.fw` and the section bytes. The device proof is the `ui-views` fixture (`tests/fixtures/modules/ui-views`, turns of ENC A, E and C with C pushed in, and a key press and release, as `dk_input_event`s); until the gate runs it these are **[D]**.
+
+- **[D]** The EncoderHandler sub-object of a View is at View + 4. Its vtable on DT2 1.17 is `0x4021e01c`: offset_to_top `0xfffffffc`, typeinfo `0x4021df98` (View), slot 0 `0x4011b358`, slot 1 `0x4011b396`, slot 2 `0x40111f30` (`clr.b d0; rts`), then the next vtable's offset_to_top `0xfffffff8`. So the table is five words (`ENC_VT_WORDS`) and the handler is slot 2, the fifth word (`VT_ENCODER`). The same five-word shape with the same stub (`4200 4e75`) holds for DN2 1.12 (`0x401138a4`) and ST 1.42 (`0x400f6cec`): every sub-vtable with that stub in the three images has offset_to_top `0xfffffffc` before and `0xfffffff8` after.
+- **[D]** `EncoderEvent::ctor` (DT2 `0x401119b8`) stores its arguments at +0xc (the encoder, 1-based as `mv_encoder` assumes, from the panel code), +0x10 (the detents, signed) and a byte at +0x14 (the coarse flag; the last argument of the ctor). The ctor is the same code that builds the event for the walker at `0x4011c674`.
+- **[O]** That the stock walker offers the event to the sub-object's slot 2 of each view from the top until one returns nonzero, and the origin of the coarse byte (the pushed encoder), are read from finding 155 and the SDK doc only; the device test asserts both (the turn reaches the view, the coarse turn has coarse 1).
+- **[C]** The vtable address of `EncoderEvent` is `0x401f10c4` (the ctor's store), not `0x401f10bc` of the entry above.

@@ -358,8 +358,18 @@ export function createWorkspaceSession(deps: SessionDeps) {
     restoreCheckpoint: () => saved()?.document.emulator?.restoreCheckpoint,
     /** The firmware file a new workspace would use: the app's current one. */
     firmwarePath: () => firmware.source()?.path,
-    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing. */
-    chooseFirmware: () => deps.pickFirmware(firmware.source()?.path ?? null),
+    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is a notice. */
+    chooseFirmware: async () => {
+      try {
+        return await deps.pickFirmware(firmware.source()?.path ?? null);
+      } catch (e) {
+        deps.notices.post(
+          { tone: 'error', text: `Choosing firmware failed. ${e instanceof Error ? e.message : String(e)}` },
+          e,
+        );
+        return null;
+      }
+    },
     /** The DSP selection of the DSP page: a refusal or a failure reaches the page as an error. */
     saveDsp: async (module: string, source?: DspReportSource) => {
       const result = await submit(source ? { kind: 'dspReport', module, source } : { kind: 'dspModule', module });

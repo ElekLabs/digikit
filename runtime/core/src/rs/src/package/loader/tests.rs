@@ -46,6 +46,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub(super) unsafe fn load_provider(&mut self, path: *const u8, j: usize) -> i32 {
         self.load_file(path, Slot::Provider(PROVIDER_BASE + j))
     }
+
+    /// The keys of (`service`, `kind`) among the `KEYS` items of the module at selection index `at` of this loader: `dkrt_abi::keys::keys_from` over its `header_items` (the real core
+    /// reads the one loader of the runtime, which these tests do not drive).
+    pub(super) fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
+        dkrt_abi::keys::keys_from(
+            |bytes| self.header_items(at, dkheader::tag::KEYS, bytes),
+            service,
+            kind,
+            out,
+        )
+        .expect("the copy holds the largest table")
+    }
 }
 
 /// The selection indices a row of flags marks, in order.

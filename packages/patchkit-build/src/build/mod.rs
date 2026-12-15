@@ -25,6 +25,7 @@ pub mod lines;
 pub mod module_files;
 pub mod module_lines;
 pub mod rust;
+pub mod rustc_wrapper;
 pub mod sharc;
 pub mod sharc_legal;
 pub mod sharc_obj;
@@ -142,6 +143,9 @@ struct ObjectToml {
     /// Rust only: `false` builds with `--no-default-features`.
     #[serde(default = "yes")]
     default_features: bool,
+    /// The devices that get this object; empty: every device.
+    #[serde(default)]
+    devices: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -149,6 +153,11 @@ fn yes() -> bool {
 }
 
 impl ObjectToml {
+    /// Is the object part of the build for `device`?
+    fn on(&self, device: &str) -> bool {
+        self.devices.is_empty() || self.devices.iter().any(|d| d == device)
+    }
+
     /// The cargo flags that select the crate's features: part of the object's source hash.
     fn cargo_flags(&self) -> Vec<String> {
         let mut flags = vec![];

@@ -20,7 +20,7 @@ adapter copies titles and bindings into its private registry, and removal clears
 callbacks before the runtime releases module code. No stock object grows.
 
 The draw callback receives a `const dk_canvas *` (the one drawing surface of
-`<dk/platform/canvas.h>`, bounded to the page) and a `const dk_page_state *`: a track,
+`<dk/platform/canvas.h>`, bounded to the page; every call takes it as `self`, and the service builds it as `CCanvas`, the C face of the page `Canvas`) and a `const dk_page_state *`: a track,
 current PARAM values indexed by encoder position. Its appended
 `word_count`/`word_values[8]` snapshot reads this machine's existing parameters in
 declaration order independently of encoder bindings. The runtime copies only
@@ -34,8 +34,9 @@ and height. Text and rectangles clip to that canvas; content must not retain the
 context or its function pointers outside the draw callback. Firmware Bitmap/font
 representation and screen origin remain private to the adapter.
 
-The event callback receives `const dk_page_event *` for LOCAL turns only,
-including track, local control ID, signed detents and the native coarse flag.
+The input callback receives `const dk_input_event *` (kind encoder) for LOCAL turns only,
+with the local control ID, signed detents and the native coarse flag, and the page state
+(`state->track` is the track) next to it.
 Content owns local state and its per-track policy. The adapter invalidates the
 view after a LOCAL event. LOCAL and unbound turns return consumed; PARAM turns
 continue through the existing native handler exactly once, preserving native

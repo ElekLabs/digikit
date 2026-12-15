@@ -2,7 +2,10 @@
 // One DeviceProfile for each device file, from the same facts as the device objects' words.
 
 use crate::dsp_kind::DspKind;
-use crate::platform::{DeviceProfile, KeyFlagBits};
+use crate::platform::{DeviceProfile, KeyFlagBits, KeyGroup};
+
+/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/gen/keys.h>): a press of a key binding below it is one logical key.
+pub const KEY_GROUP_BASE: u32 = 0x100;
 
 /// `dn2`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.
 pub const DN2: DeviceProfile = DeviceProfile {
@@ -30,6 +33,14 @@ pub const DN2: DeviceProfile = DeviceProfile {
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
         48, 49, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ],
+    key_groups: &[
+        KeyGroup::new(25, 16),
+        KeyGroup::new(25, 16),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(1, 6),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(0, 0),
     ],
     key_flags: KeyFlagBits {
         press: 0,
@@ -66,6 +77,14 @@ pub const DT2: DeviceProfile = DeviceProfile {
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
         48, 49, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ],
+    key_groups: &[
+        KeyGroup::new(25, 16),
+        KeyGroup::new(25, 16),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(1, 6),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(0, 0),
+    ],
     key_flags: KeyFlagBits {
         press: 0,
         func: 1,
@@ -100,6 +119,14 @@ pub const ST: DeviceProfile = DeviceProfile {
         0, 0, 0, 21, 22, 7, 0, 0, 6, 8, 12, 14, 13, 16, 15, 17, 2, 1, 0, 9, 10, 11, 18, 3, 0, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 0, 0, 0, 0, 0, 0, 0, 0, 48, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ],
+    key_groups: &[
+        KeyGroup::new(25, 12),
+        KeyGroup::new(25, 16),
+        KeyGroup::new(33, 8),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(0, 0),
+        KeyGroup::new(0, 0),
     ],
     key_flags: KeyFlagBits {
         press: 0,

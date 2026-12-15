@@ -2,10 +2,10 @@
 // (WAIT_QUIET_MS: no reply, no progress). An upload that makes progress never shows it. Cancel ends the wait of the session at once
 // (`DkSession.cancelPending`); the request then fails as "Cancelled.". Used by the pages that talk to the target.
 import { Show, createEffect, createSignal, on, onCleanup, type JSX } from 'solid-js';
-import { quietMs } from '../../src/transfer/activity';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { targetLabel } from '../../src/transfer/target';
-import { waitShown, waitingLine } from '../../src/transfer/wait-core';
+import { quietMs } from '../../src/transfer/activity.ts';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { targetLabel } from '../../src/transfer/target.ts';
+import { waitShown, waitingLine } from '../../src/transfer/wait-core.ts';
 
 /** `cancel` false: the page has its own Cancel while the job runs (the bar's), so this line only says what it waits for. */
 export default function WaitNotice(props: { active: boolean; cancel?: boolean }): JSX.Element {

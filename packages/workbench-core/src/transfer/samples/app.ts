@@ -26,11 +26,11 @@ import {
 import { targetLabel, type TargetApp } from '@digi/workbench-core/transfer/target.ts';
 import { writing } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { failureLine } from '@digi/workbench-core/transfer/wait-core.ts';
-import { readSamplePanes } from './read';
-import { createSamplesDestination, type SamplePageState } from './destination';
-import { createSampleDeviceSessions, type SampleConnection, type SampleLogWriter } from './device-session';
-import { createSamplesSource } from './source';
-import { createSampleSourceFiles, type SampleFileHost } from './source-files';
+import { readSamplePanes } from './read.ts';
+import { createSamplesDestination, type SamplePageState } from './destination.ts';
+import { createSampleDeviceSessions, type SampleConnection, type SampleLogWriter } from './device-session.ts';
+import { createSamplesSource } from './source.ts';
+import { createSampleSourceFiles, type SampleFileHost } from './source-files.ts';
 
 interface Dependencies {
   fs: SampleFileHost;

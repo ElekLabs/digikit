@@ -1,9 +1,9 @@
 // The connection indicator in the header of the Transfer page: a dot and "Connected" / "Connecting…" / "Not connected", then, when connected, the
 // device, its runtime and its id, and the port. Rules and texts: connection-core.ts. The full text is the tooltip.
 import { For, type JSX } from 'solid-js';
-import { connectionView } from '../../src/transfer/connection-core';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { targetLabel } from '../../src/transfer/target';
+import { connectionView } from '../../src/transfer/connection-core.ts';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { targetLabel } from '../../src/transfer/target.ts';
 import './connection-badge.css';
 
 export default function ConnectionBadge(): JSX.Element {
