@@ -1,30 +1,45 @@
 # shortcuts service
 
-A service of the digikit runtime that owns the key bindings of modules' actions. A module declares an action in its `module.toml` (`[[shortcut]]`: id, label, default keys) and binds callbacks to
-it (`dk_shortcuts_open`, `dk_shortcuts_bind`, `sdk/include/dk/platform/shortcuts.h`); the service decides which keys trigger it. A binding is a hold key and a press range: one logical key or a
-group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not panel codes.
-The plan is [shortcuts](../../docs/plans/shortcuts.md).
+A service of the digikit runtime that owns the key bindings of modules' actions. A module declares what it offers in two const tables, `dk_module_actions` (an action: id, label, kind,
+callbacks; `sdk/include/dk/platform/actions.h`) and `dk_module_key_bindings` (the default keys of an action; `sdk/include/dk/platform/key_bindings.h`), and calls nothing:
+
+```c
+static void open_page(void *arg, uint32_t index);
+
+const dk_action_def dk_module_actions[] = {
+    {.size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page", .kind = DK_ACTION_TRIGGER, .on = open_page},
+};
+const uint32_t dk_module_actions_count = 1;
+
+const dk_key_binding_def dk_module_key_bindings[] = {
+    {.size = sizeof(dk_key_binding_def), .action = "mantra", .hold = DK_KEY_TRK, .press = DK_KEY_PAGE},
+};
+const uint32_t dk_module_key_bindings_count = 1;
+```
+
+`patchkit pack` reads both tables from the built module and lists them in the file's header table (`ACTIONS`, `KEY_BINDINGS`); a non-empty key binding table gives the module a hard need on this
+service. The core knows nothing of them: when the module attaches, the service reads the header items through `CoreApi::header_items` (the core copies bytes and parses nothing; the format is
+`packages/dkheader`) and the callbacks from the module's own entries in its loaded image. The service decides which keys trigger an action. A binding is a hold key and a press range: one logical key or a
+group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not panel codes; a key group is resolved by
+the device profile (`DeviceProfile::key_group`, from `devices/*-keys.toml`). The plan is [shortcuts](../../docs/plans/shortcuts.md).
 
 This crate is the template for the other services: one owner object, its parts beside it, no statics. A new service copies the layout and replaces the concept files.
 
 ```text
-src/shortcuts.rs  the owner `Shortcuts`: private state, the state machine (key event in, verdict out), `Provider` (start_in, detach), `Ticker` and (`query.rs`) `Query` (`Q_LIST`: every binding with its module) in one block each; `subscription.rs` takes the service's one row of the shared platform table `key_subscribers` in `start_in`, which the table clears when the service stops
-src/records.rs    the `Records` part of the owner (begin, commit, check, apply) and the free `validate`, the entry that `patchkit records --check` calls (it picks the kind and
-                  hands the records to `rule::check_set`)
-src/builder.rs    the builder calls `dk_shortcuts_open` and `dk_shortcuts_bind`: `Builder` holds the collection of one module's `init` and writes the records at the commit; the owner gives it out
-                  with `Shortcuts::builder()`
-src/bindings.rs   the binding table; a binding's `on` and `off` are `ModuleCallback`s (svc-rt), fired by the UI pass through `CoreApi::call_module`, so they run as their module
-src/callback_offset.rs  `CallbackOffset`: where a callback sits in the module image as a record holds it (offset plus one, 0 for none); the plus one is here alone
+src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in, attach, detach), `Ticker` and (`query.rs`) `Query` (`Q_LIST`: every binding with its module); `attach` registers
+                  a module's actions and binds its default keys, `detach` drops both; `subscription.rs` takes the service's row of the shared table `key_subscribers`
+src/tables/       `ModuleTables`: a view over the tables of the module that attaches (the header items through `header_items`, the callbacks at `base + offset` with the SDK's layout); no state
+src/actions/      `Action` (an action of a loaded module) and `ActionRegistry` (`register`, `remove`, `find`)
+src/bindings/     `KeyBindings` (the key pairs of the modules' bindings: `bind`, `unbind`, `resolve`; the first owner of clashing keys keeps the binding; a binding's `on` and `off` are
+                  `ModuleCallback`s (svc-rt), fired by the UI pass through `CoreApi::call_module`, so they run as their module) and `BindingLayers` (which keys an action has, resolved through an
+                  ordered list of layers: today the module default alone)
+src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `end_owner`), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`)
 (dkrt-sdk) key_range.rs  `KeyRange`: the press keys of a binding (first key and count); the one range rule (`contains`, `overlaps`, `is_valid`)
 (dkrt-sdk) key_pair.rs   `KeyPair`: the hold key with its press range; the one clash rule (same hold key, shared press key)
-src/binding_layers.rs  `BindingLayers`: which keys an action has, resolved through an ordered list of layers (today the module default alone)
-src/keys.rs       which keys are held
-src/rule.rs       the record layout (`at`, `BODY_LEN`) and the rule for the records (`check_set`), shared by `Records::check`, the commit and `validate`
 src/lib.rs        docs, `mod` and `pub use` only
-dks/              the service file: `lib.rs` (the `service!` call), `hooks.rs` and `hooks.s` (the key hook), `builder.rs` (the builder call, which reaches the owner),
-                  `gen_exports.rs` (generated: never edit)
-tests/            host tests over `FakeCore`: `state.rs` (owner logic), `records.rs` (commit, check, apply, detach), `contract.rs` (the shared suite on every profile), `file.rs` (the
-                  service file's own code: the builder export and the key hook over the cell), `stubs/` (the `dkc_*` imports as host functions); device test in `tests/device`.
+dks/              the service file: `lib.rs` (the `service!` call: parts `Tick` and `Query`, no record kind, no export but the resident query), `key_routine.rs` (the key routine's address)
+tests/            host tests over `FakeCore`: `state.rs` (owner logic), `module_tables.rs`, `action_registry.rs`, `key_bindings.rs`, `chord_matcher.rs`, `attach.rs` (attach, detach, reload, clash and
+                  fire over the tables of a module), `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `stubs/` (the `dkc_*` imports as host functions); device test in `tests/device`.
                   `contract.rs` and `file.rs` compile `dks/src/lib.rs` into the test by path (the file has its own cargo workspace, so it cannot be a dependency)
 ```
 
@@ -39,9 +54,9 @@ What goes where (copy this split):
   a large state overrides `Provider::start_in` to write it into the slot (here one zero fill; a copy of the value `start` returns would pass through the stack), and `stop`
   takes `&mut self` and the cell drops the value in place. A hook or a builder call in `dks/` reaches it with `DK_SVC_OWNER.with(|s| ...)`; a call before `start` or after
   `stop` gets `None` and answers as "no service" (the hook passes the key, the builder call returns `E_CONTEXT`).
-- `service!(Shortcuts, "shortcuts", &KINDS_SHORTCUTS, parts = [Records, Tick], ...)` lists the parts the owner adopts, in one place: the contract recipe reads them from the row
+- `service!(Owner, "shortcuts", &[], parts = [Tick, Query], ...)` lists the parts the owner adopts, in one place: the contract recipe reads them from the row
   (`file::dk_svc_row()`), it does not list them again. `Provider` is always there. A part is a trait the owner
-  implements (`Records`, `Ticker`); `attach` has no work here, so the default stays, and `detach` is what the old `remove` did.
+  implements (`Records`, `Ticker`); here `attach` reads the module's tables and `detach` undoes it.
 - `Provider::can_stop(&self, core)` names no consumer: a service refuses a take-down for every module or for none (no shipped service refused per owner before the provider contract).
 - No device facts in the crate: the key codes and flag bits come from the device profile (`DeviceProfile`) that `core.device_id()` names.
 - A builder call that is a thin wrapper over a free function is generated; one that must reach the owner is hand-written in `dks/src/builder.rs` and named with
@@ -54,7 +69,7 @@ What goes where (copy this split):
 - A provider with no record kinds has no `src/records.rs` and no `pub mod records`/`slots` (`patchkit service-check` accepts it when the manifest gives it no kind and `service!` uses
   `parts = [...]`): its parts (`Dsp`, `Tick`, ...) sit beside the owner, and `service!` takes `&[]` for the kinds. A provider with kinds keeps `records.rs`, `pub mod records` and
   `&KINDS_<NAME>`. A provider with no `provided` imports leaves out `exports`: `service!(Owner, "name", &[], parts = [...], hooks = [...], fills = [...])`.
-- Tests: the file's wrapper code in `file.rs` (with no owner it answers `E_CONTEXT` and passes the key); logic in `state.rs` over `Shortcuts::new()` or `Provider::start_in`; the loader's walk (commit, check, apply, detach) in `records.rs` over one owner per test; the shared
+- Tests: logic in `state.rs` over `Shortcuts::new()` or `Provider::start_in`; the loader's walk (attach, detach, reload) in `attach.rs` over one owner per test and a `FakeCore` with the module's header items and image words; the shared
   suite in `contract.rs` through `provider_contract` (its fixture functions reach the started owner with `dkrt_test_support::subject`).
 
 - A failed start leaves nothing to drop: write the state fully before returning `Ok`, or return `Err` without partial state (the cell stays empty and `stop` never runs on it).
@@ -100,24 +115,26 @@ Steps for a new service:
 
 1. The owner file `src/<name>.rs`: private state, `Provider` (`start_in`, `detach`) and the other parts in one `impl` block each.
 2. The parts the owner adopts (`Records`, `Ticker`, ...), listed once in the `service!` call.
-3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit records --check`.
+3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit records --check`. A service that reads tables a module declares
+   (as this one does) needs none: it reads them in `Provider::attach` through `CoreApi::header_items`.
 4. `src/builder.rs` when modules call a builder function that must reach the owner: `wrapper = "builder"` in `sdk/decl` and a hand-written export in `dks/src/builder.rs`.
 5. The service file in `dks/`: `service!`, hooks and exports reach the owner through `DK_SVC_OWNER.with(...)`; answer "no service" on `None`.
-6. The contract test through `provider_contract`, with fixture functions reaching the owner via `dkrt_test_support::subject`; state and records tests beside it.
+6. The contract test through `provider_contract`, with fixture functions reaching the owner via `dkrt_test_support::subject`; state and attach tests beside it.
 7. `patchkit service-check` on the file, then `patchkit objdiff` against the old object (explain every differing function; compare section sizes).
 
 How it works:
 
-- A module's `init` opens the service and binds each declared action; the commit writes one `SHORTCUT` record for each (action hash, label, hold key, first press key, press count, `on`, `off`, `arg`).
-  The first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log (`SHORTCUT_CLASH`) and its binding is not active.
-  A binding counts as one toward the limits (4 per module, the device's total), a group included. The handle `dk_shortcuts_open` gives is the module's: a bind from other code is `E_CONTEXT`, a
-  busy or absent service is `E_BUSY` (codes in `sdk/decl/runtime.toml`).
-- A binding whose key the device has no panel code for is kept but inactive (`SHORTCUT_INACTIVE` is logged); it works on a device that has the key.
+- A module that attaches has its actions registered (`ActionRegistry`) and each default key binding bound (`KeyBindings`) from its tables. A value action (`DK_ACTION_VALUE`) is registered and has no
+  key binding yet. The first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log (`SHORTCUT_CLASH`) and its binding is
+  not active. A binding counts toward the table's size (`[limits.max] shortcut_bindings`), a group included; a table that is full refuses the module (`E_TABLE_FULL`). A binding that names an
+  action the module does not declare, or an action that fires nothing, is no binding.
+- A binding whose key the device has no panel code for, or a key group the device lacks, is kept but inactive (`SHORTCUT_INACTIVE` is logged); it works on a device that has the key.
 - The hook sees every key event before the stock firmware. The hold key is never swallowed (the firmware needs it). When a press key completes a binding, that press,
   its repeats and its release are swallowed, so the stock screen never sees them; every other event passes, so [TRK]+[TRIG] still selects a track. While the hold key stays down, each further
   press of a key in the range fires `on` again with its index, after the `off` of the earlier press.
 - The hook does not call modules. It queues `on(arg, index)` (when the binding completes) and `off(arg, index)` (when the pressed key or the hold key is released); the service's tick runs the queue in the UI task,
   in the early phase only.
-- When a module unloads (`detach`), its bindings and its queued calls are removed; an active binding of it ends without `off` (its code is going away).
+- When a module unloads (`detach`), its actions, its bindings and its queued calls are removed; an active binding of it ends without `off` (its code is going away). A reload is a detach and an attach: nothing
+  of the old file stays.
 
 The neutral crate exports only `dk_module` and names no firmware; the hook and the site come from `ports/fw/input.toml` and the port files.

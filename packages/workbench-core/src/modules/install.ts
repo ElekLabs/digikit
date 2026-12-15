@@ -23,6 +23,7 @@ import {
   listPorts,
   readStoreFile,
 } from './card-store.ts';
+import { longPathOf, resolveModules } from './install-plan.ts';
 import { migrateModuleFolders, conflictText } from './migration.ts';
 import { cardFacts } from './card-facts.ts';
 
@@ -203,7 +204,7 @@ export async function install(
       error: `not a run-time module that packs for this device: ${missing.join(', ')}`,
       kind: 'request',
     });
-  const longId = ids.map((i) => by.get(i)!).find((m) => m.path_error);
+  const longId = longPathOf(ids, by);
   if (longId) throw new DkError({ error: longId.path_error!, kind: 'request' });
   // the files of the card to their module paths first (the layout, a changed kind): no second copy of a module is uploaded
   const { conflicts } = await migrateModuleFolders(
@@ -223,16 +224,7 @@ export async function install(
   let port: PortFile | null = null;
   let refused: ServiceRefusal[] = [];
   if (deps) {
-    const plan = resolveServices(
-      ids.map((id) => {
-        const { bytes } = by.get(id)!;
-        return { id, needs: readNeeds(reader, bytes), tableProblem: tableProblem(reader, bytes) };
-      }),
-      deps.services,
-      deps.runtimeIdentity(info),
-      deps.runtimeServices,
-      deps.ports,
-    );
+    const plan = resolveModules(reader, ids, by, deps, deps.runtimeIdentity(info));
     refused = plan.refused;
     for (const refusal of refused) emit({ event: 'refuse', refusal });
     const bad = new Set(refused.map((r) => r.module));

@@ -11,7 +11,6 @@ mod runtime;
 mod samples;
 mod sdhc_large;
 mod sequencer;
-mod shortcuts;
 mod ui;
 mod usb_bulk;
 
@@ -24,12 +23,11 @@ pub use runtime::*;
 pub use samples::*;
 pub use sdhc_large::*;
 pub use sequencer::*;
-pub use shortcuts::*;
 pub use ui::*;
 pub use usb_bulk::*;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 162] = [
+pub const IMPORT_NAMES: [&str; 161] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -114,6 +112,7 @@ pub const IMPORT_NAMES: [&str; 162] = [
     "dk_machine_param_set_row",
     "dk_machine_param_set_glyph",
     "dk_machine_param_set_latched",
+    "dk_machine_param_set_role",
     "dk_machine_param_on_click",
     "dk_machine_page_set_canvas",
     "dk_machine_page_bind",
@@ -173,8 +172,6 @@ pub const IMPORT_NAMES: [&str; 162] = [
     "dk_debug_heap",
     "dk_debug_setup",
     "dk_device_track_count",
-    "dk_shortcuts_open",
-    "dk_shortcuts_bind",
     "dk_sequencer_open",
     "dk_sequencer_skip_tracks",
     "dk_selected_track",
@@ -268,7 +265,7 @@ pub const BUILTIN_NAMES: [&str; 69] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 46] = [
+pub const PROVIDED: [(&str, &str); 45] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -289,6 +286,7 @@ pub const PROVIDED: [(&str, &str); 46] = [
     ("machines", "dk_machine_param_set_row"),
     ("machines", "dk_machine_param_set_glyph"),
     ("machines", "dk_machine_param_set_latched"),
+    ("machines", "dk_machine_param_set_role"),
     ("machines", "dk_machine_param_on_click"),
     ("machines", "dk_machine_page_set_canvas"),
     ("machines", "dk_machine_page_bind"),
@@ -305,8 +303,6 @@ pub const PROVIDED: [(&str, &str); 46] = [
     ("samples", "dk_sample_pool_free"),
     ("samples", "dk_sample_pool_peaks"),
     ("samples", "dk_sample_pool_peaks_window"),
-    ("shortcuts", "dk_shortcuts_open"),
-    ("shortcuts", "dk_shortcuts_bind"),
     ("sequencer", "dk_sequencer_open"),
     ("sequencer", "dk_sequencer_skip_tracks"),
     ("sequencer", "dk_sequencer_on_pass"),

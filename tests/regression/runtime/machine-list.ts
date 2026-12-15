@@ -182,11 +182,12 @@ export async function landOnPage(
   watch: ViewWatch,
   pageKey: string,
   base: FirmwareView,
-  facts: Pick<MachineListFacts, 'cancelKey'> = factsOf(rt),
+  facts?: Pick<MachineListFacts, 'cancelKey'>,
 ): Promise<string> {
   const now = await watch.current();
+  // the list's cancel key is a fact of a device that has a machine list: a device without one is never above the main screen here
   if (now.object !== base.object)
-    await rt.ui.tap(facts.cancelKey, { until: viewChanged(watch, (c) => c.view === base.object) });
+    await rt.ui.tap((facts ?? factsOf(rt)).cancelKey, { until: viewChanged(watch, (c) => c.view === base.object) });
   await rt.ui.tap(pageKey, { until: { drained: true } });
   return stableFrameHash(rt);
 }
@@ -236,6 +237,8 @@ export async function soundWord(rt: Rt, device: Device, track: number, index: nu
  */
 export async function storedKnobWord(rt: Rt, device: Device, track: number, position: number): Promise<number> {
   const frame = deviceProfile(device).modules!.frame!;
-  const index = frame.mirror_base + position + frame.gap * Math.floor(position / frame.group);
+  // a frame without groups (`group`, `gap` absent) has no gap
+  const index =
+    frame.mirror_base + position + (frame.group ? (frame.gap ?? 0) * Math.floor(position / frame.group) : 0);
   return soundWord(rt, device, track, index);
 }

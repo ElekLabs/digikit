@@ -16,8 +16,10 @@ export interface CoverageCase {
   hit: Map<string, string[]>;
   /** The addresses of the instructions that ran, per module: offsets from its load address, absolute for the runtime (`runtime-<8 hex digits of the image sha256>`). */
   insns: Map<string, number[]>;
-  /** The window started from a cold boot: a restored boot skips the runtime's init, so its functions would show as never hit. */
+  /** The window started from a cold boot (a snapshot miss): a restored start skips the boot and init of the runtime, so its functions would show as never hit. */
   cold: boolean;
+  /** `Session.loadResult.start_used` of the window (`cold`, `snapshot`, `snapshot-cache`, ...): boot and init are recorded only when it is `cold`. */
+  startUsed: string;
   /** Replaced runtimes of the window whose hits had no load table (counted as unresolved): functions only they ran show as never hit. */
   lostGenerations: number;
   /** Hits no map names, and the hits of lost generations. */
@@ -170,6 +172,7 @@ export function resolveCase({ file, raw }: RawFile, tools: Tools): Resolution {
       hit: new Map([...hit].map(([m, names]) => [m, names.sort()])),
       insns: new Map([...offsets].map(([m, set]) => [m, [...set].sort((a, b) => a - b)])),
       cold: raw.start_used === 'cold',
+      startUsed: raw.start_used,
       lostGenerations,
       unresolved,
     },

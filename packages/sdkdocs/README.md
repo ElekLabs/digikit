@@ -1,0 +1,72 @@
+# sdkdocs
+
+Documentation of the SDK's public C headers (`sdk/include/dk/**/*.h`, hand-written and generated under `dk/gen`), built from their comments. It
+parses with `web-tree-sitter` and the `tree-sitter-c` grammar (WASM: no clang, doxygen or compiler needed, so it runs in CI) and reads Doxygen
+blocks with `comment-parser`.
+
+```sh
+mise run sdk:docs                 # writes dist/sdk-docs/ (ignored, never committed)
+mise run sdk:docs:check           # lists undocumented symbols and @param mismatches
+node packages/sdkdocs/cli/sdkdocs.mjs --include DIR --out DIR   # other header root; --out must be inside out/ or dist/
+```
+
+Output in `dist/sdk-docs/`:
+
+- `dk/<folder>/<header>.md`: one page per header: front matter (`title`, `header`, `symbols`, `area`, `tier`, `order`, `kind`), a breadcrumb (`SDK > folder > header`), then Functions and Types.
+- `index.md` (root) and `dk/<folder>/index.md`: the pages grouped by folder in path order, each with its one-line summary and a relative link.
+- `llms.txt`: the pages with a one-line summary each, as llmstxt.org describes. `llms-full.txt`: every page's body in one file, with names left plain
+  (no links, no breadcrumb), because relative links cannot resolve inside one file.
+
+Front matter on every page places it in the site's menu: `title`; `area` (the first folder under `dk/`: `platform`, `core`, `gen`; `dk` for the headers directly
+in it); `tier` (the folder under the area, when there is one: `gen/imports` is area `gen`, tier `imports`); `order` (a folder index: the folder's place in path order; a
+header: its place in its folder; the root page: 0); `kind` (`header`, `index` for a folder index, `overview` for the root page). The root page has no area. `llms.txt` and `llms-full.txt` carry none.
+
+Pages are built as mdast trees and written with `remark-stringify`, so escaping is the library's. An anchor is the heading's slug from `github-slugger`
+(what GitHub and rehype-slug produce): a function, struct, enum or typedef is `#dk_canvas`; an enum value links to its enum's heading, and members have no
+anchor of their own.
+
+Cross-links: a known SDK name links to its page and anchor with a relative path (`../platform/canvas.md#dk_canvas`) in descriptions (a `dk_`/`DK_` word or a
+backticked name), in parameter, member and return text, and in `@see` (shown as a "See also" list). A signature sits in a code block, which cannot hold
+links, so the SDK types it mentions are linked on a `Types:` line under it. A symbol never links to itself, `@code` blocks and unknown names stay as written.
+
+The run checks every generated relative link with `remark-validate-links` through `unified-engine` (which makes it check headings in other files) and exits
+non-zero on a broken one; it prints the page, cross-link and broken-link counts.
+
+## What it reads
+
+- Declarations: functions (prototypes and `static inline` definitions), structs with their members (function-pointer members such as
+  `dk_canvas`'s calls included), enums with their members, and typedefs. `#define` constants, function-like macros, `extern`/`static const` data and the `#else`/`#elif` branch of an `#if` are not read; the run counts them as skipped.
+- Comments: a `/** ... */` (or `/*! ... */`) block is read for the description and `@param`, `@return`, `@since`, `@note`, `@code`/`@endcode` and
+  `@brief`. A plain `/* ... */` comment is the description with no tags (most headers today). A comment documents the declaration on the next line,
+  or the one that ends on the row where the comment starts (`/* ... */` after an enum value or a member).
+- The file comment at the top of a header is the page's introduction; its first sentence, without the `<path>:` lead, is the summary in `llms.txt`.
+
+## Check mode
+
+`--check` counts the public symbols (members and enum values included), lists those without a doc comment, and lists each `@param` name that is not
+a parameter of the function it documents. It also prints what was skipped and each header with parse errors. It exits non-zero on `@param` mismatches and on parse errors. Missing docs are reported, not failed, until the existing
+headers are brought up to the convention; the check will fail on them then.
+
+## Layout
+
+One file per concept in `src/`: `c-parser.ts` (the parser), `declarator.ts` (names and parameters from declarators), `comment-attach.ts` (which
+comment belongs to which declaration), `doc-comment-parse.ts`, `extract-header.ts` (a header to a `HeaderDoc`), one symbol type per kind
+(`function-symbol.ts`, `struct-symbol.ts`, `enum-symbol.ts`, `typedef-symbol.ts`, with `member-symbol.ts` and `enumerator-symbol.ts`),
+`markdown-page.ts` (a page as mdast), `linker.ts` (names to links), `symbol-index.ts` (name to page and slug), `page-layout.ts`, `page-folder.ts`, `site-index.ts`,
+`render-site.ts`, `check-links.ts`, `llms-index.ts`, `check-docs.ts`. Tests: `mise run test:changed`, or `pnpm exec vitest run --config vitest.host.config.ts --project sdkdocs`.
+
+## On the site
+
+`apps/web` renders these pages at `/docs/sdk/` (the Docs item of the site navigation; `/docs/` has the menu). An Astro content collection (`sdkDocs`, `apps/web/src/content.config.ts`)
+reads `SDK_DOCS_DIR` (`dist/sdk-docs`, from `@digi/sdkdocs`) with the glob loader, and the web `build`, `dev` and `check` targets depend on `@digi/sdkdocs:docs`, so the pages exist before the site reads them. Astro's own Markdown
+processor (Sätteri) renders them; one mdast plugin (`apps/web/src/docs/remark-sdk-links.mjs`) turns the relative `.md` links (kept for GitHub) into routes and keeps the anchors. A page is at
+`docs/sdk/<path without .md>/` (a folder index is `.../<folder>/index/`; the root page is `docs/sdk/`). `DocsLayout.astro` builds the left menu (areas, tiers, pages, each in `order`) from the front
+matter and lists the page's headings under "On this page". Search is Pagefind: `pnpm --filter @digi/web build` runs `pagefind --site dist --glob 'docs/**/*.html'` after `astro build`, and the
+search box (`DocsSearch.tsx`, the only Solid island of the docs) loads `pagefind/pagefind.js` from the built site.
+
+```sh
+mise run sdk:docs:view                    # regenerates the pages and opens the site dev server at /docs/sdk/ (add -- --port 4400 for another port)
+pnpm --filter @digi/web build             # the whole site into apps/web/dist, docs/ as static HTML plus pagefind/ (search works there, e.g. astro preview)
+```
+
+The dev server has no search index.

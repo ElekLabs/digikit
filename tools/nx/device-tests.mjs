@@ -6,6 +6,7 @@ import { deviceShortsWhere, noDspShorts, patchSetNames } from './device-files.mj
 import { CONFORMANCE_DIR } from './device-owners.mjs';
 import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
+import { buildKeyInputs, guardRuns } from './build-guard.mjs';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import {
@@ -147,6 +148,10 @@ const packableOn = (device, declared, recs, opts) => {
 // parallel. A file gets only the device runs of the devices it runs on (`fileDevices`): a device run of another device would queue for
 // an emulator slot and run nothing. `<name>` stays as a no-op parent with the inputs of the run target.
 const coverageDir = (root, deviceRun) => `dist/coverage/${root}/${deviceRun}`;
+// A run starts with its coverage directory empty: the raw files of a test that was removed or renamed since the last run of the task never stay in it.
+// Recording is a property of device runs only: the gate sets DIGI_GATE_COVERAGE, and only the command of a device task turns it into DIGI_COVERAGE (host tasks never see it).
+const COVERAGE_PREFIX = 'export DIGI_COVERAGE="${DIGI_GATE_COVERAGE:-$DIGI_COVERAGE}" && ';
+const cleanCoverage = (dir, command) => `rm -rf ${dir} && ${COVERAGE_PREFIX}${command}`;
 
 export const deviceTargets = (
   name,
@@ -203,11 +208,17 @@ export const deviceTargets = (
         ...(NO_DSP.includes(device)
           ? { dependsOn: target.dependsOn.map((task) => (task === DAEMONS ? DAEMON_NODSP : task)) }
           : {}),
-        inputs: [...forDevice(target.inputs, device), { env: 'DIGI_DEVICE' }],
+        inputs: [
+          ...forDevice(target.inputs, device),
+          // the guard set follows the build of the daemon; every other device run leaves it out (tools/nx/build-guard.mjs)
+          ...(opts.buildGuard?.(deviceRuns[i]) ? buildKeyInputs(device) : []),
+          { env: 'DIGI_DEVICE' },
+        ],
         // coverage profiles (DIGI_COVERAGE=1) of this device run: written to, and restored from, the cache entry of the task
         outputs: [`{workspaceRoot}/${coverageDir(root, deviceRuns[i])}`],
         options: {
           ...target.options,
+          command: cleanCoverage(coverageDir(root, deviceRuns[i]), target.options.command),
           env: {
             ...target.options.env,
             // a pack of a module that has no pack for this device cannot be on its card
@@ -351,7 +362,7 @@ const fileTargets = (
   // One key per file: every test file takes the narrow key. The full tier (DIGIKIT_TIER=full, no cache replay) runs these targets.
   // The key follows the type-stripped build of the TypeScript the file imports: the strip task `device-js` of the file (`stripTarget`).
   const stripName = (suffix) => (suffix ? `device-js--${suffix}` : 'device-js');
-  const build = (list, recList = recs, siblingTests = [], suffix = undefined, stripOut = undefined) =>
+  const build = (list, recList = recs, siblingTests = [], suffix, stripOut) =>
     deviceParts(root, list, recList, imageInput, importInputs, pythonInputs, uploadable, {
       ...opts,
       narrow: true,
@@ -484,7 +495,10 @@ export const conformanceTarget = (
     dependsOn: parts.dependsOn,
     inputs: [...forDevice(parts.inputs, null), { env: 'DIGI_DEVICE' }],
     options: {
-      command: `${EMU_SLOT} pnpm --filter @digi/regression test:conformance`,
+      command: cleanCoverage(
+        coverageDir(root, full ? 'test-conformance-all-modules' : 'test-conformance'),
+        `${EMU_SLOT} pnpm --filter @digi/regression test:conformance`,
+      ),
       env: {
         ...parts.env,
         DIGI_COVERAGE_OUT: coverageDir(root, full ? 'test-conformance-all-modules' : 'test-conformance'),
@@ -506,6 +520,10 @@ export const conformanceDeviceRun = (root, cell, device) => ({
   outputs: [`{workspaceRoot}/${coverageDir(root, `test-conformance--${device}`)}`],
   options: {
     ...cell.options,
+    command: cleanCoverage(
+      coverageDir(root, `test-conformance--${device}`),
+      cell.options.command.replace(/^rm -rf \S+ && export DIGI_COVERAGE=\S+ && /, ''),
+    ),
     env: {
       ...cell.options.env,
       DIGI_DEVICE: device,
@@ -546,6 +564,7 @@ export const testOnlyNodes = (
     const patchIds = patchRoots.length
       ? manifestClosure(byId, patchRoots).map((file) => read(workspaceRoot, file).module.id)
       : undefined;
+    const guard = guardRuns(workspaceRoot);
     const targetName = config.tags.includes('tier:full') ? 'test-device-full' : 'test-device';
     if (targetName === 'test-device' && !config.implicitDependencies?.length && !patchRoots.length)
       throw new Error(
@@ -595,6 +614,7 @@ export const testOnlyNodes = (
         serviceIds: services,
         foundations: foundations(),
         base: workspaceRoot,
+        buildGuard: (run) => guard.has(`${config.name}:${run}`),
       },
     );
     for (const target of Object.values(targets)) {

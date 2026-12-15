@@ -1,7 +1,7 @@
-/* <dk/ui/components/search_bar.h>: the bar at the bottom of a list that shows what the list is narrowed by. It fills the box it is given (the bottom 9 rows of the list box; stock: rows 55..63, finding 205 section 3
+/* <dk/ui/components/search_bar.h>: the bar at the bottom of a list that shows what the list is narrowed by. It fills the box it is given (the bottom 9 rows of the list box; stock: rows 55..63, finding 207 section 3
    [V]) and covers the last list row: the box is cleared, a 1 pixel rule is drawn on its second row, `SEARCH: "<text>"` at the left (the text cut at 12 characters) and `FN+NO: CLEAR` ending at the right edge,
    in the small font (the stock draws them in the header font, whose box is the UI font's and which differs only in a 1 pixel space; the canvas has no header font), not inverted.
-   The stock has no filter indicator (finding 205 section 3): `dk_search_bar_style_filter` is digikit's own style of the same bar, `FILTER: <value>`, the value cut at 16 characters and no right hint (the key to clear a
+   The stock has no filter indicator (finding 207 section 3): `dk_search_bar_style_filter` is digikit's own style of the same bar, `FILTER: <value>`, the value cut at 16 characters and no right hint (the key to clear a
    filter is not decided). The box is the bottom of the list box, placed with `dk_layout_place` (<dk/ui/layout/align.h>). */
 #ifndef DK_UI_COMPONENTS_SEARCH_BAR_H
 #define DK_UI_COMPONENTS_SEARCH_BAR_H
@@ -10,24 +10,26 @@
 
 /** The measurements and wording of a search bar. Plain data: copy a style, change a field, pass it. */
 typedef struct dk_search_bar_style {
-    int32_t height;      /**< rows of the bar, cleared before drawing */
-    int32_t rule_y;      /**< the rule's row */
-    int32_t text_x;      /**< the text's left column */
-    int32_t text_y;      /**< the text box's top row */
-    int32_t max_chars;   /**< characters of the value shown; the rest is cut (the text call takes 32 characters in all) */
-    int32_t quoted;      /**< nonzero: the value is in double quotes */
-    const char *label;   /**< the text before the value, with its colon and space */
-    const char *hint;    /**< the text ending at the right edge; NULL for none */
+    int32_t height; /**< rows of the bar, cleared before drawing */
+    int32_t rule_y; /**< the rule's row */
+    int32_t text_x; /**< the text's left column */
+    int32_t text_y; /**< the text box's top row */
+    int32_t
+        max_chars; /**< characters of the value shown; the rest is cut (the text call takes 32 characters in all) */
+    int32_t quoted;    /**< nonzero: the value is in double quotes */
+    const char *label; /**< the text before the value, with its colon and space */
+    const char *hint;  /**< the text ending at the right edge; NULL for none */
 } dk_search_bar_style;
 
 /**
- * The stock style: `SEARCH: "` the value cut at 12 characters `"` and `FN+NO: CLEAR` (finding 205 section 3 [V], <dk/ui/metrics/search_bar.h>).
+ * The stock style: `SEARCH: "` the value cut at 12 characters `"` and `FN+NO: CLEAR` (finding 207 section 3 [V], <dk/ui/metrics/search_bar.h>).
  * @return the measurements
  */
 static inline dk_search_bar_style dk_search_bar_style_stock(void)
 {
-    dk_search_bar_style s = {DK_SEARCH_BAR_H,         DK_SEARCH_BAR_RULE_Y,       DK_SEARCH_BAR_TEXT_X, DK_SEARCH_BAR_TEXT_Y,
-                             DK_SEARCH_BAR_MAX_CHARS, 1,                          "SEARCH: ",           "FN+NO: CLEAR"};
+    dk_search_bar_style s = {DK_SEARCH_BAR_H,      DK_SEARCH_BAR_RULE_Y,    DK_SEARCH_BAR_TEXT_X,
+                             DK_SEARCH_BAR_TEXT_Y, DK_SEARCH_BAR_MAX_CHARS, 1,
+                             "SEARCH: ",           "FN+NO: CLEAR"};
     return s;
 }
 
@@ -51,7 +53,8 @@ static inline dk_search_bar_style dk_search_bar_style_filter(void)
  * @param value the search text or the filter value; NULL for an empty one
  * @param style the measurements; NULL for the stock search style
  */
-static inline void dk_search_bar_draw(const dk_canvas *c, const char *value, const dk_search_bar_style *style)
+static inline void dk_search_bar_draw(const dk_canvas *c, const char *value,
+                                      const dk_search_bar_style *style)
 {
     dk_search_bar_style stock;
     char line[33];

@@ -131,7 +131,7 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
    - `desc` is copied. `arg` is kept: static or module memory, never the stack. Callbacks run in the UI task and must be short.
    `key(arg, key, flags)` gets the logical key (<dk/gen/keys.h>) and the event flags: DK_UI_KEY_DOWN is set for a press and clear for a release; the other bits
    are reserved. A key the device gives no name is not passed to the view and does not act on the stock screen.
-   `dk_ui_view_set_input(view, input)` (runtime 0.17.4) gives the view one callback for keys AND encoder turns: `input(arg, event)` gets a `dk_input_event`
+   `dk_ui_view_set_input(view, input)` (runtime 0.18.1) gives the view one callback for keys AND encoder turns: `input(arg, event)` gets a `dk_input_event`
    (<dk/platform/input_event.h>): DK_INPUT_KEY with the same logical key and press or release as `key`, or DK_INPUT_ENCODER with the encoder (0 = A to 7 = H),
    the signed detents and the coarse flag. With `input` set the view's `key` is not called. `input` returns 1 when it used a key (0 passes it on, as `key`
    does); a turn is always used, so it does not edit what the view covers. Without `input` a view gets no turns and they go on to the stock view below, as
@@ -172,7 +172,7 @@ dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc);
                                                    empty bar; a max above 1048575 is scaled down with value (same proportion), so nothing overflows.
      void dk_ui_progress_close(progress)           closes it.
    Release is close, then the firmware's own sweep runs the window's destructor and frees it (finding 188, section 5); nothing is pushed, popped or closed from a destructor or a detach
-   callback. Room for DK_UI_WINDOWS popups and progress windows together, shared by all modules; a window of a module that unloads is closed. Context: ui. Since runtime 0.17.5. */
+   callback. Room for DK_UI_WINDOWS popups and progress windows together, shared by all modules; a window of a module that unloads is closed. Context: ui. Since runtime 0.18.2. */
 #define DK_UI_WINDOWS 4
 
 /* ---- A row in SETTINGS ----

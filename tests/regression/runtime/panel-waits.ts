@@ -32,6 +32,17 @@ export async function stableFrameHash(rt: Rt): Promise<string> {
   return hash;
 }
 
+/** How long after a page key the title bar still shows its page popup, in emulated ms: measured with a frame read every 50 ms after the FLTR, SRC and AMP keys. The title bar slides to the
+ * page title in 350 ms, holds it, slides back to the sound name from 4000 ms and is back at 4350 ms; the same for each page. No view-stack or runtime event marks the end (the popup is no view of the
+ * stack), so the wait is this emulated time from the key. */
+export const PAGE_POPUP_CLOSED_MS = 4400;
+
+/** Waits until the title bar's page popup that the key pressed at emulated time `keyAt` opened has closed again, so a frame read after it shows the sound name and the same header in every boot. */
+export async function waitPagePopupClosed(rt: Rt, keyAt: number): Promise<void> {
+  const remaining = keyAt + PAGE_POPUP_CLOSED_MS - (await rt.clock.now());
+  if (remaining > 0) await rt.clock.pause(remaining);
+}
+
 /** Choose the original device list hint or a numeric override without asserting selected-track identity.
  * The BASIC chain uses selectSine for DT2 type readback; gain/deselect retains its audible-input contract. */
 export async function pickSine(rt: Rt, selection?: number, ups = 0): Promise<void> {

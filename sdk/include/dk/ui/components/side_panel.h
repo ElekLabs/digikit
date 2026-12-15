@@ -1,4 +1,4 @@
-/* <dk/ui/components/side_panel.h>: a side panel of a list, drawn over the list box and covering it (the list is not shifted), as the stock menus draw theirs (finding 205 section 1 [V]). The box is the
+/* <dk/ui/components/side_panel.h>: a side panel of a list, drawn over the list box and covering it (the list is not shifted), as the stock menus draw theirs (finding 207 section 1 [V]). The box is the
    list box (the screen's, 128 wide in the stock); the panel places itself at the box's left or right edge. An OPEN panel clears its columns over the box's full height and the 4 columns past them, draws the
    separator (the second of those) and the tab on it, then its items as compact rows (<dk/ui/components/selection_row.h>, the selected row inverted) at pitch 8, 8 rows, with the scroll bar when
    there are more items than rows; with `checked` the rows are check rows (<dk/ui/components/check_list.h>). An item's text is cut to the row's width less 2 (less 7 with checks), as the stock does. A CLOSED panel
@@ -21,24 +21,25 @@ typedef struct dk_side_panel_view {
     int32_t open;             /**< nonzero: the panel with its items; 0: only its edge tab */
     const char *const *items; /**< the item texts; unused when closed */
     uint32_t count;           /**< the items in all */
-    const uint8_t *checked;   /**< NULL: plain rows; else one flag per item and the rows are check rows */
-    uint32_t first;           /**< the first visible item; past the last page it clamps to it */
-    uint32_t selected;        /**< the highlighted item; one that is not visible shows no highlight */
+    const uint8_t
+        *checked;      /**< NULL: plain rows; else one flag per item and the rows are check rows */
+    uint32_t first;    /**< the first visible item; past the last page it clamps to it */
+    uint32_t selected; /**< the highlighted item; one that is not visible shows no highlight */
 } dk_side_panel_view;
 
 /** The measurements of a panel. Plain data: copy the stock value, change a field, pass it. */
 typedef struct dk_side_panel_style {
-    int32_t left_w;                /**< columns of a left panel */
-    int32_t right_w;               /**< columns of a right panel */
-    int32_t gap;                   /**< clear columns past the inner edge, the separator among them */
-    int32_t sep;                   /**< the separator's place among them, from the panel's edge (0 is the first) */
-    int32_t text_trim;             /**< columns a text's room is shorter than the row */
-    dk_selection_row_style row;    /**< the row style of the items */
-    dk_scrollbar_style scrollbar;  /**< the scroll bar's style */
+    int32_t left_w;  /**< columns of a left panel */
+    int32_t right_w; /**< columns of a right panel */
+    int32_t gap;     /**< clear columns past the inner edge, the separator among them */
+    int32_t sep; /**< the separator's place among them, from the panel's edge (0 is the first) */
+    int32_t text_trim;            /**< columns a text's room is shorter than the row */
+    dk_selection_row_style row;   /**< the row style of the items */
+    dk_scrollbar_style scrollbar; /**< the scroll bar's style */
 } dk_side_panel_style;
 
 /**
- * The stock style (finding 205 section 1 [V], <dk/ui/metrics/side_panel.h>): panels 44 and 61 wide, 4 clear columns with the separator second, the compact row style and the stock scroll bar.
+ * The stock style (finding 207 section 1 [V], <dk/ui/metrics/side_panel.h>): panels 44 and 61 wide, 4 clear columns with the separator second, the compact row style and the stock scroll bar.
  * @return the measurements
  */
 static inline dk_side_panel_style dk_side_panel_style_stock(void)
@@ -62,12 +63,15 @@ static inline dk_side_panel_style dk_side_panel_style_stock(void)
  * @param base_x the base's column
  * @param apex_x the apex's column
  */
-static inline void dk_side_panel_tab(const dk_canvas *c, int32_t at, int32_t inward, int32_t base_x, int32_t apex_x)
+static inline void dk_side_panel_tab(const dk_canvas *c, int32_t at, int32_t inward, int32_t base_x,
+                                     int32_t apex_x)
 {
-    int32_t top = DK_PANEL_TAB_CLEAR_TOP, bottom = DK_PANEL_TAB_CLEAR_TOP + DK_PANEL_TAB_CLEAR_ROWS - 1;
+    int32_t top = DK_PANEL_TAB_CLEAR_TOP,
+            bottom = DK_PANEL_TAB_CLEAR_TOP + DK_PANEL_TAB_CLEAR_ROWS - 1;
     c->fill_rect(c, at, top, at, bottom, 0);
     c->fill_rect(c, at + inward, top, at + inward, bottom, 0);
-    c->fill_rect(c, base_x, DK_PANEL_TAB_BASE_TOP, base_x, DK_PANEL_TAB_BASE_TOP + DK_PANEL_TAB_BASE_ROWS - 1, 1);
+    c->fill_rect(c, base_x, DK_PANEL_TAB_BASE_TOP, base_x,
+                 DK_PANEL_TAB_BASE_TOP + DK_PANEL_TAB_BASE_ROWS - 1, 1);
     c->fill_rect(c, apex_x, DK_PANEL_TAB_APEX_ROW, apex_x, DK_PANEL_TAB_APEX_ROW, 1);
 }
 
@@ -78,7 +82,8 @@ static inline void dk_side_panel_tab(const dk_canvas *c, int32_t at, int32_t inw
  * @param max_px the room in pixels; 0 or less draws nothing
  * @param out room for 33 characters; written: the text that fits
  */
-static inline void dk_side_panel_fit(const dk_canvas *c, const char *text, int32_t max_px, char out[33])
+static inline void dk_side_panel_fit(const dk_canvas *c, const char *text, int32_t max_px,
+                                     char out[33])
 {
     uint32_t n = 0;
     for (const char *p = text; p && *p && n < 32; p++)
@@ -97,7 +102,8 @@ static inline void dk_side_panel_fit(const dk_canvas *c, const char *text, int32
  * @param view what the panel shows; NULL draws nothing
  * @param style the measurements; NULL for the stock style
  */
-static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_view *view, const dk_side_panel_style *style)
+static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_view *view,
+                                      const dk_side_panel_style *style)
 {
     dk_side_panel_style stock;
     int32_t w, h, pw, x0, bar, rows, in, sep, left;
@@ -137,7 +143,8 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
         first = 0;
     shown = view->count - first < (uint32_t)rows ? view->count - first : (uint32_t)rows;
     for (uint32_t i = 0; i < shown; i++) {
-        dk_sub_canvas row = dk_canvas_sub(c, x0, (int32_t)i * style->row.pitch, in, style->row.pitch);
+        dk_sub_canvas row =
+            dk_canvas_sub(c, x0, (int32_t)i * style->row.pitch, in, style->row.pitch);
         const char *item = view->items ? view->items[first + i] : 0;
         int32_t room = in - style->text_trim - (view->checked ? DK_CHECK_INDENT : 0);
         char fit[33];
@@ -149,7 +156,8 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
             dk_selection_row_draw(&row.canvas, 0, fit, sel, &style->row);
     }
     if (bar) {
-        dk_sub_canvas strip = dk_canvas_sub(c, x0 + pw - style->scrollbar.width, 0, style->scrollbar.width, h);
+        dk_sub_canvas strip =
+            dk_canvas_sub(c, x0 + pw - style->scrollbar.width, 0, style->scrollbar.width, h);
         dk_scrollbar_draw(&strip.canvas, first, (uint32_t)rows, view->count, &style->scrollbar);
     }
 }

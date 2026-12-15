@@ -7,7 +7,8 @@ enum { BAR_LIST_ROWS = 8 };
 /* a full list the bar covers the last row of */
 static void bar_list_under(const dk_canvas *c)
 {
-    static const char *names[BAR_LIST_ROWS] = {"KICK 01", "KICK 02", "SNARE 01", "SNARE 02", "HAT 01", "HAT 02", "CLAP 01", "RIDE 01"};
+    static const char *names[BAR_LIST_ROWS] = {"KICK 01", "KICK 02", "SNARE 01", "SNARE 02",
+                                               "HAT 01",  "HAT 02",  "CLAP 01",  "RIDE 01"};
     const dk_selection_row_style compact = dk_selection_row_style_stock_compact();
     dk_sub_canvas row[BAR_LIST_ROWS];
     uint32_t shown = dk_layout_list_visible(c, compact.pitch);
@@ -23,7 +24,7 @@ static dk_sub_canvas bar_box(const dk_canvas *c)
     return dk_layout_place(c, (int32_t)c->width, DK_SEARCH_BAR_H, DK_ALIGN_LEFT, DK_ALIGN_BOTTOM);
 }
 
-/* a list with the stock search bar over its last row (finding 205 section 3) */
+/* a list with the stock search bar over its last row (finding 207 section 3) */
 static void search_bar_showcase(const dk_canvas *c)
 {
     dk_sub_canvas bar = bar_box(c);
@@ -54,9 +55,14 @@ static void search_bar_empty(const dk_canvas *c)
 }
 
 static const dk_story search_bar_stories[] = {
-    {"search-bar-showcase", search_bar_showcase, 0, "the stock search bar over the last row of a list: the rule on its second row, SEARCH at the left, FN+NO: CLEAR at the right (finding 205 section 3)", DK_STORY_SCREEN},
-    {"search-bar-filter", search_bar_filter, 0, "digikit's filter bar: FILTER and the value, no hint (the stock has no filter indicator)", DK_STORY_SCREEN},
-    {"search-bar-long", search_bar_long, 0, "a search text of more than 12 characters is cut at 12", DK_STORY_SCREEN},
+    {"search-bar-showcase", search_bar_showcase, 0,
+     "the stock search bar over the last row of a list: the rule on its second row, SEARCH at the left, FN+NO: CLEAR at the right (finding 207 section 3)",
+     DK_STORY_SCREEN},
+    {"search-bar-filter", search_bar_filter, 0,
+     "digikit's filter bar: FILTER and the value, no hint (the stock has no filter indicator)",
+     DK_STORY_SCREEN},
+    {"search-bar-long", search_bar_long, 0, "a search text of more than 12 characters is cut at 12",
+     DK_STORY_SCREEN},
     {"search-bar-empty", search_bar_empty, 0, "an empty search: the quotes only", DK_STORY_SCREEN},
 };
 

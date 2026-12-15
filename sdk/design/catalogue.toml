@@ -122,6 +122,11 @@ group = "play"
 v1 = true
 note = "sample slot / picker"
 [[glyph]]
+id = "play/sample"
+group = "play"
+v1 = false
+note = "knob: lit box with the sample slot number 0..15 (shot SMP)"
+[[glyph]]
 id = "play/zoom"
 group = "play"
 v1 = false

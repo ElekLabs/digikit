@@ -3,7 +3,7 @@
  * @brief The stock text metrics of the two fonts: small (the stock UI font) and large (the large ROM font).
  *
  * The widths are the firmware's glyph widths, identical on the two devices measured and matched by
- * content on the third [O] (docs/findings/198-digikit-font-metrics.md). The advance of a character is
+ * content on the third [O] (docs/findings/206-digikit-font-metrics.md). The advance of a character is
  * its width plus the spacing; a string is the sum of its widths plus one spacing between neighbours.
  *
  * The numbers live in the data files font_metrics_values.inc, font_widths_small.inc and

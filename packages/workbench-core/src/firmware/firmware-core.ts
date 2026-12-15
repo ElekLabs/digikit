@@ -1,8 +1,8 @@
 // The Firmware page's rules, without the screen: what the checks are called, when Flash is allowed, how a device is matched with an image,
 // how the progress reads, and what the device's answer after the restart means. Pure; apps/web/tests/firmware-core.test.ts. The page is
 // FirmwarePage.tsx, the run itself (sending, waiting for the restart) is firmware-flow.ts.
-import type { PreparedFlash } from '../patch/patchkit-core';
-import { deviceNameOf, deviceOfPort, isDeviceId, type DeviceId } from '../data/device-profiles';
+import type { PreparedFlash } from '../patch/patchkit-core.ts';
+import { deviceNameOf, deviceOfPort, isDeviceId, type DeviceId } from '../data/device-profiles.ts';
 
 export { deviceNameOf, isDeviceId, type DeviceId };
 

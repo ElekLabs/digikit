@@ -83,6 +83,7 @@ export function createPreviewLibrary() {
       return { ships: [], modules: [] };
     },
     async storeMap() {},
+    async storeModule() {},
   } satisfies LibraryHost;
 
   return {

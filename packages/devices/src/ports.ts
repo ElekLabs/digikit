@@ -1,5 +1,5 @@
 // The port folders `ports/<device>-<version>/` as text: the logic of the one TypeScript reader (the file sources are ports-node.ts and ports-vite.ts;
-// the Python and Rust owners are tools/patchkit/port_files.py and packages/patchkit/src/port.rs). `port.toml` holds `[port]`, `[limits]` and the
+// the Python and Rust owners are tools/patchkit/port_files.py and packages/patchkit-firmware/src/port.rs). `port.toml` holds `[port]`, `[limits]` and the
 // regions; every other `.toml` of the folder (`dsp/` included) holds the anchors and hooks of one concern. Nothing else reads `ports/`
 // (tools/nx/check-port-readers.mjs).
 import { parse } from 'smol-toml';

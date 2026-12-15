@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p ../module-pages/tsconfig.json && tsc -p ../../modules/tsconfig.workbench-panels.json",
     "test:stock": "vitest run --project stock",
     "test:update": "UPDATE_GOLDENS=1 vitest run --project stock",
     "test:conformance": "vitest run --project conformance",

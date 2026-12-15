@@ -68,8 +68,8 @@ pub(in crate::workspace) fn preserve(
         return Err("not a workspace mount".into());
     }
     let bytes = working.read(card)?.into_bytes();
-    crate::workspace::blob::atomic(dir, "overlay.bin", &bytes)?;
-    crate::workspace::blob::atomic(dir, PRIVATE_CARD_MARKER, b"used")
+    crate::workspace::atomic::write(dir, "overlay.bin", &bytes)?;
+    crate::workspace::atomic::write(dir, PRIVATE_CARD_MARKER, b"used")
 }
 
 /// The working folder's document of the workspace `id` (the page takes it as its live document, marked changed).

@@ -143,8 +143,8 @@ each has a module docstring with its full command line.
 | --- | --- |
 | `tools/emulator/native_emu.py` | `mise run workbench` (`-- --build-only` builds only), `emu:serve`: build the desktop emulator once and run it (`--plus-drive DIR` or `--samples DIR`; default `plus_drive/<device>/`, `--dsp-patch FILE`, `--cf-only`, `--no-dsp`, `--daemon`). |
 | `tools/emulator/native_target.py` | Pick the cargo target dir for a generated core (`prod`, `nogen`, `generic`, `g-<hash>`). |
-| `tools/devtools/wb_pgo.mjs` (`wb pgo`) | The PGO profile key, the shared store of trained profiles and the policy that picks a profile for a build, in TypeScript (`tools/devtools/pgo/`): `check`, `status`, `resolve --device D --format json`, `key`, `record`, `flags`, `link-current`. Python launchers call it through `tools/devtools/wb_pgo.py`; usage and policy: [packages/emulator/README.md](../packages/emulator/README.md#profile-key-store-and-resolution-wb-pgo). |
-| `tools/emulator/native_pgo.py` | Profile-guided optimisation of the desktop build (`mise run perf:pgo`). In a linked worktree `train` writes `by-key/<key>.json` only and prints a final `WARNING ... NOT current` line with the `train [--device D] --set-current` command; the launcher build reads the shared store `<git common dir>/pgo-profiles` (`by-key` and `manifest.json`, one for all worktrees) and uses the newest stored profile with a warning until it is current; a device with no profile fails (`DIGI_EMU_PGO=0` builds plain). `mise run perf:pgo` trains dn2, dt2 and `both` (in that order; `both` restores their libraries) and passes `--set-current-at-main`, which sets it current only when HEAD equals origin/main's commit. `train` skips a device whose profile for the current key exists (`--force` trains again), restores the instrumented core libraries from the shared store `<git common dir>/sharc-core-pgo-instrument`, and records `phase_seconds` in the manifest. |
+| `tools/devtools/wb_pgo.mjs` (`wb pgo`) | The PGO profile key, the shared store of trained profiles and the policy that picks a profile for a build, in TypeScript (`tools/devtools/pgo/`): `check`, `status`, `resolve --device D --format json`, `key`, `record`, `flags`, `link-current`, `build --target daemon --device D [--path]` (the profile-guided `digi-emud` of the patchkit proofs), `train [--device dn2\|dt2\|both\|all] [--force]` (instrumented build, workload of `tests/scenarios/pgo-train.json`, merge, publish; `mise run perf:pgo`). Python launchers call it through `tools/devtools/wb_pgo.py`; usage and policy: [packages/emulator/README.md](../packages/emulator/README.md#profile-key-store-and-resolution-wb-pgo). |
+| `tools/emulator/native_pgo.py` | What the Python launchers still ask of the PGO build: `launch_plan`, `profile_for_tests`, `build_coupled`, and `verify` (crate hashes of a profile against a built app). The key, store, policy and training are `wb pgo`. |
 | `tools/nx/wasm.mjs` | `mise run web:wasm`: build the browser cores. |
 | `tools/nx/nx.mjs` | `pnpm nx:pilot`: the one Nx launcher. Computes the CPU budget and the nice level; the benchlock is taken per task (`tools/nx/bench-lock.mjs`). |
 | `tools/nx/gate.mjs` | `mise run test`, `test:integration`, `test:e2e`, `test:all`, `test:plan`, `test:full`: target lists are `LEVELS` and `TIERS`. |
@@ -514,7 +514,7 @@ Text output defaults to 60 lines. The call graph is cached in `out/cache/fw/`.
 | `sql`, `batch` | Read-only SQL and mixed query batches | Read-only SQL and mixed query batches |
 
 Build a SHARC review directly from a stock firmware file or prepare both
-CPU databases through the [firmware guide](FIRMWARE.md#generate-a-sharc-catalog-from-a-syx).
+CPU databases through the [firmware guide](FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex).
 
 - The ColdFire `firmware.sqlite` holds the Ghidra facts, decompiled C and
   disassembly in `function_text`, full-text indexes, glossary, and catalog.

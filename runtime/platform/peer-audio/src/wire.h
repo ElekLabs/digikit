@@ -1,11 +1,16 @@
 #ifndef DK_PEER_AUDIO_WIRE_H
 #define DK_PEER_AUDIO_WIRE_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include "../build/gen/layout.h"
 
 enum {
-    PEER_AUDIO_V7 = 0x44504107,
+    /* The version word is 'DPA' in its high three bytes and the wire version in the low byte. Any other word (0, the stock firmware's 0xBEEF fill of the shared window, a RAM-test
+     * pattern) is a peer that has not started this protocol yet, not an incompatible one. */
+    PEER_AUDIO_MAGIC = 0x44504100,
+    PEER_AUDIO_MAGIC_MASK = 0xffffff00,
+    PEER_AUDIO_V9 = 0x44504109,
     PEER_AUDIO_CHUNK_FRAMES = 224,
     PEER_AUDIO_BLOCK_FRAMES = 32,
     PEER_AUDIO_TRACKS = PA_DIGITAL_TRACKS,
@@ -17,7 +22,8 @@ enum {
     PEER_AUDIO_HEAP_BYTES = PA_HEAP_BYTES,
 };
 
-/* Version 7 removed VOICE_BIND (12): a track plays the voice of its machine type. The peer reads the type byte of every digital track from the stock frame
+/* Version 9 added the boot epoch and the frame counter next to the version word (`epoch`, `heartbeat`; MAIN's PeerLink, src/main/peer_link.h, is their only reader). Version 8 moved the voice counters out of the window (finding 172: the window repeats every 4 KB, so a block at window 0x1000 aliased the stock frame data at 0): the peer keeps
+ * them in its own state and the STATS command (20) copies the block into the reply. Version 7 removed VOICE_BIND (12): a track plays the voice of its machine type. The peer reads the type byte of every digital track from the stock frame
  * each block (the high byte of word 0 of the track's PeerVoiceWords, finding 173) and plays the voice installed for that machine type on the track's lane; a
  * track whose type changes starts from a clear voice; a machine type that had a voice once and has none now plays silence; every other type is the stock machine.
  *
@@ -52,7 +58,9 @@ enum {
                   offset 0, empties it.
  *   VOICE_COUNT    count = 1 or 0: the voice counters run (and are cleared) or stop; offset is
  *                  the overrun threshold in timer ticks for the voices of one type in one frame,
- *                  0 for none. The counters are in the statistics block (PeerAudioStats).
+ *                  0 for none. The counters are read with STATS.
+ *   STATS          no arguments: the peer copies its PeerAudioStats block (the counters of VOICE_COUNT and the guard) into the first words of pcm[], big-endian 32-bit words, as the
+ *                  answer. A reply to read at once: the next command overwrites it.
  *
  * The pool commands (version 5, the peer side of SampleStore, peer/pool.h) name a sample by `bank` =
  * type << 16 | index (a voice type 1 .. PEER_AUDIO_VOICE_TYPES with a pool, an index below its
@@ -89,6 +97,7 @@ enum PeerAudioCommand {
     PEER_AUDIO_POOL_PUBLISH = 17,
     PEER_AUDIO_POOL_CLEAR = 18,
     PEER_AUDIO_POOL_FREE = 19,
+    PEER_AUDIO_STATS = 20,
 };
 
 enum PeerAudioReply {
@@ -110,8 +119,11 @@ typedef struct PeerAudioWire {
     uint32_t offset;
     uint32_t count;
     int32_t result;
-    uint32_t reserved
-        [4]; /* the published bank, the playing bank, its generation and frames before version 6; zero */
+    uint32_t
+        epoch; /* the boot epoch (version 9): the receiver writes it before the version word at each start; the peer events generation, never 0 */
+    uint32_t
+        heartbeat; /* the receiver's frame counter (version 9): advances once for each audio frame while the receiver runs */
+    uint32_t reserved[2]; /* the playing bank's generation and frames before version 6; zero */
     int16_t pcm[PEER_AUDIO_CHUNK_FRAMES];
     uint32_t voice_types;  /* bit n - 1 is set while voice type n is installed */
     uint32_t voice_starts; /* voices the host has started, counted always */
@@ -120,7 +132,7 @@ typedef struct PeerAudioWire {
 
 _Static_assert(sizeof(PeerAudioWire) == 512, "peer audio mailbox fits in window 0x600..0x7ff");
 
-/* The counters of one voice type, in the statistics block that MAIN reads (the feed of
+/* The counters of one voice type, in the statistics block that the STATS command returns (the feed of
  * dk_voice_stats). Times are ticks of the peer timer (PA_TIMER). `calls` counts every note_on and
  * render call; `max_block` is the most one frame spent on the type; `overruns` counts frames above
  * the VOICE_COUNT threshold. `faults` counts always, the others only while the counters run. */
@@ -134,6 +146,74 @@ typedef struct PeerAudioStats {
     PeerVoiceCounters type[PEER_AUDIO_VOICE_TYPES];
 } PeerAudioStats;
 
-_Static_assert(sizeof(PeerAudioStats) <= 0x100, "peer audio statistics fit window 0x1000..0x10ff");
+_Static_assert(sizeof(PeerAudioStats) <= sizeof(((PeerAudioWire *)0)->pcm),
+               "the STATS reply fits pcm[]");
+_Static_assert(sizeof(PeerAudioStats) % 4 == 0, "the STATS reply is whole words");
+
+/* The peer events (docs/INSTRUMENTATION.md "Peer events"): a versioned record area in the link window at PA_EVENTS (the peer's address; MAIN's is PA_MAIN_EVENTS),
+ * 80 bytes in the gap below the mailbox that the stock code leaves alone (finding 172). The peer writes everything but `enable`, which MAIN writes: MAIN sets it while a log sink
+ * listens and clears it when none does. The boot record is written by `peer_audio_entry` (entry.s) and the receiver once for each boot, always, whatever `enable` says (a boot
+ * that fails does so before any debug module can turn the events on); the ring is written by the receiver only while `enable` is set. MAIN's drain
+ * (src/main/events.c) turns new steps and records into PEER_STAGE and PEER_EVENT events of the runtime's log.
+ *
+ * The boot steps; the word `step` is the last one reached and `detail[step - 1]` holds what the step records:
+ *   1 ENTERED       the entry's own program counter (the receiver runs in place until step 2)
+ *   2 COPIED        the receiver is copied to PA_RECEIVER and read back: 0, or the address of the first halfword that does not read back as written
+ *   3 CLEARED       the state area PA_STATE .. PA_PCM is cleared and read back: 0, or the address of the first word that is not zero
+ *   4 JUMPING       the stack pointer the stock entry will see
+ *   5 FIRST_RENDER  the receiver's first call from the stock audio interrupt: the mailbox address it was given
+ *   6 READY         the mailbox version word written (PEER_AUDIO_V9) and read back from the window
+ * A record is {code, a, b, c}; `head` counts the records ever written (the slot of record n is n mod PEER_EVENT_SLOTS, a power of two). */
+enum {
+    PEER_EVENTS_MAGIC = PA_EVENTS_MAGIC,
+    PEER_EVENTS_VERSION = PA_EVENTS_VERSION,
+    PEER_CPU_PEER = PA_EVENTS_CPU_PEER,
+    PEER_CPU_SHARC = 2, /* reserved for the SHARC's own record area */
+    PEER_BOOT_STEPS = 6,
+    PEER_EVENT_SLOTS = (PA_EVENTS_BYTES - 48) / 16,
+};
+
+enum PeerBootStep {
+    PEER_STEP_ENTERED = 1,
+    PEER_STEP_COPIED = 2,
+    PEER_STEP_CLEARED = 3,
+    PEER_STEP_JUMPING = 4,
+    PEER_STEP_FIRST_RENDER = 5,
+    PEER_STEP_READY = 6,
+};
+
+/* The codes of a ring record of the receiver. */
+enum PeerEventCode {
+    PEER_EVENT_GUARD =
+        1, /* the voice guard saw a fault: a = voice type, b = faults in the guard window, c = 1 when it silenced the type */
+};
+
+typedef struct PeerEventRecord {
+    uint32_t code;
+    uint32_t arg[3];
+} PeerEventRecord;
+
+typedef struct PeerAudioEvents {
+    uint32_t magic;       /* PEER_EVENTS_MAGIC, written last by the boot */
+    uint32_t version_cpu; /* PEER_EVENTS_VERSION << 16 | the writer's cpu id (PEER_CPU_PEER) */
+    uint32_t
+        generation; /* counts up at each boot of the peer; a new one restarts the step and the ring */
+    uint32_t enable; /* MAIN's word: non-zero while a log sink listens */
+    uint32_t step;
+    uint32_t detail[PEER_BOOT_STEPS];
+    uint32_t head;
+    PeerEventRecord ring[PEER_EVENT_SLOTS];
+} PeerAudioEvents;
+
+_Static_assert(sizeof(PeerAudioEvents) <= PA_EVENTS_BYTES, "the peer events fit their window area");
+_Static_assert(PEER_EVENT_SLOTS >= 1 && (PEER_EVENT_SLOTS & (PEER_EVENT_SLOTS - 1)) == 0,
+               "the ring has a power of two slots");
+/* entry.s writes the boot record by these offsets. */
+_Static_assert(offsetof(PeerAudioEvents, version_cpu) == 4 &&
+                   offsetof(PeerAudioEvents, generation) == 8 &&
+                   offsetof(PeerAudioEvents, enable) == 12 &&
+                   offsetof(PeerAudioEvents, step) == 16 &&
+                   offsetof(PeerAudioEvents, detail) == 20 && offsetof(PeerAudioEvents, head) == 44,
+               "entry.s and the receiver agree on the layout of the peer events");
 
 #endif

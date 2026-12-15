@@ -18,10 +18,10 @@
    - `desc`: one line for the preview's caption: what the image shows.
    - `canvas`: the canvas the story is drawn on, `DK_STORY_PAGE` or `DK_STORY_SCREEN`, the fifth element: `{"name", draw, 0, "desc", DK_STORY_SCREEN}`. A story of a component that places itself on the
      screen, as a side panel at the screen's edge or a search bar on its last rows, is a screen story: the host runner draws it on the whole screen of the device's `[screen]` size and the device viewer opens it on its full-screen canvas,
-     so its coordinates are the screen's (finding 205). Every other story draws on the machine page canvas (99 x 53), where its layout fills the box it is given. */
+     so its coordinates are the screen's (finding 207). Every other story draws on the machine page canvas (99 x 53), where its layout fills the box it is given. */
 typedef enum dk_story_canvas {
-    DK_STORY_PAGE = 0,   /**< the machine page canvas, 99 x 53 */
-    DK_STORY_SCREEN = 1  /**< the whole screen of the device */
+    DK_STORY_PAGE = 0,  /**< the machine page canvas, 99 x 53 */
+    DK_STORY_SCREEN = 1 /**< the whole screen of the device */
 } dk_story_canvas;
 
 typedef struct dk_story {

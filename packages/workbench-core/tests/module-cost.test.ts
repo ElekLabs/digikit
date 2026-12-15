@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { CalProfileDoc } from '../src/profile/calibration-view';
-import { moduleCredit, moduleRows, perSamplePerVoice, tierSplit, type PcReport } from '../src/profile/module-cost';
+import type { CalProfileDoc } from '../src/profile/calibration-view.ts';
+import { moduleCredit, moduleRows, perSamplePerVoice, tierSplit, type PcReport } from '../src/profile/module-cost.ts';
 
 const report: PcReport = {
   blocks: 4,

@@ -1,0 +1,53 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "@digi/sdkdocs",
+  "targets": {
+    "test-host": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/sdkdocs.json"],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project sdkdocs",
+        "cwd": "."
+      }
+    },
+    "docs": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "SDK documentation from the public headers: Markdown per header, llms.txt and llms-full.txt in dist/sdk-docs.",
+      "inputs": [
+        "{workspaceRoot}/sdk/include/**/*.h",
+        "{projectRoot}/{src,cli}/**/*",
+        "{projectRoot}/package.json",
+        {
+          "externalDependencies": ["web-tree-sitter", "tree-sitter-c"]
+        }
+      ],
+      "outputs": ["{workspaceRoot}/dist/sdk-docs"],
+      "options": {
+        "command": "node packages/sdkdocs/cli/sdkdocs.mjs",
+        "cwd": "."
+      }
+    },
+    "docs-check": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "Public SDK symbols without a doc comment, @param mismatches and parse errors; fails on mismatches and parse errors.",
+      "inputs": [
+        "{workspaceRoot}/sdk/include/**/*.h",
+        "{projectRoot}/{src,cli}/**/*",
+        "{projectRoot}/package.json",
+        {
+          "externalDependencies": ["web-tree-sitter", "tree-sitter-c"]
+        }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node packages/sdkdocs/cli/sdkdocs.mjs --check",
+        "cwd": "."
+      }
+    }
+  }
+}

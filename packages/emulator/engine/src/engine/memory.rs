@@ -24,6 +24,17 @@ impl Engine {
         })
     }
 
+    /// Writes bytes into the peer CPU's private memory (its SDRAM or SRAM).
+    pub fn peer_write(&mut self, addr: u32, bytes: &[u8]) -> EngineResult<()> {
+        self.with_runtime(|r| {
+            r.peer_write(addr, bytes).then_some(()).ok_or_else(|| {
+                EngineError::bad_params(
+                    "no peer CPU running, or the range is outside its SDRAM and SRAM",
+                )
+            })
+        })
+    }
+
     pub fn flash_writes(&mut self) -> EngineResult<FlashWrites> {
         self.with_runtime(|r| {
             let w = r.flash_writes();

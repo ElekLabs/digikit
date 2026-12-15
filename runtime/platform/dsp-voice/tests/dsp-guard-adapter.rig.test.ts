@@ -32,10 +32,12 @@ function specOf(device: (typeof DEVICES)[number], fixture: string, prefix: strin
 const WATCH = ['notes', 'renders', 'note_track', 'render_track'] as const;
 
 class Contract {
-  private constructor(
-    readonly rig: MachineRig,
-    private readonly latch: boolean,
-  ) {}
+  readonly rig: MachineRig;
+  private readonly latch: boolean;
+  private constructor(rig: MachineRig, latch: boolean) {
+    this.rig = rig;
+    this.latch = latch;
+  }
 
   static async open(device: (typeof DEVICES)[number], fixture = 'nan', prefix = 'gn'): Promise<Contract> {
     return new Contract(await MachineRig.open(specOf(device, fixture, prefix)), fixture === 'track');

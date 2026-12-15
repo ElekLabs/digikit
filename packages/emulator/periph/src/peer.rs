@@ -138,12 +138,15 @@ pub struct MailboxPeer {
     pub frame_vector: u16,
     /// MAIN ticks between audio frames ([`FRAME_TICKS`] unless the device sets another).
     frame_ticks: u64,
+    /// `[emulator] peer_window_fill` as `(offset, words, word)`; none without one.
+    pub window_fill: Option<(u32, u32, u32)>,
 }
 
 impl MailboxPeer {
     pub fn new() -> Self {
         Self {
             frame_vector: 174,
+            window_fill: None,
             frame_ticks: FRAME_TICKS,
             ..Self::default()
         }
@@ -309,6 +312,13 @@ impl MailboxPeer {
         let number = self.irq4_delivered + 1;
         (!self.cpu_mode && irq == PeerIrq::Eport4 && (HELLO_FROM..=HELLO_TO).contains(&number))
             .then_some(HELLO)
+    }
+
+    /// The fill to store in the window before IRQ4 #1 (the peer has booted): `(offset, words, word)` of `[emulator] peer_window_fill`.
+    pub fn fill_before(&self, irq: PeerIrq) -> Option<(u32, u32, u32)> {
+        (irq == PeerIrq::Eport4 && self.irq4_delivered == 0)
+            .then_some(self.window_fill)
+            .flatten()
     }
 
     /// The interrupt `irq` (from `due_list`) was delivered to the CPU.

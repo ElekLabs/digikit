@@ -22,6 +22,7 @@ _Static_assert(offsetof(dk_page_state, params) == NP_OFF_PARAMS, "params");
 _Static_assert(offsetof(dk_page_state, word_count) == NP_OFF_WORD_COUNT, "word_count");
 _Static_assert(offsetof(dk_page_state, word_values) == NP_OFF_WORD_VALUES, "word_values");
 _Static_assert(offsetof(dk_page_state, level) == NP_OFF_LEVEL, "level");
+_Static_assert(offsetof(dk_page_state, word_steps) == NP_OFF_WORD_STEPS, "word_steps");
 _Static_assert(sizeof(dk_canvas) == NP_CANVAS_BYTES, "dk_canvas size");
 _Static_assert(offsetof(dk_canvas, width) == NP_OFF_CANVAS_WIDTH, "canvas.width");
 _Static_assert(offsetof(dk_canvas, height) == NP_OFF_CANVAS_HEIGHT, "canvas.height");

@@ -341,6 +341,18 @@ export interface DspReportSource {
   sha256: string;
 }
 
+/** Where the host reads a store file: the checkout's built system package, or a file of the device's library folder (`lib_read`). */
+export type StoreSource = { kind: 'package' } | { kind: 'library'; device: string; file: string };
+
+/** The plan of a card as the host takes it (`workspace_create`'s `prepared`): the store paths, where to read each, and the selection. No bytes cross the IPC. */
+export interface CardRequest {
+  files: { path: string; from: StoreSource }[];
+  /** The whole selection of the card: the folder's own entries (`LibraryHost.driveSelection`) and the plan's modules after them. */
+  selection: string[];
+  /** The card holds what the after-boot install would put on it: the host records the card as set up. */
+  setUp: boolean;
+}
+
 /** A new workspace in a new folder, with a new card for the firmware (the device's +Drive folder, else an empty card). */
 export interface CreateWorkspace {
   destination: string;
@@ -350,6 +362,8 @@ export interface CreateWorkspace {
   dsp: boolean;
   /** Whether an open restores the checkpoint (the app's default for a new workspace). */
   restoreCheckpoint?: boolean;
+  /** The files the new card holds before its first boot (`planCard`): the host reads them from its own store. */
+  prepared?: CardRequest;
 }
 
 /** A new workspace for the unsaved slot: a firmware, and a card image or +Drive folder (none: an empty card). */
@@ -359,6 +373,8 @@ export interface UnsavedWorkspace {
   runtime: boolean;
   dsp: boolean;
   restoreCheckpoint?: boolean;
+  /** As `CreateWorkspace.prepared`; none for a card the user gave. */
+  prepared?: CardRequest;
 }
 
 /** What the unsaved workspace's firmware file is now. */
@@ -442,6 +458,8 @@ export interface WorkspaceHost {
   openSlot(): Promise<SavedWorkspace>;
   /** Replace the unsaved slot with a new empty workspace (Close of the slot). */
   resetSlot(): Promise<SavedWorkspace>;
+  /** The store paths the +Drive folder of `device` selects (none without a folder): the selection a card prepared from it keeps ahead of the plan's modules. */
+  driveSelection(device: string): Promise<string[]>;
   /** Replace the unsaved slot with a new workspace; its card is built from the firmware and `card`. */
   createUnsaved(input: UnsavedWorkspace): Promise<SavedWorkspace>;
   /** The digest of the mounted card's state; a checkpoint of it is named by it (the document's `checkpoint`). */

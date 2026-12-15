@@ -905,3 +905,23 @@ fn a_page_opened_over_a_held_key_hands_the_keys_release_back_to_the_stock_view()
         vw_ho_end();
     }
 }
+
+#[test]
+fn an_input_callback_hears_a_press_it_did_not_use_but_never_its_release() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_input(h, 1, 0) };
+    assert_eq!(unsafe { vw_walk(slot(h), NAMED, PRESS) }, 0);
+    assert_eq!(
+        unsafe { vw_walk(slot(h), NAMED, FLAG_UP) },
+        0,
+        "the release goes to the stock walker"
+    );
+    assert_eq!(
+        (unsafe { vw_input(0, CALLS) }, unsafe {
+            vw_input(0, PRESSED)
+        }),
+        (1, 1),
+        "one event, the press"
+    );
+}

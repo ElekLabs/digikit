@@ -24,6 +24,7 @@ import { createWorkspaceTarget } from '../workspace/workspace-target';
 import type { Workspaces } from '../workspace/workspaces';
 import type { Command, Draft } from './command';
 import { createDraftDialog } from './draft-dialog';
+import type { PrepareCard } from '../firmware/card-prepare';
 import { createEffects } from './effects';
 import { createExecutor } from './executor';
 import { guarded } from './guard';
@@ -81,6 +82,8 @@ export interface SessionDeps {
   runtime: CleanStopDeps;
   /** The native side, which a restart of the page leaves running: its boot, and the session to take over. */
   native: NativeDeps;
+  /** The files a new emulator workspace's card holds before its first boot (`firmware/card-prepare.ts`). */
+  prepareCard: PrepareCard;
   /** The card against the library, for the modules the runtime refused as stale: what the app's transfer backend gives (`target/stale-modules.ts`). */
   cardModules: CardModules;
   /** What else holds the workspace's emulator and target (`holds.ts`): jobs, a target switch, a recording. */
@@ -231,6 +234,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     workingCopy,
     view,
     logJob: deps.logJob,
+    prepareCard: deps.prepareCard,
     announce: deps.announce,
     enterQuitting: () => setState('quitting'),
     ask: {
@@ -354,8 +358,18 @@ export function createWorkspaceSession(deps: SessionDeps) {
     restoreCheckpoint: () => saved()?.document.emulator?.restoreCheckpoint,
     /** The firmware file a new workspace would use: the app's current one. */
     firmwarePath: () => firmware.source()?.path,
-    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing. */
-    chooseFirmware: () => deps.pickFirmware(firmware.source()?.path ?? null),
+    /** The firmware picker of the New Workspace dialog: the file chosen, or nothing; a failed picker is a notice. */
+    chooseFirmware: async () => {
+      try {
+        return await deps.pickFirmware(firmware.source()?.path ?? null);
+      } catch (e) {
+        deps.notices.post(
+          { tone: 'error', text: `Choosing firmware failed. ${e instanceof Error ? e.message : String(e)}` },
+          e,
+        );
+        return null;
+      }
+    },
     /** The DSP selection of the DSP page: a refusal or a failure reaches the page as an error. */
     saveDsp: async (module: string, source?: DspReportSource) => {
       const result = await submit(source ? { kind: 'dspReport', module, source } : { kind: 'dspModule', module });

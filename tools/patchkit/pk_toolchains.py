@@ -56,7 +56,7 @@ CG_DIR = TOOLS / "codegen-gcc"
 CG_PATCHES = pathlib.Path(__file__).resolve().parent / "toolchain"
 _PINS = tomllib.loads(
     (CG_PATCHES / "pins.toml").read_text()
-)  # also read by packages/patchkit/src/build/
+)  # also read by packages/patchkit-build/src/build/
 RUST_NIGHTLY = _PINS["rust_nightly"]
 CG_URL = "https://github.com/rust-lang/rustc_codegen_gcc"
 CG_REV = _PINS["cg_rev"]
@@ -290,6 +290,10 @@ def build_libgcc_cf() -> None:
     if drop:
         run([str(M68K_PREFIX / "bin" / "m68k-elf-ar"), "d", str(out), *drop])
     run([str(M68K_PREFIX / "bin" / "m68k-elf-ranlib"), str(out)])
+    if os.environ.get("PK_NO_ISACHECK") == "1":
+        # the ISA check runs the patchkit binary, which the toolchain image build (tools/ci/toolchain.Dockerfile) does not have;
+        # every object built against this libgcc is ISA-checked by its own build
+        return
     from tools.coldfire import isacheck
 
     try:

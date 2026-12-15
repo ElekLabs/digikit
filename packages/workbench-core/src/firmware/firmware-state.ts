@@ -3,14 +3,14 @@
 import { createSignal, untrack } from 'solid-js';
 import { fmtVersion } from '@digi/dk-session';
 import type { DeviceRecord } from '@digi/devices/vite';
-import { registry } from '../data/device-profiles';
-import { JobBusyError, type JobHandle } from '../jobs/jobs';
-import { identify } from '../patch/identify';
-import { sha256Hex } from '../runtime/local-inputs';
-import type { TransferApp } from '../transfer/app';
-import type { DefaultModulesApp } from './default-modules-state';
-import type { FirmwareEnv } from './env';
-import { provision, type ProvisionTarget } from './provisioner';
+import { registry } from '../data/device-profiles.ts';
+import { JobBusyError, type JobHandle } from '../jobs/jobs.ts';
+import { identify } from '../patch/identify.ts';
+import { sha256Hex } from '../runtime/local-inputs.ts';
+import type { TransferApp } from '../transfer/app.ts';
+import type { DefaultModulesApp } from './default-modules-state.ts';
+import type { FirmwareEnv } from './env.ts';
+import { provision, type ProvisionTarget } from './provisioner.ts';
 import {
   IDLE,
   deviceNameOf,
@@ -26,19 +26,18 @@ import {
   type FlashRoute,
   type FlashState,
   type PrepareState,
-} from './firmware-core';
-import { runFlash, runRpcFlash } from './firmware-flow';
-import { createFirmwareOps } from './firmware-ops';
+} from './firmware-core.ts';
+import { runFlash, runRpcFlash } from './firmware-flow.ts';
+import { createFirmwareOps } from './firmware-ops.ts';
 
 const MAX_BYTES = 16 * 1024 * 1024;
 
 /** A flash that stopped or failed: the job around it ends with `message`, and the page shows `state`. */
 class FlashEnded extends Error {
-  constructor(
-    readonly state: Extract<FlashState, { phase: 'failed' | 'stopped' }>,
-    message: string,
-  ) {
+  readonly state: Extract<FlashState, { phase: 'failed' | 'stopped' }>;
+  constructor(state: Extract<FlashState, { phase: 'failed' | 'stopped' }>, message: string) {
     super(message);
+    this.state = state;
   }
 }
 

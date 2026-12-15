@@ -19,13 +19,9 @@ pre-commit:
     rustfmt:
       glob: '*.rs'
       run: node tools/nx/staged-check.mjs rustfmt {staged_files}
+    clang-format:
+      glob: '*.{c,h}'
+      run: node tools/nx/staged-check.mjs clang-format {staged_files}
     ast-grep:
-      glob: '*.{ts,tsx}'
+      glob: '*.{ts,tsx,js,mjs,rs}'
       run: node tools/nx/staged-check.mjs ast-grep {staged_files}
-
-pre-push:
-  commands:
-    publish-objects:
-      # Publishes the core objects of the sidecars this push changes (docs/LAYOUT.md "The objects store").
-      use_stdin: true
-      run: node tools/nx/push-objects.mjs {1}

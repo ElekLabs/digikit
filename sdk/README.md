@@ -59,7 +59,7 @@ reads it through its language's one reader (TypeScript: `packages/runtime-abi/sr
 | `machine.toml`, `fx.toml`, `sample.toml`, `page.toml`, `dsp.toml` | the contract of that surface. |
 | `imports/<provider>.toml` | the `[[import]]` entries of one provider (the `service` of the entry; `helpers.toml` for the compiler helpers). |
 | `imports/handles.toml` | `[handle]`: the handle types, services, contexts and callback typedefs. |
-| `imports/order.toml` | `order = [...]`: every import name once, in the order of the import table (its byte layout). A new import is one line at the end. |
+| `imports/order.toml` | `order = [...]`: every import name once, in the order of the runtime's own import tables (generated from it, rebuilt with the runtime). Modules bind imports by name, so the order is not module ABI. A new import is one line at the end. |
 | `protocol/<part>.toml` | one part of `[protocol]`: `version`, `limits`, `commands`, `ranges`, `service`, `bulk`, `status`, `caps`. |
 
 ### Moving a branch that edits the old `sdk/sdk.toml`
@@ -95,8 +95,27 @@ callback argument. A new builder call is an `[[import]]` and the `build::*` func
 - The naming rules (`dk_<area>_<verb>`, `ctx` and `arg`, `_fn` callback types) are in [docs/plans/sdk.md](../docs/plans/sdk.md) section 10.
 
 The headers of the services are `core/log.h`, `core/mem.h`, `core/time.h`, `platform/host.h`, `settings.h`, `files.h`, `io.h`, `hash32.h`,
-`intro.h`, `param.h`, `samples.h`, `shortcuts.h`, `ui.h`, `input.h`, `usb_bulk.h`, `dsp_link.h` and `debug.h`, and `page/page.h` for canvas pages. The logical key names
+`intro.h`, `param.h`, `samples.h`, `ui.h`, `input.h`, `usb_bulk.h`, `dsp_link.h` and `debug.h`, and `page/page.h` for canvas pages. The logical key names
 (`DK_KEY_TRK`, `DK_KEY_TRIG(n)`, type `dk_key`) are in the generated `gen/keys.h`: `patchkit gen` writes them from `[input.keys]` of the device files.
+
+Actions and their default keys are not calls: a module exports two const tables, and the shortcuts service binds them when the module loads. `platform/actions.h` declares `dk_module_actions`
+(an action: id, label, trigger callbacks `on`/`off` or a value range) and `platform/key_bindings.h` declares `dk_module_key_bindings` (the keys of an action: a hold key and a press key or key group):
+
+```c
+static void open_page(void *arg, uint32_t index) { /* ... */ }
+
+const dk_action_def dk_module_actions[] = {
+    {.size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page", .kind = DK_ACTION_TRIGGER, .on = open_page},
+};
+const uint32_t dk_module_actions_count = 1;
+
+const dk_key_binding_def dk_module_key_bindings[] = {
+    {.size = sizeof(dk_key_binding_def), .action = "mantra", .hold = DK_KEY_TRK, .press = DK_KEY_PAGE},
+};
+const uint32_t dk_module_key_bindings_count = 1;
+```
+
+`index` is 0 for a single key and the place of the pressed key for a key group (`DK_KEYGROUP_TRACK`). `module.toml` has no shortcut section (`[[shortcut]]` is refused). A module with default key bindings has a hard need on the `shortcuts` service (patchkit writes it): it loads with it.
 
 ## DspHost v1
 

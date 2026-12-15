@@ -1,4 +1,4 @@
-import type { RuntimeSnapshot } from './runtime';
+import type { RuntimeSnapshot } from './runtime.ts';
 
 // Counts only this session's emitted interleaved stereo values, never restored
 // DSP instruction totals. Wall time excludes load but includes pause/yield time.

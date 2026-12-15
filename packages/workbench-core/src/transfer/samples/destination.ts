@@ -11,7 +11,7 @@ import {
   type Uploads,
 } from '@digi/workbench-core/transfer/sample-upload.ts';
 import { sampleRows, samplesBar } from '@digi/workbench-core/transfer/samples-core.ts';
-import type { SampleDevice, SampleDeviceContext, SampleDeviceSession } from './device-session';
+import type { SampleDevice, SampleDeviceContext, SampleDeviceSession } from './device-session.ts';
 
 const deviceIdentity = ({ name, runtime }: SampleDevice) => ({ name, runtime, hasRuntime: runtime !== null });
 

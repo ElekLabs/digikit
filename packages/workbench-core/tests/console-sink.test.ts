@@ -1,7 +1,7 @@
 // The browser console as a sink of the log: warnings and errors as written, nothing less serious.
 import { expect, test, vi } from 'vitest';
-import { logToConsole } from '../src/log/console-sink';
-import { LogStore } from '../src/log/log-store';
+import { logToConsole } from '../src/log/console-sink.ts';
+import { LogStore } from '../src/log/log-store.ts';
 
 test('warnings go to console.warn and errors to console.error, with the detail; info goes nowhere; it stops when told', () => {
   const store = new LogStore();

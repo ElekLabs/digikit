@@ -1,4 +1,4 @@
-import type { FirmwareInfo } from '../runtime/runtime';
+import type { FirmwareInfo } from '../runtime/runtime.ts';
 
 export const hasFirmwareRuntime = (info: FirmwareInfo): boolean =>
   info.runtime !== null && info.runtime.has_runtime !== false;

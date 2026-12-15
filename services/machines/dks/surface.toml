@@ -51,6 +51,10 @@ name = "dk_machine_param_set_range"
 sig = "void (dk_param *, u32, u32)"
 
 [[import]]
+name = "dk_machine_param_set_role"
+sig = "void (dk_param *, u32)"
+
+[[import]]
 name = "dk_machine_param_set_row"
 sig = "void (dk_param *, u32)"
 

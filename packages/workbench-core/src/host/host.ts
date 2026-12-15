@@ -4,8 +4,8 @@
 // carry no UI types, so the folder can move into a shared package (the browser app would implement the same interface).
 
 import type { SaveFile, SaveResult } from '@digi/module-ui';
-import type { SystemPackage } from '../runtime/activate-system-package';
-import type { CaptureHost } from '../audition/capture';
+import type { SystemPackage } from '../runtime/activate-system-package.ts';
+import type { CaptureHost } from '../audition/capture.ts';
 import type { DspQualityProgress } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
 import type { EditionKind } from '../edition/edition.ts';
@@ -100,6 +100,8 @@ export interface LibraryHost {
   readMaps(device: string): Promise<LibMaps>;
   /** Keeps the address map of a module the app compiled (`id` is `author/name`) where `readMaps` finds it, replacing the one of an earlier build of the same module. */
   storeMap(device: string, id: string, json: string): Promise<void>;
+  /** Keeps the `.dkm` of a module the app compiled (`id` is `author/name`) as the library file `<id>.dkm`, beside its map, so the host can read it into a card. */
+  storeModule(device: string, id: string, bytes: Uint8Array): Promise<void>;
 }
 
 /** The folder of imported modules and whether the user chose it (`imported_folder`, imported.rs). */
@@ -181,6 +183,8 @@ export interface FirmwareHost {
   /** The built system package, prefixed by the packed runtime version (4 bytes, big endian). */
   systemPackage?(): Promise<ArrayBuffer>;
   systemPackagePlan?: SystemPackage['plan'];
+  /** What the file at `path` is, read without making it the console's file: its device and, for a stock image, its firmware id (16 hex digits). None: not a known image. */
+  identity?(path: string): Promise<{ device: string; fwId: string | null } | null>;
   patchkitWasm(): Promise<ArrayBuffer>;
   /** `dkprof.wasm`: address lookup and load table decoding (the Log pane's names). */
   dkprofWasm(): Promise<ArrayBuffer>;
@@ -235,6 +239,16 @@ export interface ShellHost {
   revealPath?(path: string): Promise<void>;
   /** Set the app's icon (Dock, taskbar, app switcher) from PNG bytes. */
   setAppIcon(png: Uint8Array): Promise<void>;
+}
+
+/** Development actions of a desktop app run from a checkout. */
+export interface PgoHost {
+  /**
+   * Train the PGO profile of `target`, a `--device` of `wb pgo train` (the one trainer, which validates it); each output line of the training goes to `onLine`. Resolves to the exit status
+   * (0: trained or already current). Rejects in a packaged app (no checkout) and while another training runs. The running app keeps the build it started
+   * with: the new profile is used by the next launch.
+   */
+  train(target: string, onLine: (line: string) => void): Promise<number>;
 }
 
 /** A consecutive window of stereo source samples, before monitor resampling. */
@@ -324,6 +338,7 @@ export interface AppLogHost {
 
 export interface Host {
   logs?: AppLogHost;
+  pgo?: PgoHost;
   workspaces?: import('./workspace.ts').WorkspaceHost;
   symbols?: SymbolsHost;
   analyzer?: AnalyzerHost;

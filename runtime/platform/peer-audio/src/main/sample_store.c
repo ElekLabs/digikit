@@ -1,10 +1,12 @@
 #include "sample_store.h"
 #include "owner_map.h"
+#include "peer_link.h"
+#include "pump.h"
 #include <dk/core/status.h>
 
 /* SampleStore 1.0 of the peer (see sample_store.h). reserve, publish and clear are small state machines like the voice host's: the first call submits one mailbox command, a repeat of the
- * same call polls its ticket, and the call answers DK_SS_LOADING until the peer answered. The ticket belongs to the entry: a caller that stops repeating does not block another entry (the transport keeps the answer, transport.c). A write copies its frames into the mailbox, answers DK_OK and abandons its ticket, so the
- * next call of any client finds the mailbox busy (DK_SS_LOADING) until the peer has taken the chunk. A peer that refused a chunk is only heard at publish: the peer holds the number of frames it
+ * same call polls its ticket, and the call answers DK_SS_LOADING until the peer answered. The ticket belongs to the entry: a caller that stops repeating does not block another entry (the transport keeps the answer, transport.c). A write folds its frames into a slot of the pump's ring (pump.c) and answers DK_OK; the block interrupt posts the slots to the peer, one for each audio frame,
+ * and the ring answers DK_SS_LOADING while it is full. A command about the entry (publish, clear, reserve) waits in the transport until the entry's chunks are on the wire. A peer that refused a chunk is only heard at publish: the peer holds the number of frames it
  * took, so the publish of an entry with a lost chunk is refused. */
 
 SampleStoreState sample_store_state;
@@ -24,6 +26,7 @@ const dk_sample_store_v1 sample_store_info = {
     .publish = sample_store_publish,
     .clear = sample_store_clear,
     .free = sample_store_free,
+    .epoch = sample_store_epoch,
 };
 
 _Static_assert(DK_SS_LOADING == PEER_AUDIO_PENDING, "the transport's pending is LOADING");
@@ -42,6 +45,13 @@ static int32_t check_slot(uint32_t owner, uint32_t index, uint32_t *type)
     return DK_OK;
 }
 
+/* PeerLink's answer for a call (peer_link.h): DK_OK, DK_SS_LOADING while the peer is not ready, or the error of a wait that ran out. */
+static int32_t gate(void)
+{
+    int32_t status = peer_link_acquire();
+    return status == DK_E_BUSY ? DK_SS_LOADING : status;
+}
+
 /* The command of a call that waits: submit it, then poll its ticket on the repeats. DK_OK: the peer answered. DK_SS_LOADING: not yet, or the mailbox is another client's. Anything else
  * is the peer's refusal (or DK_E_NOT_FOUND: the transport lost the answer). A call of the entry that differs from the one in flight replaces it: its ticket is abandoned. */
 static int32_t wait_for(SampleStoreEntry *e, uint32_t op, uint32_t arg,
@@ -54,7 +64,8 @@ static int32_t wait_for(SampleStoreEntry *e, uint32_t op, uint32_t arg,
                 return DK_SS_LOADING;
             e->have_ticket = 0;
             e->op = SS_OP_NONE;
-            return status;
+            /* The peer restarted: the caller's repeat submits the command again. */
+            return status == PEER_AUDIO_RESTARTED ? DK_SS_LOADING : status;
         }
         peer_audio_info.abandon(e->ticket);
         e->have_ticket = 0;
@@ -77,6 +88,9 @@ int32_t sample_store_reserve(void *ctx, uint32_t owner, uint32_t index, uint32_t
     SampleStoreState *h = ctx;
     if (!h || !token_out)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     uint32_t type = 0;
     int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
@@ -87,6 +101,7 @@ int32_t sample_store_reserve(void *ctx, uint32_t owner, uint32_t index, uint32_t
         return DK_E_NOMEM;
     PeerAudioRequest request = {PEER_AUDIO_POOL_RESERVE, type << 16 | index, rate, 0, frames};
     SampleStoreEntry *e = &h->entry[type - 1][index];
+    pump_cancel(request.bank); /* chunks of an older load of the entry never reach the peer */
     status = wait_for(e, SS_OP_RESERVE, frames, &request);
     if (status != DK_OK)
         return status;
@@ -104,6 +119,9 @@ int32_t sample_store_write(void *ctx, uint32_t owner, uint32_t index, uint32_t t
     SampleStoreState *h = ctx;
     if (!h || !pcm)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     uint32_t type = 0;
     int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
@@ -113,24 +131,19 @@ int32_t sample_store_write(void *ctx, uint32_t owner, uint32_t index, uint32_t t
         frames > PEER_AUDIO_CHUNK_FRAMES || frame_offset != e->written ||
         frames > e->frames - e->written)
         return DK_E_FORMAT;
-    /* The words are copied (and folded to mono) before anything else: no pointer is kept. */
+    PumpChunk *slot = pump_begin();
+    if (!slot)
+        return DK_SS_LOADING;
+    /* The words are copied (and folded to mono) into the slot before anything else: no pointer is kept. */
     for (uint32_t i = 0; i < frames; ++i) {
         int32_t sample = pcm[i];
         if (e->channels == 2)
             sample = (pcm[2 * i] + pcm[2 * i + 1]) >> 1;
-        h->staging[2 * i] = (uint8_t)((uint32_t)sample >> 8);
-        h->staging[2 * i + 1] = (uint8_t)sample;
+        slot->pcm[i] = (int16_t)sample;
     }
-    PeerAudioRequest request = {PEER_AUDIO_POOL_WRITE, type << 16 | index, token, frame_offset,
-                                frames};
-    uint32_t ticket;
-    status = peer_audio_info.submit(&request, h->staging, 2 * frames, &ticket);
-    if (status == DK_E_BUSY)
-        return DK_SS_LOADING;
-    if (status != DK_OK)
-        return status;
-    peer_audio_info.abandon(
-        ticket); /* the peer takes the chunk in its next frame; the mailbox stays busy until then */
+    if (frames & 1)
+        slot->pcm[frames] = 0; /* the interrupt copies whole 32-bit words */
+    pump_commit(slot, type << 16 | index, token, frame_offset, frames);
     e->written += frames;
     return DK_OK;
 }
@@ -140,6 +153,9 @@ int32_t sample_store_publish(void *ctx, uint32_t owner, uint32_t index, uint32_t
     SampleStoreState *h = ctx;
     if (!h)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     uint32_t type = 0;
     int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
@@ -156,12 +172,16 @@ int32_t sample_store_clear(void *ctx, uint32_t owner, uint32_t index)
     SampleStoreState *h = ctx;
     if (!h)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     uint32_t type = 0;
     int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
         return status;
     SampleStoreEntry *e = &h->entry[type - 1][index];
     PeerAudioRequest request = {PEER_AUDIO_POOL_CLEAR, type << 16 | index, 0, 0, 0};
+    pump_cancel(request.bank);
     status = wait_for(e, SS_OP_CLEAR, 0, &request);
     if (status == DK_OK) {
         /* field by field: a struct copy of zeros would call memset, which the image does not link */
@@ -176,6 +196,9 @@ int32_t sample_store_free(void *ctx, uint32_t *frames_out)
     SampleStoreState *h = ctx;
     if (!h || !frames_out)
         return DK_E_FORMAT;
+    int32_t ready = gate();
+    if (ready != DK_OK)
+        return ready;
     PeerAudioRequest request = {PEER_AUDIO_POOL_FREE, 0, 0, 0, 0};
     int32_t status = wait_for(&h->query, SS_OP_FREE, 0, &request);
     if (status == DK_OK)
@@ -183,10 +206,27 @@ int32_t sample_store_free(void *ctx, uint32_t *frames_out)
     return status;
 }
 
+uint32_t sample_store_epoch(void *ctx)
+{
+    (void)ctx;
+    return peer_link_ready_epoch();
+}
+
+void sample_store_reconcile_begin(SampleStoreState *state)
+{
+    for (uint32_t type = 1; type <= PEER_AUDIO_VOICE_TYPES; ++type)
+        sample_store_forget_type(state, type);
+    if (state->query.have_ticket)
+        peer_audio_info.abandon(state->query.ticket);
+    state->query.have_ticket = 0;
+    state->query.op = SS_OP_NONE;
+}
+
 void sample_store_forget_type(SampleStoreState *state, uint32_t type)
 {
     if (!state || type == 0 || type > PEER_AUDIO_VOICE_TYPES)
         return;
+    pump_drop_type(type);
     for (uint32_t index = 0; index < PEER_AUDIO_POOL_ENTRIES; ++index) {
         SampleStoreEntry *e = &state->entry[type - 1][index];
         if (e->have_ticket)

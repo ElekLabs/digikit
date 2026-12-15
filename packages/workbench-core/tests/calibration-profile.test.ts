@@ -4,8 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { loadDevices } from '@digi/devices/node';
-import { addModuleCases, canonicalJson, parseCalCase, parseCalProfile } from '../src/calibration/calprofile';
-import { resolveRef, parseStepFile, type StepLibrary } from '../src/calibration/steps';
+import { addModuleCases, canonicalJson, parseCalCase, parseCalProfile } from '../src/calibration/calprofile.ts';
+import { resolveRef, parseStepFile, type StepLibrary } from '../src/calibration/steps.ts';
 
 const base = `schema = "dk.calprofile/1"\nname = "p"\nwarmup_s = 1\ncapture_s = 2\nrepeats = 2\n`;
 const stock = `[[case]]\nid = "stock"\nsteps = "s"\n`;

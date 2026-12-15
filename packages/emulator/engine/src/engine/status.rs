@@ -105,7 +105,7 @@ impl Engine {
         {
             return Ok(v.clone());
         }
-        let record = patchkit::verify::patch_record(&loaded.current)
+        let record = patchkit_apply::verify::patch_record(&loaded.current)
             .map_err(|e| rejected(e.to_string()))?
             .ok_or_else(|| rejected("the running image has no patch record (load a patched image or `runtime: true`)".into()))?;
         let root = runtime_patch::find_root(modules_dir.or(self.paths.repo_root.as_deref()))

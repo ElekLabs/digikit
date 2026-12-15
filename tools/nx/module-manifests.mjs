@@ -25,7 +25,7 @@ export const moduleManifests = (root) =>
       return [manifest.id, { root: dir, manifest }];
     }),
   );
-// The files that `Library::read_paths` (packages/patchkit/src/module.rs) opens besides module.toml and the committed objects, as repository paths: the
+// The files that `Library::read_paths` (packages/patchkit-module/src/module.rs) opens besides module.toml and the committed objects, as repository paths: the
 // payload bodies (`[[object]]` with `payload`), the `index_table` of each `[[registry]]` and the `[system_package]` object. Derived from the manifests,
 // so a new module or one more such field needs no hand edit here.
 export const loaderFiles = (root) => {

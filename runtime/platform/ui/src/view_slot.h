@@ -10,8 +10,8 @@ typedef struct ui_view {
     uint8_t state;
     uint16_t count; /* changes at each open of this slot; part of the handle */
     uintptr_t owner;
-    uint32_t fw_view;     /* the firmware view, opaque */
-    dk_ui_view_desc desc; /* a copy */
+    uint32_t fw_view;           /* the firmware view, opaque */
+    dk_ui_view_desc desc;       /* a copy */
     dk_ui_view_input_fn *input; /* dk_ui_view_set_input: keys and encoder turns; 0 until set */
 } ui_view;
 

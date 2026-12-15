@@ -28,10 +28,11 @@
      the mailbox is free for every other call at once, and the call that comes back later (or a clear of the entry) sees the stored answer.
    - A voice reads its pool from a table in its own data, as on SHARC (`_shot_sample_rec`): the payload header of the voice host names the table (docs: runtime/platform/peer-audio/src/peer/payload.h)
      and the host writes `dk_sample_pool_entry` records there (<dk/sample/pool.h>); `ready` is written last. The peer plays mono for now.
+   - `epoch` (minor 2) answers which start of the host the pool is in, 0 while the host cannot hold samples (not ready, or re-applying its state after the peer restarted). A host that runs again from a new start answers another non-zero number and its pool is empty: every sample the caller published must be loaded again, which the caller does by calling `reserve` for each (the entries are empty, no `clear` is needed). The number only changes.
    - New fields go only at the end of dk_sample_store_v1; `size` says how many bytes the host wrote. A consumer needs the same major and at least the minor it knows.
 
    Layout, with P the size of a pointer (4 on the ColdFire):
-   dk_sample_store_v1: magic 0, major 4, minor 6, size 8, entries 12, flags 14, heap_bytes 16, chunk_frames 20, ctx 24, reserve 24+P, write 24+2P, publish 24+3P, clear 24+4P, free 24+5P, size 24+6P. */
+   dk_sample_store_v1: magic 0, major 4, minor 6, size 8, entries 12, flags 14, heap_bytes 16, chunk_frames 20, ctx 24, reserve 24+P, write 24+2P, publish 24+3P, clear 24+4P, free 24+5P, epoch 24+6P, size 24+7P. */
 #ifndef DK_HOST_SAMPLE_STORE_H
 #define DK_HOST_SAMPLE_STORE_H
 
@@ -42,7 +43,7 @@
     "sample_store" /* the name of the info table; its hash is the FNV-1a of these bytes */
 #define DK_SS_MAGIC 0x444b5353u /* 'DKSS' */
 #define DK_SS_MAJOR 1
-#define DK_SS_MINOR 1
+#define DK_SS_MINOR 2
 #define DK_SS_LOADING                                                                              \
     1 /* the status of a call that is not finished (the value of DKRT_LOADING in <dkrt.h>) */
 
@@ -75,6 +76,7 @@ typedef struct dk_sample_store_v1 {
     int32_t (*clear)(void *ctx, uint32_t owner, uint32_t index);
     int32_t (*free)(void *ctx,
                     uint32_t *frames_out); /* minor 1: the largest free run, in mono frames */
+    uint32_t (*epoch)(void *ctx);          /* minor 2: see the epoch rule above */
 } dk_sample_store_v1;
 
 #endif

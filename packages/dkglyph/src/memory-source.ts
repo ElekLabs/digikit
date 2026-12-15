@@ -39,8 +39,8 @@ export function memorySource(tree: FileTree): FileSource {
       const url = dataUrl(resolve(file, spec), [...chain, file]);
       return `${head}${quote}${url}${quote}`;
     });
-    // encodeURIComponent leaves quotes alone, and the URL of a helper sits inside a quoted import specifier of its importer
-    return `data:text/javascript;charset=utf-8,${encodeURIComponent(linked).replace(/['"]/g, (q) => (q === "'" ? '%27' : '%22'))}`;
+    // encodeURIComponent leaves `'` alone, and a helper's URL sits inside a quoted import specifier of its importer.
+    return `data:text/javascript;charset=utf-8,${encodeURIComponent(linked).replace(/'/g, '%27')}`;
   }
   return {
     text: read,

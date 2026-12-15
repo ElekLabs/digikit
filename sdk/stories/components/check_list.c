@@ -10,7 +10,8 @@ static void check_list_showcase(const dk_canvas *c)
     static const char *names[CHECK_ROWS] = {"MACHINE", "EFFECT", "TOOL", "SERVICE"};
     static const int checked[CHECK_ROWS] = {1, 0, 1, 0};
     const dk_selection_row_style settings = dk_selection_row_style_stock();
-    dk_sub_canvas bar = dk_layout_place(c, DK_LIST_SETTINGS_BAR_W, (int32_t)c->height, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    dk_sub_canvas bar = dk_layout_place(c, DK_LIST_SETTINGS_BAR_W, (int32_t)c->height,
+                                        DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
     dk_sub_canvas row[CHECK_ROWS];
     dk_layout_list_rows(&bar.canvas, settings.pitch, CHECK_ROWS, row);
     for (unsigned i = 0; i < CHECK_ROWS; i++)
@@ -53,11 +54,17 @@ static void check_list_long(const dk_canvas *c)
 }
 
 static const dk_story check_list_stories[] = {
-    {"check-list-showcase", check_list_showcase, 0, "a check list in the stock settings style: the mark 4 columns wide, the text after it; the second row is selected (finding 205 section 2)", DK_STORY_SCREEN},
-    {"check-list-compact", check_list_compact, 0, "the stock compact check list (the default): checked rows draw the mark, unchecked ones keep its indent", DK_STORY_SCREEN},
-    {"check-list-all", check_list_all, 0, "every row checked, the first selected: a dark mark on the lit bar", DK_STORY_SCREEN},
+    {"check-list-showcase", check_list_showcase, 0,
+     "a check list in the stock settings style: the mark 4 columns wide, the text after it; the second row is selected (finding 207 section 2)",
+     DK_STORY_SCREEN},
+    {"check-list-compact", check_list_compact, 0,
+     "the stock compact check list (the default): checked rows draw the mark, unchecked ones keep its indent",
+     DK_STORY_SCREEN},
+    {"check-list-all", check_list_all, 0,
+     "every row checked, the first selected: a dark mark on the lit bar", DK_STORY_SCREEN},
     {"check-list-none", check_list_none, 0, "no row checked: the indent only", DK_STORY_SCREEN},
-    {"check-list-long", check_list_long, 0, "a text too long for the row is cut at the box's edge", DK_STORY_SCREEN},
+    {"check-list-long", check_list_long, 0, "a text too long for the row is cut at the box's edge",
+     DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_components_check_list(unsigned *count)

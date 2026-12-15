@@ -21,8 +21,8 @@ macro_rules! core_imports {
         $crate::core_table_imports! { $m, {
             // ---- the registry's rows
             fn dkc_boot_index() -> u32;
-            // `out` points at 8 words; the count of keys written
-            fn dkc_keys_of(at: u32, service: u32, kind: u32, out: *mut u32) -> u32;
+            // `out` points at `len` bytes; the count of items written (0: none, nothing written), or `ITEMS_TOO_SMALL` when `len` is too small (nothing written)
+            fn dkc_header_items(at: u32, tag: u32, out: *mut u8, len: u32) -> u32;
             // `out` points at 32 bytes
             fn dkc_legacy_state(out: *mut u8);
             fn dkc_legacy_state_clear() -> i32;

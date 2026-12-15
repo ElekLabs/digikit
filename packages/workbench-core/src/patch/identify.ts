@@ -1,5 +1,5 @@
-import { deviceNameOf, deviceProfiles, registry, type DeviceId } from '../data/device-profiles';
-import { sha256Hex } from '../runtime/local-inputs';
+import { deviceNameOf, deviceProfiles, registry, type DeviceId } from '../data/device-profiles.ts';
+import { sha256Hex } from '../runtime/local-inputs.ts';
 
 export interface Identity {
   device: DeviceId;

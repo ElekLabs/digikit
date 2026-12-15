@@ -1,17 +1,17 @@
 // The Transfer page's state (Modules mode and the mode), kept for the life of the app: closing the page and opening it again shows the last list at once
 // (it is refreshed behind it), and an install's verify results stay until the next restart. One `TransferState` per app (createTransferApp).
-import { OperationLog } from '../log/operation-log';
+import { OperationLog } from '../log/operation-log.ts';
 import { batch, createSignal } from 'solid-js';
-import { isDeviceId, runtimeDeviceIds } from '../data/device-profiles';
-import type { JobsApp } from '../jobs/jobs';
-import { updateJob, type JobGroup } from '../jobs/jobs-core';
-import { remembered, type KeyValue } from '../storage';
-import type { TransferEnv } from './env';
-import { waitingText, type WaitingJob } from './waiting-core';
-import type { LinkState } from './link-core';
-import type { LiveResult } from './live-ops';
-import type { StoreUsage } from '../target-ops/store';
-import { parseMode, type Mode, type Progress, type TransferView, type Verified } from './transfer-core';
+import { isDeviceId, runtimeDeviceIds } from '../data/device-profiles.ts';
+import type { JobsApp } from '../jobs/jobs.ts';
+import { updateJob, type JobGroup } from '../jobs/jobs-core.ts';
+import { remembered, type KeyValue } from '../storage.ts';
+import type { TransferEnv } from './env.ts';
+import { waitingText, type WaitingJob } from './waiting-core.ts';
+import type { LinkState } from './link-core.ts';
+import type { LiveResult } from './live-ops.ts';
+import type { StoreUsage } from '../target-ops/store.ts';
+import { parseMode, type Mode, type Progress, type TransferView, type Verified } from './transfer-core.ts';
 
 export interface DeviceInfo {
   name: string;

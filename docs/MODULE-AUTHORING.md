@@ -534,7 +534,7 @@ Setters change the parameter that a call returned:
 
 | Call | Effect |
 | --- | --- |
-| `dk_machine_param_set_range(prm, min, max)` | The range in knob units, 0 to 127. |
+| `dk_machine_param_set_range(prm, min, max)` | The range in knob units, within -128 to 127 (the stored word is a signed halfword; a wider range is refused). |
 | `dk_machine_param_set_row(prm, row)` | The look, the value text and the step of the knob (the row template, `DK_ROW_*`). One row template per parameter. The range must fit the template. Default: `DK_ROW_ENCODER`. |
 | `dk_machine_param_set_latched(prm)` | Snapshots the effective, clamped value at the actual `note_on`. `render` sees it until the next trigger; other words stay live. Snapshots are per adapter voice, including overlapping DN2 notes from the same source track. See [parameter views](design/param-views.md). |
 | `dk_machine_param_on_click(prm, fn, arg)` | A click on the knob (press and release, no turn between) calls `fn(arg, track)` in the UI task. `fn` may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
@@ -835,7 +835,7 @@ See `modules/tool/tools/bootscreen`.
 
 ### 5.9a Drawing a digikit glyph
 
-A module reads the digikit glyphs as data, and draws one with the canvas call `glyph(&dk_glyph_<family>_<name>, frame, x, y)` (a tool screen from runtime 0.17.4, a canvas page from machines 0.13.0; `dk_glyph_frame_at` of `<dk/design/glyph.h>` picks the frame of a value; design phase 3, `docs/design/design-system.md`). `#include <dk_glyphs.h>` in a C source and name a glyph as `dk_glyph_<family>_<name>` (`widget/knob-bipolar` is `dk_glyph_widget_knob_bipolar`). The record is `dk_glyph` (`<dk/design/glyph.h>`): size, kind, frames as one `uint32_t` per column (bit 31 is row 0), the value map of a value glyph and the state names of a states glyph. Patchkit generates the header and its source in every build that needs them, from the default glyph set (`sdk/design/`) with the module's own `glyphs/` folder laid over it (`mise run glyphs:check --module DIR`); this needs `node`. Only the glyphs a source names are linked in. Include the header from the module's first C object, which takes the generated sources (as it takes the generated queries).
+A module reads the digikit glyphs as data, and draws one with the canvas call `glyph(&dk_glyph_<family>_<name>, frame, x, y)` (a tool screen from runtime 0.18.1, a canvas page from machines 0.13.0; `dk_glyph_frame_at` of `<dk/design/glyph.h>` picks the frame of a value; design phase 3, `docs/design/design-system.md`). `#include <dk_glyphs.h>` in a C source and name a glyph as `dk_glyph_<family>_<name>` (`widget/knob-bipolar` is `dk_glyph_widget_knob_bipolar`). The record is `dk_glyph` (`<dk/design/glyph.h>`): size, kind, frames as one `uint32_t` per column (bit 31 is row 0), the value map of a value glyph and the state names of a states glyph. Patchkit generates the header and its source in every build that needs them, from the default glyph set (`sdk/design/`) with the module's own `glyphs/` folder laid over it (`mise run glyphs:check --module DIR`); this needs `node`. Only the glyphs a source names are linked in. Include the header from the module's first C object, which takes the generated sources (as it takes the generated queries).
 
 ### 5.10 An LFO shape module
 

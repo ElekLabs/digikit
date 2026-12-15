@@ -1,5 +1,5 @@
 // The stock text metrics of the digikit font: facts measured from the ROM font headers of the current firmware image of each device
-// (the width tables of two devices were measured identical and the third matched by content [O], so the metrics are one table for every device and need no devices/*.toml entry; docs/findings/198-digikit-font-metrics.md).
+// (the width tables of two devices were measured identical and the third matched by content [O], so the metrics are one table for every device and need no devices/*.toml entry; docs/findings/206-digikit-font-metrics.md).
 // Only numbers live here: the letter shapes are our own drawing (small-shapes.mjs).
 //
 // `widths` is the pixel width of each glyph, one digit per character from 0x20 to 0x7e. The advance of a character is its width plus

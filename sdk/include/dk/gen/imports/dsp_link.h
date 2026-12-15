@@ -5,10 +5,27 @@
 
 #include <dk/gen/imports/handles.h>
 
-/* Open the DSP link service: `*out` is the handle, the result 0. Without core/dsp-link the result is DK_E_MISSING and `*out` is untouched. Context: init. Since dsp_link 0.7.0. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
+/**
+ * Open the DSP link service: `*out` is the handle, the result 0. Without core/dsp-link the result
+ * is DK_E_MISSING and `*out` is untouched.
+ *
+ * @param ctx
+ * @param out
+ * @since dsp_link 0.7.0
+ * @note Context: init. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING.
+ */
 int32_t dk_dsp_link_open(dk_module_ctx *ctx, dk_dsp_link **out);
 
-/* Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`, called every block in the block interrupt with the copy of the previous DSP reply record. Keep it short; clear it in fini. See <dk/platform/dsp_link.h>. Context: ui. Since dsp_link 0.7.0. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
+/**
+ * Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`,
+ * called every block in the block interrupt with the copy of the previous DSP reply record. Keep it
+ * short; clear it in fini. See \<dk/platform/dsp_link.h\>.
+ *
+ * @param dl
+ * @param cb
+ * @since dsp_link 0.7.0
+ * @note Context: ui. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING.
+ */
 int32_t dk_dsp_link_set_tick(dk_dsp_link *dl, uint8_t *cb);
 
 #endif /* DK_GEN_IMPORTS_DSP_LINK_H */

@@ -20,7 +20,6 @@ typedef struct dk_input dk_input;
 typedef struct dk_usb_bulk dk_usb_bulk;
 typedef struct dk_dsp_link dk_dsp_link;
 typedef struct dk_sequencer dk_sequencer;
-typedef struct dk_shortcuts dk_shortcuts;
 typedef struct dk_sdhc_large dk_sdhc_large;
 typedef struct dk_machine dk_machine;
 typedef struct dk_fx dk_fx;
@@ -30,7 +29,6 @@ typedef struct dk_page_state dk_page_state;
 typedef struct dk_canvas dk_canvas;
 typedef struct dk_glyph dk_glyph;
 typedef struct dk_input_event dk_input_event;
-typedef struct dk_shortcut_def dk_shortcut_def;
 
 /* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */
 typedef void dk_files_event_fn(uint32_t client, uint32_t request, int32_t state, void *arg);
@@ -46,7 +44,6 @@ typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_s
 typedef void dk_page_input_fn(void *arg, const dk_input_event *event, const dk_page_state *state);
 typedef void dk_param_click_fn(void *arg, uint32_t track);
 typedef void dk_sequencer_pass_fn(void *arg, uint32_t event);
-typedef void dk_shortcuts_action_fn(void *arg, uint32_t index);
 typedef void dk_ui_action_fn(void *arg, int32_t value);
 typedef void dk_ui_choice_fn(void *arg, int32_t index);
 typedef void dk_ui_confirm_fn(void *arg, int32_t yes);

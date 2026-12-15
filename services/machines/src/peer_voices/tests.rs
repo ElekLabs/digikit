@@ -82,20 +82,25 @@ fn active(installs: &[Result<InstallStep, Status>]) -> PeerVoices<FakeHost> {
     host.installs.extend(installs.iter().copied());
     let mut v = voices_of(host);
     v.stage(OWNER, KEY, TY, &voice(&[1, 2, 3, 4])).unwrap();
-    while v.activate(OWNER) == Ok(false) {}
+    while v.activate(OWNER, |_| None) == Ok(false) {}
     assert_eq!(v.active_type(OWNER), Some(TY));
     v.host_mut().calls.clear();
     v
 }
 
 #[test]
-fn stage_makes_the_first_install_call_with_the_whole_section_for_the_machine_type() {
+fn the_first_activation_makes_the_first_install_call_with_the_whole_section_for_the_machine_type() {
     let section = voice(&[1, 2, 3, 4]);
     let mut host = FakeHost::default();
     host.installs
         .extend([Ok(InstallStep::Loading(TY)), Ok(InstallStep::Loading(TY2))]);
     let mut v = voices_of(host);
     v.stage(OWNER, KEY, TY, &section).unwrap();
+    assert!(
+        v.host_mut().calls.is_empty(),
+        "the commit has not run at the stage"
+    );
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
     assert_eq!(
         v.host_mut().calls,
         [Call::Install(Some(section.clone()), TY)]
@@ -121,15 +126,16 @@ fn activation_continues_by_type_without_a_payload_until_done() {
     ]);
     let mut v = voices_of(host);
     v.stage(OWNER, KEY, TY, &voice(&[1, 2])).unwrap();
-    assert_eq!(v.activate(OWNER), Ok(false));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
     assert_eq!(v.host_mut().owners, [1, 1]); // the continuation names the owner too
     assert_eq!(v.active_type(OWNER), None);
-    assert_eq!(v.activate(OWNER), Ok(true));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(true));
     assert_eq!(v.active_type(OWNER), Some(TY));
     assert_eq!(v.host_mut().calls[1], Call::Install(None, TY));
     assert_eq!(v.host_mut().calls[2], Call::Install(None, TY));
     assert_eq!(v.host_mut().calls.len(), 3);
-    assert_eq!(v.activate(OWNER), Ok(true));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(true));
     assert_eq!(v.host_mut().calls.len(), 3);
 }
 
@@ -148,11 +154,12 @@ fn a_busy_host_is_asked_again_with_the_payload_next_pass() {
     v.stage(OWNER, KEY, TY, &section).unwrap();
     // until the host takes it the payload is kept; another module stages behind it with its own copy
     assert_eq!(v.stage(OTHER, KEY, TY2, &section), Ok(()));
-    assert_eq!(v.activate(OWNER), Ok(false));
-    assert_eq!(v.activate(OWNER), Ok(false));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
     // the first accepted call held the type: the rest is by type
-    assert_eq!(v.activate(OWNER), Ok(false));
-    assert_eq!(v.activate(OWNER), Ok(true));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(true));
     let first = Call::Install(Some(section.clone()), TY);
     assert_eq!(
         v.host_mut().calls[..2],
@@ -170,7 +177,7 @@ fn an_install_done_at_stage_is_exposed_by_activate() {
     let mut v = voices_of(host);
     v.stage(OWNER, KEY, TY, &voice(&[1, 2])).unwrap();
     assert_eq!(v.active_type(OWNER), None);
-    assert_eq!(v.activate(OWNER), Ok(true));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(true));
     assert_eq!(v.host_mut().calls.len(), 1);
     assert_eq!(v.active_type(OWNER), Some(TY));
 }
@@ -180,10 +187,8 @@ fn a_host_that_answers_another_type_breaks_the_contract() {
     let mut host = FakeHost::default();
     host.installs.push_back(Ok(InstallStep::Done(TY2)));
     let mut v = voices_of(host);
-    assert_eq!(
-        v.stage(OWNER, KEY, TY, &voice(&[1, 2])),
-        Err(dkrt_sdk::E_CONTRACT)
-    );
+    v.stage(OWNER, KEY, TY, &voice(&[1, 2])).unwrap();
+    assert_eq!(v.activate(OWNER, |_| None), Err(dkrt_sdk::E_CONTRACT));
     assert_eq!(v.retire(OWNER), Ok(true));
 }
 
@@ -192,10 +197,8 @@ fn an_install_error_ends_the_load_and_needs_no_retire() {
     let mut host = FakeHost::default();
     host.installs.push_back(Err(dkrt_sdk::E_NOMEM));
     let mut v = voices_of(host);
-    assert_eq!(
-        v.stage(OWNER, KEY, TY, &voice(&[1, 2])),
-        Err(dkrt_sdk::E_NOMEM)
-    );
+    v.stage(OWNER, KEY, TY, &voice(&[1, 2])).unwrap();
+    assert_eq!(v.activate(OWNER, |_| None), Err(dkrt_sdk::E_NOMEM));
     assert_eq!(v.retire(OWNER), Ok(true));
 
     let mut host = FakeHost::default();
@@ -203,8 +206,8 @@ fn an_install_error_ends_the_load_and_needs_no_retire() {
         .extend([Ok(InstallStep::Loading(TY)), Err(dkrt_sdk::E_NOMEM)]);
     let mut v = voices_of(host);
     v.stage(OWNER, KEY, TY, &voice(&[1, 2])).unwrap();
-    assert_eq!(v.activate(OWNER), Err(dkrt_sdk::E_NOMEM));
-    assert_eq!(v.activate(OWNER), Err(dkrt_sdk::E_NOMEM));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
+    assert_eq!(v.activate(OWNER, |_| None), Err(dkrt_sdk::E_NOMEM));
     assert_eq!(v.active_type(OWNER), None);
     assert_eq!(v.retire(OWNER), Ok(true));
     assert_eq!(v.host_mut().calls.len(), 2); // the host holds no type after its error: no retire call
@@ -233,9 +236,9 @@ fn several_machine_types_are_installed_at_once_each_for_its_own_type() {
         .extend([Ok(InstallStep::Done(TY)), Ok(InstallStep::Done(TY2))]);
     let mut v = voices_of(host);
     v.stage(OWNER, KEY, TY, &voice(&[1, 2])).unwrap();
-    assert_eq!(v.activate(OWNER), Ok(true));
+    assert_eq!(v.activate(OWNER, |_| None), Ok(true));
     v.stage(OTHER, KEY + 1, TY2, &voice(&[3, 4])).unwrap();
-    assert_eq!(v.activate(OTHER), Ok(true));
+    assert_eq!(v.activate(OTHER, |_| None), Ok(true));
     assert_eq!(v.active_type(OWNER), Some(TY));
     assert_eq!(v.active_type(OTHER), Some(TY2));
     assert_eq!(
@@ -273,7 +276,7 @@ fn one_voice_for_each_module_and_a_table_that_holds_a_type_for_every_machine_typ
         Err(dkrt_sdk::E_NOMEM)
     );
     assert_eq!(v.stage(OWNER, KEY, TY, &voice(&[1, 2])), Err(E_BUSY));
-    assert_eq!(v.activate(ninth), Err(E_NOT_FOUND));
+    assert_eq!(v.activate(ninth, |_| None), Err(E_NOT_FOUND));
 }
 
 #[test]
@@ -304,6 +307,7 @@ fn retire_cancels_an_unfinished_install() {
     host.installs.push_back(Ok(InstallStep::Loading(TY)));
     let mut v = voices_of(host);
     v.stage(OWNER, KEY, TY, &voice(&[1, 2])).unwrap();
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
     assert_eq!(v.retire(OWNER), Ok(true));
     assert_eq!(v.host_mut().calls.len(), 2);
     assert_eq!(v.host_mut().calls[1], Call::Retire(TY));
@@ -313,6 +317,7 @@ fn retire_cancels_an_unfinished_install() {
     host.installs.push_back(Ok(InstallStep::Loading(0)));
     let mut v = voices_of(host);
     v.stage(OWNER, KEY, TY, &voice(&[1, 2])).unwrap();
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false));
     assert_eq!(v.retire(OWNER), Ok(true));
     assert_eq!(v.host_mut().calls.len(), 1);
     v.host_mut()
@@ -363,13 +368,14 @@ fn the_host_receives_the_payloads_in_load_order() {
     assert_eq!(v.stage(OTHER, KEY, TY2, &b), Ok(()));
     assert_eq!(v.stage(third, KEY, TY2 + 1, &c), Ok(()));
     // the later modules wait their turn however the passes interleave: no host call before the first is taken
-    assert_eq!(v.activate(third), Ok(false));
-    assert_eq!(v.activate(OTHER), Ok(false));
-    assert_eq!(v.host_mut().calls.len(), 1);
-    assert_eq!(v.activate(OWNER), Ok(true));
-    assert_eq!(v.activate(third), Ok(false));
-    assert_eq!(v.activate(OTHER), Ok(true));
-    assert_eq!(v.activate(third), Ok(true));
+    assert_eq!(v.activate(third, |_| None), Ok(false));
+    assert_eq!(v.activate(OTHER, |_| None), Ok(false));
+    assert!(v.host_mut().calls.is_empty());
+    assert_eq!(v.activate(OWNER, |_| None), Ok(false)); // the host is busy: the first goes again
+    assert_eq!(v.activate(OWNER, |_| None), Ok(true));
+    assert_eq!(v.activate(third, |_| None), Ok(false));
+    assert_eq!(v.activate(OTHER, |_| None), Ok(true));
+    assert_eq!(v.activate(third, |_| None), Ok(true));
     assert_eq!(
         v.host_mut().calls,
         [
@@ -442,8 +448,8 @@ fn making_and_using_the_state_in_its_slot_needs_no_stack_for_the_buffers() {
             assert!(v.present());
             assert_eq!(v.stage(OWNER, KEY, TY, &section), Ok(()));
             assert_eq!(v.stage(OTHER, KEY, TY2, &section), Ok(()));
-            assert_eq!(v.activate(OWNER), Ok(true));
-            assert_eq!(v.activate(OTHER), Ok(true));
+            assert_eq!(v.activate(OWNER, |_| None), Ok(true));
+            assert_eq!(v.activate(OTHER, |_| None), Ok(true));
             assert_eq!(v.retire(OWNER), Ok(true));
             // SAFETY: allocated above with this layout; the state is not used again
             unsafe {
@@ -453,4 +459,23 @@ fn making_and_using_the_state_in_its_slot_needs_no_stack_for_the_buffers() {
         })
         .unwrap();
     worker.join().unwrap();
+}
+
+/// The commit that knows the ranges of a machine's words runs after the stage of its voice, so the install request that reaches the host at the first activation carries them: a tune-role word
+/// pinned to its default, not the widest range (which would leave the voice reading the word the stock sound object holds).
+#[test]
+fn the_install_carries_the_ranges_the_commit_declared_after_the_stage() {
+    let mut host = FakeHost::default();
+    host.installs.extend([Ok(InstallStep::Loading(TY))]);
+    let mut v = voices_of(host);
+    v.stage(OWNER, KEY, TY, &voice(&[1, 2])).unwrap();
+    assert!(
+        v.host_mut().calls.is_empty(),
+        "the stage asks nothing of the host: the commit has not run"
+    );
+    let mut declared = [(0, 0xffff); 8];
+    declared[4] = (0x4000, 0x4000);
+    let asked = |k: u32| (k == KEY).then_some(declared);
+    assert_eq!(v.activate(OWNER, asked), Ok(false));
+    assert_eq!(v.host_mut().ranges[0], declared);
 }

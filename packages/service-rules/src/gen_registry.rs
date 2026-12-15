@@ -7,7 +7,6 @@ pub fn rule(owner: &str) -> Option<crate::Rule> {
         "lfo" => Some(dkrt_svc_lfo::records::validate),
         "local-count" => Some(dkrt_fixture_local_count::records::validate),
         "machines" => Some(dkrt_svc_machines::records::validate),
-        "shortcuts" => Some(dkrt_svc_shortcuts::records::validate),
         _ => None,
     }
 }

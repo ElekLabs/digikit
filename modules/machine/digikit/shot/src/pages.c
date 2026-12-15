@@ -7,7 +7,13 @@
 /* UI-only state. The existing START/END words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
-enum { PLOT_ROWS = 37, PLOT_GAP = 1, ZOOM_ROWS = 9, ZOOM_X = 43, ZOOM_W = 49 }; /* page 2: the plot's rows (6 above it free), a gap, then the zoom strip; the zoom readout sits at column 43 of it */
+enum {
+    PLOT_ROWS = 37,
+    PLOT_GAP = 1,
+    ZOOM_ROWS = 9,
+    ZOOM_X = 43,
+    ZOOM_W = 49
+}; /* page 2: the plot's rows (6 above it free), a gap, then the zoom strip; the zoom readout sits at column 43 of it */
 #define ZOOM_STEPS_MAX 128    /* 16 doublings */
 static int32_t page_zoom[16]; /* per track step index z: ratio 2^(z/8), one detent = one step */
 static uint32_t last_start[16], last_end[16]; /* words seen at the last draw */
@@ -90,20 +96,22 @@ static dk_slot_state sample_visual(int ready, int status)
 /* The overlay canvas holds the stock knob grid (finding 203 section 7): cell k is a box of `dk_layout_knob_grid`, the first one column left of the canvas. The glyphs this page
    replaces sit in their stock sprite places inside those boxes (measured, in columns and rows from the cell's box), and the rows they clear are the sprite rows of a cell. */
 enum {
-    GRID_LEFT = -1,       /* the grid's first column, from the canvas's left */
-    CELL_PLAY = 1,        /* the cells whose stock glyphs are replaced: the first (A), PLAY (B) and SLOT (D) */
+    GRID_LEFT = -1, /* the grid's first column, from the canvas's left */
+    CELL_PLAY =
+        1, /* the cells whose stock glyphs are replaced: the first (A), PLAY (B) and SLOT (D) */
     CELL_SLOT = 3,
     TUNE_X = DK_PARAM_KNOB_X, /* the tune knob: the stock knob box of its cell */
-    TUNE_CLEAR_X = 1,     /* the columns each replaced glyph clears, from its cell's box */
+    TUNE_CLEAR_X = 1,         /* the columns each replaced glyph clears, from its cell's box */
     TUNE_CLEAR_W = 23,
-    PLAY_X = 4,           /* the loop mark's left column and centre row in its cell */
+    PLAY_X = 4, /* the loop mark's left column and centre row in its cell */
     PLAY_Y = 7,
     PLAY_CLEAR_X = -1,
     PLAY_CLEAR_W = 24,
-    SLOT_X = -1,          /* the slot sprite, one column left of its cell's box */
+    SLOT_X = -1, /* the slot sprite, one column left of its cell's box */
     SLOT_CLEAR_X = -1,
     SLOT_CLEAR_W = 23,
-    CLEAR_ROWS = DK_PARAM_KNOB_H + 3 /* the rows a replaced glyph clears: the knob box and the rows under it */
+    CLEAR_ROWS = DK_PARAM_KNOB_H +
+                 3 /* the rows a replaced glyph clears: the knob box and the rows under it */
 };
 
 /* Clears the sprite rows of `cell` at columns x..x+w-1 of the cell's box. */
@@ -129,15 +137,19 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
        encoders and the separate physical LEV fader stay untouched. */
     clear_cell(&cell[0].canvas, TUNE_CLEAR_X, TUNE_CLEAR_W);
     {
-        dk_sub_canvas tune_box = dk_canvas_sub(&cell[0].canvas, TUNE_X, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H);
+        dk_sub_canvas tune_box =
+            dk_canvas_sub(&cell[0].canvas, TUNE_X, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H);
+        /* the service reports the step of the word (eighths of a semitone for each unit): the module has no device check */
         dk_tune_draw(&tune_box.canvas, DK_PLACE_CENTER, &dk_glyph_widget_tune,
-                     ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * 3);
+                     ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * f->word_steps[SHOT_P_PITCH]);
     }
     clear_cell(&cell[CELL_PLAY].canvas, PLAY_CLEAR_X, PLAY_CLEAR_W);
-    dk_sample_view_play_glyph(&cell[CELL_PLAY].canvas, PLAY_X, PLAY_Y, unit(f->word_values[SHOT_P_PLAY]));
+    dk_sample_view_play_glyph(&cell[CELL_PLAY].canvas, PLAY_X, PLAY_Y,
+                              unit(f->word_values[SHOT_P_PLAY]));
     clear_cell(&cell[CELL_SLOT].canvas, SLOT_CLEAR_X, SLOT_CLEAR_W);
     {
-        dk_sub_canvas slot_box = dk_canvas_sub(&cell[CELL_SLOT].canvas, SLOT_X, 0, DK_SLOT_WIDTH, DK_SLOT_HEIGHT);
+        dk_sub_canvas slot_box =
+            dk_canvas_sub(&cell[CELL_SLOT].canvas, SLOT_X, 0, DK_SLOT_WIDTH, DK_SLOT_HEIGHT);
         dk_slot_draw(&slot_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_slot, slot,
                      sample_visual(ready, status), 0);
     }

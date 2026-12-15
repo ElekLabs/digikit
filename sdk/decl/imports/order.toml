@@ -1,4 +1,4 @@
-# The imports in the order of the import table (its byte layout): every `[[import]]` name of imports/*.toml once. Append at the end of the list to add one.
+# Every `[[import]]` name of imports/*.toml once, in the order of the runtime's own tables (`BUILTIN_NAMES`, the optional-import tables), generated from this list and rebuilt with the runtime. A module names its imports in its header and the loader binds them by name, so the order is not part of the module ABI. Append at the end to add one.
 order = [
     "memcpy",
     "memset",
@@ -84,6 +84,7 @@ order = [
     "dk_machine_param_set_row",
     "dk_machine_param_set_glyph",
     "dk_machine_param_set_latched",
+    "dk_machine_param_set_role",
     "dk_machine_param_on_click",
     "dk_machine_page_set_canvas",
     "dk_machine_page_bind",
@@ -145,8 +146,6 @@ order = [
     "dk_debug_heap",
     "dk_debug_setup",
     "dk_device_track_count",
-    "dk_shortcuts_open",
-    "dk_shortcuts_bind",
     "dk_sequencer_open",
     "dk_sequencer_skip_tracks",
     "dk_selected_track",

@@ -3,8 +3,7 @@
 //   dt2   SHARC_GEN_DIR_DT2, else the core registered for the DT2 ready DSP image (out/native/gen-index.json)
 //   both  the DN2 core (SHARC_GEN_DIR_DN2, else SHARC_GEN_DIR, else the one registered for the DN2 image, else the default) and the DT2 core
 import { isAbsolute, join } from 'node:path';
-
-export const BOTH = 'both';
+import { targetOf } from './training-targets.mjs';
 
 /** A generated core that cannot be found: the message names the fix. */
 export class MissingCore extends Error {}
@@ -49,32 +48,35 @@ export class GeneratedCores {
     return isAbsolute(configured) ? configured : join(this.#root, configured);
   }
 
-  #dt2() {
-    return this.#env.SHARC_GEN_DIR_DT2 || this.registered(this.#imageOf('dt2'));
+  /** The core of a device that has its own: SHARC_GEN_DIR_<DEVICE>, else the one registered for its ready DSP image. */
+  #registeredCore(device) {
+    return this.#env[`SHARC_GEN_DIR_${device.toUpperCase()}`] || this.registered(this.#imageOf(device));
   }
 
   /** @returns {[string, string]} the DN2 and DT2 cores of `both` @throws {MissingCore} when one is missing */
   both() {
+    const [first, second] = targetOf('both').cores;
     const gen1 =
-      this.#env.SHARC_GEN_DIR_DN2 ||
+      this.#env[`SHARC_GEN_DIR_${first.toUpperCase()}`] ||
       this.#env.SHARC_GEN_DIR ||
-      this.registered(this.#imageOf('dn2')) ||
+      this.registered(this.#imageOf(first)) ||
       this.#defaultDir;
-    const gen2 = this.#dt2();
+    const gen2 = this.#registeredCore(second);
     if (!gen2) throw new MissingCore(NO_DT2_CORE);
     for (const [name, gen] of [
-      ['DN2', gen1],
-      ['DT2', gen2],
+      [first, gen1],
+      [second, gen2],
     ])
-      if (!this.#files.isDir(gen)) throw new MissingCore(`generated ${name} core not found: ${gen}`);
+      if (!this.#files.isDir(gen)) throw new MissingCore(`generated ${name.toUpperCase()} core not found: ${gen}`);
     return [gen1, gen2];
   }
 
   /** @returns {string} the core a profile of `device` is keyed with @throws {MissingCore} when there is none */
   forDevice(device) {
-    if (device === BOTH) return this.both()[0];
-    if (device !== 'dt2') return this.#launcherDir();
-    const found = this.#dt2();
+    const { core, cores } = targetOf(device);
+    if (core === 'both') return this.both()[0];
+    if (core === 'launcher') return this.#launcherDir();
+    const found = this.#registeredCore(cores[0]);
     if (!found) throw new MissingCore(NO_DT2_CORE);
     return found;
   }
@@ -85,9 +87,9 @@ export class GeneratedCores {
    * @throws {MissingCore} when a core is unknown
    */
   select(device, { gen, gen2 } = {}) {
-    if (device !== BOTH) return { gen: gen || this.forDevice(device), gen2: undefined };
-    const [dn2, dt2] = this.both();
-    return { gen: gen || dn2, gen2: gen2 || dt2 };
+    if (targetOf(device).core !== 'both') return { gen: gen || this.forDevice(device), gen2: undefined };
+    const [first, second] = this.both();
+    return { gen: gen || first, gen2: gen2 || second };
   }
 
   /** @returns {string} the core the daemon of `device` is built with: SHARC_GEN_DIR_<DEVICE>, SHARC_GEN_DIR, the registered one, the default (it selects the profile only) */
