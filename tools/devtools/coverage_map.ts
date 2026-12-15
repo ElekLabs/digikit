@@ -1,6 +1,6 @@
 // The per-test coverage map (docs/TESTING.md "Coverage map"): which source files and lines each device test ran in our guest code, from the raw
 // files of a `DIGI_COVERAGE=1` run (the full gate sets it). One file per test and device, `<out>/<device>/<test id>.json`:
-//   { test, device, commit, files: { path: { sha256, lines: [...] } } }
+//   { test, device, commit, incomplete?: [module], files: { path: { sha256, lines: [...] } } }
 // keyed by the content hash of each covered file, so a later change can tell a test whose files are unchanged from one to rerun. Never committed.
 //
 //   node tools/devtools/coverage_map.ts [DIR...] [--out DIR]
@@ -29,7 +29,7 @@ const { cases, ships } = readProfiles(dirs, reportTools(root, maps));
 if (cases.length === 0)
   throw new Error(`no raw coverage files under ${dirs.join(', ')} (the full gate sets DIGI_COVERAGE=1)`);
 const linesDir = path.join(out, '.lines');
-ensureLineTables(root, linesDir, new Set(cases.flatMap((c) => [...c.insns.keys()])));
+ensureLineTables(root, linesDir, new Set(cases.flatMap((c) => [...c.insns.keys()])), maps);
 const device = deviceLines(cases, {
   linesDir,
   mapFile: (dev, module) =>
@@ -37,6 +37,14 @@ const device = deviceLines(cases, {
       ? (ships.get(module.slice(-8)) ?? '')
       : path.join(maps, dev, `${module.split('/').at(-1)}.addrmap.json`),
 });
+
+// A runtime with no line table (its image's plan is gone: a test that applies its own modules live keeps the plan in a run directory) leaves the resident
+// code out of a test's lines. The entry says so (`incomplete`): a consumer must run such a test, never read its absent files as "does not touch them".
+const noRuntimeLines = new Set(device.withoutLines.filter((m) => m.startsWith('runtime-')));
+if (noRuntimeLines.size)
+  console.warn(
+    `coverage map: no line table for ${[...noRuntimeLines].join(', ')}: the tests that ran on them are marked incomplete`,
+  );
 
 const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
 const hashes = new Map<string, string | undefined>();
@@ -51,11 +59,16 @@ const hashOf = (file: string) => {
 /** The id of a test: its file and name as a file name. */
 const idOf = (file: string, test: string) => `${file}.${test}`.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 200);
 
-const tests = new Map<string, { test: string; device: string; lines: Map<string, Set<number>> }>();
+const tests = new Map<
+  string,
+  { test: string; device: string; lines: Map<string, Set<number>>; incomplete: Set<string> }
+>();
 for (const c of cases) {
   const id = `${c.device}/${idOf(c.file, c.test)}`;
   const entry =
-    tests.get(id) ?? tests.set(id, { test: `${c.file} ${c.test}`, device: c.device, lines: new Map() }).get(id)!;
+    tests.get(id) ??
+    tests.set(id, { test: `${c.file} ${c.test}`, device: c.device, lines: new Map(), incomplete: new Set() }).get(id)!;
+  for (const module of c.insns.keys()) if (noRuntimeLines.has(module)) entry.incomplete.add(module);
   for (const [file, lines] of device.perCase.get(c) ?? []) {
     const into = entry.lines.get(file) ?? entry.lines.set(file, new Set()).get(file)!;
     for (const line of lines) into.add(line);
@@ -90,7 +103,16 @@ for (const [id, t] of tests) {
   }
   const target = path.join(out, `${id}.json`);
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(`${target}.tmp`, JSON.stringify({ test: t.test, device: t.device, commit, files }));
+  fs.writeFileSync(
+    `${target}.tmp`,
+    JSON.stringify({
+      test: t.test,
+      device: t.device,
+      commit,
+      ...(t.incomplete.size ? { incomplete: [...t.incomplete].sort() } : {}),
+      files,
+    }),
+  );
   fs.renameSync(`${target}.tmp`, target);
   written++;
 }

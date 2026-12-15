@@ -59,7 +59,7 @@ for (const c of readProfiles(
   reportTools(root, path.resolve(root, 'dist/modules')),
 ).cases)
   for (const m of c.insns.keys()) modules.add(m);
-ensureLineTables(root, linesDir, modules);
+ensureLineTables(root, linesDir, modules, path.resolve(root, 'dist/modules'));
 
 run('node', [
   'tools/devtools/coverage_report.ts',

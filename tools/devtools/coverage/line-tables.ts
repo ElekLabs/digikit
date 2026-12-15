@@ -4,25 +4,52 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { linesFileOf } from './device-lines.ts';
 
-/** The plans of the images the device tests ran on (`dist/bytes/images/<device>/<list>.plan.json`), by the first 8 hex digits of the image's sha256. */
-const planFiles = (root: string) => {
+const subdirsOf = (dir: string): string[] =>
+  fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => path.join(dir, e.name))
+    : [];
+
+/**
+ * The plans of the images the device tests ran on, by the first 8 hex digits of the image's sha256. An image is made ahead
+ * (`dist/bytes/images/<device>/<list>.plan.json`), or by a test that needs its own module set: its plan lies in that session's directory
+ * (`dist/session-cache/<key>/<device>-<n>/runtime-<device>.plan.json`). A plan found twice for one image is the same image: the first is taken.
+ */
+export function planFiles(root: string): Map<string, string> {
   const found = new Map<string, string>();
-  const images = path.join(root, 'dist/bytes/images');
-  if (!fs.existsSync(images)) return found;
-  for (const device of fs.readdirSync(images))
-    for (const f of fs.readdirSync(path.join(images, device)).filter((n) => n.endsWith('.plan.json'))) {
-      const file = path.join(images, device, f);
+  const dirs = [
+    ...subdirsOf(path.join(root, 'dist/bytes/images')),
+    ...subdirsOf(path.join(root, 'dist/session-cache')).flatMap(subdirsOf),
+  ];
+  for (const dir of dirs)
+    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.plan.json'))) {
+      const file = path.join(dir, f);
       const sha = (JSON.parse(fs.readFileSync(file, 'utf8')) as { output?: { syx_sha256?: string } }).output
         ?.syx_sha256;
-      if (sha) found.set(sha.slice(0, 8), file);
+      if (sha && !found.has(sha.slice(0, 8))) found.set(sha.slice(0, 8), file);
     }
   return found;
-};
+}
 
-/** Writes `<linesDir>/<module>.lines.json` for each module without one. A module with no Rust or C object (assembly only) has none: its lines are missing from the report, which says so. */
-export function ensureLineTables(root: string, linesDir: string, modules: Iterable<string>): void {
+/** A module's line table is stale when a map of that module was written after it: the module was built again, so the table's addresses may name other code. */
+export function stale(table: string, module: string, maps: string): boolean {
+  if (!fs.existsSync(table)) return true;
+  const written = fs.statSync(table).mtimeMs;
+  const leaf = `${module.split('/').at(-1)}.addrmap.json`;
+  return subdirsOf(maps).some((dir) => {
+    const map = path.join(dir, leaf);
+    return fs.existsSync(map) && fs.statSync(map).mtimeMs > written;
+  });
+}
+
+/** Writes `<linesDir>/<module>.lines.json` for each module without one (a runtime's name holds its image hash, so it never goes stale; a module's table is made again when a map of the module is newer). A module with no Rust or C object (assembly only) has none: its lines are missing from the report, which says so. */
+export function ensureLineTables(root: string, linesDir: string, modules: Iterable<string>, maps: string): void {
   fs.mkdirSync(linesDir, { recursive: true });
-  const missing = [...modules].filter((m) => !fs.existsSync(linesFileOf(linesDir, m)));
+  const missing = [...modules].filter((m) =>
+    m.startsWith('runtime-') ? !fs.existsSync(linesFileOf(linesDir, m)) : stale(linesFileOf(linesDir, m), m, maps),
+  );
   if (!missing.length) return;
   const patchkit = process.env.DIGI_PATCHKIT ?? path.join(root, 'dist/patchkit/patchkit');
   if (!fs.existsSync(patchkit)) throw new Error(`missing ${patchkit}: run nx run patchkit:cli`);
