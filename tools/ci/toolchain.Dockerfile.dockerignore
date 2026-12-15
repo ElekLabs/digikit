@@ -1,8 +1,6 @@
 # the build context is the repository root; the image needs only the recipe files
 *
 !tools/__init__.py
-!tools/coldfire/__init__.py
-!tools/coldfire/isacheck.py
 !tools/patchkit/__init__.py
 !tools/patchkit/pk_toolchains.py
 !tools/patchkit/toolchain

@@ -8,17 +8,17 @@
 FROM ubuntu:24.04 AS build
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-    build-essential bison flex texinfo make xz-utils curl ca-certificates git python3 pkg-config \
+    build-essential perl bison flex texinfo make xz-utils curl ca-certificates git python3 pkg-config \
     libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
 # only the recipe: the files pk_toolchains.py reads
 WORKDIR /opt/digikit
 COPY tools/__init__.py tools/
-COPY tools/coldfire/__init__.py tools/coldfire/isacheck.py tools/coldfire/
 COPY tools/patchkit/__init__.py tools/patchkit/pk_toolchains.py tools/patchkit/
 COPY tools/patchkit/toolchain tools/patchkit/toolchain
-RUN python3 -m tools.patchkit.pk_toolchains m68k
+# PK_NO_ISACHECK: the libgcc ISA check needs the patchkit binary, which this image does not build
+RUN PK_NO_ISACHECK=1 python3 -m tools.patchkit.pk_toolchains m68k
 RUN python3 -m tools.patchkit.pk_toolchains codegen-gcc
 
 # Installed artifacts only: tools/ci/prune-toolchains.sh drops what the build left behind (sources, build trees, downloads) and what the
