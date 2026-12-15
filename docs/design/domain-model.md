@@ -243,7 +243,7 @@ impl MachineRegistry {
 
 **Job.** One loaded member's behaviour: attach, detach, tick, values. Today it has no type: machines passes seven to nine sibling parts into `fill_rows` (`apply.rs:59-69`) and `unload::remove` (`machines.rs:428-441`), and fx keeps "this effect" as column `k` of four statics (`fxpage/state.rs:9-54`).
 
-A `Machine` and an `Effect` are **typed handles over the existing tables**: a `Slot` or a row index (a `Machine` also exposes `id()` and `firmware_id()`: it owns its ID, and the registry gives its number; service-shape 3.2), with the tables the assembly reads at pinned offsets left exactly where they are (the `ASM_OFFSETS` test pins them, `fxpage/table.rs:65-76`). No array of structs, no layout change.
+A `Machine` and an `Effect` are **typed handles over the existing tables**: a `Slot` or a row index (a `Machine` also exposes `id()` and `firmware_id()`: it owns its ID, and the registry gives its number; service-shape 3.2), with the tables the assembly reads at fixed offsets left exactly where they are (the `ASM_OFFSETS` test fixes them, `fxpage/table.rs:65-76`). No array of structs, no layout change.
 
 ```rust
 // [proposed] fx (F2, F3); machines writes the same shape
@@ -800,7 +800,7 @@ The route has six spellings today (A4); the proposal has one, `dkchain::Route`, 
 ### A5.7 A module unloads: detach, park, carry
 
 ```text
- L2 PackageManager (unload of a module)  consumers first, then the target, then orphan services nobody pins   [read] ARCHITECTURE s"Package lifecycle"
+ L2 PackageManager (unload of a module)  consumers first, then the target, then orphan services nobody depends on   [read] ARCHITECTURE s"Package lifecycle"
    L2 -> S: DspPart::clear(core, module)        voice or effect row freed first (machines: the row is parked as a placeholder, the number held)
    L2 -> S: Provider::detach(core, consumer)    IDEMPOTENT; also for a consumer never attached or attached in part
        machines (today): unload::remove(core, reg, owner, parking, clicks, glyphs, pages)   &       fx (today):       routing.effect_gone(owner) ; fxpage::remove(core, owner)             [read] fx.rs:74-80
@@ -943,7 +943,7 @@ Each scenario names the parts it changes. "Today" is the cost before the moves, 
 | A `Collection` trait | the five collections have different members and no consumer iterates across kinds; a trait with one impl each is a second vocabulary | a consumer that iterates over collections of two kinds |
 | `dyn` in a service | each `.dks` is built for one device; static dispatch costs nothing and removes dead arms | a tool that lists all devices (host side only) |
 | A heap | none of the services has an allocator; the undo log, the collections and the handles are fixed arrays | none foreseen |
-| An array of structs for the statics the assembly reads | the DSP and the firmware read `DKRT_FXP`, `DKRT_FXS`, `DKRT_FROWS` at pinned offsets (`ASM_OFFSETS`, `fxpage/table.rs:65-76`); a handle gives the owner without moving a byte | the assembly stops reading them by offset |
+| An array of structs for the statics the assembly reads | the DSP and the firmware read `DKRT_FXP`, `DKRT_FXS`, `DKRT_FROWS` at fixed offsets (`ASM_OFFSETS`, `fxpage/table.rs:65-76`); a handle gives the owner without moving a byte | the assembly stops reading them by offset |
 | A domain mega-crate (`packages/domain`) | speculative; chain plan s7 already refuses a framework; leaf crates arrive at the second use | a second consumer of one noun |
 | Full Pattern, Trig or Kit types | a second copy of stock state with no consumer | a feature that must hold stock state across a pattern swap, or own a serializer |
 | LFO seams or a `Modulator` before the reads | the base-versus-modulated question and the sum point are unread | the reads (A5.9) |
@@ -1031,7 +1031,7 @@ New work beyond what the three plans already budget: about 13 days (F1 1.5, M1 0
 
 ## C2. Order, batches and the stop
 
-**Order superseded by the migration plan (LFO pilot first, plan decision D-B), pending Em's yes.** The plan's order is: W0 foundations (tooling and baselines, then the kit, with the peekers beside them); W1 the LFO pilot; a review with Em; W2 four parallel lanes (machines, fx, samples, conform); W3 the visible behaviour changes. The batches below are the earlier reasoning, kept for the why; sizes and pace: see the migration plan.
+**Order superseded by the migration plan (LFO pilot first, plan decision D-B), pending Em's yes.** The plan's order is: W0 foundations (tooling and baselines, then the shared crate, with the consolidation of direct memory reads beside them); W1 the LFO pilot; a review with Em; W2 machines M-A and a second review with Em (the machines checkpoint); then the lanes in parallel (machines M-B and M-C, fx, samples, template fit); W3 the visible behaviour changes. The batches below are the earlier reasoning, kept for the why; sizes and pace: see the migration plan.
 
 Earlier order (superseded):
 
@@ -1096,7 +1096,7 @@ The aim is that a move is proved at the lowest level that can see what it change
 
 1. **Lowest level that sees the behaviour.** A unit test per owner owns logic and edges over fakes (`FakeCore`, `FakeFw`, a fake facet). The service contract suite owns "load, unload, reload, refuse" (`runtime/core/test-support/src/contract.rs`). An assembly test owns a seam between separately built real artifacts: per seam one case that fits and one typical refusal (`core/runtime:test-assembly`). A device test owns only what the firmware or hardware shows, and its record names that reason (`firmwareOnly`).
 2. **Behaviour through the interface.** A test calls the owner's verbs or the facet's contract and asserts the result. It does not read private state. The `*_for_test` accessors in product code (`services/machines/src/machines.rs:140-184`) go, and the tests that used them are rewritten through the new owners or deleted with the replacement named in the ledger map.
-3. **Characterise before you split.** For a new seam the first commit is a test that pins today's observable behaviour at that seam on the unchanged code. The split follows. A characterisation test that asserts a behaviour stays; one that only duplicates the contract suite is deleted in the last commit and the ledger diff shows it.
+3. **Characterise before you split.** For a new seam the first commit is a test that records today's observable behaviour at that seam on the unchanged code. The split follows. A characterisation test that asserts a behaviour stays; one that only duplicates the contract suite is deleted in the last commit and the ledger diff shows it.
 4. **One device proof per batch,** on the final head, with the printed `device proof now` command from `mise run test:changed` (with `--explain` and a minutes estimate sent to Em first). The set is the minimum that covers the facts the batch can change (D3), picked from the facts, not from the gate's selection; if the printout selects more, the project inputs are fixed (AGENTS.md), not the set widened.
 5. **Refactors compare before and after.** `DIGI_TRACE=<dir>/` on both sides and `node tools/devtools/trace_compare.mjs BEFORE_DIR AFTER_DIR` for a refactor that touches a device path.
 6. **No test of tooling.** Wiring, layout, CLI text, generated-file freshness and constants against themselves are gate commands, not tests (`chain gen --check`, `node tools/nx/test-names.mjs`).
@@ -1185,13 +1185,13 @@ Reading the table: the moves of batch 1 never reach the device. In batches 2 and
 | --- | --- |
 | `objdiff` differs on a move or cannot read `.dks` | plan step G1 confirms it first; the stop rule is in the plan |
 | `FakeCore` cannot fail a row write on cue | a small addition in the M3 commit; if it cannot be added cheaply, M3 and F3 fall back to a fake `RowTable` facet that can [open] |
-| A characterisation test pins a bug | it pins today's output, and a test whose expected value is wrong is a finding, written up and fixed in its own commit |
+| A characterisation test records a bug as correct | it records today's output, and a test whose expected value is wrong is a finding, written up and fixed in its own commit |
 | A batch proof selects a wide device set | `--explain` first; fix the project inputs instead of running wider (AGENTS.md) |
 | A device test is flaky | wait on a firmware event or emulated time, never a longer timeout or a retry |
 
 # Part E: decisions for Em
 
-Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new shared crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (golden-read now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after PK1), 4 and FH0 (fx). All other decisions stand as written.
+Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new shared crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (read through a recorded fixture now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after MR1), 4 and FH0 (fx). All other decisions stand as written.
 
 Each has a recommendation. The list merges the earlier ten and the service review's nine, with duplicates dropped, and decisions 19 to 26 from service-shape section 11 (its decision 1, folding device-facets into service-shape, is made and recorded in the header; its decisions 2 and 10 amend 11 and 18 above; its decision 9 is 25): the two import kinds join the service-surface rule (8); the mod-matrix naming, the project-data storage and the reads-first rule join one decision (16).
 
@@ -1207,7 +1207,7 @@ Each has a recommendation. The list merges the earlier ten and the service revie
 | 8 | **The service-surface rule.** A service may import another service's declared, versioned surface, never its hooks, statics or anchors. Two kinds: **hard** (refuses to load without the provider, at a minimum version; `[[service_import]]`) and **soft** (never refuses, used if loaded, appended at the end of the import list). The roles-table line "Never another service" (`docs/ARCHITECTURE.md:227`) changes; the fx exception goes with design-system s11. Bake (sequencer to project, sequencer-change 12.10) is the first user and is soft, so the sequencer and mantra work without `project` | Yes, both kinds, bake soft |
 | 9 | **The anatomy is named.** Each service is a root plus parts (Collection, Registry, Instance, Parameter model, Composition, Adapters), called "parts within a service", never layers. L0 to L4 and A, B, C are unchanged; facets are impls inside L3, not a layer. Only the core enters module code | Yes |
 | 10 | **`Effect` and `Machine` are typed handles over the existing tables,** zero layout change; no array of structs for the statics the assembly reads | Yes |
-| 11 | **No `Collection` trait; identity, allocation, backing and transaction become framework.** The member storage and the verbs (`len`, `source`, `order`, `insert`, `remove`) stay a convention, because each collection is a different static that the assembly reads at pinned offsets. `StableId`, `FirmwareId`, `FirmwareIdAllocator`, `Origin`/`Slot` and `UndoLog` are shared types and structs (service-shape 3.2, 3.4, 3.5). **No generic `Registry<T>` now:** only the numbering is common (machines have missing-machine placeholders and voice rows; lfo has wave-table rows that fall back to the stock sine; fx has slots and routes), so each service keeps its own registry. Revisit after the LFO pilot and M2 if two registries turn out nearly identical. Revisit the trait when a consumer lists members across collections of two kinds; the concrete candidate is one host query that lists every collection's members in one row format (decision 26) | Yes |
+| 11 | **No `Collection` trait; identity, allocation, backing and transaction become framework.** The member storage and the verbs (`len`, `source`, `order`, `insert`, `remove`) stay a convention, because each collection is a different static that the assembly reads at fixed offsets. `StableId`, `FirmwareId`, `FirmwareIdAllocator`, `Origin`/`Slot` and `UndoLog` are shared types and structs (service-shape 3.2, 3.4, 3.5). **No generic `Registry<T>` now:** only the numbering is common (machines have missing-machine placeholders and voice rows; lfo has wave-table rows that fall back to the stock sine; fx has slots and routes), so each service keeps its own registry. Revisit after the LFO pilot and M2 if two registries turn out nearly identical. Revisit the trait when a consumer lists members across collections of two kinds; the concrete candidate is one host query that lists every collection's members in one row format (decision 26) | Yes |
 | 12 | **The parameter model lives in `dkcontrols` plus `dkrt_svc_rows::builder`,** no new crate; machines and fx share kinds, roles and the turn | Yes |
 | 13 | **The size and performance budget is a stop rule** (B6): pure move: objdiff identical; a step at most +256 B image and +64 B resident per device; per service +512 B image and 0 resident; tick and turn steps within 0.1 % ColdFire instructions per idle second and one paired A/B | Yes |
 | 14 | **The order.** *Order superseded by the migration plan (LFO pilot first, plan decision D-B), pending Em's yes.* Earlier text: step 0; T0; F1, M1, L1, S1 in parallel as four pure PRs; then M2, M3, M4, Facets 1 and S2; **stop for review**; then F2 to F6 and L2 (C2) | Yes |

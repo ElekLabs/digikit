@@ -26,11 +26,22 @@ Read these first; the sketches use them without repeating the meaning.
 | `MachineId`, `ShapeId` | The `StableId` of a machine, and of an lfo shape, each a newtype in its own service so one cannot be passed for the other. |
 | `FirmwareId` | The number the firmware sees for a member (a machine type, a WAVE value); it is given out at boot and may differ between cards. |
 | `FirmwareIdAllocator` | The shared piece inside the registries. It answers "which firmware number does this ID get": it gives out free numbers, remembers them across restarts, and keeps them unique per boot. |
-| `MachineRegistry`, `ShapeRegistry` | A service's own registry of its members, named after what it registers. It knows every registered member and which firmware number each has, including a member that is not loaded this time. Verbs by convention: settle, check, mint, retire, park only where needed. |
+| `MachineRegistry`, `ShapeRegistry` | A service's own registry of its members, named after what it registers. It knows every registered member and which firmware number each has, including a member that is not loaded this time. Its verbs are in the next table. |
+| settle | Once per boot, before any module loads: choose a firmware number for each ID in this card's selection and save the map. Example: `settle` gives a new machine ID the next free type number. |
+| check | Ask whether a module's record may become a member, changing nothing. Example: `check` refuses a machine when no number or row is free. |
+| mint | Make the member real: bind its ID to a number and a row and return its `Slot`. Example: `mint` for the same ID twice returns the same `Slot`. |
+| retire | Give the member's number and row back; repeating it does nothing. Example: `retire` when a module is unloaded. |
+| park | Keep a number reserved for a member that is not loaded (machines only: a MISSING placeholder holds its number so a saved project still plays it). |
 | `Machine` | A machine: it owns its `MachineId` (from its module, unchanged) and its `FirmwareId` (from the registry). |
 | `Origin` | Who backs a member: `Stock` (the firmware's own) or `Digikit` (ours, in a `Slot`). |
 | `Slot` | A small handle of one owner's table; an index, not a pointer. |
 | `UndoLog` | The record of undo steps of one plan, claim, publish: the claim pushes into it, and `publish` consumes it by value. |
+| pinned number | A firmware number written into the ID itself (hash 0, number in the low byte), so the member always gets that number. |
+| seam | A place where one part meets another (a trait, a table, a call) and a test can put a fake in. A port seam is the seam to firmware names for code that must not name them. |
+| facet | A trait for what differs per device, with one implementation per device (section 2). |
+| characterisation test | A test that records what today's code does, written before the code is changed, so a change in behaviour shows. |
+| loud absence | A missing device implementation, table or value fails at compile time or with a logged error, never silently. |
+| direct memory read | A test or tool that decodes a service's private table from raw memory (for example `DKRT_ASSIGN`) instead of asking the service, so a change of layout breaks it without any warning in the service's code. |
 | shared crate | `services/shared` (`dkrt-svc-shared`): `StableId`, `FirmwareIdAllocator`, `Origin`, `Slot`, `UndoLog` and the builder plumbing. |
 
 ---
@@ -339,7 +350,7 @@ Recommendation carried over: do steps 1 and 2, then stop for a review. They hold
 1. **Two parts.** A draw-only component `waveform` (`sdk/include/dk/ui/components/waveform.h`) draws a state value into the canvas box it is given, with no screen coordinates, and takes a trailing `const dk_waveform_style *` (NULL is the stock look, `dk_waveform_style_stock()`). A pure behaviour owns the fetch, retry and zoom rules: the caller owns the state; answers, status classes and ticks go in; actions come out ("ask for window W", "show NO DETAIL", "show peaks"). The module or a thin helper makes the service calls, so the rules are unit-tested with no device.
 2. **Classes, not codes.** The behaviour reads the R4 status classes. A transient answer never lands in the peak data, and NO DETAIL clears when a window answers. Both #1220 bugs (`sample_view.c` at `72395b752`) become unit tests.
 3. **No allocation in draw.** Peak data is caller-owned; the zoom window is part of the state; zoom and scroll turns go through dkcontrols' `KnobMotion` with a device-data curve, like the other knobs.
-4. **Stories and goldens.** A showcase, the edge cases (loading, transient retry pending, NO DETAIL, deep zoom, clipped peaks, empty sample) and one contract story, with goldens per device and the clip guard.
+4. **Stories and recorded results.** A showcase, the edge cases (loading, transient retry pending, NO DETAIL, deep zoom, clipped peaks, empty sample) and one contract story, with recorded results per device and the clip guard.
 5. **Order.** The design system's box-based components and styles merge first. The stock sample editor's waveform geometry is measured from firmware (as finding 203 did) and checked by a second agent before the API is fixed. The change is additive under the `sdk/decl` versioning rules, with Doxygen on every symbol.
 
 ### 2.10 Enforcement: E1 to E6
@@ -490,7 +501,7 @@ Items of the retired document that no other subsection holds. They are still tru
 
 - E2 marks a facet by name because a name is a plain `type_identifier` that ast-grep matches by `regex`, with no proc macro and no comment parsing; a doc tag is a `line_comment` sibling whose attachment ast-grep does not model reliably, and an attribute needs a derive-like macro. The catalogue names in 2.6 are shorthand; the traits carry the suffix. A trait that is a facet but lacks the suffix is caught in review of the first PR and by the contract suite of R5, which is generic over `*Facet` traits.
 - E1 for C: an `#if`, `#ifdef` or `#ifndef` of a device flag inside a function body fails; a guard around whole definitions at file level is a file selector and passes. Runtime platform files under `runtime/core` that use the flags at file level do not match; any that match inside functions are baselined, not fixed now (decision 6).
-- E3 removes from its `ignores`, in step 5 when test-support moves: `**/tests/**`, `**/*.test.*`, `packages/test-support/**`, `packages/sharc-rig-kit/**`. A test that must pin a device gets it from `devicesOf(has)`; a device id as the value of a table, a record or a fixture parameter, and a device named in prose, are allowed.
+- E3 removes from its `ignores`, in step 5 when test-support moves: `**/tests/**`, `**/*.test.*`, `packages/test-support/**`, `packages/sharc-rig-kit/**`. A test that must name one device gets it from `devicesOf(has)`; a device id as the value of a table, a record or a fixture parameter, and a device named in prose, are allowed.
 - E5 allows a `match` that returns an error for an unknown id, and `unwrap_or` on values that are not device ids. Its callee set (`profile_of`, `DeviceProfile::for_id`) is closed in the first scan.
 - Where the rules run: the staged pre-commit hook (`ast-grep` in `lefthook.yml`) and the CI `lint` job through `test-contract`, with the same command and baseline, so a commit that passes the hook passes CI. Whether new rules share `config/test-contract-baseline.json` or a sibling `config/service-shape-baseline.json` [proposed] read by the same `findingProblems` is decided in the first step that adds a rule; one file is preferred.
 
@@ -695,7 +706,7 @@ Decision 11 says: no `Collection` trait; a convention of members with `Origin::{
 **Recommendation: keep "no Collection trait", and amend the decision.** Em's point about machine IDs and firmware limits is right, and it is about identity and allocation, not about iteration. So:
 
 - **Becomes framework:** identity (`StableId`, `FirmwareId`), allocation (`FirmwareIdAllocator`), the backing vocabulary (`Origin`, `Slot`), and the transaction (`UndoLog`). Two services already share the first two in copies.
-- **Stays convention:** the member storage and the verbs `len`, `source`, `order`, `insert`, `remove`. Each collection's storage is a different static the assembly reads at pinned offsets (`SHAPES`, the fx rows), so a trait could only abstract accessors nobody calls generically.
+- **Stays convention:** the member storage and the verbs `len`, `source`, `order`, `insert`, `remove`. Each collection's storage is a different static the assembly reads at fixed offsets (`SHAPES`, the fx rows), so a trait could only abstract accessors nobody calls generically.
 - **The trigger to revisit stays** and gets a concrete candidate: a host query that lists the members of any collection in one row format (number, ID, origin, owning module). lfo and shortcuts each answer `Q_LIST` with their own payload today (`services/lfo/src/query.rs:12`; `services/shortcuts/src/query.rs:22`). If the workbench is to show "what is registered where" uniformly, that query is the second consumer and the trait is then worth it. That is a product choice (11.2).
 
 **Record beside decision 11: no generic `Registry<T>` now.** Only the numbering is common (`FirmwareIdAllocator`). Machines have missing-machine placeholders and voice rows; lfo has wave-table rows that fall back to the stock sine; fx has slots and routes. Each service keeps its own registry (`MachineRegistry`, `ShapeRegistry`). Revisit after the LFO pilot and M2: if two registries turn out nearly identical, a generic one is then worth drawing.
@@ -1128,7 +1139,7 @@ pub unsafe fn peaks_window<C: CoreApi>(&mut self, core: &C, jobs: &PeakJobs, don
 
 #### Anti-corruption layer
 
-**Today (anti-pattern).** Layout knowledge in the adapter's bare locals (`fw.rs:202-205`) and host code that holds stock layouts (decision 5). **Payoff.** Immediate: PK1 and FAC1 move every firmware layout behind one reader or one facet impl, with a golden layout contract, so a firmware version change is one edit. Future [future use case; not planned here]: the Syntakt's stock layouts stay behind its impls and the project query (decision 5) replaces menu scraping.
+**Today (anti-pattern).** Layout knowledge in the adapter's bare locals (`fw.rs:202-205`) and host code that holds stock layouts (decision 5). **Payoff.** Immediate: MR1 and FAC1 move every firmware layout behind one reader or one facet impl, with a recorded layout contract, so a firmware version change is one edit. Future [future use case; not planned here]: the Syntakt's stock layouts stay behind its impls and the project query (decision 5) replaces menu scraping.
 
 #### Builder
 
@@ -1372,7 +1383,7 @@ The four changes of 7.5.
 
 ## 11. Decisions this raises for Em
 
-Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new shared crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (golden-read now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after PK1), 4 and FH0 (fx). All other decisions stand as written. (Numbers here are Part E's of domain-model.md, which lists these as 19 to 26.)
+Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new shared crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (read through a recorded fixture now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after MR1), 4 and FH0 (fx). All other decisions stand as written. (Numbers here are Part E's of domain-model.md, which lists these as 19 to 26.)
 
 1. **Fold device-facets into this part with the amendments of 2.11** (alias as the only device cfg; two adapter kinds; impls in the neutral crate over port seams). Recommend yes.
 2. **Decision 11, amended:** no `Collection` trait; identity, allocation, backing and transaction become framework. Whether the workbench should list every collection's members in one format, which is the trigger for a trait, is a product call. Recommend the amendment now and the listing later.
