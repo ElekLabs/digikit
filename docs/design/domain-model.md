@@ -128,7 +128,7 @@ Every L3 service is one **root** plus up to six kinds of **part**. The word "par
 | --- | --- | --- |
 | **Service root** | Implements the provider parts (`Provider`, `Records`, `DspPart`, `Ticker`, `Describe`, `State`); holds the other parts; owns the lifecycle | "When does the service start, load a module, tick, stop?" |
 | **Collection** | An ordered set of members, each backed by stock or owned | "What is in the list, in what order, and who backs each member?" |
-| **Registry** | Decides which candidates become members: settle, check, mint, retire, park | "May this module's record become a member, and as which number or row?" |
+| **Registry** | Decides which candidates become members: settle, check, mint, retire, park. Each service names its own after what it registers (`MachineRegistry`, `ShapeRegistry`); it knows every registered member and its firmware number | "May this module's record become a member, and as which number or row?" |
 | **Instance** | One live member (a `Machine`, an `Effect`): attach, detach, tick, read and write its values | "What does this member do while it is loaded?" |
 | **Parameter model** | The kind, range, default, role, turn and text of a parameter. Pure | "How does a knob step, show and store?" |
 | **Composition** | Pages: layout and drawing built from UI components over narrow traits | "What does this page look like and how does it take an event?" |
@@ -176,7 +176,7 @@ pub trait State<C: CoreApi>: Sized { const VERSION: u16; const ACCEPTS_FROM: u16
 ```rust
 // [proposed] machines after M1-M4 and facet step 1; today's fields grouped by part (A2 table)
 pub struct Machines<D: SourcePageFacet + ParamStoreFacet + RowsFacet + MachineTypesFacet + VoicesFacet + DrawFacet> {
-    registry: Registry,        // reg, parking, carry, sticky map
+    registry: MachineRegistry, // reg, parking, carry, sticky map
     instances: Instances,      // applied, declared, clicks
     params: ParamModel,        // steps, settle_at, settle_clock, glyphs
     pages: PageTable,          // composition, exists
@@ -199,12 +199,12 @@ impl<C: CoreApi, D: SourcePageFacet + ParamStoreFacet + RowsFacet + MachineTypes
 
 ```rust
 // [proposed] a convention, not a trait (B5): each service writes the same verbs over its own member type
-pub enum Source { Stock(u16), Owned(Slot) }       // two words; Slot(u8) indexes the owner's table: a handle, not a pointer
+pub enum Origin { Stock(u16), Digikit(Slot) }       // two words; Slot(u8) indexes the owner's table: a handle, not a pointer
 impl MachineList /* FxSlots, Shapes, Entries, Tracks, PageList */ {
     pub fn len(&self) -> usize;
-    pub fn source(&self, at: usize) -> Option<Source>;            // who backs the member shown at position `at`
+    pub fn source(&self, at: usize) -> Option<Origin>;            // who backs the member shown at position `at`
     pub fn order(&self, out: &mut [u16]) -> usize;                // pure; machines already has it:
-    pub fn insert(&mut self, at: usize, s: Source) -> Result<(), Refusal>;
+    pub fn insert(&mut self, at: usize, s: Origin) -> Result<(), Refusal>;
     pub fn remove(&mut self, at: usize);                          // idempotent
 }
 // [read] services/machines/src/list.rs:16
@@ -226,11 +226,11 @@ pub fn order(stock: &[u32], positions: &[u32], first: u32, list: &mut [u32]) -> 
 **Job.** Turn a module's candidate into a member, or refuse it. Four verbs plus settle. Today this job is split between `assign.rs` (sticky type numbers; a static `DKRT_ASSIGN`, `assign.rs:46`), `parking.rs` (a MISSING placeholder holds a number while a module is away), `check.rs` (seven load-check steps) and `registry.rs`.
 
 ```rust
-// [proposed] machines Registry; fx and lfo write the same verbs
-impl Registry {
+// [proposed] machines MachineRegistry; lfo's ShapeRegistry writes the same verbs (fx has slots and routes, no firmware numbers of this kind)
+impl MachineRegistry {
     pub fn settle<C: CoreApi>(&mut self, core: &C, s: &SettleCtx);                 // numbers planned once per boot (machines.rs:456)
     pub fn check(&self, cand: &Candidate<'_>) -> Result<(), Refusal>;              // pure: record rules and fit; the host tool runs it too
-    pub fn mint(&mut self, rec: &MachineRecord) -> Result<Slot, Refusal>;          // a number and a row; the same key returns the same Slot
+    pub fn mint(&mut self, rec: &MachineRecord) -> Result<Slot, Refusal>;          // a number and a row; the same `MachineId` returns the same Slot
     pub fn retire(&mut self, slot: Slot);                                           // rows back to reserved; idempotent
     pub fn park(&mut self, slot: Slot);                                             // MISSING placeholder keeps the number (parking.rs)
 }
@@ -243,7 +243,7 @@ impl Registry {
 
 **Job.** One loaded member's behaviour: attach, detach, tick, values. Today it has no type: machines passes seven to nine sibling parts into `fill_rows` (`apply.rs:59-69`) and `unload::remove` (`machines.rs:428-441`), and fx keeps "this effect" as column `k` of four statics (`fxpage/state.rs:9-54`).
 
-A `Machine` and an `Effect` are **typed handles over the existing tables**: a `Slot` or a row index, with the tables the assembly reads at pinned offsets left exactly where they are (the `ASM_OFFSETS` test pins them, `fxpage/table.rs:65-76`). No array of structs, no layout change.
+A `Machine` and an `Effect` are **typed handles over the existing tables**: a `Slot` or a row index (a `Machine` also exposes `id()` and `firmware_id()`: it owns its ID, and the registry gives its number; service-shape 3.2), with the tables the assembly reads at pinned offsets left exactly where they are (the `ASM_OFFSETS` test pins them, `fxpage/table.rs:65-76`). No array of structs, no layout change.
 
 ```rust
 // [proposed] fx (F2, F3); machines writes the same shape
@@ -263,10 +263,10 @@ impl Effect {
 ```rust
 // [proposed] M3 (machines fill_rows) and F3 (fx apply)
 fn plan(&self, rec: &Record) -> Result<Plan, Refusal>;                        // reads only, writes nothing; the same answer twice
-fn claim<C: CoreApi>(&mut self, core: &C, p: &Plan) -> Result<Claimed, Refusal>;
-    // each step takes one resource (a row, a cell, a lease) and pushes its undo into `Claimed`, a fixed array (N <= 8, no heap);
+fn claim<C: CoreApi>(&mut self, core: &C, p: &Plan) -> Result<UndoLog, Refusal>;
+    // each step takes one resource (a row, a cell, a lease) and pushes its undo into `UndoLog`, a fixed array (N <= 8, no heap);
     // on Err the undos already pushed run in reverse and the state equals the state before `plan`
-fn publish<C: CoreApi>(&mut self, core: &C, c: Claimed);                       // infallible; makes it visible; the owner word is written LAST
+fn publish<C: CoreApi>(&mut self, core: &C, c: UndoLog);                       // infallible; makes it visible; the owner word is written LAST
 ```
 
 Today fx does the reverse: `fxpage::apply` sets `s.owner[k] = owner`, then calls `rebuild_list` and `fxsend::apply` (`fxpage/apply.rs:118-120`), so a failure there cannot roll back; the earlier steps undo by hand (`give_back_knob_rows`, `:82`). `fxsend::apply_row` on a refused row sets `s.cell[k] = 0`, `s.route[k] = 0` and leaves the effect on the master with nothing shown (`fxsend/apply.rs:126-133`): a silent downgrade (A5.8, decision 15).
@@ -381,7 +381,7 @@ Drawing conventions: `[Part]` is a part; `->` is a call; `=>` crosses a layer; `
  |    |                                                                             |                                |
  |    +-> [Builder]      declare side: collection, lower, commit            build/   | (today, well shaped)           |
  |    +-> [Registry]     settle . check . mint . retire . park     assign.rs parking.rs check.rs carry.rs (M2)      |
- |    |       '-> [Collection] MachineList (Stock(n) | Owned(slot)), PageList          list.rs native_page/table.rs  |
+ |    |       '-> [Collection] MachineList (Stock(n) | Digikit(slot)), PageList          list.rs native_page/table.rs  |
  |    +-> [Instances]    Machine(Slot): attach . detach . tick   (new) apply.rs unload.rs slots.rs declared.rs (M2,M3)|
  |    |       '-> plan / claim / publish (M3)                                                                        |
  |    +-> [ParamModel]   declare . spec . turn . format          steps.rs validate.rs + dkcontrols (M4)            |
@@ -420,8 +420,8 @@ Drawing conventions: `[Part]` is a part; `->` is a call; `=>` crosses a layer; `
         |  A                                                                                   |  A
  +------v------------------------------------------+       +----------------------------------v------------------------+
  | Lfo   (today, shapes only)                        |       | ModMatrix   (new root, later, A5.9; the one owner)         |
- |  +-> [Registry]   settle . check . mint . retire  |       |  +-> [Collection] LFO slots: Stock(0..2) | Owned(3)         |
- |  |     '-> NumberRegistry (with machines): key->wave|       |  +-> [Registry]   Assignments (source -> track, param code) |
+ |  +-> [Registry]   settle . check . mint . retire  |       |  +-> [Collection] LFO slots: Stock(0..2) | Digikit(3)         |
+ |  |     '-> FirmwareIdAllocator (with machines): id->wave|       |  +-> [Registry]   Assignments (source -> track, param code) |
  |  +-> [Collection] Shapes (32, install/retire = L2)|       |  +-> [Instances]  Modulator: phase, rate, sync, depth       |
  |  +-> [Composition] tiles.rs (pure raster, L1)     |       |  |     '-> LFO collection is the SOURCE part, owns Modulators|
  |  |      '-> graph store (28x15 tiles, slots)      |       |  '-> [Adapters]  ModClock (tick) . ParamSink (offset) .     |
@@ -521,7 +521,7 @@ Two services use it (`shortcuts`, `sequencer`: `sequencer/src/pass_clock.rs`, `s
 
 A leaf crate is created at the second real use, never before (decision 2). Its home is "compiled into L3"; it has no provider identity and no lifetime.
 
-**Pure-library rule** (service-shape 7.2, 7.3, 7.5). A pure library (`packages/dkcontrols`, `packages/chain`) has no dependency on a repo crate, no `dkrt-abi`, no statics, no device name and no firmware layout; every input is an argument. A toolkit library (`services/rows`) may know `dkrt-abi` and `dkrt-sdk` and take `core: &C`, owns rules and not state, and has no provider identity, hooks or `dks/`. `services/bitmap` is a pure library that sits under `services/` (decision 24).
+**Pure-library rule** (service-shape 7.2, 7.3, 7.5). A pure library (`packages/dkcontrols`, `packages/chain`) has no dependency on a repo crate, no `dkrt-abi`, no statics, no device name and no firmware layout; every input is an argument. A shared library (`services/rows`, `services/shared`) may know `dkrt-abi` and `dkrt-sdk` and take `core: &C`, owns rules and not state, and has no provider identity, hooks or `dks/`. `services/bitmap` is a pure library that sits under `services/` (decision 24).
 
 ### Who may call whom
 
@@ -591,10 +591,10 @@ Most of what a service shows is a **list whose members some come from the firmwa
 
 | Case | Backing today | Backing after | What callers see |
 | --- | --- | --- | --- |
-| machines (module machines among stock types) | `Source::Owned` members inserted by `order(stock, positions, first, list)` (`list.rs:16`) | the same | the same list |
+| machines (module machines among stock types) | `Origin::Digikit` members inserted by `order(stock, positions, first, list)` (`list.rs:16`) | the same | the same list |
 | Syntakt SRC pages beside the DT2 and DN2 native pages | two code paths (the `source_key` click against the `native_page` hooks, `services/machines/dks/module.toml:105-226`) | one `PageList`, two impls of one facet | one page list |
-| FX slot: a stock effect replaced by an owned one | the effect is column `k` of four statics | `Effect(k)` over `Source::Owned`; the stock slot is `Source::Stock(n)` | `slot.attach`, `value`, the same |
-| LFO 4 beside the stock 3 | does not exist | `Source::Owned(slot)` in the LFO collection | the page asks for "the LFOs of a track" |
+| FX slot: a stock effect replaced by an owned one | the effect is column `k` of four statics | `Effect(k)` over `Origin::Digikit`; the stock slot is `Origin::Stock(n)` | `slot.attach`, `value`, the same |
+| LFO 4 beside the stock 3 | does not exist | `Origin::Digikit(slot)` in the LFO collection | the page asks for "the LFOs of a track" |
 | Sample entry: card pool against the store | `Backing::{Card, Store}` with a `match` in 7 methods (`backing.rs:17-148`) | `SamplePoolFacet`, one impl per backing | the module's `dk_sample_pool_*` calls |
 | Tracks | all stock | all stock, with owned overlays | unchanged |
 
@@ -689,7 +689,7 @@ What this shows: **start is one entry per service, state is made in place, and a
            S: (new) Registry::check(cand)        -> Err(Refusal): the whole module is refused, S undoes via detach
            S: (new) Registry::mint(rec)          -> Slot                  number and row; same key, same Slot
            S: (new) Instance::attach(slot, ..)   plan / claim / publish   (A5.8)
-           S: (new) Collection::insert(at, Source::Owned(slot))
+           S: (new) Collection::insert(at, Origin::Digikit(slot))
 ```
 
 What this shows: the loader and service **already split a load into pure steps (`validate`, `scratch_bytes`, `check`) and effectful steps (`begin`, `commit`, `apply`)**. The proposal puts the same split inside `apply`: `check` and `plan` write nothing, `claim` is undoable, `publish` cannot fail. A refused module leaves the service as it found it, and `detach` for a consumer attached in part is a no-op (contract suite case 3, TESTING "Service contract suite").
@@ -703,7 +703,7 @@ Two things happen at two times, and only the first is ours.
    S: Registry::mint(machine record)    -> Slot       sticky type number from `machines.types` (assign.rs); a MISSING placeholder if parked
    S: Instance::attach(slot, ..)                      writes the machine, page and parameter rows through `RowsFacet`
    S: ModuleCallback::of(core, owner, f, arg)         [read] module_callback.rs  keeps the click action of a row (record applied at load)
-   S: Collection: the machine list now holds Source::Owned(slot) at its position (list::order, list.rs:16)
+   S: Collection: the machine list now holds Origin::Digikit(slot) at its position (list::order, list.rs:16)
 
  (2) THE USER PLACES IT           stock firmware, on a track
    FW: machine list getter -> hook dks_list_getter(slot)             [read] dks/src/fw.rs:259  builds the list from rows and stock order
@@ -839,7 +839,7 @@ Proposed (F3, M3):
                 step 3: claim the send cell         ... FAIL (refused by the table)
                   => run undo[1], undo[0] in reverse ; return Err(Refusal::NoSendCell)      state == state before plan
    the root maps Refusal to a Status ; the module's load is refused ; S::detach is a no-op for it
-   publish(Claimed): list rebuilt, glyphs registered, owner word LAST     cannot fail
+   publish(UndoLog): list rebuilt, glyphs registered, owner word LAST     cannot fail
 ```
 
 The visible change is the refusal: where fx silently kept an effect on the master after the table refused a send cell, the load now fails with a named status and the module shows as unavailable (decision 15). It is the one behaviour change in the migration that a user can see; everything else keeps today's outputs.
@@ -855,7 +855,7 @@ An LFO of our own is owned by us: the stock slots are fixed per track in the Sou
  run:     tick source -> ModClock::on_tick(core, phase)                          [open] UI loop, sequencer pass or a DSP block: decided by the read
             for each Modulator: value = Shape::interp(phase) * depth             [read] shapes.rs `interp` stays pure, shared with Shapes
             ParamSink::add_offset(track, code, offset)                           [open] a stock sum point? else the owner keeps the BASE value
- stop:    detach: Registry::retire, Collection::remove(Owned(3)) ; saved state persists
+ stop:    detach: Registry::retire, Collection::remove(Digikit(3)) ; saved state persists
 ```
 
 Decided first: **base versus modulated value.** Modulation must not overwrite the user's base value, so either the stock path has a second entry point for an offset or `ModMatrix` keeps the base itself and writes base plus offset. Today the blockers are named: the lfo service owns only shapes (`services/lfo/src/lfo.rs:24-36`), `graph.rs` ties shapes to the MOD page tiles, parameter writes work only inside a click (`services/machines/src/paramapi.rs:1-5`), and the tick never reaches service code (the firmware's tick reads only the `lfo_waves` cells). This is a plan of its own and not part of the migration; decision 16 names the owner now and builds later.
@@ -920,11 +920,11 @@ Each scenario names the parts it changes. "Today" is the cost before the moves, 
 | Trig conditions or a builder | `Change` rule words, an event view, port values | Additive; firmware risk [open] | Additive |
 | Fourth device | device file, port, facet impls; contract suites decide | Yes until the facet steps land (also the literal `TRACKS = 16` at `services/machines/src/paramapi.rs:15`) | A device file, a port and impls; a missing impl fails the build |
 | New module kind | one record kind (`sdk/decl`), one owning service with a `Records` part and a Collection | Additive for one owner; blocked when it needs two | Additive; the recipe is A2 |
-| New LFO (LFO 4) | `Source::Owned` member in the LFO collection; `ModMatrix` root, `ModClock`, `ParamSink`, `ModStore`; `Shape::interp` unchanged | Yes: shapes only; no tick, no write path, no state (`lfo.rs:24-36`, `paramapi.rs:1-5`) | Plan of its own: the parts exist (L1, L2, M4, F6) |
+| New LFO (LFO 4) | `Origin::Digikit` member in the LFO collection; `ModMatrix` root, `ModClock`, `ParamSink`, `ModStore`; `Shape::interp` unchanged | Yes: shapes only; no tick, no write path, no state (`lfo.rs:24-36`, `paramapi.rs:1-5`) | Plan of its own: the parts exist (L1, L2, M4, F6) |
 | A second binder (MIDI CC for actions) | one binder owning its input kind; the action registry is unchanged | Additive in the design; the registry moves out of `shortcuts` then | Additive |
 | A new producer (an envelope, a generator) | pure function, owned state, a clock facet, a sink | Not stated anywhere | The producer shape of A4; the sequencer is the reference |
 | A new sample backing (a peer store, a network source) | one `SamplePoolFacet` impl and its contract suite | Yes: a third `match` arm in seven methods | One impl, one suite: S2 |
-| Ownership swap (a stock slot becomes ours, or the reverse) | the member's `Source`; the Registry for that kind | Yes: the member is a column of statics | A backing change: F2 |
+| Ownership swap (a stock slot becomes ours, or the reverse) | the member's `Origin`; the Registry for that kind | Yes: the member is a column of statics | A backing change: F2 |
 
 ## B4. Versatile: four directions
 
@@ -932,7 +932,7 @@ Each scenario names the parts it changes. "Today" is the cost before the moves, 
 
 **A new device.** The device file (`devices/*.toml`) declares facts and `[capabilities]`; the port supplies anchors; each facet trait gets one impl; each facet's contract suite (service-shape R5) must pass for it. Service logic is untouched. A device that cannot do a thing declares it, and a module that needs it is refused per (module, device) by the packer; if an unsupported path is reached anyway it logs an error event and shows as unavailable. A missing impl fails the build; it never degrades.
 
-**An ownership change.** The Collection's `Source` swaps from `Stock(n)` to `Owned(slot)` or back. The callers, the pages, the module API and the saved data stay. This is how a stock effect can be replaced by ours, how the extra LFO sits beside the stock three, and how a sample entry moves from the card pool to the store.
+**An ownership change.** The Collection's `Origin` swaps from `Stock(n)` to `Digikit(slot)` or back. The callers, the pages, the module API and the saved data stay. This is how a stock effect can be replaced by ours, how the extra LFO sits beside the stock three, and how a sample entry moves from the card pool to the store.
 
 **Producers.** An LFO, an envelope, a generator and a trig stage share the shape function, state, clock facet, sink (A4). One owner of the shape; the clock and the sink are facets, so the same producer runs on the UI loop, in a sequencer pass or in a DSP block.
 
@@ -959,7 +959,7 @@ Em's constraint: the change must not move firmware size, in-memory size or perfo
 | --- | --- | --- |
 | Handle (`Effect(u8)`, `Machine(Slot)`) | one byte on the stack; 0 resident | a typed accessor over the statics that exist; no layout change |
 | Facet as a generic parameter | 0 per call; code grows only if a large generic is instantiated per facet, so keep the generic parts thin | static dispatch, one impl per device build (`Sequencer<P, T>` is the working instance) |
-| Collection convention, `Source` enum | 0 (no trait object, no vtable); four bytes per member where a list stores a number | a convention over plain data |
+| Collection convention, `Origin` enum | 0 (no trait object, no vtable); four bytes per member where a list stores a number | a convention over plain data |
 | Undo log of plan, claim, publish | a fixed array on the stack during one load; 0 resident; 0 in steady state | no heap; load-time only |
 | Root forwarding methods | inlined; may move code size either way, covered by the budget | one-line forwards |
 | Pure moves | `patchkit objdiff` identical (by demangled name) plus `moved-lines --strict`; bytes are not compared (docs/PATCHING.md:92-115) | no body changes |
@@ -1006,13 +1006,13 @@ Step 0 replaces the baselines of B6 that came from an older build. Step 0 is the
 
 | Id | Move | Kind | Estimate | Confidence | Folds into | Size risk |
 | --- | --- | --- | --- | --- | --- | --- |
-| **T0** | the service template and service-check layout rules (root in `src/NAME.rs`, `lib.rs` with no function, facet folders, a `tests/contract.rs` for every target; service-shape 8), the `LEAF_CRATES` and toolkit lists of `check:layers` (service-shape 7.5), and lint rule `no-static-in-pure-lib`; no product code moves | pure | 0.5 d [inferred] | high [inferred] | alone; before batch 1 | none |
+| **T0** | the service template and service-check layout rules (root in `src/NAME.rs`, `lib.rs` with no function, facet folders, a `tests/contract.rs` for every target; service-shape 8), the `LEAF_CRATES` and shared-crate lists of `check:layers` (service-shape 7.5), and lint rule `no-static-in-pure-lib`; no product code moves | pure | 0.5 d [inferred] | high [inferred] | alone; before batch 1 | none |
 | **F1** | fx: split `builder.rs`, `dsp/mod.rs` and `routing.rs` by concept; drop the duplicate `w` table of `fxsend/layout.rs`; break the `fxpage` and `fxsend` cycle | pure moves plus a table dedup and a cycle break (the plan classes F1 P1; `objdiff` identical on the move-only commits) | 1.5 d | high | alone; fx-host step 1 and chain P3 then edit the split files | none |
 | **M1** | machines: split `machines.rs` (546 lines) by part | pure | 0.5 d | high | alone | none |
 | **L1** | lfo: `graph.rs` into `tiles.rs` (pure raster) and a slot store; the crate constants out of `records.rs` | pure | 0.5 d | high | alone | none |
 | **S1** | samples: the nine `pool_*` exports out of `table.rs`; `Device` out of `tracks.rs`; `Track` to `Entry` (Rust internals, no SDK symbol) | pure moves plus a rename (the plan classes S1 P1; `objdiff` identical on the move-only commits) | 1 d | high | facet step 2 (service-shape 2.9) (the rename) | none |
-| **M2** | machines: `Instances` and `Registry` as owners with verbs, the registry over the shared `NumberRegistry` with `Key`, `Source` and `Slot` (service-shape 3.2, 3.4 rows 1 and 5; the toolkit home is decision 19); the `Machine(Slot)` handle; the sibling-part argument lists go; lint rule `no-for-test-accessor` lands here | seam | 1.5 d | medium | facet step 1 (service-shape 2.9) | resident 0; code size within +256 B |
-| **M3** | machines: `fill_rows` as plan, claim, publish over `Claimed` (service-shape 3.4 row 2; its first user), with a failure-injection helper in test-support (fail at step k for every k, compare state); success output unchanged | behaviour | 1 d | medium | facet step 1 (service-shape 2.9) | within budget |
+| **M2** | machines: `Instances` and `MachineRegistry` as owners with verbs, the registry over the shared `FirmwareIdAllocator` with `StableId`/`MachineId`, `FirmwareId`, `Origin` and `Slot` (service-shape 3.2, 3.4 rows 1 and 5; the shared crate is decision 19); the `Machine(Slot)` handle; the sibling-part argument lists go; lint rule `no-for-test-accessor` lands here | seam | 1.5 d | medium | facet step 1 (service-shape 2.9) | resident 0; code size within +256 B |
+| **M3** | machines: `fill_rows` as plan, claim, publish over `UndoLog` (service-shape 3.4 row 2; its first user), with a failure-injection helper in test-support (fail at step k for every k, compare state); success output unchanged | behaviour | 1 d | medium | facet step 1 (service-shape 2.9) | within budget |
 | **M4** | machines: `ParamTurn` out of `dks/src/fw.rs`; the event decode stays in the adapter, the rule in the parameter model | seam | 1 d | medium | facet step 1 (service-shape 2.9) | turn path: 0.1 % instruction check |
 | **Facets 1** | machines facets (service-shape 2.9 step 1; lint rules E1, E2, E4, E5 land here): `SourcePageFacet`, `ParamStoreFacet`, `RowsFacet`, `VoicesFacet`, `MachineTypesFacet`, `DrawFacet` (service-shape 2.6; each bound on its own); delete `call_if_bound` and the `peer-audio` cfgs of `machines.rs` | facet | 3 to 4 d (service-shape 2.9) | medium | facet step 1 (service-shape 2.9) | first monomorphisation measurement |
 | **M5** | machines: the click enters module code through `ModuleCallback`; draw and event through a new hook-context `CoreApi` entry (decision 18, option a); lint rule `no-module-fn-call` reaches zero here | behaviour (safety) | 1 to 1.5 d [inferred] | medium [inferred] | after M2; needs decision 18 | draw and event: one extra core call each [open] |
@@ -1024,7 +1024,7 @@ Step 0 replaces the baselines of B6 that came from an older build. Step 0 is the
 | **F4** | fx: one Kit and Sound layout owner and `locate`; the track-count literals go | seam | +1 d | medium | fx-host step 1; facet step 5 (service-shape 2.9) | small data |
 | **F5** | fx: route onto `dkchain` (one spelling), TS route constants generated, one fx MINOR with the routes byte | behaviour-preserving, SDK MINOR | 2 to 3 d | medium-high (chain: 80 %) | chain P3 and P4; fx-host step 2 | one repack wave |
 | **F6** | one parameter model for machines and fx: kinds, roles, turn | seam, SDK | inside fx-host steps 2 and 4 | medium-low | fx-host steps 2 and 4 | turn path: 0.1 % check |
-| **L2** | lfo: `Shapes` install and retire as one lifecycle (`Shape(Slot)`); adopts `NumberRegistry` and the `WaveWords` port seam (service-shape 4); the project binding option (a) if approved (decision 21); lint rules `no-target-cfg-in-neutral` empties here | seam | 1 d | medium | facet step 4 (service-shape 2.9) | none |
+| **L2** | lfo: `Shapes` install and retire as one lifecycle (`Shape(Slot)`); adopts `FirmwareIdAllocator` and the `WaveWords` port seam (service-shape 4); the project binding option (a) if approved (decision 21); lint rules `no-target-cfg-in-neutral` empties here | seam | 1 d | medium | facet step 4 (service-shape 2.9) | none |
 | *later* | `ModMatrix`, `Modulator`, `Assignment` | plan first | not estimated | open | its own plan | [open] |
 
 New work beyond what the three plans already budget: about 13 days (F1 1.5, M1 0.5, L1 0.5, S1 1, M2 1.5, M3 1, M4 1, M5 1.25, F2 1.5, F3 1, F4 1, L2 1; F5 and F6 are inside chain P3 and P4 and fx-host 2 and 4) [inferred].
@@ -1059,7 +1059,7 @@ Earlier order (superseded):
 | 4 sequencer rest, project, lfo, shortcuts | `PassCounters` returns a `Result` (the blocking item of C3); `PanelKeysFacet`; project statuses | **L2** and the facet work of the sequencer and shortcuts sessions, batch 3 |
 | 5 tests and tooling | `ALL_DEVICES` from device data, the 53 test comparisons, `no-device-branch` on tests, the per-device copies merged | after batch 3, with F4's track-count literals and the device-data reader (decision 6) |
 
-**Framework items in this order** (service-shape 3.4, 10): the template and service-check layout now (T0); `NumberRegistry`, `Key`, `Source`, `Slot` at M2; `Claimed` at M3; lfo adopts `NumberRegistry` at L2. The lint rules land in W0 with shrinking baselines in the migration plan (decision 25, pending Em's yes).
+**Framework items in this order** (service-shape 3.4, 10): the template and service-check layout now (T0); `FirmwareIdAllocator`, `StableId`, `FirmwareId`, `Origin`, `Slot` at M2; `UndoLog` at M3; lfo adopts `FirmwareIdAllocator` at L2. The lint rules land in W0 with shrinking baselines in the migration plan (decision 25, pending Em's yes).
 
 One open step per lane (`tools/devtools/lane.sh NAME [BASE]`), pruned when merged. The four pure PRs can merge in any order. Each PR is rebased onto main and has its own static proof; a batch proof runs on the last head of the batch, not per PR.
 
@@ -1120,7 +1120,7 @@ A rename (S1, `Track` to `Entry`) changes no SDK symbol, so no module test is se
 ### New seams (M2, M4, F2, F4, L2, Facets 1, S2)
 
 1. **Characterise first.** On the unchanged code, at the seam: for M2 the rows written for a fixture module (`a`, `b`, `a2` of the contract suite) compared through `FakeCore`'s memory (`mem_rows::Memory`), per profile; for M4 the sequence of raw values a series of counts produces from `Steps::turn`; for F2 the page, cell and route state after load and unload of the fixture effect.
-2. **Unit tests on the new owner over fakes.** The owner's verbs are the test surface: `Registry::mint` twice gives one `Slot`; `retire` twice is one retire; `Instance::detach` on an unattached consumer is a no-op; `ParamModel::turn` for each kind against its curve; the parameter-model table of fx-host-model s8 (the Ascend knob 0.04 to 0.30 as a case). A fake facet gives each outcome (a `Unsupported`, a refusal at the n-th call).
+2. **Unit tests on the new owner over fakes.** The owner's verbs are the test surface: `MachineRegistry::mint` twice gives one `Slot`; `retire` twice is one retire; `Instance::detach` on an unattached consumer is a no-op; `ParamModel::turn` for each kind against its curve; the parameter-model table of fx-host-model s8 (the Ascend knob 0.04 to 0.30 as a case). A fake facet gives each outcome (a `Unsupported`, a refusal at the n-th call).
 3. **A contract suite per facet,** generic over the trait (`fn suite<F: SamplePoolFacet>(make: impl Fn() -> F)`, service-shape R5), run against every device's impl with firmware and peer fakes, plus a small in-memory second impl so the suite is really generic. Each declared capability works; an absent one returns `Unsupported` and nothing else. A new impl passes the suite or does not merge. It is a unit test, so it runs in `mise run test:changed`.
 4. **The existing service contract suite** stays the lifecycle proof for every service (it runs for the DT2 and DN2 profiles in each crate's `tests/contract.rs`); each new owner must leave its cases green: the state after `A` equals the state after `A`, unload `A`, `A`, and a refused commit leaves nothing behind.
 5. **Rewrite or delete the old tests that reach inside:** the six `*_for_test` accessors and their callers in `services/machines`; the host test locks that exist because the fx and lfo owners hold statics (`services/fx/src/test_lock.rs`, `services/sequencer/src/lib.rs:20-22`) stay until the owner holds its state, and are listed in the PR as the reason a test is serial.
@@ -1191,7 +1191,7 @@ Reading the table: the moves of batch 1 never reach the device. In batches 2 and
 
 # Part E: decisions for Em
 
-Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new toolkit crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (golden-read now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after PK1), 4 and FH0 (fx). All other decisions stand as written.
+Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new shared crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (golden-read now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after PK1), 4 and FH0 (fx). All other decisions stand as written.
 
 Each has a recommendation. The list merges the earlier ten and the service review's nine, with duplicates dropped, and decisions 19 to 26 from service-shape section 11 (its decision 1, folding device-facets into service-shape, is made and recorded in the header; its decisions 2 and 10 amend 11 and 18 above; its decision 9 is 25): the two import kinds join the service-surface rule (8); the mod-matrix naming, the project-data storage and the reads-first rule join one decision (16).
 
@@ -1207,7 +1207,7 @@ Each has a recommendation. The list merges the earlier ten and the service revie
 | 8 | **The service-surface rule.** A service may import another service's declared, versioned surface, never its hooks, statics or anchors. Two kinds: **hard** (refuses to load without the provider, at a minimum version; `[[service_import]]`) and **soft** (never refuses, used if loaded, appended at the end of the import list). The roles-table line "Never another service" (`docs/ARCHITECTURE.md:227`) changes; the fx exception goes with design-system s11. Bake (sequencer to project, sequencer-change 12.10) is the first user and is soft, so the sequencer and mantra work without `project` | Yes, both kinds, bake soft |
 | 9 | **The anatomy is named.** Each service is a root plus parts (Collection, Registry, Instance, Parameter model, Composition, Adapters), called "parts within a service", never layers. L0 to L4 and A, B, C are unchanged; facets are impls inside L3, not a layer. Only the core enters module code | Yes |
 | 10 | **`Effect` and `Machine` are typed handles over the existing tables,** zero layout change; no array of structs for the statics the assembly reads | Yes |
-| 11 | **No `Collection` trait; identity, allocation, backing and transaction become framework.** The member storage and the verbs (`len`, `source`, `order`, `insert`, `remove`) stay a convention, because each collection is a different static that the assembly reads at pinned offsets. `Key`, `NumberRegistry`, `Source`/`Slot` and `Claimed` are shared types and structs (service-shape 3.2, 3.4, 3.5). Revisit the trait when a consumer lists members across collections of two kinds; the concrete candidate is one host query that lists every collection's members in one row format (decision 26) | Yes |
+| 11 | **No `Collection` trait; identity, allocation, backing and transaction become framework.** The member storage and the verbs (`len`, `source`, `order`, `insert`, `remove`) stay a convention, because each collection is a different static that the assembly reads at pinned offsets. `StableId`, `FirmwareId`, `FirmwareIdAllocator`, `Origin`/`Slot` and `UndoLog` are shared types and structs (service-shape 3.2, 3.4, 3.5). **No generic `Registry<T>` now:** only the numbering is common (machines have missing-machine placeholders and voice rows; lfo has wave-table rows that fall back to the stock sine; fx has slots and routes), so each service keeps its own registry. Revisit after the LFO pilot and M2 if two registries turn out nearly identical. Revisit the trait when a consumer lists members across collections of two kinds; the concrete candidate is one host query that lists every collection's members in one row format (decision 26) | Yes |
 | 12 | **The parameter model lives in `dkcontrols` plus `dkrt_svc_rows::builder`,** no new crate; machines and fx share kinds, roles and the turn | Yes |
 | 13 | **The size and performance budget is a stop rule** (B6): pure move: objdiff identical; a step at most +256 B image and +64 B resident per device; per service +512 B image and 0 resident; tick and turn steps within 0.1 % ColdFire instructions per idle second and one paired A/B | Yes |
 | 14 | **The order.** *Order superseded by the migration plan (LFO pilot first, plan decision D-B), pending Em's yes.* Earlier text: step 0; T0; F1, M1, L1, S1 in parallel as four pure PRs; then M2, M3, M4, Facets 1 and S2; **stop for review**; then F2 to F6 and L2 (C2) | Yes |
@@ -1215,7 +1215,7 @@ Each has a recommendation. The list merges the earlier ten and the service revie
 | 16 | **The mod matrix is the one owner of the extra LFO.** The extra LFO is an owned LFO 4 (3 on the Syntakt) in the LFO collection; the mod matrix root owns `Assignment`s and the sink, the LFO collection is its source part and owns `Modulator`s. State saves in project data unless spare kit bytes are proven safe. "Base versus modulated value" is decided first; the clock facet, the sum point and the write path outside a click are read before any build. This amends the earlier section 7.2 and decision 9 | Name the owner now, build later |
 | 17 | **The test strategy of Part D.** Characterise before splitting; the `*_for_test` accessors and the tests that reach inside go; unit, contract and assembly carry the logic; one device proof per batch picked from D3, with `DIGI_TRACE` before and after for refactors | Yes |
 | 18 | **`machines` enters module code only through the core.** (Option (a) is framework and gates the lint rule `no-module-fn-call`, decision 25.) The click uses `ModuleCallback` (task-only), as `shortcuts` and `sequencer` do. Draw and event run in firmware hooks, where `ModuleCallback` cannot: choose (a) a new synchronous `CoreApi` entry for hook-context module calls (recommended: it keeps the owner and generation check in the core, which is the unload-safety rule), or (b) a documented, owner-checked exception in the service. A behaviour change on a safety path; the draw signature `(arg, canvas, state)` differs from `ModuleFn`; one extra call per draw and event, measured | Yes after M2; choice of (a) or (b) is Em's |
-| 19 | **Home of the shared pieces** (`NumberRegistry`, `Key`, `Source`, `Slot`, `Claimed`): more files in `dkrt-svc-rows`, or a new toolkit crate (`dkrt-svc-kit`) with `builder.rs` moved on static proof (service-shape 3.4 row 9). Zero bytes either way | A new toolkit crate when `NumberRegistry` lands at M2 |
+| 19 | **Home of the shared pieces** (`FirmwareIdAllocator`, `StableId`, `FirmwareId`, `Origin`, `Slot`, `UndoLog`): more files in `dkrt-svc-rows`, or a new shared crate (`dkrt-svc-shared`) with `builder.rs` moved on static proof (service-shape 3.4 row 9). Zero bytes either way | A new shared crate when `FirmwareIdAllocator` lands at M2 |
 | 20 | **lfo on the Syntakt.** Absent by `[targets]` with an explicit `lfo` capability written into `devices/syntakt.toml`, or an st build that refuses with `Unsupported` (service-shape 2.11 conflict 4) | The first, until the extra LFO needs the service there |
 | 21 | **A project whose numbers disagree with the card's map.** (a) persist the key bindings in the `.dkp` and warn on a mismatch, (b) the project wins with a live rebind (a new lifecycle path), (c) rewrite stock Sound bytes (service-shape 3.3). It changes a visible warning, so it needs Em's yes | (a) now, (b) later, never (c) |
 | 22 | **`DKRT_ASSIGN` layout.** May it change (saving 192 B on machines) once the tool that peeks it is found? If a proof tool depends on it, the static keeps its layout (service-shape 3.2, 10) | Yes, if only our tools read it |
@@ -1234,7 +1234,7 @@ Can wait: the items of R5, and:
 - Findings to fix: the roles-table line `docs/ARCHITECTURE.md:227` and the design-system plan name an fx import of `machines` (`dk_machine_glyph_set`) as the one exception. No such symbol or import exists in `services/`, `sdk/` or any `module.toml`; fx uses `dkrt_svc_bitmap`. This PR drops the claimed exception from the line (keeping "never another service"); decision 8 rewrites the line when the surface rule is agreed, and the design-system plan's mention is for its lane to correct.
 - Whether `patchkit objdiff` reads `.dks` service objects (plan step G1).
 - Whether `FakeCore` can fail a row write on cue (M3).
-- Decisions 19 to 26 (service-shape section 11): the toolkit home, lfo on the Syntakt, the project binding mismatch, the `DKRT_ASSIGN` layout, the template as the one to copy, `services/bitmap`, the new lint rules, the uniform member listing.
+- Decisions 19 to 26 (service-shape section 11): the shared crate, lfo on the Syntakt, the project binding mismatch, the `DKRT_ASSIGN` layout, the template as the one to copy, `services/bitmap`, the new lint rules, the uniform member listing.
 - Decision 18: the hook-context core entry for draw and event (shape, whether `ModuleCall::run` is safe in a hook, cost per draw).
 - Which sizes the maps could not read: `lfo.dks`, `samples.dks`, and the machines `out/` against `dist/` disagreement; step 0 replaces them.
 

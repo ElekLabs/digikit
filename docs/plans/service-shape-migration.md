@@ -8,7 +8,7 @@ Status: agreed for W0 and W1 (2026-12-16); later waves open as marked. Nothing i
 | --- | --- | --- |
 | this file | order, steps, proof classes, test strategy, gates, status | what to do next; the brief of each step |
 | [domain-model.md](../design/domain-model.md) | the why: problems, layers, parts of a service, moves (Part C), test strategy (Part D), decisions (Part E) | the reason for a move; decision numbers |
-| [service-shape.md](../design/service-shape.md) | the target shape (normative): crate layout, facets and seams R1 to R6, enforcement E1 to E6, framework (`NumberRegistry`, `Claimed`), the LFO example, patterns | what a finished service looks like |
+| [service-shape.md](../design/service-shape.md) | the target shape (normative): crate layout, facets and seams R1 to R6, enforcement E1 to E6, framework (`FirmwareIdAllocator`, `UndoLog`), the LFO example, patterns | what a finished service looks like |
 | [fx-host-model.md](../design/fx-host-model.md) | the fx sub-plan: facets, roles, kinds, turn, steps 0 to 5 | steps FH0, FH1, F5, F6 |
 | [signal-chain-model.md](signal-chain-model.md) | `dkchain`: routes and placement, P2 to P5 | step F5 (P3 and P4) |
 | [sequencer-change.md](sequencer-change.md) | sequencer and mantra changes; 12.10 bake needs the service-surface rule | steps SQ1 and the project binding (B2) |
@@ -22,7 +22,7 @@ Status: agreed for W0 and W1 (2026-12-16); later waves open as marked. Nothing i
 
 | | |
 | --- | --- |
-| Goal | Every service has the shape of service-shape section 1; the shared rules (`NumberRegistry`, `Claimed`, `Source`/`Slot`) exist once; device specifics sit behind facets; the tests reach behaviour through owners and contracts |
+| Goal | Every service has the shape of service-shape section 1; the shared rules (`FirmwareIdAllocator`, `UndoLog`, `Origin`/`Slot`) exist once; device specifics sit behind facets; the tests reach behaviour through owners and contracts |
 | Waves | W0 foundations, W1 LFO pilot, W2 four parallel lanes, W3 visible behaviour changes |
 | Steps | 42 (W0 13, W1 7, W2 20, W3 2) |
 | PRs | 12, plus up to 2 standalone W3 PRs if Em's yes comes late |
@@ -34,13 +34,13 @@ Status: agreed for W0 and W1 (2026-12-16); later waves open as marked. Nothing i
 | Net tests | repo total falls or holds: about 855 service tests today, budget about 837 at the end; the ledger diff is the proof |
 
 ```text
-W0 foundations      W0-A tooling+baselines (M) -> W0-B framework kit (L) || W0-C peekers (M)
+W0 foundations      W0-A tooling+baselines (M) -> W0-B shared crate (L) || W0-C peekers (M)
                          |                              |
 W1 LFO pilot        W1 (L), based on W0-B head; the pilot measures minutes per proof class
                          |
 W2 lanes (parallel)  machines: M-A -> M-B -> M-C     fx: F-A -> F-B -> F-C     samples: S-A (after M-B's measurement)     conform: C-A
                          |
-W3 behaviour        B1 fx send refusal, B2 project key-binding warning: each needs Em's yes, folds into the nearest open PR
+W3 behaviour        B1 fx send refusal, B2 project ID-binding warning: each needs Em's yes, folds into the nearest open PR
 ```
 
 ## 2. Goal, scope, non-goals, payoff and confidence
@@ -49,7 +49,7 @@ W3 behaviour        B1 fx send refusal, B2 project key-binding warning: each nee
 
 **Inputs.** [domain-model.md](../design/domain-model.md) Parts C to E (move IDs, decisions 1 to 26); [service-shape.md](../design/service-shape.md) sections 1 to 11; [fx-host-model.md](../design/fx-host-model.md); [TESTING.md](../TESTING.md); two fact notes of 2026-12-16, a proof-tooling note and a test inventory of the services (about 850 tests by level and service, the `_for_test` couplings, the static peekers); Em's TIA decision of 2026-12-16.
 
-**In scope.** The seven services; the framework kit; the template and service-check rules; the lint rules of decision 25; the peekers of service statics; the tests of all of these.
+**In scope.** The seven services; the shared crate; the template and service-check rules; the lint rules of decision 25; the peekers of service statics; the tests of all of these.
 
 **Non-goals.**
 
@@ -74,19 +74,19 @@ W3 behaviour        B1 fx send refusal, B2 project key-binding warning: each nee
 | **(a) Pin before moving.** Contract and characterisation tests sit at the boundaries that do not change (provider contract, record kinds, static layouts, SDK calls); they survive the restructure unchanged | a test that survives proves the move; a test that must change is a signal |
 | **(b) Proof classes.** Each change kind has the cheapest sufficient proof (3.2). Commits never mix classes; a PR's proof is the strongest class it contains | the device is asked only what the firmware shows; a pure move never costs a device run |
 | **(c) Peekers first.** Every reader of a service static goes through one reader, with a layout contract per peeked static, before anything moves | a changed static layout otherwise breaks three tools silently (`DKRT_ASSIGN` has readers in TS and Python) |
-| **(d) Framework first, then a pilot, then lanes.** The kit and its contracts exist before the first service adopts them; LFO, the smallest and best-tested service, adopts everything once; then the services run in parallel lanes | the pilot finds the cost of the workflow while it is cheap |
+| **(d) Framework first, then a pilot, then lanes.** The shared crate and its contracts exist before the first service adopts them; LFO, the smallest and best-tested service, adopts everything once; then the services run in parallel lanes | the pilot finds the cost of the workflow while it is cheap |
 | **(e) Fewer, larger PRs.** About one PR per service wave | each PR's first gate is full (Em's TIA decision); fewer PRs is fewer full gates |
 | **(f) Stop rules.** Stop and report when: the size budget of decision 13 is exceeded; `patchkit objdiff` is not identical on a step meant as a move; a device test needs a change in a move step; a characterisation test pins a bug | a measured limit ends the step, not a debate |
 | **(g) The inner loop is host-only** (3.4) | most iterations should cost seconds, not a boot |
 | **(h) No piling on tests; simplify.** Every new contract or unit test replaces tests; tests made redundant by a contract are deleted; near-duplicates are merged; the net test count of each service falls or holds, and the ledger diff is the proof | contracts at stable boundaries are the reason many crate tests that reach into internals (`_for_test` accessors, statics) can go. Adding a contract and keeping the old tests would double the cost of every later change |
 
-**Rule (h) per step.** The brief of every step carries three numbers, `added / deleted / net` (the column in 5.2), taken against the inventory baseline of the service. The step finishes with `mise run test:ledger -- --diff --map FILE`; the PR text quotes the net. A step whose net is above its budget says why, and the next step of the lane repays it. The kit's own tests (K1 to K3, about 40) are a **loan**: the adopting PRs (L2, M2, M3) must delete at least as many. If work stops after the pilot, about 32 of the 40 loaned tests stay unrepaid (the pilot repays about 8). The goal is that the test count falls, not that it holds; each PR's ledger diff decides.
+**Rule (h) per step.** The brief of every step carries three numbers, `added / deleted / net` (the column in 5.2), taken against the inventory baseline of the service. The step finishes with `mise run test:ledger -- --diff --map FILE`; the PR text quotes the net. A step whose net is above its budget says why, and the next step of the lane repays it. The shared crate's own tests (X1 to X3, about 40) are a **loan**: the adopting PRs (L2, M2, M3) must delete at least as many. If work stops after the pilot, about 32 of the 40 loaned tests stay unrepaid (the pilot repays about 8). The goal is that the test count falls, not that it holds; each PR's ledger diff decides.
 
 ### 3.2 Proof classes
 
 | Class | Proves | Commands | Device run | Used by |
 | --- | --- | --- | --- | --- |
-| **P0 static** | a pure move or rename: same code, same behaviour | `node tools/nx/moved-lines.mjs --strict` (a free-function-to-method rename fails `--strict`; the reviewer reads the residue); `patchkit objdiff OLD NEW` exit 0 `identical` (PATCHING.md 92 to 115; matches by demangled name without module path; `--erase TYPE` for a function that became generic over one type); the ledger | none | M1, L1, K4, and the move-only commits of F1 and S1 |
+| **P0 static** | a pure move or rename: same code, same behaviour | `node tools/nx/moved-lines.mjs --strict` (a free-function-to-method rename fails `--strict`; the reviewer reads the residue); `patchkit objdiff OLD NEW` exit 0 `identical` (PATCHING.md 92 to 115; matches by demangled name without module path; `--erase TYPE` for a function that became generic over one type); the ledger | none | M1, L1, X4, and the move-only commits of F1 and S1 |
 | **P1 host** | logic, rules, seams | `mise run test:changed` (unit, contract, host, lint, types, `check:layers`); the assembly tier `core/runtime:test-assembly` when a seam to another real artifact changes | none | every step with new owners |
 | **P2 trace** | same behaviour, different bytes on a device path | `DIGI_TRACE=<dir>/` before and after on the named scenario set, then `node tools/devtools/trace_compare.mjs BEFORE AFTER`; the set is recorded once at G4 | one run per side, uncached | M2, M4, F2, L2 (device path touched) |
 | **P3 device** | what only the firmware shows | the one command `mise run test:changed` prints as `device proof now` on the final head, narrowed by TIA and contracts (3.5); the minutes estimate goes to Em first (`--explain`) | one per PR | every PR except W0-A, W0-B |
@@ -101,7 +101,7 @@ F1 and S1 are not pure moves (F1 drops a duplicate table and breaks a cycle; S1 
 | Move not identical | `objdiff` differs on a step meant as a move | stop; split the move from the change |
 | Device test needs a change in a move step | a device test must change for a P0 step | stop; the step was not a move |
 | A pinned bug | a characterisation test asserts a wrong value | stop; write it up and fix in its own commit |
-| Tooling gap | `objdiff` cannot read `.dks`, or `FakeCore` cannot fail a row write on cue and cannot be taught cheaply | stop; ask (G1, K2) |
+| Tooling gap | `objdiff` cannot read `.dks`, or `FakeCore` cannot fail a row write on cue and cannot be taught cheaply | stop; ask (G1, X2) |
 | Pilot cost | the pilot (W1) costs more than twice its estimate | stop; review the plan with Em before W2 |
 
 ### 3.4 The inner loop
@@ -125,7 +125,7 @@ Em's decision (2026-12-16): rechecks narrow with both TIA and contracts; each PR
 | Recheck after a fix | a test is selected if its map covers any changed file at the PR base (file level, hash-checked); anything unmapped, stale or new selects wide; the basic device check is always included |
 | Contracts | a change inside a closed boundary selects the contract and its small device check, not every consumer: the abi class (TESTING.md 333 to 344: `none` or `additive` selects the service's own projects and its contract suite; `breaking` adds dependents and conformance cells) and `harnessGroups` (a group-only change selects the group's contract and its 2 to 4 device runs) |
 | Not yet built | the selection step. Until it lands, a recheck falls back to today's owner-based selection (the service's projects, its contract suite, the printed `device proof now`), so **batch more fixes per recheck** and run P1 until green first |
-| Known limit | the map covers only guest code that ran after the snapshot restore; boot and init code (loader, store, settings) is in no map, so a changed file no map names selects wide. `NumberRegistry::settle` runs at boot with no module loaded: edits to it select wide, and the NumberRegistry contract (P1) is what narrows its rechecks |
+| Known limit | the map covers only guest code that ran after the snapshot restore; boot and init code (loader, store, settings) is in no map, so a changed file no map names selects wide. `FirmwareIdAllocator::settle` runs at boot with no module loaded: edits to it select wide, and the FirmwareIdAllocator contract (P1) is what narrows its rechecks |
 | Moved files | a move renames paths: the old path is stale and the new path is unmapped until the first full gate of the PR refreshes the map. This is why the first gate is full and why a P0 commit is never the last one before a recheck |
 
 Coverage selection for large foundations was measured and stopped on 2026-12-14 (TESTING.md 362: it selects nearly all). Services are not foundations; the foundation rule is unchanged.
@@ -152,8 +152,8 @@ Each replaces tests (rule (h)); the replaced set is named in the step.
 | Contract | Level | Owner (the file that holds it) | Replaces | Step |
 | --- | --- | --- | --- | --- |
 | **Facet contract harness**, one per facet trait: `contract<T: XFacet>()` plus one test that names every impl (`tracks_facet/tests.rs` is the built model); runs for every device in `[targets]` over fakes | unit (`test:changed`) | `services/<name>/src/<x>_facet/tests.rs`; service-check requires it | the per-device assertions in device tests and the `guard`, `peer_voices` and per-device unit tests of the facet's service | FAC1 (6 machines), S2 (`SamplePoolFacet`), FH1 (4 fx), SH1 (`PanelKeysFacet`), SQ1 (`PassCounters`) |
-| **`NumberRegistry` contract**: same key same number across boots; pinned key resolves in range; eviction logged; save result checked; carried map; unique per boot; reload. Includes a differential characterisation of today's machines `assign` and lfo `settle` against it, with the four known differences (log, save result, carry, pinned keys) listed as expected | unit | `services/kit/tests/number_registry.rs` (kit crate) | `machines tests/{assign 7, state 5, carry 3}` and the lfo registry cases in `tests/records.rs`, at the adopting steps | K3, then M2 and L2b |
-| **`Claimed` failure-injection helper**: fail at step k for every k, compare state byte for byte; the repeat case (the same attach twice is a no-op) | unit helper | `runtime/core/test-support` (`fail_at_each_step`), used by the owners' tests | the hand-written rollback cases of lfo `records.rs` and machines `build.rs` | K2, then L2c, M3, F3a |
+| **`FirmwareIdAllocator` contract**: same ID same number across boots; pinned ID resolves in range; eviction logged; save result checked; carried map; unique per boot; reload. Includes a differential characterisation of today's machines `assign` and lfo `settle` against it, with the four known differences (log, save result, carry, pinned IDs) listed as expected | unit | `services/shared/tests/firmware_id_allocator.rs` (shared crate) | `machines tests/{assign 7, state 5, carry 3}` and the lfo registry cases in `tests/records.rs`, at the adopting steps | X3, then M2 and L2b |
+| **`UndoLog` failure-injection helper**: fail at step k for every k, compare state byte for byte; the repeat case (the same attach twice is a no-op) | unit helper | `runtime/core/test-support` (`fail_at_each_step`), used by the owners' tests | the hand-written rollback cases of lfo `records.rs` and machines `build.rs` | X2, then L2c, M3, F3a |
 | **One layout contract per peeked static**: a golden byte fixture (small, synthetic, in the repo, never firmware material). The owning crate's test builds the static through the owner's verbs and asserts equality with the golden; the one reader's test decodes the same golden and asserts the expected values. Change either side and one fails | unit | owning service crate and `tests/regression/runtime/service-symbols.ts` | the ad hoc decoders and the comments that document a layout | PK1 |
 | **Provider contract on every `[targets]` device including the Syntakt**: the device list comes from the service's `[targets]`, not a hand filter (`services/lfo/tests/contract.rs:216`) | unit | `runtime/core/test-support` (`provider_contract`) and each `tests/contract.rs` | the hand device filters | PC1 |
 
@@ -202,40 +202,41 @@ Fields: scope; uses (framework pieces); proof class; tests (levels, with `+added
 
 **W0-A: G1 to G5** (above). Lane `mig-w0-tooling`, size M, high. Proof P0 and docs; no device run beyond G4's one full gate. Tests +0 / -0 = 0.
 
-**K1 the kit crate.**
-- Scope: new crate `services/kit` (`dkrt-svc-kit`, decision 19) with `Key`, `NumberRegistry`, `Source`, `Slot`, `Claimed` (service-shape 3.2 and 3.4 rows 1, 2, 5); `no_std`, no statics, no heap, no dyn; dependencies `dkrt-abi`, `dkrt-sdk`, `dkheader` only.
-- Uses: the pure rule `dkrt_sdk::sticky` stays; `NumberRegistry` wraps one boot's bindings.
+**X1 the shared crate.**
+- Scope: new crate `services/shared` (`dkrt-svc-shared`, decision 19) with `StableId`, `FirmwareId`, `FirmwareIdAllocator`, `Origin`, `Slot`, `UndoLog` (service-shape 3.2 and 3.4 rows 1, 2, 5); `no_std`, no statics, no heap, no dyn; dependencies `dkrt-abi`, `dkrt-sdk`, `dkheader` only.
+- Uses: the pure rule `dkrt_sdk::sticky` stays; `FirmwareIdAllocator` wraps one boot's bindings.
+- Names: see the Names table in service-shape. The registries stay per service (`MachineRegistry` at M2, `ShapeRegistry` at L2b); the crate holds only `FirmwareIdAllocator`, not a generic `Registry<T>` (service-shape 3.5; revisit after the LFO pilot and M2). Step IDs are X1 to X4 and not SH-A to SH-D, so they do not read beside the shortcuts step SH1.
 - Proof P1. Tests: unit beside each type; +20 / -0 (a loan, 3.1). Device: none (nothing links it yet). Size: none until a service links it.
-- Size M, medium. Lane `mig-w0-kit`. After: decision 19. Gating decision: 19, 11 (amended).
+- Size M, medium. Lane `mig-w0-shared`. After: decision 19. Gating decision: 19, 11 (amended).
 
-**K2 test-support: fail on cue and the `Claimed` helper.**
+**X2 test-support: fail on cue and the `UndoLog` helper.**
 - Scope: `runtime/core/test-support`: `FakeCore` can fail the n-th row write or lease (confirm that `mem_rows` and `RowTable` can refuse on cue [open]); `fail_at_each_step`.
 - Proof P1. Tests: +3 self tests, -0. Stop rule: if `FakeCore` cannot be taught cheaply, M3 and F3a fall back to a fake `RowTable` facet.
-- Size S, medium. Lane `mig-w0-kit`. After: K1.
+- Size S, medium. Lane `mig-w0-shared`. After: X1.
 
-**K3 the `NumberRegistry` contract and the characterisation of both copies.**
-- Scope: the contract of 4.2 in `services/kit/tests/`; a differential test that runs today's machines `assign` and lfo `settle` through their public paths on a scenario table (first commit, on unchanged code) and the kit against the same table.
+**X3 the `FirmwareIdAllocator` contract and the characterisation of both copies.**
+- Scope: the contract of 4.2 in `services/shared/tests/`; a differential test that runs today's machines `assign` and lfo `settle` through their public paths on a scenario table (first commit, on unchanged code) and the shared crate against the same table.
 - Proof P1. Tests: +17 / -0 (loan). First compare against the existing `machines tests/assign` (7) and lfo cases to avoid duplicates.
-- Size M, medium. Lane `mig-w0-kit`. After: K1.
+- Size M, medium. Lane `mig-w0-shared`. After: X1.
 
-**K4 move `builder.rs` from `services/rows` to the kit crate.**
+**X4 move `builder.rs` from `services/rows` to the shared crate.**
 - Scope: `find`, `put_text`, `fail`, `Gate`; imports in machines and fx change.
 - Proof **P0**: `moved-lines --strict`; `objdiff` identical on `machines.dks` and `fx.dks` per device (needs G1). Tests: none. Size: none.
-- Size S, high if G1 holds. Lane `mig-w0-kit`. After: K1, G1. Do it before the lanes fork so the two lanes do not conflict on imports.
+- Size S, high if G1 holds. Lane `mig-w0-shared`. After: X1, G1. Do it before the lanes fork so the two lanes do not conflict on imports.
 
 **T0 the template, service-check and layer lists.**
 - Scope (domain-model T0): `sdk/templates/service` (root in `src/__NAME__.rs`, `lib.rs` of mods and `pub use`, `tests/contract.rs`, all three targets, a stanza per optional file); `packages/patchkit/src/svccheck.rs` rules of service-shape 8 (root file, `lib.rs` has no function, one impl file per device in `[targets]` plus a `tests.rs`, `tests/contract.rs` for every target); `tools/nx/layercheck` lists (`LEAF_CRATES` gains `packages/dkcontrols` and `services/bitmap` as a leaf in place, a `TOOLKITS` list for `services/rows` and the kit); lint rule `no-static-in-pure-lib`.
 - Existing services fail the new service-check rules, so each rule carries a **baseline list of services** that only shrinks; each service wave removes its entry.
 - Proof P1 (svccheck unit tests of decision logic only; wiring is a gate command). Tests: +0 / -0. **Tell the keeper before touching `tools/nx`.**
-- Size M, medium-high. Lane `mig-w0-kit`. Decisions: 23, 24, 25.
+- Size M, medium-high. Lane `mig-w0-shared`. Decisions: 23, 24, 25.
 
-**LR the lint rules with baselines.** Scope: `no-for-test-accessor` (baseline `machines.rs:140-186` six, `assign.rs:231`), `no-target-cfg-in-neutral` (baseline `lfo.rs:16,82` and others not yet scanned), `no-module-fn-call` (baseline `slots.rs:55-60`, `native.rs:409-433`), each in the ratchet `config/test-contract-baseline.json`, shrink-only. The facet rules E1, E2, E4, E5 land with FAC1 as decision 25 says. This lands the rules earlier than decision 25's wording ("with the step that empties the baseline"), so the shrink is visible from the start; it needs Em's yes under decision 25. Proof P1. Size S, high. Lane `mig-w0-kit`.
+**LR the lint rules with baselines.** Scope: `no-for-test-accessor` (baseline `machines.rs:140-186` six, `assign.rs:231`), `no-target-cfg-in-neutral` (baseline `lfo.rs:16,82` and others not yet scanned), `no-module-fn-call` (baseline `slots.rs:55-60`, `native.rs:409-433`), each in the ratchet `config/test-contract-baseline.json`, shrink-only. The facet rules E1, E2, E4, E5 land with FAC1 as decision 25 says. This lands the rules earlier than decision 25's wording ("with the step that empties the baseline"), so the shrink is visible from the start; it needs Em's yes under decision 25. Proof P1. Size S, high. Lane `mig-w0-shared`.
 
 **PC1 provider contract per `[targets]`, including the Syntakt.**
 - Scope: `test-support` takes the device list from the service's `[targets]`; remove the hand filter at `services/lfo/tests/contract.rs:216`; a service with st in `[targets]` runs on the st profile as the sequencer does [open: which services list st; read at the start].
-- Proof P1. Tests: +0 / -0 (cases per device, not new functions). Size M, medium-low. Lane `mig-w0-kit`. After: K2. Decision 20 (lfo on st: absent by declaration, no failing test).
+- Proof P1. Tests: +0 / -0 (cases per device, not new functions). Size M, medium-low. Lane `mig-w0-shared`. After: X2. Decision 20 (lfo on st: absent by declaration, no failing test).
 
-**W0-B** = K1, K2, K3, K4, T0, LR, PC1 (size L, lane `mig-w0-kit`). One PR; proof P1 with a P0 commit; **no device run**.
+**W0-B** = X1, X2, X3, X4, T0, LR, PC1 (size L, lane `mig-w0-shared`). One PR; proof P1 with a P0 commit; **no device run**.
 
 **PK1 peeker consolidation.**
 - Scope: `tests/regression/runtime/service-symbols.ts` as the one reader; route `machine-type.ts`, `fx-evidence.ts`, `shot-dn2-support.ts:140`, `shot-user-samples.device.test.ts:372`, `reload-fx.device.test.ts:221`; the layout contracts of 4.2 for `DKRT_ASSIGN`, the `DKRT_FXP*` set, `DKRT_SMP_RECORDS`; pin `DKRT_MF_TAB` as it is; the Python reader (D-A).
@@ -249,16 +250,16 @@ Why LFO: smallest, best tested (about 55 tests, mostly through `Provider` and `Q
 | Step | Scope | Uses | Proof | Tests (+/-/net) | Size |
 | --- | --- | --- | --- | --- | --- |
 | **L1** | `graph.rs` into `tiles.rs` (pure raster) and a slot store; crate constants out of `records.rs` (beside their owners) | none | **P0** (moved-lines, objdiff, ledger) | 0 | S, high |
-| **L2a** | characterise on unchanged code: the order of the three stores (table row, `SHAPES`, graph), idempotent retire after a partial attach, `settle` outputs (reuse K3's scenario table) | none | P1 | +4 / -0 | S |
-| **L2b** | `registry.rs` over `NumberRegistry`; **loud-absence fixes**: `waves.range(core).unwrap_or(RANGE)` becomes an error, the eviction is logged, the save result is checked (`lfo.rs:167,195-207`) | `NumberRegistry`, `Key` | P1 + fault-path change (P2 on the success path); see 5.4 | +3 / -8 = -5: the lfo registry cases in `records.rs` and `state.rs` go to the K3 contract (loan repayment 1) | M, medium |
-| **L2c** | `Shape(Slot)` install and retire as one lifecycle in one order (plan, claim, publish; the picture last; retire in reverse) | `Claimed`, `Slot`, `Source`, `Shapes` | P1 + fault-path change (P2 on the success path); see 5.4 | +6 / -6 = 0 (the rollback cases of `records.rs:179-183` become `fail_at_each_step`) | M, medium |
+| **L2a** | characterise on unchanged code: the order of the three stores (table row, `SHAPES`, graph), idempotent retire after a partial attach, `settle` outputs (reuse X3's scenario table) | none | P1 | +4 / -0 | S |
+| **L2b** | `registry.rs` holds `ShapeRegistry` over `FirmwareIdAllocator`; **loud-absence fixes**: `waves.range(core).unwrap_or(RANGE)` becomes an error, the eviction is logged, the save result is checked (`lfo.rs:167,195-207`) | `FirmwareIdAllocator`, `StableId`, `ShapeId` | P1 + fault-path change (P2 on the success path); see 5.4 | +3 / -8 = -5: the lfo registry cases in `records.rs` and `state.rs` go to the X3 contract (loan repayment 1) | M, medium |
+| **L2c** | `Shape(Slot)` install and retire as one lifecycle in one order (plan, claim, publish; the picture last; retire in reverse) | `UndoLog`, `Slot`, `Origin`, `Shapes` | P1 + fault-path change (P2 on the success path); see 5.4 | +6 / -6 = 0 (the rollback cases of `records.rs:179-183` become `fail_at_each_step`) | M, medium |
 | **L2d** | `WaveWords` port seam and `FirmwareWaveWords` in `dks/src/wave_words.rs`; `lfo.rs:16-21,81-94` leaves the neutral crate; `no-target-cfg-in-neutral` baseline for lfo goes to zero; `Lfo::waves()` and `wave::set_firmware` leave the public surface | port seam | P1; assembly | +2 / -3 = -1 | S |
 | **L2e** | conform to the template: root `Lfo<W>` in `lfo.rs`, `lib.rs` `pub use` list of section 4.6, `tests/contract.rs` from `[targets]`; remove lfo from the service-check baseline; decision 20's `lfo` capability in `devices/syntakt.toml` if yes | the template | P1 | 0 | S |
-| **PI1** | pilot exit: minutes per proof class, the G2 size delta (`Claimed` and `NumberRegistry` instantiations), a recheck done with the TIA fallback, the actual agent working time per step, converted into time sizes for W2, and the lessons written into this plan before W2 | none | none | none | S |
+| **PI1** | pilot exit: minutes per proof class, the G2 size delta (`UndoLog` and `FirmwareIdAllocator` instantiations), a recheck done with the TIA fallback, the actual agent working time per step, converted into time sizes for W2, and the lessons written into this plan before W2 | none | none | none | S |
 
 - Device (one proof, P3): `core/services/lfo-shape-tests` (`lfo-shape-output`, `lfo-shape-project`) DN2 then DT2, with a `DIGI_TRACE` pair on `lfo-shape-project` (P2: shape numbers and the saved map across a reload).
-- Size: `NumberRegistry` and `Claimed` add tens of bytes to lfo [unmeasured]; decision 13.
-- Tests net for the PR: lfo +15 / -17 = -2 (budget: 55 to 53); the kit loan is repaid at M2 and M3.
+- Size: `FirmwareIdAllocator` and `UndoLog` add tens of bytes to lfo [unmeasured]; decision 13.
+- Tests net for the PR: lfo +15 / -17 = -2 (budget: 55 to 53); the shared-crate loan is repaid at M2 and M3.
 - Gating decisions: 11, 13, 14 (order amended, D-B), 19, 20.
 
 #### W2 machines (lane `mig-machines`, one lane: the same files)
@@ -268,8 +269,8 @@ Why LFO: smallest, best tested (about 55 tests, mostly through `Provider` and `Q
 | Step | Scope | Uses | Proof | Tests (+/-/net) | Size |
 | --- | --- | --- | --- | --- | --- |
 | **M1** | split `machines.rs` (546 lines) by part | none | **P0** | 0 | S, high |
-| **M2** | `Registry` over `NumberRegistry` (`registry.rs`; a folder by verb past 400 lines); `Instances`; `Machine(Slot)`; `machine_list.rs` with `Source`; sibling-part argument lists go (`fill_rows` takes nine, `unload` seven); the six `*_for_test` accessors and `seed_for_test` go; `DKRT_ASSIGN` decision 22; `no-for-test-accessor` baseline to zero. First commit: characterise the rows written for the fixture module (`a`, `b`, `a2`) through `mem_rows::Memory` per profile | `NumberRegistry`, `Key`, `Source`, `Slot` | P1, P2 | +25 / -45 = -20: delete `assign 7`, `state 5`, `carry 3` (to the K3 contract) and the `_for_test` parts of `build 28`, `file 20`, `records 14` that reach internals; the rest rewrite onto verbs (couplings at `build.rs:821-1188`, `file.rs:44,279,404,437,521-697`, `records.rs:168,183,373`, `carry.rs:142`). The domain-model estimate did not price the rewrite of about 45 coupled tests [inferred] | L, medium |
-| **M3** | `fill_rows` as plan, claim, publish over `Claimed`; success output unchanged | `Claimed`, the K2 helper | P1 | +10 / -6 = +4 (fail at each step k for each claim; the repeat case) | M, medium |
+| **M2** | `MachineRegistry` over `FirmwareIdAllocator` (`registry.rs`; a folder by verb past 400 lines); `Instances`; `Machine(Slot)`; `machine_list.rs` with `Origin`; sibling-part argument lists go (`fill_rows` takes nine, `unload` seven); the six `*_for_test` accessors and `seed_for_test` go; `DKRT_ASSIGN` decision 22; `no-for-test-accessor` baseline to zero. First commit: characterise the rows written for the fixture module (`a`, `b`, `a2`) through `mem_rows::Memory` per profile | `FirmwareIdAllocator`, `Key`, `Origin`, `Slot` | P1, P2 | +25 / -45 = -20: delete `assign 7`, `state 5`, `carry 3` (to the X3 contract) and the `_for_test` parts of `build 28`, `file 20`, `records 14` that reach internals; the rest rewrite onto verbs (couplings at `build.rs:821-1188`, `file.rs:44,279,404,437,521-697`, `records.rs:168,183,373`, `carry.rs:142`). The domain-model estimate did not price the rewrite of about 45 coupled tests [inferred] | L, medium |
+| **M3** | `fill_rows` as plan, claim, publish over `UndoLog`; success output unchanged | `UndoLog`, the X2 helper | P1 | +10 / -6 = +4 (fail at each step k for each claim; the repeat case) | M, medium |
 | **M4** | `ParamTurn` out of `dks/src/fw.rs`; the event decode stays in the adapter, the rule goes to the parameter model over `dkcontrols` | `dkcontrols` | P1, P2, instruction check | +8 / -8 = 0 (`Steps::turn` characterisation first) | M, medium; turn path within 0.1 % |
 | **FAC1** | six facets: `SourcePageFacet`, `ParamStoreFacet`, `RowsFacet`, `VoicesFacet`, `MachineTypesFacet`, `DrawFacet` (each bound on its own); delete `call_if_bound` and the `peer-audio` cfgs; one `service!` call and `device.rs`; E1, E2, E4, E5 land | facet contract harness | P1, P3 | +12 / -45 = -33: `guard` (9 + 2), `peer_voices` `_for_test` cases, per-device cases the harness covers | L, medium; first monomorphisation measurement |
 | **M5** | the click through `ModuleCallback`; draw and event through the hook-context `CoreApi` entry (decision 18 a); `no-module-fn-call` baseline to zero. **Stops and asks**: a safety path | `ModuleCallback` | P1 (fixture click and page; an unloaded callback is refused with `E_NOT_FOUND`), P3 | +6 / -4 = +2 | M, medium; draw and event: one extra core call each [open] |
@@ -287,7 +288,7 @@ Why LFO: smallest, best tested (about 55 tests, mostly through `Provider` and `Q
 | **F1** | split `builder.rs`, `dsp/mod.rs`, `routing.rs` by concept; drop the duplicate `w` table of `fxsend/layout.rs`; break the `fxpage` and `fxsend` cycle | none | P1; `objdiff` identical on the move-only commits (the table dedup and the cycle break are their own commits) | 0 | M, high |
 | **FH0** | the reads of fx-host step 0: the FX encoder anchor, whether the stock FX array is p-lockable, Ascend RATE on a device (one run) | `firmware-query` | read | none | S, medium; unblocks F6's turn half |
 | **F2** | `Effect(k)` handle over the four statics (layout unchanged, decision 10); the owner gains the instance; the crate tests that read `DKRT_FXP_*` and the six `fxsend` `_for_test` cases move onto the owner (the fx `contract.rs` is rewritten then survives) | `Slot` | P1, P2 | +10 / -12 = -2 | L, medium |
-| **F3a** | transactional `attach` and `remove` over `Claimed`; success outcomes as today, a failed step now leaves the state as it was (the visible refusal is B1) | `Claimed` | P1 + fault-path change; see 5.4 | +6 / -2 = +4 | M, medium |
+| **F3a** | transactional `attach` and `remove` over `UndoLog`; success outcomes as today, a failed step now leaves the state as it was (the visible refusal is B1) | `UndoLog` | P1 + fault-path change; see 5.4 | +6 / -2 = +4 | M, medium |
 | **F4** | one Kit and Sound layout owner and `locate`; the three track-count literals go (`fx.ts:51`, `fxsend/layout.rs:10`, `machines/src/paramapi.rs:15`; this file is also edited by the machines lane, see section 7) | none | P1, P3 | +4 / -3 = +1 | M, medium |
 | **FH1** | fx-host step 1: `FxSlotsFacet`, `FxParamStoreFacet`, `FxRoutesFacet`, `FxLinkFacet` over the current code; `fx = "none"` for st and `devdata` validate; packer refusals per (module, device); the knob-count message in `module:check` | facet contract harness | P1, P3 | +16 / -24 = -8: `table 10`, `fxpage_checks 5`, `wants 4` overlaps | L, medium |
 | **F5** | routes onto `dkchain` (one spelling); TS route constants generated; the fx MINOR with the routes byte (chain P3 and P4) | `dkchain` | P1, assembly (the route record fits and an unfit one is refused), P3 | +6 / -8 = -2 | L, medium-high |
@@ -327,7 +328,7 @@ Why LFO: smallest, best tested (about 55 tests, mostly through `Provider` and `Q
 | Step | Change | Proof | Tests | Size | Decision |
 | --- | --- | --- | --- | --- | --- |
 | **B1** | the refused fx send cell fails the load with a named status, shown as unavailable (F3b; today a silent master downgrade) | P1 (a named refusal at the SDK boundary), assembly (a send cell the table refuses leaves the state as before), P3 | +2 / -0 | S | 15 |
-| **B2** | the project key-binding warning: `NumberRegistry::bindings()` persisted in the `.dkp`, a mismatch is a new `ModuleWarning` and a log line (option a) | P1, P3 | +4 / -0 | M | 21 (a) |
+| **B2** | the project ID-binding warning: `FirmwareIdAllocator::bindings()` persisted in the `.dkp`, a mismatch is a new `ModuleWarning` and a log line (option a) | P1, P3 | +4 / -0 | M | 21 (a) |
 
 Device proofs: B1 `core/services/fx-send-tests` (`send-bus`, `second-send-effect`); B2 `core/services/project-tests`. B1 folds into F-C, B2 into C-A when yes arrives early.
 
@@ -352,8 +353,8 @@ Baseline counts are the inventory's. "net" is against the service total; the bud
 | Step | Unit +/-/net | Integration / contract | Device targets | Service net |
 | --- | --- | --- | --- | --- |
 | G1 to G5 | 0 | none | none (one full gate at G4) | 0 |
-| K1 to K3 | +37 / 0 / +37 | contract: the NumberRegistry contract | none | loan +40 with K2 |
-| K4, T0, LR, PC1 | 0 | PC1: provider contract per `[targets]` | none | 0 |
+| X1 to X3 | +37 / 0 / +37 | contract: the FirmwareIdAllocator contract | none | loan +40 with X2 |
+| X4, T0, LR, PC1 | 0 | PC1: provider contract per `[targets]` | none | 0 |
 | PK1 | +4 | contracts: 3 layout contracts | machines-rows, fx-pages, fx-lifecycle, samples | +4 |
 | L1, L2a to L2e | +15 / -17 | provider contract unchanged; assembly for L2d | lfo-shape-tests | lfo -2 |
 | M1 | 0 | none | none | 0 |
@@ -367,7 +368,7 @@ Baseline counts are the inventory's. "net" is against the service total; the bud
 | S1, S2 | +14 / -20 | SamplePoolFacet contract | samples-tests | -6 |
 | SQ1, SH1, PJ1, TC | +12 / -18 | facet contracts | sequencer, shortcuts, project | -6 |
 | B1, B2 | +6 / 0 | refusal and warning contracts | fx-send, project | +6 |
-| **Repo** | | | | **net about -18 including the kit loan** (855 to about 837) |
+| **Repo** | | | | **net about -18 including the shared-crate loan** (855 to about 837) |
 
 ## 6. PR batching and the gate plan
 
@@ -376,7 +377,7 @@ Baseline counts are the inventory's. "net" is against the service total; the bud
 | PR | Steps | Proof classes | Lane | Device proof (P3) | First gate |
 | --- | --- | --- | --- | --- | --- |
 | W0-A | G1 to G5 | P0, docs | `mig-w0-tooling` | none | full (also G4's baseline) |
-| W0-B | K1 to K4, T0, LR, PC1 | P1, P0 | `mig-w0-kit` | none | full |
+| W0-B | X1 to X4, T0, LR, PC1 | P1, P0 | `mig-w0-shared` | none | full |
 | W0-C | PK1 | P1, P3 | `mig-w0-peekers` | 4 projects, one run each | full |
 | W1 | L1, L2a to L2e, PI1 | P0, P1, P2, P3 | `mig-w1-lfo` | `lfo-shape-tests` | full |
 | M-A | M1 to M4 | P0, P1, P2, P3 | `mig-machines` | 4 projects | full |
@@ -407,7 +408,7 @@ Baseline counts are the inventory's. "net" is against the service total; the bud
 
 | Lane | Runs at once with | Branch from |
 | --- | --- | --- |
-| `mig-w0-tooling`, `mig-w0-kit`, `mig-w0-peekers` | each other | main |
+| `mig-w0-tooling`, `mig-w0-shared`, `mig-w0-peekers` | each other | main |
 | `mig-w1-lfo` | W0-C | the W0-B head (one stack, one PR) |
 | `mig-machines` | `mig-fx`, `mig-conform`, then `mig-samples` | main after W1 merges |
 | `mig-fx` | machines (F-B after M-B's measurement) | main |
@@ -420,19 +421,19 @@ At most four editing lanes at once, one agent per worktree, one lane per step (`
 
 | File or area | Who touches it | Rule |
 | --- | --- | --- |
-| `services/kit` (the toolkit crate) | K1 to K4, then M2, M3, L2, F3a | W0-B merges before any adopter; later changes go through the keeper |
-| `services/rows` | K4 (move out), machines, fx builders | K4 first, before the lanes fork |
+| `services/shared` (the shared crate) | X1 to X4, then M2, M3, L2, F3a | W0-B merges before any adopter; later changes go through the keeper |
+| `services/rows` | X4 (move out), machines, fx builders | X4 first, before the lanes fork |
 | `sdk/decl` and generated headers | F5, F6 (fx MINOR), S2 (R4 statuses), B1 | one SDK PR at a time; the keeper orders them; samples R4 before the fx MINOR |
 | `tools/nx` (layercheck, `config/gate.json`, selection) | T0, G5, harness groups | tell the keeper before touching; no new rules in the selection layer |
 | `config/test-contract-baseline.json` | every lint rule | mechanical conflicts; take the smaller count |
-| `runtime/core/test-support` | K2, PC1, FAC1 | W0-B first |
+| `runtime/core/test-support` | X2, PC1, FAC1 | W0-B first |
 | `packages/patchkit` (`svccheck.rs`, objdiff) | G1, T0, FH1 | W0 first |
 | `devices/*.toml` | decision 20, FH1 (`fx` capability) | one PR at a time |
 | `tests/regression/runtime/service-symbols.ts` | PK1 and every reader | W0-C first |
 | `services/machines/src/machines.rs` | M1 to FAC1, design-system phase 5 | one lane; phase 5 rebases |
 | `services/machines/src/paramapi.rs` | F4 (fx lane: the track-count literal at line 15), M4 and FAC1 (machines lane) | F-A merges after M-A; F4 rebases onto the M-A head and touches only the literal |
 
-**Merge order through the keeper:** W0-A first (K4 needs G1, so W0-A merges before W0-B), then W0-B, and W0-C at any point after G5 (W0-C may merge before W0-B), then W1, then M-A, M-B, M-C; F-A (after M-A: F4 edits `services/machines/src/paramapi.rs`), F-B, F-C; S-A after M-B; C-A at any point after W1. The keeper only merges; each PR carries its own proof.
+**Merge order through the keeper:** W0-A first (X4 needs G1, so W0-A merges before W0-B), then W0-B, and W0-C at any point after G5 (W0-C may merge before W0-B), then W1, then M-A, M-B, M-C; F-A (after M-A: F4 edits `services/machines/src/paramapi.rs`), F-B, F-C; S-A after M-B; C-A at any point after W1. The keeper only merges; each PR carries its own proof.
 
 ## 8. Risks
 
@@ -440,14 +441,14 @@ At most four editing lanes at once, one agent per worktree, one lane per step (`
 | --- | --- |
 | `objdiff` is not identical for a move, or cannot read `.dks` | G1 first; the stop rule; the fallback is a size delta of 0 plus the symbol-size table of G2, then P2 |
 | A free-function-to-method rename fails `moved-lines --strict` | such a step is not a P0 step; it is P1/P2 and is named so |
-| `FakeCore` cannot fail a row write on cue | K2 checks first; the fallback is a fake `RowTable` facet |
+| `FakeCore` cannot fail a row write on cue | X2 checks first; the fallback is a fake `RowTable` facet |
 | TIA selection is late | rechecks fall back to owner-based selection; batch fixes; P1 green before any device recheck |
-| The coverage map misses boot and init code (`settle`, `start_in`) | edits there select wide by design; the NumberRegistry and provider contracts carry the narrowing |
+| The coverage map misses boot and init code (`settle`, `start_in`) | edits there select wide by design; the FirmwareIdAllocator and provider contracts carry the narrowing |
 | Moved files make the map stale | the first gate of a PR is full and refreshes it |
 | A test-rewrite is under-priced (about 45 coupled machines tests, about 20 fx tests) | priced in M2 and F2 (both size L, with the rewrite counted); the rule (h) budget forces deletion over restatement |
-| The kit loan is not repaid | PI1 and M2 check the ledger; the keeper does not merge a PR over its budget without a reason |
+| The shared-crate loan is not repaid | PI1 and M2 check the ledger; the keeper does not merge a PR over its budget without a reason |
 | Contracts pin a bug | stop rule; written up and fixed in its own commit |
-| Size growth from monomorphisation (`Claimed`, facets) | the G2 compare per step; measured at the pilot and at M-B; the stop rule |
+| Size growth from monomorphisation (`UndoLog`, facets) | the G2 compare per step; measured at the pilot and at M-B; the stop rule |
 | `DKRT_ASSIGN` has a Python reader | D-A; the golden is read by a third reader test until the Python tool is ported |
 | `machines.rs` conflicts with the design-system phase 5 | M1 first, one lane, phase 5 rebases |
 | Several lanes press the device at once | `out/device-window`; device runs batch at the PR end; no synthetic load |
@@ -457,23 +458,23 @@ At most four editing lanes at once, one agent per worktree, one lane per step (`
 
 ## 9. Decisions needed before each wave
 
-Part E numbers; **blocks** means the wave cannot start without a yes. Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new toolkit crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (golden-read now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after PK1), 4 and FH0 (fx). All other decisions stand as written.
+Part E numbers; **blocks** means the wave cannot start without a yes. Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new shared crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (golden-read now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after PK1), 4 and FH0 (fx). All other decisions stand as written.
 
 | Before | Decision | Blocks |
 | --- | --- | --- |
-| W0 | **19** home of the shared pieces (the kit crate) | **K1, K4** |
+| W0 | **19** home of the shared pieces (the shared crate) | **X1, X4** |
 | W0 | **23** the template is the one to copy (T0 edits the template; the two docs stay unchanged until yes) | T0's docs only |
 | W0 | **24** `services/bitmap` as a leaf in place | T0's list |
 | W0 | **25** the lint rules with shrinking baselines (including the early landing of LR) | **LR** |
 | W0 | **13** the budget as a stop rule | G2's compare |
-| W0 | **11** (amended) no `Collection` trait; framework identity, allocation, backing, transaction | **K1** |
+| W0 | **11** (amended) no `Collection` trait; framework identity, allocation, backing, transaction | **X1** |
 | W0 | **20** lfo on the Syntakt: absent by `[targets]` with an explicit capability | **PC1**, L2e |
 | W0 | **D-A** the Python reader of `DKRT_ASSIGN`: golden-read in place or port with `pk_dkrt_boot.py` | PK1 (recommend: golden-read now) |
 | W1 | **14** the order amended: Part E decision 14 puts L2 in the last batch and the pure moves in four parallel PRs; this plan runs the LFO pilot first and folds pure moves into service PRs (**D-B**) | **W1** |
 | after PI1 | Em's review of the pilot's measured costs | **W2** |
 | W2 machines | **22** `DKRT_ASSIGN` layout (after PK1: only our tools read it); **18** (a or b) | M2; **M5** |
 | W2 fx | **4** one fx MINOR (agreed); FH0 result | F6's turn half |
-| W3 | **15** the visible fx send refusal; **21** the project key-binding warning | **B1, B2** |
+| W3 | **15** the visible fx send refusal; **21** the project ID-binding warning | **B1, B2** |
 
 ## 10. Status
 
@@ -482,7 +483,7 @@ Update this table in every PR. Values: not started, in progress, in review, merg
 | Step | PR | Status |
 | --- | --- | --- |
 | G1 to G5 | W0-A | not started |
-| K1 to K4, T0, LR, PC1 | W0-B | not started |
+| X1 to X4, T0, LR, PC1 | W0-B | not started |
 | PK1 | W0-C | not started |
 | L1, L2a to L2e, PI1 | W1 | not started |
 | M1 to M4 | M-A | not started |
