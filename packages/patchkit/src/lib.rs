@@ -81,7 +81,6 @@ pub use patchkit_contract::service_record;
 pub use patchkit_contract::service_registry;
 pub use patchkit_contract::service_resource;
 pub use patchkit_contract::service_use;
-pub use patchkit_contract::shortcut_decl;
 #[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::row_layout;
 pub use patchkit_module::register;

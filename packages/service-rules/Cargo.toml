@@ -12,4 +12,3 @@ dkrt-svc-fx = { path = "../../services/fx" }
 dkrt-svc-lfo = { path = "../../services/lfo" }
 dkrt-fixture-local-count = { path = "../../tests/fixtures/services/local-count" }
 dkrt-svc-machines = { path = "../../services/machines" }
-dkrt-svc-shortcuts = { path = "../../services/shortcuts" }
