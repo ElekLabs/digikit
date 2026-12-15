@@ -82,7 +82,12 @@ Four steps, no judging which tests to run:
 1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems.
 2. **Device proof:** run exactly the printed `device proof now` command (primary device) batched at a milestone; the `at merge` line is information, not a command. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
 3. **Before merge:** `mise run test:all` once; quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; `mise run test:full` only when Em asks.
-4. **Merging:** queue merges with `gh pr merge --auto` once the device gate (and any overlap re-proof, [testing](docs/TESTING.md) "Re-proving after main moves") is green and Em has approved; the merge queue tests and merges. Until the queue is switched on, the keeper session's merge slot still applies.
+4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
+   approved, run `gh pr merge N --merge` (add `--auto` while checks still run) and confirm `gh pr view N --json isInMergeQueue`. If main
+   moved since the gate, `node tools/nx/overlap.mjs --gated <gate sha>` names what to re-prove ([testing](docs/TESTING.md) "Re-proving
+   after main moves"); after merging main into the branch, rerun `mise run test:integration`. Before merging a change to a shared interface
+   (runtime ABI or version, SDK headers or `sdk/decl`, ports or device data, `packages/dk-session`, `packages/test-support`, the emulator),
+   tell the other sessions. Design: [merge workflow](docs/plans/merge-workflow.md).
 
 The per-work targets for a single project are in [testing](docs/TESTING.md) "Which check for which change".
 
