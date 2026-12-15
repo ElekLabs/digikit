@@ -36,7 +36,7 @@
     "../../runtime/**/tests/**/*.ts",
     "../../services/**/tests/**/*.ts"
   ],
-  // The page tests (Solid, DOM) have their own program, tests/module-pages. The rig tests import @digi/sharc-rig-kit by source, which keeps noUncheckedIndexedAccess off: sdk/tests/dsp.
+  // The page tests (Solid, DOM) have their own program, tests/module-pages. The rig tests import @digi/sharc-rig-kit by source: sdk/tests/dsp.
   "exclude": [
     "../../modules/**/tests/*.page.test.ts",
     "../../modules/**/tests/dkp-spans.test.ts",
