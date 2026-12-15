@@ -5,6 +5,7 @@ type Timer = { fn: () => void; at: number; live: boolean };
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createReadGate, RETRY_MS } from '../../src/emulator/read-gate-core.ts';
+import { at } from '@digi/workbench-core/tests/at.ts';
 
 /** A clock the test moves, and a read the test finishes. */
 function rig() {
@@ -28,7 +29,7 @@ function rig() {
     reads,
     timers: () => timers.filter((t) => t.live),
     async finish(i: number, ok: boolean) {
-      reads[i].finish(ok);
+      at(reads, i).finish(ok);
       await tick();
     },
     async advance(ms: number) {
@@ -131,9 +132,9 @@ test('stop: a hidden or collapsed panel drops its retry and the read that was ke
   r.gate.request();
   assert.equal(r.reads.length, 2);
   r.gate.request(); // kept
-  assert.equal(r.reads[1].current(), true);
+  assert.equal(at(r.reads, 1).current(), true);
   r.gate.stop();
-  assert.equal(r.reads[1].current(), false, 'the answer of a read that began before the stop is not wanted');
+  assert.equal(at(r.reads, 1).current(), false, 'the answer of a read that began before the stop is not wanted');
   await r.finish(1, true);
   assert.equal(r.reads.length, 2, 'the kept trigger was dropped with the stop');
 });
@@ -146,14 +147,14 @@ test('shown again while the read from before the stop still runs: one read follo
   assert.equal(r.reads.length, 1);
   await r.finish(0, true);
   assert.equal(r.reads.length, 2);
-  assert.equal(r.reads[1].current(), true);
+  assert.equal(at(r.reads, 1).current(), true);
 });
 
 test('dispose: nothing starts and the running read is no longer current', async () => {
   const r = rig();
   r.gate.request();
   r.gate.dispose();
-  assert.equal(r.reads[0].current(), false);
+  assert.equal(at(r.reads, 0).current(), false);
   await r.finish(0, false);
   r.gate.request();
   assert.equal(r.reads.length, 1);

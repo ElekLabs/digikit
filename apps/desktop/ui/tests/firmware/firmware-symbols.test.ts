@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { SymbolKind } from '@digi/workbench-core/host/host.ts';
 import { createFirmwareSymbols } from '../../src/firmware/firmware-symbols';
+import { at } from '@digi/workbench-core/tests/at.ts';
 
 const hash = 'a'.repeat(64);
 function example(kind: SymbolKind, path: string, sha256 = hash) {
@@ -116,7 +117,7 @@ describe('per-release firmware profiles', () => {
           if (path === peer.defaults.cf || (legacyMissing && path.startsWith('/legacy/')))
             throw new Error('File is missing');
           const image = path.includes('/peer-1.0/') || path === '/custom/wrong.html' ? peer : main;
-          const [exampleMap] = example(kind === 'catalog' ? 'sharc' : kind, path, image.sha256);
+          const exampleMap = at(example(kind === 'catalog' ? 'sharc' : kind, path, image.sha256), 0);
           const review =
             kind === 'catalog' ? { cpu: 'sharc' as const, path, url: 'file://' + path, entries: [4096] } : undefined;
           return [{ ...exampleMap, ...image, review }];

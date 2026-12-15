@@ -27,6 +27,7 @@ import { copyText, formatTime } from '@digi/workbench-core/log/log-text.ts';
 import { filterEntries, DEFAULT_SHOW } from '@digi/workbench-core/log/log-filter.ts';
 import { jobEntry } from '@digi/workbench-core/log/job-entry.ts';
 import { type LogInput } from '@digi/workbench-core/log/log-entry.ts';
+import { at as itemAt } from '@digi/workbench-core/tests/at.ts';
 
 const at = (h: number, m: number, s: number) => new Date(2026, 9, 28, h, m, s).getTime();
 const info = (text: string, source: LogInput['source'] = 'reload'): LogInput => ({ source, level: 'info', text });
@@ -37,7 +38,7 @@ test('the log keeps the newest 500 entries', () => {
   let s = emptyLog();
   for (let n = 0; n < LOG_CAP + 25; n++) s = addEntry(s, info(`e${n}`), 0);
   assert.equal(s.entries.length, LOG_CAP);
-  assert.equal(s.entries[0].text, 'e25');
+  assert.equal(itemAt(s.entries, 0).text, 'e25');
   assert.equal(s.entries.at(-1)!.text, `e${LOG_CAP + 24}`);
 });
 
@@ -90,7 +91,7 @@ test('each runtime log has its own cap of 2000, and the app keeps its 500', () =
 test('ids keep growing after a clear', () => {
   const s = clearEntries(fill([info('a'), info('b')]));
   assert.equal(s.entries.length, 0);
-  assert.equal(addEntry(s, info('c'), 0).entries[0].id, 3);
+  assert.equal(itemAt(addEntry(s, info('c'), 0).entries, 0).id, 3);
 });
 
 test('the filter takes one source and the least serious level', () => {

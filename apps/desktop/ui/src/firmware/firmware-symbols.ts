@@ -167,7 +167,11 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
     if (cached) return cached;
     const paths = overrides[sha256];
     const path = (kind: ProfileSymbolKind) => paths?.[kind] ?? defaults[kind];
-    const [cf, sharc, catalog] = await Promise.all(kinds.map((kind) => load(kind, path(kind))));
+    const [cf, sharc, catalog] = await Promise.all([
+      load('cf', path('cf')),
+      load('sharc', path('sharc')),
+      load('catalog', path('catalog')),
+    ]);
     const review = catalog.reviews.get(sha256);
     const row = (kind: ProfileSymbolKind, item: Loaded, found: unknown) => ({
       path: path(kind),

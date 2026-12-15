@@ -7,19 +7,19 @@ import { checkSaveFiles, type SaveFile, type SaveResult } from '@digi/module-ui'
  * bytes. The Rust side refuses a name that is not a plain file name before it writes the first file.
  */
 export function packFiles(files: SaveFile[]): Uint8Array {
-  const names = files.map((f) => new TextEncoder().encode(f.name));
-  const total = files.reduce((sum, f, i) => sum + 8 + names[i].length + f.bytes.length, 0);
+  const entries = files.map((f) => ({ name: new TextEncoder().encode(f.name), bytes: f.bytes }));
+  const total = entries.reduce((sum, e) => sum + 8 + e.name.length + e.bytes.length, 0);
   const out = new Uint8Array(total);
   const view = new DataView(out.buffer);
   let at = 0;
-  files.forEach((f, i) => {
-    view.setUint32(at, names[i].length);
-    out.set(names[i], at + 4);
-    at += 4 + names[i].length;
-    view.setUint32(at, f.bytes.length);
-    out.set(f.bytes, at + 4);
-    at += 4 + f.bytes.length;
-  });
+  for (const { name, bytes } of entries) {
+    view.setUint32(at, name.length);
+    out.set(name, at + 4);
+    at += 4 + name.length;
+    view.setUint32(at, bytes.length);
+    out.set(bytes, at + 4);
+    at += 4 + bytes.length;
+  }
   return out;
 }
 
