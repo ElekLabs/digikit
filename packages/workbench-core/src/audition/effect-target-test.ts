@@ -10,15 +10,15 @@ import {
   type MidiSink,
   type ParameterKey,
 } from '@digi/dk-session';
-import type { WorkbenchRegistry as Registry } from '../data/workbench-devices';
+import type { WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
 import type { CheckTakes } from '../host/target-fixture.ts';
 import { sessionEffects } from '../calibration/effects.ts';
-import type { TargetBinding } from '../transfer/target';
+import type { TargetBinding } from '../transfer/target.ts';
 import { captureEffectTake, type CaptureHost, type CaptureSource } from './capture.ts';
 import { ParamSetter } from './param-setter.ts';
 import { sessionParamPort } from './session-param-port.ts';
 import { stimulusPlayer } from './stimulus.ts';
-import type { TargetScenario } from './target-scenario';
+import type { TargetScenario } from './target-scenario.ts';
 import { projectPanelFor } from './project-panel.ts';
 import {
   TestProject,

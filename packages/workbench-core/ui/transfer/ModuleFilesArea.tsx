@@ -1,12 +1,12 @@
 // File selection, transfer and preview for one module data directory.
 import { For, Show, createEffect, createSignal, on, onCleanup, type JSX } from 'solid-js';
-import ModuleFilePreview, { previewError } from '../components/ModuleFilePreview';
-import { errorLine, formatBytes } from '../../src/modules/backend';
+import ModuleFilePreview, { previewError } from '../components/ModuleFilePreview.tsx';
+import { errorLine, formatBytes } from '../../src/modules/backend.ts';
 import { Button, SettingsGroup, SettingsList, StatusChip } from '@digi/module-ui/ui';
-import { createConfirm, writing, type PageCtx } from './TransferParts';
-import type { ModuleFilesSpec } from '../../src/transfer/env';
-import { createPaneSelect } from '../../src/transfer/pane-select';
-import { countLabel, deleteLabel } from '../../src/transfer/transfer-core';
+import { createConfirm, writing, type PageCtx } from './TransferParts.tsx';
+import type { ModuleFilesSpec } from '../../src/transfer/env.ts';
+import { createPaneSelect } from '../../src/transfer/pane-select.ts';
+import { countLabel, deleteLabel } from '../../src/transfer/transfer-core.ts';
 import './module-files.css';
 import type { ModuleFileClient } from '@digi/module-ui';
 

@@ -138,7 +138,7 @@ $('window').onclick = (e) => {
     // storage is a convenience
   }
   syncWindow();
-  refresh();
+  void refresh();
 };
 
 $('legend').innerHTML =

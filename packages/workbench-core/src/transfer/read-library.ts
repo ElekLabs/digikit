@@ -1,7 +1,7 @@
-import type { TransferApp } from './app';
-import { applyPendingAdd } from './read-transfer';
-import type { TransferView } from './transfer-core';
-import type { TransferRow } from '../modules/dktransfer';
+import type { TransferApp } from './app.ts';
+import { applyPendingAdd } from './read-transfer.ts';
+import type { TransferView } from './transfer-core.ts';
+import type { TransferRow } from '../modules/dktransfer.ts';
 
 /** The library rows of a new library read inside a view that already shows a device: a row of an unchanged file keeps what the device read said of it
  * (on the card, loaded, fit); a new or rebuilt one starts as "not on the device" until the device is read again. The device side is not touched. */

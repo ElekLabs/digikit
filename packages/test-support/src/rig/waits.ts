@@ -23,7 +23,7 @@ export function emulatedOptions(
   const clock = freeClock(session);
   return {
     clock,
-    emulatedProbe: emulatedProbe(clock, undefined, { closedReason: () => session.closedReason?.() ?? null }),
+    emulatedProbe: emulatedProbe(clock, { closedReason: () => session.closedReason?.() ?? null }),
   };
 }
 

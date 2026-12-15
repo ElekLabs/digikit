@@ -8,7 +8,7 @@
 //! The same owner runs trig shaping: `shape_claim` (`TrackOwners`), `shape_mask` (`StepMasks`), `shape_release`, `on_pass` (`PassClock`). Each is a verb over its own owner type; the owner checks the track against the
 //! device and that the caller owns it. The pass clock runs in `Ticker::pre_tick`, before the owner is entered, so a module's pass callback may call these verbs.
 //!
-//! Lifecycle: `start_in` and `stop` leave nothing silenced, owned or masked, `detach` of a module releases that module's claim, its tracks (their masks are cleared) and its pass callback. The claims are not carried across a reload of the service: the core takes the
+//! Lifecycle: `start_in` refuses (`E_REG_DEVICE`) a core whose device is not the facet's. `start_in` and `stop` leave nothing silenced, owned or masked, `detach` of a module releases that module's claim, its tracks (their masks are cleared) and its pass callback. The claims are not carried across a reload of the service: the core takes the
 //! consumers down first (their `detach` runs before the state is exported) and they re-run `init`, which opens the service again. A reload while the transport plays is refused by the core for
 //! every service (`E_RELOAD_PLAYING`), so the service has no `can_stop`. The C calls are glue over these verbs (`dks/src/builder.rs`).
 use crate::pass_clock::PassClock;
@@ -20,30 +20,27 @@ use crate::skip_claims::SkipClaims;
 use crate::step_masks::{StepMasks, MASK_BYTES};
 use crate::track_length::TrackLength;
 use crate::track_owners::TrackOwners;
+use crate::tracks_facet::TracksFacet;
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::module_callback::ModuleCallback;
-use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::provider::{ConsumerId, Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
-use dkrt_sdk::{E_CLAIMED, E_RANGE};
+use dkrt_sdk::{E_CLAIMED, E_RANGE, E_REG_DEVICE};
 
-/// `P` is where the firmware's pass counters are read (`PassCounters`): the service file's port values, a fake in the tests.
-pub struct Sequencer<P: PassCounters> {
+/// `P` is where the firmware's pass counters are read (`PassCounters`): the service file's port values, a fake in the tests. `T` is the device's tracks (`TracksFacet`): the voice tracks a claim may name, as `dk_device_track_count` reports.
+pub struct Sequencer<P: PassCounters, T: TracksFacet> {
     claims: SkipClaims,
-    /// The voice tracks of the running device (`[digikit] tracks` of its profile, as `dk_device_track_count` reports): the tracks a claim may name. 0 for a device without a profile.
-    tracks: u32,
-    _passes: PhantomData<P>,
+    _device: PhantomData<(P, T)>,
 }
 
-impl<P: PassCounters> Sequencer<P> {
-    /// An owner for a device with `tracks` voice tracks, no claims.
-    pub const fn new(tracks: u32) -> Sequencer<P> {
+impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
+    /// An owner with no claims.
+    const fn new() -> Sequencer<P, T> {
         Sequencer {
             claims: SkipClaims::new(),
-            tracks,
-            _passes: PhantomData,
+            _device: PhantomData,
         }
     }
 
@@ -60,7 +57,7 @@ impl<P: PassCounters> Sequencer<P> {
         consumer: u8,
         mask: u32,
     ) -> Result<(), Status> {
-        if mask & !((1 << self.tracks) - 1) != 0 {
+        if mask & !((1 << T::count()) - 1) != 0 {
             return Err(E_RANGE);
         }
         let mask = u16::try_from(mask).map_err(|_| E_RANGE)?;
@@ -76,7 +73,7 @@ impl<P: PassCounters> Sequencer<P> {
         consumer: u8,
         tracks: u32,
     ) -> Result<(), Status> {
-        if tracks & !((1 << self.tracks) - 1) != 0 {
+        if tracks & !((1 << T::count()) - 1) != 0 {
             return Err(E_RANGE);
         }
         TrackOwners::claim(core, consumer, tracks as u16).map_err(|taken| {
@@ -140,7 +137,7 @@ impl<P: PassCounters> Sequencer<P> {
     }
 
     fn check_track(&self, track: u32) -> Result<(), Status> {
-        if track < self.tracks {
+        if track < T::count() {
             Ok(())
         } else {
             Err(E_RANGE)
@@ -159,10 +156,13 @@ impl<P: PassCounters> Sequencer<P> {
     }
 }
 
-impl<C: CoreApi, P: PassCounters> Provider<C> for Sequencer<P> {
-    fn start_in(core: &C, slot: &mut MaybeUninit<Sequencer<P>>) -> Result<(), Status> {
-        let tracks = DeviceProfile::by_id(core.device_id()).map_or(0, |p| p.tracks);
-        slot.write(Sequencer::new(tracks)).reset(core);
+impl<C: CoreApi, P: PassCounters, T: TracksFacet> Provider<C> for Sequencer<P, T> {
+    fn start_in(core: &C, slot: &mut MaybeUninit<Sequencer<P, T>>) -> Result<(), Status> {
+        if core.device_id() != T::device_id() {
+            // a file built for another device, or a device the build does not know: no owner, no guess
+            return Err(E_REG_DEVICE);
+        }
+        slot.write(Sequencer::new()).reset(core);
         Ok(())
     }
 
@@ -184,7 +184,7 @@ impl<C: CoreApi, P: PassCounters> Provider<C> for Sequencer<P> {
     }
 }
 
-impl<P: PassCounters> Sequencer<P> {
+impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
     /// Nothing silenced, owned, masked or watched.
     fn reset<C: CoreApi>(&self, core: &C) {
         self.publish(core);
@@ -194,7 +194,7 @@ impl<P: PassCounters> Sequencer<P> {
     }
 }
 
-impl<C: CoreApi, P: PassCounters> Ticker<C> for Sequencer<P> {
+impl<C: CoreApi, P: PassCounters, T: TracksFacet> Ticker<C> for Sequencer<P, T> {
     fn tick(&mut self, _core: &C, _phase: u32) {}
 
     /// The pass callbacks run here, outside the owner, so a module's call into the service is not refused as nested.

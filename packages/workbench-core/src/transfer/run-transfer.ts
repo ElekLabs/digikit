@@ -1,12 +1,12 @@
-import { isCancelled, isNoRuntime, isTimeout } from '../modules/backend';
-import { jobReported } from '../jobs/jobs';
-import { noteActivity } from './activity';
-import type { TransferApp } from './app';
-import { readTransfer } from './read-transfer';
-import { targetLabel } from './target';
-import { failureLine } from './wait-core';
-import { runSummary } from './run-summary';
-import { NothingInstalledError } from './transfer-core';
+import { isCancelled, isNoRuntime, isTimeout } from '../modules/backend.ts';
+import { jobReported } from '../jobs/jobs.ts';
+import { noteActivity } from './activity.ts';
+import type { TransferApp } from './app.ts';
+import { readTransfer } from './read-transfer.ts';
+import { targetLabel } from './target.ts';
+import { failureLine } from './wait-core.ts';
+import { runSummary } from './run-summary.ts';
+import { NothingInstalledError } from './transfer-core.ts';
 
 /** A stopped job reports what it completed to the Log. */
 export interface CancelledRun {

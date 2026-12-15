@@ -3,7 +3,7 @@
 // faceplate, not an error. The files are bundled as text and parsed here, so every authored faceplate field is kept.
 import { parse } from 'smol-toml';
 import type { PanelKeys } from '@digi/devices';
-import { registry } from './device-profiles';
+import { registry } from './device-profiles.ts';
 
 const faceplateFiles = import.meta.glob('./faceplates/*.toml', {
   query: '?raw',

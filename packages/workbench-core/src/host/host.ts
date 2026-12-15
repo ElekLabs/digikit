@@ -4,8 +4,8 @@
 // carry no UI types, so the folder can move into a shared package (the browser app would implement the same interface).
 
 import type { SaveFile, SaveResult } from '@digi/module-ui';
-import type { SystemPackage } from '../runtime/activate-system-package';
-import type { CaptureHost } from '../audition/capture';
+import type { SystemPackage } from '../runtime/activate-system-package.ts';
+import type { CaptureHost } from '../audition/capture.ts';
 import type { DspQualityProgress } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
 import type { EditionKind } from '../edition/edition.ts';

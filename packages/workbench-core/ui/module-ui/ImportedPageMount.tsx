@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import type { ModuleChannel } from '@digi/module-ui';
-import type { ImportedPage } from '../../src/module-ui/imported-page-loader';
+import type { ImportedPage } from '../../src/module-ui/imported-page-loader.ts';
 
 /**
  * The panel of an imported module's page: an element the page's own `mount` renders into. The page carries its own Solid, so it shares no reactive

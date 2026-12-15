@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { deviceOfInfoPort, deviceOfPort, registry } from '../src/data/device-profiles';
+import { deviceOfInfoPort, deviceOfPort, registry } from '../src/data/device-profiles.ts';
 
 test('firmware INFO ports contain a known device id with an optional version', () => {
   const [device] = registry.devices;
