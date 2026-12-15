@@ -37,18 +37,6 @@
   },
   "overrides": [
     {
-      "files": ["{modules,runtime,services}/**/tests/**/*.ts"],
-      "rules": {
-        "typescript/no-redundant-type-constituents": "off"
-      }
-    },
-    {
-      "files": ["{modules,runtime,services}/**/tests/**/*.device.test.ts"],
-      "rules": {
-        "typescript/no-redundant-type-constituents": "error"
-      }
-    },
-    {
       "files": ["apps/desktop/ui/src/**/*.{ts,tsx}", "packages/workbench-core/{src,ui}/**/*.{ts,tsx}"],
       "rules": {
         "eslint/no-console": ["error"]
