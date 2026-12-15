@@ -2,9 +2,9 @@
 
 Status: agreed (2026-12-16): Em took every recommendation in section 10. Nothing is built. Marks: **[read]** read in the tree at origin/main (6c3d092c2), **[inferred]** concluded from what was read, **[open]** undecided or unmeasured.
 
-Sources read: AGENTS.md, docs/ARCHITECTURE.md, docs/ENGINEERING.md, docs/design/device-data.md, the agreed `docs/design/device-facets.md` (merged in #1224; "device-facets" below), `services/fx`, `services/machines`, `packages/dkcontrols`, `sdk/decl/fx.toml`, `sdk/include/dk/gen/imports/fx.h`, `modules/fx/digikit/ascend`, `devices/*.toml`, `docs/plans/signal-chain-model.md`, and `docs/plans/module-value-labels.md` (value-labels, on the design-system lane, not on main). Every `file:line` was re-read on this branch.
+Sources read: AGENTS.md, docs/ARCHITECTURE.md, docs/ENGINEERING.md, docs/design/device-data.md, `docs/design/service-shape.md` ("service shape" below; it absorbed the agreed device-facets document of #1224), `services/fx`, `services/machines`, `packages/dkcontrols`, `sdk/decl/fx.toml`, `sdk/include/dk/gen/imports/fx.h`, `modules/fx/digikit/ascend`, `devices/*.toml`, `docs/plans/signal-chain-model.md`, and `docs/plans/module-value-labels.md` (value-labels, on the design-system lane, not on main). Every `file:line` was re-read on this branch.
 
-Device-facets step 3 (its section 6) waits on this document. The machines service is the model: its module rows are stock rows used only for storage (`services/machines/src/steps.rs:1-2` [read]), and the service owns the turn (`steps.rs`, `machines.rs:221`, `dks/src/fw.rs:177-240`, rule in `dkcontrols`) and the page draw (`native_page/paint.rs:67`). This document asks what the fx service needs to be the same.
+Facet step 3 (service shape section 2.9) waits on this document. The machines service is the model: its module rows are stock rows used only for storage (`services/machines/src/steps.rs:1-2` [read]), and the service owns the turn (`steps.rs`, `machines.rs:221`, `dks/src/fw.rs:177-240`, rule in `dkcontrols`) and the page draw (`native_page/paint.rs:67`). This document asks what the fx service needs to be the same.
 
 ## 1. Problem
 
@@ -16,7 +16,7 @@ Device-facets step 3 (its section 6) waits on this document. The machines servic
 
 ## 2. The model
 
-The layers of device-facets section 2, for the fx service:
+The fx service in the shape of service shape sections 1 and 2.3 (device facets are a part inside an L3 service, not a layer; the lines below are the call chain):
 
 ```text
   module (C SDK)            dk_fx_add, dk_fx_page_add_param(kind, role), dk_fx_set_routes
@@ -44,7 +44,7 @@ What stays in the facets: how a value is stored and read (a halfword of the kit 
 
 ## 3. Facets
 
-Names follow device-facets E2 (the `Facet` suffix; required methods only). Typed errors, never a neutral value (R3).
+Names follow service shape E2 (2.10: the `Facet` suffix; required methods only). Typed errors, never a neutral value (R3, 2.5).
 
 | Facet | Concern | Methods (all required) |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ Names follow device-facets E2 (the `Facet` suffix; required methods only). Typed
 | `FxParamStoreFacet` | where a knob value lives | `lease_value_row(row, word, store: ValueStore) -> Result<Code>`, `release_value_row(code)`, `read(row, word) -> i16`, `write(row, word, raw: i16)`, `defaults(row, &[i16])`, `persist_save(&mut Record)`, `persist_load(&Record)` |
 | `FxRoutesFacet` | master, send and (later) track routes and the send amounts | `routes() -> RouteMask`, `cells() -> u32`, `attach(row, Route) -> Result<(), RouteRefusal>`, `detach(row)`, `send_amount(track) -> u8`, `set_send_amount(track, u8)` |
 | `FxLinkFacet` | how a word reaches the effect | `push(row, Word, f32) -> Result`, `set_mix(row, f32)`, `flags(row) -> RouteFlags` |
-| `FxFacets` | the per-device bound (device-facets decision 2) | combines the four; `FxService<D: FxFacets>` |
+| `FxFacets` | the per-device bound (service shape 2.10, decision 2) | combines the four; `FxService<D: FxFacets>` |
 
 How the current code maps (all [read]): `FxSlotsFacet` is `fxpage/apply.rs:14-189`, `fxpage/list.rs` and `device_facts` (`facts.rs:48`); `FxParamStoreFacet` is the `tick.rs` reads and `kit.rs`, `fxpage/kit.rs:41` `in_ddr`, and the `fxp_load` and `fxp_save` hooks; `FxRoutesFacet` is `fxsend/` (`apply.rs`, `route.rs`, `tick.rs`); `FxLinkFacet` is `dsp/mod.rs` plus `tick.rs:147-158`. The template codes (`template_percent`, `template_bipolar`, `template_mix`, `send_template`) become a private detail of the Sharc impl of `lease_value_row`: the service says "a row for a Percent value" and the impl picks the stock row that stores it.
 
@@ -78,7 +78,7 @@ A role says what a parameter is for, so devices and tools place and treat it wit
 
 ## 6. Device gaps become declared capabilities and build failures
 
-Following device-facets R3, per (module, device):
+Following service shape R3 (2.5), per (module, device):
 
 - `[capabilities] fx = "sharc-chain" | "peer-lane" | "none"` in `devices/*.toml` (dt2, dn2: `sharc-chain`; st: `none`). `devdata.rs` `validate` cross-checks it (the way `dsp = "peer"` needs `[container] cf2`): `fx != "none"` needs an `[fx]` section with `fx_slots > 0`, and `none` needs `fx_slots = 0`, no `[fx]`, and no `[[rows.block]]` with `limit = "fx_slots"` (st has one at `devices/syntakt.toml:255-258`, which today reserves zero rows).
 - `FxSlotsFacet` has an impl for every device that builds the fx service. For `none` the service is not built for the device; `services/fx/dks/module.toml [targets]` is derived from the capability, not hand-listed (`:16-18`).
@@ -87,7 +87,7 @@ Following device-facets R3, per (module, device):
 
 ## 7. The Syntakt
 
-Device-facets decision 3 says "fx is unsupported on st until the FX host model exists". What this model changes: **unsupported becomes a declared state with one place to change.**
+Service shape 2.10 decision 3 says "fx is unsupported on st until the FX host model exists". What this model changes: **unsupported becomes a declared state with one place to change.**
 
 - **Now (0.5 day):** `fx = "none"`, the build and pack refusals of section 6, and `FxSlotsFacet` having no st impl at compile time (the service is not in st's build). The Syntakt has no SHARC, no kit-array facts (`[fx]` absent), and no fx service file; none of that is read as "bound or no-op".
 - **What real FX would take [inferred]:** the Peer impl of four facets, with the stock pieces unknown on OS 1.42: (1) the kit object's effect values, their persistence and the page list (all the `[fx]` facts of `digitakt-ii.toml:242-300`; none measured on st, finding 138 is the place to look first); (2) a link to the effect: the peer CPU is the DSP, so `FxLinkFacet::push` is a peer lane message, and the effect itself is peer code, not a `.dkm` DSP section (`modules/fx/digikit/ascend/module.toml:28-31` is SHARC-only: `devices = ["dt2", "dn2"]`); (3) the sites: `docs/plans/signal-chain-model.md:164` P2 gives st a `Track` site at the voice hook and P5 the MAIN send and master sites, 5 to 12 days there, confidence 30 to 70 percent, with the headroom (`fx_budget`) unmeasured. The `[chain]` of `devices/syntakt.toml:622-625` has no route and no row for this reason [read].
@@ -96,14 +96,16 @@ Device-facets decision 3 says "fx is unsupported on st until the FX host model e
 
 ## 8. Tests
 
-- **Contract suite per facet** (device-facets R5): generic over the trait, run against the Sharc impl over `FakeCore` (the fake exists, `services/fx/tests/`) and against a second impl so the suite is really generic: a small in-memory fake with different numbers (one cell, two rows), as `bind_facts` already allows for host tests (`fxpage/table.rs:269`). Each declared capability works; an absent one returns `FxError::Unsupported`, nothing else.
+- **Contract suite per facet** (service shape R5, 2.5): generic over the trait, run against the Sharc impl over `FakeCore` (the fake exists, `services/fx/tests/`) and against a second impl so the suite is really generic: a small in-memory fake with different numbers (one cell, two rows), as `bind_facts` already allows for host tests (`fxpage/table.rs:269`). Each declared capability works; an absent one returns `FxError::Unsupported`, nothing else.
 - **Unit tests of the rules** (no firmware): value kinds against their curves and formatters (`dkcontrols`, with the Ascend knob 0.04..0.30 as a case), roles lowering to the right row and page, the builder refusals (eighth knob, role the device lacks), the packer refusals per (module, device), `module:check` messages. Every behaviour of section 1 gets one test at this level; none of them is a device test.
 - **Device tests, one per behaviour on every device that has it** (R6): a knob steps by its kind (turn), shows its text (draw), MIX and send sit where the role map says, kit save and load keep the values, a send effect routes. They exist today as `fx-kit-persist`, `fx-track-route` and the shot link test (`services/fx/README.md` state table); they move to `devicesOf('fx')` so they run on dt2 and dn2 and on st only when its capability changes. The firmware-visible facts they assert: the shown text and the stock kit round trip. Turn feel (counts per step) is a unit test of `dkcontrols`, not a device test.
 - **Selection:** `mise run test:changed` names the proof; this document does not change the gate.
 
 ## 9. Migration
 
-One PR per step; device proof once per PR at the end (device-facets section 6).
+Order and status of these steps are held by [the migration plan](../plans/service-shape-migration.md) (steps FH0, FH1, F5, F6); this section keeps the scope of each.
+
+One PR per step; device proof once per PR at the end (service shape 2.9).
 
 | Step | Scope | Estimate | Confidence |
 | --- | --- | --- | --- |
@@ -114,7 +116,7 @@ One PR per step; device proof once per PR at the end (device-facets section 6).
 | 4. Turn | `ParamTurn` owner with `dkcontrols` per row, the hook (anchor from step 0), save of motion state over reload as machines does (`carry`) | 3 days | low to medium until step 0 finds the anchor |
 | 5. Route and send amounts | only if step 0 finds a p-lock or LFO path: move the amount to a kit-side store (`ValueStore::Kit`) | 2 to 3 days | low; **[open]** |
 
-About 10 to 11 days without step 5. Payoff: the class of faults in section 1 (silent drop, late failure, two value kinds) goes, FX knobs can have times, levels and labels, and the Syntakt state is one capability. Confidence in the payoff is medium: the draw and turn halves depend on the reads in step 0. Recommendation: do steps 0 and 1 and stop for a review; step 1 is the part device-facets step 3 needs.
+About 10 to 11 days without step 5. Payoff: the class of faults in section 1 (silent drop, late failure, two value kinds) goes, FX knobs can have times, levels and labels, and the Syntakt state is one capability. Confidence in the payoff is medium: the draw and turn halves depend on the reads in step 0. Recommendation: do steps 0 and 1 and stop for a review; step 1 is the part facet step 3 (service shape 2.9) needs.
 
 ## 10. Decisions (agreed 2026-12-16)
 

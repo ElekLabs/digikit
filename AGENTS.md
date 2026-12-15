@@ -77,11 +77,12 @@ Tests come in three levels, split at the firmware line ([testing](docs/TESTING.m
 | `integration` | Real built artifacts across a seam (assembly, wasm, the SHARC rig), no firmware | `mise run test:integration` |
 | `e2e` | Boots firmware on the emulator; `dsp: 'link'` by default, `sharc` only with a reason, `zero` for no-DSP behaviour | `mise run test:e2e` |
 
-Three steps, no judging which tests to run:
+Four steps, no judging which tests to run:
 
 1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems.
 2. **Device proof:** run exactly the printed `device proof now` command (primary device) batched at a milestone; the `at merge` line is information, not a command. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
 3. **Before merge:** `mise run test:all` once; quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; `mise run test:full` only when Em asks.
+4. **Merging:** queue merges with `gh pr merge --auto` once the device gate (and any overlap re-proof, [testing](docs/TESTING.md) "Re-proving after main moves") is green and Em has approved; the merge queue tests and merges. Until the queue is switched on, the keeper session's merge slot still applies.
 
 The per-work targets for a single project are in [testing](docs/TESTING.md) "Which check for which change".
 

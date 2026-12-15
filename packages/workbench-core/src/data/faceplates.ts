@@ -64,6 +64,9 @@ export type Leds = {
   color?: string;
   extra?: ExtraLed[];
 };
+/** x0, y0, x1, y1 of a rectangle on the faceplate, in its drawing units. */
+export type Rect = [number, number, number, number];
+export type Point = [number, number];
 export type Text = { text: string; x: number; y: number; style: string };
 export type Panel = {
   name: string;
@@ -71,9 +74,9 @@ export type Panel = {
   func_legend: string;
   /** Wire code of the FUNC key, from the device's LED key table (devices/<device>-leds.toml, `label = "FUNC"`). */
   func: number | undefined;
-  bezel: number[];
-  glass: number[];
-  wordmark: number[];
+  bezel: Rect;
+  glass: Rect;
+  wordmark: Point;
   leds: Leds;
   screws: { x: number; y: number }[];
   keys: Key[];
@@ -85,7 +88,7 @@ type SourceKey = Omit<Key, 'code'> & { key: string };
 type SourceKnob = Omit<Knob, 'push'> & { push?: string };
 type Source = {
   faceplate: { wordmark: string; accent: string; func_legend: string };
-  display: { bezel: number[]; glass: number[]; wordmark: number[] };
+  display: { bezel: Rect; glass: Rect; wordmark: Point };
   leds: Panel['leds'];
   controls: { screws: Panel['screws']; keys: SourceKey[]; knobs: SourceKnob[]; texts: Text[] };
 };

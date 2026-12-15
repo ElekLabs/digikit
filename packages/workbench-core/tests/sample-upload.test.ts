@@ -52,7 +52,9 @@ test('events build the upload state, and a file that could not be prepared fails
   );
   assert.deepEqual(Object.keys(dropUploads(u, ['d/kick'])), ['d/bad.wav']);
   // a folder takes its files with it, and not a sibling that only starts with the same letters
-  const nested = { 'Foo/a': u['d/kick'], 'Foo/sub/b': u['d/kick'], 'Foobar/x': u['d/kick'] };
+  const kick = u['d/kick'];
+  assert.ok(kick);
+  const nested = { 'Foo/a': kick, 'Foo/sub/b': kick, 'Foobar/x': kick };
   assert.deepEqual(Object.keys(dropUploads(nested, ['Foo'])), ['Foobar/x']);
 });
 
@@ -122,7 +124,7 @@ test('a run with a failed file has one error line with the first message and the
     uploadFailure(u, {}),
     'Uploading failed: E_FULL: no space (1 of 3 sent, 2 not sent)'.replace(
       'E_FULL: no space',
-      u['drums/two']!.message.split('\n')[0],
+      u['drums/two']?.message.split('\n')[0] ?? '',
     ),
   );
   assert.deepEqual(uploadLines(u, {}), [
@@ -405,7 +407,7 @@ test('a listing that fails does not fail the run: the files upload, and one note
   ]);
   const notes = events.filter((e) => e.event === 'note');
   assert.equal(notes.length, 1);
-  assert.match(notes[0].message, /^d: could not list it, so every file goes: E_BUSY: card busy/);
+  assert.match(notes[0]?.message ?? '', /^d: could not list it, so every file goes: E_BUSY: card busy/);
   assert.equal(uploadFailure(u, {}), undefined);
   assert.equal(b.calls.filter((c) => c === 'list d').length, 1, 'a failed listing is not tried again for each file');
 });
