@@ -259,6 +259,7 @@ const GATE = {
         '{workspaceRoot}/dist/bytes/daemon-test.key',
         '{workspaceRoot}/dist/bytes/daemon-test-*.key',
         '{workspaceRoot}/dist/bytes/daemon-guest-*.key',
+        '{workspaceRoot}/dist/bytes/daemon-build-*.key',
       ],
       inputs: [
         ...DAEMON_BUILD_SOURCES,

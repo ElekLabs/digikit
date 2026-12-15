@@ -12,7 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { audit, canonical, keyOf, resolveInputs, resolved } from './emud-key.mjs';
+import { sha256Text } from '../devtools/pgo/python-json.mjs';
+import { audit, canonical, keyOf, resolveInputs, resolved, withoutPgo } from './emud-key.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const CRATE = 'packages/emulator/sharc-core-lib';
@@ -93,6 +94,14 @@ export const coreSpec = (plan, metadata) => {
   };
 };
 
+/**
+ * The guest key of the library: its store key without the PGO profile and its flags (`withoutPgo`: `-Cprofile-use` / `-Cprofile-generate`, the profile path
+ * and content). Sources, generated files, the Cargo resolution, rustc and every other flag stay. A device test follows this key, not the store key, so a
+ * retrain leaves it alone.
+ */
+export const coreGuestKey = (spec) =>
+  sha256Text(canonical({ version: 1, kind: 'core-guest', key: keyOf(withoutPgo(resolveInputs(spec))) }));
+
 /** The same inputs as they were keyed before the projection (Cargo.lock as a file, no closure flag); undefined for a plan keyed by Cargo.lock already. */
 export const legacySpec = (spec) => {
   if (!(LOCK_CLOSURE in spec.flags)) return undefined;
@@ -131,6 +140,7 @@ export const main = (argv, { read = () => readFileSync(0, 'utf8'), metadata = ca
     return JSON.stringify({
       key: keyOf(resolveInputs(spec)),
       legacy: legacy ? keyOf(resolveInputs(legacy)) : null,
+      guest: coreGuestKey(spec),
       flags: spec.flags,
     });
   }
