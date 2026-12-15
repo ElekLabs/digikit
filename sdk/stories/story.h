@@ -29,6 +29,13 @@ void dk_story_run(void (*draw)(const dk_canvas *), const dk_canvas *page, dk_cli
 /* The glyph of the default set with this id (for example "widget/knob"), or NULL: the runner builds it from the set. */
 const dk_glyph *dk_story_glyph(const char *id);
 
+/* A glyph of the default set with its id: `dk_story_glyph_list` is every glyph, sorted by id. Host runner only (the device viewer does not call it). */
+typedef struct dk_story_glyph_entry {
+    const char *id;
+    const dk_glyph *glyph;
+} dk_story_glyph_entry;
+const dk_story_glyph_entry *dk_story_glyph_list(unsigned *count);
+
 /* Every story of the build and its count: sdk/stories/index.c. */
 const dk_story *dk_story_list(unsigned *count);
 

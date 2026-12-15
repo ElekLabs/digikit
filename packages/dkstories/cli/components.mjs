@@ -5,10 +5,13 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * The sections of the catalogue, in order: the tiers of dk/ui that have public components, the text specimens (the story file text.c) and the glyph sheets (generated from the set,
- * not stories: serve.mjs).
+ * The sections of the catalogue, in order: Foundation (the glyph sheets, generated from the set and not stories: serve.mjs, and the text specimens, the story file text.c), the tiers of
+ * dk/ui that have public components, the Contexts gallery (generated pages: sdk/stories/host/contexts.c) and the Scenarios (user flows, none yet). A story is a static snapshot; a scenario
+ * is a flow.
  */
-export const SECTIONS = ['glyphs', 'text', 'widgets', 'components', 'layout', 'scenarios'];
+export const SECTIONS = ['foundation', 'widgets', 'components', 'layout', 'contexts', 'scenarios'];
+/** The Foundation subsections that are not stories: the glyph sheets come first. */
+export const FOUNDATION_SHEETS = 'glyphs';
 /** The tiers whose headers are components (metrics are numbers, stock is drawn by the firmware). */
 export const COMPONENT_TIERS = ['widgets', 'components', 'layout'];
 
@@ -36,12 +39,12 @@ export function discoverComponents(repo, tiers = COMPONENT_TIERS) {
   return { components, problems };
 }
 
-/** The story sources, paths relative to the repository (sdk/stories/**.c, goldens excluded), sorted. */
+/** The story sources, paths relative to the repository (sdk/stories/**.c, goldens and the host-only gallery in sdk/stories/host excluded), sorted. */
 export function storySources(repo) {
   const found = [];
   const walk = (rel) => {
     for (const e of readdirSync(join(repo, rel), { withFileTypes: true })) {
-      if (e.isDirectory() && e.name !== 'golden') walk(`${rel}/${e.name}`);
+      if (e.isDirectory() && e.name !== 'golden' && e.name !== 'host') walk(`${rel}/${e.name}`);
       else if (e.isFile() && e.name.endsWith('.c')) found.push(`${rel}/${e.name}`);
     }
   };
@@ -67,6 +70,8 @@ export function declaredStories(repo, sources = storySources(repo)) {
  * from its source: sdk/stories/<tier>/<component>.c, or sdk/stories/<section>.c.
  */
 export function classify(name, file, components) {
+  const page = /^contexts-(.+)-\d+$/.exec(name); // a page of the Contexts gallery (contexts-<context>-<n>): no source file declares it
+  if (page) return { section: 'contexts', component: page[1] };
   let best;
   for (const [c, { tier }] of components) {
     const h = c.replace(/_/g, '-');
@@ -78,6 +83,6 @@ export function classify(name, file, components) {
     .replace(/\.c$/, '')
     .split('/');
   return parts.length === 1
-    ? { section: parts[0], component: parts[0] }
+    ? { section: parts[0] === 'text' ? 'foundation' : parts[0], component: parts[0] }
     : { section: parts[0], component: parts.slice(1).join('/') };
 }

@@ -1,8 +1,9 @@
 //! One story on the host reference canvas: the production page path of the machines service (`native_page::draw_page`) over the host surface, composited on a screen buffer.
-use crate::c_canvas::{run, CCanvas};
+use crate::c_canvas::run;
 use crate::font::Fonts;
 use crate::image::Image;
 use crate::screen::Screen;
+use crate::story::Draw as StoryDraw;
 use crate::surface::HostSurface;
 use dkrt_svc_machines::native_page::{
     draw_page, Canvas, Clipped, Content, Draw, InputEvent, NativePage, PageTable, State, View,
@@ -31,7 +32,7 @@ impl View for StoryView {
 
 /// The draw callback of the page calls the story with the C table of the canvas.
 struct StoryContent {
-    story: extern "C" fn(*const CCanvas),
+    story: StoryDraw,
     /// What the boxes of the story cut off: lit pixels and characters.
     clipped: u64,
 }
@@ -43,14 +44,14 @@ impl<'a> Content<HostSurface<'a>> for StoryContent {
         canvas: &mut Canvas<'_, HostSurface<'a>>,
     ) {
         let story = self.story;
-        self.clipped = run(canvas, story);
+        self.clipped = run(canvas, |page, cut| story.run(page, cut));
     }
     fn input(&mut self, _page: &NativePage, _state: &State, _event: &InputEvent) {}
 }
 
 /// Renders `story` on a `width` x `height` screen; the image, and the pixels the story drew outside its canvas.
 pub fn render(
-    story: extern "C" fn(*const CCanvas),
+    story: StoryDraw,
     fonts: &Fonts,
     width: usize,
     height: usize,

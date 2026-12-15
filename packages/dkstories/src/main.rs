@@ -105,7 +105,11 @@ fn go() -> Result<bool, String> {
     let set = glyph_set::GlyphSet::parse(&read(&a.glyphs)?)?;
     let fonts = font::Fonts::new(&set, &read(&a.metrics)?)?;
     story::set_glyphs(c_glyph::CGlyphs::all(&set));
-    let stories = story::stories();
+    let (width, height) = a.devices.first().map_or((0, 0), |d| (d.1, d.2));
+    if a.devices.iter().any(|d| (d.1, d.2) != (width, height)) {
+        return Err("the Contexts gallery lays out one screen size: the devices differ".into());
+    }
+    let stories = story::stories(width as u32, height as u32);
     if let Some(only) = &a.only {
         if !stories.iter().any(|s| s.name == *only) {
             return Err(format!("no story is named {only}"));

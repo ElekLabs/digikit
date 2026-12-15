@@ -11,6 +11,7 @@ enum {
     DK_SELECTION_TEXT_X = 3,      /* the text of a row without an icon */
     DK_SELECTION_TEXT_X_ICON = 12, /* the text of a row with an icon */
     DK_SELECTION_TEXT_Y = 3,      /* the top row of the text, from the top of the row */
+    DK_SELECTION_ICON_SIZE = 9,   /* the icon slot of a row: a 9x9 glyph */
     DK_SELECTION_ICON_X = 1,      /* the icon's left column */
     DK_SELECTION_ICON_Y = 1,      /* the icon's top row */
     DK_LIST_COMPACT_PITCH = 8,    /* stock compact popup list (finding 203 section 3): pitch, highlight rows, text origin [V] (capitals one row inside the bar's top, the text box starts at the bar's top) */

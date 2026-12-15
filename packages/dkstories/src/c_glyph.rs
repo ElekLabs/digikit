@@ -67,6 +67,12 @@ impl CGlyphs {
         }
         CGlyphs(map)
     }
+    /// Every glyph with its id, sorted by id.
+    pub fn sorted(&self) -> Vec<(&String, &'static CGlyph)> {
+        let mut all: Vec<_> = self.0.iter().map(|(id, g)| (id, *g)).collect();
+        all.sort_by(|a, b| a.0.cmp(b.0));
+        all
+    }
     pub fn get(&self, id: &str) -> *const CGlyph {
         self.0
             .get(id)

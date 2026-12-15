@@ -90,21 +90,17 @@ extern "C" fn text_height_in(me: *const CCanvas, font: u32) -> i32 {
 /// A `dk_clip_count` of sdk/include/dk/platform/sub_canvas.h.
 #[repr(C)]
 #[derive(Default)]
-struct CClipCount {
+pub struct CClipCount {
     pixels: u32,
     chars: u32,
 }
 
-extern "C" {
-    fn dk_story_run(
-        draw: extern "C" fn(*const CCanvas),
-        page: *const std::ffi::c_void,
-        cut: *mut CClipCount,
-    );
-}
-
-/// Runs `story` on `canvas`: the story is given the C table through a counted box (sdk/stories/run.c). Returns what the boxes cut off: the lit pixels and the characters they did not draw.
-pub fn run(canvas: &mut Canvas<'_, HostSurface<'_>>, story: extern "C" fn(*const CCanvas)) -> u64 {
+/// Runs `story` on `canvas`: `story` is given the C table (as the page) and a record to count into, and draws in a counted box (sdk/stories/run.c, host/contexts.c). Returns what the
+/// boxes cut off: the lit pixels and the characters they did not draw.
+pub fn run(
+    canvas: &mut Canvas<'_, HostSurface<'_>>,
+    story: impl FnOnce(*const std::ffi::c_void, *mut CClipCount),
+) -> u64 {
     let table = CCanvas {
         width: canvas.width(),
         height: canvas.height(),
@@ -122,7 +118,6 @@ pub fn run(canvas: &mut Canvas<'_, HostSurface<'_>>, story: extern "C" fn(*const
         canvas: (canvas as *mut Canvas<'_, HostSurface<'_>>).cast::<Active>(),
     };
     let mut cut = CClipCount::default();
-    // SAFETY: `table` is the C table of the header, alive for the call; `cut` is a record of two words
-    unsafe { dk_story_run(story, (&table as *const CCanvas).cast(), &mut cut) };
+    story((&table as *const CCanvas).cast(), &mut cut);
     u64::from(cut.pixels) + u64::from(cut.chars)
 }

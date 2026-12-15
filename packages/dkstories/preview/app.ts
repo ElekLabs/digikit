@@ -177,12 +177,13 @@ export function createApp(doc: Document, host: StoriesHost) {
     }
     for (const sec of sections) {
       const title = sec.id.charAt(0).toUpperCase() + sec.id.slice(1);
+      const foundation = sec.id === 'foundation';
       const link = el(doc, 'a', { href: `#sec-${sec.id}` }, title);
       const entry = el(doc, 'div', { class: 'sec' });
       entry.append(link);
       const section = el(doc, 'section', { id: `sec-${sec.id}` });
       section.append(el(doc, 'h2', {}, title));
-      if (sec.groups.length === 0 && sec.id !== 'glyphs')
+      if (sec.groups.length === 0 && !foundation)
         section.append(
           el(
             doc,
@@ -191,12 +192,13 @@ export function createApp(doc: Document, host: StoriesHost) {
             sec.id === 'scenarios' ? 'user flows arrive with the demo fixtures' : 'no stories yet',
           ),
         );
-      if (sec.id === 'glyphs') {
+      if (foundation) {
+        // the glyph sheets, one per category, under Glyphs; the text specimens follow as their own subsection
         for (const sheet of data.glyphSheets ?? []) {
-          const gid = `cmp-glyphs-${sheet.group}`;
+          const gid = `cmp-foundation-glyphs-${sheet.group}`;
           const group = el(doc, 'div', { class: 'component', id: gid });
-          group.append(el(doc, 'h3', {}, sheet.group));
-          entry.append(el(doc, 'a', { href: `#${gid}`, class: 'cmp' }, sheet.group));
+          group.append(el(doc, 'h3', {}, `Glyphs: ${sheet.group}`));
+          entry.append(el(doc, 'a', { href: `#${gid}`, class: 'cmp' }, `glyphs: ${sheet.group}`));
           const card = el(doc, 'article', { class: 'story' });
           card.append(
             el(doc, 'p', { class: 'desc' }, sheet.glyphs.map((g) => `${g.id.split('/')[1]} (${g.kind})`).join(', ')),

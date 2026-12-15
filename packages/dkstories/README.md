@@ -25,12 +25,13 @@ red lit only in the current image) appear beside it when the story differs from 
 
 ### Sections
 
-The sections are, in order: Glyphs, Text, Widgets, Components, Layout, Scenarios (empty until the demo fixtures give it user flows: screen sequences driven by key scripts; a Contexts gallery of every widget in standard contexts is the next step). Nothing is listed by hand; `cli/components.mjs` derives them from the tree
+The sections are, in order: Foundation (the glyph sheets and the text specimens; the metrics follow), Widgets, Components, Layout, Contexts, Scenarios. A story is a static snapshot; a scenario is a flow (screen sequences driven by key scripts, empty until the demo fixtures give it flows). Nothing is listed by hand; `cli/components.mjs` derives them from the tree
 (and `tools/nx/check-stories.mjs` reads the same discovery):
 
 - A story's component is the leading component name of the story name (`title-bar-long` is `title_bar`; the longest match wins). The components are the headers `sdk/include/dk/ui/{widgets,components,layout}/<name>.h`
   by base name, and the section is the header's tier folder.
-- A story whose name starts with no header (`text-*`) takes the place of its source: `sdk/stories/text.c` is the Text section.
+- A story whose name starts with no header (`text-*`) takes the place of its source: `sdk/stories/text.c` is the text subsection of Foundation.
+- **Contexts** is generated, not declared: `sdk/stories/host/contexts.c` (host only: not a contract story, not in the device viewer, outside `check-stories`'s source list) lays out a few standard contexts (a parameter cell, a list row, a settings row, a title bar, a hint strip) as tiny layouts over the stock styles, each with a slot for a widget. The samples come from the glyph set (the first value glyph and the first states glyph of each category, the first icon family of three or more glyphs for `choice_icon`, a status glyph for `indicator`, the slot and the zoom). A sample goes into a context when its extent (the glyph's size; the slot and zoom from their metrics) is not larger than the context's slot, so nothing is declared by the widgets and a context whose slot is too small for every sample (the 7 row title bar, the 8 row hint strip with 9x9 glyphs) has no page. Pages are `contexts-<context>-<n>` (as many as the tiles need) with goldens per device; each is held to the clip guard like a showcase.
 - **Glyphs are not stories.** The Glyphs section is generated from the glyph set (`sdk/design/sets/digikit`): one contact sheet per category, drawn by the glyph tool's own export (`packages/dkglyph`
   `sheetPng`, the one implementation also behind `mise run glyphs:sheet`) by `cli/glyph_sheets.mjs`. A static glyph shows once, a states glyph in each state, a value glyph at its first, middle and last frame; the
   caption lists the glyph names and kinds. The font glyphs are in the Text section. A change under `sdk/design` redraws the sheets.

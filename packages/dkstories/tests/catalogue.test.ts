@@ -20,23 +20,26 @@ describe('catalogue', () => {
         story('slot-showcase', 'widgets', 'slot', { showcase: true }),
         story('slot-empty', 'widgets', 'slot'),
       ],
-      ['glyphs', 'text', 'widgets', 'components'],
+      ['foundation', 'widgets', 'components'],
     );
-    expect(sections.map((s) => s.id)).toEqual(['glyphs', 'text', 'widgets', 'components']);
-    expect(sections[1]!.groups).toEqual([]);
-    const slot = sections[2]!.groups[0]!;
+    expect(sections.map((s) => s.id)).toEqual(['foundation', 'widgets', 'components']);
+    expect(sections[0]!.groups).toEqual([]);
+    const slot = sections[1]!.groups[0]!;
     expect(slot.first.map((s) => s.name)).toEqual(['slot-showcase']);
     expect(slot.edge.map((s) => s.name)).toEqual(['slot-contract', 'slot-ready', 'slot-empty']);
   });
 
   it('lists the stories of a component without a showcase as they come, with no edge cases', () => {
-    const [text] = catalogue([story('text-small', 'text', 'text'), story('text-large', 'text', 'text')], ['text']);
+    const [text] = catalogue(
+      [story('text-small', 'foundation', 'text'), story('text-large', 'foundation', 'text')],
+      ['foundation'],
+    );
     expect(text!.groups[0]!.first.map((s) => s.name)).toEqual(['text-small', 'text-large']);
     expect(text!.groups[0]!.edge).toEqual([]);
   });
 
   it('keeps a section nobody listed after the listed ones', () => {
-    expect(catalogue([story('x-a', 'other', 'x')], ['glyphs']).map((s) => s.id)).toEqual(['glyphs', 'other']);
+    expect(catalogue([story('x-a', 'other', 'x')], ['foundation']).map((s) => s.id)).toEqual(['foundation', 'other']);
   });
 });
 
@@ -59,10 +62,16 @@ describe('classify', () => {
       component: 'other',
     });
   });
-  it('falls back to the source file', () => {
+  it('falls back to the source file; the text specimens are Foundation', () => {
     expect(classify('text-small', 'sdk/stories/text.c', components)).toEqual({
-      section: 'text',
+      section: 'foundation',
       component: 'text',
+    });
+  });
+  it('places a page of the Contexts gallery by its name', () => {
+    expect(classify('contexts-settings-row-2', '', components)).toEqual({
+      section: 'contexts',
+      component: 'settings-row',
     });
   });
 });
