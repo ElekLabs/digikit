@@ -49,7 +49,7 @@ One word per noun in new code and docs. `Sound` is the code word (DT2 and DN2 ma
 | FX track | 13th sequencer track driving the Analog FX block | pattern | ST only | Own trigs, p-locks, LFOs |
 | Song | arrangement of pattern rows | project | 16 songs x 99 rows | Persisted with the project |
 
-Our own nouns, which the firmware has no word for: **module** (a `.dkm` with records), **record kind** (PARAM, MACHINE, PAGE, ACTION, EFFECT, LFO_SHAPE, with one owning service each), **placement** (where an effect sits in the chain), **wish** (what a module allows and prefers), **shortcut**, **pool entry** (a module's sample slot), **`.dkp` data**.
+Our own nouns, which the firmware has no word for: **module** (a `.dkm` with records), **record kind** (PARAM, MACHINE, PAGE, ACTION, EFFECT, LFO_SHAPE, with one owning service each), **placement** (where an effect sits in the chain), **wish** (what a module allows and prefers), **shortcut**, **action** (what a module offers; kinds: command, value, choice; "command", never "trigger", which Elektron's trigs also use; shortcuts.md 8.17), **binder** (owns the bindings of one input kind), **pool entry** (a module's sample slot), **`.dkp` data**.
 
 ### 2.2 Concept diagram
 
@@ -124,8 +124,8 @@ Rejected: a full domain model (Pattern, Trig and Kit types in our code). It woul
 | Waveform fetch/retry rule | status classes in, actions out (ask for window, show NO DETAIL, show peaks) | `services/samples` logic, or a leaf crate at the second use | L3 |
 | Waveform zoom feel | `KnobMotion` with a device-data curve | `packages/dkcontrols` | domain leaf |
 | LFO shape | `Lfo` (shapes) | `services/lfo` | L3 |
-| Modulator, assignment | `Modulator`, `Assignment` (new) | `services/lfo` or a successor, [open] | L3 |
-| Trig pipeline, step masks, pass clock, track owners | `TrigPipeline`, `StepMasks`, `PassClock`, `TrackOwners` | `services/sequencer` | L3 |
+| Mod matrix (parts: `Modulator`, `Assignment`) | one owner, the mod matrix (shortcuts.md 8.17); parts new | `services/lfo` or a successor, [open] | L3 |
+| Trig pipeline (stages), step masks, pass clock, track owners | `TrigPipeline`, `StepMasks`, `PassClock`, `TrackOwners` | `services/sequencer` | L3 |
 | Shortcut | shortcuts owner | `services/shortcuts` | L3 |
 | Pool entry | `Samples` (renamed from `Tracks`) | `services/samples` | L3 |
 | `.dkp` data | `ProjectService` | `services/project` | L3 |
@@ -159,11 +159,18 @@ data (devices/*.toml, ports/fw, sdk/decl)
 
 Em's fear is that the product is homogeneous modules plus services that only hook the runtime and firmware. It is partly true. The ARCHITECTURE roles table says a service depends on the core and platform adapters, "never another service" (`docs/ARCHITECTURE.md:221`), so shared nouns (track, parameter, kit) are copied per service [read]. Pure rules can already live in leaf crates that any service links. Stock access goes through one view per noun. What is missing is a way for one service to use another's behaviour.
 
-The rule proposed: **a service may import another service's declared, versioned surface, never its hooks, statics or anchors.** The mechanism exists: `[[service_import]]` with provider name, minimum version and symbols, linked by the loader to the matching provider, and each service's `surface.toml` (`docs/ARCHITECTURE.md:122`, `services/fx/dks/surface.toml`) [read]. The rule changes the text of the roles table (decision 8). It is not speculative: bake (the sequencer writing generated trigs through the project service, sequencer-change 12.10) needs it.
+The rule proposed: **a service may import another service's declared, versioned surface, never its hooks, statics or anchors.** The mechanism exists: `[[service_import]]` with provider name, minimum version and symbols, linked by the loader to the matching provider, and each service's `surface.toml` (`docs/ARCHITECTURE.md:122`, `services/fx/dks/surface.toml`) [read]. The rule changes the text of the roles table (decision 8).
+
+The rule names two kinds of declared import:
+
+- **Hard:** refuses to load without the provider, at a minimum version. `[[service_import]]` is a hard need today, and so are the key-binding needs patchkit writes (shortcuts.md 8.8b: a soft need loads no provider).
+- **Soft:** never refuses, used if loaded. This is today's meaning of optional imports; they are positional, so a soft import is appended at the end of the import list.
+
+Bake (the sequencer writing generated trigs through the project service, sequencer-change 12.10) is the first user and uses a **soft** import: the sequencer and mantra must work without the project service (decision 10). It is not speculative.
 
 ### 4.3 Module kinds
 
-Module kinds are record kinds owned by exactly one service (`docs/plans/extension-model.md:39-40`): machines owns PARAM, MACHINE, PAGE, ACTION and the native pages; fx owns EFFECT; lfo owns LFO_SHAPE [read]. A new kind is one record kind plus one owner. Tool modules (mantra, track-solo) extend through surfaces (masks, shortcuts), not records.
+Module kinds are record kinds owned by exactly one service (`docs/plans/extension-model.md:39-40`): machines owns PARAM, MACHINE, PAGE and the native pages; fx owns EFFECT; lfo owns LFO_SHAPE [read]. A new kind is one record kind plus one owner. Tool modules (mantra, track-solo) extend through surfaces (masks, shortcuts), not records. Actions are not machines-owned: there is ONE action registry owner (shortcuts.md 8.17), in the shortcuts service today, moving out when a second binder arrives. The ACTION record kind and its table belong to that owner.
 
 ### 4.4 Dependency graph
 
@@ -177,7 +184,17 @@ dkcontrols  dkchain   |     TracksFacet, PatternFields
    ParamStore / KitView (shared views) -> per-device facets -> ports, devices/*.toml
 ```
 
-The arrow `sequencer -> project` is the service-surface rule (bake). Everything else is a leaf-crate link or a facet.
+The arrow `sequencer -> project` is the service-surface rule (bake, a soft import). Everything else is a leaf-crate link or a facet.
+
+Actions and binders (shortcuts.md 8.17): a **binder** owns the bindings of one input kind (key chord, MIDI CC, NRPN, note, encoder turn) and maps an input to an action; the one **action registry** owns what modules offer; a **module** offers actions through its header items (`header_items`, step 2b) and never calls a binder.
+
+```text
+module (header items: actions, key bindings)
+   -> action registry (one owner; in shortcuts today)
+        <- binder (key chord now; MIDI, NRPN, encoder later), layers: module default, user, project
+```
+
+A binder invokes an action on the UI task, through one dispatch path. Action ids are stable, since user bindings name them.
 
 ### 4.5 One owner for each duplicate
 
@@ -191,25 +208,25 @@ The arrow `sequencer -> project` is the service-surface rule (bake). Everything 
 
 ## 5. Producers
 
-An LFO, an envelope, a generator and the trig builder have one shape. Each is an **owned producer**:
+An LFO, an envelope, a generator and the trig pipeline have one shape. Each is an **owned producer**:
 
 | Part | Meaning |
 | --- | --- |
-| Function | a pure rule over a phase or step: shape math, generator pattern, trig build |
+| Function | a pure rule over a phase or step: shape math, generator pattern, a trig pipeline stage |
 | State | owned: phase, depth, pass counters, per-track claims |
 | Clock facet | where the tick comes from: the UI loop, the sequencer pass, a DSP block |
 | Sink | where the value goes: a parameter view (`ParamStore`) or a pipeline stage |
 
-The sequencer already follows it. `TrigBuild` is a view of one stock builder call (`services/sequencer/src/trig_build.rs:28-46`); `TrigPipeline`, `TrackOwners`, `StepMasks` and `PassClock` are owned overlays. "Overlay only" (sequencer-change decision 5, rules never write the pattern) is the owned-versus-view rule [read]. Data reaches resident code the way mantra does it: written from a task, applied by resident code.
+The sequencer already follows it. `TrigBuild` is a view of one stock builder call (`services/sequencer/src/trig_build.rs:28-46`), not a producer; the producer is `TrigPipeline`'s stages. The owned parts are `TrigPipeline` and the overlays: `StepMasks`, `TrackOwners` and `PassClock`. "Overlay only" (sequencer-change decision 5, rules never write the pattern) is the owned-versus-view rule [read]. Data reaches resident code the way mantra does it: written from a task, applied by resident code.
 
-Corrections to pass 1: trig and lock views have planned consumers (M2 note edits, bake 12.10, the LEDs 12.5), so they arrive as views in `services/sequencer`, still not a domain crate. The Syntakt track-length values are declared for dt2 and dn2 only (`ports/fw/sequencer.toml:148,211`); plan 12.1 chose `E_NOT_FOUND`, which conflicts with device-facets R3 and R4, so it becomes a capability at facet step 4. The Syntakt FX track belongs in `TracksFacet` as data. Repeat and Create anchors are dt2-only (`ports/fw/sequencer.toml:74-90`), so each stage needs a capability.
+Corrections to pass 1: trig and lock views have planned consumers (M2 note edits, bake 12.10, the LEDs 12.5), so they arrive as views in `services/sequencer`, still not a domain crate. The Syntakt track-length values are declared for dt2 and dn2 only (`ports/fw/sequencer.toml:148,211`); plan 12.1 chose `E_NOT_FOUND`, which conflicts with device-facets R3 and R4. **Agreed with the sequencer session:** the Syntakt track length becomes a declared `[capabilities]` entry at facet step 4, with `E_NOT_FOUND` only as a guard and 16 as the fallback from device data. The sequencer session adopts device-facets R3 as the port rule. The Syntakt FX track is `TracksFacet` data. Repeat and Create anchors are dt2-only (`ports/fw/sequencer.toml:74-90`); **agreed:** one capability per Repeat and Create stage.
 
 ## 6. Room for what we do not own yet
 
 | Concept | Future slot | Through | Avoid now |
 | --- | --- | --- | --- |
 | Bank | none (addressing) | an index type in the pattern view | keying our data by pattern RAM address |
-| P-lock | sequencer `Locks` (overlay; writes via bake) | `PatternWriteFacet`; parameter identity by code | identifying parameters by page position |
+| P-lock | sequencer `Locks`, part of Change edits (M2), not its own pipeline stage (overlay; writes via bake) | `PatternWriteFacet`; parameter identity by code | identifying parameters by page position |
 | Trig condition | sequencer `Change` rule words | stock state as a read-only view | calling the stock evaluator (sequencer-change 2.3, pass counting) |
 | Kit contents | `KitView`, `SoundView` | `ParamStore`, `FxParamStoreFacet` | new raw `kit_ptr` walkers; undeclared use of kit spare bytes |
 | Play state, tempo | sequencer `Transport` view | port anchors (dt2-only today) | "transport" meaning upload in new code |
@@ -238,8 +255,8 @@ The model: the module declares only a **Wish** (an allowed mask and a default). 
 
 An LFO of our own is owned by us: the stock LFO slots are fixed per track in the Sound [inferred].
 
-- **Owners:** `Shape` (exists), a new `Modulator` (rate, sync, depth; its state saved through the project) and an `Assignment` (modulator to track and parameter code).
-- **Facets:** a tick source, and a destination write that adds a modulation offset. **[open]** Whether a stock sum point exists; writing base values would alter saved kits.
+- **Owners:** `Shape` (exists) and ONE new owner, the mod matrix planned in shortcuts.md 8.17 (sources to value actions, with a depth). Its parts are a `Modulator` (rate, sync, depth; its state saved through the project) and an `Assignment` (modulator to track and parameter code). They overlap 8.17, so they are not separate owners.
+- **Facets:** a tick source, and a destination write that adds a modulation offset. **[open]** Whether a stock sum point exists; writing base values would alter saved kits. "Base versus modulated value" is decided first and is open in 8.17: modulation must not overwrite the user's base value, so either there are two entry points or the modulation owner keeps the base.
 - **Blockers today:** the lfo service owns only shapes (`services/lfo/src/lfo.rs:24-36`); `graph.rs` ties shapes to the MOD page tiles; parameter writes work only inside a click (`services/machines/src/paramapi.rs:1-5`); the tick never reaches service code [read].
 
 So the LFO fits section 5 (function, state, clock facet, sink), but needs the owners named above, a clock facet and a write path outside a click. That is a plan of its own, not part of this migration.
@@ -251,7 +268,8 @@ So the LFO fits section 5 (function, state, clock facet, sink), but needs the ow
 | Device facets | The facet mechanism for views. `PatternFields` lacks the `Facet` suffix E2 keys on, and `FirmwarePattern` returns `E_NOT_FOUND` when the port lacks a field (`services/sequencer/dks/src/pattern.rs:5,28-34`), against R3 (a declared capability or a required anchor): both fixed in device-facets step 4 |
 | Signal chain (`dkchain`) | The owner of Route and placement; fx adopts it in P3 and P4 |
 | FX host model | Roles and value kinds in the fx service; adds the layout owner in its step 1 |
-| Sequencer change | Overlay only is the owned-versus-view rule; bake needs the service-surface rule |
+| Sequencer change | Overlay only is the owned-versus-view rule (decision 5). 12.8: the device page is the editor and mantra's per-track settings stay its own keys; 12.9: the generator convention (a pure `generate` per folder, declared parameters), one producer shape; 12.10: bake needs the service-surface rule, as a soft import |
+| Shortcuts (8.8b, 8.17, step 2b) | Actions are separate from key bindings (8.8b); one action registry owner and binders (8.17, section 4.4); modules offer actions through `header_items` (step 2b); default key bindings give a hard need on `shortcuts`; the action kind is "command" (glossary) |
 | Design system | The UI layer above the domain; no domain type enters components |
 | Extension model | Record kinds with one owner (section 4.3) |
 
@@ -306,5 +324,6 @@ Each has a recommendation; the architect's.
 5. **Host code never holds stock layouts.** The rule now, the project query later. Recommend: rule now, query later.
 6. **Device-data reader** after facet step 5, stopping if it forces a PGO retrain. Recommend: yes.
 7. **`DkSession` and `patchkit-module` splits are not domain work.** Recommend: defer.
-8. **The service-surface rule.** A service may import another's declared, versioned surface; the roles table's "never another service" changes (and the one fx-to-machines exception goes with design system s11). Recommend: yes, with bake as the first user.
-9. **Modulator and assignment owners for a new LFO.** Name `Modulator` and `Assignment` as the owners now, in `services/lfo` or a successor; plan the clock facet and the write path outside a click before any build. Recommend: name them now, build later.
+8. **The service-surface rule.** A service may import another's declared, versioned surface; the roles table's "never another service" changes (and the one fx-to-machines exception goes with design system s11). Recommend: yes, with bake as the first user (see 10 for the import kinds).
+9. **Mod matrix as the one owner for a new LFO.** Name the mod matrix (shortcuts.md 8.17) as the owner, with `Modulator` and `Assignment` as its parts, in `services/lfo` or a successor. Decide base versus modulated value first, then plan the clock facet and the write path outside a click before any build. Recommend: name the owner now, build later.
+10. **Two kinds of declared import.** Hard (refuse to load without the provider, at a minimum version; today's `[[service_import]]`) and soft (never refuse, used if loaded; appended at the end of the import list). Bake uses a soft import to the project service, so the sequencer and mantra work without it. Recommend: both kinds, bake soft.
