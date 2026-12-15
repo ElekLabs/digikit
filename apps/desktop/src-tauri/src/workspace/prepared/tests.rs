@@ -227,7 +227,7 @@ fn a_new_workspace_made_with_a_plan_holds_its_files_on_the_card_and_is_set_up() 
                 .map(|s| (short, s))
         })
         .unwrap();
-    let syx_id = patchkit::devdata::all()
+    let syx_id = patchkit_firmware::devdata::all()
         .iter()
         .find(|d| d.short == device)
         .unwrap()
