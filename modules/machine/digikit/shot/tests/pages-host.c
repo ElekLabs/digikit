@@ -77,8 +77,9 @@ static void text(int32_t x, int32_t y, const char *s)
     if (!strcmp(s, "EMPTY"))
         empty++;
     if (x < 22 &&
-        (y == 8 ||
-         y == 11)) { /* the tune box: a whole number at y 11, a number with a fraction at y 8 */
+        (y == 3 ||
+         y ==
+             6)) { /* the tune box: a whole number at y 6, a number with a fraction at y 3 (tops of its 6-row text box) */
         strcpy(tune_text, s);
         tune_text_y = y;
     }
@@ -156,23 +157,23 @@ int main(void)
     f.word_values[SHOT_P_PITCH] = 65 << 8;
     f.word_steps[SHOT_P_PITCH] = 8;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "1") && tune_text_y == 11);
+    assert(!strcmp(tune_text, "1") && tune_text_y == 6);
     f.word_values[SHOT_P_PITCH] = 67 << 8;
     f.word_steps[SHOT_P_PITCH] = 3;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "1") && tune_text_y == 8);
+    assert(!strcmp(tune_text, "1") && tune_text_y == 3);
     /* The ends of a stock TUNE slot (step 8, 24 semitones each way) and a fraction near the top of the module's own knob (step 3, 22 7/8). */
     f.word_values[SHOT_P_PITCH] = 40 << 8;
     f.word_steps[SHOT_P_PITCH] = 8;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "-24") && tune_text_y == 11);
+    assert(!strcmp(tune_text, "-24") && tune_text_y == 6);
     f.word_values[SHOT_P_PITCH] = 88 << 8;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "24") && tune_text_y == 11);
+    assert(!strcmp(tune_text, "24") && tune_text_y == 6);
     f.word_values[SHOT_P_PITCH] = 125 << 8;
     f.word_steps[SHOT_P_PITCH] = 3;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "22") && tune_text_y == 8);
+    assert(!strcmp(tune_text, "22") && tune_text_y == 3);
     /* A service older than machines 0.12.1 sends a state without word_steps (size below sizeof): the page draws nothing, it never reads the missing words. */
     tune_text[0] = 0;
     f.size = offsetof(dk_page_state, word_steps);
