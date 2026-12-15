@@ -8,6 +8,7 @@ use crate::native_page::PageTable;
 use crate::parking::Parking;
 use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
 use crate::slots::Slots;
+use crate::steps::Steps;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Consumer;
@@ -65,6 +66,7 @@ impl Applied {
         parking: &mut Parking,
         slots: &mut Slots,
         glyphs: &mut Glyphs,
+        steps: &mut Steps,
     ) -> i32 {
         let (owner, base) = (consumer.id().get(), consumer.base());
         // a machine whose key has no run-time type number (none assigned, or one outside the range) is refused before any row is written, as `ck_rows` does at load: the rows are
@@ -125,6 +127,8 @@ impl Applied {
             {
                 return e;
             }
+            // the range the turn of the row steps by
+            steps.set(k, min as i32, max as i32);
             // the glyph the module gave the parameter (`dk_machine_param_set_glyph`), over the range of its row
             if let Some(a) = args {
                 if np < a.glyph.len() && a.glyph[np] != 0 {
@@ -336,6 +340,17 @@ impl Applied {
                 &words[..count],
                 args.map(|a| a.native[ni % 8]),
             );
+            if rc == OK {
+                // a tune-role word carries its step in the page frame (the page is registered, so it is found)
+                if let Some(a) = args {
+                    for (index, code) in codes[..np].iter().enumerate() {
+                        let step = a.tune.get(index).copied().unwrap_or(0);
+                        if step != 0 {
+                            pages.set_word_step(*code, step);
+                        }
+                    }
+                }
+            }
         }
         self.ni += 1;
         rc

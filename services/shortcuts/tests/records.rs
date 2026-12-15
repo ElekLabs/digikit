@@ -730,7 +730,7 @@ fn the_dispatch_entry_translates_the_panel_code_with_the_device_profile() {
     assert!(CALLS.lock().unwrap().is_empty());
     pass(&mut s, dkrt_abi::service::tick_phase::EARLY);
     assert_eq!(*CALLS.lock().unwrap(), ["on"]);
-    assert_eq!(s.dispatch(&core, p.key_code(yes), up), Verdict::Swallow);
+    assert_eq!(s.dispatch(&core, p.key_code(yes), up), Verdict::Pass);
     assert_eq!(s.dispatch(&core, p.key_code(trk), up), Verdict::Pass);
     pass(&mut s, dkrt_abi::service::tick_phase::EARLY);
     assert_eq!(*CALLS.lock().unwrap(), ["on", "off"]);

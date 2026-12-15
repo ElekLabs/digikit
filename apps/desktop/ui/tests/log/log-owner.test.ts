@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createLayout } from '../../src/layout/layout.ts';
 import { createLog, createLogView } from '../../src/log/log.ts';
-import { filterEntries, jobEntry } from '../../src/log/log-core.ts';
+import { filterEntries } from '@digi/workbench-core/log/log-filter.ts';
+import { jobEntry } from '@digi/workbench-core/log/job-entry.ts';
 
 /** A log on the dock the app gives it: the Log is showing when a pane has it, and an error that needs attention shows it. */
 const workbench = (storage = memoryKeyValue()) => {

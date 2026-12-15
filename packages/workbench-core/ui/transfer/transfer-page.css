@@ -470,6 +470,7 @@
   margin: 0 0 8px;
   line-height: 1.45;
 }
+.transfer-page .err .msg > div + div,
 .transfer-page .err.refusals .msg > div + div {
   margin-top: 4px;
 }
@@ -494,6 +495,9 @@
   font-size: inherit;
   color: inherit;
   white-space: pre-line;
+}
+.transfer-page .err .msg .detail {
+  opacity: 0.85;
 }
 .transfer-page .act,
 .transfer-page .mini {

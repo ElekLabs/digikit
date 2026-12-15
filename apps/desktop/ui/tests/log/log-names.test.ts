@@ -12,7 +12,7 @@ import { DkProf } from '@digi/dk-session/dkprof';
 import { faultDetail, eventText, runtimeEvent, type DkLogEvent, type Fault } from '@digi/dk-session';
 import type { FollowSession } from '../../src/log/log-follow-core.ts';
 import { createLogFollow } from '../../src/log/log-follow.ts';
-import type { LogInput } from '../../src/log/log-core.ts';
+import type { LogInput } from '@digi/workbench-core/log/log-entry.ts';
 import { createDkProfLoader } from '../../src/dkprof-env.ts';
 import { createDeviceNames, createEmulatorNames } from '../../src/log/log-names-backend.ts';
 import { makeResolver, readLoadTable } from '@digi/dk-session/log-names';

@@ -58,6 +58,8 @@ pub(crate) struct StorePool {
     held: [u16; STORE_CLIENTS],
     /// The module of the slot is gone: its held entries are being cleared, then the slot is free.
     leaving: [bool; STORE_CLIENTS],
+    /// The host's epoch (`SampleStore::epoch`) the entries were last loaded in; 0 until the host reported one.
+    store_epoch: u32,
     job: Option<Job>,
     buffer: Sector,
 }
@@ -82,6 +84,7 @@ impl StorePool {
             owner: [0; STORE_CLIENTS],
             held: [0; STORE_CLIENTS],
             leaving: [false; STORE_CLIENTS],
+            store_epoch: 0,
             job: None,
             buffer: Sector::zeroed(),
         }
@@ -165,6 +168,8 @@ impl StorePool {
         table: &PoolCell,
         overviews: &mut Overviews,
     ) {
+        table.with(core, |t| t.next_epoch());
+        self.follow_store_epoch(core, table);
         if self.job.is_some() {
             self.supersede(core, table);
             self.step(core, table, overviews);
@@ -183,6 +188,19 @@ impl StorePool {
             Some(_) => {}
             None => self.start_recount(core, table, overviews),
         }
+    }
+
+    /// A host that started again (its epoch changed) holds no sample: every entry of every module is loaded again from its card file, as if selected once more. A load in flight is
+    /// replaced like any load a newer request replaces (`supersede`). The epoch is 0 while the host cannot hold samples; nothing is decided then.
+    fn follow_store_epoch<C: CoreApi>(&mut self, core: &C, table: &PoolCell) {
+        let epoch = self.store.epoch();
+        if epoch == 0 {
+            return;
+        }
+        if self.store_epoch != 0 && epoch != self.store_epoch {
+            table.with(core, |t| t.reselect_all());
+        }
+        self.store_epoch = epoch;
     }
 
     /// An overview a view asked for that the client's overview is not: counted again from the card file. An entry that is not READY with the asked token has nothing to count.

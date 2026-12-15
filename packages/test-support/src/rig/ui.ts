@@ -80,6 +80,11 @@ export class Ui {
     }
   }
 
+  async hold(key: Key, down: boolean, until: Until): Promise<void> {
+    await this.input.button(key, down);
+    await this.wait(until);
+  }
+
   async turn(encoder: Key, detents: number, opts: { until: Until }): Promise<void> {
     const start = performance.now();
     const before = await this.stackBefore(opts.until);

@@ -24,6 +24,7 @@ import { createWorkspaceTarget } from '../workspace/workspace-target';
 import type { Workspaces } from '../workspace/workspaces';
 import type { Command, Draft } from './command';
 import { createDraftDialog } from './draft-dialog';
+import type { PrepareCard } from '../firmware/card-prepare';
 import { createEffects } from './effects';
 import { createExecutor } from './executor';
 import { guarded } from './guard';
@@ -81,6 +82,8 @@ export interface SessionDeps {
   runtime: CleanStopDeps;
   /** The native side, which a restart of the page leaves running: its boot, and the session to take over. */
   native: NativeDeps;
+  /** The files a new emulator workspace's card holds before its first boot (`firmware/card-prepare.ts`). */
+  prepareCard: PrepareCard;
   /** The card against the library, for the modules the runtime refused as stale: what the app's transfer backend gives (`target/stale-modules.ts`). */
   cardModules: CardModules;
   /** What else holds the workspace's emulator and target (`holds.ts`): jobs, a target switch, a recording. */
@@ -231,6 +234,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     workingCopy,
     view,
     logJob: deps.logJob,
+    prepareCard: deps.prepareCard,
     announce: deps.announce,
     enterQuitting: () => setState('quitting'),
     ask: {

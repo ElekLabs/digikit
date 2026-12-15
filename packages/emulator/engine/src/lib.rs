@@ -8,6 +8,7 @@
 //!
 //! The plumbing (`digi-control`) depends on this crate, never the reverse.
 
+mod card_additions;
 mod card_identity;
 mod card_image;
 pub mod cards;

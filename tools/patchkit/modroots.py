@@ -1,6 +1,6 @@
 """Module roots and module ids: the one place that maps a module id to its directory and a path to its module.
 
-Roots: `modules/`, `runtime/`, `services/`, `tests/fixtures/modules/`, then the os.pathsep-separated `PATCHKIT_MODULES`. A module's id is the
+Roots: `modules/`, `runtime/`, `services/`, `tests/fixtures/modules/`, `tests/fixtures/services/`, then the os.pathsep-separated `PATCHKIT_MODULES`. A module's id is the
 `id` in its `module.toml`; it need not equal the directory name. Two modules with one id are an error. A `PATCHKIT_MODULES` path inside a repository root is skipped (its modules are
 found through the root).
 """
@@ -14,13 +14,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The built objects of content modules (every module but category "core"): packages/patchkit/src/build/mod.rs `cache_dir`.
+# The built objects of content modules (every module but category "core"): packages/patchkit-build/src/build/mod.rs `cache_dir`.
 # An entry is `out/cache/dko/v<N>/<module id>/<src12>/<object path>`: ask `object_path`, which asks patchkit for the key of the sources now.
 
 # module roots inside a repository, relative to its root
 CORE_ROOTS = ("runtime", "services")
 SHIPPED_ROOTS = ("modules", *CORE_ROOTS)
-REPO_ROOTS = (*SHIPPED_ROOTS, "tests/fixtures/modules")
+REPO_ROOTS = (*SHIPPED_ROOTS, "tests/fixtures/modules", "tests/fixtures/services")
 
 _cache: dict[tuple[str, ...], dict[str, Path]] = {}
 

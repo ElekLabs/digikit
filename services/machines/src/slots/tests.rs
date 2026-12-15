@@ -1,5 +1,5 @@
 use super::*;
-use crate::mode_keys::mode_key_held;
+use crate::held_keys::HeldKeys;
 use dkrt_abi::fw::Fw;
 
 use dkrt_test_support::FakeCore;
@@ -303,16 +303,16 @@ fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
         // the firmware answers for one key id only: a wrong id would not be held
         for mode in modes {
             assert!(
-                mode_key_held(&core, |k| k == mode),
+                HeldKeys::new(&core, |k| k == mode).holds_mode(),
                 "device {id}: mode key {mode} held"
             );
         }
         assert!(
-            !mode_key_held(&core, |k| k == base),
+            !HeldKeys::new(&core, |k| k == base).holds_mode(),
             "an encoder click is no mode key"
         );
-        assert!(!mode_key_held(&core, |k| k == 0));
-        assert!(!mode_key_held(&core, |_| false));
+        assert!(!HeldKeys::new(&core, |k| k == 0).holds_mode());
+        assert!(!HeldKeys::new(&core, |_| false).holds_mode());
 
         // a mode key pressed between a press and its release cancels the click
         let v = [0u32; 64];
@@ -342,7 +342,7 @@ fn a_device_without_a_profile_resolves_no_keys() {
     core.device = 0xdead;
     let mut s = Slots::new();
     s.bind_device(&core);
-    assert!(!mode_key_held(&core, |_| true));
+    assert!(!HeldKeys::new(&core, |_| true).holds_mode());
     assert_eq!(s.first_encoder(), 0);
 }
 
@@ -380,5 +380,29 @@ fn a_turn_on_another_view_neither_opens_a_picker_nor_cancels_a_press_on_the_src_
         s.key_click(src, press.as_ptr() as *const u8);
         s.page_turn_input(src, turn(2).as_ptr() as *const u8);
         assert_eq!(s.key_click(src, release.as_ptr() as *const u8), None);
+    }
+}
+
+/// A held step key of the device (its id of TRIG1 .. TRIG16) is held for the turn; an encoder or a mode key is not a step key.
+#[test]
+fn step_keys_are_the_devices_trigs() {
+    for id in [1, 2, 3] {
+        let mut core = FakeCore::new();
+        core.device = id;
+        let p = crate::device_profile::profile(&core).expect("a profile");
+        for n in 0..16 {
+            let key = p.key_code(dkrt_sdk::keys::TRIG1 + n);
+            assert!(key != 0, "device {id}: TRIG{} has a key", n + 1);
+            assert!(
+                HeldKeys::new(&core, |k| k == key).holds_step(),
+                "device {id}: step {n}"
+            );
+            assert!(
+                !HeldKeys::new(&core, |k| k == key).holds_mode(),
+                "a trig is no mode key"
+            );
+        }
+        assert!(!HeldKeys::new(&core, |k| k == p.key_code(dkrt_sdk::keys::TRK)).holds_step());
+        assert!(!HeldKeys::new(&core, |_| false).holds_step());
     }
 }

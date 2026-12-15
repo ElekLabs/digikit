@@ -103,7 +103,7 @@ pub(crate) fn run(
 
 fn effect_budget() -> Result<u64, String> {
     let registry = Registry::embedded().map_err(|err| err.to_string())?;
-    let fx_max = patchkit::devdata::all()
+    let fx_max = patchkit_firmware::devdata::all()
         .iter()
         .filter(|device| {
             device.digikit_id.is_some()
@@ -115,9 +115,12 @@ fn effect_budget() -> Result<u64, String> {
         .max()
         .filter(|&slots| slots > 0)
         .ok_or("no FX slots in the device registry")?;
-    let budgets =
-        patchkit::budget_cli::budget_json(&[], Some(fx_max), dkprof::budget::DEFAULT_BUDGET_PCT)
-            .map_err(|err| err.to_string())?;
+    let budgets = patchkit_gen::budget_cli::budget_json(
+        &[],
+        Some(fx_max),
+        dkprof::budget::DEFAULT_BUDGET_PCT,
+    )
+    .map_err(|err| err.to_string())?;
     budgets["fx_budget"]
         .as_u64()
         .ok_or_else(|| "no FX instruction budget".into())

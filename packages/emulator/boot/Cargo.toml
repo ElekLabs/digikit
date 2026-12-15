@@ -29,7 +29,9 @@ device-profile = { path = "../device-profile" }
 dt2-firmware-loader = { path = "../loader" }
 emmc-card = { path = "../card" }
 machine = { path = "../machine" }
-patchkit = { path = "../../patchkit" }
+patchkit-firmware = { path = "../../patchkit-firmware" }
+patchkit-apply = { path = "../../patchkit-apply" }
+patchkit-module = { path = "../../patchkit-module" }
 periph = { path = "../periph", default-features = false }
 plusdrive-format = { path = "../plusdrive" }
 serde = { version = "1", features = ["derive"] }

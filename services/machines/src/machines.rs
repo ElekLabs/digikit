@@ -6,9 +6,11 @@
 use crate::apply::Applied;
 use crate::build::Builder;
 use crate::carry::Carry;
+use crate::declared::Declared;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
 use crate::slots::Slots;
+use crate::steps::Steps;
 use crate::{assign, dsp, info, registry, selection_view, unload};
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
@@ -41,6 +43,13 @@ pub struct Machines {
     clicks: Slots,
     /// The glyph each parameter code draws in its cell (`dkrt-svc-bitmap::glyph`): the knob method of the Sound class reads it.
     glyphs: Glyphs,
+    /// The declared range of each parameter row: the turn of a module's row steps by it (`steps`).
+    steps: Steps,
+    /// The block reading of the last settle tick and the part of a 100 ms period not yet used (`settle_due`).
+    settle_at: Option<u32>,
+    settle_clock: dkcontrols::SettleClock,
+    /// The ranges the voice of each machine reads its words in (for the peer-CPU voice host).
+    declared: Declared,
     parking: Parking,
     applied: Applied,
     /// The sticky map the copy before a reload handed over, until the first plan of numbers takes it.
@@ -62,6 +71,10 @@ impl Machines {
             builder: Builder::new(),
             clicks: Slots::new(),
             glyphs: Glyphs::new(),
+            steps: Steps::new(),
+            settle_at: None,
+            settle_clock: dkcontrols::SettleClock::new(),
+            declared: Declared::new(),
             parking: Parking::new(),
             applied: Applied::new(),
             carry: Carry::new(),
@@ -96,7 +109,8 @@ impl Machines {
         module: usize,
         c: &dkrt_abi::service::ModuleCommitCtx,
     ) -> i32 {
-        self.builder.commit(core, &self.reg, module, c)
+        self.builder
+            .commit(core, &self.reg, module, c, &mut self.declared)
     }
 
     /// `dk_machine_param_get` and `dk_machine_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
@@ -163,6 +177,83 @@ impl Machines {
     /// The glyph of each parameter code: the knob method of the Sound class reads it, `apply` writes it.
     pub fn glyphs(&mut self) -> &mut Glyphs {
         &mut self.glyphs
+    }
+
+    /// The declared range of parameter row `k`: the host test of the service file has no loaded module whose records `apply` reads.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_range_for_test(&mut self, k: usize, min: i32, max: i32) {
+        self.steps.set(k, min, max);
+    }
+
+    /// Whether any loaded module owns a parameter row: the turn of the machine page asks the firmware only then.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn has_rows<C: CoreApi>(&self, core: &C) -> bool {
+        self.reg
+            .params
+            .consumers::<_, { crate::registry::MAX_PARAM }>(core)
+            .iter()
+            .any(|o| *o != 0)
+    }
+
+    /// The range of the module parameter row with code `code`, or `None` when no loaded module owns that row: the turn of the machine page steps such a row itself.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn row_range<C: CoreApi>(&self, core: &C, code: u32) -> Option<(i32, i32)> {
+        let k = code.wrapping_sub(crate::records::param_first(core)) as usize;
+        let owners = self
+            .reg
+            .params
+            .consumers::<_, { crate::registry::MAX_PARAM }>(core);
+        if *owners.get(k)? == 0 {
+            return None;
+        }
+        self.steps.range(k)
+    }
+
+    /// The raw value of the module parameter row with code `code` after a turn of `counts` (with the event's coarse byte) from `value`, stepped by the row's curve and clamped to
+    /// its range; `None` when no loaded module owns that row.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn row_turn<C: CoreApi>(
+        &mut self,
+        core: &C,
+        code: u32,
+        counts: i32,
+        coarse: bool,
+        value: i32,
+    ) -> Option<i32> {
+        self.row_range(core, code)?;
+        let k = code.wrapping_sub(crate::records::param_first(core)) as usize;
+        self.steps.turn(k, counts, coarse, value)
+    }
+
+    /// One settle tick of the knob motions; `true` when a turning-ended countdown reached 0.
+    pub fn settle_knobs(&mut self) -> bool {
+        self.steps.settle()
+    }
+
+    /// The settle steps due at the block clock reading `blocks` (`dk_time_blocks`, the service file's tick passes it): one per whole 100 ms since the previous reading, each a
+    /// `settle_knobs`. A counter that wraps counts through the difference of the readings; 0 (no counter in the image) settles nothing.
+    pub fn settle_due(&mut self, blocks: u32) -> u32 {
+        if blocks == 0 {
+            return 0;
+        }
+        let last = self.settle_at.replace(blocks);
+        let Some(last) = last else {
+            return 0;
+        };
+        let due = self
+            .settle_clock
+            .advance(dkrt_sdk::time::blocks_to_ms(blocks.wrapping_sub(last)));
+        // a long stall (the UI task not run for seconds) settles as many steps as a countdown can hold, no more
+        for _ in 0..due.min(64) {
+            self.steps.settle();
+        }
+        due
     }
 
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
@@ -283,6 +374,7 @@ impl<C: CoreApi> Provider<C> for Machines {
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
             core::ptr::addr_of_mut!((*at).glyphs).write(Glyphs::new());
+            core::ptr::addr_of_mut!((*at).declared).write(Declared::new());
             (*at).reg.params = params;
             (*at).reg.types = types;
             (*at).reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
@@ -326,6 +418,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 &mut self.parking,
                 &mut self.clicks,
                 &mut self.glyphs,
+                &mut self.steps,
             )
         })
     }
@@ -443,7 +536,8 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
     }
 
     fn activate_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
-        self.peer_voices.activate(owner)
+        let declared = &self.declared;
+        self.peer_voices.activate(owner, |key| declared.ranges(key))
     }
 
     fn retire_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {

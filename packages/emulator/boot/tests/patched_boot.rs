@@ -2,7 +2,9 @@
 //! (skipped when the stock images in `firmware/` are absent).
 
 use elektron_native_boot::Emulator;
-use patchkit::{apply, module::Library, port::Registry};
+use patchkit_apply::apply;
+use patchkit_firmware::port::Registry;
+use patchkit_module::module::Library;
 use std::path::PathBuf;
 
 fn root() -> PathBuf {
@@ -28,7 +30,7 @@ fn a_patched_image_with_a_changed_main_boots_from_its_record() {
     ) else {
         return;
     };
-    let record = patchkit::verify::patch_record(&syx).unwrap().unwrap();
+    let record = patchkit_apply::verify::patch_record(&syx).unwrap().unwrap();
     assert_eq!(record.base_sha256.len(), 64);
     Emulator::new(&syx, None).expect("the patched image boots");
 }

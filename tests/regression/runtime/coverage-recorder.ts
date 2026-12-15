@@ -82,9 +82,11 @@ async function readTables(session: Session, maps: RuntimeMaps): Promise<Snapshot
 /** Sorted addresses, delta coded (the first is the address itself): a case runs thousands of them. */
 const encode = (sorted: readonly number[]): number[] => sorted.map((a, i) => a - (sorted[i - 1] ?? 0));
 
+/** A client without the coverage calls (a test double of the daemon) has nothing to dump: the recorder skips it, as the session never started a recording on it. */
+const recording = (session: Session): boolean => typeof session.client?.coverageDump === 'function';
+
 /**
- * Guest coverage of a run (`DIGI_COVERAGE=1`; docs/TESTING.md "Coverage"). The daemon records from boot (`Session.start`), so the hits hold the
- * start-up of the runtime, its services and modules, and survive the reloads of a reusable rig. At each case end (`RigHost.coverage`) this takes
+ * Guest coverage of a run (`DIGI_COVERAGE=1`; docs/TESTING.md "Coverage"). The daemon arms the recording at `Session.start` and again on every runtime it installs, after a snapshot restore. The hits therefore hold the start-up of the runtime, its services and modules only when the load missed the snapshot (`start_used: cold`); a restored start records what runs after the restore. The window carries `start_used` so a cold CI run is not read as a warm local one. The hits survive the reloads of a reusable rig. At each case end (`RigHost.coverage`) this takes
  * the window of the case (`coverage.dump` with reset: the next case records from empty) and writes the raw facts of it: the addresses that ran, per load
  * generation, with the raw memory of the module tables that was read while that generation ran, and a copy of the image's ship map (`runtime.maps` of the daemon: the map and the addresses of the runtime's own tables). It resolves
  * nothing and runs no tool: the report (tools/devtools/coverage) turns the facts into modules, functions and lines, so a change to a report never changes
@@ -101,10 +103,12 @@ export function coverageRecorder(device: Device) {
   return {
     /** The table of this moment, for a step that is about to take something out of it (a module unload). */
     async mark(session: Session): Promise<void> {
+      if (!recording(session)) return;
       const maps = await session.client.call<RuntimeMaps>('runtime.maps');
       keep((await session.client.coverageDump(false)).generation, await readTables(session, maps));
     },
     async endCase(session: Session): Promise<void> {
+      if (!recording(session)) return;
       const maps = await session.client.call<RuntimeMaps>('runtime.maps');
       const image = maps.image_sha256;
       const dump: Dump = await session.client.coverageDump(true);

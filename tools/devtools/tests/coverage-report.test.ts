@@ -9,6 +9,7 @@ const run = (file: string, name: string, hit: Record<string, string[]>): Coverag
   hit: new Map(Object.entries(hit)),
   insns: new Map(),
   cold: true,
+  startUsed: 'cold',
   lostGenerations: 0,
 });
 
@@ -53,5 +54,5 @@ test('a window that did not boot cold is counted and flagged', () => {
     new Map(),
   );
   expect(report.devices.devA!.notCold).toBe(1);
-  expect(markdown(report)).toContain('1 of 2 windows did not start from a cold boot');
+  expect(markdown(report)).toContain('1 of 2 windows restored a snapshot instead of booting');
 });

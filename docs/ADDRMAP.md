@@ -29,7 +29,7 @@ JSON, one object. `kind` is `ship`, `module` or `dev`.
 }
 ```
 
-- `cpu`: `cf` (byte address) or `sharc` (software PC, in words).
+- `cpu`: `cf` (byte address), `sharc` (software PC, in words) or `peer` (byte address in the peer CPU's program, see "Peer CPU").
 - `size`: bytes (words) from `addr`; 0 holds only `addr`.
 - `module`: set on the entries of a module map. `addr` is then the offset from the module's load address; the lookup adds the base from the load
   table. A module that is not in the load table has no names. For a `sharc` entry `addr` is the offset in words from the start of the module's DSP
@@ -50,6 +50,14 @@ Where the files are:
 | Dev map | `out/addrmap/<device>-<version>.dev.json` (`uv run python -m tools.coldfire.addrmap_export dt2-1.17`); derived from firmware, never committed |
 
 A ship map and a module map hold no firmware bytes and no firmware-derived text beyond the anchor names of the port files (committed).
+
+## Peer CPU
+
+The second ColdFire CPU of a two-CPU device (the Syntakt) runs its own program at the same addresses as MAIN's image, so an address alone does not name its code. Entries of `cpu: peer` are its address space; a lookup names a peer address with `peer:0x40004324` (`patchkit addr`, `wb addrmap lookup`) and a log event that carries one (the program counter of `PEER_STAGE` step 1) asks for `peer`. The ship map holds, on such a device:
+
+- the anchors of the port with `space = "peer"` (layer `anchor`; they were `cf` entries before and named MAIN's code at the same address),
+- `peer.stock`, the stock program (the `cf2` section at `cf2_base`; layer `anchor`, so the smaller anchors inside it win), and
+- `peer_audio.renderers` and `peer_audio.receiver`, the regions `[adapter.peer_audio]` reserves for the copied receiver (layer `our`); the entry that `core/peer-audio` adds to the image sits after the stock program and is named by `peer.stock` no more: step 1 of the boot record gives its address.
 
 ## Load table
 
@@ -189,7 +197,7 @@ The Log can name fixed firmware PCs even when the debug module cannot supply a m
 
 ## Open a profile hotspot
 
-Generate the [SHARC review and its sibling address map](FIRMWARE.md#generate-a-sharc-catalog-from-a-syx).
+Generate the [SHARC review and its sibling address map](FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex).
 Use that map for the offline CLI report:
 
 ```sh

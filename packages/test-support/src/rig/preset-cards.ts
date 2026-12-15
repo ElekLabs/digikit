@@ -7,6 +7,7 @@ import { plusdriveBinary } from '../card/card-store.ts';
 import { dropsService } from './fx-service-drop.ts';
 import { moduleArtifact } from './module-artifact.ts';
 import { seedSettingsCard } from '../card/settings-record.ts';
+import { cardNeedsPortFile } from '../card/card-port.ts';
 import { cardPortFile } from './service-files.ts';
 import type { PreparedRuntimePlan } from './runtime-plan.ts';
 import { bootIdentityGuard } from './boot-guard.ts';
@@ -56,7 +57,7 @@ export async function presetBaselines(
       kind: inventory.kind,
       modules: files,
       services: entries,
-      port: entries.length ? cardPortFile(device) : undefined,
+      port: cardNeedsPortFile(entries) ? cardPortFile(device) : undefined,
       selection: preset.selection,
       settings: preset.settings?.length ? preset.settings : undefined,
       onBuilt: (log) => record(artifacts, `card-${tag}`, log),

@@ -15,6 +15,7 @@ impl Builder {
         reg: &dkrt_svc_rows::rows_info::RegState,
         rec: usize,
         c: &ModuleCommitCtx,
+        declared: &mut crate::declared::Declared,
     ) -> i32 {
         let b = &self.build;
         if !b.gate.is_open_for(rec) {
@@ -53,7 +54,7 @@ impl Builder {
             if let Err(e) = lower(b, &p, c.keys, &voice, c.base, sink, &mut plan) {
                 return e;
             }
-            self.args = Some(apply_args(b, &plan));
+            self.args = Some(apply_args(b, &p, &plan));
             let (mr, pr, pg) = counts_of(b, &p);
             sink.rows[0] += mr;
             sink.rows[1] += pr;
@@ -75,9 +76,12 @@ impl Builder {
         // the ranges and latch mask of each machine's voice row
         let mut m = 0;
         while m < b.nm {
-            let t = assign::resolve(core, machine_key(keys_of(c), &b.machines[m]));
+            let key = machine_key(keys_of(c), &b.machines[m]);
+            // the peer-CPU voice host clamps by word with these when its voice is installed
+            declared.set(key, voice_word_ranges(b, &p, &plan, m));
+            let t = assign::resolve(core, key);
             if let Some(row) = dsp::voice_row(core, rec, t) {
-                let (rng, latched) = voice_declared(b, &plan, m);
+                let (rng, latched) = voice_declared(b, &p, &plan, m);
                 if latched != 0 {
                     core.log(
                         logk::MODULE_LATCH,

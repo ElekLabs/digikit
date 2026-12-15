@@ -1,0 +1,28 @@
+[package]
+name = "patchkit-object"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "patchkit: Relocatable objects: link, compare, owners, protect, store and address maps."
+
+[lib]
+name = "patchkit_object"
+path = "src/lib.rs"
+
+[dependencies]
+coldfire = { path = "../emulator/coldfire" }
+dkaddrmap = { path = "../dkaddrmap" }
+dksharc = { path = "../dksharc" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+toml = "0.9.12"
+object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }
+rustc-demangle = "0.1"
+patchkit-firmware = { path = "../patchkit-firmware" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tempfile = "3"

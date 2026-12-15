@@ -99,3 +99,30 @@ int cv_text_width_in(int font, const char *s)
 {
     return canvas.text_width_in((dk_font)font, s);
 }
+
+/* blit and glyph: what the firmware blit is given. */
+static void r_blit(void *bm, const ui_canvas_bitmap *src, int32_t x, int32_t y_up)
+{
+    uint32_t i;
+    (void)bm;
+    add("B %d %d vptr %x %ux%u bands %u", (int)x, (int)y_up, (unsigned)src->vptr,
+        (unsigned)src->width, (unsigned)src->height, (unsigned)src->bands);
+    for (i = 0; i < src->width; i++)
+        add(" %08x/%08x", (unsigned)src->pixels[i], (unsigned)src->mask[i]);
+    add("\n");
+}
+void cv_blit_begin(void)
+{
+    cv_begin(1);
+    fw.bitmap_vptr = 0xabcd;
+    fw.blit = r_blit;
+    ui_canvas_bind(&canvas, &fw);
+}
+void cv_blit(const uint32_t *columns, uint32_t w, uint32_t h, int x, int y)
+{
+    canvas.blit(columns, w, h, x, y);
+}
+void cv_glyph(const dk_glyph *g, uint32_t frame, int x, int y)
+{
+    canvas.glyph(g, frame, x, y);
+}

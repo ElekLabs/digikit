@@ -16,6 +16,8 @@ extern const uint8_t dk_fw_link_block_isr_counter_lit __asm__("cf.link.site.bloc
 typedef void dk_fw_link_block_isr_hook(void);
 /* The jsr abs.l with which the block interrupt handler calls the stock frame driver (four arguments on the stack); the hook point for the DSP link's per-block sender. */
 typedef void dk_fw_link_block_isr_frame_call_hook(int32_t len, const uint16_t *src, int32_t reclen, const uint16_t *rec);
+/* Interrupt context (vector 191, the audio frame). The handler copies words into the mailbox and moves a ring index: no call out, no card I/O, no module code. */
+typedef void dk_fw_link_block_isr_pump_hook(void);
 /* Private boot-only replacement for the wire-length getter call. */
 typedef uint32_t dk_fw_link_boot_wire_size_hook(void);
 /* Private wrapper preserves the original copy and return value, then copies the isolated extension before DMA rearming. */

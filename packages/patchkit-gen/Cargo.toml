@@ -1,0 +1,27 @@
+[package]
+name = "patchkit-gen"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "patchkit: The files `patchkit gen` writes from device data and module manifests."
+
+[lib]
+name = "patchkit_gen"
+path = "src/lib.rs"
+
+[dependencies]
+dkchain = { path = "../chain" }
+dkheader = { path = "../dkheader" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9.12"
+patchkit-firmware = { path = "../patchkit-firmware" }
+patchkit-contract = { path = "../patchkit-contract" }
+patchkit-module = { path = "../patchkit-module" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+dkprof = { path = "../dkprof" }
+dkrt-abi = { path = "../../runtime/core/abi" }

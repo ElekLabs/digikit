@@ -42,6 +42,8 @@ pub(crate) enum Req {
 struct Slot {
     status: i32,
     req: Req,
+    /// The table's `epoch` when the request was left: which UI pass the module's call was made in (see `take_request`).
+    asked: u32,
     key: u32,
     plen: usize,
     path: [u8; PATH],
@@ -51,6 +53,7 @@ struct Slot {
 const SLOT0: Slot = Slot {
     status: UNUSED,
     req: Req::None,
+    asked: 0,
     key: 0,
     plen: 0,
     path: [0; PATH],
@@ -69,6 +72,8 @@ pub struct PoolTable {
     /// Entries of each client on a SampleStore backing (0: the standard backing, `ENTRIES`).
     store_entries: usize,
     open: [bool; POOL_CLIENTS],
+    /// Counts the owner's ticks (`next_epoch`); a request carries the one it was made in.
+    epoch: u32,
     slots: [[Slot; ENTRIES]; POOL_CLIENTS],
 }
 
@@ -91,6 +96,7 @@ impl PoolTable {
             backed: false,
             store_entries: 0,
             open: [false; POOL_CLIENTS],
+            epoch: 0,
             slots: [[SLOT0; ENTRIES]; POOL_CLIENTS],
         }
     }
@@ -132,6 +138,27 @@ impl PoolTable {
     /// Is a request waiting for entry `k` of client `c`?
     pub(crate) fn has_request(&self, c: usize, k: usize) -> bool {
         self.slots[c][k].req != Req::None
+    }
+
+    /// The host started again and holds nothing: every entry that has a file (loading, queued or ready) is selected again from it, in slot order, as a request of the current epoch. The
+    /// table is the one owner of which file belongs in which entry; the store call sequence of a load is the one a first select makes.
+    pub(crate) fn reselect_all(&mut self) {
+        for c in 0..POOL_CLIENTS {
+            if !self.open[c] {
+                continue;
+            }
+            for k in 0..ENTRIES {
+                let s = &mut self.slots[c][k];
+                let held = s.status == READY
+                    || s.status == dkrt_sdk::sample_tracks::LOADING
+                    || s.status == dkrt_sdk::sample_tracks::QUEUED;
+                if held && s.plen > 0 && s.req != Req::Unbind {
+                    s.status = dkrt_sdk::sample_tracks::QUEUED;
+                    s.req = Req::Select;
+                    s.asked = self.epoch;
+                }
+            }
+        }
     }
 
     /// Try the same selection again after a temporary backing refusal. A request that arrived meanwhile already owns the entry.
@@ -197,6 +224,7 @@ impl PoolTable {
         s.key = key;
         s.status = dkrt_sdk::sample_tracks::QUEUED;
         s.req = Req::Select;
+        s.asked = self.epoch;
     }
 
     // ---- the calls of a module ---------------------------------------------------------------------------------------------------
@@ -277,26 +305,42 @@ impl PoolTable {
 
     // ---- the owner ---------------------------------------------------------------------------------------------------------------
 
-    /// The next request, oldest slot first: the client, the entry, what to do and (for a select) the stored path in `out` with its length.
+    /// The owner's tick starts: calls from now on are in a later epoch than the requests waiting.
+    pub(crate) fn next_epoch(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+    }
+
+    /// The next request: the client, the entry, what to do and (for a select) the stored path in `out` with its length. The requests of the latest epoch go first, in slot order
+    /// among themselves. A module that restores its pool in `init` asks for all its entries in one pass and is served in index order; a request made later (the user picked a
+    /// file) is the one the user waits for, and it goes ahead of what is still queued from before.
     pub(crate) fn take_request(
         &mut self,
         out: &mut [u8; PATH],
     ) -> Option<(usize, usize, Req, usize)> {
+        let mut first: Option<(usize, usize)> = None;
         for c in 0..POOL_CLIENTS {
             for k in 0..ENTRIES {
-                let s = &mut self.slots[c][k];
+                let s = &self.slots[c][k];
                 if s.req == Req::None {
                     continue;
                 }
-                let req = s.req;
-                s.req = Req::None;
-                if req == Req::Select {
-                    out[..s.plen].copy_from_slice(&s.path[..s.plen]);
+                let newer = match first {
+                    None => true,
+                    Some((fc, fk)) => (s.asked.wrapping_sub(self.slots[fc][fk].asked) as i32) > 0,
+                };
+                if newer {
+                    first = Some((c, k));
                 }
-                return Some((c, k, req, s.plen));
             }
         }
-        None
+        let (c, k) = first?;
+        let s = &mut self.slots[c][k];
+        let req = s.req;
+        s.req = Req::None;
+        if req == Req::Select {
+            out[..s.plen].copy_from_slice(&s.path[..s.plen]);
+        }
+        Some((c, k, req, s.plen))
     }
 
     /// Publish what the state machine says: which clients are open, and the status (and the info of a READY entry) of each entry of an open client, except where a request is

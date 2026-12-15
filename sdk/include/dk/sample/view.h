@@ -19,9 +19,8 @@ static inline uint32_t dk_sample_view_fraction(uint32_t value, uint32_t n, uint3
 typedef struct dk_sample_view_rect {
     int32_t left, top, right, bottom;
 } dk_sample_view_rect;
-static inline void dk_sample_view_fill(const dk_page_canvas_v1 *c, dk_sample_view_rect r,
-                                       int32_t x0, int32_t y0, int32_t x1, int32_t y1,
-                                       int32_t color)
+static inline void dk_sample_view_fill(const dk_canvas *c, dk_sample_view_rect r, int32_t x0,
+                                       int32_t y0, int32_t x1, int32_t y1, int32_t color)
 {
     if (x0 < r.left)
         x0 = r.left;
@@ -35,7 +34,7 @@ static inline void dk_sample_view_fill(const dk_page_canvas_v1 *c, dk_sample_vie
         c->fill_rect(x0, y0, x1, y1, color);
 }
 /* Clips the plot to the canvas; returns its width in pixels, 0 when too small. */
-static inline uint32_t dk_sample_view_clip(const dk_page_canvas_v1 *c, dk_sample_view_rect *r)
+static inline uint32_t dk_sample_view_clip(const dk_canvas *c, dk_sample_view_rect *r)
 {
     if (r->left < 0)
         r->left = 0;
@@ -184,7 +183,7 @@ static inline int32_t dk_sample_view_gain(int32_t v, uint32_t gain_q8)
    Vertical auto-scale: the peak amplitude amp of the visible columns gives
    gain_q8 = amp == 0 ? 256 : min(vmax_q8, max(256, 32767 * 256 / amp)). vmax_q8 256
    turns it off, 2048 allows up to 8x. Display only. vmax_q8 is limited to 8192. */
-static inline void dk_sample_view_draw_detail(const dk_page_canvas_v1 *c, dk_sample_view_rect r,
+static inline void dk_sample_view_draw_detail(const dk_canvas *c, dk_sample_view_rect r,
                                               uint32_t frames, uint32_t first, uint32_t span,
                                               const dk_sample_peak *overview, unsigned bins,
                                               const dk_sample_peak *columns, unsigned ncols,
@@ -284,8 +283,8 @@ static inline void dk_sample_view_draw_detail(const dk_page_canvas_v1 *c, dk_sam
     }
 }
 /* As dk_sample_view_draw_detail without a previous window and without auto-scale. */
-static inline void dk_sample_view_draw(const dk_page_canvas_v1 *c, dk_sample_view_rect r,
-                                       uint32_t frames, uint32_t first, uint32_t span,
+static inline void dk_sample_view_draw(const dk_canvas *c, dk_sample_view_rect r, uint32_t frames,
+                                       uint32_t first, uint32_t span,
                                        const dk_sample_peak *overview, unsigned bins,
                                        const dk_sample_peak *columns, unsigned ncols,
                                        uint32_t start_frame, uint32_t end_frame)
@@ -295,7 +294,7 @@ static inline void dk_sample_view_draw(const dk_page_canvas_v1 *c, dk_sample_vie
 }
 /* Viewport follows START (0..127 units). Zoom is Q8 with no fixed upper limit;
    the viewport keeps at least one frame per column. */
-static inline void dk_sample_view_rect_q8(const dk_page_canvas_v1 *c, const dk_sample_peak *peaks,
+static inline void dk_sample_view_rect_q8(const dk_canvas *c, const dk_sample_peak *peaks,
                                           uint32_t bins, uint32_t frames, uint32_t start,
                                           uint32_t end, uint32_t zoom_q8, dk_sample_view_rect r)
 {
@@ -315,8 +314,7 @@ static inline void dk_sample_view_rect_q8(const dk_page_canvas_v1 *c, const dk_s
 
 /* Our portable direction/loop mark. Uses only canvas primitives, no stock assets.
    Modes share the sample PLAY convention: REV, REV.L, FWD.L, FWD. */
-static inline void dk_sample_view_play_glyph(const dk_page_canvas_v1 *c, int x, int y,
-                                             unsigned mode)
+static inline void dk_sample_view_play_glyph(const dk_canvas *c, int x, int y, unsigned mode)
 {
     int forward = mode >= 2;
     c->fill_rect(x, y, x + 12, y, 1);

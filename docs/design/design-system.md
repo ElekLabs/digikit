@@ -113,11 +113,15 @@ Stock style wraps the firmware components that finding 188 verified on DT2 1.17,
 
 The knob cell grid, page dots and FX page tab are paint code inside the stock parameter page, not components. The SDK reproduces their geometry from primitives (stock style) or with glyphs (digikit style).
 
-Canvas gains `blit` and `glyph`. `dk_page_canvas_v1` and `dk_canvas` converge into one `dk_canvas`. The knob glyph drawing of section 11 then uses the canvas `glyph` call in place of the shared crate's blit. Long term, a service may draw a whole stock page with these components (section 11, rejected for now).
+Canvas gains `blit` and `glyph` (built, step 1). `dk_page_canvas_v1` is gone: `dk_canvas` (`sdk/include/dk/platform/canvas.h`) is the one drawing surface, with nothing machine-specific in it, and both providers hand it out: `runtime/platform/ui` for tool screens (C: `blit` and `glyph` turn the glyph's rows bottom-up, as the firmware's Bitmap holds them, and call the stock blit; a thin wrapper, no glyph format beyond the row order) and the machines service for a canvas page (`native_page`: every call, over the clipped bitmap, through the one blit of `dkrt-svc-bitmap` that the knob cells use too). A page's own data moved to `dk_page_state` (version, size, track, PARAM values, parameter snapshot, level), and the draw callback is `draw(arg, const dk_canvas *, const dk_page_state *)` (machines 0.12.0, a clean break). A canvas has no size or version field: a module that calls the new calls needs the provider that has them, through the `since` of the import that hands out the canvas (`dk_ui_view_open` runtime 0.17.3, `dk_machine_page_set_canvas` machines 0.12.0). The value-to-frame rule is in the C header (`dk_glyph_frame_at`) and in `services/bitmap` (`Shape::frame`), both tested against `sdk/tests/glyph/frame-at.golden`. The knob glyph drawing of section 11 uses the shared crate's blit, which the page canvas also uses, so a glyph looks the same in a stock cell and on a custom page. Steps 2 and 3 (`widgets.h` generated and split; migrations of shot, track-manager and the menu) are not built. Long term, a service may draw a whole stock page with these components (section 11, rejected for now).
 
 Device components: title bar, selection row, page dots, scrollbar, value bar, progress, toast/hint, knob-page cell.
 
-Param metadata: units and enum labels, paired with states glyphs.
+Param metadata (units, enum labels) is not in this phase: it belongs to [module value labels](../plans/module-value-labels.md) (one text formatter per parameter row).
+
+The digikit menu is not migrated: it is a firmware component (`dk_ui_menu_*`) and draws nothing itself. The services' knob drawing (section 11) does not go through a canvas: it draws inside the firmware knob method, straight into the firmware bitmap.
+
+The pattern behind these calls is section 12.
 
 ## 7. Lifetimes
 
@@ -126,7 +130,8 @@ Param metadata: units and enum labels, paired with states glyphs.
 - A wrapper reads the control-block shape (`make_shared` or `_Sp_counted_ptr`) per instance, never per class.
 - No push, pop or close from a destructor or a detach callback.
 - Pop-top skips detach, so wrappers close or remove by pointer.
-- Short-lived handles use `DK_AUTO(type)` (gcc cleanup attribute).
+- Short-lived handles are released by an explicit `dk_<component>_close`; there is no cleanup macro (SDK rule: no macros).
+- Each wrapped firmware component has a destructor test (section 12, rule 6).
 
 ## 8. Tests
 
@@ -142,14 +147,22 @@ Param metadata: units and enum labels, paired with states glyphs.
 - Renames are proven by identical pack bytes, the moved-lines check and the test ledger.
 - Open: whether a machine page can be drawn with `dsp: 'zero'`.
 
+Phase 3, per step (lowest level first; a device test asserts only what the screen or firmware shows):
+
+- Step 1: C host test of the ui canvas `blit`/`glyph` over a fake firmware blit; Rust unit tests of every page canvas call into the clipped buffer, edges included; one golden frame table for the C and Rust frame helpers; shot's page pixels byte-identical before and after the move (host); device: the native-page and ui-views fixtures each draw a glyph and their tests assert its pixels on screen.
+- Step 2: the reference canvas is tested against the device by conformance stories (layout exact; letter shapes inside text boxes may differ, device text is the firmware font); goldens are byte-exact 1-bit PNGs, updated only by an explicit step, the PR shows changed images.
+- Step 3: host tests of the event translation from each firmware input path into `dk_input_event`; device: ui-views (keys) and native-page (encoders) assert the events a module receives.
+- Step 4: stories with goldens per widget; device: shot's page on screen (SMP and ZOOM icon + text).
+- Step 5: stories with goldens per drawn component and for the sub-canvas clip; ui-demo gains popup and progress rows; an assembly destructor test per wrapped firmware component (open, close, unload, destructor ran, heap back to its start); track-manager's existing device tests keep their assertions.
+
 ## 9. Phases
 
 | Phase | Status | Scope |
 | --- | --- | --- |
 | R | Done | Renames and moves: `sdk/glyphs/digikit` to `sdk/design`; glyph families by concept; `DK_GLYPH_*` to `DK_ROW_*` with deprecated aliases; docs and skills updated. No behaviour change. |
 | 1 | Done | Overlays, C and JSON export, `<Glyph>` component, gallery knob-page mock. Missing glyphs: filter/cutoff, env/amount, wave/select, voice/pick or tone/colour (per review), pitch/ratio, mod/direction, fx/density, media/sample; module icons. |
-| 2 | Next | What is left: glyph as packed data, units, enum labels (section 5). |
-| 3 | Planned | Canvas blit; components (stock and digikit); `widgets.h` generated and split; migrations of track-manager and menu. |
+| 2 | Deferred (2026-12-14) | Packed glyph data: a low payoff (tooling, one import less, nothing visible on the device). Units and enum labels belong to [module value labels](../plans/module-value-labels.md); units follow its DT2/DN2 milestone. |
+| 3 | Step 1 built, in review | Step 1: one `dk_canvas` with `blit` and `glyph`; machine pages take `draw(void *arg, const dk_canvas *, const dk_page_state *)`; clean break for page modules (shot rebuilt). Split 1a (canvas + tool views) / 1b (machine pages) only if the gate estimate is over 60 minutes. Step 2: stories, goldens and gallery (section 8): a host reference canvas (machines' page canvas compiled for the host, one renderer), stories per component and state, exact 1-bit goldens per device, a gallery page in apps/web (golden, current, diff overlay), a gate check that every public component has a story, device conformance for a few stories. Includes the digikit font: our own 1-bit small and large font in sdk/design with the stock metrics (widths, height, baseline, spacing; measured, not copied pixels), used by the reference canvas and the gallery, the single width table in place of `dk_ui_px_of`, and the font of the safe-mode screen. Step 3: one `dk_input_event`, passed next to the owner's context (section 12). Step 4: `widgets.h` rebuilt on `glyph`, generated and split; shot moves over; SMP and ZOOM icon + text. Step 5: drawn components (title bar, selection row, hint strip, page dots, value bar, scrollbar) and a sub-canvas; firmware popup and progress wrappers with destructor tests; one text measure; track-manager, project-manager and mantra move over. |
 | 4 | Done (#1020); its ownership is replaced by section 11 | One hook on the stock knob-drawing call (finding 189) draws a parameter's digikit glyph when it has one and the stock knob otherwise, for machine and FX pages alike. The machines service owns the glyph table, keyed by the parameter's firmware code, unique per loaded parameter (the knob call carries the code, not the page or the cell, and the geometry differs per caller; machines take codes from their claimed row range and FX from `fx_param_rows` and `send_param_rows`, disjoint ranges of the image, proven by an assembly test of the loader), the frame choice, the blit and the hook. It already owns the page hooks on DT2/DN2, the only Bitmap/blit code and the machine-type reader, and loads from the card (nothing flashed). The FX service passes its entries to machines through one small named export ("register a glyph for a page cell") on load and removes them on unload; FX depends on machines, not the reverse. A cell with no glyph draws the stock knob unchanged; label, value text and highlight stay stock. If a dedicated page service is needed later, the table and drawing move behind the same builder calls. Why not `runtime/platform/ui`: it is C flashed into the image with no Bitmap/blit code, and a single `dk_param_set_glyph` across services would need a shared handle registry. Order: SDK versioning V3 (per-service loader checks, `docs/plans/sdk-versioning-by-service.md`) lands first; then the row-template call `dk_machine_param_set_glyph(prm, u32)` is renamed `dk_machine_param_set_row` (machines 0.9.0), freeing the name; then the glyph build (DT2/DN2), then the 8 modules' mapping, then Syntakt after its missing hooks. **Status (2026-12-08):** DT2/DN2 drawing is committed (machines and fx 0.10.0; the hook on the stock knob call, finding 189). The frame follows the value (the cell paint repaints with the current value on every change), the glyph sits in the stock knob's 17-row box, the fixture `glyph-params` proves a glyph and a stock knob in one page, and the fixture `glyph-set` proves every glyph of the default set on a machine page and an effect page. The 8 content modules carry their parameter mapping (the table above section 10), except the stock-knob entries; SMP and ZOOM need icon and text drawing. Syntakt: the same 8-byte knob call exists in its cell paint (finding 189), the machines object is the peer-audio file with the one hook added, and `glyph-peer.device.test.ts` proves a glyph in its cell on the ST screen (proof PNGs under `out/runs/glyph/st/`). |
 | 4b | Done | Knob drawing per service (section 11): machines and fx each patch their own `ParameterSet` class's knob slot word (finding 189, "Per-class patch"); fx no longer needs machines. |
 
@@ -174,7 +187,7 @@ The set fixture `test/glyph-set` proves every parameter glyph draws (`services/m
 | | PICK | voice/pick (0 end, middle at 0.5, mirrored beyond) | 13 |
 | | BRIGHT | tone/bright | 12 |
 | | COLOR | tone/softness | 6 |
-| machine shot | SMP | play/slot icon + slot number text (no value glyph): stock | - |
+| machine shot | SMP | play/sample (lit box with the slot number) | 16 |
 | | START | play/start-knob | 15 |
 | | END | play/end-knob | 15 |
 | | PLAY | play/mode (states) | 4 states |
@@ -207,11 +220,12 @@ The set fixture `test/glyph-set` proves every parameter glyph draws (`services/m
 - Parameter-glyph mapping (2026-12-07): applied to the 8 content modules except the stock-knob entries above; SMP and ZOOM need icon + text drawing.
 - Syntakt: done for machine parameters (the knob-method patch in the peer-audio machines file; no source draw, code hooks, type reader or main-OS object are needed for glyphs). Open: FX pages on the Syntakt (no fx service there), the stock label under a card machine's cell reads its code number ("103" for LEVEL) on the ST page, and `glyph-set` is too big for the Syntakt's parameter-row reservation.
 - Browser build of the glyph C files: done (worker wiring above); its byte-identity against the native pack is the `glyph-params` case of `@digi/web:test-compile`, not yet run (needs the gcc-wasm toolchain).
-- patchkit hashes only `.rs` for Rust services; hash `.s` too (PR #993).
+- ~~patchkit hashes only `.rs` for Rust services.~~ Done in #993.
 - ~~Verify that unloading a provider with loaded dependents is refused on every path.~~ Done (2026-12-08): [finding 193](../findings/193-provider-unload-refusals.md); the live job refuses a service file alone, the manager takes consumers (fx, then its effects) down first, no code gap; tests added for fx -> machines and the glyph take-back.
 - ~~Glyph device tests in link mode.~~ Done (#1044): `glyph`, `glyph-set` and `glyph-peer` assert only the screen, so they run in the default `link` DSP mode.
 - ~~An effects-only card brings machines (fx needed machines since #1020).~~ Done: section 11; an effect plans fx alone (finding 193).
 - Layer enforcement (follow-up): `tools/nx/layercheck.mjs` scans text. Dependency rules move to the Nx project graph with layer tags and a `depConstraints` table (checked from `nx graph --file`; `@nx/enforce-module-boundaries` sees only TypeScript imports, Nx Conformance is a paid feature); code-pattern rules move to ast-grep (Rust, C, C++, TypeScript, TOML, YAML; GritQL has no C). The object-symbol rule stays a script. The graph check would have refused fx -> machines.
+- Callback types live in the runtime's shared `sdk/decl/imports/handles.toml`. The surface check reads only their typedef names, so a changed argument list is versioned by the provider of the import that takes the callback (step 1: machines 0.12.0 for the page draw callback). Em (2026-12-14) defers the sequencer pass struct (`pass<<4|track` packed in one int) until callback types are owned by their providers; then such a change breaks only its own surface.
 
 ## 11. Knob drawing per service (agreed 2026-12-10)
 
@@ -233,3 +247,31 @@ Built: the port anchor rule `cf_vtable_word` (the address of a class's slot-24 w
 **SDK reuse.** A module author uses one set of calls whatever draws: `dk_machine_param_set_glyph` / `dk_fx_param_set_glyph` and the generated `dk_glyphs.h`. The knob drawing of the services and a module's own canvas page (`native_page`) draw through one glyph path: the shared crate now, the canvas `glyph` call after phase 3, so a glyph looks the same in a stock cell and on a custom page.
 
 Rejected: a resident platform slot modelled on `core/input` (works on all three devices, about 300 bytes resident, but needs a rebuilt image and a reflash); the system package (it cannot install a firmware hook); a service drawing the whole stock page (possible without losing the stock look, by calling the firmware's text, blit, formatter and knob routines, but weeks per device and per page class: the long-term direction after phase 3, not this fix).
+
+## 12. UI pattern (agreed 2026-12-14)
+
+The SDK draws and takes input the way common UI toolkits do (Android `onDraw(Canvas)`, Qt `paintEvent` with `QPainter`, Cocoa `drawRect:` with `CGContext`, Flutter `paint(Canvas, Size)`): a generic surface and a generic event are handed to the module next to the caller's own state, and components are written once against the surface.
+
+| Layer | What | Who provides it | Lifetime |
+| --- | --- | --- | --- |
+| Surface | `dk_canvas`: size, clip, text, fill, invert, frame, measure, `blit`, `glyph`. One type for every screen. | The owner of the screen region: `runtime/platform/ui` for tool views, machines for its page area, any later service the same way | Borrowed for one call; never kept |
+| Input | One `dk_input_event` (key or encoder, press or release, delta), replacing `dk_page_event` and the key-plus-flags pair of tool views (phase 3 step 3) | The same owner | Borrowed for one call |
+| Owner context | The caller's own state, extended by its owner only: `dk_page_state` for machine pages (track, knob values, parameter snapshot, level), the view `arg` for tool views | The owning service or the platform | Borrowed for one call |
+| Callbacks | `draw(void *arg, const dk_canvas *, const <owner state> *)`, `input(void *arg, const dk_input_event *, const <owner state> *)`; `arg` is the module's own pointer, given at registration | Module | |
+| Drawn components (digikit style) | Plain functions over `dk_canvas`: title bar, selection row, hint strip, page dots, value bar, scrollbar, the knob, level, tune and sample widgets. No state of their own; the caller passes it | SDK | None to manage |
+| Firmware components (stock style) | Wrappers over the firmware's own objects (finding 188): confirm, message, toast, choice, popup, progress, text window, list | `runtime/platform/ui` | Owned by a view (section 7) |
+| Text | The firmware font on the device (stock look). The digikit font (sdk/design: our own 1-bit shapes with the stock metrics) for the host reference canvas, the gallery and goldens; its width table is the one text measure | Firmware (device), SDK (host) | Static data |
+| Glyphs | Assets compiled into the module; drawn by `dk_canvas.glyph`; the frame for a value from one C helper and the Rust `dkrt-svc-bitmap`, both checked against one golden table | Module (pixels), SDK (frame choice) | Static data |
+
+Rules:
+
+1. A generic resource is passed separately from the owner's context. Nothing generic is embedded in service data (the old machine page frame embedded a reduced canvas; removed in step 1).
+2. Growth is versioned per surface by the provider's since floor on the import that hands the resource out; an older provider refuses the module at load (E_IMPORT). New structs get no version or size field for this; existing ones keep theirs.
+3. One concept, one type: one canvas, one input event, one text measure (the canvas measure, and a no-canvas helper over the same font data in place of the hand-kept width table `dk_ui_px_of`).
+4. Components draw only through `dk_canvas`, so a component works on every screen whoever provides it. A sub-canvas (a clipped box inside a canvas) lets a component draw in a region without knowing where it sits (step 5).
+5. Lifetimes follow section 7. Nothing a module receives in a callback outlives the call. Firmware components are owned by their view and released with an explicit `dk_<component>_close`; there is no cleanup macro.
+6. Destruction is tested: each wrapped firmware component has an assembly test that opens it, closes it, unloads the module and checks that the firmware destructor ran and the heap is back to its starting state.
+
+Not in this pattern: the digikit menu is a firmware component (`dk_ui_menu_*`) and draws nothing itself. The services' knob drawing draws inside the firmware's knob method, straight into the firmware bitmap (section 11), not through a canvas.
+
+Testing follows the pattern: because components draw only through `dk_canvas`, a component's output is a pure function of its inputs. Stories (a component in a named state) render on the host reference canvas into exact 1-bit goldens per device, the gallery shows them for review, and a few conformance stories prove on the emulator that the reference canvas lays out as the firmware does (section 8).

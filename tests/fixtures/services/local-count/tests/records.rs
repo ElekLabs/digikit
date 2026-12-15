@@ -1,7 +1,7 @@
 //! The rule of the `local_count_item` records and the owner over `FakeCore`.
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
 use dkrt_fixture_local_count::records::{key_of, validate, what, BODY_LEN};
-use dkrt_fixture_local_count::LocalCount;
+use dkrt_fixture_local_count::{LocalCount, POISON_KEY};
 use dkrt_sdk::records::KIND_LOCAL_COUNT_ITEM;
 use dkrt_test_support::FakeCore;
 
@@ -43,4 +43,18 @@ fn a_consumer_that_goes_down_gives_its_item_back() {
     Provider::detach(&mut owner, &core, ConsumerId::new(3));
     assert_eq!((owner.held(), owner.key_of(3)), (0, None));
     assert_eq!(key_of(&[0, 0]), None);
+}
+
+#[test]
+#[should_panic(expected = "index out of bounds")]
+fn the_poison_key_makes_the_owner_index_out_of_bounds() {
+    let core = FakeCore::new();
+    let mut owner = *dkrt_test_support::start_boxed::<LocalCount>(&core).unwrap();
+    let who = Consumer::new(ConsumerId::new(3), &[]);
+    let _ = owner.apply(
+        &core,
+        KIND_LOCAL_COUNT_ITEM,
+        &POISON_KEY.to_be_bytes(),
+        &who,
+    );
 }

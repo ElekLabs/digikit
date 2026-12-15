@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import { saveLog } from '../../src/log/log-save.ts';
-import { saveName, saveText, type LogEntry } from '../../src/log/log-core.ts';
+import { saveName, saveText } from '../../src/log/log-core.ts';
+import { type LogEntry } from '@digi/workbench-core/log/log-entry.ts';
 
 const entries: LogEntry[] = [{ id: 1, at: 1000, source: 'transfer', level: 'info', text: 'module sine packed' }];
 

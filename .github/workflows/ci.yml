@@ -47,10 +47,30 @@ jobs:
   objects:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7.0.1
       - run: node tools/nx/check-objects-published.mjs
+      # Each sidecar must also be current for the sources of this merge ref: the source hash is computed without the ColdFire toolchains
+      # (`patchkit build --check-hash`, the Rust and DSP objects; the full rebuild check is `patchkit:objects-check`). Needs only stable Rust.
+      - uses: jdx/mise-action@v5.2.7
+        with:
+          install: false
+      - run: mise install rust
+      # the patchkit build, kept between runs like the test job's Rust builds
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: objects-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-${{ github.sha }}
+          restore-keys: objects-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-
+      - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree runtime
+      - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree services
 
   test:
     runs-on: ubuntu-24.04

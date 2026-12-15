@@ -8,7 +8,7 @@ import { BUILD_SOURCES, NOT_BUILD_INPUTS } from './not-build-inputs.mjs';
 
 // Headers that a build reads. A textual scan of `#include` and `.include` over the build's sources and the
 // headers they reach (conditional includes count: the scan is wider than the preprocessor). A name is looked up in the
-// directories of the patchkit include list (cf_include_dirs in packages/patchkit/src/build/mod.rs:249 and include_dirs in
+// directories of the patchkit include list (cf_include_dirs in packages/patchkit-build/src/build/mod.rs:249 and include_dirs in
 // build/sharc.rs:14): the module's build/gen and src directories, then the pinned include directories
 // (tools/patchkit/toolchain/pins.toml), and beside the including file. Every directory that holds the name counts.
 // A name that no directory holds is not an input. Every header found is an input, whatever its directory.
@@ -47,7 +47,7 @@ export const sourceIncludeInputs = (workspaceRoot, sources, dirs) => {
 // The merge load selector follows the module's own and explicitly borrowed build inputs. Shared compiler
 // surfaces still feed pack and the real conformance run, and are exercised in the gate by the runtime fixtures.
 // `own` (a module id) is a pack's target: `patchkit pack` builds only the objects of that module, and only a content module's (a core module's
-// objects are read as committed files: packages/patchkit/src/build/mod.rs `builds`, module.rs `read_paths`). The other modules of the
+// objects are read as committed files: packages/patchkit-build/src/build/mod.rs `builds`, module.rs `read_paths`). The other modules of the
 // closure then contribute their committed objects and the other files their manifest names, not their sources: the pack of a content module
 // succeeds with every source of the required core modules unreadable and gives the same bytes. Without `own` (build-objects, which compiles
 // the closure's objects) every closure source is an input.
@@ -152,7 +152,7 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
     }
     buildDirs.add(dirname(module.file));
     // A module with Workbench queries (`workbench/*.proto`): patchkit compiles them with sdk/proto/dk/options.proto
-    // (packages/patchkit/src/build/wire/queries.rs `Queries::read`) when it builds and packs the module.
+    // (packages/patchkit-build/src/build/wire/queries.rs `Queries::read`) when it builds and packs the module.
     const protos = globSync('workbench/*.proto', { cwd: join(workspaceRoot, dirname(module.file)) });
     if (protos.length) {
       paths.add(`{workspaceRoot}/${dirname(module.file)}/workbench/*.proto`);

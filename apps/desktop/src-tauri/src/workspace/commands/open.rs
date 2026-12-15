@@ -42,8 +42,14 @@ pub(crate) async fn workspace_open(
 #[tauri::command]
 pub(crate) async fn workspace_create(
     host: State<'_, crate::Host>,
-    input: Create,
+    dirs: State<'_, StateDirs>,
+    mut input: Create,
 ) -> Result<OpenWorkspace, String> {
     let handle = host.handle.clone();
-    run(move || create(&handle, input)).await
+    let library = dirs.library();
+    run(move || {
+        input.prepare(&library, crate::firmware::package_bytes)?;
+        create(&handle, input)
+    })
+    .await
 }

@@ -17,6 +17,7 @@ import {
   type TransferEvent,
 } from '@digi/workbench-core/modules/dktransfer.ts';
 import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts';
+import { refusedText } from '@digi/workbench-core/modules/install-plan.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import { entries, waitForRuntime } from './default-modules-data';
 
@@ -25,6 +26,21 @@ export type CompileLibrary = (
   ids: string[],
   onEvent: (e: TransferEvent) => void,
 ) => Promise<{ library: LibraryModule[]; failed: string[] }>;
+
+/** Build `ids` through `compile` (one build step for an install and for a card plan): the library with them built, and the reason for each module that did not build. */
+export async function buildLibrary(
+  compile: CompileLibrary,
+  ids: string[],
+  progress: (text: string) => void,
+): Promise<{ library: LibraryModule[]; failures: Record<string, string> }> {
+  const failures: Record<string, string> = {};
+  const got = await compile(ids, (e) => {
+    if (e.event === 'build') progress(`Building ${String(e.id)}`);
+    else if (e.event === 'compile-failed') failures[String(e.id)] = String(e.log);
+  });
+  for (const id of got.failed) failures[id] ??= 'see the Log';
+  return { library: got.library, failures };
+}
 
 /** The operations of the install run over a session; `compile` gives the library with the modules built for the device (cached or compiled); with `deps` each module comes with the services it needs. */
 export function sessionOps(
@@ -36,23 +52,15 @@ export function sessionOps(
   let library: LibraryModule[] = [];
   return {
     async build(ids, progress) {
-      const reasons: Record<string, string> = {};
-      const got = await compile(ids, (e) => {
-        if (e.event === 'build') progress(`Building ${String(e.id)}`);
-        else if (e.event === 'compile-failed') reasons[String(e.id)] = String(e.log);
-      });
-      library = got.library;
-      for (const id of got.failed) reasons[id] ??= 'see the Log';
-      return reasons;
+      const built = await buildLibrary(compile, ids, progress);
+      library = built.library;
+      return built.failures;
     },
     pathOf: (id) => library.find((m) => m.id === id)?.path,
     waitForRuntime: () => waitForRuntime(s),
     async upload(id) {
       const r = await install(s, headers, [id], library, undefined, deps);
-      if (r.refused?.length)
-        throw new Error(
-          `not installed: it needs the ${r.refused[0]!.service} service and the workbench has no matching one (${r.refused[0]!.kind})`,
-        );
+      if (r.refused?.length) throw new Error(refusedText(r.refused[0]!));
       return r.uploaded.includes(id) ? 'uploaded' : 'same';
     },
     loaded: async () => (await s.modules()).map((m) => m.name),

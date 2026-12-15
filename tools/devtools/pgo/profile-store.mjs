@@ -51,7 +51,8 @@ export class ProfileStore {
     this.#ancestry = ancestry;
   }
 
-  #onMain(record) {
+  /** @returns {boolean} whether the record counts as trained from main (the one rule: isOnMain, with the injected ancestry query, asked once per commit) */
+  isOnMain(record) {
     return isOnMain(record, (commit) => {
       if (!this.#ancestors.has(commit)) this.#ancestors.set(commit, this.#ancestry(commit));
       return this.#ancestors.get(commit);
@@ -94,8 +95,9 @@ export class ProfileStore {
     const dir = this.directory(device);
     const file = join(dir, 'manifest.json');
     const recorded = this.#files.readJson(file);
-    const manifest = recorded &&
-      (!mainOnly || this.#onMain(recorded)) && {
+    const manifest = recorded?.profdata &&
+      (!mainOnly || this.isOnMain(recorded)) &&
+      this.#files.isFile(this.profilePath(device, recorded)) && {
         record: recorded,
         time: typeof recorded.trained_at === 'number' ? recorded.trained_at : this.#fileTime(file),
       };
@@ -106,7 +108,7 @@ export class ProfileStore {
       const record = this.#files.readJson(path);
       if (
         !record?.profdata ||
-        (mainOnly && !this.#onMain(record)) ||
+        (mainOnly && !this.isOnMain(record)) ||
         !this.#files.isFile(this.profilePath(device, record))
       )
         continue;

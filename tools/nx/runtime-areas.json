@@ -23,7 +23,8 @@
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
     "runtime/core/sdk/Cargo.toml",
-    "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky}.rs",
+    "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky,time}.rs",
+    "runtime/core/sdk/src/time/**",
     "runtime/platform/ui/host/**"
   ],
   "areas": {
@@ -154,7 +155,7 @@
     },
     "boot": {
       "globs": [
-        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,dlog,module_call,fault,tick,report,selection,module_entries}.rs",
+        "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,peer_events,dlog,module_call,fault,tick,report,selection,module_entries}.rs",
         "runtime/core/src/rs/src/{boot,module_entries}/**",
         "runtime/core/src/rs/src/selection/**",
         "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health}/**",
@@ -276,7 +277,8 @@
         "runtime/platform/input/**"
       ],
       "tests": [
-        "core/input:*"
+        "core/input:*",
+        "digikit/mantra-key-capture-tests:*"
       ]
     },
     "platform-introblank": {
@@ -472,11 +474,12 @@
     },
     "platform-ui-views": {
       "globs": [
-        "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input}.{c,h}",
+        "runtime/platform/ui/src/{module_views,view_pool,view_slot,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,view_route,view_unwind,view_cookie,key_input}.{c,h}",
         "runtime/platform/ui/src/{panel_keys.c,screen_event.h}"
       ],
       "tests": [
-        "ui-views-tests:*"
+        "ui-views-tests:*",
+        "digikit/mantra-key-capture-tests:*"
       ],
       "note": "module views, their canvas and keys, and the text input (the stock NameView): ui-views opens a full-screen view and an overlay, takes YES to the name view and unloads with a view open. The native page runs in the machines service, not in core/ui, so its test stays with the shared area only"
     },
