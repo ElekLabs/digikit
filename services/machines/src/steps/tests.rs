@@ -1,7 +1,7 @@
 use super::*;
 
 const R15: i32 = 15 << 8;
-/// The Digitakt II (`[digikit] id` 1) and its CFADE row, a class B row; its RSET row (0x32) is class D.
+/// The device with `[digikit] id` 1: its stock row 0xcc is a class B row (3 counts a step), its row 0x32 class D (6 counts a step).
 const DT2: u32 = 1;
 const B_ROW: u32 = 0xcc;
 const D_ROW: u32 = 0x32;
