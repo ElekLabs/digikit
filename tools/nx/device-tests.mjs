@@ -149,7 +149,9 @@ const packableOn = (device, declared, recs, opts) => {
 // an emulator slot and run nothing. `<name>` stays as a no-op parent with the inputs of the run target.
 const coverageDir = (root, deviceRun) => `dist/coverage/${root}/${deviceRun}`;
 // A run starts with its coverage directory empty: the raw files of a test that was removed or renamed since the last run of the task never stay in it.
-const cleanCoverage = (dir, command) => `rm -rf ${dir} && ${command}`;
+// Recording is a property of device runs only: the gate sets DIGI_GATE_COVERAGE, and only the command of a device task turns it into DIGI_COVERAGE (host tasks never see it).
+const COVERAGE_PREFIX = 'export DIGI_COVERAGE="${DIGI_GATE_COVERAGE:-$DIGI_COVERAGE}" && ';
+const cleanCoverage = (dir, command) => `rm -rf ${dir} && ${COVERAGE_PREFIX}${command}`;
 
 export const deviceTargets = (
   name,
@@ -520,7 +522,7 @@ export const conformanceDeviceRun = (root, cell, device) => ({
     ...cell.options,
     command: cleanCoverage(
       coverageDir(root, `test-conformance--${device}`),
-      cell.options.command.replace(/^rm -rf \S+ && /, ''),
+      cell.options.command.replace(/^rm -rf \S+ && export DIGI_COVERAGE=\S+ && /, ''),
     ),
     env: {
       ...cell.options.env,
