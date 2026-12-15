@@ -27,6 +27,12 @@ For each finding, require all of:
 - relevant `file:line` evidence in the changed code;
 - an explanation of the user-visible or maintenance impact.
 
+Also check the change against `docs/ENGINEERING.md`. A broken design rule (state
+with two owners, a compensating flag or special case, a second implementation of
+a format or rule, a replaced path left behind, a failure that leaves partial
+state) is a finding when you can name the rule, the `file:line` and what it will
+cost.
+
 Do not report style preferences, speculative redesigns, generic best practices,
 or pre-existing issues outside the requested scope. Do not edit files. If there
 are no qualifying findings, say so plainly. Keep the final report ordered by
