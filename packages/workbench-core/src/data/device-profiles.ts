@@ -103,6 +103,13 @@ export const deviceProfiles: Readonly<Record<DeviceId, DeviceProfile>> = Object.
   deviceIds.map((id) => [id, profile(id)]),
 );
 
+/** The profile of a device the caller knows is in the registry; an id that is not throws, naming it. */
+export function profileOf(id: string): DeviceProfile {
+  const found = Object.hasOwn(deviceProfiles, id) ? deviceProfiles[id] : undefined;
+  if (found === undefined) throw new Error(`no device profile for '${id}'`);
+  return found;
+}
+
 /** The DN2 firmware the private ready inputs (dev server, `/__digi-local/`) were captured from; empty when the registry lacks it. */
 export const localReadyFirmwareSha256 =
   deviceProfiles.dn2?.firmware.find((firmware) => firmware.version === '1.11')?.sha256 ?? '';

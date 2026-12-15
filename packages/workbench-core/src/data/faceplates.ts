@@ -153,6 +153,13 @@ export const panels: Readonly<Record<string, Panel>> = (() => {
   return out;
 })();
 
+/** The faceplate of a device the caller knows has one; an id without a faceplate throws, naming it. */
+export function panelOf(id: string): Panel {
+  const found = Object.hasOwn(panels, id) ? panels[id] : undefined;
+  if (found === undefined) throw new Error(`no faceplate for device '${id}'`);
+  return found;
+}
+
 /** The devices that have a faceplate, in registry order. */
 export const faceplateIds: readonly string[] = Object.keys(panels);
 
