@@ -197,7 +197,7 @@ The Log can name fixed firmware PCs even when the debug module cannot supply a m
 
 ## Open a profile hotspot
 
-Generate the [SHARC review and its sibling address map](FIRMWARE.md#generate-a-sharc-catalog-from-a-syx).
+Generate the [SHARC review and its sibling address map](FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex).
 Use that map for the offline CLI report:
 
 ```sh

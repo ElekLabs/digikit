@@ -514,7 +514,7 @@ Text output defaults to 60 lines. The call graph is cached in `out/cache/fw/`.
 | `sql`, `batch` | Read-only SQL and mixed query batches | Read-only SQL and mixed query batches |
 
 Build a SHARC review directly from a stock firmware file or prepare both
-CPU databases through the [firmware guide](FIRMWARE.md#generate-a-sharc-catalog-from-a-syx).
+CPU databases through the [firmware guide](FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex).
 
 - The ColdFire `firmware.sqlite` holds the Ghidra facts, decompiled C and
   disassembly in `function_text`, full-text indexes, glossary, and catalog.

@@ -9,6 +9,7 @@ use dkrt_sdk::records::KINDS_MACHINES;
 use dkrt_svc_machines::machines::Machines;
 
 pub mod builder;
+pub mod clock;
 pub mod fw;
 #[rustfmt::skip]
 mod gen_exports;

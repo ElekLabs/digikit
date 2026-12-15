@@ -469,7 +469,7 @@ The **Bitmap candidates** and **Parameter candidates** shortcuts search the exis
 
 ### SHARC candidate review
 
-Follow [Generate a SHARC catalog from a SysEx](FIRMWARE.md#generate-a-sharc-catalog-from-a-syx)
+Follow [Generate a SHARC catalog from a SysEx](FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex)
 to build a review page and register its symbols in Workbench. The SHARC page
 includes every DSP candidate by default. Search by group title, function name,
 anchor, role or DSP hint. The label and browser decision workflows above also

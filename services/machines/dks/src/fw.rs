@@ -155,6 +155,9 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
 /// The tick of the file (the UI task, once per pass; `tick =` of `service!`): the click that waits runs outside the owner, so its callback may call `dk_machine_param_get` and
 /// `dk_machine_param_set`, which enter it (SHOT's open-picker reads the current slot). The owner only takes the click; before `init` and after `fini` there is none.
 pub unsafe extern "C" fn tick(_ctx: *mut u8) {
+    // the knob motions' turning-ended countdown, one step per 100 ms of the block clock
+    let blocks = crate::clock::blocks();
+    crate::DK_SVC_OWNER.with(|m| m.settle_due(blocks));
     click_tick(|click| click.run());
 }
 
@@ -188,7 +191,7 @@ pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
     }
 }
 
-/// The turn of a module's parameter row: the service steps the value by the range the module declared (`dkrt_svc_machines::steps`, the rule on every device) and stores it through
+/// The turn of a module's parameter row: the service steps the value by the range the module declared (`dkcontrols`, the rule on every device) and stores it through
 /// the stock setter, so the stock encoder logic (which on a peer-audio device needs several counts per step) never edits a row of ours. The stock path keeps every other row, and a
 /// turn with a mode key or a step key held (the stock page refuses the first and records the second as a p-lock). The page is asked outside the owner (its code mapper may call back into the service), the range is read inside it.
 /// `true` when the turn was consumed.
@@ -199,6 +202,8 @@ pub unsafe fn row_turn<F: Fw>(
 ) -> bool {
     let enc = word(ev as usize, 0xc).wrapping_sub(1) as u32;
     let counts = word(ev as usize, 0x10) as u32 as i32;
+    // the coarse byte of the event (the same byte the native pages read, `native::EV_COARSE`)
+    let coarse = *ev.add(0x14) != 0;
     if enc >= 8 {
         return false;
     }
@@ -221,9 +226,9 @@ pub unsafe fn row_turn<F: Fw>(
             code,
             |m, code| m.row_range(&ImportCore, code),
             |range, out| {
-                let Some((min, max)) = range else {
+                if range.is_none() {
                     return false;
-                };
+                }
                 let fw = make(out);
                 let track = fw.view_track(Slots::track_ref(view));
                 let obj = fw.object(view as usize, code, track);
@@ -231,7 +236,13 @@ pub unsafe fn row_turn<F: Fw>(
                     return false;
                 }
                 let now = fw.page_value(view as usize, code);
-                let raw = dkrt_svc_machines::steps::stepped(now, counts, min, max);
+                // the knob's motion is the owner's state: the turn runs inside it, the store outside
+                let raw = crate::DK_SVC_OWNER
+                    .with(|m| m.row_turn(&ImportCore, code, counts, coarse, now))
+                    .flatten();
+                let Some(raw) = raw else {
+                    return false;
+                };
                 // a turn that moves nothing (no counts, or already at the end) stores nothing
                 if raw != now as i16 as i32 {
                     fw.store(obj, code, raw, track);

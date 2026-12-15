@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FAILED_TASK_TICK, overlapOutcome, overlapPlan, runChain, runWithPrebuild } from './gate-overlap.mjs';
+import { newTally, overlapOutcome, overlapPlan, runChain, runWithPrebuild, tallyLine } from './gate-overlap.mjs';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
@@ -365,7 +365,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (process.env.CI && tier?.targets?.includes('rust-clippy')) commands[0].push('--exclude', 'tag:rust-local');
   if (tier?.env) Object.assign(process.env, tier.env);
   // The full gate (`test:all`) records guest coverage in every device test it runs: the per-test map below (docs/TESTING.md "Coverage map").
-  if (tierName === 'all' && !explain) process.env.DIGI_COVERAGE ??= '1';
+  if (tierName === 'all' && !explain) process.env.DIGI_GATE_COVERAGE ??= '1';
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
     commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);
@@ -423,7 +423,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const plan = ownedCommand ? overlapPlan(ownedCommand, process.env) : undefined;
   const concurrent = Boolean(ownedCommand) && !explain && !plan.serial;
   const results = [];
-  const runCommand = async (command, { signal, onTaskFailed, host = false } = {}) => {
+  const hostTally = newTally();
+  const deviceTally = newTally();
+  const runCommand = async (command, { signal, host = false } = {}) => {
     const isArea = command === plan?.device || command === plan?.prebuild || command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));
     const tag = concurrent ? (isArea && !host ? 'device' : 'host') : '';
@@ -461,10 +463,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const recording = traceDir ? readAuditRecording(traceDir, process.env) : undefined;
     if (recording) Object.assign(env, recording.env);
     if (signal?.aborted) {
-      say('gate: not started: the host part failed');
+      say('gate: not started: the gate was cancelled');
       return { status: 143, cancelled: true, tag };
     }
-    const onLine = onTaskFailed ? (line) => FAILED_TASK_TICK.test(line) && onTaskFailed() : undefined;
+    const tally = isArea && !host ? deviceTally : hostTally;
+    const onLine = (line) => tallyLine(tally, line);
     const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine });
     let auditFailed = false;
     if (recording && !signal?.aborted) {
@@ -486,10 +489,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     results.push(result);
     return result;
   };
-  const hostChain = (onTaskFailed) => runChain(commands, (command) => runCommand(command, { onTaskFailed }));
+  const hostChain = () => runChain(commands, (command) => runCommand(command));
   let outcome;
   if (concurrent) {
-    // The first failed host task cancels the device command (gate-overlap.mjs); its status is then not a failure of its own.
+    // A failed host task does not stop the device command (gate-overlap.mjs); only a failed prebuild keeps it from starting.
     const overlapped = await runWithPrebuild({
       prebuild: () => runCommand(plan.prebuild, { host: true }),
       host: hostChain,
@@ -497,15 +500,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     });
     if (overlapped.prebuildFailed)
       console.error('gate: building the device dependencies failed; the device part did not start');
-    outcome = overlapOutcome(overlapped);
+    outcome = overlapOutcome({ ...overlapped, hostTally, deviceTally });
   } else {
     const done = await hostChain();
     const hostFailed = done.some((r) => r.status !== 0 || r.auditFailed);
     // --explain shows the overlapped plan: the prebuild of the shared dependencies, then the device command without them
     if (explain && plan && !plan.serial && !hostFailed) await runCommand(plan.prebuild);
-    const device =
-      !hostFailed && ownedCommand ? await runCommand(explain && !plan.serial ? plan.device : ownedCommand) : undefined;
-    outcome = overlapOutcome({ host: done, device, cancelled: false });
+    const device = ownedCommand ? await runCommand(explain && !plan.serial ? plan.device : ownedCommand) : undefined;
+    outcome = overlapOutcome({ host: done, device, cancelled: false, hostTally, deviceTally });
   }
   // The summaries after the run. The Nx task history is per workspace: when the two chains overlap it holds both, so it prints once, from the first start.
   if (tier && !explain && results.length) {
@@ -531,7 +533,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     }
   }
   // The coverage map of the device runs of this gate: a step after the run, never a failure of it.
-  if (tierName === 'all' && !explain && process.env.DIGI_COVERAGE === '1' && results.length) {
+  if (tierName === 'all' && !explain && process.env.DIGI_GATE_COVERAGE === '1' && results.length) {
     const map = spawnSync('node', ['tools/devtools/coverage_map.ts'], { stdio: 'inherit' });
     if (map.status !== 0) console.log(`gate: coverage map exited ${map.status} (not a gate failure)`);
   }
