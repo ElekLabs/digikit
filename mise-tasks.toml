@@ -610,7 +610,7 @@ description = "The module store on the card: mise run dk:store -- --port Digitak
 
 ["sdk:docs"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs"
-description = "SDK documentation from the public headers (sdk/include/dk/**/*.h): writes Markdown per header, llms.txt and llms-full.txt to out/sdk-docs (ignored). Details: packages/sdkdocs/README.md"
+description = "SDK documentation from the public headers (sdk/include/dk/**/*.h): writes Markdown per header, llms.txt and llms-full.txt to dist/sdk-docs (ignored). Details: packages/sdkdocs/README.md"
 
 ["sdk:docs:check"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs-check"
