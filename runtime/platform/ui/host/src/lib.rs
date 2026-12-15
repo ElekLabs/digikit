@@ -5,6 +5,7 @@ pub mod driver;
 
 mod caps;
 mod dialog;
+mod key_capture;
 mod limits;
 mod menu;
 mod menu_desc;

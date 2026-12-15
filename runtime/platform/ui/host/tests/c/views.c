@@ -4,9 +4,7 @@
 #include <string.h>
 #include "../../../src/view_pool.h"
 #include "../../../src/view_slot.h"
-#include "cf/key_capture.h"
-#include "cf/key_walk.h"
-#include "cf/key_subscribers.h"
+#include "key_capture_rig.h"
 
 #define TAGS 8
 
@@ -17,8 +15,7 @@ static int
     key_mode; /* what the key callback does on a press: 0 nothing, 1 open a view (tag 5), 2 close the view `self_handle` */
 static uintptr_t self_handle, opened_handle;
 static ui_view_fw fake;
-/* core/input's KeyCapture, the real one: the fake firmware's key seams are its verbs (the owner of the receivers; src/cf/key_capture.c) */
-static key_capture cap;
+/* core/input's KeyCapture, the real one (the Rust crate dkrt-input-keys, reached through key_capture_rig.h): the fake firmware's key seams are its verbs */
 static int draws[TAGS], keys[TAGS], closed[TAGS];
 static uint32_t last_key[TAGS], last_flags[TAGS];
 static int key_result;
@@ -87,17 +84,17 @@ static int32_t f_new_down(void *fw, uint32_t code, uint32_t flags)
 {
     (void)fw;
     (void)flags;
-    return key_capture_new_down(&cap, code);
+    return hk_new_down(code);
 }
 static void f_claim(void *fw, uint32_t code, uint32_t cookie)
 {
     (void)fw;
-    key_capture_claim_view(&cap, code, cookie);
+    hk_claim(code, cookie);
 }
 static void f_unwind(void *fw, uint32_t cookie, int call)
 {
     (void)fw;
-    key_capture_unwind(&cap, cookie, call);
+    hk_unwind(cookie, call);
 }
 static int32_t f_route(uint32_t cookie, uint32_t code, uint32_t flags)
 {
@@ -168,8 +165,7 @@ void vw_reset(void)
     fake.key_new_down = f_new_down;
     fake.key_claim = f_claim;
     fake.key_unwind = f_unwind;
-    memset(&cap, 0, sizeof cap);
-    key_capture_route_set(&cap, f_route);
+    hk_reset(f_route);
     ev_n = 0;
     memset(&pool, 0, sizeof pool);
     memset(&defer, 0, sizeof defer);
@@ -229,15 +225,14 @@ int vw_key(uint32_t slot, uint32_t code, uint32_t flags)
    offers a new down to the view. Returns 1 when the event is consumed or taken by the view. */
 int vw_walk(uint32_t slot, uint32_t code, uint32_t flags)
 {
-    key_capture_begin(&cap, code, flags);
-    if (key_capture_dispatch(&cap, flags, 0))
+    if (hk_dispatch(code, flags))
         return 1;
     return ui_views_key(&pool, slot, code, flags);
 }
 /* The capture table: the receiver of `code`. */
 uint32_t vw_receiver(uint32_t code)
 {
-    return cap.entry[code];
+    return hk_receiver(code);
 }
 void vw_poll(void)
 {
@@ -349,10 +344,10 @@ int vw_route(uint32_t cookie, uint32_t code, uint32_t flags)
 }
 uint32_t vw_counter(int which)
 {
-    return cap.counter[which];
+    return hk_counter((size_t)which);
 }
 
-/* ---- the hand-off of the stuck TRK (docs/plans/shortcuts.md 8.1): the real core/input walk (key_walk_with over `cap`) and the real pool; stock firmware is a model ----
+/* ---- the hand-off of the stuck TRK (docs/plans/shortcuts.md 8.1): the real core/input walk (hk_walk) and the real pool; stock firmware is a model ----
    TRK (a key without a logical name) is held; PAGE completes a binding in a subscriber (the shortcuts service), which opens a full-screen page whose key callback uses every key
    and closes the page on a press (key mode 2). The model of the stock TrackSelectionView enters on the TRK press and leaves on the TRK release. PLAY with it open is the stock preset-clear dialog. */
 #define HO_TRK 20u
@@ -380,19 +375,19 @@ void vw_ho_start(void)
     vw_reset();
     ho_trk_held = ho_want_page = ho_tsv = ho_dialog = ho_page_open = ho_closes_seen = 0;
     ho_page = 0;
-    key_unsubscribe(ho_sub);
-    key_subscribe(ho_sub);
+    hk_unsubscribe(ho_sub);
+    hk_subscribe(ho_sub);
 }
 void vw_ho_end(void)
 {
-    key_unsubscribe(ho_sub);
+    hk_unsubscribe(ho_sub);
 }
 
 /* One key event of the panel: the walk of core/input, then the stock walker (the page first, as the top view; then the stock views), then the UI pass. */
 void vw_ho_event(uint32_t code, uint32_t flags)
 {
     uint32_t ev[5] = {0, 0, 0, code, flags};
-    if (!key_walk_with(&cap, 0, ev)) {
+    if (!hk_walk(0, ev)) {
         int taken =
             ho_page_open && ui_views_key(&pool, (uint32_t)((ho_page & 0xff) - 1), code, flags);
         if (!taken) {

@@ -155,7 +155,7 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/tools/nx/key-slots.mjs",
-        "{workspaceRoot}/runtime/platform/input/src/cf/key_subscribers.h",
+        "{workspaceRoot}/runtime/platform/input/keys/src/subscribers.rs",
         "{workspaceRoot}/devices/*.toml",
         { "externalDependencies": [] }
       ],
@@ -164,7 +164,7 @@
         "command": "node tools/nx/key-slots.mjs",
         "cwd": "."
       },
-      "description": "KEY_SUBSCRIBER_SLOTS of runtime/platform/input/src/cf/key_subscribers.h is `[limits] key_subscribers` of every device file (`lint` depends on it)."
+      "description": "`SLOTS` of runtime/platform/input/keys/src/subscribers.rs is `[limits] key_subscribers` of every device file (`lint` depends on it)."
     },
     "test-source": {
       "executor": "nx:run-commands",

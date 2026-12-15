@@ -531,7 +531,7 @@ fn the_pool_logs_when_a_view_is_pushed_and_when_it_leaves_the_stack() {
 
 // ---- the key capture seams (docs/plans/shortcuts.md 8.5, 8.5a, 8.10 tests 2 and 5) ----
 const SYNTHETIC: u32 = 0x8000_0000; // DK_UI_KEY_SYNTHETIC
-const KC_ORPHAN: c_int = 2; // key_capture.h enum key_counter
+const KC_ORPHAN: c_int = 2; // the order of `Counters` (core/input keys/src/counters.rs)
 const ROUTED: u32 = 3 << 24;
 const ORPHAN: u32 = 4 << 24;
 const FLAG_UP: u32 = 0x10;
