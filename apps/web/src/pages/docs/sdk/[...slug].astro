@@ -1,0 +1,19 @@
+---
+import { getCollection, render } from 'astro:content';
+import { sdkRoute } from '../../../docs/sdk-route.mjs';
+import DocsLayout from '../../../layouts/DocsLayout.astro';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('sdkDocs');
+  return entries.map((entry) => ({
+    params: { slug: sdkRoute(entry.id).replace(/\/$/, '') || undefined },
+    props: { entry },
+  }));
+}
+const { entry } = Astro.props;
+const { Content, headings } = await render(entry);
+---
+
+<DocsLayout title={`${entry.data.title} · SDK documentation · digikit`} current={entry.id} headings={headings}>
+  <Content />
+</DocsLayout>

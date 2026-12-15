@@ -124,9 +124,8 @@ run = [
 description = "Run the Workbench preview with executable content-module packs built by patchkit"
 
 [web]
-dir = "{{config_root}}/apps/web"
-run = "node scripts/prebuild.mjs && pnpm exec astro dev"
-description = "Serve the site on the dev server (builds its assets first)"
+run = "pnpm nx:pilot run @digi/web:dev"
+description = "Serve the site on the dev server through Nx, so its dependencies (the wasm assets, the module data, the SDK docs) are built first"
 
 ["site:shots"]
 dir = "{{config_root}}"
@@ -607,6 +606,10 @@ description = "The module store on the card: mise run dk:store -- --port Digitak
 ["sdk:docs"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs"
 description = "SDK documentation from the public headers (sdk/include/dk/**/*.h): writes Markdown per header, llms.txt and llms-full.txt to dist/sdk-docs (ignored). Details: packages/sdkdocs/README.md"
+
+["sdk:docs:view"]
+run = "pnpm nx:pilot run @digi/sdkdocs:docs && cd apps/web && pnpm exec astro dev --open /docs/sdk/"
+description = "Browse the SDK documentation as the site shows it: regenerates dist/sdk-docs, then runs the site dev server on /docs/sdk/ (mise run sdk:docs:view -- --port 4400; search needs a built site). Details: packages/sdkdocs/README.md"
 
 ["sdk:docs:check"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs-check"

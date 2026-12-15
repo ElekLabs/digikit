@@ -465,6 +465,14 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         },
     )?;
     let dkm = crate::dkm::Dkm::parse(&bytes)?;
+    // the default key bindings must be bindable on every device the module is for, whichever path packs (the CLI, the browser, a card build)
+    let devices = crate::port::target_devices(m.manifest.module.ports.iter().map(String::as_str));
+    crate::key_binding_stock::KeyBindingStock::new(&crate::stock_keys::StockKeys::embedded())
+        .check(
+            &devices,
+            &crate::key_binding_stock::BindingKeys::of_dkm(&dkm)?,
+        )
+        .map_err(|e| err!("{id}: {e}"))?;
     Ok(Packed {
         bytes,
         dkm,

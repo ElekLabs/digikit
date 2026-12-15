@@ -56,6 +56,18 @@ Each task takes `-- --help`.
   The knob look is the row template `DK_ROW_ENCODER` (0 to 127) unless `dk_machine_param_set_row(param, R)` sets `DK_ROW_FADER` (0 to 127), `_PAN` (0 to 127, centre 64), `_ONOFF` (0 to 1) or `_TUNE` (4 to 124, centre 64, semitones) or `_PLAY` (0 to 3: REV, REV.L, FWD.L, FWD); the range must fit. Not for effects yet.
   The adapter places word w on a fixed knob (words 0 to 4 on knobs B C E F G on both devices; word 5 is H on the Digitakt II; the Digitone II puts words 5 to 7 on A, D, H). The word is the slot, so a released parameter keeps its word.
   Effect parameters take the next knob of the page, 0 to 7. No data-only machines; `clone_of` is fixed by the profile (guide 5.2, 5.3, 5.7).
+- **Actions and default keys** are const tables, not calls and not `module.toml` lines: export `dk_module_actions` (`<dk/platform/actions.h>`) and `dk_module_key_bindings` (`<dk/platform/key_bindings.h>`) with their `_count`, and `patchkit pack` reads them from the built module. A key binding names an action of the same module, a hold key (`DK_KEY_*`) and a press key or key group (`DK_KEYGROUP_TRACK`: the callback gets the pressed key's place as `index`). Example (track-solo):
+
+      const dk_action_def dk_module_actions[] = {
+          {.size = sizeof(dk_action_def), .id = "solo", .label = "Solo track", .kind = DK_ACTION_TRIGGER, .on = on_solo},
+      };
+      const uint32_t dk_module_actions_count = 1;
+      const dk_key_binding_def dk_module_key_bindings[] = {
+          {.size = sizeof(dk_key_binding_def), .action = "solo", .hold = DK_KEY_NO, .press = DK_KEYGROUP_TRACK},
+      };
+      const uint32_t dk_module_key_bindings_count = 1;
+
+  The module has a soft need on the shortcuts service (it loads without it); the removed `[[shortcut]]`, `dk_shortcuts_open` and `dk_shortcuts_bind` are not read or linked.
 - **No fixed type number** for a run-time machine. The runtime assigns it at load. Never write a number into code or a test.
 - **Effects.** MIX, the route and the send amounts belong to the framework. Write the wet signal only and do not assume you are last (guide 5.4, 7.2).
   Never rename the module id or the effect `id` after release.
