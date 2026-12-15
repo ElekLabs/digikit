@@ -6,16 +6,16 @@
 import type { JSX } from 'solid-js';
 import type { BulkOpener } from '@digi/dk-session/bulk-select';
 import type { DkTransport } from '@digi/dk-session';
-import type { JobLogLine } from '../jobs/jobs';
-import type { WasmSource } from '../wasm-source';
-import type { SystemPackage } from '../runtime/activate-system-package';
-import type { Group } from '../modules/module-path';
+import type { JobLogLine } from '../jobs/jobs.ts';
+import type { WasmSource } from '../wasm-source.ts';
+import type { SystemPackage } from '../runtime/activate-system-package.ts';
+import type { Group } from '../modules/module-path.ts';
 import type { ManifestNeed } from '../library/manifest.ts';
-import type { Target } from './target';
+import type { Target } from './target.ts';
 import type { ImportedPage } from '../module-ui/imported-page-loader.ts';
-import type { BarInfo } from './transfer-core';
-import type { LogStore } from '../log/log-store';
-import type { PageCtx } from '../../ui/transfer/TransferParts';
+import type { BarInfo } from './transfer-core.ts';
+import type { LogStore } from '../log/log-store.ts';
+import type { PageCtx } from '../../ui/transfer/TransferParts.tsx';
 
 /** A built module file of the library: the path inside the device's folder and its size. */
 export interface LibraryFile {

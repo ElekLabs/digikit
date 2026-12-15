@@ -1,8 +1,8 @@
 // The MIDI ports the target pickers list, read when the picker opens, when the app asks for a scan (`portScan`) and by the rescan button.
 // Shared by the site's TargetSelect and the desktop title bar's Target menu.
 import { createEffect, createSignal, on, onMount } from 'solid-js';
-import { errorLine } from '../../src/modules/backend';
-import { useTransferApp } from '../../src/transfer/app-context';
+import { errorLine } from '../../src/modules/backend.ts';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
 
 export function createPortList(options: { onError?: (m: string) => void; reload?: () => number } = {}) {
   const app = useTransferApp();

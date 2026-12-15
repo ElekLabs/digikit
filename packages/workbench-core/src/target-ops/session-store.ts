@@ -1,9 +1,9 @@
 // `StoreOps` over a `DkSession`: the same code reads the store of the emulator and of a device.
 import { READ_MAX, storeFree, type DkSession } from '@digi/dk-session';
-import { systemPackageReads } from '../runtime/system-package';
-import type { TargetApp } from '../transfer/target';
-import { factsOf, type RunOps, type StoreOps, type TargetOps } from './ops';
-import { parseDkmHeader, usageOf } from './store';
+import { systemPackageReads } from '../runtime/system-package.ts';
+import type { TargetApp } from '../transfer/target.ts';
+import { factsOf, type RunOps, type StoreOps, type TargetOps } from './ops.ts';
+import { parseDkmHeader, usageOf } from './store.ts';
 
 export function sessionStoreOps(session: () => Promise<DkSession>, check?: () => void): StoreOps {
   async function read<T>(call: () => Promise<T>): Promise<T> {

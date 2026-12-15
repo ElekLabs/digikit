@@ -2,15 +2,15 @@
 // and an info pane with the .dkm header, the load state and the library match. The emulator and a device go through the same StoreOps
 // (src/target-ops/ops.ts); nothing is written. The tree rows are the Transfer page's ListRow.
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
-import CopyErrorButton from '../components/CopyErrorButton';
-import UsageBar, { type UsagePart } from '../components/UsageBar';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { targetLabel } from '../../src/transfer/target';
-import { failureLine } from '../../src/transfer/wait-core';
-import { formatBytes } from '../../src/modules/backend';
-import type { RowTag } from '../../src/transfer/transfer-core';
-import type { StoreOps, StoreSnapshot } from '../../src/target-ops/ops';
-import { sessionStoreOps } from '../../src/target-ops/session-store';
+import CopyErrorButton from '../components/CopyErrorButton.tsx';
+import UsageBar, { type UsagePart } from '../components/UsageBar.tsx';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { targetLabel } from '../../src/transfer/target.ts';
+import { failureLine } from '../../src/transfer/wait-core.ts';
+import { formatBytes } from '../../src/modules/backend.ts';
+import type { RowTag } from '../../src/transfer/transfer-core.ts';
+import type { StoreOps, StoreSnapshot } from '../../src/target-ops/ops.ts';
+import { sessionStoreOps } from '../../src/target-ops/session-store.ts';
 import {
   CATEGORIES,
   buildTree,
@@ -24,8 +24,8 @@ import {
   type LibraryMark,
   type StoreUsage,
   type TreeNode,
-} from '../../src/target-ops/store';
-import { ListRow } from '../transfer/TransferParts';
+} from '../../src/target-ops/store.ts';
+import { ListRow } from '../transfer/TransferParts.tsx';
 import '../transfer/transfer-page.css';
 import './files-page.css';
 
