@@ -123,11 +123,12 @@ impl KnobMotion {
         if !curve.nolock() {
             self.bucket = self.bucket.saturating_add(BUCKET_CHARGE);
         }
-        if part.x256() {
+        let words = if part.x256() {
             out.saturating_mul(256)
         } else {
             out
-        }
+        };
+        words.saturating_mul(curve.word_scale())
     }
 
     /// One 100 ms tick: the velocity decays by 2/3 (truncating), the bucket refills by 1 up to 48, and the turning-ended countdown runs; `true` when the countdown

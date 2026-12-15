@@ -15,7 +15,7 @@ use dkrt_svc_rows::builder::len_of;
 
 /// The (min, max) knob units a row template allows (`typed.rs glyph_info`); None for an unknown row template.
 pub(super) fn row_range(g: u32) -> Option<(i32, i32)> {
-    if g == 0 || g == 1 || g == 2 {
+    if g == 0 || g == 1 || g == 2 || g == ROW_SLOT {
         Some((0, 127))
     } else if g == 3 {
         Some((0, 1))
@@ -62,6 +62,18 @@ impl Plan {
 /// The role value of `dk_machine_param_set_role` that marks the machine's pitch offset (`DK_ROLE_TUNE`), and the row template of the stock tune (`DK_ROW_TUNE`).
 const ROLE_TUNE: u32 = 1;
 const ROW_TUNE: u32 = 4;
+/// The row template of a sample slot (`DK_ROW_SLOT`): it stores in the stock row of `DK_ROW_ENCODER` (`ROW_ENCODER`) and differs only in the feel of its turn.
+pub const ROW_SLOT: u32 = 6;
+const ROW_ENCODER: u32 = 0;
+
+/// The role (`DK_ROW_*`) whose feel the turn of parameter `q` follows: its row template, `DK_ROW_TUNE` for a parameter lowered onto the stock tune slot.
+pub fn feel_role(q: &CParam, p: &Profile) -> u32 {
+    if on_tune_slot(q, p) {
+        ROW_TUNE
+    } else {
+        q.row
+    }
+}
 
 /// Is parameter `q` lowered onto the device's tune slot? A tune-role parameter is when the machine page has a stock TUNE knob (the device data's `tune_slot`, seen as a stock tune
 /// row in `tune_code`); on any other device it is an ordinary knob. Key on the profile, never on the device.
@@ -158,7 +170,7 @@ pub fn lower(
         let q = &b.params[i];
         // a parameter on the tune slot is the stock TUNE row: its range and template are the row's
         let tune = on_tune_slot(q, p);
-        let row = if tune { ROW_TUNE } else { q.row };
+        let row = feel_role(q, p);
         let (gmin, gmax) = match row_range(row) {
             Some(r) => r,
             None => return Err(E_FORMAT),
@@ -171,7 +183,8 @@ pub fn lower(
         } else {
             (q.min, q.max)
         };
-        let tpl = p.tpl[row as usize];
+        // the stock row it copies for storage: a slot stores like an encoder
+        let tpl = p.tpl[if row == ROW_SLOT { ROW_ENCODER } else { row } as usize];
         o.head(SERVICE_PARAM, KIND_PARAM, LEN_PARAM as usize);
         o.p32(k as u32);
         o.p32(tpl);

@@ -1,5 +1,6 @@
-//! The machines service's own table of how a turn steps a stock parameter row: for each device and each stock row a module parameter can copy, the stock encoder's
-//! class and the factors of the counts (`[modules.feel]` of the device files, docs/findings/201-stock-encoder-filter.md). `Steps::set` resolves a row's curve here once.
+//! The machines service's own table of how a turn steps a module parameter: for each device and each role (the `DK_ROW_*` value of the parameter), the stock encoder's class,
+//! the factors of the counts and the module words of a stock unit (`[modules.feel.roles]` of the device files, docs/findings/201-stock-encoder-filter.md). `Steps::set` resolves
+//! a row's curve here once. The role, not the stock row the module row copies for its storage, chooses the feel.
 use dkcontrols::{TurnCurve, TurnStep};
 
 mod tables;
@@ -7,19 +8,20 @@ mod tables;
 /// One part of a class in the generated form: accel, divisor, step and the x256 flag.
 type Part = (i32, i32, i32, bool);
 
-/// The feel of one stock row.
+/// The feel of one role.
 pub(crate) struct FeelRow {
-    code: u32,
     nolock: bool,
     normal: Part,
     coarse: Part,
     mult: i32,
     coarse_mult: i32,
+    word_scale: i32,
 }
 
 /// The feel rows of one device.
 pub(crate) struct FeelDevice {
     device: u32,
+    /// One row for each role, in the order of the `DK_ROW_*` values.
     rows: &'static [FeelRow],
 }
 
@@ -33,11 +35,16 @@ impl FeelRow {
             self.mult,
             self.coarse_mult,
         )
+        .with_word_scale(self.word_scale)
     }
 }
 
-/// The curve of the stock row `code` on `device`; `None` for a device or a row the device files give no feel.
-pub(crate) fn curve(device: u32, code: u32) -> Option<TurnCurve> {
+/// The curve of role `row` (a `DK_ROW_*` value) on `device`; `None` for a device the device files give no feel or a role past the table (`patchkit gen` refuses a device that
+/// lacks a role).
+pub(crate) fn curve(device: u32, row: u32) -> Option<TurnCurve> {
     let d = tables::DEVICES.iter().find(|d| d.device == device)?;
-    d.rows.iter().find(|r| r.code == code).map(FeelRow::curve)
+    d.rows.get(row as usize).map(FeelRow::curve)
 }
+
+#[cfg(test)]
+mod tests;

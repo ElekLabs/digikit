@@ -651,9 +651,11 @@ play = 0xcb      # 203 PLAY: pictogram painter 0x400c2040, text REV, REV.L, FWD.
 
 # How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
 # the same bytes on every device. A class is a stock row config: `nolock` (a step does not charge the lockout bucket) and a normal and a coarse part
-# (accel = the velocity gain p0, divisor = counts per step, step = units per step, x256 = the output is whole units of a 1/256 word). A row gives a
-# [modules.templates] name its class and the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8).
-# Classes A fine, B unit and D stepped are what the templates below take; X1 (note rows) and X3 (the sample slot) have no module row yet.
+# (accel = the velocity gain p0, divisor = counts per step, step = units per step, x256 = the output is whole units of a 1/256 word). The feel is chosen by the ROLE of
+# the parameter (`DK_ROW_*` of the SDK: the [modules.templates] names, and `slot`), as stock gives each parameter the config of its kind, not by the stock row the module
+# row copies for its storage. A role gives a class, the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8) and `word_scale`,
+# the module words of one unit of the stock row's value (a module's word is always unit * 256; the stock sample-slot row holds whole slots, so `slot` is 256).
+# The roles are the same on every device (the lambdas are the same bytes, finding 201 section 2); the stock rows of the device decide which role has a stock row at all.
 [modules.feel.classes.A]
 nolock = true
 normal = { accel = 18, divisor = 1, step = 1, x256 = false }
@@ -679,38 +681,43 @@ nolock = false
 normal = { accel = 1, divisor = 4, step = 1, x256 = false }
 coarse = { accel = 1, divisor = 4, step = 4, x256 = false }
 
-# The Digitakt II rows (finding 201 section 3): continuous 0 .. 127 B, RSET and PLAY stepped D, TUNE A with factors 1 and 3.
+# The Digitakt II (finding 201 section 3): continuous 0 .. 127 are B, RSET and PLAY (the stepped kinds) D, TUNE A with factors 1 and 3, the sample slot X3 (4 stock rows).
 
-[modules.feel.rows.encoder]
+[modules.feel.roles.encoder]
 class = "B"
 mult = 1
 coarse_mult = 4
 
-[modules.feel.rows.fader]
+[modules.feel.roles.fader]
 class = "B"
 mult = 1
 coarse_mult = 4
 
-[modules.feel.rows.pan]
+[modules.feel.roles.pan]
 class = "B"
 mult = 1
 coarse_mult = 4
 
-[modules.feel.rows.onoff]
+[modules.feel.roles.onoff]
 class = "D"
 mult = 1
 coarse_mult = 8
 
-[modules.feel.rows.tune]
+[modules.feel.roles.tune]
 class = "A"
 mult = 1
 coarse_mult = 3
 
-[modules.feel.rows.play]
+[modules.feel.roles.play]
 class = "D"
 mult = 1
 coarse_mult = 8
 
+[modules.feel.roles.slot]
+class = "X3"
+mult = 1
+coarse_mult = 4
+word_scale = 256
 
 # A clone of SAMPLE (machine 0) keeps knob 3: it is the sample slot, the firmware's own sample number field. The DSP gets only the sample
 # number bits of its value (`value & 0x3ff`), the module default replaces the track's sample number, so no module parameter goes there.

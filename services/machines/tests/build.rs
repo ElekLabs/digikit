@@ -566,6 +566,30 @@ fn the_apply_args_give_a_tune_role_param_its_display_step() {
     assert_eq!(apply_args(&b, &no_tune, &plan).tune[1], 3);
 }
 
+/// A sample-slot parameter stores in the stock encoder row and its feel role is the slot (`DK_ROW_SLOT`); a tune-role parameter on the stock TUNE slot follows the tune role; any other
+/// parameter follows its own row.
+#[test]
+fn the_apply_args_name_the_feel_role_of_each_param() {
+    let mut b = Box::new(pools_build());
+    let m = b.add_machine(0, c(b"Slots\0"), c(b"SLOT\0"));
+    let p = b.machine_add_page(m, c(b"Slots\0"), c(b"S\0"));
+    let slot = b.page_add_param(p, c(b"Sample\0"), c(b"SMP\0"), 0);
+    b.param_range(slot, 0, 15);
+    b.param_row(slot, 6);
+    let plain = b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0);
+    let pitch = b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64);
+    b.param_role(pitch, 1);
+    assert_eq!(b.err, 0);
+    let _ = plain;
+    let k = keys(&[KEY], (1, 3, 0));
+    let p = DT2;
+    let (buf, _, plan) = lowered(&b, &p, &k, 0x1000);
+    // the slot's PARAM record copies the encoder row (the first record: template at +12)
+    assert_eq!(rd(&buf, 16 + 12), p.tpl[0]);
+    let args = apply_args(&b, &p, &plan);
+    assert_eq!(&args.row[..3], &[6, 0, 4]);
+}
+
 fn shot() -> Box<Build> {
     let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"Shot\0"), c(b"SHOT\0"));

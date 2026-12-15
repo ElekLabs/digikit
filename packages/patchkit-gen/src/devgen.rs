@@ -626,14 +626,17 @@ struct ProfileF {
     feel: Vec<FeelRowF>,
 }
 
-/// The turn rule of one stock parameter row: its class and the factors of the counts.
+/// The turn rule of one role: its class, the factors of the counts and the module words of one stock unit.
 #[derive(Debug)]
 struct FeelRowF {
-    code: u64,
     class: patchkit_module::feel_model::FeelClass,
     mult: i64,
     coarse_mult: i64,
+    word_scale: i64,
 }
+/// The roles a module parameter's feel is chosen by, in the order of the `DK_ROW_*` values: the templates of `PROFILE_GLYPHS`, then the sample slot (it stores through the
+/// `encoder` template).
+const FEEL_ROLES: [&str; 7] = ["encoder", "fader", "pan", "onoff", "tune", "play", "slot"];
 /// The glyph templates a profile carries, in the order of the runtime's `Profile::tpl` (`dk_glyph` names of `[modules.templates]`).
 const PROFILE_GLYPHS: [&str; 6] = ["encoder", "fader", "pan", "onoff", "tune", "play"];
 /// The most knob positions a profile carries (`dk_machine` params per machine).
@@ -694,8 +697,8 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
     })
 }
 
-/// The feel of every stock row the templates name (`[modules.feel]`), one entry for each row code, in the order of the codes. A device with module parameters has to give
-/// each template a row and each row an existing class; two templates on one stock row have to agree.
+/// The feel of every role a module parameter can take (`[modules.feel.roles]`), one entry for each `FEEL_ROLES` name, in that order (the order of the `DK_ROW_*` values). A
+/// device with module parameters has to give each role an entry and each entry an existing class; a name that is no role is refused.
 fn feel_rows(short: &str, m: &crate::typed::DeviceModel) -> Result<Vec<FeelRowF>> {
     if m.frame.is_none() {
         return Ok(vec![]);
@@ -703,10 +706,16 @@ fn feel_rows(short: &str, m: &crate::typed::DeviceModel) -> Result<Vec<FeelRowF>
     let Some(f) = &m.feel else {
         return Err(err!("{short}: [modules.feel] is missing"));
     };
-    for name in f.rows.keys() {
-        if !PROFILE_GLYPHS.contains(&name.as_str()) {
+    feel_roles(short, f)
+}
+
+/// The rows of a device's `[modules.feel]`, one for each role, or the first thing wrong with it.
+fn feel_roles(short: &str, f: &patchkit_module::feel_model::FeelModel) -> Result<Vec<FeelRowF>> {
+    for name in f.roles.keys() {
+        if !FEEL_ROLES.contains(&name.as_str()) {
             return Err(err!(
-                "{short}: [modules.feel.rows.{name}] is not a template name of [modules.templates]"
+                "{short}: [modules.feel.roles.{name}] is not a role ({})",
+                FEEL_ROLES.join(", ")
             ));
         }
     }
@@ -724,45 +733,32 @@ fn feel_rows(short: &str, m: &crate::typed::DeviceModel) -> Result<Vec<FeelRowF>
         }
     }
     let mut rows: Vec<FeelRowF> = vec![];
-    for glyph in PROFILE_GLYPHS {
-        let Some(code) = m.templates.get(glyph) else {
-            continue;
-        };
-        let Some(row) = f.rows.get(glyph) else {
-            return Err(err!("{short}: [modules.feel.rows.{glyph}] is missing"));
+    for role in FEEL_ROLES {
+        let Some(row) = f.roles.get(role) else {
+            return Err(err!("{short}: [modules.feel.roles.{role}] is missing"));
         };
         let Some(class) = f.classes.get(&row.class) else {
             return Err(err!(
-                "{short}: [modules.feel.rows.{glyph}] names class `{}`, which [modules.feel.classes] does not define",
+                "{short}: [modules.feel.roles.{role}] names class `{}`, which [modules.feel.classes] does not define",
                 row.class
             ));
         };
-        if i32::try_from(row.mult).is_err() || i32::try_from(row.coarse_mult).is_err() {
+        if [row.mult, row.coarse_mult, row.word_scale]
+            .iter()
+            .any(|v| i32::try_from(*v).is_err())
+            || row.word_scale < 1
+        {
             return Err(err!(
-                "{short}: [modules.feel.rows.{glyph}] mult is not a 32-bit number"
+                "{short}: [modules.feel.roles.{role}] mult, coarse_mult and word_scale need 32-bit numbers, word_scale 1 or more"
             ));
         }
-        let entry = FeelRowF {
-            code: *code as u64,
+        rows.push(FeelRowF {
             class: *class,
             mult: row.mult,
             coarse_mult: row.coarse_mult,
-        };
-        match rows.iter().find(|r| r.code == entry.code) {
-            Some(other)
-                if (other.class, other.mult, other.coarse_mult)
-                    != (entry.class, entry.mult, entry.coarse_mult) =>
-            {
-                return Err(err!(
-                    "{short}: the templates that share the stock row {:#x} (including `{glyph}`) give it different feel",
-                    entry.code
-                ));
-            }
-            Some(_) => {}
-            None => rows.push(entry),
-        }
+            word_scale: row.word_scale,
+        });
     }
-    rows.sort_by_key(|r| r.code);
     Ok(rows)
 }
 /// A device's effect page facts (all 0 / empty on a device without run-time effect pages).
@@ -3081,7 +3077,7 @@ fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
     )
 }
 
-/// The machines service's turn table: for each device the feel of every stock row a module parameter can copy (`[modules.feel]`), by the row's code.
+/// The machines service's turn table: for each device the feel of every role of a module parameter (`[modules.feel.roles]`), in the order of the `DK_ROW_*` values.
 fn rust_feel_rows(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let part = |p: patchkit_module::feel_model::FeelPart| {
         format!("({}, {}, {}, {})", p.accel, p.divisor, p.step, p.x256)
@@ -3101,20 +3097,20 @@ fn rust_feel_rows(module: &str, facts: &Facts, devs: &[&String]) -> String {
         for r in &e.profile.feel {
             let _ = writeln!(
                 body,
-                "            FeelRow {{\n                code: {},\n                nolock: {},\n                normal: {},\n                coarse: {},\n                mult: {},\n                coarse_mult: {},\n            }},",
-                hex(r.code as i64),
+                "            FeelRow {{\n                nolock: {},\n                normal: {},\n                coarse: {},\n                mult: {},\n                coarse_mult: {},\n                word_scale: {},\n            }},",
                 r.class.nolock,
                 part(r.class.normal),
                 part(r.class.coarse),
                 r.mult,
-                r.coarse_mult
+                r.coarse_mult,
+                r.word_scale
             );
         }
         body.push_str("        ],\n    },\n");
         n += 1;
     }
     format!(
-        "// {module}: {NOTE}.\n// How a turn steps the stock parameter row a module parameter copies, for each device ([modules.feel] of the device files, docs/findings/201-stock-encoder-filter.md).\n\nuse super::{{FeelDevice, FeelRow}};\n\n/// Every device file's feel rows, by the code of the stock row.\npub(super) static DEVICES: [FeelDevice; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// How a turn steps a module parameter, by its role, for each device ([modules.feel.roles] of the device files, docs/findings/201-stock-encoder-filter.md).\n\nuse super::{{FeelDevice, FeelRow}};\n\n/// Every device file's feel rows, one for each role in the order of the `DK_ROW_*` values.\npub(super) static DEVICES: [FeelDevice; {n}] = [\n{body}];\n"
     )
 }
 
@@ -3960,6 +3956,52 @@ mod guard_tests {
         );
         assert_eq!((v["CG_FIRST_2"], v["CG_END_2"], v["CG_WHO_7"]), (0, 0, 0));
         assert_eq!(v.len(), 1 + 3 * GUARD_MAX);
+    }
+}
+
+#[cfg(test)]
+mod feel_tests {
+    use super::*;
+    use patchkit_module::feel_model::FeelModel;
+
+    const ALL: [&str; 7] = ["encoder", "fader", "pan", "onoff", "tune", "play", "slot"];
+
+    fn model(roles: &[&str], extra: &str) -> FeelModel {
+        let mut t = String::from(
+            "[classes.B]\nnolock = true\nnormal = { accel = 2, divisor = 3, step = 1, x256 = true }\ncoarse = { accel = 2, divisor = 3, step = 4, x256 = true }\n",
+        );
+        for r in roles {
+            t += &format!("[roles.{r}]\nclass = \"B\"\nmult = 1\ncoarse_mult = 4\n");
+        }
+        t += extra;
+        toml::from_str(&t).unwrap()
+    }
+
+    #[test]
+    fn a_device_has_to_map_every_role() {
+        assert_eq!(feel_roles("x", &model(&ALL, "")).unwrap().len(), 7);
+        let err = feel_roles("x", &model(&ALL[..6], "")).unwrap_err();
+        assert!(err.to_string().contains("roles.slot] is missing"), "{err}");
+    }
+
+    #[test]
+    fn a_name_that_is_no_role_or_no_class_is_refused() {
+        let extra = "[roles.knob]\nclass = \"B\"\nmult = 1\ncoarse_mult = 4\n";
+        let err = feel_roles("x", &model(&ALL, extra)).unwrap_err();
+        assert!(
+            err.to_string().contains("roles.knob] is not a role"),
+            "{err}"
+        );
+        let mut m = model(&ALL, "");
+        m.roles.get_mut("pan").unwrap().class = "Q".into();
+        let err = feel_roles("x", &m).unwrap_err();
+        assert!(err.to_string().contains("class `Q`"), "{err}");
+    }
+
+    #[test]
+    fn the_word_scale_defaults_to_one() {
+        let rows = feel_roles("x", &model(&ALL, "")).unwrap();
+        assert!(rows.iter().all(|r| r.word_scale == 1));
     }
 }
 

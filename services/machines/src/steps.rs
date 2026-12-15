@@ -1,17 +1,19 @@
 //! The turn of a module's parameter row: the service owns it, the stock row keeps only the storage (the value word, the p-lock, the LFO and CC routing, saving).
 //!
-//! A module's row is a stock row copied for its value class (`devices/*.toml` `[modules.templates]`), so the stock encoder logic would step it by that row's own
+//! A module's row is a stock row copied for its storage (`devices/*.toml` `[modules.templates]`), so the stock encoder logic would step it by that row's own
 //! rules: on a peer-audio device it accumulates four or more counts per step with a lockout, so one detent steps nothing. The service takes the turn instead and steps the value
 //! by the range the module declared (`dk_machine_param_set_range`), then stores it through the stock setter (clamped there as well).
 //!
 //! The rule is the stock encoder filter, ported once into `dkcontrols` (docs/findings/201-stock-encoder-filter.md; `KnobMotion::turn`, one rule for every device). Its parameters are
-//! device data: each stock row has a class (`[modules.feel]` of the device files, the `feel` table), resolved when the row is applied. The service passes the raw counts of the event
+//! device data: each role of a module parameter (`DK_ROW_*`) has a class, count factors and a word scale (`[modules.feel.roles]` of the device files, the `feel` table), resolved when the row is applied. As stock gives each parameter the config of its kind, the role chooses the feel, not the stock row the module row copies. The service passes the raw counts of the event
 //! and its coarse byte (event +0x14) and ticks the motions once for every 100 ms of `dk_time_blocks`:
 //!
 //! - counts collect into steps (a part-step turn carries over), a fast turn raises a velocity that multiplies the next steps and decays on the tick, and a knob at rest or after a step
 //!   swallows the first few counts (the stock dead zone and lockout);
 //! - the coarse byte picks the coarse part and the coarse factor of the counts;
-//! - the value is the knob's raw word (unit times 256, a signed halfword, so a declared range lies in -128 ..= 127 units: the commit and `module:check` refuse a wider one); the step
+//! - the value is the knob's raw word (unit times 256, a signed halfword, so a declared range lies in -128 ..= 127 units: the commit and `module:check` refuse a wider one). A class
+//!   steps in the units of the stock row's value; the curve's word scale (one conversion, in `dkcontrols`) makes them module words: 1 where the stock row holds words, 256 for the
+//!   sample slot (a stock row of whole slots), so a slot step is one slot and tune's fine step stays 1/256. The step
 //!   is added to the stored word as it is (a fraction a CC or LFO set stays), a turn of no counts changes nothing, and the result saturates at the declared range.
 //!
 //! This file owns the per-row storage: the declared range, the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in) and the knob's motion state.
@@ -35,13 +37,13 @@ impl Steps {
         }
     }
 
-    /// The range of parameter row `k` (counted from the first run-time row) and the stock row `template` it copies on `device`: the row's curve is resolved here, once, from
-    /// the device data (`feel`; the placeholder for a row the device files give no feel) and its motion starts at rest.
-    pub fn set(&mut self, k: usize, min: i32, max: i32, device: u32, template: u32) {
+    /// The range of parameter row `k` (counted from the first run-time row) and its role `row` (the `DK_ROW_*` value the module chose; the tune slot is `DK_ROW_TUNE`) on
+    /// `device`: the row's curve is resolved here, once, from the device data (`feel`; the placeholder for a device without feel data, which `patchkit gen` refuses for a real
+    /// device) and its motion starts at rest.
+    pub fn set(&mut self, k: usize, min: i32, max: i32, device: u32, row: u32) {
         if let Some(r) = self.ranges.get_mut(k) {
             *r = (min, max);
-            self.curves[k] =
-                crate::feel::curve(device, template).unwrap_or(TurnCurve::placeholder());
+            self.curves[k] = crate::feel::curve(device, row).unwrap_or(TurnCurve::placeholder());
             self.motions[k] = KnobMotion::new();
         }
     }

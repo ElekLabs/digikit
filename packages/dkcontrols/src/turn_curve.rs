@@ -9,6 +9,7 @@ pub struct TurnCurve {
     coarse: TurnStep,
     multiplier: i32,
     coarse_multiplier: i32,
+    word_scale: i32,
 }
 
 impl TurnCurve {
@@ -26,7 +27,15 @@ impl TurnCurve {
             coarse,
             multiplier,
             coarse_multiplier,
+            word_scale: 1,
         }
+    }
+
+    /// The module words one output unit of the stock row is worth. The stock filter's output is in the units of the stock row's value (`TurnStep::x256` scales it to a word where the
+    /// row holds one); a module's word is always the knob unit times 256, so a stock row that holds whole units (the sample slot) takes 256 here, one that holds words takes 1 (the default).
+    pub const fn with_word_scale(mut self, word_scale: i32) -> TurnCurve {
+        self.word_scale = word_scale;
+        self
     }
 
     /// A curve for a row that has no device data: one unit (256 raw) for each count, the same coarse, and no lockout. The stock dead zone of a knob at rest still applies.
@@ -46,6 +55,11 @@ impl TurnCurve {
         } else {
             &self.normal
         }
+    }
+
+    /// The module words one output unit of the stock row is worth (1: the row holds words).
+    pub const fn word_scale(&self) -> i32 {
+        self.word_scale
     }
 
     /// The factor of the counts of a normal or a coarse event (the row template's words +4 and +8).

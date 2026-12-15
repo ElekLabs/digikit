@@ -261,6 +261,19 @@ fn the_sample_slot_class_locks_after_each_step() {
 }
 
 #[test]
+fn a_word_scale_makes_the_stock_units_module_words() {
+    // the slot row holds whole slots: with a scale of 256 a step is one slot of a unit * 256 word, the lockout and the counts are unchanged
+    let mut r = Rig::new(X3.with_word_scale(256));
+    assert_eq!(
+        r.run(&[4, 4, 4, 4, 4, 4, 4, 4]),
+        [0, 0, 256, 0, 0, 0, 0, 256]
+    );
+    // a class whose row holds words keeps its resolution: scale 1 is the default
+    let mut a = Rig::new(A.with_word_scale(1)).open(8);
+    assert_eq!(a.turn(1), 1);
+}
+
+#[test]
 fn a_turn_saturates_at_the_range_ends() {
     let mut top = Rig::new(B).open(8);
     top.value = MAX - 100;

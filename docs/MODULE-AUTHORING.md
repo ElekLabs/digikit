@@ -549,6 +549,7 @@ The row template constants are in `<dk/gen/page_consts.h>`:
 | `DK_ROW_ONOFF` | 0 .. 1 | on/off switch |
 | `DK_ROW_TUNE` | 4 .. 124 | centre 64, one unit = one semitone |
 | `DK_ROW_PLAY` | 0 .. 3 | REV, REV.L, FWD.L, FWD; the Digitone II has no PLAY row and shows 0 .. 3 |
+| `DK_ROW_SLOT` | 0 .. 127 | a sample slot: looks like `DK_ROW_ENCODER`, turns one slot for about 4 counts with the stock lockout (needs machines 0.12.2) |
 
 Row templates on effect parameters are not supported yet.
 

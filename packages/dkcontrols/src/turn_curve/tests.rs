@@ -13,3 +13,10 @@ fn a_coarse_turn_reads_the_coarse_part_and_multiplier() {
     assert_eq!(c.part(true).step(), 4);
     assert_eq!((c.multiplier(false), c.multiplier(true)), (1, 8));
 }
+
+#[test]
+fn a_curve_is_worth_one_word_per_unit_until_a_scale_is_set() {
+    let c = TurnCurve::placeholder();
+    assert_eq!(c.word_scale(), 1);
+    assert_eq!(c.with_word_scale(256).word_scale(), 256);
+}
