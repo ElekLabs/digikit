@@ -16,9 +16,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the older run. A run on main is never cancelled once started: it may be publishing objects
+# (a newer push waits, and replaces any older waiting run).
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   commits:
@@ -43,16 +45,33 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         run: echo "$TITLE" | pnpm exec commitlint
 
-  # The core objects are not committed (docs/LAYOUT.md "The objects store"): the sidecars name them, and each must be on the `objects` branch.
+  # The core objects are not committed (docs/LAYOUT.md "The objects store"): the sidecars name them, CI builds them and publishes them to the
+  # `objects` branch on main. `objects` checks the sidecars against the sources and lists the objects the store lacks; `objects-build` (pull
+  # request) builds them in the toolchain image and checks the sidecars; `objects-publish` (main) builds and publishes them.
   objects:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: read
     env:
       GITHUB_TOKEN: ${{ github.token }}
+    outputs:
+      missing: ${{ steps.published.outputs.missing }}
+      image: ${{ steps.image.outputs.image }}
+      present: ${{ steps.image.outputs.present }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: node tools/nx/check-objects-published.mjs
+      # a pull request cannot publish: the objects its sidecars name are missing from the store until it merges, and are listed
+      - id: published
+        run: node tools/nx/check-objects-published.mjs --report
+      - id: image
+        run: |
+          image="ghcr.io/eleklabs/digikit-toolchain:$(tools/ci/toolchain-tag.sh)"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if docker manifest inspect "$image" > /dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"
+          else echo "present=false" >> "$GITHUB_OUTPUT"; echo "::warning::toolchain image $image is not built yet (.github/workflows/toolchain-image.yml)"; fi
       # Each sidecar must also be current for the sources of this merge ref: the source hash is computed without the ColdFire toolchains
       # (`patchkit build --check-hash`, the Rust and DSP objects; the full rebuild check is `patchkit:objects-check`). Needs only stable Rust.
       - uses: jdx/mise-action@v5.2.7
@@ -71,6 +90,75 @@ jobs:
           restore-keys: objects-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-
       - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree runtime
       - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree services
+
+  # A pull request whose sidecars name objects the store lacks: build every core object from source in the toolchain image and check that
+  # the sources give the committed sidecars. Nothing is published; the merge to main does that. Skipped while the image is not built.
+  objects-build:
+    needs: objects
+    if: github.event_name == 'pull_request' && needs.objects.outputs.missing != '0' && needs.objects.outputs.present == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.objects.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json
+
+  # Main only: the same build, then the publish. The objects of the new sidecars are added to the `objects` branch (append only, never a
+  # rewrite), and then every committed sidecar must be there. A push to main that comes before the toolchain image exists (the image's own
+  # workflow runs on the same push) waits for it.
+  toolchain-image-wait:
+    needs: objects
+    if: github.event_name == 'push' && needs.objects.outputs.missing != '0' && needs.objects.outputs.present != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - run: |
+          image="${{ needs.objects.outputs.image }}"
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          until docker manifest inspect "$image" > /dev/null 2>&1; do echo "waiting for $image"; sleep 300; done
+
+  objects-publish:
+    needs: [objects, toolchain-image-wait]
+    if: always() && github.event_name == 'push' && needs.objects.result == 'success' && needs.objects.outputs.missing != '0' && (needs.toolchain-image-wait.result == 'success' || needs.toolchain-image-wait.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # only this job writes, and only to the `objects` branch (the publish adds commits on top of it and pushes without force)
+    permissions:
+      contents: write
+      packages: read
+    container:
+      image: ${{ needs.objects.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    # one publisher at a time: a second run waits, never cancels a publish under way
+    concurrency:
+      group: objects-publish
+      cancel-in-progress: false
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json
+      - name: Publish
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          "$DIGI_CI_CACHE/target/release/patchkit" --root . objects publish --push
+      - name: Every sidecar is published
+        run: |
+          mise trust -q mise.toml
+          mise exec node -- node tools/nx/check-objects-published.mjs
 
   test:
     runs-on: ubuntu-24.04
