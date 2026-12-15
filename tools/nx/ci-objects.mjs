@@ -107,7 +107,10 @@ function main() {
     Object.fromEntries(Object.entries(manifest()).filter(([p]) => p.endsWith('.prov.json'))),
   );
   timed('objects', () => {
-    for (const tree of TREES) run(pk, ['--root', '.', 'build', '--force', '--tree', tree]);
+    for (const tree of TREES)
+      run(pk, ['--root', '.', 'build', '--force', '--tree', tree], {
+        env: { ...process.env, DIGI_OBJECT_STORE: 'off' },
+      });
   });
   const files = manifest();
   const moved = Object.entries(before)
