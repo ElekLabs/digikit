@@ -32,16 +32,17 @@ The sections are, in order: Foundation (the glyph sheets and the text specimens;
   by base name, and the section is the header's tier folder.
 - A story whose name starts with no header (`text-*`) takes the place of its source: `sdk/stories/text.c` is the text subsection of Foundation.
 - **Contexts** is generated, not declared: `sdk/stories/host/contexts.c` (host only: not a contract story, not in the device viewer, outside `check-stories`'s source list) lays out a few standard contexts (a parameter cell, a list row, a settings row, a title bar, a hint strip) as tiny layouts over the stock styles, each with a slot for a widget. The samples come from the glyph set (the first value glyph and the first states glyph of each category, the first icon family of three or more glyphs for `choice_icon`, a status glyph for `indicator`, the slot and the zoom). A sample goes into a context when its extent (the glyph's size; the slot and zoom from their metrics) is not larger than the context's slot, so nothing is declared by the widgets and a context whose slot is too small for every sample (the 7 row title bar, the 8 row hint strip with 9x9 glyphs) has no page. Pages are `contexts-<context>-<n>` (as many as the tiles need) with goldens per device; each is held to the clip guard like a showcase.
-- **Glyphs are not stories.** The Glyphs section is generated from the glyph set (`sdk/design/sets/digikit`): one contact sheet per category, drawn by the glyph tool's own export (`packages/dkglyph`
-  `sheetPng`, the one implementation also behind `mise run glyphs:sheet`) by `cli/glyph_sheets.mjs`. A static glyph shows once, a states glyph in each state, a value glyph at its first, middle and last frame; the
-  caption lists the glyph names and kinds. The font glyphs are in the Text section. A change under `sdk/design` redraws the sheets.
+- **Glyphs are not stories.** The Glyphs section is generated from the glyph set (`sdk/design/sets/digikit`): `cli/glyph_set.mjs` serves the set as the glyph tool's own export (`packages/dkglyph` `setJson`: kind, size, frames) in `stories.json`, and
+  the preview draws each glyph as its own tile per category, crisp at the page's scale (`preview/glyph-tile.ts`, drawing with the glyph preview's `bitmap.ts`). At rest a glyph shows its default frame (the middle value frame of a value glyph, else the first);
+  hover or keyboard focus plays it by kind (`preview/glyph-play.ts`): a value glyph sweeps min -> max -> min, a states glyph steps through every state (the glyph model declares no frame rate, so a state shows for 500 ms and a sweep takes 2 s);
+  leaving resets it. The tooltip gives the id, kind and frame count. The font glyphs are in the Text section. A change under `sdk/design` reloads the glyphs.
 - Within a section the stories are grouped per component. A component's **showcase** (`<component>-showcase`) is listed first; every other story is an edge case in the collapsed "Edge cases" fold,
   the contract story first. Each story has a one-line caption (its `desc`) and the contract story is marked "contract (runs on the device)".
 
 `stories:check` prints one line per story and device (`pass`, `fail`, `missing`, `clipped`). It writes `out/stories/<device>/<story>.actual.png` for every story, a
 `<story>.diff.png` (a lit pixel is a difference) next to a failing one, and `out/stories/manifest.json` (the list the preview reads). `out/` is ignored.
 Goldens are `sdk/stories/golden/<device>/<story>.png`, 1-bit grayscale, lit pixel white; the comparison is on the pixels, exact.
-`stories:check` is the `test-host` target of `@digi/dkstories` (with the unit test of the preview's difference image), so `mise run test:changed` and the gate run it when a story, an SDK header, the
+`stories:check` is the `test-host` target of `@digi/dkstories`, so `mise run test:changed` and the gate run it when a story, an SDK header, the
 renderer, the design root or the machines canvas changes.
 
 ## Reference canvas

@@ -1,5 +1,7 @@
 import { catalogue } from './catalogue.ts';
 import { difference } from './diff.ts';
+import { glyphTile } from './glyph-tile.ts';
+import type { GlyphJson } from '../../dkglyph/src/json.ts';
 
 export interface StoryEntry {
   name: string;
@@ -21,14 +23,9 @@ export interface DeviceEntry {
   height: number;
   stories: StoryEntry[];
 }
-/** One category of the glyph set as the server drew its contact sheet (/img/glyphs/<group>.png). */
-export interface GlyphSheet {
-  group: string;
-  glyphs: { id: string; kind: string }[];
-}
 export interface Stories {
   devices: DeviceEntry[];
-  glyphSheets?: GlyphSheet[];
+  glyphs?: GlyphJson[];
   sections: string[];
   running: boolean;
   error: string;
@@ -38,7 +35,6 @@ export interface Stories {
 export interface StoriesHost {
   load(): Promise<Stories>;
   imageUrl(kind: 'golden' | 'actual', device: string, name: string): string;
-  glyphSheetUrl(group: string): string;
   onChange(listener: () => void): void;
 }
 
@@ -193,18 +189,16 @@ export function createApp(doc: Document, host: StoriesHost) {
           ),
         );
       if (foundation) {
-        // the glyph sheets, one per category, under Glyphs; the text specimens follow as their own subsection
-        for (const sheet of data.glyphSheets ?? []) {
-          const gid = `cmp-foundation-glyphs-${sheet.group}`;
+        // the glyphs, one tile each per category, under Glyphs (hover plays one); the text specimens follow as their own subsection
+        const groups = new Map<string, GlyphJson[]>();
+        for (const g of data.glyphs ?? []) groups.set(g.group, [...(groups.get(g.group) ?? []), g]);
+        for (const [name, glyphs] of groups) {
+          const gid = `cmp-foundation-glyphs-${name}`;
           const group = el(doc, 'div', { class: 'component', id: gid });
-          group.append(el(doc, 'h3', {}, `Glyphs: ${sheet.group}`));
-          entry.append(el(doc, 'a', { href: `#${gid}`, class: 'cmp' }, `glyphs: ${sheet.group}`));
-          const card = el(doc, 'article', { class: 'story' });
-          card.append(
-            el(doc, 'p', { class: 'desc' }, sheet.glyphs.map((g) => `${g.id.split('/')[1]} (${g.kind})`).join(', ')),
-          );
-          const img = el(doc, 'img', { src: host.glyphSheetUrl(sheet.group), alt: `the ${sheet.group} glyphs` });
-          card.append(img);
+          group.append(el(doc, 'h3', {}, `Glyphs: ${name}`));
+          entry.append(el(doc, 'a', { href: `#${gid}`, class: 'cmp' }, `glyphs: ${name}`));
+          const card = el(doc, 'article', { class: 'story glyphs' });
+          for (const g of glyphs) card.append(glyphTile(doc, g, scale));
           group.append(card);
           section.append(group);
         }

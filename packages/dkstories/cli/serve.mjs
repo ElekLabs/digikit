@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, watch } from 'node:fs';
 import path from 'node:path';
 import { SECTIONS, classify, COMPONENT_TIERS, declaredStories, discoverComponents } from './components.mjs';
-import { glyphSheets } from './glyph_sheets.mjs';
+import { glyphSet } from './glyph_set.mjs';
 import { golden, out, renderStories, root } from './render.mjs';
 
 function openBrowser(url) {
@@ -42,7 +42,7 @@ export async function serve(flags) {
   let state = { running: false, error: '', exit: undefined };
   let again = false;
   let server;
-  let sheets = await glyphSheets(path.join(root, 'sdk/design'));
+  let glyphs = await glyphSet(path.join(root, 'sdk/design'));
   const push = () => server?.ws.send({ type: 'custom', event: 'stories:update', data: {} });
   // One render at a time; a change that arrives while it runs asks for one more.
   const render = async () => {
@@ -81,20 +81,11 @@ export async function serve(flags) {
             'application/json',
             JSON.stringify({
               ...catalogue(manifest),
-              glyphSheets: sheets.map(({ group, glyphs }) => ({ group, glyphs })),
+              glyphs,
               running: state.running,
               error: state.error,
             }),
           );
-        }
-        const sheet = /^\/img\/glyphs\/([a-z0-9-]+)\.png$/.exec(url);
-        if (sheet) {
-          const found = sheets.find((x) => x.group === sheet[1]);
-          if (!found) {
-            res.statusCode = 404;
-            return res.end();
-          }
-          return send('image/png', found.png);
         }
         const m = /^\/img\/(golden|actual)\/([^/]+)\/([^/]+)\.png$/.exec(url);
         if (!m) return next();
@@ -115,8 +106,8 @@ export async function serve(flags) {
           timer = setTimeout(() => {
             console.log(`changed: ${dir}/${name}`);
             if (dir === 'sdk/design') {
-              void glyphSheets(path.join(root, 'sdk/design')).then((fresh) => {
-                sheets = fresh;
+              void glyphSet(path.join(root, 'sdk/design')).then((fresh) => {
+                glyphs = fresh;
                 push();
               });
             } else if (name.endsWith('.png')) push();

@@ -1,5 +1,0 @@
-{
-  "name": "dkstories",
-  "dir": "packages/dkstories",
-  "include": "tests/*.test.ts"
-}
