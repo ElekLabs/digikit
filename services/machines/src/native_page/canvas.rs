@@ -179,13 +179,23 @@ impl<'a, S: Surface> Canvas<'a, S> {
             }
         }
     }
-    /// `text` in `font` with the top row of its glyph box at `y`: the large font only when the firmware has one (the surface says); only a text whose left edge and top row are on the canvas is drawn.
+    /// `text` in `font` with the top row of its glyph box at `y`: the large font only when the firmware has one (the surface says). The visible part is drawn, as the
+    /// tool-screen provider does: a text whose box touches the canvas is passed to the firmware text call whole, and that call cuts it (the rows at the top and bottom; a
+    /// character whose box is not wholly between the left and right edge is not drawn); a text whose box misses the canvas is not passed.
     pub fn text_in(&mut self, x: i32, y: i32, font: u32, text: &[u8]) {
-        if x < 0 || x >= self.width as i32 || !(0..HEIGHT).contains(&y) {
+        let (x, y) = (coord(x), coord(y));
+        let height = self.surface.box_height(font);
+        let bounded = Self::bounded(text);
+        let width = self.surface.text_width(font, bounded);
+        if x >= self.width as i32
+            || y >= HEIGHT
+            || (x < 0 && x + width <= 0)
+            || (y < 0 && y + height <= 0)
+        {
             return;
         }
         let large = font == FONT_LARGE;
-        let bottom = HEIGHT - y - self.surface.box_height(font);
+        let bottom = HEIGHT - y - height;
         if large {
             self.surface.text_large(x, bottom, Self::bounded(text));
         } else {
@@ -200,6 +210,14 @@ impl<'a, S: Surface> Canvas<'a, S> {
             FONT_SMALL
         };
         self.surface.text_width(font, Self::bounded(text))
+    }
+    /// The height in pixels of the glyph box of `font`: the large font for `FONT_LARGE`, the small one for any other number.
+    pub fn text_height_in(&mut self, font: u32) -> i32 {
+        self.surface.box_height(if font == FONT_LARGE {
+            FONT_LARGE
+        } else {
+            FONT_SMALL
+        })
     }
     /// A bitmap of `columns` (one `u32` each, bit 31 the top row, `height` rows at most 32) with its top-left pixel at (x, y): the lit pixels are set, the others stay. Cut to the canvas.
     pub fn blit(&mut self, columns: &[u32], height: u32, x: i32, y: i32) {
@@ -253,5 +271,7 @@ impl<'a, S: Surface> Canvas<'a, S> {
     }
 }
 
+#[cfg(test)]
+mod conformance;
 #[cfg(test)]
 mod tests;

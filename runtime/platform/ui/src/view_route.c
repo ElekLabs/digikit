@@ -17,7 +17,7 @@ int ui_views_route(ui_views *p, uint32_t cookie, uint32_t code, uint32_t flags)
     if (!(flags & DK_UI_KEY_DOWN) && !synthetic && ui_defer_released(p->defer, code))
         return 1;
     /* a closing view hears nothing but the synthetic up of its own close (view_unwind.c) */
-    if ((v->state == UI_VIEW_CLOSING && !synthetic) || !v->desc.key)
+    if ((v->state == UI_VIEW_CLOSING && !synthetic) || !(v->input || v->desc.key))
         return 1;
     key = ui_key_of_code(code);
     if (key == DK_KEY_NONE)
@@ -26,10 +26,10 @@ int ui_views_route(ui_views *p, uint32_t cookie, uint32_t code, uint32_t flags)
         p->synthetic++;
     if (flags & DK_UI_KEY_DOWN) {
         ui_defer_enter(p->defer, code);
-        v->desc.key(v->desc.arg, key, flags);
+        ui_view_call_key(v, key, flags);
         ui_defer_leave(p->defer);
     } else {
-        v->desc.key(v->desc.arg, key, flags);
+        ui_view_call_key(v, key, flags);
     }
     if (synthetic)
         p->synthetic--;

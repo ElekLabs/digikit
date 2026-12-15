@@ -21,6 +21,10 @@ it('draws the page widgets inside their bounds', () => {
   runHostC('sdk/tests/page/widgets.c');
 }, 40_000);
 
+it('draws the parameter row cell by cell, with the selection and the range of each draw', () => {
+  runHostC('sdk/tests/page/param_row.c');
+}, 40_000);
+
 it('draws and clips the sample view', () => {
   runHostC('sdk/tests/sample/view.c');
 }, 40_000);
