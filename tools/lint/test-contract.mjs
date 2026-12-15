@@ -129,7 +129,7 @@ const ratchet = (label, now, was, hint) => {
   return problems;
 };
 
-/** The pre-commit form: the ast-grep rules over the given files only, judged by findingProblems (no repository-wide ratchet). */
+/** The pre-commit form: the ast-grep rules over the given files only, judged by findingProblems (no repository-wide ratchet: a baselined file that is deleted or renamed fails only in CI). */
 const mainFiles = (only) => {
   const problems = findingProblems(scan(only), baseline());
   for (const p of problems) console.error(`  ${p}`);
