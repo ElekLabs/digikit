@@ -21,8 +21,7 @@ COPY tools/patchkit/toolchain tools/patchkit/toolchain
 RUN PK_NO_ISACHECK=1 python3 -m tools.patchkit.pk_toolchains m68k
 RUN python3 -m tools.patchkit.pk_toolchains codegen-gcc
 
-# Installed artifacts only: tools/ci/prune-toolchains.sh drops what the build left behind (sources, build trees, downloads) and what the
-# pinned nightly carries beyond the back end's needs.
+# Installed artifacts only: tools/ci/prune-toolchains.sh drops what the build left behind (sources, build trees, downloads).
 FROM build AS prune
 COPY tools/ci/prune-toolchains.sh /opt/prune-toolchains.sh
 RUN bash /opt/prune-toolchains.sh /opt/digikit/out/tools /opt/rustup

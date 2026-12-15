@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Leaves installed artifacts only (tools/ci/toolchain.Dockerfile): drops the sources, build trees and downloads of out/tools, and the
-# nightly components that only building the back end needed. Keeps libgccjit (the one real file the `jitlib` links point at).
+# Leaves installed artifacts only (tools/ci/toolchain.Dockerfile): drops the sources, build trees and downloads of out/tools and the
+# toolchain downloads. Keeps libgccjit (the one real file the `jitlib` links point at).
 #   tools/ci/prune-toolchains.sh TOOLS_DIR RUSTUP_HOME
 set -euo pipefail
 tools="$1"
@@ -22,9 +22,6 @@ mv /tmp/be.so "$be"
 # the back end's own sources are not read by a module build either
 rm -rf "$cg/rustc_codegen_gcc/.git" "$cg/rustc_codegen_gcc/tests" "$cg/rustc_codegen_gcc/example"
 rm -rf "$tools/src" "$tools/build" "$tools/dl"
-# the nightly keeps rustc, std and rust-src; rustc-dev (the compiler's crates) was needed only to link the back end
-nightly="$(sed -n 's/^rust_nightly = "\(.*\)".*/\1/p' /opt/digikit/tools/patchkit/toolchain/pins.toml)"
-/opt/cargo/bin/rustup component remove --toolchain "$nightly" rustc-dev || true
 # nothing keeps the downloaded toolchain archives and caches
 rm -rf "$RUSTUP_HOME/downloads" "$RUSTUP_HOME/tmp" /opt/cargo/registry
 du -sh "$tools"/* "$RUSTUP_HOME"/toolchains/* /opt/cargo || true

@@ -30,4 +30,4 @@ For a copy on any other medium, ask the maintainers through https://github.com/E
 ## What the build removes
 
 The image keeps installed artifacts only: no sources, build trees or downloads (`tools/ci/prune-toolchains.sh`). libgccjit is kept as one
-shared library; the Rust nightly keeps `rustc`, the standard library and `rust-src` and drops `rustc-dev`.
+shared library; the Rust nightly is kept whole (its components are `rustc`, `cargo`, `rust-std`, `rust-src`, `rustc-dev` and `llvm-tools`).
