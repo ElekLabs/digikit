@@ -58,7 +58,7 @@ comment belongs to which declaration), `doc-comment-parse.ts`, `extract-header.t
 ## On the site
 
 `apps/web` renders these pages at `/docs/sdk/` (the Docs item of the site navigation; `/docs/` has the menu). An Astro content collection (`sdkDocs`, `apps/web/src/content.config.ts`)
-reads `out/sdk-docs` with the glob loader, and the web `build`, `dev` and `check` targets depend on `@digi/sdkdocs:docs`, so the pages exist before the site reads them. Astro's own Markdown
+reads `SDK_DOCS_DIR` (`dist/sdk-docs`, from `@digi/sdkdocs`) with the glob loader, and the web `build`, `dev` and `check` targets depend on `@digi/sdkdocs:docs`, so the pages exist before the site reads them. Astro's own Markdown
 processor (Sätteri) renders them; one mdast plugin (`apps/web/src/docs/remark-sdk-links.mjs`) turns the relative `.md` links (kept for GitHub) into routes and keeps the anchors. A page is at
 `docs/sdk/<path without .md>/` (a folder index is `.../<folder>/index/`; the root page is `docs/sdk/`). `DocsLayout.astro` builds the left menu (areas, tiers, pages, each in `order`) from the front
 matter and lists the page's headings under "On this page". Search is Pagefind: `pnpm --filter @digi/web build` runs `pagefind --site dist --glob 'docs/**/*.html'` after `astro build`, and the

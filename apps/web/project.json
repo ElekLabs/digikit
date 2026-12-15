@@ -51,7 +51,7 @@
         "{workspaceRoot}/config/emulator.json",
         "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
         "{workspaceRoot}/{modules,runtime,services}/**/gallery/icon.svg",
-        { "dependentTasksOutputFiles": "out/sdk-docs/**/*" }
+        { "dependentTasksOutputFiles": "dist/sdk-docs/**/*" }
       ],
       "dependsOn": [{ "projects": ["@digi/sdkdocs"], "target": "docs" }],
       "outputs": ["{projectRoot}/.astro"],

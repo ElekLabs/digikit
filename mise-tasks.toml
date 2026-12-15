@@ -614,7 +614,7 @@ description = "SDK documentation from the public headers (sdk/include/dk/**/*.h)
 
 ["sdk:docs:view"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs && cd apps/web && pnpm exec astro dev --open /docs/sdk/"
-description = "Browse the SDK documentation as the site shows it: regenerates out/sdk-docs, then runs the site dev server on /docs/sdk/ (mise run sdk:docs:view -- --port 4400; search needs a built site). Details: packages/sdkdocs/README.md"
+description = "Browse the SDK documentation as the site shows it: regenerates dist/sdk-docs, then runs the site dev server on /docs/sdk/ (mise run sdk:docs:view -- --port 4400; search needs a built site). Details: packages/sdkdocs/README.md"
 
 ["sdk:docs:check"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs-check"

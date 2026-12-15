@@ -287,6 +287,9 @@ importers:
       '@digi/module-ui':
         specifier: workspace:*
         version: link:../../packages/module-ui
+      '@digi/sdkdocs':
+        specifier: workspace:*
+        version: link:../../packages/sdkdocs
       '@digi/workbench-core':
         specifier: workspace:*
         version: link:../../packages/workbench-core

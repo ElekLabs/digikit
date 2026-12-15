@@ -20,6 +20,7 @@
     "@digi/dk-session": "workspace:*",
     "@digi/dkbs": "workspace:*",
     "@digi/module-ui": "workspace:*",
+    "@digi/sdkdocs": "workspace:*",
     "@digi/workbench-core": "workspace:*",
     "@fontsource-variable/archivo": "5.3.0",
     "@fontsource/jetbrains-mono": "5.3.0",
@@ -44,7 +45,7 @@
           "^production",
           "jsToolchain",
           {
-            "dependentTasksOutputFiles": "out/sdk-docs/**/*"
+            "dependentTasksOutputFiles": "dist/sdk-docs/**/*"
           }
         ],
         "dependsOn": [
