@@ -13,4 +13,7 @@ order = [
     "ENC1", "ENC2", "ENC3", "ENC4", "ENC5", "ENC6", "ENC7", "ENC8",
     "LEVEL_PUSH",
 ]
+# The key groups (`[[group]]` of devices/*-keys.toml) a binding can name instead of one key, `DK_KEYGROUP_<NAME>` in <dk/gen/keys.h>: number 0x100 + position + 1, the order is the ABI
+# (append only, like `order`). The keys of a group differ by device; the packer and the shortcuts service resolve a group per device.
+groups = ["track", "trig", "trig_bank", "page", "encoder", "encoder_push"]
 

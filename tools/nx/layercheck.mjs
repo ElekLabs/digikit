@@ -13,6 +13,7 @@ import { checkApps } from './layercheck/apps.mjs';
 import { checkDeNaming } from './layercheck/de-naming.mjs';
 import { checkImports } from './layercheck/imports.mjs';
 import { checkKindFree } from './layercheck/kind-free.mjs';
+import { checkLeafCrates } from './layercheck/leaf-crates.mjs';
 import { realPath, loadModules } from './layercheck/modules.mjs';
 import { checkPlatform } from './layercheck/platform.mjs';
 import { checkCommittedObjects, checkObjects } from './layercheck/objects.mjs';
@@ -43,6 +44,7 @@ export function check(root) {
     ...checkKindFree(root),
     ...checkSelfContained(root, mods),
     ...checkDeNaming(root),
+    ...checkLeafCrates(root),
   ];
 }
 

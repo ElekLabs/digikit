@@ -1,0 +1,23 @@
+[package]
+name = "dkchain"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/ElekLabs/digikit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "The signal chain model of a device: routes, buses, stages, sites and slots, and the planner that places an effect on a route"
+
+[lib]
+name = "dkchain"
+path = "src/lib.rs"
+
+# The model is no_std with no dependencies (a leaf crate: it imports no repository crate; `check:layers`). The `std` feature adds the loader of the
+# `[chain]` table of a device file and the renderer of the constant table.
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+toml = { version = "0.9.12", optional = true }
+
+[features]
+default = ["std"]
+std = ["dep:serde", "dep:toml"]

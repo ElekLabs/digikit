@@ -605,6 +605,7 @@ fn run(a: Args) -> Result<()> {
             if scope.as_deref() != Some("modules") {
                 let mut files = patchkit::devgen::sdk_files(&a.root)?;
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
+                files.extend(patchkit::chaingen::generate(&a.root)?);
                 let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;
@@ -840,6 +841,16 @@ plan.json {}",
                         "{id} is not a service: its file is a .dkm, so -o must not end in .dks ({out})"
                     )
                 }));
+            }
+            // a default key binding that takes a stock key combination is a warning: the file is still written
+            if let Some(m) = lib.get(id) {
+                let stock = patchkit::stock_keys::StockKeys::load(&a.root.join("devices"))?;
+                let devices = patchkit::shortcut_decl::target_devices(&m.manifest.module.ports);
+                let bindings = patchkit::key_binding_stock::BindingKeys::of_file(&packed.bytes)?;
+                let check = patchkit::key_binding_stock::KeyBindingStock::new(&stock);
+                for w in check.warnings(id, &devices, &bindings)? {
+                    eprintln!("warning: {w}");
+                }
             }
             write(&out, &packed.bytes)?;
             if let Some(p) = flag(rest, "--addrmap") {

@@ -318,7 +318,7 @@ fn the_validator_and_the_load_check_apply_one_rule() {
     ]
     .concat();
     assert_eq!(refused_by_both(&ok), (false, false));
-    let bad: [(&str, Vec<Rec>); 14] = [
+    let bad: [(&str, Vec<Rec>); 16] = [
         (
             "parameter index is not its position",
             std::vec![good_param(1)],
@@ -330,6 +330,14 @@ fn the_validator_and_the_load_check_apply_one_rule() {
         (
             "minimum over maximum",
             std::vec![param(0, 5, 10, 1, 0, b"A", b"A")],
+        ),
+        (
+            "maximum above the end of the stored word (128 units)",
+            std::vec![param(0, 5, 10, 0, 128 << 8, b"A", b"A")],
+        ),
+        (
+            "minimum below the start of the stored word (-129 units)",
+            std::vec![param(0, 5, 10, -129 << 8, 0, b"A", b"A")],
         ),
         (
             "empty long name",

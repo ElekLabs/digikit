@@ -22,6 +22,10 @@ struct dk_page_state {
     uint32_t word_count;
     int32_t word_values[8];
     int32_t level; /* read-only native track level; independent of A-H bindings */
+    /* Per declared word: eighths of a semitone for each unit of the value of a DK_ROLE_TUNE word (the pitch reads
+       (value / 256 - 64) * step eighths, whatever the device stores); 0 for any other word. Appended: a service older
+       than machines 0.12.1 sends a smaller state (size < sizeof). */
+    int32_t word_steps[8];
 };
 
 typedef struct dk_page_event dk_page_event; /* also declared by <dk/gen/imports.h> */

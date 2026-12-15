@@ -6,6 +6,7 @@ extern crate patchkit_firmware;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod budget_cli;
+pub mod chaingen;
 pub mod devgen;
 pub mod modgen;
 #[cfg(not(target_arch = "wasm32"))]

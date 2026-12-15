@@ -8,13 +8,16 @@ pub struct ApplyArgs {
     pub native: [u32; 8],
     /// the `dk_glyph` address of each PARAM record, in file order (0: none)
     pub glyph: [u32; limits::PARAM_ROWS],
+    /// the display step of each PARAM record of the tune role, in file order (`tune_step`: eighths of a semitone for each unit of the value; 0: not a tune parameter)
+    pub tune: [u8; limits::PARAM_ROWS],
 }
 
-pub fn apply_args(b: &Build, plan: &Plan) -> ApplyArgs {
+pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
     let mut a = ApplyArgs {
         click: [0; 32],
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
+        tune: [0; limits::PARAM_ROWS],
     };
     let mut n = 0;
     let mut i = 0;
@@ -27,7 +30,9 @@ pub fn apply_args(b: &Build, plan: &Plan) -> ApplyArgs {
     }
     let mut k = 0;
     while k < plan.nfile && k < limits::PARAM_ROWS {
-        a.glyph[k] = b.params[plan.of_file[k] as usize].glyph;
+        let q = &b.params[plan.of_file[k] as usize];
+        a.glyph[k] = q.glyph;
+        a.tune[k] = tune_step(q, p);
         k += 1;
     }
     n = 0;

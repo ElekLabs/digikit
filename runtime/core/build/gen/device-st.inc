@@ -7,7 +7,7 @@
     .equ STORE_SECTORS, 0x100000    /* [card.store] end_sector - first_sector (0: no store) */
     .equ DSP_HEADROOM, 0x0    /* DSP instructions per block left for modules: the block at 85 percent (projected with the high cycle factor) less the stock firmware's load (devices/cycle-factors.json, dkprof::budget) */
     .equ DSP_VOICES, 0x0    /* [adapter.machine] voices: the voices a machine's per-voice DSP cost counts for */
-    .equ PEEK_N, 0x2    /* [digikit] peek: number of ranges */
+    .equ PEEK_N, 0x3    /* [digikit] peek: number of ranges */
     .equ SPAN_CLOCK, 0xfc07800c    /* [digikit] span_clock (address of the profiling clock; 0 none) */
     .equ SPAN_CLOCK_HZ, 0x7de2900    /* [digikit] span_clock_hz (its frequency) */
     .equ FX_KIT_PTR, 0x0    /* [fx] kit_ptr (the firmware's pointer to the live kit object) */
@@ -19,7 +19,7 @@
     .equ PEEK_HI_0, 0x45570000    /* [digikit] peek range end (exclusive) */
     .equ PEEK_LO_1, 0x478c0000    /* [digikit] peek range start (RAM the PEEK command may read) */
     .equ PEEK_HI_1, 0x47bf1000    /* [digikit] peek range end (exclusive) */
-    .equ PEEK_LO_2, 0x0    /* [digikit] peek range start (RAM the PEEK command may read) */
-    .equ PEEK_HI_2, 0x0    /* [digikit] peek range end (exclusive) */
+    .equ PEEK_LO_2, 0x10000000    /* [digikit] peek range start (RAM the PEEK command may read) */
+    .equ PEEK_HI_2, 0x10001100    /* [digikit] peek range end (exclusive) */
     .equ PEEK_LO_3, 0x0    /* [digikit] peek range start (RAM the PEEK command may read) */
     .equ PEEK_HI_3, 0x0    /* [digikit] peek range end (exclusive) */

@@ -220,7 +220,8 @@ sample_path_max = 151
 keep_base = 0x47bf0000
 keep_bytes = 0x1000
 # RAM the PEEK command may read: image, data, bss and heap up to the first DMA arena, then the runtime's region with the keep area.
-peek = [[0x40000000, 0x45570000], [0x478c0000, 0x47bf1000]]
+# The FlexBus range [0x10000000, 0x10001100] is the shared peer window (read-only RAM); a peek over time shows the peer's boot states (finding 198).
+peek = [[0x40000000, 0x45570000], [0x478c0000, 0x47bf1000], [0x10000000, 0x10001100]]
 # The profiling clock: DTIM2 DTCN2 (not DTIM0 as on the DT2 and DN2), started by the boot loader; MAIN only reads it (6 reads, no write to
 # 0xfc078000..0xfc07800f) and stamps it per audio frame itself (0x400a2058, 0x40101d30). Bus clock 132 MHz with prescale 1 assumed **[D]**.
 span_clock = 0xfc07800c
@@ -300,37 +301,40 @@ mirror_base = 18
 
 # Private peer DDR and the uncached FlexBus mailbox. Keep the receiver and
 # renderer slots immediately below the voice arena and the PCM space. The stock stack starts below
-# the reservation. The receiver slot holds the receiver (6 KB at most), the state slot its state: the voice host's tables and the sample pool bookkeeping of
+# the reservation (it grows down from `renderer_base`), and the reservation sits above the stock bss end (0x4404f980) with 1.69 MiB (1,773,184 bytes) of stack room, so the PCM heap runs to `ddr_end`
+# (finding 198). The receiver slot holds the receiver (7 KB at most; it was 6 KB until the peer events), the state slot its state: the voice host's tables and the sample pool bookkeeping of
 # every voice type (`voice_types` times `pool_entries` entries). The PCM space (`heap_bytes`) is the SampleStore heap that all voice types share
-# (docs: sdk/README.md "SampleStore v1"); the two 750,000-frame PCM16 banks of the old sample commands (15.6 seconds each at 48 kHz) are the same memory, so `heap_bytes` covers them.
+# (docs: sdk/README.md "SampleStore v1"); `heap_bytes` is 64,931,840 bytes, 11.3 minutes of mono PCM16 at 48 kHz, and covers the two 750,000-frame banks (15.6 seconds each) of the old sample commands, which were 3,000,000 bytes at the top of the DDR.
 # `pool_entries` is the number of sample pool entries of each voice type, as a SHARC module has 16.
 # `voice_budget` is the DSP cost (instructions per block, as `core.dsp_cost`) that one install may take, `cost * voices`; PROVISIONAL: set low from finding 171 (the stock
 # frame handler leaves between 0 and about 36,000 of 126,600 instructions per frame, depending on the CPI) and raised only after the voice counters have been read on hardware.
 # The voice arena holds `voice_types` slots of `voice_stride` bytes: the packed voice (a 48-byte header and at most `voice_code_bytes` of
-# code) and the states of its voices. `stats_base` is the voice counter block in the link window (finding 172: 0x1000..0x10ff is free;
-# `main_stats` is the same bytes on MAIN). `stock_frame` is where the peer holds its copy of the MAIN-to-peer frame (layout: `PeerFrame` in
+# code) and the states of its voices. The voice counters are the peer's own (in its state); MAIN reads them with the STATS command (finding 172: the link window repeats every 4 KB, so it has no free block). `stock_frame` is where the peer holds its copy of the MAIN-to-peer frame (layout: `PeerFrame` in
 # ports/fw/peer.toml, finding 173). `timer` is the peer's DTIM0 counter DTCN (finding 136: the stock peer runs DTIM0); that it free-runs
 # and counts at the core clock is [O] until a hardware run reads it. MAIN sends the frame halfword `knob_invert_word` as
 # `knob_invert_top - value` for every machine type except those in `knob_invert_skip` (finding 173: word 5; types 0x25 and 0x2c). The knob
 # halfword of parameter n is the one of knob position `param_slots[n]` ([modules.frame]); `tune_slot` is the knob position of TUNE, whose word is folded
 # into the pitch (`tune_center` is its value at rest) and is no parameter, as on the DT2 (`[adapter.machine] tune_slot`).
 [adapter.peer_audio]
-renderer_base = 0x47d10800
-receiver_base = 0x47d11000
-state_base = 0x47d12800
-voice_base = 0x47d13800
+renderer_base = 0x44200800
+receiver_base = 0x44201000
+state_base = 0x44202c00
+voice_base = 0x44203800
 voice_types = 4
 voice_stride = 0x4000
 voice_code_bytes = 0x2000
 voice_budget = 8000
-pcm_base = 0x47d23800
-heap_bytes = 3000000
+pcm_base = 0x44213800
+heap_bytes = 64931840
 pool_entries = 16
 ddr_end = 0x48000000
 peer_mailbox = 0x600
 main_mailbox = 0x10000600
-stats_base = 0x1000
-main_stats = 0x10001000
+# The record area of the peer events (docs/INSTRUMENTATION.md "Peer events"), 80 bytes in the free gap 0x5b0..0x5ff of the link window (finding 172). It is the
+# one range that a 4 KB mirror of the window (a hardware peek at MAIN 0x10001000 returned the handshake words of 0x0) would not overlap.
+events_base = 0x5b0
+main_events = 0x100005b0
+events_bytes = 0x50
 stock_frame = 0x80008000
 # MAIN's copy of the MAIN-to-peer frame (finding 173).
 main_frame = 0x80002000
@@ -440,6 +444,9 @@ calibration_record = "synthetic"
 # model only streams the image and stands in for the stage-1 loader (finding 136 "Peer CPU model"). "mailbox-responder": no peer code; hello,
 # 0xA5A5, IRQ4 and the DSPI2 image stream answer MAIN's handshake (finding 70 "Mailbox responder"), the fallback.
 peer = "coldfire"
+# peer_window_fill: the stock firmware leaves 0xBEEFBEEF in the mailbox area (peer_mailbox, 0x600) from the peer's boot until our peer program writes its words (finding 198); the
+# model stores it when the peer has booted (IRQ4 #1), so MAIN-side code sees a word that is not the peer-audio version first.
+peer_window_fill = { offset = 0x600, words = 8, word = 0xBEEFBEEF }
 # instructions_per_second: the core clock 264 MHz over the busy CPI of MAIN, 1.39 (devices/cycle-factors.json). The other devices run the
 # base rate of one instruction per 132 MHz bus tick (CPI 2.0), which is too slow for the Syntakt's MAIN: its frame needs about 117,000
 # instructions in 1/1500 s (finding 136). `DIGI_CF_IPS` overrides it.
@@ -611,3 +618,50 @@ name = "level"
 kind = "encoder"
 codes = [9]
 layout = "single"
+
+# The signal chain (packages/chain, docs/plans/signal-chain-model.md): the stock path of the peer and MAIN, for the buses and stages only. No site is listed: a
+# site is declared when its anchor is used (decision 5 of the plan), and the peer section has no voice-call anchor in ports/fw/peer.toml yet. So this
+# chain offers no route and no row: slots stay 0 / 0 until the track insert lands (plan phase P2).
+# [open] the stages and buses below come from the st-fx design notes (the voice lanes at 0x80003840 + 0x80 * v, the converter ring, the mix bus at
+# 0x8000dad0) that are not in this tree; verify them before a site binds to one.
+[chain]
+frames = 32
+
+[[chain.bus]]
+id = "lanes" # 8 voices of 32 samples [open]
+format = "q31"
+layout = "lanes"
+channels = 1
+
+[[chain.bus]]
+id = "mix"
+format = "q31"
+layout = "interleaved"
+channels = 2
+
+[[chain.bus]]
+id = "ring" # the converter ring, Q23 [open]
+format = "q23"
+layout = "interleaved"
+channels = 2
+
+[[chain.stage]]
+id = "voice"
+cpu = "peer"
+writes = "lanes"
+
+[[chain.stage]]
+id = "mixer"
+cpu = "main"
+reads = "lanes"
+writes = "mix"
+
+[[chain.stage]]
+id = "main"
+cpu = "main"
+reads = "mix"
+writes = "ring"
+
+[chain.slots]
+total = 0
+send = 0

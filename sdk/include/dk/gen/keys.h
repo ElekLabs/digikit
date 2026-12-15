@@ -59,6 +59,15 @@ typedef uint32_t dk_key;
 #define DK_KEY_ENC8 48
 #define DK_KEY_LEVEL_PUSH 49
 #define DK_KEY_COUNT 49 /* the names above, without DK_KEY_NONE */
+
+/* A key group instead of one key (a press of a key binding): the keys of a group differ by device. */
+#define DK_KEYGROUP_BASE 0x100
+#define DK_KEYGROUP_TRACK (DK_KEYGROUP_BASE + 1)
+#define DK_KEYGROUP_TRIG (DK_KEYGROUP_BASE + 2)
+#define DK_KEYGROUP_TRIG_BANK (DK_KEYGROUP_BASE + 3)
+#define DK_KEYGROUP_PAGE (DK_KEYGROUP_BASE + 4)
+#define DK_KEYGROUP_ENCODER (DK_KEYGROUP_BASE + 5)
+#define DK_KEYGROUP_ENCODER_PUSH (DK_KEYGROUP_BASE + 6)
 /* DK_KEY_TRIG(n), n = 1 to 16: the numbered keys are consecutive. */
 #define DK_KEY_TRIG(n) ((dk_key)(DK_KEY_TRIG1 + (n) - 1))
 /* DK_KEY_ENC(n), n = 1 to 8: the numbered keys are consecutive. */
