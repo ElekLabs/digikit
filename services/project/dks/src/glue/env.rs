@@ -28,7 +28,7 @@ impl Env for DkHost {
         unsafe {
             let b = sys::dk_time_blocks();
             if b != 0 {
-                b / 3 * 2
+                dkrt_sdk::time::blocks_to_ms(b)
             } else {
                 read_volatile(addr_of!(self.passes)).wrapping_mul(8)
             }

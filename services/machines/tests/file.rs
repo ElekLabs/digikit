@@ -20,7 +20,7 @@ use file::fw::{
     click_tick, dk_machine_param_get, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
     param_get, param_set, row_turn,
 };
-pub use file::{builder, fw, glyph, native, DK_SVC_OWNER};
+pub use file::{builder, clock, fw, glyph, native, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
 
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
@@ -540,6 +540,56 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     let other = ev(2, 1);
     assert!(!unsafe { row_turn(|_| fw.clone(), v, other.as_ptr() as *const u8) });
     assert_eq!(fw.stored.get(), None);
+}
+
+/// The coarse byte of the event reaches the row's motion (the placeholder curve steps a coarse turn as a normal one), and the file's tick settles the knobs without a stamp armed.
+#[test]
+fn a_coarse_turn_of_a_module_row_reaches_the_motion_and_the_tick_settles_quietly() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, 0, 127 << 8))
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    // encoder 2, 5 counts, the coarse byte (word 5) set: the page's value (18) plus two units
+    let turn = [0u32, 0, 0, 3, 5, 1];
+    let consumed = unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) };
+    assert!(consumed);
+    assert_eq!(fw.stored.get().map(|s| s.2), Some(0x1200 + (2 << 8)));
+    assert_eq!(
+        DK_SVC_OWNER.with(|m| m.settle_knobs()),
+        Some(false),
+        "the placeholder arms no turning-ended countdown"
+    );
+}
+
+/// The settle steps follow the block clock (1500 a second): a first reading and a reading of no counter settle nothing, partial periods carry, and a wrapped counter counts
+/// through the difference.
+#[test]
+fn the_knob_settle_steps_are_due_once_per_100_ms_of_the_block_clock() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    let due = |blocks: u32| DK_SVC_OWNER.with(|m| m.settle_due(blocks)).unwrap();
+    assert_eq!(due(0), 0, "no counter");
+    assert_eq!(
+        due(u32::MAX - 74),
+        0,
+        "the first reading only starts the clock"
+    );
+    assert_eq!(
+        due(u32::MAX.wrapping_sub(74).wrapping_add(100)),
+        0,
+        "100 blocks are 66 ms"
+    );
+    assert_eq!(
+        due(u32::MAX.wrapping_sub(74).wrapping_add(200)),
+        1,
+        "133 ms: one period, 33 ms carried"
+    );
+    assert_eq!(due(274), 1, "the counter wrapped at 75 blocks into the last step: 150 blocks (100 ms) more with 33 ms carried");
 }
 
 /// A tune-role parameter is a row of the stock TUNE slot: the turn steps the stock word by the stock row's range (the one the lowering gives it), however the voice reads its own word (pinned
