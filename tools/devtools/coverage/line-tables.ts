@@ -45,19 +45,29 @@ export function stale(table: string, module: string, maps: string): boolean {
 }
 
 /** Writes `<linesDir>/<module>.lines.json` for each module without one (a runtime's name holds its image hash, so it never goes stale; a module's table is made again when a map of the module is newer). A module with no Rust or C object (assembly only) has none: its lines are missing from the report, which says so. */
-export function ensureLineTables(root: string, linesDir: string, modules: Iterable<string>, maps: string): void {
+export function ensureLineTables(
+  root: string,
+  linesDir: string,
+  uses: Iterable<{ module: string; device: string }>,
+  maps: string,
+): void {
   fs.mkdirSync(linesDir, { recursive: true });
-  const missing = [...modules].filter((m) =>
-    m.startsWith('runtime-') ? !fs.existsSync(linesFileOf(linesDir, m)) : stale(linesFileOf(linesDir, m), m, maps),
-  );
+  const seen = new Set<string>();
+  const missing = [...uses].filter(({ module, device }) => {
+    const key = `${device}\0${module}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const file = linesFileOf(linesDir, module, device);
+    return module.startsWith('runtime-') ? !fs.existsSync(file) : stale(file, module, maps);
+  });
   if (!missing.length) return;
   const patchkit = process.env.DIGI_PATCHKIT ?? path.join(root, 'dist/patchkit/patchkit');
   if (!fs.existsSync(patchkit)) throw new Error(`missing ${patchkit}: run nx run patchkit:cli`);
   const plans = planFiles(root);
-  for (const module of missing) {
+  for (const { module, device } of missing) {
     const image = /^runtime-([0-9a-f]{8})$/.exec(module)?.[1];
     const plan = image ? plans.get(image) : undefined;
-    const argv = image ? (plan ? ['lines', '--plan', plan] : []) : ['lines', module];
+    const argv = image ? (plan ? ['lines', '--plan', plan] : []) : ['lines', module, '--device', device];
     const r = argv.length
       ? spawnSync(patchkit, ['--root', '.', ...argv, '--out', linesDir], { cwd: root, stdio: 'inherit' })
       : undefined;

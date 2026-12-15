@@ -29,7 +29,12 @@ const { cases, ships } = readProfiles(dirs, reportTools(root, maps));
 if (cases.length === 0)
   throw new Error(`no raw coverage files under ${dirs.join(', ')} (the full gate sets DIGI_COVERAGE=1)`);
 const linesDir = path.join(out, '.lines');
-ensureLineTables(root, linesDir, new Set(cases.flatMap((c) => [...c.insns.keys()])), maps);
+ensureLineTables(
+  root,
+  linesDir,
+  cases.flatMap((c) => [...c.insns.keys()].map((module) => ({ module, device: c.device }))),
+  maps,
+);
 const device = deviceLines(cases, {
   linesDir,
   mapFile: (dev, module) =>

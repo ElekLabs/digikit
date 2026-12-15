@@ -50,3 +50,15 @@ describe('module line tables', () => {
     expect(stale(table(), 'core/services/fx', maps())).toBe(true);
   });
 });
+
+describe('line table of a module with objects per device', () => {
+  it('reads the table of the device when the module has one, else the one table', async () => {
+    const { linesFileOf } = await import('../coverage/device-lines.ts');
+    const dir = path.join(root, 'lines');
+    put('lines/core-services-machines.lines.json', {});
+    expect(linesFileOf(dir, 'core/services/machines', 'dn2')).toBe(path.join(dir, 'core-services-machines.lines.json'));
+    const st = put('lines/core-services-machines.st.lines.json', {});
+    expect(linesFileOf(dir, 'core/services/machines', 'st')).toBe(st);
+    expect(linesFileOf(dir, 'core/services/machines', 'dn2')).toBe(path.join(dir, 'core-services-machines.lines.json'));
+  });
+});
