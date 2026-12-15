@@ -59,7 +59,7 @@ export const reloadLine = (report: ReloadReport): string => {
 export const reloadError = (error: unknown): { status: string; full: string } => {
   const text = (error instanceof Error ? error.message : String(error)).replace(/^dev\.reload:\s*/, '');
   const lines = text.split('\n');
-  const first = lines[0].replace(/ \(code -?\d+\)$/, '');
+  const first = (lines[0] ?? '').replace(/ \(code -?\d+\)$/, '');
   // the first compiler error, with the path cut to the file name
   const cause = lines
     .slice(1)
