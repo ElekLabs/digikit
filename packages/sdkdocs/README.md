@@ -12,10 +12,14 @@ node packages/sdkdocs/cli/sdkdocs.mjs --include DIR --out DIR   # other header r
 
 Output in `dist/sdk-docs/`:
 
-- `dk/<folder>/<header>.md`: one page per header: front matter (`title`, `header`, `symbols`), a breadcrumb (`SDK > folder > header`), then Functions and Types.
+- `dk/<folder>/<header>.md`: one page per header: front matter (`title`, `header`, `symbols`, `area`, `tier`, `order`, `kind`), a breadcrumb (`SDK > folder > header`), then Functions and Types.
 - `index.md` (root) and `dk/<folder>/index.md`: the pages grouped by folder in path order, each with its one-line summary and a relative link.
 - `llms.txt`: the pages with a one-line summary each, as llmstxt.org describes. `llms-full.txt`: every page's body in one file, with names left plain
   (no links, no breadcrumb), because relative links cannot resolve inside one file.
+
+Front matter on every page places it in the site's menu: `title`; `area` (the first folder under `dk/`: `platform`, `core`, `gen`; `dk` for the headers directly
+in it); `tier` (the folder under the area, when there is one: `gen/imports` is area `gen`, tier `imports`); `order` (a folder index: the folder's place in path order; a
+header: its place in its folder; the root page: 0); `kind` (`header`, `index` for a folder index, `overview` for the root page). The root page has no area. `llms.txt` and `llms-full.txt` carry none.
 
 Pages are built as mdast trees and written with `remark-stringify`, so escaping is the library's. An anchor is the heading's slug from `github-slugger`
 (what GitHub and rehype-slug produce): a function, struct, enum or typedef is `#dk_canvas`; an enum value links to its enum's heading, and members have no
@@ -50,3 +54,19 @@ comment belongs to which declaration), `doc-comment-parse.ts`, `extract-header.t
 (`function-symbol.ts`, `struct-symbol.ts`, `enum-symbol.ts`, `typedef-symbol.ts`, with `member-symbol.ts` and `enumerator-symbol.ts`),
 `markdown-page.ts` (a page as mdast), `linker.ts` (names to links), `symbol-index.ts` (name to page and slug), `page-layout.ts`, `page-folder.ts`, `site-index.ts`,
 `render-site.ts`, `check-links.ts`, `llms-index.ts`, `check-docs.ts`. Tests: `mise run test:changed`, or `pnpm exec vitest run --config vitest.host.config.ts --project sdkdocs`.
+
+## On the site
+
+`apps/web` renders these pages at `/docs/sdk/` (the Docs item of the site navigation; `/docs/` has the menu). An Astro content collection (`sdkDocs`, `apps/web/src/content.config.ts`)
+reads `out/sdk-docs` with the glob loader, and the web `build`, `dev` and `check` targets depend on `@digi/sdkdocs:docs`, so the pages exist before the site reads them. Astro's own Markdown
+processor (Sätteri) renders them; one mdast plugin (`apps/web/src/docs/remark-sdk-links.mjs`) turns the relative `.md` links (kept for GitHub) into routes and keeps the anchors. A page is at
+`docs/sdk/<path without .md>/` (a folder index is `.../<folder>/index/`; the root page is `docs/sdk/`). `DocsLayout.astro` builds the left menu (areas, tiers, pages, each in `order`) from the front
+matter and lists the page's headings under "On this page". Search is Pagefind: `pnpm --filter @digi/web build` runs `pagefind --site dist --glob 'docs/**/*.html'` after `astro build`, and the
+search box (`DocsSearch.tsx`, the only Solid island of the docs) loads `pagefind/pagefind.js` from the built site.
+
+```sh
+mise run sdk:docs:view                    # regenerates the pages and opens the site dev server at /docs/sdk/ (add -- --port 4400 for another port)
+pnpm --filter @digi/web build             # the whole site into apps/web/dist, docs/ as static HTML plus pagefind/ (search works there, e.g. astro preview)
+```
+
+The dev server has no search index.

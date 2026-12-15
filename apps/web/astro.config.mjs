@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import solid from '@astrojs/solid-js';
 import { readyDirs } from '../../tools/nx/ready-dirs.mjs';
+import { satteri } from '@astrojs/markdown-satteri';
+import { sdkLinks } from './src/docs/remark-sdk-links.mjs';
+import { sdkDocsRoot } from './src/docs/sdk-docs-root.mjs';
 import { SHOW_EMULATOR } from './site.config.mjs';
 
 // Dev-only (`apply: 'serve'`): these files are firmware-derived and are never part of a build.
@@ -137,6 +140,10 @@ export default defineConfig({
   base: process.env.DIGI_SITE_BASE || undefined,
   devToolbar: { enabled: false },
   integrations: [solid(), emulatorPage],
+  // the generated SDK pages link each other as relative .md paths; on the site they are routes
+  markdown: {
+    processor: satteri({ mdastPlugins: [sdkLinks({ root: sdkDocsRoot, base: process.env.DIGI_SITE_BASE ?? '/' })] }),
+  },
   // the shared pages are TypeScript and Solid source in a workspace package: the server build bundles them
   vite: { plugins: [localInputs], ssr: { noExternal: ['@digi/workbench-core'] }, ...(server ? { server } : {}) },
 });
