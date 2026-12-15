@@ -937,35 +937,207 @@ Cites inside `fxpage/` and `fxsend/` are domain-model's, not re-read.
 
 ## 6. Pattern catalogue
 
-Each row: the common name, what digikit calls it, the rule, where it applies, the real code it replaces, and what holds it. "Proposed" enforcement is specified in 8.
+Each pattern has the rule, where it applies, what holds it, a **today** example (real code with `file:line`: an anti-pattern it replaces, or a place that already uses it well) and a **payoff** (immediate: the migration step that uses it and the bug or duplication it removes; or future: a named use). "Proposed" enforcement is specified in 8. Snippets marked [proposed] are sketches; the others are quoted from the tree at `078bace84` (spot-checked on this branch).
 
-| Pattern | digikit name | Rule | Applies to | Replaces (anti-pattern) | Enforced by |
-| --- | --- | --- | --- | --- | --- |
-| Ports and adapters (hexagonal) | `CoreApi`, port seams, device facets | Service logic reaches anything outside itself through a trait passed in | every service | a firmware symbol read under a target cfg in a neutral crate: `services/lfo/src/lfo.rs:16-21,81-94` | service-check (firmware names only under `dks/`, `svccheck.rs:413-422`); layercheck `service-crates`; proposed `no-target-cfg-in-neutral` |
-| Functional core, imperative shell | decide, then act | Rules are pure functions; effects happen at the edge, after the decision | hooks, `Records::validate`, rasters, planners | a turn path that decodes, decides and stores in one function: `services/machines/dks/src/fw.rs:197-253`; a raster mixed with a store: `services/lfo/src/graph.rs:32-95` with `:97-182` | compiler: `Owner::step` takes `decide` as a `fn` pointer, so it cannot capture a firmware handle (`owner/step.rs:15-24`); review |
-| Owner object | owner | Each piece of state has one owner type with private fields and verb methods | every part | a static plus free functions: `services/machines/src/assign.rs:46,56-58`; `pub(crate)` fields on `Shape` (`shapes.rs:10-20`); `*_for_test` (`machines.rs:140-186`, `assign.rs:231`) | compiler (privacy); proposed `no-for-test-accessor` |
-| Typed handle, newtype ID | `Slot`, `Key`, `Effect(u8)`, `ConsumerId` | An index or id that crosses a function boundary has a type | registry, instance, glue | bare `u32` keys taken apart inline: `sticky.rs:58,90,162`, `assign.rs:215` | compiler |
-| Registry, identity map | `Registry` over `NumberRegistry` | A stable key is bound to a scarce number in one place | machines, lfo; later the extra LFO | two copies with drift: `assign.rs:158-210`, `lfo.rs:163-208` | contract suite (reload property); the registry's unit tests |
-| Unit of work | plan, claim, publish | A fallible apply takes resources with an undo each and publishes last | every attach | rollback by hand: `services/lfo/src/records.rs:179-183`; owner word written before fallible steps: `fxpage/apply.rs:118-120` (domain-model's cite) | compiler (`publish` takes `Claimed` by value); proposed failure-injection helper |
-| Command | a decoded event | A hook turns firmware bytes into a typed value before any decision | hooks | raw offsets in the decision path: `fw.rs:202-205` (`word(ev, 0xc) - 1`, `*ev.add(0x14)`) | review; `Reentry::Event` is typed (`parts.rs:188`) |
-| Strategy | a facet type parameter | A per-device strategy is chosen at build, never at run time | adapters | a two-arm enum matched in every method: `services/samples/src/backing.rs:17-20,37-47`; a run-time kind test: `samples.rs:219-222` | compiler (trait bound); E1; E3 does not see `DspKind`, so review |
-| Value object | `ParamSpec`, `Range`, `TrackFields` | Values that travel together are one small `Copy` type | parameters, routes, ranges | an 11-argument forward: `services/samples/src/samples.rs:105-134` | review; clippy `too_many_arguments` where on |
-| Anti-corruption layer | port seams and facets | Firmware layouts stop at the adapter; above it only our value objects exist | adapters, host tools | layout knowledge in a decision (`fw.rs:202-205`); host code holding stock layouts (decision 5) | service-check; decision 5 |
-| Builder | builder calls and `Gate` | A module declares content step by step; the first error is kept and a refused call returns a placeholder | machines, fx | no anti-pattern in the tree; the risk is a fourth declaration style | `sdk/decl` contexts; `Gate` (`services/rows/src/builder.rs:59`) |
-| Capability declaration | `[capabilities]`, `[limits]`, `[targets]`, hook filters | What a device can do is data, checked at pack time | everything device-specific | a proxy fact as a device filter: `services/lfo/tests/contract.rs:216`; a limit of 0 standing in for a capability: `devices/syntakt.toml:243` | patchkit pack (`service.rs:9-12`); devdata `validate`; proposed targets-driven contract |
-| Events, narrowly | `ModuleCallback`, `Reentry` queue | A service calls a module only through the core, on a task; a call that arrives while the owner is busy is queued | click, key, pass callbacks | a service that transmutes and calls a module pointer: `services/machines/src/slots.rs:52-64`; `dks/src/native.rs:409-416,428-433` | proposed `no-module-fn-call`; domain-model decision 18 |
-| State machine | an explicit state enum | Only where a lifecycle has more than two states that span ticks | chord matching (`shortcuts.rs:1`), restore, jobs | one status code carrying several states (`E_CHANGED`, 2.2) | review; R4 |
+| Pattern | digikit name | Rule | Applies to | Enforced by |
+| --- | --- | --- | --- | --- |
+| Ports and adapters (hexagonal) | `CoreApi`, port seams, device facets | Service logic reaches anything outside itself through a trait passed in | every service | service-check (firmware names only under `dks/`, `svccheck.rs:413-422`); layercheck `service-crates`; proposed `no-target-cfg-in-neutral` |
+| Functional core, imperative shell | decide, then act | Rules are pure functions; effects happen at the edge, after the decision | hooks, `Records::validate`, rasters, planners | compiler: `Owner::step` takes `decide` as a `fn` pointer (`owner/step.rs:15-24`); review |
+| Owner object | owner | Each piece of state has one owner type with private fields and verb methods | every part | compiler (privacy); proposed `no-for-test-accessor` |
+| Typed handle, newtype ID | `Slot`, `Key`, `Effect(u8)`, `ConsumerId` | An index or id that crosses a function boundary has a type | registry, instance, glue | compiler |
+| Registry, identity map | `Registry` over `NumberRegistry` | A stable key is bound to a scarce number in one place | machines, lfo; later the extra LFO | contract suite (reload property); the registry's unit tests |
+| Unit of work | plan, claim, publish | A fallible apply takes resources with an undo each and publishes last | every attach | compiler (`publish` takes `Claimed` by value); proposed failure-injection helper |
+| Command | a decoded event | A hook turns firmware bytes into a typed value before any decision | hooks | review; `Reentry::Event` is typed (`parts.rs:188`) |
+| Strategy | a facet type parameter | A per-device strategy is chosen at build, never at run time | adapters | compiler (trait bound); E1; E3 does not see `DspKind`, so review |
+| Value object | `ParamSpec`, `Range`, `TrackFields` | Values that travel together are one small `Copy` type | parameters, routes, ranges | review; clippy `too_many_arguments` where on |
+| Anti-corruption layer | port seams and facets | Firmware layouts stop at the adapter; above it only our value objects exist | adapters, host tools | service-check; decision 5 |
+| Builder | builder calls and `Gate` | A module declares content step by step; the first error is kept and a refused call returns a placeholder | machines, fx | `sdk/decl` contexts; `Gate` (`services/rows/src/builder.rs:59`) |
+| Capability declaration | `[capabilities]`, `[limits]`, `[targets]`, hook filters | What a device can do is data, checked at pack time | everything device-specific | patchkit pack (`service.rs:9-12`); devdata `validate`; proposed targets-driven contract |
+| Events, narrowly | `ModuleCallback`, `Reentry` queue | A service calls a module only through the core, on a task; a call that arrives while the owner is busy is queued | click, key, pass callbacks | proposed `no-module-fn-call`; domain-model decision 18 |
+| State machine | an explicit state enum | Only where a lifecycle has more than two states that span ticks | chord matching, restore, jobs | review; R4 |
 
-Rejected, with the reason:
+### 6.1 Examples
 
-| Pattern | Why not |
-| --- | --- |
-| Null object | It is the fault this design exists to remove. Instances still in the tree: `call_if_bound` (`services/machines/dks/src/guard.rs:6-12`), `passes.rs:23-24`, `RowTable::open(..).unwrap_or(RowTable::CLOSED)` (`machines.rs:380`), `waves.range(core).unwrap_or(RANGE)` (`lfo.rs:167`). Held by E4, E5. |
-| General observer or event bus | It needs subscriber lists (heap or dyn) and hides ordering. The three narrow mechanisms above cover every real case. |
-| Run-time strategy | A service file is built per device; nothing is chosen at run time (2.5 R2). |
-| Template method, base service type | Rust has no inheritance; `service!` plus the part traits is the skeleton, and a base struct would only hide fields. |
-| Repository | The settings broker and the store are already reached through `CoreApi`; a second name for it adds nothing. |
-| Dependency-injection container | Passing `core: &C` and type parameters is the injection; a container is run-time lookup. |
+#### Ports and adapters
+
+**Today (anti-pattern).** The neutral lfo crate reads a firmware symbol under a target cfg, so a host build has no firmware and the rule is untestable there (`services/lfo/src/lfo.rs:16-21,81-94`):
+
+```rust
+#[cfg(target_arch = "m68k")]
+extern "C" { static DKRT_LFO_FW: [u32; 4]; }
+fn bind_firmware() {
+    #[cfg(target_arch = "m68k")]
+    unsafe { crate::wave::set_firmware(read_volatile(&DKRT_LFO_FW[0]), [ /* three more words */ ]); }
+}
+```
+
+After [proposed], the neutral crate asks a seam; the `dks` crate answers it:
+
+```rust
+pub trait WaveWords { fn table() -> Result<u32, Unbound>; fn rows() -> Result<[u32; 3], Unbound>; }  // wave_words.rs, with a fake beside it
+// dks/src/wave_words.rs: `impl WaveWords for FirmwareWaveWords` reads DKRT_LFO_FW
+```
+
+**Payoff.** Immediate: step L2d removes the cfg and the public test hook `wave::set_firmware`, and the lfo wave rules run on a host over the fake. Future: the Syntakt FX or the extra LFO's `ModClock` read other firmware words through the same kind of seam, so a new device adds one impl and no cfg.
+
+#### Functional core, imperative shell
+
+**Today (anti-pattern).** The machine turn decodes the event, decides and stores in one function; the offsets sit in the decision path (`services/machines/dks/src/fw.rs:202-205`):
+
+```rust
+let enc = word(ev as usize, 0xc).wrapping_sub(1) as u32;
+let counts = word(ev as usize, 0x10) as u32 as i32;
+let coarse = *ev.add(0x14) != 0;
+if enc >= 8 { /* ... decide and write ... */ }
+```
+
+**Already used well.** `Owner::step` (`runtime/core/svc-rt/src/owner/step.rs:20-24`): `decide: fn(&mut T, I) -> X` captures nothing, so a firmware handle cannot be carried into the decision, and `act` gets the `Outside` token only after the owner call ended.
+
+**Payoff.** Immediate: M4 moves the rule to `ParamTurn` over `dkcontrols` (a pure function tested against its curve) and leaves the three reads in the adapter. Future: the fx turn (F6) calls the same rule, and `ParamTurn` is the shared owner if the FX encoder anchor is the machine page's (fx-host decision 7).
+
+#### Owner object
+
+**Today (anti-pattern).** A static plus free functions: the machine type assignment is a `#[no_mangle] static mut DKRT_ASSIGN` read through `st()` (`services/machines/src/assign.rs:46-58`), and the owner is poked from tests by accessors (`services/machines/src/machines.rs:140-146`):
+
+```rust
+pub fn bind_params_for_test(&mut self, params: RowTable) { self.reg.params = params; }
+```
+
+**Payoff.** Immediate: M2 gives `Registry` private state and verbs (`settle`, `holds`), deletes the six `*_for_test` accessors and `seed_for_test` (rule `no-for-test-accessor`), and about 45 coupled tests are rewritten through verbs or deleted. Future: the extra LFO's `Modulator` and the mod matrix are owners from the first line, so their tests never need an accessor.
+
+#### Typed handle, newtype ID
+
+**Today (anti-pattern).** Keys are bare `u32` and taken apart inline: `map[i] >> 8 != except` and `map[i] & 0xff` (`runtime/core/sdk/src/sticky.rs:56-60`), and `assign.rs:215`. A hash and a pinned number are the same type.
+
+**After [proposed].**
+
+```rust
+#[repr(transparent)] pub struct Key(u32);
+impl Key { pub fn hash(self) -> u32; pub fn pinned(self) -> Option<u32>; }
+```
+
+**Payoff.** Immediate: K1 and L2b, M2 stop re-deriving the shift in three places, and `lfo` gains the pinned case it lacks. Future: `bindings()` hands `(Key, number)` pairs to the project for B2 without a stringly or raw form crossing a service boundary; `Effect(u8)` (F2) stops a machine row index being passed where an effect index is meant.
+
+#### Registry, identity map
+
+**Today (anti-pattern: two copies, drifted).** machines logs an eviction; lfo passes an empty closure and drops the save result (`services/lfo/src/lfo.rs:195-207`):
+
+```rust
+let dirty = assign(range, &from, &mut map, &self.key, &mut self.num, n, &mut |_: &Event| {});   // an eviction is silent
+if dirty != 0 { save(core, &map); }                                                              // the result is dropped
+```
+
+and it falls back silently to the widest range (`lfo.rs:167`: `self.waves.range(core).unwrap_or(RANGE)`). machines refuses an empty range and keeps `dirty` on a refused write (`assign.rs:61-69,199-206`).
+
+**Payoff.** Immediate: K1 and K3 write the rule once with a differential test of both old copies; L2b gives lfo the log, the save check and the loud range error; M2 deletes the machines copy. Future: the extra LFO's slot is a third user with no third copy; B2 persists `bindings()` in the project so a number that moved is a warning, not a wrong machine.
+
+#### Unit of work (plan, claim, publish)
+
+**Today (anti-pattern).** Rollback by hand in the middle of apply (`services/lfo/src/records.rs:178-185`):
+
+```rust
+if let Err(e) = self.waves().put(core, number, owner, key, &samples) {
+    if let Some((was, old)) = replaced { let _ = self.waves().put(core, number, was, key, &old); }  // put the old row back
+    return Err(e);
+}
+```
+
+and an owner word written before the fallible steps in `fxpage/apply.rs:118-120` (domain-model's citation).
+
+**After [proposed].**
+
+```rust
+let mut c = Claimed::<Undo, 4>::new();
+c.push(Undo::Row(number))?;                // claim: each step records its undo
+let live = c.publish();                    // publish takes `self` by value: infallible, runs once
+```
+
+**Payoff.** Immediate: L2c, M3 and F3a replace three hand rollbacks with one type and `fail_at_each_step` (fail at step k for every k, compare state), so "a failure leaves the state as it was" is tested once. Future: every new attach (the extra LFO's `Modulator`, a new module kind) inherits the guarantee instead of writing its own undo.
+
+#### Command
+
+**Today (anti-pattern).** Raw event offsets in the decision (`machines/dks/src/fw.rs:202-205`, above). **Already used well.** `Reentry::Event` is a typed queued value (`runtime/core/abi/src/provider/parts.rs:188`): the hook decodes once and the owner never sees bytes.
+
+**Payoff.** Immediate: M4 types the turn (a proposed `ParamTurn { encoder, counts, coarse }`), so the decode is the one place that knows `0xc`, `0x10`, `0x14`. Future: a device whose event layout differs (the Syntakt) supplies its own decode and the rule is untouched.
+
+#### Strategy (a facet type parameter)
+
+**Today (anti-pattern).** A two-arm enum matched in every method (`services/samples/src/backing.rs:17-20,37-47`):
+
+```rust
+pub(crate) enum Backing { Card, Store(StorePool) }
+pub(crate) fn open_first(&mut self, ..) -> i32 {
+    match self { Backing::Card => tracks.open_first(core), Backing::Store(pool) => pool.open(core, table) }
+}
+```
+
+**Already used well.** `TracksFacet` (`services/sequencer/src/tracks_facet.rs:15-20`): no default method, one impl per device, chosen at build in `dks/src/device_tracks.rs`.
+
+**Payoff.** Immediate: S2 replaces the enum and its match in every method with `SamplePoolFacet` and a contract suite; a missing `peaks_window` on the Store impl is a compile error or a declared `Unsupported`. Future: a card-less device or a third backing adds one impl and no arm.
+
+#### Value object
+
+**Today (anti-pattern).** An eleven-argument forward (`services/samples/src/samples.rs:105-134`):
+
+```rust
+pub unsafe fn peaks_window<C: CoreApi>(&mut self, core: &C, jobs: &PeakJobs, done: JobDoneFn,
+    handle: u32, index: u32, token: u32, /* five more */) -> i32
+```
+
+**Payoff.** Immediate: S2 passes one proposed `PeaksRequest`, so adding a field is a one-place change and the root forwards a value. Future: `ParamSpec` (F6) is the same idea for the machines and fx parameter model, so a new value kind is a table row, not a new argument threaded through six files.
+
+#### Anti-corruption layer
+
+**Today (anti-pattern).** Layout knowledge in a decision (`fw.rs:202-205`) and host code that holds stock layouts (decision 5). **Payoff.** Immediate: PK1 and FAC1 move every firmware layout behind one reader or one facet impl, with a golden layout contract, so a firmware version change is one edit. Future: the Syntakt's stock layouts stay behind its impls and the project query (decision 5) replaces menu scraping.
+
+#### Builder
+
+**Already used well.** A module declares content step by step; the first error is kept and a refused call returns a placeholder (`services/rows/src/builder.rs:51-78`):
+
+```rust
+pub fn fail(err: &mut i32, e: i32) { if *err == 0 { *err = e; } }   // the first error is kept
+pub fn placeholder(&self) -> *mut u8   // the address of this gate: not null, not an element of the state
+```
+
+**Payoff.** Immediate: K4 moves it to the kit crate (a P0 move) so fx and machines import one home. Future: it is the reason a fourth declaration style is refused: a new content kind (an fx role, F6) is another builder call, not another mechanism, and the eighth-knob refusal of fx-host section 6 is reported at the call.
+
+#### Capability declaration
+
+**Today (anti-pattern).** A proxy fact stands in for a device capability (`services/lfo/tests/contract.rs:216`: `ALL.iter().filter(|p| p.dyn_types > 0)`), and a limit of 0 stands for "no LFO table" (`devices/syntakt.toml:243`: `lfo_waves = 0`).
+
+**After [proposed].** The contract runs for the devices in the service's `[targets]`, and an explicit `lfo` capability sits in `devices/syntakt.toml` (decision 20).
+
+**Payoff.** Immediate: PC1 and L2e remove the hand filter, so a service with st in `[targets]` runs the provider contract on st. Future: a fifth device (or `fx = "none"` for the Syntakt, FH1) is refused at pack with a message naming module, device and capability.
+
+#### Events, narrowly
+
+**Today (anti-pattern).** A service transmutes and calls a module pointer (`services/machines/src/slots.rs:52-64`):
+
+```rust
+let call: unsafe extern "C" fn(u32, u32) = core::mem::transmute(self.callback as usize);
+call(arg, self.track);
+```
+
+If the module unloaded between the click and the call, this runs freed code. **Already used well.** `ModuleCallback` in `shortcuts` and `sequencer` (`runtime/core/abi/src/module_callback.rs:13-73`).
+
+**Payoff.** Immediate: M5 (decision 18) routes the click through `ModuleCallback` and draw and event through a core entry, with a test that an unloaded callback is refused (`E_NOT_FOUND`), and `no-module-fn-call` reaches zero. Future: every new service that keeps a module callback (the mod matrix's assignments) cannot reintroduce the hole.
+
+#### State machine
+
+**Already used well.** The chord matcher: a binding completes when its hold key is held and a key of its range is pressed, with an explicit verdict (`services/shortcuts/src/shortcuts.rs:1-5`, `chords.rs`: `Verdict`, `Fire`). **Today (anti-pattern).** One status code carrying several states (`E_CHANGED`, 2.2).
+
+**Payoff.** Immediate: SQ1 and PJ1 give each state its own R4 code instead of overloading one. Future: project restore (B2's mismatch case) is a lifecycle with more than two states across ticks and gets an enum, not a flag.
+
+### 6.2 Rejected patterns
+
+| Pattern | Why not | What it would have cost, concretely |
+| --- | --- | --- |
+| Null object | It is the fault this design exists to remove: an absent anchor looks like success. Held by E4, E5 | `call_if_bound` (`services/machines/dks/src/guard.rs:6-12`) returns `neutral` when an address is 0, so a firmware version without the function silently does nothing; 19 call sites. Others: `passes.rs:23-24`, `RowTable::open(..).unwrap_or(RowTable::CLOSED)` (`machines.rs:380`), `waves.range(core).unwrap_or(RANGE)` (`lfo.rs:167`) |
+| General observer or event bus | It needs subscriber lists (heap or dyn) and hides ordering. The three narrow mechanisms cover every real case | the shortcuts key subscribers are a fixed table of 16 rows (`devices/syntakt.toml:241`: `key_subscribers = 16`); a bus would add a heap list and make the order of two services' key handling depend on registration time |
+| Run-time strategy | A service file is built per device; nothing is chosen at run time (2.5 R2) | `Backing::choose` (`samples/src/backing.rs:25-30`) picks at run time and keeps both arms in every `.dks`; a `dyn` facet would add a vtable and a heap-free box that the `service!` static cannot hold (`#[allow(clippy::large_enum_variant)]` already marks the cost) |
+| Template method, base service type | Rust has no inheritance; `service!` plus the part traits is the skeleton, and a base struct would only hide fields | a base struct would hide `Lfo`'s four fields behind `self.base` and make `provider_contract` read private state through it; the sequencer root (`sequencer.rs:33-36`) shows the fields in one place today |
+| Repository | The settings broker and the store are already reached through `CoreApi`; a second name for it adds nothing | a `Repository` over the settings record for `lfo.shapes` would wrap the same `stored(core)` and `save(core, &map)` pair (`lfo.rs:195-207`) in a second type with the same two methods |
+| Dependency-injection container | Passing `core: &C` and type parameters is the injection; a container is run-time lookup | a service locator for `WaveWords` would need a table and a lookup per call on a ColdFire hook path, and a missing entry would fail at run time instead of at compile time (R2, R3) |
 
 ---
 
