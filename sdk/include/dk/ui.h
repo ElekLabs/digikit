@@ -4,7 +4,7 @@
 #ifndef DK_UI_H
 #define DK_UI_H
 #include <dk/ui/metrics/font_metrics.h>
-#include <dk/ui/metrics/font_narrow.h>
+#include <dk/ui/metrics/font_boxes.h>
 #include <dk/ui/metrics/list.h>
 #include <dk/ui/metrics/page_dots.h>
 #include <dk/ui/metrics/slot.h>

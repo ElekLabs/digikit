@@ -13,7 +13,7 @@
 
 enum { W = 128, H = 64 };
 static unsigned char pixels[H][W];
-static char last_text[16];
+static char last_text[48];
 static int32_t text_x, text_y, glyph_x;
 static unsigned glyph_calls, text_calls, wide;
 
@@ -191,8 +191,12 @@ int main(void)
     /* title bar: the bar is lit, the text cut out; no text still draws the bar; without invert_rect nothing */
     memset(pixels, 0, sizeof pixels);
     dk_title_bar_draw(box(&c, 0, 3, W, DK_STRIP_TITLE_H), 0, 0);
-    assert(lit_in(0, 3, W - 1, 3 + DK_STRIP_TITLE_H - 1) == W * DK_STRIP_TITLE_H &&
+    assert(lit_in(0, 3, W - 1, 3 + DK_STRIP_TITLE_H - 1) == W * DK_STRIP_TITLE_H - 4 && /* the four corners stay dark */
            lit_in(0, 3 + DK_STRIP_TITLE_H, W - 1, 20) == 0);
+    /* a title wider than 120 px becomes ".." and the last n - 2 characters, n = the characters of its start that fit (30 at 4 px) */
+    memset(pixels, 0, sizeof pixels);
+    dk_title_bar_draw(box(&c, 0, 0, W, DK_STRIP_TITLE_H), "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcd", 0);
+    assert(!strcmp(last_text, "..CDEFGHIJKLMNOPQRSTUVWXYZabcd") && strlen(last_text) == 30);
     memset(pixels, 0, sizeof pixels);
     {
         dk_canvas bare = c;
