@@ -19,6 +19,7 @@
     { "path": "./packages/wire" },
     { "path": "./packages/workbench-core" },
     { "path": "./sdk/tests/dsp" },
+    { "path": "./tests/module-pages" },
     { "path": "./tests/regression" }
   ]
 }

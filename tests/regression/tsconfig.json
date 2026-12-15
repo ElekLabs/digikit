@@ -14,6 +14,10 @@
       "@digi/dkbs": ["../../packages/dkbs/src/index.ts"],
       "@digi/module-ui": ["../../packages/module-ui/src/index.ts"],
       "@digi/signal": ["../../packages/signal/src/index.ts"],
+      "@digi/target": ["../../packages/target/src/index.ts"],
+      "@digi/dkglyph/build": ["../../packages/dkglyph/src/build.ts"],
+      "@digi/dkglyph": ["../../packages/dkglyph/src/index.ts"],
+      "@digi/test-support/c-harness": ["../../packages/test-support/src/c-harness.ts"],
       "@digi/workbench-core/*": ["../../packages/workbench-core/src/*"],
       "@digi/dk-session": ["../../packages/dk-session/src/index.ts"],
       "@digi/dk-session/*": ["../../packages/dk-session/src/*.ts"]
@@ -27,8 +31,21 @@
     "scenarios",
     "../conformance",
     "../../packages/**/tests/**/*.device.test.ts",
-    "../../modules/**/tests/**/*.device.test.ts",
-    "../../runtime/**/tests/**/*.device.test.ts",
-    "../../services/**/tests/**/*.device.test.ts"
+    "../../modules/**/tests/**/*.ts",
+    "../../runtime/**/tests/**/*.ts",
+    "../../services/**/tests/**/*.ts"
+  ],
+  // The page tests (Solid, DOM) have their own program, tests/module-pages. The rig tests import @digi/sharc-rig-kit by source, which keeps noUncheckedIndexedAccess off: sdk/tests/dsp.
+  "exclude": [
+    "../../modules/**/tests/*.page.test.ts",
+    "../../modules/**/tests/dkp-spans.test.ts",
+    "../../modules/**/tests/project-file.test.ts",
+    "../../modules/**/tests/project-text.test.ts",
+    "../../modules/**/tests/**/*.rig.test.ts",
+    "../../runtime/**/tests/**/*.rig.test.ts",
+    "../../services/**/tests/**/*.rig.test.ts",
+    "../../modules/**/tests/shot-peer-voice.hostc.test.ts",
+    "../../runtime/platform/fx/tests/fx-send-model.ts",
+    "../../runtime/platform/dsp-voice/tests/stereo-stages.ts"
   ]
 }
