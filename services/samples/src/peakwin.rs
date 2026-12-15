@@ -474,7 +474,7 @@ impl PeakWindows {
             None => {
                 // a backing without windows is a missing implementation, not an empty answer: log it (the first ask, then every 64th) and answer E_CONTRACT
                 let w = &mut self.win[c];
-                if w.unserved % 64 == 0 {
+                if w.unserved.is_multiple_of(64) {
                     // SAFETY: the core's log call
                     unsafe {
                         core.log(
