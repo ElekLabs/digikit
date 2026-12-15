@@ -153,7 +153,7 @@ test('the emulator RPC goes over the control socket, and without one it says so'
   try {
     expect(await host.rpc.call('status', { a: 1 }, 7)).toEqual({ method: 'status', params: { a: 1 } });
   } finally {
-    host.close();
+    await host.close();
     server.close();
   }
   await expect(createNodeHost({ root: dir }).rpc.call('status')).rejects.toThrow(/no control socket/);
