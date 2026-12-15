@@ -45,6 +45,9 @@ pub struct Machines {
     glyphs: Glyphs,
     /// The declared range of each parameter row: the turn of a module's row steps by it (`steps`).
     steps: Steps,
+    /// The block reading of the last settle tick and the part of a 100 ms period not yet used (`settle_due`).
+    settle_at: Option<u32>,
+    settle_clock: dkcontrols::SettleClock,
     /// The ranges the voice of each machine reads its words in (for the peer-CPU voice host).
     declared: Declared,
     parking: Parking,
@@ -69,6 +72,8 @@ impl Machines {
             clicks: Slots::new(),
             glyphs: Glyphs::new(),
             steps: Steps::new(),
+            settle_at: None,
+            settle_clock: dkcontrols::SettleClock::new(),
             declared: Declared::new(),
             parking: Parking::new(),
             applied: Applied::new(),
@@ -226,9 +231,29 @@ impl Machines {
         self.steps.turn(k, counts, coarse, value)
     }
 
-    /// One settle tick of the knob motions (the service file's tick calls it once per UI pass).
+    /// One settle tick of the knob motions; `true` when a turning-ended countdown reached 0.
     pub fn settle_knobs(&mut self) -> bool {
         self.steps.settle()
+    }
+
+    /// The settle steps due at the block clock reading `blocks` (`dk_time_blocks`, the service file's tick passes it): one per whole 100 ms since the previous reading, each a
+    /// `settle_knobs`. A counter that wraps counts through the difference of the readings; 0 (no counter in the image) settles nothing.
+    pub fn settle_due(&mut self, blocks: u32) -> u32 {
+        if blocks == 0 {
+            return 0;
+        }
+        let last = self.settle_at.replace(blocks);
+        let Some(last) = last else {
+            return 0;
+        };
+        let due = self
+            .settle_clock
+            .advance(dkrt_sdk::time::blocks_to_ms(blocks.wrapping_sub(last)));
+        // a long stall (the UI task not run for seconds) settles as many steps as a countdown can hold, no more
+        for _ in 0..due.min(64) {
+            self.steps.settle();
+        }
+        due
     }
 
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.

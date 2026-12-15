@@ -3,9 +3,11 @@
 #![no_std]
 
 mod knob_motion;
+mod settle_clock;
 mod turn_curve;
 mod turn_step;
 
 pub use knob_motion::KnobMotion;
+pub use settle_clock::{SettleClock, SETTLE_PERIOD_MS};
 pub use turn_curve::TurnCurve;
 pub use turn_step::TurnStep;
