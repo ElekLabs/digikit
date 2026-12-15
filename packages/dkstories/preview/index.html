@@ -113,10 +113,25 @@
         font-size: 11px;
         color: #9aa0b0;
       }
-      .glyph:hover,
-      .glyph:focus {
+      .glyph.animated {
+        cursor: pointer;
+      }
+      .glyph.animated:hover,
+      .glyph.animated:focus {
         border-color: #6fa8ff;
         outline: none;
+      }
+      .glyph.static {
+        cursor: default;
+      }
+      .glyph .badge {
+        display: inline-block;
+        margin-top: 3px;
+        padding: 0 5px;
+        border: 1px solid #3b5a8f;
+        border-radius: 8px;
+        color: #8fb4ff;
+        font-size: 10px;
       }
       .desc {
         margin: 2px 0 6px;
