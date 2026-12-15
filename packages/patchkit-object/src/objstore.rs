@@ -20,6 +20,8 @@ pub mod publish;
 
 /// The environment variable that names the remote of the `objects` branch.
 pub const REMOTE_VAR: &str = "DIGI_OBJECT_REMOTE";
+/// `off` makes `for_dir` find no store: every object is what its sources build here (the CI build, which proves what the sources produce).
+pub const STORE_VAR: &str = "DIGI_OBJECT_STORE";
 /// The branch that holds the objects.
 pub const BRANCH: &str = "objects";
 /// The folder of the branch (and of the cache) that holds one folder per source hash.
@@ -49,6 +51,9 @@ pub(crate) fn git(top: &Path, args: &[&str]) -> Result<std::process::Output> {
 impl Store {
     /// The store of the repository holding `dir`, when `dir` is in a repository.
     pub fn for_dir(dir: &Path) -> Option<Store> {
+        if std::env::var(STORE_VAR).is_ok_and(|v| v == "off") {
+            return None;
+        }
         let remote = std::env::var(REMOTE_VAR).unwrap_or_else(|_| "origin".into());
         Store::open(dir, &remote)
     }
@@ -101,7 +106,7 @@ impl Store {
             }
             (None, Some(l)) => Ok(l),
             (None, None) => Err(err!(
-                "{}: not in the object store (source {want}) and not built here: `patchkit build` it (m68k toolchain), or ask who changed its sources to run `mise run objects:publish`",
+                "{}: not in the object store (source {want}) and not built here: `patchkit build` it (m68k toolchain), or wait for CI on main to publish it (a merged change is published by its run)",
                 object.display()
             )),
         }
