@@ -10,6 +10,15 @@ Em's standing constraints, which every part below answers to:
 2. No tangible change to firmware size, in-memory size or performance.
 3. One path on every device; device specifics behind abstractions; a missing device implementation fails at compile time or loudly at run time.
 
+## Diagrams
+
+Four editable Excalidraw diagrams sit beside this document; open them at excalidraw.com (menu, Open) or with the VS Code Excalidraw extension:
+
+- [`diagrams/architecture-layers.excalidraw`](diagrams/architecture-layers.excalidraw): L0 to L4, their components and interfaces A, B and C (Part A1).
+- [`diagrams/service-parts-machines.excalidraw`](diagrams/service-parts-machines.excalidraw): the parts inside the machines service and who calls whom (Part A2).
+- [`diagrams/modules-and-dependencies.excalidraw`](diagrams/modules-and-dependencies.excalidraw): module kinds, owning services, shared libraries and service imports (Part A3).
+- [`diagrams/lifecycle-place-machine.excalidraw`](diagrams/lifecycle-place-machine.excalidraw): load, place on a track, knob turn, unload (Part A5).
+
 ## How to read this
 
 | If you want to | Read |
